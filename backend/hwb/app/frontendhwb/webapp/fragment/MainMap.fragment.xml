@@ -10,7 +10,7 @@
                 colorBorder="rgb(255,255,255)" hotDeltaColor="RHLSA(0,1,1,0.6)"/>
         </vbm:Routes>
 
-        <vbm:Spots id ="spots" items="{/PersonalizedStampboxes}">
+        <vbm:Spots id ="idAllPointsOfInterestsSpots" items="{/PersonalizedStampboxes}">
             <vbm:Spot id="inner" position="{longitude};{latitude}" text="{number}" labelType="Default" labelText="{name}" tooltip="{name}" labelPos="5" type="{= !${hasVisited} ? 'Error' : 'Success' }" />
         </vbm:Spots>
     </vbm:vos>
