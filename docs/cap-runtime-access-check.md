@@ -20,10 +20,10 @@ Aktuell werden nur die App-Adminrolle und normale Nutzer verwendet. Diese Angabe
   Der installierte PostgreSQL-Adapter löst `credentials.username || credentials.user`
   auf; `client`-Optionen können die Treiberwerte überschreiben. Er setzt den
   Search-Path aus `credentials.schema`. Keine eigene `SET ROLE`-Logik im Anwendungscode gefunden.
-- `srv/supabase-auth.js` liest `auth.sessions(id,user_id,not_after)` über
-  **dieselbe CAP-Verbindung**. Der Supabase-Admin-Key ersetzt diese SQL-Rechte nicht.
-  Selbst korrekte SELECT-Rechte können unter RLS null sichtbare Sessions liefern
-  und damit jede Anmeldung ablehnen.
+- `srv/supabase-auth.js` prüft Sessions über **dieselbe CAP-Verbindung** mit
+  `hwb_private.has_supabase_session(uuid, uuid)`. Die Runtime benötigt USAGE auf
+  dem privaten Schema und EXECUTE auf der Funktion. Ihr Owner muss die konkrete
+  Sitzung aus `auth.sessions` lesen können. Der Supabase-Admin-Key ersetzt diese Rechte nicht.
 
 Daraus folgt weder `postgres` noch `service_role` als Runtime-Rolle. Der Dashboard-
 SQL-Editor und eine Management-Verbindung beweisen die Runtime-Identität ebenfalls nicht.
@@ -77,7 +77,7 @@ Fehlende Berechtigung/fehlende Katalogsicht ist **offen**, kein grünes Prüferg
 | `identity`, `roles` | `session_user` ist Login, `current_user` der effektive Kontext. Superuser/BYPASSRLS sind Attribute der effektiven Rolle; nicht einfach von Mitgliedsrollen übernehmen. `MEMBER`, `USAGE` und `SET` unterscheiden Mitgliedschaft, geerbte Rechte und mögliche Rollenwechsel. |
 | `schemas` | Schema-Owner ist nicht automatisch Owner der enthaltenen Tabellen. USAGE erlaubt Namensauflösung, CREATE erlaubt neue Objekte. Keine dieser Eigenschaften allein beweist RLS-Bypass. |
 | `relations` | Alle nicht-systemischen Tabellen/Partitionen/Views/Materialized Views/Foreign Tables, nicht nur 15 Namen. Effektive Tabellen- und Spaltenrechte berücksichtigen PUBLIC/Vererbung; `sequences` ergänzt Sequenzrechte. `runtime_owner_rights`, FORCE und `runtime_rls_active` zusammen bewerten. BYPASSRLS ersetzt fehlende Grants nicht. |
-| `session_columns`, `policies` | `auth.sessions` und alle drei benötigten Spalten vorhanden, auth-USAGE und SELECT wirksam. Policy-Metadaten sind kein Nachweis sichtbarer echter Sessions. Ausdrücke separat intern prüfen; keine pauschalen Client-Policies. |
+| `session_columns`, `policies` | `auth.sessions` und alle drei benötigten Spalten vorhanden. Der Funktions-Owner benötigt SELECT, die CAP-Rolle prüft die Sitzung über die Funktion. Policy-Metadaten belegen keine sichtbare echte Sitzung. |
 | `view_edges` | Abhängigkeiten auch außerhalb public, wiederholte Kanten transitiv verfolgen. Standard-Views verwenden Basisrechte/RLS des View-Owners; `security_invoker` allein entzieht keinen Grant. Materialized Views geben gespeicherte Daten aus, unabhängig von Basis-RLS. |
 | `routines` | Alle nicht-systemischen RPC-Kandidaten mit effektivem EXECUTE einschließlich PUBLIC und Vererbung. SECURITY DEFINER und aufrufbare Hilfsfunktionen intern prüfen. Kein Funktionsaufruf während der Diagnose. Dynamisches SQL ist durch Katalogabhängigkeiten nicht vollständig nachweisbar. |
 | `default_acl`, `ddl_hooks` | Defaults je tatsächlichem DDL-Ersteller, global und pro Schema; fehlende ACL-Zeilen sind kein Sicherheitsbeweis. PostgreSQL gibt Funktionen standardmäßig PUBLIC EXECUTE. DDL-Hooks separat prüfen. |

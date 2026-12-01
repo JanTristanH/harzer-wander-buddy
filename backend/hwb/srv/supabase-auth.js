@@ -39,9 +39,9 @@ async function authenticate(token, dependencies = {}) {
   if (error || !data.user || data.user.id !== payload.sub) throw new Error('Invalid user');
   const db = dependencies.db || await cds.connect.to('db');
   // Revoked refresh sessions must stop existing access tokens too, across instances.
-  const sessions = await db.run('SELECT id FROM auth.sessions WHERE id = $1 AND user_id = $2 AND (not_after IS NULL OR not_after > now())',
+  const [session] = await db.run('SELECT hwb_private.has_supabase_session($1, $2) AS active',
     [payload.session_id, payload.sub]);
-  if (!sessions.length) throw new Error('Revoked session');
+  if (session?.active !== true) throw new Error('Revoked session');
   const id = await resolveIdentity(db, payload.sub);
   if (await (dependencies.isDeleted || require('./account-privacy').isAccountDeleted)(id)) throw new Error('Deleted account');
   const user = data.user;

@@ -6,6 +6,9 @@ dieser Branch integriert ihn als Vorbedingung. Nach Merge von #63 den Auth-PR
 gegen develop erneut prüfen; bei Squash-Merge ggf. die reinen Auth-Commits auf
 den neuen develop-Stand übernehmen. Keine parallele Datenschutzimplementation.
 
+Die Ergebnisse der späteren Staging-Abnahme und der konkrete Merge-Stand sind
+in den [Entscheidungen zu PR #119](pr-tests/entscheidungen-pr119.md) dokumentiert.
+
 ## Architektur und Grenzen
 
 CAP/OData bleibt der einzige App-Datenzugriff. `@supabase/supabase-js` **2.119.0**
@@ -39,9 +42,10 @@ Es gibt keinen produktiven Basic-/Auth0-Fallback. `dev-basic` bleibt ein explizi
 lokales Profil und ist zusammen mit production verboten.
 
 Jeder authentifizierte Request prüft zusätzlich den aktuellen Benutzer über
-Supabase Auth sowie `auth.sessions` per CAP-PostgreSQL-Verbindung (Session-ID,
-User-ID und not_after). Die Backend-DB-Rolle braucht hierfür gezieltes SELECT;
-keine Rechte an anon/authenticated vergeben. Bei Ausfall/fehlenden Rechten
+Supabase Auth sowie die konkrete Session über
+`hwb_private.has_supabase_session(session_id, subject)`. Die CAP-Runtime-Rolle
+erhält ausschließlich EXECUTE auf diese Funktion im privaten Schema. Der
+Schema-Deployment-Owner braucht SELECT auf `auth.sessions`. Bei Ausfall/fehlenden Rechten
 schlägt Auth geschlossen fehl. Rollen stammen aus **aktuellem serverkontrolliertem
 app_metadata.roles**, nur `admin`/`moderator`; user_metadata, alte JWT-Rollen und
 Auth0-Namespaceclaims verleihen keine Rechte. Die UI orientiert sich am aktuellen
@@ -164,7 +168,9 @@ faire Queue und physische Places-Cache-Bereinigung aus PR 63 bleiben erhalten.
 - [ ] CAP-Schema einschließlich AuthIdentities (unique internalId),
   AccountDeletions.provider und PR-63-lastAttemptAt in Staging migrieren; keine
   produktive `cds deploy`-Ausführung durch diesen PR. SQL-Diff vor Anwendung prüfen.
-- [ ] Backend-DB-Rolle SELECT auf auth.sessions ermöglichen; direkte API-Grenzen
+- [ ] Als Schema-Deployment-Owner mit SELECT auf `auth.sessions` den privaten
+  Session-Check installieren: `psql -v cap_role=<runtime-role> -f backend/hwb/util/installSupabaseSessionCheck.sql`.
+  Vor dem Start von CAP den Zugriff der Runtime-Rolle prüfen. Direkte API-Grenzen
   anhand exponierter Schemas, Grants, Views und RPCs prüfen. Operator-SQL
   `backend/hwb/util/secureCapDataApi.sql` entzieht CAP-Tabellenzugriff und aktiviert
   RLS ohne Clientpolicies. CAP benötigt eine dedizierte Runtime-Rolle mit

@@ -46,8 +46,8 @@ WHERE c.relkind IN ('r','p','v','m','f') AND n.nspname !~ '^pg_'
  AND r.rolname IN (current_user,'anon','authenticated','service_role')
 ORDER BY n.nspname,c.relname,r.rolname;
 
--- auth.sessions: exact columns used by srv/supabase-auth.js. Missing relation or
--- columns remain visible as NULL/false. This does NOT prove a real session is visible.
+-- Source columns of the private session check. runtime_select reports direct
+-- access only; the CAP runtime needs EXECUTE on the check instead.
 SELECT 'session_columns' AS section, to_regclass('auth.sessions')::text AS relation,
  x.column_name, a.attname IS NOT NULL AS column_exists,
  CASE WHEN a.attname IS NOT NULL THEN

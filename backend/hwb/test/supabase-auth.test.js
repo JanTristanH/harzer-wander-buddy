@@ -29,16 +29,21 @@ test('roles only use current server-owned app metadata', () => {
   assert.deepEqual(getRolesFromClaims({ app_metadata: { roles: ['admin', 'service_role', 'moderator'] } }), ['admin', 'moderator']);
 });
 test('session revocation, deletion and role removal take effect even with a valid old JWT', async () => {
-  let sessions = [{}], deleted = false;
+  let active = true, deleted = false;
   const deps = { verify: async () => ({ sub, session_id, app_metadata: { roles: ['admin'] } }),
     client: { auth: { getUser: async () => ({ data: { user: { id: sub, user_metadata: { roles: ['admin'] }, app_metadata: { roles: [] } } } }) } },
-    db: { run: async query => typeof query === 'string' ? sessions : { internalId: 'auth0|legacy' } },
+    db: { run: async (query, values) => {
+      if (typeof query !== 'string') return { internalId: 'auth0|legacy' };
+      assert.match(query, /hwb_private\.has_supabase_session/);
+      assert.deepEqual(values, [session_id, sub]);
+      return [{ active }];
+    } },
     isDeleted: async () => deleted };
   const principal = await authenticate('opaque', deps);
   assert.equal(principal.sub, 'auth0|legacy');
   assert.deepEqual(getRolesFromClaims(principal), []);
-  sessions = []; await assert.rejects(authenticate('opaque', deps), /Revoked session/);
-  sessions = [{}]; deleted = true; await assert.rejects(authenticate('opaque', deps), /Deleted account/);
+  active = false; await assert.rejects(authenticate('opaque', deps), /Revoked session/);
+  active = true; deleted = true; await assert.rejects(authenticate('opaque', deps), /Deleted account/);
 });
 test('Supabase Admin deletion preserves provider errors and never routes a legacy job to Supabase', async () => {
   const supabase = require('../srv/supabase-auth');
