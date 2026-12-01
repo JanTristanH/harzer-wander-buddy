@@ -1,0 +1,5 @@
+# Entscheidungen für PR #91
+
+- Der Integrationsstand übernimmt `develop` einschließlich #89 und #123. In den drei Konflikten bleiben der neue Tourenlesemodus und das validierte Suchverfahren von #91 erhalten. Sonderstempel bleiben als Stationen enthalten. Die Fortschrittszähler und der Mindestfilter verwenden eindeutige reguläre Stempelidentitäten. Der Vertragstest prüft die Station im neuen nach Rang strukturierten API-Pfad.
+- Freigabe zur Übernahme in `develop` per Squash folgt der Nutzerfreigabe im Koordinationsthread und setzt grüne CI für den aktuellen PR-Commit sowie die abgeschlossene Abnahme voraus. Der Squash-Commit erhält den bestehenden PR-Titel mit `!` für die inkompatible API-Änderung.
+- Beim späteren Release zuerst `Tours.previewSvg` über die reguläre PostgreSQL-Migration bereitstellen. Backend und App gemeinsam ausliefern, da `calculateHikingRoute.results[].path` jetzt `travelTime_ID`, `rank` und eingebettete `travelTime` liefert. Diese Integration führt keine Produktionsmigration aus.
