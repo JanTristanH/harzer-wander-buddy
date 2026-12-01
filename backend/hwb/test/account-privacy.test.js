@@ -73,10 +73,15 @@ test('export is subject-scoped; deletion removes owned data and references, prev
   const friendshipId = cds.utils.uuid();
   await INSERT.into('hwb.db.Friendships').entries({ ID: friendshipId, fromUser_ID: 'other', toUser_ID: id, createdBy: 'other' });
   await INSERT.into('hwb.db.PendingFriendshipRequests').entries({ ID: cds.utils.uuid(), fromUser_ID: 'other', toUser_ID: id, outgoingFriendship_ID: friendshipId });
+  await INSERT.into('hwb.db.StampNotices').entries([
+    { stamp_ID: stampId, kind: 'other', message: 'Own', createdBy: id },
+    { stamp_ID: stampId, kind: 'other', message: 'Other', createdBy: 'other', reviewedBy: id }
+  ]);
   const exported = await action('exportMyData');
   assert.equal(exported.status, 200);
   const data = JSON.parse((await exported.json()).value);
   assert.equal(data.profile.ID, id);
+  assert.deepEqual(data.StampNotices.map(n => n.message), ['Own']);
   assert.equal(data.Stampings.length, 1);
   assert.equal(data.StampNotes[0].note, 'Private');
   assert.equal((await action('deleteMyAccount', { confirmation: 'no' })).status, 400);
@@ -84,9 +89,10 @@ test('export is subject-scoped; deletion removes owned data and references, prev
   const deleted = await action('deleteMyAccount', { confirmation: 'DELETE' });
   assert.equal(deleted.status, 200, await deleted.text());
   assert.equal(await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: id }), undefined);
-  for (const entity of ['Stampings', 'StampNotes', 'Tours', 'Attachments_local', 'RouteCalculationRequest', 'ContentReports']) {
+  for (const entity of ['Stampings', 'StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'RouteCalculationRequest', 'ContentReports']) {
     assert.deepEqual(await SELECT.from(`hwb.db.${entity}`).where({ createdBy: id }), [], entity);
   }
+  assert.equal((await SELECT.one.from('hwb.db.StampNotices').where({ createdBy: 'other' })).reviewedBy, null);
   assert.deepEqual(await SELECT.from('hwb.db.Tour2TravelTime').where({ tour_ID: tourId }), []);
   assert.deepEqual(await SELECT.from('hwb.db.Friendships').where({ toUser_ID: id }), []);
   assert.deepEqual(await SELECT.from('hwb.db.PendingFriendshipRequests').where({ toUser_ID: id }), []);
