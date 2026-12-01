@@ -86,6 +86,11 @@ try:
                     ready = datetime.datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
                     times.append((ready - started_at).total_seconds() * 1000)
                     first_calls.append(json.loads(docker('exec', name, 'node', '-e', first_request))['ms'])
+                    if image == args.image:
+                        seeded = docker('exec', database, 'psql', '-U', 'postgres', '-Atc',
+                                        "SELECT count(*) FROM hwb_db_NoticeSyncState WHERE ID = 'official'")
+                        if seeded != '1':
+                            raise RuntimeError('Deployment did not initialize official notice sync')
                     memory.append(docker('stats', '--no-stream', '--format', '{{.MemUsage}}', name))
                     docker('stop', '--time', '5', name)
             finally:

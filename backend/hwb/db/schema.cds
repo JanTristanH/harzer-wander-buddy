@@ -9,6 +9,14 @@ using { Attachments } from '@cap-js/attachments';
 
 type User : String(255);
 
+entity BadgeProfiles {
+    key userId : String(255);
+    featured : LargeString;
+    title : String(80);
+    frame : String(80);
+    selectionChanged : Boolean default false;
+}
+
 aspect PointOfInterest {
     longitude   : Double;
     latitude    : Double;
@@ -40,6 +48,7 @@ entity Attachments_local : Attachments {
 
 @assert.integrity: false
 entity Stampboxes : cuid, PointOfInterest {
+    virtual activeNotices  : LargeString;
     number                 : String(40); // to allow Sonderstempel via name
     validFrom              : Timestamp;
     validTo                : Timestamp;
@@ -183,3 +192,22 @@ entity PendingFriendshipRequests : cuid {
 
 // Input start any poi -> gps guess & Max driving time
 // Check adjecent stamps -> could also be generic -> load eg 20 km radius/box -> salesman trump
+
+// Reports are private until an admin approves them. Only actions may mutate these.
+entity StampNotices : cuid, managed {
+    stamp       : Association to Stampboxes not null;
+    kind        : String(20) not null;
+    message     : String(2000) not null;
+    status      : String(20) default 'pending';
+    source      : String(20) default 'community';
+    sourceUrl   : String(2048);
+    sourceKey   : String(64);
+    checkedAt   : Timestamp;
+    reviewedAt  : Timestamp;
+    reviewedBy  : User;
+}
+
+entity NoticeSyncState {
+    key ID      : String(20);
+    checkedAt   : Timestamp;
+}

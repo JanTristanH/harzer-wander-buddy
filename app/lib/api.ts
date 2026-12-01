@@ -3,6 +3,40 @@ import { appConfig } from '@/lib/config';
 import { assertLiveBackend, isStaticWebsite, loadStaticCatalogue, staticStampboxes } from '@/lib/static-website';
 import { prepareProfileImageForUpload, type UploadableImage } from '@/lib/image-upload';
 import buildODataQuery, { type QueryOptions } from 'odata-query';
+import type { BadgeAlbum, BadgeSelection } from '@/lib/badge-types';
+import type { StampingFeedback } from '@/lib/stamping-feedback';
+
+export async function fetchStampingFeedback(token: string, visitIds: string[]): Promise<StampingFeedback> {
+  const payload = await mutateOData<unknown>(token, buildUrl('getStampingFeedback'), {
+    method: 'POST', body: JSON.stringify({ visitIds }),
+  });
+  const raw = parseActionStringResult(payload);
+  if (!raw) throw new Error('Der Fortschritt konnte nicht geladen werden.');
+  const feedback = JSON.parse(raw) as StampingFeedback;
+  if (!Array.isArray(feedback.visitIds) || !Array.isArray(feedback.newBadges) ||
+      !Array.isArray(feedback.places) || !Number.isInteger(feedback.visitCount) ||
+      !Number.isInteger(feedback.beforeCount) || !Number.isInteger(feedback.afterCount)) {
+    throw new Error('Der Fortschritt konnte nicht bestätigt werden.');
+  }
+  return feedback;
+}
+
+export async function fetchBadgeAlbum(token: string, userId?: string): Promise<BadgeAlbum> {
+  const parameters = userId ? `userId='${escapeODataString(userId)}'` : 'userId=null';
+  const payload = await fetchOData<unknown>(token, buildUrl(`getBadgeAlbum(${parameters})`));
+  const raw = parseActionStringResult(payload);
+  if (!raw) throw new Error('Das Abzeichenalbum konnte nicht geladen werden.');
+  return JSON.parse(raw) as BadgeAlbum;
+}
+
+export async function saveBadgeProfile(token: string, selection: BadgeSelection): Promise<BadgeAlbum> {
+  const payload = await mutateOData<unknown>(token, buildUrl('saveBadgeProfile'), {
+    method: 'POST', body: JSON.stringify(selection),
+  });
+  const raw = parseActionStringResult(payload);
+  if (!raw) throw new Error('Die Auswahl konnte nicht gespeichert werden.');
+  return JSON.parse(raw) as BadgeAlbum;
+}
 
 export type StampedUser = {
   ID: string;
@@ -10,7 +44,33 @@ export type StampedUser = {
   picture?: string;
 };
 
+export type StampNotice = {
+  ID: string;
+  kind: 'closure' | 'defect' | 'info';
+  message: string;
+  source: 'official' | 'community';
+  sourceUrl?: string;
+  checkedAt?: string;
+  reviewedAt?: string;
+};
+
+export type StampNoticeReport = StampNotice & {
+  stamp_ID: string;
+  stamp?: { number: string; name: string };
+  status: 'pending' | 'approved' | 'rejected' | 'resolved';
+  createdAt: string;
+};
+export type NoticeSyncResult = {
+  preview: boolean;
+  sourceUrl: string;
+  checkedAt: string;
+  matched: { stamp_ID: string; stampName: string; kind: string; message: string }[];
+  unmatched: { message: string }[];
+  retainedPrevious?: boolean;
+};
+
 export type Stampbox = {
+  activeNotices?: string;
   ID: string;
   number: string;
   orderBy?: string;
@@ -73,7 +133,7 @@ type NeighborStampRow = {
   NeighborsID: string;
   NeighborsNumber?: string;
   distanceKm?: number;
-  neighborStamp?: Pick<Stampbox, 'ID' | 'number' | 'name' | 'heroImageUrl' | 'image' | 'imageCaption'>;
+  neighborStamp?: Pick<Stampbox, 'ID' | 'number' | 'activeNotices' | 'name' | 'heroImageUrl' | 'image' | 'imageCaption'>;
 };
 
 type NeighborParkingRow = {
@@ -376,6 +436,7 @@ export type UserProfileOverviewData = {
 export type StampDetailData = {
   stamp: Stampbox;
   nearbyStamps: {
+    activeNotices?: string;
     ID: string;
     number?: string;
     name: string;
@@ -407,6 +468,7 @@ export type StampDetailData = {
 export type ParkingDetailData = {
   parking: ParkingSpot;
   nearbyStamps: {
+    activeNotices?: string;
     ID: string;
     number?: string;
     name: string;
@@ -1342,7 +1404,7 @@ async function fetchComparisonStampboxes(accessToken: string, groupUserIds: stri
   const rows = await fetchCollection<Stampbox>(accessToken, 'Stampboxes', {
     select: [
       'ID',
-      'number',
+      'number', 'activeNotices',
       'orderBy',
       'name',
       'description',
@@ -1885,7 +1947,7 @@ async function fetchStampWithRecentStampings(
   const stampFilter = combineODataFilters(groupFilter, `ID eq ${stampId}`);
   const stampSelect = [
     'ID',
-    'number',
+    'number', 'activeNotices',
     'orderBy',
     'name',
     'description',
@@ -2054,7 +2116,7 @@ export async function fetchStampboxes(
   const rows = await fetchCollection<Stampbox>(accessToken, 'Stampboxes', {
     select: [
       'ID',
-      'number',
+      'number', 'activeNotices',
       'orderBy',
       'name',
       'description',
@@ -2077,6 +2139,18 @@ export async function fetchStampboxes(
   });
 
   return sortStampboxes(rows);
+}
+
+/** Load only the fixed requirement locations for a badge, never the entire catalog. */
+export async function fetchBadgeStampboxes(accessToken: string, stampIds: readonly string[]): Promise<Stampbox[]> {
+  const ids = [...new Set(stampIds.map(id => id.trim()).filter(Boolean))];
+  if (!ids.length) return [];
+  return sortStampboxes(await fetchCollection<Stampbox>(accessToken, 'Stampboxes', {
+    select: ['ID', 'number', 'name', 'description', 'heroImageUrl', 'image', 'imageCaption', 'hasVisited'],
+    filter: ids.map(id => buildStringEqualsFilter('ID', id)).join(' or '),
+    orderBy: 'orderBy asc',
+    top: ids.length,
+  }));
 }
 
 export async function fetchMapData(
@@ -2137,7 +2211,7 @@ export async function fetchPublicStampboxes(mode: StampboxFetchMode = 'default')
   const rows = await fetchPublicCollection<Stampbox>('Stampboxes', {
     select: [
       'ID',
-      'number',
+      'number', 'activeNotices',
       'orderBy',
       'name',
       'description',
@@ -2198,7 +2272,7 @@ export async function fetchPublicStampDetail(stampId: string) {
     : await fetchPublicEntityById<Stampbox>('Stampboxes', stampId, [
     [
       '$select',
-      'ID,number,orderBy,name,description,heroImageUrl,image,imageCaption,validFrom,validTo,latitude,longitude,hasVisited,totalGroupStampings,stampedUsers,stampedUserIds',
+      'ID,number,activeNotices,orderBy,name,description,heroImageUrl,image,imageCaption,validFrom,validTo,latitude,longitude,hasVisited,totalGroupStampings,stampedUsers,stampedUserIds',
     ],
   ]);
 
@@ -2593,7 +2667,7 @@ export async function fetchLatestVisitedStamp(accessToken: string, currentUserId
     top: 1,
     expand: {
       stamp: {
-        select: ['ID', 'number', 'name'],
+        select: ['ID', 'number', 'activeNotices', 'name'],
       },
     },
   });
@@ -2824,7 +2898,7 @@ export async function fetchStampDetail(
       top: 3,
       expand: {
         neighborStamp: {
-          select: ['ID', 'number', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: ['ID', 'number', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
         },
       },
     }),
@@ -2876,7 +2950,7 @@ export async function fetchStampDetail(
         'ID',
         missingNeighborStampIds,
         {
-          select: ['ID', 'number', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: ['ID', 'number', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
         }
       ),
       fetchGuidEntitiesByIds<ParkingSpot>(
@@ -2924,6 +2998,7 @@ export async function fetchStampDetail(
         name: relatedStamp?.name || `${neighbor.NeighborsNumber || ''}`.trim(),
         heroImageUrl: relatedStamp?.heroImageUrl || relatedStamp?.image,
         imageCaption: relatedStamp?.imageCaption,
+        activeNotices: relatedStamp?.activeNotices,
         distanceKm: routeMetrics.distanceKm,
         durationMinutes: routeMetrics.durationMinutes,
         elevationGainMeters: routeMetrics.elevationGainMeters,
@@ -3050,7 +3125,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
       top: 3,
       expand: {
         neighborStamp: {
-          select: ['ID', 'number', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: ['ID', 'number', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
         },
       },
     }),
@@ -3104,7 +3179,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
         'ID',
         missingNeighborStampIds,
         {
-          select: ['ID', 'number', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: ['ID', 'number', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
         }
       ),
       fetchGuidEntitiesByIds<ParkingSpot>(
@@ -3153,6 +3228,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
         (neighbor.NeighborsNumber ? `Stempel ${neighbor.NeighborsNumber}` : 'Stempelstelle'),
       heroImageUrl: relatedStamp?.heroImageUrl || relatedStamp?.image,
       imageCaption: relatedStamp?.imageCaption,
+      activeNotices: relatedStamp?.activeNotices,
       distanceKm: routeMetrics.distanceKm,
       durationMinutes: routeMetrics.durationMinutes,
       elevationGainMeters: routeMetrics.elevationGainMeters,
@@ -3229,18 +3305,16 @@ export async function fetchProfileOverview(
   prefetchedStamps?: Stampbox[],
   prefetchedFriends?: FriendsOverviewData
 ) {
-  const resolvedCurrentUserId = safeTrim(currentUserId || prefetchedCurrentUser?.id);
+  const currentUser = prefetchedCurrentUser?.id
+    ? { ID: prefetchedCurrentUser.id, name: prefetchedCurrentUser.name, picture: prefetchedCurrentUser.picture } satisfies User
+    : await fetchCurrentUserRecord(accessToken);
+  const resolvedCurrentUserId = safeTrim(currentUserId || currentUser.ID);
   const matchingFriends = prefetchedFriends?.currentUserId === resolvedCurrentUserId
     ? prefetchedFriends : undefined;
-  const [currentUser, stamps, stampings, friendships] = await Promise.all([
-    prefetchedCurrentUser?.id
-      ? Promise.resolve({
-          ID: prefetchedCurrentUser.id,
-          name: prefetchedCurrentUser.name,
-          picture: prefetchedCurrentUser.picture,
-        } satisfies User)
-      : fetchCurrentUserRecord(accessToken),
-    prefetchedStamps ? Promise.resolve(prefetchedStamps) : fetchStampboxes(accessToken),
+  const [stamps, stampings, friendships] = await Promise.all([
+    prefetchedStamps
+      ? Promise.resolve(prefetchedStamps)
+      : fetchStampboxes(accessToken, 'validToday', resolvedCurrentUserId ? [resolvedCurrentUserId] : undefined),
     resolvedCurrentUserId
       ? fetchCollection<Stamping>(accessToken, 'Stampings', {
           select: ['ID', 'visitedAt', 'createdAt', 'createdBy', 'stamp_ID'],
@@ -3908,14 +3982,15 @@ export async function stampForGroup(
     stampId: string;
     friendIds: string[];
     includeCurrentUser: boolean;
-  }
+  },
+  withFeedback = false
 ) {
   const stampId = safeTrim(payload.stampId);
   if (!stampId) {
     throw new Error('Stamp ID is required');
   }
 
-  return mutateOData<unknown>(accessToken, buildUrl('stampForGroup'), {
+  return mutateOData<unknown>(accessToken, buildUrl(withFeedback ? 'stampForGroupWithFeedback' : 'stampForGroup'), {
     method: 'POST',
     body: JSON.stringify({
       sStampId: stampId,
@@ -3923,6 +3998,10 @@ export async function stampForGroup(
       sGroupUserIds: normalizeIdList(payload.friendIds).join(','),
     }),
   });
+}
+
+export function stampForGroupWithFeedback(token: string, payload: Parameters<typeof stampForGroup>[1]) {
+  return stampForGroup(token, payload, true);
 }
 
 export async function removeFriendship(accessToken: string, friendshipId: string) {
@@ -3988,6 +4067,52 @@ export async function fetchOwnStampings(accessToken: string, stampId: string, cu
     stampings.push(...page);
     if (page.length < pageSize) return stampings;
   }
+}
+
+export async function fetchStampNoticeReportCooldown(accessToken: string, stampId: string) {
+  const result = await fetchOData<{ until: string | null }>(
+    accessToken,
+    buildUrl(`getStampNoticeReportCooldown(stampId=${stampId})`),
+  );
+  return result.until;
+}
+
+export function reportStampNotice(accessToken: string, stampId: string, kind: StampNotice['kind'], message: string) {
+  return mutateOData(accessToken, buildUrl('reportStampNotice'), {
+    method: 'POST', body: JSON.stringify({ stampId, kind, message }),
+  });
+}
+export function fetchPendingNoticeCount(accessToken: string) {
+  return fetchOData<number>(accessToken, buildUrl('StampNotices/$count', {
+    filter: "source eq 'community' and status eq 'pending'",
+  }));
+}
+
+export async function fetchNoticeReports(accessToken: string) {
+  const reports: StampNoticeReport[] = [];
+  const pageSize = 250;
+  for (let skip = 0; ; skip += pageSize) {
+    const page = await fetchCollection<StampNoticeReport>(accessToken, 'StampNotices', {
+      expand: { stamp: { select: ['number', 'name'] } },
+      filter: "source eq 'community' and (status eq 'pending' or status eq 'approved')",
+      orderBy: 'status desc,createdAt desc,ID asc',
+      top: pageSize,
+      skip,
+    });
+    reports.push(...page);
+    if (page.length < pageSize) return reports;
+  }
+}
+export function reviewStampNotice(accessToken: string, noticeId: string, status: string) {
+  return mutateOData(accessToken, buildUrl('reviewStampNotice'), {
+    method: 'POST', body: JSON.stringify({ noticeId, status }),
+  });
+}
+export async function syncOfficialNotices(accessToken: string, preview: boolean): Promise<NoticeSyncResult> {
+  const result = await mutateOData<{ value: string }>(accessToken, buildUrl('syncOfficialNotices'), {
+    method: 'POST', body: JSON.stringify({ preview }),
+  });
+  return JSON.parse(result.value);
 }
 
 // Stable client IDs make a retried POST safe even if its first response was lost.

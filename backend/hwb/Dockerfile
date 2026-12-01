@@ -46,6 +46,7 @@ ENV NODE_ENV=production
 WORKDIR /usr/src/app
 COPY --chown=65532:65532 --from=backend-deps /usr/src/app/node_modules ./node_modules
 COPY --chown=65532:65532 package.json ./
+COPY --chown=65532:65532 db/init.js ./db/init.js
 COPY --chown=65532:65532 srv/*.js ./srv/
 COPY --chown=65532:65532 --from=model-builder /runtime/csn.json ./srv/csn.json
 COPY --chown=65532:65532 --from=static-assets /assets ./app
