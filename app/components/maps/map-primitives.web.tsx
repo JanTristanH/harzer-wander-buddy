@@ -61,6 +61,9 @@ export type MapViewRef = {
 };
 
 type MapViewProps = {
+  userInterfaceStyle?: 'light' | 'dark';
+  controlsAtTop?: boolean;
+  mapPadding?: {top:number;right:number;bottom:number;left:number};
   attributionPlacement?: 'bottom-right' | 'below-zoom';
   children?: React.ReactNode;
   initialRegion?: Region;
@@ -77,6 +80,7 @@ type MapViewProps = {
 };
 
 type MarkerProps = {
+  noticeBadge?: boolean;
   identifier?: string;
   selected?: boolean;
   accessibilityLabel?: string;
@@ -482,6 +486,7 @@ function resolveImageSource(source: unknown): ResolvedImageSource | null {
 function createIcon(options: {
   anchor?: { x: number; y: number };
   color: string;
+  noticeBadge?: boolean;
   imageUri?: string | null;
   imageSize?: { height?: number; width?: number } | null;
   label?: string | null;
@@ -489,7 +494,7 @@ function createIcon(options: {
   canvas?: boolean;
   selected?: boolean;
 }) {
-  const { anchor, color, imageSize, imageUri, label, size, canvas, selected = false } = options;
+  const { anchor, color, imageSize, imageUri, label, size, canvas, selected = false, noticeBadge = false } = options;
   const width = size;
   const inferredImageRatio =
     imageSize?.width && imageSize?.height && imageSize.width > 0 && imageSize.height > 0
@@ -506,7 +511,7 @@ function createIcon(options: {
   ];
 
   const normalizedLabel = normalizeWebMarkerLabel(label ?? null);
-  const cacheKey = `${selected}:${canvas ? 'canvas' : imageUri ?? 'css'}:${color}:${size}:${iconAnchor[0]}:${iconAnchor[1]}:${normalizedLabel ?? ''}:${
+  const cacheKey = `${noticeBadge}:${selected}:${canvas ? 'canvas' : imageUri ?? 'css'}:${color}:${size}:${iconAnchor[0]}:${iconAnchor[1]}:${normalizedLabel ?? ''}:${
     imageSize?.width ?? ''
   }x${imageSize?.height ?? ''}`;
   const existing = iconCache.get(cacheKey);
@@ -517,7 +522,12 @@ function createIcon(options: {
     return existing;
   }
 
-  const icon = imageUri && !selected
+  const badge = '<span style="position:absolute;right:-3px;top:-3px;border-radius:9px;background:#ffe19a;color:#713b09;padding:1px 4px;font-size:14px;line-height:20px">⚡</span>';
+  const escapeAttribute = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+  const icon = noticeBadge && !selected
+    ? L.divIcon({ className: 'hwb-leaflet-div-icon', iconAnchor, iconSize: [width, height],
+        html: `<span style="position:relative;display:block;width:${width}px;height:${height}px">${imageUri ? `<img alt="" src="${escapeAttribute(imageUri)}" style="width:100%;height:100%" />` : createCssMapMarkerHtml({ color, label: normalizedLabel, size })}${badge}</span>` })
+    : imageUri && !selected
     ? L.icon({
         className: 'hwb-marker-pin-target',
         iconAnchor,
@@ -666,12 +676,12 @@ function OpenFreeMapLayer({ styleId = 'standard' }: { styleId?: WebMapStyleId })
   return null;
 }
 
-function OpenFreeMapAttribution({ attributionPlacement, styleId }: Pick<MapViewProps, 'attributionPlacement'> & { styleId: WebMapStyleId }) {
+function OpenFreeMapAttribution({ attributionPlacement, styleId, controlsAtTop }: Pick<MapViewProps, 'attributionPlacement' | 'controlsAtTop'> & { styleId: WebMapStyleId }) {
   const map = useMap();
 
   useEffect(() => {
     const control = new L.Control({
-      position: attributionPlacement === 'below-zoom' ? 'bottomleft' : 'bottomright',
+      position: controlsAtTop ? 'topleft' : attributionPlacement === 'below-zoom' ? 'bottomleft' : 'bottomright',
     });
 
     control.onAdd = () => {
@@ -693,6 +703,9 @@ function OpenFreeMapAttribution({ attributionPlacement, styleId }: Pick<MapViewP
         content.style.cssText = 'max-width:none;opacity:1;padding:0;font-size:11px;';
       }
 
+      // Keep credits below the route legend when a sheet covers the map bottom.
+      if (controlsAtTop) container.style.marginTop = '80px';
+
       L.DomEvent.disableClickPropagation(container);
       L.DomEvent.on(toggle, 'click', () => {
         const expanded = container.classList.toggle('is-expanded');
@@ -707,7 +720,7 @@ function OpenFreeMapAttribution({ attributionPlacement, styleId }: Pick<MapViewP
     return () => {
       control.remove();
     };
-  }, [attributionPlacement, map, styleId]);
+  }, [attributionPlacement, map, styleId, controlsAtTop]);
 
   return null;
 }
@@ -715,6 +728,7 @@ function OpenFreeMapAttribution({ attributionPlacement, styleId }: Pick<MapViewP
 const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref) {
   const {
     attributionPlacement = 'bottom-right',
+    controlsAtTop = false,
     children,
     initialRegion,
     onMapReady,
@@ -937,7 +951,7 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
           }}
         />
         <OpenFreeMapLayer styleId={mapStyle} />
-        <OpenFreeMapAttribution attributionPlacement={attributionPlacement} styleId={mapStyle} />
+        <OpenFreeMapAttribution attributionPlacement={attributionPlacement} styleId={mapStyle} controlsAtTop={controlsAtTop} />
         <MapEventBridge
           onPress={onPress}
           onRegionChange={onRegionChange}
@@ -968,6 +982,7 @@ function Marker(props: InternalMarkerProps) {
   const canvasRenderer = useContext(CanvasMarkerContext);
   const {
     accessibilityLabel,
+    noticeBadge,
     anchor,
     children,
     coordinate,
@@ -1052,8 +1067,9 @@ function Marker(props: InternalMarkerProps) {
   const derivedColor =
     pinColor ?? (typeof zIndex === 'number' && zIndex <= 14 ? '#2f7dd7' : '#2e6b4b');
   const size = shouldUseCompactMarker && !selected ? WEB_MARKER_SIZE_COMPACT : WEB_MARKER_SIZE;
-  const useCanvas = Boolean(canvasRenderer) && !imageUri;
+  const useCanvas = Boolean(canvasRenderer) && !imageUri && !noticeBadge;
   const icon = createIcon({
+    noticeBadge,
     anchor,
     color: derivedColor,
     imageSize: imageSource,
