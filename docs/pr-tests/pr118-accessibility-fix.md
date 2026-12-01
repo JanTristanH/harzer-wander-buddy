@@ -23,8 +23,8 @@
 ## Screenshots
 
 - [Detail bei normaler Schrift](evidence/pr118-detail-standard-fixed.png)
-- [Detail bei maximaler Schrift](evidence/pr118-accessibility-fixed.png)
-- [Abschnittsaktionen bei maximaler Schrift](evidence/pr118-section-actions-fixed.png)
+- [Detail bei Schriftstufe accessibility-extra-large](evidence/pr118-accessibility-fixed.png)
+- [Abschnittsaktionen bei Schriftstufe accessibility-extra-large](evidence/pr118-section-actions-fixed.png)
 - [Freundefilter mit Auswahl](evidence/pr118-friend-tabs-fixed.png)
 - [Profilaktion](evidence/pr118-profile-accessibility-fixed.png)
 - [Gruppenwahl](evidence/pr118-group-accessibility-fixed.png)

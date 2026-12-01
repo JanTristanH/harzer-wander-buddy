@@ -1,4 +1,5 @@
 import { Design } from '@/constants/theme';
+import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -12,7 +13,10 @@ import { useAuth } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 
 // Safari owns long presses unless text selection and its native callout are disabled.
-const webCardInteractionStyle: (ViewStyle & React.CSSProperties) | undefined = Platform.OS === 'web' ? {
+const webCardInteractionStyle: (ViewStyle & {
+  userSelect: 'none';
+  WebkitUserSelect: string; WebkitTouchCallout: string;
+}) | undefined = Platform.OS === 'web' ? {
   userSelect: 'none' as const, WebkitUserSelect: 'none', WebkitTouchCallout: 'none',
 } : undefined;
 const webCardInteractionProps = Platform.OS === 'web' ? {
@@ -142,6 +146,7 @@ function StampListItemComponent({
             {item.description?.trim() || 'Keine Beschreibung verfügbar.'}
           </Text>
 
+          <StampNoticeBadge value={item.activeNotices} />
           <View style={styles.cardMetaRow}>
             <View style={[styles.statePill, item.hasVisited ? styles.statePillVisited : styles.statePillOpen]}>
               <Feather
