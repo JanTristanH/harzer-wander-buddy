@@ -15,7 +15,7 @@ async function collectMyData(tx, id) {
   const { SELECT } = cds.ql;
   const result = { exportedAt: new Date().toISOString(), profile: null };
   result.profile = await tx.run(SELECT.one.from('hwb.db.ExternalUsers').where({ ID: id }));
-  for (const name of ['Stampings', 'StampNotes', 'Tours', 'Attachments_local', 'RouteCalculationRequest', 'PlaceSearchCache']) {
+  for (const name of ['Stampings', 'StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'RouteCalculationRequest', 'PlaceSearchCache']) {
     result[name] = await tx.run(SELECT.from(`hwb.db.${name}`).where({ createdBy: id }));
   }
   result.Friendships = await tx.run(SELECT.from('hwb.db.Friendships')
@@ -55,13 +55,14 @@ async function eraseMyData(tx, id, externalIdentity = true) {
     .where({ tour_ID: { in: tours.map(tour => tour.ID) } }));
   await tx.run(DELETE.from('hwb.db.PendingFriendshipRequests').where({ fromUser_ID: id }).or({ toUser_ID: id }));
   await tx.run(DELETE.from('hwb.db.Friendships').where({ fromUser_ID: id }).or({ toUser_ID: id }).or({ createdBy: id }));
-  for (const name of ['Stampings', 'StampNotes', 'Tours', 'Attachments_local', 'RouteCalculationRequest']) {
+  for (const name of ['Stampings', 'StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'RouteCalculationRequest']) {
     await tx.run(DELETE.from(`hwb.db.${name}`).where({ createdBy: id }));
   }
   // Scrub audit fields in shared/admin records changed by the deleted user.
-  for (const name of ['StampNotes', 'Tours', 'Attachments_local', 'PlaceSearchCache']) {
+  for (const name of ['StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'PlaceSearchCache']) {
     await tx.run(UPDATE(`hwb.db.${name}`).set({ modifiedBy: null }).where({ modifiedBy: id }));
   }
+  await tx.run(UPDATE('hwb.db.StampNotices').set({ reviewedBy: null }).where({ reviewedBy: id }));
   await tx.run(DELETE.from('hwb.db.UserBlocks').where({ fromUser: id }).or({ toUser: id }));
   await tx.run(DELETE.from('hwb.db.ContentReports').where({ createdBy: id }).or({ targetUser: id }));
   await tx.run(DELETE.from('hwb.db.PlaceSearchCache').where({ createdBy: id }));
