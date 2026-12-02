@@ -984,6 +984,7 @@ function ClassicTourEditor() {
 
   const mapRef = useRef<MapViewRef | null>(null);
   const tourSearchInputRef = useRef<TextInput | null>(null);
+  const tourMapFullscreenButtonRef = useRef<View | null>(null);
   const hasAppliedAutoStartEditModeRef = useRef(false);
   const regionRef = useRef<Region>(HARZ_REGION);
   const activeSaveRequestIdRef = useRef(0);
@@ -1030,6 +1031,7 @@ function ClassicTourEditor() {
       tourSearchInputRef.current?.blur();
       setIsSearchFocused(false);
       setIsMapFullscreen(false);
+      tourMapFullscreenButtonRef.current?.focus();
       return;
     }
     fullscreenProgress.value = withTiming(
@@ -1068,10 +1070,10 @@ function ClassicTourEditor() {
         }
       }
     };
-    document.addEventListener('keydown', closeOnEscape);
+    document.addEventListener('keydown', closeOnEscape, true);
     return () => {
       cancelAnimationFrame(focusFrame);
-      document.removeEventListener('keydown', closeOnEscape);
+      document.removeEventListener('keydown', closeOnEscape, true);
     };
   }, [closeMapFullscreen, isMapFullscreen]);
 
@@ -2812,6 +2814,7 @@ function ClassicTourEditor() {
           </View>
 
           <Pressable
+            ref={tourMapFullscreenButtonRef}
             accessibilityRole="button"
             accessibilityLabel={isFullscreen ? 'Tourkarte im Vollbild schließen' : 'Tourkarte im Vollbild öffnen'}
             onPress={isFullscreen ? closeMapFullscreen : openMapFullscreen}

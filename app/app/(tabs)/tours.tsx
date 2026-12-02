@@ -144,7 +144,11 @@ export function TourCard({
   const showOwnBadge = createdBy.isOwnTour && createdBy.label !== 'Du';
 
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={item.name}
+      onPress={onPress}
+      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       <View style={{ flexDirection: 'row', gap: 14 }}>
       <TourThumbnail svg={item.previewSvg} />
       <View style={{ flex: 1, gap: 5 }}>
@@ -634,7 +638,7 @@ export default function ToursTabScreen() {
         stickyHeaderIndices={[1]}
       />
 
-      <View pointerEvents="box-none" style={styles.floatingActions}>
+      <View pointerEvents="box-none" style={[styles.floatingActions, { bottom: floatingActionBottom }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Tour automatisch planen"
@@ -642,7 +646,7 @@ export default function ToursTabScreen() {
           onPress={() => router.push('/tours/automatic' as never)}
           style={({ pressed }) => [
             styles.floatingAddButton,
-            { bottom: floatingActionBottom + 66, borderRadius: 26, backgroundColor: '#e0ecdc' },
+            { borderRadius: 26, backgroundColor: '#e0ecdc' },
             pressed && styles.pressed,
           ]}>
           <MaterialIcons name="auto-awesome" size={25} color="#2e6b4b" />
@@ -655,7 +659,6 @@ export default function ToursTabScreen() {
             onPress={() => void handleQuickstart({ startInEditMode: true })}
             style={({ pressed }) => [
               styles.floatingAddButton,
-              { bottom: floatingActionBottom },
               isCreateDisabled && styles.floatingAddButtonDisabled,
               pressed && styles.pressed,
             ]}>
@@ -962,8 +965,9 @@ const styles = StyleSheet.create({
   floatingActions: {
     position: 'absolute',
     alignSelf: 'center',
-    bottom: 0,
-    top: 0,
+    alignItems: 'flex-end',
+    gap: 14,
+    paddingRight: 20,
     width: '100%',
     maxWidth: Layout.contentWidth,
   },
@@ -973,8 +977,6 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     height: 52,
     justifyContent: 'center',
-    position: 'absolute',
-    right: 20,
     shadowColor: AppColors.shadow,
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.2,
