@@ -37,6 +37,7 @@ test('reviewed image links and credits reach initialization and dummy CSV withou
   const [columns, ...csv] = cds.parse.csv(readFileSync(path.join(__dirname, '../db/doNotDeploy-data/hwb.db.Stampboxes.csv'), 'utf8'));
   const rows = csv.map(row => Object.fromEntries(columns.map((key, i) => [key, row[i]])));
   const images = special.filter(stamp => stamp.heroImageUrl);
+  const pendingById = new Map(planInitialization([]).missing.map(stamp => [stamp.ID, stamp]));
   assert.equal(images.length, 50);
   for (const stamp of images) {
     assert.equal(stamp.heroImageUrl, `https://www.harzer-wander-buddy.de/assets/images/stampboxes/special/${stamp.catalogKey}.webp`);
@@ -45,6 +46,7 @@ test('reviewed image links and credits reach initialization and dummy CSV withou
     const fixture = rows.find(row => row.ID === stamp.ID);
     assert.equal(fixture.heroImageUrl, stamp.heroImageUrl);
     assert.equal(fixture.imageCaption, stamp.imageCaption);
+    assert.equal(pendingById.get(stamp.ID).imageCaption, stamp.imageCaption);
   }
   const existing = { ...images[0], heroImageUrl: 'https://example.org/admin.webp', imageCaption: 'Admin credit' };
   const before = structuredClone(existing);
@@ -130,6 +132,14 @@ test('admin initialization is explicit, serialized, idempotent and preserves exi
   concurrent.forEach(result => assert.equal(result.status, 200, JSON.stringify(result.result)));
   assert.equal(concurrent.reduce((sum, result) => sum + result.result.created, 0), 150);
   assert.equal(concurrent[0].result.conflicts.length, 1);
+  const expectedImages = special.filter(stamp => stamp.heroImageUrl && stamp.catalogKey !== 'special-9910');
+  const persistedImages = await SELECT.from(Stampboxes).columns('ID', 'heroImageUrl', 'imageCaption')
+    .where({ ID: { in: expectedImages.map(stamp => stamp.ID) } });
+  assert.equal(persistedImages.length, expectedImages.length);
+  const persistedById = new Map(persistedImages.map(stamp => [stamp.ID, stamp]));
+  for (const { ID, heroImageUrl, imageCaption } of expectedImages) {
+    assert.deepEqual(persistedById.get(ID), { ID, heroImageUrl, imageCaption });
+  }
   const jungborn = special.find(s => s.catalogKey === 'special-jungborn');
   await UPDATE(Stampboxes).set({ name: 'Admin-korrigierter Name', latitude: 51.2, heroImageUrl: 'https://example.org/custom.webp', imageCaption: 'Eigener Bildnachweis' }).where({ ID: jungborn.ID });
   response = await initialize('admin', false);
