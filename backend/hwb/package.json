@@ -16,16 +16,15 @@
     "dotenv": "^16.6.1",
     "express": "^4.22.3",
     "https-proxy-agent": "7.0.6",
-    "hwb": "file:",
     "jose": "^6.2.12",
     "node-fetch": "^2.7.0",
     "proxy-from-env": "1.1.0",
     "sharp": "^0.35.5",
-    "sqlite3": "^5.1.7",
     "uuid": "^9.0.1"
   },
   "devDependencies": {
-    "@sap/cds-dk": "^7.9.10"
+    "@sap/cds-dk": "^7.9.10",
+    "sqlite3": "^5.1.7"
   },
   "scripts": {
     "dev:basic:cap": "npm run watch:basic",
@@ -164,8 +163,8 @@
       "url": "http://localhost:4004/app/rnweb"
     },
     "production": {
-      "description": "Bestehendes Container-Profil mit PostgreSQL und Supabase Auth.",
-      "start": "npm start (im bestehenden Container mit Produktionsprofil)"
+      "description": "Produktionscontainer mit PostgreSQL und Supabase Auth.",
+      "start": "node util/startProduction.js"
     },
     "note": "Nur einen CAP-Server auf Port 4004 starten; vor dem Profilwechsel den laufenden Server beenden."
   },
