@@ -48,9 +48,18 @@ entity Attachments_local : Attachments {
 }
 
 @assert.integrity: false
+@assert.unique.catalogKey: [catalogKey]
 entity Stampboxes : cuid, PointOfInterest {
     virtual activeNotices  : LargeString;
     number                 : String(40); // to allow Sonderstempel via name
+    stampType              : String(16) default 'regular';
+    catalogKey             : String(160);
+    themeKeys              : LargeString;
+    sourceUrl              : String(2048);
+    sourceCheckedAt        : Date;
+    locationStatus         : String(24);
+    availability           : String(24);
+    identityStatus         : String(24);
     validFrom              : Timestamp;
     validTo                : Timestamp;
     orderBy                : String(40);
@@ -150,6 +159,7 @@ entity StampNotes : cuid, managed {
 
 @cds.autoexpose
 entity Tours : cuid, managed {
+    previewSvg            : LargeString @readonly;
     name                  : String;
     /** distance in meters */
     distance              : Integer64;
@@ -231,4 +241,34 @@ entity StampNotices : cuid, managed {
 entity NoticeSyncState {
     key ID      : String(20);
     checkedAt   : Timestamp;
+}
+
+
+// Curated editions of booklets and named trails, separate from users' Tours.
+@assert.unique.catalogEdition: [code, edition]
+@assert.unique.activeBadge: [activeBadgeId]
+entity ThemeCollections : cuid, managed {
+    code                  : String(100) not null;
+    edition               : String(80) not null;
+    name                  : String(255) not null;
+    kind                  : String(20) enum { booklet; trail; };
+    sourceUrl             : String(2048);
+    reviewedAt            : Date;
+    rulesNote             : String(2048);
+    badgeId               : String(40);
+    activeBadgeId         : String(40);
+    expectedStampCount    : Integer;
+    minimumOptionalCount  : Integer default 0;
+    regularVisitTarget    : Integer default 0;
+    published             : Boolean default false;
+    revision              : Integer default 1;
+    entries               : Association to many ThemeStampLinks on entries.collection = $self;
+}
+
+@assert.integrity: true
+entity ThemeStampLinks {
+    key collection : Association to ThemeCollections;
+    key stamp      : Association to Stampboxes;
+    position       : Integer;
+    required       : Boolean default true;
 }

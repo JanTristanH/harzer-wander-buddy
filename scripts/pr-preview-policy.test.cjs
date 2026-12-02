@@ -71,3 +71,10 @@ test('preview image includes the database initializer for the official sync lock
   const dockerfile = fs.readFileSync(path.join(__dirname, '../deploy/preview/Dockerfile'), 'utf8');
   assert.match(dockerfile, /COPY --chown=node:node backend\/hwb\/db\/init\.js \.\/db\/init\.js/);
 });
+
+test('preview image includes the special stamp catalogue needed by the seed and runtime', () => {
+  const dockerfile = fs.readFileSync(path.join(__dirname, '../deploy/preview/Dockerfile'), 'utf8');
+  const seed = dockerfile.indexOf('RUN NODE_ENV=development CDS_ENV=dev-basic');
+  assert.ok(seed >= 0);
+  assert.match(dockerfile.slice(0, seed), /^COPY --chown=node:node backend\/hwb\/catalogue \.\/catalogue$/m);
+});
