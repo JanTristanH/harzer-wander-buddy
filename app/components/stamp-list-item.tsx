@@ -182,7 +182,7 @@ function StampListItemComponent({
 export const StampListItem = React.memo(StampListItemComponent);
 
 const styles = StyleSheet.create({
-  cardSelectable: { borderColor: '#d9e2d9' },
+  cardSelectable: { borderColor: 'rgba(46,107,75,0.22)' },
   cardSelected: { borderColor: '#2e6b4b', backgroundColor: '#edf5ee' },
   card: {
     flex: 1,
@@ -191,8 +191,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderRadius: 18,
     borderWidth: 2,
-    borderColor: 'transparent',
-    paddingHorizontal: 12,
+    borderColor: 'rgba(20,30,20,0.08)',
+    paddingHorizontal: 8,
     paddingVertical: 12,
     shadowColor: '#141e14',
     shadowOffset: { width: 0, height: 6 },
@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
   cardArtwork: {
     width: 64,
     height: 64,
-    borderRadius: 14,
+    borderRadius: 8,
   },
   cardBody: {
     flex: 1,
@@ -266,6 +266,7 @@ const styles = StyleSheet.create({
     color: '#6b7a6b',
     fontSize: 12,
     lineHeight: 16,
+    fontVariant: ['tabular-nums'],
   },
   cardChevron: {
     flexShrink: 0,
