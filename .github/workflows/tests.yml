@@ -40,6 +40,9 @@ jobs:
               assert.equal(fs.existsSync(path), false, path);
             }
             assert.ok(fs.existsSync("srv/csn.json"));
+            assert.ok(fs.existsSync("util/runAccountDeletionJob.js"));
+            assert.equal(require("./catalogue/special-stamps.json").stamps.length, 151);
+            require("./srv/special-stamp-identity");
             assert.ok(fs.existsSync("app/rnweb/index.html"));
             require("sharp")({create: {width: 2, height: 2, channels: 3, background: "red"}})
               .webp().toBuffer().then(buffer => assert.ok(buffer.length > 0))
@@ -75,7 +78,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
 
@@ -88,7 +91,7 @@ jobs:
         working-directory: app
 
       - name: Verify OTA runtime compatibility across releases
-        run: node --test scripts/fingerprint.test.cjs
+        run: node --test scripts/fingerprint.test.cjs scripts/check-ota-environment.test.cjs
         working-directory: app
 
   backend-tests:
@@ -104,7 +107,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: backend/hwb/package-lock.json
 
