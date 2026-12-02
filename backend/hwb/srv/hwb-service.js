@@ -1,4 +1,4 @@
-const { regularStampKeys, summarizeTourStamps } = require('./tour-stamp-counts');
+const { regularStampKeys, indexTourStampProgress, summarizeTourStamps } = require('./tour-stamp-counts');
 const cds = require('@sap/cds/lib')
 const {
   v4: uuidv4
@@ -122,7 +122,7 @@ module.exports = class api extends cds.ApplicationService {
     }));
 
     this.on('getVersion', async (req) => {
-      return process.env.npm_package_version;
+      return process.env.npm_package_version || require('../package.json').version;
     });
 
     this.on('acceptPendingFriendshipRequest', acceptPendingFriendshipRequest);
@@ -314,62 +314,49 @@ async function onTourRead(req, next) {
   return bReturnOnlyFirst ? result[0] : result;
 }
 
-function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
-  if (!tours) {
-    return Promise.resolve([]);
+async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
+  if (!tours || tours.length === 0) return tours || [];
+
+  const users = [...new Set([...groupUserIds, currentUserId].filter(Boolean))];
+  const stampBoxes = await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
+  const visits = users.length
+    ? await SELECT.distinct.from(db.Stampings).columns('createdBy', 'stamp_ID')
+      .where({ createdBy: { in: users }, stamp_ID: { '!=': null } })
+    : [];
+  const stampProgress = indexTourStampProgress(stampBoxes, visits);
+
+  // Fetch all links and small edge metadata once per page, rather than per tour.
+  const tourIds = tours.map(tour => tour.ID).filter(Boolean);
+  const links = tourIds.length
+    ? await SELECT.from(db.Tour2TravelTime).columns('tour_ID', 'travelTime_ID', 'rank')
+      .where({ tour_ID: { in: tourIds } }).orderBy('rank')
+    : [];
+  const edgeIds = [...new Set(links.map(link => link.travelTime_ID))];
+  const edges = edgeIds.length
+    ? await SELECT.from(db.TravelTimes).columns('ID', 'fromPoi', 'toPoi').where({ ID: { in: edgeIds } })
+    : [];
+  const edgeById = new Map(edges.map(edge => [edge.ID, edge]));
+  const linksByTour = new Map();
+  for (const link of links) {
+    if (!linksByTour.has(link.tour_ID)) linksByTour.set(link.tour_ID, []);
+    linksByTour.get(link.tour_ID).push(link);
   }
 
-  return new Promise(async (resolve, reject) => {
-    // Query stampings where createdBy is in the provided group.
-    const users = [...new Set([...groupUserIds, currentUserId].filter(Boolean))];
-    const aStampings = await SELECT.from(db.Stampings).where({ createdBy: { in: users } });
-    const stampBoxes = await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
-
-    const result = await Promise.all(
-      tours?.map(tour => {
-        return new Promise(async (resolve, reject) => {
-          try {
-            tour.groupSize = groupUserIds.length;
-            const tourId = tour.ID;
-            let toPois;
-            if (tourId) {
-              const ttt = await SELECT
-                .from(db.Tour2TravelTime)
-                .where({ tour_ID: tourId });
-              ttt.sort((a, b) => a.rank - b.rank);
-
-              const tt = await SELECT
-              .from(db.TravelTimes)
-              .where({ ID: { in: ttt.map(t => t.travelTime_ID) } });
-          
-              toPois = tt.map(t => t.toPoi);
-
-              if (tt.length > 0 && ttt.length > 0) {
-                const firstTravelTime = tt.filter( tt => tt.ID == ttt[0].travelTime_ID)[0];
-                toPois.push(firstTravelTime.fromPoi);
-              }
-            } else {
-              toPois = tour.path?.flatMap(p => p.poi ? [p.poi] : [p.fromPoi, p.toPoi]).filter(Boolean)
-            }
-            if (!toPois) {
-              tour.AverageGroupStampings = 0;
-              tour.stampCount = 0;
-              tour.newStampCountForUser = 0;
-              resolve(tour);
-              return;
-            }
-            const summary = summarizeTourStamps(stampBoxes, toPois, aStampings, currentUserId, groupUserIds);
-            Object.assign(tour, summary);
-
-            resolve(tour);
-          } catch (error) {
-            reject(error);
-          }
-        });
-      })
-    );
-    resolve(result);
-  });
+  for (const tour of tours) {
+    tour.groupSize = groupUserIds.length;
+    let toPois = tour.path?.flatMap(leg => leg.poi ? [leg.poi] : [leg.fromPoi, leg.toPoi]);
+    if (tour.ID) {
+      const tourLinks = linksByTour.get(tour.ID) || [];
+      // The old IN query counted each edge once, even if several links referred to it.
+      const tourEdges = [...new Set(tourLinks.map(link => link.travelTime_ID))]
+        .map(id => edgeById.get(id)).filter(Boolean);
+      toPois = tourEdges.map(edge => edge.toPoi);
+      const firstEdge = edgeById.get(tourLinks[0]?.travelTime_ID);
+      if (firstEdge) toPois.push(firstEdge.fromPoi);
+    }
+    Object.assign(tour, summarizeTourStamps(stampProgress, toPois || [], currentUserId, groupUserIds));
+  }
+  return tours;
 }
 
 async function onStampboxesRead(req, next) {
@@ -396,12 +383,19 @@ async function onStampboxesRead(req, next) {
       ? await require('./community-safety').visibleUserIds(req, groupFilterStampings.split(',').map(u => u.trim()))
       : [req.user.id];
 
-  const aStampings = await SELECT.from(db.Stampings).where({ createdBy: { in: groupUserIds } });
+  const boxIds = stampBoxes.map(box => box.ID).filter(Boolean);
+  if (boxIds.length === 0) return bReturnOnlyFirst ? stampBoxes[0] : stampBoxes;
+  const aStampings = await SELECT.distinct.from(db.Stampings).columns('stamp_ID', 'createdBy')
+    .where({ createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } });
   const aUsers = await SELECT.from(db.ExternalUsers).where({ ID: { in: groupUserIds } });
+  const usersByStamp = new Map();
+  for (const stamping of aStampings) {
+    if (!usersByStamp.has(stamping.stamp_ID)) usersByStamp.set(stamping.stamp_ID, new Set());
+    usersByStamp.get(stamping.stamp_ID).add(stamping.createdBy);
+  }
 
   const result = stampBoxes.map(box => {
-    const boxStampings = aStampings.filter(s => s.stamp_ID == box.ID);
-    const stampedUserIds = [...new Set(boxStampings.map(s => s.createdBy))];
+    const stampedUserIds = [...(usersByStamp.get(box.ID) || [])];
 
     // Populate the custom fields:
     box.hasVisited = stampedUserIds.includes(req.user.id);
@@ -423,6 +417,7 @@ async function onStampboxesRead(req, next) {
 
     return box;
   });
+  if (stampBoxes.$count !== undefined) result.$count = stampBoxes.$count;
   return bReturnOnlyFirst ? result[0] : result;
 }
 
@@ -811,8 +806,8 @@ async function handleTourByPOIList(req, options = { persist: true }) {
   }
 
   let distance = 0, duration = 0, stampCount = 0, newStampCountForUser = 0, idListTravelTimes = "", totalElevationGain = 0, totalElevationLoss = 0;
-  const summary = summarizeTourStamps(aStampBoxes, aPois,
-    aUserStampings.map(visit => ({ ...visit, createdBy: req.user.id })), req.user.id);
+  const summary = summarizeTourStamps(indexTourStampProgress(aStampBoxes,
+    aUserStampings.map(visit => ({ ...visit, createdBy: req.user.id }))), aPois, req.user.id);
   stampCount = summary.stampCount;
   newStampCountForUser = summary.newStampCountForUser;
 
@@ -933,9 +928,10 @@ async function getTourByIdListTravelTimes(req) {
     .where({ ID: { in: aPathIds } })
     .from(typedTravelTimes);
 
-  let aStampBoxes = await SELECT.from(Stampboxes);
+  const aStampBoxes = await SELECT.from(Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
   const currentUser = req.user.id; // Get the current user ID
-  let aStampingForUser = await SELECT.from(Stampings).where({ createdBy: currentUser });
+  const aStampingForUser = await SELECT.distinct.from(Stampings).columns('createdBy', 'stamp_ID')
+    .where({ createdBy: currentUser });
 
 
   let distance = 0, duration = 0, stampCount = 0, newStampCountForUser = 0;
@@ -950,8 +946,8 @@ async function getTourByIdListTravelTimes(req) {
     };
   }
 
-  const summary = summarizeTourStamps(aStampBoxes,
-    aTravelTimesWithPositionString.flatMap(leg => [leg.fromPoi, leg.toPoi]), aStampingForUser, currentUser);
+  const summary = summarizeTourStamps(indexTourStampProgress(aStampBoxes, aStampingForUser),
+    aTravelTimesWithPositionString.flatMap(leg => [leg.fromPoi, leg.toPoi]), currentUser);
   stampCount = summary.stampCount;
   newStampCountForUser = summary.newStampCountForUser;
 
@@ -2034,38 +2030,14 @@ async function getUsersProgress(req) {
     return JSON.stringify([]);
   }
 
-  const allStampboxes = await SELECT
-    .from(Stampboxes)
-    .columns('ID', 'number', 'stampType', 'catalogKey');
-  const regular = new Map(allStampboxes.filter(stamp => stamp.stampType !== 'special' && !/^(special-|hwn:special:)/.test(stamp.catalogKey || '') && /^\d+$/.test(stamp.number) && Number(stamp.number) >= 1 && Number(stamp.number) <= 222).map(stamp => [stamp.ID, String(Number(stamp.number))]));
-  const totalCount = new Set(regular.values()).size;
-
-  const stampings = await SELECT
-    .from(Stampings)
-    .columns('createdBy', 'stamp_ID')
-    .where({
-      createdBy: { in: userIds }
-    });
-  const stampedIdsByUser = new Map();
-
-  for (const stamping of stampings) {
-    const userId = stamping.createdBy;
-    const stampId = regular.get(stamping.stamp_ID);
-    if (!userId || !stampId) {
-      continue;
-    }
-
-    let stampedIds = stampedIdsByUser.get(userId);
-    if (!stampedIds) {
-      stampedIds = new Set();
-      stampedIdsByUser.set(userId, stampedIds);
-    }
-
-    stampedIds.add(stampId);
-  }
+  const stamps = await SELECT.from(Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
+  const visits = await SELECT.distinct.from(Stampings).columns('createdBy', 'stamp_ID')
+    .where({ createdBy: { in: userIds }, stamp_ID: { '!=': null } });
+  const { keys, visitedByUser } = indexTourStampProgress(stamps, visits);
+  const totalCount = new Set(keys.values()).size;
 
   const progress = userIds.map(userId => {
-    const visitedCount = stampedIdsByUser.get(userId)?.size || 0;
+    const visitedCount = visitedByUser.get(userId)?.size || 0;
     const completionPercent = totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
 
     return {

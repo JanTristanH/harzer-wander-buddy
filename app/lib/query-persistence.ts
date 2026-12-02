@@ -6,11 +6,35 @@ import { isStaticWebsite } from '@/lib/static-website';
 const QUERY_PERSISTENCE_STORAGE_KEY = 'hwb-react-query-cache-v1';
 const QUERY_PERSISTENCE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 
-export const queryPersister = createAsyncStoragePersister({
-  storage: AsyncStorage,
-  key: QUERY_PERSISTENCE_STORAGE_KEY,
-  throttleTime: 1000,
-});
+let cacheEpoch = 0;
+let pendingStorageWrite = Promise.resolve();
+
+function queueStorageWrite(operation: () => Promise<void>) {
+  const write = pendingStorageWrite.then(operation);
+  pendingStorageWrite = write.catch(() => undefined);
+  return write;
+}
+
+function createQueryPersister(epoch: number) {
+  return createAsyncStoragePersister({
+    storage: {
+      getItem: key => AsyncStorage.getItem(key),
+      removeItem: key => AsyncStorage.removeItem(key),
+      setItem: (key, value) => queueStorageWrite(async () => {
+        if (epoch === cacheEpoch) await AsyncStorage.setItem(key, value);
+      }),
+    },
+    key: QUERY_PERSISTENCE_STORAGE_KEY,
+    throttleTime: 1000,
+  });
+}
+
+let activePersister = createQueryPersister(cacheEpoch);
+export const queryPersister: typeof activePersister = {
+  persistClient: cache => activePersister.persistClient(cache),
+  restoreClient: () => activePersister.restoreClient(),
+  removeClient: clearPersistedQueryCache,
+};
 
 export const queryPersistOptions = {
   persister: queryPersister,
@@ -25,5 +49,7 @@ export const queryPersistOptions = {
 };
 
 export async function clearPersistedQueryCache() {
-  await AsyncStorage.removeItem(QUERY_PERSISTENCE_STORAGE_KEY);
+  // A throttled snapshot from the previous account can still be queued.
+  activePersister = createQueryPersister(++cacheEpoch);
+  await queueStorageWrite(() => AsyncStorage.removeItem(QUERY_PERSISTENCE_STORAGE_KEY));
 }

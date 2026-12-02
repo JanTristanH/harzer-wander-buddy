@@ -1,3 +1,4 @@
+import { useIsRestoring } from '@tanstack/react-query';
 import type { Provider, Session } from '@supabase/supabase-js';
 import * as AuthSession from 'expo-auth-session';
 import Constants from 'expo-constants';
@@ -51,6 +52,17 @@ type AuthContextValue = {
   setCurrentUserProfile: (profile: CurrentUserProfileData | null) => void;
 };
 
+const PROFILE_STALE_TIME = 15 * 60 * 1000;
+const CACHE_OWNER_KEY = 'hwb-supabase-cache-owner';
+
+function profileKey(id: string) {
+  return `hwb-supabase-profile-${appConfig.supabaseUrl.replace(/[^a-zA-Z0-9.-]/g, '-')}-${id}`;
+}
+
+function storeProfile(id: string, profile: CurrentUserProfileData, fetchedAt = Date.now()) {
+  return authStorage.setItem(profileKey(id), JSON.stringify({ profile, fetchedAt }));
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: React.PropsWithChildren) {
   if (isStaticWebsite) return <StaticWebsiteAuthProvider>{children}</StaticWebsiteAuthProvider>;
@@ -76,13 +88,15 @@ function StaticWebsiteAuthProvider({ children }: React.PropsWithChildren) {
 }
 
 function BasicAuthProvider({ children }: React.PropsWithChildren) {
+  const isRestoringQueries = useIsRestoring();
   const { isOffline } = useConnectivity();
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [currentUserProfile, setCurrentUserProfile] = useState<CurrentUserProfileData | null>(null);
-  const [isLoading, setIsLoading] = useState(Platform.OS !== 'web');
+  const [isLoading, setIsLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const sessionRevision = useRef(0);
   useEffect(() => {
+    if (isRestoringQueries) return;
     let active = true;
     async function restoreSession() {
       try {
@@ -99,7 +113,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     }
     void restoreSession();
     return () => { active = false; };
-  }, []);
+  }, [isRestoringQueries]);
   const updateCurrentUserProfileState = useCallback((profile: CurrentUserProfileData | null) => {
     setCurrentUserProfile((currentProfile) =>
       profile && currentProfile?.id === profile.id && typeof profile.onboardingCompleted !== 'boolean'
@@ -185,6 +199,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
 }
 
 function SsoAuthProvider({ children }: React.PropsWithChildren) {
+  const isRestoringQueries = useIsRestoring();
   const { isOffline } = useConnectivity();
   const [session, setSession] = useState<Session | null>(null);
   const [currentUserProfile, setProfile] = useState<CurrentUserProfileData | null>(null);
@@ -204,7 +219,6 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const redirectUri = Platform.OS === 'web'
     ? `${typeof window !== 'undefined' ? window.location.origin : ''}${Constants.expoConfig?.experiments?.baseUrl || ''}/auth/callback`
     : AuthSession.makeRedirectUri({ scheme: 'harzerwanderbuddyapp', path: 'auth/callback' });
-  const profileKey = (id: string) => `hwb-supabase-profile-${appConfig.supabaseUrl.replace(/[^a-zA-Z0-9.-]/g, '-')}-${id}`;
   const clearCaches = useCallback(async () => {
     await queryClient.cancelQueries(); queryClient.clear(); await clearPersistedQueryCache();
   }, []);
@@ -212,24 +226,31 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     if (next && signedOut.current) return;
     const turn = ++revision.current;
     const owner = next ? `${appConfig.supabaseUrl}|${next.user.id}` : '';
-    const previous = await authStorage.getItem('hwb-supabase-cache-owner');
+    const previous = await authStorage.getItem(CACHE_OWNER_KEY);
     if (turn !== revision.current) return;
     if (previous !== owner) {
-      setSession(null); setProfile(null);
+      live.current = null;
+      setSession(null);
+      setProfile(null);
       await clearCaches();
-      await authStorage.setItem('hwb-supabase-cache-owner', owner);
+      if (turn !== revision.current) return;
+      await authStorage.setItem(CACHE_OWNER_KEY, owner);
     }
     if (turn !== revision.current) return;
     live.current = next; setSession(next);
     if (!next) { setProfile(null); setLoading(false); return; }
     const stored = await authStorage.getItem(profileKey(next.user.id));
     if (turn !== revision.current) return;
-    setProfile(stored ? JSON.parse(stored) : null);
-    if (offline.current) { setLoading(false); return; }
+    // Older versions stored the profile directly, without a freshness timestamp.
+    const snapshot = stored ? JSON.parse(stored) : null;
+    const cached = snapshot?.profile ?? snapshot;
+    setProfile(cached);
+    if (cached || offline.current) setLoading(false);
+    if (offline.current || (cached && Number.isFinite(snapshot.fetchedAt) && Date.now() - snapshot.fetchedAt < PROFILE_STALE_TIME)) return;
     try {
       const profile = await fetchCurrentUserProfile(next.access_token);
       if (turn !== revision.current) return;
-      await authStorage.setItem(profileKey(next.user.id), JSON.stringify(profile));
+      await storeProfile(next.user.id, profile);
       if (turn === revision.current) setProfile(profile);
     } catch (error) {
       if (turn === revision.current && error instanceof Error && error.name === 'UnauthorizedError') {
@@ -267,38 +288,56 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     } catch { setError('Anmeldelink konnte nicht verarbeitet werden. Bitte erneut anfordern.'); return false; }
   }, [redirectUri, applySession]);
   useEffect(() => {
+    if (isRestoringQueries) return;
     if (configError) { void clearCaches(); setLoading(false); return; }
-    const supabase = getSupabase();
     let active = true;
+    const failRestore = () => {
+      if (active) { setError('Sitzung konnte nicht geladen werden.'); setLoading(false); }
+    };
+
+    if (isOffline) {
+      // Initializing the SDK can refresh an expired token. Use local storage until
+      // reachability is confirmed, then let Supabase revalidate the session.
+      void authStorage.getItem(supabaseStorageKey).then(raw => {
+        if (!active) return;
+        const cached = raw ? JSON.parse(raw) as Session : null;
+        return applySession(cached?.user?.id && cached.access_token && cached.refresh_token ? cached : null);
+      }).catch(failRestore);
+      return () => { active = false; };
+    }
+
+    const supabase = getSupabase();
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {
+      if (event === 'INITIAL_SESSION') return;
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
       // Leave the SDK's auth lock before making async auth calls.
-      setTimeout(() => { if (active && !(event === 'INITIAL_SESSION' && !next && offline.current)) void applySession(next).catch(() => setError('Sitzung konnte nicht geladen werden.')); }, 0);
+      setTimeout(() => { if (active) void applySession(next).catch(failRestore); }, 0);
     });
-    void (async () => {
-      // Read-only offline restoration: never use this unverified local session for server authorization.
-      await clearLegacyAuthStorage();
-      const raw = await authStorage.getItem(supabaseStorageKey);
-      if (active && raw && offline.current) {
-        const cached = JSON.parse(raw) as Session;
-        if (cached?.user?.id && cached.access_token && cached.refresh_token) await applySession(cached);
-      }
-      const { data } = await supabase.auth.getSession();
-      if (active && !(offline.current && !data.session && live.current)) await applySession(data.session);
-    })().catch(() => { if (active) { setError('Sitzung konnte nicht geladen werden.'); setLoading(false); } });
+    // Apply the initial session only once. Subsequent events cover sign-ins and refreshes.
+    const initialRevision = revision.current;
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (active && revision.current === initialRevision && !error) return applySession(data.session);
+      if (error) failRestore();
+    }).catch(failRestore);
+    const refresh = (state: string) => {
+      if (state === 'active' && !offline.current) void supabase.auth.startAutoRefresh();
+      else void supabase.auth.stopAutoRefresh();
+    };
+    refresh(AppState.currentState);
+    const appState = AppState.addEventListener('change', refresh);
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+      appState.remove();
+      void supabase.auth.stopAutoRefresh();
+    };
+  }, [isRestoringQueries, isOffline, configError, applySession, clearCaches]);
+  useEffect(() => {
+    void clearLegacyAuthStorage().catch(() => setError('Alte Anmeldung konnte nicht entfernt werden.'));
     const links = Linking.addEventListener('url', ({ url }) => { void callback(url); });
     if (Platform.OS !== 'web') void Linking.getInitialURL().then(url => { if (url) void callback(url); }).catch(() => setError('Anmeldelink konnte nicht gelesen werden.'));
-    const refresh = (state: string) => { if (state === 'active' && !offline.current) supabase.auth.startAutoRefresh(); else supabase.auth.stopAutoRefresh(); };
-    if (Platform.OS !== 'web') refresh(AppState.currentState);
-    const appState = AppState.addEventListener('change', refresh);
-    return () => { active = false; subscription.unsubscribe(); links.remove(); appState.remove(); if (Platform.OS !== 'web') supabase.auth.stopAutoRefresh(); };
-  }, [configError, applySession, callback, clearCaches]);
-  useEffect(() => {
-    if (configError || Platform.OS === 'web') return;
-    const auth = getSupabase().auth;
-    if (!isOffline && AppState.currentState === 'active') auth.startAutoRefresh();
-    else auth.stopAutoRefresh();
-  }, [isOffline, configError]);
+    return () => links.remove();
+  }, [callback]);
   const getValidAccessToken = useCallback(async () => {
     if (isOffline || !live.current) return null;
     const owner = live.current.user.id;
@@ -314,7 +353,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     const profile = await fetchCurrentUserProfile(token);
     if (turn !== revision.current) return null;
     setProfile(profile);
-    if (live.current) await authStorage.setItem(profileKey(live.current.user.id), JSON.stringify(profile));
+    if (live.current) await storeProfile(live.current.user.id, profile);
     return profile;
   }, [getValidAccessToken]);
   const logout = useCallback(async () => {
@@ -326,7 +365,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     await clearOfflineCaches();
     const keys = await AsyncStorage.getAllKeys();
     await AsyncStorage.multiRemove(keys.filter(key => key.startsWith('hwb-offline-notes-v1:') || key.startsWith('hwb-offline-visits-v1:')));
-    const { error } = await getSupabase().auth.signOut({ scope: 'local' });
+    const error = offline.current ? null : (await getSupabase().auth.signOut({ scope: 'local' })).error;
     await authStorage.removeItem(supabaseStorageKey);
     if (error) setError('Abmeldung beim Anmeldedienst fehlgeschlagen. Bitte erneut versuchen.');
   }, [clearCaches]);
@@ -370,7 +409,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       const merged = profile && profile.id === currentUserProfile?.id && typeof profile.onboardingCompleted !== 'boolean'
         ? { ...profile, onboardingCompleted: currentUserProfile.onboardingCompleted } : profile;
       setProfile(merged);
-      if (live.current && merged) void authStorage.setItem(profileKey(live.current.user.id), JSON.stringify(merged))
+      if (live.current && merged) void storeProfile(live.current.user.id, merged)
         .catch(() => setError('Profil konnte nicht lokal gespeichert werden.'));
     }, logout,
     resetApp: async () => {

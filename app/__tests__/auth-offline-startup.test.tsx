@@ -4,6 +4,9 @@ import { AuthProvider, useAuth } from '@/lib/auth';
 import { queryClient } from '@/lib/query-client';
 import { fetchCurrentUserProfile } from '@/lib/api';
 let mockOffline = false;
+let mockRestoring = false;
+const mockGetSession = jest.fn(async () => ({ data: { session: mockSession }, error: null }));
+jest.mock('@tanstack/react-query', () => ({ useIsRestoring: () => mockRestoring }));
 let mockSession: any = null;
 let mockLinkListener: (event: { url: string }) => void;
 let mockAuthListener: (event: string, session: any) => void;
@@ -22,7 +25,7 @@ jest.mock('@/lib/auth-storage', () => ({ clearLegacyAuthStorage: async () => {},
   removeItem: async (k: string) => { mockStorage.delete(k); },
 } }));
 jest.mock('@/lib/supabase', () => ({ supabaseStorageKey: 'session-key', getSupabase: () => ({ auth: {
-  getSession: async () => ({ data: { session: mockSession }, error: null }),
+  getSession: mockGetSession,
   onAuthStateChange: (listener: typeof mockAuthListener) => { mockAuthListener = listener; return { data: { subscription: { unsubscribe: jest.fn() } } }; },
   startAutoRefresh: mockRefreshStart, stopAutoRefresh: mockRefreshStop, signOut: mockSignOut,
   exchangeCodeForSession: mockExchange,
@@ -35,7 +38,7 @@ const session = (id: string, expired = false) => ({ user: { id }, access_token: 
 const profileKey = (id: string) => `hwb-supabase-profile-https---test.supabase.co-${id}`;
 function wrapper({ children }: React.PropsWithChildren) { return <AuthProvider>{children}</AuthProvider>; }
 beforeEach(() => {
-  jest.clearAllMocks(); mockStorage.clear(); mockOffline = false; mockSession = null;
+  jest.clearAllMocks(); mockStorage.clear(); mockOffline = false; mockRestoring = false; mockSession = null;
   (fetchCurrentUserProfile as jest.Mock).mockImplementation(async id => ({ id: `internal-${id}`, name: id, onboardingCompleted: true }));
 });
 it('keeps only the same owner offline profile and never returns an expired token for network writes', async () => {
@@ -99,4 +102,50 @@ it('never hands an outbox a different SDK user token during account transition',
   await waitFor(() => expect(hook.result.current.currentUserProfile?.id).toBe('internal-alice'));
   mockSession = session('bob');
   expect(await hook.result.current.getValidAccessToken()).toBeNull();
+});
+
+it('waits for query hydration before clearing a previous owner on an offline cold start', async () => {
+  mockRestoring = true;
+  mockOffline = true;
+  mockStorage.set('session-key', JSON.stringify(session('bob', true)));
+  mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|alice');
+  mockStorage.set(profileKey('alice'), JSON.stringify({ id: 'internal-alice', name: 'Alice' }));
+  mockStorage.set(profileKey('bob'), JSON.stringify({ id: 'internal-bob', name: 'Bob' }));
+  const hook = renderHook(useAuth, { wrapper });
+
+  expect(hook.result.current.isLoading).toBe(true);
+  expect(queryClient.clear).not.toHaveBeenCalled();
+  mockRestoring = false;
+  hook.rerender({});
+
+  await waitFor(() => expect(hook.result.current.currentUserProfile?.id).toBe('internal-bob'));
+  expect(hook.result.current.canPerformWrites).toBe(false);
+  expect(queryClient.clear).toHaveBeenCalledTimes(1);
+  expect(mockGetSession).not.toHaveBeenCalled();
+  expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
+});
+
+it('keeps a fresh profile snapshot untouched and refreshes a stale snapshot in the background', async () => {
+  mockSession = session('alice');
+  mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|alice');
+  const profile = { id: 'internal-alice', name: 'Cached Alice', onboardingCompleted: true };
+  const key = profileKey('alice');
+  const fresh = JSON.stringify({ profile, fetchedAt: Date.now() - 10_000 });
+  mockStorage.set(key, fresh);
+  const first = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+  expect(first.result.current.currentUserProfile).toEqual(profile);
+  expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
+  expect(mockStorage.get(key)).toBe(fresh);
+  first.unmount();
+
+  mockStorage.set(key, JSON.stringify({ profile, fetchedAt: Date.now() - 16 * 60_000 }));
+  let resolve!: (profile: unknown) => void;
+  (fetchCurrentUserProfile as jest.Mock).mockReturnValueOnce(new Promise(r => { resolve = r; }));
+  const second = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(second.result.current.isLoading).toBe(false));
+  expect(second.result.current.currentUserProfile).toEqual(profile);
+  expect(fetchCurrentUserProfile).toHaveBeenCalledTimes(1);
+  await act(async () => { resolve({ ...profile, name: 'Updated Alice' }); });
+  expect(second.result.current.currentUserProfile?.name).toBe('Updated Alice');
 });

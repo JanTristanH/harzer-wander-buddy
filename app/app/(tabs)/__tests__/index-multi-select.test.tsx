@@ -70,6 +70,22 @@ it('shows only missing goal stamps and allows resetting the goal filter',async (
   expect(mockSetParams).toHaveBeenCalledWith({badgeGoal:''});
 });
 
+it('uses the displayed regular stamp count for the percentage throughout the animation', async () => {
+  mockStamps.push({ ID: 'special', number: '9001', name: 'Sonderstempel', hasVisited: true });
+  try {
+    render(<StampsScreen />);
+    expect(screen.getByText('0 von 2 Stempelstellen')).toBeTruthy();
+    expect(screen.getByText('0%')).toBeTruthy();
+
+    await act(async () => { jest.runAllTimers(); });
+
+    expect(screen.getByText('1 von 2 Stempelstellen')).toBeTruthy();
+    expect(screen.getByText('50%')).toBeTruthy();
+  } finally {
+    mockStamps.pop();
+  }
+});
+
 it('opens details normally, then toggles rows without navigation after holding', async () => {
   await openScreen();
   fireEvent.press(screen.getByTestId('stamp-list-item-open'));

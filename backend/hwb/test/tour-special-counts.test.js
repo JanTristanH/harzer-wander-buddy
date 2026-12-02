@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { randomUUID } = require('node:crypto');
 const cds = require('@sap/cds/lib');
-const { summarizeTourStamps } = require('../srv/tour-stamp-counts');
+const { indexTourStampProgress, summarizeTourStamps } = require('../srv/tour-stamp-counts');
 
 test('tour counts use unique regular identities, including visits at earlier locations', () => {
   const stamps = [
@@ -12,9 +12,10 @@ test('tour counts use unique regular identities, including visits at earlier loc
   ];
   const visits = [{ stamp_ID: 'old1', createdBy: 'alice' }, { stamp_ID: 'old1', createdBy: 'alice' },
     { stamp_ID: 's1', createdBy: 'alice' }, { stamp_ID: 's2', createdBy: 'bob' }];
-  assert.deepEqual(summarizeTourStamps(stamps, ['r1', 's1', 'r2', 'r1', 's2'], visits, 'alice', ['alice', 'bob']),
+  const progress = indexTourStampProgress(stamps, visits);
+  assert.deepEqual(summarizeTourStamps(progress, ['r1', 's1', 'r2', 'r1', 's2'], 'alice', ['alice', 'bob']),
     { stampCount: 2, newStampCountForUser: 1, AverageGroupStampings: 0.5 });
-  assert.deepEqual(summarizeTourStamps(stamps, ['s1', 's2'], visits, 'alice', ['alice', 'bob']),
+  assert.deepEqual(summarizeTourStamps(progress, ['s1', 's2'], 'alice', ['alice', 'bob']),
     { stampCount: 0, newStampCountForUser: 0, AverageGroupStampings: 0 });
 });
 

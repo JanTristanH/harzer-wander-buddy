@@ -9,9 +9,8 @@ function regularStampKeys(stamps) {
   return new Map(stamps.map(stamp => [stamp.ID, regularStampKey(stamp)]).filter(([, key]) => key));
 }
 
-function summarizeTourStamps(stamps, poiIds, visits, currentUserId, groupUserIds = []) {
+function indexTourStampProgress(stamps, visits) {
   const keys = regularStampKeys(stamps);
-  const tourKeys = new Set(poiIds.map(id => keys.get(id)).filter(Boolean));
   const visitedByUser = new Map();
   for (const visit of visits) {
     const key = keys.get(visit.stamp_ID);
@@ -19,6 +18,11 @@ function summarizeTourStamps(stamps, poiIds, visits, currentUserId, groupUserIds
     if (!visitedByUser.has(visit.createdBy)) visitedByUser.set(visit.createdBy, new Set());
     visitedByUser.get(visit.createdBy).add(key);
   }
+  return { keys, visitedByUser };
+}
+
+function summarizeTourStamps({ keys, visitedByUser }, poiIds, currentUserId, groupUserIds = []) {
+  const tourKeys = new Set(poiIds.map(id => keys.get(id)).filter(Boolean));
   const own = visitedByUser.get(currentUserId) || new Set();
   const group = [...new Set(groupUserIds)];
   const groupTotal = group.reduce((total, userId) => total + [...tourKeys]
@@ -30,4 +34,4 @@ function summarizeTourStamps(stamps, poiIds, visits, currentUserId, groupUserIds
   };
 }
 
-module.exports = { regularStampKey, regularStampKeys, summarizeTourStamps };
+module.exports = { regularStampKey, regularStampKeys, indexTourStampProgress, summarizeTourStamps };

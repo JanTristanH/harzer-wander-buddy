@@ -466,7 +466,7 @@ export default function StampsScreen() {
   );
 
   const { visited: visitedCount, total: totalCount } = useMemo(() => regularStampCounts(stamps), [stamps]);
-  const progressPercent = totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
+  const progressPercent = totalCount > 0 ? Math.round((animatedVisitedCount / totalCount) * 100) : 0;
   const hasCompletedAllStamps =
     visitedCount >= COMPLETION_STAMP_COUNT && totalCount >= COMPLETION_STAMP_COUNT;
   const progressRatio = totalCount > 0 ? visitedCount / totalCount : 0;
@@ -732,7 +732,7 @@ export default function StampsScreen() {
     let isActive = true;
     const replay = lastProgressRun.current !== progressAnimationRunId;
     lastProgressRun.current = progressAnimationRunId;
-    const fromCount = replay ? 0 : previousVisitedCount.current;
+    const fromCount = replay ? 0 : Math.min(previousVisitedCount.current, totalCount);
     previousVisitedCount.current = visitedCount;
     const listenerId = visitedCountAnimation.addListener(({ value }) => {
       if (!isActive) {
