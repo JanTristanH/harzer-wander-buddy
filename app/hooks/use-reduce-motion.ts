@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
-/** Start without decorative motion until the system preference is known. */
-export function useReduceMotion() {
-  const [reduced, setReduced] = useState(true);
+/** Default to reduced motion until the system preference is known. */
+export function useReduceMotion(initiallyReduced = true) {
+  const [reduced, setReduced] = useState(initiallyReduced);
 
   useEffect(() => {
     let active = true;

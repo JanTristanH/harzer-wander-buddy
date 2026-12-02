@@ -1,4 +1,6 @@
 import { AppColors, Design } from '@/constants/theme';
+import { StampCatalogFilters } from '@/components/stamp-catalog-filters';
+import { matchesStampType, regularStampCounts, stampThemes, matchesStampTheme, SPECIAL_STAMP_COLOR, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { Feather } from '@expo/vector-icons';
@@ -23,6 +25,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
@@ -48,8 +51,8 @@ type RemovalPlan = { stampId: string; visitIds: string[] }[];
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'Alle' },
-  { key: 'visited', label: 'Besucht' },
   { key: 'open', label: 'Unbesucht' },
+  { key: 'visited', label: 'Besucht' },
   { key: 'near', label: 'In der Nähe' },
   { key: 'relocated', label: 'Verlegt' },
 ];
@@ -153,11 +156,11 @@ function isRelocatedStamp(validTo?: string) {
 
 export default function StampsScreen() {
   const router = useRouter();
-  const reduceMotion = useReduceMotion();
+  const initiallyReduced = useReducedMotion();
+  const reducedMotion = useReduceMotion(initiallyReduced);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, logout } = useAuth();
   const visibleFilters = useMemo(() => isAuthenticated ? FILTERS : FILTERS.filter((filter) => filter.key !== 'visited' && filter.key !== 'open'), [isAuthenticated]);
-  const reducedMotion = reduceMotion;
   const goalParams = useLocalSearchParams<{badgeGoal?:string}>();
   const goalAlbum = useBadgeAlbum(undefined,Boolean(goalParams.badgeGoal));
   const badgeGoal = goalAlbum.data?.entries.find(entry => entry.id === goalParams.badgeGoal);
@@ -196,6 +199,8 @@ export default function StampsScreen() {
   const { fontScale } = useWindowDimensions();
   const stampRowHeight = Math.ceil((isGroupActive ? GROUP_STAMP_ROW_HEIGHT : KNOWN_STAMP_ROW_HEIGHT) * Math.max(1, fontScale));
   const [query, setQuery] = useState('');
+  const [stampType, setStampType] = useState<StampTypeFilter>('all');
+  const [stampTheme, setStampTheme] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
   useEffect(() => {
     if (goalParams.badgeGoal) {
@@ -255,7 +260,7 @@ export default function StampsScreen() {
   // Preserve selection across searches; reset when the filter or group changes.
   useEffect(() => {
     cancelSelection();
-  }, [activeFilter, selectedFriendKey, cancelSelection]);
+  }, [activeFilter, selectedFriendKey, cancelSelection, stampType, stampTheme]);
 
   const beginSelection = useCallback((stampId?: string) => {
     if (!isAuthenticated || bulkBusyRef.current) return;
@@ -467,9 +472,8 @@ export default function StampsScreen() {
     [stamps, userLocation]
   );
 
-  const visitedCount = useMemo(() => stamps.filter((stamp) => stamp.hasVisited).length, [stamps]);
-  const totalCount = stamps.length;
-  const progressPercent = totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
+  const { visited: visitedCount, total: totalCount } = useMemo(() => regularStampCounts(stamps), [stamps]);
+  const progressPercent = totalCount > 0 ? Math.round((animatedVisitedCount / totalCount) * 100) : 0;
   const hasCompletedAllStamps =
     visitedCount >= COMPLETION_STAMP_COUNT && totalCount >= COMPLETION_STAMP_COUNT;
   const progressRatio = totalCount > 0 ? visitedCount / totalCount : 0;
@@ -484,6 +488,7 @@ export default function StampsScreen() {
   const filteredStamps = useMemo(
     () =>
       stampDistances.filter(({ stamp, distanceKm }) => {
+        if (!matchesStampType(stamp, stampType) || !matchesStampTheme(stamp, stampTheme)) return false;
         if (goalParams.badgeGoal) {
           if (!badgeGoal || stamp.hasVisited) return false;
           if (goalStampIds ? !goalStampIds.has(stamp.ID) : !/^\d+$/.test(stamp.number) || Number(stamp.number) < 1 || Number(stamp.number) > 222) return false;
@@ -515,9 +520,9 @@ export default function StampsScreen() {
 
         return true;
       }),
-    [activeFilter, normalizedQuery, stampDistances,goalParams.badgeGoal,badgeGoal,goalStampIds]
+    [activeFilter, normalizedQuery, stampDistances,goalParams.badgeGoal,badgeGoal,goalStampIds,stampType,stampTheme]
   );
-  const isVisitedEmptyState = activeFilter === 'visited' && visitedCount === 0;
+  const isVisitedEmptyState = activeFilter === 'visited' && filteredStamps.length === 0;
   const isNearEmptyState = activeFilter === 'near' && filteredStamps.length === 0;
   const emptyStateTitle = isVisitedEmptyState
     ? 'Noch keine Stempelstellen besucht'
@@ -734,7 +739,7 @@ export default function StampsScreen() {
     let isActive = true;
     const replay = lastProgressRun.current !== progressAnimationRunId;
     lastProgressRun.current = progressAnimationRunId;
-    const fromCount = replay ? 0 : previousVisitedCount.current;
+    const fromCount = replay ? 0 : Math.min(previousVisitedCount.current, totalCount);
     previousVisitedCount.current = visitedCount;
     const listenerId = visitedCountAnimation.addListener(({ value }) => {
       if (!isActive) {
@@ -758,7 +763,7 @@ export default function StampsScreen() {
       };
     }
 
-    if (reduceMotion) {
+    if (reducedMotion) {
       progressFillAnimation.setValue(progressRatio);
       visitedCountAnimation.setValue(visitedCount);
       setAnimatedVisitedCount(visitedCount);
@@ -798,7 +803,7 @@ export default function StampsScreen() {
       visitedCountAnimation.removeListener(listenerId);
     };
   }, [
-    reduceMotion,
+    reducedMotion,
     celebrationCount,
     offlineVisits.entries.length,
     hasCompletedAllStamps,
@@ -951,10 +956,10 @@ export default function StampsScreen() {
           const isActive = activeFilter === filter.key;
           return (
             <Pressable
+              key={filter.key}
               accessibilityRole="button"
               accessibilityState={{ selected: isActive }}
               aria-pressed={isActive}
-              key={filter.key}
               onPress={() => setActiveFilter(filter.key)}
               style={({ pressed }) => [
                 styles.filterPill,
@@ -967,7 +972,26 @@ export default function StampsScreen() {
             </Pressable>
           );
         })}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: stampType === 'special' }}
+          aria-pressed={stampType === 'special'}
+          onPress={() => { setStampType(current => current === 'special' ? 'all' : 'special'); setStampTheme(''); }}
+          style={({ pressed }) => [styles.filterPill, styles.specialFilterPill, stampType === 'special' && styles.specialFilterPillActive, pressed && styles.filterPillPressed]}>
+          <Text style={[styles.filterPillLabel, styles.specialFilterLabel, stampType === 'special' && styles.filterPillLabelActive]}>Sonderstempel</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: stampType === 'regular' }}
+          aria-pressed={stampType === 'regular'}
+          onPress={() => { setStampType(current => current === 'regular' ? 'all' : 'regular'); setStampTheme(''); }}
+          style={({ pressed }) => [styles.filterPill, stampType === 'regular' && styles.filterPillActive, pressed && styles.filterPillPressed]}>
+          <Text style={[styles.filterPillLabel, stampType === 'regular' && styles.filterPillLabelActive]}>Regulär</Text>
+        </Pressable>
       </ScrollView>
+      {stampType === 'special' ? <StampCatalogFilters themeOnly includeBadgeRelevant type={stampType} theme={stampTheme}
+        themes={[...new Set(stamps.filter(stamp => matchesStampType(stamp, 'special')).flatMap(stampThemes))].sort()} onTypeChange={setStampType}
+        onThemeChange={setStampTheme} /> : null}
 
       {activeFilter === 'near' && locationState !== 'granted' ? (
         <Text style={styles.filterHint}>
@@ -975,7 +999,7 @@ export default function StampsScreen() {
         </Text>
       ) : null}
     </View>
-  ), [activeFilter, isSearchFocused, locationState, query, visibleFilters, goalParams.badgeGoal, badgeGoal, goalAlbum.error, router]);
+  ), [activeFilter, isSearchFocused, locationState, query, visibleFilters, goalParams.badgeGoal, badgeGoal, goalAlbum.error, router, stamps, stampType, stampTheme]);
 
   const renderListItem = useCallback(
     ({ item }: { item: ListEntry }) => {
@@ -1566,6 +1590,16 @@ const styles = StyleSheet.create({
   },
   filterPillActive: {
     backgroundColor: Design.color.brand,
+  },
+  specialFilterPill: {
+    backgroundColor: '#f0e9f8',
+  },
+  specialFilterPillActive: {
+    backgroundColor: SPECIAL_STAMP_COLOR,
+  },
+  specialFilterLabel: {
+    color: SPECIAL_STAMP_COLOR,
+    fontWeight: '600',
   },
   filterPillPressed: {
     opacity: 0.85,

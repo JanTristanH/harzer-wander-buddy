@@ -49,6 +49,7 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Stempel',
+          tabBarAccessibilityLabel: 'Stempel',
           tabBarIcon: ({ color, focused }) => (
             <FloatingBarIcon color={color} focused={focused} name="index" size={24} />
           ),
@@ -58,6 +59,7 @@ export default function TabLayout() {
         name="map"
         options={{
           title: 'Karte',
+          tabBarAccessibilityLabel: 'Karte',
           tabBarIcon: ({ color, focused }) => (
             <FloatingBarIcon color={color} focused={focused} name="map" size={24} />
           ),
@@ -67,6 +69,7 @@ export default function TabLayout() {
         name="tours"
         options={{
           title: 'Touren',
+          tabBarAccessibilityLabel: 'Touren',
           tabBarIcon: ({ color, focused }) => (
             <FloatingBarIcon color={color} focused={focused} name="tours" size={24} />
           ),
@@ -76,6 +79,7 @@ export default function TabLayout() {
         name="friends"
         options={{
           title: 'Freunde',
+          tabBarAccessibilityLabel: 'Freunde',
           tabBarIcon: ({ color, focused }) => (
             <FloatingBarIcon color={color} focused={focused} name="friends" size={24} />
           ),
@@ -85,6 +89,7 @@ export default function TabLayout() {
         name="profile"
         options={{
           title: 'Profil',
+          tabBarAccessibilityLabel: 'Profil',
           tabBarIcon: ({ color, focused }) => (
             <FloatingBarIcon color={color} focused={focused} name="profile" size={24} />
           ),

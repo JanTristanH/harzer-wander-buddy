@@ -16,10 +16,11 @@ export type MapViewRef = MapView;
 type NativeMapViewProps = React.ComponentProps<typeof MapView> & {
   attributionPlacement?: 'bottom-right' | 'below-zoom';
   scrollWheelZoomEnabled?: boolean;
+  controlsAtTop?: boolean;
 };
 
 const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function NativeMapView(
-  { attributionPlacement: _attributionPlacement, scrollWheelZoomEnabled: _scrollWheelZoomEnabled, ...props },
+  { attributionPlacement: _attributionPlacement, scrollWheelZoomEnabled: _scrollWheelZoomEnabled, controlsAtTop: _controlsAtTop, ...props },
   ref
 ) {
   useEffect(() => {
