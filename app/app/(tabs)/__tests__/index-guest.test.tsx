@@ -24,6 +24,8 @@ const mockUseAuth = jest.fn();
 const mockUseFilteredStampsOverviewQuery = jest.fn();
 const mockUseGuestFilteredStampsOverviewQuery = jest.fn();
 
+jest.mock('@/hooks/use-reduce-motion', () => ({ useReduceMotion: () => true }));
+
 jest.mock('@/lib/auth', () => ({
   useAuth: () => mockUseAuth(),
   useIdTokenClaims: () => null,
@@ -215,10 +217,10 @@ describe('StampsScreen', () => {
 
     expect(screen.getByText(/Rabenklippe/)).toBeOnTheScreen();
     expect(screen.getByText(/Brocken/)).toBeOnTheScreen();
-    expect(screen.getByText(/von 2 Stempelstellen/)).toBeOnTheScreen();
+    expect(screen.getByText('Harz entdecken')).toBeOnTheScreen();
   });
 
-  it('reflects the visited progress percentage', async () => {
+  it('does not present personal visit progress to guests', async () => {
     mockGuestData([
       createStamp({ ID: 'stamp-1', hasVisited: true }),
       createStamp({ ID: 'stamp-2', number: '002', hasVisited: false }),
@@ -226,19 +228,19 @@ describe('StampsScreen', () => {
 
     await renderScreen();
 
-    // 1 of 2 stamps visited -> 50%.
-    expect(screen.getByText('50%')).toBeOnTheScreen();
+    expect(screen.queryByText('50%')).not.toBeOnTheScreen();
+    expect(screen.getByText('Harz entdecken')).toBeOnTheScreen();
   });
 
-  it('updates the catalog filter selection and keeps special visits outside regular progress', async () => {
+  it('offers catalog filters without exposing personal progress to guests', async () => {
     mockGuestData([
       createStamp({ ID: 'regular', number: '1', hasVisited: true }),
       createStamp({ ID: 'special', number: '9901', name: 'Jungborn', stampType: 'special', catalogKey: 'special-jungborn', themeKeys: '["grenzweg"]', hasVisited: true }),
     ]);
     await renderScreen();
-    expect(screen.getByText(/von 1 Stempelstellen/)).toBeOnTheScreen();
-    const mainChips = screen.getAllByRole('button', { name: /^(Alle|Unbesucht|Sonderstempel|Besucht|In der Nähe|Verlegt|Regulär)$/ });
-    expect(mainChips.slice(0, 3)).toEqual(['Alle', 'Unbesucht', 'Sonderstempel'].map(name => screen.getByRole('button', { name })));
+    expect(screen.getByText('Harz entdecken')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Unbesucht' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Besucht' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Abzeichenrelevant' })).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'Sonderstempel' }));
     expect(screen.getByRole('button', { name: 'Sonderstempel', selected: true })).toHaveStyle({ backgroundColor: '#7851a9' });
