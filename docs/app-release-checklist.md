@@ -1,5 +1,13 @@
 # App-Draft-PR: Einrichtung und Abnahmetests
 
+> PR #119 hat Anmeldung, Recovery, Export und Kontolöschung im isolierten Staging
+> geprüft. Die nachfolgenden Abschnitte enthalten auch den früheren PR-63-Stand.
+> Die [Staging-Abnahme](pr-tests/entscheidungen-pr119.md) trennt den Merge nach
+> develop von der ausstehenden Produktionsfreigabe. Die feste Sperre
+> `SUPABASE_AUTH_MIGRATION` bleibt bis zur Produktionsabnahme aktiv.
+> Architektur, Migration und Rollback stehen im [Auth-Runbook](supabase-auth-migration.md).
+
+
 Stand: 6. November 2026. Diese Liste gilt ausschließlich für App und Backend. Website-PR und Website-Verträge sind davon getrennt. Die Implementierung ist vorbereitet; produktive Anbieter-/Cloud-Einstellungen und Store-Einreichungen wurden nicht vorgenommen. Offene Punkte bleiben bis zum tatsächlichen Nachweis offen.
 
 ## Aktuelle Entscheidung: Supabase Auth im separaten PR
@@ -123,3 +131,5 @@ Store-Quellen: [Apple Guidelines](https://developer.apple.com/app-store/review/g
 Aktuelles develop `7513b1b` integriert. Datenschutz-/Moderations-APIs und native Offline-Besuchs-/Notiz-APIs bleiben erhalten. 373 App-Tests in 66 Suites und 54 Backend-Tests bestanden; TypeScript, gezieltes ESLint, PostgreSQL-Schemakompilierung und vollständiger Basic-Webexport erfolgreich. `check:legal-release` blockiert weiterhin erwartungsgemäß an Auth-Migration, Transferangaben, Scheduler-Verifikation, Provider-Löschkonfiguration und CORS-Allowlist.
 
 Lesende Prüfung des verbundenen Supabase-Zugangs: ein gesundes Projekt in eu-west-2, keine Entwicklungsbranches, Security Advisor ohne Befunde. Das beweist weder eine isolierte Staging-Umgebung noch SMTP, Migration/Restore oder die tatsächliche Providerlöschung. Kein Hosted-Schema, Konto, Vertrag oder Scheduler wurde verändert. #119 muss die technische Migration und die weiterhin offenen Abnahmen gesondert nachweisen.
+
+**Ergänzung der genaueren Prüfung:** Der leere Security-Advisor-Befund wird durch die Rechteprüfung relativiert: 15 öffentliche CAP-Tabellen ohne RLS, jeweils SELECT/INSERT/UPDATE/DELETE für anon und authenticated. [Konkreter Befund und lokal geprüfte Absicherungsvorlage](data-api-access-review.md). Vor Veröffentlichung beheben und mit der tatsächlichen Runtime-Rolle abnehmen; Hosted-Rechte wurden nicht verändert.

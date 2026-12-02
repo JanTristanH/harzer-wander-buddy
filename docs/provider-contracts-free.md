@@ -1,5 +1,13 @@
 # Öffentliche Anbieterbedingungen für die Free-Nutzung
 
+> PR #119 hat Anmeldung, Recovery, Export und Kontolöschung im isolierten Staging
+> geprüft. Die nachfolgenden Abschnitte enthalten auch den früheren PR-63-Stand.
+> Die [Staging-Abnahme](pr-tests/entscheidungen-pr119.md) trennt den Merge nach
+> develop von der ausstehenden Produktionsfreigabe. Die feste Sperre
+> `SUPABASE_AUTH_MIGRATION` bleibt bis zur Produktionsabnahme aktiv.
+> Architektur, Migration und Rollback stehen im [Auth-Runbook](supabase-auth-migration.md).
+
+
 Aktualisierung: **6. November 2026**; öffentliche Supabase-Unterlagen erneut geprüft. Grundrecherche: **30. Oktober 2026**. Grundrecherche: PR 63, `06e3ff7`; vertiefter Codeabgleich: `e8c4149`. Der Betreiber hat am 30. Oktober die Nutzung der Free-Tarife bestätigt. Die zuvor bestätigten Betriebsorte bleiben Grundlage: Auth0 US-4, Supabase eu-west-2/London, Cloud Run europe-west1/Belgien. Kontodashboards, individuell angenommene Vertragsversionen und Rechnungs-/Billing-Einstellungen wurden nicht eingesehen.
 
 Die öffentliche Recherche und der Abgleich mit dem Quellcode sind erledigt. Diese Dokumentation ersetzt die bisherige pauschale Aufgabe „Anbieterverträge suchen“. Sie unterscheidet **veröffentlichte Standardbedingungen**, **deren Anwendung auf die Nutzung im Projekt** und **verbleibende individuelle Nachweise**. Es wurden durch diesen Agenten keine Verträge angenommen oder unterzeichnet und keine Anbieter kontaktiert. Der Betreiber hat inzwischen eine Antwort des Okta Privacy Teams eingeholt; siehe Entscheidung unten.
