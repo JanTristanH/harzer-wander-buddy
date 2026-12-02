@@ -1003,12 +1003,14 @@ async function calculateHikingRoute(req) {
     return req.reject(400, error.message);
   }
   const db = this.entities('hwb.db');
-  const groupUserIds = [...new Set([req.user.id,
+  const requestedGroupUserIds = [...new Set([req.user.id,
     ...(params.groupFilterStampings || '').split(',').map(id => id.trim()).filter(Boolean)
   ])];
-  if (groupUserIds.length > 20) return req.reject(400, 'A group can contain at most 20 people.');
-  const visibleGroupIds = await require('./community-safety').visibleUserIds(req, groupUserIds);
-  const friendIds = visibleGroupIds.filter(id => id !== req.user.id);
+  if (requestedGroupUserIds.length > 20) return req.reject(400, 'A group can contain at most 20 people.');
+  const groupUserIds = requestedGroupUserIds.length > 1
+    ? await require('./community-safety').visibleUserIds(req, requestedGroupUserIds)
+    : requestedGroupUserIds;
+  const friendIds = groupUserIds.filter(id => id !== req.user.id);
   if (friendIds.length) {
     const friendships = await SELECT.from(db.Friendships).where({
       fromUser_ID: req.user.id, toUser_ID: { in: friendIds }, status: 'accepted'
@@ -1024,13 +1026,13 @@ async function calculateHikingRoute(req) {
   const edges = await SELECT.from(typedTravelTimes);
   const regularKeys = regularStampKeys(await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey'));
   const stampings = await SELECT.from(db.Stampings).columns('stamp_ID', 'createdBy')
-    .where({ createdBy: { in: visibleGroupIds } });
+    .where({ createdBy: { in: groupUserIds } });
   const parking = await determineStartingParking.call(this, params);
   let candidates = [];
   let searchLimited = false;
   for (const start of parking) {
     const result = tourAutomation.findRoutes({ ...params, startId: start.NeighborsID },
-      edges, stampings, visibleGroupIds, req.user.id, regularKeys);
+      edges, stampings, groupUserIds, req.user.id, regularKeys);
     candidates.push(...result.results);
     searchLimited ||= result.searchLimited;
   }

@@ -19,7 +19,7 @@ test('prepared Supabase Auth copy distinguishes project region, retention and mi
   assert.deepEqual(result.missing, ['LEGAL_TRANSFER_DETAILS', 'SUPABASE_AUTH_MIGRATION']);
 });
 
-test('environment values cannot declare the unimplemented Auth migration ready', () => {
+test('environment values cannot approve the production Auth rollout', () => {
   const result = legalDocuments({
     LEGAL_TRANSFER_DETAILS: 'Confirmed operator-specific transfer arrangements',
     SUPABASE_AUTH_MIGRATION: 'true',
@@ -32,7 +32,7 @@ test('environment values cannot declare the unimplemented Auth migration ready',
   assert.doesNotMatch(result.documents.privacy.text, /Obsolete Auth0 retention/);
   for (const key of ['privacy', 'deletion']) {
     assert.match(result.documents[key].text, /Entwurf für die Umstellung/);
-    assert.match(result.documents[key].text, /Staging-Abnahme stehen noch aus/);
+    assert.match(result.documents[key].text, /Produktionsfreigabe steht noch aus/);
     assert.match(result.documents[key].text, /Supabase-Auth-Anmeldekontos/);
   }
 });
@@ -45,6 +45,6 @@ test('public privacy and deletion HTML show the migration warning', () => {
     const res = { set() { return this; }, type() { return this; }, send(body) { html = body; } };
     routes.get(path)({}, res);
     assert.match(html, /role="status">Entwurf: Supabase-Auth-Umstellung/);
-    assert.match(html, /Staging-Abnahme stehen noch aus/);
+    assert.match(html, /Produktionsfreigabe steht noch aus/);
   }
 });
