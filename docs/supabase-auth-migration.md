@@ -1,13 +1,9 @@
 # Supabase Auth: Implementierung und Betreiber-Runbook
 
-Stand: 6. November 2026. Draft, keine Produktionsfreigabe. Grundlage: aktuelles
-`develop` (7513b1b) plus aktualisierter PR-63-Stand 587ff96. PR 63 bleibt separat;
-dieser Branch integriert ihn als Vorbedingung. Nach Merge von #63 den Auth-PR
-gegen develop erneut prüfen; bei Squash-Merge ggf. die reinen Auth-Commits auf
-den neuen develop-Stand übernehmen. Keine parallele Datenschutzimplementation.
-
-Die Ergebnisse der späteren Staging-Abnahme und der konkrete Merge-Stand sind
-in den [Entscheidungen zu PR #119](pr-tests/entscheidungen-pr119.md) dokumentiert.
+Der PR integriert den Squash von #63 und hat den Web-/CAP-Kontopfad im
+isolierten Supabase-Staging geprüft. Ergebnisse, Bedingungen für den
+`develop`-Merge und offene Produktionsnachweise stehen in den
+[Entscheidungen zu PR #119](pr-tests/entscheidungen-pr119.md).
 
 ## Architektur und Grenzen
 
@@ -205,9 +201,10 @@ faire Queue und physische Places-Cache-Bereinigung aus PR 63 bleiben erhalten.
   sind auch Singapur-/US-Supporttransfers. LEGAL_AUTH_RETENTION für tatsächliche
   Auth-Audit-Aufbewahrung; API-/DB-Logs, sichtbare Auth-Logs und persistente
   Auditdaten unterscheiden. Keine Auth0-14-Monatsfrist übernehmen.
-- [ ] Nach echter Provider-/Staging-Abnahme den festen SUPABASE_AUTH_MIGRATION-
-  Blocker durch überprüfte Supabase-Konfigurations-/Abnahmenachweise ersetzen.
-  Bis dahin bleibt ready=false und check:legal-release scheitert absichtlich.
+- [ ] Vor der Freigabe nach `main` den festen SUPABASE_AUTH_MIGRATION-Blocker
+  erst bei belegter Produktionsabnahme durch überprüfte Konfigurations- und
+  Betriebsnachweise ersetzen. Bis dahin bleibt `ready=false` und
+  `check:legal-release` schlägt fehl.
 - [ ] Website JanTristanH/harzer-wander-buddy-website, PR #3: Auth0-Nennungen und
   Loginlinks auf Supabase-Flows prüfen, neue SMTP-Empfänger/Transfers ergänzen,
   live /datenschutz, /impressum und Konto-Löschlink auf Erreichbarkeit testen.

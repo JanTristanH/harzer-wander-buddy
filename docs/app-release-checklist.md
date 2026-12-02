@@ -1,11 +1,11 @@
 # App-Draft-PR: Einrichtung und Abnahmetests
 
-> Stand dieses Implementierungsbranches: Supabase Auth ist im Code umgesetzt,
-> reale Dashboard-/SMTP-/Staging-Abnahme bleibt offen. Die folgenden Abschnitte
-> dokumentieren auch den vorherigen PR-63-Vorbereitungsstand. Aktuelle Architektur,
-> Migration, Rollback und konkrete Betreiberaufgaben: [Auth-Runbook](supabase-auth-migration.md).
-> SUPABASE_AUTH_MIGRATION bleibt bis zur echten Abnahme fest gesperrt;
-> LEGAL_TRANSFER_DETAILS und die Mailanbieter-Vertragszuordnung bleiben erforderlich.
+> PR #119 hat Anmeldung, Recovery, Export und Kontolöschung im isolierten Staging
+> geprüft. Die nachfolgenden Abschnitte enthalten auch den früheren PR-63-Stand.
+> Die [Staging-Abnahme](pr-tests/entscheidungen-pr119.md) trennt den Merge nach
+> develop von der ausstehenden Produktionsfreigabe. Die feste Sperre
+> `SUPABASE_AUTH_MIGRATION` bleibt bis zur Produktionsabnahme aktiv.
+> Architektur, Migration und Rollback stehen im [Auth-Runbook](supabase-auth-migration.md).
 
 
 Stand: 6. November 2026. Diese Liste gilt ausschließlich für App und Backend. Website-PR und Website-Verträge sind davon getrennt. Die Implementierung ist vorbereitet; produktive Anbieter-/Cloud-Einstellungen und Store-Einreichungen wurden nicht vorgenommen. Offene Punkte bleiben bis zum tatsächlichen Nachweis offen.

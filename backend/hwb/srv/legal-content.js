@@ -5,9 +5,9 @@ const operator = {
   email: 'info@harzer-wander-buddy.de',
   vatId: 'DE462683424',
 };
-// Supabase implementation exists; real dashboard/staging acceptance is still outstanding.
+// Supabase is verified on web staging; production rollout needs a separate approval.
 // This blocker must be resolved in that implementation PR, never by an environment override.
-const migrationNotice = 'Entwurf für die Umstellung auf Supabase Auth. Die Implementierung ist vorbereitet; die tatsächliche Providerkonfiguration und Staging-Abnahme stehen noch aus. Die folgenden Angaben gelten erst nach Freigabe der Umstellung.';
+const migrationNotice = 'Entwurf für die Umstellung auf Supabase Auth. Die Web-Funktionen sind in einer Testumgebung geprüft. Die Produktionsfreigabe steht noch aus. Die folgenden Angaben gelten erst nach Freigabe der Umstellung.';
 const hostingDetails = 'Die App-Datenbank wird bei Supabase in eu-west-2 (London, Vereinigtes Königreich) betrieben. Das App-Backend läuft auf Google Cloud Run in europe-west1 (Belgien). Für die Anmeldung nutzen wir Supabase Auth im selben Projekt und in derselben Primärregion London. Supabase Pte. Ltd. (Singapur) ist bei unserem direkten Standardvertrag der Auftragsverarbeiter; Supabase, Inc. (USA) unterstützt erforderlichen Betrieb und Support. Die separate Informationswebsite wird über GitHub Pages bereitgestellt; Domain und E-Mail werden bei STRATO betrieben. Wenn du uns per E-Mail kontaktierst, verarbeitet STRATO die für die Zustellung erforderlichen Kommunikationsdaten.';
 const authRetention = 'Wir verwenden Supabase Auth im Free-Tarif. Kontodaten, verknüpfte Anmeldeidentitäten und für die Anmeldung erforderliche Sitzungsdaten werden für die Kontofunktion verarbeitet. Nach erfolgreicher Kontolöschung wird das Nutzerkonto aus dem aktiven Supabase-Auth-Dienst entfernt. Die nachfolgend genannten API-/Datenbanklogfristen sind keine pauschale Löschfrist für sämtliche Auth-Daten oder Audit-Einträge.';
 const backupRetention = 'Bei unserem Supabase-Free-Projekt sind keine vom Betreiber konfigurierten Projekt-Backups und keine Point-in-Time-Recovery aktiviert. Wir erstellen derzeit keine zusätzlichen Datenbank-Backups. Technische Sicherungen und Restkopien beim Dienstleister unterliegen dessen DPA-Regelungen; daraus folgt keine Zusage sofortiger Entfernung aus sämtlichen Sicherungssystemen.';

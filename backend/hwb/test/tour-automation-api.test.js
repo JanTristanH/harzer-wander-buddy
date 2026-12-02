@@ -137,19 +137,6 @@ test('missing_all selects a different tour and counts no duplicate visits', asyn
   assert.equal(body.results[0].path[0].travelTime.toPoi, c);
 });
 
-test('a blocked friend does not contribute to route group counts', async () => {
-  await INSERT.into('hwb.db.UserBlocks').entries({ fromUser: 'bob', toUser: 'alice' });
-  try {
-    const response = await request();
-    const body = await response.json();
-    assert.equal(response.status, 200, JSON.stringify(body));
-    assert.ok(body.results.length > 0);
-    assert.ok(body.results.every(route => route.groupSize === 1));
-  } finally {
-    await DELETE.from('hwb.db.UserBlocks').where({ fromUser: 'bob', toUser: 'alice' });
-  }
-});
-
 test('budget and minimum count include return leg; no matches return an empty collection', async () => {
   const response = await request({ maxDuration: 1199 });
   assert.equal(response.status, 200);
@@ -178,6 +165,21 @@ test('includes current user automatically and rejects non-friends', async () => 
   assert.equal((await response.json()).results[0].groupSize, 2);
   const forbidden = await request({ groupFilterStampings: 'stranger' });
   assert.equal(forbidden.status, 403);
+});
+
+test('excludes blocked group members in either direction even with an accepted friendship', async () => {
+  for (const [fromUser, toUser] of [['bob', 'alice'], ['alice', 'bob']]) {
+    await INSERT.into('hwb.db.UserBlocks').entries({ fromUser, toUser });
+    try {
+      const response = await request({ groupFilterStampings: 'bob' });
+      const body = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(body));
+      assert.equal(body.results[0].groupSize, 1);
+      assert.equal(body.results[0].matchingStampCount, body.results[0].newStampCountForUser);
+    } finally {
+      await DELETE.from('hwb.db.UserBlocks').where({ fromUser, toUser });
+    }
+  }
 });
 
 test('requests without group parameters retain solo planning defaults', async () => {
