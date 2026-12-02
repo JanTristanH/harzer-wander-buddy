@@ -138,6 +138,9 @@ module.exports = class api extends cds.ApplicationService {
     this.on("CREATE", "StampNotes", upsertStampNote.bind(this))
     this.on('syncStampNote', syncStampNote.bind(this));
 
+    require('./account-privacy').registerAccountPrivacy(this);
+    require('./community-safety').registerCommunitySafety(this);
+
     return super.init()
   }
 }
@@ -302,7 +305,7 @@ async function onTourRead(req, next) {
 
   const groupUserIds =
     groupFilterStampings && groupFilterStampings.trim().length > 0
-      ? groupFilterStampings.split(',').map(u => u.trim())
+      ? await require('./community-safety').visibleUserIds(req, groupFilterStampings.split(',').map(u => u.trim()))
       : [req.user.id];
 
   await ensureTourPreviews(db, tours);
@@ -390,7 +393,7 @@ async function onStampboxesRead(req, next) {
 
   const groupUserIds =
     groupFilterStampings && groupFilterStampings.trim().length > 0
-      ? groupFilterStampings.split(',').map(u => u.trim())
+      ? await require('./community-safety').visibleUserIds(req, groupFilterStampings.split(',').map(u => u.trim()))
       : [req.user.id];
 
   const aStampings = await SELECT.from(db.Stampings).where({ createdBy: { in: groupUserIds } });
@@ -1000,10 +1003,13 @@ async function calculateHikingRoute(req) {
     return req.reject(400, error.message);
   }
   const db = this.entities('hwb.db');
-  const groupUserIds = [...new Set([req.user.id,
+  const requestedGroupUserIds = [...new Set([req.user.id,
     ...(params.groupFilterStampings || '').split(',').map(id => id.trim()).filter(Boolean)
   ])];
-  if (groupUserIds.length > 20) return req.reject(400, 'A group can contain at most 20 people.');
+  if (requestedGroupUserIds.length > 20) return req.reject(400, 'A group can contain at most 20 people.');
+  const groupUserIds = requestedGroupUserIds.length > 1
+    ? await require('./community-safety').visibleUserIds(req, requestedGroupUserIds)
+    : requestedGroupUserIds;
   const friendIds = groupUserIds.filter(id => id !== req.user.id);
   if (friendIds.length) {
     const friendships = await SELECT.from(db.Friendships).where({
