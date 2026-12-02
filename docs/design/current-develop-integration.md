@@ -1,5 +1,7 @@
 # UX, Abzeichen und Stempelerfolg: gemeinsamer Integrationsstand
 
+> Dieser Bericht dokumentiert die frühere Zusammenführung mit #65. [Aktuelle Abnahme nach Integration von #120](../pr-tests/entscheidungen-pr118.md).
+
 #118 enthält den aktuellen develop-Stand `7513b1b` sowie #65 (`003218d`). **#65 zuerst integrieren**, danach #118 gegen develop erneut prüfen, insbesondere nach einem Squash-Merge. Der UX-PR behält seine Zielbranch develop; sein Diff enthält bis zur Integration der Vorbedingung auch deren Funktionen. Reiner UX-/Integrationsvergleich: `003218d...design/ux-ui-review`.
 
 Die sechs Konfliktdateien wurden so aufgelöst, dass Abzeichen-Zielfilter, gemeinsamer Profil-/Fotoeditor und serverbestätigter Stempelerfolg erhalten bleiben. Suchfokus, Gastfilter, responsives Layout und reduzierte Bewegung aus dem UX-Stand bleiben aktiv. Freunde und Onboarding verwenden denselben Suchdialog und dieselbe Anfrageverwaltung. Der gemeinsame Dialog übernimmt löschbare Suche, zugängliche Benennung und 48-dp-Aktionen; der alte Profileditor leitet zum gemeinsamen Editor weiter.
