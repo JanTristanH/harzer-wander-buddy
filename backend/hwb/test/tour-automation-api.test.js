@@ -167,6 +167,21 @@ test('includes current user automatically and rejects non-friends', async () => 
   assert.equal(forbidden.status, 403);
 });
 
+test('excludes blocked group members in either direction even with an accepted friendship', async () => {
+  for (const [fromUser, toUser] of [['bob', 'alice'], ['alice', 'bob']]) {
+    await INSERT.into('hwb.db.UserBlocks').entries({ fromUser, toUser });
+    try {
+      const response = await request({ groupFilterStampings: 'bob' });
+      const body = await response.json();
+      assert.equal(response.status, 200, JSON.stringify(body));
+      assert.equal(body.results[0].groupSize, 1);
+      assert.equal(body.results[0].matchingStampCount, body.results[0].newStampCountForUser);
+    } finally {
+      await DELETE.from('hwb.db.UserBlocks').where({ fromUser, toUser });
+    }
+  }
+});
+
 test('requests without group parameters retain solo planning defaults', async () => {
   const response = await request({
     groupMode: undefined,
