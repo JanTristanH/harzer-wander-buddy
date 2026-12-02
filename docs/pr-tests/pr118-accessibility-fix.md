@@ -1,5 +1,7 @@
 # PR118: Accessibility-Findings korrigiert
 
+> Historischer Nachweis vor Integration von #120. [Aktueller Abnahmestand](entscheidungen-pr118.md).
+
 17.11.2026. Ausgangshead a107060; Codekorrekturen b914114 und ff8fd65. Aktuelles develop (UIScene-/SQLite-/Fingerprint-Basis) und #65-Persistenzfix tatsächlich in den Branch integriert.
 
 ## Änderungen
