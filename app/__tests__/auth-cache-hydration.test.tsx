@@ -16,17 +16,28 @@ jest.mock('@react-native-community/netinfo', () => ({
   default: { fetch: async () => mockNetwork, addEventListener: () => () => {} },
   useNetInfo: () => mockNetwork,
 }));
-jest.mock('expo-secure-store', () => ({
-  getItemAsync: jest.fn(async (key: string) => mockSecrets.get(key) ?? null),
-  setItemAsync: jest.fn(async (key: string, value: string) => { mockSecrets.set(key, value); }),
-  deleteItemAsync: jest.fn(async (key: string) => { mockSecrets.delete(key); }),
-}));
-jest.mock('expo-auth-session', () => ({
-  ...jest.requireActual('expo-auth-session'), fetchDiscoveryAsync: jest.fn(), refreshAsync: jest.fn(),
-}));
+const mockSession = (userId: string) => ({
+  user: { id: userId },
+  access_token: `test-token-${userId}`,
+  refresh_token: 'test-only',
+  expires_at: Math.floor(Date.now() / 1000) + 3600,
+});
 jest.mock('expo-web-browser', () => ({}));
-jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'sso', auth0Domain: 'auth.test' },
-  getMissingConfig: () => [], getAuth0ClientIdForPlatform: () => 'client' }));
+jest.mock('expo-auth-session', () => ({ makeRedirectUri: () => 'harzerwanderbuddyapp://auth/callback' }));
+jest.mock('@/lib/config', () => ({
+  appConfig: { authMode: 'sso', supabaseUrl: 'https://auth.test' },
+  getMissingConfig: () => [],
+}));
+jest.mock('@/lib/auth-storage', () => ({ clearLegacyAuthStorage: async () => {}, authStorage: {
+  getItem: async (key: string) => mockSecrets.get(key) ?? null,
+  setItem: async (key: string, value: string) => { mockSecrets.set(key, value); },
+  removeItem: async (key: string) => { mockSecrets.delete(key); },
+} }));
+jest.mock('@/lib/supabase', () => ({ supabaseStorageKey: 'session-key', getSupabase: () => ({ auth: {
+  getSession: async () => ({ data: { session: JSON.parse(mockSecrets.get('session-key') ?? 'null') }, error: null }),
+  onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+  startAutoRefresh: () => {}, stopAutoRefresh: () => {},
+} }) }));
 jest.mock('@/lib/api', () => ({ fetchCurrentUserProfile: jest.fn() }));
 jest.mock('@/lib/query-client', () => ({ queryClient: new (jest.requireActual('@tanstack/react-query').QueryClient)({
   defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity, retry: false, refetchOnMount: false } },
@@ -36,17 +47,16 @@ jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
 
 const profile = { id: 'alice', name: 'Alice', onboardingCompleted: true };
 const overview = { stamps: [{ ID: 'cached-stamp', name: 'Brocken', hasVisited: true }], lastVisited: null };
-function seedSession(userId = 'alice') {
-  const jwt = ['header', Buffer.from(JSON.stringify({ sub: userId, name: userId })).toString('base64url'), 'signature'].join('.');
-  mockSecrets.set('hwb-auth-token-response-metadata', JSON.stringify({ storageVersion: 2, issuedAt: 1, expiresIn: 60 }));
-  mockSecrets.set('hwb-auth-token-response-access-token', jwt);
-  mockSecrets.set('hwb-auth-token-response-id-token', jwt);
+const aliceProfileKey = 'hwb-supabase-profile-https---auth.test-provider-alice';
+function seedSession(userId = 'provider-alice', fetchedAt = Date.now()) {
+  mockSecrets.set('session-key', JSON.stringify(mockSession(userId)));
+  mockSecrets.set('hwb-supabase-cache-owner', 'https://auth.test|provider-alice');
+  mockSecrets.set(aliceProfileKey, JSON.stringify({ profile, fetchedAt }));
 }
 function snapshot(legacyList: boolean, updatedAt = Date.now()): PersistedClient {
   const source = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
-  source.setQueryData(['current-user-profile', 'alice'], profile, { updatedAt });
   source.setQueryData(legacyList ? queryKeys.stampsOverview('alice')
-    : queryKeys.stampsOverviewByFilter('alice', 'validToday'), overview);
+    : queryKeys.stampsOverviewByFilter('alice', 'validToday'), overview, { updatedAt });
   const result = { timestamp: Date.now(), buster: 'test', clientState: dehydrate(source) };
   source.clear();
   return result;
@@ -105,8 +115,9 @@ it('an explicitly logged-out user stays logged out on an offline restart', async
   await waitFor(() => expect(second.result.current.isLoading).toBe(false));
   expect(second.result.current.isAuthenticated).toBe(false);
   expect(second.result.current.currentUserProfile).toBeNull();
-  expect([...mockSecrets.keys()].some(key => key.startsWith('hwb-auth-token-response'))).toBe(false);
-  expect(queryClient.getQueryData(['current-user-profile', 'alice'])).toBeUndefined();
+  expect(mockSecrets.has('session-key')).toBe(false);
+  expect(mockSecrets.has(aliceProfileKey)).toBe(false);
+  expect(queryClient.getQueryData(queryKeys.stampsOverviewByFilter('alice', 'validToday'))).toBeUndefined();
   second.unmount();
 });
 
@@ -123,22 +134,22 @@ it('does not show another account profile or list from the restored cache', asyn
 });
 
 it('applying a restored account profile does not make old cached data look freshly fetched', async () => {
-  seedSession();
   const updatedAt = Date.now() - 5 * 60 * 1000;
+  seedSession('provider-alice', updatedAt);
+  const storedProfile = mockSecrets.get(aliceProfileKey);
   const { wrapper, release } = setupRestore();
   const view = renderHook(useAuth, { wrapper });
   await act(async () => { release(snapshot(false, updatedAt)); });
   await waitFor(() => expect(view.result.current.isLoading).toBe(false));
-  expect(queryClient.getQueryState(['current-user-profile', 'alice'])?.dataUpdatedAt).toBe(updatedAt);
+  expect(mockSecrets.get(aliceProfileKey)).toBe(storedProfile);
+  expect(queryClient.getQueryState(queryKeys.stampsOverviewByFilter('alice', 'validToday'))?.dataUpdatedAt).toBe(updatedAt);
   view.unmount();
 });
 
 it('shows an old profile immediately and refreshes it once in the background when online', async () => {
-  seedSession();
+  seedSession('provider-alice', Date.now() - 20 * 60 * 1000);
   mockNetwork = { isConnected: true, isInternetReachable: true };
   onlineManager.setOnline(true);
-  mockSecrets.set('hwb-auth-token-response-metadata', JSON.stringify({ storageVersion: 2,
-    issuedAt: Math.floor(Date.now() / 1000), expiresIn: 3600 }));
   let finish!: (value: typeof profile) => void;
   (fetchCurrentUserProfile as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   const { wrapper, release } = setupRestore();
@@ -153,9 +164,9 @@ it('shows an old profile immediately and refreshes it once in the background whe
 });
 
 
-it('reuses the correct offline user cache when the stored session has no separate ID token', async () => {
+it('reuses the correct offline user cache for older Supabase profile snapshots', async () => {
   seedSession();
-  mockSecrets.delete('hwb-auth-token-response-id-token');
+  mockSecrets.set(aliceProfileKey, JSON.stringify(profile));
   const { wrapper, release } = setupRestore();
   const view = renderHook(() => ({ auth: useAuth(), list: useFilteredStampsOverviewQuery('validToday') }), { wrapper });
   await act(async () => { release(snapshot(false)); });

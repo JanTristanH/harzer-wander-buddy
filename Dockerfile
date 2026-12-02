@@ -6,10 +6,11 @@ COPY backend/hwb/package*.json ./
 # Runtime deployment uses the CAP API and does not need that SDK or its HANA tooling.
 RUN --mount=type=cache,target=/root/.npm \
     --mount=type=secret,id=proxy_ca \
-    NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-/run/secrets/proxy_ca} npm ci --omit=dev --omit=peer --no-audit --no-fund \
+    NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-/run/secrets/proxy_ca} npm ci --omit=dev --no-audit --no-fund \
     && rm -rf node_modules/@sap/cds-dk \
     && test ! -d node_modules/@sap/cds-dk \
-    && test ! -d node_modules/sqlite3
+    && test ! -d node_modules/sqlite3 \
+    && node -e "require('@sap/cds')"
 
 FROM backend-deps AS model-builder
 ENV NODE_ENV=production
@@ -43,6 +44,13 @@ FROM node:22-bookworm-slim AS expo-web-exporter
 WORKDIR /usr/src/expo-app
 ARG EXPO_PUBLIC_BACKEND_URL=https://app.harzer-wander-buddy.de
 ENV EXPO_PUBLIC_BACKEND_URL=${EXPO_PUBLIC_BACKEND_URL}
+# Public client configuration is injected per environment at export time.
+ARG EXPO_PUBLIC_SUPABASE_URL
+ARG EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+ARG EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS
+ENV EXPO_PUBLIC_SUPABASE_URL=${EXPO_PUBLIC_SUPABASE_URL}
+ENV EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+ENV EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS=${EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS}
 COPY app ./
 # Mount dependencies for export instead of duplicating them in another build layer.
 RUN --mount=from=expo-web-builder,source=/usr/src/expo-app/node_modules,target=/usr/src/expo-app/node_modules,rw \
@@ -68,9 +76,10 @@ COPY --chown=65532:65532 --from=backend-deps /usr/src/app/node_modules ./node_mo
 COPY --chown=65532:65532 backend/hwb/package.json ./
 COPY --chown=65532:65532 backend/hwb/db/init.js ./db/init.js
 COPY --chown=65532:65532 backend/hwb/srv/*.js ./srv/
+COPY --chown=65532:65532 backend/hwb/catalogue/special-stamps.json backend/hwb/catalogue/special-stamp-key-aliases.json ./catalogue/
 COPY --chown=65532:65532 --from=model-builder /runtime/csn.json ./srv/csn.json
 COPY --chown=65532:65532 --from=static-assets /assets ./app
-COPY --chown=65532:65532 backend/hwb/util/deployProduction.js backend/hwb/util/startProduction.js ./util/
+COPY --chown=65532:65532 backend/hwb/util/deployProduction.js backend/hwb/util/startProduction.js backend/hwb/util/runAccountDeletionJob.js ./util/
 COPY --chown=65532:65532 --from=expo-web-exporter /usr/src/expo-app/dist ./app/rnweb
 EXPOSE 4004
 CMD ["node", "util/startProduction.js"]

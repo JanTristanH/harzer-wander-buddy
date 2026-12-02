@@ -1,3 +1,4 @@
+import { regularStampCounts } from '@/lib/stamp-catalog';
 import {
   keepPreviousData,
   useMutation,
@@ -15,6 +16,7 @@ import {
   deleteTour,
   fetchAllPointsOfInterest,
   fetchPendingNoticeCount,
+  fetchThemeCatalog,
   fetchParkingDetail,
   fetchPublicParkingDetail,
   fetchFriendsOverview,
@@ -413,8 +415,7 @@ function getCachedSelfProfileOverview(
   }
 
   const stamps = stampsOverview?.stamps ?? [];
-  const visitedCount = stamps.filter((stamp) => stamp.hasVisited).length;
-  const totalCount = stamps.length;
+  const { visited: visitedCount, total: totalCount } = regularStampCounts(stamps);
   const openCount = Math.max(0, totalCount - visitedCount);
   const completionPercent = totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
 
@@ -851,6 +852,7 @@ export function useToursOverviewQuery(options?: {
 
   return useQuery<Tour[]>({
     ...REMOTE_VISIT_REFETCH_OPTIONS,
+    placeholderData: keepPreviousData,
     queryKey: queryKeys.toursOverview(claims?.sub, groupUserIds),
     enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
     queryFn: () =>
@@ -1039,5 +1041,20 @@ export function useUpdateTourNameMutation(tourId?: string) {
         }),
       ]);
     },
+  });
+}
+
+
+
+
+export function useThemeCatalogQuery() {
+  const claims = useIdTokenClaims<AuthClaims>();
+  const { accessToken, isAuthenticated } = useAuth();
+  const authorizedRequest = useAuthorizedRequest();
+  return useQuery({
+    ...REMOTE_VISIT_REFETCH_OPTIONS,
+    queryKey: ['themeCatalog', claims?.sub],
+    enabled: Boolean(accessToken && isAuthenticated),
+    queryFn: () => authorizedRequest(fetchThemeCatalog),
   });
 }

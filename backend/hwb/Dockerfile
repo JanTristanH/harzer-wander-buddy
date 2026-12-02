@@ -6,10 +6,11 @@ COPY package*.json ./
 # Runtime deployment uses the CAP API and does not need that SDK or its HANA tooling.
 RUN --mount=type=cache,target=/root/.npm \
     --mount=type=secret,id=proxy_ca \
-    NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-/run/secrets/proxy_ca} npm ci --omit=dev --omit=peer --no-audit --no-fund \
+    NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-/run/secrets/proxy_ca} npm ci --omit=dev --no-audit --no-fund \
     && rm -rf node_modules/@sap/cds-dk \
     && test ! -d node_modules/@sap/cds-dk \
-    && test ! -d node_modules/sqlite3
+    && test ! -d node_modules/sqlite3 \
+    && node -e "require('@sap/cds')"
 
 FROM backend-deps AS model-builder
 ENV NODE_ENV=production
@@ -48,8 +49,9 @@ COPY --chown=65532:65532 --from=backend-deps /usr/src/app/node_modules ./node_mo
 COPY --chown=65532:65532 package.json ./
 COPY --chown=65532:65532 db/init.js ./db/init.js
 COPY --chown=65532:65532 srv/*.js ./srv/
+COPY --chown=65532:65532 catalogue/special-stamps.json catalogue/special-stamp-key-aliases.json ./catalogue/
 COPY --chown=65532:65532 --from=model-builder /runtime/csn.json ./srv/csn.json
 COPY --chown=65532:65532 --from=static-assets /assets ./app
-COPY --chown=65532:65532 util/deployProduction.js util/startProduction.js ./util/
+COPY --chown=65532:65532 util/deployProduction.js util/startProduction.js util/runAccountDeletionJob.js ./util/
 EXPOSE 4004
 CMD ["node", "util/startProduction.js"]

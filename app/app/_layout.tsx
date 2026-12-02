@@ -99,18 +99,18 @@ function QueryFocusBridge() {
 }
 
 function OnboardingRouteSync() {
-  const { hasCompletedOnboarding, isAuthenticated, isLoading } = useAuth();
+  const { hasCompletedOnboarding, isAuthenticated, isLoading, passwordRecovery } = useAuth();
   const router = useRouter();
   const segments = useSegments();
   const rootSegment = segments[0];
 
   useEffect(() => {
-    if (isLoading || !isAuthenticated || hasCompletedOnboarding || rootSegment === 'onboarding') {
+    if (passwordRecovery || isLoading || !isAuthenticated || hasCompletedOnboarding || ['onboarding', 'legal', 'account-privacy', 'community-safety'].includes(rootSegment || '')) {
       return;
     }
 
     router.replace('/onboarding' as never);
-  }, [hasCompletedOnboarding, isAuthenticated, isLoading, rootSegment, router]);
+  }, [passwordRecovery, hasCompletedOnboarding, isAuthenticated, isLoading, rootSegment, router]);
 
   return null;
 }
@@ -136,6 +136,8 @@ export default function RootLayout() {
                         <Stack.Screen name="profile/edit" />
                         <Stack.Screen name="profile/[userId]" />
                         <Stack.Screen name="profile/timeline/[userId]" />
+                        <Stack.Screen name="tours/automatic" />
+                        <Stack.Screen name="tours/proposal" />
                         <Stack.Screen name="tours/[id]/index" />
                         <Stack.Screen name="tours/[id]/edit" />
                         <Stack.Screen name="stamps/[id]" />
