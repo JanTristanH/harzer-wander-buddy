@@ -15,6 +15,7 @@ async function collectMyData(tx, id) {
   const { SELECT } = cds.ql;
   const result = { exportedAt: new Date().toISOString(), profile: null };
   result.profile = await tx.run(SELECT.one.from('hwb.db.ExternalUsers').where({ ID: id }));
+  result.badgeProfile = await tx.run(SELECT.one.from('hwb.db.BadgeProfiles').where({ userId: id })) ?? null;
   for (const name of ['Stampings', 'StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'RouteCalculationRequest', 'PlaceSearchCache']) {
     result[name] = await tx.run(SELECT.from(`hwb.db.${name}`).where({ createdBy: id }));
   }
@@ -59,13 +60,18 @@ async function eraseMyData(tx, id, externalIdentity = true) {
     await tx.run(DELETE.from(`hwb.db.${name}`).where({ createdBy: id }));
   }
   // Scrub audit fields in shared/admin records changed by the deleted user.
-  for (const name of ['StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'PlaceSearchCache']) {
+  for (const name of ['StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'PlaceSearchCache', 'ThemeCollections']) {
     await tx.run(UPDATE(`hwb.db.${name}`).set({ modifiedBy: null }).where({ modifiedBy: id }));
   }
-  await tx.run(UPDATE('hwb.db.StampNotices').set({ reviewedBy: null }).where({ reviewedBy: id }));
+  // Keep the managed fields when scrubbing a different audit column.
+  await tx.run(UPDATE('hwb.db.StampNotices').set({ reviewedBy: null,
+    modifiedBy: { ref: ['modifiedBy'] }, modifiedAt: { ref: ['modifiedAt'] } }).where({ reviewedBy: id }));
+  await tx.run(UPDATE('hwb.db.ThemeCollections').set({ createdBy: null,
+    modifiedBy: { ref: ['modifiedBy'] }, modifiedAt: { ref: ['modifiedAt'] } }).where({ createdBy: id }));
   await tx.run(DELETE.from('hwb.db.UserBlocks').where({ fromUser: id }).or({ toUser: id }));
   await tx.run(DELETE.from('hwb.db.ContentReports').where({ createdBy: id }).or({ targetUser: id }));
   await tx.run(DELETE.from('hwb.db.PlaceSearchCache').where({ createdBy: id }));
+  await tx.run(DELETE.from('hwb.db.BadgeProfiles').where({ userId: id }));
   await tx.run(DELETE.from('hwb.db.ExternalUsers').where({ ID: id }));
 }
 

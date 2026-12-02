@@ -2,11 +2,14 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 process.env.CDS_ENV = 'dev-basic';
 const cds = require('@sap/cds');
-cds.env.requires.auth.users.admin = { password: 'pass', roles: ['admin', 'authenticated-user'] };
-cds.env.requires.auth.users.offender = { password: 'pass', roles: ['authenticated-user'] };
+const id = 'privacy-test-owner';
+cds.env.requires.auth.users = {
+  [id]: { password: 'pass', roles: ['authenticated-user'] },
+  admin: { password: 'pass', roles: ['admin', 'authenticated-user'] },
+  offender: { password: 'pass', roles: ['authenticated-user'] }
+};
 const server = cds.test('serve', 'all', '--in-memory');
-const id = 'user1@hwb.de';
-const headers = { authorization: `Basic ${Buffer.from(`${id}:user1@hwb.deA`).toString('base64')}`,
+const headers = { authorization: `Basic ${Buffer.from(`${id}:pass`).toString('base64')}`,
   'content-type': 'application/json' };
 const action = (name, body = {}) => fetch(`${server.url}/odata/v4/api/${name}`, {
   method: 'POST', headers, body: JSON.stringify(body)
@@ -59,6 +62,16 @@ test('export is subject-scoped; deletion removes owned data and references, prev
   const stampId = cds.utils.uuid();
   const tourId = cds.utils.uuid();
   const travelId = cds.utils.uuid();
+  const collectionId = cds.utils.uuid();
+  const imageId = cds.utils.uuid();
+  const foreignImageId = cds.utils.uuid();
+  const image = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  await INSERT.into('hwb.db.BadgeProfiles').entries([
+    { userId: id, title: 'My title' },
+    { userId: 'other', title: 'Foreign title' }
+  ]);
+  await INSERT.into('hwb.db.ThemeCollections').entries({ ID: collectionId, code: 'privacy-test',
+    edition: 'test', name: 'Shared booklet', createdBy: id, modifiedBy: id });
   await INSERT.into('hwb.db.Stampboxes').entries({ ID: stampId, name: 'Test' });
   await INSERT.into('hwb.db.Stampings').entries([
     { ID: cds.utils.uuid(), stamp_ID: stampId, createdBy: id },
@@ -68,35 +81,51 @@ test('export is subject-scoped; deletion removes owned data and references, prev
   await INSERT.into('hwb.db.Tours').entries({ ID: tourId, createdBy: id, name: 'Private tour' });
   await INSERT.into('hwb.db.TravelTimes').entries({ ID: travelId });
   await INSERT.into('hwb.db.Tour2TravelTime').entries({ tour_ID: tourId, travelTime_ID: travelId });
-  await INSERT.into('hwb.db.Attachments_local').entries({ ID: cds.utils.uuid(), createdBy: id, content: Buffer.from('image'), mimeType: 'image/png' });
+  await INSERT.into('hwb.db.Attachments_local').entries([
+    { ID: imageId, createdBy: id, content: image, mimeType: 'image/png' },
+    { ID: foreignImageId, createdBy: 'other', content: Buffer.from('foreign-image'), mimeType: 'image/png' }
+  ]);
   await INSERT.into('hwb.db.RouteCalculationRequest').entries({ ID: cds.utils.uuid(), createdBy: id, latitude: '51', longitude: '10' });
   const friendshipId = cds.utils.uuid();
   await INSERT.into('hwb.db.Friendships').entries({ ID: friendshipId, fromUser_ID: 'other', toUser_ID: id, createdBy: 'other' });
   await INSERT.into('hwb.db.PendingFriendshipRequests').entries({ ID: cds.utils.uuid(), fromUser_ID: 'other', toUser_ID: id, outgoingFriendship_ID: friendshipId });
   await INSERT.into('hwb.db.StampNotices').entries([
     { stamp_ID: stampId, kind: 'other', message: 'Own', createdBy: id },
-    { stamp_ID: stampId, kind: 'other', message: 'Other', createdBy: 'other', reviewedBy: id }
+    { stamp_ID: stampId, kind: 'other', message: 'Other', createdBy: 'other', modifiedBy: 'other', reviewedBy: id }
   ]);
   const exported = await action('exportMyData');
   assert.equal(exported.status, 200);
   const data = JSON.parse((await exported.json()).value);
   assert.equal(data.profile.ID, id);
+  assert.equal(data.badgeProfile.userId, id);
+  assert.equal(data.badgeProfile.title, 'My title');
   assert.deepEqual(data.StampNotices.map(n => n.message), ['Own']);
   assert.equal(data.Stampings.length, 1);
   assert.equal(data.StampNotes[0].note, 'Private');
+  assert.deepEqual(data.Attachments_local.map(row => row.ID), [imageId]);
+  assert.deepEqual(Buffer.from(data.Attachments_local[0].content, 'base64'), image);
   assert.equal((await action('deleteMyAccount', { confirmation: 'no' })).status, 400);
   assert.ok(await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: id }));
   const deleted = await action('deleteMyAccount', { confirmation: 'DELETE' });
   assert.equal(deleted.status, 200, await deleted.text());
   assert.equal(await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: id }), undefined);
+  assert.equal(await SELECT.one.from('hwb.db.BadgeProfiles').where({ userId: id }), undefined);
+  assert.equal((await SELECT.one.from('hwb.db.BadgeProfiles').where({ userId: 'other' })).title, 'Foreign title');
+  const booklet = await SELECT.one.from('hwb.db.ThemeCollections').where({ ID: collectionId });
+  assert.equal(booklet.name, 'Shared booklet');
+  assert.equal(booklet.createdBy, null);
+  assert.equal(booklet.modifiedBy, null);
   for (const entity of ['Stampings', 'StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'RouteCalculationRequest', 'ContentReports']) {
     assert.deepEqual(await SELECT.from(`hwb.db.${entity}`).where({ createdBy: id }), [], entity);
   }
-  assert.equal((await SELECT.one.from('hwb.db.StampNotices').where({ createdBy: 'other' })).reviewedBy, null);
+  const foreignNotice = await SELECT.one.from('hwb.db.StampNotices').where({ createdBy: 'other' });
+  assert.equal(foreignNotice.reviewedBy, null);
+  assert.equal(foreignNotice.modifiedBy, 'other');
   assert.deepEqual(await SELECT.from('hwb.db.Tour2TravelTime').where({ tour_ID: tourId }), []);
   assert.deepEqual(await SELECT.from('hwb.db.Friendships').where({ toUser_ID: id }), []);
   assert.deepEqual(await SELECT.from('hwb.db.PendingFriendshipRequests').where({ toUser_ID: id }), []);
   assert.ok(await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'other' }));
+  assert.ok(await SELECT.one.from('hwb.db.Attachments_local').where({ ID: foreignImageId }));
   assert.equal((await SELECT.from('hwb.db.Stampings').where({ createdBy: 'other' })).length, 1);
   assert.equal((await fetch(`${server.url}/odata/v4/api/getCurrentUser()`, { headers })).status, 401);
   assert.equal(await require('../srv/auth-utils').upsertExternalUser({ sub: id, name: 'Replay' }), false);

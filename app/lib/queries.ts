@@ -15,6 +15,7 @@ import {
   deleteTour,
   fetchAllPointsOfInterest,
   fetchPendingNoticeCount,
+  fetchThemeCatalog,
   fetchParkingDetail,
   fetchPublicParkingDetail,
   fetchFriendsOverview,
@@ -814,6 +815,7 @@ export function useToursOverviewQuery(options?: {
 
   return useQuery<Tour[]>({
     ...REMOTE_VISIT_REFETCH_OPTIONS,
+    placeholderData: keepPreviousData,
     queryKey: queryKeys.toursOverview(claims?.sub, groupUserIds),
     enabled: Boolean(accessToken && isAuthenticated),
     queryFn: () =>
@@ -1002,5 +1004,20 @@ export function useUpdateTourNameMutation(tourId?: string) {
         }),
       ]);
     },
+  });
+}
+
+
+
+
+export function useThemeCatalogQuery() {
+  const claims = useIdTokenClaims<AuthClaims>();
+  const { accessToken, isAuthenticated } = useAuth();
+  const authorizedRequest = useAuthorizedRequest();
+  return useQuery({
+    ...REMOTE_VISIT_REFETCH_OPTIONS,
+    queryKey: ['themeCatalog', claims?.sub],
+    enabled: Boolean(accessToken && isAuthenticated),
+    queryFn: () => authorizedRequest(fetchThemeCatalog),
   });
 }
