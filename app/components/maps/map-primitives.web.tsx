@@ -959,6 +959,8 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
         attributionControl={false}
         fadeAnimation={false}
         markerZoomAnimation
+        maxZoom={MAX_ZOOM}
+        minZoom={MIN_ZOOM}
         style={MAP_CONTAINER_STYLE}
         wheelDebounceTime={120}
         wheelPxPerZoomLevel={100}
