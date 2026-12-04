@@ -4,6 +4,7 @@ import { Link, Redirect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,6 +20,7 @@ import { LegalLinks } from '@/components/legal-links';
 import { Fonts } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { appConfig } from '@/lib/config';
+import { readOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
 
 const bearIllustration = require('@/assets/images/onboarding-bear.png');
@@ -77,9 +79,23 @@ function LiveLoginScreen() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const isBasic = appConfig.authMode === 'basic';
+  const [resumePlan, setResumePlan] = useState<boolean | null>(null);
+  const signedIn = isAuthenticated && !isLoading && !passwordRecovery;
 
-  if (isAuthenticated && !isLoading && !passwordRecovery) {
-    return <Redirect href={(hasCompletedOnboarding ? '/(tabs)' : '/onboarding') as never} />;
+  useEffect(() => {
+    if (!signedIn || !hasCompletedOnboarding) return;
+    let active = true;
+    void readOnboardingPlanDraft()
+      .then((draft) => { if (active) setResumePlan(!!draft); })
+      .catch(() => { if (active) setResumePlan(false); });
+    return () => { active = false; };
+  }, [hasCompletedOnboarding, signedIn]);
+
+  if (signedIn) {
+    if (hasCompletedOnboarding && resumePlan === null) {
+      return <ActivityIndicator accessibilityLabel="Anmeldung wird abgeschlossen" color="#315B43" />;
+    }
+    return <Redirect href={hasCompletedOnboarding && !resumePlan ? '/(tabs)' : '/onboarding'} />;
   }
 
   const errorMessage = configError || authError;
@@ -141,7 +157,7 @@ function LiveLoginScreen() {
             <View style={styles.noteCard}>
               <Text style={styles.noteTitle}>Neu hier?</Text>
               <Text style={styles.noteCopy}>
-                Schau dir zuerst das Onboarding mit Standortfreigabe und Freundesuche an.
+                Probiere aus, wie Buddy deine erste Stempelrunde vorbereitet.
               </Text>
               <Link href="/onboarding" style={styles.noteLink}>
                 Zum Onboarding
