@@ -2,6 +2,13 @@ using {hwb.db as db} from '../db/schema';
 
 service api @(requires: 'authenticated-user') {
 
+    @requires: 'admin'
+    action publishAppAnnouncement(title : String, message : String, mode : String,
+        platform : String, targetVersion : String, storeUrl : String) returns UUID;
+
+    @requires: 'admin'
+    action withdrawAppAnnouncement(revision : UUID);
+
     type TourDetailPathItem {
         ID                  : UUID;
         id                  : String;
@@ -782,6 +789,9 @@ service api @(requires: 'authenticated-user') {
 
 @impl: './public.js'
 service public @(requires: 'any') {
+    @readonly
+    entity AppAnnouncements as projection on db.AppAnnouncements;
+
     @readonly
     entity Stampboxes as
         projection on db.Stampboxes {
