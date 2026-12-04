@@ -60,11 +60,13 @@ export function SignInRequiredScreen({
   body,
   ctaLabel = 'Anmelden',
   onSignIn,
+  previewAction,
 }: {
   title: string;
   body: string;
   ctaLabel?: string;
   onSignIn: () => void;
+  previewAction?: { label: string; onPress: () => void };
 }) {
   return (
     <SafeAreaView style={styles.screenSafeArea}>
@@ -73,12 +75,21 @@ export function SignInRequiredScreen({
           <Image contentFit="contain" source={lockedIllustration} style={styles.illustration} />
           <Text style={styles.screenTitle}>{title}</Text>
           <Text style={styles.screenBody}>{body}</Text>
+          {previewAction ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={previewAction.onPress}
+              style={({ pressed }) => [styles.screenButton, pressed && styles.signInButtonPressed]}>
+              <Feather color={AppColors.background} name="compass" size={16} />
+              <Text style={styles.screenButtonLabel}>{previewAction.label}</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             onPress={onSignIn}
-            style={({ pressed }) => [styles.screenButton, pressed && styles.signInButtonPressed]}>
-            <Feather color={AppColors.background} name="log-in" size={16} />
-            <Text style={styles.screenButtonLabel}>{ctaLabel}</Text>
+            style={({ pressed }) => [styles.screenButton, previewAction && styles.secondaryButton, pressed && styles.signInButtonPressed]}>
+            <Feather color={previewAction ? AppColors.primary : AppColors.background} name="log-in" size={16} />
+            <Text style={[styles.screenButtonLabel, previewAction && styles.secondaryButtonLabel]}>{ctaLabel}</Text>
           </Pressable>
         </View>
       </View>
@@ -202,6 +213,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
+  secondaryButton: { backgroundColor: '#E8EFDF' },
+  secondaryButtonLabel: { color: AppColors.primary },
   screenButtonLabel: {
     color: AppColors.background,
     fontSize: 14,

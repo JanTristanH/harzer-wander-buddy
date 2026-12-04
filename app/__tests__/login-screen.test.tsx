@@ -9,6 +9,8 @@ jest.mock('expo-router', () => ({
   Redirect: () => null,
 }));
 
+jest.mock('@/lib/onboarding-plan-draft', () => ({ readOnboardingPlanDraft: jest.fn().mockResolvedValue(null) }));
+
 jest.mock('@/lib/auth', () => ({
   useAuth: jest.fn(),
 }));
