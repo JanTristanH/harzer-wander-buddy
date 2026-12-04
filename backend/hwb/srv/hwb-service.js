@@ -35,6 +35,7 @@ module.exports = class api extends cds.ApplicationService {
     require('./attachment-images')(this);
     require('./badge-service')(this);
     require('./theme-collections')(this);
+    require('./app-announcements')(this);
 
     require('./stamp-notices').register(this);
     require('./special-stamp-catalog').register(this);
