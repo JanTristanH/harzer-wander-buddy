@@ -33,6 +33,9 @@ async function resolveIdentity(tx, subject) {
   // New accounts have a provider-qualified stable ID; legacy IDs only enter via reviewed mapping.
   return link?.internalId || `supabase|${subject}`;
 }
+function lockSupabaseProfile(tx, subject) {
+  return tx.run('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`supabase|${subject}`]);
+}
 async function authenticate(token, dependencies = {}) {
   const payload = await (dependencies.verify || verifyAccessToken)(token);
   const { data, error } = await (dependencies.client || adminClient()).auth.getUser(token);
@@ -56,10 +59,12 @@ async function bearerAuth(req, res, next) {
     const claims = await authenticate(header.slice(7));
     req.supabaseClaims = claims;
     req.user = require('./auth-utils').buildCapUserFromClaims(claims);
-    await require('./auth-utils').syncExternalUserIfNeeded(claims);
+    if (await require('./auth-utils').syncExternalUserIfNeeded(claims) === false) {
+      return res.status(409).json({ error: { code: '409', message: 'Account changed. Retry the request.' } });
+    }
     return next();
   } catch {
     return res.status(401).json({ error: { code: '401', message: 'Unauthorized' } });
   }
 }
-module.exports = { UUID, projectUrl, adminClient, verifyAccessToken, resolveIdentity, authenticate, bearerAuth };
+module.exports = { UUID, projectUrl, adminClient, verifyAccessToken, resolveIdentity, lockSupabaseProfile, authenticate, bearerAuth };

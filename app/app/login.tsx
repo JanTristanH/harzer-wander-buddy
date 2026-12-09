@@ -73,6 +73,7 @@ function StaticLoginRedirect() {
 function LiveLoginScreen() {
   const { authError, configError, hasCompletedOnboarding, isAuthenticated, isLoading, login, signup, resetPassword, updatePassword, passwordRecovery, authNotice, loginWithProvider } =
     useAuth();
+  const { legacyStep, beginLegacyLink, verifyLegacyAccount, cancelLegacyLink } = useAuth();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -105,35 +106,55 @@ function LiveLoginScreen() {
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Konto</Text>
-            {!isBasic ? <Text style={styles.cardCopy}>Bestehende Konten: Deine bisherigen App-Daten bleiben erhalten. Nach der erneuten Registrierung muss der Support die Kontozuordnung anhand eines Besitznachweises bestätigen. Gleiche E-Mail-Adressen werden nicht automatisch verknüpft.</Text> : null}
+            <Text style={styles.cardTitle}>{legacyStep ? 'Früheres Konto übernehmen' : 'Konto'}</Text>
+            {legacyStep ? <Text style={styles.cardCopy}>{legacyStep === 'verify'
+              ? 'Melde dich jetzt mit deinem früheren Konto an, um deine bisherigen Daten zu übernehmen.'
+              : 'Melde dich zuerst mit deinem neuen Konto an oder erstelle eines.'}</Text> : null}
             {errorMessage ? <Text style={styles.errorText}>{errorMessage}</Text> : null}
             {authNotice ? <Text style={styles.copy}>{authNotice}</Text> : null}
 
-            {(
+            {legacyStep === 'verify' && !passwordRecovery ? (
               <View style={styles.buttonColumn}>
-                <TextInput accessibilityLabel={isBasic ? "Nutzername" : "E-Mail"} placeholder={isBasic ? "Nutzername" : "E-Mail"} autoCapitalize="none"
-                  autoComplete="username" value={username} onChangeText={setUsername} style={styles.input} />
-                <TextInput accessibilityLabel="Passwort" placeholder="Passwort" secureTextEntry
-                  autoComplete="current-password" value={password} onChangeText={setPassword} style={styles.input} />
+                <ActionButton
+                  label="Beim früheren Konto anmelden"
+                  disabled={isLoading}
+                  variant="primary"
+                  onPress={() => void verifyLegacyAccount?.()}
+                />
               </View>
+            ) : (
+              <>
+                <View style={styles.buttonColumn}>
+                  <TextInput accessibilityLabel={isBasic ? "Nutzername" : "E-Mail"} placeholder={isBasic ? "Nutzername" : "E-Mail"} autoCapitalize="none"
+                    autoComplete="username" value={username} onChangeText={setUsername} style={styles.input} />
+                  <TextInput accessibilityLabel="Passwort" placeholder="Passwort" secureTextEntry
+                    autoComplete="current-password" value={password} onChangeText={setPassword} style={styles.input} />
+                </View>
+                <View style={styles.buttonColumn}>
+                  <ActionButton
+                    disabled={!!configError || isLoading}
+                    label={isLoading ? 'Wird vorbereitet...' : passwordRecovery ? 'Neues Passwort speichern' : 'Anmelden'}
+                    onPress={() => void (passwordRecovery ? updatePassword?.(password) : login(username, password))}
+                    variant="primary"
+                  />
+                  {!isBasic ? <ActionButton
+                    disabled={!!configError || isLoading}
+                    label={isLoading ? 'Wird vorbereitet...' : 'Konto erstellen'}
+                    onPress={() => void signup(username, password)}
+                  /> : null}
+                  {!isBasic && !passwordRecovery ? <ActionButton label="Passwort vergessen" onPress={() => void resetPassword?.(username)} /> : null}
+                  {!isBasic && !passwordRecovery ? (appConfig.supabaseOAuthProviders || '').split(',').filter(Boolean).map(provider =>
+                    <ActionButton key={provider} disabled={!!configError || isLoading} label={`Mit ${provider === 'google' ? 'Google' : provider} anmelden`}
+                      onPress={() => void loginWithProvider?.(provider)} />) : null}
+                </View>
+              </>
             )}
-            <View style={styles.buttonColumn}>
-              <ActionButton
-                disabled={!!configError || isLoading}
-                label={isLoading ? 'Wird vorbereitet...' : passwordRecovery ? 'Neues Passwort speichern' : 'Anmelden'}
-                onPress={() => void (passwordRecovery ? updatePassword?.(password) : login(username, password))}
-                variant="primary"
-              />
-              {!isBasic ? <ActionButton
-                disabled={!!configError || isLoading}
-                label={isLoading ? 'Wird vorbereitet...' : 'Konto erstellen'}
-                onPress={() => void signup(username, password)}
-              /> : null}
-              {!isBasic && !passwordRecovery ? <ActionButton label="Passwort vergessen" onPress={() => void resetPassword?.(username)} /> : null}
-              {!isBasic ? (appConfig.supabaseOAuthProviders || '').split(',').filter(Boolean).map(provider =>
-                <ActionButton key={provider} label={`Mit ${provider} anmelden`} onPress={() => void loginWithProvider?.(provider)} />) : null}
-            </View>
+            {!passwordRecovery && (legacyStep ? (
+              <ActionButton label="Übernahme abbrechen" disabled={isLoading} onPress={() => void cancelLegacyLink?.()} />
+            ) : beginLegacyLink ? (
+              <ActionButton label="Ich hatte schon mal einen Account" disabled={!!configError || isLoading}
+                onPress={() => void beginLegacyLink()} />
+            ) : null)}
           </View>
 
           <Text style={styles.copy}>Dein Profilname und Profilbild sind für andere angemeldete Nutzer auffindbar. Informationen über Standort, Kontodaten und Löschung findest du unter Datenschutz.</Text>

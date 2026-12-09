@@ -82,8 +82,38 @@ keinen Besitz am alten Auth0-Konto. Neue Registrierung allein verknüpft keine
 Altbestände. Für die Verknüpfung benötigt der Betreiber einen intern dokumentierten
 Besitznachweis für **beide** Konten (kontrollierte Anmeldung am Altanbieter plus
 verifizierte Supabase-Anmeldung; alternativ belastbare manuelle Identitätsprüfung).
-Der Beleg bleibt intern, im Mapping nur eine Fallreferenz. Ohne diesen Nachweis
-bleibt das Altkonto unverknüpft. Keine öffentliche Linking-API.
+Der Beleg bleibt intern, im Mapping nur eine Fallreferenz.
+
+### Konto in der App übernehmen
+
+Auf der Login-Seite **Ich hatte schon mal einen Account** auswählen. Die App
+hält die neue Supabase-Sitzung bis zur Anmeldung beim früheren Auth0-Konto
+zurück. CAP verknüpft die von Auth0 bestätigte alte Nutzer-ID mit dem verifizierten
+Supabase-Konto. Die interne ID und die Verweise auf Besuche, Notizen und Touren
+bleiben erhalten. Wenn das neue Konto bereits ein separates App-Profil besitzt,
+klärt der Support den Konflikt. Für frühere Social-Logins gilt der manuelle Weg
+mit Besitznachweis.
+
+Die Funktion benötigt auf CAP/PostgreSQL die `AUTH0_MIGRATION_*`-Variablen
+aus [sample.env](../backend/hwb/sample.env). In Auth0 einen eigenen regulären
+Web-Client mit Authorization Code, RS256 und Client-Secret einrichten. Für
+diesen Client genau die bisherige Standard-Datenbankverbindung aktivieren.
+Dort **Disable Sign Ups** aktivieren. Diese Einstellung gilt für alle Clients,
+die die Verbindung nutzen. Sozial- und benutzerdefinierte Datenbankverbindungen
+bleiben für den Migrationsclient deaktiviert. CAP prüft die Einstellung vor
+jeder Weiterleitung zu Auth0 mit einem separaten Management-Client mit
+`read:connections`, `read:connections_options` und `read:client_summary`.
+Der Migrationsclient erhält keine Management-Berechtigungen.
+
+Exakte Callback-URLs in Auth0 hinterlegen. Nativ ist das
+`harzerwanderbuddyapp://auth/legacy-callback`. Im Web ist es die URL des
+App-Deployments mit `/app/rnweb/auth/legacy-callback`. Diese Web-URL zusätzlich
+in `AUTH0_MIGRATION_WEB_CALLBACK_URL` eintragen. Nach der Provider-Einrichtung
+`AUTH0_MIGRATION_SIGNUPS_DISABLED=true` zuerst in Staging setzen. Dort eine
+Übernahme mit Testdaten ausführen und prüfen, dass ein Auth0-Anmeldeversuch mit
+einer unbekannten Adresse kein Konto anlegt.
+
+### Manuelle Verknüpfung
 
 1. Geschützte DB-Sicherung und Wiederherstellung in isoliertem Staging testen.
 2. Während Linking sämtliche App-/Sync-Writer stoppen (Wartungsfenster). Erst
@@ -145,6 +175,54 @@ Bildcache-Invalidierung, eigener Export einschließlich Base64/Streams, Moderati
 faire Queue und physische Places-Cache-Bereinigung aus PR 63 bleiben erhalten.
 
 ## Konkrete Betreiberaufgaben vor Freigabe
+
+### Produktionskonfiguration für Google, Supabase und Container
+
+Die [.sample_prod.env](../.sample_prod.env) enthält die öffentlichen Ziel-URLs
+und Platzhalter für die rotierten Zugangsdaten. Das Produktionsprojekt ist
+`vdqdopjinjyginervesk` (Region `eu-west-2`). Die folgenden Einträge sind für die
+Freigabe vorgesehen.
+
+| Oberfläche | Feld | Wert |
+| --- | --- | --- |
+| Google Auth Platform, Projekt `harzer-wander-buddy` | OAuth-Client, Typ **Web application** | `HWB Produktion – Supabase Auth` |
+| Google OAuth-Client | Authorized JavaScript origins | `https://app.harzer-wander-buddy.de` |
+| Google OAuth-Client | Authorized redirect URIs | `https://vdqdopjinjyginervesk.supabase.co/auth/v1/callback` |
+| Supabase Authentication → URL Configuration | Site URL | `https://app.harzer-wander-buddy.de` |
+| Supabase Authentication → URL Configuration | Redirect URLs | `https://app.harzer-wander-buddy.de/app/rnweb/auth/callback` und `harzerwanderbuddyapp://auth/callback` |
+| Supabase Authentication → Sign In / Providers → Google | Client ID und Secret | Werte des Produktionsclients |
+
+Für die öffentliche Google-Anmeldung vor der Freigabe Branding, Domain und
+Audience in Google Auth Platform prüfen. E-Mail-Bestätigung und Custom SMTP
+in Supabase mit einer externen Adresse prüfen. Für die App einen asymmetrischen
+JWT-Schlüssel verwenden und die Laufzeit auf 900 Sekunden setzen. CAP akzeptiert
+höchstens 3.600 Sekunden.
+[Google OAuth-Client erstellen](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid) ·
+[Google bei Supabase einrichten](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) ·
+[Redirect URLs in Supabase](https://supabase.com/docs/guides/auth/redirect-urls) ·
+[Custom SMTP hinzufügen](https://supabase.com/docs/guides/auth/auth-smtp)
+
+Der lesende Abgleich mit Produktion am 9. Dezember 2026 zeigt Abweichungen für
+Site URL, Redirect URLs, Google-Aktivierung und JWT-Laufzeit. Bestehende
+Redirects vor der Übernahme auf produktive Abhängigkeiten prüfen.
+
+Im bestehenden Google-Cloud-Build-Trigger für `main` dem Docker-Schritt `Build`
+die folgenden Argumente hinzufügen. Die Substitutionen enthalten öffentliche
+Werte aus `.sample_prod.env`. Für Expo/EAS dieselben `EXPO_PUBLIC_*`-Werte im
+Produktionsprofil setzen.
+
+```text
+--build-arg=EXPO_PUBLIC_SUPABASE_URL=${_SUPABASE_URL}
+--build-arg=EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${_SUPABASE_PUBLISHABLE_KEY}
+--build-arg=EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS=${_SUPABASE_OAUTH_PROVIDERS}
+```
+
+Im Cloud-Run-Dienst `hwb` in `europe-west1` die CAP-Laufzeitvariablen setzen und
+die rotierten Secrets aus Secret Manager einbinden. Der Cloud Run Job für die
+Kontolöschung braucht dieselbe CAP-Datenbank- und Providerkonfiguration. Das
+Google-Client-Secret wird im Supabase-Google-Provider hinterlegt.
+
+### Freigabecheckliste
 
 - [ ] Je Umgebung isoliertes Supabase-Projekt/Backend, reale Projekt-URL und
   Publishable-Key festlegen. Serverseitiges Secret ausschließlich Secret Manager;

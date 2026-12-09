@@ -133,6 +133,21 @@ it('does not show another account profile or list from the restored cache', asyn
   view.unmount();
 });
 
+it('holds a new Supabase session without fetching a separate CAP profile during legacy migration', async () => {
+  seedSession();
+  mockNetwork = { isConnected: true, isInternetReachable: true };
+  mockSecrets.set('session-key-legacy-intent', '1');
+  const { wrapper, release } = setupRestore();
+  const view = renderHook(useAuth, { wrapper });
+  await act(async () => { release(snapshot(false)); });
+  await waitFor(() => expect(view.result.current.legacyStep).toBe('verify'));
+  expect(view.result.current.isAuthenticated).toBe(false);
+  await expect(view.result.current.getValidAccessToken()).resolves.toBeNull();
+  expect(view.result.current.currentUserProfile).toBeNull();
+  expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
+  view.unmount();
+});
+
 it('applying a restored account profile does not make old cached data look freshly fetched', async () => {
   const updatedAt = Date.now() - 5 * 60 * 1000;
   seedSession('provider-alice', updatedAt);

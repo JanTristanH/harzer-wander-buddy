@@ -4,16 +4,21 @@ import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/lib/auth';
 
-export default function AuthCallbackScreen() {
+export default function AuthCallbackRoute() {
+  return <AuthCallbackScreen />;
+}
+
+export function AuthCallbackScreen({ legacy = false }: { legacy?: boolean }) {
   const router = useRouter();
-  const { completeWebRedirectAuth } = useAuth();
+  const { completeWebRedirectAuth, completeLegacyWebRedirect } = useAuth();
+  const complete = legacy ? completeLegacyWebRedirect : completeWebRedirectAuth;
 
   useEffect(() => {
     let isMounted = true;
 
     async function finalizeAuth() {
       if (Platform.OS === 'web') {
-        await completeWebRedirectAuth();
+        await complete?.();
       }
 
       if (!isMounted) {
@@ -28,7 +33,7 @@ export default function AuthCallbackScreen() {
     return () => {
       isMounted = false;
     };
-  }, [completeWebRedirectAuth, router]);
+  }, [complete, router]);
 
   return (
     <View style={styles.container}>

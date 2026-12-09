@@ -83,6 +83,12 @@ async function upsertExternalUser(claims = {}) {
     const db = await cds.connect.to("db");
     const entry = await db.tx(async tx => {
       const { ExternalUsers } = db.entities;
+      if (process.env.AUTH0_MIGRATION_SIGNUPS_DISABLED === 'true' && db.kind === 'postgres' &&
+          claims.providerSubject && claims.sub === `supabase|${claims.providerSubject}`) {
+        const { lockSupabaseProfile, resolveIdentity } = require('./supabase-auth');
+        await lockSupabaseProfile(tx, claims.providerSubject);
+        if (await resolveIdentity(tx, claims.providerSubject) !== claims.sub) return undefined;
+      }
       // Serialize profile synchronisation with deletion of an existing account.
       const existingUser = await tx.run(cds.ql.SELECT.one.from(ExternalUsers)
         .where({ ID: claims.sub }).forUpdate());
@@ -107,6 +113,7 @@ async function upsertExternalUser(claims = {}) {
       else await tx.create(ExternalUsers).entries(entry);
       return entry;
     });
+    if (entry === undefined) return null;
     if (!entry) return false;
     setCachedExternalUserClaims(claims.sub, pickProfileClaimsFromExternalUser(entry));
     return true;
@@ -127,6 +134,7 @@ async function syncExternalUserIfNeeded(claims = {}) {
   }
 
   const synced = await upsertExternalUser(claims);
+  if (synced === null) return false;
   if (synced) {
     setBoundedCache(externalUserSyncCache, claims.sub, Date.now());
   }

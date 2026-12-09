@@ -192,6 +192,8 @@ cds.on("bootstrap", (app) => {
   const apiAuth = isLocalBasic ? skipBearerAuth : bearerAuth;
   if (isLocalBasic) {
     app.use('/export/csv', require('./basic-auth')(cds.env.requires.auth));
+  } else {
+    require('./legacy-account-link').registerLegacyAccountLink(app, mobileCors);
   }
   app.use("/odata/v4/api", mobileCors, apiAuth);
   app.use("/odata/v2/api", mobileCors, apiAuth);
