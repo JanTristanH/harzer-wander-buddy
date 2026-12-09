@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as Application from 'expo-application';
 import { Linking, Platform } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 
 import { AppAnnouncementHost } from '@/components/app-announcement-host';
+import { fetchAppAnnouncement } from '@/lib/api';
 import { androidStoreUrl, type AppAnnouncement } from '@/lib/app-announcement';
 import { useConnectivity } from '@/lib/connectivity';
 
@@ -85,6 +86,36 @@ test('offline start, cached data and failed checks leave the app available', asy
     expect(screen.queryByText('Neue Version')).toBeNull();
   }
   await waitFor(() => expect(AsyncStorage.getItem).toHaveBeenCalled());
+});
+
+test('reconnect refreshes a cached announcement even if the online event arrives before render', async () => {
+  const { QueryClient, QueryClientProvider, onlineManager, useQuery: realUseQuery } =
+    jest.requireActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  query.mockImplementation(realUseQuery);
+  const fetchAnnouncement = jest.mocked(fetchAppAnnouncement);
+  fetchAnnouncement.mockResolvedValue(bulletin);
+  const tree = () => <QueryClientProvider client={client}><AppAnnouncementHost /></QueryClientProvider>;
+  const view = render(tree());
+
+  try {
+    expect(await screen.findByText('Neue Version')).toBeTruthy();
+    act(() => onlineManager.setOnline(false));
+    connectivity.mockReturnValue({ isOnline: false, isOffline: true, isReady: true });
+    view.rerender(tree());
+    expect(screen.queryByText('Neue Version')).toBeNull();
+
+    fetchAnnouncement.mockResolvedValue(null);
+    await act(async () => onlineManager.setOnline(true));
+    connectivity.mockReturnValue({ isOnline: true, isOffline: false, isReady: true });
+    view.rerender(tree());
+    await waitFor(() => expect(fetchAnnouncement).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText('Neue Version')).toBeNull());
+  } finally {
+    view.unmount();
+    client.clear();
+    onlineManager.setOnline(true);
+  }
 });
 
 test('web guests can dismiss an info message until a new revision is published', async () => {
