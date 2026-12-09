@@ -183,6 +183,16 @@ export default function AdminHomeScreen() {
           <View style={styles.sectionCard}>
             <Text style={styles.sectionTitle}>Daten pflegen</Text>
             <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/admin/announcements' as never)}
+              style={({ pressed }) => [styles.navCard, pressed && styles.pressed]}>
+              <View style={styles.navCopy}>
+                <Text style={styles.navTitle}>App-Mitteilungen</Text>
+                <Text style={styles.navBody}>Nachrichten und Update-Hinweise veröffentlichen.</Text>
+              </View>
+              <Feather color="#2e6b4b" name="chevron-right" size={18} />
+            </Pressable>
+            <Pressable
               onPress={() => router.push('/admin/stamps' as never)}
               style={({ pressed }) => [styles.navCard, pressed && styles.pressed]}>
               <View style={styles.navCopy}>
