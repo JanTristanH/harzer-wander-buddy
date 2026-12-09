@@ -1947,7 +1947,6 @@ function StampDetailContent() {
                           }),
                       },
                     ]}
-                    topOffset={insets.top + 58}
                   />
                 ) : null}
               </View>
@@ -1971,7 +1970,7 @@ function StampDetailContent() {
             ) : null}
 
             <View style={styles.body}>
-              <Text style={styles.title}>{stamp.name}</Text>
+              <Text textBreakStrategy="balanced" style={styles.title}>{stamp.name}</Text>
               <StampCatalogInfo stamp={stamp} />
               <StampNoticesSection key={stamp.ID} stampId={stamp.ID} value={stamp.activeNotices} />
               {stamp.description?.trim() ? (
@@ -2889,6 +2888,7 @@ const styles = StyleSheet.create({
     fontSize: 24,
     lineHeight: 30,
     fontFamily: 'serif',
+    ...Platform.select({ web: { textWrap: 'balance' } }),
   },
   description: {
     color: '#445244',
