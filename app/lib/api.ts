@@ -811,7 +811,7 @@ async function fetchOData<T>(accessToken: string, url: string) {
   assertLiveBackend();
   const response = await fetch(url, {
     headers: {
-      Accept: 'application/json',
+      Accept: 'application/json;odata.metadata=none',
       Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
     },
   });
@@ -848,7 +848,7 @@ async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
   const response = await fetch(url, {
     signal,
     headers: {
-      Accept: 'application/json',
+      Accept: 'application/json;odata.metadata=none',
     },
   });
 
@@ -1463,15 +1463,14 @@ async function fetchComparisonStampboxes(accessToken: string, groupUserIds: stri
   const rows = await fetchCollection<Stampbox>(accessToken, 'Stampboxes', {
     select: [
       'ID',
-      'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices',
+      'number',
+      'stampType',
+      'catalogKey',
       'orderBy',
       'name',
       'description',
       'heroImageUrl',
       'image',
-      'imageCaption',
-      'latitude',
-      'longitude',
       'hasVisited',
       'totalGroupStampings',
       'stampedUsers',
@@ -2448,7 +2447,7 @@ export async function fetchTours(accessToken: string, groupUserIds: string[] = [
     ],
     expand: {
       creator: {
-        select: ['ID', 'name', 'picture'],
+        select: ['name'],
       },
     },
     orderBy: 'createdAt desc',
@@ -2493,7 +2492,7 @@ export async function fetchTourById(accessToken: string, tourId: string, groupUs
         ],
         expand: {
           creator: {
-            select: ['ID', 'name', 'picture'],
+            select: ['name'],
           },
         },
         top: 1,
@@ -2614,8 +2613,12 @@ export async function fetchTourPath(accessToken: string, tourId: string) {
   // A failed refresh must reject so React Query retains an existing offline path.
   // Only a successful empty response represents a tour with no route segments.
   const rows = await fetchCollection<TourPathRow>(accessToken, 'Tour2TravelTime', [
+    ['$select', 'tour_ID,travelTime_ID,rank'],
     ['$filter', `tour_ID eq ${normalizedTourId}`],
-    ['$expand', 'travelTime'],
+    [
+      '$expand',
+      'travelTime($select=ID,positionString,name,toPoiType,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss)',
+    ],
     ['$orderby', 'rank asc'],
     ['$top', 600],
   ]);
@@ -2654,6 +2657,60 @@ export async function updateTourByPOIList(
 
   const parsed = parseODataFunctionResult<unknown>(response, 'updateTourByPOIList');
   return normalizeTourUpdateResponse(parsed);
+}
+
+export function derivePointsOfInterestFromMapData(
+  stamps: readonly Stampbox[],
+  parkingSpots: readonly ParkingSpot[]
+): PointOfInterest[] {
+  const stampPoints = stamps
+    .filter(
+      (stamp) =>
+        toFiniteNumber(stamp.latitude) !== null && toFiniteNumber(stamp.longitude) !== null
+    )
+    .map((stamp) =>
+      normalizePointOfInterestRow({
+        ID: stamp.ID,
+        name: stamp.name,
+        poiType: 'stamp',
+        stampNumber: stamp.number,
+        orderBy: stamp.orderBy,
+        latitude: stamp.latitude,
+        longitude: stamp.longitude,
+        heroImageUrl: stamp.heroImageUrl,
+        imageCaption: stamp.imageCaption,
+        description: stamp.description,
+      })
+    );
+
+  const parkingPoints = parkingSpots
+    .filter(
+      (parkingSpot) =>
+        toFiniteNumber(parkingSpot.latitude) !== null &&
+        toFiniteNumber(parkingSpot.longitude) !== null
+    )
+    .map((parkingSpot) =>
+      normalizePointOfInterestRow({
+        ID: parkingSpot.ID,
+        name: parkingSpot.name,
+        poiType: 'parking',
+        stampNumber: '',
+        orderBy: '999',
+        latitude: parkingSpot.latitude,
+        longitude: parkingSpot.longitude,
+        heroImageUrl: '',
+        imageCaption: '',
+        description: parkingSpot.description,
+      })
+    );
+
+  return [...stampPoints, ...parkingPoints].sort((left, right) => {
+    const leftOrder = left.orderBy ?? '';
+    const rightOrder = right.orderBy ?? '';
+    if (leftOrder < rightOrder) return -1;
+    if (leftOrder > rightOrder) return 1;
+    return 0;
+  });
 }
 
 export async function fetchAllPointsOfInterest(accessToken: string) {
@@ -2697,7 +2754,7 @@ export async function fetchLatestVisitedStamp(accessToken: string, currentUserId
     top: 1,
     expand: {
       stamp: {
-        select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name'],
+        select: ['ID', 'number', 'name'],
       },
     },
   });
@@ -2911,6 +2968,16 @@ function normalizeAdminParkingSpotUpdatePayload(payload: Partial<AdminParkingSpo
   return updatePayload;
 }
 
+const NEIGHBOR_STAMP_SELECT_FIELDS = [
+  'ID',
+  'number',
+  'name',
+  'heroImageUrl',
+  'image',
+  'imageCaption',
+  'activeNotices',
+];
+
 export async function fetchStampDetail(
   accessToken: string,
   stampId: string,
@@ -2928,7 +2995,7 @@ export async function fetchStampDetail(
       top: 3,
       expand: {
         neighborStamp: {
-          select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: NEIGHBOR_STAMP_SELECT_FIELDS,
         },
       },
     }),
@@ -2980,7 +3047,7 @@ export async function fetchStampDetail(
         'ID',
         missingNeighborStampIds,
         {
-          select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: NEIGHBOR_STAMP_SELECT_FIELDS,
         }
       ),
       fetchGuidEntitiesByIds<ParkingSpot>(
@@ -3155,7 +3222,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
       top: 3,
       expand: {
         neighborStamp: {
-          select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: NEIGHBOR_STAMP_SELECT_FIELDS,
         },
       },
     }),
@@ -3209,7 +3276,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
         'ID',
         missingNeighborStampIds,
         {
-          select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: NEIGHBOR_STAMP_SELECT_FIELDS,
         }
       ),
       fetchGuidEntitiesByIds<ParkingSpot>(

@@ -9,14 +9,59 @@ import { runCoreOfflineSync } from '@/lib/core-offline-sync';
 import { fetchSharedStampsOverview, queryKeys } from '@/lib/queries';
 
 jest.mock('@/lib/auth', () => ({ useAuth: jest.fn(), useIdTokenClaims: jest.fn() }));
-jest.mock('@/lib/api', () => Object.fromEntries([
-  'fetchAllPointsOfInterest', 'fetchCurrentUserProfile', 'fetchLatestVisitedStamp', 'fetchMapData',
-  'fetchProfileOverview', 'fetchStampboxes', 'fetchFriendsOverview', 'fetchTourPath', 'fetchTours', 'fetchTourById',
-].map(name => [name, jest.fn()])));
+jest.mock('@/lib/api', () => {
+  const actual = jest.requireActual('@/lib/api');
+  return {
+    derivePointsOfInterestFromMapData: actual.derivePointsOfInterestFromMapData,
+    ...Object.fromEntries([
+      'fetchAllPointsOfInterest', 'fetchCurrentUserProfile', 'fetchLatestVisitedStamp', 'fetchMapData',
+      'fetchProfileOverview', 'fetchStampboxes', 'fetchFriendsOverview', 'fetchTourPath', 'fetchTours', 'fetchTourById',
+    ].map(name => [name, jest.fn()])),
+  };
+});
 
 const metadataKey = 'hwb-core-offline-sync-v1';
 const user = { id: 'alice', name: 'Alice' };
-const stamps = [{ ID: 'stamp', name: 'Brocken' }];
+const stamps = [
+  {
+    ID: 'stamp-2',
+    number: '002',
+    orderBy: '002',
+    name: 'Wurmberg',
+    latitude: 51.756,
+    longitude: 10.618,
+    heroImageUrl: 'https://example.test/wurmberg.jpg',
+    imageCaption: 'Gipfel',
+    description: 'Aussicht',
+  },
+  {
+    ID: 'stamp-1',
+    number: '001',
+    orderBy: '001',
+    name: 'Brocken',
+    latitude: 51.799,
+    longitude: 10.616,
+  },
+  {
+    ID: 'stamp-no-coords',
+    number: '999',
+    orderBy: '003',
+    name: 'Ohne Koordinaten',
+  },
+];
+const parkingSpots = [
+  {
+    ID: 'parking-1',
+    name: 'Torfhaus Parkplatz',
+    description: 'Grosser Parkplatz',
+    latitude: 51.802,
+    longitude: 10.535,
+  },
+  {
+    ID: 'parking-no-coords',
+    name: 'Ohne Koordinaten',
+  },
+];
 const friends = { currentUserId: 'alice', friends: [] };
 const tours = Array.from({ length: 6 }, (_, index) => ({ ID: `tour-${index}`, name: `Tour ${index}` }));
 let client: QueryClient;
@@ -29,7 +74,7 @@ beforeEach(async () => {
   (fetchStampboxes as jest.Mock).mockResolvedValue(stamps);
   (fetchLatestVisitedStamp as jest.Mock).mockResolvedValue(null);
   (fetchFriendsOverview as jest.Mock).mockResolvedValue(friends);
-  (fetchMapData as jest.Mock).mockResolvedValue({ stamps, parkingSpots: [] });
+  (fetchMapData as jest.Mock).mockResolvedValue({ stamps, parkingSpots });
   (fetchProfileOverview as jest.Mock).mockResolvedValue({ stamps, friends: [] });
   (fetchAllPointsOfInterest as jest.Mock).mockResolvedValue([]);
   (fetchTours as jest.Mock).mockResolvedValue(tours);
@@ -51,10 +96,49 @@ test('startup joins the visible list request and simultaneous syncs, without rer
   await Promise.all([visibleList, first, second]);
   expect(fetchStampboxes).toHaveBeenCalledTimes(1);
   expect(fetchLatestVisitedStamp).toHaveBeenCalledTimes(1);
+  expect(fetchAllPointsOfInterest).not.toHaveBeenCalled();
   expect(fetchTourById).not.toHaveBeenCalled();
   expect(fetchTourPath).toHaveBeenCalledTimes(tours.length);
   expect(fetchProfileOverview).toHaveBeenCalledWith('token', 'alice', user, stamps, friends);
   expect(client.getQueryData(queryKeys.tourDetail('alice', tours[0].ID))).toEqual({ tour: tours[0], path: [] });
+  expect(client.getQueryData(queryKeys.pointsOfInterest('alice'))).toEqual([
+    {
+      ID: 'stamp-1',
+      name: 'Brocken',
+      poiType: 'stamp',
+      stampNumber: '001',
+      orderBy: '001',
+      latitude: 51.799,
+      longitude: 10.616,
+      heroImageUrl: undefined,
+      imageCaption: undefined,
+      description: undefined,
+    },
+    {
+      ID: 'stamp-2',
+      name: 'Wurmberg',
+      poiType: 'stamp',
+      stampNumber: '002',
+      orderBy: '002',
+      latitude: 51.756,
+      longitude: 10.618,
+      heroImageUrl: 'https://example.test/wurmberg.jpg',
+      imageCaption: 'Gipfel',
+      description: 'Aussicht',
+    },
+    {
+      ID: 'parking-1',
+      name: 'Torfhaus Parkplatz',
+      poiType: 'parking',
+      stampNumber: undefined,
+      orderBy: '999',
+      latitude: 51.802,
+      longitude: 10.535,
+      heroImageUrl: undefined,
+      imageCaption: undefined,
+      description: 'Grosser Parkplatz',
+    },
+  ]);
 });
 
 test('restored complete recent data starts without any API requests', async () => {
