@@ -36,7 +36,6 @@ export class CanvasMapMarkers {
     this.map.on('zoomstart', this.onZoomStart);
     this.map.on('zoomend', this.onZoomEnd);
     this.map.on('move', this.checkBuffer);
-    this.draw();
     return true;
   }
 
@@ -51,6 +50,7 @@ export class CanvasMapMarkers {
     this.overlay = null;
     this.canvas = null;
     this.bounds = null;
+    this.zooming = false;
     this.sprites.clear();
   }
 
@@ -142,18 +142,27 @@ export class CanvasMapMarkers {
     // Match the projected overlay size instead of stretching the marker bitmap.
     this.width = Math.max(1, end.x - origin.x);
     this.height = Math.max(1, end.y - origin.y);
-    this.canvas.width = Math.ceil(this.width * this.ratio);
-    this.canvas.height = Math.ceil(this.height * this.ratio);
+    const pixelWidth = Math.ceil(this.width * this.ratio);
+    const pixelHeight = Math.ceil(this.height * this.ratio);
+    if (this.canvas.width !== pixelWidth) this.canvas.width = pixelWidth;
+    if (this.canvas.height !== pixelHeight) this.canvas.height = pixelHeight;
     const context = this.canvas.getContext('2d')!;
-    context.scale(this.ratio, this.ratio);
-    const projected = Array.from(this.records.values(), record => ({ record, point: this.map.latLngToLayerPoint([record.latitude, record.longitude]) }));
-    projected.sort((a, b) => (a.point.y + a.record.zIndex) - (b.point.y + b.record.zIndex));
-    for (const { record, point } of projected) {
+    context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+    context.clearRect(0, 0, pixelWidth / this.ratio, pixelHeight / this.ratio);
+    const projected = [];
+    for (const record of this.records.values()) {
+      const point = this.map.latLngToLayerPoint([record.latitude, record.longitude]);
       const height = record.size <= 18 ? record.size : Math.round(record.size * 52 / 48);
+      const x = point.x - origin.x - Math.round(record.size * record.anchorX) - 8;
+      const y = point.y - origin.y - Math.round(height * record.anchorY) - 8;
+      if (x + record.size + 16 <= 0 || y + height + 16 <= 0 ||
+          x >= this.width || y >= this.height) continue;
+      projected.push({ record, order: point.y + record.zIndex, x, y });
+    }
+    projected.sort((a, b) => a.order - b.order);
+    for (const { record, x, y } of projected) {
       const image = this.sprite(record);
-      // Every record is drawn; the canvas clips naturally outside its buffer.
-      context.drawImage(image, point.x - origin.x - record.size * record.anchorX - 8,
-        point.y - origin.y - height * record.anchorY - 8, image.width / this.ratio, image.height / this.ratio);
+      context.drawImage(image, x, y, image.width / this.ratio, image.height / this.ratio);
     }
     if (!this.overlay) {
       // Reuse Leaflet's geographic positioning and zoom animation, replacing

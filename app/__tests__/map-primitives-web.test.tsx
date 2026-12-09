@@ -1,6 +1,7 @@
 import { act, render } from '@testing-library/react-native';
 import React from 'react';
 
+import { loadWebMaplibre } from '@/lib/load-web-maplibre';
 import { setMapStylePreference } from '@/lib/map-style-preferences';
 import MapView, { Marker } from '@/components/maps/map-primitives.web';
 
@@ -22,7 +23,9 @@ jest.mock('leaflet', () => ({
   },
 }));
 
-jest.mock('@maplibre/maplibre-gl-leaflet', () => ({}));
+jest.mock('@/lib/load-web-maplibre', () => ({
+  loadWebMaplibre: jest.fn().mockResolvedValue(undefined),
+}));
 
 jest.mock('react-leaflet', () => {
   return {
@@ -197,19 +200,20 @@ describe('web map primitives', () => {
     expect(event.preventDefault).toHaveBeenCalledTimes(3);
   });
 
-  it('uses raster tiles without initializing GL and cleans up when changing renderer', () => {
+  it('uses raster tiles without loading GL and cleans up when changing renderer', async () => {
     render(<MapView />);
     const container = mockMapContainer.mock.calls[0][0] as { children: React.ReactNode };
     const basemap = React.Children.toArray(container.children).find(
       child => React.isValidElement(child) && typeof child.type === 'function' && child.type.name === 'OpenFreeMapLayer'
     ) as React.ReactElement<{ styleId: 'raster' | 'standard' }>;
     const layer = render(React.cloneElement(basemap, { styleId: 'raster' }));
+    expect(loadWebMaplibre).not.toHaveBeenCalled();
     expect(mockMaplibreGL).not.toHaveBeenCalled();
     expect(mockTileLayer).toHaveBeenCalledWith('https://tile.openstreetmap.org/{z}/{x}/{y}.png', expect.objectContaining({
       detectRetina: false, updateWhenIdle: true, updateWhenZooming: false, keepBuffer: 1,
     }));
     const raster = mockTileLayer.mock.results[0].value.addTo.mock.results[0].value;
-    layer.rerender(React.cloneElement(basemap, { styleId: 'standard' }));
+    await act(async () => { layer.rerender(React.cloneElement(basemap, { styleId: 'standard' })); });
     expect(raster.remove).toHaveBeenCalledTimes(1);
     expect(mockMaplibreGL).toHaveBeenCalledTimes(1);
     const vector = mockMaplibreGL.mock.results[0].value.addTo.mock.results[0].value;
@@ -217,7 +221,25 @@ describe('web map primitives', () => {
     expect(vector.remove).toHaveBeenCalledTimes(1);
   });
 
-  it.each([1, 2, 3])('limits only the basemap resolution at device pixel ratio %s', (devicePixelRatio) => {
+  it('does not attach a vector layer if raster was selected while GL was loading', async () => {
+    let finishLoading!: () => void;
+    jest.mocked(loadWebMaplibre).mockReturnValueOnce(new Promise<void>((resolve) => {
+      finishLoading = resolve;
+    }));
+    render(<MapView />);
+    const container = mockMapContainer.mock.calls[0][0] as { children: React.ReactNode };
+    const basemap = React.Children.toArray(container.children).find(
+      child => React.isValidElement(child) && typeof child.type === 'function' && child.type.name === 'OpenFreeMapLayer'
+    ) as React.ReactElement<{ styleId: 'raster' | 'standard' }>;
+    const layer = render(React.cloneElement(basemap, { styleId: 'standard' }));
+    expect(loadWebMaplibre).toHaveBeenCalledTimes(1);
+    layer.rerender(React.cloneElement(basemap, { styleId: 'raster' }));
+    await act(async () => { finishLoading(); });
+    expect(mockTileLayer).toHaveBeenCalledTimes(1);
+    expect(mockMaplibreGL).not.toHaveBeenCalled();
+  });
+
+  it.each([1, 2, 3])('limits only the basemap resolution at device pixel ratio %s', async (devicePixelRatio) => {
     const originalRatio = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
     Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: devicePixelRatio });
     try {
@@ -227,6 +249,7 @@ describe('web map primitives', () => {
         (child) => React.isValidElement(child) && typeof child.type === 'function' && child.type.name === 'OpenFreeMapLayer'
       );
       const layer = render(basemap as React.ReactElement);
+      await act(async () => {});
       expect(mockMaplibreGL).toHaveBeenCalledWith(expect.objectContaining({
         pixelRatio: Math.min(devicePixelRatio, 1.5),
         fadeDuration: 0,
@@ -273,7 +296,7 @@ describe('web map primitives', () => {
     const children = React.Children.toArray(props.children).filter(React.isValidElement);
     const basemap = children.find((child) => typeof child.type === 'function' && child.type.name === 'OpenFreeMapLayer');
     const attribution = children.find((child) => typeof child.type === 'function' && child.type.name === 'OpenFreeMapAttribution');
-    expect(basemap?.props).toEqual({ styleId: 'walking' });
+    expect(basemap?.props).toEqual(expect.objectContaining({ styleId: 'walking' }));
     expect(attribution?.props).toEqual(expect.objectContaining({ styleId: 'walking' }));
     expect(children.some((child) => typeof child.type === 'function' && child.type.name === 'WebMapStyleControl')).toBe(false);
     await act(async () => { await setMapStylePreference('standard'); });
