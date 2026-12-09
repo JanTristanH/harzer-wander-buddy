@@ -21,6 +21,7 @@ export function AppAnnouncementHost() {
     queryKey: appAnnouncementKey,
     queryFn: fetchAppAnnouncement,
     enabled,
+    staleTime: 0,
     retry: false,
     refetchOnMount: 'always',
     refetchOnWindowFocus: 'always',
