@@ -186,6 +186,7 @@ Freigabe vorgesehen.
 | Oberfläche | Feld | Wert |
 | --- | --- | --- |
 | Google Auth Platform, Projekt `harzer-wander-buddy` | OAuth-Client, Typ **Web application** | `HWB Produktion – Supabase Auth` |
+| Google Auth Platform → Branding | App name (für Nutzer sichtbar) | `Harzer Wander Buddy` |
 | Google OAuth-Client | Authorized JavaScript origins | `https://app.harzer-wander-buddy.de` |
 | Google OAuth-Client | Authorized redirect URIs | `https://vdqdopjinjyginervesk.supabase.co/auth/v1/callback` |
 | Supabase Authentication → URL Configuration | Site URL | `https://app.harzer-wander-buddy.de` |
@@ -193,11 +194,14 @@ Freigabe vorgesehen.
 | Supabase Authentication → Sign In / Providers → Google | Client ID und Secret | Werte des Produktionsclients |
 
 Für die öffentliche Google-Anmeldung vor der Freigabe Branding, Domain und
-Audience in Google Auth Platform prüfen. E-Mail-Bestätigung und Custom SMTP
+Audience in Google Auth Platform prüfen. Google verlangt für das öffentliche
+Branding eine Markenverifizierung. Der OAuth-Clientname dient der Verwaltung.
+E-Mail-Bestätigung und Custom SMTP
 in Supabase mit einer externen Adresse prüfen. Für die App einen asymmetrischen
 JWT-Schlüssel verwenden und die Laufzeit auf 900 Sekunden setzen. CAP akzeptiert
 höchstens 3.600 Sekunden.
 [Google OAuth-Client erstellen](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid) ·
+[Google-Branding verifizieren](https://developers.google.com/identity/verification/authentication-verification) ·
 [Google bei Supabase einrichten](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) ·
 [Redirect URLs in Supabase](https://supabase.com/docs/guides/auth/redirect-urls) ·
 [Custom SMTP hinzufügen](https://supabase.com/docs/guides/auth/auth-smtp)
@@ -205,6 +209,18 @@ höchstens 3.600 Sekunden.
 Der lesende Abgleich mit Produktion am 9. Dezember 2026 zeigt Abweichungen für
 Site URL, Redirect URLs, Google-Aktivierung und JWT-Laufzeit. Bestehende
 Redirects vor der Übernahme auf produktive Abhängigkeiten prüfen.
+
+Für den sichtbaren Anmeldehost ist `auth.harzer-wander-buddy.de` vorgesehen.
+Supabase Custom Domains erfordern einen kostenpflichtigen Tarif mit Add-on.
+Nach Freigabe DNS und Supabase Custom Domain einrichten und bei Google
+`https://auth.harzer-wander-buddy.de/auth/v1/callback` vor der Aktivierung als
+Redirect URI ergänzen. Anschließend die neue Domain als `EXPO_PUBLIC_SUPABASE_URL`
+verwenden. Vor einer Änderung an `SUPABASE_URL` in CAP den `iss` tatsächlich
+ausgestellter JWTs und den CAP-Profilabruf prüfen, da CAP den Issuer exakt prüft.
+Die Rücksprungziele der App bleiben die oben aufgeführten App-URLs. Google erst
+im Build aktivieren, wenn iOS und Web den Anmeldefluss mit dem App-Namen und
+der eigenen Domain erfolgreich durchlaufen haben.
+[Supabase Custom Domains](https://supabase.com/docs/guides/platform/custom-domains)
 
 Im bestehenden Google-Cloud-Build-Trigger für `main` dem Docker-Schritt `Build`
 die folgenden Argumente hinzufügen. Die Substitutionen enthalten öffentliche
