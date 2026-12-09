@@ -1,6 +1,41 @@
-const { Readable, Transform } = require('node:stream');
+const crypto = require('node:crypto');
+const { Readable } = require('node:stream');
 const cds = require('@sap/cds');
+const {
+  normalizeRequestedWidth,
+  negotiateImageFormat,
+  createImageVariant,
+  toBuffer,
+} = require('./image-processing');
 const serviceCaches = new Set();
+
+const IMAGE_CACHE_CONTROL = 'private, max-age=300, must-revalidate';
+
+function computeEtag(buffer) {
+  const hash = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 16);
+  return `W/"${hash}"`;
+}
+
+function normalizeTag(tag) {
+  return tag.trim().replace(/^W\//i, '');
+}
+
+function matchesIfNoneMatch(header, etag) {
+  if (typeof header !== 'string' || !header.trim() || !etag) return false;
+  const target = normalizeTag(etag);
+  return header.split(',').some(part => {
+    const trimmed = part.trim();
+    return trimmed === '*' || normalizeTag(trimmed) === target;
+  });
+}
+
+function applyImageResponseHeaders(res, etag) {
+  if (!res || res.headersSent) return;
+  res.setHeader('ETag', etag);
+  if (typeof res.vary === 'function') res.vary('Accept');
+  else res.setHeader('Vary', 'Accept');
+  res.setHeader('Cache-Control', IMAGE_CACHE_CONTROL);
+}
 
 function invalidateImageCachesAfterCommit(req) {
   req.on('succeeded', () => {
@@ -53,10 +88,23 @@ function registerImageCache(service) {
   service.on('READ', 'Attachments', async (req, next) => {
     // Only cache media requests, never arbitrary OData projections or filters.
     if (!req.query?.SELECT?.columns?.some(c => c.as === '$mediaContentType')) return next();
-    const key = JSON.stringify([req.tenant, req.user.id, req.query.SELECT]);
+    const httpReq = req.http?.req;
+    const httpRes = req.http?.res;
+    const requestedWidth = normalizeRequestedWidth(httpReq?.query?.w);
+    const negotiatedFormat = negotiateImageFormat(httpReq?.headers?.accept);
+    const key = JSON.stringify([req.tenant, req.user.id, req.query.SELECT, requestedWidth, negotiatedFormat]);
     const restore = saved => {
       const row = { ...saved.row, [saved.field]: Readable.from([saved.buffer]) };
       return saved.array ? [row] : row;
+    };
+    const sendNotModified = etag => {
+      if (!httpRes || httpRes.headersSent) return false;
+      applyImageResponseHeaders(httpRes, etag);
+      if (matchesIfNoneMatch(httpReq?.headers?.['if-none-match'], etag)) {
+        httpRes.status(304).end();
+        return true;
+      }
+      return false;
     };
     const saved = cache.get(key);
     if (saved) {
@@ -65,7 +113,10 @@ function registerImageCache(service) {
       const visible = await cds.tx(req).run({ SELECT: {
         ...req.query.SELECT, columns: [{ ref: ['ID'] }],
       } });
-      if (Array.isArray(visible) ? visible.length : visible) return restore(saved);
+      if (Array.isArray(visible) ? visible.length : visible) {
+        if (sendNotModified(saved.etag)) return;
+        return restore(saved);
+      }
       cache.delete(key);
       return next();
     }
@@ -75,39 +126,52 @@ function registerImageCache(service) {
     if (!row?.$mediaContentType?.startsWith('image/')) return result;
     const field = ['content', 'value'].find(name => row[name] != null);
     if (!field) return result;
-    let committed = false;
-    let buffer;
-    const save = () => {
-      if (committed && buffer && cache.generation === generation) {
-        const metadata = { ...row };
-        delete metadata[field];
-        cache.set(key, { row: metadata, buffer, field, array: Array.isArray(result) }, buffer.length);
-      }
-    };
-    req.on('succeeded', () => { committed = true; save(); });
-    if (Buffer.isBuffer(row[field])) { buffer = row[field]; save(); return result; }
-    if (!(row[field] instanceof Readable)) return result;
-    const chunks = [];
-    let size = 0;
-    const capture = new Transform({
-      transform(chunk, encoding, callback) {
-        size += chunk.length;
-        if (size <= cache.maxEntryBytes) chunks.push(Buffer.from(chunk));
-        else chunks.length = 0;
-        callback(null, chunk);
-      },
-      flush(callback) {
-        if (size <= cache.maxEntryBytes) { buffer = Buffer.concat(chunks); save(); }
-        callback();
-      },
-    });
     const source = row[field];
-    source.on('error', error => capture.destroy(error));
-    capture.on('close', () => source.destroy());
-    row[field] = source.pipe(capture);
+    if (!Buffer.isBuffer(source) && !(source instanceof Readable)) return result;
+
+    const sourceBuffer = Buffer.isBuffer(source) ? source : await toBuffer(source);
+    let servedBuffer = sourceBuffer;
+    let servedMimeType = row.$mediaContentType;
+    const shouldTransform = Boolean(
+      requestedWidth ||
+      negotiatedFormat === 'avif' ||
+      (negotiatedFormat === 'webp' && !servedMimeType.toLowerCase().startsWith('image/webp'))
+    );
+    if (shouldTransform) {
+      try {
+        const variant = await createImageVariant(sourceBuffer, servedMimeType, {
+          width: requestedWidth,
+          format: negotiatedFormat,
+        });
+        servedBuffer = variant.content;
+        servedMimeType = variant.mimeType;
+      } catch {
+        // Fall back to original bytes if variant generation fails for malformed data.
+      }
+    }
+
+    const etag = computeEtag(servedBuffer);
+    row.$mediaContentType = servedMimeType;
+    const metadata = { ...row };
+    delete metadata[field];
+    const isArray = Array.isArray(result);
+    req.on('succeeded', () => {
+      if (cache.generation === generation) {
+        cache.set(key, { row: metadata, buffer: servedBuffer, field, array: isArray, etag }, servedBuffer.length);
+      }
+    });
+
+    if (sendNotModified(etag)) return;
+    row[field] = Readable.from([servedBuffer]);
     return result;
   });
   return cache;
 }
 
-module.exports = { ImageCache, registerImageCache, invalidateImageCachesAfterCommit };
+module.exports = {
+  ImageCache,
+  registerImageCache,
+  invalidateImageCachesAfterCommit,
+  computeEtag,
+  matchesIfNoneMatch,
+};

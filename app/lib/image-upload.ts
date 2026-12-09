@@ -19,8 +19,8 @@ type ImageUploadPreset = {
 };
 
 export const PROFILE_IMAGE_PRESET: ImageUploadPreset = {
-  maxDimension: 1024,
-  compress: 0.7,
+  maxDimension: 512,
+  compress: 0.68,
   preferredFormat: SaveFormat.WEBP,
   preferredMimeType: 'image/webp',
   preferredExtension: 'webp',
