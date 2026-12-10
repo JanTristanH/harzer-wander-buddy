@@ -1,9 +1,16 @@
-import { render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import React from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 
 import type { Tour } from '@/lib/api';
 
 const mockUseToursOverviewQuery = jest.fn();
+let mockIsAuthenticated = true;
+jest.mock('expo-router', () => {
+  const router = { push: jest.fn() };
+  return { ...jest.requireActual('expo-router'), useRouter: () => router };
+});
 jest.mock('@/lib/tour-suggestions', () => ({ useTourSuggestions: () => ({ suggestions: null }) }));
 jest.mock('@/components/maps/map-primitives', () => ({ __esModule: true, default: () => null, Marker: () => null, Polyline: () => null }));
 
@@ -11,7 +18,7 @@ jest.mock('@/lib/auth', () => ({
   useAuth: () => ({
     accessToken: 'access-token',
     canPerformWrites: true,
-    isAuthenticated: true,
+    isAuthenticated: mockIsAuthenticated,
     isOffline: false,
   }),
   useIdTokenClaims: () => ({ sub: 'user-1' }),
@@ -60,8 +67,17 @@ function createTour(): Tour {
   };
 }
 
+function renderTours() {
+  render(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
+      <ToursTabScreen />
+    </SafeAreaProvider>
+  );
+}
+
 describe('ToursTabScreen header', () => {
   beforeEach(() => {
+    mockIsAuthenticated = true;
     mockUseToursOverviewQuery.mockReturnValue({
       data: [createTour()],
       error: null,
@@ -72,7 +88,7 @@ describe('ToursTabScreen header', () => {
   });
 
   it('places title, total and group selector in the same header row', () => {
-    render(<ToursTabScreen />);
+    renderTours();
 
     const titleRow = screen.getByTestId('tours-title-row');
 
@@ -81,5 +97,12 @@ describe('ToursTabScreen header', () => {
     expect(within(titleRow).getByTestId('tours-header-group-selector')).toBeOnTheScreen();
     expect(screen.getAllByTestId('tours-header-group-selector')).toHaveLength(1);
     expect(screen.queryByText('Wandergruppe')).toBeNull();
+  });
+
+  it('lets guests try the tour onboarding before asking for a login', () => {
+    mockIsAuthenticated = false;
+    renderTours();
+    fireEvent.press(screen.getByRole('button', { name: 'Tourenplanung ausprobieren' }));
+    expect(useRouter().push).toHaveBeenCalledWith('/onboarding');
   });
 });
