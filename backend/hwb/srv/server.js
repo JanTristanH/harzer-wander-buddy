@@ -1,6 +1,6 @@
 const cds = require("@sap/cds");
 const { bearerAuth } = require("./supabase-auth");
-const { createCompressionMiddleware, createStaticCacheHeaders } = require("./compression");
+const compression = require("compression");
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
@@ -177,7 +177,16 @@ function skipBearerAuth(req, res, next) {
 
 cds.on("bootstrap", (app) => {
   // Apply before static files, authentication redirects and CAP routes.
-  app.use(createCompressionMiddleware());
+  app.use(compression({
+    filter(req, res) {
+      // Preserve partial responses and strong validators used for conditional requests.
+      const etag = res.getHeader("ETag");
+      return res.statusCode === 200 &&
+        !res.hasHeader("Content-Range") &&
+        !(typeof etag === "string" && !etag.startsWith("W/")) &&
+        compression.filter(req, res);
+    },
+  }));
   app.use((req, res, next) => {
     res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
@@ -205,7 +214,15 @@ cds.on("bootstrap", (app) => {
     RN_WEB_MOUNT_PATH,
     express.static(RN_WEB_DIST_PATH, {
       extensions: ["html"],
-      setHeaders: createStaticCacheHeaders(RN_WEB_DIST_PATH),
+      setHeaders(res, filePath) {
+        const relativePath = path.relative(RN_WEB_DIST_PATH, filePath);
+        if (/\.html?$/i.test(relativePath)) {
+          res.setHeader("Cache-Control", "no-cache");
+        } else if (relativePath.startsWith(path.join("_expo", "static") + path.sep) &&
+                   /-[a-f0-9]{32}\.js$/i.test(relativePath)) {
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        }
+      },
     })
   );
   app.get(/^\/app\/rnweb(?:\/.*)?$/, (req, res, next) => {
