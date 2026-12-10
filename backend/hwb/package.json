@@ -12,6 +12,7 @@
     "@sap/cds": "^8.9.10",
     "@supabase/supabase-js": "2.119.0",
     "cheerio": "^1.0.0",
+    "compression": "^1.8.2",
     "cors": "^2.8.6",
     "dotenv": "^16.6.1",
     "express": "^4.22.3",
