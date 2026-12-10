@@ -13,11 +13,12 @@ import type { TourSuggestions } from "@/lib/tour-suggestions";
 
 let mockSelectedFriends: string[] = [];
 let mockSuggestions: TourSuggestions | undefined;
+let mockHikingStyle: string | undefined;
 const mockGenerate = jest.fn();
 const mockSave = jest.fn();
 jest.mock("expo-router", () => {
-  const router = { push: jest.fn(), back: jest.fn(), replace: jest.fn() };
-  return { useRouter: () => router };
+  const router = { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true };
+  return { useRouter: () => router, useLocalSearchParams: () => ({ hikingStyle: mockHikingStyle }) };
 });
 jest.mock("@/lib/auth", () => ({
   useAuth: () => ({
@@ -148,6 +149,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockSelectedFriends = [];
   mockSuggestions = undefined;
+  mockHikingStyle = undefined;
   jest
     .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
     .mockResolvedValue(true);
@@ -198,6 +200,19 @@ test("uses the selected group and missing_all when generating for friends", asyn
     groupFilterStampings: "bob,charlie",
     groupMode: "missing_all",
   });
+});
+
+test("uses the onboarding preset when generating a route", async () => {
+  mockHikingStyle = "collect";
+  render(<AutomaticTourScreen />);
+
+  expect(screen.getByText(/Startvorgabe: Stempeljagd/)).toBeTruthy();
+  await openStepTwo();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  expect(mockGenerate).toHaveBeenCalledWith(expect.objectContaining({
+    maxDuration: 7200,
+    minStampCount: 2,
+  }));
 });
 
 test("saving stays on the screen, every proposal can be saved, and editing requires another tap", async () => {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, renderAsync, screen } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -53,8 +53,8 @@ beforeEach(() => {
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
 
-function renderOnboarding() {
-  render(
+async function renderOnboarding() {
+  await renderAsync(
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
       <OnboardingScreen />
     </SafeAreaProvider>
@@ -81,13 +81,13 @@ async function openProfileSetup() {
 }
 
 async function openAvatarStep() {
-  renderOnboarding();
+  await renderOnboarding();
   await openProfileSetup();
   await advance();
 }
 
 test('guides through separate steps, validates the name and retains edits when going back', async () => {
-  renderOnboarding();
+  await renderOnboarding();
   expect(screen.queryByLabelText('Dein Anzeigename')).toBeNull();
   await openProfileSetup();
   fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), '');
@@ -161,11 +161,11 @@ test('selects a personal photo and shows it in its tile before and after saving'
   await act(async () => { fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' })); });
   expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
   expect(screen.getByRole('radio', { name: 'Kein Avatar' })).not.toBeChecked();
-  expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual([{ uri: 'file:/personal.jpg' }]);
+  expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: 'file:/personal.jpg' });
   await advance();
   fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
   expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
-  expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual([{ uri: 'https://example.com/new.png' }]);
+  expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: 'https://example.com/new.png' });
 });
 
 test('canceling the photo picker preserves the selected avatar', async () => {
@@ -219,7 +219,7 @@ test('onboarding shows persisted requests with the shared recall action', async 
 });
 
 test('A shows the chosen settings inline and opens the planner directly', async () => {
-  renderOnboarding();
+  await renderOnboarding();
   await reachStyles();
   expect(screen.getByRole('button', { name: 'Zu den Stempelstellen' })).toBeDisabled();
   chooseStyle(/Stempeljagd/);
@@ -232,7 +232,7 @@ test('A shows the chosen settings inline and opens the planner directly', async 
 
 test('B shows the settings on a separate step, preserves selection on back and lets users clear it', async () => {
   mockRequestedVariant = 'b';
-  renderOnboarding();
+  await renderOnboarding();
   await reachStyles();
   chooseStyle(/Lange Runde/);
   expect(screen.queryByText(/Bis zu 3 Std./)).toBeNull();
@@ -250,7 +250,7 @@ test('guests see their payoff before sign-in and the selection is saved for cont
   mockAuth.isAuthenticated = false;
   mockAuth.canPerformWrites = false;
   mockRequestedVariant = 'b';
-  renderOnboarding();
+  await renderOnboarding();
   await reachStyles();
   chooseStyle(/Kurze Auszeit/);
   await advance('Meine Vorgaben ansehen');
@@ -265,7 +265,7 @@ test('guests see their payoff before sign-in and the selection is saved for cont
 test('after sign-in a returning account resumes its plan without rewriting onboarding completion', async () => {
   mockAuth.hasCompletedOnboarding = true;
   jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'b', style: 'explore' });
-  renderOnboarding();
+  await renderOnboarding();
   expect(await screen.findByText(/Bis zu 3 Std./)).toBeTruthy();
   await advance('Zur Tourenplanung');
   expect(mockComplete).not.toHaveBeenCalled();

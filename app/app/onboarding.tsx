@@ -616,7 +616,8 @@ export default function OnboardingScreen() {
               ) : null}
             </View>
             <Text
-              ref={headingRef} accessibilityRole="header" tabIndex={Platform.OS === 'web' ? -1 : undefined}
+              ref={headingRef} accessibilityRole="header"
+              {...(Platform.OS === 'web' ? { tabIndex: -1 } : {})}
               style={[styles.flowTitle, step !== 'welcome' && styles.compactTitle]}>
               {step === 'plan' && style ? 'Deine Vorgaben für die Runde' : currentStep.title}
             </Text>
