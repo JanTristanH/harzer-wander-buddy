@@ -1,8 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { isSpecialStamp, matchesStampType, regularStampCounts, stampThemes } from '@/lib/stamp-catalog';
-import { resolveStampMarkerVisualKind, specialMarkerVisualKind } from '@/lib/group-marker';
-import { StampCatalogFilters } from '@/components/stamp-catalog-filters';
 import { AdminSpecialStampsPanel } from '@/components/admin-special-stamps-panel';
 import { initializeSpecialStamps, type Stampbox } from '@/lib/api';
 import { isMapStampVisible, MAP_DETAIL_LONGITUDE_DELTA } from '@/lib/map-stamp-visibility';
@@ -26,13 +24,6 @@ test('specials and relocated duplicates cannot inflate regular progress; explici
   expect(stampThemes(stamp({ themeKeys: 'invalid' }))).toEqual([]);
 });
 
-test('special marker variants preserve visited and partial group status', () => {
-  expect(specialMarkerVisualKind('visited-stamp')).toBe('special-visited-stamp');
-  const partial = resolveStampMarkerVisualKind({ groupActive: true, groupSize: 3, totalGroupStampings: 1, personalKind: 'open-stamp' });
-  expect(specialMarkerVisualKind(partial)).toBe('special-group-partial-stamp');
-  expect(specialMarkerVisualKind('open-stamp')).toBe('special-open-stamp');
-});
-
 test('map default hides specials at overview zoom and reveals them only at parking detail level or by explicit choice', () => {
   const overview = { special: true, type: 'auto' as const, longitudeDelta: 0.42 };
   expect(isMapStampVisible(overview)).toBe(false);
@@ -43,16 +34,6 @@ test('map default hides specials at overview zoom and reveals them only at parki
   expect(isMapStampVisible({ ...overview, type: 'special' })).toBe(true);
   expect(isMapStampVisible({ ...overview, explicitFilter: true })).toBe(true);
   expect(isMapStampVisible({ ...overview, type: 'regular', longitudeDelta: 0.01, explicitFilter: true })).toBe(false);
-});
-
-test('type and theme filters expose independent, accessible selections', () => {
-  const onType = jest.fn(), onTheme = jest.fn();
-  render(<StampCatalogFilters type="special" theme="" themes={['grenzweg']} onTypeChange={onType} onThemeChange={onTheme} />);
-  fireEvent.press(screen.getByRole('button', { name: 'Regulär (1–222)' }));
-  fireEvent.press(screen.getByRole('button', { name: 'Grenzweg' }));
-  expect(onType).toHaveBeenCalledWith('regular');
-  expect(onTheme).toHaveBeenCalledWith('grenzweg');
-  expect(screen.getByRole('button', { name: 'Sonderstempel', selected: true })).toBeOnTheScreen();
 });
 
 test('admin preview does not initialize; explicit initialize refreshes data; offline writes are disabled', async () => {

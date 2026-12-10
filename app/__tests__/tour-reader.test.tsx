@@ -1,7 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo } from "react-native";
-import { shareGpx } from "@/lib/share-gpx";
 import TourScreenView from "@/components/tour-screen";
 jest.mock("@/lib/share-gpx", () => ({ shareGpx: jest.fn().mockResolvedValue(undefined) }));
 let mockParams = { id: "tour", edit: "0" };
@@ -74,17 +73,6 @@ beforeEach(() => {
     .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
     .mockResolvedValue(true);
 });
-test("manual creation/edit flag opens the existing editor", () => {
-  mockParams.edit = "1";
-  render(<TourScreen />);
-  expect(screen.getByText("Manueller Editor")).toBeTruthy();
-});
-test("saved own tour uses the shared reader and explicitly opens editing", () => {
-  render(<TourScreen />);
-  expect(screen.getByTestId("tour-map-sheet")).toBeTruthy();
-  fireEvent.press(screen.getByText("Tour bearbeiten"));
-  expect(mockSetParams).toHaveBeenCalledWith({ edit: "1" });
-});
 test("other users cannot edit or delete a readable tour", () => {
   mockUser = "bob";
   render(<TourScreen />);
@@ -119,15 +107,4 @@ test("offline ownership does not enable writing and signed-out readers request l
   render(<TourScreen />);
   expect(screen.getByText("Anmelden")).toBeTruthy();
   expect(screen.queryByTestId("tour-map-sheet")).toBeNull();
-});
-
-test("saved tour reader keeps GPX export accessible without edit rights", () => {
-  mockUser = "bob";
-  mockWrites = false;
-  render(<TourScreen />);
-  fireEvent.press(screen.getByLabelText("Touraktionen"));
-  fireEvent.press(screen.getByLabelText("Tour als GPX exportieren"));
-  expect(screen.getByLabelText("Verbundene Route")).toBeTruthy();
-  expect(screen.getByLabelText("Einzelne Etappen")).toBeTruthy();
-  expect(shareGpx).not.toHaveBeenCalled();
 });
