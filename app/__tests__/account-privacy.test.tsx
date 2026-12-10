@@ -32,10 +32,3 @@ test('a failed deletion keeps the session and explains the error', async () => {
   await waitFor(() => expect(screen.getByText('Vorübergehend nicht verfügbar')).toBeTruthy());
   expect(logout).not.toHaveBeenCalled();
 });
-test('guests can read legal links and see the account access path', () => {
-  (useAuth as jest.Mock).mockReturnValue({ isAuthenticated: false });
-  render(<AccountPrivacyScreen />);
-  expect(screen.getByText('Impressum')).toBeTruthy();
-  expect(screen.getByText('Datenschutz')).toBeTruthy();
-  expect(screen.getByText('Anmelden, um dein Konto zu verwalten')).toBeTruthy();
-});

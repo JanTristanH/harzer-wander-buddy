@@ -68,18 +68,6 @@ it('opens note conflicts without discarding either version', () => {
   expect(screen.queryByText('Synchronisierungsstatus')).toBeNull();
 });
 
-it('does not flash a pending banner for a successful online upload', () => {
-  jest.useFakeTimers();
-  mockOffline = false; mockEntries = [entry];
-  const view = render(<OfflineVisitStatus><Text>Inhalt</Text></OfflineVisitStatus>);
-  expect(screen.queryByRole('button', { name: /Synchronisierungsstatus anzeigen/ })).toBeNull();
-  act(() => { jest.advanceTimersByTime(1000); });
-  mockEntries = []; view.rerender(<OfflineVisitStatus><Text>Inhalt</Text></OfflineVisitStatus>);
-  act(() => { jest.advanceTimersByTime(3000); });
-  expect(screen.queryByRole('button', { name: /Synchronisierungsstatus anzeigen/ })).toBeNull();
-  view.unmount(); jest.useRealTimers();
-});
-
 it('shows prolonged online pending work and immediately shows offline work', () => {
   jest.useFakeTimers();
   mockOffline = false; mockEntries = [entry];

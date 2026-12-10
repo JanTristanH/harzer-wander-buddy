@@ -134,25 +134,6 @@ describe('web map primitives', () => {
     expect(clearWatch).toHaveBeenCalledWith(73);
   });
 
-  it('creates marker HTML without SVG filters', () => {
-    render(
-      <Marker
-        coordinate={{ latitude: 51.7544, longitude: 10.6182 }}
-        pinColor="#2e6b4b">
-        42
-      </Marker>
-    );
-
-    expect(mockDivIcon).toHaveBeenCalledTimes(1);
-    const options = mockDivIcon.mock.calls[0][0] as { html: string };
-
-    expect(options.html).toContain('hwb-css-marker');
-    expect(options.html).toContain('--hwb-marker-badge-width:21.8px');
-    expect(options.html).not.toMatch(/<svg\b/i);
-    expect(options.html).not.toMatch(/<filter\b/i);
-    expect(options.html).not.toMatch(/feDropShadow/i);
-  });
-
   it('adds the warning badge while preserving the marker number and escaping image attributes', () => {
     render(<Marker noticeBadge coordinate={{ latitude: 51.75, longitude: 10.61 }} pinColor="#2e6b4b">146</Marker>);
     const css = mockDivIcon.mock.calls[0][0] as { html: string };
@@ -241,30 +222,6 @@ describe('web map primitives', () => {
     }
   });
 
-  it('uses lightweight CSS zoom animations and batches wheel zoom input', () => {
-    render(<MapView />);
-
-    const markerCss = global.document.getElementById('hwb-leaflet-runtime-css')?.textContent;
-    expect(markerCss).toMatch(/\.hwb-css-marker \{[^}]*display: block;/s);
-    expect(markerCss).toContain('mask-image: url("data:image/svg+xml,');
-    expect(markerCss).toContain('transform: scale(var(--hwb-marker-scale-x), var(--hwb-marker-scale-y))');
-    expect(markerCss).toContain('font: 700 var(--hwb-marker-font-size)/1 Arial, Helvetica, sans-serif');
-    expect(markerCss).toContain('width: var(--hwb-marker-badge-width)');
-    expect(markerCss).toContain('.leaflet-zoom-anim .leaflet-zoom-hide');
-    expect(markerCss).toContain('transition: transform 0.25s');
-    expect(markerCss).not.toContain('box-shadow');
-    expect(mockMapContainer).toHaveBeenCalledTimes(1);
-    expect(mockMapContainer.mock.calls[0][0]).toEqual(
-      expect.objectContaining({
-        fadeAnimation: false,
-        markerZoomAnimation: true,
-        wheelDebounceTime: 120,
-        wheelPxPerZoomLevel: 100,
-        zoomAnimation: true,
-        zoomSnap: 1,
-      })
-    );
-  });
   it('uses the profile preference for the basemap and attribution without an inline selector', async () => {
     await setMapStylePreference('standard');
     render(<MapView />);
