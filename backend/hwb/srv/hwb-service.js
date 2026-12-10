@@ -15,6 +15,7 @@ const fetch = require('node-fetch');
 const routingManager = require('./routingManager');
 const tourAutomation = require('./tour-automation');
 const { createTourPreview } = require('./tour-preview');
+const { compactPositionString } = require('./route-geometry');
 
 const MAX_REQUESTS_PER_CALL = process.env.MAX_REQUESTS_PER_CALL ? process.env.MAX_REQUESTS_PER_CALL : 1000;
 const PLACE_SEARCH_MIN_QUERY_LENGTH = 3;
@@ -43,6 +44,9 @@ module.exports = class api extends cds.ApplicationService {
     this.on('READ', `Stampboxes`, onStampboxesRead.bind(this))
 
     this.on('READ', 'Tours', onTourRead.bind(this));
+
+    this.after('READ', 'TravelTimes', compactTravelTimesResult);
+    this.after('READ', 'Tour2TravelTime', compactTourLinksResult);
 
     this.before('CREATE', 'Tours', prepareCreatedTour);
 
@@ -310,9 +314,41 @@ async function onTourRead(req, next) {
       : [req.user.id];
 
   await ensureTourPreviews(db, tours);
+  compactTourPathGeometries(tours);
   const result = await addGroupDetailsToTours(db, tours, groupUserIds, req.user.id);
 
   return bReturnOnlyFirst ? result[0] : result;
+}
+
+function compactTravelTimesResult(results) {
+  if (!results) return results;
+  const rows = Array.isArray(results) ? results : [results];
+  for (const row of rows) {
+    if (row && typeof row.positionString === 'string') {
+      row.positionString = compactPositionString(row.positionString);
+    }
+  }
+  return results;
+}
+
+function compactTourLinksResult(results) {
+  if (!results) return results;
+  const rows = Array.isArray(results) ? results : [results];
+  for (const row of rows) {
+    if (row?.travelTime && typeof row.travelTime.positionString === 'string') {
+      row.travelTime.positionString = compactPositionString(row.travelTime.positionString);
+    }
+  }
+  return results;
+}
+
+function compactTourPathGeometries(tours) {
+  if (!Array.isArray(tours)) return;
+  for (const tour of tours) {
+    if (Array.isArray(tour?.path)) {
+      compactTourLinksResult(tour.path);
+    }
+  }
 }
 
 async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
@@ -730,7 +766,9 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     const geometries = await SELECT.from(TravelTimes)
       .columns('ID', 'positionString')
       .where({ ID: { in: aTravelTimesWithPositionString.map(route => route.ID) } });
-    const geometryById = new Map(geometries.map(route => [route.ID, route.positionString]));
+    const geometryById = new Map(
+      geometries.map(route => [route.ID, compactPositionString(route.positionString)])
+    );
     aTravelTimesWithPositionString = aTravelTimesWithPositionString.map(route => ({
       ...route, positionString: geometryById.get(route.ID)
     }));
@@ -1037,7 +1075,9 @@ async function calculateHikingRoute(req) {
   const ids = [...new Set(candidates.flatMap(route => route.path.map(edge => edge.ID)))];
   const geometry = ids.length ? await SELECT.from(db.TravelTimes).columns('ID', 'positionString')
     .where({ ID: { in: ids } }) : [];
-  const geometryById = new Map(geometry.map(edge => [edge.ID, edge]));
+  const geometryById = new Map(
+    geometry.map(edge => [edge.ID, { ...edge, positionString: compactPositionString(edge.positionString) }])
+  );
   return { results: candidates.map(route => tourAutomation.toTourResult(route, geometryById)), searchLimited };
 }
 
@@ -1385,9 +1425,10 @@ function getTravelTimes(box, neighborPois, travelMode, routeBudget = createRoute
 }
 
 function mapPolyLineToPositionString(aCoordinates) {
-  return aCoordinates.map(coordinatePair => coordinatePair.concat([0]))
+  const raw = aCoordinates.map(coordinatePair => coordinatePair.concat([0]))
     .map(coordinatePair => coordinatePair.join(";"))
-    .join(";")
+    .join(";");
+  return compactPositionString(raw);
 }
 
 function calculateRoute(pointA, pointB, travelMode, routeBudget = createRouteBudget()) {
