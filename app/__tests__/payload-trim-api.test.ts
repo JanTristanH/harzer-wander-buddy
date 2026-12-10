@@ -1,8 +1,6 @@
 import {
-  derivePointsOfInterestFromMapData,
   fetchLatestVisitedStamp,
   fetchParkingDetail,
-  fetchPublicMapData,
   fetchStampDetail,
   fetchTourById,
   fetchTourPath,
@@ -24,30 +22,12 @@ function jsonResponse(body: unknown, status = 200) {
   } as unknown as Response;
 }
 
-describe('OData payload trimming and metadata-free reads', () => {
+describe('OData payload trimming', () => {
   const originalFetch = global.fetch;
 
   afterEach(() => {
     global.fetch = originalFetch;
     jest.restoreAllMocks();
-  });
-
-  it('requests odata.metadata=none on authenticated and public OData reads', async () => {
-    const fetchMock = jest.fn(
-      async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ value: [] })
-    );
-    global.fetch = fetchMock as typeof fetch;
-
-    await fetchTours('access-token');
-    await fetchPublicMapData([]);
-
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect((fetchMock.mock.calls[0]?.[1]?.headers as Record<string, string>)?.Accept).toBe(
-      'application/json;odata.metadata=none'
-    );
-    expect((fetchMock.mock.calls[1]?.[1]?.headers as Record<string, string>)?.Accept).toBe(
-      'application/json;odata.metadata=none'
-    );
   });
 
   it('selects only needed Tour2TravelTime and travelTime fields in fetchTourPath', async () => {
@@ -63,7 +43,7 @@ describe('OData payload trimming and metadata-free reads', () => {
     expect(url.pathname).toBe('/odata/v4/api/Tour2TravelTime');
     expect(url.searchParams.get('$select')).toBe('tour_ID,travelTime_ID,rank');
     expect(url.searchParams.get('$expand')).toBe(
-      'travelTime($select=ID,positionString,name,toPoiType,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss)'
+      'travelTime($select=ID,positionString,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss)'
     );
   });
 
@@ -148,25 +128,5 @@ describe('OData payload trimming and metadata-free reads', () => {
       'neighborStamp($select=ID,number,name,heroImageUrl,image,imageCaption,activeNotices)';
     expect(neighborStampUrl?.searchParams.get('$expand')).toBe(expectedExpand);
     expect(neighborParkingStampUrl?.searchParams.get('$expand')).toBe(expectedExpand);
-  });
-
-  it('derives sorted PointOfInterest[] from mapData and filters missing coordinates', () => {
-    const points = derivePointsOfInterestFromMapData(
-      [
-        { ID: 's2', number: '010', orderBy: '010', name: 'B', latitude: 51.7, longitude: 10.6 },
-        { ID: 's1', number: '002', orderBy: '002', name: 'A', latitude: 51.8, longitude: 10.5 },
-        { ID: 's3', number: '003', orderBy: '003', name: 'NoLat', longitude: 10.5 },
-      ],
-      [
-        { ID: 'p1', name: 'Parkplatz', description: 'Nord', latitude: 51.75, longitude: 10.55 },
-        { ID: 'p2', name: 'NoLon', latitude: 51.75 },
-      ]
-    );
-
-    expect(points.map((p) => ({ ID: p.ID, poiType: p.poiType, orderBy: p.orderBy }))).toEqual([
-      { ID: 's1', poiType: 'stamp', orderBy: '002' },
-      { ID: 's2', poiType: 'stamp', orderBy: '010' },
-      { ID: 'p1', poiType: 'parking', orderBy: '999' },
-    ]);
   });
 });

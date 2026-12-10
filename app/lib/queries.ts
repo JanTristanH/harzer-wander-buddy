@@ -14,7 +14,6 @@ import { useOfflineVisitData } from '@/lib/offline-visit-overlay';
 import {
   createTour,
   deleteTour,
-  derivePointsOfInterestFromMapData,
   fetchAllPointsOfInterest,
   fetchPendingNoticeCount,
   fetchThemeCatalog,
@@ -913,27 +912,12 @@ export function useTourDetailQuery(
 export function usePointsOfInterestQuery() {
   const claims = useIdTokenClaims<AuthClaims>();
   const { accessToken, isAuthenticated } = useAuth();
-  const queryClient = useQueryClient();
   const authorizedRequest = useAuthorizedRequest();
-  const userId = claims?.sub;
 
   return useQuery<PointOfInterest[]>({
-    queryKey: queryKeys.pointsOfInterest(userId),
-    enabled: Boolean(accessToken && isAuthenticated && userId),
-    initialData: () => {
-      const mapData = queryClient.getQueryData<MapData>(queryKeys.mapData(userId));
-      return mapData
-        ? derivePointsOfInterestFromMapData(mapData.stamps, mapData.parkingSpots)
-        : undefined;
-    },
-    initialDataUpdatedAt: () => queryClient.getQueryState(queryKeys.mapData(userId))?.dataUpdatedAt,
-    queryFn: () => {
-      const mapData = queryClient.getQueryData<MapData>(queryKeys.mapData(userId));
-      if (mapData) {
-        return derivePointsOfInterestFromMapData(mapData.stamps, mapData.parkingSpots);
-      }
-      return authorizedRequest((token) => fetchAllPointsOfInterest(token));
-    },
+    queryKey: queryKeys.pointsOfInterest(claims?.sub),
+    enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
+    queryFn: () => authorizedRequest((token) => fetchAllPointsOfInterest(token)),
   });
 }
 
