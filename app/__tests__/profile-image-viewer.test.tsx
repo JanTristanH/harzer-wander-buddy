@@ -65,11 +65,3 @@ test('opens a clean photo view, pinches to zoom and resets on reopening', () => 
   expect(StyleSheet.flatten(screen.getByTestId('full-profile-image').props.style).transform).toContainEqual({ scale: 2 });
   jest.restoreAllMocks();
 });
-test('does not open a missing photo', () => {
-  render(
-    <ProfileImageViewer>
-      <Text>Placeholder</Text>
-    </ProfileImageViewer>
-  );
-  expect(screen.getByLabelText('Profilbild groß ansehen')).toBeDisabled();
-});

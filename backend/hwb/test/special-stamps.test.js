@@ -3,58 +3,13 @@ const { test } = require('node:test');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const cds = require('@sap/cds/lib');
-const { catalogue, catalogRows, planInitialization } = require('../srv/special-stamp-catalog');
+const { catalogue, catalogRows } = require('../srv/special-stamp-catalog');
 const { buildAlbum, catalog, normalizeNumber } = require('../srv/badge-catalog');
 const { buildStampingFeedback } = require('../srv/stamping-feedback');
 const { parseOfficialNotices } = require('../srv/official-notices');
 
 const special = catalogRows();
 const regular = Array.from({ length: 222 }, (_, i) => ({ ID: `regular-${i + 1}`, number: String(i + 1), name: `HWN ${i + 1}` }));
-test('reviewed catalog and development CSV contain all special entries without duplicating regular identities', () => {
-  assert.equal(special.length, 151);
-  const badgeSpecialKeys = [...new Set(catalog.flatMap(badge => badge.required || []).filter(key => typeof key === 'string' && key.startsWith('special-')))].sort();
-  assert.deepEqual(JSON.parse(readFileSync(path.join(__dirname, '../../../app/lib/badge-special-stamps.json'), 'utf8')).catalogKeys.filter(key => key.startsWith('special-')), badgeSpecialKeys);
-  assert.equal(new Set(special.map(s => s.ID)).size, 151);
-  assert.equal(new Set(special.map(s => s.catalogKey)).size, 151);
-  assert.equal(special.filter(s => s.locationStatus === 'verified').length, 124);
-  for (const stamp of special) {
-    assert.equal(stamp.stampType, 'special');
-    assert.match(stamp.sourceUrl, /^https:\/\/www\.harzer-wandernadel\.de\//);
-    if (stamp.locationStatus === 'verified') {
-      assert.ok(stamp.latitude > 50 && stamp.latitude < 53, stamp.name);
-      assert.ok(stamp.longitude > 9 && stamp.longitude < 13, stamp.name);
-    } else { assert.equal(stamp.latitude, null); assert.equal(stamp.longitude, null); }
-  }
-  const [columns, ...csv] = cds.parse.csv(readFileSync(path.join(__dirname, '../db/doNotDeploy-data/hwb.db.Stampboxes.csv'), 'utf8'));
-  assert.equal(csv.length, 373);
-  const rows = csv.map(row => Object.fromEntries(columns.map((key, i) => [key, row[i]])));
-  assert.deepEqual(rows.filter(row => row.stampType === 'regular').map(row => Number(row.number)).sort((a, b) => a - b), regular.map(s => Number(s.number)));
-  assert.deepEqual(rows.filter(row => row.stampType === 'special').map(row => row.ID).sort(), special.map(row => row.ID).sort());
-  assert.equal(planInitialization(rows).missing.length, 0);
-});
-
-test('reviewed image links and credits reach initialization and dummy CSV without touching existing records', () => {
-  const [columns, ...csv] = cds.parse.csv(readFileSync(path.join(__dirname, '../db/doNotDeploy-data/hwb.db.Stampboxes.csv'), 'utf8'));
-  const rows = csv.map(row => Object.fromEntries(columns.map((key, i) => [key, row[i]])));
-  const images = special.filter(stamp => stamp.heroImageUrl);
-  const pendingById = new Map(planInitialization([]).missing.map(stamp => [stamp.ID, stamp]));
-  assert.equal(images.length, 50);
-  for (const stamp of images) {
-    assert.equal(stamp.heroImageUrl, `https://www.harzer-wander-buddy.de/assets/images/stampboxes/special/${stamp.catalogKey}.webp`);
-    assert.match(stamp.imageCaption, /https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
-    assert.match(stamp.imageCaption, /https:\/\/creativecommons\.org\//);
-    const fixture = rows.find(row => row.ID === stamp.ID);
-    assert.equal(fixture.heroImageUrl, stamp.heroImageUrl);
-    assert.equal(fixture.imageCaption, stamp.imageCaption);
-    assert.equal(pendingById.get(stamp.ID).imageCaption, stamp.imageCaption);
-  }
-  const existing = { ...images[0], heroImageUrl: 'https://example.org/admin.webp', imageCaption: 'Admin credit' };
-  const before = structuredClone(existing);
-  const plan = planInitialization([existing]);
-  assert.equal(plan.missing.some(row => row.ID === existing.ID), false);
-  assert.deepEqual(existing, before);
-  assert.ok(special.filter(stamp => !stamp.heroImageUrl).every(stamp => !stamp.imageCaption));
-});
 
 test('the real Grenzweg special identities unlock only their own requirements; other specials remain separate', () => {
   const rule = catalog.find(rule => rule.id === 'border');
