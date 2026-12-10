@@ -1,6 +1,6 @@
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -29,6 +29,7 @@ import {
 } from '@/components/tour-planner-ui';
 import { useAuth } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
+import { hikingStyles, parseHikingStyle } from '@/lib/onboarding-plan';
 import { usePointsOfInterestQuery } from '@/lib/queries';
 import { validateTimeBudget } from '@/lib/tour-automation';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
@@ -37,6 +38,13 @@ type Start = { latitude: number; longitude: number; name: string };
 
 export default function AutomaticTourScreen() {
   const router = useRouter();
+  const { hikingStyle } = useLocalSearchParams<{ hikingStyle?: string }>();
+  const style = parseHikingStyle(hikingStyle);
+  const preset = style ? hikingStyles[style] : null;
+  const closePlanner = () => {
+    if (preset || !router.canGoBack()) router.replace('/(tabs)/tours');
+    else router.back();
+  };
   const colors = usePlannerColors();
   const { isAuthenticated, canPerformWrites, isOffline } = useAuth();
   const group = useHikingGroup();
@@ -44,7 +52,7 @@ export default function AutomaticTourScreen() {
     usePointsOfInterestQuery();
   const { suggestions, generation } = useTourSuggestions();
   const [step, setStep] = useState(1);
-  const [minutes, setMinutes] = useState('120');
+  const [minutes, setMinutes] = useState(() => String(preset?.minutes ?? 120));
   const [customTime, setCustomTime] = useState(false);
   const [start, setStart] = useState<Start | null>(null);
   const [startSearch, setStartSearch] = useState('');
@@ -54,9 +62,9 @@ export default function AutomaticTourScreen() {
   const [groupMode, setGroupMode] = useState<'missing_all' | 'missing_any'>(
     'missing_any'
   );
-  const [advanced, setAdvanced] = useState(false);
+  const [advanced, setAdvanced] = useState((preset?.minStamps ?? 1) > 1);
   const [maxKm, setMaxKm] = useState('20');
-  const [minStamps, setMinStamps] = useState(1);
+  const [minStamps, setMinStamps] = useState<number>(preset?.minStamps ?? 1);
   const [allowDrive, setAllowDrive] = useState(false);
   const [index, setIndex] = useState(0);
   // Read the active group when step 2 is first entered, after friend loading.
@@ -161,7 +169,7 @@ export default function AutomaticTourScreen() {
                 step > 1 ? 'Vorheriger Schritt' : 'Zurück zu Touren'
               }
               disabled={generation.isPending}
-              onPress={() => (step > 1 ? setStep(step - 1) : router.back())}
+              onPress={() => (step > 1 ? setStep(step - 1) : closePlanner())}
               style={ui.iconButton}>
               <Feather name="chevron-left" size={24} color={colors.accent} />
             </Pressable>
@@ -171,7 +179,7 @@ export default function AutomaticTourScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Tourenautomatik schließen"
-              onPress={() => router.back()}
+              onPress={closePlanner}
               style={ui.iconButton}>
               <Feather name="x" size={22} color={colors.text} />
             </Pressable>
@@ -191,7 +199,7 @@ export default function AutomaticTourScreen() {
                   Wie viel Zeit hast du?
                 </Text>
                 <Text style={[styles.body, bodyStyle]}>
-                  Wir finden neue Stempel auf deinem Weg.
+                  {preset ? `Startvorgabe: ${preset.title}. Du kannst Zeit und Stempelzahl anpassen.` : 'Wir finden neue Stempel auf deinem Weg.'}
                 </Text>
                 <View style={styles.clockWrap}>
                   <TimeDial minutes={minutes} onInteract={() => setCustomTime(true)} onChange={setMinutes} />

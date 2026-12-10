@@ -25,6 +25,7 @@ import { GroupSelector } from '@/components/group-selector';
 import { SkeletonBlock } from '@/components/skeleton';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
 import type { HikingRouteResult, Tour } from '@/lib/api';
+import { isStaticWebsite } from '@/lib/static-website';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useRequireSignInAction } from '@/lib/auth-actions';
 import { useHikingGroup } from '@/lib/hiking-group';
@@ -380,9 +381,15 @@ export default function ToursTabScreen() {
   if (!isAuthenticated) {
     return (
       <SignInRequiredScreen
-        body="Melde dich an, um Touren zu planen, zu speichern und deine eigenen Routen zu verwalten."
+        body={isStaticWebsite
+          ? 'Melde dich an, um Touren zu planen, zu speichern und deine eigenen Routen zu verwalten.'
+          : 'Sieh dir an, wie Buddy eine Stempelrunde nach deinem Zeitbudget vorbereitet. Mit einem Konto kannst du Touren berechnen und speichern.'}
         onSignIn={() => router.push('/login' as never)}
-        title="Touren sind mit Konto verfuegbar"
+        title={isStaticWebsite ? 'Touren sind mit Konto verfügbar' : 'Deine erste Stempelrunde'}
+        previewAction={isStaticWebsite ? undefined : {
+          label: 'Tourenplanung ausprobieren',
+          onPress: () => router.push('/onboarding'),
+        }}
       />
     );
   }
