@@ -1,4 +1,5 @@
 const cds = require('@sap/cds/lib')
+const { compactPositionString } = require('./route-geometry')
 
 async function loadSubTree(ID) {
     const visited = new Set(); // A set to keep track of visited nodes
@@ -177,9 +178,9 @@ async function addPositionStrings(aRoutes) {
     );
     const dataMap = aTravelTimesWithPositionString.reduce((map, obj) => {
         // probably old local db
-        map[obj.ID] = obj.positionString;
+        map[obj.ID] = compactPositionString(obj.positionString);
         // below from production
-        map[obj.id] = obj.positionstring;
+        map[obj.id] = compactPositionString(obj.positionstring);
         return map;
     }, {});
 
