@@ -106,7 +106,7 @@ function OnboardingRouteSync() {
   const rootSegment = segments[0];
 
   useEffect(() => {
-    if (passwordRecovery || isLoading || !isAuthenticated || hasCompletedOnboarding || ['onboarding', 'legal', 'account-privacy', 'community-safety'].includes(rootSegment || '')) {
+    if (passwordRecovery || isLoading || !isAuthenticated || hasCompletedOnboarding || ['onboarding', 'login', 'auth', 'legal', 'account-privacy', 'community-safety'].includes(rootSegment || '')) {
       return;
     }
 

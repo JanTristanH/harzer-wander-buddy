@@ -34,15 +34,24 @@ function createTourPreview(edges) {
     160 + (x - (minX + maxX) / 2) * cos * scale,
     120 - (y - (minY + maxY) / 2) * scale,
   ];
-  const stride = Math.max(1, Math.ceil(coordinates.length / 180));
+  const stride = Math.max(1, Math.ceil(coordinates.length / 90));
   const sampled = coordinates.filter(
     (_, i) => i % stride === 0 || i === coordinates.length - 1
   );
-  const points = sampled
-    .map(project)
-    .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
-    .join(' ');
-  const [x, y] = project(coordinates[0]);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240"><defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#d4dfd0" stroke-width="1"/></pattern></defs><rect width="320" height="240" fill="#eaf0e6"/><rect width="320" height="240" fill="url(#grid)"/><polyline points="${points}" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${points}" fill="none" stroke="#2e6b4b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11" fill="#2e6b4b" stroke="#fff" stroke-width="3"/><text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#fff">P</text></svg>`;
+  const projected = [];
+  for (const coordinate of sampled) {
+    const [px, py] = project(coordinate);
+    const rx = Math.round(px);
+    const ry = Math.round(py);
+    const prev = projected[projected.length - 1];
+    if (!prev || prev[0] !== rx || prev[1] !== ry) {
+      projected.push([rx, ry]);
+    }
+  }
+  const points = projected.map(([px, py]) => `${px},${py}`).join(' ');
+  const [startX, startY] = project(coordinates[0]);
+  const sx = Math.round(startX);
+  const sy = Math.round(startY);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240"><defs><pattern id="g" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#d4dfd0"/></pattern><polyline id="r" points="${points}"/></defs><rect width="320" height="240" fill="#eaf0e6"/><rect width="320" height="240" fill="url(#g)"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><use href="#r" stroke="#fff" stroke-width="9"/><use href="#r" stroke="#2e6b4b" stroke-width="4"/></g><circle cx="${sx}" cy="${sy}" r="11" fill="#2e6b4b" stroke="#fff" stroke-width="3"/><text x="${sx}" y="${sy + 4}" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#fff">P</text></svg>`;
 }
 module.exports = { createTourPreview };
