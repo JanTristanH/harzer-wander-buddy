@@ -811,7 +811,7 @@ async function fetchOData<T>(accessToken: string, url: string) {
   assertLiveBackend();
   const response = await fetch(url, {
     headers: {
-      Accept: 'application/json;odata.metadata=none',
+      Accept: 'application/json',
       Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
     },
   });
@@ -848,7 +848,7 @@ async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
   const response = await fetch(url, {
     signal,
     headers: {
-      Accept: 'application/json;odata.metadata=none',
+      Accept: 'application/json',
     },
   });
 
@@ -2617,7 +2617,7 @@ export async function fetchTourPath(accessToken: string, tourId: string) {
     ['$filter', `tour_ID eq ${normalizedTourId}`],
     [
       '$expand',
-      'travelTime($select=ID,positionString,name,toPoiType,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss)',
+      'travelTime($select=ID,positionString,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss)',
     ],
     ['$orderby', 'rank asc'],
     ['$top', 600],
@@ -2657,60 +2657,6 @@ export async function updateTourByPOIList(
 
   const parsed = parseODataFunctionResult<unknown>(response, 'updateTourByPOIList');
   return normalizeTourUpdateResponse(parsed);
-}
-
-export function derivePointsOfInterestFromMapData(
-  stamps: readonly Stampbox[],
-  parkingSpots: readonly ParkingSpot[]
-): PointOfInterest[] {
-  const stampPoints = stamps
-    .filter(
-      (stamp) =>
-        toFiniteNumber(stamp.latitude) !== null && toFiniteNumber(stamp.longitude) !== null
-    )
-    .map((stamp) =>
-      normalizePointOfInterestRow({
-        ID: stamp.ID,
-        name: stamp.name,
-        poiType: 'stamp',
-        stampNumber: stamp.number,
-        orderBy: stamp.orderBy,
-        latitude: stamp.latitude,
-        longitude: stamp.longitude,
-        heroImageUrl: stamp.heroImageUrl,
-        imageCaption: stamp.imageCaption,
-        description: stamp.description,
-      })
-    );
-
-  const parkingPoints = parkingSpots
-    .filter(
-      (parkingSpot) =>
-        toFiniteNumber(parkingSpot.latitude) !== null &&
-        toFiniteNumber(parkingSpot.longitude) !== null
-    )
-    .map((parkingSpot) =>
-      normalizePointOfInterestRow({
-        ID: parkingSpot.ID,
-        name: parkingSpot.name,
-        poiType: 'parking',
-        stampNumber: '',
-        orderBy: '999',
-        latitude: parkingSpot.latitude,
-        longitude: parkingSpot.longitude,
-        heroImageUrl: '',
-        imageCaption: '',
-        description: parkingSpot.description,
-      })
-    );
-
-  return [...stampPoints, ...parkingPoints].sort((left, right) => {
-    const leftOrder = left.orderBy ?? '';
-    const rightOrder = right.orderBy ?? '';
-    if (leftOrder < rightOrder) return -1;
-    if (leftOrder > rightOrder) return 1;
-    return 0;
-  });
 }
 
 export async function fetchAllPointsOfInterest(accessToken: string) {
