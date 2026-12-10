@@ -395,7 +395,6 @@ function ParkingDetailContent() {
                     onPress: () => router.push(`/admin/parking/${parking.ID}` as never),
                   },
                 ]}
-                topOffset={insets.top + 58}
               />
             </View>
           ) : null}

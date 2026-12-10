@@ -1,5 +1,6 @@
 import { isSpecialStamp, regularStampCounts } from '@/lib/stamp-catalog';
 import { normalizeRoleTokens } from '@/lib/admin-access';
+import type { AppAnnouncement, AppAnnouncementInput } from '@/lib/app-announcement';
 import { appConfig } from '@/lib/config';
 import { assertLiveBackend, isStaticWebsite, loadStaticCatalogue, staticStampboxes } from '@/lib/static-website';
 import { prepareProfileImageForUpload, type UploadableImage } from '@/lib/image-upload';
@@ -842,9 +843,10 @@ export function fetchServerInfo(accessToken: string) {
   return fetchOData<ServerInfo>(accessToken, buildUrl('getServerInfo()'));
 }
 
-async function fetchPublicOData<T>(url: string) {
+async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
   assertLiveBackend();
   const response = await fetch(url, {
+    signal,
     headers: {
       Accept: 'application/json',
     },
@@ -860,6 +862,32 @@ async function fetchPublicOData<T>(url: string) {
   }
 
   return (await response.json()) as T;
+}
+
+export async function fetchAppAnnouncement() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const url = buildUrl('AppAnnouncements', { filter: { slot: 'active' }, top: 1 }, 'public');
+    const { value } = await fetchPublicOData<ODataCollection<AppAnnouncement>>(url, controller.signal);
+    return value?.[0] ?? null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export function publishAppAnnouncement(accessToken: string, input: AppAnnouncementInput) {
+  return mutateOData<{ value: string }>(accessToken, buildUrl('publishAppAnnouncement'), {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function withdrawAppAnnouncement(accessToken: string, revision: string) {
+  return mutateOData<null>(accessToken, buildUrl('withdrawAppAnnouncement'), {
+    method: 'POST',
+    body: JSON.stringify({ revision }),
+  });
 }
 
 async function mutateOData<T>(

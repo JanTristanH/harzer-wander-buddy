@@ -321,6 +321,28 @@ startet Produktionsbuilds für beide Plattformen; Produktions-OTA und
 Store-Einreichung erfolgen nicht automatisch. Google baut das Docker-Image
 weiterhin von `main`. Einrichtung und Ablauf: [Releases](../docs/releases.md).
 
+## App-Mitteilungen und Store-Updates
+
+Unter **Admin → App-Mitteilungen** können Admins eine Meldung veröffentlichen
+und zurückziehen. Pro Backend-Umgebung ist eine Meldung aktiv. Eine neue
+Veröffentlichung ersetzt die aktuelle Meldung.
+
+- **Info für alle** erscheint in der nativen App und in der Live-Web-App,
+  auch vor der Anmeldung. Wer sie schließt, sieht sie erst bei einer neuen Veröffentlichung wieder.
+- **Update empfehlen** erscheint auf der gewählten Plattform oder auf beiden,
+  wenn die installierte App-Version unter der Zielversion liegt. Der Dialog verlinkt den Store und
+  lässt sich mit **Später** schließen.
+- **Update verlangen** sperrt dieselben Installationen bei erfolgreichem Online-Abruf.
+  Aktiviere es erst, wenn die Zielversion für alle betroffenen Nutzer:innen im
+  Store erhältlich ist. Für iOS wird der App-Store-Link beim Veröffentlichen
+  angegeben. Android verwendet den Play-Store-Link des konfigurierten Pakets.
+
+Die App prüft die Meldung beim Start, bei Rückkehr in den Vordergrund, beim
+Wiederverbinden und alle fünf Minuten während der Nutzung. Ohne Verbindung
+oder bei einem fehlgeschlagenen Abruf bleibt die App nutzbar. Die Funktion
+erreicht Installationen, die diese Prüfung bereits enthalten. Verteile sie
+zuerst per kompatiblem Expo-Update oder über einen neuen Store-Build.
+
 ## build ios locally
 
 npx expo run:ios --configuration Release
