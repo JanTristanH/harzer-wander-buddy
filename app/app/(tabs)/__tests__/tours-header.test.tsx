@@ -1,12 +1,16 @@
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import React from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 
 import type { Tour } from '@/lib/api';
 
 const mockUseToursOverviewQuery = jest.fn();
 let mockIsAuthenticated = true;
+jest.mock('expo-router', () => {
+  const router = { push: jest.fn() };
+  return { ...jest.requireActual('expo-router'), useRouter: () => router };
+});
 jest.mock('@/lib/tour-suggestions', () => ({ useTourSuggestions: () => ({ suggestions: null }) }));
 jest.mock('@/components/maps/map-primitives', () => ({ __esModule: true, default: () => null, Marker: () => null, Polyline: () => null }));
 
@@ -99,6 +103,6 @@ describe('ToursTabScreen header', () => {
     mockIsAuthenticated = false;
     renderTours();
     fireEvent.press(screen.getByRole('button', { name: 'Tourenplanung ausprobieren' }));
-    expect(router.push).toHaveBeenCalledWith('/onboarding');
+    expect(useRouter().push).toHaveBeenCalledWith('/onboarding');
   });
 });
