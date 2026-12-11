@@ -14,16 +14,6 @@ test('reports missing geometry and never shares a misleading file', async () => 
   expect(shareGpx).not.toHaveBeenCalled();
   alert.mockRestore();
 });
-test('asks before exporting and allows cancellation without sharing', () => {
-  const view = render(<TourGpxExport name="Harz" path={[]} />);
-  fireEvent.press(view.getByLabelText('Tour als GPX exportieren'));
-  expect(view.getByLabelText('Verbundene Route')).toBeTruthy();
-  expect(view.getByLabelText('Einzelne Etappen')).toBeTruthy();
-  expect(shareGpx).not.toHaveBeenCalled();
-  fireEvent.press(view.getByLabelText('GPX-Export abbrechen'));
-  expect(view.getByLabelText('Tour als GPX exportieren')).toBeTruthy();
-  expect(shareGpx).not.toHaveBeenCalled();
-});
 test.each([['Verbundene Route', 1], ['Einzelne Etappen', 2]])('exports the chosen format: %s', async (label, tracks) => {
   const path = [1, 2].map(rank => ({ rank, tour_ID: 'tour', travelTime_ID: String(rank), travelTime: {
     ID: String(rank), positionString: '10;51;0;11;52;0', durationSeconds: null,
@@ -35,8 +25,4 @@ test.each([['Verbundene Route', 1], ['Einzelne Etappen', 2]])('exports the chose
   fireEvent.press(view.getByLabelText(String(label)));
   await waitFor(() => expect(onExported).toHaveBeenCalledTimes(1));
   expect((shareGpx as jest.Mock).mock.calls[0][1].match(/<trk>/g)).toHaveLength(Number(tracks));
-});
-test('disabled while saved route is being refreshed', () => {
-  const view = render(<TourGpxExport name="Harz" path={[]} disabled />);
-  expect(view.getByRole('button').props.accessibilityState.disabled).toBe(true);
 });

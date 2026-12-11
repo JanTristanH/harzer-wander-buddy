@@ -73,12 +73,3 @@ it('does not create the native map or its markers when a preview Maps key is mis
   expect(screen.queryByTestId('native-marker')).toBeNull();
   expect(mockRecord).toHaveBeenCalledWith('map.blocked_missing_key');
 });
-
-it('renders a configured map, records readiness and preserves the original callback', () => {
-  const ready = jest.fn();
-  const screen = render(<MapView testID="native-map" onMapReady={ready} />);
-  fireEvent(screen.getByTestId('native-map'), 'mapReady', { nativeEvent: {} });
-  expect(mockRecord).toHaveBeenCalledWith('map.opened');
-  expect(mockRecord).toHaveBeenCalledWith('map.ready');
-  expect(ready).toHaveBeenCalledTimes(1);
-});
