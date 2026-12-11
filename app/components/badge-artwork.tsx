@@ -121,7 +121,7 @@ export function BadgeArtwork({
       >
         {image ? (
           <Image
-            source={buildAuthenticatedImageSource(image, accessToken)}
+            source={buildAuthenticatedImageSource(image, accessToken, { width: size <= 64 ? 128 : 256 })}
             contentFit="cover"
             style={StyleSheet.absoluteFill}
           />

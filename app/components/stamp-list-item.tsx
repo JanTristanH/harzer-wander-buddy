@@ -75,7 +75,7 @@ function StampListItemComponent({
   const showUncollectedArtwork = isAuthenticated && !item.hasVisited;
   const artworkUri = item.heroImageUrl?.trim() || item.image?.trim() || '';
   const artworkSource = React.useMemo(
-    () => artworkUri ? buildAuthenticatedImageSource(artworkUri, accessToken) : null,
+    () => artworkUri ? buildAuthenticatedImageSource(artworkUri, accessToken, { width: 128 }) : null,
     [artworkUri, accessToken]
   );
   const { memberStatuses, resolvedGroupSize, resolvedVisitedCount } = getGroupStampStatus({

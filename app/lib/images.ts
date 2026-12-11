@@ -37,10 +37,29 @@ function isBackendImageUri(uri: string) {
 }
 
 function isAttachmentContentPath(pathname: string) {
-  return (
-    pathname.startsWith('/odata/v2/api/Attachments/') ||
-    pathname.startsWith('/odata/v4/api/Attachments/')
-  ) && pathname.endsWith('/content');
+  return /^\/odata\/v[24]\/api\/Attachments(?:\/[^/]+|\([^)]+\))\/content$/i.test(pathname);
+}
+
+function appendAttachmentWidth(uri: string, width?: number) {
+  if (!width || !Number.isFinite(width) || width <= 0) {
+    return uri;
+  }
+
+  if (!isBackendImageUri(uri)) {
+    return uri;
+  }
+
+  try {
+    const parsed = new URL(uri);
+    if (!isAttachmentContentPath(parsed.pathname)) {
+      return uri;
+    }
+
+    parsed.searchParams.set('w', String(Math.round(width)));
+    return parsed.toString();
+  } catch {
+    return uri;
+  }
 }
 
 function rebaseLegacyAttachmentUri(uri: string) {
@@ -74,12 +93,21 @@ export type AuthenticatedImageSource =
       headers?: Record<string, string>;
     };
 
-export function buildAuthenticatedImageSource(uri: string, accessToken?: string | null) {
-  const resolvedUri = rebaseLegacyAttachmentUri(resolveImageUri(uri));
-  if (!resolvedUri) {
+export type AuthenticatedImageSourceOptions = {
+  width?: number;
+};
+
+export function buildAuthenticatedImageSource(
+  uri: string,
+  accessToken?: string | null,
+  options?: AuthenticatedImageSourceOptions
+) {
+  const rebasedUri = rebaseLegacyAttachmentUri(resolveImageUri(uri));
+  if (!rebasedUri) {
     return '';
   }
 
+  const resolvedUri = appendAttachmentWidth(rebasedUri, options?.width);
   const shouldUseAuthHeader = Boolean(accessToken && isBackendImageUri(resolvedUri));
   const cacheKey = resolvedUri;
 
