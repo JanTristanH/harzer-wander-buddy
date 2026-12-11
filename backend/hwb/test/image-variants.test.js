@@ -156,8 +156,9 @@ test('CAP serves right-sized variants, negotiates format, sets Cache-Control/Var
   const fullBytes = Buffer.from(await fullRes.arrayBuffer());
   const fullEtag = fullRes.headers.get('etag');
   assert.ok(fullEtag, 'expected ETag header');
-  assert.match(fullRes.headers.get('vary') || '', /Accept/i);
-  assert.equal(fullRes.headers.get('cache-control'), 'private, max-age=300, must-revalidate');
+  assert.match(fullRes.headers.get('vary') || '', /\bAccept\b/i);
+  assert.match(fullRes.headers.get('vary') || '', /\bAuthorization\b/i);
+  assert.equal(fullRes.headers.get('cache-control'), 'private, no-cache');
 
   // If-None-Match -> 304 Not Modified on cached hit
   const notModified = await request(`/odata/v4/api/Attachments(${id})/content`, {
@@ -178,7 +179,7 @@ test('CAP serves right-sized variants, negotiates format, sets Cache-Control/Var
     assert.ok(res.headers.get('etag'));
     assert.notEqual(res.headers.get('etag'), fullEtag);
     assert.match(res.headers.get('vary') || '', /Accept/i);
-    assert.equal(res.headers.get('cache-control'), 'private, max-age=300, must-revalidate');
+    assert.equal(res.headers.get('cache-control'), 'private, no-cache');
     const bytes = Buffer.from(await res.arrayBuffer());
     assert.equal((await sharp(bytes).metadata()).width, 128);
     assert.ok(bytes.length < fullBytes.length * 0.25, `expected 128px WebP (${bytes.length}B) < 25% of full (${fullBytes.length}B)`);
@@ -213,4 +214,18 @@ test('CAP serves right-sized variants, negotiates format, sets Cache-Control/Var
     headers: { accept: 'image/webp,*/*;q=0.8', 'if-none-match': v2Etag },
   });
   assert.equal(v2NotModified.status, 304);
+});
+
+test('large legacy images still stream in their original format', async () => {
+  const ID = '50000000-0000-4000-8000-000000000002';
+  const content = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><!--' +
+    'x'.repeat(2 * 1024 * 1024) + '--></svg>');
+  await cds.db.run(cds.ql.INSERT.into('hwb.db.Attachments_local').entries({
+    ID, content, mimeType: 'image/svg+xml', filename: 'legacy.svg',
+  }));
+
+  const response = await request(`/odata/v4/api/Attachments(${ID})/content?w=128`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /image\/svg\+xml/);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), content);
 });

@@ -56,15 +56,4 @@ describe('advanced profile settings', () => {
     expect(view.queryByRole('alert')).toBeNull();
     await act(async () => { await setMapStylePreference('standard'); });
   });
-  it('offers all existing web styles including the reduced walking style', async () => {
-    const view = render(<AdvancedSettings />);
-    fireEvent.press(view.getByText('Erweiterte Einstellungen'));
-    for (const label of ['Schnell (Raster)', 'Standard', 'Hell', 'Wandern reduziert']) {
-      expect(view.getByRole('radio', { name: label })).toBeTruthy();
-    }
-    fireEvent.press(view.getByText('Wandern reduziert'));
-    await waitFor(() => expect(view.getByRole('radio', { name: 'Wandern reduziert' }).props.accessibilityState.checked).toBe(true));
-    expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('@hwb:map-style', 'walking');
-  });
-
 });

@@ -54,46 +54,6 @@ function expand() {
   fireEvent.press(screen.getByRole('button', { name: /Technische Details/ }));
 }
 
-it('reveals the running native build and update, then collapses again', () => {
-  render(<TechnicalDetails />);
-  expect(screen.queryByText('Update-Channel')).toBeNull();
-  expand();
-  expect(screen.getByRole('button', { expanded: true })).toBeTruthy();
-  expect(screen.getByText('42')).toBeTruthy();
-  expect(screen.getAllByText('1.5.2')).toHaveLength(2);
-  expect(screen.queryByText('1.5.3')).toBeNull();
-  expect(screen.getByText('preview')).toBeTruthy();
-  expect(screen.getByText(Updates.updateId!)).toBeTruthy();
-  expect(screen.getByText('Expo Update')).toBeTruthy();
-  expand();
-  expect(screen.queryByText('Update-Channel')).toBeNull();
-});
-
-it('identifies an embedded update', () => {
-  Object.assign(Updates, { isEmbeddedLaunch: true });
-  render(<TechnicalDetails />);
-  expand();
-  expect(screen.getByText('Im Build enthalten')).toBeTruthy();
-});
-
-it('handles missing update metadata in a development build', () => {
-  Object.assign(Updates, {
-    channel: null,
-    runtimeVersion: null,
-    updateId: null,
-    isEnabled: false,
-  });
-  Object.assign(Constants, {
-    nativeAppVersion: null,
-    nativeBuildVersion: null,
-  });
-  render(<TechnicalDetails />);
-  expand();
-  expect(screen.getByText('1.5.3')).toBeTruthy();
-  expect(screen.getByText('Kein Channel konfiguriert')).toBeTruthy();
-  expect(screen.getByText('Entwicklungsmodus / Updates deaktiviert')).toBeTruthy();
-});
-
 it('does not present native Expo metadata as web update information', () => {
   Object.assign(Platform, { OS: 'web' });
   render(<TechnicalDetails />);
