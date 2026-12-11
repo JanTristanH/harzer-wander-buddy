@@ -153,7 +153,7 @@ function createEtagMiddleware(options = {}) {
 
       if (shouldBypass()) {
         switchToPassthrough();
-        return res;
+        return res.headersSent ? res : origWriteHead.call(res, statusCode);
       }
 
       return res;
@@ -243,6 +243,8 @@ function createEtagMiddleware(options = {}) {
 
       const etag = computeWeakEtag(body);
       res.setHeader("ETag", etag);
+      res.vary("Accept-Encoding");
+      if (defaultCacheControl.startsWith("private")) res.vary("Authorization");
       if (!res.getHeader("cache-control") && defaultCacheControl) {
         res.setHeader("Cache-Control", defaultCacheControl);
       }
@@ -255,10 +257,10 @@ function createEtagMiddleware(options = {}) {
         return origEnd.call(res, undefined, undefined, cb);
       }
 
-      flushBufferedHeaders();
       if (!res.getHeader("transfer-encoding")) {
         res.setHeader("Content-Length", body.length);
       }
+      flushBufferedHeaders();
       if (req.method === "HEAD") {
         return origEnd.call(res, undefined, undefined, cb);
       }

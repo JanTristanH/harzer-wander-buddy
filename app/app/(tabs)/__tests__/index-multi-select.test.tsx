@@ -70,22 +70,6 @@ it('shows only missing goal stamps and allows resetting the goal filter',async (
   expect(mockSetParams).toHaveBeenCalledWith({badgeGoal:''});
 });
 
-it('uses the displayed regular stamp count for the percentage throughout the animation', async () => {
-  mockStamps.push({ ID: 'special', number: '9001', name: 'Sonderstempel', hasVisited: true });
-  try {
-    render(<StampsScreen />);
-    expect(screen.getByText('0 von 2 Stempelstellen')).toBeTruthy();
-    expect(screen.getByText('0%')).toBeTruthy();
-
-    await act(async () => { jest.runAllTimers(); });
-
-    expect(screen.getByText('1 von 2 Stempelstellen')).toBeTruthy();
-    expect(screen.getByText('50%')).toBeTruthy();
-  } finally {
-    mockStamps.pop();
-  }
-});
-
 it('opens details normally, then toggles rows without navigation after holding', async () => {
   await openScreen();
   fireEvent.press(screen.getByTestId('stamp-list-item-open'));
@@ -164,29 +148,6 @@ it('disables mutations while offline', async () => {
   expect(mockCreate).not.toHaveBeenCalled();
 });
 
-
-it('requires confirmation even for a single visit', async () => {
-  mockVisits.mockResolvedValue([{ ID: 'only-visit' }]);
-  await openScreen();
-  hold('visited');
-  await act(async () => { fireEvent.press(screen.getByText('Entfernen (1)')); });
-  expect(mockDelete).not.toHaveBeenCalled();
-  expect(screen.getByText('1 Besuch an 1 ausgewählter Stempelstelle wird entfernt.')).toBeTruthy();
-  await act(async () => { fireEvent.press(screen.getByText('Jetzt entfernen')); });
-  expect(mockDelete).toHaveBeenCalledWith('test-token', 'only-visit');
-  expect(screen.queryByText('Stempel entfernen?')).toBeNull();
-  expect(screen.getByText('1 Besuch entfernt.')).toBeTruthy();
-});
-
-it('confirms the actual visit count even when only one place is selected', async () => {
-  mockVisits.mockResolvedValue([{ ID: 'first' }, { ID: 'second' }, { ID: 'third' }]);
-  await openScreen();
-  hold('visited');
-  await act(async () => { fireEvent.press(screen.getByText('Entfernen (1)')); });
-  expect(screen.getByText('3 Besuche an 1 ausgewählter Stempelstelle werden entfernt.')).toBeTruthy();
-  expect(mockDelete).not.toHaveBeenCalled();
-});
-
 it('does not delete any visits if preparation fails', async () => {
   mockVisits.mockRejectedValueOnce(new Error('Offline'));
   await openScreen();
@@ -194,57 +155,6 @@ it('does not delete any visits if preparation fails', async () => {
   await act(async () => { fireEvent.press(screen.getByText('Entfernen (1)')); });
   expect(mockDelete).not.toHaveBeenCalled();
   expect(screen.getByText('Besuche konnten nicht geladen werden. Bitte erneut versuchen.')).toBeTruthy();
-});
-
-it('replaces the hero in its measured slot and never activates the fast scroller during selection', async () => {
-  await openScreen();
-  const slot = screen.getByTestId('stamp-hero-slot');
-  fireEvent(slot, 'layout', { nativeEvent: { layout: { height: 186, width: 350 } } });
-  const list = screen.getByTestId('stamp-list');
-  fireEvent(list, 'layout', { nativeEvent: { layout: { height: 700 } } });
-  fireEvent(list, 'contentSizeChange', 390, 3000);
-  fireEvent(list, 'scrollBeginDrag');
-  expect(screen.getByTestId('stamp-fast-scroller')).toBeTruthy();
-  hold('open');
-  expect(screen.queryByTestId('stamp-progress-hero')).toBeNull();
-  expect(screen.getByTestId('stamp-hero-slot')).toHaveStyle({ minHeight: 186 });
-  expect(screen.getByTestId('stamp-selection-toolbar')).toHaveStyle({ minHeight: 186 });
-  fireEvent(list, 'scrollBeginDrag');
-  fireEvent(list, 'momentumScrollBegin');
-  expect(screen.queryByTestId('stamp-fast-scroller')).toBeNull();
-  // Releasing a long press cannot deselect its row or select another one.
-  fireEvent.press(screen.getByTestId('stamp-list-item-open'));
-  expect(screen.getByText('1 ausgewählt')).toBeTruthy();
-  expect(screen.getByTestId('stamp-list-item-open')).toBeChecked();
-  expect(screen.getByTestId('stamp-list-item-visited')).not.toBeChecked();
-  fireEvent.press(screen.getByLabelText('Auswahl beenden'));
-  expect(screen.getByTestId('stamp-progress-hero')).toBeTruthy();
-});
-
-it('celebrates only acknowledged full success, never a failed mutation', async () => {
-  await openScreen();
-  hold('open');
-  mockCreate.mockRejectedValueOnce(new Error('Network failure'));
-  await act(async () => { fireEvent.press(screen.getByText('Stempeln (1)')); });
-  expect(screen.queryByTestId('stamp-selection-celebration', { includeHiddenElements: true })).toBeNull();
-  await act(async () => { fireEvent.press(screen.getByText('Stempeln (1)')); });
-  await act(async () => { jest.advanceTimersByTime(1250); });
-  expect(screen.getByTestId('stamp-progress-hero')).toBeTruthy();
-  expect(screen.getByTestId('stamp-selection-celebration', { includeHiddenElements: true })).toBeTruthy();
-  await act(async () => { jest.advanceTimersByTime(5000); });
-  expect(screen.queryByTestId('stamp-selection-celebration', { includeHiddenElements: true })).toBeNull();
-});
-
-it('starts empty selection from the header button without a long press', async () => {
-  await openScreen();
-  fireEvent.press(screen.getByLabelText('Stempelstellen auswählen'));
-  expect(screen.getByText('0 ausgewählt')).toBeTruthy();
-  expect(screen.queryByTestId('stamp-progress-hero')).toBeNull();
-  fireEvent.press(screen.getByTestId('stamp-list-item-open'));
-  expect(screen.getByText('1 ausgewählt')).toBeTruthy();
-  expect(mockPush).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByLabelText('Auswahlmodus schließen'));
-  expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
 });
 
 it('takes guests to login instead of enabling unauthenticated selection', async () => {

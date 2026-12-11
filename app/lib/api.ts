@@ -848,6 +848,8 @@ async function fetchOData<T>(accessToken: string, url: string) {
     typeof response.headers?.get === 'function' ? response.headers.get('cache-control') : null;
   if (response.status === 200 && etag && (!cacheControl || !/\bno-store\b/i.test(cacheControl))) {
     odataEtagCache.set(authScope, url, etag, JSON.stringify(data));
+  } else {
+    odataEtagCache.delete(authScope, url);
   }
 
   return data;
@@ -896,6 +898,8 @@ async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
     typeof response.headers?.get === 'function' ? response.headers.get('cache-control') : null;
   if (response.status === 200 && etag && (!cacheControl || !/\bno-store\b/i.test(cacheControl))) {
     odataEtagCache.set(PUBLIC_ETAG_SCOPE, url, etag, JSON.stringify(data));
+  } else {
+    odataEtagCache.delete(PUBLIC_ETAG_SCOPE, url);
   }
 
   return data;
@@ -1500,15 +1504,14 @@ async function fetchComparisonStampboxes(accessToken: string, groupUserIds: stri
   const rows = await fetchCollection<Stampbox>(accessToken, 'Stampboxes', {
     select: [
       'ID',
-      'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices',
+      'number',
+      'stampType',
+      'catalogKey',
       'orderBy',
       'name',
       'description',
       'heroImageUrl',
       'image',
-      'imageCaption',
-      'latitude',
-      'longitude',
       'hasVisited',
       'totalGroupStampings',
       'stampedUsers',
@@ -2485,7 +2488,7 @@ export async function fetchTours(accessToken: string, groupUserIds: string[] = [
     ],
     expand: {
       creator: {
-        select: ['ID', 'name', 'picture'],
+        select: ['name'],
       },
     },
     orderBy: 'createdAt desc',
@@ -2530,7 +2533,7 @@ export async function fetchTourById(accessToken: string, tourId: string, groupUs
         ],
         expand: {
           creator: {
-            select: ['ID', 'name', 'picture'],
+            select: ['name'],
           },
         },
         top: 1,
@@ -2651,8 +2654,12 @@ export async function fetchTourPath(accessToken: string, tourId: string) {
   // A failed refresh must reject so React Query retains an existing offline path.
   // Only a successful empty response represents a tour with no route segments.
   const rows = await fetchCollection<TourPathRow>(accessToken, 'Tour2TravelTime', [
+    ['$select', 'tour_ID,travelTime_ID,rank'],
     ['$filter', `tour_ID eq ${normalizedTourId}`],
-    ['$expand', 'travelTime'],
+    [
+      '$expand',
+      'travelTime($select=ID,positionString,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss)',
+    ],
     ['$orderby', 'rank asc'],
     ['$top', 600],
   ]);
@@ -2734,7 +2741,7 @@ export async function fetchLatestVisitedStamp(accessToken: string, currentUserId
     top: 1,
     expand: {
       stamp: {
-        select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name'],
+        select: ['ID', 'number', 'name'],
       },
     },
   });
@@ -2948,6 +2955,16 @@ function normalizeAdminParkingSpotUpdatePayload(payload: Partial<AdminParkingSpo
   return updatePayload;
 }
 
+const NEIGHBOR_STAMP_SELECT_FIELDS = [
+  'ID',
+  'number',
+  'name',
+  'heroImageUrl',
+  'image',
+  'imageCaption',
+  'activeNotices',
+];
+
 export async function fetchStampDetail(
   accessToken: string,
   stampId: string,
@@ -2965,7 +2982,7 @@ export async function fetchStampDetail(
       top: 3,
       expand: {
         neighborStamp: {
-          select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: NEIGHBOR_STAMP_SELECT_FIELDS,
         },
       },
     }),
@@ -3017,7 +3034,7 @@ export async function fetchStampDetail(
         'ID',
         missingNeighborStampIds,
         {
-          select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: NEIGHBOR_STAMP_SELECT_FIELDS,
         }
       ),
       fetchGuidEntitiesByIds<ParkingSpot>(
@@ -3192,7 +3209,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
       top: 3,
       expand: {
         neighborStamp: {
-          select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: NEIGHBOR_STAMP_SELECT_FIELDS,
         },
       },
     }),
@@ -3246,7 +3263,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
         'ID',
         missingNeighborStampIds,
         {
-          select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: NEIGHBOR_STAMP_SELECT_FIELDS,
         }
       ),
       fetchGuidEntitiesByIds<ParkingSpot>(
