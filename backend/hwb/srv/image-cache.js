@@ -5,11 +5,10 @@ const {
   normalizeRequestedWidth,
   negotiateImageFormat,
   createImageVariant,
-  toBuffer,
 } = require('./image-processing');
 const serviceCaches = new Set();
 
-const IMAGE_CACHE_CONTROL = 'private, max-age=300, must-revalidate';
+const IMAGE_CACHE_CONTROL = 'private, no-cache';
 
 function computeEtag(buffer) {
   const hash = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 16);
@@ -32,9 +31,35 @@ function matchesIfNoneMatch(header, etag) {
 function applyImageResponseHeaders(res, etag) {
   if (!res || res.headersSent) return;
   res.setHeader('ETag', etag);
-  if (typeof res.vary === 'function') res.vary('Accept');
-  else res.setHeader('Vary', 'Accept');
+  res.vary('Accept');
+  res.vary('Authorization');
   res.setHeader('Cache-Control', IMAGE_CACHE_CONTROL);
+}
+
+async function readSmallImage(source, limit) {
+  if (Buffer.isBuffer(source)) return source.length <= limit ? source : null;
+  if (!(source instanceof Readable)) return null;
+
+  const chunks = [];
+  let size = 0;
+  const iterator = source[Symbol.asyncIterator]();
+  for (let item = await iterator.next(); !item.done; item = await iterator.next()) {
+    const chunk = item.value;
+    chunks.push(chunk);
+    size += chunk.length;
+    if (size > limit) {
+      // Hand the consumed prefix and the rest of the stream back to CAP.
+      return Readable.from((async function* () {
+        try {
+          yield* chunks;
+          yield* iterator;
+        } finally {
+          await iterator.return();
+        }
+      })());
+    }
+  }
+  return Buffer.concat(chunks, size);
 }
 
 function invalidateImageCachesAfterCommit(req) {
@@ -126,10 +151,11 @@ function registerImageCache(service) {
     if (!row?.$mediaContentType?.startsWith('image/')) return result;
     const field = ['content', 'value'].find(name => row[name] != null);
     if (!field) return result;
-    const source = row[field];
-    if (!Buffer.isBuffer(source) && !(source instanceof Readable)) return result;
-
-    const sourceBuffer = Buffer.isBuffer(source) ? source : await toBuffer(source);
+    const sourceBuffer = await readSmallImage(row[field], cache.maxEntryBytes);
+    if (!Buffer.isBuffer(sourceBuffer)) {
+      if (sourceBuffer) row[field] = sourceBuffer;
+      return result;
+    }
     let servedBuffer = sourceBuffer;
     let servedMimeType = row.$mediaContentType;
     const shouldTransform = Boolean(
