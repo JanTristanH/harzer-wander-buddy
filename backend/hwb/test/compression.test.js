@@ -39,6 +39,7 @@ test("public OData responses negotiate Brotli and gzip and preserve the JSON pay
   assert.ok(identity.body.length > 1024);
   assert.equal(identity.headers["content-encoding"], undefined);
   assert.match(identity.headers.vary, /Accept-Encoding/i);
+  assert.match(identity.headers.etag, /^W\//);
 
   for (const [encoding, decompress] of [["br", brotliDecompressSync], ["gzip", gunzipSync]]) {
     const compressed = await getRawResponse(path, { "Accept-Encoding": encoding });
@@ -46,5 +47,14 @@ test("public OData responses negotiate Brotli and gzip and preserve the JSON pay
     assert.equal(compressed.headers["content-encoding"], encoding);
     assert.deepEqual(decompress(compressed.body), identity.body);
     assert.ok(compressed.body.length < identity.body.length);
+    assert.equal(compressed.headers.etag, identity.headers.etag);
+    const notModified = await getRawResponse(path, {
+      "Accept-Encoding": encoding,
+      "If-None-Match": identity.headers.etag,
+    });
+    assert.equal(notModified.status, 304);
+    assert.equal(notModified.headers.etag, identity.headers.etag);
+    assert.match(notModified.headers.vary, /Accept-Encoding/i);
+    assert.equal(notModified.body.length, 0);
   }
 });

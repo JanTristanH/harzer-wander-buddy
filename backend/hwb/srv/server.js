@@ -1,5 +1,6 @@
 const cds = require("@sap/cds");
 const { bearerAuth } = require("./supabase-auth");
+const { createEtagMiddleware } = require("./etag-middleware");
 const compression = require("compression");
 const express = require("express");
 const cors = require("cors");
@@ -48,6 +49,7 @@ const mobileCors = cors({
     "If-None-Match",
     "Prefer",
   ],
+  exposedHeaders: ["ETag"],
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 });
 
@@ -204,9 +206,13 @@ cds.on("bootstrap", (app) => {
   if (isLocalBasic) {
     app.use('/export/csv', require('./basic-auth')(cds.env.requires.auth));
   }
-  app.use("/odata/v4/api", mobileCors, apiAuth);
-  app.use("/odata/v2/api", mobileCors, apiAuth);
-  app.use("/odata/v4/public", mobileCors);
+  const apiEtag = createEtagMiddleware({ cacheControl: "private, no-cache" });
+  const publicEtag = createEtagMiddleware({
+    cacheControl: "public, max-age=60, stale-while-revalidate=300",
+  });
+  app.use("/odata/v4/api", mobileCors, apiAuth, apiEtag);
+  app.use("/odata/v2/api", mobileCors, apiAuth, apiEtag);
+  app.use("/odata/v4/public", mobileCors, publicEtag);
 
   app.use("/app/frontendhwb", requireStaticAuth, express.static(__dirname + "/../app/frontendhwb"));
   // RN web owns its Supabase flow and calls CAP APIs with bearer tokens.
