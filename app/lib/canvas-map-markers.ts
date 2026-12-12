@@ -9,6 +9,21 @@ export type CanvasMapMarker = {
   size: number; anchorX: number; anchorY: number; zIndex: number;
 };
 
+// Leaflet normally moves every transparent hit target on every pinch frame.
+// Keep the final positions and keyboard support without those DOM writes.
+export function deferTargetZoom(map: L.Map, marker: L.Marker) {
+  const update = marker.getEvents?.().zoom;
+  if (!update) return;
+  map.off('zoom', update, marker);
+  map.on('zoomend', update, marker);
+  return () => {
+    map.off('zoomend', update, marker);
+    if (map.hasLayer(marker)) map.on('zoom', update, marker);
+  };
+}
+
+type Sprite = { image: HTMLCanvasElement; sx: number; sy: number; width: number; height: number };
+
 function spriteHeight(record: CanvasMapMarker) {
   if (record.selected && !record.stampType) return SELECTED_MAP_PIN.height;
   return record.size <= 18 ? record.size : markerHeight(record.size);
@@ -17,7 +32,11 @@ function spriteHeight(record: CanvasMapMarker) {
 /** One composited visual layer; individual Leaflet markers retain input/a11y. */
 export class CanvasMapMarkers {
   private records = new Map<symbol, CanvasMapMarker>();
-  private sprites = new Map<string, HTMLCanvasElement>();
+  private sprites = new Map<string, Sprite>();
+  private sheet: HTMLCanvasElement | null = null;
+  private column = 0;
+  private row = 0;
+  private rowHeight = 0;
   private canvas: HTMLCanvasElement | null = null;
   private overlay: L.ImageOverlay | null = null;
   private frame: number | null = null;
@@ -27,6 +46,11 @@ export class CanvasMapMarkers {
   private draws = 0;
   private ratio = 1;
   private zooming = false;
+
+  private live: HTMLCanvasElement | null = null;
+  private animation: number | null = null;
+  private baseZoom = 0;
+  private pins: { x: number; y: number; dx: number; dy: number; sprite: Sprite; z: number }[] = [];
 
   constructor(private map: L.Map) {}
 
@@ -40,6 +64,8 @@ export class CanvasMapMarkers {
     this.ratio = Math.min(window.devicePixelRatio || 1, 1.5);
     this.map.on('resize', this.schedule);
     this.map.on('zoomstart', this.onZoomStart);
+    this.map.on('zoom', this.onZoom);
+    this.map.on('zoomanim', this.onAnimate);
     this.map.on('zoomend', this.onZoomEnd);
     this.map.on('move', this.checkBuffer);
     return true;
@@ -48,22 +74,104 @@ export class CanvasMapMarkers {
   detach() {
     this.map.off('resize', this.schedule);
     this.map.off('zoomstart', this.onZoomStart);
+    this.map.off('zoom', this.onZoom);
+    this.map.off('zoomanim', this.onAnimate);
     this.map.off('zoomend', this.onZoomEnd);
     this.map.off('move', this.checkBuffer);
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     this.frame = null;
+    this.stopLive();
     this.overlay?.remove();
     this.overlay = null;
     this.canvas = null;
     this.bounds = null;
     this.zooming = false;
     this.sprites.clear();
+    this.sheet = null;
   }
 
   set(key: symbol, record: CanvasMapMarker) { this.records.set(key, record); this.schedule(); }
   delete(key: symbol) { this.records.delete(key); this.schedule(); }
 
-  private onZoomStart = () => { this.zooming = true; };
+  private onZoomStart = () => {
+    if (this.live) this.stopLive();
+    this.zooming = true;
+    if (!this.overlay) return;
+    this.baseZoom = this.map.getZoom();
+    this.pins = Array.from(this.records.values(), record => {
+      const { x, y } = this.map.project([record.latitude, record.longitude]);
+      const height = spriteHeight(record);
+      return { x, y, dx: Math.round(record.size * record.anchorX) + 8,
+        dy: Math.round(height * record.anchorY) + 8, sprite: this.sprite(record), z: record.zIndex };
+    });
+    const live = document.createElement('canvas');
+    const size = this.map.getSize();
+    live.width = Math.ceil(size.x * this.ratio);
+    live.height = Math.ceil(size.y * this.ratio);
+    live.style.width = size.x + 'px';
+    live.style.height = size.y + 'px';
+    live.style.zIndex = '0';
+    live.style.pointerEvents = 'none';
+    live.setAttribute('aria-hidden', 'true');
+    live.className = 'leaflet-layer hwb-marker-live';
+    this.map.getPane('markerPane')!.prepend(live);
+    this.live = live;
+  };
+
+  private stopLive() {
+    if (this.animation !== null) cancelAnimationFrame(this.animation);
+    this.animation = null;
+    this.live?.remove();
+    this.live = null;
+    this.pins = [];
+    if (this.canvas) this.canvas.style.visibility = '';
+  }
+
+  // Leaflet already coalesces pinch moves into one zoom event per frame.
+  private onZoom = () => {
+    if (!this.live || this.animation !== null) return;
+    const origin = this.map.getPixelOrigin();
+    this.paintLive(this.map.getZoomScale(this.map.getZoom(), this.baseZoom), -origin.x, -origin.y);
+  };
+
+  private onAnimate = () => {
+    if (!this.live || !this.bounds || !this.canvas || this.animation !== null) return;
+    // During CSS snap/scroll zoom Leaflet immediately reports the destination.
+    // Follow the overlay's actual eased transform, including off-centre zooms.
+    const origin = this.map.project(this.bounds.getNorthWest());
+    const scale = this.map.getZoomScale(this.map.getZoom(), this.baseZoom);
+    const canvas = this.canvas;
+    const tick = () => {
+      if (!this.zooming) return;
+      const matrix = new DOMMatrixReadOnly(getComputedStyle(canvas).transform);
+      this.paintLive(scale * matrix.a, matrix.e - origin.x * matrix.a, matrix.f - origin.y * matrix.a);
+      this.animation = requestAnimationFrame(tick);
+    };
+    this.animation = requestAnimationFrame(tick);
+  };
+
+  private paintLive(scale: number, x: number, y: number) {
+    const live = this.live!;
+    const offset = this.map.containerPointToLayerPoint([0, 0]);
+    L.DomUtil.setPosition(live, offset);
+    const context = live.getContext('2d')!;
+    context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+    const width = live.width / this.ratio;
+    const height = live.height / this.ratio;
+    context.clearRect(0, 0, width, height);
+    this.pins.sort((a, b) => Math.round(a.y * scale) + a.z - (Math.round(b.y * scale) + b.z));
+    for (const pin of this.pins) {
+      const left = Math.round(pin.x * scale + x - offset.x) - pin.dx;
+      const top = Math.round(pin.y * scale + y - offset.y) - pin.dy;
+      const w = pin.sprite.width / this.ratio;
+      const h = pin.sprite.height / this.ratio;
+      if (left >= width || top >= height || left + w <= 0 || top + h <= 0) continue;
+      const sprite = pin.sprite;
+      context.drawImage(sprite.image, sprite.sx, sprite.sy, sprite.width, sprite.height, left, top, w, h);
+    }
+    this.canvas!.style.visibility = 'hidden';
+  }
+
   private onZoomEnd = () => { this.zooming = false; this.schedule(); };
 
   private schedule = () => {
@@ -91,10 +199,27 @@ export class CanvasMapMarkers {
     if (cached) return cached;
     const width = record.size;
     const height = spriteHeight(record);
-    const image = document.createElement('canvas');
-    image.width = Math.ceil((width + 16) * this.ratio);
-    image.height = Math.ceil((height + 16) * this.ratio);
-    const context = image.getContext('2d')!;
+    // Pack pins into shared textures to avoid switching source canvases for each draw.
+    const w = Math.ceil((width + 16) * this.ratio);
+    const h = Math.ceil((height + 16) * this.ratio);
+    if (this.sheet && this.column + w > this.sheet.width) {
+      this.row += this.rowHeight;
+      this.rowHeight = this.column = 0;
+    }
+    if (!this.sheet || this.row + h > this.sheet.height) {
+      this.sheet = document.createElement('canvas');
+      this.sheet.width = this.sheet.height = this.records.size < 16 ? 256 : 1024;
+      this.column = this.row = this.rowHeight = 0;
+    }
+    const sprite = { image: this.sheet, sx: this.column, sy: this.row, width: w, height: h };
+    this.column += w;
+    this.rowHeight = Math.max(this.rowHeight, h);
+    const context = this.sheet.getContext('2d')!;
+    context.save();
+    context.translate(sprite.sx, sprite.sy);
+    context.beginPath();
+    context.rect(0, 0, w, h);
+    context.clip();
     context.scale(this.ratio, this.ratio);
     context.translate(8, 8);
     if (record.selected && !record.stampType) {
@@ -134,8 +259,9 @@ export class CanvasMapMarkers {
       context.textAlign = 'center'; context.textBaseline = 'middle';
       context.fillStyle = geometry.textColor; context.fillText(label, geometry.width / 2, geometry.labelY);
     }
-    this.sprites.set(key, image);
-    return image;
+    context.restore();
+    this.sprites.set(key, sprite);
+    return sprite;
   }
 
   private draw() {
@@ -173,8 +299,9 @@ export class CanvasMapMarkers {
     }
     projected.sort((a, b) => a.order - b.order);
     for (const { record, x, y } of projected) {
-      const image = this.sprite(record);
-      context.drawImage(image, x, y, image.width / this.ratio, image.height / this.ratio);
+      const sprite = this.sprite(record);
+      context.drawImage(sprite.image, sprite.sx, sprite.sy, sprite.width, sprite.height,
+        x, y, sprite.width / this.ratio, sprite.height / this.ratio);
     }
     if (!this.overlay) {
       // Reuse Leaflet's geographic positioning and zoom animation, replacing
@@ -191,6 +318,7 @@ export class CanvasMapMarkers {
         pane: 'markerPane', interactive: false, zIndex: 0, className: 'hwb-marker-canvas',
       }).addTo(this.map);
     } else this.overlay.setBounds(this.bounds);
+    this.stopLive();
     this.canvas.dataset.recordCount = String(this.records.size);
     this.canvas.dataset.drawCount = String(++this.draws);
     this.canvas.dataset.spriteCount = String(this.sprites.size);
