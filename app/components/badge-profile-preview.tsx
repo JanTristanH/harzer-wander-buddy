@@ -124,7 +124,7 @@ export function BadgeProfilePreview({
                 ]}
               >
                 {entry ? (
-                  <BadgeArtwork entry={entry} size={artSize} outlined />
+                  <BadgeArtwork entry={entry} size={artSize} />
                 ) : (
                   <Feather name="plus" size={27} color="#7b8972" />
                 )}

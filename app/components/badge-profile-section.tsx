@@ -59,7 +59,7 @@ export function BadgeProfileSection({
                       justifyContent: 'center',
                     }}
                   >
-                    {entry ? <BadgeArtwork entry={entry} size={size} outlined /> : null}
+                    {entry ? <BadgeArtwork entry={entry} size={size} /> : null}
                   </View>
                   <Text
                     style={[
