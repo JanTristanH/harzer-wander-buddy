@@ -246,7 +246,7 @@ export default function StampsScreen() {
   const guestQuery = useGuestFilteredStampsOverviewQuery(backendFilter, {
     enabled: !isAuthenticated,
   });
-  const { data, error, isFetching, isPending, refetch } = isAuthenticated ? authenticatedQuery : guestQuery;
+  const { data, error, isFetching, isPending, isPaused, refetch } = isAuthenticated ? authenticatedQuery : guestQuery;
   const listRef = React.useRef<FlatList<ListEntry> | null>(null);
   const hideFastScrollerTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const stamps = data?.stamps ?? EMPTY_STAMPS;
@@ -1153,6 +1153,24 @@ export default function StampsScreen() {
     })();
   }, [refetch]);
   const keyExtractor = useCallback((item: ListEntry) => item.key, []);
+
+  if (isPaused && !data) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.centered}>
+          <Text style={styles.errorTitle}>Stempelstellen offline nicht verfügbar</Text>
+          <Text accessibilityRole="alert" style={styles.errorBody}>
+            Diese Liste ist noch nicht auf deinem Gerät gespeichert. Sobald du wieder online bist, lädt sie automatisch.
+          </Text>
+          {backendFilter === 'relocated' ? (
+            <Pressable accessibilityRole="button" onPress={resetFilters} style={[styles.filterPill, styles.filterPillActive]}>
+              <Text style={styles.filterPillLabelActive}>Alle Stempelstellen anzeigen</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (isPending && !data) {
     return (
