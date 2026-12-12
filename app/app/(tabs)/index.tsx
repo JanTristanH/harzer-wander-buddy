@@ -37,6 +37,7 @@ import { StampListItem } from '@/components/stamp-list-item';
 import { StampSelectionCelebration, StampSelectionFill } from '@/components/stamp-selection-feedback';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { createStamping, deleteStamping, fetchOwnStampings, type Stampbox } from '@/lib/api';
+import { useDogVisits } from '@/lib/dog-visits';
 import { useAuth } from '@/lib/auth';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { STAMP_SELECTION_FILL_MS } from '@/lib/stamp-selection-motion';
@@ -46,7 +47,7 @@ import { useBadgeAlbum } from '@/lib/badges';
 import { useFilteredStampsOverviewQuery, useGuestFilteredStampsOverviewQuery } from '@/lib/queries';
 import { isStaticWebsite, openStaticStampArticle } from '@/lib/static-website';
 
-type FilterKey = 'all' | 'visited' | 'open' | 'near' | 'relocated';
+type FilterKey = 'dog' | 'all' | 'visited' | 'open' | 'near' | 'relocated';
 type LocationState = 'idle' | 'loading' | 'granted' | 'denied';
 type RemovalPlan = { stampId: string; visitIds: string[] }[];
 
@@ -54,6 +55,7 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'Alle' },
   { key: 'open', label: 'Unbesucht' },
   { key: 'visited', label: 'Besucht' },
+  { key: 'dog', label: 'Mein Hund' },
   { key: 'near', label: 'In der Nähe' },
   { key: 'relocated', label: 'Verlegt' },
 ];
@@ -163,7 +165,9 @@ export default function StampsScreen() {
   const reducedMotion = useReduceMotion(initiallyReduced);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, logout } = useAuth();
-  const visibleFilters = useMemo(() => isAuthenticated ? FILTERS : FILTERS.filter((filter) => filter.key !== 'visited' && filter.key !== 'open'), [isAuthenticated]);
+  const dogOwner = isAuthenticated ? currentUserProfile?.id : undefined;
+  const dogVisits = useDogVisits(dogOwner);
+
   const goalParams = useLocalSearchParams<{badgeGoal?:string}>();
   const goalAlbum = useBadgeAlbum(undefined,Boolean(goalParams.badgeGoal));
   const badgeGoal = goalAlbum.data?.entries.find(entry => entry.id === goalParams.badgeGoal);
@@ -250,6 +254,15 @@ export default function StampsScreen() {
   const listRef = React.useRef<FlatList<ListEntry> | null>(null);
   const hideFastScrollerTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const stamps = data?.stamps ?? EMPTY_STAMPS;
+  const visibleFilters = useMemo(() => {
+    const count = dogVisits && stamps.filter(stamp => dogVisits.has(stamp.ID)).length;
+    return FILTERS.filter(({ key }) => {
+      if (key === 'dog') return !!dogOwner;
+      return isAuthenticated || (key !== 'visited' && key !== 'open');
+    }).map(filter => filter.key === 'dog' && count !== undefined
+      ? { ...filter, label: `${filter.label} (${count})` }
+      : filter);
+  }, [dogOwner, dogVisits, isAuthenticated, stamps]);
   const lastVisited = data?.lastVisited ?? null;
   const isRefreshing = isFetching && !isPending;
   const blockingError = !data ? error : null;
@@ -510,6 +523,8 @@ export default function StampsScreen() {
           return false;
         }
 
+        if (activeFilter === 'dog') return dogVisits?.has(stamp.ID) ?? false;
+
         if (activeFilter === 'visited') {
           return !!stamp.hasVisited;
         }
@@ -528,18 +543,23 @@ export default function StampsScreen() {
 
         return true;
       }),
-    [activeFilter, normalizedQuery, stampDistances,goalParams.badgeGoal,badgeGoal,goalStampIds,stampType,stampTheme]
+    [dogVisits, activeFilter, normalizedQuery, stampDistances,goalParams.badgeGoal,badgeGoal,goalStampIds,stampType,stampTheme]
   );
   const narrowed = Boolean(normalizedQuery || stampType !== 'all' || stampTheme || goalParams.badgeGoal);
   const canReset = Boolean(query || stampType !== 'all' || stampTheme || activeFilter !== 'all');
   const isVisitedEmptyState = !narrowed && activeFilter === 'visited' && filteredStamps.length === 0;
   const isNearEmptyState = !narrowed && activeFilter === 'near' && filteredStamps.length === 0;
-  const emptyStateTitle = isVisitedEmptyState
+  const dogEmpty = activeFilter === 'dog' && !narrowed;
+  const emptyStateTitle = dogEmpty
+    ? dogVisits === null ? 'Besuche konnten nicht geladen werden' : dogVisits ? 'Noch keine Hundebesuche' : 'Besuche werden geladen …'
+    : isVisitedEmptyState
     ? 'Noch keine Stempelstellen besucht'
     : isNearEmptyState
       ? 'Keine Stempelstellen in der Nähe'
       : 'Keine passenden Stempelstellen';
-  const emptyStateCopy = isVisitedEmptyState
+  const emptyStateCopy = dogEmpty
+    ? 'Öffne eine Stempelstelle und markiere unter „Mein Hund“, dass dein Hund dort war.'
+    : isVisitedEmptyState
     ? 'Sobald du deine erste Stempelstelle besuchst, erscheint sie hier.'
     : isNearEmptyState
       ? locationState === 'granted'

@@ -40,6 +40,7 @@ import Markdown from 'react-native-markdown-display';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DogVisitCard } from '@/components/dog-visit-card';
 import { SectionCard } from '@/components/section-card';
 import { AppColors } from '@/constants/theme';
 import { LockedGuestRows } from '@/components/auth-locked-state';
@@ -2047,6 +2048,10 @@ function StampDetailContent() {
                     </Text>
                   )}
                 </SectionCard>
+              ) : null}
+
+              {!isGuest && currentUserProfile?.id ? (
+                <DogVisitCard userId={currentUserProfile.id} stampId={detail.stamp.ID} />
               ) : null}
 
               {isGuest || detail.myVisits.length > 0 ? (
