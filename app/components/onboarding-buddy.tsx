@@ -10,9 +10,10 @@ type Props = {
   cue: string;
   hero?: boolean;
   demo?: boolean;
+  stamps?: number;
 };
 
-export function OnboardingBuddy({ icon, cue, hero = false, demo = false }: Props) {
+export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps = 2 }: Props) {
   const [reducedMotion, setReducedMotion] = useState(true);
   const progress = useRef(new Animated.Value(1)).current;
 
@@ -42,13 +43,21 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false }: Props
 
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: demo ? 1250 : 280,
+      duration: demo ? 1800 : 550,
       easing: demo ? Easing.inOut(Easing.sin) : Easing.out(Easing.cubic),
       useNativeDriver: Platform.OS !== 'web',
     });
     animation.start();
     return () => animation.stop();
   }, [cue, demo, progress, reducedMotion]);
+
+  const illustration = hero
+    ? reducedMotion ? require('@/assets/images/buddy/map-poster.png') : require('@/assets/images/buddy/map-loop.webp')
+    : icon === 'map-pin' || icon === 'compass' ? require('@/assets/images/buddy/telescope.png')
+    : icon === 'users' ? require('@/assets/images/buddy/onBenchWithLetter.png')
+    : icon === 'edit-3' ? require('@/assets/images/buddy/emptyNotebook.png')
+    : icon === 'award' ? require('@/assets/images/buddy/stamp-success-badge.png')
+    : bear;
 
   return (
     <View
@@ -61,10 +70,14 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false }: Props
         <View style={styles.route}>
           <View style={styles.routeLoop} />
           <View style={[styles.landmark, styles.start]}><Feather name="flag" size={14} color="#315B43" /></View>
-          <View style={[styles.landmark, styles.stampOne]}><Feather name="award" size={14} color="#315B43" /></View>
-          <View style={[styles.landmark, styles.stampTwo]}><Feather name="award" size={14} color="#315B43" /></View>
+          <Animated.View style={[styles.landmark, styles.stampOne, {
+            transform: [{ scale: progress.interpolate({ inputRange: [0, 0.32, 0.42000000000000004, 1], outputRange: [0.8, 0.8, 1.35, 1] }) }],
+          }]}><Feather name="award" size={14} color="#315B43" /></Animated.View>
+          {stamps > 1 ? <Animated.View style={[styles.landmark, styles.stampTwo, {
+            transform: [{ scale: progress.interpolate({ inputRange: [0, 0.64, 0.74, 1], outputRange: [0.8, 0.8, 1.35, 1] }) }],
+          }]}><Feather name="award" size={14} color="#315B43" /></Animated.View> : null}
           <Text style={styles.startLabel}>Start & Rückweg</Text>
-          <Text style={styles.stampLabel}>2 Stempelstellen</Text>
+          <Text style={styles.stampLabel}>{stamps === 1 ? '1 Stempelstelle' : '2 Stempelstellen'}</Text>
           <Animated.View style={[styles.routeBuddy, { transform: [
             { translateX: progress.interpolate({ inputRange: [0, 0.32, 0.64, 1], outputRange: [0, 87, 172, 0] }) },
             { translateY: progress.interpolate({ inputRange: [0, 0.32, 0.64, 1], outputRange: [0, -26, 19, 0] }) },
@@ -74,19 +87,20 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false }: Props
         </View>
       ) : (
         <>
-          {hero ? <View style={styles.trail} /> : null}
-          <View style={hero ? styles.heroBackdrop : styles.backdrop} />
+          {!hero ? <View style={styles.backdrop} /> : null}
           <Animated.View style={{
             opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }),
             transform: [
               { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [hero ? 13 : 7, 0] }) },
-              { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
+              { scale: progress.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0.86, 1.05, 1] }) },
             ],
           }}>
-            <Image source={bear} contentFit="contain" style={hero ? styles.heroBear : styles.bear} />
-            <View style={[styles.badge, hero && styles.heroBadge]}>
+            <Image source={illustration} contentFit="contain" style={hero ? styles.heroBear : styles.bear} />
+            <Animated.View style={[styles.badge, hero && styles.heroBadge, {
+              transform: [{ scale: progress.interpolate({ inputRange: [0, 0.4, 0.8, 1], outputRange: [0, 0, 1.15, 1] }) }],
+            }]}>
               <Feather name={icon} size={hero ? 23 : 15} color="#294D3B" />
-            </View>
+            </Animated.View>
           </Animated.View>
         </>
       )}
@@ -117,13 +131,6 @@ const styles = StyleSheet.create({
   routeBear: { width: 47, height: 48 },
   backdrop: {
     position: 'absolute', width: 82, height: 72, borderRadius: 40, backgroundColor: '#DEE7D4',
-  },
-  heroBackdrop: {
-    position: 'absolute', width: 177, height: 155, borderRadius: 85, backgroundColor: '#DDE8D4',
-  },
-  trail: {
-    position: 'absolute', width: 254, height: 127, borderRadius: 80, borderWidth: 2,
-    borderStyle: 'dashed', borderColor: '#B1C3A6', transform: [{ rotate: '-18deg' }],
   },
   bear: { width: 78, height: 77 },
   heroBear: { width: 188, height: 180 },

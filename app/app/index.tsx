@@ -1,3 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useEffect, useState } from 'react';
+import { isStaticWebsite } from '@/lib/static-website';
 import { Redirect } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
@@ -6,7 +9,17 @@ import { useAuth } from '@/lib/auth';
 export default function IndexScreen() {
   const { hasCompletedOnboarding, isAuthenticated, isLoading } = useAuth();
 
-  if (isLoading) {
+  const [firstVisit, setFirstVisit] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (isLoading || isStaticWebsite || isAuthenticated) return;
+    let active = true;
+    AsyncStorage.getItem('hwb-onboarding-seen')
+      .then((seen) => { if (active) setFirstVisit(seen === null); })
+      .catch(() => { if (active) setFirstVisit(false); });
+    return () => { active = false; };
+  }, [isLoading, isAuthenticated]);
+
+  if (isLoading || (!isAuthenticated && !isStaticWebsite && firstVisit === null)) {
     return (
       <View style={styles.loadingShell}>
         <View style={styles.loadingCard}>
@@ -18,19 +31,8 @@ export default function IndexScreen() {
     );
   }
 
-  return (
-    <Redirect
-      href={
-        (
-          isAuthenticated
-            ? hasCompletedOnboarding
-              ? '/(tabs)'
-              : '/onboarding'
-            : '/(tabs)'
-        ) as never
-      }
-    />
-  );
+  const showOnboarding = isAuthenticated ? !hasCompletedOnboarding : firstVisit;
+  return <Redirect href={showOnboarding ? '/onboarding' : '/(tabs)'} />;
 }
 
 const styles = StyleSheet.create({
