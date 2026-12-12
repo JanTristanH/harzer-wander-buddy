@@ -29,3 +29,13 @@ it('leaves authentication and network failures retryable', async () => {
   global.fetch = jest.fn().mockRejectedValue(new TypeError('offline'));
   await expect(syncOfflineStamping('token', 'alice', entry)).rejects.toThrow('offline');
 });
+
+it.each([408, 429, 503])('preserves transient HTTP %s when checking a duplicate', async (status) => {
+  global.fetch = jest.fn().mockResolvedValueOnce(response(409, {})).mockResolvedValueOnce(response(status, {}));
+  await expect(syncOfflineStamping('token', 'alice', entry)).rejects.toMatchObject({ status });
+});
+
+it('keeps a duplicate retryable when the session expires during verification', async () => {
+  global.fetch = jest.fn().mockResolvedValueOnce(response(400, {})).mockResolvedValueOnce(response(401, {}));
+  await expect(syncOfflineStamping('token', 'alice', entry)).rejects.toHaveProperty('name', 'UnauthorizedError');
+});

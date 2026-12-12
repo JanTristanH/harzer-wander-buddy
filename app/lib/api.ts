@@ -4236,7 +4236,14 @@ export async function syncOfflineStamping(
         signal: controller.signal,
         headers: { Accept: 'application/json', Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}` },
       });
-      if (!existing.ok) throw error;
+      // A failed verification can be temporary even when the POST returned a conflict.
+      if (existing.status === 401) {
+        throw Object.assign(new Error('Unauthorized'), { name: 'UnauthorizedError' });
+      }
+      if (!existing.ok) {
+        if (existing.status === 404) throw error;
+        throw new HttpStatusError(existing.status, 'Der Besuch konnte nicht überprüft werden.');
+      }
       const visit = await existing.json() as VisitStamping;
       if (visit.ID !== entry.id || visit.createdBy !== userId || visit.stamp_ID !== entry.stamp.ID ||
         Date.parse(visit.visitedAt || '') !== Date.parse(entry.visitedAt)) throw error;
