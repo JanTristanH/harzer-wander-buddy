@@ -1,3 +1,4 @@
+import { withDogStatus } from '@/lib/dog-profile';
 import { AppColors, Design } from '@/constants/theme';
 import { filterFeedback, StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { matchesStampType, regularStampCounts, stampThemes, matchesStampTheme, SPECIAL_STAMP_COLOR, type StampTypeFilter } from '@/lib/stamp-catalog';
@@ -165,6 +166,7 @@ export default function StampsScreen() {
   const reducedMotion = useReduceMotion(initiallyReduced);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, logout } = useAuth();
+  const { dog, groupUserIds, selectedFriendIds, selectedMembers } = useHikingGroup();
   const dogOwner = isAuthenticated ? currentUserProfile?.id : undefined;
   const dogVisits = useDogVisits(dogOwner);
 
@@ -200,9 +202,8 @@ export default function StampsScreen() {
   const [toastRunId, setToastRunId] = useState(0);
   const [showRemoveConfirmation, setShowRemoveConfirmation] = useState(false);
   const [removalPlan, setRemovalPlan] = useState<RemovalPlan>([]);
-  const { groupUserIds, selectedFriendIds, selectedMembers } = useHikingGroup();
   const selectedFriendKey = selectedFriendIds.join(',');
-  const isGroupActive = isAuthenticated && selectedFriendIds.length > 0;
+  const isGroupActive = isAuthenticated && selectedMembers.length > 0;
   const { fontScale } = useWindowDimensions();
   const stampRowHeight = Math.ceil((isGroupActive ? GROUP_STAMP_ROW_HEIGHT : KNOWN_STAMP_ROW_HEIGHT) * Math.max(1, fontScale));
   const [query, setQuery] = useState('');
@@ -260,9 +261,9 @@ export default function StampsScreen() {
       if (key === 'dog') return !!dogOwner;
       return isAuthenticated || (key !== 'visited' && key !== 'open');
     }).map(filter => filter.key === 'dog' && count !== undefined
-      ? { ...filter, label: `${filter.label} (${count})` }
+      ? { ...filter, label: `${dog?.name || filter.label} (${count})` }
       : filter);
-  }, [dogOwner, dogVisits, isAuthenticated, stamps]);
+  }, [dog?.name, dogOwner, dogVisits, isAuthenticated, stamps]);
   const lastVisited = data?.lastVisited ?? null;
   const isRefreshing = isFetching && !isPending;
   const blockingError = !data ? error : null;
@@ -1105,9 +1106,9 @@ export default function StampsScreen() {
             }}
             groupActive={isGroupActive}
             groupMembers={selectedMembers}
-            groupSize={groupUserIds.length}
+            groupSize={selectedMembers.length + 1}
             index={item.stampIndex}
-            item={item.stampItem.stamp}
+            item={withDogStatus(item.stampItem.stamp, dog, groupUserIds.length)}
             metaLabel={formatDistance(item.stampItem.distanceKm)}
             selectionMode={selectionMode}
             selected={selectedIds.includes(item.stampItem.stamp.ID)}
@@ -1133,7 +1134,7 @@ export default function StampsScreen() {
       selectionMode,
       currentUserProfile?.name,
       currentUserProfile?.picture,
-      groupUserIds.length,
+      dog, groupUserIds.length,
       isGroupActive,
       renderControls,
       renderIntro,

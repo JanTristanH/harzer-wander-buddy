@@ -9,6 +9,7 @@ import React, {
   type PropsWithChildren,
 } from 'react';
 
+import { DOG_ID, useDogProfile, type DogProfile } from './dog-profile';
 import type { FriendsOverviewData } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useFriendsOverviewQuery } from '@/lib/queries';
@@ -28,7 +29,8 @@ export type HikingGroupContextValue = {
   selectedFriendIds: string[];
   groupUserIds: string[];
   members: HikingGroupMember[];
-  selectedMembers: HikingGroupMember[];
+  selectedMembers: Pick<HikingGroupMember, 'id' | 'name' | 'picture'>[];
+  dog?: DogProfile;
   isLoading: boolean;
   toggleFriend: (friendId: string) => void;
   addFriend: (friendId: string) => void;
@@ -58,6 +60,7 @@ function normalizeMember(member: FriendsOverviewMember): HikingGroupMember {
 export function HikingGroupProvider({ children }: PropsWithChildren) {
   const { currentUserProfile, isAuthenticated } = useAuth();
   const claims = useIdTokenClaims<GroupClaims>();
+  const dog = useDogProfile(isAuthenticated ? currentUserProfile?.id : undefined);
   const friendsQuery = useFriendsOverviewQuery();
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
   const previousUserIdRef = useRef<string | null>(null);
@@ -165,13 +168,17 @@ export function HikingGroupProvider({ children }: PropsWithChildren) {
     [memberIds]
   );
 
-  const clearGroup = useCallback(() => {
+  const clearGroup = () => {
     setSelectedFriendIds([]);
-  }, []);
+    dog?.select(false);
+  };
 
   const selectedMembers = useMemo(
-    () => members.filter((member) => selectedFriendIds.includes(member.id)),
-    [members, selectedFriendIds]
+    () => [
+      ...members.filter((member) => selectedFriendIds.includes(member.id)),
+      ...(dog?.selected && dog.name ? [{ id: DOG_ID, name: dog.name }] : []),
+    ],
+    [members, selectedFriendIds, dog?.selected, dog?.name]
   );
 
   const groupUserIds = useMemo(() => {
@@ -185,36 +192,11 @@ export function HikingGroupProvider({ children }: PropsWithChildren) {
     ];
   }, [currentUserId, selectedFriendIds]);
 
-  const value = useMemo<HikingGroupContextValue>(
-    () => ({
-      selectedFriendIds,
-      groupUserIds,
-      members,
-      selectedMembers,
-      isLoading:
-        isAuthenticated &&
-        !friendsQuery.data &&
-        (friendsQuery.isPending || friendsQuery.isFetching),
-      toggleFriend,
-      addFriend,
-      removeFriend,
-      clearGroup,
-    }),
-    [
-      addFriend,
-      clearGroup,
-      friendsQuery.data,
-      friendsQuery.isFetching,
-      friendsQuery.isPending,
-      groupUserIds,
-      isAuthenticated,
-      members,
-      removeFriend,
-      selectedFriendIds,
-      selectedMembers,
-      toggleFriend,
-    ]
-  );
+  const value: HikingGroupContextValue = {
+    dog, selectedFriendIds, groupUserIds, members, selectedMembers,
+    isLoading: isAuthenticated && !friendsQuery.data && (friendsQuery.isPending || friendsQuery.isFetching),
+    toggleFriend, addFriend, removeFriend, clearGroup,
+  };
 
   return <HikingGroupContext.Provider value={value}>{children}</HikingGroupContext.Provider>;
 }

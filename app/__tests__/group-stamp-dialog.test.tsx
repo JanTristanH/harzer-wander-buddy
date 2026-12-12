@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
@@ -113,6 +114,27 @@ describe('GroupStampDialog', () => {
       ['allowed-selected', 'denied-selected']
     );
     mockStampForGroup.mockResolvedValue('ok');
+  });
+
+  it.each([true, false])('stamps for the dog locally with includeCurrentUser=%s', async includeCurrentUser => {
+    mockGroupState = buildGroupState([], []);
+    mockGroupState.dog = {
+      owner: 'owner', name: 'Lotte', selected: true, select: jest.fn(), save: jest.fn(),
+      loadError: false, visits: new Set(),
+    };
+    await AsyncStorage.clear();
+    const { props } = renderDialog({ includeCurrentUser });
+    await waitFor(() => expect(screen.getByLabelText('Für Lotte stempeln')).toBeChecked());
+    fireEvent.press(screen.getByTestId('group-stamp-confirm'));
+    await waitFor(() => expect(props.onSuccess).toHaveBeenCalled());
+    expect(await AsyncStorage.getItem('@hwb:dog-visits:owner')).toBe('["stamp-123"]');
+    if (includeCurrentUser) {
+      expect(mockStampForGroup).toHaveBeenCalledWith('access-token', {
+        stampId: 'stamp-123', friendIds: [], includeCurrentUser: true,
+      });
+    } else {
+      expect(mockStampForGroup).not.toHaveBeenCalled();
+    }
   });
 
   it('preselects only permitted global members and allows further permitted friends', async () => {

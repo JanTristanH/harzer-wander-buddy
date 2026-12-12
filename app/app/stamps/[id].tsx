@@ -1,3 +1,5 @@
+import { parseStampedUserIds } from '@/lib/stamped-user-ids';
+import { withDogStatus } from '@/lib/dog-profile';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { StampCatalogInfo } from '@/components/stamp-catalog-info';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
@@ -234,35 +236,6 @@ function formatEditableVisitDate(value?: string) {
   return `${dd}.${mm}.${yyyy} ${hh}:${min}`;
 }
 
-function getStampedUserIdSet(stamp: Stampbox) {
-  if (Array.isArray(stamp.stampedUserIds)) {
-    return new Set(stamp.stampedUserIds.map((value) => value.trim()).filter(Boolean));
-  }
-
-  const rawValue = stamp.stampedUserIds?.trim();
-  if (!rawValue) {
-    return new Set<string>();
-  }
-
-  if (rawValue.startsWith('[')) {
-    try {
-      const parsedValue = JSON.parse(rawValue);
-      if (Array.isArray(parsedValue)) {
-        return new Set(
-          parsedValue
-            .filter((value): value is string => typeof value === 'string')
-            .map((value) => value.trim())
-            .filter(Boolean)
-        );
-      }
-    } catch {
-      // Older service variants expose the same value as comma-separated text.
-    }
-  }
-
-  return new Set(rawValue.split(',').map((value) => value.trim()).filter(Boolean));
-}
-
 function heroGradient(visited: boolean) {
   return visited
     ? (['#4f8b67', '#79af82', '#d8c88f'] as const)
@@ -354,7 +327,7 @@ function StampDetailContent() {
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
   const claims = useIdTokenClaims<IdClaims>();
   const queryClient = useQueryClient();
-  const { groupUserIds, selectedFriendIds, selectedMembers } = useHikingGroup();
+  const { dog, groupUserIds, selectedMembers } = useHikingGroup();
   const stampId = Array.isArray(params.id) ? params.id[0] : params.id;
   const { data: detail, error, isFetching, isPending, isPlaceholderData, refetch } =
     useStampDetailQuery(stampId, { groupUserIds });
@@ -1831,11 +1804,11 @@ function StampDetailContent() {
     );
   }
 
-  const { stamp } = detail;
+  const stamp = withDogStatus(detail.stamp, dog, groupUserIds.length);
   const visited = !!stamp.hasVisited;
-  const stampedUserIds = getStampedUserIdSet(stamp);
+  const stampedUserIds = parseStampedUserIds(stamp.stampedUserIds);
   const groupSize =
-    selectedFriendIds.length > 0 ? groupUserIds.length : (stamp.groupSize ?? groupUserIds.length);
+    selectedMembers.length > 0 ? selectedMembers.length + 1 : (stamp.groupSize ?? groupUserIds.length);
   const groupVisitedCount =
     stamp.totalGroupStampings ??
     (visited ? 1 : 0) +
@@ -1990,7 +1963,7 @@ function StampDetailContent() {
 
               {!isGuest ? (
                 <SectionCard action={<GroupSelector />} title="Wandergruppe">
-                  {selectedFriendIds.length > 0 ? (
+                  {selectedMembers.length > 0 ? (
                     <>
                       <Text style={styles.groupSummary}>
                         {groupVisitedCount} von {groupSize} Gruppenmitgliedern waren hier.
@@ -2044,14 +2017,14 @@ function StampDetailContent() {
                     </>
                   ) : (
                     <Text style={styles.emptySectionText}>
-                      Wähle Freunde aus, um den gemeinsamen Fortschritt zu sehen.
+                      Wähle deine Begleiter aus, um den gemeinsamen Fortschritt zu sehen.
                     </Text>
                   )}
                 </SectionCard>
               ) : null}
 
               {!isGuest && currentUserProfile?.id ? (
-                <DogVisitCard userId={currentUserProfile.id} stampId={detail.stamp.ID} />
+                <DogVisitCard name={dog?.name} onProfile={() => router.push('/dog' as never)} userId={currentUserProfile.id} stampId={detail.stamp.ID} />
               ) : null}
 
               {isGuest || detail.myVisits.length > 0 ? (
@@ -2420,7 +2393,7 @@ function StampDetailContent() {
               <Text style={styles.secondaryButtonLabel}>Auf Karte anzeigen</Text>
             </Pressable>
           </View>
-          {!isGuest && selectedFriendIds.length > 0 ? (
+          {!isGuest && selectedMembers.length > 0 ? (
             <Pressable
               accessibilityRole="button"
               disabled={!accessToken || !canPerformWrites}

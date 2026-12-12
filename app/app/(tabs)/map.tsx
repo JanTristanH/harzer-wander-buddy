@@ -1,3 +1,4 @@
+import { withDogStatus } from '@/lib/dog-profile';
 import Svg, { Path } from 'react-native-svg';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { Design } from '@/constants/theme';
@@ -675,8 +676,8 @@ export default function MapScreen() {
   const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, logout } = useAuth();
   const offlineVisits = useOfflineVisits();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
-  const { groupUserIds, selectedFriendIds, selectedMembers } = useHikingGroup();
-  const isGroupActive = selectedFriendIds.length > 0;
+  const { dog, groupUserIds, selectedMembers } = useHikingGroup();
+  const isGroupActive = selectedMembers.length > 0;
   const { isOnline } = useConnectivity();
   const claims = useIdTokenClaims<AuthClaims>();
   const insets = useSafeAreaInsets();
@@ -778,7 +779,8 @@ export default function MapScreen() {
     }
 
     return stamps
-      .map((stamp): StampMarkerItem | null => {
+      .map((source): StampMarkerItem | null => {
+        const stamp = withDogStatus(source, dog, groupUserIds.length);
         const coordinate = extractCoordinate(stamp);
         if (!coordinate) {
           return null;
@@ -803,7 +805,7 @@ export default function MapScreen() {
         } satisfies StampMarkerItem;
       })
       .filter((item): item is StampMarkerItem => item !== null);
-  }, [stamps]);
+  }, [dog, groupUserIds.length, stamps]);
 
   const parkingSpots = data?.parkingSpots;
   const parkingItems = useMemo<ParkingMarkerItem[]>(() => {
@@ -2004,6 +2006,7 @@ export default function MapScreen() {
   const showGroupStampAction =
     isAuthenticated &&
     isGroupActive &&
+    (!dog?.selected || canPerformWrites) &&
     Boolean(selectedItem && selectedItem.kind !== 'parking');
 
   const selectionPrimaryActionPress = useCallback(() => {
