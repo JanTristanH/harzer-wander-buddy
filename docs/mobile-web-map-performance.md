@@ -77,3 +77,46 @@ Schriftstatus, gleiche Marker-DOM-Knoten und Positionen beim Stilwechsel,
 Zoom/Pan, Marker-Auswahl, korrekt geladene Rasterkacheln und Anbieter-Attribution.
 Der vorhandene JavaScript-Build enthält weiterhin die Vektorbibliothek für die
 optionalen Stile; eine kleinere JS-Downloadgröße wird hier nicht behauptet.
+
+## Kartenbewegungen und JavaScript beim Start (09.12.2026)
+
+Der Rastermodus lädt MapLibre erst beim Wechsel auf einen Vektorstil. Das
+initial übertragene JavaScript sinkt im Rastermodus von 1,44 MB auf 1,17 MB
+(gzip). Die Pins werden direkt mit dem aktiven Renderer montiert. Der Canvas
+zeichnet Sprites innerhalb seines gepufferten Ausschnitts und verwendet seinen
+Zeichenpuffer bei gleicher Größe weiter.
+
+Auf Web lösen Kartenbewegungen einen React-Zustandswechsel aus, wenn sich die
+sichtbaren Parkplätze ändern oder der Zoom die Detailgrenze überschreitet.
+Memoisierte Pins behalten bei unveränderten Daten ihre Komponenten. Beim
+Öffnen eines Pins aktualisieren sich die betroffenen Marker.
+
+### A/B-Messung am exportierten Web-Build
+
+Basis ist Commit `f91bab8`. Beide Varianten verwenden den gleichen öffentlichen
+Katalog und lokal bereitgestellte Rasterkachel-Platzhalter für konstante
+Messbedingungen. Chromium lief mit 390 × 844 CSS-Pixeln, DPR 3 und 4-facher
+CPU-Drosselung. Gemessen wurde der Median aus fünf Läufen je Variante, mit
+wechselnder Reihenfolge. Für jede Zoomstufe wurden nach dem Laden 24
+abwechselnde Verschiebungen um 14 CSS-Pixel ausgeführt. Die Summe misst
+`TaskDuration` aus dem Chrome DevTools Protocol im jeweiligen Messfenster.
+
+| Interaktion | Vorher | Nachher | Weniger Hauptthread-Zeit |
+| --- | ---: | ---: | ---: |
+| Karte verschieben, Übersicht (Zoom 10) | 93,3 ms | 44,1 ms | 52,7 % |
+| Karte verschieben, Detailansicht (Zoom 13) | 90,2 ms | 36,3 ms | 59,7 % |
+
+Beim Kaltstart mit leerem Browsercache dauerte es im Profil mit 1,6 Mbit/s
+Download und 100 ms Netzwerklatenz 9,34 s beziehungsweise 7,89 s, bis alle
+222 Stempel gezeichnet waren (15,5 % kürzer).
+
+Die Marker-Diagnose zählt im ersten Messfenster nach dem Start für die
+Referenz 519 bis 526 Render-Aufrufe und für den optimierten Build jeweils 230.
+Die 230 Aufrufe entsprechen den 230 montierten Markern, einschließlich neu
+sichtbarer Parkplätze. Der 95. Perzentilwert der Bildabstände bei schnellen
+Touch-Gesten lag in beiden Varianten bei 16,7 ms. Die Ergebnisse stammen aus
+einer Browseremulation.
+
+Mit echten Kartenkacheln wurden 222 Stempel, identische Marker-DOM-Knoten
+nach Zoom und Verschieben, sichtbare Parkplätze im Detail, Auswahl per
+Tastatur sowie der Rastermodus und der Vektorstil „Hell“ geprüft.

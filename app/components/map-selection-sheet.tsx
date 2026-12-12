@@ -56,7 +56,7 @@ export function MapSelectionSheet({
   const isCompact = mode === 'compact';
   const isInteractive = Boolean(onDetailsPress);
   const imageSource = item.imageUrl
-    ? buildAuthenticatedImageSource(item.imageUrl, accessToken)
+    ? buildAuthenticatedImageSource(item.imageUrl, accessToken, { width: 128 })
     : null;
   const handleSheetPress = isCompact ? onToggleExpand : onDetailsPress;
   const showGroupAction = Boolean(groupActionLabel);

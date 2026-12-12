@@ -9,6 +9,17 @@ using { Attachments } from '@cap-js/attachments';
 
 type User : String(255);
 
+entity AppAnnouncements {
+    key slot      : String(12);
+    revision      : UUID not null;
+    title         : String(80) not null;
+    message       : String(500) not null;
+    mode          : String(16) not null;
+    platform      : String(8);
+    targetVersion : String(32);
+    storeUrl      : String(300);
+}
+
 entity BadgeProfiles {
     key userId : String(255);
     featured : LargeString;

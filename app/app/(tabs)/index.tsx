@@ -24,6 +24,7 @@ import {
   Text,
   View,
   useWindowDimensions,
+  type TextStyle,
 } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -78,6 +79,8 @@ const COMPLETION_STAMP_COUNT = 222;
 const EMPTY_STAMPS: never[] = [];
 const emptySearchIllustration = require('@/assets/images/buddy/telescope.png');
 const emptyVisitedIllustration = require('@/assets/images/buddy/emptyNotebook.png');
+const progressTitleWebStyle = Platform.select({ web: { textWrap: 'balance' } as TextStyle });
+const filterEdgeColors = ['rgba(245,243,238,0)', '#f5f3ee'] as const;
 
 type StampWithDistance = {
   stamp: Stampbox;
@@ -94,6 +97,39 @@ type ListEntry =
       stampIndex: number;
       stampItem: StampWithDistance;
     };
+
+function StampFilterScroll({ children }: React.PropsWithChildren) {
+  const metrics = React.useRef({ offset: 0, viewport: 0, content: 0 });
+  const [edges, setEdges] = useState({ left: false, right: false });
+
+  function updateEdges(values: Partial<typeof metrics.current>) {
+    Object.assign(metrics.current, values);
+    const { offset, viewport, content } = metrics.current;
+    const left = offset > 1;
+    const right = viewport > 0 && content - viewport - offset > 1;
+    setEdges((current) => current.left === left && current.right === right ? current : { left, right });
+  }
+
+  return (
+    <View>
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterRow}
+        onLayout={({ nativeEvent }) => updateEdges({ viewport: nativeEvent.layout.width })}
+        onContentSizeChange={(content) => updateEdges({ content })}
+        onScroll={({ nativeEvent }) => updateEdges({ offset: nativeEvent.contentOffset.x })}
+        scrollEventThrottle={32}>
+        {children}
+      </ScrollView>
+      {edges.left ? <LinearGradient pointerEvents="none" colors={filterEdgeColors}
+        start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }} style={[styles.filterEdge, styles.filterEdgeLeft]} /> : null}
+      {edges.right ? <LinearGradient pointerEvents="none" colors={filterEdgeColors}
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.filterEdge, styles.filterEdgeRight]} /> : null}
+    </View>
+  );
+}
 
 function haversineDistanceKm(
   from: { latitude: number; longitude: number },
@@ -741,6 +777,13 @@ export default function StampsScreen() {
     lastProgressRun.current = progressAnimationRunId;
     const fromCount = replay ? 0 : Math.min(previousVisitedCount.current, totalCount);
     previousVisitedCount.current = visitedCount;
+    if (reducedMotion) {
+      progressFillAnimation.setValue(progressRatio);
+      visitedCountAnimation.setValue(visitedCount);
+      setAnimatedVisitedCount(visitedCount);
+      return;
+    }
+
     const listenerId = visitedCountAnimation.addListener(({ value }) => {
       if (!isActive) {
         return;
@@ -803,7 +846,6 @@ export default function StampsScreen() {
       visitedCountAnimation.removeListener(listenerId);
     };
   }, [
-    reducedMotion,
     celebrationCount,
     offlineVisits.entries.length,
     hasCompletedAllStamps,
@@ -811,6 +853,7 @@ export default function StampsScreen() {
     progressFillAnimation,
     progressRatio,
     progressAnimationRunId,
+    reducedMotion,
     totalCount,
     visitedCount,
     visitedCountAnimation,
@@ -879,10 +922,12 @@ export default function StampsScreen() {
         testID="stamp-progress-hero"
         accessibilityRole="button"
         onPress={() => router.push((isAuthenticated ? '/profile/timeline/self' : '/login') as never)}
-        style={({ pressed }) => [pressed && styles.progressCardPressed]}>
-        <LinearGradient colors={AppColors.progressGradient} style={styles.progressCard}>
+        style={({ pressed }) => [pressed && !reducedMotion && styles.progressCardPressed]}>
+        {({ pressed }) => <LinearGradient
+          colors={AppColors.progressGradient}
+          style={[styles.progressCard, pressed && styles.progressCardPressedEdge]}>
           <Text style={styles.progressEyebrow}>{isAuthenticated ? 'Dein Fortschritt' : 'Dein digitaler Stempelpass'}</Text>
-          <Text style={styles.progressTitle}>
+          <Text textBreakStrategy="balanced" style={[styles.progressTitle, progressTitleWebStyle]}>
             {isAuthenticated ? `${animatedVisitedCount} von ${totalCount} Stempelstellen` : 'Harz entdecken'}
           </Text>
           {isAuthenticated ? <View accessible accessibilityLabel={`${visitedCount} von ${totalCount} besucht`} style={styles.progressRow}>
@@ -903,7 +948,7 @@ export default function StampsScreen() {
               ? `Letzter Besuch: Stempel ${lastVisited.stampNumber || '--'} • ${lastVisited.stampName} • ${formatVisitDate(lastVisited.visitedAt)}`
               : 'Noch keine besuchten Stempelstellen'}
           </Text>
-        </LinearGradient>
+        </LinearGradient>}
       </Pressable>}
       {!selectionMode && celebrationCount > 0 ? <StampSelectionCelebration count={celebrationCount} onFinish={finishCelebration} /> : null}
       </View>
@@ -918,6 +963,7 @@ export default function StampsScreen() {
     animatedProgressWidth,
     animatedVisitedCount,
     progressPercent,
+    reducedMotion,
     router,
     totalCount,
     visitedCount,
@@ -946,12 +992,7 @@ export default function StampsScreen() {
 
       </View>
 
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.filterRow}
-        horizontal
-        style={styles.filterScroll}
-        showsHorizontalScrollIndicator>
+      <StampFilterScroll>
         {visibleFilters.map((filter) => {
           const isActive = activeFilter === filter.key;
           return (
@@ -988,7 +1029,7 @@ export default function StampsScreen() {
           style={({ pressed }) => [styles.filterPill, stampType === 'regular' && styles.filterPillActive, pressed && styles.filterPillPressed]}>
           <Text style={[styles.filterPillLabel, stampType === 'regular' && styles.filterPillLabelActive]}>Regulär</Text>
         </Pressable>
-      </ScrollView>
+      </StampFilterScroll>
       {stampType === 'special' ? <StampCatalogFilters themeOnly includeBadgeRelevant type={stampType} theme={stampTheme}
         themes={[...new Set(stamps.filter(stamp => matchesStampType(stamp, 'special')).flatMap(stampThemes))].sort()} onTypeChange={setStampType}
         onThemeChange={setStampTheme} /> : null}
@@ -1470,15 +1511,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 16,
     gap: 10,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.18,
-    shadowRadius: 24,
-    elevation: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.12)',
+    borderTopColor: 'rgba(255,255,255,0.24)',
+    ...Platform.select({
+      web: { boxShadow: '0 1px 2px rgba(20,30,20,0.12), 0 5px 12px rgba(20,30,20,0.10), 0 13px 24px rgba(20,30,20,0.07)' },
+      default: { shadowColor: '#141e14', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.18, shadowRadius: 14, elevation: 6 },
+    }),
   },
   progressCardPressed: {
-    opacity: 0.92,
-    transform: [{ scale: 0.995 }],
+    transform: [{ scale: 0.98 }],
+  },
+  progressCardPressedEdge: {
+    borderTopColor: 'rgba(255,255,255,0.60)',
   },
   progressEyebrow: {
     color: Design.color.canvas,
@@ -1492,14 +1537,17 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 28,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   progressRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 10,
   },
   progressTrack: {
-    flex: 1,
+    flexGrow: 1,
+    minWidth: 32,
     height: 8,
     borderRadius: 999,
     backgroundColor: 'rgba(255,255,255,0.25)',
@@ -1514,6 +1562,7 @@ const styles = StyleSheet.create({
     color: Design.color.canvas,
     fontSize: 12,
     lineHeight: 16,
+    fontVariant: ['tabular-nums'],
   },
   progressHint: {
     color: Design.color.canvas,
@@ -1574,8 +1623,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingRight: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 2,
   },
+  filterEdge: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 12,
+  },
+  filterEdgeLeft: { left: 0 },
+  filterEdgeRight: { right: 0 },
   filterScroll: {
     minHeight: 52,
   },

@@ -24,6 +24,7 @@ test('serves the matching export even when a route also has a directory', async 
     for (const [url, expected] of [['/tours', 'tours.html'], ['/tours/', 'tours.html'], ['/profile', 'profile.html'], ['/tours/123', 'tours/[id].html'], ['/tours/123/edit', 'tours/[id]/edit.html']]) {
       const response = await fetch(base + url, { headers: { Accept: 'text/html' }, redirect: 'manual' });
       assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-cache');
       assert.equal(await response.text(), expected);
     }
   } finally { await new Promise((resolve) => server.close(resolve)); }

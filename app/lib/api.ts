@@ -1,8 +1,10 @@
 import { isSpecialStamp, regularStampCounts } from '@/lib/stamp-catalog';
 import { normalizeRoleTokens } from '@/lib/admin-access';
+import type { AppAnnouncement, AppAnnouncementInput } from '@/lib/app-announcement';
 import { appConfig } from '@/lib/config';
 import { assertLiveBackend, isStaticWebsite, loadStaticCatalogue, staticStampboxes } from '@/lib/static-website';
 import { prepareProfileImageForUpload, type UploadableImage } from '@/lib/image-upload';
+import { getAuthScopeKey, odataEtagCache, PUBLIC_ETAG_SCOPE } from '@/lib/odata-etag-cache';
 import buildODataQuery, { type QueryOptions } from 'odata-query';
 import type { BadgeAlbum, BadgeSelection } from '@/lib/badge-types';
 import type { StampingFeedback } from '@/lib/stamping-feedback';
@@ -823,17 +825,27 @@ async function readErrorBody(response: Response) {
 
 async function fetchOData<T>(accessToken: string, url: string) {
   assertLiveBackend();
-  const response = await fetch(url, {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
-    },
-  });
+  const authScope = getAuthScopeKey(accessToken);
+  const cached = odataEtagCache.get(authScope, url);
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
+  };
+  if (cached) {
+    headers['If-None-Match'] = cached.etag;
+  }
+
+  const response = await fetch(url, { headers });
 
   if (response.status === 401) {
+    odataEtagCache.clear(authScope);
     const error = new Error('Unauthorized');
     error.name = 'UnauthorizedError';
     throw error;
+  }
+
+  if (response.status === 304 && cached) {
+    return JSON.parse(cached.bodyText) as T;
   }
 
   if (!response.ok) {
@@ -845,7 +857,17 @@ async function fetchOData<T>(accessToken: string, url: string) {
     );
   }
 
-  return (await response.json()) as T;
+  const data = (await response.json()) as T;
+  const etag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
+  const cacheControl =
+    typeof response.headers?.get === 'function' ? response.headers.get('cache-control') : null;
+  if (response.status === 200 && etag && (!cacheControl || !/\bno-store\b/i.test(cacheControl))) {
+    odataEtagCache.set(authScope, url, etag, JSON.stringify(data));
+  } else {
+    odataEtagCache.delete(authScope, url);
+  }
+
+  return data;
 }
 
 export type ServerInfo = {
@@ -857,13 +879,24 @@ export function fetchServerInfo(accessToken: string) {
   return fetchOData<ServerInfo>(accessToken, buildUrl('getServerInfo()'));
 }
 
-async function fetchPublicOData<T>(url: string) {
+async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
   assertLiveBackend();
+  const cached = odataEtagCache.get(PUBLIC_ETAG_SCOPE, url);
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
+  if (cached) {
+    headers['If-None-Match'] = cached.etag;
+  }
+
   const response = await fetch(url, {
-    headers: {
-      Accept: 'application/json',
-    },
+    signal,
+    headers,
   });
+
+  if (response.status === 304 && cached) {
+    return JSON.parse(cached.bodyText) as T;
+  }
 
   if (!response.ok) {
     const errorBody = await readErrorBody(response);
@@ -874,7 +907,43 @@ async function fetchPublicOData<T>(url: string) {
     );
   }
 
-  return (await response.json()) as T;
+  const data = (await response.json()) as T;
+  const etag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
+  const cacheControl =
+    typeof response.headers?.get === 'function' ? response.headers.get('cache-control') : null;
+  if (response.status === 200 && etag && (!cacheControl || !/\bno-store\b/i.test(cacheControl))) {
+    odataEtagCache.set(PUBLIC_ETAG_SCOPE, url, etag, JSON.stringify(data));
+  } else {
+    odataEtagCache.delete(PUBLIC_ETAG_SCOPE, url);
+  }
+
+  return data;
+}
+
+export async function fetchAppAnnouncement() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const url = buildUrl('AppAnnouncements', { filter: { slot: 'active' }, top: 1 }, 'public');
+    const { value } = await fetchPublicOData<ODataCollection<AppAnnouncement>>(url, controller.signal);
+    return value?.[0] ?? null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export function publishAppAnnouncement(accessToken: string, input: AppAnnouncementInput) {
+  return mutateOData<{ value: string }>(accessToken, buildUrl('publishAppAnnouncement'), {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function withdrawAppAnnouncement(accessToken: string, revision: string) {
+  return mutateOData<null>(accessToken, buildUrl('withdrawAppAnnouncement'), {
+    method: 'POST',
+    body: JSON.stringify({ revision }),
+  });
 }
 
 async function mutateOData<T>(
@@ -1450,15 +1519,14 @@ async function fetchComparisonStampboxes(accessToken: string, groupUserIds: stri
   const rows = await fetchCollection<Stampbox>(accessToken, 'Stampboxes', {
     select: [
       'ID',
-      'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices',
+      'number',
+      'stampType',
+      'catalogKey',
       'orderBy',
       'name',
       'description',
       'heroImageUrl',
       'image',
-      'imageCaption',
-      'latitude',
-      'longitude',
       'hasVisited',
       'totalGroupStampings',
       'stampedUsers',
@@ -2435,7 +2503,7 @@ export async function fetchTours(accessToken: string, groupUserIds: string[] = [
     ],
     expand: {
       creator: {
-        select: ['ID', 'name', 'picture'],
+        select: ['name'],
       },
     },
     orderBy: 'createdAt desc',
@@ -2480,7 +2548,7 @@ export async function fetchTourById(accessToken: string, tourId: string, groupUs
         ],
         expand: {
           creator: {
-            select: ['ID', 'name', 'picture'],
+            select: ['name'],
           },
         },
         top: 1,
@@ -2601,8 +2669,12 @@ export async function fetchTourPath(accessToken: string, tourId: string) {
   // A failed refresh must reject so React Query retains an existing offline path.
   // Only a successful empty response represents a tour with no route segments.
   const rows = await fetchCollection<TourPathRow>(accessToken, 'Tour2TravelTime', [
+    ['$select', 'tour_ID,travelTime_ID,rank'],
     ['$filter', `tour_ID eq ${normalizedTourId}`],
-    ['$expand', 'travelTime'],
+    [
+      '$expand',
+      'travelTime($select=ID,positionString,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss)',
+    ],
     ['$orderby', 'rank asc'],
     ['$top', 600],
   ]);
@@ -2684,7 +2756,7 @@ export async function fetchLatestVisitedStamp(accessToken: string, currentUserId
     top: 1,
     expand: {
       stamp: {
-        select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name'],
+        select: ['ID', 'number', 'name'],
       },
     },
   });
@@ -2898,6 +2970,16 @@ function normalizeAdminParkingSpotUpdatePayload(payload: Partial<AdminParkingSpo
   return updatePayload;
 }
 
+const NEIGHBOR_STAMP_SELECT_FIELDS = [
+  'ID',
+  'number',
+  'name',
+  'heroImageUrl',
+  'image',
+  'imageCaption',
+  'activeNotices',
+];
+
 export async function fetchStampDetail(
   accessToken: string,
   stampId: string,
@@ -2915,7 +2997,7 @@ export async function fetchStampDetail(
       top: 3,
       expand: {
         neighborStamp: {
-          select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: NEIGHBOR_STAMP_SELECT_FIELDS,
         },
       },
     }),
@@ -2967,7 +3049,7 @@ export async function fetchStampDetail(
         'ID',
         missingNeighborStampIds,
         {
-          select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: NEIGHBOR_STAMP_SELECT_FIELDS,
         }
       ),
       fetchGuidEntitiesByIds<ParkingSpot>(
@@ -3142,7 +3224,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
       top: 3,
       expand: {
         neighborStamp: {
-          select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: NEIGHBOR_STAMP_SELECT_FIELDS,
         },
       },
     }),
@@ -3196,7 +3278,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
         'ID',
         missingNeighborStampIds,
         {
-          select: ['ID', 'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices', 'name', 'heroImageUrl', 'image', 'imageCaption'],
+          select: NEIGHBOR_STAMP_SELECT_FIELDS,
         }
       ),
       fetchGuidEntitiesByIds<ParkingSpot>(

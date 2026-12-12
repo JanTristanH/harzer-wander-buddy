@@ -1,5 +1,7 @@
 const cds = require("@sap/cds");
 const { bearerAuth } = require("./supabase-auth");
+const { createEtagMiddleware } = require("./etag-middleware");
+const compression = require("compression");
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
@@ -48,6 +50,7 @@ const mobileCors = cors({
     "If-None-Match",
     "Prefer",
   ],
+  exposedHeaders: ["ETag"],
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 });
 
@@ -177,6 +180,16 @@ function skipBearerAuth(req, res, next) {
 
 cds.on("bootstrap", (app) => {
   // Apply before static files, authentication redirects and CAP routes.
+  app.use(compression({
+    filter(req, res) {
+      // Preserve partial responses and strong validators used for conditional requests.
+      const etag = res.getHeader("ETag");
+      return res.statusCode === 200 &&
+        !res.hasHeader("Content-Range") &&
+        !(typeof etag === "string" && !etag.startsWith("W/")) &&
+        compression.filter(req, res);
+    },
+  }));
   app.use((req, res, next) => {
     res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
@@ -194,20 +207,39 @@ cds.on("bootstrap", (app) => {
   if (isLocalBasic) {
     app.use('/export/csv', require('./basic-auth')(cds.env.requires.auth));
   }
-  app.use("/odata/v4/api", mobileCors, apiAuth);
-  app.use("/odata/v2/api", mobileCors, apiAuth);
-  app.use("/odata/v4/public", mobileCors);
+  const apiEtag = createEtagMiddleware({ cacheControl: "private, no-cache" });
+  const publicEtag = createEtagMiddleware({
+    cacheControl: "public, max-age=60, stale-while-revalidate=300",
+  });
+  app.use("/odata/v4/api", mobileCors, apiAuth, apiEtag);
+  app.use("/odata/v2/api", mobileCors, apiAuth, apiEtag);
+  app.use("/odata/v4/public", mobileCors, publicEtag);
 
   app.use("/app/frontendhwb", requireStaticAuth, express.static(__dirname + "/../app/frontendhwb"));
   // RN web owns its Supabase flow and calls CAP APIs with bearer tokens.
   app.use(RN_WEB_MOUNT_PATH, routeHtml(RN_WEB_DIST_PATH));
-  app.use(RN_WEB_MOUNT_PATH, express.static(RN_WEB_DIST_PATH, { extensions: ["html"] }));
+  app.use(
+    RN_WEB_MOUNT_PATH,
+    express.static(RN_WEB_DIST_PATH, {
+      extensions: ["html"],
+      setHeaders(res, filePath) {
+        const relativePath = path.relative(RN_WEB_DIST_PATH, filePath);
+        if (/\.html?$/i.test(relativePath)) {
+          res.setHeader("Cache-Control", "no-cache");
+        } else if (relativePath.startsWith(path.join("_expo", "static") + path.sep) &&
+                   /-[a-f0-9]{32}\.js$/i.test(relativePath)) {
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        }
+      },
+    })
+  );
   app.get(/^\/app\/rnweb(?:\/.*)?$/, (req, res, next) => {
     if (req.path.includes(".") || !isHtmlNavigationRequest(req)) {
       next();
       return;
     }
 
+    res.setHeader("Cache-Control", "no-cache");
     res.sendFile(RN_WEB_INDEX_PATH);
   });
   app.use("/app/dependencies", requireStaticAuth, express.static(__dirname + "/../app/dependencies"));
