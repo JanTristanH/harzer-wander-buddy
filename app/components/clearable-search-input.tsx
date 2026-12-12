@@ -10,6 +10,8 @@ type ClearableSearchInputProps = TextInputProps & {
 
 export const ClearableSearchInput = forwardRef<TextInput, ClearableSearchInputProps>(
   function ClearableSearchInput({ standalone = false, style, value, onChangeText, editable, onFocus, onBlur, ...props }, ref) {
+    const input = React.useRef<TextInput>(null);
+    React.useImperativeHandle(ref, () => input.current!);
     const [focused, setFocused] = useState(false);
     const canClear = Boolean(value?.length) && editable !== false && Boolean(onChangeText);
 
@@ -17,7 +19,7 @@ export const ClearableSearchInput = forwardRef<TextInput, ClearableSearchInputPr
       <View style={[standalone ? styles.standalone : styles.container, Platform.OS === 'web' && focused && !onFocus && styles.focused]}>
         <TextInput
           {...props}
-          ref={ref}
+          ref={input}
           onFocus={(event) => { setFocused(true); onFocus?.(event); }}
           onBlur={(event) => { setFocused(false); onBlur?.(event); }}
           clearButtonMode="never"
@@ -30,7 +32,10 @@ export const ClearableSearchInput = forwardRef<TextInput, ClearableSearchInputPr
           <Pressable
             accessibilityLabel="Suche leeren"
             accessibilityRole="button"
-            onPress={() => onChangeText?.('')}
+            onPress={() => {
+              onChangeText?.('');
+              input.current?.focus();
+            }}
             style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}>
             <Feather color={AppColors.textMuted} name="x" size={18} />
           </Pressable>

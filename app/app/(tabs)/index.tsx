@@ -1,5 +1,5 @@
 import { AppColors, Design } from '@/constants/theme';
-import { StampCatalogFilters } from '@/components/stamp-catalog-filters';
+import { filterFeedback, StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { matchesStampType, regularStampCounts, stampThemes, matchesStampTheme, SPECIAL_STAMP_COLOR, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { useOfflineVisits } from '@/lib/offline-visits';
@@ -79,8 +79,7 @@ const COMPLETION_STAMP_COUNT = 222;
 const EMPTY_STAMPS: never[] = [];
 const emptySearchIllustration = require('@/assets/images/buddy/telescope.png');
 const emptyVisitedIllustration = require('@/assets/images/buddy/emptyNotebook.png');
-const progressTitleWebStyle = Platform.select({ web: { textWrap: 'balance' } as TextStyle });
-const filterEdgeColors = ['rgba(245,243,238,0)', '#f5f3ee'] as const;
+const balancedTitleWebStyle = Platform.select({ web: { textWrap: 'balance' } as TextStyle });
 
 type StampWithDistance = {
   stamp: Stampbox;
@@ -98,38 +97,6 @@ type ListEntry =
       stampItem: StampWithDistance;
     };
 
-function StampFilterScroll({ children }: React.PropsWithChildren) {
-  const metrics = React.useRef({ offset: 0, viewport: 0, content: 0 });
-  const [edges, setEdges] = useState({ left: false, right: false });
-
-  function updateEdges(values: Partial<typeof metrics.current>) {
-    Object.assign(metrics.current, values);
-    const { offset, viewport, content } = metrics.current;
-    const left = offset > 1;
-    const right = viewport > 0 && content - viewport - offset > 1;
-    setEdges((current) => current.left === left && current.right === right ? current : { left, right });
-  }
-
-  return (
-    <View>
-      <ScrollView
-        horizontal
-        keyboardShouldPersistTaps="handled"
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterRow}
-        onLayout={({ nativeEvent }) => updateEdges({ viewport: nativeEvent.layout.width })}
-        onContentSizeChange={(content) => updateEdges({ content })}
-        onScroll={({ nativeEvent }) => updateEdges({ offset: nativeEvent.contentOffset.x })}
-        scrollEventThrottle={32}>
-        {children}
-      </ScrollView>
-      {edges.left ? <LinearGradient pointerEvents="none" colors={filterEdgeColors}
-        start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }} style={[styles.filterEdge, styles.filterEdgeLeft]} /> : null}
-      {edges.right ? <LinearGradient pointerEvents="none" colors={filterEdgeColors}
-        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.filterEdge, styles.filterEdgeRight]} /> : null}
-    </View>
-  );
-}
 
 function haversineDistanceKm(
   from: { latitude: number; longitude: number },
@@ -238,14 +205,19 @@ export default function StampsScreen() {
   const [stampType, setStampType] = useState<StampTypeFilter>('all');
   const [stampTheme, setStampTheme] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
+  const resetFilters = useCallback(() => {
+    setActiveFilter('all');
+    setQuery('');
+    setStampType('all');
+    setStampTheme('');
+  }, []);
   useEffect(() => {
     if (goalParams.badgeGoal) {
-      setActiveFilter('all');
-      setQuery('');
+      resetFilters();
       setSelectionMode(false);
       setSelectedIds([]);
     }
-  },[goalParams.badgeGoal]);
+  }, [goalParams.badgeGoal, resetFilters]);
   const [locationState, setLocationState] = useState<LocationState>('idle');
   const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
@@ -558,8 +530,10 @@ export default function StampsScreen() {
       }),
     [activeFilter, normalizedQuery, stampDistances,goalParams.badgeGoal,badgeGoal,goalStampIds,stampType,stampTheme]
   );
-  const isVisitedEmptyState = activeFilter === 'visited' && filteredStamps.length === 0;
-  const isNearEmptyState = activeFilter === 'near' && filteredStamps.length === 0;
+  const narrowed = Boolean(normalizedQuery || stampType !== 'all' || stampTheme || goalParams.badgeGoal);
+  const canReset = Boolean(query || stampType !== 'all' || stampTheme || activeFilter !== 'all');
+  const isVisitedEmptyState = !narrowed && activeFilter === 'visited' && filteredStamps.length === 0;
+  const isNearEmptyState = !narrowed && activeFilter === 'near' && filteredStamps.length === 0;
   const emptyStateTitle = isVisitedEmptyState
     ? 'Noch keine Stempelstellen besucht'
     : isNearEmptyState
@@ -927,7 +901,7 @@ export default function StampsScreen() {
           colors={AppColors.progressGradient}
           style={[styles.progressCard, pressed && styles.progressCardPressedEdge]}>
           <Text style={styles.progressEyebrow}>{isAuthenticated ? 'Dein Fortschritt' : 'Dein digitaler Stempelpass'}</Text>
-          <Text textBreakStrategy="balanced" style={[styles.progressTitle, progressTitleWebStyle]}>
+          <Text textBreakStrategy="balanced" style={[styles.progressTitle, balancedTitleWebStyle]}>
             {isAuthenticated ? `${animatedVisitedCount} von ${totalCount} Stempelstellen` : 'Harz entdecken'}
           </Text>
           {isAuthenticated ? <View accessible accessibilityLabel={`${visitedCount} von ${totalCount} besucht`} style={styles.progressRow}>
@@ -1005,7 +979,7 @@ export default function StampsScreen() {
               style={({ pressed }) => [
                 styles.filterPill,
                 isActive && styles.filterPillActive,
-                pressed && styles.filterPillPressed,
+                filterFeedback(pressed, reducedMotion),
               ]}>
               <Text style={[styles.filterPillLabel, isActive && styles.filterPillLabelActive]}>
                 {filter.label}
@@ -1018,7 +992,7 @@ export default function StampsScreen() {
           accessibilityState={{ selected: stampType === 'special' }}
           aria-pressed={stampType === 'special'}
           onPress={() => { setStampType(current => current === 'special' ? 'all' : 'special'); setStampTheme(''); }}
-          style={({ pressed }) => [styles.filterPill, styles.specialFilterPill, stampType === 'special' && styles.specialFilterPillActive, pressed && styles.filterPillPressed]}>
+          style={({ pressed }) => [styles.filterPill, styles.specialFilterPill, stampType === 'special' && styles.specialFilterPillActive, filterFeedback(pressed, reducedMotion)]}>
           <Text style={[styles.filterPillLabel, styles.specialFilterLabel, stampType === 'special' && styles.filterPillLabelActive]}>Sonderstempel</Text>
         </Pressable>
         <Pressable
@@ -1026,7 +1000,7 @@ export default function StampsScreen() {
           accessibilityState={{ selected: stampType === 'regular' }}
           aria-pressed={stampType === 'regular'}
           onPress={() => { setStampType(current => current === 'regular' ? 'all' : 'regular'); setStampTheme(''); }}
-          style={({ pressed }) => [styles.filterPill, stampType === 'regular' && styles.filterPillActive, pressed && styles.filterPillPressed]}>
+          style={({ pressed }) => [styles.filterPill, stampType === 'regular' && styles.filterPillActive, filterFeedback(pressed, reducedMotion)]}>
           <Text style={[styles.filterPillLabel, stampType === 'regular' && styles.filterPillLabelActive]}>Regulär</Text>
         </Pressable>
       </StampFilterScroll>
@@ -1040,7 +1014,7 @@ export default function StampsScreen() {
         </Text>
       ) : null}
     </View>
-  ), [activeFilter, isSearchFocused, locationState, query, visibleFilters, goalParams.badgeGoal, badgeGoal, goalAlbum.error, router, stamps, stampType, stampTheme]);
+  ), [activeFilter, reducedMotion, isSearchFocused, locationState, query, visibleFilters, goalParams.badgeGoal, badgeGoal, goalAlbum.error, router, stamps, stampType, stampTheme]);
 
   const renderListItem = useCallback(
     ({ item }: { item: ListEntry }) => {
@@ -1078,7 +1052,7 @@ export default function StampsScreen() {
         return (
           <View style={styles.emptyStateWrap}>
             <View style={styles.emptyState}>
-              <Text style={styles.emptyTitle}>{emptyStateTitle}</Text>
+              <Text textBreakStrategy="balanced" style={[styles.emptyTitle, balancedTitleWebStyle]}>{emptyStateTitle}</Text>
               <Text style={styles.emptyCopy}>{emptyStateCopy}</Text>
               <Image
                 accessibilityLabel="" accessible={false}
@@ -1086,6 +1060,17 @@ export default function StampsScreen() {
                 source={emptyStateIllustration}
                 style={styles.emptyIllustration}
               />
+              {canReset ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={resetFilters}
+                  style={({ pressed }) => [
+                    styles.resetButton,
+                    filterFeedback(pressed, reducedMotion),
+                  ]}>
+                  <Text style={styles.resetLabel}>Suche und Filter zurücksetzen</Text>
+                </Pressable>
+              ) : null}
             </View>
           </View>
         );
@@ -1114,6 +1099,9 @@ export default function StampsScreen() {
       );
     },
     [
+      canReset,
+      resetFilters,
+      reducedMotion,
       emptyStateCopy,
       emptyStateIllustration,
       emptyStateTitle,
@@ -1626,14 +1614,6 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 2,
   },
-  filterEdge: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: 12,
-  },
-  filterEdgeLeft: { left: 0 },
-  filterEdgeRight: { right: 0 },
   filterScroll: {
     minHeight: 52,
   },
@@ -1658,9 +1638,6 @@ const styles = StyleSheet.create({
   specialFilterLabel: {
     color: SPECIAL_STAMP_COLOR,
     fontWeight: '600',
-  },
-  filterPillPressed: {
-    opacity: 0.85,
   },
   filterPillLabel: {
     color: Design.color.ink,
@@ -1712,6 +1689,21 @@ const styles = StyleSheet.create({
   emptyStateWrap: {
     paddingHorizontal: 20,
   },
+  resetButton: {
+    alignSelf: 'center',
+    justifyContent: 'center',
+    minHeight: Design.touch,
+    paddingHorizontal: 16,
+    backgroundColor: Design.color.brand,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(20,30,20,0.12)',
+    ...Platform.select({
+      web: { boxShadow: '0 1px 2px rgba(20,30,20,0.14), 0 4px 10px rgba(20,30,20,0.10)' },
+      default: { elevation: 3, shadowColor: '#141e14', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.14, shadowRadius: 6 },
+    }),
+  },
+  resetLabel: { textAlign: 'center', color: Design.color.onBrand, fontWeight: '700', fontSize: 14, lineHeight: 20 },
   emptyTitle: {
     color: '#2e3a2e',
     fontSize: 18,
