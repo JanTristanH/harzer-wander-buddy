@@ -83,3 +83,14 @@ test('rejects HTML error pages and disallows redirects before marking a pack rea
   expect(mockFetch.mock.calls[0][1].redirect).toBe('error');
   expect(await listOfflineMaps()).toEqual([]);
 });
+
+test('ignores malformed manifests while keeping valid maps available', async () => {
+  const pack = await saveOfflineMap('Brocken', bounds, new AbortController().signal, jest.fn());
+  for (const [index, invalid] of [{ createdAt: null }, { bounds: [0, 0, 0, 0] }, { tileCount: 0 }].entries()) {
+    const corrupt = { ...pack, id: `map-invalid-${index}`, ...invalid };
+    const directory = new Directory(Paths.document, 'offline-hiking-maps-v1', corrupt.id);
+    directory.create();
+    new File(directory, 'complete.json').write(JSON.stringify(corrupt));
+  }
+  expect(await listOfflineMaps()).toEqual([pack]);
+});
