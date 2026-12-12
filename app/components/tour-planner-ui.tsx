@@ -18,7 +18,9 @@ import MapView, {
 } from '@/components/maps/map-primitives';
 import { buildRouteDirectionArrows, buildTourRouteSegments, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
 import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
-import { isSpecialStamp, SPECIAL_STAMP_COLOR } from '@/lib/stamp-catalog';
+import { geometry } from '@/lib/map-marker-style';
+import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
+import { isSpecialStamp } from '@/lib/stamp-catalog';
 import { parseActiveNotices } from '@/lib/stamp-notices';
 import {
   routeStops,
@@ -329,26 +331,32 @@ export function TourRouteMap({
           .map((point, index) => {
             const stamp = stampsById.get(point.ID);
             const hasNotice = parseActiveNotices(stamp?.activeNotices).length > 0;
-            let color = '#647466';
-            if (point.poiType === 'parking') color = '#2f7dd7';
-            else if (stamp && isSpecialStamp(stamp)) color = SPECIAL_STAMP_COLOR;
-            else if (stamp?.hasVisited === true) color = '#2e6b4b';
-            else if (stamp?.hasVisited === false) color = '#b9574d';
+            const parking = point.poiType === 'parking';
+            const special = !parking && !!stamp && isSpecialStamp(stamp);
+            const kind = parking ? 'parking' : stamp?.hasVisited ? 'visited-stamp' : 'open-stamp';
+            const color = !parking && !stamp ? '#647466' : geometry.colors[kind];
+            const label = parking ? 'P' : String(point.stampNumber || stamp?.number || (special ? 'S' : index));
+            const image = !parking && !stamp ? undefined : getPreGeneratedMapMarkerImageSource({
+              kind: special ? (stamp?.hasVisited ? 'special-visited-stamp' : 'special-open-stamp') : kind,
+              label,
+            });
             return (
               <Marker
                 key={point.ID}
-                pinColor={color}
+                pinColor={image ? undefined : color}
+                image={image}
+                stampType={parking ? undefined : special ? 'special' : 'regular'}
                 noticeBadge={hasNotice}
                 coordinate={{
                   latitude: point.latitude!,
                   longitude: point.longitude!,
                 }}
                 accessibilityLabel={hasNotice ? `${point.name}. Aktuelle Sperrung oder Meldung` : point.name}>
-                <View style={[ui.marker, { backgroundColor: color }]}>
+                {!image && <View style={[ui.marker, { backgroundColor: color }]}>
                   <Text style={ui.markerText}>
-                    {point.poiType === 'parking' ? 'P' : point.stampNumber || index}
+                    {label}
                   </Text>
-                </View>
+                </View>}
               </Marker>
             );
           })}
