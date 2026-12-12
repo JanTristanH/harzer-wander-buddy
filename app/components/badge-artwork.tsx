@@ -4,6 +4,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { BadgeEntry } from '@/lib/badge-types';
 import { useAuth } from '@/lib/auth';
+import { BadgeEngraving } from './badge-engraving';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 
 // Individual transparent assets avoid atlas coordinates and neighbouring frame bleed.
@@ -73,7 +74,6 @@ export function BadgeArtwork({
   image,
   initials,
   locked = false,
-  outlined = false,
 }: {
   entry?: BadgeEntry;
   frame?: string;
@@ -81,7 +81,6 @@ export function BadgeArtwork({
   image?: string;
   initials?: string;
   locked?: boolean;
-  outlined?: boolean;
 }) {
   const { accessToken } = useAuth();
   const frameId = entry?.frame || frame || '';
@@ -96,7 +95,8 @@ export function BadgeArtwork({
         top: -size * ring.top / ring.height,
       }
     : StyleSheet.absoluteFill;
-  const centerSize = size * (frameId === 'king' ? 0.64 : ['prince', 'goethe', 'witch', 'border'].includes(frameId) ? 0.7 : 0.57);
+  const centerSize = size * 0.76;
+  const palette = medalColors[frameId];
   // Reserve the crown's full overhang for every frame, so neighbouring rings
   // share a baseline and callers cannot collide with content above the badge.
   const crownSpace = Math.ceil(size * crownedRings.king.top / crownedRings.king.height) + 4;
@@ -112,7 +112,6 @@ export function BadgeArtwork({
         overflow: 'visible',
       }}
     >
-      {outlined ? <View style={{ position: 'absolute', width: size + 8, height: size + 8, left: -4, top: -4, borderWidth: 1, borderColor: '#b7c3ac', borderRadius: (size + 8) / 2 }} /> : null}
       <View
         style={[
           styles.center,
@@ -141,10 +140,12 @@ export function BadgeArtwork({
             {initials}
           </Text>
         ) : (
-          <Feather
-            name={entry?.icon || 'feather'}
-            size={size * 0.28}
-            color={locked ? '#767973' : entry ? medalColors[frameId]?.ink||'#2e6b4b' : '#2e6b4b'}
+          <BadgeEngraving
+            frame={frameId}
+            icon={entry?.icon}
+            size={size * 0.34}
+            ink={locked ? '#646662' : palette?.ink ?? '#2e6b4b'}
+            fill={locked ? '#e4e3df' : palette?.fill ?? '#eee8d6'}
           />
         )}
       </View>
@@ -163,11 +164,27 @@ export function BadgeArtwork({
           ]}
         />
       )}
+      {locked ? (
+        <View style={[styles.lock, { width: size * 0.28, height: size * 0.28 }]}>
+          <Feather name="lock" size={size * 0.15} color="#fff" />
+        </View>
+      ) : null}
     </View>
     </View>
   );
 }
 const styles = StyleSheet.create({
+  lock: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    borderRadius: 100,
+    borderWidth: 1,
+    borderColor: '#fff',
+    backgroundColor: '#49534b',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   center: {
     overflow: 'hidden',
     alignItems: 'center',
