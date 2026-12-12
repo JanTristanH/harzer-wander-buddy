@@ -89,9 +89,9 @@ function renderSvg(template, { special, fillColor, textColor = geometry.textColo
     .replaceAll(PLACEHOLDERS.x, String(geometry.width / 2))
     .replaceAll(PLACEHOLDERS.y, String(geometry.labelY))
     .replaceAll(PLACEHOLDERS.badgeRadius, String(geometry.badgeHeight / 2))
-    .replaceAll(PLACEHOLDERS.badgeX, String((geometry.width - geometry.badgeWidth) / 2))
+    .replaceAll(PLACEHOLDERS.badgeX, String((geometry.width - labelStyle.badgeWidth) / 2))
     .replaceAll(PLACEHOLDERS.badgeTop, String(geometry.badgeY - geometry.badgeHeight / 2))
-    .replaceAll(PLACEHOLDERS.badgeWidth, String(geometry.badgeWidth))
+    .replaceAll(PLACEHOLDERS.badgeWidth, String(labelStyle.badgeWidth))
     .replaceAll(PLACEHOLDERS.badgeHeight, String(geometry.badgeHeight));
 }
 

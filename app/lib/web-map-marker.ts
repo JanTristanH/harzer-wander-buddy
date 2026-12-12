@@ -1,4 +1,4 @@
-import { geometry, resolveMapMarkerLabelStyle } from './map-marker-style';
+import { geometry, markerHeight, resolveMapMarkerLabelStyle } from './map-marker-style';
 
 const FALLBACK_MARKER_COLOR = '#2e6b4b';
 const CSS_HEX_COLOR_PATTERN = /^#[0-9a-f]{3,8}$/i;
@@ -38,9 +38,9 @@ export function createCssMapMarkerHtml(options: {
   const labelStyle = resolveMapMarkerLabelStyle(label ?? '');
   const special = options.stampType === 'special' ? '<i class="hwb-marker-star"></i>' : '';
   const outline = options.selected && options.stampType ? '<i class="hwb-marker-outline"></i>' : '';
-  const height = Math.round((options.size * geometry.outputHeight) / geometry.outputWidth);
+  const height = markerHeight(options.size);
 
-  return `<span aria-hidden="true" class="hwb-css-marker${compactClass}" style="--hwb-marker-color:${color};--hwb-marker-font-size:${labelStyle.fontSize}px;--hwb-marker-scale-x:${options.size / geometry.width};--hwb-marker-scale-y:${height / geometry.height}">${outline}${special}<span class="hwb-css-marker__label">${
+  return `<span aria-hidden="true" class="hwb-css-marker${compactClass}" style="--hwb-badge-width:${labelStyle.badgeWidth}px;--hwb-marker-color:${color};--hwb-marker-font-size:${labelStyle.fontSize}px;--hwb-marker-scale-x:${options.size / geometry.width};--hwb-marker-scale-y:${height / geometry.height}">${outline}${special}<span class="hwb-css-marker__label">${
     label ? escapeHtmlText(label) : ''
   }</span></span>`;
 }
@@ -108,7 +108,7 @@ export const WEB_MAP_MARKER_CSS = `
   position: absolute;
   top: ${geometry.badgeY}px;
   transform: translate(-50%, -50%);
-  width: ${geometry.badgeWidth}px;
+  width: var(--hwb-badge-width);
   z-index: 1;
 }
 .hwb-css-marker--compact {
