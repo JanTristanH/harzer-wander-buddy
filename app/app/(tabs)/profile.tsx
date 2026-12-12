@@ -179,6 +179,8 @@ export default function ProfileScreen() {
       refreshHint: isFetching && !isPending ? 'Aktualisiere Daten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
       footerButtons: [
+        ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', label: 'Offline-Wanderkarten',
+          onPress: () => router.push('/offline-maps' as never) }] : []),
         { key: 'theme-booklets', label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },
         { key: 'privacy', label: 'Konto und Datenschutz', onPress: () => router.push('/account-privacy' as never) },
         { key: 'legal', label: 'Impressum und Rechtliches', onPress: () => router.push('/legal/imprint' as never) },

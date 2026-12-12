@@ -6,7 +6,7 @@ const { execFileSync } = require('node:child_process');
 const { pois } = require('../backend/hwb/util/2022_10_18_09_11__stampBoxes.json');
 const read = path => readFileSync(path, 'utf8');
 const file = 'app/lib/canvas-map-markers.ts';
-const baseline = process.argv[2] || '351a779';
+const baseline = process.argv[2] || '9fcb251';
 
 async function run(browser, source, name) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true });
@@ -33,8 +33,8 @@ async function run(browser, source, name) {
     if (!renderer.attach() || points.length !== 222) throw Error('Invalid fixture');
     const targets = points.map((point, i) => {
       renderer.set(Symbol(), { latitude: point.lat, longitude: point.lng, label: String(i+1),
-        color: '#2e6b4b', size: 48, anchorX: .5, anchorY: 1, zIndex: 0 });
-      const marker = L.marker(point, { icon: L.divIcon({ className: 'target', iconSize: [48,52], iconAnchor: [24,52] }) }).addTo(map);
+        color: '#2e6b4b', stampType: "regular", size: 46, anchorX: .5, anchorY: 1, zIndex: 0 });
+      const marker = L.marker(point, { icon: L.divIcon({ className: 'target', iconSize: [46,56], iconAnchor: [23,56] }) }).addTo(map);
       exports.deferTargetZoom?.(map, marker);
       return marker;
     });
@@ -73,14 +73,14 @@ async function run(browser, source, name) {
       map._moveStart(true, false);
       map._move(map.getCenter(), 8.6, { pinch: true });
       const expected = map.latLngToContainerPoint(probe.getLatLng());
-      if (!calls.some(([x,y,w,h]) => x+32 === expected.x && y+60 === expected.y && w === 64 && h === 68))
+      if (!calls.some(([x,y,w,h]) => x+31 === expected.x && y+64 === expected.y && w === 62 && h === 72))
         throw Error('Pin size or position changed during pinch');
       calls = [];
       const end = new Promise(resolve => map.once('zoomend', resolve));
       map._animateZoom(map.getCenter(), 9, true, true);
       await end;
       await frame();
-      if (!calls.length || calls.some(([, , w,h]) => w !== 64 || h !== 68) ||
+      if (!calls.length || calls.some(([, , w,h]) => w !== 62 || h !== 72) ||
           document.querySelector('.hwb-marker-live') || document.querySelector('.hwb-marker-canvas').style.visibility)
         throw Error('Animated snap failed');
       CanvasRenderingContext2D.prototype.drawImage = draw;

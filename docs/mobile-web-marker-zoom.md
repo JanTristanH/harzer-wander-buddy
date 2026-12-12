@@ -25,14 +25,14 @@ Mittelpunkt. Drei Durchläufe in wechselnder Reihenfolge, je vier Gesten mit
 
 | Variante | Median je Lauf | p95 je Lauf | Größter Bildabstand |
 |---|---|---|---|
-| Bisherige Skalierung (351a779) | 0,1 / 0,2 / 0,1 | 0,8 / 1,4 / 1,0 | 16,8 |
-| Vollständiges Neuzeichnen des bisherigen Puffers | 1,4 / 1,6 / 1,3 | 2,1 / 2,8 / 2,4 | 16,8 |
-| Live-Zoom mit gemeinsamen Pin-Grafiken | 0,1 / 0,6 / 0,1 | 1,0 / 1,2 / 1,0 | 16,8 |
+| Bisherige Skalierung (9fcb251) | 0,2 / 0,1 / 0,2 | 1,3 / 1,2 / 1,2 | 16,8 |
+| Vollständiges Neuzeichnen des bisherigen Puffers | 2,3 / 2,5 / 2,4 | 3,2 / 3,1 / 3,1 | 16,8 |
+| Live-Zoom mit gemeinsamen Pin-Grafiken | 0,2 / 0,1 / 0,1 | 1,1 / 0,9 / 1,2 | 16,8 |
 
 Die Schrittzeit misst den synchronen Aufruf von Leaflets Bewegungsroutine
 einschließlich der Ereignisbehandlung. Sie enthält weder Start und Ende der
 Geste noch spätere GPU-Arbeit. Der Bildabstand basiert auf requestAnimationFrame.
-Im zweiten Durchlauf liefen zeitweise lokale Codeprüfungen. Der Vergleich
+Der Vergleich
 mit vollständigem Neuzeichnen ist eine synthetische Variante des alten
 Renderers. Die Bildrate war bei allen drei Varianten gleich. Der Vorteil
 gegenüber dem bisherigen Stand liegt in der konstanten Pin-Größe während
@@ -45,7 +45,7 @@ Im Repository-Stamm mit installierten App-Abhängigkeiten, auflösbarem
 playwright-core und lokalem Chrome ausführen.
 
 ```sh
-node scripts/measure-web-marker-zoom.cjs 351a779
+node scripts/measure-web-marker-zoom.cjs 9fcb251
 ```
 
 Der Test prüft die Endpositionen aller Trefferflächen, die Größe und Position
