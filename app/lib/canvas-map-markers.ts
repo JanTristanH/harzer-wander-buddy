@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import { SELECTED_MAP_PIN } from './map-marker-selection';
-import { geometry, resolveMapMarkerLabelStyle } from './map-marker-style';
+import { geometry, markerHeight, resolveMapMarkerLabelStyle } from './map-marker-style';
 
 export type CanvasMapMarker = {
   selected?: boolean;
@@ -8,6 +8,11 @@ export type CanvasMapMarker = {
   latitude: number; longitude: number; color: string; label: string | null;
   size: number; anchorX: number; anchorY: number; zIndex: number;
 };
+
+function spriteHeight(record: CanvasMapMarker) {
+  if (record.selected && !record.stampType) return SELECTED_MAP_PIN.height;
+  return record.size <= 18 ? record.size : markerHeight(record.size);
+}
 
 /** One composited visual layer; individual Leaflet markers retain input/a11y. */
 export class CanvasMapMarkers {
@@ -85,7 +90,7 @@ export class CanvasMapMarkers {
     const cached = this.sprites.get(key);
     if (cached) return cached;
     const width = record.size;
-    const height = record.size <= 18 ? record.size : Math.round(record.size * 52 / 48);
+    const height = spriteHeight(record);
     const image = document.createElement('canvas');
     image.width = Math.ceil((width + 16) * this.ratio);
     image.height = Math.ceil((height + 16) * this.ratio);
@@ -121,8 +126,8 @@ export class CanvasMapMarkers {
       const label = record.label ?? '';
       const badge = resolveMapMarkerLabelStyle(label || '--');
       context.beginPath();
-      context.roundRect((geometry.width - geometry.badgeWidth) / 2, geometry.badgeY - geometry.badgeHeight / 2,
-        geometry.badgeWidth, geometry.badgeHeight, geometry.badgeHeight / 2);
+      context.roundRect((geometry.width - badge.badgeWidth) / 2, geometry.badgeY - geometry.badgeHeight / 2,
+        badge.badgeWidth, geometry.badgeHeight, geometry.badgeHeight / 2);
       context.fillStyle = '#fff'; context.fill();
       if (record.stampType === 'special') context.fill(new Path2D(geometry.starPath));
       context.font = `700 ${badge.fontSize}px Arial, Helvetica, sans-serif`;
@@ -159,7 +164,7 @@ export class CanvasMapMarkers {
     const projected = [];
     for (const record of this.records.values()) {
       const point = this.map.latLngToLayerPoint([record.latitude, record.longitude]);
-      const height = record.size <= 18 ? record.size : Math.round(record.size * 52 / 48);
+      const height = spriteHeight(record);
       const x = point.x - origin.x - Math.round(record.size * record.anchorX) - 8;
       const y = point.y - origin.y - Math.round(height * record.anchorY) - 8;
       if (x + record.size + 16 <= 0 || y + height + 16 <= 0 ||

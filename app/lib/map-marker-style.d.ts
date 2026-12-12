@@ -1,6 +1,7 @@
 export const geometry: {
   width: number;
   height: number;
+  selectedWidth: number;
   outputWidth: number;
   outputHeight: number;
   pinPath: string;
@@ -13,4 +14,5 @@ export const geometry: {
   textColor: string;
   colors: Record<'open-stamp' | 'visited-stamp' | 'group-open-stamp' | 'group-partial-stamp' | 'parking', string>;
 };
-export function resolveMapMarkerLabelStyle(label: string): { fontSize: number };
+export function resolveMapMarkerLabelStyle(label: string): { fontSize: number; badgeWidth: number };
+export function markerHeight(width: number): number;

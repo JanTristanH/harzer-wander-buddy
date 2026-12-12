@@ -579,6 +579,7 @@ const StampMarker = React.memo(function StampMarker({
   );
   const groupBackground = baseKind === 'group-open-stamp' || baseKind === 'group-partial-stamp';
   const showLabel = !image || groupBackground;
+  const badge = resolveMapMarkerLabelStyle(label);
   return (
     <Marker
       accessibilityLabel={accessibilityLabel}
@@ -597,14 +598,15 @@ const StampMarker = React.memo(function StampMarker({
       {showLabel && (
         <View collapsable={false} style={styles.generatedGroupMarker}>
           {!image && Platform.OS !== 'web' && (
-            <Svg width={48} height={52} style={StyleSheet.absoluteFill} viewBox="0 0 56 60">
+            <Svg width={geometry.outputWidth} height={geometry.outputHeight} style={StyleSheet.absoluteFill} viewBox={`0 0 ${geometry.width} ${geometry.height}`}>
               <Path d={geometry.pinPath} fill={fill} stroke="#fff" strokeWidth={2} />
               {stampItem.special && <Path d={geometry.starPath} fill="#fff" />}
             </Svg>
           )}
           {image && <Image resizeMode="stretch" source={image} style={styles.generatedGroupMarkerBackground} />}
           <Text allowFontScaling={false} numberOfLines={1} style={[styles.generatedGroupMarkerLabel, {
-            fontSize: resolveMapMarkerLabelStyle(label).fontSize * geometry.outputWidth / geometry.width,
+            width: badge.badgeWidth * geometry.outputWidth / geometry.width,
+            fontSize: badge.fontSize * geometry.outputWidth / geometry.width,
           }]}>{label}</Text>
         </View>
       )}
@@ -2721,15 +2723,15 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   generatedGroupMarker: {
-    height: 52,
-    width: 48,
+    height: geometry.outputHeight,
+    width: geometry.outputWidth,
   },
   generatedGroupMarkerBackground: {
-    height: 52,
+    height: geometry.outputHeight,
     left: 0,
     position: 'absolute',
     top: 0,
-    width: 48,
+    width: geometry.outputWidth,
   },
   generatedGroupMarkerLabel: {
     alignSelf: 'center',
@@ -2737,7 +2739,6 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     overflow: 'hidden',
     marginTop: (geometry.badgeY - geometry.badgeHeight / 2) * geometry.outputHeight / geometry.height,
-    width: geometry.badgeWidth * geometry.outputWidth / geometry.width,
     lineHeight: geometry.badgeHeight * geometry.outputHeight / geometry.height,
     backgroundColor: '#ffffff',
     borderRadius: 999,

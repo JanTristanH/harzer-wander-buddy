@@ -13,11 +13,12 @@ import {
 import { Image, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { loadWebMaplibre } from '@/lib/load-web-maplibre';
-import { SELECTED_MARKER_Z_INDEX, createSelectedMapPinHtml } from '@/lib/map-marker-selection';
+import { SELECTED_MAP_PIN, SELECTED_MARKER_Z_INDEX, createSelectedMapPinHtml } from '@/lib/map-marker-selection';
 import { useMapStylePreference } from '@/lib/map-style-preferences';
 import { areMapCoordinatesEqual } from '@/lib/map-viewport';
 import { CanvasMapMarkers, type CanvasMapMarker } from '@/lib/canvas-map-markers';
 import { reduceWalkingStyle, WEB_MAP_STYLES, type WebMapStyleId } from '@/lib/web-map-style';
+import { geometry, markerHeight } from '@/lib/map-marker-style';
 import { createCssMapMarkerHtml, normalizeWebMarkerLabel, WEB_MAP_MARKER_CSS } from '@/lib/web-map-marker';
 
 export type LatLng = {
@@ -120,7 +121,7 @@ const OPEN_FREE_MAP_ATTRIBUTION =
   '<a href="https://openfreemap.org/">OpenFreeMap</a> <a href="https://openmaptiles.org/">&copy; OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">&copy; OpenStreetMap</a>';
 const RASTER_MAP_ATTRIBUTION =
   '<a href="https://www.openstreetmap.org/copyright">&copy; OpenStreetMap contributors</a>';
-const WEB_MARKER_SIZE = 48;
+const WEB_MARKER_SIZE = geometry.outputWidth;
 const WEB_MARKER_SIZE_COMPACT = 24;
 const MIN_ZOOM = 2;
 const MAX_ZOOM = 19;
@@ -519,7 +520,7 @@ function createIcon(options: {
     ? Math.round(width * inferredImageRatio)
     : size <= 18
       ? size
-      : Math.round((size * 52) / 48);
+      : selected && !stampType ? SELECTED_MAP_PIN.height : markerHeight(size);
   const iconAnchor: [number, number] = [
     Math.round((anchor?.x ?? 0.5) * width),
     Math.round((anchor?.y ?? 1) * height),
@@ -1121,7 +1122,9 @@ function Marker(props: InternalMarkerProps) {
   const shouldUseCompactMarker = Boolean(children) && !imageUri && !markerLabel;
   const derivedColor =
     pinColor ?? (typeof zIndex === 'number' && zIndex <= 14 ? '#2f7dd7' : '#2e6b4b');
-  const size = selected && stampType ? 56 : shouldUseCompactMarker && !selected ? WEB_MARKER_SIZE_COMPACT : WEB_MARKER_SIZE;
+  const size = selected
+    ? (stampType ? geometry.selectedWidth : SELECTED_MAP_PIN.width)
+    : (shouldUseCompactMarker ? WEB_MARKER_SIZE_COMPACT : WEB_MARKER_SIZE);
   const useCanvas = Boolean(canvasRenderer) && !imageUri && !noticeBadge;
   const icon = createIcon({
     stampType,

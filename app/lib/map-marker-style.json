@@ -1,15 +1,15 @@
 {
   "width": 56,
-  "height": 60,
-  "outputWidth": 48,
-  "outputHeight": 52,
-  "pinPath": "M28 4C14 4 5 13 5 24C5 37 21 51 28 56C35 51 51 37 51 24C51 13 42 4 28 4Z",
-  "badgeY": 23,
-  "labelY": 23.5,
-  "starPath": "M28 36L30 40L34.5 40.5L31 43.5L32 48L28 45.7L24 48L25 43.5L21.5 40.5L26 40Z",
-  "badgeWidth": 40,
-  "badgeHeight": 23,
-  "fontSize": 15.5,
+  "height": 68,
+  "outputWidth": 46,
+  "outputHeight": 56,
+  "pinPath": "M28 4C14 4 5 14 5 26C5 40 19 55 28 64C37 55 51 40 51 26C51 14 42 4 28 4Z",
+  "badgeY": 25,
+  "labelY": 25.5,
+  "starPath": "M28 41L30 45L34.5 45.5L31 48.5L32 53L28 50.7L24 53L25 48.5L21.5 45.5L26 45Z",
+  "badgeWidth": 42,
+  "badgeHeight": 25,
+  "fontSize": 16,
   "textColor": "#1e2a1e",
   "colors": {
     "open-stamp": "#aa806b",
@@ -17,5 +17,6 @@
     "group-open-stamp": "#b9574d",
     "group-partial-stamp": "#d59a2f",
     "parking": "#2f7dd7"
-  }
+  },
+  "selectedWidth": 54
 }

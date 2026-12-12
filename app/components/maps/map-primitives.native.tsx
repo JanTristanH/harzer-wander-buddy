@@ -6,7 +6,7 @@ import MapView, {
   type Region,
 } from 'react-native-maps';
 import Svg, { Path } from 'react-native-svg';
-import { geometry } from '@/lib/map-marker-style';
+import { geometry, markerHeight } from '@/lib/map-marker-style';
 import React, { useEffect } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { SELECTED_MARKER_Z_INDEX } from '@/lib/map-marker-selection';
@@ -62,7 +62,8 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
   React.useImperativeHandle(ref, () => innerRef.current as React.ComponentRef<typeof NativeMarker>);
   const selectedStamp = selected && !!stampType;
   const showNotice = noticeBadge && (!selected || selectedStamp);
-  const size = selectedStamp ? { width: 56, height: 61 } : { width: 48, height: 52 };
+  const width = selectedStamp ? geometry.selectedWidth : geometry.outputWidth;
+  const size = { width, height: markerHeight(width) };
   if (selected && selectionOverlay) return null;
 
   return (
@@ -77,11 +78,11 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
       tracksViewChanges={selected ? false : props.tracksViewChanges}
       zIndex={selected ? SELECTED_MARKER_Z_INDEX : props.zIndex}>
       {selectedStamp || showNotice ? <View collapsable={false} style={size}>
-        {selectedStamp && <Svg {...size} style={StyleSheet.absoluteFill} viewBox="0 0 56 60">
+        {selectedStamp && <Svg {...size} style={StyleSheet.absoluteFill} viewBox={`0 0 ${geometry.width} ${geometry.height}`}>
           <Path d={geometry.pinPath} stroke={geometry.textColor} strokeWidth={6} />
         </Svg>}
         {props.image ? <Image onLoad={() => innerRef.current?.redraw()} source={props.image} style={size} /> :
-          <View style={selectedStamp && { alignSelf: 'center', marginTop: 4.5, transform: [{ scale: 56 / 48 }] }}>{props.children}</View>}
+          <View style={selectedStamp && { alignSelf: 'center', marginTop: (size.height - geometry.outputHeight) / 2, transform: [{ scale: width / geometry.outputWidth }] }}>{props.children}</View>}
         {showNotice && <Text allowFontScaling={false} style={{ position: 'absolute', right: 0, top: 0, borderRadius: 9, backgroundColor: '#ffe19a', color: '#713b09', fontSize: 10, lineHeight: 14, width: 15, textAlign: 'center', includeFontPadding: false }}>⚡</Text>}
       </View> : selected ? null : props.children}
     </NativeMarker>
