@@ -1,31 +1,22 @@
 {
   "width": 56,
-  "height": 60,
-  "outputWidth": 48,
-  "outputHeight": 52,
-  "pinPath": "M28 4C17.5066 4 9 12.5066 9 23c0 14.25 19 33 19 33s19-18.75 19-33C47 12.5066 38.4934 4 28 4Zm0 27.5c-4.6944 0-8.5-3.8056-8.5-8.5s3.8056-8.5 8.5-8.5 8.5 3.8056 8.5 8.5-3.8056 8.5-8.5 8.5Z",
-  "badgeY": 23,
-  "labelY": 23.5,
-  "labelStyles": [
-    {
-      "fontSize": 14,
-      "textWidth": 13.416,
-      "badgeRadius": 8.6
-    },
-    {
-      "fontSize": 14,
-      "textWidth": 17.004,
-      "badgeRadius": 10.9
-    },
-    {
-      "fontSize": 14,
-      "textWidth": 25.74,
-      "badgeRadius": 13.5
-    },
-    {
-      "fontSize": 12,
-      "textWidth": 27.3,
-      "badgeRadius": 17.5
-    }
-  ]
+  "height": 68,
+  "outputWidth": 46,
+  "outputHeight": 56,
+  "pinPath": "M28 4C14 4 5 14 5 26C5 40 19 55 28 64C37 55 51 40 51 26C51 14 42 4 28 4Z",
+  "badgeY": 25,
+  "labelY": 25.5,
+  "starPath": "M28 41L30 45L34.5 45.5L31 48.5L32 53L28 50.7L24 53L25 48.5L21.5 45.5L26 45Z",
+  "badgeWidth": 42,
+  "badgeHeight": 25,
+  "fontSize": 16,
+  "textColor": "#1e2a1e",
+  "colors": {
+    "open-stamp": "#aa806b",
+    "visited-stamp": "#2e6b4b",
+    "group-open-stamp": "#b9574d",
+    "group-partial-stamp": "#d59a2f",
+    "parking": "#2f7dd7"
+  },
+  "selectedWidth": 54
 }

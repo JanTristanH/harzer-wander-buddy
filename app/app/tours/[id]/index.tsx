@@ -1,3 +1,6 @@
+import { geometry } from '@/lib/map-marker-style';
+import { isSpecialStamp } from '@/lib/stamp-catalog';
+import { specialMarkerVisualKind } from '@/lib/group-marker';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
 import TourScreen from '@/components/tour-screen';
 import { buildGoogleMapsDirectionsUrl, buildTourShareUrl } from '@/lib/tour-links';
@@ -114,6 +117,7 @@ type TourMapItem = {
   name: string;
   typeLabel: string;
   markerLabel: string;
+  stampType?: 'regular' | 'special';
   stampNumber?: string;
   kind: TourMapMarkerKind;
   latitude: number;
@@ -543,7 +547,10 @@ function deriveMarkerRenderState(
   const routeOrderLabel = isInTour ? resolveRouteOrderLabel(routePositions) : null;
   const baseImageKind = deriveBaseMarkerImageKind(item.kind);
   const baseImageLabel = deriveBaseMarkerImageLabel(item, baseImageKind);
-  const baseImage = selectMarkerImage(baseImageKind, baseImageLabel);
+  const specialImage = item.stampType === 'special' && baseImageKind !== 'parking'
+    ? getPreGeneratedMapMarkerImageSource({ kind: specialMarkerVisualKind(baseImageKind), label: baseImageLabel })
+    : undefined;
+  const baseImage = specialImage ?? selectMarkerImage(baseImageKind, baseImageLabel);
   const overlayKind: MarkerOverlayKind = isInTour ? 'badge' : 'none';
   const { baseKey, overlayKey } = createMarkerKeys({
     id: item.ID,
@@ -1259,6 +1266,7 @@ function ClassicTourEditor() {
         name: cleanText(stamp.name) || stamp.ID,
         typeLabel: stamp.kind === 'visited-stamp' ? 'Besucht' : 'Unbesucht',
         markerLabel,
+        stampType: isSpecialStamp(stamp) ? 'special' : 'regular',
         stampNumber: extractStampToken(markerLabel) || undefined,
         kind: stamp.kind,
         latitude: coordinate.latitude,
@@ -2698,8 +2706,11 @@ function ClassicTourEditor() {
             coordinate={state.coordinate}
             noticeBadge={parseActiveNotices(state.item.activeNotices).length > 0}
             image={state.baseImage}
+            stampType={state.item.stampType}
             {...(Platform.OS === 'web' ? {
               selected: normalizedSelectedMapItemId === state.id.toLowerCase(),
+              pinColor: geometry.colors[state.baseImageKind],
+              children: <Text>{state.baseImageLabel}</Text>,
             } : {})}
             accessibilityLabel={`${state.item.markerLabel} • ${state.item.name}${parseActiveNotices(state.item.activeNotices).length ? ". Aktuelle Sperrung oder Meldung" : ""}`}
             key={state.baseKey}
