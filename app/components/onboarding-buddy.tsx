@@ -43,7 +43,7 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
 
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: demo ? 1800 : hero ? 2100 : 550,
+      duration: demo ? 1800 : hero ? 2550 : 550,
       easing: hero ? Easing.linear : demo ? Easing.inOut(Easing.sin) : Easing.out(Easing.cubic),
       useNativeDriver: Platform.OS !== 'web',
     });
@@ -70,7 +70,25 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
           <Animated.View style={[styles.sun, { transform: [
             { translateY: progress.interpolate({ inputRange: [0, 0.45, 1], outputRange: [22, 0, 0] }) },
           ] }]} />
-          <Image source={bear} contentFit="contain" style={styles.heroBear} />
+          <Animated.View style={[styles.heroBear, {
+            transformOrigin: '50% 94%',
+            transform: [
+              { translateY: progress.interpolate({
+                inputRange: [0, 0.1, 0.18, 0.22, 0.26, 0.34, 0.7, 0.78, 0.82, 0.86, 0.94, 1],
+                outputRange: [0, 0, -11, -13, -11, 0, 0, -6, -7, -6, 0, 0],
+              }) },
+              { rotate: progress.interpolate({
+                inputRange: [0, 0.1, 0.22, 0.36, 0.49, 0.56, 0.7, 0.82, 0.94, 1],
+                outputRange: ['0deg', '-2deg', '4deg', '0deg', '-6deg', '-6deg', '0deg', '3deg', '-1deg', '0deg'],
+              }) },
+              { scaleY: progress.interpolate({
+                inputRange: [0, 0.1, 0.18, 0.31, 0.35, 0.41, 0.53, 0.66, 0.7, 0.78, 0.91, 0.95, 1],
+                outputRange: [1, 0.95, 1, 1, 0.96, 1, 0.96, 1, 0.97, 1, 1, 0.97, 1],
+              }) },
+            ],
+          }]}>
+            <Image source={bear} contentFit="contain" style={StyleSheet.absoluteFill} />
+          </Animated.View>
           {trail.map(([left, top], index) => {
             const start = 0.18 + index * 0.085;
             return <Animated.View key={index} style={[styles.dot, { left, top,
@@ -89,7 +107,7 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
           <View style={styles.routeLoop} />
           <View style={[styles.landmark, styles.start]}><Feather name="flag" size={14} color="#315B43" /></View>
           <Animated.View style={[styles.landmark, styles.stampOne, {
-            transform: [{ scale: progress.interpolate({ inputRange: [0, 0.32, 0.42000000000000004, 1], outputRange: [0.8, 0.8, 1.35, 1] }) }],
+            transform: [{ scale: progress.interpolate({ inputRange: [0, 0.32, 0.42, 1], outputRange: [0.8, 0.8, 1.35, 1] }) }],
           }]}><Feather name="award" size={14} color="#315B43" /></Animated.View>
           {stamps > 1 ? <Animated.View style={[styles.landmark, styles.stampTwo, {
             transform: [{ scale: progress.interpolate({ inputRange: [0, 0.64, 0.74, 1], outputRange: [0.8, 0.8, 1.35, 1] }) }],
