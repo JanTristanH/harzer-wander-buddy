@@ -79,3 +79,19 @@ it('does not publish a saved visit when device storage rejects the write', async
   expect(view.result.current.canRecord).toBe(false);
   expect(view.result.current.storageError).toContain('nicht sicher');
 });
+
+it('never sends pending visits under the next account when switching online', async () => {
+  const view = renderHook(useOfflineVisits, { wrapper });
+  await waitFor(() => expect(view.result.current.canRecord).toBe(true));
+  await act(async () => { await view.result.current.record(stamp); });
+  const original = view.result.current.entries[0];
+  mockUser = 'bob';
+  mockOnline = true;
+  view.rerender({});
+  await waitFor(() => expect(view.result.current.canRecord).toBe(true));
+  expect(mockSync).not.toHaveBeenCalled();
+  mockUser = 'alice';
+  view.rerender({});
+  await waitFor(() => expect(mockSync).toHaveBeenCalledWith('token-for-alice', 'alice', original));
+  expect(mockSync).toHaveBeenCalledTimes(1);
+});
