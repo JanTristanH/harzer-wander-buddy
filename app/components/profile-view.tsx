@@ -35,6 +35,14 @@ import type { HapticStrength } from '@/lib/haptics-preferences';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import type { ProfileVisitEntry, Stampbox } from '@/lib/api';
 
+const footerActionIcons: Record<string, keyof typeof Feather.glyphMap> = {
+  'theme-booklets': 'book-open',
+  privacy: 'shield',
+  legal: 'file-text',
+  'reset-app': 'refresh-ccw',
+  logout: 'log-out',
+};
+
 type HeaderAction =
   | {
       type: 'back';
@@ -1033,15 +1041,28 @@ export function ProfileView({ data }: { data: ProfileViewModel }) {
 
         {data.footerButtons?.length ? (
           <View style={styles.footerButtonStack}>
-            {data.footerButtons.map((button) => (
+            {data.footerButtons.map((button, index) => (
               <Pressable
                 key={button.key}
                 accessibilityRole="button"
                 accessibilityLabel={[button.label, button.badge].filter(Boolean).join(', ')}
                 onPress={button.onPress}
-                style={({ pressed }) => [styles.logoutButton, pressed && styles.pressed]}>
-                <Text style={styles.logoutLabel}>{button.label}</Text>
+                style={({ pressed }) => [
+                  styles.footerAction,
+                  index > 0 && styles.footerActionDivider,
+                  pressed && styles.footerActionPressed,
+                ]}>
+                <Feather
+                  name={footerActionIcons[button.key] ?? 'settings'}
+                  size={19}
+                  color={button.key === 'logout' ? '#923c32' : '#39684e'}
+                  accessible={false}
+                />
+                <Text style={[styles.footerActionLabel, button.key === 'logout' && styles.logoutLabel]}>
+                  {button.label}
+                </Text>
                 {button.badge ? <Text style={styles.noticeBadge}>{button.badge}</Text> : null}
+                <Feather name="chevron-right" size={17} color="#6d8173" accessible={false} />
               </Pressable>
             ))}
           </View>
@@ -1692,24 +1713,37 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
   },
-  logoutButton: {
+  footerAction: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    backgroundColor: '#f0e9dd',
-    borderRadius: 12,
-    minHeight: 44,
+    gap: 12,
+    minHeight: 52,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     alignItems: 'center',
-    justifyContent: 'center',
+  },
+  footerActionDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#d9e2d9',
+  },
+  footerActionPressed: {
+    backgroundColor: '#e9f1ea',
   },
   footerButtonStack: {
-    gap: 10,
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#e0e7e0',
+    overflow: 'hidden',
+  },
+  footerActionLabel: {
+    flex: 1,
+    color: '#243a2d',
+    fontSize: 15,
+    lineHeight: 21,
+    fontWeight: '600',
   },
   logoutLabel: {
-    color: '#2e3a2e',
-    fontSize: 13,
-    lineHeight: 16,
-    textAlign: 'center',
+    color: '#923c32',
   },
   pressed: {
     opacity: 0.84,

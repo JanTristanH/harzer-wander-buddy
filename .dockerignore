@@ -2,6 +2,7 @@
 **/.git
 **/.env
 **/.env.*
+.sample_prod.env
 **/.cdsrc-private.json
 **/default-env.json
 **/*.sqlite

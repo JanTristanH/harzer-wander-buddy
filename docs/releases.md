@@ -192,8 +192,9 @@ Quelle: [Expo Fingerprint](https://docs.expo.dev/versions/v54.0.0/sdk/fingerprin
 ## Docker
 
 Das Root-Dockerfile verwendet `https://app.harzer-wander-buddy.de` als Standard
-für `EXPO_PUBLIC_BACKEND_URL`. Der bestehende Google-Trigger benötigt daher keine
-Buildargumente. Andere Umgebungen können die URL per `--build-arg` überschreiben;
+für `EXPO_PUBLIC_BACKEND_URL`. Für Supabase Auth benötigt der bestehende
+Google-Trigger zusätzlich die [öffentlichen Supabase-Buildargumente](supabase-auth-migration.md#produktionskonfiguration-für-google-supabase-und-container).
+Andere Umgebungen können die Backend-URL per `--build-arg` überschreiben;
 ein explizit leerer Wert wird weiterhin abgelehnt. Der Tests-Workflow prüft den
 vollständigen Docker-Build ohne Buildargumente auf PRs, `develop` und `main`,
 veröffentlicht aber keine Images.

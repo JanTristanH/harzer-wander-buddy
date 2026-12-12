@@ -206,6 +206,8 @@ cds.on("bootstrap", (app) => {
   const apiAuth = isLocalBasic ? skipBearerAuth : bearerAuth;
   if (isLocalBasic) {
     app.use('/export/csv', require('./basic-auth')(cds.env.requires.auth));
+  } else {
+    require('./legacy-account-link').registerLegacyAccountLink(app, mobileCors);
   }
   const apiEtag = createEtagMiddleware({ cacheControl: "private, no-cache" });
   const publicEtag = createEtagMiddleware({

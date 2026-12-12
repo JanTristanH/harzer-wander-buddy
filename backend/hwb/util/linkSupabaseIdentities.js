@@ -1,7 +1,8 @@
-// Operator-reviewed linking; NEVER matches by email or imports passwords.
+// The caller must prove both identities before linking.
 const cds = require('@sap/cds');
-const { UUID } = require('../srv/supabase-auth');
-async function linkIdentities(tx, rows, apply = false) {
+const { UUID, lockSupabaseProfile } = require('../srv/supabase-auth');
+const { subjectHash } = require('../srv/account-privacy');
+async function linkIdentities(tx, rows, apply = false, options = {}) {
   if (!Array.isArray(rows) || !rows.length) throw new Error('Expected a non-empty mapping array');
   const subjects = new Set(), ids = new Set();
   for (const row of rows) {
@@ -12,12 +13,16 @@ async function linkIdentities(tx, rows, apply = false) {
   }
   const plan = [];
   for (const row of rows) {
+    const newId = `supabase|${row.subject}`;
+    if (options.lockSupabaseProfile) await lockSupabaseProfile(tx, row.subject);
     const profile = await tx.run(cds.ql.SELECT.one.from('hwb.db.ExternalUsers').where({ ID: row.internalId }).forUpdate());
     if (!profile) throw new Error('Legacy profile missing');
-    if (await require('../srv/account-privacy').isAccountDeleted(row.internalId)) throw new Error('Deleted account cannot be linked');
+    const deleted = await tx.run(cds.ql.SELECT.one.from('hwb.db.AccountDeletions')
+      .where({ subjectHash: { in: [subjectHash(row.internalId), subjectHash(newId)] } }));
+    if (deleted) throw new Error('Deleted account cannot be linked');
     const links = await tx.run(cds.ql.SELECT.from('hwb.db.AuthIdentities').where({ subject: row.subject }).or({ internalId: row.internalId }));
     if (links.length && (links.length !== 1 || links[0].subject !== row.subject || links[0].internalId !== row.internalId || links[0].revokedAt)) throw new Error('Identity mapping collision');
-    const newProfile = await tx.run(cds.ql.SELECT.one.from('hwb.db.ExternalUsers').where({ ID: `supabase|${row.subject}` }));
+    const newProfile = await tx.run(cds.ql.SELECT.one.from('hwb.db.ExternalUsers').where({ ID: newId }));
     if (newProfile && row.internalId !== newProfile.ID) throw new Error('Supabase account already owns app data; manual conflict resolution required');
     plan.push({ ...row, exists: !!links.length });
   }

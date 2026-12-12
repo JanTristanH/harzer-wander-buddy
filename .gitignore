@@ -8,3 +8,4 @@ content/
 /.agents/skills/hwb-video/**/__pycache__/
 preview-artifacts/
 gha-creds-*.json
+/.env.production

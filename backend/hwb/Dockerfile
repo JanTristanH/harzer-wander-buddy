@@ -52,6 +52,6 @@ COPY --chown=65532:65532 srv/*.js ./srv/
 COPY --chown=65532:65532 catalogue/special-stamps.json catalogue/special-stamp-key-aliases.json ./catalogue/
 COPY --chown=65532:65532 --from=model-builder /runtime/csn.json ./srv/csn.json
 COPY --chown=65532:65532 --from=static-assets /assets ./app
-COPY --chown=65532:65532 util/deployProduction.js util/startProduction.js util/runAccountDeletionJob.js ./util/
+COPY --chown=65532:65532 util/deployProduction.js util/startProduction.js util/runAccountDeletionJob.js util/linkSupabaseIdentities.js ./util/
 EXPOSE 4004
 CMD ["node", "util/startProduction.js"]

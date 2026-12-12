@@ -18,6 +18,10 @@ import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
 import { authStorage, clearLegacyAuthStorage } from '@/lib/auth-storage';
 import { clearOfflineCaches } from '@/lib/offline-cache-registry';
 import { getSupabase, supabaseStorageKey } from '@/lib/supabase';
+import {
+  clearLegacyVerification, finishLegacyVerification, legacyIntentKey, legacyMigrationAvailable,
+  startLegacyVerification,
+} from '@/lib/legacy-account-link';
 if (typeof WebBrowser.maybeCompleteAuthSession === 'function') WebBrowser.maybeCompleteAuthSession();
 type SessionMode = 'online' | 'offline_grace';
 type AuthContextValue = {
@@ -40,6 +44,11 @@ type AuthContextValue = {
   resetPassword?: (email: string) => Promise<void>;
   updatePassword?: (password: string) => Promise<void>;
   loginWithProvider?: (provider: string) => Promise<void>;
+  legacyStep?: 'sign-in' | 'verify';
+  beginLegacyLink?: () => Promise<void>;
+  verifyLegacyAccount?: () => Promise<void>;
+  cancelLegacyLink?: () => Promise<void>;
+  completeLegacyWebRedirect?: () => Promise<boolean>;
   authNotice?: string | null;
   passwordRecovery?: boolean;
   completeWebRedirectAuth: () => Promise<boolean>;
@@ -209,6 +218,8 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const [authError, setError] = useState<string | null>(null);
   const [authNotice, setNotice] = useState<string | null>(null);
   const [passwordRecovery, setRecovery] = useState(false);
+  const [legacyStep, setLegacyStep] = useState<'sign-in' | 'verify'>();
+  const legacyExchange = useRef<Promise<boolean> | null>(null);
   const live = useRef<Session | null>(null);
   const offline = useRef(isOffline); offline.current = isOffline;
   const signedOut = useRef(false);
@@ -219,12 +230,24 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const redirectUri = Platform.OS === 'web'
     ? `${typeof window !== 'undefined' ? window.location.origin : ''}${Constants.expoConfig?.experiments?.baseUrl || ''}/auth/callback`
     : AuthSession.makeRedirectUri({ scheme: 'harzerwanderbuddyapp', path: 'auth/callback' });
+  const legacyRedirectUri = redirectUri.replace(/\/callback$/, '/legacy-callback');
   const clearCaches = useCallback(async () => {
     await queryClient.cancelQueries(); queryClient.clear(); await clearPersistedQueryCache();
   }, []);
   const applySession = useCallback(async (next: Session | null) => {
     if (next && signedOut.current) return;
     const turn = ++revision.current;
+    const wantsLegacyAccount = await authStorage.getItem(legacyIntentKey) === '1';
+    if (turn !== revision.current) return;
+    setLegacyStep(wantsLegacyAccount ? next ? 'verify' : 'sign-in' : undefined);
+    if (wantsLegacyAccount) {
+      // Fetching a CAP profile before linking would create a separate account.
+      live.current = null;
+      setSession(null);
+      setProfile(null);
+      setLoading(false);
+      return;
+    }
     const owner = next ? `${appConfig.supabaseUrl}|${next.user.id}` : '';
     const previous = await authStorage.getItem(CACHE_OWNER_KEY);
     if (turn !== revision.current) return;
@@ -287,6 +310,35 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       return await exchange;
     } catch { setError('Anmeldelink konnte nicht verarbeitet werden. Bitte erneut anfordern.'); return false; }
   }, [redirectUri, applySession]);
+  const completeLegacyCallback = useCallback((url: string) => {
+    if (url.split(/[?#]/, 1)[0] !== legacyRedirectUri) return Promise.resolve(false);
+    if (legacyExchange.current) return legacyExchange.current;
+    const pending = (async () => {
+      setLoading(true);
+      if (Platform.OS === 'web') window.history.replaceState({}, '', legacyRedirectUri);
+      try {
+        const { data, error } = await getSupabase().auth.getSession();
+        if (error || !data.session || await authStorage.getItem(legacyIntentKey) !== '1') {
+          throw new Error('Pending Supabase session required');
+        }
+        await finishLegacyVerification(url, data.session.access_token);
+        await clearCaches();
+        await authStorage.removeItem(profileKey(data.session.user.id));
+        await authStorage.removeItem(legacyIntentKey);
+        await applySession(data.session);
+        return true;
+      } catch {
+        setLoading(false);
+        setError('Das frühere Konto konnte nicht verknüpft werden. Versuche es erneut oder wende dich an den Support.');
+        return false;
+      }
+    })();
+    legacyExchange.current = pending;
+    void pending.finally(() => { legacyExchange.current = null; });
+    return pending;
+  }, [applySession, clearCaches, legacyRedirectUri]);
+  const completeLegacyWebRedirect = useCallback(() => Platform.OS === 'web'
+    ? completeLegacyCallback(window.location.href) : Promise.resolve(false), [completeLegacyCallback]);
   useEffect(() => {
     if (isRestoringQueries) return;
     if (configError) { void clearCaches(); setLoading(false); return; }
@@ -334,10 +386,12 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   }, [isRestoringQueries, isOffline, configError, applySession, clearCaches]);
   useEffect(() => {
     void clearLegacyAuthStorage().catch(() => setError('Alte Anmeldung konnte nicht entfernt werden.'));
-    const links = Linking.addEventListener('url', ({ url }) => { void callback(url); });
-    if (Platform.OS !== 'web') void Linking.getInitialURL().then(url => { if (url) void callback(url); }).catch(() => setError('Anmeldelink konnte nicht gelesen werden.'));
+    const receive = (url: string) => url.split(/[?#]/, 1)[0] === legacyRedirectUri
+      ? completeLegacyCallback(url) : callback(url);
+    const links = Linking.addEventListener('url', ({ url }) => { void receive(url); });
+    if (Platform.OS !== 'web') void Linking.getInitialURL().then(url => { if (url) void receive(url); }).catch(() => setError('Anmeldelink konnte nicht gelesen werden.'));
     return () => links.remove();
-  }, [callback]);
+  }, [callback, completeLegacyCallback, legacyRedirectUri]);
   const getValidAccessToken = useCallback(async () => {
     if (isOffline || !live.current) return null;
     const owner = live.current.user.id;
@@ -367,6 +421,9 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     await AsyncStorage.multiRemove(keys.filter(key => key.startsWith('hwb-offline-notes-v1:') || key.startsWith('hwb-offline-visits-v1:')));
     const error = offline.current ? null : (await getSupabase().auth.signOut({ scope: 'local' })).error;
     await authStorage.removeItem(supabaseStorageKey);
+    await authStorage.removeItem(legacyIntentKey);
+    await clearLegacyVerification();
+    setLegacyStep(undefined);
     if (error) setError('Abmeldung beim Anmeldedienst fehlgeschlagen. Bitte erneut versuchen.');
   }, [clearCaches]);
   const value: AuthContextValue = {
@@ -375,6 +432,36 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     isOffline, canPerformWrites: !!session && !isOffline && (session.expires_at || 0) > Date.now() / 1000,
     currentUserProfile, hasCompletedOnboarding: currentUserProfile?.onboardingCompleted ?? false,
     isAuthenticated: !!session, isLoading: isLoading || busy, authError, authNotice, configError, passwordRecovery,
+    legacyStep, completeLegacyWebRedirect,
+    beginLegacyLink: () => run(async () => {
+      if (!await legacyMigrationAvailable()) {
+        setError('Die Übernahme früherer Konten ist derzeit nicht verfügbar. Bitte wende dich an den Support.');
+        return;
+      }
+      await authStorage.setItem(legacyIntentKey, '1');
+      setLegacyStep('sign-in');
+    }),
+    verifyLegacyAccount: () => run(async () => {
+      const { data, error } = await getSupabase().auth.getSession();
+      if (error || !data.session || await authStorage.getItem(legacyIntentKey) !== '1') {
+        setLegacyStep('sign-in');
+        setError('Bitte melde dich zuerst mit deinem neuen Konto an.');
+        return;
+      }
+      const attempt = await startLegacyVerification(data.session.access_token);
+      if (attempt.redirectUri !== legacyRedirectUri) throw new Error('Invalid legacy callback URL');
+      if (Platform.OS === 'web') {
+        window.location.assign(attempt.url);
+        return;
+      }
+      const result = await WebBrowser.openAuthSessionAsync(attempt.url, attempt.redirectUri);
+      if (result.type === 'success') await completeLegacyCallback(result.url);
+      else {
+        await clearLegacyVerification();
+        setNotice('Die Anmeldung beim früheren Konto wurde abgebrochen.');
+      }
+    }),
+    cancelLegacyLink: () => run(logout),
     login: (email = '', password = '') => run(async () => {
       signedOut.current = false;
       const { error } = await getSupabase().auth.signInWithPassword({ email, password }); if (error) throw error;
