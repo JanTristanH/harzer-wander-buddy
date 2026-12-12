@@ -48,7 +48,7 @@ export function FriendAvatar({
       <Image
         cachePolicy="disk"
         contentFit="cover"
-        source={buildAuthenticatedImageSource(image, accessToken)}
+        source={buildAuthenticatedImageSource(image, accessToken, { width: size <= 64 ? 128 : 256 })}
         style={[avatarStyle, styles.avatarImage]}
         testID={testID}
       />

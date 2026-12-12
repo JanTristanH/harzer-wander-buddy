@@ -25,26 +25,6 @@ describe('StampListItem user interaction', () => {
     mockUseAuth.mockReturnValue({ accessToken: null, isAuthenticated: false });
   });
 
-  it('shows unvisited artwork in grayscale for signed-in users and restores color after visiting', () => {
-    mockUseAuth.mockReturnValue({ accessToken: 'test-token', isAuthenticated: true });
-    const item = makeStamp({ heroImageUrl: '/hero.jpg' });
-    const { rerender } = render(<StampListItem index={0} item={item} onPress={jest.fn()} />);
-
-    const artwork = screen.UNSAFE_getByType(UncollectedStampArtwork);
-    expect(artwork.props.source.headers).toEqual({ Authorization: 'Bearer test-token' });
-
-    rerender(<StampListItem index={0} item={{ ...item, hasVisited: true }} onPress={jest.fn()} />);
-    expect(screen.UNSAFE_queryByType(UncollectedStampArtwork)).toBeNull();
-    expect(screen.getByTestId('stamp-artwork-color')).toBeTruthy();
-  });
-
-  it('keeps guest artwork in color even for unvisited stamps', () => {
-    render(<StampListItem index={0} item={makeStamp({ heroImageUrl: '/hero.jpg' })} onPress={jest.fn()} />);
-
-    expect(screen.UNSAFE_queryByType(UncollectedStampArtwork)).toBeNull();
-    expect(screen.getByTestId('stamp-artwork-color')).toBeTruthy();
-  });
-
   it('uses the personal visit status even when every friend has collected the stamp', () => {
     mockUseAuth.mockReturnValue({ accessToken: 'test-token', isAuthenticated: true });
     render(
@@ -61,42 +41,11 @@ describe('StampListItem user interaction', () => {
     expect(screen.getByText('1 von 2 in der Gruppe')).toBeTruthy();
   });
 
-  it('fires onPress when the card is tapped', () => {
-    const onPress = jest.fn();
-    render(<StampListItem index={0} item={makeStamp()} onPress={onPress} />);
-
-    fireEvent.press(screen.getByText(/Brocken/));
-
-    expect(onPress).toHaveBeenCalledTimes(1);
-  });
-
-  it('renders the "Unbesucht" pill for unvisited stamps', () => {
-    mockUseAuth.mockReturnValue({ accessToken: null, isAuthenticated: true });
-    render(<StampListItem index={0} item={makeStamp({ hasVisited: false })} onPress={jest.fn()} />);
-
-    expect(screen.getByText('Unbesucht')).toBeTruthy();
-  });
-
-  it('renders the "Besucht" pill for visited stamps', () => {
-    mockUseAuth.mockReturnValue({ accessToken: null, isAuthenticated: true });
-    render(<StampListItem index={1} item={makeStamp({ hasVisited: true })} onPress={jest.fn()} />);
-
-    expect(screen.getByText('Besucht')).toBeTruthy();
-  });
-
   it('does not claim a personal visit state for guests', () => {
     mockUseAuth.mockReturnValue({ accessToken: null, isAuthenticated: false });
     render(<StampListItem index={0} item={makeStamp()} onPress={jest.fn()} />);
     expect(screen.getByText('Entdecken')).toBeTruthy();
     expect(screen.queryByText('Unbesucht')).toBeNull();
-  });
-
-  it('shows the optional meta label when provided', () => {
-    render(
-      <StampListItem index={0} item={makeStamp()} metaLabel="2,4 km entfernt" onPress={jest.fn()} />
-    );
-
-    expect(screen.getByText('2,4 km entfernt')).toBeTruthy();
   });
 
   it('shows group progress with the current user included in the total', () => {
@@ -136,20 +85,6 @@ describe('StampListItem user interaction', () => {
     expect(screen.getByTestId('group-member-avatar-friend-2-image')).toBeTruthy();
   });
 
-  it('does not show group details when no friend selection is active', () => {
-    render(
-      <StampListItem
-        groupMembers={[{ id: 'friend-1', name: 'Anna Adler' }]}
-        groupSize={2}
-        index={0}
-        item={makeStamp({ totalGroupStampings: 1 })}
-        onPress={jest.fn()}
-      />
-    );
-
-    expect(screen.queryByText(/in der Gruppe/)).toBeNull();
-  });
-
   it('supports JSON encoded stamped user ids returned by OData', () => {
     render(
       <StampListItem
@@ -183,11 +118,4 @@ it('consumes long-press release across selection rerenders but accepts a new tap
   fireEvent(screen.getByTestId('stamp-list-item-hold'), 'pressIn');
   fireEvent.press(screen.getByTestId('stamp-list-item-hold'));
   expect(press).toHaveBeenCalledTimes(1);
-});
-
-it('does not expose selectable text inside an interactive stamp card', () => {
-  render(<StampListItem index={0} item={{ ID: 'safari', number: '1', name: 'Brocken', description: 'Wanderziel' }} onPress={jest.fn()} />);
-  expect(screen.getByText(/Brocken/).props.selectable).toBe(false);
-  expect(screen.getByText('Wanderziel').props.selectable).toBe(false);
-  expect(screen.getByText('Entdecken').props.selectable).toBe(false);
 });

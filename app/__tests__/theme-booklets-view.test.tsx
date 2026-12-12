@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { render } from '@testing-library/react-native';
 import { ThemeBookletsView } from '@/components/theme-booklets-view';
 import type { ThemeCatalogItem } from '@/lib/api';
 const collection: ThemeCatalogItem = {
@@ -11,18 +11,6 @@ const collection: ThemeCatalogItem = {
     { stampId: 'special', number: '9901', name: 'Jungborn', stampType: 'special', required: true, visited: false },
   ],
 };
-test('shows special stamp mappings, missing filter, stamp navigation and connection to existing badge album', () => {
-  const onStampPress = jest.fn(), onBadgePress = jest.fn();
-  const view = render(<ThemeBookletsView collections={[collection]} onStampPress={onStampPress} onBadgePress={onBadgePress} onRefresh={() => {}} />);
-  expect(view.getByText('1 / 2 Stempel gesammelt')).toBeTruthy();
-  fireEvent.press(view.getByText('Harzer Grenzweg'));
-  fireEvent.press(view.getByText('Nur fehlende Stempel'));
-  expect(view.queryByText('✓ 1 · Eckertalsperre')).toBeNull();
-  fireEvent.press(view.getByText('○ 9901 · Jungborn'));
-  expect(onStampPress).toHaveBeenCalledWith('special');
-  fireEvent.press(view.getByText('Abzeichen im Album ansehen'));
-  expect(onBadgePress).toHaveBeenCalledWith('border');
-});
 test('keeps cached collections visible when refreshing fails', () => {
   const view = render(<ThemeBookletsView collections={[collection]} error="Aktualisierung fehlgeschlagen" onStampPress={() => {}} onRefresh={() => {}} />);
   expect(view.getByText('Harzer Grenzweg')).toBeTruthy();

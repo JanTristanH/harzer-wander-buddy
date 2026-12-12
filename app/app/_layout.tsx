@@ -14,6 +14,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 
 import { NativeOfflineVisitsProvider } from '@/lib/native-offline-visits';
+import { AppAnnouncementHost } from '@/components/app-announcement-host';
 import { OfflineVisitStatus } from '@/components/offline-visit-status';
 import { PreviewDiagnosticsBridge } from '@/components/preview-diagnostics-bridge';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -106,7 +107,7 @@ function OnboardingRouteSync() {
   const rootSegment = segments[0];
 
   useEffect(() => {
-    if (passwordRecovery || isLoading || !isAuthenticated || hasCompletedOnboarding || ['onboarding', 'legal', 'account-privacy', 'community-safety'].includes(rootSegment || '')) {
+    if (passwordRecovery || isLoading || !isAuthenticated || hasCompletedOnboarding || ['onboarding', 'login', 'auth', 'legal', 'account-privacy', 'community-safety'].includes(rootSegment || '')) {
       return;
     }
 
@@ -114,6 +115,12 @@ function OnboardingRouteSync() {
   }, [passwordRecovery, hasCompletedOnboarding, isAuthenticated, isLoading, rootSegment, router]);
 
   return null;
+}
+
+function AppAnnouncementSession() {
+  const { isAuthenticated } = useAuth();
+  // The auth provider clears React Query when the session changes.
+  return <AppAnnouncementHost key={isAuthenticated ? 'signed-in' : 'guest'} />;
 }
 
 export default function RootLayout() {
@@ -144,6 +151,7 @@ export default function RootLayout() {
                         <Stack.Screen name="stamps/[id]" />
                         <Stack.Screen name="parking/[id]" />
                         <Stack.Screen name="admin/index" />
+                        <Stack.Screen name="admin/announcements" />
                         <Stack.Screen name="admin/stamps/index" />
                         <Stack.Screen name="admin/stamps/[id]" />
                         <Stack.Screen name="admin/parking/index" />
@@ -162,6 +170,7 @@ export default function RootLayout() {
               </NativeOfflineNotesProvider>
             </NativeOfflineVisitsProvider>
             <StampingSuccessHost />
+            <AppAnnouncementSession />
           </AuthProvider>
         </GestureHandlerRootView>
       </ConnectivityProvider>

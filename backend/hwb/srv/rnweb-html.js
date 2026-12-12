@@ -34,7 +34,7 @@ function routeHtml(root) {
     if (!['GET', 'HEAD'].includes(req.method) || !(req.headers.accept || '').includes('text/html')) return next();
     const file = resolveRouteHtml(root, req.path);
     if (!file) return next();
-    return res.sendFile(file);
+    return res.sendFile(file, { headers: { 'Cache-Control': 'no-cache' } });
   };
 }
 

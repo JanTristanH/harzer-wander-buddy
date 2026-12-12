@@ -227,7 +227,7 @@ function HeaderAvatar({
       <Image
         cachePolicy="disk"
         contentFit="cover"
-        source={buildAuthenticatedImageSource(image, accessToken)}
+        source={buildAuthenticatedImageSource(image, accessToken, { width: compact ? 128 : 256 })}
         style={[
           compact ? styles.avatarCompact : styles.avatarPlaceholder,
           styles.avatarImage,
@@ -269,7 +269,7 @@ function StampArtwork({
       <Image
         cachePolicy="disk"
         contentFit="cover"
-        source={buildAuthenticatedImageSource(imageUri, accessToken)}
+        source={buildAuthenticatedImageSource(imageUri, accessToken, { width: 128 })}
         style={style}
       />
     );
