@@ -1,3 +1,4 @@
+import { BookletScanner } from '@/components/booklet-scanner';
 import { Feather } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
 import { Image } from 'expo-image';
@@ -141,6 +142,7 @@ function ActionButton({
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const [scanning, setScanning] = useState(false);
   const isFocused = useIsFocused();
   const { variant: requestedVariant } = useLocalSearchParams<{ variant?: string }>();
   const explicitVariant = requestedVariant === 'a' || requestedVariant === 'b';
@@ -683,6 +685,11 @@ export default function OnboardingScreen() {
               {sentRequestItems.length > 0 ? <View style={styles.sentRequestsBox}><Text style={styles.sentRequestsTitle}>Deine Anfragen sind unterwegs</Text><FriendsList items={sentRequestItems} /></View> :
                 <Text style={styles.guidance}>Auch allein beginnt ein gutes Abenteuer. Freunde kannst du jederzeit später hinzufügen.</Text>}
             </View> : null}
+            {isAuthenticated && (step === 'friends' || isPlanStep) ? <View style={styles.inputCard}>
+              <Text style={styles.cardTitle}>Schon Stempel gesammelt?</Text>
+              <Text style={styles.cardCopy}>Übernimm sie aus deinem Wanderpass. Das geht auch später im Profil.</Text>
+              <ActionButton disabled={busy} label="Stempelheft per Kamera erfassen" onPress={() => setScanning(true)} variant="secondary" />
+            </View> : null}
             {profileSaveError && isSettingUpProfile ? <Text accessibilityRole="alert" style={styles.errorText}>{profileSaveError}</Text> : null}
             <LegalLinks />
           </ScrollView>
@@ -715,6 +722,7 @@ export default function OnboardingScreen() {
           </View>
         </KeyboardAvoidingView>
 
+        {scanning && <BookletScanner onClose={() => setScanning(false)} />}
         <FriendSearchModal search={friendSearch} hint="Profile kannst du nach dem Onboarding in der Freunde-Ansicht oeffnen." />
       </SafeAreaView>
     </LinearGradient>

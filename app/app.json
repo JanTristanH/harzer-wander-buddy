@@ -46,7 +46,6 @@
       "config": {},
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.CAMERA",
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_MEDIA_VIDEO",
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -76,7 +75,7 @@
         {
           "photosPermission": "Harzer Wanderbuddy benoetigt Zugriff auf deine Fotos, damit du ein Profilbild auswaehlen kannst.",
           "microphonePermission": false,
-          "cameraPermission": false
+          "cameraPermission": "Fotografiere eine Seite deines Wanderpasses, um Stempel nachzutragen."
         }
       ],
       [
