@@ -1,3 +1,4 @@
+import { setDogVisit } from '@/lib/dog-visits';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { Feather } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -69,7 +70,10 @@ export function GroupStampDialog({
     isOffline,
     logout,
   } = useAuth();
-  const { isLoading, members, selectedFriendIds } = useHikingGroup();
+  const { dog, isLoading, members, selectedFriendIds } = useHikingGroup();
+  const [includeDog, setIncludeDog] = useState(false);
+  const dogSelected = dog?.selected === true;
+  const stampDog = includeDog && dogSelected;
   const [selectedStampFriendIds, setSelectedStampFriendIds] = useState<string[]>([]);
   const [shouldIncludeCurrentUser, setShouldIncludeCurrentUser] = useState(false);
   const [isInitializedForOpen, setIsInitializedForOpen] = useState(false);
@@ -97,6 +101,7 @@ export function GroupStampDialog({
       return;
     }
 
+    setIncludeDog(dogSelected);
     setSelectedStampFriendIds(
       selectedFriendIds.filter((friendId) => allowedFriendIds.has(friendId))
     );
@@ -107,6 +112,7 @@ export function GroupStampDialog({
     setIsInitializedForOpen(true);
   }, [
     allowedFriendIds,
+    dogSelected,
     currentUserAlreadyStamped,
     includeCurrentUser,
     isInitializedForOpen,
@@ -147,16 +153,17 @@ export function GroupStampDialog({
     }
   }, [isSubmitting, onClose]);
 
+  const stampPeople = selectedStampFriendIds.length > 0 || shouldIncludeCurrentUser;
   const canSubmit =
     isInitializedForOpen &&
     !isLoading &&
     !isSubmitting &&
     stampId.trim().length > 0 &&
-    (selectedStampFriendIds.length > 0 || shouldIncludeCurrentUser);
+    (stampPeople || stampDog);
 
   const confirmGroupStamp = useCallback(async () => {
     if (
-      (selectedStampFriendIds.length === 0 && !shouldIncludeCurrentUser) ||
+      (!stampPeople && !stampDog) ||
       isSubmitting
     ) {
       return;
@@ -169,30 +176,44 @@ export function GroupStampDialog({
       return;
     }
 
-    if (isOffline || !canPerformWrites) {
+    if (stampPeople && (isOffline || !canPerformWrites)) {
       setErrorMessage(OFFLINE_ERROR_MESSAGE);
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const send = groupStampApi.stampForGroupWithFeedback ?? groupStampApi.stampForGroup;
-      const result = await send(accessToken, {
-        stampId,
-        friendIds: selectedStampFriendIds,
-        includeCurrentUser: shouldIncludeCurrentUser,
-      });
-      if (currentUserProfile?.id) {
-        const raw = typeof result === 'string' ? result : (result as { value?: unknown })?.value;
-        let confirmed: { eventId?: string; ownVisitIds?: string[]; friendVisitCount?: number } = {};
-        try { if (typeof raw === 'string') confirmed = JSON.parse(raw); } catch { /* Older backend: no personal progress claim. */ }
-        publishStampingSuccess({ owner: currentUserProfile.id,
-          eventId: confirmed.eventId ?? `group-${Date.now()}`,
-          visitIds: confirmed.ownVisitIds ?? [],
-          friendVisitCount: confirmed.friendVisitCount ?? selectedStampFriendIds.length,
+      if (stampPeople) {
+        const send = groupStampApi.stampForGroupWithFeedback ?? groupStampApi.stampForGroup;
+        const result = await send(accessToken, {
+          stampId,
+          friendIds: selectedStampFriendIds,
+          includeCurrentUser: shouldIncludeCurrentUser,
         });
+        if (currentUserProfile?.id) {
+          const raw = typeof result === 'string' ? result : (result as { value?: unknown })?.value;
+          let confirmed: { eventId?: string; ownVisitIds?: string[]; friendVisitCount?: number } = {};
+          try { if (typeof raw === 'string') confirmed = JSON.parse(raw); } catch { /* Older backend: no personal progress claim. */ }
+          publishStampingSuccess({ owner: currentUserProfile.id,
+            eventId: confirmed.eventId ?? `group-${Date.now()}`,
+            visitIds: confirmed.ownVisitIds ?? [],
+            friendVisitCount: confirmed.friendVisitCount ?? selectedStampFriendIds.length,
+          });
+        }
+        await queryClient.invalidateQueries();
       }
-      await queryClient.invalidateQueries();
+      if (stampDog && dog) {
+        try {
+          await setDogVisit(dog.owner, stampId, true);
+        } catch {
+          setShouldIncludeCurrentUser(false);
+          setSelectedStampFriendIds([]);
+          setErrorMessage(stampPeople
+            ? 'Für die Personen wurde gestempelt. Bitte versuche den Hundebesuch erneut.'
+            : 'Hundebesuch konnte nicht gespeichert werden. Bitte erneut versuchen.');
+          return;
+        }
+      }
       await onSuccess();
       onClose();
     } catch (nextError) {
@@ -217,6 +238,7 @@ export function GroupStampDialog({
       setIsSubmitting(false);
     }
   }, [
+    dog, stampDog, stampPeople,
     accessToken,
     currentUserProfile?.id,
     canPerformWrites,
@@ -268,7 +290,7 @@ export function GroupStampDialog({
           </View>
 
           <Text style={styles.description}>
-            Wähle Freunde aus, die dir erlaubt haben, für sie zu stempeln.
+            {dogSelected ? 'Wähle aus, wer bei diesem Besuch dabei war.' : 'Wähle Freunde aus, die dir erlaubt haben, für sie zu stempeln.'}
           </Text>
 
           {isLoading ? (
@@ -276,7 +298,7 @@ export function GroupStampDialog({
               <ActivityIndicator color="#2E6B4B" size="small" />
               <Text style={styles.statusText}>Berechtigungen werden geladen …</Text>
             </View>
-          ) : members.length === 0 ? (
+          ) : members.length === 0 && dogSelected ? null : members.length === 0 ? (
             <Text style={styles.emptyText}>
               Du hast noch keine bestätigten Freunde.
             </Text>
@@ -353,6 +375,20 @@ export function GroupStampDialog({
               })}
             </ScrollView>
           )}
+
+          {dogSelected && dog ? (
+            <Pressable accessibilityRole="checkbox" accessibilityLabel={`Für ${dog.name} stempeln`}
+              accessibilityState={{ checked: includeDog }} disabled={isSubmitting}
+              onPress={() => setIncludeDog(value => !value)} style={styles.selfRow}>
+              <View style={[styles.checkbox, includeDog && styles.checkboxSelected]}>
+                {includeDog && <Feather color="#FFFFFF" name="check" size={15} />}
+              </View>
+              <View style={styles.memberCopy}>
+                <Text style={styles.selfLabel}>Für {dog.name} stempeln</Text>
+                <Text style={styles.memberMeta}>Vier-Pfoten-Wanderpass · auf diesem Gerät</Text>
+              </View>
+            </Pressable>
+          ) : null}
 
           <Pressable
             accessibilityLabel={

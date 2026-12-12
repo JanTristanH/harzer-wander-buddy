@@ -1,3 +1,5 @@
+import { useRouter } from 'expo-router';
+import { DOG_ID } from '@/lib/dog-profile';
 import { Feather } from '@expo/vector-icons';
 import React, { useCallback, useState } from 'react';
 import {
@@ -21,11 +23,12 @@ export type GroupSelectorProps = {
 };
 
 export function GroupSelector({ testID = 'group-selector-button' }: GroupSelectorProps) {
+  const router = useRouter();
   const { isAuthenticated } = useAuth();
   const {
     clearGroup,
     isLoading,
-    members,
+    dog, members: friends,
     selectedFriendIds,
     addFriend,
   } = useHikingGroup();
@@ -40,12 +43,13 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
     return null;
   }
 
-  const selectionCount = selectedFriendIds.length;
+  const members = dog?.name ? [{ id: DOG_ID, name: dog.name, picture: undefined, visitedCount: dog.visits?.size ?? 0, completionPercent: 0 }, ...friends] : friends;
+  const selectionCount = selectedFriendIds.length + Number(!!dog?.selected);
   const buttonAccessibilityLabel =
     selectionCount === 0
       ? 'Wandergruppe auswählen'
       : `Wandergruppe auswählen, ${selectionCount} ${
-          selectionCount === 1 ? 'Freund ausgewählt' : 'Freunde ausgewählt'
+          dog?.selected ? 'Begleiter ausgewählt' : selectionCount === 1 ? 'Freund ausgewählt' : 'Freunde ausgewählt'
         }`;
 
   return (
@@ -54,7 +58,7 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
         accessibilityLabel={buttonAccessibilityLabel}
         accessibilityRole="button"
         accessibilityState={{ expanded: isVisible }}
-        onPress={() => { setDraftIds([...selectedFriendIds]); setIsVisible(true); }}
+        onPress={() => { setDraftIds(dog?.selected ? [...selectedFriendIds, DOG_ID] : [...selectedFriendIds]); setIsVisible(true); }}
         style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}
         testID={testID}>
         <Feather color={AppColors.primary} name="users" size={16} />
@@ -85,7 +89,7 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
               <View style={styles.modalHeading}>
                 <Text style={styles.modalTitle}>Wandergruppe auswählen</Text>
                 <Text style={styles.modalDescription}>
-                  Wähle Freunde für gemeinsame Fortschritte aus. Du bist automatisch dabei.
+                  Wähle deine Begleiter aus. Du bist automatisch dabei.
                 </Text>
               </View>
               <Pressable
@@ -98,7 +102,10 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
               </Pressable>
             </View>
 
-            {isLoading ? (
+            {dog ? <Pressable accessibilityRole="button" onPress={() => { closeSelector(); router.push('/dog' as never); }} style={{ paddingVertical: 12 }}>
+              <Text style={{ color: AppColors.primary, fontWeight: '600' }}>{dog.name ? 'Vier-Pfoten-Wanderpass öffnen' : 'Hundeprofil anlegen'}</Text>
+            </Pressable> : null}
+            {isLoading && !dog?.name ? (
               <View style={styles.statusWrap} testID="group-selector-loading">
                 <ActivityIndicator color={AppColors.primary} size="small" />
                 <Text style={styles.statusText}>Freunde werden geladen …</Text>
@@ -143,7 +150,7 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
                         <View style={styles.memberCopy}>
                           <Text style={styles.memberName}>{member.name}</Text>
                           <Text style={styles.memberMeta}>
-                            {member.visitedCount} Stempel · {member.completionPercent} %
+                            {member.id === DOG_ID ? 'Hund · Vier-Pfoten-Wanderpass' : `${member.visitedCount} Stempel · ${member.completionPercent} %`}
                           </Text>
                         </View>
                         <View
@@ -185,7 +192,7 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
               <Pressable
                 accessibilityLabel="Gruppenauswahl übernehmen"
                 accessibilityRole="button"
-                onPress={() => { clearGroup(); draftIds.forEach((id) => addFriend(id)); closeSelector(); }}
+                onPress={() => { clearGroup(); draftIds.forEach((id) => id === DOG_ID ? dog?.select(true) : addFriend(id)); closeSelector(); }}
                 style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
                 testID="group-selector-done">
                 <Text style={styles.primaryButtonLabel}>Fertig</Text>
