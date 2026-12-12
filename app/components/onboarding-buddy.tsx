@@ -39,12 +39,12 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
 
   useEffect(() => {
     progress.setValue(reducedMotion ? 1 : 0);
-    if (reducedMotion) return;
+    if (hero || reducedMotion) return;
 
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: demo ? 1800 : hero ? 2550 : 550,
-      easing: hero ? Easing.linear : demo ? Easing.inOut(Easing.sin) : Easing.out(Easing.cubic),
+      duration: demo ? 1800 : 550,
+      easing: demo ? Easing.inOut(Easing.sin) : Easing.out(Easing.cubic),
       useNativeDriver: Platform.OS !== 'web',
     });
     animation.start();
@@ -65,43 +65,13 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
       aria-hidden
       style={[styles.scene, hero && styles.hero, demo && styles.demo]}>
       {hero ? (
-        <View style={styles.welcome}>
-          <View style={styles.halo} />
-          <Animated.View style={[styles.sun, { transform: [
-            { translateY: progress.interpolate({ inputRange: [0, 0.45, 1], outputRange: [22, 0, 0] }) },
-          ] }]} />
-          <Animated.View style={[styles.heroBear, {
-            transformOrigin: '50% 94%',
-            transform: [
-              { translateY: progress.interpolate({
-                inputRange: [0, 0.1, 0.18, 0.22, 0.26, 0.34, 0.7, 0.78, 0.82, 0.86, 0.94, 1],
-                outputRange: [0, 0, -11, -13, -11, 0, 0, -6, -7, -6, 0, 0],
-              }) },
-              { rotate: progress.interpolate({
-                inputRange: [0, 0.1, 0.22, 0.36, 0.49, 0.56, 0.7, 0.82, 0.94, 1],
-                outputRange: ['0deg', '-2deg', '4deg', '0deg', '-6deg', '-6deg', '0deg', '3deg', '-1deg', '0deg'],
-              }) },
-              { scaleY: progress.interpolate({
-                inputRange: [0, 0.1, 0.18, 0.31, 0.35, 0.41, 0.53, 0.66, 0.7, 0.78, 0.91, 0.95, 1],
-                outputRange: [1, 0.95, 1, 1, 0.96, 1, 0.96, 1, 0.97, 1, 1, 0.97, 1],
-              }) },
-            ],
-          }]}>
-            <Image source={bear} contentFit="contain" style={StyleSheet.absoluteFill} />
-          </Animated.View>
-          {trail.map(([left, top], index) => {
-            const start = 0.18 + index * 0.085;
-            return <Animated.View key={index} style={[styles.dot, { left, top,
-              opacity: progress.interpolate({ inputRange: [start, start + 0.12], outputRange: [0, 1], extrapolate: 'clamp' }),
-            }]} />;
-          })}
-          <Animated.View style={[styles.pin, {
-            opacity: progress.interpolate({ inputRange: [0, 0.72, 0.9, 1], outputRange: [0, 0, 1, 1] }),
-            transform: [{ translateY: progress.interpolate({ inputRange: [0, 0.72, 0.94, 1], outputRange: [-9, -9, 0, 0] }) }],
-          }]}>
-            <Feather name="map-pin" size={27} color="#315B43" />
-          </Animated.View>
-        </View>
+        <Image
+          source={reducedMotion
+            ? require('@/assets/images/buddy/welcome.png')
+            : require('@/assets/images/buddy/welcome.webp')}
+          contentFit="contain"
+          style={styles.welcome}
+        />
       ) : demo ? (
         <View style={styles.route}>
           <View style={styles.routeLoop} />
@@ -144,8 +114,6 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
   );
 }
 
-const trail = [[187, 131], [199, 135], [212, 134], [223, 127], [228, 115], [226, 102], [220, 91]];
-
 const styles = StyleSheet.create({
   scene: { height: 83, alignItems: 'center', justifyContent: 'center' },
   hero: { height: 190 },
@@ -172,11 +140,6 @@ const styles = StyleSheet.create({
   },
   bear: { width: 78, height: 77 },
   welcome: { width: 260, height: 190 },
-  halo: { position: 'absolute', left: 39, top: 10, width: 174, height: 174, borderRadius: 87, backgroundColor: '#DEE9D4' },
-  sun: { position: 'absolute', left: 35, top: 32, width: 46, height: 46, borderRadius: 23, backgroundColor: '#F6C772' },
-  heroBear: { position: 'absolute', left: 31, top: 8, width: 183, height: 183 },
-  dot: { position: 'absolute', width: 5, height: 5, borderRadius: 3, backgroundColor: '#547957' },
-  pin: { position: 'absolute', left: 203, top: 57 },
   badge: {
     position: 'absolute', right: -9, bottom: 1, height: 30, width: 30, borderRadius: 15,
     backgroundColor: '#F3D9B6', borderColor: '#F7F5EF', borderWidth: 2,
