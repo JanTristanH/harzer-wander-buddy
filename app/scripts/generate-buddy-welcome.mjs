@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url';
 const asset = name => fileURLToPath(new URL('../assets/images/buddy/' + name, import.meta.url));
 const gif = fileURLToPath(new URL('../../docs/screenshots/guided-onboarding/welcome.gif', import.meta.url));
 const width = 640, height = 480;
-const cocoa = '#582e24', fur = '#bc6835', light = '#db8745', cream = '#ffdda1';
+const cocoa = '#582e24', fur = '#b86a3b', light = '#ca8049', ink = '#45251b';
 
-const paw = (x,y) => `<ellipse cx="${x}" cy="${y}" rx="15" ry="13" fill="${fur}"/>
+const paw = (x,y) => `<ellipse cx="${x}" cy="${y}" rx="15" ry="13" fill="${fur}" stroke="${ink}" stroke-width="4"/>
   <path d="M${x-7} ${y-4}h10" stroke="${light}" stroke-width="5"/>`;
 const bench = `<g fill="#97572f"><rect x="57" y="146" width="207" height="32" rx="8"/>
   <rect x="68" y="183" width="12" height="34" rx="5"/><rect x="241" y="183" width="12" height="34" rx="5"/>
@@ -23,8 +23,8 @@ const notebook = `<g transform="rotate(5 160 174)">
   <path d="M160 151V194" stroke="#efcf90" stroke-width="4"/>
   <path d="M183 145V168L190 162L197 168V144Z" fill="#fa7954"/>
   ${paw(109,172)}${paw(211,172)}</g>`;
-const telescope = `<path d="M199 162L233 118" stroke="${fur}" stroke-width="27"/>
-  <g transform="translate(185 93) rotate(-13)">
+const telescope = `<path d="M194 150L219 94" stroke="${ink}" stroke-width="33"/><path d="M194 150L219 94" stroke="${fur}" stroke-width="27"/>
+  <g transform="translate(173 82) rotate(-13)">
     <rect x="-9" y="-13" width="60" height="26" rx="7" fill="#184e48"/>
     <rect x="21" y="-17" width="62" height="34" rx="6" fill="#299c81"/>
     <rect x="50" y="-21" width="41" height="42" rx="6" fill="#fec349"/>
@@ -49,9 +49,9 @@ const props = {
 
 function planningMap(raised) {
   return `<g transform="translate(0 ${-23*raised})">
-    <path d="M103 145L141 155L180 145L217 155V204L180 194L141 204L103 194Z" fill="#acdc67" stroke="#fff9dc" stroke-width="6"/>
+    <path d="M103 145L141 155L180 145L217 155V204L180 194L141 204L103 194Z" fill="#acdc67" stroke="${ink}" stroke-width="6"/>
     <path d="M141 155L180 145V194L141 204Z" fill="#75ba62"/>
-    <path d="M106 181Q134 158 156 179T214 172" stroke="white" stroke-width="6" fill="none"/>
+    <path d="M106 181Q134 158 156 179T214 172" stroke="#ecfff5" stroke-width="6" fill="none"/>
     <circle cx="180" cy="163" r="8" fill="#fa593a"/><circle cx="180" cy="163" r="3" fill="white"/>
     ${paw(103,173)}${paw(217,180)}</g>`;
 }
@@ -76,9 +76,10 @@ function frame(time, pose = 'welcome') {
   const bob = 5*beat(.28,.49,.68)-9*beat(.5,.8,1.12)+3*beat(.87,1.11,1.34)-3*beat(1.25,1.54,1.82);
   const tilt = pose === "checkingEmptyMail" ? 9 : pose === "telescope" ? 0 : 8*(1-look)-7*beat(.58,.93,1.34)-4*lift+2*wave;
   const blink = 1-.97*(beat(.46,.54,.63)+beat(2.19,2.27,2.37));
-  const arm = -28+74*lift+14*wave+5*beat(1.2,1.39,1.56);
+  const arm = 78*(1-lift)+10*wave-5*beat(1.2,1.39,1.56);
   const map = 1-look;
   const front = planning ? planningMap(map) : props[pose];
+  const welcome = pose === 'welcome';
   const tree = (x,y,k) => `<g transform="translate(${x} ${y}) scale(${k})">
     <rect x="-4" y="-25" width="8" height="27" rx="4" fill="#50886a"/>
     <path d="M-21 -15 Q-27 -15 -23 -22 L-11 -41 H-16 Q-21 -41 -17 -47 L-4 -72 Q0 -78 4 -72 L17 -47 Q21 -41 16 -41 H11 L23 -22 Q27 -15 21 -15Z" fill="#86c494"/>
@@ -93,69 +94,55 @@ function frame(time, pose = 'welcome') {
     <ellipse cx="157" cy="134" rx="131" ry="86" fill="#e2f2dc"/>
     <circle cx="64" cy="86" r="23" fill="#ffda76"/>
     <path d="M27 163L82 107Q89 100 96 107L159 166L224 109Q229 105 236 112L292 171Z" fill="#c0e1c0"/>
-    ${tree(47,199,.78)}${tree(74,204,1.14)}${tree(271,201,1.12)}${tree(294,205,.57)}
+    ${tree(47,199,.78)}${tree(271,201,1.12)}${tree(294,205,.57)}
     <ellipse cx="160" cy="211" rx="132" ry="13" fill="#a5d294"/>
     <ellipse cx="159" cy="216" rx="78" ry="9" fill="#78af78"/>
     ${seated ? bench : ''}
-    <rect x="101" y="126" width="117" height="76" rx="23" fill="#32634e"/>
-    ${seated ? '' : `<g fill="#914726">
-      <rect x="115" y="176" width="37" height="44" rx="16"/><rect x="167" y="176" width="37" height="44" rx="16"/>
-    </g>`}
-    <g transform="translate(0 ${bob*.35})">
-      <rect x="111" y="120" width="97" height="84" rx="41" fill="${fur}"/>
-      <ellipse cx="160" cy="172" rx="31" ry="28" fill="${cream}"/>
-      <path d="M118 131L200 127Q202 154 164 165Q157 168 150 163Z" fill="#14755c"/>
-      <path d="M179 148Q206 148 207 174Q185 173 179 148" fill="#199974"/>
-      <path d="M120 139Q153 159 195 139" stroke="#38b78d" stroke-width="8" fill="none"/>
+    <g stroke="${ink}" stroke-width="4.3" fill="${fur}">
+      ${seated ? `<rect x="115" y="106" width="89" height="90" rx="33"/>` : `<path d="M132 106Q108 126 116 171L112 204Q111 219 127 219H137Q149 219 149 206V192Q160 195 173 192V206Q173 219 186 219H196Q209 219 206 204L202 169Q207 126 186 104Z"/>`}
+      <ellipse cx="151" cy="154" rx="31" ry="34" fill="#e6a668" stroke="none"/>
+      <path d="M173 116Q176 158 213 161L210 179Q165 172 160 119" fill="#ffcc58"/>
+      <rect x="188" y="156" width="30" height="26" rx="7" fill="#b16a3e"/><path d="M189 164Q203 175 217 164" fill="none"/>
+      ${seated ? [129,191].map(x => `<ellipse cx="${x}" cy="199" rx="19" ry="17"/>
+        <ellipse cx="${x}" cy="199" rx="11" ry="9" stroke="none" fill="#84462e"/>`).join('') : ''}
+      ${welcome ? `<g transform="rotate(${arm} 195 142)">
+        <path d="M191 129Q216 135 225 101L249 109Q236 166 199 158"/>
+      <g transform="translate(237 98) rotate(${19+wave*11})"><path d="M-17 13Q-32 -4 -21 -7Q-17 -9 -14 -5C-14 -34 22 -28 19 -4Q20 11 9 17" fill="#c37a46"/><ellipse cy="2" rx="9" ry="8" stroke="none" fill="#824329"/><g fill="#824329" stroke="none"><circle cx="-7" cy="-9" r="3"/><circle cy="-13" r="3"/><circle cx="8" cy="-9" r="3"/></g></g>
+      </g>` : ''}
     </g>
-    ${seated ? [127,193].map(x => `<ellipse cx="${x}" cy="199" rx="19" ry="17" fill="#914726"/>
-      <ellipse cx="${x}" cy="199" rx="12" ry="10" fill="#c77843"/>`).join('') : ''}
     `}
-    <g transform="translate(${-5*map} ${bob+8*map}) rotate(${tilt} 160 132)">
-      ${[103,217].map(x=>`<circle cx="${x}" cy="60" r="24" fill="${fur}"/><circle cx="${x}" cy="60" r="14" fill="#8a4228"/>`).join('')}
-      <rect x="89" y="38" width="142" height="106" rx="52" fill="${fur}"/>
-      <rect x="93" y="48" width="134" height="90" rx="44" fill="${light}"/>
-      <g transform="translate(${-6*map} ${7*map})">
-        ${[132,188].map(x=>`<g transform="translate(${x} 94) scale(1 ${blink})">
-          <rect x="-14" y="-18" width="28" height="35" rx="14" fill="white"/>
-          <rect x="${-8+gaze}" y="${-11+5*map}" width="17" height="24" rx="8.5" fill="${cocoa}"/>
-          <circle cx="${4+gaze}" cy="${-6+5*map}" r="3.6" fill="white"/>
-        </g>`).join('')}
-        <ellipse cx="116" cy="113" rx="9" ry="5" fill="#f8a065"/><ellipse cx="204" cy="113" rx="9" ry="5" fill="#f8a065"/>
-        <rect x="133" y="101" width="54" height="36" rx="18" fill="${cream}"/>
-        <path d="M147 119Q160 124 173 119Q160 ${130+17*smile} 147 119" fill="${cocoa}"/>
-        <path d="M154 129Q160 124 166 129Q160 135 154 129" fill="#ff8170" opacity="${smile}"/>
-        <path d="M150 107Q160 103 170 107C175 112 163 118 160 118S145 112 150 107" fill="${cocoa}"/>
+    <g stroke="${ink}" stroke-width="4.3" fill="${fur}" transform="${compact ? 'translate(-26 0) scale(1.2)' : ''} translate(${-4*map} ${bob+8*map}) rotate(${tilt} 157 93)">
+      <rect x="99" y="34" width="115" height="92" rx="45"/>
+      <ellipse cx="150" cy="85" rx="48" ry="38" fill="#ca8049" stroke="none"/>
+      <circle cx="115" cy="38" r="17"/><circle cx="199" cy="38" r="17"/>
+      <circle cx="115" cy="38" r="9" fill="#663621" stroke="none"/><circle cx="199" cy="38" r="9" fill="#663621" stroke="none"/>
+      <g transform="translate(0 ${-5*beat(.72,.93,1.15)+wave})">
+      <path d="M110 56Q116 18 153 18Q192 18 201 56" fill="#ffcd52"/>
+      <path d="M120 45H194L200 57H113Z" fill="#a45b2a" stroke-width="3"/>
+      <path d="M89 60Q91 52 111 52H200Q218 52 222 60Q224 65 216 65H96Q86 65 89 60Z" fill="#ffc650"/>
+      <path d="M130 36Q135 29 147 27" stroke="#fff1b1" stroke-width="4"/>
+      <path d="M166 35h1m9 1h1"/>
       </g>
-      <g transform="translate(0 ${-6*beat(.72,.93,1.15)+2*wave})">
-        <path d="M108 60L119 29Q122 19 135 19H185Q198 19 201 29L212 60Z" fill="#ffc039"/>
-        <path d="M132 28H167" stroke="#ffe597" stroke-width="7"/>
-        <path d="M114 44H206L211 58H109Z" fill="#8a4826"/>
-        <rect x="78" y="54" width="164" height="15" rx="7.5" fill="#d88423"/>
-        <rect x="78" y="52" width="164" height="11" rx="6" fill="#ffce53"/>
-        <circle cx="160" cy="47" r="13" fill="#fff2b7"/>
-        <path d="M160 36L169 52H151Z" fill="#27835d"/>
-      </g>
-    </g>
-    ${compact ? '' : front ?? `
-      <g transform="translate(202 158) rotate(${-arm})">
-        <rect x="-14" y="-15" width="68" height="32" rx="16" fill="${fur}"/>
-        <g transform="translate(53 0) rotate(${-wave*13})">
-          <circle r="20" fill="${light}"/>
-          <circle cx="2" cy="-16" r="8" fill="${light}"/>
-          <ellipse rx="9" ry="11" fill="#8f4429"/>
-          ${[-9,0,9].map(y=>`<circle cx="${y ? 10 : 14}" cy="${y}" r="3.3" fill="#8f4429"/>`).join('')}
+      <g stroke="none" fill="#392016">
+        <g transform="translate(${gaze} ${82+4*map}) scale(1 ${blink}) translate(0 -82)">
+          <ellipse cx="125" cy="82" rx="6.7" ry="8.2"/><ellipse cx="173" cy="82" rx="6.7" ry="8.2"/>
+      <circle cx="127" cy="79" r="2" fill="white"/><circle cx="175" cy="79" r="2" fill="white"/>
         </g>
+        <ellipse cx="148" cy="97" rx="21" ry="20" fill="#fff1d2"/>
+      <path d="M139 89C139 83 157 83 157 89Q157 95 148 97Q139 95 139 89"/>
       </g>
-    <g transform="translate(${13*map} ${-24*map+2*wave}) rotate(${-8+12*map} 119 177)">
-      <path d="M78 151L106 160L135 151L161 159V204L135 196L106 204L78 195Z" fill="#a3d859" stroke="#fff9dc" stroke-width="6"/>
-      <path d="M106 161L135 152V195L106 203Z" fill="#72b75d"/>
-      <path d="M82 183Q105 167 119 182T157 179" stroke="#ecfff5" stroke-width="5" fill="none"/>
-      <circle cx="136" cy="170" r="7" fill="#fa593a"/><circle cx="136" cy="170" r="2.8" fill="white"/>
-      <rect x="77" y="164" width="30" height="26" rx="13" fill="${fur}"/>
-      <path d="M83 171H95" stroke="${light}" stroke-width="6"/>
+      <path d="M148 96V102M140 102Q148 ${103+8*smile} 157 101" fill="none" stroke="${ink}" stroke-width="3"/>
     </g>
-    `}
+    ${welcome ? `<g stroke="${ink}" stroke-width="4.3" fill="${fur}">
+      <path d="M82 216L69 114Q66 97 55 107" stroke-width="9" fill="none"/><path d="M82 216L69 114Q66 97 55 107" stroke="#b87741" stroke-width="3.5" fill="none"/>
+      <path d="M120 127Q102 137 82 128C64 122 59 147 80 151L116 157"/>
+      <g transform="rotate(${-10*map+wave*2} 82 128)">
+        <path d="M82 121L113 131L148 119L161 163L124 177L95 167Z" fill="#b3d563"/>
+      <path d="M113 132L124 175L159 162L147 121Z" fill="#86b853" stroke="none"/>
+      <path d="M92 150Q100 140 114 151T152 141" fill="none" stroke="#f8ffe2" stroke-width="6"/><path d="M92 150Q100 140 114 151T152 141" fill="none" stroke="#78bfcf" stroke-width="3"/>
+      <circle cx="133" cy="137" r="4" fill="#513621" stroke="none"/>
+      </g>
+    </g>` : front ?? ''}
     ${pose === 'stamp-success-badge' ? `<circle cx="222" cy="147" r="35" fill="#ffbe30" stroke="#fff7db" stroke-width="6"/>
       <path d="M205 146L217 158L239 135" fill="none" stroke="#68401c" stroke-width="10"/>` : ''}
     ${pose === 'welcome' ? `    ${star(54,48,13,.74)}${star(267,46,16,1.23)}${star(288,72,9,1.48)}` : ''}
