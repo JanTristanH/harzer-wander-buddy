@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
 
-const bear = require('@/assets/images/onboarding-bear.png');
+const bear = require('@/assets/images/buddy/portrait.png');
 
 type Props = {
   icon: ComponentProps<typeof Feather>['name'];
@@ -52,6 +52,7 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
   }, [cue, demo, hero, progress, reducedMotion]);
 
   const illustration = icon === 'map-pin' || icon === 'compass' ? require('@/assets/images/buddy/telescope.png')
+    : icon === 'coffee' ? require('@/assets/images/buddy/coffee.png')
     : icon === 'users' ? require('@/assets/images/buddy/onBenchWithLetter.png')
     : icon === 'edit-3' ? require('@/assets/images/buddy/emptyNotebook.png')
     : icon === 'award' ? require('@/assets/images/buddy/stamp-success-badge.png')
@@ -86,14 +87,13 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
           <Text style={styles.stampLabel}>{stamps === 1 ? '1 Stempelstelle' : '2 Stempelstellen'}</Text>
           <Animated.View style={[styles.routeBuddy, { transform: [
             { translateX: progress.interpolate({ inputRange: [0, 0.32, 0.64, 1], outputRange: [0, 87, 172, 0] }) },
-            { translateY: progress.interpolate({ inputRange: [0, 0.32, 0.64, 1], outputRange: [0, -26, 19, 0] }) },
+            { translateY: progress.interpolate({ inputRange: [0, 0.32, 0.64, 1], outputRange: [0, -18, 19, 0] }) },
           ] }]}>
             <Image source={bear} contentFit="contain" style={styles.routeBear} />
           </Animated.View>
         </View>
       ) : (
         <>
-          <View style={styles.backdrop} />
           <Animated.View style={{
             opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }),
             transform: [
@@ -133,12 +133,9 @@ const styles = StyleSheet.create({
   stampTwo: { left: 210, top: 62 },
   startLabel: { position: 'absolute', left: 7, bottom: 12, color: '#315B43', fontSize: 11 },
   stampLabel: { position: 'absolute', right: 7, bottom: 12, color: '#315B43', fontSize: 11 },
-  routeBuddy: { position: 'absolute', left: 13, top: 33 },
-  routeBear: { width: 47, height: 48 },
-  backdrop: {
-    position: 'absolute', width: 82, height: 72, borderRadius: 40, backgroundColor: '#DEE7D4',
-  },
-  bear: { width: 78, height: 77 },
+  routeBuddy: { position: 'absolute', left: 8, top: 21 },
+  routeBear: { width: 36, height: 36 },
+  bear: { width: 102, height: 77 },
   welcome: { width: 260, height: 190 },
   badge: {
     position: 'absolute', right: -9, bottom: 1, height: 30, width: 30, borderRadius: 15,

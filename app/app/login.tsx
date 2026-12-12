@@ -23,7 +23,7 @@ import { appConfig } from '@/lib/config';
 import { readOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
 
-const bearIllustration = require('@/assets/images/onboarding-bear.png');
+const bearIllustration = require('@/assets/images/buddy/portrait.png');
 
 type ActionButtonProps = PressableProps & {
   label: string;
