@@ -21,7 +21,7 @@ const MARKER_ASSET_SCALES = [1, 2, 3];
 const PLACEHOLDERS = {
   width: '__WIDTH__',
   height: '__HEIGHT__',
-  badgeY: '__BADGE_Y__',
+  star: '__STAR__',
   pinPath: '__PIN_PATH__',
   fill: '__FILL_COLOR__',
   label: '__LABEL_TEXT__',
@@ -30,55 +30,25 @@ const PLACEHOLDERS = {
   y: '__LABEL_Y__',
   x: '__LABEL_X__',
   badgeRadius: '__BADGE_RADIUS__',
+  badgeX: '__BADGE_X__', badgeTop: '__BADGE_TOP__',
+  badgeWidth: '__BADGE_WIDTH__', badgeHeight: '__BADGE_HEIGHT__',
   badgeFill: '__BADGE_FILL__',
 };
 
 const specialCatalogue = JSON.parse(await fs.readFile(new URL('../../backend/hwb/catalogue/special-stamps.json', import.meta.url), 'utf8'));
 const specialLabels = [...new Set(specialCatalogue.stamps.map(stamp => stamp.number))].sort();
-const markerVariants = [
-  {
-    kind: 'visited-stamp',
-    fillColor: '#2e6b4b',
-    textColor: '#111111',
-    labels: [
-      '--',
-      ...Array.from({ length: STAMP_MAX - STAMP_MIN + 1 }, (_, index) => String(index + STAMP_MIN)),
-    ],
-  },
-  {
-    kind: 'open-stamp',
-    fillColor: '#c1a093',
-    textColor: '#111111',
-    labels: [
-      '--',
-      ...Array.from({ length: STAMP_MAX - STAMP_MIN + 1 }, (_, index) => String(index + STAMP_MIN)),
-    ],
-  },
-  {
-    kind: 'group-open-stamp',
-    fillColor: '#b9574d',
-    textColor: 'transparent',
-    badgeFill: 'transparent',
-    labels: ['--'],
-  },
-  {
-    kind: 'group-partial-stamp',
-    fillColor: '#d59a2f',
-    textColor: 'transparent',
-    badgeFill: 'transparent',
-    labels: ['--'],
-  },
-  {
-    kind: 'parking',
-    fillColor: '#2f7dd7',
-    textColor: '#111111',
-    labels: ['P'],
-  },
-  { kind: 'special-open-stamp', fillColor: '#7851a9', textColor: '#111111', labels: specialLabels },
-  { kind: 'special-visited-stamp', fillColor: '#5b3285', textColor: '#111111', labels: specialLabels },
-  { kind: 'special-group-open-stamp', fillColor: '#7851a9', textColor: 'transparent', badgeFill: 'transparent', labels: ['--'] },
-  { kind: 'special-group-partial-stamp', fillColor: '#9165b8', textColor: 'transparent', badgeFill: 'transparent', labels: ['--'] },
-];
+const regularLabels = ['--', ...Array.from({ length: STAMP_MAX - STAMP_MIN + 1 }, (_, i) => String(i + STAMP_MIN))];
+const markerVariants = Object.entries(geometry.colors).flatMap(([kind, fillColor]) => {
+  if (kind === 'parking') return [{ kind, fillColor, labels: ['P'] }];
+  const group = kind.startsWith('group-');
+  return [false, true].map(special => ({
+    kind: special ? `special-${kind}` : kind,
+    fillColor,
+    labels: group ? ['--'] : special ? specialLabels : regularLabels,
+    badgeFill: group ? 'transparent' : '#ffffff',
+    textColor: group ? 'transparent' : geometry.textColor,
+  }));
+});
 
 function escapeXmlText(value) {
   return value
@@ -101,7 +71,7 @@ function filenameForLabel(label) {
   return label.toLowerCase();
 }
 
-function renderSvg(template, { fillColor, textColor, badgeFill = '#ffffff', label }) {
+function renderSvg(template, { special, fillColor, textColor = geometry.textColor, badgeFill = '#ffffff', label }) {
   const safeLabel = label.trim() || '--';
   const escapedLabel = escapeXmlText(safeLabel);
   const labelStyle = resolveMapMarkerLabelStyle(safeLabel);
@@ -109,7 +79,7 @@ function renderSvg(template, { fillColor, textColor, badgeFill = '#ffffff', labe
   return template
     .replaceAll(PLACEHOLDERS.width, String(geometry.width))
     .replaceAll(PLACEHOLDERS.height, String(geometry.height))
-    .replaceAll(PLACEHOLDERS.badgeY, String(geometry.badgeY))
+    .replaceAll(PLACEHOLDERS.star, special ? `<path fill="white" d="${geometry.starPath}"/>` : '')
     .replaceAll(PLACEHOLDERS.pinPath, geometry.pinPath)
     .replaceAll(PLACEHOLDERS.fill, fillColor)
     .replaceAll(PLACEHOLDERS.textColor, textColor)
@@ -118,7 +88,11 @@ function renderSvg(template, { fillColor, textColor, badgeFill = '#ffffff', labe
     .replaceAll(PLACEHOLDERS.fontSize, String(labelStyle.fontSize))
     .replaceAll(PLACEHOLDERS.x, String(geometry.width / 2))
     .replaceAll(PLACEHOLDERS.y, String(geometry.labelY))
-    .replaceAll(PLACEHOLDERS.badgeRadius, String(labelStyle.badgeRadius));
+    .replaceAll(PLACEHOLDERS.badgeRadius, String(geometry.badgeHeight / 2))
+    .replaceAll(PLACEHOLDERS.badgeX, String((geometry.width - geometry.badgeWidth) / 2))
+    .replaceAll(PLACEHOLDERS.badgeTop, String(geometry.badgeY - geometry.badgeHeight / 2))
+    .replaceAll(PLACEHOLDERS.badgeWidth, String(geometry.badgeWidth))
+    .replaceAll(PLACEHOLDERS.badgeHeight, String(geometry.badgeHeight));
 }
 
 function validateTemplate(template) {
@@ -236,6 +210,7 @@ async function main() {
       const relativeAssetPath = path.relative(rootDir, baseAssetPath);
 
       const renderedSvg = renderSvg(svgTemplate, {
+        special: variant.kind.startsWith('special-'),
         fillColor: variant.fillColor,
         textColor: variant.textColor,
         badgeFill: variant.badgeFill,

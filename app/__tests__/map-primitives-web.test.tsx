@@ -149,6 +149,15 @@ describe('web map primitives', () => {
     expect(image.html).toContain('⚡');
   });
 
+  it('keeps the number, star and notice when selecting a special stamp', () => {
+    const props = { coordinate: { latitude: 51.7, longitude: 10.6 }, pinColor: '#aa806b' };
+    const view = render(<Marker {...props} stampType="regular">9900</Marker>);
+    expect((mockDivIcon.mock.calls[0][0] as { html: string }).html).not.toContain('hwb-marker-star');
+    view.rerender(<Marker {...props} stampType="special" selected noticeBadge>9900</Marker>);
+    const { html } = mockDivIcon.mock.calls.at(-1)![0] as { html: string };
+    for (const token of ['9900', 'hwb-marker-star', 'hwb-marker-outline', '⚡']) expect(html).toContain(token);
+  });
+
   it('highlights selection above other pins and restores the normal icon on close', () => {
     const props = { coordinate: { latitude: 51.7, longitude: 10.6 }, pinColor: '#123abc', zIndex: 12 };
     const view = render(<Marker {...props}>SEL</Marker>);

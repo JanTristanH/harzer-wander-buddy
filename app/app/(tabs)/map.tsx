@@ -1,3 +1,4 @@
+import Svg, { Path } from 'react-native-svg';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { Design } from '@/constants/theme';
 import { StampCatalogFilters } from '@/components/stamp-catalog-filters';
@@ -241,53 +242,9 @@ function preventCancelableDefault(event: Event) {
   }
 }
 
-function markerColors(kind: MarkerKind | StampMarkerVisualKind) {
-  if (kind.startsWith('special-')) {
-    const fill = kind === 'special-visited-stamp' ? '#5b3285' : kind === 'special-group-partial-stamp' ? '#9165b8' : '#7851a9';
-    return { fill, shadow: 'rgba(67,35,95,0.22)', text: '#fff', badgeFill: '#efe6f8', badgeText: '#5b3285' };
-  }
-  if (kind === 'group-open-stamp') {
-    return {
-      fill: '#b9574d',
-      shadow: 'rgba(91,34,28,0.22)',
-      text: '#fff8f4',
-      badgeFill: '#f4dedb',
-      badgeText: '#8f332c',
-    };
-  }
-
-  if (kind === 'group-partial-stamp') {
-    return {
-      fill: '#d59a2f',
-      shadow: 'rgba(107,72,12,0.22)',
-      text: '#fffaf0',
-      badgeFill: '#f6e8c8',
-      badgeText: '#7f590f',
-    };
-  }
-
-  if (kind === 'visited-stamp') {
-    return {
-      fill: Design.color.brand,
-      shadow: 'rgba(20,30,20,0.22)',
-      text: Design.color.canvas,
-      badgeFill: '#deebe2',
-      badgeText: Design.color.brand,
-    };
-  }
-
-  if (kind === 'open-stamp') {
-    return {
-      fill: '#c1a093',
-      shadow: 'rgba(20,30,20,0.18)',
-      text: Design.color.canvas,
-      badgeFill: '#f0e7e0',
-      badgeText: '#7d5f52',
-    };
-  }
-
+function parkingColors() {
   return {
-    fill: '#2f7dd7',
+    fill: geometry.colors.parking,
     shadow: 'rgba(24,57,99,0.18)',
     text: Design.color.canvas,
     badgeFill: '#e3effc',
@@ -505,15 +462,6 @@ function normalizeStampMarkerToken(value?: string | null): string | null {
   return null;
 }
 
-function groupMarkerBadgeDimensions(label: string) {
-  const radius = resolveMapMarkerLabelStyle(label).badgeRadius;
-  const diameter = radius * 2 * geometry.outputWidth / geometry.width;
-  return {
-    diameter,
-    top: geometry.badgeY * geometry.outputHeight / geometry.height - diameter / 2,
-  };
-}
-
 function stampMarkerAccessibilityLabel(
   item: StampMarkerItem,
   visualKind: StampMarkerVisualKind,
@@ -621,83 +569,16 @@ const StampMarker = React.memo(function StampMarker({
   });
   const visualKind = stampItem.special ? specialMarkerVisualKind(baseKind) : baseKind;
   const image = getPreGeneratedMapMarkerImageSource({ kind: visualKind, label });
-  const colors = markerColors(visualKind);
+  const stampType = stampItem.special ? 'special' : 'regular';
+  const fill = geometry.colors[baseKind];
   const hasNotice = parseActiveNotices(stampItem.activeNotices).length > 0;
   const accessibilityLabel = (hasNotice ? 'Aktuelle Sperrung oder Meldung. ' : '') + stampMarkerAccessibilityLabel(
     stampItem,
     visualKind,
     isGroupActive
   );
-  const usesGeneratedGroupBackground =
-    visualKind === 'group-open-stamp' ||
-    visualKind === 'group-partial-stamp' ||
-    visualKind === 'special-group-open-stamp' || visualKind === 'special-group-partial-stamp';
-
-  if (usesGeneratedGroupBackground && image) {
-    const badge = groupMarkerBadgeDimensions(label);
-    return (
-      <Marker
-        accessibilityLabel={accessibilityLabel}
-        noticeBadge={hasNotice}
-        anchor={MARKER_ANCHOR}
-        coordinate={stampItem.coordinate}
-        identifier={identifier}
-        key={`${stampItem.id}:${hasNotice}:${visualKind}`}
-        onPress={() => onSelect(stampItem)}
-        selected={selected}
-        tracksViewChanges={false}
-        zIndex={markerZIndex(stampItem.kind)}>
-        <View collapsable={false} style={styles.generatedGroupMarker}>
-          <Image
-            resizeMode="stretch"
-            source={image}
-            style={styles.generatedGroupMarkerBackground}
-          />
-          <View style={[styles.generatedGroupMarkerBadgePositioner, { top: badge.top }]}>
-            <View
-              style={[
-                styles.generatedGroupMarkerBadge,
-                { width: badge.diameter, height: badge.diameter },
-              ]}>
-              <Text style={styles.generatedGroupMarkerLabel}>{label}</Text>
-            </View>
-          </View>
-        </View>
-      </Marker>
-    );
-  }
-
-  if (!image) {
-    return (
-      <Marker
-        accessibilityLabel={accessibilityLabel}
-        noticeBadge={hasNotice}
-        anchor={MARKER_ANCHOR}
-        coordinate={stampItem.coordinate}
-        identifier={identifier}
-        key={`${stampItem.id}:${hasNotice}:${visualKind}:fallback`}
-        onPress={() => onSelect(stampItem)}
-        selected={selected}
-        pinColor={Platform.OS === 'web' ? colors.fill : undefined}
-        tracksViewChanges={false}
-        zIndex={markerZIndex(stampItem.kind)}>
-        <View collapsable={false} style={styles.pinMarker}>
-          <View
-            style={[
-              styles.pinHead,
-              styles.stampMarkerHead,
-              { backgroundColor: colors.fill, shadowColor: colors.shadow },
-            ]}>
-            <Text style={[styles.stampMarkerText, { color: colors.text }]}>{label}</Text>
-          </View>
-          <View style={styles.pinTipWrap}>
-            <View style={[styles.pinTip, { backgroundColor: colors.fill }]} />
-          </View>
-        </View>
-      </Marker>
-    );
-  }
-
+  const groupBackground = baseKind === 'group-open-stamp' || baseKind === 'group-partial-stamp';
+  const showLabel = !image || groupBackground;
   return (
     <Marker
       accessibilityLabel={accessibilityLabel}
@@ -705,14 +586,29 @@ const StampMarker = React.memo(function StampMarker({
       anchor={MARKER_ANCHOR}
       coordinate={stampItem.coordinate}
       identifier={identifier}
-      image={image}
+      image={showLabel ? undefined : image}
       key={`${stampItem.id}:${hasNotice}:${visualKind}`}
       onPress={() => onSelect(stampItem)}
       selected={selected}
-      pinColor={undefined}
+      stampType={stampType}
+      pinColor={Platform.OS === 'web' ? fill : undefined}
       tracksViewChanges={false}
-      zIndex={markerZIndex(stampItem.kind)}
-    />
+      zIndex={markerZIndex(stampItem.kind)}>
+      {showLabel && (
+        <View collapsable={false} style={styles.generatedGroupMarker}>
+          {!image && Platform.OS !== 'web' && (
+            <Svg width={48} height={52} style={StyleSheet.absoluteFill} viewBox="0 0 56 60">
+              <Path d={geometry.pinPath} fill={fill} stroke="#fff" strokeWidth={2} />
+              {stampItem.special && <Path d={geometry.starPath} fill="#fff" />}
+            </Svg>
+          )}
+          {image && <Image resizeMode="stretch" source={image} style={styles.generatedGroupMarkerBackground} />}
+          <Text allowFontScaling={false} numberOfLines={1} style={[styles.generatedGroupMarkerLabel, {
+            fontSize: resolveMapMarkerLabelStyle(label).fontSize * geometry.outputWidth / geometry.width,
+          }]}>{label}</Text>
+        </View>
+      )}
+    </Marker>
   );
 });
 
@@ -722,7 +618,7 @@ const ParkingMarker = React.memo(function ParkingMarker({ item, onSelect, select
   selected: boolean;
 }) {
   const markerImage = getPreGeneratedMapMarkerImageSource({ kind: 'parking', label: 'P' });
-  const colors = markerColors(item.kind);
+  const colors = parkingColors();
 
   if (!markerImage) {
     return (
@@ -2835,24 +2731,18 @@ const styles = StyleSheet.create({
     top: 0,
     width: 48,
   },
-  generatedGroupMarkerBadgePositioner: {
-    alignItems: 'center',
-    left: 0,
-    position: 'absolute',
-    right: 0,
-    top: 12,
-  },
-  generatedGroupMarkerBadge: {
-    alignItems: 'center',
+  generatedGroupMarkerLabel: {
+    alignSelf: 'center',
+    textAlign: 'center',
+    includeFontPadding: false,
+    overflow: 'hidden',
+    marginTop: (geometry.badgeY - geometry.badgeHeight / 2) * geometry.outputHeight / geometry.height,
+    width: geometry.badgeWidth * geometry.outputWidth / geometry.width,
+    lineHeight: geometry.badgeHeight * geometry.outputHeight / geometry.height,
     backgroundColor: '#ffffff',
     borderRadius: 999,
-    justifyContent: 'center',
-  },
-  generatedGroupMarkerLabel: {
-    color: '#111111',
-    fontSize: 12,
+    color: geometry.textColor,
     fontWeight: '700',
-    lineHeight: 14,
   },
   pinHead: {
     alignItems: 'center',
@@ -2877,17 +2767,6 @@ const styles = StyleSheet.create({
   pinTipCompact: {
     width: 12,
     height: 12,
-  },
-  stampMarkerHead: {
-    minWidth: 38,
-    height: 38,
-    borderRadius: 19,
-    paddingHorizontal: 10,
-  },
-  stampMarkerText: {
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: '600',
   },
   parkingMarkerHead: {
     width: 28,

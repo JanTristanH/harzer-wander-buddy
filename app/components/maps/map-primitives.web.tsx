@@ -87,6 +87,7 @@ type MarkerProps = {
   noticeBadge?: boolean;
   identifier?: string;
   selected?: boolean;
+  stampType?: 'regular' | 'special';
   accessibilityLabel?: string;
   anchor?: { x: number; y: number };
   children?: React.ReactNode;
@@ -331,11 +332,11 @@ function CanvasMarkerProvider({ children }: { children: React.ReactNode }) {
 
 function CanvasMarkerRegistration({ renderer, record }: { renderer: CanvasMapMarkers; record: CanvasMapMarker }) {
   const key = useRef(Symbol('map-marker')).current;
-  const { latitude, longitude, color, label, size, anchorX, anchorY, zIndex, selected } = record;
+  const { latitude, longitude, color, label, size, anchorX, anchorY, zIndex, selected, stampType } = record;
   useEffect(() => {
-    renderer.set(key, { latitude, longitude, color, label, size, anchorX, anchorY, zIndex, selected });
+    renderer.set(key, { latitude, longitude, color, label, size, anchorX, anchorY, zIndex, selected, stampType });
     return () => renderer.delete(key);
-  }, [renderer, key, latitude, longitude, color, label, size, anchorX, anchorY, zIndex, selected]);
+  }, [renderer, key, latitude, longitude, color, label, size, anchorX, anchorY, zIndex, selected, stampType]);
   return null;
 }
 
@@ -506,8 +507,9 @@ function createIcon(options: {
   size: number;
   canvas?: boolean;
   selected?: boolean;
+  stampType?: 'regular' | 'special';
 }) {
-  const { anchor, color, imageSize, imageUri, label, size, canvas, selected = false, noticeBadge = false } = options;
+  const { stampType, anchor, color, imageSize, imageUri, label, size, canvas, selected = false, noticeBadge = false } = options;
   const width = size;
   const inferredImageRatio =
     imageSize?.width && imageSize?.height && imageSize.width > 0 && imageSize.height > 0
@@ -524,7 +526,7 @@ function createIcon(options: {
   ];
 
   const normalizedLabel = normalizeWebMarkerLabel(label ?? null);
-  const cacheKey = `${noticeBadge}:${selected}:${canvas ? 'canvas' : imageUri ?? 'css'}:${color}:${size}:${iconAnchor[0]}:${iconAnchor[1]}:${normalizedLabel ?? ''}:${
+  const cacheKey = `${stampType}:${noticeBadge}:${selected}:${canvas ? 'canvas' : imageUri ?? 'css'}:${color}:${size}:${iconAnchor[0]}:${iconAnchor[1]}:${normalizedLabel ?? ''}:${
     imageSize?.width ?? ''
   }x${imageSize?.height ?? ''}`;
   const existing = iconCache.get(cacheKey);
@@ -535,11 +537,11 @@ function createIcon(options: {
     return existing;
   }
 
-  const badge = '<span style="position:absolute;right:-3px;top:-3px;border-radius:9px;background:#ffe19a;color:#713b09;padding:1px 4px;font-size:14px;line-height:20px">⚡</span>';
+  const badge = '<span style="position:absolute;right:-2px;top:-3px;width:16px;height:16px;text-align:center;border-radius:9px;background:#ffe19a;color:#713b09;font-size:11px;line-height:16px">⚡</span>';
   const escapeAttribute = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
-  const icon = noticeBadge && !selected
+  const icon = noticeBadge && (!selected || stampType)
     ? L.divIcon({ className: 'hwb-leaflet-div-icon', iconAnchor, iconSize: [width, height],
-        html: `<span style="position:relative;display:block;width:${width}px;height:${height}px">${imageUri ? `<img alt="" src="${escapeAttribute(imageUri)}" style="width:100%;height:100%" />` : createCssMapMarkerHtml({ color, label: normalizedLabel, size })}${badge}</span>` })
+        html: `<span style="position:relative;display:block;width:${width}px;height:${height}px">${imageUri ? `<img alt="" src="${escapeAttribute(imageUri)}" style="width:100%;height:100%" />` : createCssMapMarkerHtml({ color, label: normalizedLabel, size, stampType, selected })}${badge}</span>` })
     : imageUri && !selected
     ? L.icon({
         className: 'hwb-marker-pin-target',
@@ -551,7 +553,7 @@ function createIcon(options: {
         className: `${canvas ? 'hwb-canvas-marker-target' : 'hwb-leaflet-div-icon'}${size > WEB_MARKER_SIZE_COMPACT ? ' hwb-marker-pin-target' : ''}${selected && !canvas ? ' hwb-map-marker-selected' : ''}`,
         html: canvas
           ? `<span aria-hidden="true" class="hwb-css-marker__label">${(normalizedLabel ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')}</span>`
-          : selected ? createSelectedMapPinHtml() : createCssMapMarkerHtml({ color, label: normalizedLabel, size }),
+          : selected && !stampType ? createSelectedMapPinHtml() : createCssMapMarkerHtml({ color, label: normalizedLabel, size, stampType, selected }),
         iconAnchor,
         iconSize: [width, height],
       });
@@ -1034,6 +1036,7 @@ function Marker(props: InternalMarkerProps) {
   const canvasRenderer = useContext(CanvasMarkerContext);
   const {
     accessibilityLabel,
+    stampType,
     noticeBadge,
     anchor,
     children,
@@ -1118,9 +1121,10 @@ function Marker(props: InternalMarkerProps) {
   const shouldUseCompactMarker = Boolean(children) && !imageUri && !markerLabel;
   const derivedColor =
     pinColor ?? (typeof zIndex === 'number' && zIndex <= 14 ? '#2f7dd7' : '#2e6b4b');
-  const size = shouldUseCompactMarker && !selected ? WEB_MARKER_SIZE_COMPACT : WEB_MARKER_SIZE;
+  const size = selected && stampType ? 56 : shouldUseCompactMarker && !selected ? WEB_MARKER_SIZE_COMPACT : WEB_MARKER_SIZE;
   const useCanvas = Boolean(canvasRenderer) && !imageUri && !noticeBadge;
   const icon = createIcon({
+    stampType,
     noticeBadge,
     anchor,
     color: derivedColor,
@@ -1139,7 +1143,7 @@ function Marker(props: InternalMarkerProps) {
   return (
     <>
     {useCanvas && canvasRenderer ? <CanvasMarkerRegistration renderer={canvasRenderer} record={{
-      latitude: markerLatitude, longitude: markerLongitude, color: derivedColor,
+      latitude: markerLatitude, longitude: markerLongitude, color: derivedColor, stampType,
       label: normalizeWebMarkerLabel(markerLabel), size, anchorX: anchor?.x ?? 0.5,
       anchorY: anchor?.y ?? 1, zIndex: selected ? SELECTED_MARKER_Z_INDEX : zIndex ?? 0, selected,
     }} /> : null}
