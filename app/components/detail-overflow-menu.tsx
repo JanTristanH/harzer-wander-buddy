@@ -1,3 +1,4 @@
+import { Design } from '@/constants/theme';
 import { Feather } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -64,6 +65,7 @@ export function DetailOverflowMenu({ actions }: DetailOverflowMenuProps) {
         ref={trigger}
         accessibilityRole="button"
         accessibilityLabel="Aktionen"
+        accessibilityState={{ expanded: anchor !== null }}
         aria-expanded={anchor !== null}
         aria-haspopup={Platform.OS === 'web' ? 'dialog' : undefined}
         hitSlop={10}
@@ -93,6 +95,7 @@ export function DetailOverflowMenu({ actions }: DetailOverflowMenuProps) {
                   key={action.key}
                   accessibilityLabel={action.label}
                   accessibilityRole="button"
+                  accessibilityState={{ disabled: !!action.disabled }}
                   disabled={action.disabled}
                   onAccessibilityEscape={closeMenu}
                   onPress={() => {
@@ -124,8 +127,8 @@ export function DetailOverflowMenu({ actions }: DetailOverflowMenuProps) {
 
 const styles = StyleSheet.create({
   overflowHeaderButton: {
-    width: 32,
-    height: 32,
+    width: Design.touch,
+    height: Design.touch,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(20,30,20,0.10)',
@@ -166,12 +169,13 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   overflowTitle: {
-    color: '#1e2a1e',
+    color: Design.color.ink,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   overflowActionButton: {
+    minHeight: Design.touch,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'transparent',

@@ -5,6 +5,7 @@ const compression = require("compression");
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
+const { routeHtml } = require('./rnweb-html');
 require("dotenv").config();
 
 
@@ -216,6 +217,7 @@ cds.on("bootstrap", (app) => {
 
   app.use("/app/frontendhwb", requireStaticAuth, express.static(__dirname + "/../app/frontendhwb"));
   // RN web owns its Supabase flow and calls CAP APIs with bearer tokens.
+  app.use(RN_WEB_MOUNT_PATH, routeHtml(RN_WEB_DIST_PATH));
   app.use(
     RN_WEB_MOUNT_PATH,
     express.static(RN_WEB_DIST_PATH, {

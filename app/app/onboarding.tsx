@@ -31,7 +31,7 @@ import { HikingStyleChoices, OnboardingPlanPreview } from '@/components/onboardi
 import { FriendsList } from '@/components/friends-list';
 import { FriendSearchModal } from '@/components/friend-search-modal';
 import { useFriendSearch } from '@/lib/use-friend-search';
-import { Fonts } from '@/constants/theme';
+import { Design, Fonts } from '@/constants/theme';
 import {
   updateCurrentUserProfile,
   uploadProfileImage,
@@ -119,6 +119,7 @@ function ActionButton({
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
+      accessibilityState={{ disabled: !!disabled }}
       style={(state) => [
         styles.actionButton,
         variant === 'primary' ? styles.actionButtonPrimary : styles.actionButtonSecondary,
@@ -319,7 +320,7 @@ export default function OnboardingScreen() {
 
   const handlePickProfileImage = useCallback(async () => {
     if (!canPerformWrites) {
-      Alert.alert('Offline', 'Profilbilder koennen nur online geaendert werden.');
+      Alert.alert('Offline', 'Profilbilder können nur online geändert werden.');
       return;
     }
 
@@ -647,7 +648,7 @@ export default function OnboardingScreen() {
                   return <Pressable key={avatar.id} accessibilityRole="radio" accessibilityLabel={avatar.label} aria-checked={selected}
                     accessibilityState={{ checked: selected, disabled: busy || !canPerformWrites }} disabled={busy || !canPerformWrites}
                     onPress={() => avatar.id === 'custom' ? void handlePickProfileImage() : selectAvatar(avatar.id)} style={[styles.avatarOption, selected && styles.avatarOptionSelected]}>
-                    {avatar.source ? <Image source={avatar.source} contentFit="cover" style={styles.choiceImage} /> :
+                    {avatar.source ? <Image accessibilityLabel="" accessible={false} source={avatar.source} contentFit="cover" style={styles.choiceImage} /> :
                       selected && effectiveProfilePicture ? <Image accessibilityLabel="Dein eigenes Foto" source={selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken)} contentFit="cover" style={styles.choiceImage} /> :
                       <View style={styles.noneAvatar}><Feather name="camera" size={35} color="#788779" /></View>}
                     <Text style={[styles.avatarLabel, selected && styles.avatarLabelSelected]}>{avatar.label}</Text>
@@ -769,9 +770,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   cardCopy: {
-    color: '#778177',
-    fontSize: 12,
-    lineHeight: 18,
+    color: Design.color.muted,
+    fontSize: 14,
+    lineHeight: 21,
   },
   errorText: {
     color: '#8a2d1f',
@@ -795,7 +796,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#e8dfcf',
   },
   actionButtonDisabled: {
-    opacity: 0.48,
+    opacity: 0.7,
   },
   actionButtonPressed: {
     opacity: 0.88,

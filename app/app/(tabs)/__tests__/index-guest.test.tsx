@@ -23,6 +23,8 @@ const mockUseAuth = jest.fn();
 const mockUseFilteredStampsOverviewQuery = jest.fn();
 const mockUseGuestFilteredStampsOverviewQuery = jest.fn();
 
+jest.mock('@/hooks/use-reduce-motion', () => ({ useReduceMotion: () => true }));
+
 jest.mock('@/lib/auth', () => ({
   useAuth: () => mockUseAuth(),
   useIdTokenClaims: () => null,
@@ -119,13 +121,15 @@ describe('StampsScreen', () => {
     });
   }
 
-  it('updates the catalog filter selection and keeps special visits outside regular progress', async () => {
+  it('offers catalog filters without exposing personal progress to guests', async () => {
     mockGuestData([
       createStamp({ ID: 'regular', number: '1', hasVisited: true }),
       createStamp({ ID: 'special', number: '9901', name: 'Jungborn', stampType: 'special', catalogKey: 'special-jungborn', themeKeys: '["grenzweg"]', hasVisited: true }),
     ]);
     await renderScreen();
-    expect(screen.getByText(/von 1 Stempelstellen/)).toBeOnTheScreen();
+    expect(screen.getByText('Harz entdecken')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Unbesucht' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Besucht' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Abzeichenrelevant' })).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'Sonderstempel' }));
     expect(screen.queryByTestId('stamp-list-item-regular')).toBeNull();

@@ -41,6 +41,13 @@ describe('StampListItem user interaction', () => {
     expect(screen.getByText('1 von 2 in der Gruppe')).toBeTruthy();
   });
 
+  it('does not claim a personal visit state for guests', () => {
+    mockUseAuth.mockReturnValue({ accessToken: null, isAuthenticated: false });
+    render(<StampListItem index={0} item={makeStamp()} onPress={jest.fn()} />);
+    expect(screen.getByText('Entdecken')).toBeTruthy();
+    expect(screen.queryByText('Unbesucht')).toBeNull();
+  });
+
   it('shows group progress with the current user included in the total', () => {
     render(
       <StampListItem
