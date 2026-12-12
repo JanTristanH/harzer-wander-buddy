@@ -1,9 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
-jest.mock('@/lib/badges', () => ({useBadgeAlbum: () => ({data:undefined})}));
 
 import StampsScreen from '@/app/(tabs)/index';
 import { triggerHaptic } from '@/lib/haptics-preferences';
+jest.mock('@/lib/badges', () => ({useBadgeAlbum: () => ({data:undefined})}));
 
 jest.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: jest.fn() }),
@@ -50,6 +50,20 @@ describe('Main list selection', () => {
   afterEach(() => {
     jest.clearAllTimers();
     jest.useRealTimers();
+  });
+
+  it('distinguishes a filtered result from an empty visit history and resets all filters', async () => {
+    render(<StampsScreen />);
+    fireEvent.press(screen.getByText('Besucht'));
+    expect(screen.getByText('Noch keine Stempelstellen besucht')).toBeTruthy();
+    fireEvent.changeText(screen.getByPlaceholderText('Suche nach Nummer oder Ort'), 'xyz');
+    fireEvent.press(screen.getByText('Sonderstempel'));
+    fireEvent.press(screen.getByText('Abzeichenrelevant'));
+    expect(screen.getByText('Keine passenden Stempelstellen')).toBeTruthy();
+    fireEvent.press(screen.getByText('Suche und Filter zurücksetzen'));
+    expect(await screen.findByTestId('stamp-list-item-brocken')).toBeTruthy();
+    expect(screen.queryByText('Abzeichenrelevant')).toBeNull();
+    expect(screen.queryByText('Suche und Filter zurücksetzen')).toBeNull();
   });
 
   it('keeps selection while searching for and selecting other stamps', async () => {
