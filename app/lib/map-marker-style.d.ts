@@ -6,6 +6,11 @@ export const geometry: {
   pinPath: string;
   badgeY: number;
   labelY: number;
-  labelStyles: { fontSize: number; badgeRadius: number; textWidth: number }[];
+  starPath: string;
+  badgeWidth: number;
+  badgeHeight: number;
+  fontSize: number;
+  textColor: string;
+  colors: Record<'open-stamp' | 'visited-stamp' | 'group-open-stamp' | 'group-partial-stamp' | 'parking', string>;
 };
-export function resolveMapMarkerLabelStyle(label: string): { fontSize: number; badgeRadius: number; textWidth: number };
+export function resolveMapMarkerLabelStyle(label: string): { fontSize: number };

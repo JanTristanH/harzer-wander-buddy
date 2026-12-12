@@ -4,6 +4,7 @@ import { geometry, resolveMapMarkerLabelStyle } from './map-marker-style';
 
 export type CanvasMapMarker = {
   selected?: boolean;
+  stampType?: 'regular' | 'special';
   latitude: number; longitude: number; color: string; label: string | null;
   size: number; anchorX: number; anchorY: number; zIndex: number;
 };
@@ -80,7 +81,7 @@ export class CanvasMapMarkers {
   };
 
   private sprite(record: CanvasMapMarker) {
-    const key = `${record.color}:${record.label}:${record.size}:${Boolean(record.selected)}`;
+    const key = `${record.stampType}:${record.color}:${record.label}:${record.size}:${Boolean(record.selected)}`;
     const cached = this.sprites.get(key);
     if (cached) return cached;
     const width = record.size;
@@ -91,7 +92,7 @@ export class CanvasMapMarkers {
     const context = image.getContext('2d')!;
     context.scale(this.ratio, this.ratio);
     context.translate(8, 8);
-    if (record.selected) {
+    if (record.selected && !record.stampType) {
       const pin = SELECTED_MAP_PIN;
       context.scale(width / pin.width, height / pin.height);
       context.fillStyle = pin.color;
@@ -112,15 +113,21 @@ export class CanvasMapMarkers {
       context.shadowOffsetY = 4;
       context.fillStyle = '#fff'; context.fill(path, 'evenodd');
       context.shadowColor = 'transparent';
-      context.strokeStyle = '#fff'; context.lineWidth = 2; context.stroke(path);
+      if (record.selected) {
+        context.strokeStyle = geometry.textColor; context.lineWidth = 6; context.stroke(path);
+      }
+      context.strokeStyle = '#fff'; context.lineWidth = 4; context.stroke(path);
       context.fillStyle = record.color; context.fill(path, 'evenodd');
       const label = record.label ?? '';
       const badge = resolveMapMarkerLabelStyle(label || '--');
-      context.beginPath(); context.arc(geometry.width / 2, geometry.badgeY, badge.badgeRadius, 0, Math.PI * 2);
+      context.beginPath();
+      context.roundRect((geometry.width - geometry.badgeWidth) / 2, geometry.badgeY - geometry.badgeHeight / 2,
+        geometry.badgeWidth, geometry.badgeHeight, geometry.badgeHeight / 2);
       context.fillStyle = '#fff'; context.fill();
+      if (record.stampType === 'special') context.fill(new Path2D(geometry.starPath));
       context.font = `700 ${badge.fontSize}px Arial, Helvetica, sans-serif`;
       context.textAlign = 'center'; context.textBaseline = 'middle';
-      context.fillStyle = '#111'; context.fillText(label, geometry.width / 2, geometry.labelY);
+      context.fillStyle = geometry.textColor; context.fillText(label, geometry.width / 2, geometry.labelY);
     }
     this.sprites.set(key, image);
     return image;

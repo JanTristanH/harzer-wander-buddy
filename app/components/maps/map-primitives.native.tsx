@@ -5,6 +5,8 @@ import MapView, {
   type LatLng,
   type Region,
 } from 'react-native-maps';
+import Svg, { Path } from 'react-native-svg';
+import { geometry } from '@/lib/map-marker-style';
 import React, { useEffect } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { SELECTED_MARKER_Z_INDEX } from '@/lib/map-marker-selection';
@@ -44,6 +46,7 @@ const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function Nat
 type MarkerProps = React.ComponentProps<typeof NativeMarker> & {
   noticeBadge?: boolean;
   selected?: boolean;
+  stampType?: 'regular' | 'special';
   /** Tour badges/halos must not cover the selected GPS pin. */
   selectionOverlay?: boolean;
 };
@@ -51,13 +54,15 @@ type MarkerProps = React.ComponentProps<typeof NativeMarker> & {
 const SELECTED_PIN_IMAGE = require('@/assets/images/map/selected-pin.png');
 
 const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerProps>(function Marker(
-  { selected: selectedProp, selectionOverlay = false, noticeBadge = false, ...props },
+  { stampType, selected: selectedProp, selectionOverlay = false, noticeBadge = false, ...props },
   ref
 ) {
   const selected = selectedProp ?? props.accessibilityState?.selected ?? false;
   const innerRef = React.useRef<React.ComponentRef<typeof NativeMarker>>(null);
   React.useImperativeHandle(ref, () => innerRef.current as React.ComponentRef<typeof NativeMarker>);
-  const showNotice = noticeBadge && !selected;
+  const selectedStamp = selected && !!stampType;
+  const showNotice = noticeBadge && (!selected || selectedStamp);
+  const size = selectedStamp ? { width: 56, height: 61 } : { width: 48, height: 52 };
   if (selected && selectionOverlay) return null;
 
   return (
@@ -68,13 +73,17 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
       key={selected ? 'selected' : 'normal'}
       ref={innerRef}
       accessibilityState={{ ...props.accessibilityState, selected }}
-      image={selected ? SELECTED_PIN_IMAGE : showNotice ? undefined : props.image}
+      image={selectedStamp ? undefined : selected ? SELECTED_PIN_IMAGE : showNotice ? undefined : props.image}
       tracksViewChanges={selected ? false : props.tracksViewChanges}
       zIndex={selected ? SELECTED_MARKER_Z_INDEX : props.zIndex}>
-      {selected ? null : showNotice ? <View collapsable={false} style={{ width: 48, height: 52 }}>
-        {props.image ? <Image onLoad={() => innerRef.current?.redraw()} source={props.image} style={{ width: 48, height: 52 }} /> : props.children}
-        <Text style={{ position: 'absolute', right: 0, top: 0, borderRadius: 9, backgroundColor: '#ffe19a', color: '#713b09', fontSize: 13, paddingHorizontal: 3 }}>⚡</Text>
-      </View> : props.children}
+      {selectedStamp || showNotice ? <View collapsable={false} style={size}>
+        {selectedStamp && <Svg {...size} style={StyleSheet.absoluteFill} viewBox="0 0 56 60">
+          <Path d={geometry.pinPath} stroke={geometry.textColor} strokeWidth={6} />
+        </Svg>}
+        {props.image ? <Image onLoad={() => innerRef.current?.redraw()} source={props.image} style={size} /> :
+          <View style={selectedStamp && { alignSelf: 'center', marginTop: 4.5, transform: [{ scale: 56 / 48 }] }}>{props.children}</View>}
+        {showNotice && <Text allowFontScaling={false} style={{ position: 'absolute', right: 0, top: 0, borderRadius: 9, backgroundColor: '#ffe19a', color: '#713b09', fontSize: 10, lineHeight: 14, width: 15, textAlign: 'center', includeFontPadding: false }}>⚡</Text>}
+      </View> : selected ? null : props.children}
     </NativeMarker>
   );
 });

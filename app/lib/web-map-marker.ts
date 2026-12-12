@@ -29,23 +29,26 @@ export function createCssMapMarkerHtml(options: {
   color: string;
   label?: string | null;
   size: number;
+  stampType?: 'regular' | 'special';
+  selected?: boolean;
 }) {
   const color = normalizeMarkerColor(options.color);
   const label = normalizeWebMarkerLabel(options.label ?? null);
   const compactClass = options.size <= 18 ? ' hwb-css-marker--compact' : '';
   const labelStyle = resolveMapMarkerLabelStyle(label ?? '');
-  const badgeWidth = labelStyle.badgeRadius * 2;
+  const special = options.stampType === 'special' ? '<i class="hwb-marker-star"></i>' : '';
+  const outline = options.selected && options.stampType ? '<i class="hwb-marker-outline"></i>' : '';
   const height = Math.round((options.size * geometry.outputHeight) / geometry.outputWidth);
 
-  return `<span aria-hidden="true" class="hwb-css-marker${compactClass}" style="--hwb-marker-color:${color};--hwb-marker-badge-width:${badgeWidth}px;--hwb-marker-font-size:${labelStyle.fontSize}px;--hwb-marker-scale-x:${options.size / geometry.width};--hwb-marker-scale-y:${height / geometry.height}"><span class="hwb-css-marker__label">${
+  return `<span aria-hidden="true" class="hwb-css-marker${compactClass}" style="--hwb-marker-color:${color};--hwb-marker-font-size:${labelStyle.fontSize}px;--hwb-marker-scale-x:${options.size / geometry.width};--hwb-marker-scale-y:${height / geometry.height}">${outline}${special}<span class="hwb-css-marker__label">${
     label ? escapeHtmlText(label) : ''
   }</span></span>`;
 }
 
 // Static CSS masks preserve the SVG contour and border without adding SVG nodes
 // or per-marker SVG filters to Leaflet's DOM.
-function pinMask(strokeWidth: number) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${geometry.width} ${geometry.height}"><path d="${geometry.pinPath}" fill="black" stroke="black" stroke-width="${strokeWidth}"/></svg>`;
+function pinMask(strokeWidth: number, path = geometry.pinPath) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${geometry.width} ${geometry.height}"><path d="${path}" fill="black" stroke="black" stroke-width="${strokeWidth}"/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
@@ -75,22 +78,37 @@ export const WEB_MAP_MARKER_CSS = `
   background: var(--hwb-marker-color);
   mask-image: ${pinMask(0)};
 }
+.hwb-marker-star, .hwb-marker-outline {
+  position: absolute;
+  inset: 0;
+  mask-size: 100% 100%;
+}
+.hwb-marker-star {
+  z-index: 1;
+  background: white;
+  mask-image: ${pinMask(0, geometry.starPath)};
+}
+.hwb-marker-outline {
+  z-index: -1;
+  background: ${geometry.textColor};
+  mask-image: ${pinMask(6)};
+}
 .hwb-css-marker__label {
   align-items: center;
   background: #fff;
-  border-radius: 50%;
+  border-radius: 999px;
   box-sizing: border-box;
-  color: #111;
+  color: ${geometry.textColor};
   display: flex;
   font: 700 var(--hwb-marker-font-size)/1 Arial, Helvetica, sans-serif;
-  height: var(--hwb-marker-badge-width);
+  height: ${geometry.badgeHeight}px;
   justify-content: center;
   left: 50%;
   padding: 0;
   position: absolute;
   top: ${geometry.badgeY}px;
   transform: translate(-50%, -50%);
-  width: var(--hwb-marker-badge-width);
+  width: ${geometry.badgeWidth}px;
   z-index: 1;
 }
 .hwb-css-marker--compact {
