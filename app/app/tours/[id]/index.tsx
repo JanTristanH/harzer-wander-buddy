@@ -1173,10 +1173,7 @@ function ClassicTourEditor() {
   }, [isSaveSuccessToastVisible, saveStatus]);
 
   useEffect(() => {
-    if (isEditMode) {
-      return;
-    }
-
+    // Feedback belongs to the selected point and the current editing session.
     if (poiAddedFeedbackTimeoutRef.current) {
       clearTimeout(poiAddedFeedbackTimeoutRef.current);
       poiAddedFeedbackTimeoutRef.current = null;
@@ -1185,7 +1182,7 @@ function ClassicTourEditor() {
     poiAddedFeedbackProgress.setValue(1);
     setShowPoiAddedFeedback(false);
     addPoiButtonScale.value = 1;
-  }, [addPoiButtonScale, isEditMode, poiAddedFeedbackProgress]);
+  }, [addPoiButtonScale, isEditMode, poiAddedFeedbackProgress, selectedMapItemId]);
 
   useEffect(() => {
     if (!shouldShowTourMetricsGlow) {
@@ -2295,6 +2292,7 @@ function ClassicTourEditor() {
         return;
       }
 
+      setShowPoiAddedFeedback(false);
       setDraftPoiIds((current) => current.filter((_, currentIndex) => currentIndex !== draftIndex));
       closeRemoveVisitDialog();
     },
@@ -2937,6 +2935,8 @@ function ClassicTourEditor() {
               </View>
               <View style={styles.pathActions}>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Navigation starten"
                   onPress={() => handleStartNavigation(selectedMapItem)}
                   style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
                   >
@@ -2951,6 +2951,8 @@ function ClassicTourEditor() {
               <Animated.View style={[styles.mapBottomActionButton, addPoiButtonAnimatedStyle]}>
                 <Pressable
                   disabled={editingBlocked}
+                  accessibilityRole="button"
+                  accessibilityLabel={selectedItemInTourCount > 0 ? 'Nochmals hinzufügen' : 'Zur Tour hinzufügen'}
                   onPress={handleAppendSelectedPoi}
                   style={({ pressed }) => [
                     styles.addButton,
@@ -2986,6 +2988,8 @@ function ClassicTourEditor() {
               {selectedItemInTourCount > 0 ? (
                 <Pressable
                   disabled={editingBlocked}
+                  accessibilityRole="button"
+                  accessibilityLabel="Aus Tour entfernen"
                   onPress={handleRemoveSelectedPoi}
                   style={({ pressed }) => [
                     styles.removeButton,
@@ -3020,6 +3024,7 @@ function ClassicTourEditor() {
             </View>
           </View>
           <Pressable
+            accessibilityRole="button"
             onPress={() => void openExternalPlaceInGoogleMaps()}
             style={({ pressed }) => [styles.addButton, styles.mapBottomActionButton, pressed && styles.pressed]}>
             <Text style={styles.addButtonLabel}>In Google Maps öffnen</Text>
@@ -4169,6 +4174,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   addButton: {
+    minHeight: Layout.touchTarget,
     backgroundColor: '#2e6b4b',
     borderRadius: 10,
     paddingHorizontal: 10,
@@ -4199,6 +4205,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f5f3ee',
   },
   removeButton: {
+    minHeight: Layout.touchTarget,
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 10,
