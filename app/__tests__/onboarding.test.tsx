@@ -1,22 +1,34 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, renderAsync, screen } from '@testing-library/react-native';
 import { Alert } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import OnboardingScreen from '@/app/onboarding';
+import { readOnboardingPlanDraft, saveOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { createFriendRequest, removeFriendship, searchUsers, type FriendsOverviewData, updateCurrentUserProfile, uploadProfileImage } from '@/lib/api';
 
 const mockOverview: FriendsOverviewData = { currentUserId: 'test-user', friends: [], incomingRequests: [], outgoingRequests: [], friendCount: 0, incomingRequestCount: 0, outgoingRequestCount: 0 };
 const mockReplace = jest.fn();
+const mockPush = jest.fn();
+let mockRequestedVariant: string | undefined;
 const mockComplete = jest.fn();
 const mockSetProfile = jest.fn();
 const mockQueryClient = { prefetchQuery: jest.fn().mockResolvedValue(undefined), setQueryData: jest.fn(), invalidateQueries: jest.fn() };
 const mockClaims = { sub: 'test-user', name: 'Alex', picture: 'https://example.com/old.png' };
 const mockProfile = { id: 'test-user', name: 'Alex', picture: mockClaims.picture };
 const mockAuth = { accessToken: 'token', isAuthenticated: true, canPerformWrites: true,
-  currentUserProfile: mockProfile, completeOnboarding: mockComplete, setCurrentUserProfile: mockSetProfile, logout: jest.fn() };
+  hasCompletedOnboarding: false, currentUserProfile: mockProfile, completeOnboarding: mockComplete, setCurrentUserProfile: mockSetProfile, logout: jest.fn() };
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace, push: jest.fn() }), Redirect: () => null }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }), useLocalSearchParams: () => ({ variant: mockRequestedVariant }), Redirect: () => null, Link: ({ children }: { children: React.ReactNode }) => children }));
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
+jest.mock('@/components/onboarding-buddy', () => ({ OnboardingBuddy: () => null }));
+jest.mock('@/lib/onboarding-plan-draft', () => ({
+  clearOnboardingPlanDraft: jest.fn().mockResolvedValue(undefined),
+  readOnboardingPlanDraft: jest.fn(),
+  saveOnboardingPlanDraft: jest.fn(),
+}));
+jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
 jest.mock('expo-asset', () => ({ Asset: Object.assign(class Asset {}, { fromModule: () => ({ uri: 'asset:/avatar.png' }) }) }));
 jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(), launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-location', () => ({ getForegroundPermissionsAsync: jest.fn(), requestForegroundPermissionsAsync: jest.fn() }));
@@ -29,7 +41,11 @@ jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'basic' } }));
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockRequestedVariant = undefined;
   mockAuth.canPerformWrites = true;
+  mockAuth.isAuthenticated = true;
+  mockAuth.hasCompletedOnboarding = false;
+  jest.mocked(readOnboardingPlanDraft).mockResolvedValue(null);
   mockOverview.outgoingRequests = [];
   (Location.getForegroundPermissionsAsync as jest.Mock).mockResolvedValue({ granted: false, status: 'undetermined' });
   (updateCurrentUserProfile as jest.Mock).mockImplementation(async (_token, updates) => updates);
@@ -37,19 +53,43 @@ beforeEach(() => {
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
 
-async function advance(label = 'Weiter') {
-  await act(async () => { fireEvent.press(screen.getByRole('button', { name: label })); });
+async function renderOnboarding() {
+  await renderAsync(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
+      <OnboardingScreen />
+    </SafeAreaProvider>
+  );
 }
+
+async function advance(label = 'Weiter') {
+  const button = await screen.findByRole('button', { name: label });
+  await act(async () => { fireEvent.press(button); });
+}
+function chooseStyle(name: RegExp) {
+  fireEvent.press(screen.getByRole('radio', { name }));
+}
+
+async function reachStyles() {
+  await advance('Beispielrunde ansehen');
+  await advance('Meine Runde vorbereiten');
+}
+
+async function openProfileSetup() {
+  await reachStyles();
+  chooseStyle(/Ohne Vorgaben starten/);
+  await advance('Profil zuerst einrichten');
+}
+
 async function openAvatarStep() {
-  render(<OnboardingScreen />);
-  await advance('Los geht’s');
+  await renderOnboarding();
+  await openProfileSetup();
   await advance();
 }
 
 test('guides through separate steps, validates the name and retains edits when going back', async () => {
-  render(<OnboardingScreen />);
+  await renderOnboarding();
   expect(screen.queryByLabelText('Dein Anzeigename')).toBeNull();
-  await advance('Los geht’s');
+  await openProfileSetup();
   fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), '');
   expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled();
   fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), 'Wanderalex');
@@ -176,4 +216,58 @@ test('onboarding shows persisted requests with the shared recall action', async 
   const confirmation = jest.mocked(Alert.alert).mock.calls.find((call) => call[0] === 'Anfrage zurueckrufen?');
   await act(async () => { confirmation![2]!.find((button) => button.text === 'Zurueckrufen')!.onPress!(); });
   expect(removeFriendship).toHaveBeenCalledWith('token', 'friendship');
+});
+
+test('A shows the chosen settings inline and opens the planner directly', async () => {
+  await renderOnboarding();
+  await reachStyles();
+  expect(screen.getByRole('button', { name: 'Zu den Stempelstellen' })).toBeDisabled();
+  chooseStyle(/Stempeljagd/);
+  expect(screen.getByText('Bis zu 2 Std. Wanderzeit · mind. 2 Stempelstellen')).toBeTruthy();
+  expect(screen.queryByLabelText('Dein Anzeigename')).toBeNull();
+  await advance('Zur Tourenplanung');
+  expect(mockComplete).toHaveBeenCalledTimes(1);
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'collect' } });
+});
+
+test('B shows the settings on a separate step, preserves selection on back and lets users clear it', async () => {
+  mockRequestedVariant = 'b';
+  await renderOnboarding();
+  await reachStyles();
+  chooseStyle(/Lange Runde/);
+  expect(screen.queryByText(/Bis zu 3 Std./)).toBeNull();
+  await advance('Meine Vorgaben ansehen');
+  expect(screen.getByText('Bis zu 3 Std. Wanderzeit · mind. 1 Stempelstelle')).toBeTruthy();
+  await advance('Vorheriger Schritt');
+  expect(screen.getByRole('radio', { name: /Lange Runde/ })).toBeChecked();
+  chooseStyle(/Ohne Vorgaben starten/);
+  await advance('Meine Vorgaben ansehen');
+  await advance('Zu den Stempelstellen');
+  expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+});
+
+test('guests see their payoff before sign-in and the selection is saved for continuation', async () => {
+  mockAuth.isAuthenticated = false;
+  mockAuth.canPerformWrites = false;
+  mockRequestedVariant = 'b';
+  await renderOnboarding();
+  await reachStyles();
+  chooseStyle(/Kurze Auszeit/);
+  await advance('Meine Vorgaben ansehen');
+  expect(screen.getByText('Bis zu 1 Std. Wanderzeit · mind. 1 Stempelstelle')).toBeTruthy();
+  expect(mockPush).not.toHaveBeenCalled();
+  await advance('Anmelden und Tour planen');
+  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'b', style: 'break' });
+  expect(mockPush).toHaveBeenCalledWith('/login');
+  expect(mockComplete).not.toHaveBeenCalled();
+});
+
+test('after sign-in a returning account resumes its plan without rewriting onboarding completion', async () => {
+  mockAuth.hasCompletedOnboarding = true;
+  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'b', style: 'explore' });
+  await renderOnboarding();
+  expect(await screen.findByText(/Bis zu 3 Std./)).toBeTruthy();
+  await advance('Zur Tourenplanung');
+  expect(mockComplete).not.toHaveBeenCalled();
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'explore' } });
 });

@@ -1,4 +1,11 @@
+import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
+import { Design } from '@/constants/theme';
+import { StampCatalogFilters } from '@/components/stamp-catalog-filters';
+import { MAP_DETAIL_LONGITUDE_DELTA, isMapStampVisible } from '@/lib/map-stamp-visibility';
+import { isSpecialStamp, stampThemes, type StampTypeFilter } from '@/lib/stamp-catalog';
+import { specialMarkerVisualKind } from '@/lib/group-marker';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
+import { parseActiveNotices } from '@/lib/stamp-notices';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { Feather } from '@expo/vector-icons';
 import { isStaticWebsite, openStaticStampArticle } from '@/lib/static-website';
@@ -91,6 +98,7 @@ type BaseMarkerItem = {
   coordinate: Coordinate;
   title: string;
   description?: string;
+  activeNotices?: string;
   imageUrl?: string;
 };
 
@@ -98,6 +106,8 @@ type StampMarkerItem = BaseMarkerItem & {
   kind: MapStamp['kind'];
   number?: string;
   stampId: string;
+  special: boolean;
+  themes: string[];
   visitedAt?: string;
   groupSize?: number;
   totalGroupStampings?: number;
@@ -126,7 +136,7 @@ const HARZ_REGION: Region = {
   longitudeDelta: 0.42,
 };
 
-const PARKING_HIDE_LONGITUDE_DELTA = 0.18;
+const PARKING_HIDE_LONGITUDE_DELTA = MAP_DETAIL_LONGITUDE_DELTA;
 const WEB_MARKER_DIAGNOSTIC_INTERVAL_MS = 4000;
 const WEB_MARKER_BUILD_WARN_MS = 14;
 const WEB_LONG_TASK_WARN_MS = 100;
@@ -134,7 +144,7 @@ const MIN_ZOOM_DELTA = 0.0018;
 const MAX_ZOOM_DELTA = 1.2;
 const CAMERA_MIN_ZOOM = 2;
 const CAMERA_MAX_ZOOM = 19;
-const MAP_EDGE_PADDING = { top: 140, right: 64, bottom: 260, left: 64 };
+const MAP_EDGE_PADDING = { top: 180, right: 80, bottom: 128, left: 48 };
 const MAP_TOP_CONTROLS_TOP = 12;
 const MAP_TOP_CONTROLS_HEIGHT = 90;
 const MAP_TOP_CONTROLS_CLEARANCE = 12;
@@ -232,6 +242,10 @@ function preventCancelableDefault(event: Event) {
 }
 
 function markerColors(kind: MarkerKind | StampMarkerVisualKind) {
+  if (kind.startsWith('special-')) {
+    const fill = kind === 'special-visited-stamp' ? '#5b3285' : kind === 'special-group-partial-stamp' ? '#9165b8' : '#7851a9';
+    return { fill, shadow: 'rgba(67,35,95,0.22)', text: '#fff', badgeFill: '#efe6f8', badgeText: '#5b3285' };
+  }
   if (kind === 'group-open-stamp') {
     return {
       fill: '#b9574d',
@@ -254,11 +268,11 @@ function markerColors(kind: MarkerKind | StampMarkerVisualKind) {
 
   if (kind === 'visited-stamp') {
     return {
-      fill: '#2e6b4b',
+      fill: Design.color.brand,
       shadow: 'rgba(20,30,20,0.22)',
-      text: '#f5f3ee',
+      text: Design.color.canvas,
       badgeFill: '#deebe2',
-      badgeText: '#2e6b4b',
+      badgeText: Design.color.brand,
     };
   }
 
@@ -266,7 +280,7 @@ function markerColors(kind: MarkerKind | StampMarkerVisualKind) {
     return {
       fill: '#c1a093',
       shadow: 'rgba(20,30,20,0.18)',
-      text: '#f5f3ee',
+      text: Design.color.canvas,
       badgeFill: '#f0e7e0',
       badgeText: '#7d5f52',
     };
@@ -275,7 +289,7 @@ function markerColors(kind: MarkerKind | StampMarkerVisualKind) {
   return {
     fill: '#2f7dd7',
     shadow: 'rgba(24,57,99,0.18)',
-    text: '#f5f3ee',
+    text: Design.color.canvas,
     badgeFill: '#e3effc',
     badgeText: '#2f7dd7',
   };
@@ -508,7 +522,7 @@ function stampMarkerAccessibilityLabel(
   const number = normalizeStampMarkerToken(item.number) ?? '--';
 
   if (!groupActive) {
-    return `Stempel ${number}: ${item.title}, ${
+    return `${item.special ? 'Sonderstempel' : 'Stempel'} ${number}: ${item.title}, ${
       item.kind === 'visited-stamp' ? 'besucht' : 'unbesucht'
     }`;
   }
@@ -516,13 +530,13 @@ function stampMarkerAccessibilityLabel(
   const groupSize = Math.max(1, item.groupSize ?? 1);
   const visitedCount = Math.max(0, Math.min(groupSize, item.totalGroupStampings ?? 0));
   const groupStatus =
-    visualKind === 'visited-stamp'
+    (visualKind === 'visited-stamp' || visualKind === 'special-visited-stamp')
       ? 'vollständig besucht'
-      : visualKind === 'group-partial-stamp'
+      : (visualKind === 'group-partial-stamp' || visualKind === 'special-group-partial-stamp')
         ? 'teilweise besucht'
         : 'unbesucht';
 
-  return `Stempel ${number}: ${item.title}, Wandergruppe ${groupStatus}, ${visitedCount} von ${groupSize} besucht`;
+  return `${item.special ? 'Sonderstempel' : 'Stempel'} ${number}: ${item.title}, Wandergruppe ${groupStatus}, ${visitedCount} von ${groupSize} besucht`;
 }
 
 type SearchResultRank = {
@@ -588,6 +602,170 @@ function rankSearchResult(item: MarkerItem, normalizedQuery: string): SearchResu
   return null;
 }
 
+const StampMarker = React.memo(function StampMarker({
+  stampItem, identifier, isGroupActive, groupSize, onSelect, selected,
+}: {
+  stampItem: StampMarkerItem;
+  identifier: string;
+  isGroupActive: boolean;
+  groupSize: number;
+  onSelect: (item: MarkerItem) => void;
+  selected?: boolean;
+}) {
+  const label = normalizeStampMarkerToken(stampItem.number) || '--';
+  const baseKind = resolveStampMarkerVisualKind({
+    groupActive: isGroupActive,
+    groupSize: stampItem.groupSize ?? groupSize,
+    personalKind: stampItem.kind,
+    totalGroupStampings: stampItem.totalGroupStampings ?? 0,
+  });
+  const visualKind = stampItem.special ? specialMarkerVisualKind(baseKind) : baseKind;
+  const image = getPreGeneratedMapMarkerImageSource({ kind: visualKind, label });
+  const colors = markerColors(visualKind);
+  const hasNotice = parseActiveNotices(stampItem.activeNotices).length > 0;
+  const accessibilityLabel = (hasNotice ? 'Aktuelle Sperrung oder Meldung. ' : '') + stampMarkerAccessibilityLabel(
+    stampItem,
+    visualKind,
+    isGroupActive
+  );
+  const usesGeneratedGroupBackground =
+    visualKind === 'group-open-stamp' ||
+    visualKind === 'group-partial-stamp' ||
+    visualKind === 'special-group-open-stamp' || visualKind === 'special-group-partial-stamp';
+
+  if (usesGeneratedGroupBackground && image) {
+    const badge = groupMarkerBadgeDimensions(label);
+    return (
+      <Marker
+        accessibilityLabel={accessibilityLabel}
+        noticeBadge={hasNotice}
+        anchor={MARKER_ANCHOR}
+        coordinate={stampItem.coordinate}
+        identifier={identifier}
+        key={`${stampItem.id}:${hasNotice}:${visualKind}`}
+        onPress={() => onSelect(stampItem)}
+        selected={selected}
+        tracksViewChanges={false}
+        zIndex={markerZIndex(stampItem.kind)}>
+        <View collapsable={false} style={styles.generatedGroupMarker}>
+          <Image
+            resizeMode="stretch"
+            source={image}
+            style={styles.generatedGroupMarkerBackground}
+          />
+          <View style={[styles.generatedGroupMarkerBadgePositioner, { top: badge.top }]}>
+            <View
+              style={[
+                styles.generatedGroupMarkerBadge,
+                { width: badge.diameter, height: badge.diameter },
+              ]}>
+              <Text style={styles.generatedGroupMarkerLabel}>{label}</Text>
+            </View>
+          </View>
+        </View>
+      </Marker>
+    );
+  }
+
+  if (!image) {
+    return (
+      <Marker
+        accessibilityLabel={accessibilityLabel}
+        noticeBadge={hasNotice}
+        anchor={MARKER_ANCHOR}
+        coordinate={stampItem.coordinate}
+        identifier={identifier}
+        key={`${stampItem.id}:${hasNotice}:${visualKind}:fallback`}
+        onPress={() => onSelect(stampItem)}
+        selected={selected}
+        pinColor={Platform.OS === 'web' ? colors.fill : undefined}
+        tracksViewChanges={false}
+        zIndex={markerZIndex(stampItem.kind)}>
+        <View collapsable={false} style={styles.pinMarker}>
+          <View
+            style={[
+              styles.pinHead,
+              styles.stampMarkerHead,
+              { backgroundColor: colors.fill, shadowColor: colors.shadow },
+            ]}>
+            <Text style={[styles.stampMarkerText, { color: colors.text }]}>{label}</Text>
+          </View>
+          <View style={styles.pinTipWrap}>
+            <View style={[styles.pinTip, { backgroundColor: colors.fill }]} />
+          </View>
+        </View>
+      </Marker>
+    );
+  }
+
+  return (
+    <Marker
+      accessibilityLabel={accessibilityLabel}
+      noticeBadge={hasNotice}
+      anchor={MARKER_ANCHOR}
+      coordinate={stampItem.coordinate}
+      identifier={identifier}
+      image={image}
+      key={`${stampItem.id}:${hasNotice}:${visualKind}`}
+      onPress={() => onSelect(stampItem)}
+      selected={selected}
+      pinColor={undefined}
+      tracksViewChanges={false}
+      zIndex={markerZIndex(stampItem.kind)}
+    />
+  );
+});
+
+const ParkingMarker = React.memo(function ParkingMarker({ item, onSelect, selected }: {
+  item: ParkingMarkerItem;
+  onSelect: (item: MarkerItem) => void;
+  selected: boolean;
+}) {
+  const markerImage = getPreGeneratedMapMarkerImageSource({ kind: 'parking', label: 'P' });
+  const colors = markerColors(item.kind);
+
+  if (!markerImage) {
+    return (
+      <Marker
+        accessibilityLabel={`Parkplatz: ${item.title}`}
+        anchor={MARKER_ANCHOR}
+        coordinate={item.coordinate}
+        identifier={item.id}
+        onPress={() => onSelect(item)}
+        selected={selected}
+        zIndex={markerZIndex(item.kind)}>
+        <View collapsable={false} style={styles.pinMarker}>
+          <View
+            style={[
+              styles.pinHead,
+              styles.parkingMarkerHead,
+              { backgroundColor: colors.fill, shadowColor: colors.shadow },
+            ]}>
+            <Text style={[styles.parkingMarkerText, { color: colors.text }]}>P</Text>
+          </View>
+          <View style={styles.pinTipWrap}>
+            <View style={[styles.pinTip, styles.pinTipCompact, { backgroundColor: colors.fill }]} />
+          </View>
+        </View>
+      </Marker>
+    );
+  }
+
+  return (
+    <Marker
+      accessibilityLabel={`Parkplatz: ${item.title}`}
+      anchor={MARKER_ANCHOR}
+      coordinate={item.coordinate}
+      identifier={item.id}
+      image={markerImage}
+      onPress={() => onSelect(item)}
+        selected={selected}
+      tracksViewChanges={false}
+      zIndex={markerZIndex(item.kind)}
+    />
+  );
+});
+
 export default function MapScreen() {
   const router = useRouter();
   const requireSignIn = useRequireSignInAction();
@@ -609,7 +787,7 @@ export default function MapScreen() {
   const searchInputRef = useRef<TextInput | null>(null);
   const requestedStampId = Array.isArray(params.stampId) ? params.stampId[0] : params.stampId;
   const requestedParkingId = Array.isArray(params.parkingId) ? params.parkingId[0] : params.parkingId;
-  const initialRegion = lastMapRegion ?? HARZ_REGION;
+  const [initialRegion] = useState(() => lastMapRegion ?? HARZ_REGION);
   const regionRef = useRef<Region>(initialRegion);
   const hasFittedInitialRegion = useRef(lastMapRegion !== null);
   const lastMarkerPressAtRef = useRef(0);
@@ -633,7 +811,9 @@ export default function MapScreen() {
   const [remoteSearchResults, setRemoteSearchResults] = useState<PlaceSearchResult[]>([]);
   const [isRemoteSearchLoading, setIsRemoteSearchLoading] = useState(false);
   const [remoteSearchError, setRemoteSearchError] = useState<string | null>(null);
-  const { locationState, userLocation, handleUserLocationChange, locateMe } = useMapLocation();
+  const { locationState, handleUserLocationChange, locateMe } = useMapLocation();
+  const [stampType, setStampType] = useState<StampTypeFilter>('auto');
+  const [stampTheme, setStampTheme] = useState('');
   const [visitFilter, setVisitFilter] = useState<VisitFilter>('all');
   const [showStamps, setShowStamps] = useState(true);
   const [showParking, setShowParking] = useState(true);
@@ -648,19 +828,6 @@ export default function MapScreen() {
   const [mapHeading, setMapHeading] = useState(0);
   const [nearestRouteMetrics, setNearestRouteMetrics] = useState<RouteMetrics | null>(null);
   const suppressSheetCompactUntilRef = useRef(0);
-  const stampMarkerVisualCacheRef = useRef<
-    Map<
-      string,
-      {
-        label: string;
-        image: ReturnType<typeof getPreGeneratedMapMarkerImageSource>;
-        visualKind: StampMarkerVisualKind;
-      }
-    >
-  >(new Map());
-  const parkingMarkerImageCacheRef = useRef<
-    ReturnType<typeof getPreGeneratedMapMarkerImageSource> | null | undefined
-  >(undefined);
   const stampMarkerBuildDurationMsRef = useRef(0);
   const parkingMarkerBuildDurationMsRef = useRef(0);
   const longTaskCountRef = useRef(0);
@@ -673,17 +840,6 @@ export default function MapScreen() {
     selectedItemIdRef.current = selectedItemId;
   }, [selectedItemId]);
 
-  const updateMapRegion = useCallback((nextRegion: Region) => {
-    regionRef.current = nextRegion;
-    lastMapRegion = nextRegion;
-
-    if (Platform.OS === 'web') {
-      startTransition(() => setRegion(nextRegion));
-      return;
-    }
-
-    setRegion(nextRegion);
-  }, []);
   const suppressSelectionSheetCompactionForProgrammaticMove = useCallback(
     (durationMs: number) => {
       suppressSheetCompactUntilRef.current = Date.now() + durationMs;
@@ -717,12 +873,13 @@ export default function MapScreen() {
     });
   }, [suppressSelectionSheetCompactionForAutoZoom]);
 
+  const stamps = data?.stamps;
   const stampItems = useMemo<StampMarkerItem[]>(() => {
-    if (!data) {
+    if (!stamps) {
       return [];
     }
 
-    return data.stamps
+    return stamps
       .map((stamp): StampMarkerItem | null => {
         const coordinate = extractCoordinate(stamp);
         if (!coordinate) {
@@ -735,9 +892,12 @@ export default function MapScreen() {
           coordinate,
           title: `${stamp.number || '--'} • ${stamp.name}`,
           description: stamp.description?.trim() || undefined,
+          activeNotices: stamp.activeNotices,
           imageUrl: stamp.heroImageUrl?.trim() || stamp.image?.trim() || undefined,
           number: stamp.number,
           stampId: stamp.ID,
+          special: isSpecialStamp(stamp),
+          themes: stampThemes(stamp),
           visitedAt: stamp.visitedAt,
           groupSize: stamp.groupSize,
           totalGroupStampings: stamp.totalGroupStampings,
@@ -745,14 +905,15 @@ export default function MapScreen() {
         } satisfies StampMarkerItem;
       })
       .filter((item): item is StampMarkerItem => item !== null);
-  }, [data]);
+  }, [stamps]);
 
+  const parkingSpots = data?.parkingSpots;
   const parkingItems = useMemo<ParkingMarkerItem[]>(() => {
-    if (!data) {
+    if (!parkingSpots) {
       return [];
     }
 
-    return data.parkingSpots
+    return parkingSpots
       .map((parkingSpot): ParkingMarkerItem | null => {
         const coordinate = extractCoordinate(parkingSpot);
         if (!coordinate) {
@@ -769,10 +930,48 @@ export default function MapScreen() {
         } satisfies ParkingMarkerItem;
       })
       .filter((item): item is ParkingMarkerItem => item !== null);
-  }, [data]);
+  }, [parkingSpots]);
 
+  const [webParkingItems, setWebParkingItems] = useState<ParkingMarkerItem[]>([]);
+  const updateWebParkingItems = useCallback((nextRegion: Region) => {
+    const next = showParking && nextRegion.longitudeDelta < PARKING_HIDE_LONGITUDE_DELTA
+      ? parkingItems.filter((item) => isCoordinateInPaddedRegion(item.coordinate, nextRegion))
+      : [];
+    setWebParkingItems((current) =>
+      next.length === current.length && next.every((item, index) => item === current[index]) ? current : next
+    );
+  }, [parkingItems, showParking]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') updateWebParkingItems(regionRef.current);
+  }, [updateWebParkingItems]);
+
+  const updateMapRegion = useCallback((nextRegion: Region) => {
+    const previousRegion = regionRef.current;
+    regionRef.current = nextRegion;
+    lastMapRegion = nextRegion;
+    if (Platform.OS === 'web') {
+      const wasDetailed = previousRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA;
+      const isDetailed = nextRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA;
+      if (!wasDetailed && !isDetailed) return;
+      startTransition(() => {
+        if (wasDetailed !== isDetailed) setRegion(nextRegion);
+        updateWebParkingItems(nextRegion);
+      });
+      return;
+    }
+
+    setRegion(nextRegion);
+  }, [updateWebParkingItems]);
+
+  const specialStampsVisible = isMapStampVisible({ special: true, type: stampType, longitudeDelta: region.longitudeDelta,
+    explicitFilter: Boolean(stampTheme || searchQuery.trim() || visitFilter !== 'all') });
+  const revealedSpecialStampId = stampType === 'auto' && !specialStampsVisible &&
+    stampItems.some((item) => item.special && item.id === selectedItemId) ? selectedItemId : null;
   const visibleStampItems = useMemo(() => {
     return stampItems.filter((item) => {
+      if ((item.special ? !specialStampsVisible && revealedSpecialStampId !== item.id : stampType === 'special') ||
+        (stampTheme && !item.themes.includes(stampTheme))) return false;
       if (!showStamps) {
         return false;
       }
@@ -787,31 +986,21 @@ export default function MapScreen() {
 
       return true;
     });
-  }, [showStamps, stampItems, visitFilter]);
+  }, [showStamps, stampItems, visitFilter, stampType, stampTheme, specialStampsVisible, revealedSpecialStampId]);
 
   // Keep all stamp markers mounted, including the 222 regular stamps on web.
   // A viewport update must not rebuild their elements or mount/unmount pins.
   const viewportStampItems = visibleStampItems;
 
-  const visibleParkingItems = useMemo(() => {
-    if (!showParking) {
-      return [];
-    }
+  const parkingVisibleAtZoom = region.longitudeDelta < PARKING_HIDE_LONGITUDE_DELTA;
+  const visibleParkingItems = useMemo(
+    () => showParking && parkingVisibleAtZoom ? parkingItems : [],
+    [parkingItems, parkingVisibleAtZoom, showParking]
+  );
 
-    if (region.longitudeDelta >= PARKING_HIDE_LONGITUDE_DELTA) {
-      return [];
-    }
-
-    return parkingItems;
-  }, [parkingItems, region.longitudeDelta, showParking]);
-
-  const viewportParkingItems = useMemo(() => {
-    if (Platform.OS !== 'web') {
-      return visibleParkingItems;
-    }
-
-    return visibleParkingItems.filter((item) => isCoordinateInPaddedRegion(item.coordinate, region));
-  }, [region, visibleParkingItems]);
+  const viewportParkingItems = Platform.OS === 'web' && parkingVisibleAtZoom && showParking
+    ? webParkingItems
+    : visibleParkingItems;
 
   const visibleItems = useMemo<MarkerItem[]>(
     () => [...visibleStampItems, ...visibleParkingItems],
@@ -820,36 +1009,6 @@ export default function MapScreen() {
   const allItems = useMemo<MarkerItem[]>(
     () => [...stampItems, ...parkingItems],
     [parkingItems, stampItems]
-  );
-
-  useEffect(() => {
-    stampMarkerVisualCacheRef.current.clear();
-  }, [stampItems]);
-
-  const getStampMarkerVisual = useCallback(
-    (stampItem: StampMarkerItem) => {
-      const label = normalizeStampMarkerToken(stampItem.number) || '--';
-      const visualKind = resolveStampMarkerVisualKind({
-        groupActive: isGroupActive,
-        groupSize: stampItem.groupSize ?? groupUserIds.length,
-        personalKind: stampItem.kind,
-        totalGroupStampings: stampItem.totalGroupStampings ?? 0,
-      });
-      const cacheKey = `${stampItem.id}:${visualKind}:${label}`;
-      const cached = stampMarkerVisualCacheRef.current.get(cacheKey);
-      if (cached) {
-        return cached;
-      }
-
-      const image = getPreGeneratedMapMarkerImageSource({
-        kind: visualKind,
-        label,
-      });
-      const nextEntry = { image, label, visualKind };
-      stampMarkerVisualCacheRef.current.set(cacheKey, nextEntry);
-      return nextEntry;
-    },
-    [groupUserIds.length, isGroupActive]
   );
 
   const handleMarkerPress = useCallback(
@@ -877,167 +1036,37 @@ export default function MapScreen() {
 
   const stampMarkerElements = useMemo(() => {
     const buildStartMs = getNowMs();
-    const elements = viewportStampItems.map((stampItem) => {
-      const visual = getStampMarkerVisual(stampItem);
-      const colors = markerColors(visual.visualKind);
-      const accessibilityLabel = stampMarkerAccessibilityLabel(
-        stampItem,
-        visual.visualKind,
-        isGroupActive
-      );
-      const usesGeneratedGroupBackground =
-        visual.visualKind === 'group-open-stamp' ||
-        visual.visualKind === 'group-partial-stamp';
-
-      if (usesGeneratedGroupBackground && visual.image) {
-        const badge = groupMarkerBadgeDimensions(visual.label);
-        return (
-          <Marker
-            accessibilityLabel={accessibilityLabel}
-            anchor={MARKER_ANCHOR}
-            coordinate={stampItem.coordinate}
-            identifier={stampItem.id}
-            key={`${stampItem.id}:${visual.visualKind}`}
-            onPress={() => handleMarkerPress(stampItem)}
-            tracksViewChanges={false}
-            zIndex={markerZIndex(stampItem.kind)}>
-            <View collapsable={false} style={styles.generatedGroupMarker}>
-              <Image
-                resizeMode="stretch"
-                source={visual.image}
-                style={styles.generatedGroupMarkerBackground}
-              />
-              <View style={[styles.generatedGroupMarkerBadgePositioner, { top: badge.top }]}>
-                <View
-                  style={[
-                    styles.generatedGroupMarkerBadge,
-                    { width: badge.diameter, height: badge.diameter },
-                  ]}>
-                  <Text style={styles.generatedGroupMarkerLabel}>{visual.label}</Text>
-                </View>
-              </View>
-            </View>
-          </Marker>
-        );
-      }
-
-      if (!visual.image) {
-        return (
-          <Marker
-            accessibilityLabel={accessibilityLabel}
-            anchor={MARKER_ANCHOR}
-            coordinate={stampItem.coordinate}
-            identifier={stampItem.id}
-            key={`${stampItem.id}:${visual.visualKind}:fallback`}
-            onPress={() => handleMarkerPress(stampItem)}
-            pinColor={Platform.OS === 'web' ? colors.fill : undefined}
-            tracksViewChanges={false}
-            zIndex={markerZIndex(stampItem.kind)}>
-            <View collapsable={false} style={styles.pinMarker}>
-              <View
-                style={[
-                  styles.pinHead,
-                  styles.stampMarkerHead,
-                  { backgroundColor: colors.fill, shadowColor: colors.shadow },
-                ]}>
-                <Text style={[styles.stampMarkerText, { color: colors.text }]}>{visual.label}</Text>
-              </View>
-              <View style={styles.pinTipWrap}>
-                <View style={[styles.pinTip, { backgroundColor: colors.fill }]} />
-              </View>
-            </View>
-          </Marker>
-        );
-      }
-
-      return (
-        <Marker
-          accessibilityLabel={accessibilityLabel}
-          anchor={MARKER_ANCHOR}
-          coordinate={stampItem.coordinate}
-          identifier={stampItem.id}
-          image={visual.image}
-          key={`${stampItem.id}:${visual.visualKind}`}
-          onPress={() => handleMarkerPress(stampItem)}
-          pinColor={undefined}
-          tracksViewChanges={false}
-          zIndex={markerZIndex(stampItem.kind)}
-        />
-      );
-    });
-
+    const elements = viewportStampItems.map((item) => (
+      <StampMarker
+        key={item.id}
+        identifier={item.id}
+        stampItem={item}
+        groupSize={groupUserIds.length}
+        isGroupActive={isGroupActive}
+        onSelect={handleMarkerPress}
+      />
+    ));
     stampMarkerBuildDurationMsRef.current = getNowMs() - buildStartMs;
     return elements;
-  }, [getStampMarkerVisual, handleMarkerPress, isGroupActive, viewportStampItems]);
-
-  const parkingMarkerElements = useMemo(() => {
-    const buildStartMs = getNowMs();
-    if (parkingMarkerImageCacheRef.current === undefined) {
-      parkingMarkerImageCacheRef.current = getPreGeneratedMapMarkerImageSource({
-        kind: 'parking',
-        label: 'P',
-      });
-    }
-
-    const markerImage = parkingMarkerImageCacheRef.current;
-    const elements = viewportParkingItems.map((item) => {
-      const colors = markerColors(item.kind);
-
-      if (!markerImage) {
-        return (
-          <Marker
-            accessibilityLabel={`Parkplatz: ${item.title}`}
-            anchor={MARKER_ANCHOR}
-            coordinate={item.coordinate}
-            identifier={item.id}
-            key={item.id}
-            onPress={() => handleMarkerPress(item)}
-            zIndex={markerZIndex(item.kind)}>
-            <View collapsable={false} style={styles.pinMarker}>
-              <View
-                style={[
-                  styles.pinHead,
-                  styles.parkingMarkerHead,
-                  { backgroundColor: colors.fill, shadowColor: colors.shadow },
-                ]}>
-                <Text style={[styles.parkingMarkerText, { color: colors.text }]}>P</Text>
-              </View>
-              <View style={styles.pinTipWrap}>
-                <View style={[styles.pinTip, styles.pinTipCompact, { backgroundColor: colors.fill }]} />
-              </View>
-            </View>
-          </Marker>
-        );
-      }
-
-      return (
-        <Marker
-          accessibilityLabel={`Parkplatz: ${item.title}`}
-          anchor={MARKER_ANCHOR}
-          coordinate={item.coordinate}
-          identifier={item.id}
-          image={markerImage}
-          key={item.id}
-          onPress={() => handleMarkerPress(item)}
-          pinColor={undefined}
-          tracksViewChanges={false}
-          zIndex={markerZIndex(item.kind)}
-        />
-      );
-    });
-
-    parkingMarkerBuildDurationMsRef.current = getNowMs() - buildStartMs;
-    return elements;
-  }, [handleMarkerPress, viewportParkingItems]);
+  }, [groupUserIds.length, handleMarkerPress, isGroupActive, viewportStampItems]);
 
   const selectedStampMarkerElements = useMemo(
     () => selectMapMarker(stampMarkerElements, selectedItemId),
     [stampMarkerElements, selectedItemId]
   );
-  const selectedParkingMarkerElements = useMemo(
-    () => selectMapMarker(parkingMarkerElements, selectedItemId),
-    [parkingMarkerElements, selectedItemId]
-  );
+  const selectedParkingMarkerElements = useMemo(() => {
+    const buildStartMs = getNowMs();
+    const elements = viewportParkingItems.map((item) => (
+      <ParkingMarker
+        key={item.id}
+        item={item}
+        onSelect={handleMarkerPress}
+        selected={selectedItemId === item.id}
+      />
+    ));
+    parkingMarkerBuildDurationMsRef.current = getNowMs() - buildStartMs;
+    return elements;
+  }, [handleMarkerPress, selectedItemId, viewportParkingItems]);
 
   useEffect(() => {
     if (!localhostPerfEnabled || typeof window === 'undefined' || typeof PerformanceObserver === 'undefined') {
@@ -1474,6 +1503,7 @@ export default function MapScreen() {
   const handleLocateMePress = useCallback(async () => {
     const coordinate = await locateMe();
     if (!coordinate) {
+      Alert.alert('Standort nicht verfügbar', 'Prüfe deine Standortfreigabe in den Systemeinstellungen. Du kannst die Karte auch ohne Standort nutzen.');
       return;
     }
 
@@ -2200,7 +2230,7 @@ export default function MapScreen() {
           setIsSearchFocused(false);
         }}
         onRegionChangeComplete={handleRegionChangeComplete}
-        onRegionChange={handleRegionChange}
+        onRegionChange={selectedItem && selectionSheetMode === 'expanded' ? handleRegionChange : undefined}
         showsCompass={false}
         showsUserLocation={locationState === 'granted'}
         showsMyLocationButton={false}
@@ -2256,8 +2286,10 @@ export default function MapScreen() {
 
                     setIsSearchFocused(true);
                   }}
-                  placeholder="Suche Stempel oder Parkplatz"
-                  placeholderTextColor="#7b8776"
+                  accessibilityLabel="Stempelstellen und Parkplätze suchen"
+                  returnKeyType="search"
+                  placeholder={isAuthenticated ? "Stempel oder Ort" : "Stempel oder Parkplatz suchen"}
+                  placeholderTextColor={Design.color.muted}
                   style={styles.searchInput}
                   value={searchQuery}
                 />
@@ -2268,8 +2300,11 @@ export default function MapScreen() {
                 remoteSearchResults.length > 0 ||
                 isRemoteSearchLoading ||
                 remoteSearchError ||
-                showOfflineSearchHint) ? (
+                showOfflineSearchHint || searchQuery.trim().length > 0) ? (
                 <View style={styles.searchResultsPopover}>
+                  {searchQuery.trim().length > 0 && localSearchResults.length === 0 && remoteSearchResults.length === 0 && !isRemoteSearchLoading && !remoteSearchError && !showOfflineSearchHint ? (
+                    <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Keine Treffer. Versuche eine andere Nummer oder einen Ortsnamen.</Text>
+                  ) : null}
                   {localSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Kartenpunkte</Text> : null}
                   {localSearchResults.map((item) => (
                     <Pressable
@@ -2314,11 +2349,11 @@ export default function MapScreen() {
           </View>
 
           <View style={styles.secondaryControlsRow} testID="map-secondary-controls-row">
-            <Pressable onPress={handleManualRefresh} style={({ pressed }) => [styles.quickRefreshButton, pressed && styles.pressed]}>
-              <Feather color="#1e2a1e" name="refresh-cw" size={14} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Karte aktualisieren" onPress={handleManualRefresh} style={({ pressed }) => [styles.quickRefreshButton, pressed && styles.pressed]}>
+              <Feather color={Design.color.ink} name="refresh-cw" size={14} />
             </Pressable>
-            <Pressable onPress={() => setIsFilterOpen(true)} style={({ pressed }) => [styles.filterButton, pressed && styles.pressed]}>
-              <Feather color="#1e2a1e" name="sliders" size={14} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Kartenfilter öffnen" accessibilityState={{ expanded: isFilterOpen }} onPress={() => setIsFilterOpen(true)} style={({ pressed }) => [styles.filterButton, pressed && styles.pressed]}>
+              <Feather color={Design.color.ink} name="sliders" size={14} />
               <Text style={styles.filterButtonLabel}>Filter</Text>
             </Pressable>
           </View>
@@ -2326,7 +2361,7 @@ export default function MapScreen() {
 
         {!isMapNorthUp ? (
           <View style={[styles.compassControl, { top: topOverlayContentOffset }]}>
-            <Pressable onPress={handleResetNorthPress} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Karte nach Norden ausrichten" onPress={handleResetNorthPress} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
               <Feather color="#2e3a2e" name="compass" size={18} />
             </Pressable>
           </View>
@@ -2334,7 +2369,8 @@ export default function MapScreen() {
 
         <View style={[styles.zoomControls, { bottom: zoomControlsBottomOffset }]}>
           <Pressable
-            accessibilityLabel="Orte mich"
+            accessibilityLabel="Standort freigeben und anzeigen"
+            accessibilityState={{ busy: locationState === 'loading', disabled: locationState === 'loading' }}
             accessibilityRole="button"
             disabled={locationState === 'loading'}
             onPress={handleLocateMePress}
@@ -2343,12 +2379,12 @@ export default function MapScreen() {
               locationState === 'loading' && styles.disabledControl,
               pressed && styles.pressed,
             ]}>
-            <Feather color={userLocation ? '#2e3a2e' : '#9ba59a'} name="crosshair" size={19} />
+            <Feather color={Design.color.brand} name="crosshair" size={19} />
           </Pressable>
-          <Pressable onPress={() => zoomBy(1)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Karte vergrößern" onPress={() => zoomBy(1)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
             <Text style={styles.zoomButtonLabel}>+</Text>
           </Pressable>
-          <Pressable onPress={() => zoomBy(-1)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Karte verkleinern" onPress={() => zoomBy(-1)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
             <Text style={styles.zoomButtonLabel}>−</Text>
           </Pressable>
         </View>
@@ -2360,6 +2396,7 @@ export default function MapScreen() {
             item={{
               kind: selectedItem.kind,
               title: selectedItem.title,
+              activeNotices: selectedItem.activeNotices,
               description:
                 selectedItem.kind === 'parking' ? undefined : selectedItem.description,
               imageUrl: selectedItem.imageUrl,
@@ -2418,7 +2455,7 @@ export default function MapScreen() {
             <Pressable
               onPress={() => void handleOpenExternalPlaceInGoogleMaps()}
               style={({ pressed }) => [styles.externalPlaceButton, pressed && styles.pressed]}>
-              <Text style={styles.externalPlaceButtonLabel}>In Google Maps oeffnen</Text>
+              <Text style={styles.externalPlaceButtonLabel}>In Google Maps öffnen</Text>
             </Pressable>
           </View>
         ) : null}
@@ -2447,20 +2484,27 @@ export default function MapScreen() {
         />
       ) : null}
 
-      <Modal animationType="fade" onRequestClose={() => setIsFilterOpen(false)} transparent visible={isFilterOpen}>
+      <Modal accessibilityLabel="Kartenfilter" animationType="fade" onRequestClose={() => setIsFilterOpen(false)} transparent visible={isFilterOpen}>
         <View style={styles.modalBackdrop}>
           <Pressable onPress={() => setIsFilterOpen(false)} style={StyleSheet.absoluteFill} />
           <View style={[styles.filterPopover, { top: topOverlayContentOffset, width: filterPopoverWidth }]}>
-            <Text style={styles.filterTitle}>Filter</Text>
+            <Text accessibilityRole="header" style={styles.filterTitle}>Kartenfilter</Text>
 
+
+            <StampCatalogFilters automatic type={stampType} theme={stampTheme}
+              themes={[...new Set(stampItems.flatMap(item => item.themes))].sort()}
+              onTypeChange={setStampType} onThemeChange={setStampTheme} />
             <Text style={styles.filterSectionLabel}>Status</Text>
             <View style={styles.filterChipRow}>
-              {VISIT_FILTERS.map((filter) => {
+              {(isAuthenticated ? VISIT_FILTERS : VISIT_FILTERS.filter((filter) => filter.key === 'all')).map((filter) => {
                 const disabled = !showStamps;
                 const isActive = visitFilter === filter.key;
 
                 return (
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isActive, disabled }}
+                    aria-pressed={isActive}
                     disabled={disabled}
                     key={filter.key}
                     onPress={() => setVisitFilter(filter.key)}
@@ -2486,6 +2530,11 @@ export default function MapScreen() {
             <Text style={styles.filterSectionLabel}>Inhalt</Text>
             <View style={styles.toggleList}>
               <Pressable
+                accessibilityRole="switch"
+                accessibilityLabel="Stempelstellen anzeigen"
+                accessibilityState={{ checked: showStamps }}
+                aria-checked={showStamps}
+                {...checkableKeyboardProps(() => setShowStamps((current) => !current))}
                 onPress={() => setShowStamps((current) => !current)}
                 style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>
                 <Text style={styles.toggleLabel}>Stempel</Text>
@@ -2495,15 +2544,24 @@ export default function MapScreen() {
               </Pressable>
 
               <Pressable
+                accessibilityRole="switch"
+                accessibilityLabel="Parkplätze anzeigen"
+                accessibilityState={{ checked: showParking }}
+                aria-checked={showParking}
+                {...checkableKeyboardProps(() => setShowParking((current) => !current))}
                 onPress={() => setShowParking((current) => !current)}
                 style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>
-                <Text style={styles.toggleLabel}>Parkplaetze</Text>
+                <Text style={styles.toggleLabel}>Parkplätze</Text>
                 <View style={[styles.togglePill, showParking && styles.togglePillActive]}>
                   <View style={[styles.toggleThumb, showParking && styles.toggleThumbActive]} />
                 </View>
               </Pressable>
 
             </View>
+            <Text style={styles.toggleHint}>Nummer: Stempelstelle · P: Parkplatz</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Kartenfilter schließen" onPress={() => setIsFilterOpen(false)} style={styles.filterChip}>
+              <Text style={styles.filterChipLabel}>Fertig</Text>
+            </Pressable>
           </View>
         </View>
       </Modal>
@@ -2531,7 +2589,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   refreshBadgeText: {
-    color: '#2e6b4b',
+    color: Design.color.brand,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -2554,18 +2612,19 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   errorBannerTitle: {
-    color: '#1e2a1e',
+    color: Design.color.ink,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   errorBannerBody: {
-    color: '#6b7a6b',
+    color: Design.color.muted,
     fontSize: 13,
     lineHeight: 18,
     marginTop: 4,
   },
   topControls: {
+    maxWidth: 600,
     position: 'absolute',
     left: 16,
     right: 16,
@@ -2593,9 +2652,9 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     flexDirection: 'row',
     gap: 6,
-    backgroundColor: '#ffffff',
+    backgroundColor: Design.color.surface,
     borderRadius: 16,
-    minHeight: 40,
+    minHeight: Design.touch,
     paddingHorizontal: 16,
     paddingVertical: 10,
     alignItems: 'center',
@@ -2607,10 +2666,10 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   quickRefreshButton: {
-    width: 44,
-    height: 40,
+    width: Design.touch,
+    height: Design.touch,
     flexShrink: 0,
-    backgroundColor: '#ffffff',
+    backgroundColor: Design.color.surface,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2621,8 +2680,9 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   searchBar: {
-    width: '100%',
-    backgroundColor: '#ffffff',
+    minHeight: Design.touch,
+    justifyContent: 'center',    width: '100%',
+    backgroundColor: Design.color.surface,
     borderRadius: 18,
     paddingHorizontal: 16,
     paddingVertical: 10,
@@ -2634,9 +2694,9 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     width: '100%',
-    color: '#1e2a1e',
-    fontSize: 13,
-    lineHeight: 18,
+    color: Design.color.ink,
+    fontSize: 16,
+    lineHeight: 22,
     padding: 0,
   },
   searchResultsPopover: {
@@ -2644,7 +2704,7 @@ const styles = StyleSheet.create({
     top: 52,
     left: 0,
     right: 0,
-    backgroundColor: '#ffffff',
+    backgroundColor: Design.color.surface,
     borderRadius: 18,
     paddingVertical: 6,
     shadowColor: '#141e14',
@@ -2670,18 +2730,18 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   searchResultTitle: {
-    color: '#1e2a1e',
+    color: Design.color.ink,
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
   },
   searchResultMeta: {
-    color: '#6b7a6b',
+    color: Design.color.muted,
     fontSize: 11,
     lineHeight: 14,
   },
   searchStatusText: {
-    color: '#6b7a6b',
+    color: Design.color.muted,
     fontSize: 12,
     lineHeight: 16,
     paddingHorizontal: 14,
@@ -2703,7 +2763,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   externalPlaceTitle: {
-    color: '#1e2a1e',
+    color: Design.color.ink,
     fontSize: 15,
     lineHeight: 20,
     fontWeight: '700',
@@ -2728,7 +2788,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   filterButtonLabel: {
-    color: '#1e2a1e',
+    color: Design.color.ink,
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
@@ -2746,7 +2806,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
-    backgroundColor: '#ffffff',
+    backgroundColor: Design.color.surface,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#141e14',
@@ -2848,7 +2908,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
-    backgroundColor: '#ffffff',
+    backgroundColor: Design.color.surface,
     borderRadius: 22,
     paddingHorizontal: 14,
     paddingTop: 12,
@@ -2882,13 +2942,13 @@ const styles = StyleSheet.create({
     minWidth: 1,
   },
   detailTitle: {
-    color: '#1e2a1e',
+    color: Design.color.ink,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   detailDescription: {
-    color: '#6b7a6b',
+    color: Design.color.muted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -2912,7 +2972,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   detailBadgeTextVisited: {
-    color: '#2e6b4b',
+    color: Design.color.brand,
   },
   detailBadgeTextOpen: {
     color: '#7d5f52',
@@ -2921,7 +2981,7 @@ const styles = StyleSheet.create({
     color: '#2f7dd7',
   },
   detailMeta: {
-    color: '#6b7a6b',
+    color: Design.color.muted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -2931,7 +2991,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   detailAction: {
-    backgroundColor: '#2e6b4b',
+    backgroundColor: Design.color.brand,
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 10,
@@ -2939,7 +2999,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   detailActionLabel: {
-    color: '#f5f3ee',
+    color: Design.color.canvas,
     fontSize: 13,
     lineHeight: 16,
     fontWeight: '500',
@@ -2952,7 +3012,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 16,
     width: 300,
-    backgroundColor: '#ffffff',
+    backgroundColor: Design.color.surface,
     borderRadius: 22,
     paddingHorizontal: 16,
     paddingVertical: 16,
@@ -2964,13 +3024,13 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   filterTitle: {
-    color: '#1e2a1e',
+    color: Design.color.ink,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   filterSectionLabel: {
-    color: '#6b7a6b',
+    color: Design.color.muted,
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
@@ -2983,13 +3043,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   filterChip: {
-    borderRadius: 999,
+    minHeight: Design.touch,
+    justifyContent: 'center',    borderRadius: 999,
     backgroundColor: '#f2f0ea',
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   filterChipActive: {
-    backgroundColor: '#2e6b4b',
+    backgroundColor: Design.color.brand,
   },
   filterChipDisabled: {
     opacity: 0.5,
@@ -3001,7 +3062,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   filterChipLabelActive: {
-    color: '#f5f3ee',
+    color: Design.color.canvas,
   },
   filterChipLabelDisabled: {
     color: '#8b957f',
@@ -3010,7 +3071,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   toggleRow: {
-    flexDirection: 'row',
+    minHeight: Design.touch,    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 16,
@@ -3021,13 +3082,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   toggleLabel: {
-    color: '#1e2a1e',
+    color: Design.color.ink,
     fontSize: 14,
     lineHeight: 18,
     fontWeight: '600',
   },
   toggleHint: {
-    color: '#6b7a6b',
+    color: Design.color.muted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -3040,13 +3101,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   togglePillActive: {
-    backgroundColor: '#2e6b4b',
+    backgroundColor: Design.color.brand,
   },
   toggleThumb: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: '#ffffff',
+    backgroundColor: Design.color.surface,
   },
   toggleThumbActive: {
     alignSelf: 'flex-end',

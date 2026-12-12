@@ -3,11 +3,13 @@
   "compilerOptions": {
     "allowImportingTsExtensions": true,
     "strict": true,
+    "allowImportingTsExtensions": true,
     "paths": {
       "@/*": [
         "./*"
       ]
-    }
+    },
+    "allowImportingTsExtensions": true
   },
   "include": [
     "**/*.ts",

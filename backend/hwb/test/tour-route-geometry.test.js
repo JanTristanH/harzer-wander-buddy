@@ -24,9 +24,10 @@ test('saving a tour returns ordered, expanded geometry for existing legs and rep
     distanceMeters: 100, durationSeconds: 60, elevationGain: 12, elevationLoss: 8,
   }));
   await db.run(INSERT.into(TravelTimes).entries(legs));
+  const authorization = `Basic ${Buffer.from('alice:pass').toString('base64')}`;
   const response = await fetch(`${server.url}/odata/v4/api/updateTourByPOIList`, {
     method: 'POST',
-    headers: { authorization: `Basic ${Buffer.from('alice:pass').toString('base64')}`, 'content-type': 'application/json' },
+    headers: { authorization, 'content-type': 'application/json' },
     body: JSON.stringify({ TourID: tourId, POIList: `${a};${b};${a}` }),
   });
   const body = await response.json();
@@ -39,4 +40,18 @@ test('saving a tour returns ordered, expanded geometry for existing legs and rep
     assert.equal(entry.travelTime.toPoi, legs[index].toPoi);
     assert.equal(Number(entry.travelTime.elevationGain), 12);
   });
+
+  const query = Object.entries({
+    $select: 'tour_ID,travelTime_ID,rank',
+    $filter: `tour_ID eq ${tourId}`,
+    $expand: 'travelTime($select=ID,positionString,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss)',
+    $orderby: 'rank asc',
+  }).map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&');
+  const pathResponse = await fetch(`${server.url}/odata/v4/api/Tour2TravelTime?${query}`, {
+    headers: { authorization },
+  });
+  const pathBody = await pathResponse.json();
+  assert.equal(pathResponse.status, 200, JSON.stringify(pathBody));
+  assert.deepEqual(pathBody.value.map(entry => entry.travelTime_ID), legs.map(leg => leg.ID));
+  assert.ok(pathBody.value.every(entry => entry.travelTime.positionString === positionString));
 });

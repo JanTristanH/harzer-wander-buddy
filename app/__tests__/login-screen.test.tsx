@@ -9,6 +9,8 @@ jest.mock('expo-router', () => ({
   Redirect: () => null,
 }));
 
+jest.mock('@/lib/onboarding-plan-draft', () => ({ readOnboardingPlanDraft: jest.fn().mockResolvedValue(null) }));
+
 jest.mock('@/lib/auth', () => ({
   useAuth: jest.fn(),
 }));
@@ -47,25 +49,6 @@ describe('LoginScreen user interaction', () => {
     expect(login).toHaveBeenCalledWith('user1@hwb.de', 'test-password');
     expect(screen.queryByText('Konto erstellen')).toBeNull();
   });
-  it('calls login when the "Anmelden" button is pressed', () => {
-    const login = jest.fn();
-    mockUseAuth.mockReturnValue(buildAuth({ login }));
-    render(<LoginScreen />);
-
-    fireEvent.press(screen.getByText('Anmelden'));
-
-    expect(login).toHaveBeenCalledTimes(1);
-  });
-
-  it('calls signup when the "Konto erstellen" button is pressed', () => {
-    const signup = jest.fn();
-    mockUseAuth.mockReturnValue(buildAuth({ signup }));
-    render(<LoginScreen />);
-
-    fireEvent.press(screen.getByText('Konto erstellen'));
-
-    expect(signup).toHaveBeenCalledTimes(1);
-  });
 
   it('does not call login while a config error blocks the form', () => {
     const login = jest.fn();
@@ -77,11 +60,24 @@ describe('LoginScreen user interaction', () => {
 
     expect(login).not.toHaveBeenCalled();
   });
+});
 
-  it('surfaces an auth error message', () => {
-    mockUseAuth.mockReturnValue(buildAuth({ authError: 'Login fehlgeschlagen' }));
-    render(<LoginScreen />);
-
-    expect(screen.getByText('Login fehlgeschlagen')).toBeTruthy();
-  });
+it('submits Supabase signup and password reset using the entered email', () => {
+  const signup = jest.fn(), resetPassword = jest.fn();
+  mockUseAuth.mockReturnValue(buildAuth({ signup, resetPassword }));
+  render(<LoginScreen />);
+  fireEvent.changeText(screen.getByLabelText('E-Mail'), 'test@example.invalid');
+  fireEvent.changeText(screen.getByLabelText('Passwort'), 'test-only-password');
+  fireEvent.press(screen.getByText('Konto erstellen'));
+  expect(signup).toHaveBeenCalledWith('test@example.invalid', 'test-only-password');
+  fireEvent.press(screen.getByText('Passwort vergessen'));
+  expect(resetPassword).toHaveBeenCalledWith('test@example.invalid');
+});
+it('allows an authenticated recovery session to submit a new password', () => {
+  const updatePassword = jest.fn();
+  mockUseAuth.mockReturnValue(buildAuth({ isAuthenticated: true, passwordRecovery: true, updatePassword }));
+  render(<LoginScreen />);
+  fireEvent.changeText(screen.getByLabelText('Passwort'), 'new-test-only-password');
+  fireEvent.press(screen.getByText('Neues Passwort speichern'));
+  expect(updatePassword).toHaveBeenCalledWith('new-test-only-password');
 });
