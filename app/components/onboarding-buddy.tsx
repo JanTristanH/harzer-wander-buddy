@@ -43,17 +43,15 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
 
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: demo ? 1800 : 550,
-      easing: demo ? Easing.inOut(Easing.sin) : Easing.out(Easing.cubic),
+      duration: demo ? 1800 : hero ? 2100 : 550,
+      easing: hero ? Easing.linear : demo ? Easing.inOut(Easing.sin) : Easing.out(Easing.cubic),
       useNativeDriver: Platform.OS !== 'web',
     });
     animation.start();
     return () => animation.stop();
-  }, [cue, demo, progress, reducedMotion]);
+  }, [cue, demo, hero, progress, reducedMotion]);
 
-  const illustration = hero
-    ? reducedMotion ? require('@/assets/images/buddy/map-poster.png') : require('@/assets/images/buddy/map-loop.webp')
-    : icon === 'map-pin' || icon === 'compass' ? require('@/assets/images/buddy/telescope.png')
+  const illustration = icon === 'map-pin' || icon === 'compass' ? require('@/assets/images/buddy/telescope.png')
     : icon === 'users' ? require('@/assets/images/buddy/onBenchWithLetter.png')
     : icon === 'edit-3' ? require('@/assets/images/buddy/emptyNotebook.png')
     : icon === 'award' ? require('@/assets/images/buddy/stamp-success-badge.png')
@@ -66,7 +64,27 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
       importantForAccessibility="no-hide-descendants"
       aria-hidden
       style={[styles.scene, hero && styles.hero, demo && styles.demo]}>
-      {demo ? (
+      {hero ? (
+        <View style={styles.welcome}>
+          <View style={styles.halo} />
+          <Animated.View style={[styles.sun, { transform: [
+            { translateY: progress.interpolate({ inputRange: [0, 0.45, 1], outputRange: [22, 0, 0] }) },
+          ] }]} />
+          <Image source={bear} contentFit="contain" style={styles.heroBear} />
+          {trail.map(([left, top], index) => {
+            const start = 0.18 + index * 0.085;
+            return <Animated.View key={index} style={[styles.dot, { left, top,
+              opacity: progress.interpolate({ inputRange: [start, start + 0.12], outputRange: [0, 1], extrapolate: 'clamp' }),
+            }]} />;
+          })}
+          <Animated.View style={[styles.pin, {
+            opacity: progress.interpolate({ inputRange: [0, 0.72, 0.9, 1], outputRange: [0, 0, 1, 1] }),
+            transform: [{ translateY: progress.interpolate({ inputRange: [0, 0.72, 0.94, 1], outputRange: [-9, -9, 0, 0] }) }],
+          }]}>
+            <Feather name="map-pin" size={27} color="#315B43" />
+          </Animated.View>
+        </View>
+      ) : demo ? (
         <View style={styles.route}>
           <View style={styles.routeLoop} />
           <View style={[styles.landmark, styles.start]}><Feather name="flag" size={14} color="#315B43" /></View>
@@ -87,19 +105,19 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
         </View>
       ) : (
         <>
-          {!hero ? <View style={styles.backdrop} /> : null}
+          <View style={styles.backdrop} />
           <Animated.View style={{
             opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }),
             transform: [
-              { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [hero ? 13 : 7, 0] }) },
+              { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [7, 0] }) },
               { scale: progress.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0.86, 1.05, 1] }) },
             ],
           }}>
-            <Image source={illustration} contentFit="contain" style={hero ? styles.heroBear : styles.bear} />
-            <Animated.View style={[styles.badge, hero && styles.heroBadge, {
+            <Image source={illustration} contentFit="contain" style={styles.bear} />
+            <Animated.View style={[styles.badge, {
               transform: [{ scale: progress.interpolate({ inputRange: [0, 0.4, 0.8, 1], outputRange: [0, 0, 1.15, 1] }) }],
             }]}>
-              <Feather name={icon} size={hero ? 23 : 15} color="#294D3B" />
+              <Feather name={icon} size={15} color="#294D3B" />
             </Animated.View>
           </Animated.View>
         </>
@@ -107,6 +125,8 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
     </View>
   );
 }
+
+const trail = [[187, 131], [199, 135], [212, 134], [223, 127], [228, 115], [226, 102], [220, 91]];
 
 const styles = StyleSheet.create({
   scene: { height: 83, alignItems: 'center', justifyContent: 'center' },
@@ -133,11 +153,15 @@ const styles = StyleSheet.create({
     position: 'absolute', width: 82, height: 72, borderRadius: 40, backgroundColor: '#DEE7D4',
   },
   bear: { width: 78, height: 77 },
-  heroBear: { width: 188, height: 180 },
+  welcome: { width: 260, height: 190 },
+  halo: { position: 'absolute', left: 39, top: 10, width: 174, height: 174, borderRadius: 87, backgroundColor: '#DEE9D4' },
+  sun: { position: 'absolute', left: 35, top: 32, width: 46, height: 46, borderRadius: 23, backgroundColor: '#F6C772' },
+  heroBear: { position: 'absolute', left: 31, top: 8, width: 183, height: 183 },
+  dot: { position: 'absolute', width: 5, height: 5, borderRadius: 3, backgroundColor: '#547957' },
+  pin: { position: 'absolute', left: 203, top: 57 },
   badge: {
     position: 'absolute', right: -9, bottom: 1, height: 30, width: 30, borderRadius: 15,
     backgroundColor: '#F3D9B6', borderColor: '#F7F5EF', borderWidth: 2,
     alignItems: 'center', justifyContent: 'center',
   },
-  heroBadge: { height: 49, width: 49, borderRadius: 25, right: -2, bottom: 15, borderWidth: 4 },
 });
