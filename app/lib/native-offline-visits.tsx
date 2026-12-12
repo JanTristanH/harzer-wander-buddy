@@ -27,16 +27,15 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
   const [ready, setReady] = useState(false);
   const live = useRef({ auth, isOnline, userId: nativeUserId });
   live.current = { auth, isOnline, userId: nativeUserId };
-  const queueOwner = useRef<string | undefined>(undefined);
+  const queueOwner = queue?.userId;
 
   useEffect(() => {
     setReady(false);
     setStorageError(null);
     setSnapshot({ entries: [], syncing: false });
-    queueOwner.current = nativeUserId;
     if (!nativeUserId) { setQueue(null); return; }
     const next = new OfflineVisitQueue(AsyncStorage,
-      `hwb-offline-visits-v1:${encodeURIComponent(appConfig.backendUrl)}:${encodeURIComponent(nativeUserId)}`);
+      `hwb-offline-visits-v1:${encodeURIComponent(appConfig.backendUrl)}:${encodeURIComponent(nativeUserId)}`, nativeUserId);
     setQueue(next);
     let active = true;
     const unsubscribe = next.subscribe(() => {
@@ -49,7 +48,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
   }, [nativeUserId]);
 
   const flush = useCallback(async () => {
-    if (!queue || !ready || queue.syncing || !queue.entries.some((entry) => entry.status === 'pending') || queueOwner.current !== nativeUserId || !nativeUserId) return;
+    if (!queue || !ready || queue.syncing || !queue.entries.some((entry) => entry.status === 'pending') || queue.userId !== nativeUserId || !nativeUserId) return;
     const owner = nativeUserId;
     const confirmedIds: string[] = [];
     try {
@@ -81,7 +80,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
   }, [flush, isOnline, ready, snapshot.entries]);
 
   const record = useCallback(async (stamp: Stampbox) => {
-    if (!queue || !ready || !nativeUserId || queueOwner.current !== nativeUserId || storageError) {
+    if (!queue || !ready || !nativeUserId || queue.userId !== nativeUserId || storageError) {
       throw new Error(storageError || 'Lokaler Besuchsspeicher ist noch nicht bereit.');
     }
     // Capture once, before persistence; retries retain the actual visit time.
@@ -106,7 +105,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
     catch { setStorageError(STORE_ERROR); }
   }, [queryClient, queue]);
 
-  const ownsSnapshot = queueOwner.current === nativeUserId && Boolean(nativeUserId);
+  const ownsSnapshot = queueOwner === nativeUserId && Boolean(nativeUserId);
   return <OfflineVisitsContext.Provider value={{
     isNative: Platform.OS !== 'web',
     canRecord: ownsSnapshot && ready && !storageError,
