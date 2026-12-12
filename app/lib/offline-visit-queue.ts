@@ -20,7 +20,7 @@ export class OfflineVisitQueue {
   private writes: Promise<unknown> = Promise.resolve();
   private listeners = new Set<() => void>();
 
-  constructor(private storage: Storage, private key: string) { registerOfflineCache(this); }
+  constructor(private storage: Storage, private key: string, readonly userId?: string) { registerOfflineCache(this); }
 
   clear() { return this.serialize(() => this.save([])); }
 
