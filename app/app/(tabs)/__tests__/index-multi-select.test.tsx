@@ -157,6 +157,18 @@ it('does not delete any visits if preparation fails', async () => {
   expect(screen.getByText('Besuche konnten nicht geladen werden. Bitte erneut versuchen.')).toBeTruthy();
 });
 
+it('starts empty selection from the header button without a long press', async () => {
+  await openScreen();
+  fireEvent.press(screen.getByLabelText('Stempelstellen auswählen'));
+  expect(screen.getByText('0 ausgewählt')).toBeTruthy();
+  expect(screen.queryByTestId('stamp-progress-hero')).toBeNull();
+  fireEvent.press(screen.getByTestId('stamp-list-item-open'));
+  expect(screen.getByText('1 ausgewählt')).toBeTruthy();
+  expect(mockPush).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByLabelText('Auswahl beenden'));
+  expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
+});
+
 it('takes guests to login instead of enabling unauthenticated selection', async () => {
   mockAuth.mockReturnValue({ isAuthenticated: false, canPerformWrites: false });
   await openScreen();
