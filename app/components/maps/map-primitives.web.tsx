@@ -16,7 +16,7 @@ import { loadWebMaplibre } from '@/lib/load-web-maplibre';
 import { SELECTED_MARKER_Z_INDEX, createSelectedMapPinHtml } from '@/lib/map-marker-selection';
 import { useMapStylePreference } from '@/lib/map-style-preferences';
 import { areMapCoordinatesEqual } from '@/lib/map-viewport';
-import { CanvasMapMarkers, type CanvasMapMarker } from '@/lib/canvas-map-markers';
+import { CanvasMapMarkers, deferTargetZoom, type CanvasMapMarker } from '@/lib/canvas-map-markers';
 import { reduceWalkingStyle, WEB_MAP_STYLES, type WebMapStyleId } from '@/lib/web-map-style';
 import { createCssMapMarkerHtml, normalizeWebMarkerLabel, WEB_MAP_MARKER_CSS } from '@/lib/web-map-marker';
 
@@ -1109,17 +1109,21 @@ function Marker(props: InternalMarkerProps) {
 
   const imageSource = resolveImageSource(image);
   const imageUri = imageSource?.uri ?? null;
-  const isDecorativeOverlayMarker = Boolean(children) && !imageUri && !pinColor && !onPress;
-  if (isDecorativeOverlayMarker) {
-    return null;
-  }
-
   const markerLabel = imageUri ? null : extractMarkerLabel(children);
   const shouldUseCompactMarker = Boolean(children) && !imageUri && !markerLabel;
   const derivedColor =
     pinColor ?? (typeof zIndex === 'number' && zIndex <= 14 ? '#2f7dd7' : '#2e6b4b');
   const size = shouldUseCompactMarker && !selected ? WEB_MARKER_SIZE_COMPACT : WEB_MARKER_SIZE;
-  const useCanvas = Boolean(canvasRenderer) && !imageUri && !noticeBadge;
+  const isDecorativeOverlayMarker = Boolean(children) && !imageUri && !pinColor && !onPress;
+  const useCanvas = Boolean(canvasRenderer) && !imageUri && !noticeBadge && !isDecorativeOverlayMarker;
+  const map = useMap();
+  useEffect(() => {
+    if (useCanvas && markerRef.current) return deferTargetZoom(map, markerRef.current);
+  }, [map, useCanvas]);
+  if (isDecorativeOverlayMarker) {
+    return null;
+  }
+
   const icon = createIcon({
     noticeBadge,
     anchor,
