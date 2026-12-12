@@ -73,3 +73,12 @@ it('does not create the native map or its markers when a preview Maps key is mis
   expect(screen.queryByTestId('native-marker')).toBeNull();
   expect(mockRecord).toHaveBeenCalledWith('map.blocked_missing_key');
 });
+
+it('keeps the group label and notice visible on a selected stamp', () => {
+  const view = render(<Marker coordinate={coordinate} selected noticeBadge stampType="special">
+    <View testID="group-number" />
+  </Marker>);
+  expect(view.getByTestId('group-number')).toBeTruthy();
+  expect(view.getByText('⚡')).toBeTruthy();
+  expect(view.getByTestId('native-marker').props.image).toBeUndefined();
+});

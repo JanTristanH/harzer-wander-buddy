@@ -17,7 +17,7 @@ export function resolveStampMarkerVisualKind({
   groupSize: number;
   personalKind: StampMarkerKind;
   totalGroupStampings: number;
-}): StampMarkerVisualKind {
+}): Exclude<StampMarkerVisualKind, `special-${string}`> {
   if (!groupActive || groupSize <= 0) {
     return personalKind;
   }
