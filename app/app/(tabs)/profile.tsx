@@ -1,7 +1,9 @@
+import { useIsFocused } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert, Platform, View } from 'react-native';
 
+import { LegalLinks } from '@/components/legal-links';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
 import {
   ProfileErrorState,
@@ -19,7 +21,7 @@ import {
 } from '@/lib/haptics-preferences';
 import { OFFLINE_REFRESH_MESSAGE } from '@/lib/offline-write';
 import { buildTimelinePreview } from '@/lib/profile-timeline';
-import { useProfileOverviewQuery } from '@/lib/queries';
+import { usePendingNoticeBadge, useProfileOverviewQuery } from '@/lib/queries';
 
 type StampFilter = 'visited' | 'missing' | 'all';
 type ProfileClaims = {
@@ -33,8 +35,10 @@ const emptyVisitedIllustration = require('@/assets/images/buddy/emptyNotebook.pn
 export default function ProfileScreen() {
   const router = useRouter();
   const { currentUserProfile, isAuthenticated, isOffline, logoutEverywhere, resetApp } = useAuth();
-  const { isAdmin } = useAdminAccess();
+  const { isAdmin, isResolved } = useAdminAccess();
   const claims = useIdTokenClaims<ProfileClaims & { sub?: string }>();
+  const focused = useIsFocused();
+  const pendingNoticeBadge = usePendingNoticeBadge(isAdmin && isResolved && focused);
   const matchingCurrentUserProfile =
     claims?.sub && currentUserProfile?.id === claims.sub ? currentUserProfile : null;
   const [activeStampFilter, setActiveStampFilter] = useState<StampFilter>('visited');
@@ -177,11 +181,15 @@ export default function ProfileScreen() {
       footerButtons: [
         ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', label: 'Offline-Wanderkarten',
           onPress: () => router.push('/offline-maps' as never) }] : []),
+        { key: 'theme-booklets', label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },
+        { key: 'privacy', label: 'Konto und Datenschutz', onPress: () => router.push('/account-privacy' as never) },
+        { key: 'legal', label: 'Impressum und Rechtliches', onPress: () => router.push('/legal/imprint' as never) },
         ...(isAdmin
           ? [
               {
                 key: 'admin',
                 label: 'Admin',
+                badge: pendingNoticeBadge,
                 onPress: () => {
                   router.push('/admin' as never);
                 },
@@ -229,6 +237,7 @@ export default function ProfileScreen() {
     data,
     isFetching,
     isAdmin,
+    pendingNoticeBadge,
     isOffline,
     isPending,
     isPlaceholderData,
@@ -244,24 +253,24 @@ export default function ProfileScreen() {
 
   if (!isAuthenticated) {
     return (
-      <SignInRequiredScreen
+      <View style={{ flex: 1 }}><SignInRequiredScreen
         body="Melde dich an, um deinen Fortschritt, deine Besuche und deine Freunde zu sehen."
         onSignIn={() => router.push('/login' as never)}
-        title="Profil ist mit Konto verfuegbar"
-      />
+        title="Profil ist mit Konto verfügbar"
+      /><View style={{ paddingHorizontal: 24, paddingBottom: 100 }}><LegalLinks /></View></View>
     );
   }
 
   if (isPending && !data) {
-    return <ProfileLoadingState label="Profil wird geladen..." />;
+    return <View style={{ flex: 1 }}><ProfileLoadingState label="Profil wird geladen..." /><View style={{ paddingHorizontal: 24, paddingBottom: 100 }}><LegalLinks /></View></View>;
   }
 
   if (blockingError || !viewModel) {
     return (
-      <ProfileErrorState
-        body={blockingError?.message || 'Keine Daten verfuegbar.'}
+      <View style={{ flex: 1 }}><ProfileErrorState
+        body={blockingError?.message || 'Keine Daten verfügbar.'}
         title="Profil konnte nicht geladen werden"
-      />
+      /><View style={{ paddingHorizontal: 24, paddingBottom: 100 }}><LegalLinks /></View></View>
     );
   }
 

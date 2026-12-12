@@ -1,3 +1,8 @@
+import { AppColors, Fonts, Layout } from '@/constants/theme';
+import TourScreen from '@/components/tour-screen';
+import { buildGoogleMapsDirectionsUrl, buildTourShareUrl } from '@/lib/tour-links';
+import { StampNoticeBadge } from '@/components/stamp-notice-badge';
+import { parseActiveNotices } from '@/lib/stamp-notices';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
 import { Image } from 'expo-image';
@@ -67,10 +72,10 @@ const HARZ_REGION: Region = {
 };
 
 const MAP_EDGE_PADDING = {
-  top: 70,
+  top: 168,
   right: 70,
-  bottom: 70,
-  left: 70,
+  bottom: 64,
+  left: 48,
 };
 
 const MIN_ZOOM_DELTA = 0.008;
@@ -91,7 +96,6 @@ const MARKER_Z_INDEX_PARKING_BASE = 10;
 const MARKER_Z_INDEX_PARKING_BADGE = 13;
 const MARKER_Z_INDEX_PARKING_SELECTED_HALO = 12;
 const MARKER_Z_INDEX_PARKING_SELECTED_BADGE = 14;
-const WEBSITE_BASE_URL = 'https://www.harzer-wander-buddy.de';
 const DIGITS_ONLY_PATTERN = /^\d+$/;
 const STAMP_TOKEN_PATTERN = /\b(?:[A-Za-z]{1,3}\d{1,4}|\d{1,4}[A-Za-z]{1,3}|\d{1,4}|[A-Za-z]{1,3})\b/g;
 const STAMP_TOKEN_IGNORED = new Set(['P', 'POI']);
@@ -105,6 +109,7 @@ type Coordinate = {
 type TourMapMarkerKind = 'visited-stamp' | 'open-stamp' | 'parking' | 'poi';
 
 type TourMapItem = {
+  activeNotices?: string;
   ID: string;
   name: string;
   typeLabel: string;
@@ -418,34 +423,6 @@ function getReadableHttpErrorMessage(error: HttpStatusError) {
   return error.message;
 }
 
-function buildGoogleMapsDirectionsUrl(locations: string[]) {
-  if (locations.length === 0) {
-    return null;
-  }
-
-  const formatLocation = (value: string) => {
-    const trimmed = value.trim();
-    if (/^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?$/.test(trimmed)) {
-      return trimmed;
-    }
-
-    return encodeURIComponent(trimmed);
-  };
-
-  const destination = locations[locations.length - 1];
-  const waypoints = locations.slice(0, -1);
-  const queryParts = [
-    'api=1',
-    `destination=${formatLocation(destination)}`,
-    `travelmode=walking`,
-  ];
-
-  if (waypoints.length > 0) {
-    queryParts.push(`waypoints=${waypoints.map((value) => formatLocation(value)).join('|')}`);
-  }
-
-  return `https://www.google.com/maps/dir/?${queryParts.join('&')}`;
-}
 
 function formatAlphabeticOrder(position: number) {
   if (!Number.isFinite(position) || position <= 0) {
@@ -951,7 +928,7 @@ function resolveMapItemImageSource(
   return buildAuthenticatedImageSource(imageUrl, accessToken);
 }
 
-export default function TourDetailScreen() {
+function ClassicTourEditor() {
   const router = useRouter();
   const navigation = useNavigation();
   const { accessToken, canPerformWrites, isOffline, logout } = useAuth();
@@ -985,6 +962,7 @@ export default function TourDetailScreen() {
   const [isMapReady, setIsMapReady] = useState(false);
   const [routeRegion, setRouteRegion] = useState(HARZ_REGION);
   const [routeMapHeight, setRouteMapHeight] = useState(350);
+  const [mapTopBarHeight, setMapTopBarHeight] = useState(112);
   const [mapCenter, setMapCenter] = useState<Coordinate>({
     latitude: HARZ_REGION.latitude,
     longitude: HARZ_REGION.longitude,
@@ -1005,6 +983,8 @@ export default function TourDetailScreen() {
   const [showPoiAddedFeedback, setShowPoiAddedFeedback] = useState(false);
 
   const mapRef = useRef<MapViewRef | null>(null);
+  const tourSearchInputRef = useRef<TextInput | null>(null);
+  const tourMapFullscreenButtonRef = useRef<View | null>(null);
   const hasAppliedAutoStartEditModeRef = useRef(false);
   const regionRef = useRef<Region>(HARZ_REGION);
   const activeSaveRequestIdRef = useRef(0);
@@ -1012,6 +992,9 @@ export default function TourDetailScreen() {
   const latestDraftPoiIdsRef = useRef<string[]>([]);
   const poiAutosaveDebounceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchBlurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const didFitEmptyEditorRef = useRef(false);
+  const searchFitSignatureRef = useRef('');
+  useEffect(() => { didFitEmptyEditorRef.current = false; }, [tourId]);
   const isAutoSaveRunningRef = useRef(false);
   const wasEditModeRef = useRef(false);
   const renameDebounceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1044,6 +1027,13 @@ export default function TourDetailScreen() {
   }, []);
 
   const closeMapFullscreen = useCallback(() => {
+    if (Platform.OS === 'web') {
+      tourSearchInputRef.current?.blur();
+      setIsSearchFocused(false);
+      setIsMapFullscreen(false);
+      tourMapFullscreenButtonRef.current?.focus();
+      return;
+    }
     fullscreenProgress.value = withTiming(
       0,
       {
@@ -1057,6 +1047,35 @@ export default function TourDetailScreen() {
       }
     );
   }, [fullscreenProgress]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !isMapFullscreen) return;
+    const focusFrame = requestAnimationFrame(() => tourSearchInputRef.current?.focus());
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeMapFullscreen();
+      } else if (event.key === 'Tab') {
+        const card = document.querySelector('[data-testid="tour-map-card"]');
+        const controls = Array.from(card?.querySelectorAll<HTMLElement>('button, input, a[href], [tabindex="0"]') ?? [])
+          .filter((element) => !element.hasAttribute('disabled') && element.getClientRects().length > 0);
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', closeOnEscape, true);
+    return () => {
+      cancelAnimationFrame(focusFrame);
+      document.removeEventListener('keydown', closeOnEscape, true);
+    };
+  }, [closeMapFullscreen, isMapFullscreen]);
 
   useEffect(() => {
     if (!tourId) {
@@ -1245,6 +1264,7 @@ export default function TourDetailScreen() {
         latitude: coordinate.latitude,
         longitude: coordinate.longitude,
         description: cleanText(stamp.description),
+        activeNotices: stamp.activeNotices,
         imageUrl: cleanText(stamp.heroImageUrl || stamp.image),
       });
     }
@@ -1305,8 +1325,14 @@ export default function TourDetailScreen() {
   );
 
   const mapItemsForRendering = useMemo(() => {
-    return allMapItems;
-  }, [allMapItems]);
+    const search = normalizeSearchValue(poiSearchQuery.trim());
+    if (!isSearchFocused || !search) return allMapItems;
+
+    // Keep route context while making matching destinations individually visible.
+    return allMapItems.filter((item) =>
+      draftPoiStats.positionsById.has(item.ID.toLowerCase()) || rankSearchItem(item, search) !== null
+    );
+  }, [allMapItems, draftPoiStats.positionsById, isSearchFocused, poiSearchQuery]);
 
   const markerRenderStates = useMemo(
     () =>
@@ -1490,7 +1516,7 @@ export default function TourDetailScreen() {
     }
 
     if (!canPerformWrites) {
-      Alert.alert('Offline', 'Touren koennen nur online bearbeitet werden.');
+      Alert.alert('Offline', 'Touren können nur online bearbeitet werden.');
       return;
     }
 
@@ -1526,9 +1552,10 @@ export default function TourDetailScreen() {
     hasAppliedAutoStartEditModeRef.current = true;
   }, [canEnterEditMode, handleEnterEditMode, hasInitialized, ownershipResolved, shouldStartInEditMode]);
   const exitEditMode = useCallback(() => {
+    router.setParams({ edit: '0' });
     setTourNameDraft(data?.tour.name ?? '');
     setIsEditMode(false);
-  }, [data?.tour.name]);
+  }, [data?.tour.name, router]);
   useEffect(() => {
     const wasEditMode = wasEditModeRef.current;
     wasEditModeRef.current = isEditMode;
@@ -1562,8 +1589,8 @@ export default function TourDetailScreen() {
     }
 
     Alert.alert(
-      'Ungespeicherte Aenderungen',
-      'Du hast ungespeicherte Aenderungen an der Tour. Ohne Speichern verwerfen?',
+      'Ungespeicherte Änderungen',
+      'Du hast ungespeicherte Änderungen an der Tour. Ohne Speichern verwerfen?',
       [
         {
           text: 'Weiter bearbeiten',
@@ -1596,13 +1623,7 @@ export default function TourDetailScreen() {
     }
 
     const tourName = data.tour.name?.trim() || 'Tour';
-    const shareParams = new URLSearchParams({
-      id: data.tour.ID,
-      title: tourName,
-      description: `${tourName} in der Harzer Wanderbuddy App teilen.`,
-      image: 'assets/images/BuddyWithMap.webp',
-    });
-    const shareUrl = `${WEBSITE_BASE_URL}/share/tour/?${shareParams.toString()}`;
+    const shareUrl = buildTourShareUrl(data.tour.ID, tourName);
 
     try {
       await Share.share({
@@ -1616,7 +1637,7 @@ export default function TourDetailScreen() {
   }, [data?.tour?.ID, data?.tour?.name]);
   const handleStartWholeTour = useCallback(async () => {
     if (!mapsDirectionsUrl) {
-      Alert.alert('Route kann nicht gestartet werden', 'Bitte mindestens zwei Punkte zur Tour hinzufuegen.');
+      Alert.alert('Route kann nicht gestartet werden', 'Bitte mindestens zwei Punkte zur Tour hinzufügen.');
       return;
     }
 
@@ -1646,8 +1667,8 @@ export default function TourDetailScreen() {
     }
 
     Alert.alert(
-      'Ungespeicherte Aenderungen',
-      'Du hast ungespeicherte Aenderungen an der Tour. Ohne Speichern verwerfen?',
+      'Ungespeicherte Änderungen',
+      'Du hast ungespeicherte Änderungen an der Tour. Ohne Speichern verwerfen?',
       [
         {
           text: 'Weiter bearbeiten',
@@ -1810,9 +1831,9 @@ export default function TourDetailScreen() {
   }, [accessToken, isOffline, isSearchFocused, logout, mapCenter, normalizedSearchQuery, poiSearchQuery]);
 
   useEffect(() => {
-    if (!isMapReady || isEditMode) {
-      return;
-    }
+    if (!isMapReady) return;
+    // Fit an empty editor once; later point changes preserve the user's map position.
+    if (isEditMode && (draftPoiIds.length > 0 || didFitEmptyEditorRef.current)) return;
 
     const coordinatesToFit =
       routeCoordinates.length > 0 || stopCoordinates.length > 0
@@ -1839,11 +1860,32 @@ export default function TourDetailScreen() {
       return;
     }
 
+    if (isEditMode) didFitEmptyEditorRef.current = true;
     mapRef.current.fitToCoordinates(coordinatesToFit, {
       edgePadding: MAP_EDGE_PADDING,
       animated: true,
     });
-  }, [allMapItems, isEditMode, isMapReady, routeCoordinates, stopCoordinates]);
+  }, [allMapItems, draftPoiIds.length, isEditMode, isMapReady, routeCoordinates, stopCoordinates]);
+
+  useEffect(() => {
+    if (!isMapFullscreen || !isMapReady || !isSearchFocused || !poiSearchQuery.trim() || mapItemsForRendering.length < 2) {
+      searchFitSignatureRef.current = '';
+      return;
+    }
+    const coordinates = mapItemsForRendering.map(({ latitude, longitude }) => ({ latitude, longitude }));
+    const signature = `${poiSearchQuery}:${mapTopBarHeight}:${coordinates.map((point) => `${point.latitude},${point.longitude}`).join('|')}`;
+    if (searchFitSignatureRef.current === signature) return;
+
+    const timeout = setTimeout(() => {
+      if (!mapRef.current) return;
+      searchFitSignatureRef.current = signature;
+      mapRef.current.fitToCoordinates(coordinates, {
+        edgePadding: { top: insets.top + 10 + mapTopBarHeight + 56, right: 80, bottom: insets.bottom + 64, left: 48 },
+        animated: true,
+      });
+    }, 180);
+    return () => clearTimeout(timeout);
+  }, [insets.bottom, insets.top, isMapFullscreen, isMapReady, isSearchFocused, mapItemsForRendering, mapTopBarHeight, poiSearchQuery]);
 
   const handleZoomBy = useCallback((factor: number) => {
     const map = mapRef.current;
@@ -1957,7 +1999,7 @@ export default function TourDetailScreen() {
         if (options?.manual) {
           Alert.alert(
             'Zu wenige Punkte',
-            'Mindestens zwei Punkte benoetigt (Start und Ziel), bevor gespeichert werden kann.'
+            'Mindestens zwei Punkte benötigt (Start und Ziel), bevor gespeichert werden kann.'
           );
         }
         return false;
@@ -1983,10 +2025,10 @@ export default function TourDetailScreen() {
         setLastPersistedPoiIds(poiIds);
         if (draftChangedSinceRequest) {
           setSaveStatus('pending');
-          setStatusMessage('Aenderungen ausstehend...');
+          setStatusMessage('Änderungen ausstehend...');
         } else {
           setSaveStatus('saved');
-          setStatusMessage('Alle Aenderungen gespeichert');
+          setStatusMessage('Alle Änderungen gespeichert');
         }
         setLastSaveErrorCode(null);
         const refreshed = await refetch();
@@ -2048,7 +2090,7 @@ export default function TourDetailScreen() {
       if (isAutoSaveRunningRef.current) {
         queuedPoiIdsRef.current = nextPoiIds;
         setSaveStatus((current) => (current === 'saving' ? current : 'pending'));
-        setStatusMessage('Aenderungen ausstehend...');
+        setStatusMessage('Änderungen ausstehend...');
         return;
       }
 
@@ -2075,7 +2117,7 @@ export default function TourDetailScreen() {
 
           poiIdsToSave = queuedPoiIds;
           setSaveStatus('pending');
-          setStatusMessage('Aenderungen ausstehend...');
+          setStatusMessage('Änderungen ausstehend...');
         }
       } finally {
         isAutoSaveRunningRef.current = false;
@@ -2172,6 +2214,15 @@ export default function TourDetailScreen() {
     updateTourMutation.isPending,
     updateTourNameMutation.isPending,
   ]);
+
+  // Blurring the name starts its autosave before the finish press arrives.
+  // Queue this intent rather than swallowing the first tap during that save.
+  const [finishRequested, setFinishRequested] = useState(false);
+  useEffect(() => {
+    if (!finishRequested || updateTourMutation.isPending || updateTourNameMutation.isPending) return;
+    setFinishRequested(false);
+    if (!updateTourNameMutation.isError) handleFinishEditMode();
+  }, [finishRequested, handleFinishEditMode, updateTourMutation.isPending, updateTourNameMutation.isPending, updateTourNameMutation.isError]);
 
   const triggerPoiAddedFeedback = useCallback(() => {
     if (poiAddedFeedbackTimeoutRef.current) {
@@ -2283,8 +2334,8 @@ export default function TourDetailScreen() {
       }
 
       Alert.alert(
-        'Keine Detailseite verfuegbar',
-        'Fuer diesen Punkt ist aktuell keine separate Detailseite vorhanden.'
+        'Keine Detailseite verfügbar',
+        'Für diesen Punkt ist aktuell keine separate Detailseite vorhanden.'
       );
     },
     [router]
@@ -2363,7 +2414,7 @@ export default function TourDetailScreen() {
     }
 
     try {
-      requireOnlineForWrite(canPerformWrites, 'Touren koennen nur online geloescht werden.');
+      requireOnlineForWrite(canPerformWrites, 'Touren können nur online geloescht werden.');
     } catch (nextError) {
       if (isNetworkUnavailableError(nextError)) {
         Alert.alert('Offline', nextError.message);
@@ -2453,7 +2504,7 @@ export default function TourDetailScreen() {
         setTourNameDraft(data.tour.name);
         return;
       }
-      Alert.alert('Name fehlt', 'Bitte gib einen Namen fuer die Tour ein.');
+      Alert.alert('Name fehlt', 'Bitte gib einen Namen für die Tour ein.');
       return;
     }
 
@@ -2587,7 +2638,7 @@ export default function TourDetailScreen() {
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Tour konnte nicht geladen werden</Text>
-          <Text style={styles.errorBody}>{error?.message || 'Keine Daten verfuegbar.'}</Text>
+          <Text style={styles.errorBody}>{error?.message || 'Keine Daten verfügbar.'}</Text>
         </View>
       </SafeAreaView>
     );
@@ -2595,12 +2646,18 @@ export default function TourDetailScreen() {
 
   const renderTourMap = (isFullscreen: boolean) => (
     <View
+      testID="tour-map-card"
+      role={Platform.OS === 'web' && isFullscreen ? 'dialog' : undefined}
+      aria-modal={Platform.OS === 'web' && isFullscreen ? true : undefined}
+      accessibilityLabel={isFullscreen ? 'Tourkarte' : undefined}
       onLayout={(event) => setRouteMapHeight(event.nativeEvent.layout.height)}
-      style={[styles.mapCard, isFullscreen && styles.mapCardFullscreen]}>
+      style={[styles.mapCard, isEditMode && draftPoiIds.length === 0 && styles.emptyMapCard, isFullscreen && styles.mapCardFullscreen,
+        Platform.OS === 'web' && isFullscreen && styles.mapCardWebFullscreen]}>
       <MapView
         attributionPlacement="bottom-right"
         ref={mapRef}
         initialRegion={routeRegion}
+        scrollWheelZoomEnabled={isFullscreen}
         onMapReady={() => setIsMapReady(true)}
         onPress={(event) => {
           if ('action' in event.nativeEvent && event.nativeEvent.action === 'marker-press') {
@@ -2639,11 +2696,12 @@ export default function TourDetailScreen() {
             accessibilityState={{ selected: normalizedSelectedMapItemId === state.id.toLowerCase() }}
             anchor={{ x: 0.5, y: 1 }}
             coordinate={state.coordinate}
+            noticeBadge={parseActiveNotices(state.item.activeNotices).length > 0}
             image={state.baseImage}
             {...(Platform.OS === 'web' ? {
               selected: normalizedSelectedMapItemId === state.id.toLowerCase(),
             } : {})}
-            accessibilityLabel={`${state.item.markerLabel} • ${state.item.name}`}
+            accessibilityLabel={`${state.item.markerLabel} • ${state.item.name}${parseActiveNotices(state.item.activeNotices).length ? ". Aktuelle Sperrung oder Meldung" : ""}`}
             key={state.baseKey}
             onPress={() => focusMapItemOnMap(state.item)}
             tracksViewChanges={false}
@@ -2713,11 +2771,18 @@ export default function TourDetailScreen() {
         ) : null}
       </MapView>
 
-      <View style={[styles.mapTopBar, isFullscreen && { top: insets.top + 10 }]}>
+      <View
+        onLayout={({ nativeEvent }) => {
+          const height = Math.ceil(nativeEvent.layout.height);
+          setMapTopBarHeight((current) => current === height ? current : height);
+        }}
+        style={[styles.mapTopBar, isFullscreen && { top: insets.top + 10 }]}>
         <View style={styles.mapTopControlsRow}>
           <View style={styles.mapSearchWrap}>
             <Feather color="#6d7d6e" name="search" size={14} />
             <ClearableSearchInput
+              ref={tourSearchInputRef}
+              autoFocus={isFullscreen}
               onBlur={() => {
                 if (searchBlurTimeoutRef.current) {
                   clearTimeout(searchBlurTimeoutRef.current);
@@ -2736,7 +2801,11 @@ export default function TourDetailScreen() {
                 }
 
                 setIsSearchFocused(true);
+                setSelectedMapItemId(null);
+                setSelectedExternalPlace(null);
+                if (!isFullscreen) openMapFullscreen();
               }}
+              accessibilityLabel="Tourpunkte suchen"
               placeholder="Punkte auf der Karte suchen"
               placeholderTextColor="#7b8776"
               style={styles.mapSearchInput}
@@ -2745,6 +2814,9 @@ export default function TourDetailScreen() {
           </View>
 
           <Pressable
+            ref={tourMapFullscreenButtonRef}
+            accessibilityRole="button"
+            accessibilityLabel={isFullscreen ? 'Tourkarte im Vollbild schließen' : 'Tourkarte im Vollbild öffnen'}
             onPress={isFullscreen ? closeMapFullscreen : openMapFullscreen}
             style={({ pressed }) => [styles.mapFullscreenButton, pressed && styles.pressed]}>
             <Feather color="#2e3a2e" name={isFullscreen ? 'minimize-2' : 'maximize-2'} size={16} />
@@ -2767,6 +2839,7 @@ export default function TourDetailScreen() {
                   <Text numberOfLines={1} style={styles.searchResultTitle}>
                     {stampNumber ? `#${stampNumber} · ${item.name}` : item.name}
                   </Text>
+                  <StampNoticeBadge value={item.activeNotices} />
                   <Text numberOfLines={1} style={styles.searchResultMeta}>
                     {`${stampNumber ? `Stempel ${stampNumber} • ` : ''}${item.typeLabel} • ${formatDistanceKm(item.distanceKm)}`}
                   </Text>
@@ -2795,9 +2868,9 @@ export default function TourDetailScreen() {
             ) : null}
           </View>
         ) : null}
-        {isEditMode ? (
-          <Text style={styles.externalSearchHint}>
-            Externe Orte sind nicht als Tourpunkt speicherbar.
+        {isEditMode && (selectedExternalPlace || (!selectedMapItem && draftPoiIds.length === 0)) ? (
+          <Text testID="tour-map-instruction" style={styles.externalSearchHint}>
+            {selectedExternalPlace ? 'Externe Orte dienen zur Orientierung. Füge Stempel oder Parkplätze als Tourpunkte hinzu.' : 'Stempel auswählen und „Zur Tour hinzufügen“ antippen.'}
           </Text>
         ) : null}
       </View>
@@ -2819,11 +2892,11 @@ export default function TourDetailScreen() {
         </View>
       ) : null}
 
-      <View style={[styles.mapZoomControls, isFullscreen && { top: insets.top + 72 }]}>
-        <Pressable onPress={() => handleZoomBy(0.65)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+      <View style={[styles.mapZoomControls, { top: (isFullscreen ? insets.top + 10 : 12) + mapTopBarHeight + 12 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Tourkarte vergrößern" onPress={() => handleZoomBy(0.65)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
           <Text style={styles.zoomButtonLabel}>+</Text>
         </Pressable>
-        <Pressable onPress={() => handleZoomBy(1.55)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Tourkarte verkleinern" onPress={() => handleZoomBy(1.55)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
           <Text style={styles.zoomButtonLabel}>−</Text>
         </Pressable>
       </View>
@@ -2846,6 +2919,7 @@ export default function TourDetailScreen() {
                 <Text numberOfLines={1} style={styles.mapBottomTitle}>
                   {`${selectedStampNumber ? `#${selectedStampNumber} · ` : ''}${selectedMapItem.name}`}
                 </Text>
+                <StampNoticeBadge value={selectedMapItem.activeNotices} />
                 <Text numberOfLines={1} style={styles.mapBottomMeta}>
                   {`${selectedRouteOrderLabel ? `Besuch ${selectedRouteOrderLabel} • ` : ''}${selectedStampNumber ? `Stempel ${selectedStampNumber} • ` : ''}${selectedMapItem.typeLabel}`}
                 </Text>
@@ -2937,7 +3011,7 @@ export default function TourDetailScreen() {
           <Pressable
             onPress={() => void openExternalPlaceInGoogleMaps()}
             style={({ pressed }) => [styles.addButton, styles.mapBottomActionButton, pressed && styles.pressed]}>
-            <Text style={styles.addButtonLabel}>In Google Maps oeffnen</Text>
+            <Text style={styles.addButtonLabel}>In Google Maps öffnen</Text>
           </Pressable>
         </View>
       ) : null}
@@ -2947,6 +3021,7 @@ export default function TourDetailScreen() {
   const footerActionsDisabled =
     updateTourMutation.isPending || updateTourNameMutation.isPending || deleteTourMutation.isPending;
   const footerEditActionsDisabled = footerActionsDisabled || !canPerformWrites;
+  const finishDisabled = !canPerformWrites || updateTourMutation.isPending || deleteTourMutation.isPending || finishRequested;
   const footerBottomInset = Math.max(insets.bottom, 12);
   const footerReservedHeight = 88 + footerBottomInset;
   const showSearchPopover =
@@ -2966,12 +3041,16 @@ export default function TourDetailScreen() {
         visible={isSaveSuccessToastVisible}
       />
       <ScrollView
+        scrollEnabled={Platform.OS !== 'web' || !isMapFullscreen}
+        style={Platform.OS === 'web' && isMapFullscreen ? { zIndex: 1000 } : undefined}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.scrollContent, { paddingBottom: footerReservedHeight }]}
         showsVerticalScrollIndicator={false}>
         <View style={styles.headerWrap}>
           <View style={styles.headerTopRow}>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Zurück zu den Touren"
               onPress={handleBackPress}
               style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
               <Feather color="#1e2a1e" name="arrow-left" size={16} />
@@ -3011,6 +3090,7 @@ export default function TourDetailScreen() {
                 onBlur={() => void handleSubmitRename({ silent: true })}
                 onChangeText={handleTourNameChange}
                 onSubmitEditing={() => void handleSubmitRename()}
+                accessibilityLabel="Tourname"
                 placeholder="Tourname"
                 placeholderTextColor="#7b8776"
                 returnKeyType="done"
@@ -3032,6 +3112,9 @@ export default function TourDetailScreen() {
             <GroupSelector />
           </View>
 
+          {draftPoiIds.length < 2 ? <Text style={styles.cardLine}>{draftPoiIds.length === 0
+            ? 'Deine Tour beginnt mit einem Stempel. Wähle auf der Karte deinen Startpunkt.'
+            : 'Startpunkt gewählt. Füge ein weiteres Ziel hinzu. Distanz, Dauer und Höhenprofil werden ab zwei Punkten berechnet.'}</Text> : <>
           <View style={styles.tourMetricsLineWrap}>
             <View style={styles.metricLineRow}>
               <Text style={styles.cardLine}>Distanz: </Text>
@@ -3116,6 +3199,7 @@ export default function TourDetailScreen() {
               </Text>
             </View>
           ) : null}
+          </>}
         </View>
 
         {blockingErrorCode === 403 ? (
@@ -3127,7 +3211,7 @@ export default function TourDetailScreen() {
         {blockingErrorCode === 404 ? (
           <View style={styles.warningBanner}>
             <Text style={styles.warningTitle}>Tour nicht mehr vorhanden</Text>
-            <Text style={styles.warningBody}>Die Tour wurde entfernt oder ist nicht mehr verfuegbar.</Text>
+            <Text style={styles.warningBody}>Die Tour wurde entfernt oder ist nicht mehr verfügbar.</Text>
           </View>
         ) : null}
         {lastSaveErrorCode === 422 ? (
@@ -3143,16 +3227,18 @@ export default function TourDetailScreen() {
           <View style={styles.warningBanner}>
             <Text style={styles.warningTitle}>Speichern fehlgeschlagen</Text>
             <Text style={styles.warningBody}>
-              {statusMessage || 'Die Tour konnte nicht gespeichert werden. Bitte spaeter erneut versuchen.'}
+              {statusMessage || 'Die Tour konnte nicht gespeichert werden. Bitte später erneut versuchen.'}
             </Text>
           </View>
         ) : null}
 
-        {isMapFullscreen ? null : showDeferredTourSections ? (
+        {isMapFullscreen && Platform.OS !== 'web' ? null : showDeferredTourSections ? (
           <View style={styles.loadingMapCard}>
             <SkeletonBlock height={236} radius={18} width="100%" />
           </View>
-        ) : renderTourMap(false)}
+        ) : <View style={Platform.OS === 'web' && isMapFullscreen ? { height: isEditMode && draftPoiIds.length === 0 ? 460 : 390, zIndex: 1000 } : undefined}>
+          {renderTourMap(Platform.OS === 'web' && isMapFullscreen)}
+        </View>}
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Aktuelle Reihenfolge</Text>
@@ -3174,7 +3260,13 @@ export default function TourDetailScreen() {
               </View>
             </>
           ) : draftPoiIds.length === 0 ? (
-            <Text style={styles.cardLine}>Noch keine Punkte in der Tour.</Text>
+            <View style={styles.emptyTour}>
+              <Text style={styles.cardLine}>Füge deinen ersten Stempel hinzu. Danach kannst du weitere Ziele wählen und ihre Reihenfolge ändern.</Text>
+              {isEditMode ? <Pressable accessibilityRole="button" onPress={openMapFullscreen} style={styles.addFirstPoint}>
+                <Feather name="plus" size={20} color={AppColors.onPrimary} />
+                <Text style={styles.addFirstPointLabel}>Ersten Stempel wählen</Text>
+              </Pressable> : null}
+            </View>
           ) : (
             draftPoiIds.map((poiId, index) => {
               const item = mapItemById.get(poiId.toLowerCase());
@@ -3219,6 +3311,7 @@ export default function TourDetailScreen() {
                       <Text style={styles.pathTitle}>
                         {`${formatAlphabeticOrder(index + 1)}. ${stampNumber ? `#${stampNumber} · ` : ''}${title}`}
                       </Text>
+                      <StampNoticeBadge value={item?.activeNotices} />
                       <Text style={styles.pathMeta}>
                         {stampNumber
                           ? `Stempel ${stampNumber} • ${item?.typeLabel || 'Unbekannt'}`
@@ -3314,13 +3407,16 @@ export default function TourDetailScreen() {
 
           {isEditMode ? (
             <Pressable
-              disabled={footerEditActionsDisabled}
-              onPress={handleFinishEditMode}
+              accessibilityRole="button"
+              accessibilityLabel="Fertig"
+              accessibilityState={{ disabled: finishDisabled, busy: finishRequested }}
+              disabled={finishDisabled}
+              onPress={() => setFinishRequested(true)}
               style={({ pressed }) => [
                 styles.footerPrimaryButton,
                 styles.footerPrimaryButtonSecondary,
-                footerEditActionsDisabled && styles.footerPrimaryButtonDisabled,
-                pressed && !footerEditActionsDisabled && styles.pressed,
+                finishDisabled && styles.footerPrimaryButtonDisabled,
+                pressed && !finishDisabled && styles.pressed,
               ]}>
               <Text style={[styles.footerPrimaryButtonLabel, styles.footerPrimaryButtonLabelSecondary]}>Fertig</Text>
             </Pressable>
@@ -3411,8 +3507,9 @@ export default function TourDetailScreen() {
         </View>
       </Modal>
 
-      <Modal
+      {Platform.OS !== 'web' ? <Modal
         animationType="none"
+        accessibilityLabel="Tourkarte"
         visible={isMapFullscreen}
         onRequestClose={closeMapFullscreen}>
         <View style={styles.mapFullscreenSafeArea}>
@@ -3420,7 +3517,7 @@ export default function TourDetailScreen() {
             {renderTourMap(true)}
           </Animated.View>
         </View>
-      </Modal>
+      </Modal> : null}
     </SafeAreaView>
   );
 }
@@ -3430,7 +3527,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f5f3ee',
   },
+  emptyTour: { gap: 12 },
+  addFirstPoint: { minHeight: Layout.touchTarget, backgroundColor: AppColors.primary, borderRadius: 12, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  addFirstPointLabel: { color: AppColors.onPrimary, fontSize: 15, fontWeight: '700' },
   scrollContent: {
+    width: '100%', maxWidth: Layout.contentWidth, alignSelf: 'center',
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 40,
@@ -3518,7 +3619,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   backButton: {
-    minHeight: 32,
+    minWidth: Layout.touchTarget,
+    minHeight: Layout.touchTarget,
     borderRadius: 10,
     backgroundColor: '#ffffff',
     paddingHorizontal: 10,
@@ -3678,7 +3780,7 @@ const styles = StyleSheet.create({
     color: '#2e3a2e',
     fontSize: 23,
     lineHeight: 30,
-    fontFamily: 'serif',
+    fontFamily: Fonts.sans,
     paddingVertical: 0,
   },
   titleInputDisabled: {
@@ -3688,7 +3790,7 @@ const styles = StyleSheet.create({
     color: '#1e2a1e',
     fontSize: 24,
     lineHeight: 30,
-    fontFamily: 'serif',
+    fontFamily: Fonts.sans,
   },
   subtitle: {
     color: '#445244',
@@ -3789,6 +3891,7 @@ const styles = StyleSheet.create({
   },
   routeLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   routeLegendLabel: { color: '#263526', fontSize: 12, fontWeight: '600' },
+  emptyMapCard: { height: 460 },
   mapCard: {
     height: 390,
     borderRadius: 22,
@@ -3807,6 +3910,17 @@ const styles = StyleSheet.create({
     shadowOpacity: 0,
     shadowRadius: 0,
     elevation: 0,
+  },
+  mapCardWebFullscreen: {
+    // Keep the map and focused input mounted while switching viewport size.
+    position: 'fixed' as 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    height: '100%',
+    marginBottom: 0,
+    zIndex: 1000,
   },
   mapFullscreenSafeArea: {
     flex: 1,
@@ -3843,8 +3957,8 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   mapFullscreenButton: {
-    width: 42,
-    height: 42,
+    width: Layout.touchTarget,
+    height: Layout.touchTarget,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -3896,9 +4010,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   searchResultMeta: {
-    color: '#6b7a6b',
-    fontSize: 11,
-    lineHeight: 14,
+    color: AppColors.textMuted,
+    fontSize: 12,
+    lineHeight: 17,
   },
   searchStatusText: {
     color: '#6b7a6b',
@@ -3908,11 +4022,14 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   externalSearchHint: {
+    backgroundColor: AppColors.surface,
+    borderRadius: 8,
+    padding: 8,
     marginTop: 6,
     marginLeft: 4,
-    color: '#6b7a6b',
-    fontSize: 11,
-    lineHeight: 14,
+    color: AppColors.textMuted,
+    fontSize: 12,
+    lineHeight: 17,
   },
   mapZoomControls: {
     position: 'absolute',
@@ -3921,8 +4038,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   zoomButton: {
-    width: 40,
-    height: 40,
+    width: Layout.touchTarget,
+    height: Layout.touchTarget,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -4277,3 +4394,8 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
 });
+
+
+export default function TourDetailScreen() {
+  return <TourScreen Editor={ClassicTourEditor} />;
+}

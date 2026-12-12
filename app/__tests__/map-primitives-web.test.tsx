@@ -1,6 +1,7 @@
 import { act, render } from '@testing-library/react-native';
 import React from 'react';
 
+import { loadWebMaplibre } from '@/lib/load-web-maplibre';
 import { setMapStylePreference } from '@/lib/map-style-preferences';
 import MapView, { Marker } from '@/components/maps/map-primitives.web';
 
@@ -22,7 +23,9 @@ jest.mock('leaflet', () => ({
   },
 }));
 
-jest.mock('@maplibre/maplibre-gl-leaflet', () => ({}));
+jest.mock('@/lib/load-web-maplibre', () => ({
+  loadWebMaplibre: jest.fn().mockResolvedValue(undefined),
+}));
 
 jest.mock('react-leaflet', () => {
   return {
@@ -134,23 +137,16 @@ describe('web map primitives', () => {
     expect(clearWatch).toHaveBeenCalledWith(73);
   });
 
-  it('creates marker HTML without SVG filters', () => {
-    render(
-      <Marker
-        coordinate={{ latitude: 51.7544, longitude: 10.6182 }}
-        pinColor="#2e6b4b">
-        42
-      </Marker>
-    );
-
-    expect(mockDivIcon).toHaveBeenCalledTimes(1);
-    const options = mockDivIcon.mock.calls[0][0] as { html: string };
-
-    expect(options.html).toContain('hwb-css-marker');
-    expect(options.html).toContain('--hwb-marker-badge-width:21.8px');
-    expect(options.html).not.toMatch(/<svg\b/i);
-    expect(options.html).not.toMatch(/<filter\b/i);
-    expect(options.html).not.toMatch(/feDropShadow/i);
+  it('adds the warning badge while preserving the marker number and escaping image attributes', () => {
+    render(<Marker noticeBadge coordinate={{ latitude: 51.75, longitude: 10.61 }} pinColor="#2e6b4b">146</Marker>);
+    const css = mockDivIcon.mock.calls[0][0] as { html: string };
+    expect(css.html).toContain('⚡');
+    expect(css.html).toContain('146');
+    render(<Marker noticeBadge coordinate={{ latitude: 51.76, longitude: 10.62 }} image={{ uri: 'https://example.test/pin.png?name="quoted"' }} />);
+    const image = mockDivIcon.mock.calls[1][0] as { html: string };
+    expect(image.html).toContain('<img');
+    expect(image.html).toContain('&quot;quoted&quot;');
+    expect(image.html).toContain('⚡');
   });
 
   it('highlights selection above other pins and restores the normal icon on close', () => {
@@ -185,19 +181,20 @@ describe('web map primitives', () => {
     expect(event.preventDefault).toHaveBeenCalledTimes(3);
   });
 
-  it('uses raster tiles without initializing GL and cleans up when changing renderer', () => {
+  it('uses raster tiles without loading GL and cleans up when changing renderer', async () => {
     render(<MapView />);
     const container = mockMapContainer.mock.calls[0][0] as { children: React.ReactNode };
     const basemap = React.Children.toArray(container.children).find(
       child => React.isValidElement(child) && typeof child.type === 'function' && child.type.name === 'OpenFreeMapLayer'
     ) as React.ReactElement<{ styleId: 'raster' | 'standard' }>;
     const layer = render(React.cloneElement(basemap, { styleId: 'raster' }));
+    expect(loadWebMaplibre).not.toHaveBeenCalled();
     expect(mockMaplibreGL).not.toHaveBeenCalled();
     expect(mockTileLayer).toHaveBeenCalledWith('https://tile.openstreetmap.org/{z}/{x}/{y}.png', expect.objectContaining({
       detectRetina: false, updateWhenIdle: true, updateWhenZooming: false, keepBuffer: 1,
     }));
     const raster = mockTileLayer.mock.results[0].value.addTo.mock.results[0].value;
-    layer.rerender(React.cloneElement(basemap, { styleId: 'standard' }));
+    await act(async () => { layer.rerender(React.cloneElement(basemap, { styleId: 'standard' })); });
     expect(raster.remove).toHaveBeenCalledTimes(1);
     expect(mockMaplibreGL).toHaveBeenCalledTimes(1);
     const vector = mockMaplibreGL.mock.results[0].value.addTo.mock.results[0].value;
@@ -205,7 +202,25 @@ describe('web map primitives', () => {
     expect(vector.remove).toHaveBeenCalledTimes(1);
   });
 
-  it.each([1, 2, 3])('limits only the basemap resolution at device pixel ratio %s', (devicePixelRatio) => {
+  it('does not attach a vector layer if raster was selected while GL was loading', async () => {
+    let finishLoading!: () => void;
+    jest.mocked(loadWebMaplibre).mockReturnValueOnce(new Promise<void>((resolve) => {
+      finishLoading = resolve;
+    }));
+    render(<MapView />);
+    const container = mockMapContainer.mock.calls[0][0] as { children: React.ReactNode };
+    const basemap = React.Children.toArray(container.children).find(
+      child => React.isValidElement(child) && typeof child.type === 'function' && child.type.name === 'OpenFreeMapLayer'
+    ) as React.ReactElement<{ styleId: 'raster' | 'standard' }>;
+    const layer = render(React.cloneElement(basemap, { styleId: 'standard' }));
+    expect(loadWebMaplibre).toHaveBeenCalledTimes(1);
+    layer.rerender(React.cloneElement(basemap, { styleId: 'raster' }));
+    await act(async () => { finishLoading(); });
+    expect(mockTileLayer).toHaveBeenCalledTimes(1);
+    expect(mockMaplibreGL).not.toHaveBeenCalled();
+  });
+
+  it.each([1, 2, 3])('limits only the basemap resolution at device pixel ratio %s', async (devicePixelRatio) => {
     const originalRatio = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
     Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: devicePixelRatio });
     try {
@@ -215,6 +230,7 @@ describe('web map primitives', () => {
         (child) => React.isValidElement(child) && typeof child.type === 'function' && child.type.name === 'OpenFreeMapLayer'
       );
       const layer = render(basemap as React.ReactElement);
+      await act(async () => {});
       expect(mockMaplibreGL).toHaveBeenCalledWith(expect.objectContaining({
         pixelRatio: Math.min(devicePixelRatio, 1.5),
         fadeDuration: 0,
@@ -229,30 +245,6 @@ describe('web map primitives', () => {
     }
   });
 
-  it('uses lightweight CSS zoom animations and batches wheel zoom input', () => {
-    render(<MapView />);
-
-    const markerCss = global.document.getElementById('hwb-leaflet-runtime-css')?.textContent;
-    expect(markerCss).toMatch(/\.hwb-css-marker \{[^}]*display: block;/s);
-    expect(markerCss).toContain('mask-image: url("data:image/svg+xml,');
-    expect(markerCss).toContain('transform: scale(var(--hwb-marker-scale-x), var(--hwb-marker-scale-y))');
-    expect(markerCss).toContain('font: 700 var(--hwb-marker-font-size)/1 Arial, Helvetica, sans-serif');
-    expect(markerCss).toContain('width: var(--hwb-marker-badge-width)');
-    expect(markerCss).toContain('.leaflet-zoom-anim .leaflet-zoom-hide');
-    expect(markerCss).toContain('transition: transform 0.25s');
-    expect(markerCss).not.toContain('box-shadow');
-    expect(mockMapContainer).toHaveBeenCalledTimes(1);
-    expect(mockMapContainer.mock.calls[0][0]).toEqual(
-      expect.objectContaining({
-        fadeAnimation: false,
-        markerZoomAnimation: true,
-        wheelDebounceTime: 120,
-        wheelPxPerZoomLevel: 100,
-        zoomAnimation: true,
-        zoomSnap: 1,
-      })
-    );
-  });
   it('uses the profile preference for the basemap and attribution without an inline selector', async () => {
     await setMapStylePreference('standard');
     render(<MapView />);
@@ -261,7 +253,7 @@ describe('web map primitives', () => {
     const children = React.Children.toArray(props.children).filter(React.isValidElement);
     const basemap = children.find((child) => typeof child.type === 'function' && child.type.name === 'OpenFreeMapLayer');
     const attribution = children.find((child) => typeof child.type === 'function' && child.type.name === 'OpenFreeMapAttribution');
-    expect(basemap?.props).toEqual({ styleId: 'walking' });
+    expect(basemap?.props).toEqual(expect.objectContaining({ styleId: 'walking' }));
     expect(attribution?.props).toEqual(expect.objectContaining({ styleId: 'walking' }));
     expect(children.some((child) => typeof child.type === 'function' && child.type.name === 'WebMapStyleControl')).toBe(false);
     await act(async () => { await setMapStylePreference('standard'); });

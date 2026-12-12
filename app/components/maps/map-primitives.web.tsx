@@ -1,6 +1,7 @@
+import { fitMapBounds } from '@/lib/fit-map-bounds';
+import { Design } from '@/constants/theme';
 import type { LeafletEventHandlerFnMap, Map as LeafletMap } from 'leaflet';
 import L from 'leaflet';
-import '@maplibre/maplibre-gl-leaflet';
 import React, { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   Marker as LeafletMarker,
@@ -11,6 +12,7 @@ import {
 } from 'react-leaflet';
 import { Image, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { loadWebMaplibre } from '@/lib/load-web-maplibre';
 import { SELECTED_MARKER_Z_INDEX, createSelectedMapPinHtml } from '@/lib/map-marker-selection';
 import { useMapStylePreference } from '@/lib/map-style-preferences';
 import { areMapCoordinatesEqual } from '@/lib/map-viewport';
@@ -61,6 +63,9 @@ export type MapViewRef = {
 };
 
 type MapViewProps = {
+  userInterfaceStyle?: 'light' | 'dark';
+  controlsAtTop?: boolean;
+  mapPadding?: {top:number;right:number;bottom:number;left:number};
   attributionPlacement?: 'bottom-right' | 'below-zoom';
   children?: React.ReactNode;
   initialRegion?: Region;
@@ -74,9 +79,12 @@ type MapViewProps = {
   toolbarEnabled?: boolean;
   showsCompass?: boolean;
   showsMyLocationButton?: boolean;
+  /** Embedded maps leave mouse-wheel scrolling to the surrounding page. */
+  scrollWheelZoomEnabled?: boolean;
 };
 
 type MarkerProps = {
+  noticeBadge?: boolean;
   identifier?: string;
   selected?: boolean;
   accessibilityLabel?: string;
@@ -104,7 +112,6 @@ const DEFAULT_REGION: Region = {
 };
 
 const MAP_CONTAINER_STYLE = { height: '100%', width: '100%' } as const;
-const OPEN_FREE_MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 // High-DPI phones otherwise rasterize nine physical pixels per CSS pixel.
 // Keep DOM markers/text at full device resolution; limit only the GL basemap.
 const MAX_BASEMAP_PIXEL_RATIO = 1.5;
@@ -193,27 +200,34 @@ const LEAFLET_RUNTIME_CSS = `
 .hwb-map-attribution {
   align-items: center;
   background: rgba(255, 255, 255, 0.92);
-  border: 2px solid #2f9bff;
+  border: 1px solid ${Design.color.border};
   border-radius: 999px;
   box-sizing: border-box;
   display: flex;
-  min-height: 42px;
+  min-height: 48px;
   overflow: hidden;
 }
 .hwb-map-attribution-toggle {
   align-items: center;
-  background: #171717;
+  background: ${Design.color.surface};
   border: 0;
   border-radius: 50%;
-  color: #fff;
+  color: ${Design.color.brand};
   cursor: pointer;
   display: inline-flex;
-  font: 700 25px/1 Arial, sans-serif;
-  height: 32px;
+  font: 700 20px/1 Arial, sans-serif;
+  height: 42px;
   justify-content: center;
   margin: 3px;
   padding: 0;
-  width: 32px;
+  width: 42px;
+}
+.hwb-map-attribution-toggle:focus-visible {
+  outline: 2px solid ${Design.color.brand};
+  outline-offset: -3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hwb-map-attribution-content { transition: none; }
 }
 .hwb-map-attribution-content {
   color: #333;
@@ -296,11 +310,11 @@ const CanvasMarkerContext = createContext<CanvasMapMarkers | null>(null);
 function CanvasMarkerProvider({ children }: { children: React.ReactNode }) {
   const map = useMap();
   const renderer = useMemo(() => new CanvasMapMarkers(map), [map]);
-  const [active, setActive] = useState(false);
+  const [active, setActive] = useState<boolean | null>(null);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     // Explicit diagnostic baseline for same-build touch/paint comparisons.
-    if (query.get('markerRenderer') !== 'dom') setActive(renderer.attach());
+    setActive(query.get('markerRenderer') !== 'dom' && renderer.attach());
     if (process.env.EXPO_PUBLIC_DATA_MODE === 'static' && query.has('mapPerf')) {
       (window as Window & { __HWB_MAP_PERF__?: LeafletMap }).__HWB_MAP_PERF__ = map;
     }
@@ -309,7 +323,10 @@ function CanvasMarkerProvider({ children }: { children: React.ReactNode }) {
       delete (window as Window & { __HWB_MAP_PERF__?: LeafletMap }).__HWB_MAP_PERF__;
     };
   }, [map, renderer]);
-  return <CanvasMarkerContext.Provider value={active ? renderer : null}>{children}</CanvasMarkerContext.Provider>;
+  // Mount pins with their final icons, avoiding a full DOM-marker pass first.
+  return <CanvasMarkerContext.Provider value={active ? renderer : null}>
+    {active !== null ? children : null}
+  </CanvasMarkerContext.Provider>;
 }
 
 function CanvasMarkerRegistration({ renderer, record }: { renderer: CanvasMapMarkers; record: CanvasMapMarker }) {
@@ -482,6 +499,7 @@ function resolveImageSource(source: unknown): ResolvedImageSource | null {
 function createIcon(options: {
   anchor?: { x: number; y: number };
   color: string;
+  noticeBadge?: boolean;
   imageUri?: string | null;
   imageSize?: { height?: number; width?: number } | null;
   label?: string | null;
@@ -489,7 +507,7 @@ function createIcon(options: {
   canvas?: boolean;
   selected?: boolean;
 }) {
-  const { anchor, color, imageSize, imageUri, label, size, canvas, selected = false } = options;
+  const { anchor, color, imageSize, imageUri, label, size, canvas, selected = false, noticeBadge = false } = options;
   const width = size;
   const inferredImageRatio =
     imageSize?.width && imageSize?.height && imageSize.width > 0 && imageSize.height > 0
@@ -506,7 +524,7 @@ function createIcon(options: {
   ];
 
   const normalizedLabel = normalizeWebMarkerLabel(label ?? null);
-  const cacheKey = `${selected}:${canvas ? 'canvas' : imageUri ?? 'css'}:${color}:${size}:${iconAnchor[0]}:${iconAnchor[1]}:${normalizedLabel ?? ''}:${
+  const cacheKey = `${noticeBadge}:${selected}:${canvas ? 'canvas' : imageUri ?? 'css'}:${color}:${size}:${iconAnchor[0]}:${iconAnchor[1]}:${normalizedLabel ?? ''}:${
     imageSize?.width ?? ''
   }x${imageSize?.height ?? ''}`;
   const existing = iconCache.get(cacheKey);
@@ -517,7 +535,12 @@ function createIcon(options: {
     return existing;
   }
 
-  const icon = imageUri && !selected
+  const badge = '<span style="position:absolute;right:-3px;top:-3px;border-radius:9px;background:#ffe19a;color:#713b09;padding:1px 4px;font-size:14px;line-height:20px">⚡</span>';
+  const escapeAttribute = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+  const icon = noticeBadge && !selected
+    ? L.divIcon({ className: 'hwb-leaflet-div-icon', iconAnchor, iconSize: [width, height],
+        html: `<span style="position:relative;display:block;width:${width}px;height:${height}px">${imageUri ? `<img alt="" src="${escapeAttribute(imageUri)}" style="width:100%;height:100%" />` : createCssMapMarkerHtml({ color, label: normalizedLabel, size })}${badge}</span>` })
+    : imageUri && !selected
     ? L.icon({
         className: 'hwb-marker-pin-target',
         iconAnchor,
@@ -548,6 +571,7 @@ function MapEventBridge(props: {
   const { onPress, onRegionChange, onRegionChangeComplete } = props;
   const moveStartAtRef = useRef<number | null>(null);
   const perfDebugEnabled = isLocalhostMapPerfEnabled();
+
 
   useMapEvents({
     click(event) {
@@ -617,11 +641,28 @@ function MapInstanceBridge(props: { onMapReady?: (map: LeafletMap) => void }) {
   return null;
 }
 
-function OpenFreeMapLayer({ styleId = 'standard' }: { styleId?: WebMapStyleId }) {
+function OpenFreeMapLayer({ styleId, onVectorLoadError }: {
+  styleId: WebMapStyleId;
+  onVectorLoadError: (style: WebMapStyleId) => void;
+}) {
   const map = useMap();
   const layerRef = useRef<L.MaplibreGL | null>(null);
   const appliedStyleRef = useRef<WebMapStyleId>('standard');
+  const requestedStyleRef = useRef(styleId);
   const isRaster = styleId === 'raster';
+
+  const applyVectorStyle = React.useCallback((layer: L.MaplibreGL, requestedStyle: WebMapStyleId) => {
+    if (requestedStyle === 'raster' || appliedStyleRef.current === requestedStyle) return;
+    layer.getMaplibreMap().setStyle(WEB_MAP_STYLES[requestedStyle].url, {
+      transformStyle: (_previous, next) => requestedStyle === 'walking' ? reduceWalkingStyle(next) : next,
+    });
+    appliedStyleRef.current = requestedStyle;
+  }, []);
+
+  useEffect(() => {
+    requestedStyleRef.current = styleId;
+    if (layerRef.current) applyVectorStyle(layerRef.current, styleId);
+  }, [applyVectorStyle, styleId]);
 
   useEffect(() => {
     if (isRaster) {
@@ -638,40 +679,43 @@ function OpenFreeMapLayer({ styleId = 'standard' }: { styleId?: WebMapStyleId })
       }).addTo(map);
       return () => { layer.remove(); };
     }
-    const layer = L.maplibreGL({
-      attributionControl: { customAttribution: OPEN_FREE_MAP_ATTRIBUTION },
-      pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_BASEMAP_PIXEL_RATIO),
-      // Leaflet already animates the map. Avoid extra GL label fade frames.
-      fadeDuration: 0,
-      style: OPEN_FREE_MAP_STYLE_URL,
-    }).addTo(map);
-    layerRef.current = layer;
-    appliedStyleRef.current = 'standard';
+    let active = true;
+    void loadWebMaplibre().then(() => {
+      if (!active) return;
+      const requestedStyle = requestedStyleRef.current;
+      const initialStyle = requestedStyle === 'walking' || requestedStyle === 'raster' ? 'standard' : requestedStyle;
+      const layer = L.maplibreGL({
+        attributionControl: { customAttribution: OPEN_FREE_MAP_ATTRIBUTION },
+        pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_BASEMAP_PIXEL_RATIO),
+        // Leaflet already animates the map. Avoid extra GL label fade frames.
+        fadeDuration: 0,
+        style: WEB_MAP_STYLES[initialStyle].url,
+      }).addTo(map);
+      layerRef.current = layer;
+      appliedStyleRef.current = initialStyle;
+      applyVectorStyle(layer, requestedStyle);
+    }).catch((error: unknown) => {
+      if (!active) return;
+      console.warn('Vektorkarte konnte nicht geladen werden.', error);
+      onVectorLoadError(requestedStyleRef.current);
+    });
 
     return () => {
-      layer.remove();
+      active = false;
+      layerRef.current?.remove();
       layerRef.current = null;
     };
-  }, [map, isRaster]);
-
-  useEffect(() => {
-    if (!layerRef.current || appliedStyleRef.current === styleId) return;
-    const glMap = layerRef.current.getMaplibreMap();
-    glMap.setStyle(WEB_MAP_STYLES[styleId].url, {
-      transformStyle: (_previous, next) => styleId === 'walking' ? reduceWalkingStyle(next) : next,
-    });
-    appliedStyleRef.current = styleId;
-  }, [map, styleId]);
+  }, [applyVectorStyle, map, isRaster, onVectorLoadError]);
 
   return null;
 }
 
-function OpenFreeMapAttribution({ attributionPlacement, styleId }: Pick<MapViewProps, 'attributionPlacement'> & { styleId: WebMapStyleId }) {
+function OpenFreeMapAttribution({ attributionPlacement, styleId, controlsAtTop }: Pick<MapViewProps, 'attributionPlacement' | 'controlsAtTop'> & { styleId: WebMapStyleId }) {
   const map = useMap();
 
   useEffect(() => {
     const control = new L.Control({
-      position: attributionPlacement === 'below-zoom' ? 'bottomleft' : 'bottomright',
+      position: controlsAtTop ? 'topleft' : attributionPlacement === 'below-zoom' ? 'bottomleft' : 'bottomright',
     });
 
     control.onAdd = () => {
@@ -681,7 +725,7 @@ function OpenFreeMapAttribution({ attributionPlacement, styleId }: Pick<MapViewP
 
       toggle.type = 'button';
       toggle.setAttribute('aria-expanded', 'false');
-      toggle.setAttribute('aria-label', 'Karten-Attribution anzeigen');
+      toggle.setAttribute('aria-label', 'Kartendaten und Lizenz anzeigen');
       toggle.textContent = 'i';
       content.innerHTML = styleId === 'raster' ? RASTER_MAP_ATTRIBUTION : OPEN_FREE_MAP_ATTRIBUTION;
       if (styleId === 'raster') {
@@ -693,11 +737,15 @@ function OpenFreeMapAttribution({ attributionPlacement, styleId }: Pick<MapViewP
         content.style.cssText = 'max-width:none;opacity:1;padding:0;font-size:11px;';
       }
 
+      // Keep credits below the route legend when a sheet covers the map bottom.
+      if (controlsAtTop) container.style.marginTop = '80px';
+
       L.DomEvent.disableClickPropagation(container);
       L.DomEvent.on(toggle, 'click', () => {
         const expanded = container.classList.toggle('is-expanded');
         toggle.setAttribute('aria-expanded', String(expanded));
-        toggle.setAttribute('aria-label', expanded ? 'Karten-Attribution ausblenden' : 'Karten-Attribution anzeigen');
+        content.hidden = !expanded;
+        toggle.setAttribute('aria-label', expanded ? 'Kartendaten und Lizenz ausblenden' : 'Kartendaten und Lizenz anzeigen');
       });
 
       return container;
@@ -707,7 +755,7 @@ function OpenFreeMapAttribution({ attributionPlacement, styleId }: Pick<MapViewP
     return () => {
       control.remove();
     };
-  }, [attributionPlacement, map, styleId]);
+  }, [attributionPlacement, map, styleId, controlsAtTop]);
 
   return null;
 }
@@ -715,6 +763,7 @@ function OpenFreeMapAttribution({ attributionPlacement, styleId }: Pick<MapViewP
 const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref) {
   const {
     attributionPlacement = 'bottom-right',
+    controlsAtTop = false,
     children,
     initialRegion,
     onMapReady,
@@ -723,15 +772,24 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
     onRegionChangeComplete,
     onUserLocationChange,
     showsUserLocation,
+    scrollWheelZoomEnabled = true,
     style,
   } = props;
   const [map, setMap] = useState<LeafletMap | null>(null);
-  const mapStyle = useMapStylePreference();
+  const preferredMapStyle = useMapStylePreference();
+  const [failedMapStyle, setFailedMapStyle] = useState<WebMapStyleId | null>(null);
+  const mapStyle = failedMapStyle === preferredMapStyle ? 'raster' : preferredMapStyle;
   const [isClient, setIsClient] = useState(false);
   const [userLocation, setUserLocation] = useState<LatLng | null>(null);
   const lastUserLocationRef = useRef<LatLng | null>(null);
   const onUserLocationChangeRef = useRef(onUserLocationChange);
   const perfDebugEnabled = isLocalhostMapPerfEnabled();
+
+  useEffect(() => {
+    if (!map) return;
+    if (scrollWheelZoomEnabled) map.scrollWheelZoom.enable();
+    else map.scrollWheelZoom.disable();
+  }, [map, scrollWheelZoomEnabled]);
 
   const effectiveRegion = initialRegion ?? DEFAULT_REGION;
   const centerTuple = useMemo(
@@ -757,15 +815,20 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
       return;
     }
 
+    let frameId: number;
     const resizeAndInvalidate = () => {
-      map.invalidateSize();
+      cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(() => map.invalidateSize({ pan: false }));
     };
-
-    const frameId = requestAnimationFrame(resizeAndInvalidate);
+    // Fullscreen cards resize without a window resize; retain the same map.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resizeAndInvalidate);
+    observer?.observe(map.getContainer());
+    resizeAndInvalidate();
     window.addEventListener('resize', resizeAndInvalidate);
 
     return () => {
       cancelAnimationFrame(frameId);
+      observer?.disconnect();
       window.removeEventListener('resize', resizeAndInvalidate);
     };
   }, [map]);
@@ -818,7 +881,7 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
         const bounds = L.latLngBounds(coordinates.map((coordinate) => coordinateToTuple(coordinate)));
         const edgePadding = options?.edgePadding ?? {};
 
-        map.fitBounds(bounds, {
+        fitMapBounds(map, bounds, {
           animate: options?.animated ?? true,
           paddingBottomRight: [edgePadding.right ?? 0, edgePadding.bottom ?? 0],
           paddingTopLeft: [edgePadding.left ?? 0, edgePadding.top ?? 0],
@@ -920,12 +983,15 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
         attributionControl={false}
         fadeAnimation={false}
         markerZoomAnimation
+        maxZoom={MAX_ZOOM}
+        minZoom={MIN_ZOOM}
         style={MAP_CONTAINER_STYLE}
         wheelDebounceTime={120}
         wheelPxPerZoomLevel={100}
         zoom={initialZoom}
         zoomAnimation
         zoomSnap={1}
+        scrollWheelZoom={scrollWheelZoomEnabled}
         zoomControl={false}>
         <MapInstanceBridge
           onMapReady={(nextMap) => {
@@ -936,8 +1002,8 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
             onMapReady?.();
           }}
         />
-        <OpenFreeMapLayer styleId={mapStyle} />
-        <OpenFreeMapAttribution attributionPlacement={attributionPlacement} styleId={mapStyle} />
+        <OpenFreeMapLayer styleId={mapStyle} onVectorLoadError={setFailedMapStyle} />
+        <OpenFreeMapAttribution attributionPlacement={attributionPlacement} styleId={mapStyle} controlsAtTop={controlsAtTop} />
         <MapEventBridge
           onPress={onPress}
           onRegionChange={onRegionChange}
@@ -968,6 +1034,7 @@ function Marker(props: InternalMarkerProps) {
   const canvasRenderer = useContext(CanvasMarkerContext);
   const {
     accessibilityLabel,
+    noticeBadge,
     anchor,
     children,
     coordinate,
@@ -1052,8 +1119,9 @@ function Marker(props: InternalMarkerProps) {
   const derivedColor =
     pinColor ?? (typeof zIndex === 'number' && zIndex <= 14 ? '#2f7dd7' : '#2e6b4b');
   const size = shouldUseCompactMarker && !selected ? WEB_MARKER_SIZE_COMPACT : WEB_MARKER_SIZE;
-  const useCanvas = Boolean(canvasRenderer) && !imageUri;
+  const useCanvas = Boolean(canvasRenderer) && !imageUri && !noticeBadge;
   const icon = createIcon({
+    noticeBadge,
     anchor,
     color: derivedColor,
     imageSize: imageSource,

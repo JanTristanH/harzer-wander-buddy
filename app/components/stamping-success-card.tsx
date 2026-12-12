@@ -4,6 +4,32 @@ import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { StampingFeedback } from '@/lib/stamping-feedback';
 import { BadgeArtwork } from './badge-artwork';
+import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+
+function UnlockShine() {
+  const reducedMotion = useReducedMotion();
+  const offset = useSharedValue(-40);
+  React.useEffect(() => {
+    if (!reducedMotion) offset.value = withTiming(80, { duration: 950 });
+  }, [offset, reducedMotion]);
+  const style = useAnimatedStyle(() => ({
+    transform: [{ translateX: offset.value }, { rotate: '20deg' }],
+  }));
+  if (reducedMotion) return null;
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', bottom: 0, width: 64, height: 64, borderRadius: 32, overflow: 'hidden' }}>
+      <Animated.View style={[{ width: 24, height: 90, top: -13 }, style]}>
+        <LinearGradient
+          colors={['#ffffff00', '#ffffffaa', '#ffffff00']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
+    </View>
+  );
+}
 
 export function StampingSuccessCard({ feedback, friendVisitCount = 0, savedVisitCount = 0, onClose, onAlbum }: {
   feedback: StampingFeedback | null;
@@ -30,7 +56,10 @@ export function StampingSuccessCard({ feedback, friendVisitCount = 0, savedVisit
     </View>
     <ScrollView style={{ maxHeight: height * 0.4 }} contentContainerStyle={styles.body}>
       {badge ? <View style={styles.milestone}>
-        <BadgeArtwork entry={badge} size={64} />
+        <View>
+          <BadgeArtwork entry={badge} size={64} />
+          <UnlockShine key={badge.id} />
+        </View>
         <Image source={require('@/assets/images/buddy/stamp-success-badge.png')} contentFit="contain" style={{ width: 64, height: 64 }} accessible={false} />
       </View> : null}
       {feedback?.visitCount ? <>

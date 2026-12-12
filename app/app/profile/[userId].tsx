@@ -135,6 +135,7 @@ export default function FriendProfileScreen() {
 
     return {
       mode: 'user',
+      footerButtons: [{ key: 'report-block', label: 'Melden oder blockieren', onPress: () => router.push(`/community-safety?userId=${encodeURIComponent(userId)}` as never) }],
       name: data.name,
       badgeUserId: data.userId,
       subtitle: `${subtitleBase} • ${subtitleSuffix}`,
@@ -154,7 +155,7 @@ export default function FriendProfileScreen() {
           ? {
               type: 'friendship',
               statusLabel: 'Verbunden',
-              toggleLabel: 'Darf fuer mich stempeln',
+              toggleLabel: 'Darf für mich stempeln',
               value: data.isAllowedToStampForMe,
               busy: isMutating || !canPerformWrites,
               groupLabel: selectedFriendIds.includes(data.userId)
@@ -196,7 +197,7 @@ export default function FriendProfileScreen() {
 
                 Alert.alert(
                   'Freund entfernen?',
-                  'Diese Freundschaft wird getrennt. Du kannst spaeter erneut eine Anfrage senden.',
+                  'Diese Freundschaft wird getrennt. Du kannst später erneut eine Anfrage senden.',
                   [
                     {
                       text: 'Abbrechen',
@@ -254,7 +255,7 @@ export default function FriendProfileScreen() {
             : data.relationship === 'outgoing_request'
               ? {
                   type: 'button',
-                  label: 'Zurueckrufen',
+                  label: 'Zurückrufen',
                   muted: true,
                   busy: isMutating,
                   disabled: !canPerformWrites,
@@ -272,7 +273,7 @@ export default function FriendProfileScreen() {
                           style: 'cancel',
                         },
                         {
-                          text: 'Zurueckrufen',
+                          text: 'Zurückrufen',
                           style: 'destructive',
                           onPress: () => {
                             void (async () => {
@@ -299,7 +300,7 @@ export default function FriendProfileScreen() {
                 }
               : {
                   type: 'button',
-                  label: 'Als Freund hinzufuegen',
+                  label: 'Als Freund hinzufügen',
                   busy: isMutating,
                   disabled: !canPerformWrites,
                   onPress: () => {
@@ -358,7 +359,7 @@ export default function FriendProfileScreen() {
         otherVisited: item.userVisited,
       })),
       onStampPress: (stampId) => router.push(`/stamps/${stampId}` as never),
-      emptyStampText: 'Fuer diesen Vergleich gibt es gerade keine Stempelstellen.',
+      emptyStampText: 'Für diesen Vergleich gibt es gerade keine Stempelstellen.',
       onRefresh: () => {
         void (async () => {
           setIsPullRefreshing(true);
@@ -378,7 +379,7 @@ export default function FriendProfileScreen() {
         isFetching && !isPending ? 'Aktualisiere Profildaten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
     };
-  }, [accessToken, activeFilter, addFriend, canPerformWrites, data, handleMutationError, invalidateRelationshipQueries, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds]);
+  }, [accessToken, activeFilter, addFriend, canPerformWrites, data, handleMutationError, invalidateRelationshipQueries, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds, userId]);
 
   if (!userId) {
     return <ProfileErrorState body="Keine Benutzer-ID uebergeben." title="Profil konnte nicht geladen werden" />;
@@ -391,7 +392,7 @@ export default function FriendProfileScreen() {
   if (blockingError || !viewModel) {
     return (
       <ProfileErrorState
-        body={blockingError?.message || 'Keine Daten verfuegbar.'}
+        body={blockingError?.message || 'Keine Daten verfügbar.'}
         title="Freundesprofil konnte nicht geladen werden"
       />
     );

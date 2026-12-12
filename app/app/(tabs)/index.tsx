@@ -1,3 +1,6 @@
+import { AppColors, Design } from '@/constants/theme';
+import { StampCatalogFilters } from '@/components/stamp-catalog-filters';
+import { matchesStampType, regularStampCounts, stampThemes, matchesStampTheme, SPECIAL_STAMP_COLOR, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { Feather } from '@expo/vector-icons';
@@ -6,7 +9,6 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useReducedMotion } from 'react-native-reanimated';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Animated,
@@ -21,7 +23,10 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
+  type TextStyle,
 } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
@@ -33,6 +38,7 @@ import { StampSelectionCelebration, StampSelectionFill } from '@/components/stam
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { createStamping, deleteStamping, fetchOwnStampings, type Stampbox } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { STAMP_SELECTION_FILL_MS } from '@/lib/stamp-selection-motion';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useHikingGroup } from '@/lib/hiking-group';
@@ -46,8 +52,8 @@ type RemovalPlan = { stampId: string; visitIds: string[] }[];
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'Alle' },
-  { key: 'visited', label: 'Besucht' },
   { key: 'open', label: 'Unbesucht' },
+  { key: 'visited', label: 'Besucht' },
   { key: 'near', label: 'In der Nähe' },
   { key: 'relocated', label: 'Verlegt' },
 ];
@@ -56,11 +62,11 @@ const NEARBY_DISTANCE_KM = 15;
 const LIST_TOP_PADDING = 20;
 const LIST_BOTTOM_PADDING = 220;
 // 116 px for two description lines, padding and selection border, plus 12 px spacing.
-const KNOWN_STAMP_ROW_HEIGHT = 128;
+const KNOWN_STAMP_ROW_HEIGHT = 136;
 const DEFAULT_INTRO_HEIGHT = 220;
 const DEFAULT_CONTROLS_HEIGHT = 124;
 const STAMP_LIST_START_INDEX = 2;
-const GROUP_STAMP_ROW_HEIGHT = 176;
+const GROUP_STAMP_ROW_HEIGHT = 208;
 const FAST_SCROLLER_HIDE_DELAY_MS = 850;
 const FAST_SCROLLER_THUMB_HEIGHT = 44;
 const FAST_SCROLLER_PREVIEW_HEIGHT = 48;
@@ -73,6 +79,8 @@ const COMPLETION_STAMP_COUNT = 222;
 const EMPTY_STAMPS: never[] = [];
 const emptySearchIllustration = require('@/assets/images/buddy/telescope.png');
 const emptyVisitedIllustration = require('@/assets/images/buddy/emptyNotebook.png');
+const progressTitleWebStyle = Platform.select({ web: { textWrap: 'balance' } as TextStyle });
+const filterEdgeColors = ['rgba(245,243,238,0)', '#f5f3ee'] as const;
 
 type StampWithDistance = {
   stamp: Stampbox;
@@ -89,6 +97,39 @@ type ListEntry =
       stampIndex: number;
       stampItem: StampWithDistance;
     };
+
+function StampFilterScroll({ children }: React.PropsWithChildren) {
+  const metrics = React.useRef({ offset: 0, viewport: 0, content: 0 });
+  const [edges, setEdges] = useState({ left: false, right: false });
+
+  function updateEdges(values: Partial<typeof metrics.current>) {
+    Object.assign(metrics.current, values);
+    const { offset, viewport, content } = metrics.current;
+    const left = offset > 1;
+    const right = viewport > 0 && content - viewport - offset > 1;
+    setEdges((current) => current.left === left && current.right === right ? current : { left, right });
+  }
+
+  return (
+    <View>
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterRow}
+        onLayout={({ nativeEvent }) => updateEdges({ viewport: nativeEvent.layout.width })}
+        onContentSizeChange={(content) => updateEdges({ content })}
+        onScroll={({ nativeEvent }) => updateEdges({ offset: nativeEvent.contentOffset.x })}
+        scrollEventThrottle={32}>
+        {children}
+      </ScrollView>
+      {edges.left ? <LinearGradient pointerEvents="none" colors={filterEdgeColors}
+        start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }} style={[styles.filterEdge, styles.filterEdgeLeft]} /> : null}
+      {edges.right ? <LinearGradient pointerEvents="none" colors={filterEdgeColors}
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.filterEdge, styles.filterEdgeRight]} /> : null}
+    </View>
+  );
+}
 
 function haversineDistanceKm(
   from: { latitude: number; longitude: number },
@@ -151,6 +192,11 @@ function isRelocatedStamp(validTo?: string) {
 
 export default function StampsScreen() {
   const router = useRouter();
+  const initiallyReduced = useReducedMotion();
+  const reducedMotion = useReduceMotion(initiallyReduced);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, logout } = useAuth();
+  const visibleFilters = useMemo(() => isAuthenticated ? FILTERS : FILTERS.filter((filter) => filter.key !== 'visited' && filter.key !== 'open'), [isAuthenticated]);
   const goalParams = useLocalSearchParams<{badgeGoal?:string}>();
   const goalAlbum = useBadgeAlbum(undefined,Boolean(goalParams.badgeGoal));
   const badgeGoal = goalAlbum.data?.entries.find(entry => entry.id === goalParams.badgeGoal);
@@ -160,8 +206,6 @@ export default function StampsScreen() {
     const poolComplete = badgeGoal.id === 'witch' && badgeGoal.progress[0].current >= badgeGoal.progress[0].total;
     return new Set(badgeGoal.required.filter(stamp => !stamp.visited && (!poolComplete || stamp.mandatory)).map(stamp => stamp.id));
   },[badgeGoal]);
-  const reducedMotion = useReducedMotion();
-  const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, logout } = useAuth();
   const queryClient = useQueryClient();
   const offlineVisits = useOfflineVisits();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
@@ -188,8 +232,11 @@ export default function StampsScreen() {
   const { groupUserIds, selectedFriendIds, selectedMembers } = useHikingGroup();
   const selectedFriendKey = selectedFriendIds.join(',');
   const isGroupActive = isAuthenticated && selectedFriendIds.length > 0;
-  const stampRowHeight = isGroupActive ? GROUP_STAMP_ROW_HEIGHT : KNOWN_STAMP_ROW_HEIGHT;
+  const { fontScale } = useWindowDimensions();
+  const stampRowHeight = Math.ceil((isGroupActive ? GROUP_STAMP_ROW_HEIGHT : KNOWN_STAMP_ROW_HEIGHT) * Math.max(1, fontScale));
   const [query, setQuery] = useState('');
+  const [stampType, setStampType] = useState<StampTypeFilter>('all');
+  const [stampTheme, setStampTheme] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
   useEffect(() => {
     if (goalParams.badgeGoal) {
@@ -249,7 +296,7 @@ export default function StampsScreen() {
   // Preserve selection across searches; reset when the filter or group changes.
   useEffect(() => {
     cancelSelection();
-  }, [activeFilter, selectedFriendKey, cancelSelection]);
+  }, [activeFilter, selectedFriendKey, cancelSelection, stampType, stampTheme]);
 
   const beginSelection = useCallback((stampId?: string) => {
     if (!isAuthenticated || bulkBusyRef.current) return;
@@ -461,9 +508,8 @@ export default function StampsScreen() {
     [stamps, userLocation]
   );
 
-  const visitedCount = useMemo(() => stamps.filter((stamp) => stamp.hasVisited).length, [stamps]);
-  const totalCount = stamps.length;
-  const progressPercent = totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
+  const { visited: visitedCount, total: totalCount } = useMemo(() => regularStampCounts(stamps), [stamps]);
+  const progressPercent = totalCount > 0 ? Math.round((animatedVisitedCount / totalCount) * 100) : 0;
   const hasCompletedAllStamps =
     visitedCount >= COMPLETION_STAMP_COUNT && totalCount >= COMPLETION_STAMP_COUNT;
   const progressRatio = totalCount > 0 ? visitedCount / totalCount : 0;
@@ -478,6 +524,7 @@ export default function StampsScreen() {
   const filteredStamps = useMemo(
     () =>
       stampDistances.filter(({ stamp, distanceKm }) => {
+        if (!matchesStampType(stamp, stampType) || !matchesStampTheme(stamp, stampTheme)) return false;
         if (goalParams.badgeGoal) {
           if (!badgeGoal || stamp.hasVisited) return false;
           if (goalStampIds ? !goalStampIds.has(stamp.ID) : !/^\d+$/.test(stamp.number) || Number(stamp.number) < 1 || Number(stamp.number) > 222) return false;
@@ -509,9 +556,9 @@ export default function StampsScreen() {
 
         return true;
       }),
-    [activeFilter, normalizedQuery, stampDistances,goalParams.badgeGoal,badgeGoal,goalStampIds]
+    [activeFilter, normalizedQuery, stampDistances,goalParams.badgeGoal,badgeGoal,goalStampIds,stampType,stampTheme]
   );
-  const isVisitedEmptyState = activeFilter === 'visited' && visitedCount === 0;
+  const isVisitedEmptyState = activeFilter === 'visited' && filteredStamps.length === 0;
   const isNearEmptyState = activeFilter === 'near' && filteredStamps.length === 0;
   const emptyStateTitle = isVisitedEmptyState
     ? 'Noch keine Stempelstellen besucht'
@@ -524,7 +571,7 @@ export default function StampsScreen() {
       ? locationState === 'granted'
         ? `Im Umkreis von ${NEARBY_DISTANCE_KM} km wurden keine Stempelstellen gefunden.`
         : `Aktiviere deinen Standort, dann suchen wir im Umkreis von ${NEARBY_DISTANCE_KM} km.`
-      : 'Probier eine andere Suche oder waehle einen anderen Filter.';
+      : 'Probier eine andere Suche oder wähle einen anderen Filter.';
   const emptyStateIllustration = isVisitedEmptyState ? emptyVisitedIllustration : emptySearchIllustration;
 
   const listItems = useMemo<ListEntry[]>(() => {
@@ -728,8 +775,15 @@ export default function StampsScreen() {
     let isActive = true;
     const replay = lastProgressRun.current !== progressAnimationRunId;
     lastProgressRun.current = progressAnimationRunId;
-    const fromCount = replay ? 0 : previousVisitedCount.current;
+    const fromCount = replay ? 0 : Math.min(previousVisitedCount.current, totalCount);
     previousVisitedCount.current = visitedCount;
+    if (reducedMotion) {
+      progressFillAnimation.setValue(progressRatio);
+      visitedCountAnimation.setValue(visitedCount);
+      setAnimatedVisitedCount(visitedCount);
+      return;
+    }
+
     const listenerId = visitedCountAnimation.addListener(({ value }) => {
       if (!isActive) {
         return;
@@ -746,6 +800,16 @@ export default function StampsScreen() {
     setAnimatedVisitedCount(fromCount);
 
     if (totalCount === 0) {
+      return () => {
+        isActive = false;
+        visitedCountAnimation.removeListener(listenerId);
+      };
+    }
+
+    if (reducedMotion) {
+      progressFillAnimation.setValue(progressRatio);
+      visitedCountAnimation.setValue(visitedCount);
+      setAnimatedVisitedCount(visitedCount);
       return () => {
         isActive = false;
         visitedCountAnimation.removeListener(listenerId);
@@ -789,6 +853,7 @@ export default function StampsScreen() {
     progressFillAnimation,
     progressRatio,
     progressAnimationRunId,
+    reducedMotion,
     totalCount,
     visitedCount,
     visitedCountAnimation,
@@ -843,7 +908,7 @@ export default function StampsScreen() {
           <Text style={styles.title}>Stempelstellen</Text>
           {isAuthenticated ? <GroupSelector testID="stamps-header-group-selector" /> : null}
         </View>
-        {renderSelectionButton()}
+        {!selectionMode ? renderSelectionButton() : null}
       </View>
 
       <View
@@ -857,13 +922,15 @@ export default function StampsScreen() {
         testID="stamp-progress-hero"
         accessibilityRole="button"
         onPress={() => router.push((isAuthenticated ? '/profile/timeline/self' : '/login') as never)}
-        style={({ pressed }) => [pressed && styles.progressCardPressed]}>
-        <LinearGradient colors={['#3f8158', '#60926f', '#d2c18f']} style={styles.progressCard}>
-          <Text style={styles.progressEyebrow}>Dein Fortschritt</Text>
-          <Text style={styles.progressTitle}>
-            {animatedVisitedCount} von {totalCount} Stempelstellen
+        style={({ pressed }) => [pressed && !reducedMotion && styles.progressCardPressed]}>
+        {({ pressed }) => <LinearGradient
+          colors={AppColors.progressGradient}
+          style={[styles.progressCard, pressed && styles.progressCardPressedEdge]}>
+          <Text style={styles.progressEyebrow}>{isAuthenticated ? 'Dein Fortschritt' : 'Dein digitaler Stempelpass'}</Text>
+          <Text textBreakStrategy="balanced" style={[styles.progressTitle, progressTitleWebStyle]}>
+            {isAuthenticated ? `${animatedVisitedCount} von ${totalCount} Stempelstellen` : 'Harz entdecken'}
           </Text>
-          <View style={styles.progressRow}>
+          {isAuthenticated ? <View accessible accessibilityLabel={`${visitedCount} von ${totalCount} besucht`} style={styles.progressRow}>
             <View
               onLayout={(event) => {
                 const nextWidth = event.nativeEvent.layout.width;
@@ -875,13 +942,13 @@ export default function StampsScreen() {
               <Animated.View style={[styles.progressFill, { width: animatedProgressWidth }]} />
             </View>
             <Text style={styles.progressPercent}>{progressPercent}%</Text>
-          </View>
+          </View> : null}
           <Text style={styles.progressHint}>
-            {lastVisited
+            {!isAuthenticated ? 'Anmelden und Stempel sammeln →' : lastVisited
               ? `Letzter Besuch: Stempel ${lastVisited.stampNumber || '--'} • ${lastVisited.stampName} • ${formatVisitDate(lastVisited.visitedAt)}`
               : 'Noch keine besuchten Stempelstellen'}
           </Text>
-        </LinearGradient>
+        </LinearGradient>}
       </Pressable>}
       {!selectionMode && celebrationCount > 0 ? <StampSelectionCelebration count={celebrationCount} onFinish={finishCelebration} /> : null}
       </View>
@@ -896,8 +963,10 @@ export default function StampsScreen() {
     animatedProgressWidth,
     animatedVisitedCount,
     progressPercent,
+    reducedMotion,
     router,
     totalCount,
+    visitedCount,
   ]);
 
   const renderControls = useCallback(() => (
@@ -905,30 +974,33 @@ export default function StampsScreen() {
       {goalParams.badgeGoal ? <Pressable accessibilityRole="button" accessibilityLabel="Zielfilter entfernen" onPress={() => router.setParams({badgeGoal:''})} style={{padding:12,backgroundColor:'#e8eee5',borderRadius:14}}>
         <Text style={{color:'#2e6b4b',fontSize:15}}>{badgeGoal ? `Ziel: ${badgeGoal.name}` : goalAlbum.error ? 'Ziel konnte nicht geladen werden' : 'Ziel wird geladen …'} · Filter entfernen ×</Text>
       </Pressable> : null}
-      <View style={styles.searchShell}>
+      <View style={[styles.searchShell, isSearchFocused && styles.searchShellFocused]}>
         <View style={styles.searchIconWrap}>
           <Feather color="#6d7d6e" name="search" size={14} />
         </View>
         <ClearableSearchInput
+          accessibilityLabel="Stempelstellen nach Nummer oder Ort suchen"
+          onFocus={() => setIsSearchFocused(true)}
+          onBlur={() => setIsSearchFocused(false)}
+          returnKeyType="search"
           onChangeText={setQuery}
           placeholder="Suche nach Nummer oder Ort"
-          placeholderTextColor="#7b8776"
+          placeholderTextColor={Design.color.muted}
           style={styles.searchInput}
           value={query}
         />
+
       </View>
 
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.filterRow}
-        horizontal
-        style={styles.filterScroll}
-        showsHorizontalScrollIndicator={false}>
-        {FILTERS.map((filter) => {
+      <StampFilterScroll>
+        {visibleFilters.map((filter) => {
           const isActive = activeFilter === filter.key;
           return (
             <Pressable
               key={filter.key}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isActive }}
+              aria-pressed={isActive}
               onPress={() => setActiveFilter(filter.key)}
               style={({ pressed }) => [
                 styles.filterPill,
@@ -941,7 +1013,26 @@ export default function StampsScreen() {
             </Pressable>
           );
         })}
-      </ScrollView>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: stampType === 'special' }}
+          aria-pressed={stampType === 'special'}
+          onPress={() => { setStampType(current => current === 'special' ? 'all' : 'special'); setStampTheme(''); }}
+          style={({ pressed }) => [styles.filterPill, styles.specialFilterPill, stampType === 'special' && styles.specialFilterPillActive, pressed && styles.filterPillPressed]}>
+          <Text style={[styles.filterPillLabel, styles.specialFilterLabel, stampType === 'special' && styles.filterPillLabelActive]}>Sonderstempel</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: stampType === 'regular' }}
+          aria-pressed={stampType === 'regular'}
+          onPress={() => { setStampType(current => current === 'regular' ? 'all' : 'regular'); setStampTheme(''); }}
+          style={({ pressed }) => [styles.filterPill, stampType === 'regular' && styles.filterPillActive, pressed && styles.filterPillPressed]}>
+          <Text style={[styles.filterPillLabel, stampType === 'regular' && styles.filterPillLabelActive]}>Regulär</Text>
+        </Pressable>
+      </StampFilterScroll>
+      {stampType === 'special' ? <StampCatalogFilters themeOnly includeBadgeRelevant type={stampType} theme={stampTheme}
+        themes={[...new Set(stamps.filter(stamp => matchesStampType(stamp, 'special')).flatMap(stampThemes))].sort()} onTypeChange={setStampType}
+        onThemeChange={setStampTheme} /> : null}
 
       {activeFilter === 'near' && locationState !== 'granted' ? (
         <Text style={styles.filterHint}>
@@ -949,7 +1040,7 @@ export default function StampsScreen() {
         </Text>
       ) : null}
     </View>
-  ), [activeFilter, locationState, query, goalParams.badgeGoal,badgeGoal,goalAlbum.error,router]);
+  ), [activeFilter, isSearchFocused, locationState, query, visibleFilters, goalParams.badgeGoal, badgeGoal, goalAlbum.error, router, stamps, stampType, stampTheme]);
 
   const renderListItem = useCallback(
     ({ item }: { item: ListEntry }) => {
@@ -988,12 +1079,13 @@ export default function StampsScreen() {
           <View style={styles.emptyStateWrap}>
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>{emptyStateTitle}</Text>
+              <Text style={styles.emptyCopy}>{emptyStateCopy}</Text>
               <Image
+                accessibilityLabel="" accessible={false}
                 contentFit="contain"
                 source={emptyStateIllustration}
                 style={styles.emptyIllustration}
               />
-              <Text style={styles.emptyCopy}>{emptyStateCopy}</Text>
             </View>
           </View>
         );
@@ -1086,7 +1178,7 @@ export default function StampsScreen() {
               </View>
               {renderSelectionButton(true)}
             </View>
-            <LinearGradient colors={['#3f8158', '#60926f', '#d2c18f']} style={styles.loadingProgressCard}>
+            <LinearGradient colors={AppColors.progressGradient} style={styles.loadingProgressCard}>
               <SkeletonBlock height={14} radius={7} width="34%" />
               <SkeletonBlock height={24} radius={12} tone="strong" width="64%" />
               <SkeletonBlock height={8} radius={999} tone="muted" width="100%" />
@@ -1102,7 +1194,7 @@ export default function StampsScreen() {
               <ClearableSearchInput
                 editable={false}
                 placeholder="Suche nach Nummer oder Ort"
-                placeholderTextColor="#7b8776"
+                placeholderTextColor={Design.color.muted}
                 style={styles.searchInput}
                 value=""
               />
@@ -1113,7 +1205,7 @@ export default function StampsScreen() {
               horizontal
               style={styles.filterScroll}
               showsHorizontalScrollIndicator={false}>
-              {FILTERS.map((filter) => (
+              {visibleFilters.map((filter) => (
                 <View
                   key={filter.key}
                   style={[
@@ -1159,7 +1251,7 @@ export default function StampsScreen() {
             </View>
           </View>
 
-          <Text style={styles.helperText}>Lade Stempelstellen aus dem OData-v4-Service...</Text>
+          <Text style={styles.helperText}>Stempelstellen werden geladen …</Text>
         </View>
       </SafeAreaView>
     );
@@ -1170,7 +1262,10 @@ export default function StampsScreen() {
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Stempelstellen konnten nicht geladen werden</Text>
-          <Text style={styles.errorBody}>{blockingError.message}</Text>
+          <Text accessibilityRole="alert" selectable style={styles.errorBody}>Prüfe deine Verbindung und versuche es noch einmal.</Text>
+          <Pressable accessibilityRole="button" onPress={() => void refetch()} style={[styles.filterPill, styles.filterPillActive]}>
+            <Text style={styles.filterPillLabelActive}>Erneut versuchen</Text>
+          </Pressable>
         </View>
       </SafeAreaView>
     );
@@ -1262,7 +1357,7 @@ export default function StampsScreen() {
             <RefreshControl
               onRefresh={handlePullToRefresh}
               refreshing={isPullRefreshing}
-              tintColor="#2e6b4b"
+              tintColor={Design.color.brand}
             />
           }
           scrollEventThrottle={16}
@@ -1299,7 +1394,7 @@ export default function StampsScreen() {
 const styles = StyleSheet.create({
   confirmOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.35)' },
   confirmCard: { width: '100%', maxWidth: 420, padding: 24, borderRadius: 22, backgroundColor: '#f5f3ee', gap: 20 },
-  headerTitleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  headerTitleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   headerSelectionButton: { minHeight: 40, minWidth: 86, alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderWidth: 1, borderColor: '#d9e2d9', borderRadius: 999 },
   headerSelectionLabel: { color: '#5c745f', fontSize: 12, fontWeight: '600' },
   selectionToolbar: { padding: 12, gap: 6, justifyContent: 'center', borderRadius: 22, backgroundColor: '#e2eee6', zIndex: 20 },
@@ -1314,10 +1409,13 @@ const styles = StyleSheet.create({
   selectionDisabled: { opacity: 0.4 },
   safeArea: {
     flex: 1,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: Design.color.canvas,
   },
   listContainer: {
     flex: 1,
+    width: '100%',
+    maxWidth: Design.contentWidth,
+    alignSelf: 'center',
     overflow: 'hidden',
   },
   list: {
@@ -1383,13 +1481,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 8,
     paddingBottom: 12,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: Design.color.canvas,
   },
   controlsContent: {
     gap: 12,
   },
   stampRow: {
-    height: KNOWN_STAMP_ROW_HEIGHT,
     paddingHorizontal: 20,
     paddingBottom: 12,
   },
@@ -1399,52 +1496,58 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   title: {
-    color: '#1e2a1e',
-    fontSize: 24,
-    lineHeight: 30,
-    fontFamily: 'serif',
-  },
-  totalLabel: {
-    color: '#6b7a6b',
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  progressCard: {
-    borderRadius: 22,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    gap: 10,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.18,
-    shadowRadius: 24,
-    elevation: 6,
-  },
-  progressCardPressed: {
-    opacity: 0.92,
-    transform: [{ scale: 0.995 }],
-  },
-  progressEyebrow: {
-    color: '#f5f3ee',
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 1,
-    opacity: 0.9,
-    textTransform: 'uppercase',
-  },
-  progressTitle: {
-    color: '#f5f3ee',
+    color: Design.color.ink,
     fontSize: 22,
     lineHeight: 28,
     fontWeight: '700',
   },
+  totalLabel: {
+    color: Design.color.muted,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  progressCard: {
+    borderRadius: Design.radius.card,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.12)',
+    borderTopColor: 'rgba(255,255,255,0.24)',
+    ...Platform.select({
+      web: { boxShadow: '0 1px 2px rgba(20,30,20,0.12), 0 5px 12px rgba(20,30,20,0.10), 0 13px 24px rgba(20,30,20,0.07)' },
+      default: { shadowColor: '#141e14', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.18, shadowRadius: 14, elevation: 6 },
+    }),
+  },
+  progressCardPressed: {
+    transform: [{ scale: 0.98 }],
+  },
+  progressCardPressedEdge: {
+    borderTopColor: 'rgba(255,255,255,0.60)',
+  },
+  progressEyebrow: {
+    color: Design.color.canvas,
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
+  progressTitle: {
+    color: Design.color.canvas,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
   progressRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 10,
   },
   progressTrack: {
-    flex: 1,
+    flexGrow: 1,
+    minWidth: 32,
     height: 8,
     borderRadius: 999,
     backgroundColor: 'rgba(255,255,255,0.25)',
@@ -1453,18 +1556,18 @@ const styles = StyleSheet.create({
   progressFill: {
     height: 8,
     borderRadius: 999,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: Design.color.canvas,
   },
   progressPercent: {
-    color: '#f5f3ee',
+    color: Design.color.canvas,
     fontSize: 12,
     lineHeight: 16,
+    fontVariant: ['tabular-nums'],
   },
   progressHint: {
-    color: '#f5f3ee',
+    color: Design.color.canvas,
     fontSize: 12,
     lineHeight: 16,
-    opacity: 0.9,
   },
   refreshHint: {
     color: '#4d6d56',
@@ -1472,18 +1575,33 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   searchShell: {
+    minHeight: Design.touch,
+    borderWidth: 1,
+    borderColor: Design.color.border,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: '#ffffff',
+    backgroundColor: Design.color.surface,
     borderRadius: 16,
     shadowColor: '#141e14',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.08,
     shadowRadius: 18,
     elevation: 3,
+  },
+  searchShellFocused: {
+    borderColor: Design.color.brand,
+    outlineColor: Design.color.brand,
+    outlineWidth: 2,
+    outlineStyle: 'solid',
+  },
+  clearSearch: {
+    minWidth: Design.touch,
+    minHeight: Design.touch,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   searchIconWrap: {
     width: 16,
@@ -1494,42 +1612,64 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   searchInput: {
+    outlineWidth: 0,
     flex: 1,
-    color: '#2e3a2e',
-    fontSize: 13,
-    lineHeight: 16,
+    color: Design.color.ink,
+    fontSize: 16,
+    lineHeight: 22,
     paddingVertical: 0,
   },
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingRight: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 2,
   },
+  filterEdge: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 12,
+  },
+  filterEdgeLeft: { left: 0 },
+  filterEdgeRight: { right: 0 },
   filterScroll: {
-    height: 40,
+    minHeight: 52,
   },
   filterPill: {
-    height: 32,
+    minHeight: Design.touch,
+    paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: '#ffffff',
+    backgroundColor: Design.color.surface,
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   filterPillActive: {
-    backgroundColor: '#2e6b4b',
+    backgroundColor: Design.color.brand,
+  },
+  specialFilterPill: {
+    backgroundColor: '#f0e9f8',
+  },
+  specialFilterPillActive: {
+    backgroundColor: SPECIAL_STAMP_COLOR,
+  },
+  specialFilterLabel: {
+    color: SPECIAL_STAMP_COLOR,
+    fontWeight: '600',
   },
   filterPillPressed: {
     opacity: 0.85,
   },
   filterPillLabel: {
-    color: '#2e3a2e',
-    fontSize: 12,
+    color: Design.color.ink,
+    fontWeight: '600',
+    fontSize: 14,
     lineHeight: 16,
   },
   filterPillLabelActive: {
-    color: '#f5f3ee',
+    color: Design.color.canvas,
   },
   filterHint: {
     color: '#7f6a43',
@@ -1580,14 +1720,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   emptyCopy: {
-    color: '#6b7a6b',
+    color: Design.color.muted,
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
   },
   emptyIllustration: {
-    width: 120,
-    height: 120,
+    width: 80,
+    height: 80,
     alignSelf: 'center',
   },
   fastScrollerOverlay: {
@@ -1617,7 +1757,7 @@ const styles = StyleSheet.create({
     left: -4,
     width: 12,
     borderRadius: 999,
-    backgroundColor: '#2e6b4b',
+    backgroundColor: Design.color.brand,
   },
   fastScrollerTouchArea: {
     position: 'absolute',

@@ -27,7 +27,9 @@ export function AdminPoiListItem({
 }) {
   const { accessToken } = useAuth();
   const artworkUri = item.heroImageUrl?.trim() || item.image?.trim() || '';
-  const artworkSource = artworkUri ? buildAuthenticatedImageSource(artworkUri, accessToken) : null;
+  const artworkSource = artworkUri
+    ? buildAuthenticatedImageSource(artworkUri, accessToken, { width: 128 })
+    : null;
 
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
@@ -42,7 +44,7 @@ export function AdminPoiListItem({
           {item.name?.trim() || item.badgeLabel}
         </Text>
         <Text numberOfLines={2} style={styles.cardDescription}>
-          {item.description?.trim() || 'Keine Beschreibung verfuegbar.'}
+          {item.description?.trim() || 'Keine Beschreibung verfügbar.'}
         </Text>
 
         <View style={styles.cardMetaRow}>
