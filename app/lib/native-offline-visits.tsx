@@ -21,6 +21,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
   const queryClient = useQueryClient();
   const userId = auth.isAuthenticated ? claims?.sub : undefined;
   const nativeUserId = Platform.OS === 'web' ? undefined : userId;
+  const activeQueue = useRef<OfflineVisitQueue | null>(null);
   const [queue, setQueue] = useState<OfflineVisitQueue | null>(null);
   const [snapshot, setSnapshot] = useState<{ entries: readonly OfflineVisit[]; syncing: boolean }>({ entries: [], syncing: false });
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -37,6 +38,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
     const next = new OfflineVisitQueue(AsyncStorage,
       `hwb-offline-visits-v1:${encodeURIComponent(appConfig.backendUrl)}:${encodeURIComponent(nativeUserId)}`, nativeUserId);
     setQueue(next);
+    activeQueue.current = next;
     let active = true;
     const unsubscribe = next.subscribe(() => {
       if (active) setSnapshot({ entries: next.entries, syncing: next.syncing });
@@ -44,30 +46,32 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
     void next.load().then(() => { if (active) setReady(true); }).catch(() => {
       if (active) setStorageError(STORE_ERROR);
     });
-    return () => { active = false; unsubscribe(); };
+    return () => { active = false; activeQueue.current = null; unsubscribe(); };
   }, [nativeUserId]);
 
   const flush = useCallback(async () => {
     if (!queue || !ready || queue.syncing || !queue.entries.some((entry) => entry.status === 'pending') || queue.userId !== nativeUserId || !nativeUserId) return;
     const owner = nativeUserId;
+    // Returning to the same account creates a new queue with the same storage key.
+    const isCurrent = () => activeQueue.current === queue && live.current.userId === owner;
     const confirmedIds: string[] = [];
     try {
       await queue.flush(async (entry) => {
-        if (live.current.userId !== owner) return false;
+        if (!isCurrent()) return false;
         const token = await live.current.auth.getValidAccessToken();
-        if (!token || live.current.userId !== owner || !live.current.isOnline) return false;
+        if (!token || !isCurrent() || !live.current.isOnline) return false;
         await syncOfflineStamping(token, owner, entry);
         confirmedIds.push(entry.id);
         // Keep the overlay until server queries have had a chance to refetch.
-        if (live.current.userId === owner) await queryClient.invalidateQueries();
-        return true;
-      }, () => live.current.isOnline && live.current.userId === owner && AppState.currentState !== 'background',
-      (error) => error instanceof HttpStatusError && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status));
-      if (live.current.userId === owner && confirmedIds.length) {
+        if (isCurrent()) await queryClient.invalidateQueries();
+        return isCurrent();
+      }, () => live.current.isOnline && isCurrent() && AppState.currentState !== 'background',
+      (error) => isCurrent() && error instanceof HttpStatusError && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status));
+      if (isCurrent() && confirmedIds.length) {
         publishStampingSuccess({ owner, visitIds: confirmedIds });
       }
     } catch {
-      if (live.current.userId === owner) setStorageError(STORE_ERROR);
+      if (isCurrent()) setStorageError(STORE_ERROR);
     }
   }, [nativeUserId, queryClient, queue, ready]);
 
@@ -83,26 +87,32 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
     if (!queue || !ready || !nativeUserId || queue.userId !== nativeUserId || storageError) {
       throw new Error(storageError || 'Lokaler Besuchsspeicher ist noch nicht bereit.');
     }
+    if (activeQueue.current !== queue) throw new Error('Der Besuchsspeicher ist nicht mehr aktiv.');
     // Capture once, before persistence; retries retain the actual visit time.
     const entry: OfflineVisit = { id: randomUUID(), stamp, visitedAt: new Date().toISOString(), status: 'pending' };
     try { await queue.add(entry); }
-    catch { setStorageError(STORE_ERROR); throw new Error(STORE_ERROR); }
+    catch { if (activeQueue.current === queue) setStorageError(STORE_ERROR); throw new Error(STORE_ERROR); }
   }, [nativeUserId, queue, ready, storageError]);
 
   const retry = useCallback(async () => {
-    if (!queue) return;
+    if (!queue || activeQueue.current !== queue) return;
     try {
-      if (!ready) { await queue.load(); setReady(true); }
+      if (!ready) {
+        await queue.load();
+        if (activeQueue.current !== queue) return;
+        setReady(true);
+      }
       await queue.retry();
+      if (activeQueue.current !== queue) return;
       setStorageError(null);
       void flush();
-    } catch { setStorageError(STORE_ERROR); }
+    } catch { if (activeQueue.current === queue) setStorageError(STORE_ERROR); }
   }, [flush, queue, ready]);
 
   const discard = useCallback(async (id: string) => {
-    if (!queue || queue.syncing) return;
+    if (!queue || activeQueue.current !== queue || queue.syncing) return;
     try { await queue.discard(id); await queryClient.invalidateQueries(); }
-    catch { setStorageError(STORE_ERROR); }
+    catch { if (activeQueue.current === queue) setStorageError(STORE_ERROR); }
   }, [queryClient, queue]);
 
   const ownsSnapshot = queueOwner === nativeUserId && Boolean(nativeUserId);
