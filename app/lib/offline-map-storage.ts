@@ -1,6 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { fetch } from 'expo/fetch';
-import { downloadOfflineMap, OFFLINE_MAP_USER_AGENT, type MapBounds, type OfflineMapPack, type OfflineMapProgress } from './offline-maps';
+import { downloadOfflineMap, tilesForBounds, OFFLINE_MAP_MAX_BYTES, OFFLINE_MAP_USER_AGENT, type MapBounds, type OfflineMapPack, type OfflineMapProgress } from './offline-maps';
 
 const root = () => new Directory(Paths.document, 'offline-hiking-maps-v1');
 let downloading = false;
@@ -19,7 +19,14 @@ export async function listOfflineMaps(): Promise<OfflineMapPack[]> {
     }
     try {
       const pack = JSON.parse(await manifest.text()) as OfflineMapPack;
-      if (pack.id === entry.name && /^[a-z0-9-]+$/.test(pack.id) && Array.isArray(pack.bounds) && pack.bounds.length === 4) packs.push(pack);
+      if (pack.id === entry.name && /^[a-z0-9-]+$/.test(pack.id) &&
+          typeof pack.name === 'string' && pack.name.trim() &&
+          typeof pack.createdAt === 'string' && Number.isFinite(Date.parse(pack.createdAt)) &&
+          Number.isInteger(pack.bytes) && pack.bytes > 0 && pack.bytes <= OFFLINE_MAP_MAX_BYTES &&
+          Array.isArray(pack.bounds) && pack.bounds.length === 4 &&
+          tilesForBounds(pack.bounds).length === pack.tileCount) {
+        packs.push(pack);
+      }
     } catch { /* A corrupt pack is never exposed as ready. */ }
   }
   return packs.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
