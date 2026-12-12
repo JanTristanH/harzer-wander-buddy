@@ -159,7 +159,7 @@ export default function RootLayout() {
                       </Stack>
                       <StatusBar style="dark" />
                     </ThemeProvider>
-                    <Head><title>Harzer Wander Buddy</title></Head>
+                    {Platform.OS === 'web' ? <Head><title>Harzer Wander Buddy</title></Head> : null}
                     <WebDocumentBehavior />
                     <PreviewDiagnosticsBridge />
                     <QueryFocusBridge />

@@ -58,7 +58,7 @@ export default function OfflineMapsScreen() {
     ]);
   }
   return <SafeAreaView style={{ flex: 1, backgroundColor: '#faf9f4' }} edges={['bottom']}>
-    <Stack.Screen options={{ title: activePack?.name ?? 'Offline-Karten', headerShown: true }} />
+    <Stack.Screen options={{ title: activePack?.name ?? 'Offline-Karten', headerShown: true, headerBackButtonDisplayMode: 'minimal' }} />
     {Platform.OS === 'web' ? <Text style={{ padding: 24 }}>Offline-Wanderkarten sind in den Android- und iOS-Apps verfügbar.</Text> :
       activePack ? <View style={{ flex: 1 }}>
         <Pressable accessibilityRole="button" onPress={() => setActivePack(null)} style={{ padding: 16 }}><Text>Zurück zu meinen Karten</Text></Pressable>

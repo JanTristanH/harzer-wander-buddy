@@ -2257,11 +2257,6 @@ export default function MapScreen() {
           pointerEvents="box-none"
           style={[styles.topControls, { top: insets.top + MAP_TOP_CONTROLS_TOP }]}
           testID="map-top-controls">
-          <Pressable accessibilityRole="button" accessibilityLabel="Offline-Wanderkarten öffnen"
-            onPress={() => router.push({ pathname: '/offline-maps', params: { latitude: String(region.latitude), longitude: String(region.longitude) } } as never)}
-            style={{ alignSelf: 'flex-start', backgroundColor: '#fff', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 8 }}>
-            <Text style={{ color: '#2e6b4b', fontWeight: '700' }}>Offline-Karten</Text>
-          </Pressable>
           <View style={styles.primaryControlsRow} testID="map-primary-controls-row">
             <View style={styles.searchBarWrap}>
               <View style={styles.searchBar}>
@@ -2349,6 +2344,14 @@ export default function MapScreen() {
           </View>
 
           <View style={styles.secondaryControlsRow} testID="map-secondary-controls-row">
+            {Platform.OS !== 'web' ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Offline-Wanderkarten öffnen"
+                onPress={() => router.push({ pathname: '/offline-maps', params: { latitude: String(region.latitude), longitude: String(region.longitude) } } as never)}
+                style={({ pressed }) => [styles.filterButton, styles.offlineButton, pressed && styles.pressed]}>
+                <Feather color={Design.color.ink} name="download" size={14} />
+                <Text style={styles.filterButtonLabel}>Offline</Text>
+              </Pressable>
+            ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel="Karte aktualisieren" onPress={handleManualRefresh} style={({ pressed }) => [styles.quickRefreshButton, pressed && styles.pressed]}>
               <Feather color={Design.color.ink} name="refresh-cw" size={14} />
             </Pressable>
@@ -2647,6 +2650,7 @@ const styles = StyleSheet.create({
     position: 'relative',
     zIndex: 2,
   },
+  offlineButton: { width: 100 },
   filterButton: {
     width: 92,
     flexShrink: 0,

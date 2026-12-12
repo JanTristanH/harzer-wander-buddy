@@ -45,7 +45,10 @@ async function readResource(url: string, remainingBytes: number, parentSignal: A
   if (parentSignal.aborted) abort();
   const timeout = setTimeout(abort, 30_000);
   try {
-    const response = await fetch(url, { signal: controller.signal, redirect: 'error', headers: { 'User-Agent': OFFLINE_MAP_USER_AGENT } });
+    const response = await fetch(url, { signal: controller.signal, redirect: 'error', headers: { 'User-Agent': OFFLINE_MAP_USER_AGENT } })
+      .catch(() => {
+        throw new Error('Kartenquelle nicht erreichbar. Prüfe deine Internetverbindung und versuche es erneut.');
+      });
     if (!response.ok) throw new Error(`Kartenquelle nicht erreichbar (HTTP ${response.status}). Bitte erneut versuchen.`);
     if (response.headers.get('content-type')?.toLowerCase().includes('text/html')) {
       throw new Error('Die Kartenquelle hat keine Kartendaten geliefert. Bitte erneut versuchen.');
