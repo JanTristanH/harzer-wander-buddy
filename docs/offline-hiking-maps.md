@@ -24,18 +24,14 @@ TileJSON `https://tiles.openfreemap.org/planet` liefert die aktuellen XYZ-Kachel
 
 `@maplibre/maplibre-react-native` 11.5.0, Expo-Konfigurationsplugin und `expo-file-system` sind eingetragen. Expo 54 verwendet bereits die benötigte neue Architektur. Android/iOS benötigen einen **neuen nativen Build**; ein OTA-Update auf alte Builds oder Expo Go genügt nicht. Web lädt die native Kartenbibliothek nicht und weist bei direktem Aufruf auf die nativen Apps hin. Der bestehende Fingerprint-Mechanismus berücksichtigt die neue native Abhängigkeit.
 
-## Validierung und offene Freigabeprüfungen
+## Native Prüfung am 12. Dezember 2026
 
-Automatisiert geprüft: XYZ-Bereichsberechnung/Kachelgrenze, sequenzielle Requests, Bytebudget, Quellprüfung, Geometrie-/Stilressourcen, Fortschritt, Abbruch und Wiederholung, Persistenz/Manifest, Aufräumen nach Prozessabbruch, Löschen sowie UI-Aktionen. Der lokale Stil wurde zusätzlich mit dem MapLibre-Style-Spec-Validator geprüft. TypeScript, ESLint, Expo-Prebuild-Konfigurationsauflösung und Runtime-Fingerprint-Test geprüft. Screenshots zeigen die tatsächliche Kartenverwaltungs-Komponente mit Fixtures auf React Native Web, keine native Kartenaufnahme.
+Beide lokalen Release-Builds luden über den Expo-Adapter den Bereich Brocken & Schierke (1,6 MB) von OpenFreeMap. Das Paket ließ sich nach einem Neustart über Karte → Offline → Karte öffnen anzeigen. Wege, Gipfel, Wälder und Umlaute waren sichtbar.
 
-**Der PR bleibt Entwurf, bis diese Prüfungen abgeschlossen sind:**
+- Android 15 (API 35, AOSP, arm64): vor dem ersten Öffnen Flugmodus aktiviert, WLAN und mobile Daten ausgeschaltet, App beendet und neu gestartet. [Gespeicherte Karte](screenshots/offline-maps/android-airplane.png). Ein zweiter Download für Wernigerode scheiterte ohne Netz. [Fehler und weiterhin verfügbares Paket](screenshots/offline-maps/android-error.png). Der Emulator ohne Google Play Services lieferte keine Position. Die App zeigte den Standortfehler an.
+- iPhone 18 Pro (iOS 27.2, Simulator): [Karte nach Neustart](screenshots/offline-maps/ios-map.png) und [Zoom mit simuliertem Standort](screenshots/offline-maps/ios-location.png). Xcode-Build mit IPHONEOS_DEPLOYMENT_TARGET=15.1. Die Netzverbindung blieb verfügbar, da der Simulator den Flugmodus nur in der Statusleiste darstellt.
 
-1. Frischen Android- und iOS-Build erzeugen, einen kleinen Bereich vom echten OpenFreeMap-Endpunkt herunterladen. Der frühere HTTP-403-Blocker ist in der aktuellen Umgebung aufgehoben. Der gemeinsame Downloader wurde mit echten Antworten und lokalem Dateisystem geprüft (siehe unten); native Expo-Dateisystem-/HTTP- und Flugmodus-Abnahme bleiben offen.
-2. Empfangsseitig bestätigen, dass der app-spezifische User-Agent auf beiden Plattformen ankommt; aktuelle TileJSON- und Font-Endpunkte prüfen.
-3. Flugmodus aktivieren, App vollständig beenden und neu starten. Gespeichertes Paket öffnen und Wege, Ortsnamen inkl. Umlauten und Gipfel bei mehreren Zoomstufen prüfen. Insbesondere `file://`-Templates für Vektorkacheln und Schriften im nativen Renderer verifizieren. Kein Netzwerk-Fallback darf erforderlich sein.
-4. Standort, Verlassen des Bereichs, Stempel aus zuvor geladenen Daten, Downloadabbruch, Prozessabbruch, wenig Speicher und Löschen prüfen. Native Screenshots ergänzen.
-
-Der lokale Android-Emulator konnte booten, der Paketmanager/APK-Installationspfad reagierte jedoch nicht zuverlässig; iOS steht hier nicht bereit. Der Entwurf beansprucht keine bereits nachgewiesene native Flugmodus-Funktion.
+Für die Geräteprüfung vor Veröffentlichung bleiben ein iPhone im echten Flugmodus, Android mit Standortdienst, Stempel mit geladenen Kontodaten, Speichermangel und die empfangsseitige Prüfung des User-Agents offen. Tests prüfen die gesetzten Header, Abbruch, Wiederholung, Löschen, unvollständige und beschädigte Pakete sowie die Größenlimits.
 
 ## Erneuter Live-Nachweis am 7. November 2026
 
@@ -50,6 +46,4 @@ node scripts/check-offline-map-download.cjs --confirm-provider-download
 python scripts/check-offline-map-render.py /tmp/<ausgegebener-ordner>/pack --screenshot /tmp/offline-map-check.png
 ```
 
-Der native Ressourcenabruf lehnt Redirects sowie HTML-Fehlerseiten ab, damit solche Antworten nicht als vollständiges Kartenpaket erscheinen. Regressionstest ergänzt. Die Abnahme des tatsächlichen nativen User-Agents, der file-Templates, App-Neustart und Flugmodus auf Android/iOS bleibt erforderlich.
-
-Aktueller Integrationsstand: 384 App-Tests in 68 Suites, TypeScript, gezieltes ESLint und vollständiger Basic-Webexport erfolgreich.
+Der native Ressourcenabruf lehnt Redirects sowie HTML-Fehlerseiten ab, damit solche Antworten nicht als vollständiges Kartenpaket erscheinen. Regressionstest ergänzt.

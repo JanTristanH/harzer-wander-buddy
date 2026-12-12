@@ -21,7 +21,10 @@ export function OfflineMapView({ pack, stamps, onStampPress }: OfflineMapViewPro
       geometry: { type: 'Point', coordinates: [stamp.longitude!, stamp.latitude!] } })) }), [stamps, west, south, east, north]);
   async function locate() {
     const position = await locateMe();
-    if (!position) return;
+    if (!position) {
+      Alert.alert('Standort nicht verfügbar', 'Prüfe die Standortfreigabe und versuche es bei freier Sicht zum Himmel erneut.');
+      return;
+    }
     if (position.longitude < west || position.longitude > east || position.latitude < south || position.latitude > north) {
       Alert.alert('Außerhalb der Karte', 'Dein Standort liegt außerhalb dieses gespeicherten Ausschnitts.');
       return;

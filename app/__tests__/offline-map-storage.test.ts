@@ -56,7 +56,7 @@ test('persists a completed pack across fresh listing and deletes all of its reso
 });
 test('interrupted downloads never appear ready and are removed after network errors', async () => {
   mockFetch.mockRejectedValueOnce(new Error('network disconnected'));
-  await expect(saveOfflineMap('Brocken', bounds, new AbortController().signal, jest.fn())).rejects.toThrow('network disconnected');
+  await expect(saveOfflineMap('Brocken', bounds, new AbortController().signal, jest.fn())).rejects.toThrow('Prüfe deine Internetverbindung');
   expect(await listOfflineMaps()).toEqual([]);
   const abandoned = new Directory(Paths.document, 'offline-hiking-maps-v1', 'map-abandoned');
   abandoned.create();
