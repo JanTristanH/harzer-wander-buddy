@@ -1,4 +1,4 @@
-import { bookletPage, detectInk } from '@/lib/booklet-scan';
+import { bookletPage, detectInk, editCapture, nextFirst, pageProjection, scanPages, selectedStamps, validCorners } from '@/lib/booklet-scan';
 
 test('reads ink in row order, ignoring labels and different paper brightness', () => {
   const data = new Uint8Array(300 * 400 * 4);
@@ -20,4 +20,43 @@ test('excludes special stamps and prioritizes existing visits on the last page',
     { ...stamp, number: '221', stampType: 'special' }, { ...stamp, number: '223' }], 217);
   expect(page.filter(Boolean)).toEqual([expect.objectContaining({ ID: 'b' })]);
   expect(page[5].number).toBe('222');
+});
+
+const capture = { first: '1', spread: true, uri: 'photo' };
+const blank = { width: 60, height: 40, data: new Uint8Array(60 * 40 * 4).fill(230) };
+
+test('numbers each half independently and skips the back cover', () => {
+  const pages = scanPages(capture, blank, 'preview');
+  expect(pages.map(page => page.first)).toEqual([1, 13]);
+  expect(pages.every(page => page.ink.every(value => !value))).toBe(true);
+  expect(scanPages({ ...capture, first: '217' }, blank, 'last')).toHaveLength(1);
+  expect(nextFirst([{ ...capture, first: '217' }])).toBe('');
+});
+
+test('updates following page numbers up to a manually specified start', () => {
+  const batch = [capture, { ...capture, first: '25' }, { ...capture, first: '133' }];
+  const next = editCapture(batch, 0, { first: '49', spread: false });
+  expect(next.map(item => item.first)).toEqual(['49', '61', '133']);
+  expect(nextFirst(next)).toBe('157');
+  expect(next[2]).toBe(batch[2]);
+});
+
+test('keeps duplicates, visited stamps and successful partial writes out of a retry', () => {
+  const [page] = scanPages(capture, blank, 'photo');
+  page.ink.fill(true);
+  const stamps = [1, 2, 3].map(n => ({ number: String(n), ID: String(n), name: 'Test', hasVisited: n === 2 }));
+  expect(selectedStamps([page, page], stamps, ['3'])).toEqual([stamps[0]]);
+  expect(selectedStamps([page], stamps, ['1', '3'])).toEqual([]);
+});
+
+test('maps all four corners of a tilted page and rejects crossed or collapsed grids', () => {
+  const points = [{ x: 0.13, y: 0 }, { x: 0.59, y: 0.23 }, { x: 0.68, y: 0.96 }, { x: 0.04, y: 0.99 }];
+  expect(validCorners(points)).toBe(true);
+  const project = pageProjection(points);
+  [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(([u, v], i) => {
+    expect(project(u, v).x).toBeCloseTo(points[i].x);
+    expect(project(u, v).y).toBeCloseTo(points[i].y);
+  });
+  expect(validCorners([...points].reverse())).toBe(false);
+  expect(validCorners(Array(4).fill(points[0]))).toBe(false);
 });

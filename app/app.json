@@ -27,7 +27,7 @@
         },
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "Harzer Wanderbuddy verwendet deinen Standort fuer Karte, Entfernungen und nahe Parkplaetze.",
-        "NSPhotoLibraryUsageDescription": "Harzer Wanderbuddy benoetigt Zugriff auf deine Fotos, damit du ein Profilbild auswaehlen kannst."
+        "NSPhotoLibraryUsageDescription": "Wähle ein Profilbild oder Fotos deines Wanderpasses aus."
       }
     },
     "android": {
@@ -73,7 +73,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Harzer Wanderbuddy benoetigt Zugriff auf deine Fotos, damit du ein Profilbild auswaehlen kannst.",
+          "photosPermission": "Wähle ein Profilbild oder Fotos deines Wanderpasses aus.",
           "microphonePermission": false,
           "cameraPermission": "Fotografiere eine Seite deines Wanderpasses, um Stempel nachzutragen."
         }
