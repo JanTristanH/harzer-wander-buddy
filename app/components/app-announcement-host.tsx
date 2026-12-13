@@ -1,3 +1,4 @@
+import { DialogCard } from '@/components/ui/motion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
 import { nativeApplicationVersion } from 'expo-application';
@@ -74,13 +75,13 @@ function AnnouncementDialog({ announcement, onDismiss }: {
   }
 
   return (
-    <Modal animationType="fade" transparent onRequestClose={required ? () => {} : onDismiss}>
+    <Modal animationType="none" transparent onRequestClose={required ? () => {} : onDismiss}>
       <View style={styles.backdrop}>
         <ScrollView
           contentContainerStyle={styles.center}
           style={styles.scroll}
           accessibilityViewIsModal>
-          <View style={styles.card}>
+          <DialogCard style={styles.card}>
             <Text accessibilityRole="header" style={styles.title}>{announcement.title}</Text>
             <Text style={styles.body}>{announcement.message}</Text>
             {required ? (
@@ -101,7 +102,7 @@ function AnnouncementDialog({ announcement, onDismiss }: {
                 <Text style={storeUrl ? styles.secondaryText : styles.primaryText}>{storeUrl ? 'Später' : 'Schließen'}</Text>
               </Pressable>
             )}
-          </View>
+          </DialogCard>
         </ScrollView>
       </View>
     </Modal>

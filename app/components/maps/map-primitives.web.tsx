@@ -21,6 +21,8 @@ import { reduceWalkingStyle, WEB_MAP_STYLES, type WebMapStyleId } from '@/lib/we
 import { geometry, markerHeight } from '@/lib/map-marker-style';
 import { createCssMapMarkerHtml, normalizeWebMarkerLabel, WEB_MAP_MARKER_CSS } from '@/lib/web-map-marker';
 
+let lastTooltipClose = 0;
+
 export type LatLng = {
   latitude: number;
   longitude: number;
@@ -160,6 +162,8 @@ const LEAFLET_RUNTIME_CSS = `
 .leaflet-overlay-pane { z-index: 400; }
 .leaflet-shadow-pane { z-index: 500; }
 .leaflet-marker-pane { z-index: 600; }
+.leaflet-tooltip { position: absolute; pointer-events: none; white-space: nowrap; padding: 5px 9px;
+  background: white; color: #183d2b; border-radius: 6px; box-shadow: 0 2px 8px #0002; }
 .leaflet-tooltip-pane { z-index: 650; }
 .leaflet-popup-pane { z-index: 700; }
 .leaflet-top,
@@ -1049,7 +1053,37 @@ function Marker(props: InternalMarkerProps) {
     selected = false,
   } = props;
   const perfDebugEnabled = isLocalhostMapPerfEnabled();
+  const map = useMap();
   const markerRef = useRef<L.Marker | null>(null);
+  useEffect(() => {
+    const marker = markerRef.current;
+    if (!marker || !accessibilityLabel) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let tip: L.Tooltip | undefined;
+    function hide() {
+      clearTimeout(timer);
+      if (tip) {
+        tip.remove();
+        tip = undefined;
+        lastTooltipClose = Date.now();
+      }
+    }
+    const show = () => {
+      if (!window.matchMedia('(hover: hover)').matches) return;
+      hide();
+      timer = setTimeout(() => {
+        const label = document.createElement('span');
+        label.textContent = accessibilityLabel;
+        tip = L.tooltip({ direction: 'top', offset: [0, -24] })
+          .setContent(label).setLatLng(marker.getLatLng()).addTo(map);
+      }, Date.now() - lastTooltipClose < 400 ? 0 : 450);
+    };
+    marker.on('mouseover', show).on('mouseout click remove', hide);
+    return () => {
+      hide();
+      marker.off('mouseover', show).off('mouseout click remove', hide);
+    };
+  }, [accessibilityLabel, map]);
   const onPressRef = useRef(onPress);
   onPressRef.current = onPress;
   const isPressable = Boolean(onPress);
@@ -1119,7 +1153,6 @@ function Marker(props: InternalMarkerProps) {
     pinColor ?? (typeof zIndex === 'number' && zIndex <= 14 ? '#2f7dd7' : '#2e6b4b');
   const isDecorativeOverlayMarker = Boolean(children) && !imageUri && !pinColor && !onPress;
   const useCanvas = Boolean(canvasRenderer) && !imageUri && !noticeBadge && !isDecorativeOverlayMarker;
-  const map = useMap();
   useEffect(() => {
     if (useCanvas && markerRef.current) return deferTargetZoom(map, markerRef.current);
   }, [map, useCanvas]);
@@ -1160,7 +1193,6 @@ function Marker(props: InternalMarkerProps) {
       icon={icon}
       position={position}
       ref={markerRef}
-      title={accessibilityLabel}
       zIndexOffset={selected ? SELECTED_MARKER_Z_INDEX : zIndex ?? 0}
     />
     </>

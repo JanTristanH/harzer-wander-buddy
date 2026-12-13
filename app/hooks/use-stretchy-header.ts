@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from 'react-native';
+import { useMotionPreference } from './motion-preference';
 import { Gesture } from 'react-native-gesture-handler';
 
 const PULL_RESISTANCE = 0.45;
@@ -10,6 +11,7 @@ const MAX_WHEEL_HOLD = 600;
 
 /** iOS supplies elastic scroll offsets; Android and web need a resisted pull gesture. */
 export function useStretchyHeader(height: number, onRefresh: () => void, refreshing: boolean) {
+  const reduced = useMotionPreference();
   const usesNativeBounce = Platform.OS === 'ios';
   const scrollY = useRef(new Animated.Value(0)).current;
   const pull = useRef(new Animated.Value(0)).current;
@@ -29,11 +31,13 @@ export function useStretchyHeader(height: number, onRefresh: () => void, refresh
 
   useEffect(() => () => pull.stopAnimation(), [pull]);
 
-  const release = useCallback((shouldRefresh: boolean) => {
+  const release = useCallback((shouldRefresh: boolean, velocity = 0) => {
     const distance = pullDistance.current;
     pullDistance.current = 0;
     startedAtTop.current = false;
-    Animated.spring(pull, {
+    if (reduced) pull.setValue(0);
+    else Animated.spring(pull, {
+      velocity: Math.min(0, velocity * PULL_RESISTANCE),
       toValue: 0,
       damping: 20,
       stiffness: 180,
@@ -44,7 +48,7 @@ export function useStretchyHeader(height: number, onRefresh: () => void, refresh
     if (shouldRefresh && distance >= REFRESH_PULL && !refreshingRef.current) {
       refreshRef.current();
     }
-  }, [pull]);
+  }, [pull, reduced]);
 
   useEffect(() => {
     if (!scrollNode) return;
@@ -161,7 +165,7 @@ export function useStretchyHeader(height: number, onRefresh: () => void, refresh
       pullDistance.current = distance;
       pull.setValue(distance);
     },
-    onPanResponderRelease: () => release(true),
+    onPanResponderRelease: (_, gesture) => release(true, gesture.vy * 1000),
     onPanResponderTerminate: () => release(false),
     onPanResponderTerminationRequest: () => false,
   }), [pull, release, usesNativeBounce]);
@@ -196,8 +200,8 @@ export function useStretchyHeader(height: number, onRefresh: () => void, refresh
         pullDistance.current = distance;
         pull.setValue(distance);
       })
-      .onFinalize((_event, success) => {
-        if (didPull.current) release(success);
+      .onFinalize((event, success) => {
+        if (didPull.current) release(success, event.velocityY);
       }),
   ), [pull, release]);
 
@@ -224,6 +228,6 @@ export function useStretchyHeader(height: number, onRefresh: () => void, refresh
     panHandlers: Platform.OS === 'web' ? panResponder.panHandlers : {},
     onScroll,
     contentStyle: usesNativeBounce ? undefined : { transform: [{ translateY: pull }] },
-    backgroundStyle,
+    backgroundStyle: reduced ? {} : backgroundStyle,
   };
 }
