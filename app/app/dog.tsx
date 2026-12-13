@@ -1,113 +1,110 @@
 import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScrollView, Switch, Text, View } from 'react-native';
 
+import { BadgeArtwork } from '@/components/badge-artwork';
+import { badgeStyles as s } from '@/components/badge-ui';
+import { DogProfileEditor } from '@/components/dog-profile-editor';
+import { DogVisitManager } from '@/components/dog-visit-card';
+import { ProfileErrorState, ProfileLoadingState, ProfileView } from '@/components/profile-view';
 import { SectionCard } from '@/components/section-card';
-import { AppColors as colors } from '@/constants/theme';
-import { DOG_LEVELS, dogPassEntries } from '@/lib/dog-profile';
+import { AppColors } from '@/constants/theme';
+import { DOG_LEVELS, dogPassEntries, earnedDogBadges, type DogProfile } from '@/lib/dog-profile';
 import { useHikingGroup } from '@/lib/hiking-group';
+import { buildTimelinePreview } from '@/lib/profile-timeline';
 import { useFilteredStampsOverviewQuery } from '@/lib/queries';
+import { isSpecialStamp } from '@/lib/stamp-catalog';
+
+function DogAlbum({ dog, count }: { dog: DogProfile; count: number }) {
+  const next = DOG_LEVELS.find(([goal]) => count < goal);
+  return <>
+    <SectionCard title="In der Wandergruppe" action={
+      <Switch accessibilityLabel="In der Wandergruppe" value={dog.selected} onValueChange={dog.select}
+        trackColor={{ true: AppColors.primary }} />
+    }>
+      <Text style={s.text}>Über „Für Gruppe stempeln“ sammelt ihr gemeinsam.</Text>
+    </SectionCard>
+    <SectionCard title="Vier-Pfoten-Abzeichen">
+      <Text style={s.text}>{next ? `Noch ${next[0] - count} bis ${next[1]}` : 'Alle Abzeichen erreicht!'}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+        {DOG_LEVELS.map(([goal, title, frame]) => <View key={frame} accessible
+          accessibilityLabel={`${title}, ${Math.min(count, goal)} von ${goal}`}
+          style={{ alignItems: 'center', width: 102, gap: 5 }}>
+          <BadgeArtwork frame={frame} size={78} locked={count < goal} initials="🐾" />
+          <Text style={{ color: AppColors.text, textAlign: 'center', fontWeight: '600' }}>{title}</Text>
+          <Text style={s.text}>{count >= goal ? '✓ Erreicht' : `${count} / ${goal}`}</Text>
+        </View>)}
+      </ScrollView>
+      <Text style={{ color: AppColors.textMuted, fontSize: 13 }}>Jede reguläre Nummer zählt einmal. Für die Auszeichnungen brauchst du das offizielle Papierheft.</Text>
+    </SectionCard>
+  </>;
+}
 
 export default function DogScreen() {
   const { dog } = useHikingGroup();
   const router = useRouter();
   const catalog = useFilteredStampsOverviewQuery('validToday', { enabled: !!dog });
-  const [draft, setDraft] = useState<string>();
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [open, setOpen] = useState(false);
-  const entries = dogPassEntries(catalog.data?.stamps ?? [], dog?.visits ?? new Set());
+  const [editing, setEditing] = useState(false);
+  const [filter, setFilter] = useState('all');
+  const [stampId, setStampId] = useState<string>();
+  const stamps = catalog.data?.stamps ?? [];
+  const entries = dogPassEntries(stamps, dog?.visits ?? new Set());
   const count = entries.filter(stamp => dog?.visits?.has(stamp.ID)).length;
-  const next = DOG_LEVELS.find(([goal]) => count < goal);
-  const name = draft ?? dog?.name ?? '';
+  const header = <Stack.Screen options={{ title: editing ? 'Profil bearbeiten' : 'Hundeprofil', headerShown: true, headerBackTitle: 'Zurück' }} />;
 
-  async function save() {
-    if (!dog || !name.trim()) return;
-    setSaving(true);
-    setFailed(false);
-    try {
-      await dog.save(name);
-      setDraft(undefined);
-    } catch { setFailed(true); }
-    finally { setSaving(false); }
+  if (!dog || dog.loadError || dog.history === null || (!catalog.data && catalog.error)) {
+    return <>{header}<ProfileErrorState title="Hundeprofil" body={dog ? 'Der Wanderpass konnte nicht geladen werden.' : 'Bitte melde dich an.'} /></>;
+  }
+  if (dog.name === undefined || !dog.history || !catalog.data) {
+    return <>{header}<ProfileLoadingState label="Wanderpass wird geladen …" /></>;
+  }
+  if (!dog.name || editing) {
+    return <>{header}<DogProfileEditor key={dog.owner} dog={dog} count={count} onDone={() => setEditing(false)} /></>;
   }
 
-  return <SafeAreaView style={styles.page} edges={['bottom']}>
-    <Stack.Screen options={{ title: 'Hundeprofil', headerShown: true, headerBackTitle: 'Zurück' }} />
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      {!dog ? <Text>Bitte melde dich an, um dein Hundeprofil zu öffnen.</Text>
-        : dog.loadError ? <Text>Das Hundeprofil konnte nicht geladen werden.</Text>
-        : dog.name === undefined ? <Text>Profil wird geladen …</Text>
-        : <>
-          <View style={styles.hero}>
-            <Text style={styles.kicker}>VIER-PFOTEN-WANDERPASS</Text>
-            <Text style={styles.name}>{dog.name || 'Dein Hund'}</Text>
-            {!dog.name || draft !== undefined ? <>
-              <TextInput accessibilityLabel="Name deines Hundes" placeholder="Name deines Hundes"
-                style={styles.input} maxLength={32} editable={!saving} value={name} onChangeText={setDraft} />
-              <Pressable accessibilityRole="button" disabled={!name.trim() || saving} onPress={save}
-                style={[styles.save, (!name.trim() || saving) && { opacity: 0.6 }]}>
-                <Text style={styles.label}>{dog.name ? 'Namen speichern' : 'Profil anlegen'}</Text>
-              </Pressable>
-              {failed && <Text style={styles.light}>Speichern fehlgeschlagen. Bitte erneut versuchen.</Text>}
-            </> : <Pressable accessibilityRole="button" onPress={() => setDraft(name)} style={styles.action}>
-              <Text style={styles.light}>Name ändern</Text>
-            </Pressable>}
-          </View>
-          {dog.name ? <SectionCard title="In der Wandergruppe" action={
-            <Switch accessibilityLabel="In der Wandergruppe" value={dog.selected} onValueChange={dog.select}
-              trackColor={{ true: colors.primary }} />
-          }>
-            <Text style={styles.copy}>Wähle „Für Gruppe stempeln“, um gemeinsam zu sammeln.</Text>
-          </SectionCard> : null}
-          {dog.visits === null || (!catalog.data && catalog.error) ? <Text>Der Wanderpass konnte nicht geladen werden.</Text>
-            : !dog.visits || !catalog.data ? <Text>Wanderpass wird geladen …</Text> : <>
-              <SectionCard title={`${count} von 222 Stempeln`}>
-                <View style={styles.track}><View style={[styles.fill, { width: `${100 * count / 222}%` }]} /></View>
-                <Text style={styles.copy}>{next ? `Noch ${next[0] - count} bis ${next[1]}` : 'Alle Stempel gesammelt!'}</Text>
-                {DOG_LEVELS.map(([goal, title]) => <View key={goal} style={styles.row}>
-                  <Text style={count >= goal ? styles.label : styles.copy}>{count >= goal ? '✓ ' : ''}{title}</Text>
-                  <Text style={styles.copy}>{goal}</Text>
-                </View>)}
-              </SectionCard>
-              <SectionCard title="Stempelstellen">
-                <View style={styles.row}>
-                  {[false, true].map(value => <Pressable key={String(value)} accessibilityRole="button"
-                    accessibilityState={{ selected: open === value }} onPress={() => setOpen(value)}
-                    style={[styles.tab, open === value && styles.active]}>
-                    <Text style={open === value ? styles.light : styles.label}>{value ? 'Offen' : 'Besucht'}</Text>
-                  </Pressable>)}
-                </View>
-                {!open && !count && <Text style={styles.copy}>Unter „Offen“ kannst du die erste Stempelstelle auswählen.</Text>}
-                {entries.filter(stamp => dog.visits!.has(stamp.ID) !== open).map(stamp =>
-                  <Pressable key={stamp.ID} accessibilityRole="button" style={styles.action}
-                    onPress={() => router.push(`/stamps/${stamp.ID}` as never)}>
-                    <Text style={styles.label}>{stamp.number} · {stamp.name}</Text>
-                  </Pressable>)}
-              </SectionCard>
-            </>}
-          <Text style={styles.copy}>Nur auf diesem Gerät gespeichert. Jede reguläre Stempelnummer zählt einmal. Für die Auszeichnungen brauchst du das offizielle Papierheft.</Text>
-        </>}
-    </ScrollView>
-  </SafeAreaView>;
-}
+  const byId = new Map(stamps.map(stamp => [stamp.ID, stamp]));
+  const visits = dog.history.map(entry => {
+    const stamp = byId.get(entry.stampId);
+    return { ...entry, stampName: stamp?.name ?? 'Ehemalige Stempelstelle', stampNumber: stamp?.number,
+      heroImageUrl: stamp?.heroImageUrl || stamp?.image };
+  }).sort((a, b) => (b.visitedAt ?? '').localeCompare(a.visitedAt ?? ''));
+  const all = [...entries, ...stamps.filter(isSpecialStamp)].map(stamp => ({
+    ...stamp, hasVisited: !!dog.visits?.has(stamp.ID),
+  }));
+  const visited = all.filter(stamp => stamp.hasVisited).length;
+  const earned = earnedDogBadges(count);
+  const selected = earned.find(level => level[2] === dog.frame);
+  const current = stampId && byId.get(stampId);
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 18, gap: 16, maxWidth: 680, width: '100%', alignSelf: 'center' },
-  hero: { padding: 20, backgroundColor: colors.primaryStrong, borderRadius: 22, gap: 10 },
-  kicker: { color: colors.subtle, fontSize: 12, letterSpacing: 1.5 },
-  name: { color: colors.surface, fontWeight: '700', fontSize: 30 },
-  light: { color: colors.surface, fontSize: 15 },
-  input: { padding: 14, fontSize: 17, backgroundColor: colors.surface, borderRadius: 12, color: colors.text },
-  save: { padding: 14, alignItems: 'center', backgroundColor: colors.subtle, borderRadius: 12 },
-  label: { color: colors.primaryStrong, fontSize: 16, fontWeight: '600' },
-  copy: { color: colors.textMuted, fontSize: 15, lineHeight: 21 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  tab: { flex: 1, alignItems: 'center', padding: 12, borderRadius: 22, backgroundColor: colors.subtle },
-  active: { backgroundColor: colors.primary },
-  action: { justifyContent: 'center', minHeight: 44 },
-  track: { height: 8, backgroundColor: colors.subtle, borderRadius: 4 },
-  fill: { height: 8, backgroundColor: colors.primary, borderRadius: 4 },
-});
+  return <>
+    {header}
+    <ProfileView data={{
+      mode: 'dog', name: dog.name, avatarImage: dog.picture, subtitle: 'Vier-Pfoten-Wanderpass',
+      headerAction: { type: 'edit', label: 'Profil bearbeiten', onPress: () => setEditing(true) },
+      stats: [
+        { label: 'Stempel', value: `${count}/222` },
+        { label: 'Besuche', value: String(visits.length) },
+        { label: 'Abzeichen', value: `${earned.length}/5` },
+      ],
+      dogAlbum: { frame: selected?.[2], title: selected?.[1], section: <DogAlbum dog={dog} count={count} /> },
+      latestVisits: visits, latestVisitsEmptyText: 'Noch keine Besuche eingetragen.',
+      timeline: buildTimelinePreview(visits), onVisitPress: setStampId,
+      stampsTitle: 'Stempel verwalten',
+      stampChips: [
+        { key: 'all', label: `Alle: ${all.length}` },
+        { key: 'visited', label: `Besucht: ${visited}` },
+        { key: 'open', label: `Unbesucht: ${all.length - visited}` },
+      ],
+      activeStampChip: filter, onSelectStampChip: setFilter,
+      stampItems: all.filter(stamp => filter === 'all' || stamp.hasVisited === (filter === 'visited'))
+        .map(stamp => ({ kind: 'simple', stamp })),
+      onStampPress: setStampId, emptyStampText: 'Keine passenden Stempelstellen.',
+    }} />
+    {stampId && <DogVisitManager key={stampId} stampId={stampId} userId={dog.owner}
+      title={current ? `${current.number} · ${current.name}` : 'Ehemalige Stempelstelle'}
+      onClose={() => setStampId(undefined)} onDetails={current ? () => {
+        setStampId(undefined);
+        router.push(`/stamps/${stampId}` as never);
+      } : undefined} />}
+  </>;
+}

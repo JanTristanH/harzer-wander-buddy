@@ -1,4 +1,4 @@
-import { setDogVisit } from '@/lib/dog-visits';
+import { addDogVisit } from '@/lib/dog-visits';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { Feather } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -204,7 +204,7 @@ export function GroupStampDialog({
       }
       if (stampDog && dog) {
         try {
-          await setDogVisit(dog.owner, stampId, true);
+          await addDogVisit(dog.owner, stampId);
         } catch {
           setShouldIncludeCurrentUser(false);
           setSelectedStampFriendIds([]);

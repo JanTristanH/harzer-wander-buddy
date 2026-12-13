@@ -120,14 +120,14 @@ describe('GroupStampDialog', () => {
     mockGroupState = buildGroupState([], []);
     mockGroupState.dog = {
       owner: 'owner', name: 'Lotte', selected: true, select: jest.fn(), save: jest.fn(),
-      loadError: false, visits: new Set(),
+      loadError: false, visits: new Set(), history: [], picture: undefined, frame: undefined,
     };
     await AsyncStorage.clear();
     const { props } = renderDialog({ includeCurrentUser });
     await waitFor(() => expect(screen.getByLabelText('Für Lotte stempeln')).toBeChecked());
     fireEvent.press(screen.getByTestId('group-stamp-confirm'));
     await waitFor(() => expect(props.onSuccess).toHaveBeenCalled());
-    expect(await AsyncStorage.getItem('@hwb:dog-visits:owner')).toBe('["stamp-123"]');
+    expect(JSON.parse((await AsyncStorage.getItem('@hwb:dog-visits:owner'))!)).toMatchObject([{ stampId: 'stamp-123' }]);
     if (includeCurrentUser) {
       expect(mockStampForGroup).toHaveBeenCalledWith('access-token', {
         stampId: 'stamp-123', friendIds: [], includeCurrentUser: true,
