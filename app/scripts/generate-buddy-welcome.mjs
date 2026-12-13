@@ -76,7 +76,7 @@ function frame(time, pose = 'welcome') {
   const bob = 5*beat(.28,.49,.68)-9*beat(.5,.8,1.12)+3*beat(.87,1.11,1.34)-3*beat(1.25,1.54,1.82);
   const tilt = pose === "checkingEmptyMail" ? 9 : pose === "telescope" ? 0 : 8*(1-look)-7*beat(.58,.93,1.34)-4*lift+2*wave;
   const blink = 1-.97*(beat(.46,.54,.63)+beat(2.19,2.27,2.37));
-  const arm = 78*(1-lift)+10*wave-5*beat(1.2,1.39,1.56);
+  const arm = 44*(1-lift)+9*wave-4*beat(1.2,1.39,1.56);
   const map = 1-look;
   const front = planning ? planningMap(map) : props[pose];
   const welcome = pose === 'welcome';
@@ -105,9 +105,12 @@ function frame(time, pose = 'welcome') {
       <rect x="188" y="156" width="30" height="26" rx="7" fill="#b16a3e"/><path d="M189 164Q203 175 217 164" fill="none"/>
       ${seated ? [129,191].map(x => `<ellipse cx="${x}" cy="199" rx="19" ry="17"/>
         <ellipse cx="${x}" cy="199" rx="11" ry="9" stroke="none" fill="#84462e"/>`).join('') : ''}
-      ${welcome ? `<g transform="rotate(${arm} 195 142)">
-        <path d="M191 129Q216 135 225 101L249 109Q236 166 199 158"/>
-      <g transform="translate(237 98) rotate(${19+wave*11})"><path d="M-17 13Q-32 -4 -21 -7Q-17 -9 -14 -5C-14 -34 22 -28 19 -4Q20 11 9 17" fill="#c37a46"/><ellipse cy="2" rx="9" ry="8" stroke="none" fill="#824329"/><g fill="#824329" stroke="none"><circle cx="-7" cy="-9" r="3"/><circle cy="-13" r="3"/><circle cx="8" cy="-9" r="3"/></g></g>
+      ${welcome ? `<g transform="rotate(${arm} 188 125)">
+        <path d="M178 111 Q213 109 227 91 C242 72 266 90 253 110 Q237 135 196 144"/>
+        <g transform="translate(239 101) rotate(41) scale(0.8)" stroke="none" fill="#edac71">
+          <ellipse cy="4" rx="8" ry="7"/>
+          <circle cx="-8" cy="-5" r="2.8"/><circle cy="-9" r="2.8"/><circle cx="8" cy="-5" r="2.8"/>
+        </g>
       </g>` : ''}
     </g>
     `}
