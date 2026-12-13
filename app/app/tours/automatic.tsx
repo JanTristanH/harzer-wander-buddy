@@ -27,6 +27,8 @@ import {
   ui,
   usePlannerColors,
 } from '@/components/tour-planner-ui';
+import { TourPremium } from '@/components/tour-premium';
+import { HttpStatusError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
 import { hikingStyles, parseHikingStyle } from '@/lib/onboarding-plan';
@@ -46,11 +48,11 @@ export default function AutomaticTourScreen() {
     else router.back();
   };
   const colors = usePlannerColors();
-  const { isAuthenticated, canPerformWrites, isOffline } = useAuth();
+  const { isAuthenticated, canPerformWrites, isOffline, currentUserProfile } = useAuth();
   const group = useHikingGroup();
   const { data: points = [], isPending: pointsPending } =
     usePointsOfInterestQuery();
-  const { suggestions, generation } = useTourSuggestions();
+  const { suggestions, generation, quota } = useTourSuggestions(true);
   const [step, setStep] = useState(1);
   const [minutes, setMinutes] = useState(() => String(preset?.minutes ?? 120));
   const [customTime, setCustomTime] = useState(false);
@@ -554,10 +556,15 @@ export default function AutomaticTourScreen() {
                     styles.note,
                     bodyStyle,
                   ]}>{`${minutes} Min. · ${start?.name ?? ''}${audience === 'group' ? ` · ${group.selectedFriendIds.length + 1} Personen` : ' · Nur du'}`}</Text>
-                {generation.error ? (
+                {quota?.data?.enabled && !isOffline ? (
+                  <TourPremium key={currentUserProfile?.id} quota={quota.data}
+                    refresh={async () => (await quota.refetch()).data} />
+                ) : null}
+                {generation.error && !(quota?.data?.premium && generation.error instanceof HttpStatusError && generation.error.status === 429) ? (
                   <Text accessibilityRole="alert" style={styles.error}>
-                    Die Vorschläge konnten nicht berechnet werden. Bitte
-                    versuche es erneut. Deine Einstellungen bleiben erhalten.
+                    {generation.error instanceof HttpStatusError && generation.error.status === 429
+                      ? 'Du hast alle 5 kostenlosen Berechnungen genutzt. Ab dem 1. des nächsten Monats hast du wieder 5 frei.'
+                      : 'Die Vorschläge konnten nicht berechnet werden. Bitte versuche es erneut. Deine Einstellungen bleiben erhalten.'}
                   </Text>
                 ) : null}
                 {generation.isPending ? (

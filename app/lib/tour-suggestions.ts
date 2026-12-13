@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   calculateHikingRoute,
+  fetchTourQuota,
   createTour,
   type HikingRouteParameters,
   type HikingRouteResult,
@@ -18,7 +19,7 @@ export type TourSuggestions = {
   savedTourIds: Record<string, string>;
 };
 
-export function useTourSuggestions() {
+export function useTourSuggestions(loadQuota = false) {
   const { sub: userId } = useIdTokenClaims<{ sub?: string }>() ?? {};
   const { canPerformWrites, isAuthenticated } = useAuth();
   const client = useQueryClient();
@@ -32,7 +33,20 @@ export function useTourSuggestions() {
     enabled: false,
     gcTime: Infinity,
   });
+  const quota = useQuery({
+    queryKey: ['tour-quota', userId],
+    queryFn: () => authorizedRequest(fetchTourQuota),
+    enabled: Boolean(loadQuota && userId && canPerformWrites && isAuthenticated),
+    refetchInterval: query => {
+      const expiresAt = query.state.data?.passExpiresAt;
+      if (!expiresAt || query.state.error) return false;
+      return Math.max(60_000, Date.parse(expiresAt) - Date.now() + 1000);
+    },
+    staleTime: 0,
+    retry: false,
+  });
   const generation = useMutation({
+    onSettled: () => { void client.invalidateQueries({ queryKey: ['tour-quota', userId] }); },
     mutationKey: ['generate-tour', userId],
     mutationFn: async (parameters: HikingRouteParameters) => {
       requireOnlineForWrite(canPerformWrites);
@@ -92,6 +106,7 @@ export function useTourSuggestions() {
   });
   return {
     suggestions: isAuthenticated && userId ? query.data : null,
+    quota,
     generation,
     save,
   };
