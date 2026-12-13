@@ -1,27 +1,71 @@
 import { toByteArray } from 'base64-js';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
-import { createStamping } from '@/lib/api';
+import { createStamping, type Stampbox } from '@/lib/api';
 import { useAuthorizedRequest, useStampsOverviewQuery } from '@/lib/queries';
-import { bookletPage, columns, detectInk, rows } from '@/lib/booklet-scan';
+import {
+  bookletPage, columns, detectInk, editCapture, nextFirst, pageProjection, rows, scanPages, selectedStamps,
+  validCorners, type Capture, type Point, type ScanPage,
+} from '@/lib/booklet-scan';
 
-async function photograph() {
-  const picker = await import('expo-image-picker');
-  if (Platform.OS !== 'web' && !(await picker.requestCameraPermissionsAsync()).granted) {
-    throw new Error('Erlaube den Kamerazugriff in den Einstellungen, um dein Heft zu fotografieren.');
-  }
-  const result = await picker.launchCameraAsync({ cameraType: picker.CameraType.back, mediaTypes: ['images'] });
-  if (result.canceled) return;
+async function readPhoto(uri: string) {
   const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
   const { decode } = await import('jpeg-js');
-  const photo = await manipulateAsync(result.assets[0].uri, [{ resize: { width: 540 } }],
-    { format: SaveFormat.JPEG, base64: true });
-  if (!photo.base64 || photo.height > 1200) throw new Error();
-  const bytes = toByteArray(photo.base64);
-  return { uri: photo.uri, ink: detectInk(decode(bytes, { useTArray: true })) };
+  const photo = await manipulateAsync(uri, [{ resize: { width: 900 } }],
+    { format: SaveFormat.JPEG, compress: 0.94, base64: true });
+  if (!photo.base64 || photo.height > 2400) throw new Error();
+  const pixels = decode(toByteArray(photo.base64), { useTArray: true });
+  return { uri: photo.uri, pixels };
+}
+
+function Action({ label, onPress, disabled, secondary }: {
+  label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
+}) {
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
+    style={[styles.button, secondary && styles.secondary, disabled && styles.disabled]}>
+    <Text style={[styles.white, secondary && styles.label]}>{label}</Text>
+  </Pressable>;
+}
+
+function PageGrid({ page, stamps, saved, onChange }: {
+  page: ScanPage; stamps: Stampbox[]; saved: string[]; onChange: (ink: boolean[]) => void;
+}) {
+  const project = pageProjection(page.corners);
+  const fields = bookletPage(stamps, page.first);
+  return <>
+    <View style={styles.header}>
+      <Text style={[styles.grow, styles.label]}>Nr. {page.first}–{Math.min(222, page.first + 11)}</Text>
+      {[true, false].map(value => <Pressable key={String(value)} accessibilityRole="button"
+        onPress={() => onChange(page.ink.map(() => value))}>
+        <Text style={styles.link}>{value ? 'Alle' : 'Keine'}</Text>
+      </Pressable>)}
+    </View>
+    <View style={styles.grid}>
+      {fields.map((s, i) => {
+        const known = s && (s.hasVisited || saved.includes(s.ID));
+        const active = s && !known && page.ink[i];
+        const u = (i % columns + 0.5) / columns;
+        const v = (Math.floor(i / columns) + 0.5) / rows;
+        const center = project(u, v);
+        const dx = project(u + 0.5 / columns, v).x - project(u - 0.5 / columns, v).x;
+        const dy = project(u, v + 0.5 / rows).y - project(u, v - 0.5 / rows).y;
+        return <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: !!active }}
+          accessibilityLabel={s ? `${s.number} ${s.name}${known ? ', schon da' : ''}` : 'Nicht verfügbar'}
+          disabled={!s || known} style={styles.field}
+          onPress={() => onChange(page.ink.map((value, j) => i === j ? !value : value))}>
+          {s && <Image source={{ uri: page.uri }} resizeMode="stretch" style={{
+            position: 'absolute', width: `${100 / dx}%`, height: `${100 / dy}%`,
+            left: `${50 - center.x * 100 / dx}%`, top: `${50 - center.y * 100 / dy}%`,
+          }} />}
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, active && styles.active, known && styles.known]} />
+          <Text style={[styles.tag, active && styles.checked]}>{s ? `${active ? '✓ ' : ''}${s.number}${known ? ' · Schon da' : ''}` : '–'}</Text>
+        </Pressable>;
+      })}
+    </View>
+  </>;
 }
 
 export function BookletScanner({ onClose }: { onClose: () => void }) {
@@ -29,108 +73,259 @@ export function BookletScanner({ onClose }: { onClose: () => void }) {
   const { data, refetch, isError } = useStampsOverviewQuery();
   const request = useAuthorizedRequest();
   const client = useQueryClient();
-  const [first, setFirst] = useState('');
-  const [photo, setPhoto] = useState<Awaited<ReturnType<typeof photograph>>>();
-  const [busy, setBusy] = useState(false);
+  const [batch, setBatch] = useState<Capture[]>([]);
+  const [pages, setPages] = useState<ScanPage[]>([]);
+  // -1 collects photos, 0…n-1 reviews pages, n shows the final selection.
+  const [index, setIndex] = useState(-1);
+  const collecting = index < 0;
+  const [editing, setEditing] = useState(false);
+  const [points, setPoints] = useState<Point[] | null>(null);
+  const [busy, setBusy] = useState('');
   const [message, setMessage] = useState('');
   const [saved, setSaved] = useState<string[]>([]);
-  const photoUri = photo?.uri;
-  React.useEffect(() => () => {
-    if (Platform.OS === 'web' && photoUri?.startsWith('blob:')) URL.revokeObjectURL(photoUri);
-  }, [photoUri]);
-  const valid = /^\d{1,3}$/.test(first) && +first >= 1 && +first <= 222;
-  const page = bookletPage(data?.stamps ?? [], +first);
-  const visited = (s: typeof page[number]) => s.hasVisited || saved.includes(s.ID);
-  const selected = page.filter((s, i) => s && !visited(s) && photo?.ink[i]);
+  const frame = useRef({ width: 0, height: 0 });
+  const scroll = useRef<ScrollView>(null);
+  const urls = useRef(new Set<string>());
+  useEffect(() => {
+    const blobs = urls.current;
+    return () => blobs.forEach(uri => URL.revokeObjectURL(uri));
+  }, []);
+  const page = pages[index];
+  const stamps = data?.stamps ?? [];
+  const selected = selectedStamps(pages, stamps, saved);
+  const ready = batch.length > 0 && batch.every(p => /^\d{1,3}$/.test(p.first) && +p.first >= 1 && +p.first <= 222);
 
-  async function capture() {
-    setBusy(true);
+  function go(next: number) {
+    if (next === pages.length || next < 0) setEditing(false);
+    setIndex(next);
+    setPoints(null);
+    setMessage('');
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }
+
+  async function capture(gallery: boolean) {
+    setMessage('');
+    setBusy('Fotos laden …');
+    try {
+      const picker = await import('expo-image-picker');
+      if (!gallery && Platform.OS !== 'web' && !(await picker.requestCameraPermissionsAsync()).granted) {
+        setMessage('Erlaube den Kamerazugriff in den Einstellungen oder wähle vorhandene Fotos.');
+        return;
+      }
+      const result = gallery
+        ? await picker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, orderedSelection: true })
+        : await picker.launchCameraAsync({ cameraType: picker.CameraType.back, mediaTypes: ['images'] });
+      if (result.canceled) return;
+      const next = [...batch];
+      for (const asset of result.assets) {
+        next.push({ uri: asset.uri, spread: asset.width >= asset.height, first: nextFirst(next) });
+      }
+      setBatch(next);
+    } catch {
+      setMessage('Die Fotos konnten nicht geladen werden. Versuche es noch einmal.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function rotate(i: number) {
+    setBusy('Foto drehen …');
+    try {
+      const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
+      const photo = await manipulateAsync(batch[i].uri, [{ rotate: 90 }],
+        { format: SaveFormat.JPEG, compress: 0.96 });
+      if (photo.uri.startsWith('blob:')) urls.current.add(photo.uri);
+      setBatch(editCapture(batch, i, { uri: photo.uri, spread: photo.width >= photo.height }));
+    } catch {
+      setMessage('Das Bild konnte nicht gedreht werden.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function analyze() {
+    const results: ScanPage[] = [];
+    let number = 0;
     setMessage('');
     try {
-      const next = await photograph();
-      if (next) setPhoto(next);
-    } catch (error) {
-      setMessage(error instanceof Error && error.message.startsWith('Erlaube') ? error.message :
-        'Das Foto konnte nicht gelesen werden. Versuche es bei gutem Licht noch einmal.');
+      for (const [i, capture] of batch.entries()) {
+        number = i + 1;
+        const previous = pages.filter(item => item.source === capture);
+        if (previous.length) {
+          results.push(...previous);
+          continue;
+        }
+        setBusy(`Foto ${i + 1} von ${batch.length} auswerten …`);
+        const photo = await readPhoto(capture.uri);
+        if (photo.uri.startsWith('blob:')) urls.current.add(photo.uri);
+        results.push(...scanPages(capture, photo.pixels, photo.uri));
+      }
+      setPages(results);
+      go(0);
+    } catch {
+      setMessage(`Foto ${number} konnte nicht gelesen werden. Entferne es oder nimm es erneut auf.`);
     } finally {
-      setBusy(false);
+      setBusy('');
+    }
+  }
+
+  function updatePage(changes: Partial<ScanPage>) {
+    setPages(items => items.map((item, i) => i === index ? { ...item, ...changes } : item));
+  }
+
+  async function align(corners: Point[]) {
+    if (!validCorners(corners)) {
+      setMessage('Bitte markiere die vier Ecken im Uhrzeigersinn ab oben links.');
+      setPoints([]);
+      return;
+    }
+    setBusy('Seite ausrichten …');
+    try {
+      const photo = await readPhoto(page.uri);
+      updatePage({ corners, ink: detectInk(photo.pixels, corners) });
+      if (photo.uri.startsWith('blob:')) URL.revokeObjectURL(photo.uri);
+      setPoints(null);
+      setMessage('');
+    } catch {
+      setMessage('Ausrichten fehlgeschlagen. Versuche es erneut.');
+      setPoints([]);
+    } finally {
+      setBusy('');
     }
   }
 
   async function save() {
-    setBusy(true);
+    setBusy('Stempel prüfen …');
+    setMessage('');
     let completed = 0;
     try {
       const fresh = await refetch({ throwOnError: true });
-      const current = bookletPage(fresh.data!.stamps, +first);
-      for (const stamp of selected) {
-        const match = current[Number(stamp.number) - Number(first)];
+      if (!fresh.data) throw new Error();
+      const available = fresh.data.stamps;
+      const remaining = selected.filter(stamp => {
+        const match = bookletPage(available, Number(stamp.number))[0];
+        if (match?.hasVisited) return false;
         if (match?.ID !== stamp.ID) throw new Error();
-        if (match.hasVisited) continue;
+        return true;
+      });
+      for (const stamp of remaining) {
+        setBusy(`Stempel ${completed + 1} von ${remaining.length} speichern …`);
         await request(token => createStamping(token, stamp.ID));
         setSaved(ids => [...ids, stamp.ID]);
         completed++;
       }
+      setPages([]);
+      setBatch([]);
+      go(-1);
+      urls.current.forEach(uri => URL.revokeObjectURL(uri));
+      urls.current.clear();
       setMessage(`${completed} neue Stempel gespeichert.`);
-      setPhoto(undefined);
-      setFirst('');
     } catch {
       setMessage(`${completed} gespeichert. Bitte prüfe die übrigen Felder und versuche es erneut.`);
     } finally {
       await client.invalidateQueries();
-      setBusy(false);
+      setBusy('');
     }
   }
 
   return <Modal visible onRequestClose={() => !busy && onClose()} animationType="slide">
     <SafeAreaView style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <Text style={styles.title}>Stempelheft erfassen</Text>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={onClose} hitSlop={10}>
+          <Text style={styles.title}>{collecting ? 'Stempelheft erfassen' : page ? `Seite ${index + 1} von ${pages.length}` : 'Auswahl prüfen'}</Text>
+          <Pressable accessibilityRole="button" disabled={!!busy} onPress={onClose} hitSlop={8}>
             <Text style={styles.link}>Schließen</Text>
           </Pressable>
         </View>
-        <Text style={styles.copy}>Fotografiere eine einzelne Seite gerade von oben. Die 3 Spalten und 4 Reihen sollen das Bild ausfüllen. Das Foto bleibt auf deinem Gerät.</Text>
-        <Text style={styles.label}>Stempelnummer oben links</Text>
-        <TextInput accessibilityLabel="Stempelnummer oben links" style={styles.input} value={first}
-          editable={!busy} keyboardType="number-pad" maxLength={3} placeholder="z. B. 133"
-          onChangeText={value => { setFirst(value); setMessage(''); }} />
-        {!data && (isError ? <Pressable accessibilityRole="button" onPress={() => void refetch()}>
-          <Text style={styles.link}>Stempelliste nicht verfügbar. Erneut laden</Text>
-        </Pressable> : <Text style={styles.copy}>Stempelliste wird geladen …</Text>)}
-        {photo && valid && data && <>
-          <Text style={styles.copy}>Prüfe die Nummern und tippe auf Felder, um die Auswahl zu ändern. „Schon da“ bleibt unverändert.</Text>
-          <View style={styles.grid}>
-            <Image source={{ uri: photo.uri }} resizeMode="stretch" style={StyleSheet.absoluteFill} />
-            {page.map((s, i) => {
-              const known = s && visited(s);
-              const active = s && !known && photo.ink[i];
-              return <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: !!active }}
-                accessibilityLabel={s ? `${s.number} ${s.name}${known ? ', schon da' : ''}` : 'Nicht verfügbar'}
-                disabled={busy || !s || known} style={[styles.field, active && styles.active]}
-                onPress={() => setPhoto({ ...photo, ink: photo.ink.map((v, j) => i === j ? !v : v) })}>
-                <Text style={[styles.tag, active && styles.checked]}>{s ? `${active ? '✓ ' : ''}${s.number}${known ? ' · Schon da' : ''}` : '–'}</Text>
-              </Pressable>;
-            })}
-          </View>
-          <Text style={styles.copy}>{selected.length ? selected.map(s => `${s.number} ${s.name}`).join(', ') : 'Keine neuen Stempel ausgewählt.'}</Text>
-          <Pressable accessibilityRole="button" disabled={busy || !canPerformWrites || !selected.length}
-            style={[styles.button, (busy || !canPerformWrites || !selected.length) && styles.disabled]} onPress={save}>
-            <Text style={styles.white}>{selected.length} mit heutigem Datum speichern</Text>
-          </Pressable>
-        </>}
         {!!message && <Text accessibilityLiveRegion="polite" style={styles.copy}>{message}</Text>}
-        {!canPerformWrites && <Text style={styles.copy}>Zum Speichern brauchst du eine Internetverbindung.</Text>}
-        <Pressable accessibilityRole="button" disabled={!valid || busy} style={[styles.button, (!valid || busy) && styles.disabled]} onPress={capture}>
-          <Text style={styles.white}>{busy ? 'Bitte warten …' : photo ? 'Neu fotografieren' : 'Seite fotografieren'}</Text>
-        </Pressable>
+        {busy ? <Text accessibilityLiveRegion="polite" style={styles.label}>{busy}</Text> : collecting ? <>
+          <Text style={styles.copy}>Fotografiere nacheinander einzelne Seiten im Hochformat oder Doppelseiten im Querformat. Fülle das Bild möglichst gerade aus.</Text>
+          <Action label={batch.length ? 'Weiteres Foto aufnehmen' : 'Foto aufnehmen'} onPress={() => capture(false)} />
+          <Action label="Fotos auswählen" secondary onPress={() => capture(true)} />
+          {batch.length > 0 && <>
+            <Text style={styles.label}>Prüfe die Nummer oben links je Foto</Text>
+            <Text style={styles.copy}>Die Nummern werden fortlaufend vorgeschlagen. Tippe auf den Seitentyp, um ihn zu ändern.</Text>
+            {batch.map((item, i) => <View key={i} style={styles.header}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} drehen`} onPress={() => rotate(i)}>
+                <Image source={{ uri: item.uri }} style={styles.thumb} resizeMode="contain" />
+                <Text style={styles.turn}>↻ Drehen</Text>
+              </Pressable>
+              <View style={styles.grow}>
+                <Text>Foto {i + 1}</Text>
+                <Pressable accessibilityRole="button" onPress={() => setBatch(editCapture(batch, i, { spread: !item.spread }))}>
+                  <Text style={styles.link}>{item.spread ? 'Doppelseite' : 'Einzelseite'}</Text>
+                </Pressable>
+              </View>
+              <TextInput accessibilityLabel={`Erste Nummer Foto ${i + 1}`} style={styles.input} value={item.first}
+                keyboardType="number-pad" maxLength={3} selectTextOnFocus placeholder="Nr."
+                onChangeText={first => setBatch(editCapture(batch, i, { first }))} />
+              <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} entfernen`} hitSlop={6}
+                onPress={() => setBatch(batch.filter((_, j) => i !== j))}><Text style={styles.remove}>×</Text></Pressable>
+            </View>)}
+            {!ready && <Text style={styles.copy}>Trage für jedes Foto eine Startnummer von 1 bis 222 ein.</Text>}
+          </>}
+          <Text style={styles.copy}>Deine Fotos bleiben auf diesem Gerät.</Text>
+        </> : !data ? (isError ? <Action label="Stempelliste erneut laden" onPress={() => void refetch()} /> :
+          <Text style={styles.copy}>Stempelliste wird geladen …</Text>) : points && page ? <>
+          <Text style={styles.copy}>Markiere nur das Raster der Seite ab Nr. {page.first}, ohne Überschrift. Die Auswahl dieser Seite wird neu berechnet.</Text>
+          <Text style={styles.label}>Ecke {points.length + 1} · {['Oben links', 'Oben rechts', 'Unten rechts', 'Unten links'][points.length]}</Text>
+          <Pressable accessibilityLabel="Ecke im Bild markieren" style={{ aspectRatio: page.aspect, width: '100%' }}
+            onLayout={e => { frame.current = e.nativeEvent.layout; }}
+            onPress={event => {
+              const { locationX, locationY, offsetX, offsetY } = event.nativeEvent as typeof event.nativeEvent & { offsetX?: number; offsetY?: number };
+              const target = event.currentTarget as unknown as HTMLElement;
+              const { width, height } = Platform.OS === 'web'
+                ? { width: target.clientWidth, height: target.clientHeight } : frame.current;
+              if (width && height) {
+                const next = [...points, { x: (offsetX ?? locationX) / width, y: (offsetY ?? locationY) / height }];
+                if (next.length === 4) void align(next);
+                else setPoints(next);
+              }
+            }}>
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}><Image source={{ uri: page.uri }} style={StyleSheet.absoluteFill} /></View>
+            {points.map((p, i) => <View key={i} pointerEvents="none" style={[styles.dot, { left: `${p.x * 100}%`, top: `${p.y * 100}%` }]} />)}
+          </Pressable>
+          <Action label="Neu beginnen" secondary onPress={() => setPoints([])} />
+          <Action label="Abbrechen" secondary onPress={() => setPoints(null)} />
+        </> : page ? <>
+          <Text style={styles.copy}>Tippe auf Felder, um die Auswahl zu ändern. Prüfe bei schrägen Fotos die Zuordnung.</Text>
+          <PageGrid page={page} stamps={stamps} saved={saved} onChange={ink => updatePage({ ink })} />
+          <Pressable accessibilityRole="button" onPress={() => setPoints([])}><Text style={styles.link}>Raster ausrichten</Text></Pressable>
+          <Text style={styles.copy}>{selected.length} neue Stempel im Stapel</Text>
+        </> : <>
+          <Text style={styles.copy}>Prüfe die Zuordnung vor dem Speichern. Doppelte und bereits gesammelte Stempel werden übersprungen.</Text>
+          {pages.map((item, i) => <Pressable key={i} accessibilityRole="button" onPress={() => { go(i); setEditing(true); }} style={styles.summary}>
+            <Text style={styles.label}>Seite {i + 1} · Nr. {item.first}–{Math.min(222, item.first + 11)}</Text>
+            <Text style={styles.copy}>{selectedStamps([item], stamps, saved).map(s => `${s.number} ${s.name}`).join(', ') || 'Keine neuen Stempel'}</Text>
+            <Text style={styles.link}>Auswahl ändern</Text>
+          </Pressable>)}
+          {!canPerformWrites && <Text style={styles.copy}>Zum Speichern brauchst du eine Internetverbindung.</Text>}
+        </>}
       </ScrollView>
+      {!busy && !points && batch.length > 0 && <View style={styles.footer}>
+        {collecting ? <Action disabled={!ready} label={`${batch.length} ${batch.length === 1 ? 'Foto' : 'Fotos'} auswerten`} onPress={analyze} /> :
+          <View style={styles.header}>
+            <Pressable accessibilityRole="button" onPress={() => { setEditing(false); go(index - 1); }}><Text style={styles.link}>{index === 0 ? 'Fotos' : 'Zurück'}</Text></Pressable>
+            <View style={styles.grow}>
+              {page ? <Action label={editing || index + 1 === pages.length ? 'Zur Übersicht' : 'Nächste Seite'} onPress={() => go(editing ? pages.length : index + 1)} /> :
+                <Action label={`${selected.length} mit heutigem Datum speichern`} disabled={!canPerformWrites || !selected.length} onPress={save} />}
+            </View>
+          </View>}
+      </View>}
     </SafeAreaView>
   </Modal>;
 }
 
 const styles = StyleSheet.create({
+  grow: { flex: 1 },
+  footer: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 14, borderTopWidth: 1, borderColor: '#d9dfd4' },
+  secondary: { backgroundColor: '#e2ecdf' },
+  turn: { textAlign: 'center', color: '#315b43', paddingVertical: 4, fontWeight: '600' },
+  thumb: { width: 74, height: 66, borderRadius: 8, backgroundColor: '#eee' },
+  remove: { fontSize: 26, padding: 6, color: '#734236' },
+  known: { backgroundColor: '#ffffffaa' },
+  dot: { position: 'absolute', width: 16, height: 16, margin: -8, borderRadius: 8, borderWidth: 2, borderColor: 'white', backgroundColor: '#185434' },
+  summary: { backgroundColor: 'white', padding: 14, borderRadius: 14, gap: 6 },
   screen: { flex: 1, backgroundColor: '#faf9f2' },
   content: { padding: 20, gap: 14, maxWidth: 520, width: '100%', alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -138,9 +333,9 @@ const styles = StyleSheet.create({
   link: { color: '#315b43', fontWeight: '700', paddingVertical: 12 },
   copy: { color: '#365444', fontSize: 16, lineHeight: 23 },
   label: { color: '#183d2b', fontWeight: '600', fontSize: 16 },
-  input: { borderWidth: 1, borderColor: '#789683', borderRadius: 12, padding: 14, backgroundColor: 'white', fontSize: 18 },
+  input: { borderWidth: 1, borderColor: '#789683', borderRadius: 12, padding: 10, width: 62, backgroundColor: 'white', fontSize: 18 },
   grid: { aspectRatio: columns / rows, width: '100%', flexDirection: 'row', flexWrap: 'wrap' },
-  field: { width: '33.3333%', height: '25%', borderWidth: 1, borderColor: '#5558', alignItems: 'flex-start' },
+  field: { overflow: 'hidden', backgroundColor: '#e8e8de', width: '33.3333%', height: '25%', borderWidth: 1, borderColor: '#5558', alignItems: 'flex-start' },
   active: { backgroundColor: '#2d855d30', borderColor: '#165735', borderWidth: 3 },
   tag: { backgroundColor: 'white', padding: 3, fontWeight: '600', fontSize: 12 },
   checked: { backgroundColor: '#165735', color: 'white' },
