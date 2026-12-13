@@ -90,6 +90,7 @@ type CompareStampItem = {
 
 export type ProfileViewModel = {
   badgeUserId?: string;
+  dogLink?: React.ReactNode;
   mode: 'self' | 'user' | 'dog';
   dogAlbum?: { frame?: string; title?: string; section: React.ReactNode };
   name: string;
@@ -648,6 +649,8 @@ export function ProfileView({ data }: { data: ProfileViewModel }) {
                 </View>
               ))}
         </View>
+
+        {data.dogLink}
 
         {data.showDeferredSkeletons ? (
           <View style={styles.actionCard}>

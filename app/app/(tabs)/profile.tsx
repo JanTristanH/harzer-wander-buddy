@@ -1,3 +1,4 @@
+import { BadgeButton } from '@/components/badge-ui';
 import { useIsFocused } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
@@ -110,6 +111,7 @@ export default function ProfileScreen() {
 
     return {
       mode: 'self',
+      dogLink: <BadgeButton secondary onPress={() => router.push('/dog' as never)}>Hundeprofil &amp; Vier-Pfoten-Wanderpass</BadgeButton>,
       name: profileName,
       subtitle: '',
       headerAction: {
@@ -179,7 +181,6 @@ export default function ProfileScreen() {
       refreshHint: isFetching && !isPending ? 'Aktualisiere Daten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
       footerButtons: [
-        { key: 'dog', label: 'Hundeprofil & Vier-Pfoten-Wanderpass', onPress: () => router.push('/dog' as never) },
         ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', label: 'Offline-Wanderkarten',
           onPress: () => router.push('/offline-maps' as never) }] : []),
         { key: 'theme-booklets', label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },

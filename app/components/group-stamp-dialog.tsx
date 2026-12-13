@@ -385,7 +385,7 @@ export function GroupStampDialog({
               </View>
               <View style={styles.memberCopy}>
                 <Text style={styles.selfLabel}>Für {dog.name} stempeln</Text>
-                <Text style={styles.memberMeta}>Vier-Pfoten-Wanderpass · auf diesem Gerät</Text>
+                <Text style={styles.memberMeta}>Vier-Pfoten-Wanderpass</Text>
               </View>
             </Pressable>
           ) : null}

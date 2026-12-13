@@ -1,8 +1,8 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 
-import type { Stampbox } from './api';
-import { useDogHistory } from './dog-visits';
+import { sendDogChanges, type Stampbox } from './api';
+import { changeDogPass, registerDogCache, syncDogPass, useDogSnapshot } from './dog-visits';
 import { parseStampedUserIds } from './stamped-user-ids';
 import { isSpecialStamp } from './stamp-catalog';
 
@@ -26,40 +26,66 @@ export function dogPassEntries(stamps: Stampbox[], visits: ReadonlySet<string>) 
   return [...entries.values()].sort((a, b) => Number(a.number) - Number(b.number));
 }
 
-export function useDogProfile(owner?: string) {
-  const history = useDogHistory(owner);
+export function useDogProfile(owner?: string, token?: string | null) {
+  const snapshot = useDogSnapshot(owner);
+  const pass = snapshot?.pass;
+  const history = pass && pass.history;
   const visits = history && new Set(history.map(entry => entry.stampId));
-  const [profile, setProfile] = useState<{ owner: string; name: string; picture?: string; frame?: string }>();
   const [selectedOwner, setSelectedOwner] = useState<string>();
-  const [loadError, setLoadError] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState<string>();
+  const [sharing, setSharing] = useState(false);
+  const refresh = useCallback(async () => {
+    if (!owner || !token) return;
+    try {
+      await syncDogPass(owner, changes => sendDogChanges(token, owner, changes));
+      setFailed(false);
+    } catch { setFailed(true); }
+    finally { setLoaded(owner); }
+  }, [owner, token]);
+
   useEffect(() => {
     setSelectedOwner(undefined);
-    setProfile(undefined);
-    setLoadError(false);
-    if (!owner) return;
-    let active = true;
-    AsyncStorage.getItem('@hwb:dog-profile:' + owner).then(async raw => {
-      const data = raw ? JSON.parse(raw) : { name: await AsyncStorage.getItem('@hwb:dog-name:' + owner) ?? '' };
-      if (typeof data.name !== 'string') throw new Error('Ungültiges Profil');
-      if (active) setProfile({ owner, name: data.name, picture: data.picture, frame: data.frame });
-    }).catch(() => { if (active) setLoadError(true); });
-    return () => { active = false; };
+    setLoaded(undefined);
+    setFailed(false);
+    if (owner) registerDogCache(owner);
   }, [owner]);
+  useEffect(() => {
+    if (!owner || !token) return;
+    void refresh();
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
+    return () => sub.remove();
+  }, [owner, token, refresh]);
+  useEffect(() => {
+    if (!token || !snapshot?.pending) return;
+    if (failed) {
+      const retry = setInterval(refresh, 30000);
+      return () => clearInterval(retry);
+    }
+    const timer = setTimeout(refresh, 100);
+    return () => clearTimeout(timer);
+  }, [snapshot, token, failed, refresh]);
 
   if (!owner) return;
-  const name = profile?.owner === owner ? profile.name : undefined;
+  const name = token && loaded !== owner && !pass?.name ? undefined : pass?.name;
   return {
-    owner, name, visits, history, loadError,
-    picture: profile?.owner === owner ? profile.picture : undefined,
-    frame: profile?.owner === owner ? profile.frame : undefined,
+    owner, name, visits, history, loadError: pass === null,
+    picture: pass?.picture, frame: pass?.frame, shared: pass?.shared ?? false,
+    online: !!token, sharing, failed, pending: !!snapshot?.pending, refresh,
+    setShared: async (shared: boolean) => {
+      if (!token || sharing) return;
+      setSharing(true);
+      try {
+        await syncDogPass(owner, changes => sendDogChanges(token, owner, changes), shared);
+        setFailed(false);
+      } finally { setSharing(false); }
+    },
     selected: !!name && selectedOwner === owner,
     select: (value: boolean) => setSelectedOwner(value ? owner : undefined),
     save: async (value: string, picture?: string, frame?: string) => {
       const trimmed = value.trim();
       if (!trimmed || name === undefined) return;
-      const data = { name: trimmed, picture, frame };
-      await AsyncStorage.setItem('@hwb:dog-profile:' + owner, JSON.stringify(data));
-      setProfile({ owner, ...data });
+      await changeDogPass(owner, { type: 'profile', name: trimmed, picture, frame });
     },
   };
 }

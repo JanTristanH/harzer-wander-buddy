@@ -35,6 +35,7 @@ module.exports = class api extends cds.ApplicationService {
   init() {
     require('./attachment-images')(this);
     require('./badge-service')(this);
+    require('./dog-service')(this);
     require('./theme-collections')(this);
     require('./app-announcements')(this);
 

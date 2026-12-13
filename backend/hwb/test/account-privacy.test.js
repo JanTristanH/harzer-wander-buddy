@@ -93,10 +93,15 @@ test('export is subject-scoped; deletion removes owned data and references, prev
     { stamp_ID: stampId, kind: 'other', message: 'Own', createdBy: id },
     { stamp_ID: stampId, kind: 'other', message: 'Other', createdBy: 'other', modifiedBy: 'other', reviewedBy: id }
   ]);
+  await INSERT.into('hwb.db.DogPasses').entries([
+    { userId: id, name: 'Lotte', history: '[]' }, { userId: 'other', name: 'Nala', history: '[]' }
+  ]);
   const exported = await action('exportMyData');
   assert.equal(exported.status, 200);
   const data = JSON.parse((await exported.json()).value);
   assert.equal(data.profile.ID, id);
+  assert.equal(data.dogPass.name, 'Lotte');
+  assert.deepEqual(data.dogPass.history, []);
   assert.equal(data.badgeProfile.userId, id);
   assert.equal(data.badgeProfile.title, 'My title');
   assert.deepEqual(data.StampNotices.map(n => n.message), ['Own']);
@@ -109,6 +114,8 @@ test('export is subject-scoped; deletion removes owned data and references, prev
   const deleted = await action('deleteMyAccount', { confirmation: 'DELETE' });
   assert.equal(deleted.status, 200, await deleted.text());
   assert.equal(await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: id }), undefined);
+  assert.equal(await SELECT.one.from('hwb.db.DogPasses').where({ userId: id }), undefined);
+  assert.equal((await SELECT.one.from('hwb.db.DogPasses').where({ userId: 'other' })).name, 'Nala');
   assert.equal(await SELECT.one.from('hwb.db.BadgeProfiles').where({ userId: id }), undefined);
   assert.equal((await SELECT.one.from('hwb.db.BadgeProfiles').where({ userId: 'other' })).title, 'Foreign title');
   const booklet = await SELECT.one.from('hwb.db.ThemeCollections').where({ ID: collectionId });

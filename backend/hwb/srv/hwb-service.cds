@@ -1,6 +1,10 @@
 using {hwb.db as db} from '../db/schema';
 
+@cds.server.body_parser.limit: '1mb'
 service api @(requires: 'authenticated-user') {
+
+    action syncDogPass(owner : String(255), changes : LargeString) returns LargeString;
+    action readSharedDog(userId : String(255)) returns LargeString;
 
     @requires: 'admin'
     action publishAppAnnouncement(title : String, message : String, mode : String,

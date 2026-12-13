@@ -70,7 +70,7 @@ export function DogProfileEditor({ dog, count, onDone }: {
       {earned.map(([, title, key]) => <BadgeButton key={key} secondary={frame !== key} onPress={() => setFrame(key)}>{title}</BadgeButton>)}
       <BadgeButton secondary={!!active} onPress={() => setFrame(undefined)}>Ohne Rahmen</BadgeButton>
     </View>}
-    <Text style={s.text}>Profilbild und Wanderpass bleiben auf diesem Gerät.</Text>
+    <Text style={s.text}>Profilbild und Wanderpass werden mit deinem Konto synchronisiert. Die Freigabe für Freunde kannst du im Hundeprofil ändern.</Text>
     {!!error && <Text accessibilityRole="alert" style={s.text}>{error}</Text>}
     <BadgeButton disabled={busy || !name.trim()} onPress={save}>{dog.name ? 'Profil speichern' : 'Profil anlegen'}</BadgeButton>
     {!!dog.name && <BadgeButton secondary disabled={busy} onPress={onDone}>Abbrechen</BadgeButton>}

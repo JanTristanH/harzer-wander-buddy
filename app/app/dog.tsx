@@ -1,22 +1,27 @@
 import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, Switch, Text, View } from 'react-native';
+import { Switch, Text } from 'react-native';
 
-import { BadgeArtwork } from '@/components/badge-artwork';
+import { DogBadges } from '@/components/dog-badges';
 import { badgeStyles as s } from '@/components/badge-ui';
 import { DogProfileEditor } from '@/components/dog-profile-editor';
 import { DogVisitManager } from '@/components/dog-visit-card';
 import { ProfileErrorState, ProfileLoadingState, ProfileView } from '@/components/profile-view';
 import { SectionCard } from '@/components/section-card';
 import { AppColors } from '@/constants/theme';
-import { DOG_LEVELS, dogPassEntries, earnedDogBadges, type DogProfile } from '@/lib/dog-profile';
+import { dogPassEntries, earnedDogBadges, type DogProfile } from '@/lib/dog-profile';
 import { useHikingGroup } from '@/lib/hiking-group';
 import { buildTimelinePreview } from '@/lib/profile-timeline';
 import { useFilteredStampsOverviewQuery } from '@/lib/queries';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
 
 function DogAlbum({ dog, count }: { dog: DogProfile; count: number }) {
-  const next = DOG_LEVELS.find(([goal]) => count < goal);
+  const [shareError, setShareError] = useState(false);
+  async function share(value: boolean) {
+    setShareError(false);
+    try { await dog.setShared(value); }
+    catch { setShareError(true); }
+  }
   return <>
     <SectionCard title="In der Wandergruppe" action={
       <Switch accessibilityLabel="In der Wandergruppe" value={dog.selected} onValueChange={dog.select}
@@ -24,19 +29,16 @@ function DogAlbum({ dog, count }: { dog: DogProfile; count: number }) {
     }>
       <Text style={s.text}>Über „Für Gruppe stempeln“ sammelt ihr gemeinsam.</Text>
     </SectionCard>
-    <SectionCard title="Vier-Pfoten-Abzeichen">
-      <Text style={s.text}>{next ? `Noch ${next[0] - count} bis ${next[1]}` : 'Alle Abzeichen erreicht!'}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
-        {DOG_LEVELS.map(([goal, title, frame]) => <View key={frame} accessible
-          accessibilityLabel={`${title}, ${Math.min(count, goal)} von ${goal}`}
-          style={{ alignItems: 'center', width: 102, gap: 5 }}>
-          <BadgeArtwork frame={frame} size={78} locked={count < goal} initials="🐾" />
-          <Text style={{ color: AppColors.text, textAlign: 'center', fontWeight: '600' }}>{title}</Text>
-          <Text style={s.text}>{count >= goal ? '✓ Erreicht' : `${count} / ${goal}`}</Text>
-        </View>)}
-      </ScrollView>
-      <Text style={{ color: AppColors.textMuted, fontSize: 13 }}>Jede reguläre Nummer zählt einmal. Für die Auszeichnungen brauchst du das offizielle Papierheft.</Text>
+    <SectionCard title="Über mein Profil erreichbar" action={
+      <Switch accessibilityLabel="Über mein Profil erreichbar" value={dog.shared} onValueChange={share}
+        disabled={!dog.online || dog.sharing} trackColor={{ true: AppColors.primary }} />
+    }>
+      <Text style={s.text}>Bestätigte Freunde sehen Name, Bild, Stempelstand und Abzeichen. Besuchsorte und Zeiten bleiben privat.</Text>
+      <Text accessibilityLiveRegion="polite" style={s.text}>{shareError ? 'Freigabe konnte nicht bestätigt werden. Bitte erneut versuchen.'
+        : !dog.online ? 'Offline · Freigabe nur online änderbar' : dog.failed ? 'Synchronisierung fehlgeschlagen.'
+        : dog.pending || dog.sharing ? 'Synchronisierung ausstehend …' : dog.shared ? 'Für Freunde sichtbar' : 'Nur für dich sichtbar'}</Text>
     </SectionCard>
+    <DogBadges count={count} />
   </>;
 }
 
@@ -79,6 +81,7 @@ export default function DogScreen() {
   return <>
     {header}
     <ProfileView data={{
+      onRefresh: dog.refresh,
       mode: 'dog', name: dog.name, avatarImage: dog.picture, subtitle: 'Vier-Pfoten-Wanderpass',
       headerAction: { type: 'edit', label: 'Profil bearbeiten', onPress: () => setEditing(true) },
       stats: [
