@@ -11,7 +11,7 @@ Bestätigt: Compute kostet insgesamt 5 €/Monat; hinzu kommen Entwicklerzugäng
 
 ## 1. Modell und Preis
 
-**Basis kostenlos; Premium 2,99 € für 14 Tage ohne Verlängerung oder 7,99 € pro Jahr als Abo.** Beide Bezahlangebote haben dieselben Funktionen. Der Jahrespreis entspricht 0,67 €/Monat; ab drei Urlaubspässen ist das Jahr günstiger. Der Pass beginnt am gewählten Aktivierungstag, weil Urlauber vorab planen können sollen. Verlängerung des Jahresabos und Einmalcharakter des Passes gleich deutlich anzeigen.
+**Basis kostenlos; Premium 2,99 € für 14 Tage ohne Verlängerung oder 7,99 € pro Jahr als Abo.** Beide Bezahlangebote haben dieselben Funktionen. Der Jahrespreis entspricht 0,67 €/Monat; ab drei Urlaubspässen ist das Jahr günstiger. Der Pass beginnt sofort beim Kauf und endet nach 14 Tagen automatisch (Entscheidung vom 13.12.2026). Verlängerung des Jahresabos und Einmalcharakter des Passes gleich deutlich anzeigen.
 
 Kein Monatsabo, weil Pass und günstiges Jahr beide Bedürfnisse abdecken. Kein Jahresrabatt gegenüber einem nicht angebotenen Monatsabo. Der Pass ist Kurzzeitoption und Preisanker bei gleichem Funktionsumfang.
 

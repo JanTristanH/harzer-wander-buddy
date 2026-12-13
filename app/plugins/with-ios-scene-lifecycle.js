@@ -9,10 +9,12 @@ module.exports = function withIosSceneLifecycle(config) {
     }
 
     const marker = '// HWB scene lifecycle';
-    if (config.modResults.contents.includes(marker)) return config;
+    const existingScene = config.modResults.contents.includes(marker);
+    if (existingScene && config.modResults.contents.includes('finishDebugLaunch')) return config;
 
     const legacyWindow = /#if os\(iOS\) \|\| os\(tvOS\)\s+window = UIWindow\(frame: UIScreen\.main\.bounds\)[\s\S]*?#endif/;
-    if (!legacyWindow.test(config.modResults.contents)) {
+    if (!legacyWindow.test(config.modResults.contents) &&
+        !config.modResults.contents.includes('// The scene delegate creates the window')) {
       throw new Error('Expo AppDelegate startup changed; review the iOS scene lifecycle plugin.');
     }
 
@@ -20,7 +22,29 @@ module.exports = function withIosSceneLifecycle(config) {
       legacyWindow,
       '// The scene delegate creates the window after Expo has initialized.'
     );
-    config.modResults.contents += `
+    // The SDK 54 debug launcher requires both the scene window and a prepared
+    // React root before Expo delivers didFinishLaunching to its subscribers.
+    const finish = 'return super.application(application, didFinishLaunchingWithOptions: launchOptions)\n  }';
+    if (!config.modResults.contents.includes(finish)) {
+      throw new Error('Review Expo launch callback before applying the scene lifecycle plugin.');
+    }
+    config.modResults.contents = config.modResults.contents.replace(finish, `#if DEBUG
+    finishDebugLaunch = { [weak self] in
+      self?.notifyExpoOfLaunch(application, options: launchOptions)
+    }
+    return true
+    #else
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    #endif
+  }
+
+  #if DEBUG
+  var finishDebugLaunch: (() -> Void)?
+  private func notifyExpoOfLaunch(_ application: UIApplication, options: [UIApplication.LaunchOptionsKey: Any]?) {
+    _ = super.application(application, didFinishLaunchingWithOptions: options)
+  }
+  #endif`);
+    if (!existingScene) config.modResults.contents += `
 
 ${marker}
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
@@ -85,6 +109,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   }
 }
 `;
+    const start = 'factory.startReactNative(withModuleName: "main", in: window, launchOptions: launchOptions)';
+    if (!config.modResults.contents.includes(start)) {
+      throw new Error('Review React root creation before applying the scene lifecycle plugin.');
+    }
+    config.modResults.contents = config.modResults.contents.replace(start, `${start}
+    #if DEBUG
+    appDelegate.finishDebugLaunch?()
+    appDelegate.finishDebugLaunch = nil
+    #endif`);
     return config;
   });
 };

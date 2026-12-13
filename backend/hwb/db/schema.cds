@@ -294,3 +294,10 @@ entity ThemeStampLinks {
     position       : Integer;
     required       : Boolean default true;
 }
+
+// Private, one counter per account and Berlin calendar month.
+entity TourAutomationUsage {
+    key createdBy : User;
+    key month     : String(7);
+    used          : Integer default 0 not null;
+}

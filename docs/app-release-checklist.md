@@ -36,6 +36,19 @@ Diese Aufgaben benötigen Zugriff auf die jeweiligen Anbieter-/Store-Konten oder
 
 **Staging nicht mit Preview verwechseln:** `app/eas.json` verwendet für `preview` derzeit ebenfalls `https://app.harzer-wander-buddy.de`. Für Löschtests muss ein eigener Build mit isoliertem Staging-Backend erstellt werden. Keine echten Nutzer oder das vorhandene Demo-Konto für vollständige Providerlöschungen verwenden.
 
+## RevenueCat vor dem Livebetrieb
+
+Die [Einrichtungsanleitung](revenuecat.md) enthält die Produkt-IDs und die Testkonfiguration. Der Merge schaltet den Verkauf nicht frei.
+
+- [ ] Deutsche Preise bestätigen und die Store-Texte für 7,99 € pro Jahr und einmalig 2,99 € für 14 Tage ab Kauf freigeben.
+- [ ] In App Store Connect das Jahresabo und den wiederholt kaufbaren Urlaubspass anlegen.
+- [ ] In Google Play das Abo mit Jahresbasisplan und den Urlaubspass als verbrauchbares Einmalprodukt anlegen.
+- [ ] Beide Stores in RevenueCat verbinden. Im Offering `premium` die Produkte den Paketen `$rc_annual` und `vacation_pass` zuordnen. Nur das Jahresabo mit dem Entitlement `premium` verbinden.
+- [ ] Öffentliche iOS- und Android-SDK-Schlüssel für die Builds sowie `REVENUECAT_API_KEY` im Backend hinterlegen. Testschlüssel aus der Produktion heraushalten.
+- [ ] Datenschutzhinweise, Store-Angaben, Kündigung und Regeln beim Kontowechsel prüfen.
+- [ ] In Staging die Tabelle `TourAutomationUsage` ausrollen, `TOUR_QUOTA_ENABLED=true` setzen und neue native Builds testen. Für den Pass ein Konto ohne aktives Jahresabo verwenden.
+- [ ] Auf iOS und Android Kauf, Wiederherstellung, Erstattung, Ablauf und Rückkehr zum Restkontingent abnehmen. Danach Store-Produkte und Builds freigeben und das Kontingent in Produktion einschalten.
+
 ## Reihenfolge
 
 1. Supabase-Kontounterlagen zuordnen und separaten Auth-Migrations-PR umsetzen/abnehmen; Bestandskonten und Auth0-Abschaltung planen.
