@@ -1,3 +1,4 @@
+import { MotionButton } from '@/components/ui/motion';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -53,7 +54,7 @@ export function PlannerButton({
 }) {
   const colors = usePlannerColors();
   return (
-    <Pressable
+    <MotionButton
       accessibilityRole="button"
       accessibilityLabel={title}
       aria-disabled={Boolean(disabled)}
@@ -61,16 +62,16 @@ export function PlannerButton({
       disabled={disabled}
       onPress={onPress}
       testID={testID}
-      style={({ pressed }) => [
+      style={[
         ui.button,
         { backgroundColor: secondary ? colors.soft : colors.button },
-        (pressed || disabled) && { opacity: disabled ? 0.5 : 0.8 },
+        disabled && { opacity: 0.5 },
       ]}>
       <View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10}}>
         {loading ? <ActivityIndicator color={secondary?colors.accent:'#ffffff'} size="small"/> : sparkle ? <MaterialIcons name="auto-awesome" size={21} color={secondary?colors.accent:'#ffffff'}/> : null}
         <Text style={[ui.buttonText,{color:secondary?colors.accent:'#ffffff'}]}>{title}</Text>
       </View>
-    </Pressable>
+    </MotionButton>
   );
 }
 

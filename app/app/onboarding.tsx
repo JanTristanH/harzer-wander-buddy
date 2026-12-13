@@ -1,3 +1,4 @@
+import { MotionButton, useStepMotion } from '@/components/ui/motion';
 import { Feather } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
 import { Image } from 'expo-image';
@@ -15,13 +16,14 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  Animated,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
   type PressableProps,
-  type PressableStateCallbackType,
+  type ViewProps,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -87,7 +89,7 @@ type SaveProfileOptions = {
   showErrorAlert?: boolean;
 };
 
-type ActionButtonProps = PressableProps & {
+type ActionButtonProps = Omit<PressableProps, 'style'> & Pick<ViewProps, 'style'> & {
   label: string;
   variant?: 'primary' | 'secondary';
 };
@@ -112,20 +114,16 @@ function ActionButton({
   style,
   ...props
 }: ActionButtonProps) {
-  const resolveStyle = (state: PressableStateCallbackType) =>
-    typeof style === 'function' ? style(state) : style;
-
   return (
-    <Pressable
+    <MotionButton
       accessibilityRole="button"
       disabled={disabled}
       accessibilityState={{ disabled: !!disabled }}
-      style={(state) => [
+      style={[
         styles.actionButton,
         variant === 'primary' ? styles.actionButtonPrimary : styles.actionButtonSecondary,
         disabled && styles.actionButtonDisabled,
-        state.pressed && !disabled && styles.actionButtonPressed,
-        resolveStyle(state),
+        style,
       ]}
       {...props}>
       <Text
@@ -135,7 +133,7 @@ function ActionButton({
         ]}>
         {label}
       </Text>
-    </Pressable>
+    </MotionButton>
   );
 }
 
@@ -197,6 +195,7 @@ export default function OnboardingScreen() {
     ...(isSettingUpProfile ? PROFILE_STEPS : []),
   ];
   const stepIndex = steps.indexOf(step);
+  const stepMotion = useStepMotion(stepIndex);
   const isPlanStep = step === 'plan' || (step === 'style' && variant === 'a');
   const isRestoringDraft = isAuthenticated && !explicitVariant && !draftReady;
   const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
@@ -599,7 +598,7 @@ export default function OnboardingScreen() {
             accessibilityLabel="Onboarding-Fortschritt" style={styles.progressRow}>
             {steps.map((id, index) => <View key={id} style={[styles.progressSegment, index <= stepIndex && styles.progressActive]} />)}
           </View>
-          <ScrollView ref={scrollRef} style={styles.stepScroll} keyboardShouldPersistTaps="handled" bounces={false}
+          <Animated.ScrollView ref={scrollRef} style={[styles.stepScroll, stepMotion]} keyboardShouldPersistTaps="handled" bounces={false}
             contentContainerStyle={[styles.flowContent, step === 'style' && styles.surveyContent]}
             showsVerticalScrollIndicator={step === 'style'}>
             <View style={step === 'avatar' ? styles.pairedScene : undefined}>
@@ -685,7 +684,7 @@ export default function OnboardingScreen() {
             </View> : null}
             {profileSaveError && isSettingUpProfile ? <Text accessibilityRole="alert" style={styles.errorText}>{profileSaveError}</Text> : null}
             <LegalLinks />
-          </ScrollView>
+          </Animated.ScrollView>
           <View style={styles.flowDock}>
             <ActionButton
               disabled={busy ||
@@ -797,9 +796,6 @@ const styles = StyleSheet.create({
   },
   actionButtonDisabled: {
     opacity: 0.7,
-  },
-  actionButtonPressed: {
-    opacity: 0.88,
   },
   actionButtonLabel: {
     fontSize: 13,

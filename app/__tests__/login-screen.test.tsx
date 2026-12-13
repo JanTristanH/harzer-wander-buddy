@@ -81,3 +81,15 @@ it('allows an authenticated recovery session to submit a new password', () => {
   fireEvent.press(screen.getByText('Neues Passwort speichern'));
   expect(updatePassword).toHaveBeenCalledWith('new-test-only-password');
 });
+
+it('clears the credential warning on correction and leaves connection errors unmarked', () => {
+  mockUseAuth.mockReturnValue(buildAuth({ authError: 'Nutzername oder Passwort ist falsch.' }));
+  const view = render(<LoginScreen />);
+  expect(screen.getByLabelText('Passwort')).toHaveStyle({ borderColor: '#b42318' });
+  fireEvent.changeText(screen.getByLabelText('Passwort'), 'changed');
+  expect(screen.queryByRole('alert')).toBeNull();
+  mockUseAuth.mockReturnValue(buildAuth({ authError: 'Verbindung fehlgeschlagen' }));
+  view.rerender(<LoginScreen />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Verbindung fehlgeschlagen');
+  expect(screen.getByLabelText('Passwort')).not.toHaveStyle({ borderColor: '#b42318' });
+});

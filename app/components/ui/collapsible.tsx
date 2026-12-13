@@ -1,3 +1,4 @@
+import { Expandable } from '@/components/ui/motion';
 import { PropsWithChildren, useState } from 'react';
 import { StyleSheet, TouchableOpacity } from 'react-native';
 
@@ -14,6 +15,7 @@ export function Collapsible({ children, title }: PropsWithChildren & { title: st
   return (
     <ThemedView>
       <TouchableOpacity
+        accessibilityState={{ expanded: isOpen }}
         style={styles.heading}
         onPress={() => setIsOpen((value) => !value)}
         activeOpacity={0.8}>
@@ -27,7 +29,7 @@ export function Collapsible({ children, title }: PropsWithChildren & { title: st
 
         <ThemedText type="defaultSemiBold">{title}</ThemedText>
       </TouchableOpacity>
-      {isOpen && <ThemedView style={styles.content}>{children}</ThemedView>}
+      <Expandable open={isOpen}><ThemedView style={styles.content}>{children}</ThemedView></Expandable>
     </ThemedView>
   );
 }

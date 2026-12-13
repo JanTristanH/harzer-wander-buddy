@@ -1,3 +1,4 @@
+import { useCarouselEdge } from '@/hooks/use-carousel-edge';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { StampCatalogInfo } from '@/components/stamp-catalog-info';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
@@ -1448,6 +1449,7 @@ function StampDetailContent() {
     });
   }, [detail, heroImageUri, selectedStamp]);
 
+  const edge = useCarouselEdge(activeCarouselIndex, carouselImages.length, zoomedImageId !== null);
   const openImageCarousel = useCallback((startIndex = 0) => {
     if (carouselImages.length === 0) {
       return;
@@ -2576,7 +2578,10 @@ function StampDetailContent() {
               ) : null}
             </View>
           ) : (
+            <Animated.View {...edge.handlers} style={{ flex: 1, transform: [{ translateX: edge.offset }] }}>
             <FlatList
+              bounces={edge.bounces}
+              overScrollMode="never"
               data={carouselImages}
               getItemLayout={(_, index) => ({
                 index,
@@ -2649,6 +2654,7 @@ function StampDetailContent() {
               )}
               showsHorizontalScrollIndicator={false}
             />
+            </Animated.View>
           )}
 
           <View style={[styles.carouselTopBar, { top: insets.top + 12 }]}>

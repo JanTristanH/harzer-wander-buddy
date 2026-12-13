@@ -1,3 +1,4 @@
+import { INVALID_CREDENTIALS } from './login-error';
 import { useIsRestoring } from '@tanstack/react-query';
 import type { Provider, Session } from '@supabase/supabase-js';
 import * as AuthSession from 'expo-auth-session';
@@ -171,7 +172,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     } catch (error) {
       if (revision !== sessionRevision.current) return;
       setAuthError(error instanceof Error && error.name === 'UnauthorizedError'
-        ? 'Nutzername oder Passwort ist falsch.' : 'Anmeldung fehlgeschlagen. Bitte Backend und Zugangsdaten pruefen.');
+        ? INVALID_CREDENTIALS : 'Anmeldung fehlgeschlagen. Bitte Backend und Zugangsdaten pruefen.');
     } finally {
       if (revision === sessionRevision.current) setIsLoading(false);
     }
@@ -377,7 +378,9 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     isAuthenticated: !!session, isLoading: isLoading || busy, authError, authNotice, configError, passwordRecovery,
     login: (email = '', password = '') => run(async () => {
       signedOut.current = false;
-      const { error } = await getSupabase().auth.signInWithPassword({ email, password }); if (error) throw error;
+      const { error } = await getSupabase().auth.signInWithPassword({ email, password });
+      if (error?.code === 'invalid_credentials') setError(INVALID_CREDENTIALS);
+      else if (error) throw error;
     }),
     signup: (email = '', password = '') => run(async () => {
       signedOut.current = false;
