@@ -15,6 +15,8 @@ async function collectMyData(tx, id) {
   const { SELECT } = cds.ql;
   const result = { exportedAt: new Date().toISOString(), profile: null };
   result.profile = await tx.run(SELECT.one.from('hwb.db.ExternalUsers').where({ ID: id }));
+  const dog = await tx.run(SELECT.one.from('hwb.db.DogPasses').where({ userId: id }));
+  result.dogPass = dog ? { ...dog, history: JSON.parse(dog.history || '[]') } : null;
   result.badgeProfile = await tx.run(SELECT.one.from('hwb.db.BadgeProfiles').where({ userId: id })) ?? null;
   result.AuthIdentities = await tx.run(SELECT.from('hwb.db.AuthIdentities').where({ internalId: id }));
   for (const name of ['Stampings', 'StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'RouteCalculationRequest', 'PlaceSearchCache']) {
@@ -76,6 +78,7 @@ async function eraseMyData(tx, id, externalIdentity = true) {
   await tx.run(DELETE.from('hwb.db.UserBlocks').where({ fromUser: id }).or({ toUser: id }));
   await tx.run(DELETE.from('hwb.db.ContentReports').where({ createdBy: id }).or({ targetUser: id }));
   await tx.run(DELETE.from('hwb.db.PlaceSearchCache').where({ createdBy: id }));
+  await tx.run(DELETE.from('hwb.db.DogPasses').where({ userId: id }));
   await tx.run(DELETE.from('hwb.db.BadgeProfiles').where({ userId: id }));
   await tx.run(DELETE.from('hwb.db.ExternalUsers').where({ ID: id }));
 }

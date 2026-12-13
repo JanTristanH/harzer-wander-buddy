@@ -1,3 +1,4 @@
+import { SharedDogProfile } from '@/components/shared-dog-profile';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -135,6 +136,8 @@ export default function FriendProfileScreen() {
 
     return {
       mode: 'user',
+      dogLink: data.relationship === 'friend' && !isPlaceholderData
+        ? <SharedDogProfile key={data.userId} userId={data.userId} /> : null,
       footerButtons: [{ key: 'report-block', label: 'Melden oder blockieren', onPress: () => router.push(`/community-safety?userId=${encodeURIComponent(userId)}` as never) }],
       name: data.name,
       badgeUserId: data.userId,

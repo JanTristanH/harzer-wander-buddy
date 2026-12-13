@@ -95,7 +95,7 @@ export function DogVisitCard({ userId, stampId, name, onProfile }: { userId: str
   }
   return <SectionCard title={name || 'Mein Hund'}>
     <Text style={s.text}>{history === null ? 'Besuche konnten nicht geladen werden.' : count === undefined
-      ? 'Besuche werden geladen …' : count ? `${count} ${count === 1 ? 'Besuch' : 'Besuche'} auf diesem Gerät` : 'Noch keine Besuche.'}</Text>
+      ? 'Besuche werden geladen …' : count ? `${count} ${count === 1 ? 'Besuch' : 'Besuche'}` : 'Noch keine Besuche.'}</Text>
     {failed && <Text accessibilityRole="alert">Speichern fehlgeschlagen. Bitte versuche es erneut.</Text>}
     <BadgeButton disabled={!history || saving} onPress={stamp}>{`Für ${name || 'meinen Hund'} stempeln`}</BadgeButton>
     <BadgeButton secondary disabled={!history || saving} onPress={() => setOpen(true)}>Besuche verwalten</BadgeButton>

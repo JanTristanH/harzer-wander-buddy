@@ -58,9 +58,9 @@ function normalizeMember(member: FriendsOverviewMember): HikingGroupMember {
 }
 
 export function HikingGroupProvider({ children }: PropsWithChildren) {
-  const { currentUserProfile, isAuthenticated } = useAuth();
+  const { currentUserProfile, isAuthenticated, accessToken, canPerformWrites } = useAuth();
   const claims = useIdTokenClaims<GroupClaims>();
-  const dog = useDogProfile(isAuthenticated ? currentUserProfile?.id : undefined);
+  const dog = useDogProfile(isAuthenticated ? currentUserProfile?.id : undefined, canPerformWrites ? accessToken : null);
   const friendsQuery = useFriendsOverviewQuery();
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
   const previousUserIdRef = useRef<string | null>(null);

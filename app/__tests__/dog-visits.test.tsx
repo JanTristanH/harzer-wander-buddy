@@ -16,12 +16,12 @@ it('restores dog visits per account and allows removal', async () => {
   const view = render(card('one'));
   await screen.findByText('Noch keine Besuche.');
   fireEvent.press(stamp());
-  await screen.findByText('1 Besuch auf diesem Gerät');
+  await screen.findByText('1 Besuch');
   view.rerender(card('two'));
   await screen.findByText('Noch keine Besuche.');
   view.unmount();
   render(card('one'));
-  await screen.findByText('1 Besuch auf diesem Gerät');
+  await screen.findByText('1 Besuch');
   const [visit] = await readDogVisits('one');
   await act(async () => editDogVisit('one', visit.id, null));
   await screen.findByText('Noch keine Besuche.');
@@ -32,7 +32,7 @@ it('retains both visits when updates overlap', async () => {
   await act(async () => {
     await Promise.all([addDogVisit('one', 'a'), addDogVisit('one', 'b')]);
   });
-  expect(screen.getByText('1 Besuch auf diesem Gerät')).toBeOnTheScreen();
+  expect(screen.getByText('1 Besuch')).toBeOnTheScreen();
   expect((await readDogVisits('one')).map(entry => entry.stampId)).toEqual(['a', 'b']);
 });
 

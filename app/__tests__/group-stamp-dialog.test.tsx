@@ -1,3 +1,4 @@
+import { readDogVisits } from '@/lib/dog-visits';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -120,6 +121,7 @@ describe('GroupStampDialog', () => {
     mockGroupState = buildGroupState([], []);
     mockGroupState.dog = {
       owner: 'owner', name: 'Lotte', selected: true, select: jest.fn(), save: jest.fn(),
+      shared: false, online: true, sharing: false, failed: false, pending: false, refresh: jest.fn(), setShared: jest.fn(),
       loadError: false, visits: new Set(), history: [], picture: undefined, frame: undefined,
     };
     await AsyncStorage.clear();
@@ -127,7 +129,7 @@ describe('GroupStampDialog', () => {
     await waitFor(() => expect(screen.getByLabelText('Für Lotte stempeln')).toBeChecked());
     fireEvent.press(screen.getByTestId('group-stamp-confirm'));
     await waitFor(() => expect(props.onSuccess).toHaveBeenCalled());
-    expect(JSON.parse((await AsyncStorage.getItem('@hwb:dog-visits:owner'))!)).toMatchObject([{ stampId: 'stamp-123' }]);
+    expect(await readDogVisits('owner')).toMatchObject([{ stampId: 'stamp-123' }]);
     if (includeCurrentUser) {
       expect(mockStampForGroup).toHaveBeenCalledWith('access-token', {
         stampId: 'stamp-123', friendIds: [], includeCurrentUser: true,
