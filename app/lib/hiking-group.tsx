@@ -176,9 +176,9 @@ export function HikingGroupProvider({ children }: PropsWithChildren) {
   const selectedMembers = useMemo(
     () => [
       ...members.filter((member) => selectedFriendIds.includes(member.id)),
-      ...(dog?.selected && dog.name ? [{ id: DOG_ID, name: dog.name }] : []),
+      ...(dog?.selected && dog.name ? [{ id: DOG_ID, name: dog.name, picture: dog.picture }] : []),
     ],
-    [members, selectedFriendIds, dog?.selected, dog?.name]
+    [members, selectedFriendIds, dog?.selected, dog?.name, dog?.picture]
   );
 
   const groupUserIds = useMemo(() => {

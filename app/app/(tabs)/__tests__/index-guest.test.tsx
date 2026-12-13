@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
 
-import { setDogVisit } from '@/lib/dog-visits';
+import { addDogVisit } from '@/lib/dog-visits';
 import type { Stampbox } from '@/lib/api';
 jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => ({data:undefined}) }));
 
@@ -123,7 +123,7 @@ describe('StampsScreen', () => {
   }
 
   it('filters dog visits independently of personal visits', async () => {
-    await setDogVisit('owner', 'dog-only', true);
+    await addDogVisit('owner', 'dog-only');
     mockGuestData([]);
     mockUseAuth.mockReturnValue({ isAuthenticated: true, currentUserProfile: { id: 'owner' } });
     mockUseFilteredStampsOverviewQuery.mockReturnValue({

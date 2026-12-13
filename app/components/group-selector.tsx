@@ -43,7 +43,7 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
     return null;
   }
 
-  const members = dog?.name ? [{ id: DOG_ID, name: dog.name, picture: undefined, visitedCount: dog.visits?.size ?? 0, completionPercent: 0 }, ...friends] : friends;
+  const members = dog?.name ? [{ id: DOG_ID, name: dog.name, picture: dog.picture, visitedCount: dog.visits?.size ?? 0, completionPercent: 0 }, ...friends] : friends;
   const selectionCount = selectedFriendIds.length + Number(!!dog?.selected);
   const buttonAccessibilityLabel =
     selectionCount === 0

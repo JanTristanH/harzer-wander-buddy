@@ -2,15 +2,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 
 import type { Stampbox } from './api';
-import { useDogVisits } from './dog-visits';
+import { useDogHistory } from './dog-visits';
 import { parseStampedUserIds } from './stamped-user-ids';
 import { isSpecialStamp } from './stamp-catalog';
 
 export const DOG_ID = 'local:dog';
 export const DOG_LEVELS = [
-  [15, 'Bronze'], [50, 'Silber'], [100, 'Gold'],
-  [150, 'Vier-Pfoten-König'], [222, 'Vier-Pfoten-Kaiser'],
+  [15, 'Bronze', 'bronze'], [50, 'Silber', 'silver'], [100, 'Gold', 'gold'],
+  [150, 'Vier-Pfoten-König', 'king'], [222, 'Vier-Pfoten-Kaiser', 'emperor'],
 ] as const;
+
+export function earnedDogBadges(count: number) {
+  return DOG_LEVELS.filter(([goal]) => count >= goal);
+}
 
 export function dogPassEntries(stamps: Stampbox[], visits: ReadonlySet<string>) {
   const entries = new Map<number, Stampbox>();
@@ -23,8 +27,9 @@ export function dogPassEntries(stamps: Stampbox[], visits: ReadonlySet<string>) 
 }
 
 export function useDogProfile(owner?: string) {
-  const visits = useDogVisits(owner);
-  const [profile, setProfile] = useState<{ owner: string; name: string }>();
+  const history = useDogHistory(owner);
+  const visits = history && new Set(history.map(entry => entry.stampId));
+  const [profile, setProfile] = useState<{ owner: string; name: string; picture?: string; frame?: string }>();
   const [selectedOwner, setSelectedOwner] = useState<string>();
   const [loadError, setLoadError] = useState(false);
   useEffect(() => {
@@ -33,8 +38,10 @@ export function useDogProfile(owner?: string) {
     setLoadError(false);
     if (!owner) return;
     let active = true;
-    AsyncStorage.getItem('@hwb:dog-name:' + owner).then(name => {
-      if (active) setProfile({ owner, name: name ?? '' });
+    AsyncStorage.getItem('@hwb:dog-profile:' + owner).then(async raw => {
+      const data = raw ? JSON.parse(raw) : { name: await AsyncStorage.getItem('@hwb:dog-name:' + owner) ?? '' };
+      if (typeof data.name !== 'string') throw new Error('Ungültiges Profil');
+      if (active) setProfile({ owner, name: data.name, picture: data.picture, frame: data.frame });
     }).catch(() => { if (active) setLoadError(true); });
     return () => { active = false; };
   }, [owner]);
@@ -42,14 +49,17 @@ export function useDogProfile(owner?: string) {
   if (!owner) return;
   const name = profile?.owner === owner ? profile.name : undefined;
   return {
-    owner, name, visits, loadError,
+    owner, name, visits, history, loadError,
+    picture: profile?.owner === owner ? profile.picture : undefined,
+    frame: profile?.owner === owner ? profile.frame : undefined,
     selected: !!name && selectedOwner === owner,
     select: (value: boolean) => setSelectedOwner(value ? owner : undefined),
-    save: async (value: string) => {
+    save: async (value: string, picture?: string, frame?: string) => {
       const trimmed = value.trim();
       if (!trimmed || name === undefined) return;
-      await AsyncStorage.setItem('@hwb:dog-name:' + owner, trimmed);
-      setProfile({ owner, name: trimmed });
+      const data = { name: trimmed, picture, frame };
+      await AsyncStorage.setItem('@hwb:dog-profile:' + owner, JSON.stringify(data));
+      setProfile({ owner, ...data });
     },
   };
 }
