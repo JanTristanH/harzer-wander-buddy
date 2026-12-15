@@ -20,6 +20,19 @@ entity AppAnnouncements {
     storeUrl      : String(300);
 }
 
+// Server-controlled update prompts for installed native app versions.
+entity AppUpdatePrompts : cuid, managed {
+    title        : String(80) not null;
+    message      : String(1000) not null;
+    imageUrl     : String(500);
+    actionUrl    : String(500) not null;
+    actionLabel  : String(40);
+    platform     : String(8) not null; // all | ios | android
+    versionRange : String(200);        // empty = every version
+    mode         : String(16) not null; // optional | required
+    active       : Boolean default true;
+}
+
 entity BadgeProfiles {
     key userId : String(255);
     featured : LargeString;
