@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
-import { AccessibilityInfo } from "react-native";
+import { useMotionPreference } from "@/hooks/motion-preference";
+import { Animated } from "react-native";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { HikingRouteResult, PointOfInterest } from "@/lib/api";
 import { StampNoticeBadge } from "@/components/stamp-notice-badge";
@@ -51,29 +52,15 @@ export function TourExperience({
   description,
 }: Props) {
   const router = useRouter();
-  const [reduced, setReduced] = useState(true);
-  useEffect(() => {
-    let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then((value) => {
-        if (mounted) setReduced(value);
-      })
-      .catch(() => {});
-    const listener = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      setReduced,
-    );
-    return () => {
-      mounted = false;
-      listener.remove();
-    };
-  }, []);
+  const reduced = useMotionPreference();
   const root = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(700);
   const [sheet, setSheet] = useState(350);
   const [dragging, setDragging] = useState(false);
-  const drag = useRef<{ id: number; y: number; start: number } | null>(null);
+  const drag = useRef<{ id: number; y: number; start: number; lastY: number; time: number; velocity: number } | null>(null);
+  const spring = useRef(new Animated.Value(0)).current;
+  useEffect(() => () => spring.stopAnimation(), [spring, reduced, height]);
   const moved = useRef(false);
   const measured = useRef(false);
   const max = Math.max(240, height - 44),
@@ -107,19 +94,31 @@ export function TourExperience({
   useEffect(() => {
     if (content.current) content.current.scrollTop = 0;
   }, [route.id]);
-  const cycle = () => setSheet((old) => (old < max - 30 ? max : middle));
+  const settle = (target: number, velocity = 0) => {
+    spring.stopAnimation();
+    if (reduced) return setSheet(target);
+    spring.setValue(sheet);
+    const listener = spring.addListener(({ value }) => setSheet(bounded(value)));
+    Animated.spring(spring, {
+      toValue: target, velocity, stiffness: 340, damping: 37, mass: 1,
+      overshootClamping: true, useNativeDriver: false,
+    }).start(() => spring.removeListener(listener));
+  };
+  const cycle = () => settle(sheet < max - 30 ? max : middle);
   const stop = (event: React.PointerEvent<HTMLDivElement>) => {
     if (drag.current?.id !== event.pointerId) return;
+    const d = drag.current;
+    const velocity = event.type === "pointercancel" || event.timeStamp - d.time > 80 ? 0 : d.velocity;
+    const projected = sheet + velocity * 0.12;
     drag.current = null;
     setDragging(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
-    setSheet((old) =>
-      [peek, middle, max].reduce(
-        (best, v) => (Math.abs(v - old) < Math.abs(best - old) ? v : best),
+    if (!moved.current) return;
+    settle([peek, middle, max].reduce(
+        (best, v) => (Math.abs(v - projected) < Math.abs(best - projected) ? v : best),
         middle,
-      ),
-    );
+      ), velocity);
   };
   return (
     <div
@@ -153,7 +152,6 @@ export function TourExperience({
           boxShadow: "0 -5px 25px #243e2526",
           display: "flex",
           flexDirection: "column",
-          transition: dragging || reduced ? "none" : "height 220ms ease",
           overflow: "hidden",
         }}
       >
@@ -180,11 +178,12 @@ export function TourExperience({
           onPointerDown={(event) => {
             if (!event.isPrimary || event.button !== 0) return;
             event.preventDefault();
+            spring.stopAnimation();
             moved.current = false;
             drag.current = {
               id: event.pointerId,
               y: event.clientY,
-              start: sheet,
+              start: sheet, lastY: event.clientY, time: event.timeStamp, velocity: 0,
             };
             event.currentTarget.setPointerCapture(event.pointerId);
             setDragging(true);
@@ -194,6 +193,10 @@ export function TourExperience({
             if (!d || d.id !== event.pointerId) return;
             event.preventDefault();
             if (Math.abs(event.clientY - d.y) > 4) moved.current = true;
+            const dt = event.timeStamp - d.time;
+            if (dt > 0) d.velocity = (d.lastY - event.clientY) * 1000 / dt;
+            d.lastY = event.clientY;
+            d.time = event.timeStamp;
             setSheet(bounded(d.start + d.y - event.clientY));
           }}
           onPointerUp={stop}
@@ -212,6 +215,7 @@ export function TourExperience({
               )
             ) {
               event.preventDefault();
+              spring.stopAnimation();
               setSheet((old) =>
                 event.key === "Home"
                   ? peek

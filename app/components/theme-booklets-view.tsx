@@ -1,3 +1,4 @@
+import { Expandable } from '@/components/ui/motion';
 import React, { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ThemeCatalogItem } from '@/lib/api';
@@ -23,7 +24,7 @@ export function ThemeBookletsView({ collections, loading = false, error, onStamp
         <Text style={styles.progress}>{collection.collectedCount} / {collection.expectedStampCount} Stempel gesammelt</Text>
         <Text style={styles.body}>{collection.complete ? 'Sammelziel erreicht' : 'Weiter sammeln'}</Text>
       </Pressable>
-      {expanded === collection.ID ? <View style={styles.details}>
+      <Expandable open={expanded === collection.ID}><View style={styles.details}>
         {collection.badgeId && onBadgePress ? <Pressable accessibilityRole="button" onPress={() => onBadgePress(collection.badgeId!)}><Text style={styles.link}>Abzeichen im Album ansehen</Text></Pressable> : null}
         {collection.rulesNote ? <Text style={styles.body}>{collection.rulesNote}</Text> : null}
         <Text style={styles.body}>Pflichtstempel: {collection.requiredCollected} / {collection.requiredCount}</Text>
@@ -38,7 +39,7 @@ export function ThemeBookletsView({ collections, loading = false, error, onStamp
         </Pressable>)}
         {missingOnly && collection.stamps.every(stamp => stamp.visited) ? <Text style={styles.body}>Alle zugeordneten Stempel gesammelt.</Text> : null}
         <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL(collection.sourceUrl).catch(() => {}); }}><Text style={styles.link}>Offizielle Quelle und Bedingungen</Text></Pressable>
-      </View> : null}
+      </View></Expandable>
     </View>)}
   </ScrollView>;
 }

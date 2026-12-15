@@ -1,3 +1,6 @@
+import { INVALID_CREDENTIALS } from '@/lib/login-error';
+import { useMotionPreference } from '@/hooks/motion-preference';
+import { MotionButton } from '@/components/ui/motion';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Link, Redirect } from 'expo-router';
@@ -5,14 +8,15 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
+  Animated,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
   type PressableProps,
-  type PressableStateCallbackType,
+  type ViewProps,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -25,7 +29,7 @@ import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
 
 const bearIllustration = require('@/assets/images/buddy/portrait.png');
 
-type ActionButtonProps = PressableProps & {
+type ActionButtonProps = Omit<PressableProps, 'style'> & Pick<ViewProps, 'style'> & {
   label: string;
   variant?: 'primary' | 'secondary';
 };
@@ -37,20 +41,16 @@ function ActionButton({
   style,
   ...props
 }: ActionButtonProps) {
-  const resolveStyle = (state: PressableStateCallbackType) =>
-    typeof style === 'function' ? style(state) : style;
-
   return (
-    <Pressable
+    <MotionButton
       accessibilityRole="button"
       disabled={disabled}
       accessibilityState={{ disabled: !!disabled }}
-      style={(state) => [
+      style={[
         styles.actionButton,
         variant === 'primary' ? styles.actionButtonPrimary : styles.actionButtonSecondary,
         disabled && styles.actionButtonDisabled,
-        state.pressed && !disabled && styles.actionButtonPressed,
-        resolveStyle(state),
+        style,
       ]}
       {...props}>
       <Text
@@ -60,7 +60,7 @@ function ActionButton({
         ]}>
         {label}
       </Text>
-    </Pressable>
+    </MotionButton>
   );
 }
 
@@ -79,6 +79,18 @@ function LiveLoginScreen() {
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const reduced = useMotionPreference();
+  const shake = React.useRef(new Animated.Value(0)).current;
+  const [edited, setEdited] = useState(false);
+  const invalid = !edited && !configError && !passwordRecovery && authError === INVALID_CREDENTIALS;
+  useEffect(() => {
+    shake.setValue(0);
+    if (!invalid || reduced) return;
+    const animation = Animated.sequence([-10, 10, -6, 6, -3, 0].map(toValue =>
+      Animated.timing(shake, { toValue, duration: 60, useNativeDriver: Platform.OS !== 'web' })));
+    animation.start();
+    return () => animation.stop();
+  }, [invalid, reduced, shake]);
   const isBasic = appConfig.authMode === 'basic';
   const [resumePlan, setResumePlan] = useState<boolean | null>(null);
   const signedIn = isAuthenticated && !isLoading && !passwordRecovery;
@@ -99,7 +111,7 @@ function LiveLoginScreen() {
     return <Redirect href={hasCompletedOnboarding && !resumePlan ? '/(tabs)' : '/onboarding'} />;
   }
 
-  const errorMessage = configError || authError;
+  const errorMessage = configError || (edited && authError === INVALID_CREDENTIALS ? null : authError);
 
   return (
     <LinearGradient colors={['#f7f5ef', '#f1eee5', '#ece7dc']} style={styles.gradient}>
@@ -125,22 +137,28 @@ function LiveLoginScreen() {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Konto</Text>
             {!isBasic ? <Text style={styles.cardCopy}>Bestehende Konten: Deine bisherigen App-Daten bleiben erhalten. Nach der erneuten Registrierung muss der Support die Kontozuordnung anhand eines Besitznachweises bestätigen. Gleiche E-Mail-Adressen werden nicht automatisch verknüpft.</Text> : null}
-            {errorMessage ? <Text style={styles.errorText}>{errorMessage}</Text> : null}
+            {errorMessage ? <Text accessibilityRole="alert" style={styles.errorText}>{errorMessage}</Text> : null}
             {authNotice ? <Text style={styles.copy}>{authNotice}</Text> : null}
 
             {(
               <View style={styles.buttonColumn}>
                 <TextInput accessibilityLabel={isBasic ? "Nutzername" : "E-Mail"} placeholder={isBasic ? "Nutzername" : "E-Mail"} autoCapitalize="none"
-                  autoComplete="username" value={username} onChangeText={setUsername} style={styles.input} />
-                <TextInput accessibilityLabel="Passwort" placeholder="Passwort" secureTextEntry
-                  autoComplete="current-password" value={password} onChangeText={setPassword} style={styles.input} />
+                  autoComplete="username" value={username} onChangeText={value => { setEdited(true); setUsername(value); }} style={styles.input} />
+                <Animated.View style={{ transform: [{ translateX: shake }] }}>
+                  <TextInput accessibilityLabel="Passwort" placeholder="Passwort" secureTextEntry
+                  autoComplete="current-password" value={password} onChangeText={value => { setEdited(true); setPassword(value); }}
+                    style={[styles.input, invalid && { borderColor: '#b42318' }]} />
+                </Animated.View>
               </View>
             )}
             <View style={styles.buttonColumn}>
               <ActionButton
                 disabled={!!configError || isLoading}
                 label={isLoading ? 'Wird vorbereitet...' : passwordRecovery ? 'Neues Passwort speichern' : 'Anmelden'}
-                onPress={() => void (passwordRecovery ? updatePassword?.(password) : login(username, password))}
+                onPress={() => {
+                  setEdited(false);
+                  void (passwordRecovery ? updatePassword?.(password) : login(username, password));
+                }}
                 variant="primary"
               />
               {!isBasic ? <ActionButton
@@ -283,9 +301,6 @@ const styles = StyleSheet.create({
   },
   actionButtonDisabled: {
     opacity: 0.48,
-  },
-  actionButtonPressed: {
-    opacity: 0.88,
   },
   actionButtonLabel: {
     fontSize: 14,

@@ -1,3 +1,4 @@
+import { Expandable } from '@/components/ui/motion';
 import { Feather } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -37,7 +38,7 @@ export function AdvancedSettings() {
         <Text style={styles.title}>Erweiterte Einstellungen</Text>
         <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={20} color="#3d4a3d" />
       </Pressable>
-      {expanded ? (
+      <Expandable open={expanded}>
         <View style={styles.content}>
           <Text style={styles.label}>Kartenstil</Text>
           <View accessibilityRole="radiogroup" accessibilityLabel="Kartenstil" style={styles.options}>
@@ -58,7 +59,7 @@ export function AdvancedSettings() {
           {saving ? <Text accessibilityLiveRegion="polite">Wird gespeichert…</Text> : null}
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         </View>
-      ) : null}
+      </Expandable>
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { Expandable, useStepMotion } from '@/components/ui/motion';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -7,7 +8,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
+  Animated,
   StyleSheet,
   Switch,
   Text,
@@ -52,6 +53,7 @@ export default function AutomaticTourScreen() {
     usePointsOfInterestQuery();
   const { suggestions, generation } = useTourSuggestions();
   const [step, setStep] = useState(1);
+  const stepMotion = useStepMotion(step);
   const [minutes, setMinutes] = useState(() => String(preset?.minutes ?? 120));
   const [customTime, setCustomTime] = useState(false);
   const [start, setStart] = useState<Start | null>(null);
@@ -154,7 +156,7 @@ export default function AutomaticTourScreen() {
       />
     );
 
-  if (step === 3 && suggestions?.results.length) return <SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(2)} onParameters={() => setStep(1)} />;
+  if (step === 3 && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(2)} onParameters={() => setStep(1)} /></Animated.View>;
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       {generation.isPending && <BuddyLoading />}
@@ -184,12 +186,12 @@ export default function AutomaticTourScreen() {
               <Feather name="x" size={22} color={colors.text} />
             </Pressable>
           </View>
-          {step === 3 && <View style={{padding:24,gap:16}}><Text style={{color:colors.text}}>Für diese Einstellungen wurde keine passende Runde gefunden. Erhöhe das Zeitbudget oder ändere den Startpunkt.</Text><PlannerButton title="Parameter ändern" onPress={() => setStep(1)} /></View>}
+          {step === 3 && <Animated.View style={[{padding:24,gap:16}, stepMotion]}><Text style={{color:colors.text}}>Für diese Einstellungen wurde keine passende Runde gefunden. Erhöhe das Zeitbudget oder ändere den Startpunkt.</Text><PlannerButton title="Parameter ändern" onPress={() => setStep(1)} /></Animated.View>}
           <PlannerStepper
             step={step}
             onStepPress={generation.isPending ? undefined : setStep}
           />
-          <ScrollView
+          <Animated.ScrollView style={stepMotion}
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
@@ -350,7 +352,7 @@ export default function AutomaticTourScreen() {
                     color={colors.accent}
                   />
                 </Pressable>
-                {advanced ? (
+                <Expandable open={advanced}>
                   <View style={[styles.panel, panel]}>
                     <Text style={[styles.label, { color: colors.text }]}>
                       Maximale Gehstrecke in km
@@ -405,7 +407,7 @@ export default function AutomaticTourScreen() {
                       />
                     </View>
                   </View>
-                ) : null}
+                </Expandable>
               </View>
             ) : null}
             {step === 2 ? (
@@ -570,7 +572,7 @@ export default function AutomaticTourScreen() {
                 ) : null}
               </View>
             ) : null}
-          </ScrollView>
+          </Animated.ScrollView>
           <View style={[styles.footer, { backgroundColor: colors.background }]}>
             {isOffline ? (
               <Text style={[styles.note, bodyStyle]}>
