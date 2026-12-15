@@ -3,7 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const sqlite3 = require('sqlite3');
-const { compactPositionString } = require('../srv/route-geometry');
+const {
+  compactCoordinatesResult,
+  compactPositionString,
+  roundCoordinate,
+} = require('../srv/route-geometry');
 
 function parseTriples(positionString) {
   const raw = positionString.trim().replace(/;$/, '');
@@ -136,3 +140,30 @@ test('significantly shrinks real TravelTimes.positionString rows from db.sqlite 
     `expected >= 50% byte reduction on real TravelTimes rows, got ${reductionPct.toFixed(1)}% (${totalBefore} -> ${totalAfter})`
   );
 });
+
+test('roundCoordinate and compactCoordinatesResult normalize float noise to 6 decimals and ignore CAP req arg', () => {
+  assert.equal(roundCoordinate(51.799110000000035), 51.79911);
+  assert.equal(roundCoordinate(10.615559999999982), 10.61556);
+  assert.ok(Object.is(roundCoordinate(-0.0000001), 0));
+  assert.equal(roundCoordinate(null), null);
+  assert.equal(roundCoordinate(undefined), undefined);
+  assert.ok(Number.isNaN(roundCoordinate(Number.NaN)));
+
+  const rows = [
+    { ID: '1', latitude: 51.799110000000035, longitude: 10.615559999999982 },
+    { ID: '2', latitude: null, longitude: -0.0000004 },
+    { ID: '3', name: 'no coords' },
+  ];
+  // Simulate CAP passing (results, req) into this.after('READ', ...)
+  compactCoordinatesResult(rows, { user: { id: 'alice' } });
+  assert.deepEqual(rows, [
+    { ID: '1', latitude: 51.79911, longitude: 10.61556 },
+    { ID: '2', latitude: null, longitude: 0 },
+    { ID: '3', name: 'no coords' },
+  ]);
+
+  const single = { ID: '4', latitude: 51.123456789, longitude: 10.987654321 };
+  compactCoordinatesResult(single, { user: { id: 'alice' } });
+  assert.deepEqual(single, { ID: '4', latitude: 51.123457, longitude: 10.987654 });
+});
+

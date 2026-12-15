@@ -18,6 +18,7 @@ import {
   fetchInactiveStampPointsOfInterest,
   fetchPendingNoticeCount,
   fetchThemeCatalog,
+  fetchAdminParkingSpots,
   fetchParkingDetail,
   fetchParkingSpots,
   fetchPublicParkingDetail,
@@ -129,11 +130,14 @@ export async function fetchStampsOverviewData(
   accessToken: string,
   userId?: string,
   stampboxFetchMode: StampboxFetchMode = 'validToday',
-  groupUserIds?: string[]
+  groupUserIds?: string[],
+  options?: { includeDetails?: boolean }
 ): Promise<StampsOverviewData> {
   const effectiveGroupUserIds = canonicalGroupUserIds(userId, groupUserIds);
   const [stamps, lastVisited] = await Promise.all([
-    fetchStampboxes(accessToken, stampboxFetchMode, effectiveGroupUserIds),
+    options?.includeDetails
+      ? fetchStampboxes(accessToken, stampboxFetchMode, effectiveGroupUserIds, { includeDetails: true })
+      : fetchStampboxes(accessToken, stampboxFetchMode, effectiveGroupUserIds),
     fetchLatestVisitedStamp(accessToken, userId),
   ]);
 
@@ -268,6 +272,7 @@ export const queryKeys = {
     ] as const,
   adminStampsOverview: (userId: string | undefined, filter: 'validToday' | 'all') =>
     ['admin-stamps-overview', userId ?? 'anonymous', filter] as const,
+  adminParkingSpots: (userId?: string) => ['admin-parking-spots', userId ?? 'anonymous'] as const,
   mapData: (userId?: string, groupUserIds?: readonly string[]) =>
     ['map-data', userId ?? 'anonymous', canonicalGroupSignature(userId, groupUserIds)] as const,
   parkingSpots: (userId?: string) => ['parking-spots', userId ?? 'anonymous'] as const,
@@ -601,7 +606,22 @@ export function useAdminStampsOverviewQuery(filter: 'validToday' | 'all') {
   return useQuery<StampsOverviewData>({
     queryKey: queryKeys.adminStampsOverview(claims?.sub, filter),
     enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
-    queryFn: () => authorizedRequest((token) => fetchStampsOverviewData(token, claims?.sub, filter)),
+    queryFn: () =>
+      authorizedRequest((token) =>
+        fetchStampsOverviewData(token, claims?.sub, filter, undefined, { includeDetails: true })
+      ),
+  });
+}
+
+export function useAdminParkingSpotsQuery() {
+  const claims = useIdTokenClaims<AuthClaims>();
+  const { accessToken, isAuthenticated } = useAuth();
+  const authorizedRequest = useAuthorizedRequest();
+
+  return useQuery<ParkingSpot[]>({
+    queryKey: queryKeys.adminParkingSpots(claims?.sub),
+    enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
+    queryFn: () => authorizedRequest((token) => fetchAdminParkingSpots(token)),
   });
 }
 

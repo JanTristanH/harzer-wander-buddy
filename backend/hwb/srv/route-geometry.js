@@ -143,4 +143,33 @@ function compactPositionString(positionString, { precision = 5, toleranceMeters 
   return hasTrailingSemicolon ? `${parts.join(';')};` : parts.join(';');
 }
 
-module.exports = { compactPositionString };
+const DEFAULT_COORDINATE_PRECISION = 6;
+
+function roundCoordinate(value, precision = DEFAULT_COORDINATE_PRECISION) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return value;
+  }
+  const rounded = Number(value.toFixed(precision));
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function compactCoordinatesResult(results) {
+  if (!results) return results;
+  const rows = Array.isArray(results) ? results : [results];
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    if (typeof row.latitude === 'number') {
+      row.latitude = roundCoordinate(row.latitude);
+    }
+    if (typeof row.longitude === 'number') {
+      row.longitude = roundCoordinate(row.longitude);
+    }
+  }
+  return results;
+}
+
+module.exports = {
+  compactPositionString,
+  roundCoordinate,
+  compactCoordinatesResult,
+};

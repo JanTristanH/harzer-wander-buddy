@@ -1,4 +1,6 @@
 const cds = require("@sap/cds");
+const { compactCoordinatesResult } = require("./route-geometry");
+
 module.exports = class extends cds.ApplicationService {
   init() {
     this.before("READ", "AppAnnouncements", req => {
@@ -9,6 +11,8 @@ module.exports = class extends cds.ApplicationService {
       "Stampboxes",
       require("./stamp-notices").attachActiveNotices,
     );
+    this.after("READ", "Stampboxes", compactCoordinatesResult);
+    this.after("READ", "ParkingSpots", compactCoordinatesResult);
     return super.init();
   }
 };

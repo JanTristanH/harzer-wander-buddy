@@ -1,7 +1,11 @@
 import {
   buildPointsOfInterestFromCatalog,
+  fetchAdminParkingSpots,
   fetchLatestVisitedStamp,
   fetchParkingDetail,
+  fetchParkingSpots,
+  fetchProfileOverview,
+  fetchPublicMapData,
   fetchPublicStampDetail,
   fetchPublicStampboxes,
   fetchStampDetail,
@@ -560,4 +564,71 @@ describe('OData payload trimming', () => {
     expect(emptyStampCalls[0]?.searchParams.get('$select')).toContain('name');
     expect(emptyOverview.stampBuckets).toEqual({ shared: 0, friendOnly: 0, meOnly: 1, neither: 0 });
   });
+
+  it('slims ParkingSpots list selects to map fields while preserving full admin and detail selects', async () => {
+    const requestedUrls: URL[] = [];
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      requestedUrls.push(new URL(String(input)));
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    await fetchParkingSpots('access-token');
+    await fetchPublicMapData();
+    await fetchAdminParkingSpots('access-token');
+
+    const parkingUrls = requestedUrls.filter((u) => u.pathname.endsWith('/ParkingSpots'));
+    expect(parkingUrls).toHaveLength(3);
+    expect(parkingUrls[0]?.searchParams.get('$select')).toBe('ID,name,image,latitude,longitude');
+    expect(parkingUrls[1]?.searchParams.get('$select')).toBe('ID,name,image,latitude,longitude');
+    expect(parkingUrls[2]?.searchParams.get('$select')?.split(',')).toEqual(
+      expect.arrayContaining(['ID', 'name', 'description', 'latitude', 'longitude', 'image'])
+    );
+  });
+
+  it('omits detail-only Stampboxes fields on list fetches unless includeDetails is requested', async () => {
+    const requestedUrls: URL[] = [];
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      requestedUrls.push(new URL(String(input)));
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    await fetchStampboxes('access-token', 'validToday');
+    await fetchPublicStampboxes('validToday');
+    await fetchStampboxes('access-token', 'all', undefined, { includeDetails: true });
+
+    const detailOnlyFields = ['sourceUrl', 'sourceCheckedAt', 'imageCaption', 'validFrom'];
+    const listFields = requestedUrls[0]?.searchParams.get('$select')?.split(',') ?? [];
+    const publicListFields = requestedUrls[1]?.searchParams.get('$select')?.split(',') ?? [];
+    const adminFields = requestedUrls[2]?.searchParams.get('$select')?.split(',') ?? [];
+
+    for (const field of detailOnlyFields) {
+      expect(listFields).not.toContain(field);
+      expect(publicListFields).not.toContain(field);
+      expect(adminFields).toContain(field);
+    }
+    expect(listFields).toContain('description');
+    expect(listFields).toContain('validTo');
+  });
+
+  it('omits redundant createdBy from fetchProfileOverview Stampings select', async () => {
+    const requestedUrls: URL[] = [];
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      requestedUrls.push(new URL(String(input)));
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    await fetchProfileOverview('access-token', 'alice', { id: 'alice' });
+
+    const stampingsUrl = requestedUrls.find((u) => u.pathname.endsWith('/Stampings'));
+    expect(stampingsUrl).toBeDefined();
+    const fields = stampingsUrl?.searchParams.get('$select')?.split(',') ?? [];
+    expect(fields).toContain('ID');
+    expect(fields).toContain('stamp_ID');
+    expect(fields).toContain('visitedAt');
+    expect(fields).not.toContain('createdBy');
+  });
 });
+

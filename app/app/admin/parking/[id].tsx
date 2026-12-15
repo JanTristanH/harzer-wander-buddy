@@ -21,7 +21,7 @@ import {
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { isNetworkUnavailableError, requireOnlineForWrite } from '@/lib/offline-write';
-import { queryKeys, useMapDataQuery } from '@/lib/queries';
+import { queryKeys, useAdminParkingSpotsQuery } from '@/lib/queries';
 
 type Claims = {
   sub?: string;
@@ -115,7 +115,7 @@ export default function AdminParkingEditorScreen() {
   const claims = useIdTokenClaims<Claims>();
   const queryClient = useQueryClient();
   const { accessToken, canPerformWrites, isOffline, logout } = useAuth();
-  const { data, error, isPending, refetch } = useMapDataQuery();
+  const { data, error, isPending, refetch } = useAdminParkingSpotsQuery();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrlText, setImageUrlText] = useState('');
@@ -136,8 +136,8 @@ export default function AdminParkingEditorScreen() {
       return null;
     }
 
-    return data?.parkingSpots.find((parking) => parking.ID === parkingIdParam) ?? null;
-  }, [data?.parkingSpots, isCreateMode, parkingIdParam]);
+    return data?.find((parking) => parking.ID === parkingIdParam) ?? null;
+  }, [data, isCreateMode, parkingIdParam]);
 
   useEffect(() => {
     if (isCreateMode) {
@@ -338,6 +338,8 @@ export default function AdminParkingEditorScreen() {
 
   const invalidateAdminQueries = useCallback(async () => {
     await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.parkingSpots(claims?.sub) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.adminParkingSpots(claims?.sub) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.mapData(claims?.sub) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.parkingDetail(claims?.sub, parkingIdParam) }),
     ]);

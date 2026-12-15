@@ -15,7 +15,7 @@ import { AdminGuard } from '@/components/admin-guard';
 import { AdminScreen } from '@/components/admin-screen';
 import { AdminPoiListItem } from '@/components/admin-poi-list-item';
 import { SkeletonBlock } from '@/components/skeleton';
-import { useMapDataQuery } from '@/lib/queries';
+import { useAdminParkingSpotsQuery } from '@/lib/queries';
 
 function normalizeSearchValue(value: unknown) {
   if (typeof value !== 'string') {
@@ -29,11 +29,11 @@ export default function AdminParkingListScreen() {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
-  const { data, error, isFetching, isPending, refetch } = useMapDataQuery();
+  const { data, error, isFetching, isPending, refetch } = useAdminParkingSpotsQuery();
   const normalizedQuery = normalizeSearchValue(query);
 
   const filteredParkingSpots = useMemo(() => {
-    const parkingSpots = data?.parkingSpots ?? [];
+    const parkingSpots = data ?? [];
 
     if (!normalizedQuery) {
       return parkingSpots;
@@ -46,7 +46,7 @@ export default function AdminParkingListScreen() {
         .join(' ');
       return text.includes(normalizedQuery);
     });
-  }, [data?.parkingSpots, normalizedQuery]);
+  }, [data, normalizedQuery]);
 
   const showBlockingError = !data && error;
 
