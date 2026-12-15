@@ -463,4 +463,61 @@ describe('useBadgeAlbum mount/focus deduplication', () => {
     screen.unmount();
     queryClient.clear();
   });
+
+  it('reuses an in-flight invalidation fetch when focus fires before React re-renders', async () => {
+    let resolveInvalidatedFetch!: (res: Response) => void;
+    const invalidatedFetchPromise = new Promise<Response>((resolve) => {
+      resolveInvalidatedFetch = resolve;
+    });
+
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(
+        mockJsonResponse({ value: JSON.stringify({ entries: [], progress: [] }) })
+      )
+      .mockReturnValueOnce(invalidatedFetchPromise);
+    global.fetch = fetchMock as typeof fetch;
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+
+    let latestStatus = '';
+    function Probe() {
+      const q = useBadgeAlbum();
+      latestStatus = `${q.status}:${q.fetchStatus}`;
+      return null;
+    }
+
+    const screen = render(
+      <QueryClientProvider client={queryClient}>
+        <Probe />
+      </QueryClientProvider>
+    );
+
+    // Wait for initial load to settle to idle.
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(latestStatus).toBe('success:idle');
+    });
+
+    // Invalidate badgeAlbum and fire focus immediately in the same act before
+    // React can observe and publish the fetching state.
+    await act(async () => {
+      const invalidatePromise = queryClient.invalidateQueries({ queryKey: ['badgeAlbum'] });
+      mockFocusCallbacks[mockFocusCallbacks.length - 1]();
+      resolveInvalidatedFetch(
+        mockJsonResponse({ value: JSON.stringify({ entries: [], progress: [] }) })
+      );
+      await invalidatePromise;
+    });
+
+    await waitFor(() => {
+      expect(latestStatus).toBe('success:idle');
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    screen.unmount();
+    queryClient.clear();
+  });
 });
