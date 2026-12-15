@@ -14,6 +14,7 @@ export type ODataEtagCacheOptions = {
   maxEntries?: number;
   maxBytes?: number;
   onMutate?: () => void;
+  onClearScope?: (scope: string) => void;
   onClearAll?: () => void;
 };
 
@@ -28,17 +29,28 @@ export type ODataEtagCacheSnapshot = {
   entries: ODataEtagCacheSnapshotEntry[];
 };
 
+export type VerifiedAuthSessionIdentity = {
+  userId: string;
+  profileId: string;
+  roles?: readonly string[];
+  appMetadata?: unknown;
+};
+
+export type ODataEtagHydrationTracker = {
+  deletedKeys: Set<string>;
+  clearedScopes: Set<string>;
+  clearedAll: boolean;
+};
+
 const DEFAULT_MAX_ENTRIES = 100;
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 export const DEFAULT_SNAPSHOT_MAX_BYTES = 2 * 1024 * 1024;
 const DEFAULT_SNAPSHOT_MAX_ENTRIES = 40;
 const PERSIST_DEBOUNCE_MS = 1000;
-const BASE64URL_SEGMENT_RE = /^[A-Za-z0-9_-]+={0,2}$/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const VALID_HTTP_ETAG_RE = /^(?:W\/)?"[^"\r\n\x00-\x1f\x7f]*"$/;
+const MAX_VERIFIED_TOKEN_BINDINGS = 16;
+// RFC 9110 §8.8.3 entity-tag: opaque-tag allows %x21 / %x23-7E / %x80-FF (all <= 0xFF ByteString-safe).
+const VALID_HTTP_ETAG_RE = /^(?:W\/)?"[\x21\x23-\x7e\x80-\xff]*"$/;
 const PERSISTABLE_USER_SCOPE_RE = /^user:[0-9a-f]{64}$/;
-const ALLOWED_SUPABASE_ALGS = new Set(['ES256', 'RS256']);
-const VOLATILE_JWT_CLAIMS = new Set(['exp', 'iat', 'nbf', 'jti', 'auth_time', 'session_id']);
 const SNAPSHOT_ENVELOPE_BYTES = 28; // '{"version":1,"entries":[]}' + safety margin
 
 function firstPrimes(count: number): number[] {
@@ -160,41 +172,6 @@ export function sha256Hex(input: string): string {
   return h.map((word) => word.toString(16).padStart(8, '0')).join('');
 }
 
-function decodeBase64UrlSegment(segment: string): string | null {
-  if (!segment || !BASE64URL_SEGMENT_RE.test(segment)) {
-    return null;
-  }
-
-  const unpadded = segment.replace(/=+$/, '');
-  if (unpadded.length % 4 === 1) {
-    return null;
-  }
-  const normalized = unpadded.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), '=');
-
-  try {
-    if (typeof atob === 'function') {
-      const binary = atob(padded);
-      if (typeof TextDecoder !== 'undefined') {
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i += 1) {
-          bytes[i] = binary.charCodeAt(i);
-        }
-        return new TextDecoder('utf-8').decode(bytes);
-      }
-      return binary;
-    }
-
-    if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
-      return Buffer.from(padded, 'base64').toString('utf8');
-    }
-  } catch {
-    return null;
-  }
-
-  return null;
-}
-
 function stableStringify(value: unknown): string {
   if (value === null || typeof value !== 'object') {
     return JSON.stringify(value);
@@ -208,7 +185,7 @@ function stableStringify(value: unknown): string {
   const keys = Object.keys(record).sort();
   const pairs: string[] = [];
   for (const key of keys) {
-    const entryValue = record[key];
+    const entryValue = Object.getOwnPropertyDescriptor(record, key)?.value;
     if (entryValue === undefined) {
       continue;
     }
@@ -244,73 +221,85 @@ function resolveTrustedSupabaseOrigin(): string | null {
   }
 }
 
-function tryBuildTrustedSupabaseIdentity(accessToken: string): string | null {
+function normalizeRoles(roles?: readonly string[]): string[] {
+  if (!Array.isArray(roles) || roles.length === 0) {
+    return [];
+  }
+  return [...new Set(roles.map((role) => (typeof role === 'string' ? role.trim() : '')).filter(Boolean))].sort();
+}
+
+const verifiedScopesByTokenHash = new Map<string, string>();
+
+function getEphemeralAuthScopeKey(accessToken: string): string {
+  const fallbackIdentity = stableStringify({
+    v: 1,
+    provider: 'ephemeral',
+    backendUrl: appConfig.backendUrl ?? '',
+    authMode: appConfig.authMode,
+    token: accessToken,
+  });
+  return `auth-mem:${sha256Hex(fallbackIdentity)}`;
+}
+
+/**
+ * Binds an access token to a refresh-stable, persistable `user:` scope using an
+ * identity established from a verified Supabase session and CAP's authoritative
+ * `CurrentUserProfileData` (user ID, profile ID, effective CAP roles, and session
+ * metadata). Never decodes unverified JWT claims.
+ */
+export function bindVerifiedAuthScope(
+  accessToken: string,
+  identity: VerifiedAuthSessionIdentity
+): string {
+  if (!accessToken) {
+    return PUBLIC_ETAG_SCOPE;
+  }
+
   const supabaseOrigin = resolveTrustedSupabaseOrigin();
-  if (!supabaseOrigin) {
-    return null;
+  const userId = typeof identity.userId === 'string' ? identity.userId.trim() : '';
+  const profileId = typeof identity.profileId === 'string' ? identity.profileId.trim() : '';
+  if (!supabaseOrigin || !userId || !profileId) {
+    return getEphemeralAuthScopeKey(accessToken);
   }
 
-  const segments = accessToken.split('.');
-  if (segments.length !== 3 || !segments[0] || !segments[1] || !segments[2]) {
-    return null;
-  }
-
-  if (!BASE64URL_SEGMENT_RE.test(segments[2])) {
-    return null;
-  }
-
-  const decodedHeader = decodeBase64UrlSegment(segments[0]);
-  const decodedPayload = decodeBase64UrlSegment(segments[1]);
-  if (!decodedHeader || !decodedPayload) {
-    return null;
-  }
-
-  let header: unknown;
-  let payload: unknown;
-  try {
-    header = JSON.parse(decodedHeader);
-    payload = JSON.parse(decodedPayload);
-  } catch {
-    return null;
-  }
-
-  if (!isPlainObject(header) || !isPlainObject(payload)) {
-    return null;
-  }
-
-  if (typeof header.alg !== 'string' || !ALLOWED_SUPABASE_ALGS.has(header.alg)) {
-    return null;
-  }
-
-  const expectedIssuer = `${supabaseOrigin}/auth/v1`;
-  if (
-    payload.iss !== expectedIssuer ||
-    payload.aud !== 'authenticated' ||
-    payload.role !== 'authenticated' ||
-    payload.is_anonymous === true ||
-    typeof payload.sub !== 'string' ||
-    !UUID_RE.test(payload.sub)
-  ) {
-    return null;
-  }
-
-  // Bind every non-volatile claim (including tenant/org/role/app_metadata claims)
-  // with unambiguous JSON serialization so array boundaries and custom claims never alias.
-  const stableClaims: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(payload)) {
-    if (!VOLATILE_JWT_CLAIMS.has(key) && value !== undefined) {
-      stableClaims[key] = value;
-    }
-  }
-
-  return stableStringify({
+  const canonicalIdentity = Object.assign(Object.create(null), {
     v: 1,
     provider: 'supabase',
-    backendUrl: appConfig.backendUrl,
+    backendUrl: appConfig.backendUrl ?? '',
     authMode: appConfig.authMode,
     supabaseOrigin,
-    claims: stableClaims,
+    userId,
+    profileId,
+    roles: normalizeRoles(identity.roles),
+    appMetadata: identity.appMetadata ?? null,
   });
+
+  const scope = `user:${sha256Hex(stableStringify(canonicalIdentity))}`;
+  const tokenHash = sha256Hex(accessToken);
+  if (verifiedScopesByTokenHash.has(tokenHash)) {
+    verifiedScopesByTokenHash.delete(tokenHash);
+  }
+  verifiedScopesByTokenHash.set(tokenHash, scope);
+  while (verifiedScopesByTokenHash.size > MAX_VERIFIED_TOKEN_BINDINGS) {
+    const oldest = verifiedScopesByTokenHash.keys().next().value;
+    if (oldest === undefined) {
+      break;
+    }
+    verifiedScopesByTokenHash.delete(oldest);
+  }
+  return scope;
+}
+
+export function revokeVerifiedAuthScope(scope: string): void {
+  for (const [tokenHash, boundScope] of verifiedScopesByTokenHash.entries()) {
+    if (boundScope === scope) {
+      verifiedScopesByTokenHash.delete(tokenHash);
+    }
+  }
+}
+
+export function clearVerifiedAuthScopes(): void {
+  verifiedScopesByTokenHash.clear();
 }
 
 export function isPersistableEtagScope(scope: string): boolean {
@@ -319,31 +308,23 @@ export function isPersistableEtagScope(scope: string): boolean {
 
 /**
  * Produces a collision-resistant SHA-256 scope key for an auth token without
- * storing the raw token. Only tokens matching the configured Supabase project
- * authorization contract receive a refresh-stable persistable `user:` scope;
- * all other credentials (Basic, opaque, unsigned, or untrusted-issuer tokens)
- * receive an exact in-memory-only `auth-mem:` scope that is never persisted.
- * Note: CAP still verifies live server-side roles on every conditional GET and
- * computes ETags over the authorized response body before returning 304.
+ * storing the raw token. Only tokens explicitly bound via `bindVerifiedAuthScope`
+ * receive a refresh-stable persistable `user:` scope; all unbound tokens
+ * (Basic, opaque, or unverified JWTs) receive an exact in-memory-only `auth-mem:`
+ * scope that is never persisted.
  */
 export function getAuthScopeKey(accessToken?: string | null): string {
   if (!accessToken) {
     return PUBLIC_ETAG_SCOPE;
   }
 
-  const supabaseIdentity = tryBuildTrustedSupabaseIdentity(accessToken);
-  if (supabaseIdentity !== null) {
-    return `user:${sha256Hex(supabaseIdentity)}`;
+  const tokenHash = sha256Hex(accessToken);
+  const verifiedScope = verifiedScopesByTokenHash.get(tokenHash);
+  if (verifiedScope) {
+    return verifiedScope;
   }
 
-  const fallbackIdentity = stableStringify({
-    v: 1,
-    provider: 'ephemeral',
-    backendUrl: appConfig.backendUrl,
-    authMode: appConfig.authMode,
-    token: accessToken,
-  });
-  return `auth-mem:${sha256Hex(fallbackIdentity)}`;
+  return getEphemeralAuthScopeKey(accessToken);
 }
 
 function measureStringBytes(value: string): number {
@@ -395,19 +376,36 @@ export class ODataEtagCache {
   private readonly maxEntries: number;
   private readonly maxBytes: number;
   private readonly onMutate?: () => void;
+  private readonly onClearScope?: (scope: string) => void;
   private readonly onClearAll?: () => void;
   private readonly entries = new Map<string, ODataEtagCacheEntry>();
+  private readonly activeHydrations = new Set<ODataEtagHydrationTracker>();
   private totalBytes = 0;
 
   constructor(options: ODataEtagCacheOptions = {}) {
     this.maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
     this.maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
     this.onMutate = options.onMutate;
+    this.onClearScope = options.onClearScope;
     this.onClearAll = options.onClearAll;
   }
 
   private buildKey(scope: string, url: string): string {
     return `${scope}\0${url}`;
+  }
+
+  beginHydration(): ODataEtagHydrationTracker {
+    const tracker: ODataEtagHydrationTracker = {
+      deletedKeys: new Set<string>(),
+      clearedScopes: new Set<string>(),
+      clearedAll: false,
+    };
+    this.activeHydrations.add(tracker);
+    return tracker;
+  }
+
+  endHydration(tracker: ODataEtagHydrationTracker): void {
+    this.activeHydrations.delete(tracker);
   }
 
   get(scope: string, url: string): ODataEtagCacheEntry | undefined {
@@ -424,12 +422,12 @@ export class ODataEtagCache {
   }
 
   set(scope: string, url: string, etag: string, bodyText: string): void {
-    if (!isValidHttpEtag(etag)) {
+    const key = this.buildKey(scope, url);
+    if (!isValidCacheKey(key, false) || !isValidHttpEtag(etag) || !isValidJsonBodyText(bodyText)) {
       return;
     }
     const normalizedEtag = etag.trim();
 
-    const key = this.buildKey(scope, url);
     const byteLength = measureStringBytes(bodyText);
 
     const existing = this.entries.get(key);
@@ -474,6 +472,9 @@ export class ODataEtagCache {
 
   delete(scope: string, url: string): void {
     const key = this.buildKey(scope, url);
+    for (const tracker of this.activeHydrations) {
+      tracker.deletedKeys.add(key);
+    }
     const existing = this.entries.get(key);
     if (existing) {
       this.totalBytes -= existing.byteLength;
@@ -484,11 +485,19 @@ export class ODataEtagCache {
 
   clear(scope?: string): void {
     if (!scope) {
+      for (const tracker of this.activeHydrations) {
+        tracker.clearedAll = true;
+      }
       this.entries.clear();
       this.totalBytes = 0;
       this.onClearAll?.();
       return;
     }
+
+    for (const tracker of this.activeHydrations) {
+      tracker.clearedScopes.add(scope);
+    }
+    this.onClearScope?.(scope);
 
     const prefix = `${scope}\0`;
     let removed = false;
@@ -522,9 +531,7 @@ export class ODataEtagCache {
         break;
       }
       const [key, entry] = allEntries[i];
-      const separatorIndex = key.indexOf('\0');
-      const scope = separatorIndex > 0 ? key.slice(0, separatorIndex) : '';
-      if (!isPersistableEtagScope(scope) || !isValidHttpEtag(entry.etag)) {
+      if (!isValidCacheKey(key, true) || !isValidHttpEtag(entry.etag) || !isValidJsonBodyText(entry.bodyText)) {
         continue;
       }
       const snapshotEntry: ODataEtagCacheSnapshotEntry = {
@@ -546,8 +553,9 @@ export class ODataEtagCache {
     return { version: 1, entries: selected };
   }
 
-  hydrateSnapshot(snapshot: unknown): void {
+  hydrateSnapshot(snapshot: unknown, tracker?: ODataEtagHydrationTracker): void {
     if (
+      tracker?.clearedAll ||
       !isPlainObject(snapshot) ||
       snapshot.version !== 1 ||
       !Array.isArray(snapshot.entries) ||
@@ -564,6 +572,7 @@ export class ODataEtagCache {
     }
 
     const dedupedValid = new Map<string, ODataEtagCacheEntry>();
+    let skippedTombstoned = false;
     for (const item of snapshot.entries) {
       if (!isPlainObject(item)) {
         continue;
@@ -573,6 +582,11 @@ export class ODataEtagCache {
         !isValidHttpEtag(item.etag) ||
         !isValidJsonBodyText(item.bodyText)
       ) {
+        continue;
+      }
+      const scope = item.key.slice(0, item.key.indexOf('\0'));
+      if (tracker && (tracker.clearedScopes.has(scope) || tracker.deletedKeys.has(item.key))) {
+        skippedTombstoned = true;
         continue;
       }
       const normalizedEtag = item.etag.trim();
@@ -595,6 +609,9 @@ export class ODataEtagCache {
     }
 
     if (dedupedValid.size === 0) {
+      if (skippedTombstoned) {
+        this.onMutate?.();
+      }
       return;
     }
 
@@ -632,6 +649,9 @@ export class ODataEtagCache {
     for (const [key, entry] of existingEntries) {
       this.entries.set(key, entry);
     }
+    if (skippedTombstoned) {
+      this.onMutate?.();
+    }
   }
 
   get size(): number {
@@ -646,6 +666,7 @@ export class ODataEtagCache {
 let persistEpoch = 0;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingPersistWrite: Promise<void> = Promise.resolve();
+let storagePurgePending = false;
 
 export function getODataEtagCacheGeneration(): number {
   return persistEpoch;
@@ -690,6 +711,9 @@ function schedulePersistODataEtagCache(): void {
           return;
         }
         await AsyncStorage.setItem(ODATA_ETAG_CACHE_STORAGE_KEY, serialized);
+        if (scheduledEpoch === persistEpoch) {
+          storagePurgePending = false;
+        }
       } catch {
         // Best-effort persistence: ignore storage errors.
       }
@@ -704,48 +728,64 @@ function schedulePersistODataEtagCache(): void {
 
 export const odataEtagCache = new ODataEtagCache({
   onMutate: schedulePersistODataEtagCache,
+  onClearScope: revokeVerifiedAuthScope,
   onClearAll: () => {
     cancelPendingPersistTimer();
     persistEpoch += 1;
+    clearVerifiedAuthScopes();
   },
 });
 
 export async function hydrateODataEtagCache(): Promise<void> {
   const hydrationEpoch = persistEpoch;
+  const tracker = odataEtagCache.beginHydration();
   try {
     // Wait for any already-queued write/remove operation (such as an in-flight
     // clearPersistedODataEtagCache removal) before reading storage, without
     // blocking subsequent clear operations behind a slow getItem read.
     await pendingPersistWrite;
-    if (hydrationEpoch !== persistEpoch) {
+    if (hydrationEpoch !== persistEpoch || storagePurgePending || tracker.clearedAll) {
       return;
     }
     const raw = await AsyncStorage.getItem(ODATA_ETAG_CACHE_STORAGE_KEY);
-    if (!raw || hydrationEpoch !== persistEpoch) {
+    if (!raw || hydrationEpoch !== persistEpoch || storagePurgePending || tracker.clearedAll) {
       return;
     }
     if (measureStringBytes(raw) > DEFAULT_SNAPSHOT_MAX_BYTES) {
       return;
     }
     const parsed: unknown = JSON.parse(raw);
-    if (hydrationEpoch !== persistEpoch) {
+    if (hydrationEpoch !== persistEpoch || storagePurgePending || tracker.clearedAll) {
       return;
     }
-    odataEtagCache.hydrateSnapshot(parsed);
+    odataEtagCache.hydrateSnapshot(parsed, tracker);
   } catch {
     // Best-effort hydration: swallow AsyncStorage and JSON errors.
+  } finally {
+    odataEtagCache.endHydration(tracker);
   }
 }
 
 export async function clearPersistedODataEtagCache(): Promise<void> {
-  cancelPendingPersistTimer();
-  persistEpoch += 1;
+  storagePurgePending = true;
   odataEtagCache.clear();
+  const purgeEpoch = persistEpoch;
   await queuePersistOperation(async () => {
+    let purged = false;
     try {
       await AsyncStorage.removeItem(ODATA_ETAG_CACHE_STORAGE_KEY);
+      purged = true;
     } catch {
-      // Best-effort cleanup: ignore storage errors.
+      try {
+        await AsyncStorage.setItem(ODATA_ETAG_CACHE_STORAGE_KEY, '{"version":1,"entries":[]}');
+        purged = true;
+      } catch {
+        // Storage purge failed completely; keep storagePurgePending = true so
+        // subsequent hydrations will not reload an unpurged snapshot.
+      }
+    }
+    if (purged && purgeEpoch === persistEpoch) {
+      storagePurgePending = false;
     }
   });
 }

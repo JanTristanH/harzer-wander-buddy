@@ -12,6 +12,7 @@ import { fetchCurrentUserProfile, updateCurrentUserOnboardingCompleted, type Cur
 import { clearBasicAuthSession, loadBasicAuthSession, saveBasicAuthSession } from '@/lib/basic-auth-session';
 import { appConfig, getMissingConfig } from '@/lib/config';
 import { useConnectivity } from '@/lib/connectivity';
+import { bindVerifiedAuthScope, clearVerifiedAuthScopes } from '@/lib/odata-etag-cache';
 import { clearPersistedQueryCache } from '@/lib/query-persistence';
 import { queryClient } from '@/lib/query-client';
 import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
@@ -210,6 +211,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const [authNotice, setNotice] = useState<string | null>(null);
   const [passwordRecovery, setRecovery] = useState(false);
   const live = useRef<Session | null>(null);
+  const liveProfile = useRef<CurrentUserProfileData | null>(null);
   const offline = useRef(isOffline); offline.current = isOffline;
   const signedOut = useRef(false);
   const exchanges = useRef(new Map<string, Promise<boolean>>());
@@ -220,7 +222,17 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     ? `${typeof window !== 'undefined' ? window.location.origin : ''}${Constants.expoConfig?.experiments?.baseUrl || ''}/auth/callback`
     : AuthSession.makeRedirectUri({ scheme: 'harzerwanderbuddyapp', path: 'auth/callback' });
   const clearCaches = useCallback(async () => {
+    clearVerifiedAuthScopes();
     await queryClient.cancelQueries(); queryClient.clear(); await clearPersistedQueryCache();
+  }, []);
+  const bindSessionEtagScope = useCallback((activeSession: Session | null, profile: CurrentUserProfileData | null) => {
+    if (!activeSession?.access_token || !activeSession.user?.id || !profile?.id) return;
+    bindVerifiedAuthScope(activeSession.access_token, {
+      userId: activeSession.user.id,
+      profileId: profile.id,
+      roles: profile.roles,
+      appMetadata: activeSession.user.app_metadata,
+    });
   }, []);
   const applySession = useCallback(async (next: Session | null) => {
     if (next && signedOut.current) return;
@@ -230,6 +242,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     if (turn !== revision.current) return;
     if (previous !== owner) {
       live.current = null;
+      liveProfile.current = null;
       setSession(null);
       setProfile(null);
       await clearCaches();
@@ -237,29 +250,42 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       await authStorage.setItem(CACHE_OWNER_KEY, owner);
     }
     if (turn !== revision.current) return;
-    live.current = next; setSession(next);
-    if (!next) { setProfile(null); setLoading(false); return; }
+    if (!next) {
+      live.current = null;
+      liveProfile.current = null;
+      clearVerifiedAuthScopes();
+      setSession(null);
+      setProfile(null);
+      setLoading(false);
+      return;
+    }
     const stored = await authStorage.getItem(profileKey(next.user.id));
     if (turn !== revision.current) return;
     // Older versions stored the profile directly, without a freshness timestamp.
     const snapshot = stored ? JSON.parse(stored) : null;
-    const cached = snapshot?.profile ?? snapshot;
+    const cached: CurrentUserProfileData | null = snapshot?.profile ?? snapshot;
+    bindSessionEtagScope(next, cached);
+    live.current = next;
+    liveProfile.current = cached;
+    setSession(next);
     setProfile(cached);
     if (cached || offline.current) setLoading(false);
     if (offline.current || (cached && Number.isFinite(snapshot.fetchedAt) && Date.now() - snapshot.fetchedAt < PROFILE_STALE_TIME)) return;
     try {
       const profile = await fetchCurrentUserProfile(next.access_token);
       if (turn !== revision.current) return;
+      bindSessionEtagScope(next, profile);
+      liveProfile.current = profile;
       await storeProfile(next.user.id, profile);
       if (turn === revision.current) setProfile(profile);
     } catch (error) {
       if (turn === revision.current && error instanceof Error && error.name === 'UnauthorizedError') {
-        live.current = null; setSession(null); setProfile(null); await clearCaches();
+        live.current = null; liveProfile.current = null; setSession(null); setProfile(null); await clearCaches();
         await authStorage.removeItem(profileKey(next.user.id));
         await getSupabase().auth.signOut({ scope: 'local' });
       }
     } finally { if (turn === revision.current) setLoading(false); }
-  }, [clearCaches]);
+  }, [bindSessionEtagScope, clearCaches]);
   const run = useCallback(async (action: () => Promise<void>) => {
     if (actionPending.current) return;
     actionPending.current = true; setBusy(true); setError(null); setNotice(null);
@@ -345,21 +371,26 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     const { data, error } = await getSupabase().auth.getSession();
     if (turn !== revision.current || live.current?.user.id !== owner || data.session?.user.id !== owner) return null;
     if (error || !data.session || (data.session.expires_at || 0) <= Date.now() / 1000) return null;
+    bindSessionEtagScope(data.session, liveProfile.current);
     return data.session.access_token;
-  }, [isOffline]);
+  }, [bindSessionEtagScope, isOffline]);
   const preloadCurrentUserProfile = useCallback(async () => {
     const token = await getValidAccessToken(); if (!token) return null;
     const turn = revision.current;
     const profile = await fetchCurrentUserProfile(token);
     if (turn !== revision.current) return null;
+    liveProfile.current = profile;
+    if (live.current) {
+      bindSessionEtagScope({ ...live.current, access_token: token }, profile);
+      await storeProfile(live.current.user.id, profile);
+    }
     setProfile(profile);
-    if (live.current) await storeProfile(live.current.user.id, profile);
     return profile;
-  }, [getValidAccessToken]);
+  }, [bindSessionEtagScope, getValidAccessToken]);
   const logout = useCallback(async () => {
     const old = live.current;
     signedOut.current = true;
-    live.current = null; ++revision.current; setLoading(false); setSession(null); setProfile(null); setRecovery(false);
+    live.current = null; liveProfile.current = null; ++revision.current; setLoading(false); setSession(null); setProfile(null); setRecovery(false);
     await clearCaches();
     if (old) await authStorage.removeItem(profileKey(old.user.id));
     await clearOfflineCaches();
