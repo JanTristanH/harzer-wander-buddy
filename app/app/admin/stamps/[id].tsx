@@ -30,7 +30,7 @@ import {
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { isNetworkUnavailableError, requireOnlineForWrite } from '@/lib/offline-write';
-import { queryKeys, useStampDetailQuery } from '@/lib/queries';
+import { invalidateStampCatalogQueries, useStampDetailQuery } from '@/lib/queries';
 
 type Claims = {
   sub?: string;
@@ -514,28 +514,10 @@ export default function AdminStampEditorScreen() {
     try {
       requireOnlineForWrite(canPerformWrites, 'Admin-Änderungen sind nur online verfügbar.');
       const nextPayload = validateInputs();
-      const userKey = claims?.sub ?? 'anonymous';
-      const invalidateStampCatalog = (updatedStampId?: string) =>
-        Promise.all([
-          queryClient.invalidateQueries({ queryKey: ['stamps-overview', userKey] }),
-          queryClient.invalidateQueries({ queryKey: ['stamps-overview-by-filter', userKey] }),
-          queryClient.invalidateQueries({ queryKey: queryKeys.adminStampsOverview(claims?.sub, 'validToday') }),
-          queryClient.invalidateQueries({ queryKey: queryKeys.adminStampsOverview(claims?.sub, 'all') }),
-          queryClient.invalidateQueries({ queryKey: ['map-data', userKey] }),
-          queryClient.invalidateQueries({ queryKey: ['points-of-interest', userKey] }),
-          queryClient.invalidateQueries({ queryKey: queryKeys.profileOverview(claims?.sub) }),
-          ...(updatedStampId
-            ? [
-                queryClient.invalidateQueries({
-                  queryKey: ['stamp-detail', userKey, updatedStampId],
-                }),
-              ]
-            : []),
-        ]);
 
       if (isCreateMode) {
         const createdStamp = await createStampbox(accessToken, nextPayload);
-        await invalidateStampCatalog();
+        await invalidateStampCatalogQueries(queryClient, claims?.sub, createdStamp?.ID);
 
         Alert.alert('Gespeichert', 'Neue Stempelstelle wurde angelegt.', [
           {
@@ -584,7 +566,7 @@ export default function AdminStampEditorScreen() {
       }
 
       await updateStampbox(accessToken, stampIdParam, updatePayload);
-      await invalidateStampCatalog(stampIdParam);
+      await invalidateStampCatalogQueries(queryClient, claims?.sub, stampIdParam);
       Alert.alert('Gespeichert', 'Stempelstelle wurde aktualisiert.', [
         {
           text: 'OK',

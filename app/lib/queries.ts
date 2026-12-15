@@ -227,6 +227,46 @@ export async function invalidateParkingCatalogQueries(
   );
 }
 
+export async function invalidateStampCatalogQueries(
+  queryClient: QueryClient,
+  userId?: string,
+  stampId?: string
+) {
+  const userKey = userId ?? 'anonymous';
+  const inactiveStampKey = queryKeys.inactiveStampPois(userId);
+  const sourceKeys: readonly (readonly unknown[])[] = [
+    ['stamps-overview', userKey],
+    ['stamps-overview-by-filter', userKey],
+    queryKeys.adminStampsOverview(userId, 'validToday'),
+    queryKeys.adminStampsOverview(userId, 'all'),
+  ];
+  const consumerKeys: readonly (readonly unknown[])[] = [
+    ['map-data', userKey],
+    ['points-of-interest', userKey],
+    queryKeys.profileOverview(userId),
+    ...(stampId ? [['stamp-detail', userKey, stampId]] : []),
+  ];
+
+  // Cancel active consumers and shared source fetches before invalidating so an
+  // in-flight initial pre-save load cannot join or cache pre-save stamp data.
+  await Promise.all([
+    ...consumerKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+    ...sourceKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+    queryClient.cancelQueries({ queryKey: inactiveStampKey }),
+  ]);
+  queryClient.removeQueries({ queryKey: inactiveStampKey });
+
+  // Invalidate sources first so every shared cache is synchronously marked stale
+  // before derived consumers (map, POI picker, profile) restart their fetches.
+  const sourceInvalidations = sourceKeys.map((queryKey) =>
+    queryClient.invalidateQueries({ queryKey })
+  );
+  const consumerInvalidations = consumerKeys.map((queryKey) =>
+    queryClient.invalidateQueries({ queryKey })
+  );
+  await Promise.all([...sourceInvalidations, ...consumerInvalidations]);
+}
+
 export function fetchSharedInactiveStampPois(
   queryClient: QueryClient,
   token: string,
