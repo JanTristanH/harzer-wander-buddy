@@ -39,11 +39,8 @@ let activePersister = createQueryPersister(cacheEpoch);
 export const queryPersister: typeof activePersister = {
   persistClient: cache => activePersister.persistClient(cache),
   restoreClient: async () => {
-    const [restoredClient] = await Promise.all([
-      activePersister.restoreClient(),
-      hydrateODataEtagCache(),
-    ]);
-    return restoredClient;
+    void hydrateODataEtagCache();
+    return activePersister.restoreClient();
   },
   removeClient: clearPersistedQueryCache,
 };

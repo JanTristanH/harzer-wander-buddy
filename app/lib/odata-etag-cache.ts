@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { appConfig } from '@/lib/config';
 
 export const PUBLIC_ETAG_SCOPE = 'public';
 export const ODATA_ETAG_CACHE_STORAGE_KEY = 'hwb-odata-etag-cache-v1';
@@ -29,24 +30,134 @@ export type ODataEtagCacheSnapshot = {
 
 const DEFAULT_MAX_ENTRIES = 100;
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
-const DEFAULT_SNAPSHOT_MAX_BYTES = 2 * 1024 * 1024;
+export const DEFAULT_SNAPSHOT_MAX_BYTES = 2 * 1024 * 1024;
 const DEFAULT_SNAPSHOT_MAX_ENTRIES = 40;
 const PERSIST_DEBOUNCE_MS = 1000;
 const BASE64URL_SEGMENT_RE = /^[A-Za-z0-9_-]+={0,2}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const VALID_HTTP_ETAG_RE = /^(?:W\/)?"[^"\r\n\x00-\x1f\x7f]*"$/;
+const PERSISTABLE_USER_SCOPE_RE = /^user:[0-9a-f]{64}$/;
+const ALLOWED_SUPABASE_ALGS = new Set(['ES256', 'RS256']);
+const VOLATILE_JWT_CLAIMS = new Set(['exp', 'iat', 'nbf', 'jti', 'auth_time', 'session_id']);
+const SNAPSHOT_ENVELOPE_BYTES = 28; // '{"version":1,"entries":[]}' + safety margin
 
-function fnv1a32(input: string, seed: number): number {
-  let hash = seed >>> 0;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
+function firstPrimes(count: number): number[] {
+  const primes: number[] = [];
+  for (let candidate = 2; primes.length < count; candidate += 1) {
+    let isPrime = true;
+    for (let divisor = 2; divisor * divisor <= candidate; divisor += 1) {
+      if (candidate % divisor === 0) {
+        isPrime = false;
+        break;
+      }
+    }
+    if (isPrime) {
+      primes.push(candidate);
+    }
   }
-  return hash >>> 0;
+  return primes;
 }
 
-function dualHashHex(input: string): string {
-  const h1 = fnv1a32(input, 0x811c9dc5).toString(16).padStart(8, '0');
-  const h2 = fnv1a32(input, 0x9e3779b9).toString(16).padStart(8, '0');
-  return `${h1}${h2}`;
+const SHA256_PRIMES = firstPrimes(64);
+const SHA256_INIT = SHA256_PRIMES.slice(0, 8).map((p) => Math.floor((Math.sqrt(p) % 1) * 0x100000000) >>> 0);
+const SHA256_K = SHA256_PRIMES.map((p) => Math.floor((Math.cbrt(p) % 1) * 0x100000000) >>> 0);
+
+function utf8Bytes(input: string): Uint8Array {
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(input);
+  }
+  const bytes: number[] = [];
+  for (let i = 0; i < input.length; i += 1) {
+    let code = input.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < input.length) {
+      const low = input.charCodeAt(i + 1);
+      if (low >= 0xdc00 && low <= 0xdfff) {
+        code = ((code - 0xd800) << 10) + (low - 0xdc00) + 0x10000;
+        i += 1;
+      }
+    }
+    if (code < 0x80) {
+      bytes.push(code);
+    } else if (code < 0x800) {
+      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    } else if (code < 0x10000) {
+      bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    } else {
+      bytes.push(
+        0xf0 | (code >> 18),
+        0x80 | ((code >> 12) & 0x3f),
+        0x80 | ((code >> 6) & 0x3f),
+        0x80 | (code & 0x3f)
+      );
+    }
+  }
+  return new Uint8Array(bytes);
+}
+
+function rotr32(value: number, bits: number): number {
+  return (value >>> bits) | (value << (32 - bits));
+}
+
+/**
+ * Pure synchronous FIPS 180-4 SHA-256 returning 64 lowercase hex characters.
+ */
+export function sha256Hex(input: string): string {
+  const data = utf8Bytes(input);
+  const bitLen = data.length * 8;
+  const paddedLength = Math.ceil((data.length + 9) / 64) * 64;
+  const padded = new Uint8Array(paddedLength);
+  padded.set(data);
+  padded[data.length] = 0x80;
+
+  const view = new DataView(padded.buffer);
+  const highBits = Math.floor(bitLen / 0x100000000);
+  const lowBits = bitLen >>> 0;
+  view.setUint32(paddedLength - 8, highBits, false);
+  view.setUint32(paddedLength - 4, lowBits, false);
+
+  const h = SHA256_INIT.slice();
+  const w = new Uint32Array(64);
+
+  for (let offset = 0; offset < paddedLength; offset += 64) {
+    for (let i = 0; i < 16; i += 1) {
+      w[i] = view.getUint32(offset + i * 4, false);
+    }
+    for (let i = 16; i < 64; i += 1) {
+      const s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+
+    let [a, b, c, d, e, f, g, hh] = h;
+    for (let i = 0; i < 64; i += 1) {
+      const S1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (hh + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+
+      hh = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) >>> 0;
+    }
+
+    h[0] = (h[0] + a) >>> 0;
+    h[1] = (h[1] + b) >>> 0;
+    h[2] = (h[2] + c) >>> 0;
+    h[3] = (h[3] + d) >>> 0;
+    h[4] = (h[4] + e) >>> 0;
+    h[5] = (h[5] + f) >>> 0;
+    h[6] = (h[6] + g) >>> 0;
+    h[7] = (h[7] + hh) >>> 0;
+  }
+
+  return h.map((word) => word.toString(16).padStart(8, '0')).join('');
 }
 
 function decodeBase64UrlSegment(segment: string): string | null {
@@ -110,96 +221,174 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function tryBuildJwtIdentity(accessToken: string): string | null {
+function resolveTrustedSupabaseOrigin(): string | null {
+  if (appConfig.authMode === 'basic' || !appConfig.supabaseUrl) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(appConfig.supabaseUrl);
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.username ||
+      parsed.password ||
+      parsed.pathname !== '/' ||
+      parsed.search ||
+      parsed.hash
+    ) {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+function tryBuildTrustedSupabaseIdentity(accessToken: string): string | null {
+  const supabaseOrigin = resolveTrustedSupabaseOrigin();
+  if (!supabaseOrigin) {
+    return null;
+  }
+
   const segments = accessToken.split('.');
   if (segments.length !== 3 || !segments[0] || !segments[1] || !segments[2]) {
     return null;
   }
 
-  const decodedPayload = decodeBase64UrlSegment(segments[1]);
-  if (!decodedPayload) {
+  if (!BASE64URL_SEGMENT_RE.test(segments[2])) {
     return null;
   }
 
-  let parsed: unknown;
+  const decodedHeader = decodeBase64UrlSegment(segments[0]);
+  const decodedPayload = decodeBase64UrlSegment(segments[1]);
+  if (!decodedHeader || !decodedPayload) {
+    return null;
+  }
+
+  let header: unknown;
+  let payload: unknown;
   try {
-    parsed = JSON.parse(decodedPayload);
+    header = JSON.parse(decodedHeader);
+    payload = JSON.parse(decodedPayload);
   } catch {
     return null;
   }
 
-  if (!isPlainObject(parsed)) {
+  if (!isPlainObject(header) || !isPlainObject(payload)) {
     return null;
   }
 
-  const sub = typeof parsed.sub === 'string' ? parsed.sub : '';
-  if (!sub.trim()) {
+  if (typeof header.alg !== 'string' || !ALLOWED_SUPABASE_ALGS.has(header.alg)) {
     return null;
   }
 
-  const iss = typeof parsed.iss === 'string' ? parsed.iss : '';
-  const aud =
-    typeof parsed.aud === 'string'
-      ? parsed.aud
-      : Array.isArray(parsed.aud)
-        ? parsed.aud.filter((item): item is string => typeof item === 'string').join(',')
-        : '';
-  const role = typeof parsed.role === 'string' ? parsed.role : '';
-  const scope = typeof parsed.scope === 'string' ? parsed.scope : '';
-
-  const parts = [
-    `iss:${JSON.stringify(iss)}`,
-    `sub:${JSON.stringify(sub)}`,
-    `aud:${JSON.stringify(aud)}`,
-    `role:${JSON.stringify(role)}`,
-    `scope:${JSON.stringify(scope)}`,
-  ];
-
-  if (parsed.roles !== undefined) {
-    parts.push(`roles:${stableStringify(parsed.roles)}`);
-  }
-  if (parsed.permissions !== undefined) {
-    parts.push(`permissions:${stableStringify(parsed.permissions)}`);
-  }
-  if (parsed.app_metadata !== undefined) {
-    parts.push(`app_metadata:${stableStringify(parsed.app_metadata)}`);
+  const expectedIssuer = `${supabaseOrigin}/auth/v1`;
+  if (
+    payload.iss !== expectedIssuer ||
+    payload.aud !== 'authenticated' ||
+    payload.role !== 'authenticated' ||
+    payload.is_anonymous === true ||
+    typeof payload.sub !== 'string' ||
+    !UUID_RE.test(payload.sub)
+  ) {
+    return null;
   }
 
-  return parts.join('\0');
+  // Bind every non-volatile claim (including tenant/org/role/app_metadata claims)
+  // with unambiguous JSON serialization so array boundaries and custom claims never alias.
+  const stableClaims: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(payload)) {
+    if (!VOLATILE_JWT_CLAIMS.has(key) && value !== undefined) {
+      stableClaims[key] = value;
+    }
+  }
+
+  return stableStringify({
+    v: 1,
+    provider: 'supabase',
+    backendUrl: appConfig.backendUrl,
+    authMode: appConfig.authMode,
+    supabaseOrigin,
+    claims: stableClaims,
+  });
+}
+
+export function isPersistableEtagScope(scope: string): boolean {
+  return scope === PUBLIC_ETAG_SCOPE || PERSISTABLE_USER_SCOPE_RE.test(scope);
 }
 
 /**
- * Produces a short deterministic scope key for an auth token without storing
- * the raw token or colliding on shared JWT header prefixes.
- * For JWTs with a `sub` claim, derives a refresh-stable scope from stable
- * authorization claims so ETag entries survive token refreshes.
+ * Produces a collision-resistant SHA-256 scope key for an auth token without
+ * storing the raw token. Only tokens matching the configured Supabase project
+ * authorization contract receive a refresh-stable persistable `user:` scope;
+ * all other credentials (Basic, opaque, unsigned, or untrusted-issuer tokens)
+ * receive an exact in-memory-only `auth-mem:` scope that is never persisted.
+ * Note: CAP still verifies live server-side roles on every conditional GET and
+ * computes ETags over the authorized response body before returning 304.
  */
 export function getAuthScopeKey(accessToken?: string | null): string {
   if (!accessToken) {
     return PUBLIC_ETAG_SCOPE;
   }
 
-  const jwtIdentity = tryBuildJwtIdentity(accessToken);
-  if (jwtIdentity !== null) {
-    return `user:${dualHashHex(jwtIdentity)}`;
+  const supabaseIdentity = tryBuildTrustedSupabaseIdentity(accessToken);
+  if (supabaseIdentity !== null) {
+    return `user:${sha256Hex(supabaseIdentity)}`;
   }
 
-  return `auth:${dualHashHex(accessToken)}:${accessToken.length}`;
+  const fallbackIdentity = stableStringify({
+    v: 1,
+    provider: 'ephemeral',
+    backendUrl: appConfig.backendUrl,
+    authMode: appConfig.authMode,
+    token: accessToken,
+  });
+  return `auth-mem:${sha256Hex(fallbackIdentity)}`;
 }
 
 function measureStringBytes(value: string): number {
-  if (typeof TextEncoder !== 'undefined') {
-    return new TextEncoder().encode(value).byteLength;
-  }
-  return value.length * 2;
+  return utf8Bytes(value).byteLength;
 }
 
-function isValidCacheKey(key: unknown): key is string {
+export function isValidHttpEtag(etag: unknown): etag is string {
+  if (typeof etag !== 'string') {
+    return false;
+  }
+  const trimmed = etag.trim();
+  return trimmed.length > 0 && VALID_HTTP_ETAG_RE.test(trimmed);
+}
+
+function isValidJsonBodyText(bodyText: unknown): bodyText is string {
+  if (typeof bodyText !== 'string' || bodyText.length === 0) {
+    return false;
+  }
+  try {
+    JSON.parse(bodyText);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isValidCacheKey(key: unknown, requirePersistableScope = false): key is string {
   if (typeof key !== 'string') {
     return false;
   }
   const separatorIndex = key.indexOf('\0');
-  return separatorIndex > 0 && separatorIndex < key.length - 1;
+  if (separatorIndex <= 0 || separatorIndex >= key.length - 1) {
+    return false;
+  }
+  const scope = key.slice(0, separatorIndex);
+  const url = key.slice(separatorIndex + 1);
+  if (requirePersistableScope && !isPersistableEtagScope(scope)) {
+    return false;
+  }
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 export class ODataEtagCache {
@@ -235,10 +424,10 @@ export class ODataEtagCache {
   }
 
   set(scope: string, url: string, etag: string, bodyText: string): void {
-    const normalizedEtag = etag.trim();
-    if (!normalizedEtag) {
+    if (!isValidHttpEtag(etag)) {
       return;
     }
+    const normalizedEtag = etag.trim();
 
     const key = this.buildKey(scope, url);
     const byteLength = measureStringBytes(bodyText);
@@ -316,32 +505,40 @@ export class ODataEtagCache {
   }
 
   exportSnapshot(
-    maxBytes = DEFAULT_SNAPSHOT_MAX_BYTES,
+    maxSerializedBytes = DEFAULT_SNAPSHOT_MAX_BYTES,
     maxEntries = DEFAULT_SNAPSHOT_MAX_ENTRIES
   ): ODataEtagCacheSnapshot {
-    if (maxBytes <= 0 || maxEntries <= 0 || this.entries.size === 0) {
+    if (maxSerializedBytes < SNAPSHOT_ENVELOPE_BYTES || maxEntries <= 0 || this.entries.size === 0) {
       return { version: 1, entries: [] };
     }
 
     const allEntries = Array.from(this.entries.entries());
     const selected: ODataEtagCacheSnapshotEntry[] = [];
-    let usedBytes = 0;
+    let serializedBytes = measureStringBytes('{"version":1,"entries":[]}');
 
-    // Walk from most-recently-used to least-recently-used within budget.
+    // Walk from most-recently-used to least-recently-used within full serialized JSON budget.
     for (let i = allEntries.length - 1; i >= 0; i -= 1) {
-      if (selected.length >= maxEntries || usedBytes >= maxBytes) {
+      if (selected.length >= maxEntries || serializedBytes >= maxSerializedBytes) {
         break;
       }
       const [key, entry] = allEntries[i];
-      if (usedBytes + entry.byteLength > maxBytes) {
+      const separatorIndex = key.indexOf('\0');
+      const scope = separatorIndex > 0 ? key.slice(0, separatorIndex) : '';
+      if (!isPersistableEtagScope(scope) || !isValidHttpEtag(entry.etag)) {
         continue;
       }
-      selected.push({
+      const snapshotEntry: ODataEtagCacheSnapshotEntry = {
         key,
         etag: entry.etag,
         bodyText: entry.bodyText,
-      });
-      usedBytes += entry.byteLength;
+      };
+      const entrySerializedBytes =
+        measureStringBytes(JSON.stringify(snapshotEntry)) + (selected.length > 0 ? 1 : 0);
+      if (serializedBytes + entrySerializedBytes > maxSerializedBytes) {
+        continue;
+      }
+      selected.push(snapshotEntry);
+      serializedBytes += entrySerializedBytes;
     }
 
     // Reverse back to oldest-to-newest so hydration preserves LRU order.
@@ -371,13 +568,14 @@ export class ODataEtagCache {
       if (!isPlainObject(item)) {
         continue;
       }
-      if (!isValidCacheKey(item.key) || typeof item.etag !== 'string' || typeof item.bodyText !== 'string') {
+      if (
+        !isValidCacheKey(item.key, true) ||
+        !isValidHttpEtag(item.etag) ||
+        !isValidJsonBodyText(item.bodyText)
+      ) {
         continue;
       }
       const normalizedEtag = item.etag.trim();
-      if (!normalizedEtag) {
-        continue;
-      }
       // Never overwrite a fresher in-memory entry already present for the same key.
       if (this.entries.has(item.key)) {
         continue;
@@ -449,6 +647,14 @@ let persistEpoch = 0;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingPersistWrite: Promise<void> = Promise.resolve();
 
+export function getODataEtagCacheGeneration(): number {
+  return persistEpoch;
+}
+
+export function isODataEtagCacheGenerationCurrent(generation: number): boolean {
+  return generation === persistEpoch;
+}
+
 function cancelPendingPersistTimer(): void {
   if (persistTimer !== null) {
     clearTimeout(persistTimer);
@@ -476,10 +682,14 @@ function schedulePersistODataEtagCache(): void {
       }
       try {
         const snapshot = odataEtagCache.exportSnapshot();
-        if (scheduledEpoch !== persistEpoch) {
+        const serialized = JSON.stringify(snapshot);
+        if (
+          scheduledEpoch !== persistEpoch ||
+          measureStringBytes(serialized) > DEFAULT_SNAPSHOT_MAX_BYTES
+        ) {
           return;
         }
-        await AsyncStorage.setItem(ODATA_ETAG_CACHE_STORAGE_KEY, JSON.stringify(snapshot));
+        await AsyncStorage.setItem(ODATA_ETAG_CACHE_STORAGE_KEY, serialized);
       } catch {
         // Best-effort persistence: ignore storage errors.
       }
@@ -503,8 +713,18 @@ export const odataEtagCache = new ODataEtagCache({
 export async function hydrateODataEtagCache(): Promise<void> {
   const hydrationEpoch = persistEpoch;
   try {
+    // Wait for any already-queued write/remove operation (such as an in-flight
+    // clearPersistedODataEtagCache removal) before reading storage, without
+    // blocking subsequent clear operations behind a slow getItem read.
+    await pendingPersistWrite;
+    if (hydrationEpoch !== persistEpoch) {
+      return;
+    }
     const raw = await AsyncStorage.getItem(ODATA_ETAG_CACHE_STORAGE_KEY);
     if (!raw || hydrationEpoch !== persistEpoch) {
+      return;
+    }
+    if (measureStringBytes(raw) > DEFAULT_SNAPSHOT_MAX_BYTES) {
       return;
     }
     const parsed: unknown = JSON.parse(raw);

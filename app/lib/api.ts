@@ -5,7 +5,13 @@ import type { AppUpdatePrompt, AppUpdatePromptInput } from '@/lib/app-update-pro
 import { appConfig } from '@/lib/config';
 import { assertLiveBackend, isStaticWebsite, loadStaticCatalogue, staticStampboxes } from '@/lib/static-website';
 import { prepareProfileImageForUpload, type UploadableImage } from '@/lib/image-upload';
-import { getAuthScopeKey, odataEtagCache, PUBLIC_ETAG_SCOPE } from '@/lib/odata-etag-cache';
+import {
+  getAuthScopeKey,
+  getODataEtagCacheGeneration,
+  isODataEtagCacheGenerationCurrent,
+  odataEtagCache,
+  PUBLIC_ETAG_SCOPE,
+} from '@/lib/odata-etag-cache';
 import buildODataQuery, { type QueryOptions } from 'odata-query';
 import type { BadgeAlbum, BadgeSelection } from '@/lib/badge-types';
 import type { StampingFeedback } from '@/lib/stamping-feedback';
@@ -826,6 +832,7 @@ async function readErrorBody(response: Response) {
 
 async function fetchOData<T>(accessToken: string, url: string) {
   assertLiveBackend();
+  const cacheGeneration = getODataEtagCacheGeneration();
   const authScope = getAuthScopeKey(accessToken);
   const cached = odataEtagCache.get(authScope, url);
   const headers: Record<string, string> = {
@@ -839,13 +846,18 @@ async function fetchOData<T>(accessToken: string, url: string) {
   const response = await fetch(url, { headers });
 
   if (response.status === 401) {
-    odataEtagCache.clear(authScope);
+    if (isODataEtagCacheGenerationCurrent(cacheGeneration)) {
+      odataEtagCache.clear(authScope);
+    }
     const error = new Error('Unauthorized');
     error.name = 'UnauthorizedError';
     throw error;
   }
 
-  if (response.status === 304 && cached) {
+  if (response.status === 304) {
+    if (!cached || !isODataEtagCacheGenerationCurrent(cacheGeneration)) {
+      throw new Error('Cached OData response invalidated while conditional request was in flight');
+    }
     return JSON.parse(cached.bodyText) as T;
   }
 
@@ -859,13 +871,15 @@ async function fetchOData<T>(accessToken: string, url: string) {
   }
 
   const data = (await response.json()) as T;
-  const etag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
-  const cacheControl =
-    typeof response.headers?.get === 'function' ? response.headers.get('cache-control') : null;
-  if (response.status === 200 && etag && (!cacheControl || !/\bno-store\b/i.test(cacheControl))) {
-    odataEtagCache.set(authScope, url, etag, JSON.stringify(data));
-  } else {
-    odataEtagCache.delete(authScope, url);
+  if (isODataEtagCacheGenerationCurrent(cacheGeneration)) {
+    const etag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
+    const cacheControl =
+      typeof response.headers?.get === 'function' ? response.headers.get('cache-control') : null;
+    if (response.status === 200 && etag && (!cacheControl || !/\bno-store\b/i.test(cacheControl))) {
+      odataEtagCache.set(authScope, url, etag, JSON.stringify(data));
+    } else {
+      odataEtagCache.delete(authScope, url);
+    }
   }
 
   return data;
@@ -882,6 +896,7 @@ export function fetchServerInfo(accessToken: string) {
 
 async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
   assertLiveBackend();
+  const cacheGeneration = getODataEtagCacheGeneration();
   const cached = odataEtagCache.get(PUBLIC_ETAG_SCOPE, url);
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -895,7 +910,10 @@ async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
     headers,
   });
 
-  if (response.status === 304 && cached) {
+  if (response.status === 304) {
+    if (!cached || !isODataEtagCacheGenerationCurrent(cacheGeneration)) {
+      throw new Error('Cached OData response invalidated while conditional request was in flight');
+    }
     return JSON.parse(cached.bodyText) as T;
   }
 
@@ -909,13 +927,15 @@ async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
   }
 
   const data = (await response.json()) as T;
-  const etag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
-  const cacheControl =
-    typeof response.headers?.get === 'function' ? response.headers.get('cache-control') : null;
-  if (response.status === 200 && etag && (!cacheControl || !/\bno-store\b/i.test(cacheControl))) {
-    odataEtagCache.set(PUBLIC_ETAG_SCOPE, url, etag, JSON.stringify(data));
-  } else {
-    odataEtagCache.delete(PUBLIC_ETAG_SCOPE, url);
+  if (isODataEtagCacheGenerationCurrent(cacheGeneration)) {
+    const etag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
+    const cacheControl =
+      typeof response.headers?.get === 'function' ? response.headers.get('cache-control') : null;
+    if (response.status === 200 && etag && (!cacheControl || !/\bno-store\b/i.test(cacheControl))) {
+      odataEtagCache.set(PUBLIC_ETAG_SCOPE, url, etag, JSON.stringify(data));
+    } else {
+      odataEtagCache.delete(PUBLIC_ETAG_SCOPE, url);
+    }
   }
 
   return data;

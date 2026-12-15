@@ -1,13 +1,17 @@
+import { createHash } from 'node:crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchAppAnnouncement, fetchServerInfo } from '@/lib/api';
 import {
   clearPersistedODataEtagCache,
+  DEFAULT_SNAPSHOT_MAX_BYTES,
   getAuthScopeKey,
   hydrateODataEtagCache,
+  isPersistableEtagScope,
   ODATA_ETAG_CACHE_STORAGE_KEY,
   ODataEtagCache,
   odataEtagCache,
   PUBLIC_ETAG_SCOPE,
+  sha256Hex,
 } from '@/lib/odata-etag-cache';
 import { clearPersistedQueryCache, queryPersister } from '@/lib/query-persistence';
 
@@ -15,8 +19,13 @@ jest.mock('@/lib/config', () => ({
   appConfig: {
     backendUrl: 'https://example.test',
     authMode: 'sso',
+    supabaseUrl: 'https://auth.example.test',
   },
 }));
+
+const TRUSTED_ISS = 'https://auth.example.test/auth/v1';
+const USER_A_SUB = '11111111-1111-4111-8111-111111111111';
+const USER_B_SUB = '22222222-2222-4222-8222-222222222222';
 
 function toBase64Url(value: string): string {
   return Buffer.from(value, 'utf8')
@@ -26,10 +35,32 @@ function toBase64Url(value: string): string {
     .replace(/=+$/g, '');
 }
 
-function makeJwt(payload: Record<string, unknown>, signature = 'sig-default'): string {
-  const header = toBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+function makeJwt(
+  payload: Record<string, unknown>,
+  signature = 'sig-default',
+  header: Record<string, unknown> = { alg: 'ES256', typ: 'JWT' }
+): string {
+  const encodedHeader = toBase64Url(JSON.stringify(header));
   const body = toBase64Url(JSON.stringify(payload));
-  return `${header}.${body}.${signature}`;
+  return `${encodedHeader}.${body}.${signature}`;
+}
+
+function makeSupabaseJwt(
+  overrides: Record<string, unknown> = {},
+  signature = 'sig-default',
+  header: Record<string, unknown> = { alg: 'ES256', typ: 'JWT' }
+): string {
+  return makeJwt(
+    {
+      iss: TRUSTED_ISS,
+      sub: USER_A_SUB,
+      aud: 'authenticated',
+      role: 'authenticated',
+      ...overrides,
+    },
+    signature,
+    header
+  );
 }
 
 function mockResponse(options: {
@@ -101,14 +132,18 @@ describe('ODataEtagCache unit behavior', () => {
     expect(cache.get(scopeA, 'https://example.test/odata/v4/api/Stampboxes')).toBeUndefined();
   });
 
-  it('produces a refresh-stable user scope key across JWT renewals', () => {
-    const token1 = makeJwt(
+  it('computes standard FIPS 180-4 SHA-256 digests', () => {
+    for (const sample of ['', 'abc', 'Harzer Wander Buddy — Brocken 🏔️', 'x'.repeat(200)]) {
+      const expected = createHash('sha256').update(sample, 'utf8').digest('hex');
+      expect(sha256Hex(sample)).toBe(expected);
+    }
+  });
+
+  it('produces a refresh-stable persistable user scope key across trusted Supabase JWT renewals', () => {
+    const token1 = makeSupabaseJwt(
       {
-        iss: 'https://auth.example.test/auth/v1',
-        sub: 'user-42-special_id/with+chars',
-        aud: ['authenticated', 'api'],
-        role: 'authenticated',
         scope: 'openid profile',
+        org_id: 'org-harz',
         roles: ['hiker'],
         permissions: ['stamps:read'],
         app_metadata: { provider: 'google', tiers: { pro: true, beta: false } },
@@ -121,13 +156,10 @@ describe('ODataEtagCache unit behavior', () => {
       },
       'signature-one'
     );
-    const token2 = makeJwt(
+    const token2 = makeSupabaseJwt(
       {
-        iss: 'https://auth.example.test/auth/v1',
-        sub: 'user-42-special_id/with+chars',
-        aud: ['authenticated', 'api'],
-        role: 'authenticated',
         scope: 'openid profile',
+        org_id: 'org-harz',
         roles: ['hiker'],
         permissions: ['stamps:read'],
         app_metadata: { tiers: { beta: false, pro: true }, provider: 'google' },
@@ -144,16 +176,13 @@ describe('ODataEtagCache unit behavior', () => {
     const scope1 = getAuthScopeKey(token1);
     const scope2 = getAuthScopeKey(token2);
 
-    expect(scope1).toMatch(/^user:[0-9a-f]{16}$/);
+    expect(scope1).toMatch(/^user:[0-9a-f]{64}$/);
+    expect(isPersistableEtagScope(scope1)).toBe(true);
     expect(scope1).toBe(scope2);
   });
 
   it('decodes JWT payloads via Buffer fallback when atob is unavailable', () => {
-    const token = makeJwt({
-      iss: 'https://auth.example.test',
-      sub: 'user-buffer-fallback',
-      role: 'authenticated',
-    });
+    const token = makeSupabaseJwt({ sub: USER_A_SUB });
     const expected = getAuthScopeKey(token);
 
     const originalAtob = global.atob;
@@ -161,71 +190,89 @@ describe('ODataEtagCache unit behavior', () => {
     global.atob = undefined;
     try {
       expect(getAuthScopeKey(token)).toBe(expected);
-      expect(expected).toMatch(/^user:[0-9a-f]{16}$/);
+      expect(expected).toMatch(/^user:[0-9a-f]{64}$/);
     } finally {
       global.atob = originalAtob;
     }
   });
 
-  it('isolates JWT scopes across users, issuers, audiences, and authorization claims', () => {
+  it('isolates JWT scopes across users, tenant/org claims, array boundaries, and authorization claims', () => {
     const baseClaims = {
-      iss: 'https://auth.example.test',
-      sub: 'user-a',
-      aud: 'authenticated',
-      role: 'authenticated',
       scope: 'read',
       roles: ['member'],
       permissions: ['stamps:read'],
-      app_metadata: { role: 'member' },
+      app_metadata: { roles: ['member'] },
+      org_id: 'org-1',
+      tenant_id: 'tenant-1',
+      custom_scopes: ['a,b', 'c'],
     };
 
-    const baseScope = getAuthScopeKey(makeJwt(baseClaims));
-    expect(getAuthScopeKey(makeJwt({ ...baseClaims, sub: 'user-b' }))).not.toBe(baseScope);
-    expect(getAuthScopeKey(makeJwt({ ...baseClaims, iss: 'https://other.example.test' }))).not.toBe(baseScope);
-    expect(getAuthScopeKey(makeJwt({ ...baseClaims, aud: ['authenticated', 'admin'] }))).not.toBe(baseScope);
-    expect(getAuthScopeKey(makeJwt({ ...baseClaims, role: 'service_role' }))).not.toBe(baseScope);
-    expect(getAuthScopeKey(makeJwt({ ...baseClaims, scope: 'read write' }))).not.toBe(baseScope);
-    expect(getAuthScopeKey(makeJwt({ ...baseClaims, roles: ['member', 'admin'] }))).not.toBe(baseScope);
-    expect(getAuthScopeKey(makeJwt({ ...baseClaims, permissions: ['stamps:write'] }))).not.toBe(baseScope);
-    expect(getAuthScopeKey(makeJwt({ ...baseClaims, app_metadata: { role: 'admin' } }))).not.toBe(baseScope);
+    const baseScope = getAuthScopeKey(makeSupabaseJwt(baseClaims));
+    expect(baseScope).toMatch(/^user:[0-9a-f]{64}$/);
+    expect(getAuthScopeKey(makeSupabaseJwt({ ...baseClaims, sub: USER_B_SUB }))).not.toBe(baseScope);
+    expect(getAuthScopeKey(makeSupabaseJwt({ ...baseClaims, scope: 'read write' }))).not.toBe(baseScope);
+    expect(getAuthScopeKey(makeSupabaseJwt({ ...baseClaims, roles: ['member', 'admin'] }))).not.toBe(baseScope);
+    expect(getAuthScopeKey(makeSupabaseJwt({ ...baseClaims, permissions: ['stamps:write'] }))).not.toBe(baseScope);
+    expect(getAuthScopeKey(makeSupabaseJwt({ ...baseClaims, app_metadata: { roles: ['admin'] } }))).not.toBe(baseScope);
+    expect(getAuthScopeKey(makeSupabaseJwt({ ...baseClaims, org_id: 'org-2' }))).not.toBe(baseScope);
+    expect(getAuthScopeKey(makeSupabaseJwt({ ...baseClaims, tenant_id: 'tenant-2' }))).not.toBe(baseScope);
+    // Array boundaries must never collapse into identical strings
+    expect(getAuthScopeKey(makeSupabaseJwt({ ...baseClaims, custom_scopes: ['a', 'b,c'] }))).not.toBe(baseScope);
   });
 
-  it('keeps exact opaque fallback for non-JWT tokens and JWTs without a non-empty string sub', () => {
+  it('falls back to non-persistable in-memory-only SHA-256 scopes when trusted Supabase context cannot be established', () => {
     expect(getAuthScopeKey(null)).toBe(PUBLIC_ETAG_SCOPE);
     expect(getAuthScopeKey(undefined)).toBe(PUBLIC_ETAG_SCOPE);
     expect(getAuthScopeKey('')).toBe(PUBLIC_ETAG_SCOPE);
+    expect(isPersistableEtagScope(PUBLIC_ETAG_SCOPE)).toBe(true);
 
-    const opaque = 'opaque-basic-token-value';
-    expect(getAuthScopeKey(opaque)).toMatch(new RegExp(`^auth:[0-9a-f]{16}:${opaque.length}$`));
+    const untrustedTokens = [
+      'opaque-basic-token-value',
+      makeSupabaseJwt({ iss: 'https://other.example.test/auth/v1' }),
+      makeSupabaseJwt({ aud: ['authenticated', 'admin'] }),
+      makeSupabaseJwt({ role: 'service_role' }),
+      makeSupabaseJwt({ is_anonymous: true }),
+      makeSupabaseJwt({ sub: 'not-a-uuid' }),
+      makeSupabaseJwt({}, '', { alg: 'none', typ: 'JWT' }),
+      makeSupabaseJwt({}, 'sig', { alg: 'HS256', typ: 'JWT' }),
+      `not-json.${toBase64Url(JSON.stringify({ iss: TRUSTED_ISS, sub: USER_A_SUB, aud: 'authenticated', role: 'authenticated' }))}.sig`,
+    ];
 
-    const noSubJwt = makeJwt({ iss: 'https://auth.example.test', role: 'authenticated' });
-    expect(getAuthScopeKey(noSubJwt)).toMatch(new RegExp(`^auth:[0-9a-f]{16}:${noSubJwt.length}$`));
+    const cache = new ODataEtagCache();
+    for (const token of untrustedTokens) {
+      const scope = getAuthScopeKey(token);
+      expect(scope).toMatch(/^auth-mem:[0-9a-f]{64}$/);
+      expect(isPersistableEtagScope(scope)).toBe(false);
+      cache.set(scope, 'https://example.test/odata/v4/api/Stampboxes', 'W/"mem"', '{"ok":true}');
+    }
 
-    const emptySubJwt = makeJwt({ sub: '   ' });
-    expect(getAuthScopeKey(emptySubJwt)).toMatch(new RegExp(`^auth:[0-9a-f]{16}:${emptySubJwt.length}$`));
-
-    const nonStringSubJwt = makeJwt({ sub: 12345 });
-    expect(getAuthScopeKey(nonStringSubJwt)).toMatch(new RegExp(`^auth:[0-9a-f]{16}:${nonStringSubJwt.length}$`));
+    // None of the ephemeral in-memory scopes may be exported to a persisted snapshot
+    expect(cache.exportSnapshot().entries).toEqual([]);
   });
 
-  it('exports MRU snapshot within entry and byte budgets and hydrates without overwriting fresher entries', () => {
-    const source = new ODataEtagCache({ maxEntries: 10, maxBytes: 1024 });
+  it('bounds exported snapshot by full serialized byte size and rejects corrupt hydrated entries', () => {
+    const source = new ODataEtagCache({ maxEntries: 10, maxBytes: 4096 });
     source.set(PUBLIC_ETAG_SCOPE, 'https://example.test/a', 'W/"a"', '{"v":"a"}');
     source.set(PUBLIC_ETAG_SCOPE, 'https://example.test/b', 'W/"b"', '{"v":"b"}');
     source.set(PUBLIC_ETAG_SCOPE, 'https://example.test/c', 'W/"c"', '{"v":"c"}');
     // Touch /a so MRU order is /b (oldest), /c, /a (newest)
     source.get(PUBLIC_ETAG_SCOPE, 'https://example.test/a');
 
-    const limitedEntriesSnapshot = source.exportSnapshot(1024, 2);
+    const limitedEntriesSnapshot = source.exportSnapshot(4096, 2);
     expect(limitedEntriesSnapshot.version).toBe(1);
     expect(limitedEntriesSnapshot.entries.map((entry) => entry.etag)).toEqual(['W/"c"', 'W/"a"']);
 
-    const limitedBytesSnapshot = source.exportSnapshot(10, 10);
+    const oneEntryBudget = Buffer.byteLength(
+      JSON.stringify({ version: 1, entries: [limitedEntriesSnapshot.entries[1]] }),
+      'utf8'
+    );
+    const limitedBytesSnapshot = source.exportSnapshot(oneEntryBudget, 10);
     expect(limitedBytesSnapshot.entries).toHaveLength(1);
     expect(limitedBytesSnapshot.entries[0].etag).toBe('W/"a"');
+    expect(Buffer.byteLength(JSON.stringify(limitedBytesSnapshot), 'utf8')).toBeLessThanOrEqual(oneEntryBudget);
 
     // Hydrate into target that already has a fresher /a entry
-    const target = new ODataEtagCache({ maxEntries: 10, maxBytes: 1024 });
+    const target = new ODataEtagCache({ maxEntries: 10, maxBytes: 4096 });
     target.set(PUBLIC_ETAG_SCOPE, 'https://example.test/a', 'W/"a-fresh"', '{"v":"a-fresh"}');
     target.hydrateSnapshot(limitedEntriesSnapshot);
 
@@ -233,18 +280,26 @@ describe('ODataEtagCache unit behavior', () => {
     expect(target.get(PUBLIC_ETAG_SCOPE, 'https://example.test/a')?.bodyText).toBe('{"v":"a-fresh"}');
     expect(target.get(PUBLIC_ETAG_SCOPE, 'https://example.test/c')?.etag).toBe('W/"c"');
 
-    // Full in-memory cache does not evict fresher entries on hydration
-    const fullTarget = new ODataEtagCache({ maxEntries: 1, maxBytes: 1024 });
-    fullTarget.set(PUBLIC_ETAG_SCOPE, 'https://example.test/fresh', 'W/"fresh"', '{"fresh":true}');
-    fullTarget.hydrateSnapshot(limitedEntriesSnapshot);
-    expect(fullTarget.size).toBe(1);
-    expect(fullTarget.get(PUBLIC_ETAG_SCOPE, 'https://example.test/fresh')?.etag).toBe('W/"fresh"');
+    // Reject corrupt ETags, invalid JSON bodies, non-HTTP URLs, and non-persistable scopes
+    const cleanTarget = new ODataEtagCache({ maxEntries: 10, maxBytes: 4096 });
+    cleanTarget.hydrateSnapshot({
+      version: 1,
+      entries: [
+        { key: 'missing-separator', etag: 'W/"x"', bodyText: '{}' },
+        { key: `${PUBLIC_ETAG_SCOPE}\0https://example.test/crlf`, etag: 'W/"bad\r\nheader"', bodyText: '{}' },
+        { key: `${PUBLIC_ETAG_SCOPE}\0https://example.test/unquoted`, etag: 'unquoted-etag', bodyText: '{}' },
+        { key: `${PUBLIC_ETAG_SCOPE}\0https://example.test/bad-json`, etag: 'W/"ok"', bodyText: '{not-json' },
+        { key: `${PUBLIC_ETAG_SCOPE}\0javascript:alert(1)`, etag: 'W/"ok"', bodyText: '{}' },
+        { key: `auth-mem:${'a'.repeat(64)}\0https://example.test/ephemeral`, etag: 'W/"ok"', bodyText: '{}' },
+        { key: `${PUBLIC_ETAG_SCOPE}\0https://example.test/good`, etag: 'W/"good"', bodyText: '{"valid":true}' },
+      ],
+    });
+    expect(cleanTarget.size).toBe(1);
+    expect(cleanTarget.get(PUBLIC_ETAG_SCOPE, 'https://example.test/good')?.etag).toBe('W/"good"');
 
-    // Malformed snapshots are safely ignored
-    fullTarget.hydrateSnapshot(null);
-    fullTarget.hydrateSnapshot({ version: 2, entries: [] });
-    fullTarget.hydrateSnapshot({ version: 1, entries: [{ key: 'missing-separator', etag: 'W/"x"', bodyText: '{}' }] });
-    expect(fullTarget.size).toBe(1);
+    // Also reject invalid ETag passed directly to set()
+    cleanTarget.set(PUBLIC_ETAG_SCOPE, 'https://example.test/bad-set', 'W/"bad\n"', '{}');
+    expect(cleanTarget.get(PUBLIC_ETAG_SCOPE, 'https://example.test/bad-set')).toBeUndefined();
   });
 });
 
@@ -264,7 +319,7 @@ describe('ODataEtagCache AsyncStorage persistence', () => {
   });
 
   it('persists debounced mutations to AsyncStorage and hydrates across restarts', async () => {
-    const scope = getAuthScopeKey(makeJwt({ sub: 'alice', iss: 'https://auth.example.test' }));
+    const scope = getAuthScopeKey(makeSupabaseJwt({ sub: USER_A_SUB }));
     const url = 'https://example.test/odata/v4/api/Stampboxes';
 
     odataEtagCache.set(scope, url, 'W/"persisted-1"', '{"value":[1,2,3]}');
@@ -305,8 +360,8 @@ describe('ODataEtagCache AsyncStorage persistence', () => {
     await expect(hydrateODataEtagCache()).resolves.toBeUndefined();
   });
 
-  it('prevents pending timers, in-flight writes, and in-flight hydrations from resurrecting data after clearPersistedODataEtagCache', async () => {
-    const scope = getAuthScopeKey(makeJwt({ sub: 'bob', iss: 'https://auth.example.test' }));
+  it('prevents pending timers, in-flight writes, in-flight hydrations, and post-clear hydrations from resurrecting data', async () => {
+    const scope = getAuthScopeKey(makeSupabaseJwt({ sub: USER_B_SUB }));
     const url = 'https://example.test/odata/v4/api/Stampboxes';
 
     // 1. Pending debounce timer is cancelled by clearPersistedODataEtagCache
@@ -351,6 +406,8 @@ describe('ODataEtagCache AsyncStorage persistence', () => {
     );
 
     const hydratePromise = hydrateODataEtagCache();
+    // Allow hydrateODataEtagCache to pass pendingPersistWrite and enter AsyncStorage.getItem
+    await Promise.resolve();
     await clearPersistedODataEtagCache();
     releaseHydration(
       JSON.stringify({
@@ -361,22 +418,77 @@ describe('ODataEtagCache AsyncStorage persistence', () => {
     await hydratePromise;
 
     expect(odataEtagCache.get(scope, url)).toBeUndefined();
-  });
 
-  it('wires queryPersister.restoreClient and clearPersistedQueryCache to ETag persistence', async () => {
-    const scope = PUBLIC_ETAG_SCOPE;
-    const url = 'https://example.test/odata/v4/api/AppAnnouncements';
+    // 4. A hydration started after clear increments the epoch waits for queued removeItem
     await AsyncStorage.setItem(
       ODATA_ETAG_CACHE_STORAGE_KEY,
       JSON.stringify({
         version: 1,
-        entries: [{ key: `${scope}\0${url}`, etag: 'W/"ann-1"', bodyText: '{"value":[]}' }],
+        entries: [{ key: `${scope}\0${url}`, etag: 'W/"pre-remove"', bodyText: '{"old":true}' }],
       })
     );
+    const originalRemoveItem = AsyncStorage.removeItem.bind(AsyncStorage);
+    let releaseRemove!: () => void;
+    const removeGate = new Promise<void>((resolve) => {
+      releaseRemove = resolve;
+    });
+    jest.spyOn(AsyncStorage, 'removeItem').mockImplementationOnce(async (key) => {
+      await removeGate;
+      await originalRemoveItem(key);
+    });
 
-    await queryPersister.restoreClient();
+    const pendingClear = clearPersistedODataEtagCache();
+    // Start hydration while removeItem is still queued/running under the new epoch
+    const postClearHydration = hydrateODataEtagCache();
+    releaseRemove();
+    await Promise.all([pendingClear, postClearHydration]);
+
+    expect(odataEtagCache.get(scope, url)).toBeUndefined();
+  });
+
+  it('rejects oversized persisted snapshots before JSON.parse', async () => {
+    const parseSpy = jest.spyOn(JSON, 'parse');
+    const oversized = 'x'.repeat(DEFAULT_SNAPSHOT_MAX_BYTES + 16);
+    jest.spyOn(AsyncStorage, 'getItem').mockResolvedValueOnce(oversized);
+
+    await hydrateODataEtagCache();
+
+    expect(parseSpy).not.toHaveBeenCalled();
+    expect(odataEtagCache.size).toBe(0);
+  });
+
+  it('starts ETag hydration without blocking queryPersister.restoreClient and clears on clearPersistedQueryCache', async () => {
+    const scope = PUBLIC_ETAG_SCOPE;
+    const url = 'https://example.test/odata/v4/api/AppAnnouncements';
+    const snapshotJson = JSON.stringify({
+      version: 1,
+      entries: [{ key: `${scope}\0${url}`, etag: 'W/"ann-1"', bodyText: '{"value":[]}' }],
+    });
+    let releaseEtagRead!: (value: string | null) => void;
+    const prevGetItem = (AsyncStorage.getItem as jest.Mock).getMockImplementation();
+    const getItemSpy = jest.spyOn(AsyncStorage, 'getItem').mockImplementation((key, callback) => {
+      if (key === ODATA_ETAG_CACHE_STORAGE_KEY) {
+        return new Promise<string | null>((resolve) => {
+          releaseEtagRead = resolve;
+        });
+      }
+      return prevGetItem ? prevGetItem(key, callback) : Promise.resolve(null);
+    });
+
+    // restoreClient must resolve even while ETag hydration getItem is still pending
+    await expect(queryPersister.restoreClient()).resolves.toBeUndefined();
+    expect(odataEtagCache.get(scope, url)).toBeUndefined();
+
+    // Flush microtasks so hydrateODataEtagCache reaches AsyncStorage.getItem
+    await Promise.resolve();
+    releaseEtagRead(snapshotJson);
+    await Promise.resolve();
+    await Promise.resolve();
     expect(odataEtagCache.get(scope, url)?.etag).toBe('W/"ann-1"');
 
+    if (prevGetItem) {
+      getItemSpy.mockImplementation(prevGetItem);
+    }
     await clearPersistedQueryCache();
     expect(odataEtagCache.get(scope, url)).toBeUndefined();
     expect(await AsyncStorage.getItem(ODATA_ETAG_CACHE_STORAGE_KEY)).toBeNull();
@@ -554,24 +666,16 @@ describe('fetchOData & fetchPublicOData ETag integration', () => {
     );
   });
 
-  it('reuses cached ETag across JWT refreshes for the same user', async () => {
-    const token1 = makeJwt(
+  it('reuses cached ETag across trusted Supabase JWT refreshes for the same user', async () => {
+    const token1 = makeSupabaseJwt(
       {
-        iss: 'https://auth.example.test',
-        sub: 'hiker-99',
-        aud: 'authenticated',
-        role: 'authenticated',
         iat: 1700000000,
         exp: 1700003600,
       },
       'sig-initial'
     );
-    const token2 = makeJwt(
+    const token2 = makeSupabaseJwt(
       {
-        iss: 'https://auth.example.test',
-        sub: 'hiker-99',
-        aud: 'authenticated',
-        role: 'authenticated',
         iat: 1700003600,
         exp: 1700007200,
       },
@@ -603,5 +707,51 @@ describe('fetchOData & fetchPublicOData ETag integration', () => {
     expect((fetchMock.mock.calls[1][1]?.headers as Record<string, string>)['If-None-Match']).toBe(
       'W/"jwt-refresh-1"'
     );
+  });
+
+  it('prevents an in-flight authenticated GET from repopulating cache or returning stale 304 after logout', async () => {
+    const tokenA = makeSupabaseJwt({ sub: USER_A_SUB }, 'sig-a');
+    const scopeA = getAuthScopeKey(tokenA);
+    const serverInfoUrl = 'https://example.test/odata/v4/api/getServerInfo()';
+
+    // 1. In-flight 200 completing after clearPersistedODataEtagCache must NOT repopulate cache
+    let resolveDeferred200!: (response: Response) => void;
+    const fetchMock = jest.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveDeferred200 = resolve;
+        })
+    );
+    global.fetch = fetchMock as typeof fetch;
+
+    const inFlight200 = fetchServerInfo(tokenA);
+    await clearPersistedODataEtagCache();
+
+    resolveDeferred200(
+      mockResponse({
+        status: 200,
+        body: { version: '2.9.0', serverTime: 'stale-user-a' },
+        headers: { etag: 'W/"stale-200"' },
+      })
+    );
+    await inFlight200;
+    expect(odataEtagCache.get(scopeA, serverInfoUrl)).toBeUndefined();
+
+    // 2. In-flight 304 completing after clearPersistedODataEtagCache must NOT return pre-clear cached body
+    odataEtagCache.set(scopeA, serverInfoUrl, 'W/"pre-clear"', '{"version":"old-account","serverTime":"t0"}');
+    let resolveDeferred304!: (response: Response) => void;
+    global.fetch = jest.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveDeferred304 = resolve;
+        })
+    ) as typeof fetch;
+
+    const inFlight304 = fetchServerInfo(tokenA);
+    await clearPersistedODataEtagCache();
+    resolveDeferred304(mockResponse({ status: 304, headers: { etag: 'W/"pre-clear"' } }));
+
+    await expect(inFlight304).rejects.toThrow(/invalidated/i);
+    expect(odataEtagCache.get(scopeA, serverInfoUrl)).toBeUndefined();
   });
 });
