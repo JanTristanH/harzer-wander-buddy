@@ -47,7 +47,7 @@ export function BuddyLoading() {
               : require("@/assets/images/buddy/map-loop.webp")
           }
           accessibilityLabel="Buddy schaut in seine Wanderkarte"
-          style={{ width: 210, height: 280 }}
+          style={{ width: 240, height: 180, maxWidth: "100%" }}
           contentFit="contain"
         />
         <Text
