@@ -372,6 +372,8 @@ describe('Scoped query invalidation helpers', () => {
 
     unsubOffline();
     unsub();
+    await queryClient.cancelQueries();
+    onlineManager.setOnline(true);
     queryClient.clear();
   });
 });
