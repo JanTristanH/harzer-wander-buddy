@@ -294,8 +294,19 @@ verwendet werden. Das Speichern erfolgt separat vom Berechnen.
 Gespeicherte Touren cachen es in `Tours.previewSvg`; bestehende Touren erhalten
 fehlende Vorschaubilder beim Lesen. Änderungen an der POI-Liste erzeugen das Bild
 neu. Die große App-Vorschau verwendet weiterhin eine interaktive Karte.
+
+Zusätzlich rendert der Server für gespeicherte Touren `Tours.previewImage`: ein
+320×240-WebP (Data-URI, typisch 7–14 KB) aus gedämpften OSM-Rasterkacheln mit
+der Route darüber. Es entsteht beim Lesen der Tourliste, wenn der Client die
+Spalte anfordert und sie leer ist. Höchstens sechs Bilder pro Anfrage werden
+innerhalb von 1,5 s beantwortet, der Rest wird im Hintergrund gespeichert und
+beim nächsten Laden geliefert. Änderungen an der Route setzen das Bild zurück.
+Fehlschläge werden zehn Minuten lang nicht wiederholt; die App zeigt dann das
+SVG. Der Kachelserver ist über `TOUR_PREVIEW_TILE_URL` konfigurierbar
+(Standard `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, `off` deaktiviert
+das Rendern; `npm test` setzt `off`). Die App blendet „© OSM“ als Quellenangabe ein.
 Vor dem Start der aktualisierten App muss das Backend-Schema mit dem zusätzlichen
-Feld `Tours.previewSvg` deployt werden (`npm run deploy:postgres` für die
+Feldern `Tours.previewSvg` und `Tours.previewImage` deployt werden (`npm run deploy:postgres` für die
 Produktionsdatenbank). Das Seed-/SQLite-Deployment ist nur für lokale Testdaten.
 
 Die Suche ist durch `maxDepth` (2–24 Segmente, Standard 12) und 100.000 Suchzustände

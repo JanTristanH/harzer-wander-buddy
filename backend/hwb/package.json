@@ -30,7 +30,7 @@
   "scripts": {
     "dev:basic:cap": "npm run watch:basic",
     "dev:sso:cap": "npm run watch:sso",
-    "test": "node --test test/*.test.js",
+    "test": "TOUR_PREVIEW_TILE_URL=off node --test test/*.test.js",
     "start": "cds-serve",
     "watch": "cds watch",
     "deploy": "cds deploy",

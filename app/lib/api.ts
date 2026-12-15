@@ -178,6 +178,7 @@ type TourPathRow = {
 type TourRow = {
   ID: string;
   previewSvg?: string;
+  previewImage?: string;
   name?: string;
   distance?: number | string;
   duration?: number | string;
@@ -520,6 +521,8 @@ export type MapData = {
 export type Tour = {
   ID: string;
   previewSvg?: string;
+  /** Server-rendered WebP data URI with a raster map and the route. */
+  previewImage?: string;
   name: string;
   distance: number | null;
   duration: number | null;
@@ -1239,11 +1242,17 @@ function aggregateTourMetricsFromPath(path: TourPathEntry[]) {
   };
 }
 
+function safeImageDataUri(value: unknown) {
+  const trimmed = safeTrim(value);
+  return /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(trimmed) ? trimmed : undefined;
+}
+
 function normalizeTourRow(value: TourRow) {
   return {
     ID: value.ID,
     name: safeTrim(value.name) || 'Unbenannte Tour',
     previewSvg: safeTrim(value.previewSvg) || undefined,
+    previewImage: safeImageDataUri(value.previewImage),
     distance: toFiniteNumber(value.distance),
     duration: toFiniteNumber(value.duration),
     stampCount: toRoundedNumberOrNull(value.stampCount),
@@ -2494,6 +2503,7 @@ export async function fetchTours(accessToken: string, groupUserIds: string[] = [
       'newStampCountForUser',
       'idListTravelTimes',
       'previewSvg',
+      'previewImage',
       'totalElevationGain',
       'totalElevationLoss',
       'createdBy',
@@ -2539,6 +2549,7 @@ export async function fetchTourById(accessToken: string, tourId: string, groupUs
           'newStampCountForUser',
           'idListTravelTimes',
       'previewSvg',
+      'previewImage',
           'totalElevationGain',
           'totalElevationLoss',
           'createdBy',
