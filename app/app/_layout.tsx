@@ -1,3 +1,5 @@
+import { MotionPreference } from '@/hooks/motion-preference';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { NativeOfflineNotesProvider } from '@/lib/offline-notes';
 import { StampingSuccessHost } from '@/components/stamping-success-host';
 import {
@@ -133,8 +135,21 @@ function AppAnnouncementSession() {
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
+  const reduced = useReduceMotion();
+  const previousScheme = React.useRef(colorScheme);
+  React.useLayoutEffect(() => {
+    if (Platform.OS !== 'web' || previousScheme.current === colorScheme) return;
+    previousScheme.current = colorScheme;
+    const style = document.createElement('style');
+    style.textContent = '*, *::before, *::after { transition: none !important }';
+    document.head.appendChild(style);
+    // Commit the new palette before restoring transitions.
+    void document.documentElement.offsetWidth;
+    style.remove();
+  }, [colorScheme]);
 
   return (
+    <MotionPreference.Provider value={reduced}>
     <PersistQueryClientProvider client={queryClient} persistOptions={queryPersistOptions}>
       <ConnectivityProvider>
         <GestureHandlerRootView style={{ flex: 1 }}>
@@ -184,5 +199,6 @@ export default function RootLayout() {
         </GestureHandlerRootView>
       </ConnectivityProvider>
     </PersistQueryClientProvider>
+    </MotionPreference.Provider>
   );
 }

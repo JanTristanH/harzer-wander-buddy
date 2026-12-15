@@ -1,3 +1,4 @@
+import { DialogCard, MotionButton } from '@/components/ui/motion';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { Feather } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -235,7 +236,7 @@ export function GroupStampDialog({
 
   return (
     <Modal
-      animationType="fade"
+      animationType="none"
       onRequestClose={closeDialog}
       transparent
       visible={visible}>
@@ -247,7 +248,7 @@ export function GroupStampDialog({
           style={styles.modalBackdrop}
           testID="group-stamp-backdrop"
         />
-        <View accessibilityViewIsModal style={styles.modalCard}>
+        <DialogCard accessibilityViewIsModal style={styles.modalCard}>
           <View style={styles.modalHeader}>
             <View style={styles.modalHeading}>
               <Text style={styles.modalTitle}>Für Gruppe stempeln</Text>
@@ -408,29 +409,27 @@ export function GroupStampDialog({
           ) : null}
 
           <View style={styles.actions}>
-            <Pressable
+            <MotionButton
               accessibilityLabel="Gruppenstempel abbrechen"
               accessibilityRole="button"
               disabled={isSubmitting}
               onPress={closeDialog}
-              style={({ pressed }) => [
+              style={[
                 styles.secondaryButton,
                 isSubmitting && styles.buttonDisabled,
-                pressed && !isSubmitting && styles.pressed,
               ]}
               testID="group-stamp-cancel">
               <Text style={styles.secondaryButtonLabel}>Abbrechen</Text>
-            </Pressable>
-            <Pressable
+            </MotionButton>
+            <MotionButton
               accessibilityLabel="Ausgewählte Gruppe stempeln"
               accessibilityRole="button"
               accessibilityState={{ disabled: !canSubmit }}
               disabled={!canSubmit}
               onPress={() => void confirmGroupStamp()}
-              style={({ pressed }) => [
+              style={[
                 styles.primaryButton,
                 !canSubmit && styles.primaryButtonDisabled,
-                pressed && canSubmit && styles.pressed,
               ]}
               testID="group-stamp-confirm">
               {isSubmitting ? (
@@ -444,9 +443,9 @@ export function GroupStampDialog({
                   Gruppe stempeln
                 </Text>
               )}
-            </Pressable>
+            </MotionButton>
           </View>
-        </View>
+        </DialogCard>
       </View>
     </Modal>
   );

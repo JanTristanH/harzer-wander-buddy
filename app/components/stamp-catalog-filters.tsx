@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
   filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, paddingHorizontal: 2 },
   caption: { color: '#695479', fontSize: 12 },
   pressed: { opacity: 0.85 },
-  pressedScale: { opacity: 0.85, transform: [{ scale: 0.96 }] },
+  pressedScale: { opacity: 0.85, transform: [{ scale: 0.97 }] },
   chip: { minHeight: Design.touch, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 9, borderWidth: 1, borderColor: 'rgba(76,55,105,0.18)', borderRadius: 999, backgroundColor: '#faf8fd' },
   selected: { backgroundColor: SPECIAL_STAMP_COLOR, borderColor: SPECIAL_STAMP_COLOR },
   label: { color: '#4c3769', fontSize: 13, lineHeight: 18, fontWeight: '600' }, selectedLabel: { color: '#fff' },
