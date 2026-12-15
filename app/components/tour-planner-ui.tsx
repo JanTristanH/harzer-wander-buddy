@@ -153,7 +153,7 @@ export function TourThumbnail({
   size = 100,
 }: {
   svg?: string;
-  /** Server-rendered raster map preview; preferred over the plain route SVG. */
+  /** URL of the server-rendered map preview; preferred over the plain route SVG. */
   image?: string;
   size?: number;
 }) {
@@ -169,6 +169,8 @@ export function TourThumbnail({
         <View style={{ width: size, aspectRatio: 4 / 3, borderRadius: 14, overflow: 'hidden' }}>
           <Image
             source={{ uri: image }}
+            cachePolicy="disk"
+            recyclingKey={image}
             contentFit="cover"
             accessibilityLabel="Kartenvorschau des tatsächlichen Routenverlaufs"
             style={{ width: '100%', height: '100%' }}

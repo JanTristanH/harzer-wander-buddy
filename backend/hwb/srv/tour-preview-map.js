@@ -1,4 +1,4 @@
-// Renders the tour list thumbnail as one small WebP: a simplified map drawn from
+// Renders the tour list thumbnail as one small WebP buffer: a simplified map drawn from
 // OpenFreeMap vector tiles (same source as the app's main map) with the real route
 // on top. The result is cached on Tours.previewImage, so tiles are only requested
 // once per tour geometry. Only a handful of layers are drawn and no labels, which
@@ -265,8 +265,7 @@ async function renderTourMapPreview(edges, {
     + routeOverlaySvg(sampled.map(viewport.project), viewport.project(viewport.world[0]))
     + '</svg>';
 
-  const webp = await sharp(Buffer.from(svg)).webp({ quality: 70, effort: 5 }).toBuffer();
-  return `data:image/webp;base64,${webp.toString('base64')}`;
+  return sharp(Buffer.from(svg)).webp({ quality: 70, effort: 5 }).toBuffer();
 }
 
 module.exports = { renderTourMapPreview, computeViewport, tileJsonUrl };

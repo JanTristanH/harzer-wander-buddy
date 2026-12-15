@@ -171,8 +171,10 @@ entity StampNotes : cuid, managed {
 @cds.autoexpose
 entity Tours : cuid, managed {
     previewSvg            : LargeString @readonly;
-    /** WebP data URI: muted raster map with the route, rendered lazily on read */
+    /** Base64 WebP: simplified map with the route, served by GET /tour-preview/:ID.webp */
     previewImage          : LargeString @readonly;
+    /** Content hash of previewImage; null until rendered, used as cache-busting URL version */
+    previewImageVersion   : String(16) @readonly;
     name                  : String;
     /** distance in meters */
     distance              : Integer64;

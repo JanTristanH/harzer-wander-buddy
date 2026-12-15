@@ -295,8 +295,8 @@ Gespeicherte Touren cachen es in `Tours.previewSvg`; bestehende Touren erhalten
 fehlende Vorschaubilder beim Lesen. Änderungen an der POI-Liste erzeugen das Bild
 neu. Die große App-Vorschau verwendet weiterhin eine interaktive Karte.
 
-Zusätzlich rendert der Server für gespeicherte Touren `Tours.previewImage`: ein
-320×240-WebP (Data-URI, typisch 4–7 KB) mit einer vereinfachten Karte aus
+Zusätzlich rendert der Server für gespeicherte Touren ein 320×240-WebP
+(typisch 4–7 KB) mit einer vereinfachten Karte aus
 OpenFreeMap-Vektorkacheln (wie die Hauptkarte) und der Route darüber. Gezeichnet
 werden nur Wald, Wiesen, Siedlungen, Wasser, Straßen und Wege ohne Beschriftung
 (MVT → SVG → `sharp`, kein nativer GL-Renderer). Es entsteht beim Lesen der
@@ -307,8 +307,17 @@ setzen das Bild zurück. Fehlschläge werden zehn Minuten lang nicht wiederholt;
 App zeigt dann das SVG. Die Kartenquelle ist über `TOUR_PREVIEW_TILEJSON_URL`
 konfigurierbar (Standard `https://tiles.openfreemap.org/planet`, `off` deaktiviert
 das Rendern; `npm test` setzt `off`). Die App blendet „© OSM“ als Quellenangabe ein.
+
+Das Bild liegt Base64-kodiert in `Tours.previewImage` und wird nicht über OData
+ausgeliefert. Die API liefert nur `previewImageVersion` (16 Hex-Zeichen
+SHA-256 des Bildes; `null`, solange es fehlt). Die App lädt das Bild öffentlich
+über `GET /tour-preview/<ID>.webp?v=<previewImageVersion>` (Touren sind
+öffentlich). Passt `v` zur aktuellen Version, antwortet der Server mit
+`Cache-Control: public, max-age=31536000, immutable`, sonst mit 60 s und
+`stale-while-revalidate`. Die Version dient zugleich als ETag (304 bei
+`If-None-Match`).
 Vor dem Start der aktualisierten App muss das Backend-Schema mit dem zusätzlichen
-Feldern `Tours.previewSvg` und `Tours.previewImage` deployt werden (`npm run deploy:postgres` für die
+Feldern `Tours.previewSvg`, `Tours.previewImage` und `Tours.previewImageVersion` deployt werden (`npm run deploy:postgres` für die
 Produktionsdatenbank). Das Seed-/SQLite-Deployment ist nur für lokale Testdaten.
 
 Die Suche ist durch `maxDepth` (2–24 Segmente, Standard 12) und 100.000 Suchzustände
