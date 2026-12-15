@@ -20,6 +20,16 @@ entity AppAnnouncements {
     storeUrl      : String(300);
 }
 
+// Private storage. Only the dog actions expose a scoped view.
+entity DogPasses {
+    key userId : User;
+    name       : String(32);
+    picture    : LargeString;
+    frame      : String(16);
+    shared     : Boolean default false;
+    history    : LargeString;
+}
+
 entity BadgeProfiles {
     key userId : String(255);
     featured : LargeString;

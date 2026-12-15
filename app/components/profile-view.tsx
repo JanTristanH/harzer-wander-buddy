@@ -90,7 +90,9 @@ type CompareStampItem = {
 
 export type ProfileViewModel = {
   badgeUserId?: string;
-  mode: 'self' | 'user';
+  dogLink?: React.ReactNode;
+  mode: 'self' | 'user' | 'dog';
+  dogAlbum?: { frame?: string; title?: string; section: React.ReactNode };
   name: string;
   subtitle: string;
   headerAction?: HeaderAction;
@@ -510,9 +512,9 @@ export function ProfileErrorState({
 }
 
 export function ProfileView({ data }: { data: ProfileViewModel }) {
-  const badges = useBadgeAlbum(data.badgeUserId);
-  const selectedFrame = badges.data?.entries.find(entry => entry.id === badges.data?.selection.frame)?.frame;
-  const selectedTitle = badgeTitle(badges.data);
+  const badges = useBadgeAlbum(data.badgeUserId, data.mode !== 'dog');
+  const selectedFrame = data.mode === 'dog' ? data.dogAlbum?.frame : badges.data?.entries.find(entry => entry.id === badges.data?.selection.frame)?.frame;
+  const selectedTitle = data.mode === 'dog' ? data.dogAlbum?.title : badgeTitle(badges.data);
   const actionCard = data.actionCard;
   const [showAllVisits, setShowAllVisits] = useState(false);
   const [showAllFriends, setShowAllFriends] = useState(false);
@@ -648,6 +650,8 @@ export function ProfileView({ data }: { data: ProfileViewModel }) {
               ))}
         </View>
 
+        {data.dogLink}
+
         {data.showDeferredSkeletons ? (
           <View style={styles.actionCard}>
             <SkeletonBar width="34%" />
@@ -741,7 +745,7 @@ export function ProfileView({ data }: { data: ProfileViewModel }) {
           </View>
         ) : null}
 
-        <BadgeProfileSection album={badges.data} error={badges.error} own={data.mode === 'self'} />
+        {data.mode === 'dog' ? data.dogAlbum?.section : <BadgeProfileSection album={badges.data} error={badges.error} own={data.mode === 'self'} />}
         {data.achievements && data.achievements.length > 0 ? (
           <ProfileSection title="Erfolge & Meilensteine">
             <View style={styles.achievementRow}>

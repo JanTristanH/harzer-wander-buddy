@@ -1,3 +1,4 @@
+import { BadgeButton } from '@/components/badge-ui';
 import { useIsFocused } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
@@ -110,6 +111,7 @@ export default function ProfileScreen() {
 
     return {
       mode: 'self',
+      dogLink: <BadgeButton secondary onPress={() => router.push('/dog' as never)}>Hundeprofil &amp; Vier-Pfoten-Wanderpass</BadgeButton>,
       name: profileName,
       subtitle: '',
       headerAction: {

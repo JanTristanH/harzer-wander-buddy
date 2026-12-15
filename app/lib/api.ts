@@ -7,6 +7,7 @@ import { prepareProfileImageForUpload, type UploadableImage } from '@/lib/image-
 import { getAuthScopeKey, odataEtagCache, PUBLIC_ETAG_SCOPE } from '@/lib/odata-etag-cache';
 import buildODataQuery, { type QueryOptions } from 'odata-query';
 import type { BadgeAlbum, BadgeSelection } from '@/lib/badge-types';
+import type { DogPass, DogRequest } from './dog-visits';
 import type { StampingFeedback } from '@/lib/stamping-feedback';
 
 export async function fetchStampingFeedback(token: string, visitIds: string[]): Promise<StampingFeedback> {
@@ -4337,4 +4338,25 @@ export type ThemeCatalogItem = {
 
 export async function fetchThemeCatalog(accessToken: string) {
   return fetchCollection<ThemeCatalogItem>(accessToken, 'getThemeCatalog()');
+}
+
+export type SharedDog = { name: string; picture?: string; frame?: string; count: number };
+
+export async function fetchSharedDog(token: string, userId: string): Promise<SharedDog | null> {
+  const result = await mutateOData<{ value: string }>(token, buildUrl('readSharedDog'), {
+    method: 'POST', body: JSON.stringify({ userId }),
+  });
+  return JSON.parse(result.value);
+}
+
+export async function sendDogChanges(token: string, owner: string, changes: DogRequest[]): Promise<DogPass> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const result = await mutateOData<{ value: string }>(token, buildUrl('syncDogPass'), {
+      method: 'POST', signal: controller.signal, body: JSON.stringify({ owner, changes: JSON.stringify(changes) }),
+    });
+    const pass = JSON.parse(result.value);
+    return { ...pass, picture: pass.picture ?? undefined, frame: pass.frame ?? undefined };
+  } finally { clearTimeout(timeout); }
 }

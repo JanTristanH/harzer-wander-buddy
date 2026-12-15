@@ -48,6 +48,7 @@ export default function AutomaticTourScreen() {
   const colors = usePlannerColors();
   const { isAuthenticated, canPerformWrites, isOffline } = useAuth();
   const group = useHikingGroup();
+  const companionCount = group.selectedFriendIds.length + Number(!!group.dog?.selected);
   const { data: points = [], isPending: pointsPending } =
     usePointsOfInterestQuery();
   const { suggestions, generation } = useTourSuggestions();
@@ -71,8 +72,8 @@ export default function AutomaticTourScreen() {
   // An explicit solo selection stays solo even if the global group changes.
   useEffect(() => {
     if (step === 2 && audience === null && !group.isLoading)
-      setAudience(group.selectedFriendIds.length ? 'group' : 'solo');
-  }, [audience, group.isLoading, group.selectedFriendIds.length, step]);
+      setAudience(companionCount ? 'group' : 'solo');
+  }, [audience, group.isLoading, companionCount, step]);
 
   const validBudget = validateTimeBudget(minutes);
   const validDistance =
@@ -121,7 +122,7 @@ export default function AutomaticTourScreen() {
       !validBudget ||
       !validDistance ||
       audience === null ||
-      (audience === 'group' && group.selectedFriendIds.length === 0)
+      (audience === 'group' && companionCount === 0)
     )
       return;
     try {
@@ -502,9 +503,12 @@ export default function AutomaticTourScreen() {
                           </View>
                         ))}
                       </View>
-                      {!group.selectedFriendIds.length ? (
+                      {group.dog?.selected && <Text style={[styles.note, bodyStyle]}>
+                        Die Routensuche berücksichtigt nur die Stempel der Personen.
+                      </Text>}
+                      {!companionCount ? (
                         <Text style={[styles.note, bodyStyle]}>
-                          Wähle mindestens einen Freund aus oder plane mit „Nur
+                          Wähle mindestens einen Begleiter aus oder plane mit „Nur
                           ich“.
                         </Text>
                       ) : null}
@@ -553,7 +557,7 @@ export default function AutomaticTourScreen() {
                   style={[
                     styles.note,
                     bodyStyle,
-                  ]}>{`${minutes} Min. · ${start?.name ?? ''}${audience === 'group' ? ` · ${group.selectedFriendIds.length + 1} Personen` : ' · Nur du'}`}</Text>
+                  ]}>{`${minutes} Min. · ${start?.name ?? ''}${audience === 'group' ? ` · ${companionCount + 1} Mitglieder` : ' · Nur du'}`}</Text>
                 {generation.error ? (
                   <Text accessibilityRole="alert" style={styles.error}>
                     Die Vorschläge konnten nicht berechnet werden. Bitte
@@ -599,7 +603,7 @@ export default function AutomaticTourScreen() {
                   !canPerformWrites ||
                   generation.isPending ||
                   audience === null ||
-                  (audience === 'group' && !group.selectedFriendIds.length)
+                  (audience === 'group' && !companionCount)
                 }
                 onPress={() => void generate()}
               />

@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Pressable, Text } from 'react-native';
 
@@ -50,7 +51,7 @@ function friend(id: string, name: string) {
 
 function GroupHarness() {
   const {
-    addFriend,
+    dog, addFriend,
     clearGroup,
     groupUserIds,
     members,
@@ -62,6 +63,7 @@ function GroupHarness() {
 
   return (
     <>
+      {dog?.name && <Pressable testID="select-dog" onPress={() => dog.select(true)} />}
       <Text testID="selected-friend-ids">{selectedFriendIds.join(',')}</Text>
       <Text testID="group-user-ids">{groupUserIds.join(',')}</Text>
       <Text testID="member-ids">{members.map((member) => member.id).join(',')}</Text>
@@ -106,8 +108,21 @@ describe('HikingGroupProvider', () => {
     };
   });
 
-  it('keeps only accepted overview friends selectable and adds self only to groupUserIds', () => {
+  it('includes the dog in the visible group only and clears it with the group', async () => {
+    await AsyncStorage.setItem('@hwb:dog-name:user-1', 'Lotte');
     renderGroup();
+    fireEvent.press(await screen.findByTestId('select-dog'));
+    expect(readText('selected-member-ids')).toBe('local:dog');
+    expect(readText('group-user-ids')).toBe('user-1');
+    expect(readText('selected-friend-ids')).toBe('');
+    fireEvent.press(screen.getByTestId('clear-group'));
+    expect(readText('selected-member-ids')).toBe('');
+    await AsyncStorage.clear();
+  });
+
+  it('keeps only accepted overview friends selectable and adds self only to groupUserIds', async () => {
+    renderGroup();
+    await act(async () => {});
 
     expect(readText('selected-friend-ids')).toBe('');
     expect(readText('group-user-ids')).toBe('user-1');

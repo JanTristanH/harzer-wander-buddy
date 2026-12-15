@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
 
+import { addDogVisit } from '@/lib/dog-visits';
 import type { Stampbox } from '@/lib/api';
 jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => ({data:undefined}) }));
 
@@ -121,12 +122,32 @@ describe('StampsScreen', () => {
     });
   }
 
+  it('filters dog visits independently of personal visits', async () => {
+    await addDogVisit('owner', 'dog-only');
+    mockGuestData([]);
+    mockUseAuth.mockReturnValue({ isAuthenticated: true, currentUserProfile: { id: 'owner' } });
+    mockUseFilteredStampsOverviewQuery.mockReturnValue({
+      data: { stamps: [
+        createStamp({ ID: 'dog-only' }),
+        createStamp({ ID: 'person-only', number: '002', hasVisited: true }),
+      ] },
+    });
+    await renderScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Mein Hund (1)' }));
+    expect(screen.getByTestId('stamp-list-item-dog-only')).toBeOnTheScreen();
+    expect(screen.queryByTestId('stamp-list-item-person-only')).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Besucht' }));
+    expect(screen.getByTestId('stamp-list-item-person-only')).toBeOnTheScreen();
+    expect(screen.queryByTestId('stamp-list-item-dog-only')).toBeNull();
+  });
+
   it('offers catalog filters without exposing personal progress to guests', async () => {
     mockGuestData([
       createStamp({ ID: 'regular', number: '1', hasVisited: true }),
       createStamp({ ID: 'special', number: '9901', name: 'Jungborn', stampType: 'special', catalogKey: 'special-jungborn', themeKeys: '["grenzweg"]', hasVisited: true }),
     ]);
     await renderScreen();
+    expect(screen.queryByText(/Mein Hund/)).toBeNull();
     expect(screen.getByText('Harz entdecken')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Unbesucht' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Besucht' })).toBeNull();
