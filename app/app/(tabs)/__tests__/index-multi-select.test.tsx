@@ -1,6 +1,8 @@
 import { subscribeStampingSuccess } from '@/lib/stamping-feedback';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
+import { State } from 'react-native-gesture-handler';
+import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 
 import StampsScreen from '@/app/(tabs)/index';
 
@@ -51,6 +53,17 @@ async function openScreen() {
 }
 function hold(id: string) {
   fireEvent(screen.getByTestId(`stamp-list-item-${id}`), 'longPress');
+}
+
+function swipe(id: string, translationX: number) {
+  const testID = `stamp-swipe-${id}`;
+  fireEvent(screen.getByTestId(testID), 'layout', { nativeEvent: { layout: { width: 350 } } });
+  fireGestureHandler(getByGestureTestId(testID), [
+    { state: State.BEGAN, translationX: 0 },
+    { state: State.ACTIVE, translationX },
+    { state: State.END, translationX },
+  ]);
+  jest.runAllTicks();
 }
 
 beforeEach(() => {
@@ -112,6 +125,58 @@ it('hides the booklet scanner button while scrolling and opens the scanner once 
   expect(button()).toBeNull();
   fireEvent.press(screen.getByText('Scanner schließen'));
   expect(button()).toBeTruthy();
+});
+
+it('reveals both actions, disables the unavailable one, and stamps on a full left swipe', async () => {
+  await openScreen();
+  await act(async () => { swipe('open', -100); });
+  expect(screen.getByRole('button', { name: 'Stempeln' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Stempel entfernen' })).toBeDisabled();
+  expect(mockCreate).not.toHaveBeenCalled();
+
+  await act(async () => { swipe('open', -200); });
+  expect(mockCreate.mock.calls).toEqual([['test-token', 'open']]);
+  expect(screen.queryByRole('button', { name: 'Stempeln' })).toBeNull();
+  expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
+  expect(mockPush).not.toHaveBeenCalled();
+});
+
+it('closes open swipe actions when tapping another row or switching filters', async () => {
+  await openScreen();
+  await act(async () => { swipe('open', -100); });
+  fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
+  expect(screen.queryByRole('button', { name: 'Stempeln' })).toBeNull();
+  expect(mockPush).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
+  expect(mockPush).toHaveBeenCalledWith('/stamps/visited');
+
+  await act(async () => { swipe('visited', -100); });
+  fireEvent.press(screen.getByRole('button', { name: 'Besucht', exact: true }));
+  expect(screen.getByTestId('stamp-list-item-visited')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Stempel entfernen' })).toBeNull();
+});
+
+it('allows another visit and confirmed removal on a visited place', async () => {
+  mockVisits.mockResolvedValue([{ ID: 'visit-1' }]);
+  await openScreen();
+  await act(async () => { swipe('visited', -100); });
+  expect(screen.getByRole('button', { name: 'Stempeln' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Stempel entfernen' })).toBeEnabled();
+  expect(mockCreate).not.toHaveBeenCalled();
+
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Stempeln' })); });
+  expect(mockCreate.mock.calls).toEqual([['test-token', 'visited']]);
+  await act(async () => { swipe('visited', -300); });
+  expect(mockCreate.mock.calls).toEqual([['test-token', 'visited'], ['test-token', 'visited']]);
+  expect(mockVisits).not.toHaveBeenCalled();
+
+  await act(async () => { swipe('visited', -100); });
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Stempel entfernen' })); });
+  expect(mockVisits).toHaveBeenCalledWith('test-token', 'visited', 'self');
+  expect(screen.getByText('1 Besuch an dieser Stempelstelle wird entfernt.')).toBeTruthy();
+  expect(mockDelete).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.press(screen.getByText('Jetzt entfernen')); });
+  expect(mockDelete).toHaveBeenCalledWith('test-token', 'visit-1');
 });
 
 it('stamps every selected place including existing visits and exits selection', async () => {
