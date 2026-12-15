@@ -29,8 +29,8 @@ function createLimiter(concurrency, maxWaiting) {
 // previewImageVersion (a hash of the route) and clients request
 // /tour-preview/<ID>.webp?v=<version>. The image is rendered on demand inside this
 // request (CPU is allocated while a request is active, also on Cloud Run with request
-// based billing) and stored, so later requests are a single DB read. The content is
-// deterministic per version, so a matching version is immutable.
+// based billing) and stored, so later requests are a single DB read. A version always
+// shows the same route, so a matching version is immutable.
 function registerTourPreviewRoute(app, {
   loadTour = loadTourFromDb,
   loadEdges = loadEdgesFromDb,
@@ -46,11 +46,32 @@ function registerTourPreviewRoute(app, {
   const limit = createLimiter(concurrency, maxWaiting);
   const inFlight = new Map();
   const failures = new Map();
+  // Requests waiting for any render, including those sharing an in-flight job,
+  // so a burst for one slow tour cannot hold an unbounded number of request slots.
+  let waitingRequests = 0;
+
+  function recentlyFailed(key) {
+    const failedAt = failures.get(key);
+    if (failedAt === undefined) return false;
+    if (now() - failedAt < failureBackoffMs) return true;
+    failures.delete(key);
+    return false;
+  }
+
+  async function renderForRequest(id, version, idList) {
+    if (waitingRequests >= maxWaiting) throw new OverloadedError('Too many requests waiting for previews.');
+    waitingRequests += 1;
+    try {
+      return await renderOnce(id, version, idList);
+    } finally {
+      waitingRequests -= 1;
+    }
+  }
 
   function renderOnce(id, version, idList) {
     const key = `${id}:${version}`;
     if (inFlight.has(key)) return inFlight.get(key);
-    if (now() - (failures.get(key) || 0) < failureBackoffMs) return Promise.resolve(null);
+    if (recentlyFailed(key)) return Promise.resolve(null);
     const job = limit(async () => {
       const edges = await loadEdges(idList.split(';').filter(Boolean));
       const webp = await render(edges);
@@ -64,7 +85,10 @@ function registerTourPreviewRoute(app, {
       return null;
     }).then((image) => {
       if (image) failures.delete(key);
-      else failures.set(key, now());
+      else {
+        failures.set(key, now());
+        if (failures.size > 1000) failures.delete(failures.keys().next().value);
+      }
       return image;
     }).finally(() => inFlight.delete(key));
     inFlight.set(key, job);
@@ -80,11 +104,15 @@ function registerTourPreviewRoute(app, {
       const version = routePreviewVersion(tour?.idListTravelTimes);
       if (!version) return res.sendStatus(404);
 
-      const etag = `"${version}"`;
+      // Weak: the version identifies the route, while upstream tile data can change
+      // the bytes of a later re-render slightly.
+      const etag = `W/"${version}"`;
       const cacheControl = req.query.v === version
         ? 'public, max-age=31536000, immutable'
         : 'public, max-age=60, stale-while-revalidate=300';
-      if (req.headers['if-none-match'] === etag) {
+      const ifNoneMatch = String(req.headers['if-none-match'] || '')
+        .split(',').map((tag) => tag.trim().replace(/^W\//, ''));
+      if (ifNoneMatch.includes(`"${version}"`)) {
         res.setHeader('ETag', etag);
         res.setHeader('Cache-Control', cacheControl);
         return res.sendStatus(304);
@@ -93,7 +121,7 @@ function registerTourPreviewRoute(app, {
       let image = tour.previewImageVersion === version ? tour.previewImage : null;
       if (!image && enabled()) {
         try {
-          image = await renderOnce(id, version, tour.idListTravelTimes);
+          image = await renderForRequest(id, version, tour.idListTravelTimes);
         } catch (error) {
           if (!(error instanceof OverloadedError)) throw error;
           res.setHeader('Retry-After', '5');

@@ -40,7 +40,7 @@ test('serves a stored image for the current route immutably without rendering', 
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('content-type'), 'image/webp');
     assert.equal(response.headers.get('cache-control'), 'public, max-age=31536000, immutable');
-    assert.equal(response.headers.get('etag'), `"${VERSION}"`);
+    assert.equal(response.headers.get('etag'), `W/"${VERSION}"`);
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), IMAGE);
     assert.equal(calls.render, 0);
   });
@@ -82,7 +82,7 @@ test('failed renders answer with a non-cacheable 404 and back off', async () => 
 
 test('answers 304 for a matching ETag and keeps short caching for other versions', async () => {
   await withServer({ tours: stored }, async (base) => {
-    const notModified = await fetch(`${base}/tour-preview/${ID}.webp?v=${VERSION}`, { headers: { 'If-None-Match': `"${VERSION}"` } });
+    const notModified = await fetch(`${base}/tour-preview/${ID}.webp?v=${VERSION}`, { headers: { 'If-None-Match': `W/"${VERSION}"` } });
     assert.equal(notModified.status, 304);
     const other = await fetch(`${base}/tour-preview/${ID}.webp?v=outdated`);
     assert.equal(other.status, 200);
@@ -111,4 +111,20 @@ test('the limiter caps concurrency and rejects work beyond the waiting limit', a
   const results = await Promise.allSettled([task(), task(), task(), task()]);
   assert.equal(peak, 2);
   assert.equal(results.filter((r) => r.status === 'rejected' && r.reason instanceof OverloadedError).length, 1);
+});
+
+test('caps requests waiting on renders, including those sharing one in-flight job', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  await withServer({ tours: notRendered, render: async () => { await gate; return IMAGE; }, route: { maxWaiting: 2 } }, async (base, calls) => {
+    const url = `${base}/tour-preview/${ID}.webp?v=${VERSION}`;
+    const waiting = [fetch(url), fetch(url)];
+    await new Promise((r) => setTimeout(r, 30));
+    const rejected = await fetch(url);
+    assert.equal(rejected.status, 503);
+    assert.equal(rejected.headers.get('retry-after'), '5');
+    release();
+    for (const response of await Promise.all(waiting)) assert.equal(response.status, 200);
+    assert.equal(calls.render, 1);
+  });
 });

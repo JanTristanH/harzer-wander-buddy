@@ -303,19 +303,24 @@ und Wege ohne Beschriftung (MVT → SVG → `sharp`, kein nativer GL-Renderer).
 - Die API liefert `previewImageVersion`, einen Hash aus `idListTravelTimes` und der
   Stil-Version (`PREVIEW_STYLE_VERSION` in `srv/tour-preview-map.js`). Er wird beim
   Lesen berechnet; jede Routenänderung, auch per `PATCH`, ergibt eine neue Version.
+  Ein `PATCH` auf `idListTravelTimes` wird wie das Anlegen geprüft (verbundene,
+  vorhandene Segmente, höchstens 63 wegen `Tour2TravelTime.rank`) und aktualisiert
+  Kennzahlen, SVG und Links; eine leere Route wird mit `400` abgelehnt.
   Ohne `idListTravelTimes` im `$select` oder bei abgeschaltetem Rendering ist sie `null`.
 - Die App lädt öffentlich `GET /tour-preview/<ID>.webp?v=<previewImageVersion>`
   (Touren sind öffentlich). Fehlt das gespeicherte Bild für diese Version, rendert
   der Endpunkt es innerhalb des Requests (CPU auch bei Cloud Run mit
   request-basierter Abrechnung zugeteilt), speichert es Base64-kodiert in
   `Tours.previewImage` und liefert es aus. Kein Hintergrundjob, die Tourliste wartet
-  nie. Höchstens zwei Renderings gleichzeitig, gleiche Anfragen werden
-  zusammengefasst, mehr als 32 wartende ergeben `503` mit `Retry-After`.
+  nie. Höchstens zwei Renderings gleichzeitig, gleiche Anfragen und gleichzeitige
+  Kachel-Downloads werden zusammengefasst; mehr als 32 auf Renderings wartende
+  Requests ergeben `503` mit `Retry-After`.
 - Passt `v` zur aktuellen Version: `Cache-Control: public, max-age=31536000,
-  immutable`, sonst 60 s mit `stale-while-revalidate`. Die Version ist der ETag
-  (304 bei `If-None-Match`). Schlägt das Rendern fehl, antwortet der Endpunkt mit
+  immutable`, sonst 60 s mit `stale-while-revalidate`. Die Version ist ein
+  schwacher ETag (304 bei `If-None-Match`), weil neue Kacheldaten die Bytes eines
+  späteren Renderings leicht ändern können. Schlägt das Rendern fehl, antwortet der Endpunkt mit
   `404` und `no-store` und versucht es für diese Version erst nach 60 s erneut; die
-  App zeigt dann wie bei Ladefehlern das SVG.
+  App zeigt dann wie bei Ladefehlern das SVG und versucht es nach 30 s erneut.
 - Die Kachelvorlage aus der TileJSON muss HTTPS auf demselben Host wie die
   konfigurierte TileJSON verwenden; Redirects werden nicht verfolgt. Der
   Kachel-Cache ist auf 32 MiB begrenzt, einzelne Kacheln auf 2 MiB.
@@ -323,7 +328,7 @@ und Wege ohne Beschriftung (MVT → SVG → `sharp`, kein nativer GL-Renderer).
   `https://tiles.openfreemap.org/planet`, `off` deaktiviert das Rendern; `npm test`
   setzt `off`). Die App zeigt „© OSM“ auf dem Bild und unter der Tourliste die
   vollständige Quellenangabe (OpenFreeMap © OpenMapTiles, Daten ©
-  OpenStreetMap-Mitwirkende).
+  OpenStreetMap-Mitwirkende) mit Link auf openstreetmap.org/copyright.
 
 Die Felder `Tours.previewSvg`, `Tours.previewImage` und `Tours.previewImageVersion`
 legt der Produktionscontainer beim Start an (`util/startProduction.js` führt
