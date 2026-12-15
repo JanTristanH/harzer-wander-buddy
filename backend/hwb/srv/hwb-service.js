@@ -16,7 +16,7 @@ const routingManager = require('./routingManager');
 const tourAutomation = require('./tour-automation');
 const { createTourPreview } = require('./tour-preview');
 const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
-const { compactPositionString } = require('./route-geometry');
+const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
 
 const MAX_REQUESTS_PER_CALL = process.env.MAX_REQUESTS_PER_CALL ? process.env.MAX_REQUESTS_PER_CALL : 1000;
 const PLACE_SEARCH_MIN_QUERY_LENGTH = 3;
@@ -44,6 +44,9 @@ module.exports = class api extends cds.ApplicationService {
     require('./special-stamp-catalog').register(this);
 
     this.on('READ', `Stampboxes`, onStampboxesRead.bind(this))
+    this.after('READ', 'Stampboxes', compactCoordinatesResult);
+    this.after('READ', 'ParkingSpots', compactCoordinatesResult);
+    this.after('READ', 'AllPointsOfInterest', compactCoordinatesResult);
 
     this.on('READ', 'Tours', onTourRead.bind(this));
 

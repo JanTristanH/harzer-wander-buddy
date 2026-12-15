@@ -6,7 +6,7 @@ import {
 } from '@/lib/api';
 import {
   CORE_QUERY_STALE_TIME, fetchSharedFriendsOverview, fetchSharedInactiveStampPois, fetchSharedParkingSpots,
-  fetchSharedStampsOverview, queryKeys, type TourDetailData,
+  fetchSharedStampsOverview, getCatalogMutationEpoch, isCatalogMutationInProgress, queryKeys, type TourDetailData,
 } from '@/lib/queries';
 
 const CORE_SYNC_METADATA_KEY = 'hwb-core-offline-sync-v1';
@@ -69,59 +69,90 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
     return state?.data !== undefined && !state.isInvalidated;
   })) return;
 
-  const staleTime = params.force ? 0 : CORE_QUERY_STALE_TIME;
-  const overview = await fetchSharedStampsOverview(client, params.accessToken, userId, undefined, params.force);
-  if (!current()) return;
-  const [friends, mapData, inactiveStamps, tours] = await Promise.all([
-    fetchSharedFriendsOverview(client, params.accessToken, userId, params.force),
-    client.fetchQuery({
-      queryKey: queryKeys.mapData(userId), staleTime,
-      queryFn: async () => {
-        const parkingSpots = await fetchSharedParkingSpots(
-          client, params.accessToken, userId, params.force
-        );
-        return fetchMapData(
-          params.accessToken, userId, overview.stamps, overview.lastVisited, 'validToday', undefined, parkingSpots
-        );
-      },
-    }),
-    fetchSharedInactiveStampPois(client, params.accessToken, userId, params.force),
-    client.fetchQuery({
-      queryKey: queryKeys.toursOverview(userId), staleTime,
-      queryFn: () => fetchTours(params.accessToken, [userId]),
-    }),
-  ]);
-  if (!current()) return;
-  client.setQueryData(
-    queryKeys.pointsOfInterest(userId),
-    buildPointsOfInterestFromCatalog(overview.stamps, mapData.parkingSpots, inactiveStamps)
-  );
-  await client.fetchQuery({
-    queryKey: queryKeys.profileOverview(userId), staleTime,
-    queryFn: async () => {
-      const profile = params.currentUserProfile?.id === userId ? params.currentUserProfile
-        : await client.fetchQuery({
-          queryKey: ['current-user-profile', userId], staleTime,
-          queryFn: () => fetchCurrentUserProfile(params.accessToken),
-        });
-      return fetchProfileOverview(params.accessToken, userId, profile, overview.stamps, friends);
-    },
-  });
-  if (!current()) return;
+  if (isCatalogMutationInProgress(client, userId)) return;
+  const catalogEpoch = getCatalogMutationEpoch(client, userId);
+  const isSyncCurrent = () =>
+    current() &&
+    !isCatalogMutationInProgress(client, userId) &&
+    getCatalogMutationEpoch(client, userId) === catalogEpoch;
 
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(TOUR_PREFETCH_CONCURRENCY, tours.length) }, async () => {
-    while (next < tours.length && current()) {
-      const tour = tours[next++];
-      await client.fetchQuery<TourDetailData>({
-        queryKey: queryKeys.tourDetail(userId, tour.ID), staleTime,
-        // The overview already contains exactly the fields fetched by fetchTourById.
-        queryFn: async () => ({ tour, path: await fetchTourPath(params.accessToken, tour.ID) }),
-      });
-    }
-  }));
-  if (!current()) return;
-  await AsyncStorage.setItem(CORE_SYNC_METADATA_KEY, JSON.stringify({
-    schemaVersion: CORE_SYNC_SCHEMA_VERSION, userId, lastSyncAt: new Date().toISOString(),
-  } satisfies CoreOfflineSyncMetadata));
+  const staleTime = params.force ? 0 : CORE_QUERY_STALE_TIME;
+  let forceParking = Boolean(params.force);
+  try {
+    const overview = await fetchSharedStampsOverview(client, params.accessToken, userId, undefined, params.force);
+    if (!isSyncCurrent()) return;
+    const [, mapData, inactiveStamps, tours] = await Promise.all([
+      fetchSharedFriendsOverview(client, params.accessToken, userId, params.force),
+      client.fetchQuery({
+        queryKey: queryKeys.mapData(userId), staleTime,
+        queryFn: async () => {
+          // Read the current shared catalog instead of closing over pre-save sync state so a
+          // save-triggered refetch never republishes stale stamps or parking spots.
+          const shouldForceParking = forceParking && isSyncCurrent();
+          forceParking = false;
+          const [currentOverview, parkingSpots] = await Promise.all([
+            fetchSharedStampsOverview(client, params.accessToken, userId, undefined, false),
+            fetchSharedParkingSpots(
+              client, params.accessToken, userId, shouldForceParking
+            ),
+          ]);
+          return fetchMapData(
+            params.accessToken,
+            userId,
+            currentOverview.stamps,
+            currentOverview.lastVisited,
+            'validToday',
+            undefined,
+            parkingSpots
+          );
+        },
+      }),
+      fetchSharedInactiveStampPois(client, params.accessToken, userId, params.force),
+      client.fetchQuery({
+        queryKey: queryKeys.toursOverview(userId), staleTime,
+        queryFn: () => fetchTours(params.accessToken, [userId]),
+      }),
+    ]);
+    if (!isSyncCurrent()) return;
+    client.setQueryData(
+      queryKeys.pointsOfInterest(userId),
+      buildPointsOfInterestFromCatalog(overview.stamps, mapData.parkingSpots, inactiveStamps)
+    );
+    await client.fetchQuery({
+      queryKey: queryKeys.profileOverview(userId), staleTime,
+      queryFn: async () => {
+        const [currentOverview, currentFriends, profile] = await Promise.all([
+          fetchSharedStampsOverview(client, params.accessToken, userId, undefined, false),
+          fetchSharedFriendsOverview(client, params.accessToken, userId, false),
+          params.currentUserProfile?.id === userId
+            ? Promise.resolve(params.currentUserProfile)
+            : client.fetchQuery({
+              queryKey: ['current-user-profile', userId], staleTime,
+              queryFn: () => fetchCurrentUserProfile(params.accessToken),
+            }),
+        ]);
+        return fetchProfileOverview(params.accessToken, userId, profile, currentOverview.stamps, currentFriends);
+      },
+    });
+    if (!isSyncCurrent()) return;
+
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(TOUR_PREFETCH_CONCURRENCY, tours.length) }, async () => {
+      while (next < tours.length && isSyncCurrent()) {
+        const tour = tours[next++];
+        await client.fetchQuery<TourDetailData>({
+          queryKey: queryKeys.tourDetail(userId, tour.ID), staleTime,
+          // The overview already contains exactly the fields fetched by fetchTourById.
+          queryFn: async () => ({ tour, path: await fetchTourPath(params.accessToken, tour.ID) }),
+        });
+      }
+    }));
+    if (!isSyncCurrent()) return;
+    await AsyncStorage.setItem(CORE_SYNC_METADATA_KEY, JSON.stringify({
+      schemaVersion: CORE_SYNC_SCHEMA_VERSION, userId, lastSyncAt: new Date().toISOString(),
+    } satisfies CoreOfflineSyncMetadata));
+  } catch (error) {
+    if (!isSyncCurrent()) return;
+    throw error;
+  }
 }

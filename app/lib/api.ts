@@ -2450,10 +2450,31 @@ function sortStampboxes(rows: Stampbox[]) {
   });
 }
 
+const STAMPBOX_LIST_SELECT_FIELDS = [
+  'ID',
+  'number', 'stampType', 'catalogKey', 'themeKeys', 'locationStatus', 'availability', 'identityStatus', 'activeNotices',
+  'orderBy',
+  'name',
+  'description',
+  'heroImageUrl',
+  'image',
+  'validTo',
+  'latitude',
+  'longitude',
+] as const;
+
+const STAMPBOX_DETAIL_ONLY_SELECT_FIELDS = [
+  'sourceUrl',
+  'sourceCheckedAt',
+  'imageCaption',
+  'validFrom',
+] as const;
+
 export async function fetchStampboxes(
   accessToken: string,
   mode: StampboxFetchMode = 'default',
-  groupUserIds?: string[]
+  groupUserIds?: string[],
+  options?: { includeDetails?: boolean }
 ) {
   const filter = combineODataFilters(
     buildGroupStampingsFilter(groupUserIds),
@@ -2462,18 +2483,8 @@ export async function fetchStampboxes(
 
   const rows = await fetchCollection<Stampbox>(accessToken, 'Stampboxes', {
     select: [
-      'ID',
-      'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices',
-      'orderBy',
-      'name',
-      'description',
-      'heroImageUrl',
-      'image',
-      'imageCaption',
-      'validFrom',
-      'validTo',
-      'latitude',
-      'longitude',
+      ...STAMPBOX_LIST_SELECT_FIELDS,
+      ...(options?.includeDetails ? STAMPBOX_DETAIL_ONLY_SELECT_FIELDS : []),
       'hasVisited',
       'groupSize',
       'totalGroupStampings',
@@ -2562,20 +2573,7 @@ export async function fetchPublicStampboxes(mode: StampboxFetchMode = 'default')
   const filter = buildStampboxModeFilter(mode);
 
   const rows = await fetchPublicCollection<Stampbox>('Stampboxes', {
-    select: [
-      'ID',
-      'number', 'stampType', 'catalogKey', 'themeKeys', 'sourceUrl', 'sourceCheckedAt', 'locationStatus', 'availability', 'identityStatus', 'activeNotices',
-      'orderBy',
-      'name',
-      'description',
-      'heroImageUrl',
-      'image',
-      'imageCaption',
-      'validFrom',
-      'validTo',
-      'latitude',
-      'longitude',
-    ],
+    select: [...STAMPBOX_LIST_SELECT_FIELDS],
     orderBy: 'orderBy asc',
     top: 1000,
     ...(filter ? { filter } : {}),
@@ -3656,7 +3654,7 @@ export async function fetchProfileOverview(
       : fetchStampboxes(accessToken, 'validToday', resolvedCurrentUserId ? [resolvedCurrentUserId] : undefined),
     resolvedCurrentUserId
       ? fetchCollection<Stamping>(accessToken, 'Stampings', {
-          select: ['ID', 'visitedAt', 'createdAt', 'createdBy', 'stamp_ID'],
+          select: ['ID', 'visitedAt', 'createdAt', 'stamp_ID'],
           filter: buildStringEqualsFilter('createdBy', resolvedCurrentUserId),
           orderBy: 'visitedAt desc,createdAt desc',
           top: 250,
