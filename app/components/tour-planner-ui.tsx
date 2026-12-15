@@ -157,8 +157,14 @@ export function TourThumbnail({
   image?: string;
   size?: number;
 }) {
-  // Offline, overloaded or not yet renderable: fall back to the route SVG.
+  // Offline, overloaded or not yet renderable: fall back to the route SVG and retry
+  // the same URL later (switching back remounts the image and loads it again).
   const [failedImage, setFailedImage] = useState<string | null>(null);
+  useEffect(() => {
+    if (!failedImage) return;
+    const timer = setTimeout(() => setFailedImage(null), 30_000);
+    return () => clearTimeout(timer);
+  }, [failedImage]);
   if (image && failedImage !== image) {
     return (
       <View

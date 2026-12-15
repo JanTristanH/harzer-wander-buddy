@@ -55,12 +55,17 @@ module.exports = class api extends cds.ApplicationService {
       return upsertTourDetailsById(req, this.entities('hwb.db'));
     });
     // A route change via PATCH gets the same validation, stats and previews as a new tour.
-    this.before('UPDATE', 'Tours', prepareCreatedTour);
-    this.after('UPDATE', 'Tours', async (_, req) => {
-      if (req.data.idListTravelTimes === undefined || !req.data.ID) return;
+    this.before('UPDATE', 'Tours', async (req) => {
+      if (req.data.idListTravelTimes === undefined) return;
+      if (!String(req.data.idListTravelTimes || '').split(';').some(Boolean)) {
+        return req.reject(400, 'A tour route cannot be cleared; delete the tour instead.');
+      }
+      await prepareCreatedTour.call(this, req);
+      if (req.errors?.length || !req.data.ID) return;
+      // Links first, then the tour row: the same lock order as updateTourByPOIList.
       const entities = this.entities('hwb.db');
       await DELETE.from(entities.Tour2TravelTime).where({ tour_ID: req.data.ID });
-      return upsertTourDetailsById(req.data, entities);
+      await upsertTourDetailsById(req.data, entities);
     });
 
     this.on('calculateTravelTimesNNearestNeighbors', calculateTravelTimesNNearestNeighbors.bind(this))
@@ -660,6 +665,10 @@ async function prepareCreatedTour(req) {
   const db = this.entities('hwb.db');
   const ids = (req.data.idListTravelTimes || '').split(';').filter(Boolean);
   if (!ids.length) return;
+  // Tour2TravelTime.rank is Int16 and ranks advance in steps of 512.
+  if (ids.length * 512 > 32767) {
+    return req.reject(400, 'A tour can contain at most 63 route segments.');
+  }
   const edges = await SELECT.from(db.TravelTimes).where({ ID: { in: ids } });
   const byId = new Map(edges.map(edge => [edge.ID, edge]));
   if (ids.some(id => !byId.has(id)) || new Set(ids).size !== ids.length) {

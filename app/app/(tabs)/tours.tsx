@@ -5,6 +5,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
+  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -530,7 +531,10 @@ export default function ToursTabScreen() {
           </View>
         }
         ListFooterComponent={tours.some((tour) => tour.previewImageUrl) ? (
-          <Text style={styles.mapAttribution}>
+          <Text
+            accessibilityRole="link"
+            onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}
+            style={styles.mapAttribution}>
             Kartenvorschau: OpenFreeMap © OpenMapTiles, Daten © OpenStreetMap-Mitwirkende
           </Text>
         ) : null}
@@ -1096,6 +1100,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 8,
     textAlign: 'center',
+    textDecorationLine: 'underline',
   },
   cardFooterText: {
     color: '#445244',

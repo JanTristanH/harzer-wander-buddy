@@ -92,4 +92,26 @@ test('route-derived preview versions follow create and PATCH, and the endpoint n
     body: JSON.stringify({ idListTravelTimes: [uuid(10), uuid(13)].join(';') }),
   });
   assert.equal(broken.status, 400);
+
+  // Clearing the route is rejected and leaves route, stats, SVG and links untouched.
+  const cleared = await fetch(`${server.url}/odata/v4/api/Tours(${tour.ID})`, {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify({ idListTravelTimes: '' }),
+  });
+  assert.equal(cleared.status, 400);
+  const afterRejected = await listTour(tour.ID);
+  assert.equal(afterRejected.idListTravelTimes, [uuid(10), uuid(12), uuid(13)].join(';'));
+  assert.equal(afterRejected.previewSvg, second.previewSvg);
+  const linksAfter = await SELECT.from('hwb.db.Tour2TravelTime').where({ tour_ID: tour.ID });
+  assert.equal(linksAfter.length, 3);
+
+  // A name-only PATCH keeps the route and its links.
+  const renamed = await fetch(`${server.url}/odata/v4/api/Tours(${tour.ID})`, {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify({ name: 'Renamed' }),
+  });
+  assert.equal(renamed.status, 200);
+  assert.equal((await SELECT.from('hwb.db.Tour2TravelTime').where({ tour_ID: tour.ID })).length, 3);
 });

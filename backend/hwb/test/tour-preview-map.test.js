@@ -96,6 +96,7 @@ test('tile templates must stay on the configured HTTPS provider host', () => {
     'https://169.254.169.254/{z}/{x}/{y}',
     'https://tiles.openfreemap.org.evil.example/{z}/{x}/{y}.pbf',
     'https://localhost:4004/{z}/{x}/{y}',
+    'https://tiles.openfreemap.org{z}/{x}/{y}.pbf',
   ]) {
     assert.throws(() => assertSameProviderTemplate(tileJson, template), /must use HTTPS/, template);
   }

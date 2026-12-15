@@ -82,8 +82,10 @@ async function fetchBuffer(url, size) {
 // internal or arbitrary destinations.
 function assertSameProviderTemplate(tileJson, template) {
   const configured = new URL(tileJson);
+  // Placeholders may only appear in the path, never in the authority.
+  const authority = /^https:\/\/([^/?#]*)[/?#]/i.exec(template)?.[1] ?? '';
   const tiles = new URL(template.replace(/\{[xyz]\}/g, '0'));
-  if (tiles.protocol !== 'https:' || tiles.host !== configured.host) {
+  if (tiles.protocol !== 'https:' || authority.includes('{') || tiles.host !== configured.host) {
     throw new Error(`Tile template ${tiles.protocol}//${tiles.host} must use HTTPS on the configured provider ${configured.host}.`);
   }
 }
@@ -105,6 +107,7 @@ async function resolveTileTemplate(url) {
 
 // LRU bounded by bytes, not entries, so a few large tiles cannot exhaust memory.
 const tileCache = new Map();
+const tileDownloads = new Map();
 let tileCacheBytes = 0;
 async function fetchTile(template, z, x, y) {
   const url = template.replace('{z}', z).replace('{x}', x).replace('{y}', y);
@@ -114,7 +117,12 @@ async function fetchTile(template, z, x, y) {
     tileCache.set(url, cached);
     return cached;
   }
-  const buffer = await fetchBuffer(url, MAX_TILE_BYTES);
+  // Concurrent renders share one download, so a tile is fetched and counted once.
+  if (tileDownloads.has(url)) return tileDownloads.get(url);
+  const download = fetchBuffer(url, MAX_TILE_BYTES).finally(() => tileDownloads.delete(url));
+  tileDownloads.set(url, download);
+  const buffer = await download;
+  if (tileCache.has(url)) return buffer;
   tileCache.set(url, buffer);
   tileCacheBytes += buffer.length;
   while (tileCacheBytes > TILE_CACHE_BYTES && tileCache.size > 1) {
@@ -287,12 +295,15 @@ async function renderTourMapPreview(edges, {
   if (!wanted.length || wanted.length > MAX_TILES) return null;
 
   const template = await resolveTemplate(tileJson);
-  const [modules, buffers] = await Promise.all([
+  // allSettled: no download keeps running after this render slot is released.
+  const [modules, settled] = await Promise.all([
     loadVectorTileModules(),
-    Promise.all(wanted.map(({ tx, ty }) =>
+    Promise.allSettled(wanted.map(({ tx, ty }) =>
       fetchTileImpl(template, tileZoom, ((tx % (maxTile + 1)) + maxTile + 1) % (maxTile + 1), ty))),
   ]);
-  const tiles = wanted.map((tile, index) => ({ ...tile, buffer: buffers[index] }));
+  const failed = settled.find((result) => result.status === 'rejected');
+  if (failed) throw failed.reason;
+  const tiles = wanted.map((tile, index) => ({ ...tile, buffer: settled[index].value }));
 
   const stride = Math.max(1, Math.ceil(viewport.world.length / 120));
   const sampled = viewport.world.filter((_, i) => i % stride === 0 || i === viewport.world.length - 1);
