@@ -15,6 +15,7 @@ import {
   buildPointsOfInterestFromCatalog,
   createTour,
   deleteTour,
+  fetchInactiveStampPointsOfInterest,
   fetchPendingNoticeCount,
   fetchThemeCatalog,
   fetchParkingDetail,
@@ -99,7 +100,8 @@ type StampsOverviewData = {
 
 export function getReusableQueryData<T>(
   queryClient: QueryClient,
-  queryKeysByPriority: QueryKey[]
+  queryKeysByPriority: QueryKey[],
+  maxAgeMs: number = CORE_QUERY_STALE_TIME
 ) {
   for (const queryKey of queryKeysByPriority) {
     const state = queryClient.getQueryState<T>(queryKey);
@@ -107,7 +109,12 @@ export function getReusableQueryData<T>(
       continue;
     }
 
-    return state.isInvalidated ? undefined : state.data;
+    if (state.isInvalidated || state.data === undefined) {
+      return undefined;
+    }
+
+    const age = state.dataUpdatedAt > 0 ? Date.now() - state.dataUpdatedAt : Number.NaN;
+    return age >= 0 && age < maxAgeMs ? state.data : undefined;
   }
 
   return undefined;
@@ -191,6 +198,33 @@ export function fetchSharedParkingSpots(
   });
 }
 
+export function fetchSharedInactiveStampPois(
+  queryClient: QueryClient,
+  token: string,
+  userId?: string,
+  refresh = false
+) {
+  const queryKey = queryKeys.inactiveStampPois(userId);
+  const state = queryClient.getQueryState<Stampbox[]>(queryKey);
+  const age = state?.dataUpdatedAt ? Date.now() - state.dataUpdatedAt : Number.NaN;
+  if (
+    !refresh &&
+    state?.data !== undefined &&
+    !state.isInvalidated &&
+    state.fetchStatus !== 'fetching' &&
+    age >= 0 &&
+    age < CORE_QUERY_STALE_TIME
+  ) {
+    return Promise.resolve(state.data);
+  }
+
+  return queryClient.fetchQuery({
+    queryKey,
+    staleTime: refresh || state?.fetchStatus === 'fetching' ? 0 : CORE_QUERY_STALE_TIME,
+    queryFn: () => fetchInactiveStampPointsOfInterest(token),
+  });
+}
+
 export function fetchSharedGuestStampsOverview(
   queryClient: QueryClient,
   refresh = false
@@ -237,6 +271,7 @@ export const queryKeys = {
   mapData: (userId?: string, groupUserIds?: readonly string[]) =>
     ['map-data', userId ?? 'anonymous', canonicalGroupSignature(userId, groupUserIds)] as const,
   parkingSpots: (userId?: string) => ['parking-spots', userId ?? 'anonymous'] as const,
+  inactiveStampPois: (userId?: string) => ['inactive-stamp-pois', userId ?? 'anonymous'] as const,
   toursOverview: (userId?: string, groupUserIds?: readonly string[]) =>
     [
       'tours-overview',
@@ -787,9 +822,13 @@ export function useStampDetailQuery(
     queryFn: () =>
       isAuthenticated
         ? authorizedRequest((token) => {
-            const cachedFriendsOverview = getReusableQueryData<FriendsOverviewData>(queryClient, [
-              queryKeys.friendsOverview(claims?.sub),
-            ]);
+            const detailQueryKey = queryKeys.stampDetail(claims?.sub, stampId, groupUserIds);
+            const isRefresh = queryClient.getQueryData(detailQueryKey) !== undefined;
+            const cachedFriendsOverview = isRefresh
+              ? undefined
+              : getReusableQueryData<FriendsOverviewData>(queryClient, [
+                  queryKeys.friendsOverview(claims?.sub),
+                ]);
             const prefetchedFriends: MyFriend[] | undefined =
               cachedFriendsOverview && cachedFriendsOverview.currentUserId === claims?.sub
                 ? cachedFriendsOverview.friends.map((friend) => ({
@@ -920,13 +959,19 @@ export function useUserProfileOverviewQuery(targetUserId?: string) {
     },
     queryFn: () =>
       authorizedRequest((token) => {
-        const prefetchedStamps = getReusableQueryData<StampsOverviewData>(queryClient, [
-          queryKeys.stampsOverviewByFilter(claims?.sub, 'validToday'),
-          queryKeys.stampsOverview(claims?.sub),
-        ])?.stamps;
-        const prefetchedFriends = getReusableQueryData<FriendsOverviewData>(queryClient, [
-          queryKeys.friendsOverview(claims?.sub),
-        ]);
+        const profileQueryKey = queryKeys.userProfileOverview(claims?.sub, targetUserId);
+        const isRefresh = queryClient.getQueryData(profileQueryKey) !== undefined;
+        const prefetchedStamps = isRefresh
+          ? undefined
+          : getReusableQueryData<StampsOverviewData>(queryClient, [
+              queryKeys.stampsOverviewByFilter(claims?.sub, 'validToday'),
+              queryKeys.stampsOverview(claims?.sub),
+            ])?.stamps;
+        const prefetchedFriends = isRefresh
+          ? undefined
+          : getReusableQueryData<FriendsOverviewData>(queryClient, [
+              queryKeys.friendsOverview(claims?.sub),
+            ]);
         return fetchUserProfileOverview(
           token,
           targetUserId!,
@@ -997,9 +1042,13 @@ export function useTourDetailQuery(
     },
     queryFn: () =>
       authorizedRequest(async (token) => {
-        const cachedTours = getReusableQueryData<Tour[]>(queryClient, [
-          queryKeys.toursOverview(claims?.sub, groupUserIds),
-        ]);
+        const tourDetailKey = queryKeys.tourDetail(claims?.sub, tourId, groupUserIds);
+        const isRefresh = queryClient.getQueryData(tourDetailKey) !== undefined;
+        const cachedTours = isRefresh
+          ? undefined
+          : getReusableQueryData<Tour[]>(queryClient, [
+              queryKeys.toursOverview(claims?.sub, groupUserIds),
+            ]);
         const cachedTour = cachedTours?.find((tour) => tour.ID === tourId);
         const [tour, path] = await Promise.all([
           cachedTour ? Promise.resolve(cachedTour) : fetchTourById(token, tourId!, groupUserIds),
@@ -1022,11 +1071,12 @@ export function usePointsOfInterestQuery() {
     enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
     queryFn: () =>
       authorizedRequest(async (token) => {
-        const [overview, parkingSpots] = await Promise.all([
+        const [overview, inactiveStamps, parkingSpots] = await Promise.all([
           fetchSharedStampsOverview(queryClient, token, claims?.sub),
+          fetchSharedInactiveStampPois(queryClient, token, claims?.sub),
           fetchSharedParkingSpots(queryClient, token, claims?.sub),
         ]);
-        return buildPointsOfInterestFromCatalog(overview.stamps, parkingSpots);
+        return buildPointsOfInterestFromCatalog(overview.stamps, parkingSpots, inactiveStamps);
       }),
   });
 }

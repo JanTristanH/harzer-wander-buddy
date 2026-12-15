@@ -137,12 +137,12 @@ describe('OData payload trimming', () => {
     expect(neighborParkingStampUrl?.searchParams.get('$expand')).toBe(expectedExpand);
   });
 
-  it('derives sorted PointsOfInterest locally and drops rows without finite coordinates', () => {
-    const stamps: Stampbox[] = [
+  it('derives PointsOfInterest matching OData orderBy asc parity (historical/future stamps, string order, ties)', () => {
+    const validTodayStamps: Stampbox[] = [
       {
         ID: 'stamp-2',
-        number: '010',
-        orderBy: '010',
+        number: '2',
+        orderBy: '2',
         name: '  Torfhaus  ',
         description: 'Aussicht',
         heroImageUrl: 'https://example.test/hero.jpg',
@@ -151,12 +151,28 @@ describe('OData payload trimming', () => {
         longitude: 10.537,
       },
       {
-        ID: 'stamp-1',
-        number: '002',
-        orderBy: '002',
+        ID: 'stamp-010',
+        number: '010',
+        orderBy: '010',
         name: 'Brocken',
         latitude: 51.799,
         longitude: 10.615,
+      },
+      {
+        ID: 'stamp-tie-a',
+        number: '010a',
+        orderBy: '010',
+        name: 'Tie First',
+        latitude: 51.79,
+        longitude: 10.61,
+      },
+      {
+        ID: 'stamp-no-orderby',
+        number: '050',
+        orderBy: undefined,
+        name: 'Ohne OrderBy',
+        latitude: 51.78,
+        longitude: 10.6,
       },
       {
         ID: 'stamp-no-coords',
@@ -165,6 +181,33 @@ describe('OData payload trimming', () => {
         name: 'Ohne Koordinaten',
         latitude: undefined,
         longitude: 10.6,
+      },
+    ];
+    const inactiveStamps: Stampbox[] = [
+      {
+        ID: 'stamp-expired',
+        number: '001',
+        orderBy: '001',
+        name: 'Verlegte Stempelstelle',
+        latitude: 51.75,
+        longitude: 10.55,
+      },
+      {
+        ID: 'stamp-future',
+        number: '999',
+        orderBy: '999',
+        name: 'Sonderstempel Zukunft',
+        latitude: 51.76,
+        longitude: 10.56,
+      },
+      // Overlap duplicate should be deduplicated cleanly
+      {
+        ID: 'stamp-010',
+        number: '010',
+        orderBy: '010',
+        name: 'Brocken Duplicate',
+        latitude: 51.799,
+        longitude: 10.615,
       },
     ];
     const parkingSpots = [
@@ -183,44 +226,30 @@ describe('OData payload trimming', () => {
       },
     ];
 
-    expect(buildPointsOfInterestFromCatalog(stamps, parkingSpots)).toEqual([
-      {
-        ID: 'stamp-1',
-        name: 'Brocken',
-        poiType: 'stamp',
-        stampNumber: '002',
-        orderBy: '002',
-        latitude: 51.799,
-        longitude: 10.615,
-        heroImageUrl: undefined,
-        imageCaption: undefined,
-        description: undefined,
-      },
-      {
-        ID: 'stamp-2',
-        name: 'Torfhaus',
-        poiType: 'stamp',
-        stampNumber: '010',
-        orderBy: '010',
-        latitude: 51.802,
-        longitude: 10.537,
-        heroImageUrl: 'https://example.test/hero.jpg',
-        imageCaption: 'Foto',
-        description: 'Aussicht',
-      },
-      {
-        ID: 'parking-1',
-        name: 'Parkplatz Nord',
-        poiType: 'parking',
-        stampNumber: undefined,
-        orderBy: '999',
-        latitude: 51.81,
-        longitude: 10.54,
-        heroImageUrl: undefined,
-        imageCaption: undefined,
-        description: 'Gratis',
-      },
+    const derived = buildPointsOfInterestFromCatalog(validTodayStamps, parkingSpots, inactiveStamps);
+    // OData orderBy asc: NULL first, then code-unit lexicographical ('001' < '010' < '2' < '999'),
+    // preserving union-all/insertion order on ties ('stamp-010' before 'stamp-tie-a'; 'stamp-future' before 'parking-1').
+    expect(derived.map((poi) => poi.ID)).toEqual([
+      'stamp-no-orderby',
+      'stamp-expired',
+      'stamp-010',
+      'stamp-tie-a',
+      'stamp-2',
+      'stamp-future',
+      'parking-1',
     ]);
+    expect(derived.find((poi) => poi.ID === 'stamp-2')).toEqual({
+      ID: 'stamp-2',
+      name: 'Torfhaus',
+      poiType: 'stamp',
+      stampNumber: '2',
+      orderBy: '2',
+      latitude: 51.802,
+      longitude: 10.537,
+      heroImageUrl: 'https://example.test/hero.jpg',
+      imageCaption: 'Foto',
+      description: 'Aussicht',
+    });
   });
 
   it('omits guest-ignored visit fields in fetchPublicStampboxes and fetchPublicStampDetail', async () => {
@@ -422,5 +451,103 @@ describe('OData payload trimming', () => {
     await fetchStampDetail('access-token', 'stamp-1', 'alice', ['alice'], []);
 
     expect(requestedUrls.some((url) => url.pathname.endsWith('/MyFriends'))).toBe(false);
+  });
+
+  it('treats fresh server comparison rows as authoritative: discards removed cached stamps and falls back on missing IDs or empty cache', async () => {
+    // 1. Stale cache contains stamp-2 which server omitted, and stale hasVisited=true on stamp-1
+    const staleFetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/Users')) {
+        return jsonResponse({ value: [{ ID: 'bob', name: 'Bob' }] });
+      }
+      if (url.pathname.endsWith('/Stampboxes')) {
+        return jsonResponse({
+          value: [
+            {
+              ID: 'stamp-1',
+              hasVisited: false,
+              totalGroupStampings: 1,
+              stampedUserIds: ['bob'],
+            },
+          ],
+        });
+      }
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = staleFetchMock as typeof fetch;
+
+    const staleCache: Stampbox[] = [
+      { ID: 'stamp-1', number: '001', orderBy: '001', name: 'Brocken', hasVisited: true, stampedUserIds: ['alice'] },
+      { ID: 'stamp-2', number: '002', orderBy: '002', name: 'Removed', hasVisited: true, stampedUserIds: ['alice', 'bob'] },
+    ];
+    const staleOverview = await fetchUserProfileOverview('access-token', 'bob', 'alice', staleCache);
+    expect(staleOverview.stampComparisons.map((item) => item.stamp.ID)).toEqual(['stamp-1']);
+    expect(staleOverview.stampBuckets).toEqual({ shared: 0, friendOnly: 1, meOnly: 0, neither: 0 });
+    expect(staleOverview.visitedCount).toBe(1);
+    expect(staleOverview.completionPercent).toBe(100);
+
+    // 2. Incomplete cache missing new stamp-3 falls back to full grouped fetchStampboxes
+    const incompleteUrls: URL[] = [];
+    const incompleteFetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      incompleteUrls.push(url);
+      if (url.pathname.endsWith('/Users')) {
+        return jsonResponse({ value: [{ ID: 'bob', name: 'Bob' }] });
+      }
+      if (url.pathname.endsWith('/Stampboxes')) {
+        const select = url.searchParams.get('$select') || '';
+        if (select === 'ID,hasVisited,totalGroupStampings,stampedUserIds') {
+          return jsonResponse({
+            value: [
+              { ID: 'stamp-1', hasVisited: true, totalGroupStampings: 2, stampedUserIds: ['alice', 'bob'] },
+              { ID: 'stamp-3', hasVisited: false, totalGroupStampings: 1, stampedUserIds: ['bob'] },
+            ],
+          });
+        }
+        return jsonResponse({
+          value: [
+            { ID: 'stamp-1', number: '001', orderBy: '001', name: 'Brocken', hasVisited: true, totalGroupStampings: 2, stampedUserIds: ['alice', 'bob'] },
+            { ID: 'stamp-3', number: '003', orderBy: '003', name: 'Neu', hasVisited: false, totalGroupStampings: 1, stampedUserIds: ['bob'] },
+          ],
+        });
+      }
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = incompleteFetchMock as typeof fetch;
+
+    const incompleteOverview = await fetchUserProfileOverview(
+      'access-token',
+      'bob',
+      'alice',
+      [{ ID: 'stamp-1', number: '001', orderBy: '001', name: 'Brocken' }]
+    );
+    expect(incompleteUrls.filter((u) => u.pathname.endsWith('/Stampboxes'))).toHaveLength(2);
+    expect(incompleteOverview.stampComparisons.map((item) => item.stamp.ID)).toEqual(['stamp-1', 'stamp-3']);
+    expect(incompleteOverview.stampBuckets).toEqual({ shared: 1, friendOnly: 1, meOnly: 0, neither: 0 });
+
+    // 3. Empty cache skips lightweight probe and performs a single full grouped fetch
+    const emptyUrls: URL[] = [];
+    const emptyFetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      emptyUrls.push(url);
+      if (url.pathname.endsWith('/Users')) {
+        return jsonResponse({ value: [{ ID: 'bob', name: 'Bob' }] });
+      }
+      if (url.pathname.endsWith('/Stampboxes')) {
+        return jsonResponse({
+          value: [
+            { ID: 'stamp-1', number: '001', orderBy: '001', name: 'Brocken', hasVisited: true, totalGroupStampings: 1, stampedUserIds: ['alice'] },
+          ],
+        });
+      }
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = emptyFetchMock as typeof fetch;
+
+    const emptyOverview = await fetchUserProfileOverview('access-token', 'bob', 'alice', []);
+    const emptyStampCalls = emptyUrls.filter((u) => u.pathname.endsWith('/Stampboxes'));
+    expect(emptyStampCalls).toHaveLength(1);
+    expect(emptyStampCalls[0]?.searchParams.get('$select')).toContain('name');
+    expect(emptyOverview.stampBuckets).toEqual({ shared: 0, friendOnly: 0, meOnly: 1, neither: 0 });
   });
 });

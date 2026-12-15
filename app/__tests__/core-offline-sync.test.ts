@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient } from '@tanstack/react-query';
 import {
-  fetchAllPointsOfInterest, fetchCurrentUserProfile, fetchLatestVisitedStamp, fetchMapData,
-  fetchParkingSpots, fetchProfileOverview, fetchStampboxes, fetchFriendsOverview, fetchTourPath,
-  fetchTours, fetchTourById,
+  fetchAllPointsOfInterest, fetchCurrentUserProfile, fetchInactiveStampPointsOfInterest,
+  fetchLatestVisitedStamp, fetchMapData, fetchParkingSpots, fetchProfileOverview, fetchStampboxes,
+  fetchFriendsOverview, fetchTourPath, fetchTours, fetchTourById,
 } from '@/lib/api';
 import { runCoreOfflineSync } from '@/lib/core-offline-sync';
 import { fetchSharedStampsOverview, queryKeys } from '@/lib/queries';
@@ -11,9 +11,9 @@ import { fetchSharedStampsOverview, queryKeys } from '@/lib/queries';
 jest.mock('@/lib/auth', () => ({ useAuth: jest.fn(), useIdTokenClaims: jest.fn() }));
 jest.mock('@/lib/api', () => ({
   ...Object.fromEntries([
-    'fetchAllPointsOfInterest', 'fetchCurrentUserProfile', 'fetchLatestVisitedStamp', 'fetchMapData',
-    'fetchParkingSpots', 'fetchProfileOverview', 'fetchStampboxes', 'fetchFriendsOverview',
-    'fetchTourPath', 'fetchTours', 'fetchTourById',
+    'fetchAllPointsOfInterest', 'fetchCurrentUserProfile', 'fetchInactiveStampPointsOfInterest',
+    'fetchLatestVisitedStamp', 'fetchMapData', 'fetchParkingSpots', 'fetchProfileOverview',
+    'fetchStampboxes', 'fetchFriendsOverview', 'fetchTourPath', 'fetchTours', 'fetchTourById',
   ].map(name => [name, jest.fn()])),
   buildPointsOfInterestFromCatalog: jest.requireActual('@/lib/api').buildPointsOfInterestFromCatalog,
 }));
@@ -21,6 +21,7 @@ jest.mock('@/lib/api', () => ({
 const metadataKey = 'hwb-core-offline-sync-v1';
 const user = { id: 'alice', name: 'Alice' };
 const stamps = [{ ID: 'stamp', number: '009', orderBy: '009', name: 'Brocken', latitude: 51.799, longitude: 10.615 }];
+const inactiveStamps = [{ ID: 'stamp-expired', number: '005', orderBy: '005', name: 'Alte Stempelstelle', latitude: 51.75, longitude: 10.62 }];
 const parkingSpots = [{ ID: 'parking-1', name: 'Torfhaus', latitude: 51.802, longitude: 10.537 }];
 const friends = { currentUserId: 'alice', friends: [] };
 const tours = Array.from({ length: 6 }, (_, index) => ({ ID: `tour-${index}`, name: `Tour ${index}` }));
@@ -32,6 +33,7 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity, retry: false } } });
   (fetchStampboxes as jest.Mock).mockResolvedValue(stamps);
+  (fetchInactiveStampPointsOfInterest as jest.Mock).mockResolvedValue([]);
   (fetchLatestVisitedStamp as jest.Mock).mockResolvedValue(null);
   (fetchFriendsOverview as jest.Mock).mockResolvedValue(friends);
   (fetchParkingSpots as jest.Mock).mockResolvedValue(parkingSpots);
@@ -77,9 +79,32 @@ test('restored complete recent data starts without any API requests', async () =
   await runCoreOfflineSync(params());
   jest.clearAllMocks();
   await runCoreOfflineSync(params());
-  for (const request of [fetchStampboxes, fetchParkingSpots, fetchMapData, fetchAllPointsOfInterest, fetchFriendsOverview, fetchProfileOverview, fetchTours, fetchTourPath]) {
+  for (const request of [fetchStampboxes, fetchInactiveStampPointsOfInterest, fetchParkingSpots, fetchMapData, fetchAllPointsOfInterest, fetchFriendsOverview, fetchProfileOverview, fetchTours, fetchTourPath]) {
     expect(request).not.toHaveBeenCalled();
   }
+});
+
+test('sync preserves expired/relocated stamp POIs referenced by saved offline tours', async () => {
+  (fetchInactiveStampPointsOfInterest as jest.Mock).mockResolvedValue(inactiveStamps);
+  (fetchTourPath as jest.Mock).mockResolvedValue([
+    {
+      rank: 1,
+      travelTime: {
+        fromPoi: 'parking-1',
+        toPoi: 'stamp-expired',
+        positionString: '10.537;51.802;0;10.62;51.75;0;',
+      },
+    },
+  ]);
+
+  await runCoreOfflineSync(params());
+
+  const pois = client.getQueryData<Array<{ ID: string; orderBy?: string }>>(queryKeys.pointsOfInterest('alice'));
+  expect(pois?.map((poi) => poi.ID)).toEqual(['stamp-expired', 'stamp', 'parking-1']);
+  expect(client.getQueryData(queryKeys.tourDetail('alice', tours[0].ID))).toEqual({
+    tour: tours[0],
+    path: [expect.objectContaining({ travelTime: expect.objectContaining({ toPoi: 'stamp-expired' }) })],
+  });
 });
 
 test('a recent sync marker does not hide missing cached list data', async () => {

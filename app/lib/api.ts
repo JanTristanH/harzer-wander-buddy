@@ -1274,21 +1274,74 @@ function normalizePointOfInterestRow(value: PointOfInterestRow) {
   } satisfies PointOfInterest;
 }
 
+function compareODataOrderByAsc(left?: string, right?: string) {
+  const leftHasValue = left !== undefined;
+  const rightHasValue = right !== undefined;
+  if (!leftHasValue && !rightHasValue) {
+    return 0;
+  }
+  if (!leftHasValue) {
+    return -1;
+  }
+  if (!rightHasValue) {
+    return 1;
+  }
+  if (left < right) {
+    return -1;
+  }
+  if (left > right) {
+    return 1;
+  }
+  return 0;
+}
+
+const INACTIVE_POI_CLOCK_OVERLAP_MS = 24 * 60 * 60 * 1000;
+
+export async function fetchInactiveStampPointsOfInterest(accessToken: string) {
+  const nowMs = Date.now();
+  const futureWindowIso = new Date(nowMs - INACTIVE_POI_CLOCK_OVERLAP_MS).toISOString();
+  const expiredWindowIso = new Date(nowMs + INACTIVE_POI_CLOCK_OVERLAP_MS).toISOString();
+  return fetchCollection<Stampbox>(accessToken, 'Stampboxes', {
+    select: [
+      'ID',
+      'name',
+      'number',
+      'orderBy',
+      'latitude',
+      'longitude',
+      'heroImageUrl',
+      'imageCaption',
+      'description',
+    ],
+    filter: `((validFrom ne null and validFrom gt ${futureWindowIso}) or (validTo ne null and validTo lt ${expiredWindowIso})) and latitude ne null and longitude ne null`,
+    orderBy: 'orderBy asc',
+    top: 1000,
+  });
+}
+
 export function buildPointsOfInterestFromCatalog(
   stamps: Stampbox[],
-  parkingSpots: ParkingSpot[]
+  parkingSpots: ParkingSpot[],
+  additionalStamps: Stampbox[] = []
 ): PointOfInterest[] {
-  const points: PointOfInterest[] = [];
+  const entries: { poi: PointOfInterest; rawOrderBy?: string; index: number }[] = [];
+  const seenStampIds = new Set<string>();
+  let index = 0;
 
-  for (const stamp of stamps) {
+  for (const stamp of [...stamps, ...additionalStamps]) {
+    if (seenStampIds.has(stamp.ID)) {
+      continue;
+    }
+    seenStampIds.add(stamp.ID);
+
     const latitude = toFiniteNumber(stamp.latitude);
     const longitude = toFiniteNumber(stamp.longitude);
     if (latitude === null || longitude === null) {
       continue;
     }
 
-    points.push(
-      normalizePointOfInterestRow({
+    entries.push({
+      poi: normalizePointOfInterestRow({
         ID: stamp.ID,
         name: stamp.name,
         poiType: 'stamp',
@@ -1299,8 +1352,10 @@ export function buildPointsOfInterestFromCatalog(
         heroImageUrl: stamp.heroImageUrl,
         imageCaption: stamp.imageCaption,
         description: stamp.description,
-      })
-    );
+      }),
+      rawOrderBy: typeof stamp.orderBy === 'string' ? stamp.orderBy : undefined,
+      index: index++,
+    });
   }
 
   for (const parkingSpot of parkingSpots) {
@@ -1310,8 +1365,8 @@ export function buildPointsOfInterestFromCatalog(
       continue;
     }
 
-    points.push(
-      normalizePointOfInterestRow({
+    entries.push({
+      poi: normalizePointOfInterestRow({
         ID: parkingSpot.ID,
         name: parkingSpot.name,
         poiType: 'parking',
@@ -1322,15 +1377,18 @@ export function buildPointsOfInterestFromCatalog(
         heroImageUrl: '',
         imageCaption: '',
         description: parkingSpot.description,
-      })
-    );
+      }),
+      rawOrderBy: '999',
+      index: index++,
+    });
   }
 
-  return points.sort((left, right) => {
-    const leftKey = left.orderBy || left.stampNumber || '';
-    const rightKey = right.orderBy || right.stampNumber || '';
-    return leftKey.localeCompare(rightKey, undefined, { numeric: true });
-  });
+  return entries
+    .sort((left, right) => {
+      const orderDiff = compareODataOrderByAsc(left.rawOrderBy, right.rawOrderBy);
+      return orderDiff !== 0 ? orderDiff : left.index - right.index;
+    })
+    .map((entry) => entry.poi);
 }
 
 function normalizePlaceSearchResultRow(value: unknown): PlaceSearchResult | null {
@@ -1591,24 +1649,26 @@ async function fetchComparisonStampVisits(accessToken: string, groupUserIds: str
 function mergeComparisonStampVisits(
   prefetchedStamps: Stampbox[],
   visitRows: ComparisonStampVisitRow[]
-) {
-  const visitById = new Map(visitRows.map((row) => [row.ID, row]));
-  return sortStampboxes(
-    prefetchedStamps.map((stamp) => {
-      const visit = visitById.get(stamp.ID);
-      if (!visit) {
-        return stamp;
-      }
+): Stampbox[] | null {
+  const cachedById = new Map(prefetchedStamps.map((stamp) => [stamp.ID, stamp]));
+  const merged: Stampbox[] = [];
 
-      return {
-        ...stamp,
-        hasVisited: visit.hasVisited,
-        totalGroupStampings: visit.totalGroupStampings,
-        stampedUserIds: visit.stampedUserIds,
-        stampedUsers: undefined,
-      };
-    })
-  );
+  for (const visit of visitRows) {
+    const cached = cachedById.get(visit.ID);
+    if (!cached) {
+      return null;
+    }
+
+    merged.push({
+      ...cached,
+      hasVisited: visit.hasVisited,
+      totalGroupStampings: visit.totalGroupStampings,
+      stampedUserIds: visit.stampedUserIds,
+      stampedUsers: undefined,
+    });
+  }
+
+  return sortStampboxes(merged);
 }
 
 async function fetchComparisonStampboxes(accessToken: string, groupUserIds: string[]) {
@@ -3636,11 +3696,14 @@ export async function fetchUserProfileOverview(
   const matchingFriends =
     prefetchedFriends?.currentUserId === currentUser.ID ? prefetchedFriends : undefined;
 
+  const hasReusablePrefetchedStamps = Boolean(prefetchedStamps && prefetchedStamps.length > 0);
   const [stamps, targetStampings, friendships, pendingRequests, visibleFriends] =
     await Promise.all([
-      prefetchedStamps !== undefined
+      hasReusablePrefetchedStamps
         ? fetchComparisonStampVisits(accessToken, [currentUser.ID, targetUserId]).then(
-            (visitRows) => mergeComparisonStampVisits(prefetchedStamps, visitRows)
+            (visitRows) =>
+              mergeComparisonStampVisits(prefetchedStamps!, visitRows) ??
+              fetchStampboxes(accessToken, 'default', [currentUser.ID, targetUserId])
           )
         : fetchStampboxes(accessToken, 'default', [currentUser.ID, targetUserId]),
       fetchCollection<Stamping>(accessToken, 'Stampings', {

@@ -2,6 +2,7 @@ import { renderHook } from '@testing-library/react-native';
 import { QueryClient, useQueryClient } from '@tanstack/react-query';
 import {
   fetchAllPointsOfInterest,
+  fetchInactiveStampPointsOfInterest,
   fetchLatestVisitedStamp,
   fetchMapData,
   fetchParkingSpots,
@@ -18,6 +19,7 @@ import {
   type Tour,
 } from '@/lib/api';
 import {
+  CORE_QUERY_STALE_TIME,
   queryKeys,
   useGuestMapDataQuery,
   useMapDataQuery,
@@ -47,6 +49,7 @@ jest.mock('@/lib/api', () => ({
   ...Object.fromEntries(
     [
       'fetchAllPointsOfInterest',
+      'fetchInactiveStampPointsOfInterest',
       'fetchLatestVisitedStamp',
       'fetchMapData',
       'fetchParkingSpots',
@@ -122,6 +125,7 @@ beforeEach(() => {
   });
   jest.mocked(useQueryClient).mockReturnValue(client);
   (fetchStampboxes as jest.Mock).mockResolvedValue(sampleStamps);
+  (fetchInactiveStampPointsOfInterest as jest.Mock).mockResolvedValue([]);
   (fetchLatestVisitedStamp as jest.Mock).mockResolvedValue(null);
   (fetchParkingSpots as jest.Mock).mockResolvedValue(sampleParking);
   (fetchMapData as jest.Mock).mockResolvedValue({
@@ -143,11 +147,21 @@ afterEach(() => {
   client.clear();
 });
 
-test('usePointsOfInterestQuery derives POIs from cached stamps and parking without hitting AllPointsOfInterest', async () => {
+test('usePointsOfInterestQuery derives POIs from cached stamps, inactive stamps, and parking without hitting AllPointsOfInterest', async () => {
   client.setQueryData(queryKeys.stampsOverviewByFilter('alice', 'validToday'), {
     stamps: sampleStamps,
     lastVisited: null,
   });
+  client.setQueryData(queryKeys.inactiveStampPois('alice'), [
+    {
+      ID: 'stamp-old',
+      number: '001',
+      orderBy: '001',
+      name: 'Alt',
+      latitude: 51.75,
+      longitude: 10.6,
+    },
+  ]);
   client.setQueryData(queryKeys.parkingSpots('alice'), sampleParking);
 
   renderHook(() => usePointsOfInterestQuery());
@@ -155,8 +169,10 @@ test('usePointsOfInterestQuery derives POIs from cached stamps and parking witho
 
   expect(fetchAllPointsOfInterest).not.toHaveBeenCalled();
   expect(fetchStampboxes).not.toHaveBeenCalled();
+  expect(fetchInactiveStampPointsOfInterest).not.toHaveBeenCalled();
   expect(fetchParkingSpots).not.toHaveBeenCalled();
   expect(points).toEqual([
+    expect.objectContaining({ ID: 'stamp-old', poiType: 'stamp', stampNumber: '001' }),
     expect.objectContaining({ ID: 'stamp-1', poiType: 'stamp', stampNumber: '009' }),
     expect.objectContaining({ ID: 'parking-1', poiType: 'parking', orderBy: '999' }),
   ]);
@@ -260,4 +276,67 @@ test('useUserProfileOverviewQuery passes cached stamps and friends to fetchUserP
     sampleStamps,
     sampleFriends
   );
+});
+
+test('detail queries reject stale persisted caches, refresh from network on explicit refetch, and support uncached deep links', async () => {
+  const staleAt = Date.now() - CORE_QUERY_STALE_TIME - 60_000;
+
+  // 1. Stale toursOverview (> 15 min) must NOT be reused by useTourDetailQuery
+  client.setQueryData(queryKeys.toursOverview('alice'), [sampleTour], { updatedAt: staleAt });
+  renderHook(() => useTourDetailQuery('tour-1'));
+  await mockQuery.mock.calls[0][0].queryFn();
+  expect(fetchTourById).toHaveBeenCalledTimes(1);
+
+  // 2. Explicit refresh on an already-loaded tour detail bypasses fresh toursOverview
+  jest.clearAllMocks();
+  client.setQueryData(queryKeys.toursOverview('alice'), [sampleTour]);
+  client.setQueryData(queryKeys.tourDetail('alice', 'tour-1'), { tour: sampleTour, path: [] });
+  renderHook(() => useTourDetailQuery('tour-1'));
+  await mockQuery.mock.calls[0][0].queryFn();
+  expect(fetchTourById).toHaveBeenCalledTimes(1);
+
+  // 3. Uncached tour deep link fetches tour metadata from network
+  jest.clearAllMocks();
+  client.clear();
+  renderHook(() => useTourDetailQuery('tour-deep'));
+  await mockQuery.mock.calls[0][0].queryFn();
+  expect(fetchTourById).toHaveBeenCalledWith('token', 'tour-deep', ['alice']);
+
+  // 4. Stale friendsOverview (> 15 min), explicit refresh, and uncached deep link on useStampDetailQuery
+  jest.clearAllMocks();
+  client.setQueryData(queryKeys.friendsOverview('alice'), sampleFriends, { updatedAt: staleAt });
+  renderHook(() => useStampDetailQuery('stamp-1'));
+  await mockQuery.mock.calls[0][0].queryFn();
+  expect(fetchStampDetail).toHaveBeenLastCalledWith('token', 'stamp-1', 'alice', ['alice'], undefined);
+
+  client.setQueryData(queryKeys.friendsOverview('alice'), sampleFriends);
+  client.setQueryData(queryKeys.stampDetail('alice', 'stamp-1'), { stamp: sampleStamps[0] });
+  await mockQuery.mock.calls[0][0].queryFn();
+  expect(fetchStampDetail).toHaveBeenLastCalledWith('token', 'stamp-1', 'alice', ['alice'], undefined);
+
+  client.clear();
+  renderHook(() => useStampDetailQuery('stamp-deep'));
+  await mockQuery.mock.calls[1][0].queryFn();
+  expect(fetchStampDetail).toHaveBeenLastCalledWith('token', 'stamp-deep', 'alice', ['alice'], undefined);
+
+  // 5. Stale caches and explicit refresh on useUserProfileOverviewQuery refresh relationships from network
+  jest.clearAllMocks();
+  client.setQueryData(
+    queryKeys.stampsOverviewByFilter('alice', 'validToday'),
+    { stamps: sampleStamps, lastVisited: null },
+    { updatedAt: staleAt }
+  );
+  client.setQueryData(queryKeys.friendsOverview('alice'), sampleFriends, { updatedAt: staleAt });
+  renderHook(() => useUserProfileOverviewQuery('bob'));
+  await mockQuery.mock.calls[0][0].queryFn();
+  expect(fetchUserProfileOverview).toHaveBeenLastCalledWith('token', 'bob', 'alice', undefined, undefined);
+
+  client.setQueryData(queryKeys.stampsOverviewByFilter('alice', 'validToday'), {
+    stamps: sampleStamps,
+    lastVisited: null,
+  });
+  client.setQueryData(queryKeys.friendsOverview('alice'), sampleFriends);
+  client.setQueryData(queryKeys.userProfileOverview('alice', 'bob'), { userId: 'bob' });
+  await mockQuery.mock.calls[0][0].queryFn();
+  expect(fetchUserProfileOverview).toHaveBeenLastCalledWith('token', 'bob', 'alice', undefined, undefined);
 });
