@@ -784,7 +784,35 @@ test("OData metadata negotiation honors $format precedence, Accept q-weights, an
   const excludedJson = await excludedRes.json();
   assert.ok("@odata.context" in excludedJson, "specific q=0 exclusion must override wildcard");
 
-  // 5. Explicit odata.metadata=none sets metadata parameter on Content-Type
+  // 5. Non-matching media-type parameter (charset=iso-8859-1) neither excludes nor selects UTF-8 metadata=none
+  const isoExcludedRes = await fetch(baseUrl, {
+    headers: {
+      Accept:
+        "application/json;odata.metadata=none;charset=iso-8859-1;q=0, application/json;odata.metadata=none;q=1, application/json;odata.metadata=minimal;q=0.8",
+    },
+  });
+  assert.equal(isoExcludedRes.status, 200);
+  const isoExcludedJson = await isoExcludedRes.json();
+  assert.equal(
+    "@odata.context" in isoExcludedJson,
+    false,
+    "iso-8859-1 exclusion must not apply to UTF-8 representation"
+  );
+
+  const isoSelectedRes = await fetch(baseUrl, {
+    headers: {
+      Accept:
+        "application/json;odata.metadata=none;charset=iso-8859-1;q=1, application/json;odata.metadata=minimal;q=0.8",
+    },
+  });
+  assert.equal(isoSelectedRes.status, 200);
+  const isoSelectedJson = await isoSelectedRes.json();
+  assert.ok(
+    "@odata.context" in isoSelectedJson,
+    "iso-8859-1 metadata=none range must not match UTF-8 representation"
+  );
+
+  // 6. Explicit odata.metadata=none sets metadata parameter on Content-Type
   const noneRes = await fetch(baseUrl, {
     headers: { Accept: "application/json;odata.metadata=none" },
   });

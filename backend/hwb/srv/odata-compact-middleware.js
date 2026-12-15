@@ -120,6 +120,13 @@ function getFormatQueryParam(req) {
   }
 }
 
+const OFFERED_JSON_PARAMS = Object.freeze({
+  charset: new Set(["utf-8"]),
+  "odata.streaming": new Set(["true", "false"]),
+  streaming: new Set(["true", "false"]),
+  ieee754compatible: new Set(["true", "false"]),
+});
+
 function parseMediaRange(mediaRange, { allowFormatShorthand = false } = {}) {
   const parts = mediaRange
     .split(";")
@@ -143,12 +150,12 @@ function parseMediaRange(mediaRange, { allowFormatShorthand = false } = {}) {
 
   let metadata = null;
   let q = 1;
-  let extraParams = 0;
+  const params = new Map();
 
   for (let i = 1; i < parts.length; i += 1) {
     const eqIndex = parts[i].indexOf("=");
     if (eqIndex <= 0) {
-      continue;
+      return null;
     }
     const paramName = parts[i].slice(0, eqIndex).trim().toLowerCase();
     const paramValue = unquote(parts[i].slice(eqIndex + 1)).toLowerCase();
@@ -162,11 +169,23 @@ function parseMediaRange(mediaRange, { allowFormatShorthand = false } = {}) {
     } else if (paramName === "odata.metadata" || paramName === "metadata") {
       metadata = paramValue;
     } else {
-      extraParams += 1;
+      params.set(paramName, paramValue);
     }
   }
 
-  return { mime, specificity, metadata, q, extraParams };
+  return { mime, specificity, metadata, q, params };
+}
+
+function rangeMatchesOfferedParams(params) {
+  for (const [name, value] of params.entries()) {
+    if (!Object.prototype.hasOwnProperty.call(OFFERED_JSON_PARAMS, name)) {
+      return false;
+    }
+    if (!OFFERED_JSON_PARAMS[name].has(value)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function resolveRepresentationQuality(ranges, offeredMetadata) {
@@ -175,28 +194,28 @@ function resolveRepresentationQuality(ranges, offeredMetadata) {
     if (range.metadata !== null && range.metadata !== offeredMetadata) {
       continue;
     }
+    if (!rangeMatchesOfferedParams(range.params)) {
+      continue;
+    }
     const metadataSpecified = range.metadata !== null ? 1 : 0;
+    const paramCount = metadataSpecified + range.params.size;
     if (
       !best ||
       range.specificity > best.specificity ||
-      (range.specificity === best.specificity && metadataSpecified > best.metadataSpecified) ||
+      (range.specificity === best.specificity && paramCount > best.paramCount) ||
       (range.specificity === best.specificity &&
-        metadataSpecified === best.metadataSpecified &&
-        range.extraParams > best.extraParams) ||
-      (range.specificity === best.specificity &&
-        metadataSpecified === best.metadataSpecified &&
-        range.extraParams === best.extraParams &&
+        paramCount === best.paramCount &&
         range.q > best.q)
     ) {
       best = {
         specificity: range.specificity,
         metadataSpecified,
-        extraParams: range.extraParams,
+        paramCount,
         q: range.q,
       };
     }
   }
-  return best || { specificity: -1, metadataSpecified: 0, extraParams: 0, q: 0 };
+  return best || { specificity: -1, metadataSpecified: 0, paramCount: 0, q: 0 };
 }
 
 function hasMetadataNone(acceptHeader, formatParam = null) {
@@ -204,7 +223,12 @@ function hasMetadataNone(acceptHeader, formatParam = null) {
     const parsedFormat = parseMediaRange(String(formatParam).trim(), {
       allowFormatShorthand: true,
     });
-    return Boolean(parsedFormat && parsedFormat.q > 0 && parsedFormat.metadata === "none");
+    return Boolean(
+      parsedFormat &&
+        parsedFormat.q > 0 &&
+        parsedFormat.metadata === "none" &&
+        rangeMatchesOfferedParams(parsedFormat.params)
+    );
   }
 
   const ranges = [];
