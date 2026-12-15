@@ -28,6 +28,8 @@ type StampListItemProps = {
   index: number;
   onPress: () => void;
   onLongPress?: () => void;
+  onStamp?: () => void;
+  onRemoveStamp?: () => void;
   selectionMode?: boolean;
   selected?: boolean;
   disabled?: boolean;
@@ -62,6 +64,8 @@ function StampListItemComponent({
   index,
   onPress,
   onLongPress,
+  onStamp,
+  onRemoveStamp,
   selectionMode = false,
   selected = false,
   disabled = false,
@@ -98,6 +102,14 @@ function StampListItemComponent({
       accessibilityState={{ disabled, ...(selectionMode ? { checked: selected } : {}) }}
       aria-checked={selectionMode ? selected : undefined}
       accessibilityHint={onLongPress ? 'Gedrückt halten, um mehrere Stempelstellen auszuwählen' : undefined}
+      accessibilityActions={[
+        ...(onStamp ? [{ name: 'stamp', label: 'Stempeln' }] : []),
+        ...(onRemoveStamp ? [{ name: 'removeStamp', label: 'Stempel entfernen' }] : []),
+      ]}
+      onAccessibilityAction={({ nativeEvent }) => {
+        if (nativeEvent.actionName === 'stamp') onStamp?.();
+        if (nativeEvent.actionName === 'removeStamp') onRemoveStamp?.();
+      }}
       testID={`stamp-list-item-${item.ID}`}
       disabled={disabled}
       onPressIn={() => { consumedLongPress.current = false; }}
