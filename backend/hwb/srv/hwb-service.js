@@ -15,8 +15,8 @@ const fetch = require('node-fetch');
 const routingManager = require('./routingManager');
 const tourAutomation = require('./tour-automation');
 const { createTourPreview } = require('./tour-preview');
-const crypto = require('node:crypto');
-const { renderTourMapPreview } = require('./tour-preview-map');
+const { renderTourMapPreview, tileJsonUrl } = require('./tour-preview-map');
+const { createMapPreviewQueue } = require('./tour-preview-queue');
 const { compactPositionString } = require('./route-geometry');
 
 const MAX_REQUESTS_PER_CALL = process.env.MAX_REQUESTS_PER_CALL ? process.env.MAX_REQUESTS_PER_CALL : 1000;
@@ -54,6 +54,10 @@ module.exports = class api extends cds.ApplicationService {
 
     this.after('CREATE', 'Tours', async (req) => {
       return upsertTourDetailsById(req, this.entities('hwb.db'));
+    });
+    // Render the map preview right after the tour is committed, before the list is reloaded.
+    this.after('CREATE', 'Tours', (tour, req) => {
+      req.on('succeeded', () => mapPreviewQueue.schedule(tour.ID, tour.idListTravelTimes));
     });
 
     this.on('calculateTravelTimesNNearestNeighbors', calculateTravelTimesNNearestNeighbors.bind(this))
@@ -676,72 +680,39 @@ async function prepareCreatedTour(req) {
   });
 }
 
-const MAP_PREVIEW_BUDGET_MS = 1500;
-const MAP_PREVIEWS_PER_REQUEST = 6;
-const MAP_PREVIEW_RETRY_MS = 10 * 60 * 1000;
-const mapPreviewsInFlight = new Map();
-const mapPreviewFailures = new Map();
-const previewLog = cds.log('tour-preview');
+const mapPreviewQueue = createMapPreviewQueue({
+  enabled: () => Boolean(tileJsonUrl()),
+  spawn: fn => cds.spawn({}, tx => fn(tx)),
+  loadEdges: async (ids, tx) => {
+    const { TravelTimes } = cds.entities('hwb.db');
+    const edges = await tx.run(SELECT.from(TravelTimes).columns('ID', 'positionString').where({ ID: { in: ids } }));
+    const byId = new Map(edges.map(edge => [edge.ID, edge]));
+    return ids.map(id => byId.get(id)).filter(Boolean);
+  },
+  render: renderTourMapPreview,
+  store: ({ tourId, idList, image, version }, tx) => tx.run(UPDATE(cds.entities('hwb.db').Tours)
+    // Only if the route did not change while rendering.
+    .set({ previewImage: image, previewImageVersion: version })
+    .where({ ID: tourId, idListTravelTimes: idList })),
+  log: cds.log('tour-preview'),
+});
 
 async function ensureTourPreviews(db, tours) {
   const list = tours || [];
+  // Map images are rendered in the background only; the response never waits for them.
+  // Only queue when the client selected the version (null, not undefined).
+  for (const tour of list) {
+    if (tour.previewImageVersion === null) mapPreviewQueue.schedule(tour.ID, tour.idListTravelTimes);
+  }
   const missingSvg = list.filter(tour => !tour.previewSvg && tour.idListTravelTimes);
-  // Only render map images when the client selected the version (null, not undefined).
-  const now = Date.now();
-  const missingImage = list.filter(tour => tour.previewImageVersion === null && tour.idListTravelTimes
-    && !(now - (mapPreviewFailures.get(tour.ID) || 0) < MAP_PREVIEW_RETRY_MS))
-    .slice(0, MAP_PREVIEWS_PER_REQUEST);
-  const ids = [...new Set([...missingSvg, ...missingImage]
-    .flatMap(tour => tour.idListTravelTimes.split(';').filter(Boolean)))];
+  const ids = [...new Set(missingSvg.flatMap(tour => tour.idListTravelTimes.split(';').filter(Boolean)))];
   if (!ids.length) return;
   const edges = await SELECT.from(db.TravelTimes).columns('ID', 'positionString').where({ ID: { in: ids } });
   const byId = new Map(edges.map(edge => [edge.ID, edge]));
-  const edgesOf = tour => tour.idListTravelTimes.split(';').map(id => byId.get(id)).filter(Boolean);
   for (const tour of missingSvg) {
-    tour.previewSvg = createTourPreview(edgesOf(tour));
+    tour.previewSvg = createTourPreview(tour.idListTravelTimes.split(';').map(id => byId.get(id)).filter(Boolean));
     if (tour.previewSvg) await UPDATE(db.Tours).set({ previewSvg: tour.previewSvg }).where({ ID: tour.ID });
   }
-  if (!missingImage.length) return;
-  const renders = missingImage.map(tour => mapPreviewFor(db, tour, edgesOf(tour))
-    .then(preview => { if (preview) tour.previewImageVersion = preview.version; }));
-  // Tile downloads may be slow: answer within the budget, the rest is persisted in the background.
-  let timer;
-  await Promise.race([
-    Promise.all(renders),
-    new Promise(resolve => { timer = setTimeout(resolve, MAP_PREVIEW_BUDGET_MS); }),
-  ]);
-  clearTimeout(timer);
-}
-
-function mapPreviewFor(db, tour, edges) {
-  const key = `${tour.ID}:${tour.idListTravelTimes}`;
-  if (mapPreviewsInFlight.has(key)) return mapPreviewsInFlight.get(key);
-  const render = renderTourMapPreview(edges)
-    .then(webp => webp && {
-      image: webp.toString('base64'),
-      version: crypto.createHash('sha256').update(webp).digest('hex').slice(0, 16),
-    })
-    .catch(error => {
-      previewLog.warn(`Map preview for tour ${tour.ID} failed: ${error.message}`);
-      return null;
-    })
-    .then(preview => {
-      if (!preview) mapPreviewFailures.set(tour.ID, Date.now());
-      return preview;
-    });
-  mapPreviewsInFlight.set(key, render);
-  cds.spawn({}, async tx => {
-    try {
-      const preview = await render;
-      if (preview) {
-        await tx.run(UPDATE(db.Tours).set({ previewImage: preview.image, previewImageVersion: preview.version })
-          .where({ ID: tour.ID, idListTravelTimes: tour.idListTravelTimes }));
-      }
-    } finally {
-      mapPreviewsInFlight.delete(key);
-    }
-  });
-  return render;
 }
 
 function upsertTourDetailsById(req, entities) {
@@ -994,6 +965,7 @@ async function handleTourByPOIList(req, options = { persist: true }) {
       .where({ ID: { in: orderedTravelTimes.map(edge => edge.ID) } });
     const byId = new Map(geometry.map(edge => [edge.ID, edge]));
     await UPDATE(Tours).set({ previewSvg: createTourPreview(orderedTravelTimes.map(edge => byId.get(edge.ID) || edge)), previewImage: null, previewImageVersion: null }).where({ ID: id });
+    req.on('succeeded', () => mapPreviewQueue.schedule(id, idListTravelTimes));
   }
   oTour.idListTravelTimes = idListTravelTimes;
   oTour.newStampCountForUser = newStampCountForUser;

@@ -299,11 +299,14 @@ Zusätzlich rendert der Server für gespeicherte Touren ein 320×240-WebP
 (typisch 4–7 KB) mit einer vereinfachten Karte aus
 OpenFreeMap-Vektorkacheln (wie die Hauptkarte) und der Route darüber. Gezeichnet
 werden nur Wald, Wiesen, Siedlungen, Wasser, Straßen und Wege ohne Beschriftung
-(MVT → SVG → `sharp`, kein nativer GL-Renderer). Es entsteht beim Lesen der
-Tourliste, wenn der Client die Spalte anfordert und sie leer ist. Höchstens sechs
-Bilder pro Anfrage werden innerhalb von 1,5 s beantwortet, der Rest wird im
-Hintergrund gespeichert und beim nächsten Laden geliefert. Änderungen an der Route
-setzen das Bild zurück. Fehlschläge werden zehn Minuten lang nicht wiederholt; die
+(MVT → SVG → `sharp`, kein nativer GL-Renderer). Das Bild entsteht immer
+asynchron in einer Warteschlange (`srv/tour-preview-queue.js`, höchstens zwei
+gleichzeitig, maximal 500 wartende Touren); keine Anfrage wartet darauf. Eingereiht
+wird direkt nach dem Anlegen bzw. nach einer Routenänderung (nach dem Commit) und
+beim Lesen der Tourliste für Touren ohne Bild, z. B. Bestandstouren nach dem
+Deploy. Bis zur fertigen Version zeigt die App das SVG. Eine Routenänderung setzt
+Bild und Version zurück; ein während des Renderns veraltetes Bild wird verworfen.
+Fehlschläge werden zehn Minuten lang nicht wiederholt; die
 App zeigt dann das SVG. Die Kartenquelle ist über `TOUR_PREVIEW_TILEJSON_URL`
 konfigurierbar (Standard `https://tiles.openfreemap.org/planet`, `off` deaktiviert
 das Rendern; `npm test` setzt `off`). Die App blendet „© OSM“ als Quellenangabe ein.
