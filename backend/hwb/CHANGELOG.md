@@ -1,5 +1,56 @@
 # Changelog
 
+## [3.0.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v2.9.0...cap-v3.0.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* **app:** Tourenautomatik mit Drehrad und Kartenansicht ([#91](https://github.com/JanTristanH/harzer-wander-buddy/issues/91))
+
+### Features
+
+* **app:** Abzeichenalbum und direkte Profilbearbeitung mit Avatarrahmen ([#65](https://github.com/JanTristanH/harzer-wander-buddy/issues/65)) ([fc0a009](https://github.com/JanTristanH/harzer-wander-buddy/commit/fc0a0099f0beec2f43f16c62567c30028c00c67b))
+* **app:** App-Mitteilungen und gezielte Update-Hinweise ([#129](https://github.com/JanTristanH/harzer-wander-buddy/issues/129)) ([9282b2b](https://github.com/JanTristanH/harzer-wander-buddy/commit/9282b2b97f4768bcdc8032c775674b729e83b1ab))
+* **app:** Auth0 durch Supabase Auth ersetzen ([#119](https://github.com/JanTristanH/harzer-wander-buddy/issues/119)) ([c12ef9a](https://github.com/JanTristanH/harzer-wander-buddy/commit/c12ef9a2ebdc58688f69cf3c1051dead27e6a5f4))
+* **app:** Besuche und persönliche Notizen nativ offline synchronisieren ([#85](https://github.com/JanTristanH/harzer-wander-buddy/issues/85)) ([bf3a5c8](https://github.com/JanTristanH/harzer-wander-buddy/commit/bf3a5c8f1e76849bf93d074e70ab9def5b9a19ee))
+* **app:** Echte Expo-App mit statischem Website-Datenprofil bauen ([#90](https://github.com/JanTristanH/harzer-wander-buddy/issues/90)) ([f1419bd](https://github.com/JanTristanH/harzer-wander-buddy/commit/f1419bd7c572068bf63bb1df9547b51081896a6b))
+* **app:** Kontodatenschutz und rechtliche Release-Checklisten vorbereiten ([#63](https://github.com/JanTristanH/harzer-wander-buddy/issues/63)) ([d92b931](https://github.com/JanTristanH/harzer-wander-buddy/commit/d92b931f63af31772680dbc6933bfea5a80da0e7))
+* **app:** Server-gesteuerte Update-Aufforderungen mit Versionsbereichen ([#159](https://github.com/JanTristanH/harzer-wander-buddy/issues/159)) ([622cff9](https://github.com/JanTristanH/harzer-wander-buddy/commit/622cff9a10ee50525b5427c9e558aed3e2f82cc9))
+* **app:** show confirmed collection progress after stamping ([003218d](https://github.com/JanTristanH/harzer-wander-buddy/commit/003218d8db38658c06d518570344d60dd926fd32))
+* **app:** Sonderstempel und Themenhefte mit gemeinsamer Identität integrieren ([#123](https://github.com/JanTristanH/harzer-wander-buddy/issues/123)) ([b4ce652](https://github.com/JanTristanH/harzer-wander-buddy/commit/b4ce6529ec4369adb6f3229240003c8374600171))
+* **app:** Sperrungen und moderierte Defektmeldungen anzeigen ([#89](https://github.com/JanTristanH/harzer-wander-buddy/issues/89)) ([3dde969](https://github.com/JanTristanH/harzer-wander-buddy/commit/3dde969c6f77fa71a9ee3847e139810499098dff))
+* **app:** Touren mit gespeichertem Wegverlauf als GPX exportieren ([#86](https://github.com/JanTristanH/harzer-wander-buddy/issues/86)) ([5034918](https://github.com/JanTristanH/harzer-wander-buddy/commit/50349183d9538dfc6477ec72e548b7df73c87c3b))
+* **app:** Tourenautomatik mit Drehrad und Kartenansicht ([#91](https://github.com/JanTristanH/harzer-wander-buddy/issues/91)) ([6f8f939](https://github.com/JanTristanH/harzer-wander-buddy/commit/6f8f939d4fe97e7da0d03eb88fe0c3b9ac38f234))
+* Kartenraster in der Tourenvorschau anzeigen ([#157](https://github.com/JanTristanH/harzer-wander-buddy/issues/157)) ([7fb2930](https://github.com/JanTristanH/harzer-wander-buddy/commit/7fb29301771152de1859323a9b0e4a7eb8480cbd))
+
+
+### Bug Fixes
+
+* **app:** Android-Paketnamen auf Nordpfad Solutions umstellen ([#162](https://github.com/JanTristanH/harzer-wander-buddy/issues/162)) ([b7f7603](https://github.com/JanTristanH/harzer-wander-buddy/commit/b7f7603be24c159101d35b05b08c3363ce25d548))
+* **app:** clarify profile viewing and seed preview achievements ([505db5a](https://github.com/JanTristanH/harzer-wander-buddy/commit/505db5aa752701e5021c4b131a3c3edf49904b17))
+* **app:** improve UX consistency, accessibility and responsive layouts ([351a779](https://github.com/JanTristanH/harzer-wander-buddy/commit/351a77908f16b76eb2ea4411cf979ec6f9ce76bd))
+* **app:** integrate badge flows with shared UX and accessible friend search ([a107060](https://github.com/JanTristanH/harzer-wander-buddy/commit/a107060b17f07f7723b2396b38c408bf7e5e09d6))
+* **app:** integrate develop and resolve UX review conflicts ([11b553c](https://github.com/JanTristanH/harzer-wander-buddy/commit/11b553c55a7ba0178e623b9bdcae4c689c32bc6d))
+* **app:** Profilanpassung und individuelle Themenrahmen überarbeiten ([a08da41](https://github.com/JanTristanH/harzer-wander-buddy/commit/a08da4166e3b03d184b77eaeb9e9987792d6f4d8))
+* **app:** refine responsive UI and preserve group selection ([a9e9d8b](https://github.com/JanTristanH/harzer-wander-buddy/commit/a9e9d8b84ce396af8fc8451b8a663c74b7e471bb))
+* **cap:** Admin-Testkonto für PR-Previews ergänzen ([#114](https://github.com/JanTristanH/harzer-wander-buddy/issues/114)) ([81c73ae](https://github.com/JanTristanH/harzer-wander-buddy/commit/81c73ae45867cf322946fc493b1f1abcf82eec4b))
+* **cap:** Bildnachweise für acht Sonderstempel ergänzen ([#127](https://github.com/JanTristanH/harzer-wander-buddy/issues/127)) ([9bd2fe8](https://github.com/JanTristanH/harzer-wander-buddy/commit/9bd2fe8da9215aa3ee8430ce3a32b1f745469e37))
+* **cap:** block cross-origin iframe embedding ([#105](https://github.com/JanTristanH/harzer-wander-buddy/issues/105)) ([29a7703](https://github.com/JanTristanH/harzer-wander-buddy/commit/29a77039928462079ba438574fb6ecf16cdf6a5a))
+* **cap:** SQLite-Installation mit aktuellen N-API-Versionen reparieren ([#124](https://github.com/JanTristanH/harzer-wander-buddy/issues/124)) ([4a953c2](https://github.com/JanTristanH/harzer-wander-buddy/commit/4a953c2e97b69e99e8c1aba4ebd75ae3fe226f11))
+* **cap:** Tourenplanung testen und veralteten Strecken-Cache entfernen ([#102](https://github.com/JanTristanH/harzer-wander-buddy/issues/102)) ([d9ab806](https://github.com/JanTristanH/harzer-wander-buddy/commit/d9ab806e2e48b8b4a834b81ee97b898aa820a8b7))
+
+
+### Performance Improvements
+
+* App-Start, API-Abfragen und Container optimieren ([#120](https://github.com/JanTristanH/harzer-wander-buddy/issues/120)) ([f91bab8](https://github.com/JanTristanH/harzer-wander-buddy/commit/f91bab834bf6047d1baffae97ef55ab5f2172e92))
+* **app:** Ungenutzte Felder aus OData-Abfragen entfernen ([#136](https://github.com/JanTristanH/harzer-wander-buddy/issues/136)) ([101200b](https://github.com/JanTristanH/harzer-wander-buddy/commit/101200bec8f3216dae0a09226e21bd1576f75809))
+* **cap,app:** [NBR] normalize POI coordinates and slim list payloads ([6915f14](https://github.com/JanTristanH/harzer-wander-buddy/commit/6915f1497bfa4adffa6bd089bd8b36caf188a880))
+* **cap:** [NBR] add HTTP ETag and 304 Not Modified for OData GET responses ([#135](https://github.com/JanTristanH/harzer-wander-buddy/issues/135)) ([6d98f7d](https://github.com/JanTristanH/harzer-wander-buddy/commit/6d98f7d9d47094441e6b122dd135904ff1a2ad68))
+* **cap:** [NBR] compact OData JSON, slim Stampboxes, tune Brotli and static caching ([5fd3a37](https://github.com/JanTristanH/harzer-wander-buddy/commit/5fd3a37b5d2647794e5152f70a8694b2a4c42e19))
+* **cap:** [NBR] compact TravelTimes positionString geometry and tour preview SVG ([#133](https://github.com/JanTristanH/harzer-wander-buddy/issues/133)) ([a0f2dee](https://github.com/JanTristanH/harzer-wander-buddy/commit/a0f2dee1974a8375b069a73640e691ba09d2fbd7))
+* **cap:** [NBR] serve right-sized attachment image variants and leaner avatar uploads ([#134](https://github.com/JanTristanH/harzer-wander-buddy/issues/134)) ([27b3371](https://github.com/JanTristanH/harzer-wander-buddy/commit/27b33719801c815c19c4878bff357e0b1362f2be))
+* **cap:** HTTP-Antworten mit Brotli und gzip komprimieren ([#132](https://github.com/JanTristanH/harzer-wander-buddy/issues/132)) ([b449b64](https://github.com/JanTristanH/harzer-wander-buddy/commit/b449b6447145f6c55657f5fea3ba5856fea54cb2))
+
 ## [2.9.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v2.8.0...cap-v2.9.0) (2026-10-15)
 
 
