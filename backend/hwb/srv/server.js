@@ -168,7 +168,7 @@ const RN_WEB_MOUNT_PATH = "/app/rnweb";
 const RN_WEB_DIST_PATH = path.join(__dirname, "..", "app", "rnweb");
 const RN_WEB_INDEX_PATH = path.join(RN_WEB_DIST_PATH, "index.html");
 const EXPO_STATIC_IMMUTABLE_RE =
-  /(?:-[a-f0-9]{16,32}\.(?:js|css|woff2?|ttf|otf|png|webp|jpe?g|svg|avif)|\.chunk\.js)$/i;
+  /(?:[-.][a-f0-9]{8,32})\.(?:chunk\.js|js|css|woff2?|ttf|otf|png|webp|jpe?g|svg|avif)$/i;
 const ASSETS_IMMUTABLE_RE = /\.[a-f0-9]{16,32}\.[a-z0-9]+$/i;
 
 function isImmutableRnWebAsset(relativePath) {

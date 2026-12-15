@@ -97,51 +97,111 @@ function parsePreferHeader(preferHeader) {
   return result;
 }
 
-function hasMetadataNone(acceptHeader) {
-  for (const mediaRange of splitHeaderList(acceptHeader)) {
-    const parts = mediaRange
-      .split(";")
-      .map((part) => part.trim())
-      .filter(Boolean);
-    if (parts.length < 2) {
+function isBatchRequest(req) {
+  const rawPath = String(req.path || req.url || "").split("?")[0];
+  return /\/\$batch\/?$/i.test(rawPath);
+}
+
+function getFormatQueryParam(req) {
+  if (req.query && req.query.$format !== undefined) {
+    const val = req.query.$format;
+    return Array.isArray(val) ? String(val[val.length - 1]) : String(val);
+  }
+  const rawUrl = String(req.originalUrl || req.url || "");
+  const queryIndex = rawUrl.indexOf("?");
+  if (queryIndex < 0) {
+    return null;
+  }
+  try {
+    const params = new URLSearchParams(rawUrl.slice(queryIndex + 1));
+    return params.get("$format");
+  } catch {
+    return null;
+  }
+}
+
+function parseMediaRange(mediaRange) {
+  const parts = mediaRange
+    .split(";")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length === 0) {
+    return null;
+  }
+
+  const mime = parts[0].toLowerCase();
+  let specificity = -1;
+  if (mime === "application/json" || mime === "json") {
+    specificity = 3;
+  } else if (mime.endsWith("+json")) {
+    specificity = 2;
+  } else if (mime === "application/*") {
+    specificity = 1;
+  } else if (mime === "*/*") {
+    specificity = 0;
+  } else {
+    return null;
+  }
+
+  let metadata = null;
+  let q = 1;
+  let extraParams = 0;
+
+  for (let i = 1; i < parts.length; i += 1) {
+    const eqIndex = parts[i].indexOf("=");
+    if (eqIndex <= 0) {
       continue;
     }
-
-    const mime = parts[0].toLowerCase();
-    const isJsonCompatible =
-      mime === "application/json" ||
-      mime.endsWith("+json") ||
-      mime === "application/*" ||
-      mime === "*/*";
-    if (!isJsonCompatible) {
-      continue;
-    }
-
-    let wantsNone = false;
-    let rejectedByQ = false;
-    for (let i = 1; i < parts.length; i += 1) {
-      const eqIndex = parts[i].indexOf("=");
-      if (eqIndex <= 0) {
-        continue;
+    const paramName = parts[i].slice(0, eqIndex).trim().toLowerCase();
+    const paramValue = unquote(parts[i].slice(eqIndex + 1)).toLowerCase();
+    if (paramName === "q") {
+      const parsedQ = Number(paramValue);
+      if (!Number.isFinite(parsedQ) || parsedQ < 0 || parsedQ > 1) {
+        return null;
       }
-      const paramName = parts[i].slice(0, eqIndex).trim().toLowerCase();
-      const paramValue = unquote(parts[i].slice(eqIndex + 1)).toLowerCase();
-      if (paramName === "odata.metadata" && paramValue === "none") {
-        wantsNone = true;
-      } else if (paramName === "q") {
-        const q = Number(paramValue);
-        if (!Number.isNaN(q) && q <= 0) {
-          rejectedByQ = true;
-        }
-      }
-    }
-
-    if (wantsNone && !rejectedByQ) {
-      return true;
+      q = parsedQ;
+    } else if (paramName === "odata.metadata" || paramName === "metadata") {
+      metadata = paramValue;
+      extraParams += 1;
+    } else {
+      extraParams += 1;
     }
   }
 
-  return false;
+  if (q <= 0) {
+    return null;
+  }
+
+  return { mime, specificity, metadata, q, extraParams };
+}
+
+function hasMetadataNone(acceptHeader, formatParam = null) {
+  if (formatParam !== null && formatParam !== undefined && String(formatParam).trim() !== "") {
+    const parsedFormat = parseMediaRange(String(formatParam).trim());
+    return Boolean(parsedFormat && parsedFormat.metadata === "none");
+  }
+
+  let best = null;
+  let index = 0;
+  for (const mediaRange of splitHeaderList(acceptHeader)) {
+    const parsed = parseMediaRange(mediaRange);
+    index += 1;
+    if (!parsed) {
+      continue;
+    }
+    if (
+      !best ||
+      parsed.q > best.q ||
+      (parsed.q === best.q && parsed.specificity > best.specificity) ||
+      (parsed.q === best.q &&
+        parsed.specificity === best.specificity &&
+        parsed.extraParams > best.extraParams)
+    ) {
+      best = { ...parsed, index };
+    }
+  }
+
+  return Boolean(best && best.metadata === "none");
 }
 
 function isStrippedMetadataKey(key) {
@@ -164,12 +224,28 @@ function compactJsonValue(value, options) {
   }
 
   if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value);
+    let annotatedProps = null;
+    if (options.omitNulls) {
+      for (let i = 0; i < entries.length; i += 1) {
+        const key = entries[i][0];
+        const atIndex = key.indexOf("@");
+        if (atIndex > 0) {
+          if (!annotatedProps) {
+            annotatedProps = new Set();
+          }
+          annotatedProps.add(key.slice(0, atIndex));
+        }
+      }
+    }
+
     const out = {};
-    for (const [key, val] of Object.entries(value)) {
-      if (options.omitNulls && val === null) {
+    for (let i = 0; i < entries.length; i += 1) {
+      const [key, val] = entries[i];
+      if (options.metadataNone && isStrippedMetadataKey(key)) {
         continue;
       }
-      if (options.metadataNone && isStrippedMetadataKey(key)) {
+      if (options.omitNulls && val === null && !(annotatedProps && annotatedProps.has(key))) {
         continue;
       }
       out[key] = compactJsonValue(val, options);
@@ -197,12 +273,43 @@ function setMetadataNoneContentType(res) {
   }
 
   const raw = Array.isArray(contentType) ? contentType[0] : String(contentType);
-  if (/;\s*odata\.metadata\s*=/i.test(raw)) {
+  const odataVersion = String(res.getHeader("odata-version") || "").trim();
+  const paramName = odataVersion === "4.01" ? "metadata" : "odata.metadata";
+
+  if (/;\s*(?:odata\.)?metadata\s*=/i.test(raw)) {
     res.setHeader(
       "Content-Type",
-      raw.replace(/(;\s*odata\.metadata\s*=\s*)[^;]+/i, "$1none")
+      raw.replace(/;\s*(?:odata\.)?metadata\s*=\s*[^;]+/i, `;${paramName}=none`)
     );
+    return;
   }
+
+  const semiIndex = raw.indexOf(";");
+  if (semiIndex >= 0) {
+    res.setHeader(
+      "Content-Type",
+      `${raw.slice(0, semiIndex)};${paramName}=none${raw.slice(semiIndex)}`
+    );
+  } else {
+    res.setHeader("Content-Type", `${raw};${paramName}=none`);
+  }
+}
+
+function resolveEntityIdHeader(res, req) {
+  const existing = res.getHeader("odata-entityid");
+  if (existing) {
+    return Array.isArray(existing) ? existing[0] : String(existing);
+  }
+  const location = res.getHeader("location");
+  if (!location) {
+    return null;
+  }
+  const rawLocation = Array.isArray(location) ? location[0] : String(location);
+  if (/^https?:\/\//i.test(rawLocation) || rawLocation.startsWith("/")) {
+    return rawLocation;
+  }
+  const basePath = String(req.baseUrl || "").replace(/\/+$/, "");
+  return basePath ? `${basePath}/${rawLocation.replace(/^\/+/, "")}` : rawLocation;
 }
 
 function applyHeadersToResponse(res, headers) {
@@ -234,6 +341,7 @@ function createOdataCompactMiddleware(options = {}) {
     const method = req.method;
     const isGetOrHead = method === "GET" || method === "HEAD";
     const isMutation = method === "POST" || method === "PATCH" || method === "PUT";
+    const batchRequest = isBatchRequest(req);
 
     if (isGetOrHead) {
       res.vary("Prefer");
@@ -241,10 +349,12 @@ function createOdataCompactMiddleware(options = {}) {
     }
 
     const { omitNulls, returnMinimal } = parsePreferHeader(req.headers.prefer);
-    const metadataNone = hasMetadataNone(req.headers.accept);
-    const applyReturnMinimal = isMutation && returnMinimal;
+    const formatParam = getFormatQueryParam(req);
+    const metadataNone = !batchRequest && hasMetadataNone(req.headers.accept, formatParam);
+    const applyOmitNulls = isGetOrHead && !batchRequest && omitNulls;
+    const applyReturnMinimal = isMutation && !batchRequest && returnMinimal;
     const applyJsonCompaction =
-      method !== "HEAD" && !applyReturnMinimal && (omitNulls || metadataNone);
+      method !== "HEAD" && !applyReturnMinimal && (applyOmitNulls || metadataNone);
 
     if (!applyReturnMinimal && !applyJsonCompaction) {
       return next();
@@ -288,7 +398,10 @@ function createOdataCompactMiddleware(options = {}) {
         return true;
       }
       if (applyReturnMinimal) {
-        return res.statusCode !== 200 && res.statusCode !== 201;
+        if (method === "POST") {
+          return res.statusCode !== 201 || !resolveEntityIdHeader(res, req);
+        }
+        return res.statusCode !== 200;
       }
       if (res.statusCode !== 200) {
         return true;
@@ -389,6 +502,12 @@ function createOdataCompactMiddleware(options = {}) {
         chunks = [];
         bufferedBytes = 0;
         deferredStatusMessage = undefined;
+        if (method === "POST" && !res.getHeader("odata-entityid")) {
+          const entityId = resolveEntityIdHeader(res, req);
+          if (entityId) {
+            res.setHeader("OData-EntityId", entityId);
+          }
+        }
         res.statusCode = 204;
         res.removeHeader("Content-Length");
         res.removeHeader("Content-Type");
@@ -429,10 +548,13 @@ function createOdataCompactMiddleware(options = {}) {
         return origEnd.call(res, body, undefined, cb);
       }
 
-      const compacted = compactJsonValue(parsed, { omitNulls, metadataNone });
+      const compacted = compactJsonValue(parsed, {
+        omitNulls: applyOmitNulls,
+        metadataNone,
+      });
       const outBuffer = Buffer.from(JSON.stringify(compacted), "utf8");
 
-      if (omitNulls) {
+      if (applyOmitNulls) {
         appendPreferenceApplied(res, "omit-values=nulls");
         res.vary("Prefer");
       }

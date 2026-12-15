@@ -261,6 +261,11 @@ test("middleware wrapping order computes ETag on compacted body and enforces saf
     });
 
     app.post("/odata/create", (_req, res) => {
+      res.setHeader("Location", "/odata/create(42)");
+      res.status(201).json({ id: 42, extra: null });
+    });
+
+    app.post("/odata/create-no-id", (_req, res) => {
       res.status(201).json({ id: 42, extra: null });
     });
 
@@ -351,7 +356,7 @@ test("middleware wrapping order computes ETag on compacted body and enforces saf
     assert.equal(plain.status, 200);
     assert.equal(await plain.text(), '{"drop":null}');
 
-    // Prefer: return=minimal converts 200/201 POST/PATCH/PUT to 204 No Content
+    // Prefer: return=minimal converts eligible 200/201 POST/PATCH/PUT to 204 No Content
     for (const [method, endpoint] of [
       ["POST", "/odata/create"],
       ["PATCH", "/odata/update"],
@@ -364,8 +369,19 @@ test("middleware wrapping order computes ETag on compacted body and enforces saf
       assert.equal(res.status, 204, `${method} ${endpoint}`);
       assert.equal(res.headers.get("preference-applied"), "return=minimal");
       assert.equal(res.headers.get("content-type"), null);
+      if (method === "POST") {
+        assert.equal(res.headers.get("odata-entityid"), "/odata/create(42)");
+      }
       assert.equal((await res.arrayBuffer()).byteLength, 0);
     }
+
+    // POST 201 without Location/OData-EntityId is not stripped to 204 by middleware
+    const noEntityIdRes = await fetch(`${appServer.url}/odata/create-no-id`, {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+    });
+    assert.equal(noEntityIdRes.status, 201);
+    assert.equal((await noEntityIdRes.json()).id, 42);
 
     // Prefer: return=minimal leaves 4xx error responses untouched
     const failRes = await fetch(`${appServer.url}/odata/fail`, {
@@ -661,7 +677,8 @@ test("static asset cache headers cover /app/pbc and hashed /app/rnweb assets", a
     ],
   ];
   const unhashedFixtures = [
-    [`_expo/static/js/web/unhashed-${testTag}.js`, "console.log(3);"],
+    [`_expo/static/js/web/unhashed-z${testTag}.js`, "console.log(3);"],
+    [`_expo/static/js/web/unhashed-z${testTag}.chunk.js`, "console.log(4);"],
     [`assets/images/unhashed-${testTag}.png`, "png-bytes"],
   ];
 
@@ -696,4 +713,109 @@ test("static asset cache headers cover /app/pbc and hashed /app/rnweb assets", a
       }
     }
   }
+});
+
+test("POST /$batch with outer Prefer: return=minimal preserves batch envelope and subresponses", async () => {
+  const res = await fetch(`${server.url}/odata/v4/public/$batch`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      Prefer: "return=minimal",
+    },
+    body: JSON.stringify({
+      requests: [
+        {
+          id: "1",
+          method: "GET",
+          url: `Stampboxes(${STAMP_SMALL_ID})?$select=ID,name`,
+        },
+      ],
+    }),
+  });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.ok(Array.isArray(body.responses), "batch responses array should be preserved");
+  assert.equal(body.responses.length, 1);
+  assert.equal(body.responses[0].status, 200);
+  assert.equal(body.responses[0].body.ID, STAMP_SMALL_ID);
+});
+
+test("OData metadata negotiation honors $format precedence, Accept q-weights, and sets Content-Type", async () => {
+  const baseUrl = `${server.url}/odata/v4/public/Stampboxes(${STAMP_SMALL_ID})?$select=ID,name`;
+
+  // 1. $format=json overrides Accept: application/json;odata.metadata=none
+  const formatOverrideRes = await fetch(`${baseUrl}&$format=json`, {
+    headers: { Accept: "application/json;odata.metadata=none" },
+  });
+  assert.equal(formatOverrideRes.status, 200);
+  const formatOverrideJson = await formatOverrideRes.json();
+  assert.ok("@odata.context" in formatOverrideJson, "$format=json must keep @odata.context");
+
+  // 2. Accept quality weights ranking minimal above none keeps @odata.context
+  const weightedRes = await fetch(baseUrl, {
+    headers: {
+      Accept: "application/json;odata.metadata=minimal;q=0.9, application/json;odata.metadata=none;q=0.5",
+    },
+  });
+  assert.equal(weightedRes.status, 200);
+  const weightedJson = await weightedRes.json();
+  assert.ok("@odata.context" in weightedJson, "higher-weighted minimal must keep @odata.context");
+
+  // 3. Explicit odata.metadata=none sets metadata parameter on Content-Type
+  const noneRes = await fetch(baseUrl, {
+    headers: { Accept: "application/json;odata.metadata=none" },
+  });
+  assert.equal(noneRes.status, 200);
+  assert.match(
+    noneRes.headers.get("content-type") || "",
+    /;\s*(?:odata\.)?metadata=none\b/i
+  );
+  const noneJson = await noneRes.json();
+  assert.equal("@odata.context" in noneJson, false);
+});
+
+test("Prefer: omit-values=nulls preserves cleared nulls on PATCH and preserves annotated nulls on reads", async () => {
+  const tourId = randomUUID();
+  await db.run(
+    INSERT.into("hwb.db.Tours").entries({
+      ID: tourId,
+      name: "Initial Tour Name",
+      createdBy: "user1@hwb.de",
+    })
+  );
+
+  const patchRes = await fetch(`${server.url}/odata/v4/api/Tours(${tourId})`, {
+    method: "PATCH",
+    headers: {
+      Authorization: AUTH_HEADER,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      Prefer: "return=representation, omit-values=nulls",
+    },
+    body: JSON.stringify({ name: null }),
+  });
+  assert.equal(patchRes.status, 200);
+  assert.doesNotMatch(
+    patchRes.headers.get("preference-applied") || "",
+    /\bomit-values=nulls\b/i
+  );
+  const patched = await patchRes.json();
+  assert.equal("name" in patched, true, "explicitly cleared null field must remain in PATCH response");
+  assert.equal(patched.name, null);
+
+  // Instance-annotated null property must be preserved on reads
+  const compacted = compactJsonValue(
+    {
+      ID: "1",
+      plainNull: null,
+      annotatedNull: null,
+      "annotatedNull@custom.note": "keep",
+    },
+    { omitNulls: true, metadataNone: false }
+  );
+  assert.equal("plainNull" in compacted, false);
+  assert.equal("annotatedNull" in compacted, true);
+  assert.equal(compacted.annotatedNull, null);
+  assert.equal(compacted["annotatedNull@custom.note"], "keep");
 });
