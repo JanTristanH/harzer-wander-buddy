@@ -26,6 +26,12 @@ jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => mockBadgeAlbum() }));
 jest.mock('@/lib/auth', () => ({ useAuth: () => mockAuth() }));
 jest.mock('@/lib/hiking-group', () => ({ useHikingGroup: () => mockGroup }));
 jest.mock('@/components/group-selector', () => ({ GroupSelector: () => null }));
+jest.mock('@/components/booklet-scanner', () => ({
+  BookletScanner: ({ onClose }: { onClose: () => void }) => {
+    const { Pressable, Text } = jest.requireActual('react-native');
+    return <Pressable onPress={onClose}><Text>Scanner schließen</Text></Pressable>;
+  },
+}));
 jest.mock('@/lib/api', () => ({
   createStamping: (...args: unknown[]) => mockCreate(...args),
   deleteStamping: (...args: unknown[]) => mockDelete(...args),
@@ -85,6 +91,27 @@ it('opens details normally, then toggles rows without navigation after holding',
   expect(mockPush).not.toHaveBeenCalled();
   fireEvent.press(screen.getByLabelText('Auswahl beenden'));
   expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
+});
+
+it('hides the booklet scanner button while scrolling and opens the scanner once idle', async () => {
+  await openScreen();
+  const button = () => screen.queryByLabelText('Stempelheft per Kamera erfassen');
+  const scroll = (y: number) => fireEvent.scroll(screen.getByTestId('stamp-list'), {
+    nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 900 }, layoutMeasurement: { width: 390, height: 600 } },
+  });
+
+  expect(button()).toBeTruthy();
+  scroll(100);
+  expect(button()).toBeNull();
+  act(() => jest.advanceTimersByTime(150));
+  scroll(200);
+  act(() => jest.advanceTimersByTime(150));
+  expect(button()).toBeNull();
+  act(() => jest.advanceTimersByTime(100));
+  fireEvent.press(screen.getByLabelText('Stempelheft per Kamera erfassen'));
+  expect(button()).toBeNull();
+  fireEvent.press(screen.getByText('Scanner schließen'));
+  expect(button()).toBeTruthy();
 });
 
 it('stamps every selected place including existing visits and exits selection', async () => {
