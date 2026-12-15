@@ -1,0 +1,55 @@
+import type { Query, QueryClient } from '@tanstack/react-query';
+
+/**
+ * Query key roots whose data depends on stamping/visit state.
+ * Static/reference queries (`parking-detail`, `points-of-interest`,
+ * `route-to-stamp-*`, `tour-suggestions`, `serverInfo`, `app-announcement`,
+ * `pendingNoticeCount`, `admin-notices`, `current-user-profile`)
+ * are intentionally excluded so stamping does not needlessly refetch them.
+ */
+export const VISIT_AFFECTED_QUERY_ROOTS = new Set<string>([
+  'stamps-overview',
+  'stamps-overview-by-filter',
+  'admin-stamps-overview',
+  'map-data',
+  'stamp-detail',
+  'profile-overview',
+  'user-profile-overview',
+  'friends-overview',
+  'tours-overview',
+  'tour-detail',
+  'badgeAlbum',
+  'badge-stamps',
+  'themeCatalog',
+]);
+
+export function isVisitAffectedQuery(query: Pick<Query, 'queryKey'>): boolean {
+  const root = query.queryKey[0];
+  return typeof root === 'string' && VISIT_AFFECTED_QUERY_ROOTS.has(root);
+}
+
+export function invalidateVisitQueries(queryClient: QueryClient): Promise<void> {
+  // Mark inactive visit-dependent queries stale without evicting cached data:
+  // offline reopens keep their cached snapshot, while online reopens refetch
+  // via the client's `refetchOnMount: true` default (fresh queries still skip
+  // mount refetches under `staleTime: Infinity`).
+  return queryClient.invalidateQueries({
+    predicate: isVisitAffectedQuery,
+    refetchType: 'active',
+  });
+}
+
+export function invalidateStampNoteQueries(
+  queryClient: QueryClient,
+  owner: string,
+  stampId: string
+): Promise<void> {
+  const predicate = (query: Query) =>
+    query.queryKey[0] === 'stamp-detail' &&
+    query.queryKey[1] === owner &&
+    query.queryKey[2] === stampId;
+  return queryClient.invalidateQueries({
+    predicate,
+    refetchType: 'active',
+  });
+}

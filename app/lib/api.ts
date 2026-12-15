@@ -832,6 +832,9 @@ async function readErrorBody(response: Response) {
   }
 }
 
+const COMPACT_ODATA_ACCEPT = 'application/json;odata.metadata=none';
+const COMPACT_ODATA_PREFER = 'omit-values=nulls';
+
 async function fetchOData<T>(accessToken: string, url: string) {
   assertLiveBackend();
   const authScope = getAuthScopeKey(accessToken);
@@ -839,7 +842,8 @@ async function fetchOData<T>(accessToken: string, url: string) {
   const requestInvalidationSeq = getODataEtagInvalidationSeq();
   const cached = odataEtagCache.get(authScope, url);
   const headers: Record<string, string> = {
-    Accept: 'application/json',
+    Accept: COMPACT_ODATA_ACCEPT,
+    Prefer: COMPACT_ODATA_PREFER,
     Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
   };
   if (cached) {
@@ -900,7 +904,8 @@ async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
   const scopeGeneration = getODataEtagScopeGeneration(PUBLIC_ETAG_SCOPE);
   const cached = odataEtagCache.get(PUBLIC_ETAG_SCOPE, url);
   const headers: Record<string, string> = {
-    Accept: 'application/json',
+    Accept: COMPACT_ODATA_ACCEPT,
+    Prefer: COMPACT_ODATA_PREFER,
   };
   if (cached) {
     headers['If-None-Match'] = cached.etag;
@@ -4488,8 +4493,9 @@ export async function syncOfflineStamping(
   const timeout = setTimeout(() => controller.abort(), 15_000);
   try {
     try {
-      await mutateOData<VisitStamping>(accessToken, buildUrl('Stampings'), {
+      await mutateOData<VisitStamping | null>(accessToken, buildUrl('Stampings'), {
         method: 'POST', signal: controller.signal,
+        headers: { Prefer: 'return=minimal' },
         body: JSON.stringify({ ID: entry.id, stamp: { ID: entry.stamp.ID }, visitedAt: entry.visitedAt }),
       });
     } catch (error) {
@@ -4498,7 +4504,11 @@ export async function syncOfflineStamping(
       // A UUID conflict only acknowledges an identical visit owned by this account.
       const existing = await fetch(buildUrl(`Stampings(${entry.id})`), {
         signal: controller.signal,
-        headers: { Accept: 'application/json', Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}` },
+        headers: {
+          Accept: COMPACT_ODATA_ACCEPT,
+          Prefer: COMPACT_ODATA_PREFER,
+          Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
+        },
       });
       // A failed verification can be temporary even when the POST returned a conflict.
       if (existing.status === 401) {
