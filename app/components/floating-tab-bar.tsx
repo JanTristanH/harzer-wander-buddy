@@ -3,20 +3,22 @@ import { useLocale } from '@react-navigation/native';
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useMotionPreference } from '@/hooks/motion-preference';
 
 function TabHighlight({ index, count, inset }: { index: number; count: number; inset: number }) {
   const { direction } = useLocale();
   const [width, setWidth] = useState(0);
   const selected = useSharedValue(index);
+  const reducedMotion = useMotionPreference();
   const slot = width / count;
   const travel = direction === 'rtl' ? -slot : slot;
 
   useEffect(() => {
-    selected.set(withTiming(index, {
+    selected.set(reducedMotion ? index : withTiming(index, {
       duration: 240,
       easing: Easing.out(Easing.cubic),
     }));
-  }, [index, selected]);
+  }, [index, reducedMotion, selected]);
 
   const position = useAnimatedStyle(() => ({
     transform: [{ translateX: selected.get() * travel }],

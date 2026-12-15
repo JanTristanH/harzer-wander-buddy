@@ -13,7 +13,9 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { useMotionPreference } from "@/hooks/motion-preference";
 import {
+  dialAnimationStart,
   dialMinutesLabel,
   snapDialMinutes,
   TIME_DIAL_ANIMATION_MS,
@@ -27,45 +29,53 @@ type Props = {
   onInteract: () => void;
   onChange: (minutes: string) => void;
 };
-/** A turn is an hour. Only five-minute detents cross from the UI thread to React. */
+/** A turn is an hour. The displayed value changes in five-minute steps. */
 export function TimeDial({ minutes, onInteract, onChange }: Props) {
   const value = snapDialMinutes(Number(minutes) || 120);
   const [displayMinutes, setDisplayMinutes] = useState(value);
+  const reducedMotion = useMotionPreference();
   const raw = useSharedValue(value),
     last = useSharedValue(0),
+    onRing = useSharedValue(false),
     active = useSharedValue(false);
   useEffect(() => {
-    if (!active.get()) {
-      raw.set(
-        withTiming(value, {
-          duration: TIME_DIAL_ANIMATION_MS,
-          easing: Easing.out(Easing.cubic),
-        }),
-      );
+    if (active.get()) return;
+    if (reducedMotion) {
+      raw.set(value);
+      return;
     }
-  }, [value, raw, active]);
+    const current = raw.get();
+    const from = dialAnimationStart(current, value);
+    if (from !== current) raw.set(from);
+    raw.set(withTiming(value, {
+      duration: TIME_DIAL_ANIMATION_MS,
+      easing: Easing.out(Easing.cubic),
+    }));
+  }, [value, raw, active, reducedMotion]);
   const commit = (next: number) => onChange(String(next));
   useAnimatedReaction(
     () => Math.max(15, Math.min(720, Math.round(raw.get() / 5) * 5)),
     (next, previous) => {
       if (next === previous) return;
       scheduleOnRN(setDisplayMinutes, next);
-      if (active.get()) scheduleOnRN(commit, next);
     },
   );
   const pan = Gesture.Pan()
-    .minDistance(0)
+    .minDistance(4)
     .onBegin((event) => {
-      active.set(Math.hypot(event.x - 107, event.y - 107) >= 65);
+      onRing.set(Math.hypot(event.x - 107, event.y - 107) >= 65);
       last.set((Math.atan2(event.x - 107, 107 - event.y) * 180) / Math.PI);
-      if (!active.get()) return;
-      cancelAnimation(raw);
-      scheduleOnRN(onInteract);
+      if (onRing.get()) scheduleOnRN(onInteract);
     })
     .onUpdate((event) => {
-      if (!active.get()) return;
+      if (!onRing.get()) return;
       const next = (Math.atan2(event.x - 107, 107 - event.y) * 180) / Math.PI;
       const delta = ((next - last.get() + 540) % 360) - 180;
+      if (!delta) return;
+      if (!active.get()) {
+        cancelAnimation(raw);
+        active.set(true);
+      }
       raw.set(Math.max(15, Math.min(720, raw.get() + delta / 6)));
       last.set(next);
     })

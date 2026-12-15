@@ -1,6 +1,7 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
   clampDialMinutes,
+  dialAnimationStart,
   dialAngleDelta,
   dialMinutesLabel,
   snapDialMinutes,
@@ -9,6 +10,7 @@ import {
   TIME_DIAL_MAX,
 } from "@/lib/time-dial";
 import { MaterialIcons } from "@expo/vector-icons";
+import { useMotionPreference } from "@/hooks/motion-preference";
 
 type Props = {
   minutes: string;
@@ -25,6 +27,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
       ? numeric
       : 120;
   const [displayMinutes, setDisplayMinutes] = useState(value);
+  const reducedMotion = useMotionPreference();
   const visualMinutes = useRef(value);
   const frame = useRef(0);
   const showMinutes = useCallback((minutes: number) => {
@@ -34,19 +37,18 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
   const gesture = useRef<{
     pointer: number;
     lastAngle: number;
-    rawMinutes: number;
+    rawMinutes: number | null;
     cx: number;
     cy: number;
   } | null>(null);
   useLayoutEffect(() => {
-    if (gesture.current) return;
-    const from = visualMinutes.current;
-    if (from === value) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (gesture.current?.rawMinutes != null || visualMinutes.current === value) return;
+    if (reducedMotion) {
       showMinutes(value);
       return;
     }
 
+    const from = dialAnimationStart(visualMinutes.current, value);
     const started = performance.now();
     const animate = (now: number) => {
       const progress = Math.min(1, (now - started) / TIME_DIAL_ANIMATION_MS);
@@ -56,7 +58,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
     };
     frame.current = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(frame.current);
-  }, [value, showMinutes]);
+  }, [value, reducedMotion, showMinutes]);
 
   const labelMinutes = snapDialMinutes(displayMinutes);
   const angle = (displayMinutes % 60) * 6;
@@ -69,9 +71,11 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
     const current = gesture.current;
     if (!current || current.pointer !== event.pointerId) return;
     gesture.current = null;
-    const next = snapDialMinutes(current.rawMinutes);
-    showMinutes(next);
-    onChange(String(next));
+    if (current.rawMinutes != null) {
+      const next = snapDialMinutes(current.rawMinutes);
+      showMinutes(next);
+      onChange(String(next));
+    }
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
   };
@@ -110,11 +114,10 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
         event.preventDefault();
         event.currentTarget.focus({ preventScroll: true });
         event.currentTarget.setPointerCapture(event.pointerId);
-        cancelAnimationFrame(frame.current);
         gesture.current = {
           pointer: event.pointerId,
           lastAngle: pointerAngle(event.clientX, event.clientY, cx, cy),
-          rawMinutes: visualMinutes.current,
+          rawMinutes: null,
           cx,
           cy,
         };
@@ -130,13 +133,14 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
           current.cx,
           current.cy,
         );
-        current.rawMinutes = clampDialMinutes(
-          current.rawMinutes + dialAngleDelta(current.lastAngle, next) / 6,
-        );
+        const delta = dialAngleDelta(current.lastAngle, next);
+        if (current.rawMinutes === null && Math.abs(delta) < 2) return;
+        if (current.rawMinutes === null) cancelAnimationFrame(frame.current);
         current.lastAngle = next;
-        const snapped = snapDialMinutes(current.rawMinutes);
-        showMinutes(snapped);
-        onChange(String(snapped));
+        current.rawMinutes = clampDialMinutes(
+          (current.rawMinutes ?? visualMinutes.current) + delta / 6,
+        );
+        showMinutes(current.rawMinutes);
       }}
       onPointerUp={end}
       onPointerCancel={end}

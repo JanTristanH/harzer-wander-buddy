@@ -103,7 +103,7 @@ it('retargets progress from the displayed count when stamp data changes mid-anim
   }));
   const { rerender } = render(<StampsScreen />);
   await act(async () => { jest.advanceTimersByTime(300); });
-  const count = screen.getByText(/^\d+ von 20 Stempelstellen$/).props.children[0];
+  const count = Number.parseInt(screen.getByText(/^\d+ von 20 Stempelstellen$/).props.children, 10);
   expect(count).toBeGreaterThan(0);
   expect(count).toBeLessThan(20);
 

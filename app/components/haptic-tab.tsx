@@ -1,15 +1,16 @@
 import { BottomTabBarButtonProps } from '@react-navigation/bottom-tabs';
 import { PlatformPressable } from '@react-navigation/elements';
 import { Platform } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
+import { useMotionPreference } from '@/hooks/motion-preference';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 
 const AnimatedPressable = Animated.createAnimatedComponent(PlatformPressable);
 
 export function HapticTab(props: BottomTabBarButtonProps) {
   const scale = useSharedValue(1);
-  const reducedMotion = useReducedMotion();
+  const reducedMotion = useMotionPreference();
   const feedback = useAnimatedStyle(() => ({
     transform: [{ scale: scale.get() }],
   }));
