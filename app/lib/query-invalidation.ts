@@ -4,8 +4,8 @@ import type { Query, QueryClient } from '@tanstack/react-query';
  * Query key roots whose data depends on stamping/visit state.
  * Static/reference queries (`parking-detail`, `points-of-interest`,
  * `route-to-stamp-*`, `tour-suggestions`, `serverInfo`, `app-announcement`,
- * `themeCatalog`, `pendingNoticeCount`, `admin-notices`, `current-user-profile`)
- * are intentionally excluded so stamping does not needlessly refetch or evict them.
+ * `pendingNoticeCount`, `admin-notices`, `current-user-profile`)
+ * are intentionally excluded so stamping does not needlessly refetch them.
  */
 export const VISIT_AFFECTED_QUERY_ROOTS = new Set<string>([
   'stamps-overview',
@@ -20,6 +20,7 @@ export const VISIT_AFFECTED_QUERY_ROOTS = new Set<string>([
   'tour-detail',
   'badgeAlbum',
   'badge-stamps',
+  'themeCatalog',
 ]);
 
 export function isVisitAffectedQuery(query: Pick<Query, 'queryKey'>): boolean {
@@ -28,15 +29,10 @@ export function isVisitAffectedQuery(query: Pick<Query, 'queryKey'>): boolean {
 }
 
 export function invalidateVisitQueries(queryClient: QueryClient): Promise<void> {
-  // Evict inactive visit-dependent queries so cached screens remounting under
-  // the app's `refetchOnMount: false` default fetch fresh post-stamp data
-  // without sending immediate background requests while offscreen.
-  if (typeof queryClient.removeQueries === 'function') {
-    queryClient.removeQueries({
-      predicate: isVisitAffectedQuery,
-      type: 'inactive',
-    });
-  }
+  // Mark inactive visit-dependent queries stale without evicting cached data:
+  // offline reopens keep their cached snapshot, while online reopens refetch
+  // via the client's `refetchOnMount: true` default (fresh queries still skip
+  // mount refetches under `staleTime: Infinity`).
   return queryClient.invalidateQueries({
     predicate: isVisitAffectedQuery,
     refetchType: 'active',
@@ -52,12 +48,6 @@ export function invalidateStampNoteQueries(
     query.queryKey[0] === 'stamp-detail' &&
     query.queryKey[1] === owner &&
     query.queryKey[2] === stampId;
-  if (typeof queryClient.removeQueries === 'function') {
-    queryClient.removeQueries({
-      predicate,
-      type: 'inactive',
-    });
-  }
   return queryClient.invalidateQueries({
     predicate,
     refetchType: 'active',

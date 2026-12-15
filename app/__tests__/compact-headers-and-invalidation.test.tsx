@@ -1,11 +1,16 @@
-import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from '@tanstack/react-query';
 import { act, render, waitFor } from '@testing-library/react-native';
 import React from 'react';
 
 import { fetchAppAnnouncement, fetchServerInfo, syncOfflineStamping } from '@/lib/api';
 import { useBadgeAlbum } from '@/lib/badges';
 import { odataEtagCache } from '@/lib/odata-etag-cache';
-import { TAB_QUERY_STALE_TIME } from '@/lib/query-client';
+import { queryClient as appQueryClient, TAB_QUERY_STALE_TIME } from '@/lib/query-client';
 import {
   invalidateStampNoteQueries,
   invalidateVisitQueries,
@@ -114,10 +119,23 @@ describe('Compact OData headers', () => {
 });
 
 describe('Scoped query invalidation helpers', () => {
-  it('invalidateVisitQueries evicts inactive visit-affected queries, invalidates active ones, and preserves static caches', async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false, staleTime: TAB_QUERY_STALE_TIME, refetchOnMount: false } },
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+
+  function createAppDefaultQueryClient() {
+    return new QueryClient({
+      defaultOptions: {
+        queries: {
+          ...appQueryClient.getDefaultOptions().queries,
+          retry: false,
+        },
+      },
     });
+  }
+
+  it('invalidateVisitQueries marks inactive visit-affected queries (including themeCatalog) stale without evicting cached data, refetches active ones, and preserves static caches', async () => {
+    const queryClient = createAppDefaultQueryClient();
     const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
     const removeSpy = jest.spyOn(queryClient, 'removeQueries');
 
@@ -134,6 +152,7 @@ describe('Scoped query invalidation helpers', () => {
       ['tour-detail', 'alice', 'tour-1', 'alice'],
       ['badgeAlbum', 'alice', 'alice'],
       ['badge-stamps', 'alice', 's1,s2'],
+      ['themeCatalog', 'alice'],
     ];
 
     const preservedKeys: readonly (readonly unknown[])[] = [
@@ -146,7 +165,6 @@ describe('Scoped query invalidation helpers', () => {
       ['serverInfo'],
       ['pendingNoticeCount', 'alice'],
       ['admin-notices'],
-      ['themeCatalog', 'alice'],
       ['current-user-profile', 'alice'],
     ];
 
@@ -154,28 +172,38 @@ describe('Scoped query invalidation helpers', () => {
       queryClient.setQueryData(key, { ok: true });
     }
 
-    // Keep one visit query active (mounted) while the rest remain inactive.
+    // Keep overview and an open theme booklet active while the rest remain inactive.
     const activeVisitKey = visitKeys[0];
+    const activeThemeKey = visitKeys[visitKeys.length - 1];
     const activeFetch = jest.fn(async () => ({ ok: 'fresh' }));
+    const activeThemeFetch = jest.fn(async () => ({ ok: 'fresh-booklet' }));
     const activeObserver = new QueryObserver(queryClient, {
       queryKey: activeVisitKey,
       queryFn: activeFetch,
     });
+    const activeThemeObserver = new QueryObserver(queryClient, {
+      queryKey: activeThemeKey,
+      queryFn: activeThemeFetch,
+    });
     const unsubscribeActive = activeObserver.subscribe(() => {});
+    const unsubscribeTheme = activeThemeObserver.subscribe(() => {});
 
     await invalidateVisitQueries(queryClient);
 
-    expect(removeSpy).toHaveBeenCalledTimes(1);
+    expect(removeSpy).not.toHaveBeenCalled();
     expect(invalidateSpy).toHaveBeenCalledTimes(1);
     expect(VISIT_AFFECTED_QUERY_ROOTS.size).toBe(visitKeys.length);
 
-    // Active visit query stayed mounted and refetched in place.
+    // Active visit queries (including open theme booklet) refetched in place.
     expect(activeFetch).toHaveBeenCalledTimes(1);
     expect(queryClient.getQueryData(activeVisitKey)).toEqual({ ok: 'fresh' });
+    expect(activeThemeFetch).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueryData(activeThemeKey)).toEqual({ ok: 'fresh-booklet' });
 
-    // Inactive visit queries were evicted so remount fetches fresh data under refetchOnMount: false.
-    for (const key of visitKeys.slice(1)) {
-      expect(queryClient.getQueryState(key)).toBeUndefined();
+    // Inactive visit queries retain cached snapshots (for offline use) while marked stale.
+    for (const key of visitKeys.slice(1, -1)) {
+      expect(queryClient.getQueryData(key)).toEqual({ ok: true });
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
     }
 
     // Static/reference queries were neither evicted nor invalidated.
@@ -185,117 +213,164 @@ describe('Scoped query invalidation helpers', () => {
     }
 
     unsubscribeActive();
+    unsubscribeTheme();
     queryClient.clear();
   });
 
-  it('refetches inactive tour-detail, user-profile-overview, and admin-stamps-overview on remount after stamping under app defaults', async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: {
-        queries: {
-          staleTime: TAB_QUERY_STALE_TIME,
-          retry: false,
-          refetchOnMount: false,
-          refetchOnWindowFocus: false,
-          refetchOnReconnect: false,
-        },
-      },
-    });
+  it('refetches inactive tour-detail, user-profile-overview, admin-stamps-overview, and themeCatalog on online remount while preserving offline cached data on discard/upload', async () => {
+    const queryClient = createAppDefaultQueryClient();
+    queryClient.mount();
+    expect(queryClient.getDefaultOptions().queries?.staleTime).toBe(TAB_QUERY_STALE_TIME);
+    expect(queryClient.getDefaultOptions().queries?.refetchOnMount).toBe(true);
 
     const cases: { key: readonly unknown[]; fetchFn: jest.Mock }[] = [
       { key: ['tour-detail', 'alice', 'tour-1', 'alice'], fetchFn: jest.fn() },
       { key: ['user-profile-overview', 'alice', 'bob'], fetchFn: jest.fn() },
       { key: ['admin-stamps-overview', 'alice', 'all'], fetchFn: jest.fn() },
+      { key: ['themeCatalog', 'alice'], fetchFn: jest.fn() },
     ];
     const staticFetch = jest.fn(async () => ({ version: 1 }));
     const staticKey = ['parking-detail', 'alice', 'park-1'] as const;
 
-    // 1. Mount each screen to populate the cache, then leave (inactive).
-    for (const entry of cases) {
-      entry.fetchFn.mockResolvedValueOnce({ version: 1 }).mockResolvedValueOnce({ version: 2 });
-      const observer = new QueryObserver(queryClient, {
-        queryKey: entry.key,
-        queryFn: entry.fetchFn,
+    try {
+      // 1. Mount each screen to populate the cache, then leave (inactive).
+      for (const entry of cases) {
+        entry.fetchFn.mockResolvedValueOnce({ version: 1 }).mockResolvedValueOnce({ version: 2 });
+        const observer = new QueryObserver(queryClient, {
+          queryKey: entry.key,
+          queryFn: entry.fetchFn,
+        });
+        const unsub = observer.subscribe(() => {});
+        await waitFor(() => {
+          expect(queryClient.getQueryData(entry.key)).toEqual({ version: 1 });
+        });
+        unsub();
+      }
+      const staticObs = new QueryObserver(queryClient, {
+        queryKey: staticKey,
+        queryFn: staticFetch,
       });
-      const unsub = observer.subscribe(() => {});
+      const unsubStatic = staticObs.subscribe(() => {});
       await waitFor(() => {
-        expect(queryClient.getQueryData(entry.key)).toEqual({ version: 1 });
+        expect(queryClient.getQueryData(staticKey)).toEqual({ version: 1 });
       });
-      unsub();
-    }
-    const staticObs = new QueryObserver(queryClient, {
-      queryKey: staticKey,
-      queryFn: staticFetch,
-    });
-    const unsubStatic = staticObs.subscribe(() => {});
-    await waitFor(() => {
+      unsubStatic();
+
+      // 2. Stamp / discard / upload while those queries are inactive.
+      await invalidateVisitQueries(queryClient);
+
+      // Zero background wire fetches should occur while those screens are still offscreen.
+      for (const entry of cases) {
+        expect(entry.fetchFn).toHaveBeenCalledTimes(1);
+      }
+
+      // 3. Reopening an inactive screen while OFFLINE must preserve cached data with a paused fetch.
+      onlineManager.setOnline(false);
+      const offlineTourObserver = new QueryObserver(queryClient, {
+        queryKey: cases[0].key,
+        queryFn: cases[0].fetchFn,
+      });
+      const unsubOffline = offlineTourObserver.subscribe(() => {});
+      expect(offlineTourObserver.getCurrentResult().data).toEqual({ version: 1 });
+      expect(offlineTourObserver.getCurrentResult().fetchStatus).toBe('paused');
+      expect(cases[0].fetchFn).toHaveBeenCalledTimes(1);
+      unsubOffline();
+
+      // 4. Reopening each screen while ONLINE fetches version 2.
+      onlineManager.setOnline(true);
+      for (const entry of cases) {
+        const remountObserver = new QueryObserver(queryClient, {
+          queryKey: entry.key,
+          queryFn: entry.fetchFn,
+        });
+        const unsub = remountObserver.subscribe(() => {});
+        await waitFor(() => {
+          expect(queryClient.getQueryData(entry.key)).toEqual({ version: 2 });
+        });
+        expect(entry.fetchFn).toHaveBeenCalledTimes(2);
+        unsub();
+      }
+
+      // 5. Static query stays cached and makes zero extra requests on remount under staleTime: Infinity.
+      const remountStatic = new QueryObserver(queryClient, {
+        queryKey: staticKey,
+        queryFn: staticFetch,
+      });
+      const unsubStatic2 = remountStatic.subscribe(() => {});
       expect(queryClient.getQueryData(staticKey)).toEqual({ version: 1 });
-    });
-    unsubStatic();
-
-    // 2. Stamp from another screen (e.g., map) while those queries are inactive.
-    await invalidateVisitQueries(queryClient);
-
-    // Zero background wire fetches should occur while those screens are still offscreen.
-    for (const entry of cases) {
-      expect(entry.fetchFn).toHaveBeenCalledTimes(1);
+      expect(staticFetch).toHaveBeenCalledTimes(1);
+      unsubStatic2();
+    } finally {
+      queryClient.unmount();
+      queryClient.clear();
     }
-
-    // 3. Reopen each screen under refetchOnMount: false -> must fetch version 2.
-    for (const entry of cases) {
-      const remountObserver = new QueryObserver(queryClient, {
-        queryKey: entry.key,
-        queryFn: entry.fetchFn,
-      });
-      const unsub = remountObserver.subscribe(() => {});
-      await waitFor(() => {
-        expect(queryClient.getQueryData(entry.key)).toEqual({ version: 2 });
-      });
-      expect(entry.fetchFn).toHaveBeenCalledTimes(2);
-      unsub();
-    }
-
-    // Static query stays cached and makes zero extra requests on remount.
-    const remountStatic = new QueryObserver(queryClient, {
-      queryKey: staticKey,
-      queryFn: staticFetch,
-    });
-    const unsubStatic2 = remountStatic.subscribe(() => {});
-    expect(queryClient.getQueryData(staticKey)).toEqual({ version: 1 });
-    expect(staticFetch).toHaveBeenCalledTimes(1);
-    unsubStatic2();
-    queryClient.clear();
   });
 
-  it('invalidateStampNoteQueries evicts inactive and invalidates active matching owner+stampId detail queries only', async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false, staleTime: TAB_QUERY_STALE_TIME, refetchOnMount: false } },
-    });
+  it('invalidateStampNoteQueries preserves inactive stamp-detail cache with acknowledged offline note for offline reopen', async () => {
+    const queryClient = createAppDefaultQueryClient();
     const matchingActive = ['stamp-detail', 'alice', 'stamp-1', 'alice'];
     const matchingInactive = ['stamp-detail', 'alice', 'stamp-1', 'alice,bob'];
     const otherStamp = ['stamp-detail', 'alice', 'stamp-2', 'alice'];
     const otherOwner = ['stamp-detail', 'bob', 'stamp-1', 'bob'];
     const overview = ['stamps-overview', 'alice', 'alice'];
 
-    for (const key of [matchingActive, matchingInactive, otherStamp, otherOwner, overview]) {
-      queryClient.setQueryData(key, { ok: true });
-    }
+    queryClient.setQueryData(matchingActive, { stamp: { ID: 'stamp-1' }, myNote: { note: 'old' } });
+    queryClient.setQueryData(matchingInactive, { stamp: { ID: 'stamp-1' }, myNote: { note: 'old' } });
+    queryClient.setQueryData(otherStamp, { stamp: { ID: 'stamp-2' }, myNote: null });
+    queryClient.setQueryData(otherOwner, { stamp: { ID: 'stamp-1' }, myNote: null });
+    queryClient.setQueryData(overview, { ok: true });
 
-    const activeFetch = jest.fn(async () => ({ ok: 'updated-note' }));
+    const acknowledgedNote = { ID: 'note-1', stamp_ID: 'stamp-1', note: 'synced offline note' };
+    const activeFetch = jest.fn(async () => ({
+      stamp: { ID: 'stamp-1' },
+      myNote: acknowledgedNote,
+    }));
     const activeObserver = new QueryObserver(queryClient, {
       queryKey: matchingActive,
       queryFn: activeFetch,
     });
     const unsub = activeObserver.subscribe(() => {});
 
+    // Mirrors offline-notes.tsx: apply server acknowledgement before invalidating.
+    queryClient.setQueriesData<{ stamp: { ID: string }; myNote: unknown }>(
+      {
+        predicate: (q) =>
+          q.queryKey[0] === 'stamp-detail' && q.queryKey[1] === 'alice' && q.queryKey[2] === 'stamp-1',
+      },
+      (detail) => (detail ? { ...detail, myNote: acknowledgedNote } : detail)
+    );
     await invalidateStampNoteQueries(queryClient, 'alice', 'stamp-1');
 
     expect(activeFetch).toHaveBeenCalledTimes(1);
-    expect(queryClient.getQueryData(matchingActive)).toEqual({ ok: 'updated-note' });
-    expect(queryClient.getQueryState(matchingInactive)).toBeUndefined();
+    expect(queryClient.getQueryData(matchingActive)).toEqual({
+      stamp: { ID: 'stamp-1' },
+      myNote: acknowledgedNote,
+    });
+    expect(queryClient.getQueryData(matchingInactive)).toEqual({
+      stamp: { ID: 'stamp-1' },
+      myNote: acknowledgedNote,
+    });
+    expect(queryClient.getQueryState(matchingInactive)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(otherStamp)?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(otherOwner)?.isInvalidated).toBe(false);
     expect(queryClient.getQueryState(overview)?.isInvalidated).toBe(false);
 
+    // Reopening the closed stamp detail while offline still shows the acknowledged note.
+    onlineManager.setOnline(false);
+    const inactiveFetch = jest.fn(async () => ({ stamp: { ID: 'stamp-1' }, myNote: acknowledgedNote }));
+    const offlineObserver = new QueryObserver(queryClient, {
+      queryKey: matchingInactive,
+      queryFn: inactiveFetch,
+    });
+    const unsubOffline = offlineObserver.subscribe(() => {});
+    expect(offlineObserver.getCurrentResult().data).toEqual({
+      stamp: { ID: 'stamp-1' },
+      myNote: acknowledgedNote,
+    });
+    expect(offlineObserver.getCurrentResult().fetchStatus).toBe('paused');
+    expect(inactiveFetch).not.toHaveBeenCalled();
+
+    unsubOffline();
     unsub();
     queryClient.clear();
   });
