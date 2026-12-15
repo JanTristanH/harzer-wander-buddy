@@ -8,6 +8,7 @@ import { prepareProfileImageForUpload, type UploadableImage } from '@/lib/image-
 import {
   getAuthScopeKey,
   getODataEtagScopeGeneration,
+  invalidateUnauthorizedAuthToken,
   isODataEtagScopeGenerationCurrent,
   odataEtagCache,
   PUBLIC_ETAG_SCOPE,
@@ -846,9 +847,7 @@ async function fetchOData<T>(accessToken: string, url: string) {
   const response = await fetch(url, { headers });
 
   if (response.status === 401) {
-    if (isODataEtagScopeGenerationCurrent(authScope, scopeGeneration)) {
-      odataEtagCache.clear(authScope);
-    }
+    invalidateUnauthorizedAuthToken(accessToken, authScope, scopeGeneration);
     const error = new Error('Unauthorized');
     error.name = 'UnauthorizedError';
     throw error;

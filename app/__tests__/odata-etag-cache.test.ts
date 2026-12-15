@@ -996,4 +996,72 @@ describe('fetchOData & fetchPublicOData ETag integration', () => {
     expect(odataEtagCache.get(scope2, serverInfoUrl)).toBeUndefined();
     expect(odataEtagCache.exportSnapshot().entries).toEqual([]);
   });
+
+  it('revokes persistent binding and clears upgraded scope when a pre-verification GET returns 401', async () => {
+    const token = makeSupabaseJwt({ sub: USER_A_SUB }, 'sig-upgrade-401');
+    const serverInfoUrl = 'https://example.test/odata/v4/api/getServerInfo()';
+    expect(isPersistableEtagScope(getAuthScopeKey(token))).toBe(false);
+
+    let resolvePreVerify401!: (response: Response) => void;
+    global.fetch = jest
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolvePreVerify401 = resolve;
+          })
+      ) as typeof fetch;
+
+    // Request starts while token is still in its ephemeral auth-mem: scope.
+    const inFlight = fetchServerInfo(token);
+
+    // Concurrent CAP verification succeeds and upgrades the same token to a persistent user: scope.
+    const persistentScope = bindUserToken(token);
+    expect(isPersistableEtagScope(persistentScope)).toBe(true);
+    odataEtagCache.set(
+      persistentScope,
+      serverInfoUrl,
+      'W/"upgraded-persistent"',
+      '{"version":"2.9.0","serverTime":"cached-persistent"}'
+    );
+    expect(odataEtagCache.get(persistentScope, serverInfoUrl)).toBeDefined();
+
+    // Deferred pre-verification GET returns 401 -> must revoke token binding and clear persistent scope.
+    resolvePreVerify401(mockResponse({ status: 401 }));
+    await expect(inFlight).rejects.toThrow('Unauthorized');
+
+    expect(isPersistableEtagScope(getAuthScopeKey(token))).toBe(false);
+    expect(odataEtagCache.get(persistentScope, serverInfoUrl)).toBeUndefined();
+    expect(odataEtagCache.exportSnapshot().entries).toEqual([]);
+
+    // Late 401 from before a logout / account switch must NOT clear the new session's binding or cache.
+    const tokenBeforeLogout = makeSupabaseJwt({ sub: USER_A_SUB }, 'sig-pre-logout-401');
+    let resolveLateLogout401!: (response: Response) => void;
+    global.fetch = jest
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveLateLogout401 = resolve;
+          })
+      ) as typeof fetch;
+
+    const preLogoutReq = fetchServerInfo(tokenBeforeLogout);
+    await clearPersistedODataEtagCache();
+
+    // New auth lifecycle binds the token and populates cache.
+    const newLifecycleScope = bindUserToken(tokenBeforeLogout);
+    odataEtagCache.set(
+      newLifecycleScope,
+      serverInfoUrl,
+      'W/"fresh-session"',
+      '{"version":"2.9.0","serverTime":"fresh"}'
+    );
+
+    resolveLateLogout401(mockResponse({ status: 401 }));
+    await expect(preLogoutReq).rejects.toThrow('Unauthorized');
+
+    expect(getAuthScopeKey(tokenBeforeLogout)).toBe(newLifecycleScope);
+    expect(odataEtagCache.get(newLifecycleScope, serverInfoUrl)?.etag).toBe('W/"fresh-session"');
+  });
 });

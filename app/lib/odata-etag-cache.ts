@@ -336,21 +336,50 @@ export function isODataEtagScopeGenerationCurrent(scope: string, generation: num
   return getODataEtagScopeGeneration(scope) === generation;
 }
 
+function recordTokenRevocation(tokenHash: string, seq: number): void {
+  if (tokenRevocationSeq.has(tokenHash)) {
+    tokenRevocationSeq.delete(tokenHash);
+  }
+  tokenRevocationSeq.set(tokenHash, seq);
+  while (tokenRevocationSeq.size > MAX_VERIFIED_TOKEN_BINDINGS) {
+    const oldest = tokenRevocationSeq.keys().next().value;
+    if (oldest === undefined) {
+      break;
+    }
+    tokenRevocationSeq.delete(oldest);
+  }
+}
+
 export function revokeVerifiedAuthScope(scope: string): void {
   const next = bumpScopeInvalidation(scope);
   for (const [tokenHash, boundScope] of verifiedScopesByTokenHash.entries()) {
     if (boundScope === scope) {
       verifiedScopesByTokenHash.delete(tokenHash);
-      tokenRevocationSeq.set(tokenHash, next);
-      while (tokenRevocationSeq.size > MAX_VERIFIED_TOKEN_BINDINGS) {
-        const oldest = tokenRevocationSeq.keys().next().value;
-        if (oldest === undefined) {
-          break;
-        }
-        tokenRevocationSeq.delete(oldest);
-      }
+      recordTokenRevocation(tokenHash, next);
     }
   }
+}
+
+export function invalidateUnauthorizedAuthToken(
+  accessToken: string,
+  initialScope: string,
+  initialScopeGeneration: number
+): void {
+  const tokenHash = sha256Hex(accessToken);
+  if (
+    !isODataEtagScopeGenerationCurrent(initialScope, initialScopeGeneration) ||
+    (tokenRevocationSeq.get(tokenHash) ?? 0) > initialScopeGeneration
+  ) {
+    return;
+  }
+
+  const currentScope = getAuthScopeKey(accessToken);
+  odataEtagCache.clear(initialScope);
+  if (currentScope !== initialScope) {
+    odataEtagCache.clear(currentScope);
+  }
+  verifiedScopesByTokenHash.delete(tokenHash);
+  recordTokenRevocation(tokenHash, invalidationCounter);
 }
 
 export function clearVerifiedAuthScopes(): void {
