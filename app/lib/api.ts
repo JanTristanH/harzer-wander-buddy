@@ -1,6 +1,7 @@
 import { isSpecialStamp, regularStampCounts } from '@/lib/stamp-catalog';
 import { normalizeRoleTokens } from '@/lib/admin-access';
 import type { AppAnnouncement, AppAnnouncementInput } from '@/lib/app-announcement';
+import type { AppUpdatePrompt, AppUpdatePromptInput } from '@/lib/app-update-prompt';
 import { appConfig } from '@/lib/config';
 import { assertLiveBackend, isStaticWebsite, loadStaticCatalogue, staticStampboxes } from '@/lib/static-website';
 import { prepareProfileImageForUpload, type UploadableImage } from '@/lib/image-upload';
@@ -943,6 +944,38 @@ export function withdrawAppAnnouncement(accessToken: string, revision: string) {
   return mutateOData<null>(accessToken, buildUrl('withdrawAppAnnouncement'), {
     method: 'POST',
     body: JSON.stringify({ revision }),
+  });
+}
+
+export async function fetchAppUpdatePrompts() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const url = buildUrl('AppUpdatePrompts', { top: 50 }, 'public');
+    const { value } = await fetchPublicOData<ODataCollection<AppUpdatePrompt>>(url, controller.signal);
+    return value ?? [];
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function fetchAdminAppUpdatePrompts(accessToken: string) {
+  const url = buildUrl('AppUpdatePrompts', { orderBy: 'modifiedAt desc' });
+  const { value } = await fetchOData<ODataCollection<AppUpdatePrompt & { active: boolean }>>(accessToken, url);
+  return value ?? [];
+}
+
+export function saveAppUpdatePrompt(accessToken: string, input: AppUpdatePromptInput & { ID?: string }) {
+  return mutateOData<{ value: string }>(accessToken, buildUrl('saveAppUpdatePrompt'), {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteAppUpdatePrompt(accessToken: string, id: string) {
+  return mutateOData<null>(accessToken, buildUrl('deleteAppUpdatePrompt'), {
+    method: 'POST',
+    body: JSON.stringify({ ID: id }),
   });
 }
 

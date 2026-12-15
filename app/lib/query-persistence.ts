@@ -2,6 +2,7 @@ import { defaultShouldDehydrateQuery, type Query } from '@tanstack/react-query';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { appAnnouncementKey } from '@/lib/app-announcement';
+import { appUpdatePromptsKey } from '@/lib/app-update-prompt';
 import { isStaticWebsite } from '@/lib/static-website';
 
 const QUERY_PERSISTENCE_STORAGE_KEY = 'hwb-react-query-cache-v1';
@@ -43,6 +44,7 @@ export const queryPersistOptions = {
     shouldDehydrateQuery: (query: Query) =>
       query.queryKey[0] !== 'pendingNoticeCount'
       && query.queryKey[0] !== appAnnouncementKey[0]
+      && query.queryKey[0] !== appUpdatePromptsKey[0]
       && defaultShouldDehydrateQuery(query),
   },
   maxAge: QUERY_PERSISTENCE_MAX_AGE_MS,
