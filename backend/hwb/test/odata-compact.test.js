@@ -762,7 +762,29 @@ test("OData metadata negotiation honors $format precedence, Accept q-weights, an
   const weightedJson = await weightedRes.json();
   assert.ok("@odata.context" in weightedJson, "higher-weighted minimal must keep @odata.context");
 
-  // 3. Explicit odata.metadata=none sets metadata parameter on Content-Type
+  // 3. Unmatched vendor +json subtype must not outrank application/json minimal
+  const vendorRes = await fetch(baseUrl, {
+    headers: {
+      Accept:
+        "application/vnd.example+json;odata.metadata=none;q=1, application/json;odata.metadata=minimal;q=0.8",
+    },
+  });
+  assert.equal(vendorRes.status, 200);
+  const vendorJson = await vendorRes.json();
+  assert.ok("@odata.context" in vendorJson, "unmatched vendor +json subtype must keep @odata.context");
+
+  // 4. Specific q=0 exclusion overrides a broader wildcard metadata=none range
+  const excludedRes = await fetch(baseUrl, {
+    headers: {
+      Accept:
+        "application/json;odata.metadata=none;q=0, application/*;odata.metadata=none;q=1, application/json;odata.metadata=minimal;q=0.8",
+    },
+  });
+  assert.equal(excludedRes.status, 200);
+  const excludedJson = await excludedRes.json();
+  assert.ok("@odata.context" in excludedJson, "specific q=0 exclusion must override wildcard");
+
+  // 5. Explicit odata.metadata=none sets metadata parameter on Content-Type
   const noneRes = await fetch(baseUrl, {
     headers: { Accept: "application/json;odata.metadata=none" },
   });

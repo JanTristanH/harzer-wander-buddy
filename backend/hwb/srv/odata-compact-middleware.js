@@ -120,7 +120,7 @@ function getFormatQueryParam(req) {
   }
 }
 
-function parseMediaRange(mediaRange) {
+function parseMediaRange(mediaRange, { allowFormatShorthand = false } = {}) {
   const parts = mediaRange
     .split(";")
     .map((part) => part.trim())
@@ -131,9 +131,7 @@ function parseMediaRange(mediaRange) {
 
   const mime = parts[0].toLowerCase();
   let specificity = -1;
-  if (mime === "application/json" || mime === "json") {
-    specificity = 3;
-  } else if (mime.endsWith("+json")) {
+  if (mime === "application/json" || (allowFormatShorthand && mime === "json")) {
     specificity = 2;
   } else if (mime === "application/*") {
     specificity = 1;
@@ -160,48 +158,86 @@ function parseMediaRange(mediaRange) {
         return null;
       }
       q = parsedQ;
+      break;
     } else if (paramName === "odata.metadata" || paramName === "metadata") {
       metadata = paramValue;
-      extraParams += 1;
     } else {
       extraParams += 1;
     }
   }
 
-  if (q <= 0) {
-    return null;
-  }
-
   return { mime, specificity, metadata, q, extraParams };
+}
+
+function resolveRepresentationQuality(ranges, offeredMetadata) {
+  let best = null;
+  for (const range of ranges) {
+    if (range.metadata !== null && range.metadata !== offeredMetadata) {
+      continue;
+    }
+    const metadataSpecified = range.metadata !== null ? 1 : 0;
+    if (
+      !best ||
+      range.specificity > best.specificity ||
+      (range.specificity === best.specificity && metadataSpecified > best.metadataSpecified) ||
+      (range.specificity === best.specificity &&
+        metadataSpecified === best.metadataSpecified &&
+        range.extraParams > best.extraParams) ||
+      (range.specificity === best.specificity &&
+        metadataSpecified === best.metadataSpecified &&
+        range.extraParams === best.extraParams &&
+        range.q > best.q)
+    ) {
+      best = {
+        specificity: range.specificity,
+        metadataSpecified,
+        extraParams: range.extraParams,
+        q: range.q,
+      };
+    }
+  }
+  return best || { specificity: -1, metadataSpecified: 0, extraParams: 0, q: 0 };
 }
 
 function hasMetadataNone(acceptHeader, formatParam = null) {
   if (formatParam !== null && formatParam !== undefined && String(formatParam).trim() !== "") {
-    const parsedFormat = parseMediaRange(String(formatParam).trim());
-    return Boolean(parsedFormat && parsedFormat.metadata === "none");
+    const parsedFormat = parseMediaRange(String(formatParam).trim(), {
+      allowFormatShorthand: true,
+    });
+    return Boolean(parsedFormat && parsedFormat.q > 0 && parsedFormat.metadata === "none");
   }
 
-  let best = null;
-  let index = 0;
+  const ranges = [];
   for (const mediaRange of splitHeaderList(acceptHeader)) {
     const parsed = parseMediaRange(mediaRange);
-    index += 1;
-    if (!parsed) {
-      continue;
-    }
-    if (
-      !best ||
-      parsed.q > best.q ||
-      (parsed.q === best.q && parsed.specificity > best.specificity) ||
-      (parsed.q === best.q &&
-        parsed.specificity === best.specificity &&
-        parsed.extraParams > best.extraParams)
-    ) {
-      best = { ...parsed, index };
+    if (parsed) {
+      ranges.push(parsed);
     }
   }
+  if (ranges.length === 0) {
+    return false;
+  }
 
-  return Boolean(best && best.metadata === "none");
+  const noneScore = resolveRepresentationQuality(ranges, "none");
+  if (noneScore.q <= 0) {
+    return false;
+  }
+
+  const minimalScore = resolveRepresentationQuality(ranges, "minimal");
+  const fullScore = resolveRepresentationQuality(ranges, "full");
+  const bestOtherQ = Math.max(minimalScore.q, fullScore.q);
+
+  if (noneScore.q > bestOtherQ) {
+    return true;
+  }
+  if (noneScore.q < bestOtherQ) {
+    return false;
+  }
+
+  const otherExplicitAtSameQ =
+    (minimalScore.q === noneScore.q && minimalScore.metadataSpecified > 0) ||
+    (fullScore.q === noneScore.q && fullScore.metadataSpecified > 0);
+  return noneScore.metadataSpecified > 0 && !otherExplicitAtSameQ;
 }
 
 function isStrippedMetadataKey(key) {
