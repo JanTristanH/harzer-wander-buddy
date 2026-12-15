@@ -4,10 +4,11 @@ import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import { GroupStampStatus, getGroupStampStatus } from '@/components/group-stamp-status';
 import { UncollectedStampArtwork } from '@/components/uncollected-stamp-artwork';
+import { MotionButton } from '@/components/ui/motion';
 import type { Stampbox } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
@@ -73,6 +74,7 @@ function StampListItemComponent({
 }: StampListItemProps) {
   const { accessToken, isAuthenticated } = useAuth();
   const consumedLongPress = React.useRef(false);
+  const [pressed, setPressed] = React.useState(false);
   const showUncollectedArtwork = isAuthenticated && !item.hasVisited;
   const artworkUri = item.heroImageUrl?.trim() || item.image?.trim() || '';
   const artworkSource = React.useMemo(
@@ -91,7 +93,7 @@ function StampListItemComponent({
     : undefined;
 
   return (
-    <Pressable
+    <MotionButton
       {...webCardInteractionProps}
       accessibilityLabel={groupAccessibilityLabel ?? `Stempel ${item.number || '--'}: ${item.name}. ${isAuthenticated ? item.hasVisited ? 'Besucht' : 'Unbesucht' : 'Entdecken'}`}
       accessibilityRole={selectionMode ? 'checkbox' : 'button'}
@@ -100,14 +102,18 @@ function StampListItemComponent({
       accessibilityHint={onLongPress ? 'Gedrückt halten, um mehrere Stempelstellen auszuwählen' : undefined}
       testID={`stamp-list-item-${item.ID}`}
       disabled={disabled}
-      onPressIn={() => { consumedLongPress.current = false; }}
+      onPressIn={() => {
+        consumedLongPress.current = false;
+        setPressed(true);
+      }}
+      onPressOut={() => setPressed(false)}
       onPress={() => {
         if (consumedLongPress.current) { consumedLongPress.current = false; return; }
         onPress();
       }}
       onLongPress={onLongPress ? () => { consumedLongPress.current = true; onLongPress(); } : undefined}
       delayLongPress={500}
-      style={({ pressed }) => [
+      style={[
         styles.card,
         webCardInteractionStyle,
         groupActive && styles.cardWithGroup,
@@ -179,7 +185,7 @@ function StampListItemComponent({
           groupSize={groupSize}
         />
       ) : null}
-    </Pressable>
+    </MotionButton>
   );
 }
 

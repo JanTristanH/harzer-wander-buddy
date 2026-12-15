@@ -3,6 +3,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SectionCard } from '@/components/section-card';
+import { ProfileProgressNumber } from '@/components/profile/progress-number';
 import { AppColors } from '@/constants/theme';
 
 type TimelineMetricCardProps = {
@@ -25,7 +26,7 @@ function TimelineMetricCard({ icon, label, value, onPress }: TimelineMetricCardP
       </View>
       <View style={styles.metricBody}>
         <Text style={styles.metricLabel}>{label}</Text>
-        <Text style={styles.metricValue}>{value}</Text>
+        <ProfileProgressNumber style={styles.metricValue} value={value} />
         <Text style={styles.metricHint}>{visitLabel}</Text>
       </View>
     </Pressable>

@@ -146,9 +146,9 @@ export default function FriendProfileScreen() {
       avatarColor: '#dde9df',
       avatarImage: data.picture,
       stats: [
-        { label: 'Besucht', value: String(visitedCount) },
-        { label: 'Abschluss', value: `${completionPercent}%` },
-        { label: 'Gemeinsam', value: String(sharedVisitedCount) },
+        { label: 'Besucht', value: visitedCount },
+        { label: 'Abschluss', value: completionPercent, suffix: '%' },
+        { label: 'Gemeinsam', value: sharedVisitedCount },
       ],
       actionCard:
         data.relationship === 'friend'

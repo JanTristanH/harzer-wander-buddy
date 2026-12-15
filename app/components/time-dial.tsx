@@ -1,18 +1,22 @@
 import Svg, { Circle, Line } from "react-native-svg";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
+  cancelAnimation,
+  Easing,
   useSharedValue,
   useAnimatedStyle,
   useAnimatedReaction,
   useAnimatedProps,
+  withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import {
   dialMinutesLabel,
   snapDialMinutes,
+  TIME_DIAL_ANIMATION_MS,
   TIME_DIAL_MIN,
   TIME_DIAL_MAX,
 } from "@/lib/time-dial";
@@ -26,17 +30,27 @@ type Props = {
 /** A turn is an hour. Only five-minute detents cross from the UI thread to React. */
 export function TimeDial({ minutes, onInteract, onChange }: Props) {
   const value = snapDialMinutes(Number(minutes) || 120);
+  const [displayMinutes, setDisplayMinutes] = useState(value);
   const raw = useSharedValue(value),
     last = useSharedValue(0),
     active = useSharedValue(false);
   useEffect(() => {
-    if (!active.get()) raw.set(value);
+    if (!active.get()) {
+      raw.set(
+        withTiming(value, {
+          duration: TIME_DIAL_ANIMATION_MS,
+          easing: Easing.out(Easing.cubic),
+        }),
+      );
+    }
   }, [value, raw, active]);
   const commit = (next: number) => onChange(String(next));
   useAnimatedReaction(
     () => Math.max(15, Math.min(720, Math.round(raw.get() / 5) * 5)),
     (next, previous) => {
-      if (active.get() && next !== previous) scheduleOnRN(commit, next);
+      if (next === previous) return;
+      scheduleOnRN(setDisplayMinutes, next);
+      if (active.get()) scheduleOnRN(commit, next);
     },
   );
   const pan = Gesture.Pan()
@@ -44,7 +58,9 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
     .onBegin((event) => {
       active.set(Math.hypot(event.x - 107, event.y - 107) >= 65);
       last.set((Math.atan2(event.x - 107, 107 - event.y) * 180) / Math.PI);
-      if (active.get()) scheduleOnRN(onInteract);
+      if (!active.get()) return;
+      cancelAnimation(raw);
+      scheduleOnRN(onInteract);
     })
     .onUpdate((event) => {
       if (!active.get()) return;
@@ -54,12 +70,11 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
       last.set(next);
     })
     .onFinalize(() => {
+      if (!active.get()) return;
       active.set(false);
-      raw.set(Math.max(15, Math.min(720, Math.round(raw.get() / 5) * 5)));
-      scheduleOnRN(
-        commit,
-        Math.max(15, Math.min(720, Math.round(raw.get() / 5) * 5)),
-      );
+      const next = Math.max(15, Math.min(720, Math.round(raw.get() / 5) * 5));
+      raw.set(next);
+      scheduleOnRN(commit, next);
     });
   const ring = useAnimatedProps(() => {
     const remainder = raw.get() % 60;
@@ -175,12 +190,13 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
         </Animated.View>
         <Text
           style={{
-            fontSize: value % 60 ? 27 : 36,
+            fontSize: displayMinutes % 60 ? 27 : 36,
             fontWeight: "700",
+            fontVariant: ["tabular-nums"],
             color: "#1e2a1e",
           }}
         >
-          {dialMinutesLabel(value)}
+          {dialMinutesLabel(displayMinutes)}
         </Text>
         <Text style={{ marginTop: 7, fontSize: 12, color: "#596553" }}>
           Drehen für eigene Zeit

@@ -1,9 +1,11 @@
 import { Feather } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
+  Easing,
   Pressable,
   RefreshControl,
   Share,
@@ -12,6 +14,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useMotionPreference } from '@/hooks/motion-preference';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/empty-state';
@@ -34,11 +37,7 @@ import { queryKeys, useFriendsOverviewQuery } from '@/lib/queries';
 
 type FriendFilter = 'friends' | 'requests' | 'sent';
 
-const FILTER_LABELS: Record<FriendFilter, string> = {
-  friends: 'Meine Freunde',
-  requests: 'Anfragen',
-  sent: 'Gesendet',
-};
+const FILTERS = ['friends', 'requests', 'sent'] as const;
 const emptyFriendsIllustration = require('@/assets/images/buddy/waitingOnBench.png');
 const emptyRequestsIllustration = require('@/assets/images/buddy/checkingEmptyMail.png');
 const emptySentIllustration = require('@/assets/images/buddy/onBenchWithLetter.png');
@@ -61,7 +60,6 @@ function FriendFilterChip({
       onPress={onPress}
       style={({ pressed }) => [
         styles.filterChip,
-        active && styles.filterChipActive,
         pressed && styles.pressed,
       ]}>
       <Text style={[styles.filterChipLabel, active && styles.filterChipLabelActive]}>{label}</Text>
@@ -77,6 +75,23 @@ export default function FriendsScreen() {
   const claims = useIdTokenClaims<{ sub?: string }>();
   const queryClient = useQueryClient();
   const [activeFilter, setActiveFilter] = useState<FriendFilter>('friends');
+  const filterPosition = useRef(new Animated.Value(0)).current;
+  const reduceMotion = useMotionPreference();
+  useEffect(() => {
+    const next = FILTERS.indexOf(activeFilter);
+    if (reduceMotion) {
+      filterPosition.setValue(next);
+      return;
+    }
+    const animation = Animated.timing(filterPosition, {
+      toValue: next,
+      duration: 200,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [activeFilter, filterPosition, reduceMotion]);
   const [acceptingPendingRequestId, setAcceptingPendingRequestId] = useState<string | null>(null);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const { data, error, isFetching, isPending, refetch } = useFriendsOverviewQuery();
@@ -89,8 +104,11 @@ export default function FriendsScreen() {
   const blockingError = !data ? error : null;
   const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom);
 
-  const requestsLabel = `Anfragen (${data?.incomingRequestCount ?? 0})`;
-  const sentLabel = `Gesendet${data && data.outgoingRequestCount > 0 ? ` (${data.outgoingRequestCount})` : ''}`;
+  const filterLabels = {
+    friends: 'Meine Freunde',
+    requests: `Anfragen (${data?.incomingRequestCount ?? 0})`,
+    sent: `Gesendet${data && data.outgoingRequestCount > 0 ? ` (${data.outgoingRequestCount})` : ''}`,
+  };
 
   const handleAcceptRequest = useCallback(
     async (pendingRequestId: string) => {
@@ -187,22 +205,24 @@ export default function FriendsScreen() {
           showsVerticalScrollIndicator={false}>
           <Text style={styles.title}>Freunde</Text>
 
-          <View style={styles.filterRow}>
-            <FriendFilterChip
-              active={activeFilter === 'friends'}
-              label={FILTER_LABELS.friends}
-              onPress={() => setActiveFilter('friends')}
-            />
-            <FriendFilterChip
-              active={activeFilter === 'requests'}
-              label={requestsLabel}
-              onPress={() => setActiveFilter('requests')}
-            />
-            <FriendFilterChip
-              active={activeFilter === 'sent'}
-              label={sentLabel}
-              onPress={() => setActiveFilter('sent')}
-            />
+          <View style={styles.filterTrack}>
+            <View style={styles.filterRow}>
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.filterIndicator,
+                  { left: filterPosition.interpolate({ inputRange: [0, 2], outputRange: ['0%', '66.6667%'] }) },
+                ]}
+              />
+              {FILTERS.map((filter) => (
+                <FriendFilterChip
+                  key={filter}
+                  active={activeFilter === filter}
+                  label={filterLabels[filter]}
+                  onPress={() => setActiveFilter(filter)}
+                />
+              ))}
+            </View>
           </View>
 
           {isRefreshing ? <Text style={styles.refreshHint}>Aktualisiere Daten im Hintergrund...</Text> : null}
@@ -354,30 +374,37 @@ const styles = StyleSheet.create({
     lineHeight: 30,
     marginBottom: 12,
   },
-  filterRow: {
-    flexDirection: 'row',
-    gap: 8,
+  filterTrack: {
+    backgroundColor: AppColors.surface,
+    borderRadius: 22,
     marginBottom: 24,
+    padding: 3,
+  },
+  filterRow: { flexDirection: 'row' },
+  filterIndicator: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: '33.3333%',
+    borderRadius: 19,
+    backgroundColor: '#e2eee6',
   },
   filterChip: {
-    minHeight: Layout.touchTarget,
+    flex: 1,
     justifyContent: 'center',
-    backgroundColor: AppColors.surface,
-    borderRadius: 999,
-    paddingHorizontal: 12,
+    minHeight: Layout.touchTarget,
+    paddingHorizontal: 6,
     paddingVertical: 8,
-  },
-  filterChipActive: {
-    backgroundColor: AppColors.primary,
   },
   filterChipLabel: {
     color: AppColors.textSecondary,
     fontFamily: Fonts.sans,
     fontSize: 12,
     lineHeight: 16,
+    textAlign: 'center',
   },
   filterChipLabelActive: {
-    color: AppColors.background,
+    color: AppColors.primary,
     fontWeight: '700',
   },
   centered: {

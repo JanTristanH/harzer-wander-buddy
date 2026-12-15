@@ -1,4 +1,4 @@
-import { Expandable, useStepMotion } from '@/components/ui/motion';
+import { Expandable, MotionButton, useStepMotion } from '@/components/ui/motion';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -208,7 +208,7 @@ export default function AutomaticTourScreen() {
                 </View>
                 <View style={styles.timeOptions}>
                   {[60, 120, 180].map((value) => (
-                    <Pressable
+                    <MotionButton
                       key={value}
                       accessibilityRole="button"
                       accessibilityState={{
@@ -237,9 +237,9 @@ export default function AutomaticTourScreen() {
                         }}>
                         {value / 60} Std.
                       </Text>
-                    </Pressable>
+                    </MotionButton>
                   ))}
-                  <Pressable
+                  <MotionButton
                     accessibilityRole="button"
                     accessibilityState={{ selected: customTime }}
                     onPress={() => setCustomTime(true)}
@@ -258,7 +258,7 @@ export default function AutomaticTourScreen() {
                       }}>
                       Eigene
                     </Text>
-                  </Pressable>
+                  </MotionButton>
                 </View>
                 <Text style={[styles.note, bodyStyle]}>
                   {allowDrive

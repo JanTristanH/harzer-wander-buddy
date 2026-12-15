@@ -27,6 +27,7 @@ import { useBadgeAlbum } from '@/lib/badges';
 import { badgeTitle } from '@/lib/badge-types';
 import { AdvancedSettings } from '@/components/profile/advanced-settings';
 import { InstallAppBanner } from '@/components/profile/install-app-banner';
+import { ProfileProgressNumber } from '@/components/profile/progress-number';
 import { TechnicalDetails } from '@/components/profile/technical-details';
 import { ProfileTimelineSummarySection } from '@/components/profile-timeline-summary-section';
 import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
@@ -101,7 +102,8 @@ export type ProfileViewModel = {
   };
   stats: {
     label: string;
-    value: string;
+    value: number;
+    suffix?: string;
   }[];
   actionCard?: ProfileActionCard;
   achievements?: {
@@ -641,9 +643,9 @@ export function ProfileView({ data }: { data: ProfileViewModel }) {
                 </View>
               ))
             : data.stats.map((stat) => (
-                <View key={stat.label} style={styles.statBlock}>
+                <View key={`${data.badgeUserId ?? data.name}-${stat.label}`} style={styles.statBlock}>
                   <Text style={styles.statLabel}>{stat.label}</Text>
-                  <Text style={styles.statValue}>{stat.value}</Text>
+                  <ProfileProgressNumber style={styles.statValue} value={stat.value} suffix={stat.suffix} />
                 </View>
               ))}
         </View>

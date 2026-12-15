@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
+import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 import {
   fetchStampNoticeReportCooldown,
   reportStampNotice,
@@ -16,6 +17,8 @@ import {
 import { useAuth } from "@/lib/auth";
 import { useConnectivity } from "@/lib/connectivity";
 import { noticeKindLabels, parseActiveNotices } from "@/lib/stamp-notices";
+
+const reportFormReveal = FadeInUp.duration(180).reduceMotion(ReduceMotion.System);
 
 export function StampNoticesSection({
   stampId,
@@ -165,7 +168,7 @@ export function StampNoticesSection({
           </Text>
         </Pressable>
       ) : (
-        <View style={{ gap: 10 }}>
+        <Animated.View entering={reportFormReveal} style={{ gap: 10 }}>
           <Text style={styles.meta}>
             Beschreibe deine Beobachtung vor Ort. Die Meldung ist bis zur
             Admin-Freigabe nicht öffentlich. Sie wird nicht an die Harzer
@@ -213,7 +216,7 @@ export function StampNoticesSection({
           <Pressable accessibilityRole="button" onPress={() => setOpen(false)}>
             <Text style={styles.meta}>Abbrechen</Text>
           </Pressable>
-        </View>
+        </Animated.View>
       )}
     </View>
   );

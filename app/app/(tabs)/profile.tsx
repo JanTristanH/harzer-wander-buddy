@@ -125,9 +125,9 @@ export default function ProfileScreen() {
         visible: true,
       },
       stats: [
-        { label: 'Besucht', value: String(data.visitedCount) },
-        { label: 'Abschluss', value: `${data.completionPercent}%` },
-        { label: 'Freunde', value: String(data.friendCount) },
+        { label: 'Besucht', value: data.visitedCount },
+        { label: 'Abschluss', value: data.completionPercent, suffix: '%' },
+        { label: 'Freunde', value: data.friendCount },
       ],
       latestVisits: data.latestVisits,
       latestVisitsEmptyText: 'Noch keine Besuche.',

@@ -1,6 +1,7 @@
 export const TIME_DIAL_MIN = 15;
 export const TIME_DIAL_MAX = 720;
 export const TIME_DIAL_STEP = 5;
+export const TIME_DIAL_ANIMATION_MS = 650;
 export function clampDialMinutes(minutes: number) {
   return Math.max(TIME_DIAL_MIN, Math.min(TIME_DIAL_MAX, minutes));
 }

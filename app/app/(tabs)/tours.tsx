@@ -4,7 +4,6 @@ import { useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
-  FlatList,
   Linking,
   Modal,
   Pressable,
@@ -14,9 +13,11 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Animated, { LinearTransition, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TourThumbnail } from '@/components/tour-planner-ui';
+import { MotionButton } from '@/components/ui/motion';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { formatTourDistance, formatTourDuration, routeName } from '@/lib/tour-automation';
 import { EmptyState } from '@/components/empty-state';
@@ -61,6 +62,7 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
 ];
 const emptySearchIllustration = require('@/assets/images/buddy/telescope.png');
 const emptyVisitedIllustration = require('@/assets/images/buddy/emptyNotebook.png');
+const tourSortMotion = LinearTransition.duration(260).reduceMotion(ReduceMotion.System);
 
 function formatDistance(distanceMeters: number | null) {
   if (distanceMeters === null || !Number.isFinite(distanceMeters)) {
@@ -146,11 +148,7 @@ export function TourCard({
   const showOwnBadge = createdBy.isOwnTour && createdBy.label !== 'Du';
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={item.name}
-      onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+    <MotionButton accessibilityRole="button" accessibilityLabel={item.name} onPress={onPress} style={styles.card}>
       <View style={{ flexDirection: 'row', gap: 14 }}>
       <TourThumbnail svg={item.previewSvg} image={item.previewImageUrl} />
       <View style={{ flex: 1, gap: 5 }}>
@@ -198,13 +196,13 @@ export function TourCard({
           {item.createdAt ? new Date(item.createdAt).toLocaleDateString('de-DE') : ''}
         </Text>
       </View>
-    </Pressable>
+    </MotionButton>
   );
 }
 
 function BuddySuggestionCard({ route, index, saved, onPress }: { route: HikingRouteResult; index: number; saved: boolean; onPress: () => void }) {
   const { data: points = [] } = usePointsOfInterestQuery();
-  return <View style={styles.cardRow}><Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
+  return <View style={styles.cardRow}><MotionButton accessibilityRole="button" onPress={onPress} style={styles.card}>
     <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
       <TourThumbnail svg={route.previewSvg} />
       <View style={{ flex: 1, gap: 7 }}>
@@ -214,7 +212,7 @@ function BuddySuggestionCard({ route, index, saved, onPress }: { route: HikingRo
         <Text style={styles.cardMeta}>{saved ? '✓ Gespeichert · Details ansehen' : 'Vorschlag ansehen und speichern'}</Text>
       </View><Feather name="chevron-right" size={20} color="#2e6b4b" />
     </View>
-  </Pressable></View>;
+  </MotionButton></View>;
 }
 
 export default function ToursTabScreen() {
@@ -498,7 +496,8 @@ export default function ToursTabScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <FlatList
+      <Animated.FlatList
+        itemLayoutAnimation={tourSortMotion}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.listContent}
         data={listItems}
@@ -1019,14 +1018,6 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     elevation: 2,
     gap: 6,
-  },
-  cardPressed: {
-    backgroundColor: '#ecf2ea',
-    borderColor: AppColors.primary,
-    borderWidth: 1,
-    shadowOpacity: 0.18,
-    elevation: 4,
-    transform: [{ scale: 0.99 }],
   },
   cardHeaderRow: {
     flexDirection: 'row',

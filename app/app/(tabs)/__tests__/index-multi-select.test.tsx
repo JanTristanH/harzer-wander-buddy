@@ -15,10 +15,11 @@ const mockSetParams = jest.fn();
 const mockAuth = jest.fn();
 const mockClient = { invalidateQueries: mockInvalidate };
 const mockGroup = { groupUserIds: [], selectedFriendIds: [], selectedMembers: [] };
-const mockStamps = [
+const baseStamps = [
   { ID: 'open', number: '2', name: 'Scharfenstein', hasVisited: false },
   { ID: 'visited', number: '3', name: 'Kruzifix', hasVisited: true },
 ];
+let mockStamps = [...baseStamps];
 
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => mockClient }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, setParams: mockSetParams }), useLocalSearchParams: () => mockGoalParams }));
@@ -55,6 +56,7 @@ function hold(id: string) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockStamps = [...baseStamps];
   delete mockGoalParams.badgeGoal;
   mockBadgeAlbum.mockReturnValue({data:undefined});
   jest.useFakeTimers();
@@ -74,6 +76,45 @@ it('shows only missing goal stamps and allows resetting the goal filter',async (
   expect(screen.queryByTestId('stamp-list-item-visited')).toBeNull();
   fireEvent.press(screen.getByLabelText('Zielfilter entfernen'));
   expect(mockSetParams).toHaveBeenCalledWith({badgeGoal:''});
+});
+
+it('uses the displayed regular stamp count for the percentage throughout the animation', async () => {
+  mockStamps.push({ ID: 'special', number: '9001', name: 'Sonderstempel', hasVisited: true });
+  try {
+    render(<StampsScreen />);
+    expect(screen.getByText('0 von 2 Stempelstellen')).toBeTruthy();
+    expect(screen.getByText('0%')).toBeTruthy();
+
+    await act(async () => { jest.runAllTimers(); });
+
+    expect(screen.getByText('1 von 2 Stempelstellen')).toBeTruthy();
+    expect(screen.getByText('50%')).toBeTruthy();
+  } finally {
+    mockStamps.pop();
+  }
+});
+
+it('retargets progress from the displayed count when stamp data changes mid-animation', async () => {
+  mockStamps = Array.from({ length: 20 }, (_, index) => ({
+    ID: String(index),
+    number: String(index + 1),
+    name: `Stempel ${index + 1}`,
+    hasVisited: true,
+  }));
+  const { rerender } = render(<StampsScreen />);
+  await act(async () => { jest.advanceTimersByTime(300); });
+  const count = screen.getByText(/^\d+ von 20 Stempelstellen$/).props.children[0];
+  expect(count).toBeGreaterThan(0);
+  expect(count).toBeLessThan(20);
+
+  mockStamps = mockStamps.map((stamp, index) => ({ ...stamp, hasVisited: index < 3 }));
+  rerender(<StampsScreen />);
+  expect(screen.getByText(`${count} von 20 Stempelstellen`)).toBeTruthy();
+  expect(screen.getByLabelText('Dein Fortschritt: 3 von 20 Stempelstellen')).toBeTruthy();
+
+  await act(async () => { jest.runAllTimers(); });
+  expect(screen.getByText('3 von 20 Stempelstellen')).toBeTruthy();
+  expect(screen.getByText('15%')).toBeTruthy();
 });
 
 it('opens details normally, then toggles rows without navigation after holding', async () => {

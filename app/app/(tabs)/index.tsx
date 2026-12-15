@@ -75,10 +75,8 @@ const SCANNER_BUTTON_SCROLL_IDLE_MS = 200;
 const FAST_SCROLLER_THUMB_HEIGHT = 44;
 const FAST_SCROLLER_PREVIEW_HEIGHT = 48;
 const FAST_SCROLLER_TRACK_HEIGHT = 580;
-const PROGRESS_FILL_DURATION_MS = 3900;
-const VISITED_COUNT_ROLL_OVER_DURATION_MS = 3900;
-const PROGRESS_FILL_EASING = Easing.out(Easing.poly(3.5));
-const VISITED_COUNT_ROLL_OVER_EASING = Easing.out(Easing.poly(3.5));
+const PROGRESS_REPLAY_DURATION_MS = 3900;
+const PROGRESS_EASING = Easing.out(Easing.poly(3.5));
 const COMPLETION_STAMP_COUNT = 222;
 const EMPTY_STAMPS: never[] = [];
 const emptySearchIllustration = require('@/assets/images/buddy/telescope.png');
@@ -504,15 +502,15 @@ export default function StampsScreen() {
   );
 
   const { visited: visitedCount, total: totalCount } = useMemo(() => regularStampCounts(stamps), [stamps]);
-  const progressPercent = totalCount > 0 ? Math.round((animatedVisitedCount / totalCount) * 100) : 0;
+  const displayedVisitedCount = Math.min(animatedVisitedCount, totalCount);
+  const progressPercent = totalCount > 0 ? Math.round((displayedVisitedCount / totalCount) * 100) : 0;
   const hasCompletedAllStamps =
     visitedCount >= COMPLETION_STAMP_COUNT && totalCount >= COMPLETION_STAMP_COUNT;
-  const progressRatio = totalCount > 0 ? visitedCount / totalCount : 0;
-  const progressFillAnimation = React.useRef(new Animated.Value(0)).current;
   const visitedCountAnimation = React.useRef(new Animated.Value(0)).current;
-  const animatedProgressWidth = progressFillAnimation.interpolate({
-    inputRange: [0, 1],
+  const animatedProgressWidth = visitedCountAnimation.interpolate({
+    inputRange: [0, Math.max(1, totalCount)],
     outputRange: [0, progressTrackWidth],
+    extrapolate: 'clamp',
   });
 
   const normalizedQuery = useMemo(() => query.trim().toLowerCase(), [query]);
@@ -767,67 +765,32 @@ export default function StampsScreen() {
   }, [clearFastScrollerHideTimeout, hasScrollableList]);
 
   const lastProgressRun = React.useRef<number | null>(null);
-  const previousVisitedCount = React.useRef(0);
   useEffect(() => {
-    let isActive = true;
     const replay = lastProgressRun.current !== progressAnimationRunId;
     lastProgressRun.current = progressAnimationRunId;
-    const fromCount = replay ? 0 : Math.min(previousVisitedCount.current, totalCount);
-    previousVisitedCount.current = visitedCount;
-    if (reducedMotion) {
-      progressFillAnimation.setValue(progressRatio);
+    if (reducedMotion || totalCount === 0) {
       visitedCountAnimation.setValue(visitedCount);
       setAnimatedVisitedCount(visitedCount);
       return;
     }
 
-    const listenerId = visitedCountAnimation.addListener(({ value }) => {
-      if (!isActive) {
-        return;
-      }
+    if (replay) {
+      visitedCountAnimation.setValue(0);
+      setAnimatedVisitedCount(0);
+    }
 
-      const nextCount = Math.max(0, Math.min(visitedCount, Math.floor(value)));
+    const listenerId = visitedCountAnimation.addListener(({ value }) => {
+      const nextCount = Math.min(totalCount, Math.floor(value));
       setAnimatedVisitedCount(nextCount);
     });
-
-    progressFillAnimation.stopAnimation();
-    visitedCountAnimation.stopAnimation();
-    progressFillAnimation.setValue(totalCount > 0 ? fromCount / totalCount : 0);
-    visitedCountAnimation.setValue(fromCount);
-    setAnimatedVisitedCount(fromCount);
-
-    if (totalCount === 0) {
-      return () => {
-        isActive = false;
-        visitedCountAnimation.removeListener(listenerId);
-      };
-    }
-
-    if (reducedMotion) {
-      progressFillAnimation.setValue(progressRatio);
-      visitedCountAnimation.setValue(visitedCount);
-      setAnimatedVisitedCount(visitedCount);
-      return () => {
-        isActive = false;
-        visitedCountAnimation.removeListener(listenerId);
-      };
-    }
-
-    Animated.parallel([
-      Animated.timing(progressFillAnimation, {
-        toValue: progressRatio,
-        duration: replay ? PROGRESS_FILL_DURATION_MS : 650,
-        easing: PROGRESS_FILL_EASING,
-        useNativeDriver: false,
-      }),
-      Animated.timing(visitedCountAnimation, {
-        toValue: visitedCount,
-        duration: replay ? VISITED_COUNT_ROLL_OVER_DURATION_MS : 650,
-        easing: VISITED_COUNT_ROLL_OVER_EASING,
-        useNativeDriver: false,
-      }),
-    ]).start(({ finished }) => {
-      if (finished && isActive) {
+    const animation = Animated.timing(visitedCountAnimation, {
+      toValue: visitedCount,
+      duration: replay ? PROGRESS_REPLAY_DURATION_MS : 650,
+      easing: PROGRESS_EASING,
+      useNativeDriver: false,
+    });
+    animation.start(({ finished }) => {
+      if (finished) {
         setAnimatedVisitedCount(visitedCount);
 
         if (hasCompletedAllStamps && celebrationCount > 0 && offlineVisits.entries.length === 0) {
@@ -837,18 +800,14 @@ export default function StampsScreen() {
     });
 
     return () => {
-      isActive = false;
-      progressFillAnimation.stopAnimation();
-      visitedCountAnimation.stopAnimation();
       visitedCountAnimation.removeListener(listenerId);
+      animation.stop();
     };
   }, [
     celebrationCount,
     offlineVisits.entries.length,
     hasCompletedAllStamps,
     playCompletionConfetti,
-    progressFillAnimation,
-    progressRatio,
     progressAnimationRunId,
     reducedMotion,
     totalCount,
@@ -918,6 +877,7 @@ export default function StampsScreen() {
       {selectionMode ? renderSelectionToolbar() : <Pressable
         testID="stamp-progress-hero"
         accessibilityRole="button"
+        accessibilityLabel={`Dein Fortschritt: ${visitedCount} von ${totalCount} Stempelstellen`}
         onPress={() => router.push((isAuthenticated ? '/profile/timeline/self' : '/login') as never)}
         style={({ pressed }) => [pressed && !reducedMotion && styles.progressCardPressed]}>
         {({ pressed }) => <LinearGradient
@@ -925,7 +885,7 @@ export default function StampsScreen() {
           style={[styles.progressCard, pressed && styles.progressCardPressedEdge]}>
           <Text style={styles.progressEyebrow}>{isAuthenticated ? 'Dein Fortschritt' : 'Dein digitaler Stempelpass'}</Text>
           <Text textBreakStrategy="balanced" style={[styles.progressTitle, balancedTitleWebStyle]}>
-            {isAuthenticated ? `${animatedVisitedCount} von ${totalCount} Stempelstellen` : 'Harz entdecken'}
+            {isAuthenticated ? `${displayedVisitedCount} von ${totalCount} Stempelstellen` : 'Harz entdecken'}
           </Text>
           {isAuthenticated ? <View accessible accessibilityLabel={`${visitedCount} von ${totalCount} besucht`} style={styles.progressRow}>
             <View
@@ -958,12 +918,12 @@ export default function StampsScreen() {
     isRefreshing,
     lastVisited,
     animatedProgressWidth,
-    animatedVisitedCount,
+    displayedVisitedCount,
+    visitedCount,
     progressPercent,
     reducedMotion,
     router,
     totalCount,
-    visitedCount,
   ]);
 
   const renderControls = useCallback(() => (

@@ -1,10 +1,11 @@
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppColors, Design } from '@/constants/theme';
+import { MotionButton } from '@/components/ui/motion';
 
 const lockedIllustration = require('@/assets/images/buddy/telescope.png');
 
@@ -24,13 +25,13 @@ export function LockedGuestRows({
           <Feather color={AppColors.primary} name="lock" size={15} />
         </View>
         <Text style={styles.lockedText}>{body}</Text>
-        <Pressable
+        <MotionButton
           accessibilityRole="button"
           accessibilityLabel={ctaLabel}
           onPress={onSignIn}
-          style={({ pressed }) => [styles.signInButton, pressed && styles.signInButtonPressed]}>
+          style={styles.signInButton}>
           <Text style={styles.signInButtonLabel}>{ctaLabel}</Text>
-        </Pressable>
+        </MotionButton>
       </View>
     </View>
   );
@@ -57,22 +58,22 @@ export function SignInRequiredScreen({
           <Text style={styles.screenTitle}>{title}</Text>
           <Text style={styles.screenBody}>{body}</Text>
           {previewAction ? (
-            <Pressable
+            <MotionButton
               accessibilityRole="button"
               onPress={previewAction.onPress}
-              style={({ pressed }) => [styles.screenButton, pressed && styles.signInButtonPressed]}>
+              style={styles.screenButton}>
               <Feather color={AppColors.background} name="compass" size={16} />
               <Text style={styles.screenButtonLabel}>{previewAction.label}</Text>
-            </Pressable>
+            </MotionButton>
           ) : null}
-          <Pressable
+          <MotionButton
             accessibilityRole="button"
-          accessibilityLabel={ctaLabel}
+            accessibilityLabel={ctaLabel}
             onPress={onSignIn}
-            style={({ pressed }) => [styles.screenButton, previewAction && styles.secondaryButton, pressed && styles.signInButtonPressed]}>
+            style={[styles.screenButton, previewAction && styles.secondaryButton]}>
             <Feather color={previewAction ? AppColors.primary : AppColors.background} name="log-in" size={16} />
             <Text style={[styles.screenButtonLabel, previewAction && styles.secondaryButtonLabel]}>{ctaLabel}</Text>
-          </Pressable>
+          </MotionButton>
         </View>
       </View>
     </SafeAreaView>
@@ -132,9 +133,6 @@ const styles = StyleSheet.create({
     backgroundColor: AppColors.primary,
     paddingHorizontal: 14,
     paddingVertical: 7,
-  },
-  signInButtonPressed: {
-    opacity: 0.86,
   },
   signInButtonLabel: {
     color: AppColors.background,

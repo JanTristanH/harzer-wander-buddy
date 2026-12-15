@@ -1,9 +1,10 @@
-import React, { useRef } from "react";
+import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
   clampDialMinutes,
   dialAngleDelta,
   dialMinutesLabel,
   snapDialMinutes,
+  TIME_DIAL_ANIMATION_MS,
   TIME_DIAL_MIN,
   TIME_DIAL_MAX,
 } from "@/lib/time-dial";
@@ -23,6 +24,13 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
     numeric <= TIME_DIAL_MAX
       ? numeric
       : 120;
+  const [displayMinutes, setDisplayMinutes] = useState(value);
+  const visualMinutes = useRef(value);
+  const frame = useRef(0);
+  const showMinutes = useCallback((minutes: number) => {
+    visualMinutes.current = minutes;
+    setDisplayMinutes(minutes);
+  }, []);
   const gesture = useRef<{
     pointer: number;
     lastAngle: number;
@@ -30,15 +38,40 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
     cx: number;
     cy: number;
   } | null>(null);
-  const angle = (value % 60) * 6;
+  useLayoutEffect(() => {
+    if (gesture.current) return;
+    const from = visualMinutes.current;
+    if (from === value) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      showMinutes(value);
+      return;
+    }
+
+    const started = performance.now();
+    const animate = (now: number) => {
+      const progress = Math.min(1, (now - started) / TIME_DIAL_ANIMATION_MS);
+      const eased = 1 - (1 - progress) ** 3;
+      showMinutes(progress < 1 ? from + (value - from) * eased : value);
+      if (progress < 1) frame.current = requestAnimationFrame(animate);
+    };
+    frame.current = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame.current);
+  }, [value, showMinutes]);
+
+  const labelMinutes = snapDialMinutes(displayMinutes);
+  const angle = (displayMinutes % 60) * 6;
   const radians = (angle * Math.PI) / 180;
   const ring = 2 * Math.PI * 104;
-  const fraction = value % 60 === 0 ? 1 : (value % 60) / 60;
+  const fraction = (displayMinutes % 60) / 60 || 1;
   const pointerAngle = (x: number, y: number, cx: number, cy: number) =>
     ((Math.atan2(x - cx, cy - y) * 180) / Math.PI + 360) % 360;
   const end = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (gesture.current?.pointer !== event.pointerId) return;
+    const current = gesture.current;
+    if (!current || current.pointer !== event.pointerId) return;
     gesture.current = null;
+    const next = snapDialMinutes(current.rawMinutes);
+    showMinutes(next);
+    onChange(String(next));
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
   };
@@ -77,10 +110,11 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
         event.preventDefault();
         event.currentTarget.focus({ preventScroll: true });
         event.currentTarget.setPointerCapture(event.pointerId);
+        cancelAnimationFrame(frame.current);
         gesture.current = {
           pointer: event.pointerId,
           lastAngle: pointerAngle(event.clientX, event.clientY, cx, cy),
-          rawMinutes: value,
+          rawMinutes: visualMinutes.current,
           cx,
           cy,
         };
@@ -100,13 +134,13 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
           current.rawMinutes + dialAngleDelta(current.lastAngle, next) / 6,
         );
         current.lastAngle = next;
-        onChange(String(snapDialMinutes(current.rawMinutes)));
+        const snapped = snapDialMinutes(current.rawMinutes);
+        showMinutes(snapped);
+        onChange(String(snapped));
       }}
       onPointerUp={end}
       onPointerCancel={end}
-      onLostPointerCapture={() => {
-        gesture.current = null;
-      }}
+      onLostPointerCapture={end}
       onKeyDown={(event) => {
         const values: Record<string, number> = {
           ArrowUp: value + 5,
@@ -205,14 +239,14 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
       >
         <span
           style={{
-            fontSize: value % 60 ? 27 : 36,
+            fontSize: labelMinutes % 60 ? 27 : 36,
             lineHeight: 1.2,
             fontWeight: 700,
             fontVariantNumeric: "tabular-nums",
             whiteSpace: "nowrap",
           }}
         >
-          {dialMinutesLabel(value)}
+          {dialMinutesLabel(labelMinutes)}
         </span>
         <span style={{ color: "#596553", fontSize: 12 }}>
           Drehen für eigene Zeit

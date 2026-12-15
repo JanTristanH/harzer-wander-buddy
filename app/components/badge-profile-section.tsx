@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Text, View, useWindowDimensions } from 'react-native';
 import { BadgeArtwork } from '@/components/badge-artwork';
 import { BadgeButton, badgeStyles as s } from '@/components/badge-ui';
+import { MotionButton } from '@/components/ui/motion';
 import type { BadgeAlbum } from '@/lib/badge-types';
 
 export function BadgeProfileSection({
@@ -77,7 +78,7 @@ export function BadgeProfileSection({
                 </>
               );
               return (
-                <Pressable
+                <MotionButton
                   key={id}
                   accessibilityRole="button"
                   accessibilityLabel={`${entry?.name || 'Abzeichen'} ansehen`}
@@ -85,7 +86,7 @@ export function BadgeProfileSection({
                   style={{ flex: 1, minWidth: 0, alignItems: 'center', gap: 8 }}
                 >
                   {content}
-                </Pressable>
+                </MotionButton>
               );
             })}
           </View>

@@ -2,9 +2,11 @@ import { Design } from '@/constants/theme';
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
+import { useMotionPreference } from '@/hooks/motion-preference';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FloatingBarIcon } from '@/components/floating-bar-icon';
+import { FloatingTabBar } from '@/components/floating-tab-bar';
 import { HapticTab } from '@/components/haptic-tab';
 import { getTabBarBottomMargin } from '@/lib/tab-bar-layout';
 
@@ -12,11 +14,14 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const barWidth = Math.min(width - 32, 600);
+  const reducedMotion = useMotionPreference();
   const tabBarBottomMargin = getTabBarBottomMargin(insets.bottom);
 
   return (
     <Tabs
+      tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{
+        animation: reducedMotion ? 'none' : 'shift',
         headerShown: false,
         tabBarButton: HapticTab,
         tabBarLabelPosition: 'below-icon',
