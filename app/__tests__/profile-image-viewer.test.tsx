@@ -2,14 +2,19 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import { Text, StyleSheet, PanResponder } from 'react-native';
 import { ProfileImageViewer } from '@/components/profile-image-viewer';
+const mockBuildAuthenticatedImageSource = jest.fn(
+  (uri: string, token: string, options?: { width?: number }) => ({
+    uri: options?.width ? `${uri}?w=${options.width}` : uri,
+    headers: { Authorization: `Bearer ${token}` },
+  })
+);
 jest.mock('@/lib/auth', () => ({ useAuth: () => ({ accessToken: 'token' }) }));
 jest.mock('@/lib/images', () => ({
-  buildAuthenticatedImageSource: (uri: string, token: string) => ({
-    uri,
-    headers: { Authorization: `Bearer ${token}` },
-  }),
+  buildAuthenticatedImageSource: (uri: string, token: string, options?: { width?: number }) =>
+    mockBuildAuthenticatedImageSource(uri, token, options),
 }));
 test('opens a clean photo view, pinches to zoom and resets on reopening', () => {
+  mockBuildAuthenticatedImageSource.mockClear();
   jest.spyOn(PanResponder, 'create').mockImplementation(
     (config) =>
       ({
@@ -27,8 +32,9 @@ test('opens a clean photo view, pinches to zoom and resets on reopening', () => 
     </ProfileImageViewer>
   );
   fireEvent.press(screen.getByLabelText('Profilbild groß ansehen'));
+  expect(mockBuildAuthenticatedImageSource).toHaveBeenCalledWith('/photo.jpg', 'token', { width: 1024 });
   expect(screen.getByTestId('full-profile-image').props.source).toEqual({
-    uri: '/photo.jpg',
+    uri: '/photo.jpg?w=1024',
     headers: { Authorization: 'Bearer token' },
   });
   expect(screen.queryByLabelText('Vergrößern')).toBeNull();

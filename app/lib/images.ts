@@ -36,8 +36,23 @@ function isBackendImageUri(uri: string) {
   return uri.startsWith(`${backendBase}/`) || uri === backendBase;
 }
 
+const ATTACHMENT_IMAGE_ACCEPT_HEADER = 'image/avif,image/webp,*/*';
+
 function isAttachmentContentPath(pathname: string) {
   return /^\/odata\/v[24]\/api\/Attachments(?:\/[^/]+|\([^)]+\))\/content$/i.test(pathname);
+}
+
+function isBackendAttachmentUri(uri: string) {
+  if (!isBackendImageUri(uri)) {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(uri);
+    return isAttachmentContentPath(parsed.pathname);
+  } catch {
+    return false;
+  }
 }
 
 function appendAttachmentWidth(uri: string, width?: number) {
@@ -118,11 +133,16 @@ export function buildAuthenticatedImageSource(
     } satisfies AuthenticatedImageSource;
   }
 
+  const headers: Record<string, string> = {
+    Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
+  };
+  if (isBackendAttachmentUri(resolvedUri)) {
+    headers.Accept = ATTACHMENT_IMAGE_ACCEPT_HEADER;
+  }
+
   return {
     uri: resolvedUri,
     cacheKey,
-    headers: {
-      Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
-    },
+    headers,
   } satisfies AuthenticatedImageSource;
 }

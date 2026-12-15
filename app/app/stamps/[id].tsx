@@ -1890,7 +1890,7 @@ function StampDetailContent() {
                           current?.uri === heroImageUri && current.width === source.width && current.height === source.height
                             ? current
                             : { uri: heroImageUri, width: source.width, height: source.height })}
-                        source={buildAuthenticatedImageSource(heroImageUri, accessToken)}
+                        source={buildAuthenticatedImageSource(heroImageUri, accessToken, { width: 1024 })}
                         style={styles.heroImage}
                       />
                       <View style={styles.heroImageOverlay} />
@@ -2312,7 +2312,7 @@ function StampDetailContent() {
                         <Image
                           cachePolicy="disk"
                           contentFit="cover"
-                          source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken)}
+                          source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
                           style={styles.rowArtwork}
                         />
                       ) : (
@@ -2521,7 +2521,7 @@ function StampDetailContent() {
                           };
                         });
                       }}
-                      source={buildAuthenticatedImageSource(activeCarouselItem.uri, accessToken)}
+                      source={buildAuthenticatedImageSource(activeCarouselItem.uri, accessToken, { width: 1024 })}
                       style={styles.webCarouselImage}
                     />
                   )
@@ -2621,7 +2621,7 @@ function StampDetailContent() {
                         <Image
                           cachePolicy="disk"
                           contentFit="contain"
-                          source={buildAuthenticatedImageSource(item.uri, accessToken)}
+                          source={buildAuthenticatedImageSource(item.uri, accessToken, { width: 1024 })}
                           style={styles.carouselImage}
                         />
                       </Animated.View>
