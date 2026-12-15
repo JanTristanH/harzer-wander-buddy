@@ -3,7 +3,31 @@ const { fetchOfficialNoticePage } = require("./official-notice-fetch");
 const { randomUUID } = require("node:crypto");
 const { SOURCE_URL, parseOfficialNotices } = require("./official-notices");
 
-async function attachActiveNotices(result) {
+function wantsActiveNotices(req) {
+  const columns = req?.query?.SELECT?.columns;
+  if (!Array.isArray(columns) || columns.length === 0) {
+    return true;
+  }
+  for (const col of columns) {
+    if (
+      col === "*" ||
+      (col && typeof col === "object" && Array.isArray(col.ref) && col.ref.includes("*"))
+    ) {
+      return true;
+    }
+    const name =
+      typeof col === "string"
+        ? col
+        : col?.as || (Array.isArray(col?.ref) ? col.ref[col.ref.length - 1] : null);
+    if (name === "activeNotices") {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function attachActiveNotices(result, req) {
+  if (!wantsActiveNotices(req)) return;
   const rows = (Array.isArray(result) ? result : [result]).filter(
     (row) => row?.ID,
   );

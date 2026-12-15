@@ -396,9 +396,37 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
   return tours;
 }
 
+function getRequestedSelectColumns(req) {
+  const columns = req?.query?.SELECT?.columns;
+  if (!Array.isArray(columns) || columns.length === 0) {
+    return null;
+  }
+
+  const requested = new Set();
+  for (const col of columns) {
+    if (
+      col === '*' ||
+      (col && typeof col === 'object' && Array.isArray(col.ref) && col.ref.includes('*'))
+    ) {
+      return null;
+    }
+    const name =
+      typeof col === 'string'
+        ? col
+        : col?.as || (Array.isArray(col?.ref) ? col.ref[col.ref.length - 1] : null);
+    if (name) {
+      requested.add(name);
+    }
+  }
+  return requested;
+}
+
 async function onStampboxesRead(req, next) {
   const db = this.entities('hwb.db');
   applyDefaultCurrentValidityFilter(req);
+  // Capture requested columns before the generic DB handler can rewrite SELECT.columns.
+  const requestedColumns = getRequestedSelectColumns(req);
+  const wants = (field) => requestedColumns === null || requestedColumns.has(field);
 
   let bReturnOnlyFirst = false;
   let stampBoxes = await next();
@@ -412,34 +440,56 @@ async function onStampboxesRead(req, next) {
     return bReturnOnlyFirst ? null : [];
   }
 
-  const whereConditions = req.query.SELECT.where || [];
-  const groupFilterStampings = extractFilters(whereConditions, "!=").groupFilterStampings;
-
-  const groupUserIds =
-    groupFilterStampings && groupFilterStampings.trim().length > 0
-      ? await require('./community-safety').visibleUserIds(req, groupFilterStampings.split(',').map(u => u.trim()))
-      : [req.user.id];
+  const wantHasVisited = wants('hasVisited');
+  const wantGroupSize = wants('groupSize');
+  const wantTotalGroupStampings = wants('totalGroupStampings');
+  const wantStampedUserIds = wants('stampedUserIds');
+  const wantStampedUsers = wants('stampedUsers');
+  const needsStampings =
+    wantHasVisited || wantTotalGroupStampings || wantStampedUserIds || wantStampedUsers;
+  const needsGroupUsers = needsStampings || wantGroupSize;
 
   const boxIds = stampBoxes.map(box => box.ID).filter(Boolean);
   if (boxIds.length === 0) return bReturnOnlyFirst ? stampBoxes[0] : stampBoxes;
-  const aStampings = await SELECT.distinct.from(db.Stampings).columns('stamp_ID', 'createdBy')
-    .where({ createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } });
-  const aUsers = await SELECT.from(db.ExternalUsers).where({ ID: { in: groupUserIds } });
-  const usersByStamp = new Map();
-  for (const stamping of aStampings) {
-    if (!usersByStamp.has(stamping.stamp_ID)) usersByStamp.set(stamping.stamp_ID, new Set());
-    usersByStamp.get(stamping.stamp_ID).add(stamping.createdBy);
+
+  let groupUserIds = [];
+  if (needsGroupUsers) {
+    const whereConditions = req.query.SELECT.where || [];
+    const groupFilterStampings = extractFilters(whereConditions, "!=").groupFilterStampings;
+
+    groupUserIds =
+      groupFilterStampings && groupFilterStampings.trim().length > 0
+        ? await require('./community-safety').visibleUserIds(req, groupFilterStampings.split(',').map(u => u.trim()))
+        : [req.user.id];
   }
 
-  const result = stampBoxes.map(box => {
-    const stampedUserIds = [...(usersByStamp.get(box.ID) || [])];
+  const usersByStamp = new Map();
+  const stampedUserIdSet = new Set();
+  if (needsStampings && groupUserIds.length > 0) {
+    const aStampings = await SELECT.distinct.from(db.Stampings).columns('stamp_ID', 'createdBy')
+      .where({ createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } });
+    for (const stamping of aStampings) {
+      if (!usersByStamp.has(stamping.stamp_ID)) usersByStamp.set(stamping.stamp_ID, new Set());
+      usersByStamp.get(stamping.stamp_ID).add(stamping.createdBy);
+      stampedUserIdSet.add(stamping.createdBy);
+    }
+  }
 
-    // Populate the custom fields:
-    box.hasVisited = stampedUserIds.includes(req.user.id);
-    box.groupSize = groupUserIds.length;
-    box.totalGroupStampings = stampedUserIds.length;
-    box.stampedUserIds = stampedUserIds;
-    box.stampedUsers = aUsers.filter(u => stampedUserIds.includes(u.ID));
+  const aUsers = wantStampedUsers && stampedUserIdSet.size > 0
+    ? await SELECT.from(db.ExternalUsers)
+      .columns('ID', 'name', 'picture')
+      .where({ ID: { in: [...stampedUserIdSet] } })
+    : [];
+
+  const result = stampBoxes.map(box => {
+    const stampedUserIds = needsStampings ? [...(usersByStamp.get(box.ID) || [])] : [];
+
+    // Populate only the requested synthetic fields:
+    if (wantHasVisited) box.hasVisited = stampedUserIds.includes(req.user.id);
+    if (wantGroupSize) box.groupSize = groupUserIds.length;
+    if (wantTotalGroupStampings) box.totalGroupStampings = stampedUserIds.length;
+    if (wantStampedUserIds) box.stampedUserIds = stampedUserIds;
+    if (wantStampedUsers) box.stampedUsers = aUsers.filter(u => stampedUserIds.includes(u.ID));
 
     if(box.Stampings){
       // XXX path authorization on expands only applies on HANA :(
