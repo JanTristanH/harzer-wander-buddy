@@ -568,7 +568,7 @@ export default function ProfileTimelineScreen() {
                         <Image
                           cachePolicy="disk"
                           contentFit="cover"
-                          source={buildAuthenticatedImageSource(visit.heroImageUrl, accessToken)}
+                          source={buildAuthenticatedImageSource(visit.heroImageUrl, accessToken, { width: 128 })}
                           style={styles.rowArtwork}
                         />
                       ) : (
