@@ -32,9 +32,9 @@ test('opens a clean photo view, pinches to zoom and resets on reopening', () => 
     </ProfileImageViewer>
   );
   fireEvent.press(screen.getByLabelText('Profilbild groß ansehen'));
-  expect(mockBuildAuthenticatedImageSource).toHaveBeenCalledWith('/photo.jpg', 'token', { width: 1024 });
+  expect(mockBuildAuthenticatedImageSource).toHaveBeenCalledWith('/photo.jpg', 'token', undefined);
   expect(screen.getByTestId('full-profile-image').props.source).toEqual({
-    uri: '/photo.jpg?w=1024',
+    uri: '/photo.jpg',
     headers: { Authorization: 'Bearer token' },
   });
   expect(screen.queryByLabelText('Vergrößern')).toBeNull();

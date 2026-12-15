@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { buildAuthenticatedImageSource } from '@/lib/images';
 
 jest.mock('@/lib/config', () => ({ appConfig: { backendUrl: 'http://localhost:4004', authMode: 'basic' } }));
@@ -70,4 +72,20 @@ test('does not append width or Accept header to non-attachment or external URLs 
     cacheKey: 'http://localhost:4004/static/banner.png',
     headers: { Authorization: 'Basic token' },
   });
+});
+
+test('omits custom Accept header on web while preserving width variant query parameters', () => {
+  const originalOS = Platform.OS;
+  Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
+  try {
+    expect(
+      buildAuthenticatedImageSource('/odata/v4/api/Attachments(abc-123)/content', 'token', { width: 256 })
+    ).toEqual({
+      uri: 'http://localhost:4004/odata/v4/api/Attachments(abc-123)/content?w=256',
+      cacheKey: 'http://localhost:4004/odata/v4/api/Attachments(abc-123)/content?w=256',
+      headers: { Authorization: 'Basic token' },
+    });
+  } finally {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: originalOS });
+  }
 });

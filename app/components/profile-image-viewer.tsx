@@ -93,7 +93,7 @@ export function ProfileImageViewer({ uri, children }: { uri?: string; children: 
             {uri ? (
               <Image
                 testID="full-profile-image"
-                source={buildAuthenticatedImageSource(uri, accessToken, { width: 1024 })}
+                source={buildAuthenticatedImageSource(uri, accessToken)}
                 contentFit="contain"
                 style={[
                   StyleSheet.absoluteFillObject,

@@ -2521,7 +2521,7 @@ function StampDetailContent() {
                           };
                         });
                       }}
-                      source={buildAuthenticatedImageSource(activeCarouselItem.uri, accessToken, { width: 1024 })}
+                      source={buildAuthenticatedImageSource(activeCarouselItem.uri, accessToken)}
                       style={styles.webCarouselImage}
                     />
                   )
@@ -2621,7 +2621,7 @@ function StampDetailContent() {
                         <Image
                           cachePolicy="disk"
                           contentFit="contain"
-                          source={buildAuthenticatedImageSource(item.uri, accessToken, { width: 1024 })}
+                          source={buildAuthenticatedImageSource(item.uri, accessToken)}
                           style={styles.carouselImage}
                         />
                       </Animated.View>

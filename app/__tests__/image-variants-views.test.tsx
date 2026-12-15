@@ -381,7 +381,7 @@ test('ParkingDetailScreen requests 1024px hero and 128px neighbor thumbnails', (
   ]);
 });
 
-test('StampDetailScreen requests 1024px hero/carousel images and 128px neighbor thumbnails', () => {
+test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel, and 128px neighbor thumbnails', () => {
   const tree = renderWithSafeArea(<StampDetailScreen />);
   const initialSources = getAttachmentImageSources(tree);
 
@@ -415,8 +415,8 @@ test('StampDetailScreen requests 1024px hero/carousel images and 128px neighbor 
       headers: { Authorization: 'Basic test-token', Accept: 'image/avif,image/webp,*/*' },
     },
     {
-      uri: 'http://localhost:4004/odata/v4/api/Attachments(stamp-hero)/content?w=1024',
-      cacheKey: 'http://localhost:4004/odata/v4/api/Attachments(stamp-hero)/content?w=1024',
+      uri: 'http://localhost:4004/odata/v4/api/Attachments(stamp-hero)/content',
+      cacheKey: 'http://localhost:4004/odata/v4/api/Attachments(stamp-hero)/content',
       headers: { Authorization: 'Basic test-token', Accept: 'image/avif,image/webp,*/*' },
     },
   ]);
