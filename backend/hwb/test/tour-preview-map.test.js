@@ -46,8 +46,8 @@ test('renders a compact WebP preview from vector tiles with the route on top', a
       return tile;
     },
   });
-  assert.match(image, /^data:image\/webp;base64,/);
-  const buffer = Buffer.from(image.split(',')[1], 'base64');
+  assert.ok(Buffer.isBuffer(image));
+  const buffer = image;
   const meta = await sharp(buffer).metadata();
   assert.equal(meta.format, 'webp');
   assert.equal(meta.width, 320);

@@ -15,6 +15,7 @@ const fetch = require('node-fetch');
 const routingManager = require('./routingManager');
 const tourAutomation = require('./tour-automation');
 const { createTourPreview } = require('./tour-preview');
+const crypto = require('node:crypto');
 const { renderTourMapPreview } = require('./tour-preview-map');
 const { compactPositionString } = require('./route-geometry');
 
@@ -671,6 +672,7 @@ async function prepareCreatedTour(req) {
     totalElevationLoss: ordered.reduce((sum, edge) => sum + (Number(edge.elevationLoss) || 0), 0),
     previewSvg: createTourPreview(ordered),
     previewImage: null,
+    previewImageVersion: null,
   });
 }
 
@@ -684,9 +686,9 @@ const previewLog = cds.log('tour-preview');
 async function ensureTourPreviews(db, tours) {
   const list = tours || [];
   const missingSvg = list.filter(tour => !tour.previewSvg && tour.idListTravelTimes);
-  // Only render map images when the client selected the column (null, not undefined).
+  // Only render map images when the client selected the version (null, not undefined).
   const now = Date.now();
-  const missingImage = list.filter(tour => tour.previewImage === null && tour.idListTravelTimes
+  const missingImage = list.filter(tour => tour.previewImageVersion === null && tour.idListTravelTimes
     && !(now - (mapPreviewFailures.get(tour.ID) || 0) < MAP_PREVIEW_RETRY_MS))
     .slice(0, MAP_PREVIEWS_PER_REQUEST);
   const ids = [...new Set([...missingSvg, ...missingImage]
@@ -701,7 +703,7 @@ async function ensureTourPreviews(db, tours) {
   }
   if (!missingImage.length) return;
   const renders = missingImage.map(tour => mapPreviewFor(db, tour, edgesOf(tour))
-    .then(image => { if (image) tour.previewImage = image; }));
+    .then(preview => { if (preview) tour.previewImageVersion = preview.version; }));
   // Tile downloads may be slow: answer within the budget, the rest is persisted in the background.
   let timer;
   await Promise.race([
@@ -715,20 +717,24 @@ function mapPreviewFor(db, tour, edges) {
   const key = `${tour.ID}:${tour.idListTravelTimes}`;
   if (mapPreviewsInFlight.has(key)) return mapPreviewsInFlight.get(key);
   const render = renderTourMapPreview(edges)
+    .then(webp => webp && {
+      image: webp.toString('base64'),
+      version: crypto.createHash('sha256').update(webp).digest('hex').slice(0, 16),
+    })
     .catch(error => {
       previewLog.warn(`Map preview for tour ${tour.ID} failed: ${error.message}`);
       return null;
     })
-    .then(image => {
-      if (!image) mapPreviewFailures.set(tour.ID, Date.now());
-      return image;
+    .then(preview => {
+      if (!preview) mapPreviewFailures.set(tour.ID, Date.now());
+      return preview;
     });
   mapPreviewsInFlight.set(key, render);
   cds.spawn({}, async tx => {
     try {
-      const image = await render;
-      if (image) {
-        await tx.run(UPDATE(db.Tours).set({ previewImage: image })
+      const preview = await render;
+      if (preview) {
+        await tx.run(UPDATE(db.Tours).set({ previewImage: preview.image, previewImageVersion: preview.version })
           .where({ ID: tour.ID, idListTravelTimes: tour.idListTravelTimes }));
       }
     } finally {
@@ -987,7 +993,7 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     const geometry = await SELECT.from(TravelTimes).columns('ID', 'positionString')
       .where({ ID: { in: orderedTravelTimes.map(edge => edge.ID) } });
     const byId = new Map(geometry.map(edge => [edge.ID, edge]));
-    await UPDATE(Tours).set({ previewSvg: createTourPreview(orderedTravelTimes.map(edge => byId.get(edge.ID) || edge)), previewImage: null }).where({ ID: id });
+    await UPDATE(Tours).set({ previewSvg: createTourPreview(orderedTravelTimes.map(edge => byId.get(edge.ID) || edge)), previewImage: null, previewImageVersion: null }).where({ ID: id });
   }
   oTour.idListTravelTimes = idListTravelTimes;
   oTour.newStampCountForUser = newStampCountForUser;

@@ -151,7 +151,7 @@ export function TourCard({
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       <View style={{ flexDirection: 'row', gap: 14 }}>
-      <TourThumbnail svg={item.previewSvg} image={item.previewImage} />
+      <TourThumbnail svg={item.previewSvg} image={item.previewImageUrl} />
       <View style={{ flex: 1, gap: 5 }}>
       <View style={styles.cardHeaderRow}>
         <Text numberOfLines={1} style={styles.cardTitle}>
