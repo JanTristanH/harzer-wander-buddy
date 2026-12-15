@@ -193,6 +193,16 @@ export default function AdminHomeScreen() {
               <Feather color="#2e6b4b" name="chevron-right" size={18} />
             </Pressable>
             <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/admin/update-prompts' as never)}
+              style={({ pressed }) => [styles.navCard, pressed && styles.pressed]}>
+              <View style={styles.navCopy}>
+                <Text style={styles.navTitle}>Update-Aufforderungen</Text>
+                <Text style={styles.navBody}>Optionale oder erzwungene Updates für bestimmte App-Versionen.</Text>
+              </View>
+              <Feather color="#2e6b4b" name="chevron-right" size={18} />
+            </Pressable>
+            <Pressable
               onPress={() => router.push('/admin/stamps' as never)}
               style={({ pressed }) => [styles.navCard, pressed && styles.pressed]}>
               <View style={styles.navCopy}>

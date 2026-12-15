@@ -5,6 +5,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
+  Linking,
   Modal,
   Pressable,
   RefreshControl,
@@ -151,7 +152,7 @@ export function TourCard({
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       <View style={{ flexDirection: 'row', gap: 14 }}>
-      <TourThumbnail svg={item.previewSvg} />
+      <TourThumbnail svg={item.previewSvg} image={item.previewImageUrl} />
       <View style={{ flex: 1, gap: 5 }}>
       <View style={styles.cardHeaderRow}>
         <Text numberOfLines={1} style={styles.cardTitle}>
@@ -529,6 +530,14 @@ export default function ToursTabScreen() {
             </Pressable>
           </View>
         }
+        ListFooterComponent={tours.some((tour) => tour.previewImageUrl) ? (
+          <Text
+            accessibilityRole="link"
+            onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}
+            style={styles.mapAttribution}>
+            Kartenvorschau: OpenFreeMap © OpenMapTiles, Daten © OpenStreetMap-Mitwirkende
+          </Text>
+        ) : null}
         refreshControl={
           <RefreshControl
             onRefresh={() => {
@@ -1083,6 +1092,15 @@ const styles = StyleSheet.create({
     color: '#445244',
     fontSize: 11,
     lineHeight: 14,
+  },
+  mapAttribution: {
+    color: AppColors.textMuted,
+    fontSize: 11,
+    lineHeight: 15,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    textAlign: 'center',
+    textDecorationLine: 'underline',
   },
   cardFooterText: {
     color: '#445244',

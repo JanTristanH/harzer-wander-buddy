@@ -20,7 +20,7 @@ export const queryClient = new QueryClient({
       staleTime: TAB_QUERY_STALE_TIME,
       gcTime: TAB_QUERY_GC_TIME,
       retry: 1,
-      refetchOnMount: false,
+      refetchOnMount: true,
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
     },

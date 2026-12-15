@@ -15,6 +15,7 @@ const fetch = require('node-fetch');
 const routingManager = require('./routingManager');
 const tourAutomation = require('./tour-automation');
 const { createTourPreview } = require('./tour-preview');
+const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
 const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
 
 const MAX_REQUESTS_PER_CALL = process.env.MAX_REQUESTS_PER_CALL ? process.env.MAX_REQUESTS_PER_CALL : 1000;
@@ -37,6 +38,7 @@ module.exports = class api extends cds.ApplicationService {
     require('./badge-service')(this);
     require('./theme-collections')(this);
     require('./app-announcements')(this);
+    require('./app-update-prompts')(this);
 
     require('./stamp-notices').register(this);
     require('./special-stamp-catalog').register(this);
@@ -55,6 +57,19 @@ module.exports = class api extends cds.ApplicationService {
 
     this.after('CREATE', 'Tours', async (req) => {
       return upsertTourDetailsById(req, this.entities('hwb.db'));
+    });
+    // A route change via PATCH gets the same validation, stats and previews as a new tour.
+    this.before('UPDATE', 'Tours', async (req) => {
+      if (req.data.idListTravelTimes === undefined) return;
+      if (!String(req.data.idListTravelTimes || '').split(';').some(Boolean)) {
+        return req.reject(400, 'A tour route cannot be cleared; delete the tour instead.');
+      }
+      await prepareCreatedTour.call(this, req);
+      if (req.errors?.length || !req.data.ID) return;
+      // Links first, then the tour row: the same lock order as updateTourByPOIList.
+      const entities = this.entities('hwb.db');
+      await DELETE.from(entities.Tour2TravelTime).where({ tour_ID: req.data.ID });
+      await upsertTourDetailsById(req.data, entities);
     });
 
     this.on('calculateTravelTimesNNearestNeighbors', calculateTravelTimesNNearestNeighbors.bind(this))
@@ -654,6 +669,10 @@ async function prepareCreatedTour(req) {
   const db = this.entities('hwb.db');
   const ids = (req.data.idListTravelTimes || '').split(';').filter(Boolean);
   if (!ids.length) return;
+  // Tour2TravelTime.rank is Int16 and ranks advance in steps of 512.
+  if (ids.length * 512 > 32767) {
+    return req.reject(400, 'A tour can contain at most 63 route segments.');
+  }
   const edges = await SELECT.from(db.TravelTimes).where({ ID: { in: ids } });
   const byId = new Map(edges.map(edge => [edge.ID, edge]));
   if (ids.some(id => !byId.has(id)) || new Set(ids).size !== ids.length) {
@@ -676,12 +695,20 @@ async function prepareCreatedTour(req) {
 }
 
 async function ensureTourPreviews(db, tours) {
-  const missing = (tours || []).filter(tour => !tour.previewSvg && tour.idListTravelTimes);
-  const ids = [...new Set(missing.flatMap(tour => tour.idListTravelTimes.split(';').filter(Boolean)))];
+  const list = tours || [];
+  // The map image is identified by its route: GET /tour-preview/<ID>.webp?v=<version>
+  // renders it on demand, so reading the list never waits for rendering.
+  const mapPreviews = Boolean(tileJsonUrl());
+  for (const tour of list) {
+    if (!('previewImageVersion' in tour)) continue;
+    tour.previewImageVersion = mapPreviews ? routePreviewVersion(tour.idListTravelTimes) : null;
+  }
+  const missingSvg = list.filter(tour => !tour.previewSvg && tour.idListTravelTimes);
+  const ids = [...new Set(missingSvg.flatMap(tour => tour.idListTravelTimes.split(';').filter(Boolean)))];
   if (!ids.length) return;
   const edges = await SELECT.from(db.TravelTimes).columns('ID', 'positionString').where({ ID: { in: ids } });
   const byId = new Map(edges.map(edge => [edge.ID, edge]));
-  for (const tour of missing) {
+  for (const tour of missingSvg) {
     tour.previewSvg = createTourPreview(tour.idListTravelTimes.split(';').map(id => byId.get(id)).filter(Boolean));
     if (tour.previewSvg) await UPDATE(db.Tours).set({ previewSvg: tour.previewSvg }).where({ ID: tour.ID });
   }

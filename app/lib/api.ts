@@ -1,10 +1,19 @@
 import { isSpecialStamp, regularStampCounts } from '@/lib/stamp-catalog';
 import { normalizeRoleTokens } from '@/lib/admin-access';
 import type { AppAnnouncement, AppAnnouncementInput } from '@/lib/app-announcement';
+import type { AppUpdatePrompt, AppUpdatePromptInput } from '@/lib/app-update-prompt';
 import { appConfig } from '@/lib/config';
 import { assertLiveBackend, isStaticWebsite, loadStaticCatalogue, staticStampboxes } from '@/lib/static-website';
 import { prepareProfileImageForUpload, type UploadableImage } from '@/lib/image-upload';
-import { getAuthScopeKey, odataEtagCache, PUBLIC_ETAG_SCOPE } from '@/lib/odata-etag-cache';
+import {
+  getAuthScopeKey,
+  getODataEtagInvalidationSeq,
+  getODataEtagScopeGeneration,
+  invalidateUnauthorizedAuthToken,
+  isODataEtagScopeGenerationCurrent,
+  odataEtagCache,
+  PUBLIC_ETAG_SCOPE,
+} from '@/lib/odata-etag-cache';
 import buildODataQuery, { type QueryOptions } from 'odata-query';
 import type { BadgeAlbum, BadgeSelection } from '@/lib/badge-types';
 import type { StampingFeedback } from '@/lib/stamping-feedback';
@@ -178,6 +187,7 @@ type TourPathRow = {
 type TourRow = {
   ID: string;
   previewSvg?: string;
+  previewImageVersion?: string | null;
   name?: string;
   distance?: number | string;
   duration?: number | string;
@@ -520,6 +530,8 @@ export type MapData = {
 export type Tour = {
   ID: string;
   previewSvg?: string;
+  /** Cacheable URL of the server-rendered map preview (WebP), if already rendered. */
+  previewImageUrl?: string;
   name: string;
   distance: number | null;
   duration: number | null;
@@ -823,12 +835,18 @@ async function readErrorBody(response: Response) {
   }
 }
 
+const COMPACT_ODATA_ACCEPT = 'application/json;odata.metadata=none';
+const COMPACT_ODATA_PREFER = 'omit-values=nulls';
+
 async function fetchOData<T>(accessToken: string, url: string) {
   assertLiveBackend();
   const authScope = getAuthScopeKey(accessToken);
+  const scopeGeneration = getODataEtagScopeGeneration(authScope);
+  const requestInvalidationSeq = getODataEtagInvalidationSeq();
   const cached = odataEtagCache.get(authScope, url);
   const headers: Record<string, string> = {
-    Accept: 'application/json',
+    Accept: COMPACT_ODATA_ACCEPT,
+    Prefer: COMPACT_ODATA_PREFER,
     Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
   };
   if (cached) {
@@ -838,13 +856,16 @@ async function fetchOData<T>(accessToken: string, url: string) {
   const response = await fetch(url, { headers });
 
   if (response.status === 401) {
-    odataEtagCache.clear(authScope);
+    invalidateUnauthorizedAuthToken(accessToken, authScope, scopeGeneration, requestInvalidationSeq);
     const error = new Error('Unauthorized');
     error.name = 'UnauthorizedError';
     throw error;
   }
 
-  if (response.status === 304 && cached) {
+  if (response.status === 304) {
+    if (!cached || !isODataEtagScopeGenerationCurrent(authScope, scopeGeneration)) {
+      throw new Error('Cached OData response invalidated while conditional request was in flight');
+    }
     return JSON.parse(cached.bodyText) as T;
   }
 
@@ -858,13 +879,15 @@ async function fetchOData<T>(accessToken: string, url: string) {
   }
 
   const data = (await response.json()) as T;
-  const etag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
-  const cacheControl =
-    typeof response.headers?.get === 'function' ? response.headers.get('cache-control') : null;
-  if (response.status === 200 && etag && (!cacheControl || !/\bno-store\b/i.test(cacheControl))) {
-    odataEtagCache.set(authScope, url, etag, JSON.stringify(data));
-  } else {
-    odataEtagCache.delete(authScope, url);
+  if (isODataEtagScopeGenerationCurrent(authScope, scopeGeneration)) {
+    const etag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
+    const cacheControl =
+      typeof response.headers?.get === 'function' ? response.headers.get('cache-control') : null;
+    if (response.status === 200 && etag && (!cacheControl || !/\bno-store\b/i.test(cacheControl))) {
+      odataEtagCache.set(authScope, url, etag, JSON.stringify(data));
+    } else {
+      odataEtagCache.delete(authScope, url);
+    }
   }
 
   return data;
@@ -881,9 +904,11 @@ export function fetchServerInfo(accessToken: string) {
 
 async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
   assertLiveBackend();
+  const scopeGeneration = getODataEtagScopeGeneration(PUBLIC_ETAG_SCOPE);
   const cached = odataEtagCache.get(PUBLIC_ETAG_SCOPE, url);
   const headers: Record<string, string> = {
-    Accept: 'application/json',
+    Accept: COMPACT_ODATA_ACCEPT,
+    Prefer: COMPACT_ODATA_PREFER,
   };
   if (cached) {
     headers['If-None-Match'] = cached.etag;
@@ -894,7 +919,10 @@ async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
     headers,
   });
 
-  if (response.status === 304 && cached) {
+  if (response.status === 304) {
+    if (!cached || !isODataEtagScopeGenerationCurrent(PUBLIC_ETAG_SCOPE, scopeGeneration)) {
+      throw new Error('Cached OData response invalidated while conditional request was in flight');
+    }
     return JSON.parse(cached.bodyText) as T;
   }
 
@@ -908,13 +936,15 @@ async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
   }
 
   const data = (await response.json()) as T;
-  const etag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
-  const cacheControl =
-    typeof response.headers?.get === 'function' ? response.headers.get('cache-control') : null;
-  if (response.status === 200 && etag && (!cacheControl || !/\bno-store\b/i.test(cacheControl))) {
-    odataEtagCache.set(PUBLIC_ETAG_SCOPE, url, etag, JSON.stringify(data));
-  } else {
-    odataEtagCache.delete(PUBLIC_ETAG_SCOPE, url);
+  if (isODataEtagScopeGenerationCurrent(PUBLIC_ETAG_SCOPE, scopeGeneration)) {
+    const etag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
+    const cacheControl =
+      typeof response.headers?.get === 'function' ? response.headers.get('cache-control') : null;
+    if (response.status === 200 && etag && (!cacheControl || !/\bno-store\b/i.test(cacheControl))) {
+      odataEtagCache.set(PUBLIC_ETAG_SCOPE, url, etag, JSON.stringify(data));
+    } else {
+      odataEtagCache.delete(PUBLIC_ETAG_SCOPE, url);
+    }
   }
 
   return data;
@@ -943,6 +973,38 @@ export function withdrawAppAnnouncement(accessToken: string, revision: string) {
   return mutateOData<null>(accessToken, buildUrl('withdrawAppAnnouncement'), {
     method: 'POST',
     body: JSON.stringify({ revision }),
+  });
+}
+
+export async function fetchAppUpdatePrompts() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const url = buildUrl('AppUpdatePrompts', { top: 50 }, 'public');
+    const { value } = await fetchPublicOData<ODataCollection<AppUpdatePrompt>>(url, controller.signal);
+    return value ?? [];
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function fetchAdminAppUpdatePrompts(accessToken: string) {
+  const url = buildUrl('AppUpdatePrompts', { orderBy: 'modifiedAt desc' });
+  const { value } = await fetchOData<ODataCollection<AppUpdatePrompt & { active: boolean }>>(accessToken, url);
+  return value ?? [];
+}
+
+export function saveAppUpdatePrompt(accessToken: string, input: AppUpdatePromptInput & { ID?: string }) {
+  return mutateOData<{ value: string }>(accessToken, buildUrl('saveAppUpdatePrompt'), {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteAppUpdatePrompt(accessToken: string, id: string) {
+  return mutateOData<null>(accessToken, buildUrl('deleteAppUpdatePrompt'), {
+    method: 'POST',
+    body: JSON.stringify({ ID: id }),
   });
 }
 
@@ -1239,11 +1301,18 @@ function aggregateTourMetricsFromPath(path: TourPathEntry[]) {
   };
 }
 
+function buildTourPreviewImageUrl(tourId: string, version: unknown) {
+  const safeVersion = safeTrim(version);
+  if (!/^[0-9a-f]{16}$/.test(safeVersion) || !/^[0-9a-f-]{36}$/i.test(tourId)) return undefined;
+  return `${normalizeBaseUrl(appConfig.backendUrl)}/tour-preview/${tourId}.webp?v=${safeVersion}`;
+}
+
 function normalizeTourRow(value: TourRow) {
   return {
     ID: value.ID,
     name: safeTrim(value.name) || 'Unbenannte Tour',
     previewSvg: safeTrim(value.previewSvg) || undefined,
+    previewImageUrl: buildTourPreviewImageUrl(value.ID, value.previewImageVersion),
     distance: toFiniteNumber(value.distance),
     duration: toFiniteNumber(value.duration),
     stampCount: toRoundedNumberOrNull(value.stampCount),
@@ -2658,6 +2727,7 @@ export async function fetchTours(accessToken: string, groupUserIds: string[] = [
       'newStampCountForUser',
       'idListTravelTimes',
       'previewSvg',
+      'previewImageVersion',
       'totalElevationGain',
       'totalElevationLoss',
       'createdBy',
@@ -2703,6 +2773,7 @@ export async function fetchTourById(accessToken: string, tourId: string, groupUs
           'newStampCountForUser',
           'idListTravelTimes',
       'previewSvg',
+      'previewImageVersion',
           'totalElevationGain',
           'totalElevationLoss',
           'createdBy',
@@ -4432,8 +4503,9 @@ export async function syncOfflineStamping(
   const timeout = setTimeout(() => controller.abort(), 15_000);
   try {
     try {
-      await mutateOData<VisitStamping>(accessToken, buildUrl('Stampings'), {
+      await mutateOData<VisitStamping | null>(accessToken, buildUrl('Stampings'), {
         method: 'POST', signal: controller.signal,
+        headers: { Prefer: 'return=minimal' },
         body: JSON.stringify({ ID: entry.id, stamp: { ID: entry.stamp.ID }, visitedAt: entry.visitedAt }),
       });
     } catch (error) {
@@ -4442,7 +4514,11 @@ export async function syncOfflineStamping(
       // A UUID conflict only acknowledges an identical visit owned by this account.
       const existing = await fetch(buildUrl(`Stampings(${entry.id})`), {
         signal: controller.signal,
-        headers: { Accept: 'application/json', Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}` },
+        headers: {
+          Accept: COMPACT_ODATA_ACCEPT,
+          Prefer: COMPACT_ODATA_PREFER,
+          Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
+        },
       });
       // A failed verification can be temporary even when the POST returned a conflict.
       if (existing.status === 401) {

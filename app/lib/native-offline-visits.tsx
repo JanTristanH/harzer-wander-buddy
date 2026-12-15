@@ -11,6 +11,7 @@ import { appConfig } from '@/lib/config';
 import { useConnectivity } from '@/lib/connectivity';
 import { OfflineVisitQueue, type OfflineVisit } from '@/lib/offline-visit-queue';
 import { OfflineVisitsContext } from '@/lib/offline-visits';
+import { invalidateVisitQueries } from '@/lib/query-invalidation';
 
 const STORE_ERROR = 'Besuche konnten nicht sicher auf diesem Gerät gespeichert werden. Bitte erneut versuchen.';
 
@@ -63,7 +64,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
         await syncOfflineStamping(token, owner, entry);
         confirmedIds.push(entry.id);
         // Keep the overlay until server queries have had a chance to refetch.
-        if (isCurrent()) await queryClient.invalidateQueries();
+        if (isCurrent()) await invalidateVisitQueries(queryClient);
         return isCurrent();
       }, () => live.current.isOnline && isCurrent() && AppState.currentState !== 'background',
       (error) => isCurrent() && error instanceof HttpStatusError && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status));
@@ -111,7 +112,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
 
   const discard = useCallback(async (id: string) => {
     if (!queue || activeQueue.current !== queue || queue.syncing) return;
-    try { await queue.discard(id); await queryClient.invalidateQueries(); }
+    try { await queue.discard(id); await invalidateVisitQueries(queryClient); }
     catch { if (activeQueue.current === queue) setStorageError(STORE_ERROR); }
   }, [queryClient, queue]);
 
