@@ -174,7 +174,7 @@ export function TourThumbnail({
             style={{ width: '100%', height: '100%' }}
           />
           <Text
-            accessibilityLabel="Kartendaten © OpenStreetMap-Mitwirkende"
+            accessibilityLabel="Karte: OpenFreeMap, © OpenMapTiles, Daten © OpenStreetMap-Mitwirkende"
             style={{
               position: 'absolute',
               right: 0,

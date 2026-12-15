@@ -3,21 +3,47 @@ const { test } = require('node:test');
 const sharp = require('sharp');
 const { renderTourMapPreview, computeViewport } = require('../srv/tour-preview-map');
 
-const TEMPLATE = 'https://tiles.example/{z}/{x}/{y}.png';
+const TEMPLATE = 'https://tiles.example/planet/{z}/{x}/{y}.pbf';
 const route = [{ positionString: '10.60;51.80;0;10.63;51.82;0;10.66;51.81;0;' }];
+const resolveTemplate = async () => TEMPLATE;
 
-function solidTile() {
-  return sharp({ create: { width: 256, height: 256, channels: 3, background: '#d8e8d0' } }).png().toBuffer();
+// Minimal Mapbox Vector Tile: one "water" layer with a polygon covering the tile.
+async function waterTile() {
+  const Pbf = (await import('pbf')).default;
+  const zigzag = (n) => (n << 1) ^ (n >> 31);
+  const command = (id, count) => (count << 3) | id;
+  const ring = [[-64, -64], [4160, -64], [4160, 4160], [-64, 4160]];
+  const geometry = [command(1, 1), zigzag(ring[0][0]), zigzag(ring[0][1]), command(2, 3)];
+  for (let i = 1; i < ring.length; i += 1) {
+    geometry.push(zigzag(ring[i][0] - ring[i - 1][0]), zigzag(ring[i][1] - ring[i - 1][1]));
+  }
+  geometry.push(command(7, 1));
+  const pbf = new Pbf();
+  pbf.writeMessage(3, (_, layer) => {
+    layer.writeVarintField(15, 2);
+    layer.writeStringField(1, 'water');
+    layer.writeMessage(2, (__, feature) => {
+      feature.writePackedVarint(2, [0, 0]);
+      feature.writeVarintField(3, 3);
+      feature.writePackedVarint(4, geometry);
+    });
+    layer.writeStringField(3, 'class');
+    layer.writeMessage(4, (__, value) => value.writeStringField(1, 'lake'));
+    layer.writeVarintField(5, 4096);
+  });
+  return Buffer.from(pbf.finish());
 }
 
-test('renders a compact WebP map preview from fetched tiles with the route on top', async () => {
+test('renders a compact WebP preview from vector tiles with the route on top', async () => {
+  const tile = await waterTile();
   const requested = [];
   const image = await renderTourMapPreview(route, {
-    template: TEMPLATE,
+    tileJson: 'https://tiles.example/planet',
+    resolveTemplate,
     fetchTileImpl: async (template, z, x, y) => {
       assert.equal(template, TEMPLATE);
       requested.push([z, x, y]);
-      return solidTile();
+      return tile;
     },
   });
   assert.match(image, /^data:image\/webp;base64,/);
@@ -28,19 +54,26 @@ test('renders a compact WebP map preview from fetched tiles with the route on to
   assert.equal(meta.height, 240);
   assert.ok(buffer.length < 30000, `expected compact image, got ${buffer.length} bytes`);
   assert.ok(requested.length >= 1 && requested.length <= 16);
-  assert.ok(requested.every(([z]) => z === requested[0][0]));
+  assert.ok(requested.every(([z]) => z === requested[0][0] && z <= 14));
+
+  // The corner is away from the route and must show the water fill (#b7d2ec).
+  const { data, info } = await sharp(buffer).raw().toBuffer({ resolveWithObject: true });
+  const offset = (4 * info.width + 4) * info.channels;
+  const [r, g, b] = data.subarray(offset, offset + 3);
+  assert.ok(Math.abs(r - 0xb7) < 12 && Math.abs(g - 0xd2) < 12 && Math.abs(b - 0xec) < 12, `rgb(${r},${g},${b})`);
 });
 
 test('skips map rendering when tiles are disabled or geometry is invalid', async () => {
   const fetchTileImpl = async () => assert.fail('no tile must be fetched');
-  assert.equal(await renderTourMapPreview(route, { template: null, fetchTileImpl }), null);
-  assert.equal(await renderTourMapPreview([{ positionString: 'NaN;x;0;' }], { template: TEMPLATE, fetchTileImpl }), null);
-  assert.equal(await renderTourMapPreview([], { template: TEMPLATE, fetchTileImpl }), null);
+  assert.equal(await renderTourMapPreview(route, { tileJson: null, resolveTemplate, fetchTileImpl }), null);
+  assert.equal(await renderTourMapPreview([{ positionString: 'NaN;x;0;' }], { tileJson: 'x', resolveTemplate, fetchTileImpl }), null);
+  assert.equal(await renderTourMapPreview([], { tileJson: 'x', resolveTemplate, fetchTileImpl }), null);
 });
 
 test('propagates tile failures so the caller can fall back to the SVG preview', async () => {
   await assert.rejects(renderTourMapPreview(route, {
-    template: TEMPLATE,
+    tileJson: 'x',
+    resolveTemplate,
     fetchTileImpl: async () => { throw new Error('offline'); },
   }), /offline/);
 });
