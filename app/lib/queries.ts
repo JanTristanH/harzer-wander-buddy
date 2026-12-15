@@ -201,11 +201,28 @@ export function fetchSharedParkingSpots(
   });
 }
 
+const catalogMutationEpochs = new WeakMap<QueryClient, Map<string, number>>();
+
+export function getCatalogMutationEpoch(queryClient: QueryClient, userId?: string) {
+  return catalogMutationEpochs.get(queryClient)?.get(userId ?? 'anonymous') ?? 0;
+}
+
+function bumpCatalogMutationEpoch(queryClient: QueryClient, userId?: string) {
+  const userKey = userId ?? 'anonymous';
+  let userEpochs = catalogMutationEpochs.get(queryClient);
+  if (!userEpochs) {
+    userEpochs = new Map();
+    catalogMutationEpochs.set(queryClient, userEpochs);
+  }
+  userEpochs.set(userKey, (userEpochs.get(userKey) ?? 0) + 1);
+}
+
 export async function invalidateParkingCatalogQueries(
   queryClient: QueryClient,
   userId?: string,
   parkingId?: string
 ) {
+  bumpCatalogMutationEpoch(queryClient, userId);
   const userKey = userId ?? 'anonymous';
   const parkingKey = queryKeys.parkingSpots(userId);
   const consumerKeys: readonly (readonly unknown[])[] = [
@@ -232,6 +249,7 @@ export async function invalidateStampCatalogQueries(
   userId?: string,
   stampId?: string
 ) {
+  bumpCatalogMutationEpoch(queryClient, userId);
   const userKey = userId ?? 'anonymous';
   const inactiveStampKey = queryKeys.inactiveStampPois(userId);
   const sourceKeys: readonly (readonly unknown[])[] = [
