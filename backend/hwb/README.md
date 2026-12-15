@@ -316,9 +316,12 @@ SHA-256 des Bildes; `null`, solange es fehlt). Die App lädt das Bild öffentlic
 `Cache-Control: public, max-age=31536000, immutable`, sonst mit 60 s und
 `stale-while-revalidate`. Die Version dient zugleich als ETag (304 bei
 `If-None-Match`).
-Vor dem Start der aktualisierten App muss das Backend-Schema mit dem zusätzlichen
-Feldern `Tours.previewSvg`, `Tours.previewImage` und `Tours.previewImageVersion` deployt werden (`npm run deploy:postgres` für die
-Produktionsdatenbank). Das Seed-/SQLite-Deployment ist nur für lokale Testdaten.
+
+Die Felder `Tours.previewSvg`, `Tours.previewImage` und `Tours.previewImageVersion`
+legt der Produktionscontainer beim Start an (`util/startProduction.js` führt
+`cds.deploy` aus, solange `DEPLOY_ON_START` nicht `false` ist; bestehende Daten
+bleiben erhalten). Mit `DEPLOY_ON_START=false` vorher `npm run deploy:postgres`
+ausführen. Das Seed-/SQLite-Deployment ist nur für lokale Testdaten.
 
 Die Suche ist durch `maxDepth` (2–24 Segmente, Standard 12) und 100.000 Suchzustände
 pro Startparkplatz begrenzt. Bei `searchLimited: true` sind die Ergebnisse gültige
