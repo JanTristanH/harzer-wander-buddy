@@ -209,6 +209,14 @@ describe('OData payload trimming', () => {
         latitude: 51.799,
         longitude: 10.615,
       },
+      {
+        ID: 'stamp-009-inactive',
+        number: '009',
+        orderBy: '010',
+        name: 'Alte Stempelstelle',
+        latitude: 51.798,
+        longitude: 10.614,
+      },
     ];
     const parkingSpots = [
       {
@@ -227,16 +235,18 @@ describe('OData payload trimming', () => {
     ];
 
     const derived = buildPointsOfInterestFromCatalog(validTodayStamps, parkingSpots, inactiveStamps);
-    // OData orderBy asc: NULL first, then code-unit lexicographical ('001' < '010' < '2' < '999'),
-    // preserving union-all/insertion order on ties ('stamp-010' before 'stamp-tie-a'; 'stamp-future' before 'parking-1').
+    // Matches CAP's AllPointsOfInterest?$orderby=orderBy asc&$top=1000 ordering:
+    // NULL orderBy first, then code-unit lexicographical orderBy ('001' < '010' < '2' < '999'),
+    // breaking ties by ID asc across active stamps, inactive stamps, and parking spots.
     expect(derived.map((poi) => poi.ID)).toEqual([
       'stamp-no-orderby',
       'stamp-expired',
+      'stamp-009-inactive',
       'stamp-010',
       'stamp-tie-a',
       'stamp-2',
-      'stamp-future',
       'parking-1',
+      'stamp-future',
     ]);
     expect(derived.find((poi) => poi.ID === 'stamp-2')).toEqual({
       ID: 'stamp-2',

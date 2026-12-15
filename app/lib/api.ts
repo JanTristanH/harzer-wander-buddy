@@ -1386,7 +1386,12 @@ export function buildPointsOfInterestFromCatalog(
   return entries
     .sort((left, right) => {
       const orderDiff = compareODataOrderByAsc(left.rawOrderBy, right.rawOrderBy);
-      return orderDiff !== 0 ? orderDiff : left.index - right.index;
+      if (orderDiff !== 0) {
+        return orderDiff;
+      }
+
+      const idDiff = compareODataOrderByAsc(left.poi.ID, right.poi.ID);
+      return idDiff !== 0 ? idDiff : left.index - right.index;
     })
     .map((entry) => entry.poi);
 }
