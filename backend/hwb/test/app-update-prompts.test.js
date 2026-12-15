@@ -16,7 +16,7 @@ const prompt = {
   title: 'Neue Version verfügbar',
   message: 'Die neue Version bringt Offline-Karten.',
   imageUrl: 'https://example.org/update.png',
-  actionUrl: 'https://play.google.com/store/apps/details?id=de.kuestenbit.harzerwanderbuddy',
+  actionUrl: 'https://play.google.com/store/apps/details?id=de.nordpfadsolutions.harzerwanderbuddy',
   actionLabel: 'Jetzt aktualisieren',
   platform: 'android',
   versionRange: '<1.10.0',

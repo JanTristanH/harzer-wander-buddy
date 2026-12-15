@@ -21,7 +21,7 @@ aus `codex/abzeichenalbum` nach `develop`.
   GitHub-Anmeldung mit Repository-Zugriff erforderlich; Aufbewahrung 14 Tage.
 - `preview.json` neben der APK enthält PR, Commit, Backend-URL, Image-Digest und
   APK-SHA256. `<Cloud-Run-URL>/app/rnweb/preview.json` zeigt den Backend-Commit.
-- Je PR eigene Android-App-ID (`de.kuestenbit.harzerwanderbuddy.preview.pr65`),
+- Je PR eigene Android-App-ID (`de.nordpfadsolutions.harzerwanderbuddy.preview.pr65`),
   Name `HWB PR 65`, keine OTA-Updates. Mehrere PRs können parallel zur normalen
   App installiert werden. Eine neuere APK desselben PRs ersetzt dessen alte APK.
 - HTTPS-Basic-Login mit dem Testkonto aus [AGENTS.md](../AGENTS.md), kein Auth0.
@@ -252,7 +252,7 @@ gesetzt ist, hat das Secret Vorrang. Nach dem Eintragen muss eine neue APK gebau
 und installiert werden; bestehende APKs übernehmen die Einstellung nicht live.
 Den Key auf Maps SDK for Android und die Kombinationen aus Paketname und
 SHA-1-Fingerprint des Preview-Keystores beschränken. Für die Demo ist der Paketname
-`de.kuestenbit.harzerwanderbuddy.preview.pr65`; bei neuen PRs entsprechende
+`de.nordpfadsolutions.harzerwanderbuddy.preview.pr65`; bei neuen PRs entsprechende
 Paketnamen ergänzen. Der Fingerprint steht in der `keytool -list`-Ausgabe.
 Ohne Key baut die APK trotzdem, die vorhandene Karten-Fehlermeldung bleibt sichtbar.
 Ein in einer APK eingebetteter Maps-Key ist auslesbar; seine API-/App-Beschränkung

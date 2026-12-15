@@ -11,7 +11,7 @@ function isStoreUrl(value, platform) {
     if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
     return platform === 'android'
       ? url.hostname === 'play.google.com' && url.pathname === '/store/apps/details'
-        && url.searchParams.get('id') === 'de.kuestenbit.harzerwanderbuddy'
+        && url.searchParams.get('id') === 'de.nordpfadsolutions.harzerwanderbuddy'
       : url.hostname === 'apps.apple.com'
         && /^\/(?:[a-z]{2}\/)?app\/(?:[^/]+\/)?id\d+\/?$/.test(url.pathname);
   } catch {

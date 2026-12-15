@@ -82,7 +82,7 @@ describe('Expo backend configuration', () => {
       HWB_PREVIEW_PR: '42', EXPO_PUBLIC_AUTH_MODE: 'basic',
       EXPO_PUBLIC_BACKEND_URL: 'https://preview.example',
     });
-    expect(config.android?.package).toBe('de.kuestenbit.harzerwanderbuddy.preview.pr42');
+    expect(config.android?.package).toBe('de.nordpfadsolutions.harzerwanderbuddy.preview.pr42');
     expect(config.name).toBe('HWB PR 42');
     expect(config.scheme).toBe('hwb-preview-42');
     expect(config.updates?.enabled).toBe(false);

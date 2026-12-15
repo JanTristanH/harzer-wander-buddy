@@ -174,7 +174,7 @@ printf '\n6/7 Optional: native Google Maps\n'
 printf 'Ohne Maps-Key baut die APK, zeigt aber keine native Karte.\n'
 printf 'Maps SDK for Android aktivieren; den Key auf diese API, Preview-Paketnamen\n'
 printf 'und den SHA-1-Fingerprint des Keystores beschränken (siehe keytool-Ausgabe).\n'
-printf 'Beispiel PR 65: de.kuestenbit.harzerwanderbuddy.preview.pr65\n'
+printf 'Beispiel PR 65: de.nordpfadsolutions.harzerwanderbuddy.preview.pr65\n'
 printf '  https://console.cloud.google.com/apis/credentials?project=%s\n' "$PROJECT_ID"
 if ask 'Beschränkten Maps-Key als PREVIEW_GOOGLE_MAPS_API_KEY hinterlegen/ersetzen?'; then
   read -r -s -p 'Maps-API-Key: ' maps_key; printf '\n'
