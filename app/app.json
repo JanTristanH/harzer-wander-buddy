@@ -31,7 +31,7 @@
       }
     },
     "android": {
-      "package": "de.kuestenbit.harzerwanderbuddy",
+      "package": "de.nordpfadsolutions.harzerwanderbuddy",
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION"
