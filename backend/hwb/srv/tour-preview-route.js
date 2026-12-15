@@ -1,36 +1,142 @@
 const cds = require('@sap/cds');
+const { renderTourMapPreview, routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Tours are public, so their preview images are too. Clients request
-// /tour-preview/<ID>.webp?v=<previewImageVersion>; a matching version is immutable
-// and can be cached for a year, every other request revalidates quickly.
-function registerTourPreviewRoute(app, { loadPreview = loadPreviewFromDb } = {}) {
+class OverloadedError extends Error {}
+
+// Runs at most `concurrency` tasks at once and rejects instead of queueing without bound.
+function createLimiter(concurrency, maxWaiting) {
+  let active = 0;
+  const waiting = [];
+  const next = () => {
+    if (active >= concurrency || !waiting.length) return;
+    active += 1;
+    const { task, resolve, reject } = waiting.shift();
+    Promise.resolve().then(task).then(resolve, reject).finally(() => {
+      active -= 1;
+      next();
+    });
+  };
+  return (task) => new Promise((resolve, reject) => {
+    if (waiting.length >= maxWaiting) return reject(new OverloadedError('Too many preview renders.'));
+    waiting.push({ task, resolve, reject });
+    next();
+  });
+}
+
+// Tours are public, so their preview images are too. The OData API exposes
+// previewImageVersion (a hash of the route) and clients request
+// /tour-preview/<ID>.webp?v=<version>. The image is rendered on demand inside this
+// request (CPU is allocated while a request is active, also on Cloud Run with request
+// based billing) and stored, so later requests are a single DB read. The content is
+// deterministic per version, so a matching version is immutable.
+function registerTourPreviewRoute(app, {
+  loadTour = loadTourFromDb,
+  loadEdges = loadEdgesFromDb,
+  render = renderTourMapPreview,
+  store = storePreviewInDb,
+  enabled = () => Boolean(tileJsonUrl()),
+  concurrency = 2,
+  maxWaiting = 32,
+  failureBackoffMs = 60 * 1000,
+  log = cds.log('tour-preview'),
+  now = Date.now,
+} = {}) {
+  const limit = createLimiter(concurrency, maxWaiting);
+  const inFlight = new Map();
+  const failures = new Map();
+
+  function renderOnce(id, version, idList) {
+    const key = `${id}:${version}`;
+    if (inFlight.has(key)) return inFlight.get(key);
+    if (now() - (failures.get(key) || 0) < failureBackoffMs) return Promise.resolve(null);
+    const job = limit(async () => {
+      const edges = await loadEdges(idList.split(';').filter(Boolean));
+      const webp = await render(edges);
+      if (!webp) return null;
+      const image = webp.toString('base64');
+      await store({ id, idList, image, version });
+      return image;
+    }).catch((error) => {
+      if (error instanceof OverloadedError) throw error;
+      log.warn(`Map preview for tour ${id} failed: ${error.message}`);
+      return null;
+    }).then((image) => {
+      if (image) failures.delete(key);
+      else failures.set(key, now());
+      return image;
+    }).finally(() => inFlight.delete(key));
+    inFlight.set(key, job);
+    return job;
+  }
+
   app.get('/tour-preview/:file', async (req, res, next) => {
     try {
       const match = /^(.+)\.webp$/.exec(req.params.file);
       if (!match || !UUID.test(match[1])) return res.sendStatus(404);
-      const preview = await loadPreview(match[1].toLowerCase());
-      if (!preview?.previewImage || !preview.previewImageVersion) return res.sendStatus(404);
+      const id = match[1].toLowerCase();
+      const tour = await loadTour(id);
+      const version = routePreviewVersion(tour?.idListTravelTimes);
+      if (!version) return res.sendStatus(404);
 
-      const etag = `"${preview.previewImageVersion}"`;
-      res.setHeader('ETag', etag);
-      res.setHeader('Cache-Control', req.query.v === preview.previewImageVersion
+      const etag = `"${version}"`;
+      const cacheControl = req.query.v === version
         ? 'public, max-age=31536000, immutable'
-        : 'public, max-age=60, stale-while-revalidate=300');
+        : 'public, max-age=60, stale-while-revalidate=300';
+      if (req.headers['if-none-match'] === etag) {
+        res.setHeader('ETag', etag);
+        res.setHeader('Cache-Control', cacheControl);
+        return res.sendStatus(304);
+      }
+
+      let image = tour.previewImageVersion === version ? tour.previewImage : null;
+      if (!image && enabled()) {
+        try {
+          image = await renderOnce(id, version, tour.idListTravelTimes);
+        } catch (error) {
+          if (!(error instanceof OverloadedError)) throw error;
+          res.setHeader('Retry-After', '5');
+          res.setHeader('Cache-Control', 'no-store');
+          return res.sendStatus(503);
+        }
+      }
+      // The app shows the route SVG when the image is unavailable.
+      if (!image) {
+        res.setHeader('Cache-Control', 'no-store');
+        return res.sendStatus(404);
+      }
+
+      res.setHeader('ETag', etag);
+      res.setHeader('Cache-Control', cacheControl);
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      if (req.headers['if-none-match'] === etag) return res.sendStatus(304);
-      res.type('image/webp').send(Buffer.from(preview.previewImage, 'base64'));
+      res.type('image/webp').send(Buffer.from(image, 'base64'));
     } catch (error) {
       next(error);
     }
   });
 }
 
-function loadPreviewFromDb(id) {
+// Short, separate statements: no transaction stays open while tiles are fetched.
+function loadTourFromDb(id) {
   return cds.ql.SELECT.one.from('hwb.db.Tours')
-    .columns('previewImage', 'previewImageVersion')
+    .columns('idListTravelTimes', 'previewImage', 'previewImageVersion')
     .where({ ID: id });
 }
 
-module.exports = { registerTourPreviewRoute };
+async function loadEdgesFromDb(ids) {
+  const edges = await cds.ql.SELECT.from('hwb.db.TravelTimes')
+    .columns('ID', 'positionString')
+    .where({ ID: { in: ids } });
+  const byId = new Map(edges.map((edge) => [edge.ID, edge]));
+  return ids.map((id) => byId.get(id)).filter(Boolean);
+}
+
+function storePreviewInDb({ id, idList, image, version }) {
+  // Only if the route did not change while rendering.
+  return cds.ql.UPDATE('hwb.db.Tours')
+    .set({ previewImage: image, previewImageVersion: version })
+    .where({ ID: id, idListTravelTimes: idList });
+}
+
+module.exports = { registerTourPreviewRoute, createLimiter, OverloadedError };

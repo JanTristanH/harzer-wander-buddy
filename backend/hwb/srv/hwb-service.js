@@ -15,8 +15,7 @@ const fetch = require('node-fetch');
 const routingManager = require('./routingManager');
 const tourAutomation = require('./tour-automation');
 const { createTourPreview } = require('./tour-preview');
-const { renderTourMapPreview, tileJsonUrl } = require('./tour-preview-map');
-const { createMapPreviewQueue } = require('./tour-preview-queue');
+const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
 const { compactPositionString } = require('./route-geometry');
 
 const MAX_REQUESTS_PER_CALL = process.env.MAX_REQUESTS_PER_CALL ? process.env.MAX_REQUESTS_PER_CALL : 1000;
@@ -55,9 +54,13 @@ module.exports = class api extends cds.ApplicationService {
     this.after('CREATE', 'Tours', async (req) => {
       return upsertTourDetailsById(req, this.entities('hwb.db'));
     });
-    // Render the map preview right after the tour is committed, before the list is reloaded.
-    this.after('CREATE', 'Tours', (tour, req) => {
-      req.on('succeeded', () => mapPreviewQueue.schedule(tour.ID, tour.idListTravelTimes));
+    // A route change via PATCH gets the same validation, stats and previews as a new tour.
+    this.before('UPDATE', 'Tours', prepareCreatedTour);
+    this.after('UPDATE', 'Tours', async (_, req) => {
+      if (req.data.idListTravelTimes === undefined || !req.data.ID) return;
+      const entities = this.entities('hwb.db');
+      await DELETE.from(entities.Tour2TravelTime).where({ tour_ID: req.data.ID });
+      return upsertTourDetailsById(req.data, entities);
     });
 
     this.on('calculateTravelTimesNNearestNeighbors', calculateTravelTimesNNearestNeighbors.bind(this))
@@ -675,34 +678,17 @@ async function prepareCreatedTour(req) {
     totalElevationGain: ordered.reduce((sum, edge) => sum + (Number(edge.elevationGain) || 0), 0),
     totalElevationLoss: ordered.reduce((sum, edge) => sum + (Number(edge.elevationLoss) || 0), 0),
     previewSvg: createTourPreview(ordered),
-    previewImage: null,
-    previewImageVersion: null,
   });
 }
 
-const mapPreviewQueue = createMapPreviewQueue({
-  enabled: () => Boolean(tileJsonUrl()),
-  spawn: fn => cds.spawn({}, tx => fn(tx)),
-  loadEdges: async (ids, tx) => {
-    const { TravelTimes } = cds.entities('hwb.db');
-    const edges = await tx.run(SELECT.from(TravelTimes).columns('ID', 'positionString').where({ ID: { in: ids } }));
-    const byId = new Map(edges.map(edge => [edge.ID, edge]));
-    return ids.map(id => byId.get(id)).filter(Boolean);
-  },
-  render: renderTourMapPreview,
-  store: ({ tourId, idList, image, version }, tx) => tx.run(UPDATE(cds.entities('hwb.db').Tours)
-    // Only if the route did not change while rendering.
-    .set({ previewImage: image, previewImageVersion: version })
-    .where({ ID: tourId, idListTravelTimes: idList })),
-  log: cds.log('tour-preview'),
-});
-
 async function ensureTourPreviews(db, tours) {
   const list = tours || [];
-  // Map images are rendered in the background only; the response never waits for them.
-  // Only queue when the client selected the version (null, not undefined).
+  // The map image is identified by its route: GET /tour-preview/<ID>.webp?v=<version>
+  // renders it on demand, so reading the list never waits for rendering.
+  const mapPreviews = Boolean(tileJsonUrl());
   for (const tour of list) {
-    if (tour.previewImageVersion === null) mapPreviewQueue.schedule(tour.ID, tour.idListTravelTimes);
+    if (!('previewImageVersion' in tour)) continue;
+    tour.previewImageVersion = mapPreviews ? routePreviewVersion(tour.idListTravelTimes) : null;
   }
   const missingSvg = list.filter(tour => !tour.previewSvg && tour.idListTravelTimes);
   const ids = [...new Set(missingSvg.flatMap(tour => tour.idListTravelTimes.split(';').filter(Boolean)))];
@@ -964,8 +950,7 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     const geometry = await SELECT.from(TravelTimes).columns('ID', 'positionString')
       .where({ ID: { in: orderedTravelTimes.map(edge => edge.ID) } });
     const byId = new Map(geometry.map(edge => [edge.ID, edge]));
-    await UPDATE(Tours).set({ previewSvg: createTourPreview(orderedTravelTimes.map(edge => byId.get(edge.ID) || edge)), previewImage: null, previewImageVersion: null }).where({ ID: id });
-    req.on('succeeded', () => mapPreviewQueue.schedule(id, idListTravelTimes));
+    await UPDATE(Tours).set({ previewSvg: createTourPreview(orderedTravelTimes.map(edge => byId.get(edge.ID) || edge)) }).where({ ID: id });
   }
   oTour.idListTravelTimes = idListTravelTimes;
   oTour.newStampCountForUser = newStampCountForUser;

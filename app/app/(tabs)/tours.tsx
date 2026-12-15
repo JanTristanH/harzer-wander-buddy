@@ -529,6 +529,11 @@ export default function ToursTabScreen() {
             </Pressable>
           </View>
         }
+        ListFooterComponent={tours.some((tour) => tour.previewImageUrl) ? (
+          <Text style={styles.mapAttribution}>
+            Kartenvorschau: OpenFreeMap © OpenMapTiles, Daten © OpenStreetMap-Mitwirkende
+          </Text>
+        ) : null}
         refreshControl={
           <RefreshControl
             onRefresh={() => {
@@ -1083,6 +1088,14 @@ const styles = StyleSheet.create({
     color: '#445244',
     fontSize: 11,
     lineHeight: 14,
+  },
+  mapAttribution: {
+    color: AppColors.textMuted,
+    fontSize: 11,
+    lineHeight: 15,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    textAlign: 'center',
   },
   cardFooterText: {
     color: '#445244',

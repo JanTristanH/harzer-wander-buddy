@@ -295,30 +295,35 @@ Gespeicherte Touren cachen es in `Tours.previewSvg`; bestehende Touren erhalten
 fehlende Vorschaubilder beim Lesen. Änderungen an der POI-Liste erzeugen das Bild
 neu. Die große App-Vorschau verwendet weiterhin eine interaktive Karte.
 
-Zusätzlich rendert der Server für gespeicherte Touren ein 320×240-WebP
-(typisch 4–7 KB) mit einer vereinfachten Karte aus
-OpenFreeMap-Vektorkacheln (wie die Hauptkarte) und der Route darüber. Gezeichnet
-werden nur Wald, Wiesen, Siedlungen, Wasser, Straßen und Wege ohne Beschriftung
-(MVT → SVG → `sharp`, kein nativer GL-Renderer). Das Bild entsteht immer
-asynchron in einer Warteschlange (`srv/tour-preview-queue.js`, höchstens zwei
-gleichzeitig, maximal 500 wartende Touren); keine Anfrage wartet darauf. Eingereiht
-wird direkt nach dem Anlegen bzw. nach einer Routenänderung (nach dem Commit) und
-beim Lesen der Tourliste für Touren ohne Bild, z. B. Bestandstouren nach dem
-Deploy. Bis zur fertigen Version zeigt die App das SVG. Eine Routenänderung setzt
-Bild und Version zurück; ein während des Renderns veraltetes Bild wird verworfen.
-Fehlschläge werden zehn Minuten lang nicht wiederholt; die
-App zeigt dann das SVG. Die Kartenquelle ist über `TOUR_PREVIEW_TILEJSON_URL`
-konfigurierbar (Standard `https://tiles.openfreemap.org/planet`, `off` deaktiviert
-das Rendern; `npm test` setzt `off`). Die App blendet „© OSM“ als Quellenangabe ein.
+Zusätzlich gibt es für gespeicherte Touren ein 320×240-WebP (typisch 4–7 KB) mit
+einer vereinfachten Karte aus OpenFreeMap-Vektorkacheln (wie die Hauptkarte) und
+der Route darüber. Gezeichnet werden nur Wald, Wiesen, Siedlungen, Wasser, Straßen
+und Wege ohne Beschriftung (MVT → SVG → `sharp`, kein nativer GL-Renderer).
 
-Das Bild liegt Base64-kodiert in `Tours.previewImage` und wird nicht über OData
-ausgeliefert. Die API liefert nur `previewImageVersion` (16 Hex-Zeichen
-SHA-256 des Bildes; `null`, solange es fehlt). Die App lädt das Bild öffentlich
-über `GET /tour-preview/<ID>.webp?v=<previewImageVersion>` (Touren sind
-öffentlich). Passt `v` zur aktuellen Version, antwortet der Server mit
-`Cache-Control: public, max-age=31536000, immutable`, sonst mit 60 s und
-`stale-while-revalidate`. Die Version dient zugleich als ETag (304 bei
-`If-None-Match`).
+- Die API liefert `previewImageVersion`, einen Hash aus `idListTravelTimes` und der
+  Stil-Version (`PREVIEW_STYLE_VERSION` in `srv/tour-preview-map.js`). Er wird beim
+  Lesen berechnet; jede Routenänderung, auch per `PATCH`, ergibt eine neue Version.
+  Ohne `idListTravelTimes` im `$select` oder bei abgeschaltetem Rendering ist sie `null`.
+- Die App lädt öffentlich `GET /tour-preview/<ID>.webp?v=<previewImageVersion>`
+  (Touren sind öffentlich). Fehlt das gespeicherte Bild für diese Version, rendert
+  der Endpunkt es innerhalb des Requests (CPU auch bei Cloud Run mit
+  request-basierter Abrechnung zugeteilt), speichert es Base64-kodiert in
+  `Tours.previewImage` und liefert es aus. Kein Hintergrundjob, die Tourliste wartet
+  nie. Höchstens zwei Renderings gleichzeitig, gleiche Anfragen werden
+  zusammengefasst, mehr als 32 wartende ergeben `503` mit `Retry-After`.
+- Passt `v` zur aktuellen Version: `Cache-Control: public, max-age=31536000,
+  immutable`, sonst 60 s mit `stale-while-revalidate`. Die Version ist der ETag
+  (304 bei `If-None-Match`). Schlägt das Rendern fehl, antwortet der Endpunkt mit
+  `404` und `no-store` und versucht es für diese Version erst nach 60 s erneut; die
+  App zeigt dann wie bei Ladefehlern das SVG.
+- Die Kachelvorlage aus der TileJSON muss HTTPS auf demselben Host wie die
+  konfigurierte TileJSON verwenden; Redirects werden nicht verfolgt. Der
+  Kachel-Cache ist auf 32 MiB begrenzt, einzelne Kacheln auf 2 MiB.
+- Die Kartenquelle ist über `TOUR_PREVIEW_TILEJSON_URL` konfigurierbar (Standard
+  `https://tiles.openfreemap.org/planet`, `off` deaktiviert das Rendern; `npm test`
+  setzt `off`). Die App zeigt „© OSM“ auf dem Bild und unter der Tourliste die
+  vollständige Quellenangabe (OpenFreeMap © OpenMapTiles, Daten ©
+  OpenStreetMap-Mitwirkende).
 
 Die Felder `Tours.previewSvg`, `Tours.previewImage` und `Tours.previewImageVersion`
 legt der Produktionscontainer beim Start an (`util/startProduction.js` führt
