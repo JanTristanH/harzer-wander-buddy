@@ -1,6 +1,8 @@
 const cds = require("@sap/cds");
+const zlib = require("zlib");
 const { bearerAuth } = require("./supabase-auth");
 const { createEtagMiddleware } = require("./etag-middleware");
+const { createOdataCompactMiddleware } = require("./odata-compact-middleware");
 const compression = require("compression");
 const express = require("express");
 const cors = require("cors");
@@ -50,7 +52,7 @@ const mobileCors = cors({
     "If-None-Match",
     "Prefer",
   ],
-  exposedHeaders: ["ETag"],
+  exposedHeaders: ["ETag", "Preference-Applied"],
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 });
 
@@ -161,9 +163,24 @@ function registerCsvExportRoutes(app) {
   });
 }
 
+const PBC_DIST_PATH = path.join(__dirname, "..", "app", "pbc");
 const RN_WEB_MOUNT_PATH = "/app/rnweb";
 const RN_WEB_DIST_PATH = path.join(__dirname, "..", "app", "rnweb");
 const RN_WEB_INDEX_PATH = path.join(RN_WEB_DIST_PATH, "index.html");
+const EXPO_STATIC_IMMUTABLE_RE =
+  /(?:[-.][a-f0-9]{8,32})\.(?:chunk\.js|js|css|woff2?|ttf|otf|png|webp|jpe?g|svg|avif)$/i;
+const ASSETS_IMMUTABLE_RE = /\.[a-f0-9]{16,32}\.[a-z0-9]+$/i;
+
+function isImmutableRnWebAsset(relativePath) {
+  const normalized = relativePath.split(path.sep).join("/");
+  if (normalized.startsWith("_expo/static/")) {
+    return EXPO_STATIC_IMMUTABLE_RE.test(normalized);
+  }
+  if (normalized.startsWith("assets/")) {
+    return ASSETS_IMMUTABLE_RE.test(normalized);
+  }
+  return false;
+}
 
 function isHtmlNavigationRequest(req) {
   if (req.method !== "GET" && req.method !== "HEAD") {
@@ -179,8 +196,15 @@ function skipBearerAuth(req, res, next) {
 }
 
 cds.on("bootstrap", (app) => {
+  app.disable("x-powered-by");
   // Apply before static files, authentication redirects and CAP routes.
   app.use(compression({
+    threshold: 256,
+    brotli: {
+      params: {
+        [zlib.constants.BROTLI_PARAM_QUALITY]: 6,
+      },
+    },
     filter(req, res) {
       // Preserve partial responses and strong validators used for conditional requests.
       const etag = res.getHeader("ETag");
@@ -197,8 +221,21 @@ cds.on("bootstrap", (app) => {
   });
 
   require('./legal-content').registerLegalRoutes(app, mobileCors);
+  require('./tour-preview-route').registerTourPreviewRoute(app);
   // ✅ Serve manifest.json publicly before authentication middleware
-  app.use("/app/pbc", express.static(__dirname + "/../app/pbc"));
+  app.use(
+    "/app/pbc",
+    express.static(PBC_DIST_PATH, {
+      setHeaders(res, filePath) {
+        const relativePath = path.relative(PBC_DIST_PATH, filePath).split(path.sep).join("/");
+        if (relativePath === "manifest.json" || path.basename(relativePath) === "manifest.json") {
+          res.setHeader("Cache-Control", "public, max-age=300");
+        } else {
+          res.setHeader("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+        }
+      },
+    })
+  );
 
   app.get(['/login', '/logout', '/callback'], (_req, res) => res.redirect(302, '/app/rnweb/login'));
   // UI5's cookie/OIDC path is retired. The maintained RN web client uses bearer auth.
@@ -211,9 +248,11 @@ cds.on("bootstrap", (app) => {
   const publicEtag = createEtagMiddleware({
     cacheControl: "public, max-age=60, stale-while-revalidate=300",
   });
-  app.use("/odata/v4/api", mobileCors, apiAuth, apiEtag);
+  const odataCompact = createOdataCompactMiddleware();
+  // Register odataCompact after etagMiddleware so etag hashes the compacted body.
+  app.use("/odata/v4/api", mobileCors, apiAuth, apiEtag, odataCompact);
   app.use("/odata/v2/api", mobileCors, apiAuth, apiEtag);
-  app.use("/odata/v4/public", mobileCors, publicEtag);
+  app.use("/odata/v4/public", mobileCors, publicEtag, odataCompact);
 
   app.use("/app/frontendhwb", requireStaticAuth, express.static(__dirname + "/../app/frontendhwb"));
   // RN web owns its Supabase flow and calls CAP APIs with bearer tokens.
@@ -226,8 +265,7 @@ cds.on("bootstrap", (app) => {
         const relativePath = path.relative(RN_WEB_DIST_PATH, filePath);
         if (/\.html?$/i.test(relativePath)) {
           res.setHeader("Cache-Control", "no-cache");
-        } else if (relativePath.startsWith(path.join("_expo", "static") + path.sep) &&
-                   /-[a-f0-9]{32}\.js$/i.test(relativePath)) {
+        } else if (isImmutableRnWebAsset(relativePath)) {
           res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
         }
       },

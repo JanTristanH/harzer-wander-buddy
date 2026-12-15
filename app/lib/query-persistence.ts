@@ -2,6 +2,11 @@ import { defaultShouldDehydrateQuery, type Query } from '@tanstack/react-query';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { appAnnouncementKey } from '@/lib/app-announcement';
+import { appUpdatePromptsKey } from '@/lib/app-update-prompt';
+import {
+  clearPersistedODataEtagCache,
+  hydrateODataEtagCache,
+} from '@/lib/odata-etag-cache';
 import { isStaticWebsite } from '@/lib/static-website';
 
 const QUERY_PERSISTENCE_STORAGE_KEY = 'hwb-react-query-cache-v1';
@@ -33,7 +38,10 @@ function createQueryPersister(epoch: number) {
 let activePersister = createQueryPersister(cacheEpoch);
 export const queryPersister: typeof activePersister = {
   persistClient: cache => activePersister.persistClient(cache),
-  restoreClient: () => activePersister.restoreClient(),
+  restoreClient: async () => {
+    void hydrateODataEtagCache();
+    return activePersister.restoreClient();
+  },
   removeClient: clearPersistedQueryCache,
 };
 
@@ -43,6 +51,7 @@ export const queryPersistOptions = {
     shouldDehydrateQuery: (query: Query) =>
       query.queryKey[0] !== 'pendingNoticeCount'
       && query.queryKey[0] !== appAnnouncementKey[0]
+      && query.queryKey[0] !== appUpdatePromptsKey[0]
       && defaultShouldDehydrateQuery(query),
   },
   maxAge: QUERY_PERSISTENCE_MAX_AGE_MS,
@@ -54,5 +63,8 @@ export const queryPersistOptions = {
 export async function clearPersistedQueryCache() {
   // A throttled snapshot from the previous account can still be queued.
   activePersister = createQueryPersister(++cacheEpoch);
-  await queueStorageWrite(() => AsyncStorage.removeItem(QUERY_PERSISTENCE_STORAGE_KEY));
+  await Promise.all([
+    queueStorageWrite(() => AsyncStorage.removeItem(QUERY_PERSISTENCE_STORAGE_KEY)),
+    clearPersistedODataEtagCache(),
+  ]);
 }

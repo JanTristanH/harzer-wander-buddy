@@ -343,6 +343,32 @@ oder bei einem fehlgeschlagenen Abruf bleibt die App nutzbar. Die Funktion
 erreicht Installationen, die diese Prüfung bereits enthalten. Verteile sie
 zuerst per kompatiblem Expo-Update oder über einen neuen Store-Build.
 
+## Update-Aufforderungen
+
+Unter **Admin → Update-Aufforderungen** legen Admins beliebig viele Aufforderungen an,
+bearbeiten, pausieren oder löschen sie. Jede Aufforderung hat:
+
+- **Art:** *Optional* (mit **Später** schließbar) oder *Erzwungen* (blockiert die App,
+  nur der Update-Button bleibt).
+- **Plattform:** Android, iOS oder beide.
+- **Versionen:** leer = alle Versionen. Möglich sind einzelne Versionen (`1.8.0`),
+  Reihen (`1.8`, `1.8.x`), Bereiche (`1.2.0 - 1.4.5`), Vergleiche (`<1.10.0`,
+  `>=1.2 <1.5`) und Kombinationen mit `||` oder `,`. Ein Testfeld zeigt, ob eine
+  bestimmte Version betroffen ist.
+- **Titel, Nachricht, optionales Bild (HTTPS, Querformat 16:9), Link und Button-Beschriftung.**
+
+Gelten mehrere Aufforderungen für eine Installation, gewinnt die neueste erzwungene,
+sonst die neueste noch nicht geschlossene optionale. Nach einer Bearbeitung erscheint
+eine geschlossene optionale Aufforderung erneut. Die Admin-Seite zeigt eine Live-Vorschau
+und eine Vollbild-Vorschau des Dialogs.
+
+Aufforderungen gelten nur in der nativen App. Die Web-App ist immer aktuell. Wie bei den
+App-Mitteilungen blockiert eine erzwungene Aufforderung nur nach erfolgreichem Online-Abruf.
+Die Funktion erreicht nur Installationen, die diese Prüfung bereits enthalten.
+Die öffentliche API `GET /odata/v4/public/AppUpdatePrompts` liefert nur aktive
+Aufforderungen ohne Autorenfelder. Schreibzugriffe laufen über
+`saveAppUpdatePrompt` und `deleteAppUpdatePrompt` (nur Admins).
+
 ## build ios locally
 
 npx expo run:ios --configuration Release

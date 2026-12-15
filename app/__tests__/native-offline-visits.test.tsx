@@ -62,6 +62,30 @@ it('hides pending visits on logout/account switch and reloads them only for thei
   expect(mockSync).not.toHaveBeenCalled();
 });
 
+it('keeps a new visit if an old upload completes after switching away and back', async () => {
+  let finish!: () => void;
+  mockSync.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+  const view = renderHook(useOfflineVisits, { wrapper });
+  await waitFor(() => expect(view.result.current.canRecord).toBe(true));
+  await act(async () => { await view.result.current.record(stamp); });
+  mockOnline = true;
+  view.rerender({});
+  await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(1));
+  mockOnline = false;
+  mockUser = 'bob';
+  view.rerender({});
+  await waitFor(() => expect(view.result.current.canRecord).toBe(true));
+  mockUser = 'alice';
+  view.rerender({});
+  await waitFor(() => expect(view.result.current.entries).toHaveLength(1));
+  await act(async () => { await view.result.current.record({ ...stamp, ID: 'second' }); });
+  const saved = view.result.current.entries;
+  await act(async () => { finish(); });
+  view.unmount();
+  const restarted = renderHook(useOfflineVisits, { wrapper });
+  await waitFor(() => expect(restarted.result.current.entries).toEqual(saved));
+});
+
 it('never enables the native outbox on web', async () => {
   Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
   const view = renderHook(useOfflineVisits, { wrapper });
@@ -78,4 +102,20 @@ it('does not publish a saved visit when device storage rejects the write', async
   expect(view.result.current.entries).toHaveLength(0);
   expect(view.result.current.canRecord).toBe(false);
   expect(view.result.current.storageError).toContain('nicht sicher');
+});
+
+it('never sends pending visits under the next account when switching online', async () => {
+  const view = renderHook(useOfflineVisits, { wrapper });
+  await waitFor(() => expect(view.result.current.canRecord).toBe(true));
+  await act(async () => { await view.result.current.record(stamp); });
+  const original = view.result.current.entries[0];
+  mockUser = 'bob';
+  mockOnline = true;
+  view.rerender({});
+  await waitFor(() => expect(view.result.current.canRecord).toBe(true));
+  expect(mockSync).not.toHaveBeenCalled();
+  mockUser = 'alice';
+  view.rerender({});
+  await waitFor(() => expect(mockSync).toHaveBeenCalledWith('token-for-alice', 'alice', original));
+  expect(mockSync).toHaveBeenCalledTimes(1);
 });
