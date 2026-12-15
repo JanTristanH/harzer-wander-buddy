@@ -3,6 +3,7 @@ import { filterFeedback, StampCatalogFilters, StampFilterScroll } from '@/compon
 import { matchesStampType, regularStampCounts, stampThemes, matchesStampTheme, SPECIAL_STAMP_COLOR, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { useOfflineVisits } from '@/lib/offline-visits';
+import { invalidateVisitQueries } from '@/lib/query-invalidation';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
@@ -389,7 +390,7 @@ export default function StampsScreen() {
       if (confirmedIds.length && currentUserProfile?.id) {
         publishStampingSuccess({ owner: currentUserProfile.id, visitIds: confirmedIds });
       }
-      await queryClient.invalidateQueries();
+      await invalidateVisitQueries(queryClient);
       if (!mounted.current) return;
       if (!remove && !offlineVisits.canRecord && completed > 0 && failedIds.length === 0) {
         setCelebrationCount(completed);
@@ -444,7 +445,7 @@ export default function StampsScreen() {
       setShowRemoveConfirmation(true);
     } else {
       showBulkToast('Keine Besuche zum Entfernen vorhanden.');
-      await queryClient.invalidateQueries();
+      await invalidateVisitQueries(queryClient);
     }
   }, [accessToken, canPerformWrites, hasPendingSelection, currentUserProfile?.id, selectedIds, logout, showBulkToast, queryClient]);
 

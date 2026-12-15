@@ -8,6 +8,7 @@ import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { appConfig } from '@/lib/config';
 import { useConnectivity } from '@/lib/connectivity';
 import { OfflineNoteQueue, type OfflineNote } from '@/lib/offline-note-queue';
+import { invalidateStampNoteQueries } from '@/lib/query-invalidation';
 
 type Value = {
   isNative: boolean; ready: boolean; entries: readonly OfflineNote[]; syncing: boolean; storageError: string | null;
@@ -63,7 +64,7 @@ export function NativeOfflineNotesProvider({ children }: React.PropsWithChildren
         if (!token || live.current.owner !== owner || !live.current.isOnline) return;
         const result = await syncStampNote(token, entry.stampId, entry.note, entry.base);
         if (!result.conflict && live.current.owner === owner) {
-          await queryClient.invalidateQueries();
+          await invalidateStampNoteQueries(queryClient, owner, entry.stampId);
           // Inactive detail queries do not refetch. Preserve the acknowledgement
           // there too, before the persisted overlay is removed.
           queryClient.setQueriesData<StampDetailData>({ predicate: (q) =>
