@@ -9,6 +9,7 @@
     "@cap-js-community/odata-v2-adapter": "^1.16.1",
     "@cap-js/attachments": "^1.2.1",
     "@cap-js/postgres": "^1.14.2",
+    "@mapbox/vector-tile": "2.0.4",
     "@sap/cds": "^8.9.10",
     "@supabase/supabase-js": "2.119.0",
     "cheerio": "^1.0.0",
@@ -19,6 +20,7 @@
     "https-proxy-agent": "7.0.6",
     "jose": "^6.2.12",
     "node-fetch": "^2.7.0",
+    "pbf": "4.0.1",
     "proxy-from-env": "1.1.0",
     "sharp": "^0.35.5",
     "uuid": "^9.0.1"
@@ -30,7 +32,7 @@
   "scripts": {
     "dev:basic:cap": "npm run watch:basic",
     "dev:sso:cap": "npm run watch:sso",
-    "test": "TOUR_PREVIEW_TILE_URL=off node --test test/*.test.js",
+    "test": "TOUR_PREVIEW_TILEJSON_URL=off node --test test/*.test.js",
     "start": "cds-serve",
     "watch": "cds watch",
     "deploy": "cds deploy",
