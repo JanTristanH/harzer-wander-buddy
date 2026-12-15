@@ -373,7 +373,7 @@ function ParkingDetailContent() {
               <Image
                 cachePolicy="disk"
                 contentFit="cover"
-                source={buildAuthenticatedImageSource(heroImageUri, accessToken)}
+                source={buildAuthenticatedImageSource(heroImageUri, accessToken, { width: 1024 })}
                 style={styles.heroImage}
               />
               <View style={styles.heroImageOverlay} />
@@ -440,7 +440,7 @@ function ParkingDetailContent() {
                     <Image
                       cachePolicy="disk"
                       contentFit="cover"
-                      source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken)}
+                      source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
                       style={styles.rowArtwork}
                     />
                   ) : (

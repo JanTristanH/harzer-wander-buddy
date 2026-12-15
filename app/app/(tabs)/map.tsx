@@ -8,6 +8,7 @@ import { specialMarkerVisualKind } from '@/lib/group-marker';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { parseActiveNotices } from '@/lib/stamp-notices';
 import { useOfflineVisits } from '@/lib/offline-visits';
+import { invalidateVisitQueries } from '@/lib/query-invalidation';
 import { Feather } from '@expo/vector-icons';
 import { isStaticWebsite, openStaticStampArticle } from '@/lib/static-website';
 import { useFocusEffect } from '@react-navigation/native';
@@ -1756,8 +1757,7 @@ export default function MapScreen() {
         };
       });
 
-      await queryClient.invalidateQueries();
-      queryClient.removeQueries({ type: 'inactive' });
+      await invalidateVisitQueries(queryClient);
       void queryClient
         .prefetchQuery({
           queryKey: stampDetailKey,

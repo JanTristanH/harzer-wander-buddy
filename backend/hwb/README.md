@@ -294,9 +294,47 @@ verwendet werden. Das Speichern erfolgt separat vom Berechnen.
 Gespeicherte Touren cachen es in `Tours.previewSvg`; bestehende Touren erhalten
 fehlende Vorschaubilder beim Lesen. Änderungen an der POI-Liste erzeugen das Bild
 neu. Die große App-Vorschau verwendet weiterhin eine interaktive Karte.
-Vor dem Start der aktualisierten App muss das Backend-Schema mit dem zusätzlichen
-Feld `Tours.previewSvg` deployt werden (`npm run deploy:postgres` für die
-Produktionsdatenbank). Das Seed-/SQLite-Deployment ist nur für lokale Testdaten.
+
+Zusätzlich gibt es für gespeicherte Touren ein 320×240-WebP (typisch 4–7 KB) mit
+einer vereinfachten Karte aus OpenFreeMap-Vektorkacheln (wie die Hauptkarte) und
+der Route darüber. Gezeichnet werden nur Wald, Wiesen, Siedlungen, Wasser, Straßen
+und Wege ohne Beschriftung (MVT → SVG → `sharp`, kein nativer GL-Renderer).
+
+- Die API liefert `previewImageVersion`, einen Hash aus `idListTravelTimes` und der
+  Stil-Version (`PREVIEW_STYLE_VERSION` in `srv/tour-preview-map.js`). Er wird beim
+  Lesen berechnet; jede Routenänderung, auch per `PATCH`, ergibt eine neue Version.
+  Ein `PATCH` auf `idListTravelTimes` wird wie das Anlegen geprüft (verbundene,
+  vorhandene Segmente, höchstens 63 wegen `Tour2TravelTime.rank`) und aktualisiert
+  Kennzahlen, SVG und Links; eine leere Route wird mit `400` abgelehnt.
+  Ohne `idListTravelTimes` im `$select` oder bei abgeschaltetem Rendering ist sie `null`.
+- Die App lädt öffentlich `GET /tour-preview/<ID>.webp?v=<previewImageVersion>`
+  (Touren sind öffentlich). Fehlt das gespeicherte Bild für diese Version, rendert
+  der Endpunkt es innerhalb des Requests (CPU auch bei Cloud Run mit
+  request-basierter Abrechnung zugeteilt), speichert es Base64-kodiert in
+  `Tours.previewImage` und liefert es aus. Kein Hintergrundjob, die Tourliste wartet
+  nie. Höchstens zwei Renderings gleichzeitig, gleiche Anfragen und gleichzeitige
+  Kachel-Downloads werden zusammengefasst; mehr als 32 auf Renderings wartende
+  Requests ergeben `503` mit `Retry-After`.
+- Passt `v` zur aktuellen Version: `Cache-Control: public, max-age=31536000,
+  immutable`, sonst 60 s mit `stale-while-revalidate`. Die Version ist ein
+  schwacher ETag (304 bei `If-None-Match`), weil neue Kacheldaten die Bytes eines
+  späteren Renderings leicht ändern können. Schlägt das Rendern fehl, antwortet der Endpunkt mit
+  `404` und `no-store` und versucht es für diese Version erst nach 60 s erneut; die
+  App zeigt dann wie bei Ladefehlern das SVG und versucht es nach 30 s erneut.
+- Die Kachelvorlage aus der TileJSON muss HTTPS auf demselben Host wie die
+  konfigurierte TileJSON verwenden; Redirects werden nicht verfolgt. Der
+  Kachel-Cache ist auf 32 MiB begrenzt, einzelne Kacheln auf 2 MiB.
+- Die Kartenquelle ist über `TOUR_PREVIEW_TILEJSON_URL` konfigurierbar (Standard
+  `https://tiles.openfreemap.org/planet`, `off` deaktiviert das Rendern; `npm test`
+  setzt `off`). Die App zeigt „© OSM“ auf dem Bild und unter der Tourliste die
+  vollständige Quellenangabe (OpenFreeMap © OpenMapTiles, Daten ©
+  OpenStreetMap-Mitwirkende) mit Link auf openstreetmap.org/copyright.
+
+Die Felder `Tours.previewSvg`, `Tours.previewImage` und `Tours.previewImageVersion`
+legt der Produktionscontainer beim Start an (`util/startProduction.js` führt
+`cds.deploy` aus, solange `DEPLOY_ON_START` nicht `false` ist; bestehende Daten
+bleiben erhalten). Mit `DEPLOY_ON_START=false` vorher `npm run deploy:postgres`
+ausführen. Das Seed-/SQLite-Deployment ist nur für lokale Testdaten.
 
 Die Suche ist durch `maxDepth` (2–24 Segmente, Standard 12) und 100.000 Suchzustände
 pro Startparkplatz begrenzt. Bei `searchLimited: true` sind die Ergebnisse gültige

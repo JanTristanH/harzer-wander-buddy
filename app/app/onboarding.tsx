@@ -1,4 +1,5 @@
 import { MotionButton, useStepMotion } from '@/components/ui/motion';
+import { BookletScanner } from '@/components/booklet-scanner';
 import { Feather } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
 import { Image } from 'expo-image';
@@ -139,6 +140,7 @@ function ActionButton({
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const [scanning, setScanning] = useState(false);
   const isFocused = useIsFocused();
   const { variant: requestedVariant } = useLocalSearchParams<{ variant?: string }>();
   const explicitVariant = requestedVariant === 'a' || requestedVariant === 'b';
@@ -610,7 +612,7 @@ export default function OnboardingScreen() {
               />
               {step === 'avatar' ? (
                 <View style={styles.avatarPreview}>
-                  {effectiveProfilePicture ? <Image contentFit="cover" source={selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken)} style={styles.previewImage} /> :
+                  {effectiveProfilePicture ? <Image contentFit="cover" source={selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken, { width: 256 })} style={styles.previewImage} /> :
                     <Feather name="user" size={28} color="#496850" />}
                 </View>
               ) : null}
@@ -648,7 +650,7 @@ export default function OnboardingScreen() {
                     accessibilityState={{ checked: selected, disabled: busy || !canPerformWrites }} disabled={busy || !canPerformWrites}
                     onPress={() => avatar.id === 'custom' ? void handlePickProfileImage() : selectAvatar(avatar.id)} style={[styles.avatarOption, selected && styles.avatarOptionSelected]}>
                     {avatar.source ? <Image accessibilityLabel="" accessible={false} source={avatar.source} contentFit="cover" style={styles.choiceImage} /> :
-                      selected && effectiveProfilePicture ? <Image accessibilityLabel="Dein eigenes Foto" source={selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken)} contentFit="cover" style={styles.choiceImage} /> :
+                      selected && effectiveProfilePicture ? <Image accessibilityLabel="Dein eigenes Foto" source={selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken, { width: 256 })} contentFit="cover" style={styles.choiceImage} /> :
                       <View style={styles.noneAvatar}><Feather name="camera" size={35} color="#788779" /></View>}
                     <Text style={[styles.avatarLabel, selected && styles.avatarLabelSelected]}>{avatar.label}</Text>
                     {selected ? <View style={styles.selectionCheck}><Feather name="check" size={14} color="white" /></View> : null}
@@ -682,6 +684,11 @@ export default function OnboardingScreen() {
               {sentRequestItems.length > 0 ? <View style={styles.sentRequestsBox}><Text style={styles.sentRequestsTitle}>Deine Anfragen sind unterwegs</Text><FriendsList items={sentRequestItems} /></View> :
                 <Text style={styles.guidance}>Auch allein beginnt ein gutes Abenteuer. Freunde kannst du jederzeit später hinzufügen.</Text>}
             </View> : null}
+            {isAuthenticated && (step === 'friends' || isPlanStep) ? <View style={styles.inputCard}>
+              <Text style={styles.cardTitle}>Schon Stempel gesammelt?</Text>
+              <Text style={styles.cardCopy}>Übernimm sie aus deinem Wanderpass. Das geht auch später im Profil.</Text>
+              <ActionButton disabled={busy} label="Stempelheft per Kamera erfassen" onPress={() => setScanning(true)} variant="secondary" />
+            </View> : null}
             {profileSaveError && isSettingUpProfile ? <Text accessibilityRole="alert" style={styles.errorText}>{profileSaveError}</Text> : null}
             <LegalLinks />
           </Animated.ScrollView>
@@ -714,6 +721,7 @@ export default function OnboardingScreen() {
           </View>
         </KeyboardAvoidingView>
 
+        {scanning && <BookletScanner onClose={() => setScanning(false)} />}
         <FriendSearchModal search={friendSearch} hint="Profile kannst du nach dem Onboarding in der Freunde-Ansicht oeffnen." />
       </SafeAreaView>
     </LinearGradient>

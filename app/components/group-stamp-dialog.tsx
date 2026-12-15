@@ -19,6 +19,7 @@ import * as api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
 import { isNetworkUnavailableError } from '@/lib/offline-write';
+import { invalidateVisitQueries } from '@/lib/query-invalidation';
 
 export type GroupStampDialogProps = {
   visible: boolean;
@@ -193,7 +194,7 @@ export function GroupStampDialog({
           friendVisitCount: confirmed.friendVisitCount ?? selectedStampFriendIds.length,
         });
       }
-      await queryClient.invalidateQueries();
+      await invalidateVisitQueries(queryClient);
       await onSuccess();
       onClose();
     } catch (nextError) {

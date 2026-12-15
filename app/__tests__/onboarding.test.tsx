@@ -36,7 +36,13 @@ jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => mockQueryClien
 jest.mock('@/lib/auth', () => ({ useIdTokenClaims: () => mockClaims, useAuth: () => mockAuth }));
 jest.mock('@/lib/api', () => ({ updateCurrentUserProfile: jest.fn(), uploadProfileImage: jest.fn(), searchUsers: jest.fn(), createFriendRequest: jest.fn(), removeFriendship: jest.fn() }));
 jest.mock('@/lib/queries', () => ({ useFriendsOverviewQuery: () => ({ data: mockOverview }), queryKeys: { stampsOverview: () => ['stamps'], profileOverview: () => ['profile'], friendsOverview: (id: string) => ['friends', id] }, fetchStampsOverviewData: jest.fn() }));
-jest.mock('@/lib/images', () => ({ buildAuthenticatedImageSource: (uri: string) => ({ uri }) }));
+const mockBuildAuthenticatedImageSource = jest.fn(
+  (uri: string, _token?: string | null, _options?: { width?: number }) => ({ uri })
+);
+jest.mock('@/lib/images', () => ({
+  buildAuthenticatedImageSource: (uri: string, token?: string | null, options?: { width?: number }) =>
+    mockBuildAuthenticatedImageSource(uri, token, options),
+}));
 jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'basic' } }));
 
 beforeEach(() => {
@@ -101,6 +107,7 @@ test('guides through separate steps, validates the name and retains edits when g
 
 test('none explicitly removes a provider picture without uploading', async () => {
   await openAvatarStep();
+  expect(mockBuildAuthenticatedImageSource).toHaveBeenCalledWith(mockClaims.picture, 'token', { width: 256 });
   expect(screen.getAllByRole('radio')).toHaveLength(5);
   fireEvent.press(screen.getByRole('radio', { name: 'Kein Avatar' }));
   expect(screen.getByRole('radio', { name: 'Kein Avatar' })).toBeChecked();

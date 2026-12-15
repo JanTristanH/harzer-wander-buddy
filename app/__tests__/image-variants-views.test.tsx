@@ -1,0 +1,437 @@
+import React from 'react';
+import { fireEvent, render } from '@testing-library/react-native';
+import { Image } from 'expo-image';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import ParkingDetailScreen from '@/app/parking/[id]';
+import ProfileTimelineScreen from '@/app/profile/timeline/[userId]';
+import StampDetailScreen from '@/app/stamps/[id]';
+import TourDetailScreen from '@/app/tours/[id]/index';
+
+const INITIAL_METRICS = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 0, bottom: 0, left: 0, right: 0 },
+};
+
+const mockParams: Record<string, string> = { id: 'item-1', userId: 'self', edit: '1' };
+
+const mockRouter = {
+  back: jest.fn(),
+  push: jest.fn(),
+  replace: jest.fn(),
+  setParams: jest.fn(),
+};
+const mockNavigation = {
+  canGoBack: () => true,
+  addListener: () => jest.fn(),
+  setOptions: jest.fn(),
+};
+const mockQueryClient = {
+  getQueriesData: () => [],
+  setQueryData: jest.fn(),
+  invalidateQueries: jest.fn(),
+};
+const mockStretchyHeader = {
+  backgroundStyle: {},
+  didPull: { current: false },
+  gesture: {},
+  onScroll: jest.fn(),
+  onScrollBeginDrag: jest.fn(),
+  onScrollEndDrag: jest.fn(),
+};
+
+jest.mock('@/lib/config', () => ({
+  appConfig: { backendUrl: 'http://localhost:4004', authMode: 'basic' },
+}));
+jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useNavigation: () => mockNavigation,
+  useLocalSearchParams: () => mockParams,
+}));
+jest.mock('@react-navigation/native', () => ({
+  useNavigation: () => mockNavigation,
+  usePreventRemove: jest.fn(),
+}));
+jest.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => mockQueryClient,
+}));
+jest.mock('expo-location', () => ({
+  requestForegroundPermissionsAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+}));
+jest.mock('expo-linking', () => ({
+  createURL: (path: string) => `hwb://${path}`,
+}));
+jest.mock('@react-native-community/datetimepicker', () => function MockDateTimePicker() {
+  return null;
+});
+jest.mock('react-native-markdown-display', () => {
+  const React = require('react');
+  const { Text } = require('react-native');
+  return function MockMarkdown({ children }: { children?: React.ReactNode }) {
+    return React.createElement(Text, null, children);
+  };
+});
+jest.mock('react-native-gesture-handler', () => ({
+  GestureDetector: ({ children }: { children: React.ReactNode }) => children,
+}));
+jest.mock('react-native-reanimated', () => {
+  const React = require('react');
+  const mock = require('react-native-reanimated/mock');
+  return {
+    ...mock,
+    useSharedValue: (initial: unknown) => React.useRef({ value: initial }).current,
+    useReducedMotion: () => false,
+  };
+});
+jest.mock('@/hooks/use-stretchy-header', () => ({
+  useStretchyHeader: () => mockStretchyHeader,
+}));
+jest.mock('@/components/maps/map-primitives', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: React.forwardRef(function MockMap(props: object, _ref: unknown) {
+      return React.createElement(View, props);
+    }),
+    Marker: View,
+    Polyline: View,
+  };
+});
+jest.mock('@/components/tour-screen', () => ({
+  __esModule: true,
+  default: ({ Editor }: { Editor: React.ComponentType }) => {
+    const React = require('react');
+    return React.createElement(Editor);
+  },
+}));
+jest.mock('@/components/tour-gpx-export', () => ({ TourGpxExport: () => null }));
+jest.mock('@/components/group-selector', () => ({ GroupSelector: () => null }));
+jest.mock('@/components/group-stamp-dialog', () => ({ GroupStampDialog: () => null }));
+jest.mock('@/components/detail-overflow-menu', () => ({ DetailOverflowMenu: () => null }));
+jest.mock('@/components/friends-list', () => ({ FriendsList: () => null }));
+jest.mock('@/components/stamp-note-section', () => ({ StampNoteSection: () => null }));
+jest.mock('@/components/stamp-notices-section', () => ({ StampNoticesSection: () => null }));
+jest.mock('@/components/current-position-distance-section', () => ({
+  CurrentPositionDistanceSection: () => null,
+}));
+jest.mock('@/components/stamp-press-stage', () => ({
+  StampPressStage: () => null,
+}));
+jest.mock('@/components/stamping-success-toast', () => ({ StampingSuccessToast: () => null }));
+jest.mock('@/components/badge-ui', () => ({ BadgeButton: () => null }));
+jest.mock('@/components/profile-view', () => ({
+  ProfileErrorState: () => null,
+  ProfileLoadingState: () => null,
+}));
+const MOCK_AUTH = {
+  accessToken: 'test-token',
+  canPerformWrites: true,
+  currentUserProfile: { id: 'user-1', name: 'Alex' },
+  isAuthenticated: true,
+  isOffline: false,
+  logout: jest.fn(),
+};
+const MOCK_CLAIMS = { sub: 'user-1' };
+const MOCK_ADMIN = { isAdmin: false };
+const MOCK_GROUP = {
+  groupUserIds: ['user-1'],
+  selectedFriendIds: [],
+  selectedMembers: [],
+  groupMembers: [],
+};
+const MOCK_OFFLINE_VISITS = {
+  pendingVisits: [],
+  getPendingStampState: () => null,
+  queueCreateVisit: jest.fn(),
+};
+const MOCK_OFFLINE_NOTES = {
+  entries: [],
+  pendingNotesByStampId: {},
+  queueUpsertNote: jest.fn(),
+};
+const MOCK_PROFILE_QUERY = {
+  data: {
+    name: 'Alex',
+    stampings: [
+      {
+        id: 'visit-1',
+        stampId: 'stamp-1',
+        stampNumber: '12',
+        stampName: 'Brocken',
+        visitedAt: '2026-04-10T10:00:00Z',
+        heroImageUrl: '/odata/v4/api/Attachments(timeline-1)/content',
+      },
+    ],
+  },
+  error: null,
+  isPending: false,
+  isFetching: false,
+  refetch: jest.fn(),
+};
+const MOCK_USER_PROFILE_QUERY = {
+  data: null,
+  error: null,
+  isPending: false,
+  isFetching: false,
+  refetch: jest.fn(),
+};
+const MOCK_PARKING_QUERY = {
+  data: {
+    parking: {
+      ID: 'parking-1',
+      name: 'Wanderparkplatz Torfhaus',
+      description: 'Grosser Parkplatz',
+      image: '/odata/v4/api/Attachments(parking-hero)/content',
+      latitude: 51.801,
+      longitude: 10.538,
+    },
+    nearbyStamps: [
+      {
+        ID: 'stamp-2',
+        number: '136',
+        name: 'Eckersprung',
+        distanceKm: 1.4,
+        durationMinutes: 18,
+        heroImageUrl: '/odata/v4/api/Attachments(parking-neighbor)/content',
+      },
+    ],
+    nearbyParking: [],
+  },
+  error: null,
+  isPending: false,
+  isFetching: false,
+  refetch: jest.fn(),
+};
+const MOCK_STAMP_QUERY = {
+  data: {
+    stamp: {
+      ID: 'stamp-1',
+      number: '9',
+      name: 'Brockenhaus',
+      description: 'Auf dem Brocken',
+      heroImageUrl: '/odata/v4/api/Attachments(stamp-hero)/content',
+      hasVisited: true,
+      latitude: 51.799,
+      longitude: 10.616,
+    },
+    nearbyStamps: [
+      {
+        ID: 'stamp-2',
+        number: '10',
+        name: 'Heinrichshoehe',
+        distanceKm: 1.2,
+        durationMinutes: 15,
+        heroImageUrl: '/odata/v4/api/Attachments(stamp-neighbor)/content',
+      },
+    ],
+    nearbyParking: [],
+    myVisits: [],
+    friendVisits: [],
+    myNote: null,
+  },
+  error: null,
+  isPending: false,
+  isFetching: false,
+  refetch: jest.fn(),
+};
+const MOCK_ROUTE_QUERY = {
+  data: null,
+  error: null,
+  isFetching: false,
+  refetch: jest.fn(),
+};
+const MOCK_TOUR_QUERY = {
+  data: {
+    tour: {
+      ID: 'tour-1',
+      name: 'Brockenrunde',
+      createdBy: 'user-1',
+      distance: 5200,
+      duration: 4200,
+      stampCount: 1,
+      newStampCountForUser: 1,
+    },
+    path: [
+      {
+        ID: 'path-1',
+        rank: 1,
+        travelTime: {
+          fromPoi: 'stamp-1',
+          toPoi: 'stamp-1',
+          distance: 0,
+          duration: 0,
+          elevationGain: 0,
+          elevationLoss: 0,
+        },
+      },
+    ],
+  },
+  error: null,
+  isPending: false,
+  isFetching: false,
+  refetch: jest.fn(),
+};
+const MOCK_MAP_QUERY = {
+  data: {
+    stamps: [
+      {
+        ID: 'stamp-1',
+        number: '9',
+        name: 'Brockenhaus',
+        latitude: 51.799,
+        longitude: 10.616,
+        heroImageUrl: '/odata/v4/api/Attachments(tour-waypoint)/content',
+        hasVisited: false,
+      },
+    ],
+    parkingSpots: [],
+  },
+};
+const MOCK_MUTATION = { isPending: false, mutateAsync: jest.fn() };
+
+jest.mock('@/lib/connectivity', () => ({
+  useConnectivity: () => ({ isOffline: false, isConnected: true }),
+}));
+jest.mock('@/lib/auth', () => ({
+  useAuth: () => MOCK_AUTH,
+  useIdTokenClaims: () => MOCK_CLAIMS,
+  useAdminAccess: () => MOCK_ADMIN,
+}));
+jest.mock('@/lib/auth-actions', () => ({
+  useRequireSignInAction: () => () => true,
+}));
+jest.mock('@/lib/hiking-group', () => ({
+  useHikingGroup: () => MOCK_GROUP,
+}));
+jest.mock('@/lib/offline-visits', () => ({
+  useOfflineVisits: () => MOCK_OFFLINE_VISITS,
+}));
+jest.mock('@/lib/offline-notes', () => ({
+  useOfflineNotes: () => MOCK_OFFLINE_NOTES,
+}));
+jest.mock('@/lib/map-marker-images.generated', () => ({
+  getPreGeneratedMapMarkerImageSource: () => 1,
+  getPreGeneratedMapMarkerFallbackImageSource: () => 1,
+}));
+
+jest.mock('@/lib/queries', () => ({
+  queryKeys: {
+    stampsOverview: () => ['stamps'],
+    profileOverview: () => ['profile'],
+    stampDetail: (id: string) => ['stamp', id],
+    mapData: () => ['map'],
+  },
+  useProfileOverviewQuery: () => MOCK_PROFILE_QUERY,
+  useUserProfileOverviewQuery: () => MOCK_USER_PROFILE_QUERY,
+  useParkingDetailQuery: () => MOCK_PARKING_QUERY,
+  useStampDetailQuery: () => MOCK_STAMP_QUERY,
+  useRouteToStampFromPositionQuery: () => MOCK_ROUTE_QUERY,
+  useTourDetailQuery: () => MOCK_TOUR_QUERY,
+  useMapDataQuery: () => MOCK_MAP_QUERY,
+  useDeleteTourMutation: () => MOCK_MUTATION,
+  useUpdateTourNameMutation: () => MOCK_MUTATION,
+  useUpdateTourByPOIListMutation: () => MOCK_MUTATION,
+}));
+
+function renderWithSafeArea(element: React.ReactElement) {
+  return render(<SafeAreaProvider initialMetrics={INITIAL_METRICS}>{element}</SafeAreaProvider>);
+}
+
+function getAttachmentImageSources(tree: ReturnType<typeof render>) {
+  return tree
+    .UNSAFE_getAllByType(Image)
+    .map((node) => node.props.source)
+    .filter(
+      (source): source is { uri: string; cacheKey: string; headers?: Record<string, string> } =>
+        Boolean(source && typeof source === 'object' && typeof source.uri === 'string' && source.uri.includes('/Attachments('))
+    );
+}
+
+test('ProfileTimelineScreen requests 128px attachment thumbnails with AVIF/WebP Accept header', () => {
+  const tree = renderWithSafeArea(<ProfileTimelineScreen />);
+  const sources = getAttachmentImageSources(tree);
+
+  expect(sources).toEqual([
+    {
+      uri: 'http://localhost:4004/odata/v4/api/Attachments(timeline-1)/content?w=128',
+      cacheKey: 'http://localhost:4004/odata/v4/api/Attachments(timeline-1)/content?w=128',
+      headers: { Authorization: 'Basic test-token', Accept: 'image/avif,image/webp,*/*' },
+    },
+  ]);
+});
+
+test('ParkingDetailScreen requests 1024px hero and 128px neighbor thumbnails', () => {
+  const tree = renderWithSafeArea(<ParkingDetailScreen />);
+  const sources = getAttachmentImageSources(tree);
+
+  expect(sources).toEqual([
+    {
+      uri: 'http://localhost:4004/odata/v4/api/Attachments(parking-hero)/content?w=1024',
+      cacheKey: 'http://localhost:4004/odata/v4/api/Attachments(parking-hero)/content?w=1024',
+      headers: { Authorization: 'Basic test-token', Accept: 'image/avif,image/webp,*/*' },
+    },
+    {
+      uri: 'http://localhost:4004/odata/v4/api/Attachments(parking-neighbor)/content?w=128',
+      cacheKey: 'http://localhost:4004/odata/v4/api/Attachments(parking-neighbor)/content?w=128',
+      headers: { Authorization: 'Basic test-token', Accept: 'image/avif,image/webp,*/*' },
+    },
+  ]);
+});
+
+test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel, and 128px neighbor thumbnails', () => {
+  const tree = renderWithSafeArea(<StampDetailScreen />);
+  const initialSources = getAttachmentImageSources(tree);
+
+  expect(initialSources).toEqual([
+    {
+      uri: 'http://localhost:4004/odata/v4/api/Attachments(stamp-hero)/content?w=1024',
+      cacheKey: 'http://localhost:4004/odata/v4/api/Attachments(stamp-hero)/content?w=1024',
+      headers: { Authorization: 'Basic test-token', Accept: 'image/avif,image/webp,*/*' },
+    },
+    {
+      uri: 'http://localhost:4004/odata/v4/api/Attachments(stamp-neighbor)/content?w=128',
+      cacheKey: 'http://localhost:4004/odata/v4/api/Attachments(stamp-neighbor)/content?w=128',
+      headers: { Authorization: 'Basic test-token', Accept: 'image/avif,image/webp,*/*' },
+    },
+  ]);
+
+  const heroOpenPressable = tree.UNSAFE_root.findAll(
+    (node: { props?: Record<string, unknown> }) =>
+      typeof node.props?.onPress === 'function' &&
+      !node.props?.accessibilityLabel &&
+      node.props?.children === undefined
+  )[0];
+  expect(heroOpenPressable).toBeDefined();
+  fireEvent.press(heroOpenPressable);
+
+  const carouselSources = getAttachmentImageSources(tree);
+  expect(carouselSources.filter((s) => s.uri.includes('stamp-hero'))).toEqual([
+    {
+      uri: 'http://localhost:4004/odata/v4/api/Attachments(stamp-hero)/content?w=1024',
+      cacheKey: 'http://localhost:4004/odata/v4/api/Attachments(stamp-hero)/content?w=1024',
+      headers: { Authorization: 'Basic test-token', Accept: 'image/avif,image/webp,*/*' },
+    },
+    {
+      uri: 'http://localhost:4004/odata/v4/api/Attachments(stamp-hero)/content',
+      cacheKey: 'http://localhost:4004/odata/v4/api/Attachments(stamp-hero)/content',
+      headers: { Authorization: 'Basic test-token', Accept: 'image/avif,image/webp,*/*' },
+    },
+  ]);
+});
+
+test('TourDetailScreen requests 128px waypoint artwork thumbnails', () => {
+  const tree = renderWithSafeArea(<TourDetailScreen />);
+  const sources = getAttachmentImageSources(tree);
+
+  expect(sources.length).toBeGreaterThanOrEqual(1);
+  for (const source of sources) {
+    expect(source).toEqual({
+      uri: 'http://localhost:4004/odata/v4/api/Attachments(tour-waypoint)/content?w=128',
+      cacheKey: 'http://localhost:4004/odata/v4/api/Attachments(tour-waypoint)/content?w=128',
+      headers: { Authorization: 'Basic test-token', Accept: 'image/avif,image/webp,*/*' },
+    });
+  }
+});

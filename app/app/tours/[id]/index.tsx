@@ -932,7 +932,7 @@ function resolveMapItemImageSource(
     return null;
   }
 
-  return buildAuthenticatedImageSource(imageUrl, accessToken);
+  return buildAuthenticatedImageSource(imageUrl, accessToken, { width: 128 });
 }
 
 function ClassicTourEditor() {

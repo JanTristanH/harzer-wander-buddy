@@ -5,6 +5,7 @@ import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { StampNoticesSection } from '@/components/stamp-notices-section';
 import { useOfflineNotes } from '@/lib/offline-notes';
 import { useOfflineVisits } from '@/lib/offline-visits';
+import { invalidateVisitQueries } from '@/lib/query-invalidation';
 import { Feather } from '@expo/vector-icons';
 import DateTimePicker, {
   type DateTimePickerEvent,
@@ -1180,8 +1181,7 @@ function StampDetailContent() {
         };
       });
 
-      await queryClient.invalidateQueries();
-      queryClient.removeQueries({ type: 'inactive' });
+      await invalidateVisitQueries(queryClient);
 
     } catch (nextError) {
       rollbackOptimisticUpdates();
@@ -1892,7 +1892,7 @@ function StampDetailContent() {
                           current?.uri === heroImageUri && current.width === source.width && current.height === source.height
                             ? current
                             : { uri: heroImageUri, width: source.width, height: source.height })}
-                        source={buildAuthenticatedImageSource(heroImageUri, accessToken)}
+                        source={buildAuthenticatedImageSource(heroImageUri, accessToken, { width: 1024 })}
                         style={styles.heroImage}
                       />
                       <View style={styles.heroImageOverlay} />
@@ -2314,7 +2314,7 @@ function StampDetailContent() {
                         <Image
                           cachePolicy="disk"
                           contentFit="cover"
-                          source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken)}
+                          source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
                           style={styles.rowArtwork}
                         />
                       ) : (
