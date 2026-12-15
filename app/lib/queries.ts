@@ -187,7 +187,6 @@ export function fetchSharedParkingSpots(
   if (
     !refresh &&
     state?.data !== undefined &&
-    !state.isInvalidated &&
     state.fetchStatus !== 'fetching' &&
     age >= 0 &&
     age < CORE_QUERY_STALE_TIME
