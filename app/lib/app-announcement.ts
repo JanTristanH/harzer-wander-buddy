@@ -11,7 +11,7 @@ export type AppAnnouncement = AppAnnouncementInput & { revision: string };
 
 export const appAnnouncementKey = ['appAnnouncement'] as const;
 export const androidStoreUrl =
-  'https://play.google.com/store/apps/details?id=de.kuestenbit.harzerwanderbuddy';
+  'https://play.google.com/store/apps/details?id=de.nordpfadsolutions.harzerwanderbuddy';
 
 function versionParts(value: string) {
   return /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/.test(value)
