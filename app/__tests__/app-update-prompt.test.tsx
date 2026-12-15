@@ -18,7 +18,7 @@ jest.mock('expo-application', () => ({ __esModule: true, nativeApplicationVersio
 const query = jest.mocked(useQuery);
 const connectivity = jest.mocked(useConnectivity);
 const originalPlatform = Platform.OS;
-const storeUrl = 'https://play.google.com/store/apps/details?id=de.kuestenbit.harzerwanderbuddy';
+const storeUrl = 'https://play.google.com/store/apps/details?id=de.nordpfadsolutions.harzerwanderbuddy';
 const optional: AppUpdatePrompt = {
   ID: 'optional',
   title: 'Neue Karten',

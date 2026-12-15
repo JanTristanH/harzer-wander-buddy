@@ -17,7 +17,7 @@ const update = {
   mode: 'required',
   platform: 'android',
   targetVersion: '1.10.0',
-  storeUrl: 'https://play.google.com/store/apps/details?id=de.kuestenbit.harzerwanderbuddy',
+  storeUrl: 'https://play.google.com/store/apps/details?id=de.nordpfadsolutions.harzerwanderbuddy',
 };
 
 function request(path, { user, body, method = body ? 'POST' : 'GET' } = {}) {
@@ -46,7 +46,7 @@ test('only admins can publish and withdraw, while guests read the active announc
   for (const invalid of [
     { targetVersion: '1.10' },
     { storeUrl: '' },
-    { storeUrl: 'https://play.google.com.example.org/store/apps/details?id=de.kuestenbit.harzerwanderbuddy' },
+    { storeUrl: 'https://play.google.com.example.org/store/apps/details?id=de.nordpfadsolutions.harzerwanderbuddy' },
     { storeUrl: 'https://apps.apple.com/de/app/id123456' },
     { storeUrl: 'https://play.google.com/store/apps/details?id=de.other.app' },
     { mode: 'forced' },
