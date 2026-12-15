@@ -958,5 +958,36 @@ test("POI endpoints round coordinates to 6 decimals and omit X-Powered-By header
     assert.equal(body.value[0].latitude, 51.79911, check.url);
     assert.equal(body.value[0].longitude, 10.61556, check.url);
   }
+
+  // Single-entity by-key and $top=1 reads must preserve full raw coordinates for admin editors
+  const rawChecks = [
+    {
+      url: `${server.url}/odata/v4/api/Stampboxes(${noisyStampId})?$select=ID,latitude,longitude`,
+      isCollection: false,
+    },
+    {
+      url: `${server.url}/odata/v4/api/Stampboxes?$select=ID,latitude,longitude&$filter=${stampFilter}&$top=1`,
+      isCollection: true,
+    },
+    {
+      url: `${server.url}/odata/v4/api/ParkingSpots(${noisyParkingId})?$select=ID,latitude,longitude`,
+      isCollection: false,
+    },
+    {
+      url: `${server.url}/odata/v4/api/ParkingSpots?$select=ID,latitude,longitude&$filter=${parkingFilter}&$top=1`,
+      isCollection: true,
+    },
+  ];
+
+  for (const check of rawChecks) {
+    const res = await fetch(check.url, {
+      headers: { Authorization: AUTH_HEADER, Accept: "application/json" },
+    });
+    assert.equal(res.status, 200, check.url);
+    const body = await res.json();
+    const row = check.isCollection ? body.value[0] : body;
+    assert.equal(row.latitude, noisyLat, check.url);
+    assert.equal(row.longitude, noisyLon, check.url);
+  }
 });
 

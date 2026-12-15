@@ -18,7 +18,6 @@ import {
   fetchInactiveStampPointsOfInterest,
   fetchPendingNoticeCount,
   fetchThemeCatalog,
-  fetchAdminParkingSpots,
   fetchParkingDetail,
   fetchParkingSpots,
   fetchPublicParkingDetail,
@@ -202,6 +201,20 @@ export function fetchSharedParkingSpots(
   });
 }
 
+export async function invalidateParkingCatalogQueries(
+  queryClient: QueryClient,
+  userId?: string,
+  parkingId?: string
+) {
+  const userKey = userId ?? 'anonymous';
+  queryClient.removeQueries({ queryKey: queryKeys.parkingSpots(userId) });
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['map-data', userKey] }),
+    queryClient.invalidateQueries({ queryKey: ['points-of-interest', userKey] }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.parkingDetail(userId, parkingId) }),
+  ]);
+}
+
 export function fetchSharedInactiveStampPois(
   queryClient: QueryClient,
   token: string,
@@ -272,7 +285,6 @@ export const queryKeys = {
     ] as const,
   adminStampsOverview: (userId: string | undefined, filter: 'validToday' | 'all') =>
     ['admin-stamps-overview', userId ?? 'anonymous', filter] as const,
-  adminParkingSpots: (userId?: string) => ['admin-parking-spots', userId ?? 'anonymous'] as const,
   mapData: (userId?: string, groupUserIds?: readonly string[]) =>
     ['map-data', userId ?? 'anonymous', canonicalGroupSignature(userId, groupUserIds)] as const,
   parkingSpots: (userId?: string) => ['parking-spots', userId ?? 'anonymous'] as const,
@@ -610,18 +622,6 @@ export function useAdminStampsOverviewQuery(filter: 'validToday' | 'all') {
       authorizedRequest((token) =>
         fetchStampsOverviewData(token, claims?.sub, filter, undefined, { includeDetails: true })
       ),
-  });
-}
-
-export function useAdminParkingSpotsQuery() {
-  const claims = useIdTokenClaims<AuthClaims>();
-  const { accessToken, isAuthenticated } = useAuth();
-  const authorizedRequest = useAuthorizedRequest();
-
-  return useQuery<ParkingSpot[]>({
-    queryKey: queryKeys.adminParkingSpots(claims?.sub),
-    enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
-    queryFn: () => authorizedRequest((token) => fetchAdminParkingSpots(token)),
   });
 }
 

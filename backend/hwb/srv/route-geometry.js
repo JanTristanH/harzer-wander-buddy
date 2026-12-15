@@ -153,8 +153,19 @@ function roundCoordinate(value, precision = DEFAULT_COORDINATE_PRECISION) {
   return Object.is(rounded, -0) ? 0 : rounded;
 }
 
-function compactCoordinatesResult(results) {
-  if (!results) return results;
+function isSingleEntityRead(req) {
+  if (!req || typeof req !== 'object') {
+    return false;
+  }
+  if (Array.isArray(req.params) && req.params.length > 0) {
+    return true;
+  }
+  const limitRows = req.query?.SELECT?.limit?.rows;
+  return limitRows?.val === 1 || limitRows === 1;
+}
+
+function compactCoordinatesResult(results, req) {
+  if (!results || isSingleEntityRead(req)) return results;
   const rows = Array.isArray(results) ? results : [results];
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;

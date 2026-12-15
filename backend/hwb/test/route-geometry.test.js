@@ -165,5 +165,14 @@ test('roundCoordinate and compactCoordinatesResult normalize float noise to 6 de
   const single = { ID: '4', latitude: 51.123456789, longitude: 10.987654321 };
   compactCoordinatesResult(single, { user: { id: 'alice' } });
   assert.deepEqual(single, { ID: '4', latitude: 51.123457, longitude: 10.987654 });
+
+  // Single-entity by-key reads and $top=1 lookups preserve raw precision for admin editors
+  const byKey = { ID: '5', latitude: 51.123456789, longitude: 10.987654321 };
+  compactCoordinatesResult(byKey, { params: [{ ID: '5' }] });
+  assert.deepEqual(byKey, { ID: '5', latitude: 51.123456789, longitude: 10.987654321 });
+
+  const topOne = [{ ID: '6', latitude: 51.123456789, longitude: 10.987654321 }];
+  compactCoordinatesResult(topOne, { query: { SELECT: { limit: { rows: { val: 1 } } } } });
+  assert.deepEqual(topOne, [{ ID: '6', latitude: 51.123456789, longitude: 10.987654321 }]);
 });
 

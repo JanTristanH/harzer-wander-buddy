@@ -2443,13 +2443,6 @@ export async function fetchBadgeStampboxes(accessToken: string, stampIds: readon
 
 export async function fetchParkingSpots(accessToken: string) {
   return fetchCollection<ParkingSpot>(accessToken, 'ParkingSpots', {
-    select: ['ID', 'name', 'image', 'latitude', 'longitude'],
-    top: 1000,
-  });
-}
-
-export async function fetchAdminParkingSpots(accessToken: string) {
-  return fetchCollection<ParkingSpot>(accessToken, 'ParkingSpots', {
     select: ['ID', 'name', 'description', 'image', 'latitude', 'longitude'],
     top: 1000,
   });
@@ -2533,7 +2526,7 @@ export async function fetchPublicMapData(
   const [stamps, parkingSpots] = await Promise.all([
     prefetchedStamps ? Promise.resolve(prefetchedStamps) : fetchPublicStampboxes(stampboxFetchMode),
     isStaticWebsite ? loadStaticCatalogue().then((data) => data.parkingSpots) : fetchPublicCollection<ParkingSpot>('ParkingSpots', {
-      select: ['ID', 'name', 'image', 'latitude', 'longitude'],
+      select: ['ID', 'name', 'description', 'image', 'latitude', 'longitude'],
       top: 1000,
     }),
   ]);

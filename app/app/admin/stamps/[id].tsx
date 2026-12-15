@@ -30,7 +30,7 @@ import {
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { isNetworkUnavailableError, requireOnlineForWrite } from '@/lib/offline-write';
-import { queryKeys, useStampDetailQuery, useStampsOverviewQuery } from '@/lib/queries';
+import { queryKeys, useStampDetailQuery } from '@/lib/queries';
 
 type Claims = {
   sub?: string;
@@ -215,15 +215,10 @@ export default function AdminStampEditorScreen() {
   const queryClient = useQueryClient();
   const { accessToken, canPerformWrites, isOffline, logout } = useAuth();
   const {
-    data: overviewData,
-    error: overviewError,
-    isPending: isOverviewPending,
-    refetch: refetchOverview,
-  } = useStampsOverviewQuery();
-  const {
     data: stampDetailData,
     error: stampDetailError,
     isPending: isStampDetailPending,
+    isPlaceholderData: isStampDetailPlaceholderData,
     refetch: refetchStampDetail,
   } = useStampDetailQuery(!isCreateMode ? stampIdParam : undefined);
   const [name, setName] = useState('');
@@ -247,16 +242,12 @@ export default function AdminStampEditorScreen() {
   const lastMapCoordinateRef = useRef<{ latitude: number; longitude: number } | null>(null);
 
   const editedStamp = useMemo(() => {
-    if (isCreateMode || !stampIdParam) {
+    if (isCreateMode || !stampIdParam || isStampDetailPlaceholderData) {
       return null;
     }
 
-    if (stampDetailData?.stamp?.ID === stampIdParam) {
-      return stampDetailData.stamp;
-    }
-
-    return overviewData?.stamps.find((stamp) => stamp.ID === stampIdParam) ?? null;
-  }, [isCreateMode, overviewData?.stamps, stampDetailData?.stamp, stampIdParam]);
+    return stampDetailData?.stamp?.ID === stampIdParam ? stampDetailData.stamp : null;
+  }, [isCreateMode, isStampDetailPlaceholderData, stampDetailData?.stamp, stampIdParam]);
 
   useEffect(() => {
     if (isCreateMode) {
@@ -523,11 +514,14 @@ export default function AdminStampEditorScreen() {
     try {
       requireOnlineForWrite(canPerformWrites, 'Admin-Änderungen sind nur online verfügbar.');
       const nextPayload = validateInputs();
+      const userKey = claims?.sub ?? 'anonymous';
       const baseInvalidate = [
-        queryClient.invalidateQueries({ queryKey: queryKeys.stampsOverview(claims?.sub) }),
+        queryClient.invalidateQueries({ queryKey: ['stamps-overview', userKey] }),
+        queryClient.invalidateQueries({ queryKey: ['stamps-overview-by-filter', userKey] }),
         queryClient.invalidateQueries({ queryKey: queryKeys.adminStampsOverview(claims?.sub, 'validToday') }),
         queryClient.invalidateQueries({ queryKey: queryKeys.adminStampsOverview(claims?.sub, 'all') }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.mapData(claims?.sub) }),
+        queryClient.invalidateQueries({ queryKey: ['map-data', userKey] }),
+        queryClient.invalidateQueries({ queryKey: ['points-of-interest', userKey] }),
         queryClient.invalidateQueries({ queryKey: queryKeys.profileOverview(claims?.sub) }),
       ];
 
@@ -554,6 +548,15 @@ export default function AdminStampEditorScreen() {
         throw new Error('Stempelstelle konnte nicht geladen werden.');
       }
 
+      const hasLatitudeChange =
+        typeof editedStamp.latitude !== 'number' ||
+        !Number.isFinite(editedStamp.latitude) ||
+        Math.abs(editedStamp.latitude - nextPayload.latitude) > 0.0000001;
+      const hasLongitudeChange =
+        typeof editedStamp.longitude !== 'number' ||
+        !Number.isFinite(editedStamp.longitude) ||
+        Math.abs(editedStamp.longitude - nextPayload.longitude) > 0.0000001;
+
       const updatePayload: Parameters<typeof updateStampbox>[2] = {
         name: nextPayload.name,
         description: nextPayload.description,
@@ -561,8 +564,8 @@ export default function AdminStampEditorScreen() {
         imageCaption: nextPayload.imageCaption,
         validFrom: nextPayload.validFrom,
         validTo: nextPayload.validTo,
-        latitude: nextPayload.latitude,
-        longitude: nextPayload.longitude,
+        ...(hasLatitudeChange ? { latitude: nextPayload.latitude } : {}),
+        ...(hasLongitudeChange ? { longitude: nextPayload.longitude } : {}),
         number: nextPayload.number,
         orderBy: nextPayload.orderBy,
       };
@@ -576,7 +579,7 @@ export default function AdminStampEditorScreen() {
       await Promise.all([
         ...baseInvalidate,
         queryClient.invalidateQueries({
-          queryKey: queryKeys.stampDetail(claims?.sub, stampIdParam),
+          queryKey: ['stamp-detail', userKey, stampIdParam],
         }),
       ]);
       Alert.alert('Gespeichert', 'Stempelstelle wurde aktualisiert.', [
@@ -649,8 +652,8 @@ export default function AdminStampEditorScreen() {
     return null;
   }, [isLocationSearchLoading, locationResults.length, locationSearchError, locationSearchQuery]);
 
-  const isPending = isOverviewPending || (!isCreateMode && isStampDetailPending);
-  const error = stampDetailError ?? overviewError;
+  const isPending = !isCreateMode && (isStampDetailPending || isStampDetailPlaceholderData);
+  const error = stampDetailError;
   const showNotFound = !isCreateMode && !isPending && !editedStamp;
 
   return (
@@ -694,7 +697,7 @@ export default function AdminStampEditorScreen() {
               </Text>
               <Pressable
                 onPress={() => {
-                  void Promise.all([refetchOverview(), refetchStampDetail()]);
+                  void refetchStampDetail();
                 }}
                 style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
                 <Text style={styles.secondaryButtonLabel}>Erneut laden</Text>

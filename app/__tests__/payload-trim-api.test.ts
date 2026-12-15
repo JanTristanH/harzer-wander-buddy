@@ -1,6 +1,6 @@
+import { QueryClient } from '@tanstack/react-query';
 import {
   buildPointsOfInterestFromCatalog,
-  fetchAdminParkingSpots,
   fetchLatestVisitedStamp,
   fetchParkingDetail,
   fetchParkingSpots,
@@ -17,6 +17,11 @@ import {
   type FriendsOverviewData,
   type Stampbox,
 } from '@/lib/api';
+import {
+  fetchSharedParkingSpots,
+  invalidateParkingCatalogQueries,
+  queryKeys,
+} from '@/lib/queries';
 
 jest.mock('@/lib/config', () => ({
   appConfig: {
@@ -565,7 +570,7 @@ describe('OData payload trimming', () => {
     expect(emptyOverview.stampBuckets).toEqual({ shared: 0, friendOnly: 0, meOnly: 1, neither: 0 });
   });
 
-  it('slims ParkingSpots list selects to map fields while preserving full admin and detail selects', async () => {
+  it('preserves ParkingSpots description and image for map/tour search and fallback metadata', async () => {
     const requestedUrls: URL[] = [];
     const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
       requestedUrls.push(new URL(String(input)));
@@ -575,15 +580,62 @@ describe('OData payload trimming', () => {
 
     await fetchParkingSpots('access-token');
     await fetchPublicMapData();
-    await fetchAdminParkingSpots('access-token');
 
     const parkingUrls = requestedUrls.filter((u) => u.pathname.endsWith('/ParkingSpots'));
-    expect(parkingUrls).toHaveLength(3);
-    expect(parkingUrls[0]?.searchParams.get('$select')).toBe('ID,name,image,latitude,longitude');
-    expect(parkingUrls[1]?.searchParams.get('$select')).toBe('ID,name,image,latitude,longitude');
-    expect(parkingUrls[2]?.searchParams.get('$select')?.split(',')).toEqual(
-      expect.arrayContaining(['ID', 'name', 'description', 'latitude', 'longitude', 'image'])
+    expect(parkingUrls).toHaveLength(2);
+    expect(parkingUrls[0]?.searchParams.get('$select')).toBe(
+      'ID,name,description,image,latitude,longitude'
     );
+    expect(parkingUrls[1]?.searchParams.get('$select')).toBe(
+      'ID,name,description,image,latitude,longitude'
+    );
+  });
+
+  it('forces fresh ParkingSpots refetch and invalidates all group map views after admin parking changes', async () => {
+    let callCount = 0;
+    const fetchMock = jest.fn(async () => {
+      callCount += 1;
+      return jsonResponse({
+        value: [
+          {
+            ID: 'p-1',
+            name: callCount === 1 ? 'Alt' : 'Neu',
+            description: 'Loipenstart',
+            latitude: 51.8,
+            longitude: 10.5,
+          },
+        ],
+      });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const queryClient = new QueryClient();
+    const selfMapKey = queryKeys.mapData('alice');
+    const groupMapKey = queryKeys.mapData('alice', ['bob']);
+    const poiKey = queryKeys.pointsOfInterest('alice');
+    queryClient.setQueryData(selfMapKey, { stamps: [], parkingSpots: [] });
+    queryClient.setQueryData(groupMapKey, { stamps: [], parkingSpots: [] });
+    queryClient.setQueryData(poiKey, []);
+
+    const first = await fetchSharedParkingSpots(queryClient, 'access-token', 'alice', false);
+    expect(first[0]?.name).toBe('Alt');
+    expect(callCount).toBe(1);
+
+    // Warm cache reuses existing rows without a network request
+    const cached = await fetchSharedParkingSpots(queryClient, 'access-token', 'alice', false);
+    expect(cached[0]?.name).toBe('Alt');
+    expect(callCount).toBe(1);
+
+    // After admin parking write, shared parking cache is cleared and ALL group map views are invalidated
+    await invalidateParkingCatalogQueries(queryClient, 'alice', 'p-1');
+    expect(queryClient.getQueryState(selfMapKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(groupMapKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(poiKey)?.isInvalidated).toBe(true);
+
+    const refreshed = await fetchSharedParkingSpots(queryClient, 'access-token', 'alice', false);
+    expect(refreshed[0]?.name).toBe('Neu');
+    expect(callCount).toBe(2);
+    queryClient.clear();
   });
 
   it('omits detail-only Stampboxes fields on list fetches unless includeDetails is requested', async () => {
