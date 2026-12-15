@@ -9,19 +9,26 @@ export function useBadgeAlbum(targetUserId?: string, enabled = true) {
   const { isAuthenticated } = useAuth();
   const claims = useIdTokenClaims<{ sub?: string }>();
   const request = useAuthorizedRequest();
+  const isActive = isAuthenticated && enabled;
   const query = useQuery({
     queryKey: ['badgeAlbum', claims?.sub, targetUserId || claims?.sub],
-    enabled: isAuthenticated && enabled,
+    enabled: isActive,
     staleTime: 0,
     refetchOnMount: true,
     refetchOnReconnect: true,
     queryFn: () => request((token) => fetchBadgeAlbum(token, targetUserId)),
   });
   const { refetch } = query;
+
   useFocusEffect(
     useCallback(() => {
-      if (isAuthenticated && enabled) void refetch();
-    }, [isAuthenticated, enabled, refetch])
+      // Reuse any in-flight fetch (including mount/activation or an invalidation
+      // that started before React re-renders) instead of cancelling and issuing
+      // a duplicate HTTP request.
+      if (isActive) {
+        void refetch({ cancelRefetch: false });
+      }
+    }, [isActive, refetch])
   );
   return query;
 }
