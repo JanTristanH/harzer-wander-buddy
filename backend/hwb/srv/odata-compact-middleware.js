@@ -150,6 +150,7 @@ function parseMediaRange(mediaRange, { allowFormatShorthand = false } = {}) {
 
   let metadata = null;
   let q = 1;
+  let hasQ = false;
   const params = new Map();
 
   for (let i = 1; i < parts.length; i += 1) {
@@ -160,12 +161,16 @@ function parseMediaRange(mediaRange, { allowFormatShorthand = false } = {}) {
     const paramName = parts[i].slice(0, eqIndex).trim().toLowerCase();
     const paramValue = unquote(parts[i].slice(eqIndex + 1)).toLowerCase();
     if (paramName === "q") {
+      if (hasQ) {
+        return null;
+      }
       const parsedQ = Number(paramValue);
       if (!Number.isFinite(parsedQ) || parsedQ < 0 || parsedQ > 1) {
         return null;
       }
       q = parsedQ;
-      break;
+      hasQ = true;
+      continue;
     } else if (paramName === "odata.metadata" || paramName === "metadata") {
       metadata = paramValue;
     } else {

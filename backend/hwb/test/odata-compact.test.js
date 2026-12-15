@@ -812,6 +812,34 @@ test("OData metadata negotiation honors $format precedence, Accept q-weights, an
     "iso-8859-1 metadata=none range must not match UTF-8 representation"
   );
 
+  // 5c. Post-weight media parameters (charset after q) are still matched against UTF-8
+  const postQSelectedRes = await fetch(baseUrl, {
+    headers: {
+      Accept:
+        "application/json;odata.metadata=none;q=1;charset=iso-8859-1, application/json;odata.metadata=minimal;q=0.8",
+    },
+  });
+  assert.equal(postQSelectedRes.status, 200);
+  const postQSelectedJson = await postQSelectedRes.json();
+  assert.ok(
+    "@odata.context" in postQSelectedJson,
+    "post-q iso-8859-1 metadata=none range must not select metadata=none for UTF-8"
+  );
+
+  const postQExcludedRes = await fetch(baseUrl, {
+    headers: {
+      Accept:
+        "application/json;odata.metadata=none;q=0;charset=iso-8859-1, application/*;odata.metadata=none;q=1, application/json;odata.metadata=minimal;q=0.8",
+    },
+  });
+  assert.equal(postQExcludedRes.status, 200);
+  const postQExcludedJson = await postQExcludedRes.json();
+  assert.equal(
+    "@odata.context" in postQExcludedJson,
+    false,
+    "post-q iso-8859-1 exclusion must not block wildcard metadata=none for UTF-8"
+  );
+
   // 6. Explicit odata.metadata=none sets metadata parameter on Content-Type
   const noneRes = await fetch(baseUrl, {
     headers: { Accept: "application/json;odata.metadata=none" },
