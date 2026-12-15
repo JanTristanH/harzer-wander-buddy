@@ -515,19 +515,27 @@ export default function AdminStampEditorScreen() {
       requireOnlineForWrite(canPerformWrites, 'Admin-Änderungen sind nur online verfügbar.');
       const nextPayload = validateInputs();
       const userKey = claims?.sub ?? 'anonymous';
-      const baseInvalidate = [
-        queryClient.invalidateQueries({ queryKey: ['stamps-overview', userKey] }),
-        queryClient.invalidateQueries({ queryKey: ['stamps-overview-by-filter', userKey] }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.adminStampsOverview(claims?.sub, 'validToday') }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.adminStampsOverview(claims?.sub, 'all') }),
-        queryClient.invalidateQueries({ queryKey: ['map-data', userKey] }),
-        queryClient.invalidateQueries({ queryKey: ['points-of-interest', userKey] }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.profileOverview(claims?.sub) }),
-      ];
+      const invalidateStampCatalog = (updatedStampId?: string) =>
+        Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['stamps-overview', userKey] }),
+          queryClient.invalidateQueries({ queryKey: ['stamps-overview-by-filter', userKey] }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.adminStampsOverview(claims?.sub, 'validToday') }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.adminStampsOverview(claims?.sub, 'all') }),
+          queryClient.invalidateQueries({ queryKey: ['map-data', userKey] }),
+          queryClient.invalidateQueries({ queryKey: ['points-of-interest', userKey] }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.profileOverview(claims?.sub) }),
+          ...(updatedStampId
+            ? [
+                queryClient.invalidateQueries({
+                  queryKey: ['stamp-detail', userKey, updatedStampId],
+                }),
+              ]
+            : []),
+        ]);
 
       if (isCreateMode) {
         const createdStamp = await createStampbox(accessToken, nextPayload);
-        await Promise.all(baseInvalidate);
+        await invalidateStampCatalog();
 
         Alert.alert('Gespeichert', 'Neue Stempelstelle wurde angelegt.', [
           {
@@ -576,12 +584,7 @@ export default function AdminStampEditorScreen() {
       }
 
       await updateStampbox(accessToken, stampIdParam, updatePayload);
-      await Promise.all([
-        ...baseInvalidate,
-        queryClient.invalidateQueries({
-          queryKey: ['stamp-detail', userKey, stampIdParam],
-        }),
-      ]);
+      await invalidateStampCatalog(stampIdParam);
       Alert.alert('Gespeichert', 'Stempelstelle wurde aktualisiert.', [
         {
           text: 'OK',

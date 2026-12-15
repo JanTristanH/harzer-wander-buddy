@@ -207,12 +207,24 @@ export async function invalidateParkingCatalogQueries(
   parkingId?: string
 ) {
   const userKey = userId ?? 'anonymous';
-  queryClient.removeQueries({ queryKey: queryKeys.parkingSpots(userId) });
+  const parkingKey = queryKeys.parkingSpots(userId);
+  const consumerKeys: readonly (readonly unknown[])[] = [
+    ['map-data', userKey],
+    ['points-of-interest', userKey],
+    ...(parkingId ? [queryKeys.parkingDetail(userId, parkingId)] : []),
+  ];
+
+  // Cancel matching consumer fetches (e.g. an initial map/POI fetch awaiting
+  // fetchSharedParkingSpots) before evicting the shared parking query so no
+  // active consumer stays stuck awaiting a cancelled promise.
   await Promise.all([
-    queryClient.invalidateQueries({ queryKey: ['map-data', userKey] }),
-    queryClient.invalidateQueries({ queryKey: ['points-of-interest', userKey] }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.parkingDetail(userId, parkingId) }),
+    ...consumerKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+    queryClient.cancelQueries({ queryKey: parkingKey }),
   ]);
+  queryClient.removeQueries({ queryKey: parkingKey });
+  await Promise.all(
+    consumerKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey }))
+  );
 }
 
 export function fetchSharedInactiveStampPois(

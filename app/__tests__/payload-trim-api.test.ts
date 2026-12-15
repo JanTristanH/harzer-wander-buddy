@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import {
   buildPointsOfInterestFromCatalog,
   fetchLatestVisitedStamp,
@@ -635,6 +635,73 @@ describe('OData payload trimming', () => {
     const refreshed = await fetchSharedParkingSpots(queryClient, 'access-token', 'alice', false);
     expect(refreshed[0]?.name).toBe('Neu');
     expect(callCount).toBe(2);
+    queryClient.clear();
+  });
+
+  it('restarts an active pending map consumer with no cached data instead of leaving it stuck loading', async () => {
+    let resolveFirstFetch!: (res: ReturnType<typeof jsonResponse>) => void;
+    let callCount = 0;
+    const fetchMock = jest.fn(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return new Promise<ReturnType<typeof jsonResponse>>((resolve) => {
+          resolveFirstFetch = resolve;
+        });
+      }
+      return Promise.resolve(
+        jsonResponse({
+          value: [
+            {
+              ID: 'p-1',
+              name: 'Frisch gespeichert',
+              description: 'Loipenstart',
+              latitude: 51.8,
+              longitude: 10.5,
+            },
+          ],
+        })
+      );
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const mapKey = queryKeys.mapData('alice');
+    const observer = new QueryObserver(queryClient, {
+      queryKey: mapKey,
+      queryFn: async () => ({
+        stamps: [],
+        parkingSpots: await fetchSharedParkingSpots(queryClient, 'access-token', 'alice', false),
+      }),
+    });
+
+    const unsubscribe = observer.subscribe(() => {});
+    // Initial active consumer has no cached data and is awaiting the first parking fetch.
+    expect(observer.getCurrentResult().status).toBe('pending');
+    expect(observer.getCurrentResult().fetchStatus).toBe('fetching');
+    expect(callCount).toBe(1);
+
+    // Admin parking write invalidates while the first fetch is still in flight.
+    // Must cancel, issue a replacement fetch, and settle with fresh data without
+    // waiting on the superseded request.
+    await invalidateParkingCatalogQueries(queryClient, 'alice', 'p-1');
+
+    expect(callCount).toBe(2);
+    expect(observer.getCurrentResult().status).toBe('success');
+    expect(observer.getCurrentResult().fetchStatus).toBe('idle');
+    expect(observer.getCurrentResult().data?.parkingSpots[0]?.name).toBe('Frisch gespeichert');
+
+    // Even if the superseded first request resolves late, fresh data remains intact.
+    resolveFirstFetch(
+      jsonResponse({
+        value: [{ ID: 'p-1', name: 'Veraltet', latitude: 51.8, longitude: 10.5 }],
+      })
+    );
+    await Promise.resolve();
+    expect(observer.getCurrentResult().data?.parkingSpots[0]?.name).toBe('Frisch gespeichert');
+
+    unsubscribe();
     queryClient.clear();
   });
 
