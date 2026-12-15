@@ -246,10 +246,15 @@ function getEphemeralAuthScopeKey(accessToken: string): string {
  * identity established from a verified Supabase session and CAP's authoritative
  * `CurrentUserProfileData` (user ID, profile ID, effective CAP roles, and session
  * metadata). Never decodes unverified JWT claims.
+ *
+ * When `expectedInvalidationSeq` is supplied, binding is skipped if a global
+ * clear, a token revocation, or an invalidation of either the token's ephemeral
+ * scope or the target persistent scope occurred after that sequence number.
  */
 export function bindVerifiedAuthScope(
   accessToken: string,
-  identity: VerifiedAuthSessionIdentity
+  identity: VerifiedAuthSessionIdentity,
+  expectedInvalidationSeq?: number
 ): string {
   if (!accessToken) {
     return PUBLIC_ETAG_SCOPE;
@@ -276,6 +281,17 @@ export function bindVerifiedAuthScope(
 
   const scope = `user:${sha256Hex(stableStringify(canonicalIdentity))}`;
   const tokenHash = sha256Hex(accessToken);
+  if (expectedInvalidationSeq !== undefined) {
+    const ephemeralScope = getEphemeralAuthScopeKey(accessToken);
+    if (
+      globalInvalidationSeq > expectedInvalidationSeq ||
+      (tokenRevocationSeq.get(tokenHash) ?? 0) > expectedInvalidationSeq ||
+      (scopeInvalidationSeq.get(ephemeralScope) ?? 0) > expectedInvalidationSeq ||
+      (scopeInvalidationSeq.get(scope) ?? 0) > expectedInvalidationSeq
+    ) {
+      return getAuthScopeKey(accessToken);
+    }
+  }
   if (verifiedScopesByTokenHash.has(tokenHash)) {
     verifiedScopesByTokenHash.delete(tokenHash);
   }
@@ -290,23 +306,26 @@ export function bindVerifiedAuthScope(
   return scope;
 }
 
+let invalidationCounter = 0;
 let globalInvalidationSeq = 0;
 const scopeInvalidationSeq = new Map<string, number>();
+const tokenRevocationSeq = new Map<string, number>();
 
-function bumpScopeInvalidation(scope: string): void {
-  const next = Math.max(globalInvalidationSeq, scopeInvalidationSeq.get(scope) ?? 0) + 1;
+function bumpScopeInvalidation(scope: string): number {
+  const next = ++invalidationCounter;
   scopeInvalidationSeq.set(scope, next);
+  return next;
 }
 
 function bumpGlobalInvalidation(): void {
-  let maxSeq = globalInvalidationSeq;
-  for (const seq of scopeInvalidationSeq.values()) {
-    if (seq > maxSeq) {
-      maxSeq = seq;
-    }
-  }
-  globalInvalidationSeq = maxSeq + 1;
+  const next = ++invalidationCounter;
+  globalInvalidationSeq = next;
   scopeInvalidationSeq.clear();
+  tokenRevocationSeq.clear();
+}
+
+export function getODataEtagInvalidationSeq(): number {
+  return invalidationCounter;
 }
 
 export function getODataEtagScopeGeneration(scope: string): number {
@@ -318,12 +337,20 @@ export function isODataEtagScopeGenerationCurrent(scope: string, generation: num
 }
 
 export function revokeVerifiedAuthScope(scope: string): void {
+  const next = bumpScopeInvalidation(scope);
   for (const [tokenHash, boundScope] of verifiedScopesByTokenHash.entries()) {
     if (boundScope === scope) {
       verifiedScopesByTokenHash.delete(tokenHash);
+      tokenRevocationSeq.set(tokenHash, next);
+      while (tokenRevocationSeq.size > MAX_VERIFIED_TOKEN_BINDINGS) {
+        const oldest = tokenRevocationSeq.keys().next().value;
+        if (oldest === undefined) {
+          break;
+        }
+        tokenRevocationSeq.delete(oldest);
+      }
     }
   }
-  bumpScopeInvalidation(scope);
 }
 
 export function clearVerifiedAuthScopes(): void {

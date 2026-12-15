@@ -12,7 +12,13 @@ import { fetchCurrentUserProfile, updateCurrentUserOnboardingCompleted, type Cur
 import { clearBasicAuthSession, loadBasicAuthSession, saveBasicAuthSession } from '@/lib/basic-auth-session';
 import { appConfig, getMissingConfig } from '@/lib/config';
 import { useConnectivity } from '@/lib/connectivity';
-import { bindVerifiedAuthScope, clearVerifiedAuthScopes } from '@/lib/odata-etag-cache';
+import {
+  bindVerifiedAuthScope,
+  clearVerifiedAuthScopes,
+  getAuthScopeKey,
+  getODataEtagInvalidationSeq,
+  isPersistableEtagScope,
+} from '@/lib/odata-etag-cache';
 import { clearPersistedQueryCache } from '@/lib/query-persistence';
 import { queryClient } from '@/lib/query-client';
 import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
@@ -215,6 +221,9 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const offline = useRef(isOffline); offline.current = isOffline;
   const signedOut = useRef(false);
   const exchanges = useRef(new Map<string, Promise<boolean>>());
+  const profileRequests = useRef(
+    new Map<string, { startedSeq: number; promise: Promise<CurrentUserProfileData> }>()
+  );
   const revision = useRef(0);
   const missing = getMissingConfig();
   const configError = missing.length ? `Anmeldung konfigurieren: ${missing.join(', ')}` : null;
@@ -225,12 +234,34 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     clearVerifiedAuthScopes();
     await queryClient.cancelQueries(); queryClient.clear(); await clearPersistedQueryCache();
   }, []);
-  const bindSessionEtagScope = useCallback((accessToken: string | null | undefined, profile: CurrentUserProfileData | null) => {
+  const bindSessionEtagScope = useCallback((
+    accessToken: string | null | undefined,
+    profile: CurrentUserProfileData | null,
+    expectedInvalidationSeq: number
+  ) => {
     if (!accessToken || !profile?.id) return;
     bindVerifiedAuthScope(accessToken, {
       profileId: profile.id,
       roles: profile.roles,
-    });
+    }, expectedInvalidationSeq);
+  }, []);
+  const fetchVerifiedProfile = useCallback(async (accessToken: string) => {
+    const currentSeq = getODataEtagInvalidationSeq();
+    const existing = profileRequests.current.get(accessToken);
+    if (existing && existing.startedSeq === currentSeq) {
+      return { profile: await existing.promise, bindingSeq: existing.startedSeq };
+    }
+    const entry = {
+      startedSeq: currentSeq,
+      promise: fetchCurrentUserProfile(accessToken),
+    };
+    entry.promise.finally(() => {
+      if (profileRequests.current.get(accessToken) === entry) {
+        profileRequests.current.delete(accessToken);
+      }
+    }).catch(() => undefined);
+    profileRequests.current.set(accessToken, entry);
+    return { profile: await entry.promise, bindingSeq: entry.startedSeq };
   }, []);
   const applySession = useCallback(async (next: Session | null) => {
     if (next && signedOut.current) return;
@@ -269,16 +300,16 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     if (cached || offline.current) setLoading(false);
     if (offline.current || (cached && Number.isFinite(snapshot.fetchedAt) && Date.now() - snapshot.fetchedAt < PROFILE_STALE_TIME)) return;
     try {
-      const profile = await fetchCurrentUserProfile(next.access_token);
-      if (turn !== revision.current) return;
+      const { profile, bindingSeq } = await fetchVerifiedProfile(next.access_token);
+      if (turn !== revision.current || live.current?.user.id !== next.user.id) return;
       await storeProfile(next.user.id, profile);
-      if (turn !== revision.current) {
+      if (turn !== revision.current || live.current?.user.id !== next.user.id) {
         if (!live.current || live.current.user.id !== next.user.id) {
           void authStorage.removeItem(profileKey(next.user.id)).catch(() => undefined);
         }
         return;
       }
-      bindSessionEtagScope(next.access_token, profile);
+      bindSessionEtagScope(next.access_token, profile, bindingSeq);
       liveProfile.current = profile;
       setProfile(profile);
     } catch (error) {
@@ -288,7 +319,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
         await getSupabase().auth.signOut({ scope: 'local' });
       }
     } finally { if (turn === revision.current) setLoading(false); }
-  }, [bindSessionEtagScope, clearCaches]);
+  }, [bindSessionEtagScope, clearCaches, fetchVerifiedProfile]);
   const run = useCallback(async (action: () => Promise<void>) => {
     if (actionPending.current) return;
     actionPending.current = true; setBusy(true); setError(null); setNotice(null);
@@ -367,35 +398,54 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     if (Platform.OS !== 'web') void Linking.getInitialURL().then(url => { if (url) void callback(url); }).catch(() => setError('Anmeldelink konnte nicht gelesen werden.'));
     return () => links.remove();
   }, [callback]);
-  const getValidAccessToken = useCallback(async () => {
+  const resolveValidAccessToken = useCallback(async (expectedTurn?: number, expectedOwner?: string) => {
     if (isOffline || !live.current) return null;
-    const owner = live.current.user.id;
-    const turn = revision.current;
+    const owner = expectedOwner ?? live.current.user.id;
+    const turn = expectedTurn ?? revision.current;
+    if (turn !== revision.current || live.current.user.id !== owner) return null;
     const { data, error } = await getSupabase().auth.getSession();
     if (turn !== revision.current || live.current?.user.id !== owner || data.session?.user.id !== owner) return null;
     if (error || !data.session || (data.session.expires_at || 0) <= Date.now() / 1000) return null;
     return data.session.access_token;
   }, [isOffline]);
-  const preloadCurrentUserProfile = useCallback(async () => {
-    const token = await getValidAccessToken(); if (!token) return null;
+  const getValidAccessToken = useCallback(async () => {
+    if (isOffline || !live.current) return null;
+    const owner = live.current.user.id;
     const turn = revision.current;
-    const ownerId = live.current?.user.id ?? null;
-    const profile = await fetchCurrentUserProfile(token);
-    if (turn !== revision.current) return null;
-    if (ownerId) {
-      await storeProfile(ownerId, profile);
-      if (turn !== revision.current) {
-        if (!live.current || live.current.user.id !== ownerId) {
-          void authStorage.removeItem(profileKey(ownerId)).catch(() => undefined);
-        }
-        return null;
+    const token = await resolveValidAccessToken(turn, owner);
+    if (!token) return null;
+    if (!isPersistableEtagScope(getAuthScopeKey(token))) {
+      try {
+        const { profile, bindingSeq } = await fetchVerifiedProfile(token);
+        if (turn !== revision.current || live.current?.user.id !== owner) return null;
+        bindSessionEtagScope(token, profile, bindingSeq);
+      } catch {
+        if (turn !== revision.current || live.current?.user.id !== owner) return null;
       }
     }
+    if (turn !== revision.current || live.current?.user.id !== owner) return null;
+    return token;
+  }, [bindSessionEtagScope, fetchVerifiedProfile, isOffline, resolveValidAccessToken]);
+  const preloadCurrentUserProfile = useCallback(async () => {
+    const turn = revision.current;
+    const ownerId = live.current?.user.id ?? null;
+    if (!ownerId) return null;
+    const token = await resolveValidAccessToken(turn, ownerId);
+    if (!token || turn !== revision.current || live.current?.user.id !== ownerId) return null;
+    const { profile, bindingSeq } = await fetchVerifiedProfile(token);
+    if (turn !== revision.current || live.current?.user.id !== ownerId) return null;
+    await storeProfile(ownerId, profile);
+    if (turn !== revision.current || live.current?.user.id !== ownerId) {
+      if (!live.current || live.current.user.id !== ownerId) {
+        void authStorage.removeItem(profileKey(ownerId)).catch(() => undefined);
+      }
+      return null;
+    }
+    bindSessionEtagScope(token, profile, bindingSeq);
     liveProfile.current = profile;
-    bindSessionEtagScope(token, profile);
     setProfile(profile);
     return profile;
-  }, [bindSessionEtagScope, getValidAccessToken]);
+  }, [bindSessionEtagScope, fetchVerifiedProfile, resolveValidAccessToken]);
   const logout = useCallback(async () => {
     const old = live.current;
     signedOut.current = true;

@@ -7,12 +7,14 @@ import {
   clearVerifiedAuthScopes,
   DEFAULT_SNAPSHOT_MAX_BYTES,
   getAuthScopeKey,
+  getODataEtagInvalidationSeq,
   hydrateODataEtagCache,
   isPersistableEtagScope,
   ODATA_ETAG_CACHE_STORAGE_KEY,
   ODataEtagCache,
   odataEtagCache,
   PUBLIC_ETAG_SCOPE,
+  revokeVerifiedAuthScope,
   sha256Hex,
 } from '@/lib/odata-etag-cache';
 import { clearPersistedQueryCache, queryPersister } from '@/lib/query-persistence';
@@ -292,6 +294,40 @@ describe('ODataEtagCache unit behavior', () => {
 
     // None of the ephemeral in-memory scopes may be exported to a persisted snapshot
     expect(cache.exportSnapshot().entries).toEqual([]);
+  });
+
+  it('skips binding when a global clear or scope revocation occurred after expectedInvalidationSeq', () => {
+    const token = 'token-revocation-race';
+    const identity = { userId: USER_A_SUB, profileId: PROFILE_A_ID, roles: ['member'] };
+
+    // 1. Bound scope revoked after sequence was captured
+    const boundScope = bindVerifiedAuthScope(token, identity);
+    expect(isPersistableEtagScope(getAuthScopeKey(token))).toBe(true);
+    const seqBeforeRevoke = getODataEtagInvalidationSeq();
+    revokeVerifiedAuthScope(boundScope);
+    expect(isPersistableEtagScope(getAuthScopeKey(token))).toBe(false);
+
+    bindVerifiedAuthScope(token, identity, seqBeforeRevoke);
+    expect(isPersistableEtagScope(getAuthScopeKey(token))).toBe(false);
+
+    // 2. Ephemeral scope revoked after sequence was captured (e.g. 401 before first bind)
+    const token2 = 'token-ephemeral-401';
+    const seqBeforeEphemeralRevoke = getODataEtagInvalidationSeq();
+    revokeVerifiedAuthScope(getAuthScopeKey(token2));
+    bindVerifiedAuthScope(token2, identity, seqBeforeEphemeralRevoke);
+    expect(isPersistableEtagScope(getAuthScopeKey(token2))).toBe(false);
+
+    // 3. Global clear after sequence was captured
+    const token3 = 'token-global-clear';
+    const seqBeforeClear = getODataEtagInvalidationSeq();
+    clearVerifiedAuthScopes();
+    bindVerifiedAuthScope(token3, identity, seqBeforeClear);
+    expect(isPersistableEtagScope(getAuthScopeKey(token3))).toBe(false);
+
+    // 4. Fresh sequence captured after invalidation succeeds normally
+    const freshSeq = getODataEtagInvalidationSeq();
+    bindVerifiedAuthScope(token3, identity, freshSeq);
+    expect(isPersistableEtagScope(getAuthScopeKey(token3))).toBe(true);
   });
 
   it('bounds exported snapshot by full serialized byte size and rejects corrupt/non-ByteString ETags and bodies', () => {
