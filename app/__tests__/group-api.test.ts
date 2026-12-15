@@ -3,7 +3,6 @@ import {
   fetchStampDetail,
   fetchStampboxes,
   stampForGroup,
-  type StampedUser,
 } from '@/lib/api';
 
 jest.mock('@/lib/config', () => ({
@@ -60,12 +59,7 @@ describe('group API contracts', () => {
     });
   });
 
-  it('combines the stamp mode and synthetic group filter and keeps structured users', async () => {
-    const stampedUser: StampedUser = {
-      ID: 'friend-id',
-      name: 'Freundin',
-      picture: 'https://example.test/friend.png',
-    };
+  it('combines the stamp mode and synthetic group filter without selecting stampedUsers', async () => {
     const fetchMock = jest.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
         jsonResponse({
@@ -76,7 +70,6 @@ describe('group API contracts', () => {
               name: 'Stempel',
               groupSize: 2,
               totalGroupStampings: 1,
-              stampedUsers: [stampedUser],
               stampedUserIds: ['friend-id'],
             },
           ],
@@ -92,14 +85,18 @@ describe('group API contracts', () => {
 
     const requestUrl = new URL(String(fetchMock.mock.calls[0][0]));
     const filter = requestUrl.searchParams.get('$filter');
-    const select = requestUrl.searchParams.get('$select');
+    const selectFields = requestUrl.searchParams.get('$select')?.split(',') ?? [];
     expect(filter).toContain('hasVisited eq false');
     expect(filter).toContain("groupFilterStampings ne 'self-id,friend-id'");
     expect(filter?.startsWith("groupFilterStampings ne 'self-id,friend-id'")).toBe(true);
-    expect(select?.split(',')).toEqual(expect.arrayContaining(['groupSize', 'stampedUsers']));
+    expect(selectFields).toEqual(
+      expect.arrayContaining(['groupSize', 'totalGroupStampings', 'stampedUserIds'])
+    );
+    expect(selectFields).not.toContain('stampedUsers');
     expect(stamps[0]).toMatchObject({
       groupSize: 2,
-      stampedUsers: [stampedUser],
+      totalGroupStampings: 1,
+      stampedUserIds: ['friend-id'],
     });
   });
 
@@ -221,9 +218,11 @@ describe('group API contracts', () => {
     expect(stampboxRequest?.searchParams.get('$filter')).toBe(
       "groupFilterStampings ne 'self-id,friend-id' and ID eq stamp-id"
     );
-    expect(stampboxRequest?.searchParams.get('$select')?.split(',')).toEqual(
-      expect.arrayContaining(['groupSize', 'totalGroupStampings', 'stampedUsers'])
+    const detailSelectFields = stampboxRequest?.searchParams.get('$select')?.split(',') ?? [];
+    expect(detailSelectFields).toEqual(
+      expect.arrayContaining(['groupSize', 'totalGroupStampings', 'stampedUserIds'])
     );
+    expect(detailSelectFields).not.toContain('stampedUsers');
     expect(detail.stamp).toMatchObject({
       hasVisited: true,
       groupSize: 2,

@@ -2,10 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { type QueryClient } from '@tanstack/react-query';
 
 import {
-  fetchAllPointsOfInterest, fetchCurrentUserProfile, fetchMapData, fetchProfileOverview, fetchTourPath, fetchTours, type Tour,
+  buildPointsOfInterestFromCatalog, fetchCurrentUserProfile, fetchMapData, fetchProfileOverview, fetchTourPath, fetchTours, type Tour,
 } from '@/lib/api';
 import {
-  CORE_QUERY_STALE_TIME, fetchSharedFriendsOverview, fetchSharedStampsOverview,
+  CORE_QUERY_STALE_TIME, fetchSharedFriendsOverview, fetchSharedParkingSpots, fetchSharedStampsOverview,
   queryKeys, type TourDetailData,
 } from '@/lib/queries';
 
@@ -72,15 +72,18 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
   const staleTime = params.force ? 0 : CORE_QUERY_STALE_TIME;
   const overview = await fetchSharedStampsOverview(client, params.accessToken, userId, undefined, params.force);
   if (!current()) return;
-  const [friends, , , tours] = await Promise.all([
+  const [friends, mapData, tours] = await Promise.all([
     fetchSharedFriendsOverview(client, params.accessToken, userId, params.force),
     client.fetchQuery({
       queryKey: queryKeys.mapData(userId), staleTime,
-      queryFn: () => fetchMapData(params.accessToken, userId, overview.stamps, overview.lastVisited, 'validToday'),
-    }),
-    client.fetchQuery({
-      queryKey: queryKeys.pointsOfInterest(userId), staleTime,
-      queryFn: () => fetchAllPointsOfInterest(params.accessToken),
+      queryFn: async () => {
+        const parkingSpots = await fetchSharedParkingSpots(
+          client, params.accessToken, userId, params.force
+        );
+        return fetchMapData(
+          params.accessToken, userId, overview.stamps, overview.lastVisited, 'validToday', undefined, parkingSpots
+        );
+      },
     }),
     client.fetchQuery({
       queryKey: queryKeys.toursOverview(userId), staleTime,
@@ -88,6 +91,10 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
     }),
   ]);
   if (!current()) return;
+  client.setQueryData(
+    queryKeys.pointsOfInterest(userId),
+    buildPointsOfInterestFromCatalog(overview.stamps, mapData.parkingSpots)
+  );
   await client.fetchQuery({
     queryKey: queryKeys.profileOverview(userId), staleTime,
     queryFn: async () => {

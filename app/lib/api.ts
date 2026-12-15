@@ -240,7 +240,7 @@ export type StampNote = {
   modifiedAt?: string;
 };
 
-type MyFriend = {
+export type MyFriend = {
   ID: string;
   name?: string;
   picture?: string;
@@ -1274,6 +1274,65 @@ function normalizePointOfInterestRow(value: PointOfInterestRow) {
   } satisfies PointOfInterest;
 }
 
+export function buildPointsOfInterestFromCatalog(
+  stamps: Stampbox[],
+  parkingSpots: ParkingSpot[]
+): PointOfInterest[] {
+  const points: PointOfInterest[] = [];
+
+  for (const stamp of stamps) {
+    const latitude = toFiniteNumber(stamp.latitude);
+    const longitude = toFiniteNumber(stamp.longitude);
+    if (latitude === null || longitude === null) {
+      continue;
+    }
+
+    points.push(
+      normalizePointOfInterestRow({
+        ID: stamp.ID,
+        name: stamp.name,
+        poiType: 'stamp',
+        stampNumber: stamp.number,
+        orderBy: stamp.orderBy,
+        latitude,
+        longitude,
+        heroImageUrl: stamp.heroImageUrl,
+        imageCaption: stamp.imageCaption,
+        description: stamp.description,
+      })
+    );
+  }
+
+  for (const parkingSpot of parkingSpots) {
+    const latitude = toFiniteNumber(parkingSpot.latitude);
+    const longitude = toFiniteNumber(parkingSpot.longitude);
+    if (latitude === null || longitude === null) {
+      continue;
+    }
+
+    points.push(
+      normalizePointOfInterestRow({
+        ID: parkingSpot.ID,
+        name: parkingSpot.name,
+        poiType: 'parking',
+        stampNumber: '',
+        orderBy: '999',
+        latitude,
+        longitude,
+        heroImageUrl: '',
+        imageCaption: '',
+        description: parkingSpot.description,
+      })
+    );
+  }
+
+  return points.sort((left, right) => {
+    const leftKey = left.orderBy || left.stampNumber || '';
+    const rightKey = right.orderBy || right.stampNumber || '';
+    return leftKey.localeCompare(rightKey, undefined, { numeric: true });
+  });
+}
+
 function normalizePlaceSearchResultRow(value: unknown): PlaceSearchResult | null {
   if (!value || typeof value !== 'object') {
     return null;
@@ -1510,6 +1569,48 @@ async function fetchUserFriends(accessToken: string, userId: string) {
     .filter((friend): friend is User => Boolean(friend?.ID));
 }
 
+type ComparisonStampVisitRow = Pick<
+  Stampbox,
+  'ID' | 'hasVisited' | 'totalGroupStampings' | 'stampedUserIds'
+>;
+
+async function fetchComparisonStampVisits(accessToken: string, groupUserIds: string[]) {
+  const groupFilter = normalizeIdList(groupUserIds).join(',');
+  if (!groupFilter) {
+    return [] as ComparisonStampVisitRow[];
+  }
+
+  return fetchCollection<ComparisonStampVisitRow>(accessToken, 'Stampboxes', {
+    select: ['ID', 'hasVisited', 'totalGroupStampings', 'stampedUserIds'],
+    skip: 0,
+    top: 1000,
+    filter: buildStringNotEqualsFilter('groupFilterStampings', groupFilter),
+  });
+}
+
+function mergeComparisonStampVisits(
+  prefetchedStamps: Stampbox[],
+  visitRows: ComparisonStampVisitRow[]
+) {
+  const visitById = new Map(visitRows.map((row) => [row.ID, row]));
+  return sortStampboxes(
+    prefetchedStamps.map((stamp) => {
+      const visit = visitById.get(stamp.ID);
+      if (!visit) {
+        return stamp;
+      }
+
+      return {
+        ...stamp,
+        hasVisited: visit.hasVisited,
+        totalGroupStampings: visit.totalGroupStampings,
+        stampedUserIds: visit.stampedUserIds,
+        stampedUsers: undefined,
+      };
+    })
+  );
+}
+
 async function fetchComparisonStampboxes(accessToken: string, groupUserIds: string[]) {
   const groupFilter = [...new Set(groupUserIds.filter(Boolean))].join(',');
   if (!groupFilter) {
@@ -1529,7 +1630,6 @@ async function fetchComparisonStampboxes(accessToken: string, groupUserIds: stri
       'image',
       'hasVisited',
       'totalGroupStampings',
-      'stampedUsers',
       'stampedUserIds',
       'groupFilterStampings',
     ],
@@ -2076,7 +2176,6 @@ async function fetchStampWithRecentStampings(
     'groupFilterStampings',
     'groupSize',
     'totalGroupStampings',
-    'stampedUsers',
     'stampedUserIds',
   ];
 
@@ -2244,7 +2343,6 @@ export async function fetchStampboxes(
       'hasVisited',
       'groupSize',
       'totalGroupStampings',
-      'stampedUsers',
       'stampedUserIds',
     ],
     orderBy: 'orderBy asc',
@@ -2267,13 +2365,21 @@ export async function fetchBadgeStampboxes(accessToken: string, stampIds: readon
   }));
 }
 
+export async function fetchParkingSpots(accessToken: string) {
+  return fetchCollection<ParkingSpot>(accessToken, 'ParkingSpots', {
+    select: ['ID', 'name', 'description', 'image', 'latitude', 'longitude'],
+    top: 1000,
+  });
+}
+
 export async function fetchMapData(
   accessToken: string,
   currentUserId?: string,
   prefetchedStamps?: Stampbox[],
   prefetchedLatestVisited?: LatestVisitedStamp | null,
   stampboxFetchMode: StampboxFetchMode = 'default',
-  groupUserIds?: string[]
+  groupUserIds?: string[],
+  prefetchedParkingSpots?: ParkingSpot[]
 ) {
   const effectiveGroupUserIds = normalizeIdList([
     ...(currentUserId ? [currentUserId] : []),
@@ -2283,10 +2389,9 @@ export async function fetchMapData(
     prefetchedStamps
       ? Promise.resolve(prefetchedStamps)
       : fetchStampboxes(accessToken, stampboxFetchMode, effectiveGroupUserIds),
-    fetchCollection<ParkingSpot>(accessToken, 'ParkingSpots', {
-      select: ['ID', 'name', 'description', 'image', 'latitude', 'longitude'],
-      top: 1000,
-    }),
+    prefetchedParkingSpots
+      ? Promise.resolve(prefetchedParkingSpots)
+      : fetchParkingSpots(accessToken),
     prefetchedLatestVisited !== undefined
       ? Promise.resolve(prefetchedLatestVisited)
       : currentUserId
@@ -2336,10 +2441,6 @@ export async function fetchPublicStampboxes(mode: StampboxFetchMode = 'default')
       'validTo',
       'latitude',
       'longitude',
-      'hasVisited',
-      'totalGroupStampings',
-      'stampedUsers',
-      'stampedUserIds',
     ],
     orderBy: 'orderBy asc',
     top: 1000,
@@ -2386,7 +2487,7 @@ export async function fetchPublicStampDetail(stampId: string) {
     : await fetchPublicEntityById<Stampbox>('Stampboxes', stampId, [
     [
       '$select',
-      'ID,number,stampType,catalogKey,themeKeys,sourceUrl,sourceCheckedAt,locationStatus,availability,identityStatus,activeNotices,orderBy,name,description,heroImageUrl,image,imageCaption,validFrom,validTo,latitude,longitude,hasVisited,totalGroupStampings,stampedUsers,stampedUserIds',
+      'ID,number,stampType,catalogKey,themeKeys,sourceUrl,sourceCheckedAt,locationStatus,availability,identityStatus,activeNotices,orderBy,name,description,heroImageUrl,image,imageCaption,validFrom,validTo,latitude,longitude',
     ],
   ]);
 
@@ -2984,7 +3085,8 @@ export async function fetchStampDetail(
   accessToken: string,
   stampId: string,
   currentUserId?: string,
-  groupUserIds?: string[]
+  groupUserIds?: string[],
+  prefetchedFriends?: MyFriend[]
 ) {
   const effectiveGroupUserIds = normalizeIdList([
     ...(currentUserId ? [currentUserId] : []),
@@ -3010,9 +3112,11 @@ export async function fetchStampDetail(
         },
       },
     }),
-    fetchCollection<MyFriend>(accessToken, 'MyFriends', {
-      select: ['ID', 'name', 'picture', 'status'],
-    }),
+    prefetchedFriends !== undefined
+      ? Promise.resolve(prefetchedFriends)
+      : fetchCollection<MyFriend>(accessToken, 'MyFriends', {
+          select: ['ID', 'name', 'picture', 'status'],
+        }),
   ]);
   const friends = friendships.filter((friend) => friend.status === 'accepted');
 
@@ -3496,7 +3600,9 @@ export async function fetchProfileOverview(
 export async function fetchUserProfileOverview(
   accessToken: string,
   targetUserId: string,
-  currentUserId?: string
+  currentUserId?: string,
+  prefetchedStamps?: Stampbox[],
+  prefetchedFriends?: FriendsOverviewData
 ) {
   const [targetUser, currentUser] = await Promise.all([
     fetchStringEntityById<User>(accessToken, 'Users', 'ID', targetUserId, [['$select', 'ID,name,picture,isFriend']]),
@@ -3504,37 +3610,6 @@ export async function fetchUserProfileOverview(
       ? Promise.resolve({ ID: currentUserId } satisfies User)
       : fetchCurrentUserRecord(accessToken),
   ]);
-
-  const [stamps, comparisonStamps, targetStampings, friendships, pendingRequests, visibleFriends] =
-    await Promise.all([
-      fetchStampboxes(accessToken),
-      fetchComparisonStampboxes(accessToken, [currentUser.ID, targetUserId]),
-      fetchCollection<Stamping>(accessToken, 'Stampings', {
-        select: ['ID', 'visitedAt', 'createdAt', 'createdBy', 'stamp_ID'],
-        filter: buildStringEqualsFilter('createdBy', targetUserId),
-        orderBy: 'visitedAt desc,createdAt desc',
-        top: 250,
-      }),
-      fetchCollection<MyFriend>(accessToken, 'MyFriends', {
-        select: [
-          'ID',
-          'name',
-          'picture',
-          'FriendshipID',
-          'status',
-          'isAllowedToStampForMe',
-          'isAllowedToStampForFriend',
-        ],
-      }),
-      fetchCollection<PendingFriendshipRequest>(accessToken, 'PendingFriendshipRequests', {
-        select: ['ID', 'fromUser_ID', 'toUser_ID', 'outgoingFriendship_ID'],
-        expand: {
-          fromUser: { select: ['ID', 'name', 'picture'] },
-          toUser: { select: ['ID', 'name', 'picture'] },
-        },
-      }),
-      fetchUserFriends(accessToken, targetUserId),
-    ]);
 
   if (currentUser.ID === targetUser.ID) {
     return {
@@ -3558,26 +3633,93 @@ export async function fetchUserProfileOverview(
     } satisfies UserProfileOverviewData;
   }
 
-  const friendMatch = friendships.find(
-    (friend) => friend.ID === targetUser.ID && friend.status === 'accepted'
-  );
-  const outgoingPendingMatch = friendships.find(
-    (friend) => friend.ID === targetUser.ID && friend.status === 'pending'
-  );
-  const incomingPendingMatch = pendingRequests.find(
-    (request) => request.fromUser_ID === currentUser.ID && request.toUser_ID === targetUser.ID
-  );
-  const relationship: FriendshipRelationshipState = friendMatch
-    ? 'friend'
-    : incomingPendingMatch
-      ? 'incoming_request'
-      : outgoingPendingMatch
-        ? 'outgoing_request'
-        : 'not_connected';
+  const matchingFriends =
+    prefetchedFriends?.currentUserId === currentUser.ID ? prefetchedFriends : undefined;
 
-  const friendshipId = friendMatch?.FriendshipID || outgoingPendingMatch?.FriendshipID || null;
-  const pendingRequestId = incomingPendingMatch?.ID || null;
+  const [stamps, targetStampings, friendships, pendingRequests, visibleFriends] =
+    await Promise.all([
+      prefetchedStamps !== undefined
+        ? fetchComparisonStampVisits(accessToken, [currentUser.ID, targetUserId]).then(
+            (visitRows) => mergeComparisonStampVisits(prefetchedStamps, visitRows)
+          )
+        : fetchStampboxes(accessToken, 'default', [currentUser.ID, targetUserId]),
+      fetchCollection<Stamping>(accessToken, 'Stampings', {
+        select: ['ID', 'visitedAt', 'createdAt', 'createdBy', 'stamp_ID'],
+        filter: buildStringEqualsFilter('createdBy', targetUserId),
+        orderBy: 'visitedAt desc,createdAt desc',
+        top: 250,
+      }),
+      matchingFriends
+        ? Promise.resolve([] as MyFriend[])
+        : fetchCollection<MyFriend>(accessToken, 'MyFriends', {
+            select: [
+              'ID',
+              'name',
+              'picture',
+              'FriendshipID',
+              'status',
+              'isAllowedToStampForMe',
+              'isAllowedToStampForFriend',
+            ],
+          }),
+      matchingFriends
+        ? Promise.resolve([] as PendingFriendshipRequest[])
+        : fetchCollection<PendingFriendshipRequest>(accessToken, 'PendingFriendshipRequests', {
+            select: ['ID', 'fromUser_ID', 'toUser_ID', 'outgoingFriendship_ID'],
+            expand: {
+              fromUser: { select: ['ID', 'name', 'picture'] },
+              toUser: { select: ['ID', 'name', 'picture'] },
+            },
+          }),
+      fetchUserFriends(accessToken, targetUserId),
+    ]);
 
+  let relationship: FriendshipRelationshipState;
+  let friendshipId: string | null;
+  let pendingRequestId: string | null;
+  let isAllowedToStampForMe = false;
+
+  if (matchingFriends) {
+    const acceptedFriend = matchingFriends.friends.find((friend) => friend.id === targetUser.ID);
+    const incomingPending = matchingFriends.incomingRequests.find(
+      (request) => request.userId === targetUser.ID
+    );
+    const outgoingPending = matchingFriends.outgoingRequests.find(
+      (request) => request.userId === targetUser.ID
+    );
+    relationship = acceptedFriend
+      ? 'friend'
+      : incomingPending
+        ? 'incoming_request'
+        : outgoingPending
+          ? 'outgoing_request'
+          : 'not_connected';
+    friendshipId = acceptedFriend?.friendshipId || outgoingPending?.friendshipId || null;
+    pendingRequestId = incomingPending?.pendingRequestId || incomingPending?.id || null;
+    isAllowedToStampForMe = Boolean(acceptedFriend?.isAllowedToStampForMe);
+  } else {
+    const friendMatch = friendships.find(
+      (friend) => friend.ID === targetUser.ID && friend.status === 'accepted'
+    );
+    const outgoingPendingMatch = friendships.find(
+      (friend) => friend.ID === targetUser.ID && friend.status === 'pending'
+    );
+    const incomingPendingMatch = pendingRequests.find(
+      (request) => request.fromUser_ID === currentUser.ID && request.toUser_ID === targetUser.ID
+    );
+    relationship = friendMatch
+      ? 'friend'
+      : incomingPendingMatch
+        ? 'incoming_request'
+        : outgoingPendingMatch
+          ? 'outgoing_request'
+          : 'not_connected';
+    friendshipId = friendMatch?.FriendshipID || outgoingPendingMatch?.FriendshipID || null;
+    pendingRequestId = incomingPendingMatch?.ID || null;
+    isAllowedToStampForMe = Boolean(friendMatch?.isAllowedToStampForMe);
+  }
+
+  const stampMap = new Map(stamps.map((stamp) => [stamp.ID, stamp]));
   const regularStamps = stamps.filter(stamp => !isSpecialStamp(stamp));
   const targetVisitedCount = new Set(regularStamps
     .filter(stamp => stampContainsUser(stamp, targetUser)).map(stamp => Number(stamp.number))).size;
@@ -3592,7 +3734,7 @@ export async function fetchUserProfileOverview(
         new Date(getVisitTimestamp(left) || 0).getTime()
     );
   const stampings = sortedTargetStampings.slice(0, 250).map((visit) => {
-    const stamp = visit.stamp_ID ? stamps.find((item) => item.ID === visit.stamp_ID) : undefined;
+    const stamp = visit.stamp_ID ? stampMap.get(visit.stamp_ID) : undefined;
     return {
       id: visit.ID,
       stampId: visit.stamp_ID || '',
@@ -3606,7 +3748,7 @@ export async function fetchUserProfileOverview(
   const fallbackLatestVisits =
     latestVisitsFromStampings.length > 0
       ? latestVisitsFromStampings
-      : comparisonStamps
+      : stamps
           .filter((stamp) => stampContainsUser(stamp, targetUser))
           .slice(0, 3)
           .map((stamp) => ({
@@ -3633,7 +3775,7 @@ export async function fetchUserProfileOverview(
     })),
     totalCount
   );
-  const stampComparisons = comparisonStamps.map((stamp) => ({
+  const stampComparisons = stamps.map((stamp) => ({
     stamp,
     meVisited: !!stamp.hasVisited,
     userVisited: stampContainsUser(stamp, targetUser),
@@ -3646,7 +3788,7 @@ export async function fetchUserProfileOverview(
     relationship,
     friendshipId,
     pendingRequestId,
-    isAllowedToStampForMe: !!friendMatch?.isAllowedToStampForMe,
+    isAllowedToStampForMe,
     visitedCount: targetVisitedCount,
     completionPercent: totalCount > 0 ? Math.round((targetVisitedCount / totalCount) * 100) : 0,
     sharedVisitedCount,

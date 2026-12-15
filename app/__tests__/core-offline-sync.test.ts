@@ -2,21 +2,26 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClient } from '@tanstack/react-query';
 import {
   fetchAllPointsOfInterest, fetchCurrentUserProfile, fetchLatestVisitedStamp, fetchMapData,
-  fetchProfileOverview, fetchStampboxes, fetchFriendsOverview, fetchTourPath, fetchTours,
-  fetchTourById,
+  fetchParkingSpots, fetchProfileOverview, fetchStampboxes, fetchFriendsOverview, fetchTourPath,
+  fetchTours, fetchTourById,
 } from '@/lib/api';
 import { runCoreOfflineSync } from '@/lib/core-offline-sync';
 import { fetchSharedStampsOverview, queryKeys } from '@/lib/queries';
 
 jest.mock('@/lib/auth', () => ({ useAuth: jest.fn(), useIdTokenClaims: jest.fn() }));
-jest.mock('@/lib/api', () => Object.fromEntries([
-  'fetchAllPointsOfInterest', 'fetchCurrentUserProfile', 'fetchLatestVisitedStamp', 'fetchMapData',
-  'fetchProfileOverview', 'fetchStampboxes', 'fetchFriendsOverview', 'fetchTourPath', 'fetchTours', 'fetchTourById',
-].map(name => [name, jest.fn()])));
+jest.mock('@/lib/api', () => ({
+  ...Object.fromEntries([
+    'fetchAllPointsOfInterest', 'fetchCurrentUserProfile', 'fetchLatestVisitedStamp', 'fetchMapData',
+    'fetchParkingSpots', 'fetchProfileOverview', 'fetchStampboxes', 'fetchFriendsOverview',
+    'fetchTourPath', 'fetchTours', 'fetchTourById',
+  ].map(name => [name, jest.fn()])),
+  buildPointsOfInterestFromCatalog: jest.requireActual('@/lib/api').buildPointsOfInterestFromCatalog,
+}));
 
 const metadataKey = 'hwb-core-offline-sync-v1';
 const user = { id: 'alice', name: 'Alice' };
-const stamps = [{ ID: 'stamp', name: 'Brocken' }];
+const stamps = [{ ID: 'stamp', number: '009', orderBy: '009', name: 'Brocken', latitude: 51.799, longitude: 10.615 }];
+const parkingSpots = [{ ID: 'parking-1', name: 'Torfhaus', latitude: 51.802, longitude: 10.537 }];
 const friends = { currentUserId: 'alice', friends: [] };
 const tours = Array.from({ length: 6 }, (_, index) => ({ ID: `tour-${index}`, name: `Tour ${index}` }));
 let client: QueryClient;
@@ -29,7 +34,11 @@ beforeEach(async () => {
   (fetchStampboxes as jest.Mock).mockResolvedValue(stamps);
   (fetchLatestVisitedStamp as jest.Mock).mockResolvedValue(null);
   (fetchFriendsOverview as jest.Mock).mockResolvedValue(friends);
-  (fetchMapData as jest.Mock).mockResolvedValue({ stamps, parkingSpots: [] });
+  (fetchParkingSpots as jest.Mock).mockResolvedValue(parkingSpots);
+  (fetchMapData as jest.Mock).mockResolvedValue({
+    stamps,
+    parkingSpots: parkingSpots.map(spot => ({ ...spot, kind: 'parking' })),
+  });
   (fetchProfileOverview as jest.Mock).mockResolvedValue({ stamps, friends: [] });
   (fetchAllPointsOfInterest as jest.Mock).mockResolvedValue([]);
   (fetchTours as jest.Mock).mockResolvedValue(tours);
@@ -38,7 +47,7 @@ beforeEach(async () => {
 });
 afterEach(() => client.clear());
 
-test('startup joins the visible list request and simultaneous syncs, without rereading tour metadata', async () => {
+test('startup joins the visible list request and simultaneous syncs, without rereading tour metadata or AllPointsOfInterest', async () => {
   let release!: (value: typeof stamps) => void;
   (fetchStampboxes as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
   const visibleList = fetchSharedStampsOverview(client, 'token', 'alice');
@@ -51,9 +60,16 @@ test('startup joins the visible list request and simultaneous syncs, without rer
   await Promise.all([visibleList, first, second]);
   expect(fetchStampboxes).toHaveBeenCalledTimes(1);
   expect(fetchLatestVisitedStamp).toHaveBeenCalledTimes(1);
+  expect(fetchParkingSpots).toHaveBeenCalledTimes(1);
+  expect(fetchAllPointsOfInterest).not.toHaveBeenCalled();
   expect(fetchTourById).not.toHaveBeenCalled();
   expect(fetchTourPath).toHaveBeenCalledTimes(tours.length);
+  expect(fetchMapData).toHaveBeenCalledWith('token', 'alice', stamps, null, 'validToday', undefined, parkingSpots);
   expect(fetchProfileOverview).toHaveBeenCalledWith('token', 'alice', user, stamps, friends);
+  expect(client.getQueryData(queryKeys.pointsOfInterest('alice'))).toEqual([
+    expect.objectContaining({ ID: 'stamp', name: 'Brocken', poiType: 'stamp', stampNumber: '009', orderBy: '009' }),
+    expect.objectContaining({ ID: 'parking-1', name: 'Torfhaus', poiType: 'parking', orderBy: '999' }),
+  ]);
   expect(client.getQueryData(queryKeys.tourDetail('alice', tours[0].ID))).toEqual({ tour: tours[0], path: [] });
 });
 
@@ -61,7 +77,7 @@ test('restored complete recent data starts without any API requests', async () =
   await runCoreOfflineSync(params());
   jest.clearAllMocks();
   await runCoreOfflineSync(params());
-  for (const request of [fetchStampboxes, fetchMapData, fetchFriendsOverview, fetchProfileOverview, fetchTours, fetchTourPath]) {
+  for (const request of [fetchStampboxes, fetchParkingSpots, fetchMapData, fetchAllPointsOfInterest, fetchFriendsOverview, fetchProfileOverview, fetchTours, fetchTourPath]) {
     expect(request).not.toHaveBeenCalled();
   }
 });
