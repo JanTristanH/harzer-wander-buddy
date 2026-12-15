@@ -9,6 +9,18 @@ service api @(requires: 'authenticated-user') {
     @requires: 'admin'
     action withdrawAppAnnouncement(revision : UUID);
 
+    @readonly
+    @requires: 'admin'
+    entity AppUpdatePrompts as projection on db.AppUpdatePrompts;
+
+    @requires: 'admin'
+    action saveAppUpdatePrompt(ID : UUID, title : String, message : String, imageUrl : String,
+        actionUrl : String, actionLabel : String, platform : String, versionRange : String,
+        mode : String, active : Boolean) returns UUID;
+
+    @requires: 'admin'
+    action deleteAppUpdatePrompt(ID : UUID);
+
     type TourDetailPathItem {
         ID                  : UUID;
         id                  : String;
@@ -791,6 +803,13 @@ service api @(requires: 'authenticated-user') {
 service public @(requires: 'any') {
     @readonly
     entity AppAnnouncements as projection on db.AppAnnouncements;
+
+    // Only published prompts and no author fields.
+    @readonly
+    entity AppUpdatePrompts as projection on db.AppUpdatePrompts {
+        ID, title, message, imageUrl, actionUrl, actionLabel,
+        platform, versionRange, mode, modifiedAt
+    } where active = true;
 
     @readonly
     entity Stampboxes as
