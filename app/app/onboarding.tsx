@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BookletScanner } from '@/components/booklet-scanner';
 import { Feather } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
@@ -193,6 +194,12 @@ export default function OnboardingScreen() {
     matchingCurrentUserProfile?.name || claims?.name || claims?.nickname || claims?.given_name || ''
   );
   const effectiveProfilePicture = selectedProfileImage?.uri || profilePicture || null;
+  useEffect(() => {
+    if (isFocused && !isLoading) {
+      void AsyncStorage.setItem('hwb-onboarding-seen', '1').catch(() => {});
+    }
+  }, [isFocused, isLoading]);
+
   const currentStep = STEPS[step];
   const steps: readonly Step[] = [
     'welcome', 'demo', 'style', ...(variant === 'b' ? ['plan' as const] : []),
@@ -606,7 +613,8 @@ export default function OnboardingScreen() {
             showsVerticalScrollIndicator={step === 'style'}>
             <View style={step === 'avatar' ? styles.pairedScene : undefined}>
               <OnboardingBuddy
-                demo={step === 'demo'}
+                demo={step === 'demo' || (step === 'plan' && !!style)}
+                stamps={step === 'plan' && style ? hikingStyles[style].minStamps : 2}
                 hero={step === 'welcome'}
                 cue={`${step}-${style ?? ''}`}
                 icon={step === 'style' && style ? hikingStyles[style].icon : currentStep.icon}
