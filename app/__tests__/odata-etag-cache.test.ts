@@ -1064,4 +1064,65 @@ describe('fetchOData & fetchPublicOData ETag integration', () => {
     expect(getAuthScopeKey(tokenBeforeLogout)).toBe(newLifecycleScope);
     expect(odataEtagCache.get(newLifecycleScope, serverInfoUrl)?.etag).toBe('W/"fresh-session"');
   });
+
+  it('revokes rebound persistent scope on a second same-lifecycle 401 after an earlier bound 401', async () => {
+    const token = makeSupabaseJwt({ sub: USER_A_SUB }, 'sig-second-401');
+    const serverInfoUrl = 'https://example.test/odata/v4/api/getServerInfo()';
+
+    // 1. Initial bound request receives 401 -> revokes persistent scope and records token revocation.
+    const initialScope = bindUserToken(token);
+    odataEtagCache.set(
+      initialScope,
+      serverInfoUrl,
+      'W/"first-bound"',
+      '{"version":"2.9.0","serverTime":"t1"}'
+    );
+
+    let resolveSecond401!: (response: Response) => void;
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(mockResponse({ status: 401 }))
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveSecond401 = resolve;
+          })
+      ) as typeof fetch;
+
+    await expect(fetchServerInfo(token)).rejects.toThrow('Unauthorized');
+    expect(isPersistableEtagScope(getAuthScopeKey(token))).toBe(false);
+    expect(odataEtagCache.get(initialScope, serverInfoUrl)).toBeUndefined();
+
+    // 2. Second request starts while unbound (ephemeral auth-mem: scope) AFTER the first revocation.
+    const secondReq = fetchServerInfo(token);
+
+    // Fresh sequence-guarded CAP verification rebinds the token while the second GET is in flight.
+    const rebindSeq = getODataEtagInvalidationSeq();
+    const reboundScope = bindVerifiedAuthScope(
+      token,
+      {
+        profileId: PROFILE_A_ID,
+        userId: USER_A_SUB,
+        roles: ['hiker'],
+        appMetadata: { provider: 'google' },
+      },
+      rebindSeq
+    );
+    expect(reboundScope).toBe(initialScope);
+    expect(isPersistableEtagScope(getAuthScopeKey(token))).toBe(true);
+    odataEtagCache.set(
+      reboundScope,
+      serverInfoUrl,
+      'W/"rebound-entry"',
+      '{"version":"2.9.0","serverTime":"t2"}'
+    );
+
+    // Second request returns 401 -> must revoke the rebound persistent binding and clear its cache.
+    resolveSecond401(mockResponse({ status: 401 }));
+    await expect(secondReq).rejects.toThrow('Unauthorized');
+
+    expect(isPersistableEtagScope(getAuthScopeKey(token))).toBe(false);
+    expect(odataEtagCache.get(reboundScope, serverInfoUrl)).toBeUndefined();
+    expect(odataEtagCache.exportSnapshot().entries).toEqual([]);
+  });
 });

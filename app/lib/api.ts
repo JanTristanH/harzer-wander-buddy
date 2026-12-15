@@ -7,6 +7,7 @@ import { assertLiveBackend, isStaticWebsite, loadStaticCatalogue, staticStampbox
 import { prepareProfileImageForUpload, type UploadableImage } from '@/lib/image-upload';
 import {
   getAuthScopeKey,
+  getODataEtagInvalidationSeq,
   getODataEtagScopeGeneration,
   invalidateUnauthorizedAuthToken,
   isODataEtagScopeGenerationCurrent,
@@ -835,6 +836,7 @@ async function fetchOData<T>(accessToken: string, url: string) {
   assertLiveBackend();
   const authScope = getAuthScopeKey(accessToken);
   const scopeGeneration = getODataEtagScopeGeneration(authScope);
+  const requestInvalidationSeq = getODataEtagInvalidationSeq();
   const cached = odataEtagCache.get(authScope, url);
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -847,7 +849,7 @@ async function fetchOData<T>(accessToken: string, url: string) {
   const response = await fetch(url, { headers });
 
   if (response.status === 401) {
-    invalidateUnauthorizedAuthToken(accessToken, authScope, scopeGeneration);
+    invalidateUnauthorizedAuthToken(accessToken, authScope, scopeGeneration, requestInvalidationSeq);
     const error = new Error('Unauthorized');
     error.name = 'UnauthorizedError';
     throw error;

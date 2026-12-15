@@ -363,12 +363,13 @@ export function revokeVerifiedAuthScope(scope: string): void {
 export function invalidateUnauthorizedAuthToken(
   accessToken: string,
   initialScope: string,
-  initialScopeGeneration: number
+  initialScopeGeneration: number,
+  requestInvalidationSeq: number = initialScopeGeneration
 ): void {
   const tokenHash = sha256Hex(accessToken);
   if (
     !isODataEtagScopeGenerationCurrent(initialScope, initialScopeGeneration) ||
-    (tokenRevocationSeq.get(tokenHash) ?? 0) > initialScopeGeneration
+    (tokenRevocationSeq.get(tokenHash) ?? 0) > requestInvalidationSeq
   ) {
     return;
   }
