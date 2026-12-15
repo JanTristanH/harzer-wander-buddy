@@ -20,6 +20,19 @@ entity AppAnnouncements {
     storeUrl      : String(300);
 }
 
+// Server-controlled update prompts for installed native app versions.
+entity AppUpdatePrompts : cuid, managed {
+    title        : String(80) not null;
+    message      : String(1000) not null;
+    imageUrl     : String(500);
+    actionUrl    : String(500) not null;
+    actionLabel  : String(40);
+    platform     : String(8) not null; // all | ios | android
+    versionRange : String(200);        // empty = every version
+    mode         : String(16) not null; // optional | required
+    active       : Boolean default true;
+}
+
 entity BadgeProfiles {
     key userId : String(255);
     featured : LargeString;
@@ -171,6 +184,10 @@ entity StampNotes : cuid, managed {
 @cds.autoexpose
 entity Tours : cuid, managed {
     previewSvg            : LargeString @readonly;
+    /** Base64 WebP: simplified map with the route, served by GET /tour-preview/:ID.webp */
+    previewImage          : LargeString @readonly;
+    /** Content hash of previewImage; null until rendered, used as cache-busting URL version */
+    previewImageVersion   : String(16) @readonly;
     name                  : String;
     /** distance in meters */
     distance              : Integer64;

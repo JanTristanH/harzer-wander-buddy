@@ -1,3 +1,4 @@
+import { BookletScanner } from '@/components/booklet-scanner';
 import { useIsFocused } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
@@ -34,6 +35,7 @@ const emptyVisitedIllustration = require('@/assets/images/buddy/emptyNotebook.pn
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const [scanning, setScanning] = useState(false);
   const { currentUserProfile, isAuthenticated, isOffline, logoutEverywhere, resetApp } = useAuth();
   const { isAdmin, isResolved } = useAdminAccess();
   const claims = useIdTokenClaims<ProfileClaims & { sub?: string }>();
@@ -181,6 +183,7 @@ export default function ProfileScreen() {
       footerButtons: [
         ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', label: 'Offline-Wanderkarten',
           onPress: () => router.push('/offline-maps' as never) }] : []),
+        { key: 'booklet-scan', label: 'Stempelheft per Kamera erfassen', onPress: () => setScanning(true) },
         { key: 'theme-booklets', label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },
         { key: 'privacy', label: 'Konto und Datenschutz', onPress: () => router.push('/account-privacy' as never) },
         { key: 'legal', label: 'Impressum und Rechtliches', onPress: () => router.push('/legal/imprint' as never) },
@@ -274,5 +277,5 @@ export default function ProfileScreen() {
     );
   }
 
-  return <ProfileView data={viewModel} />;
+  return <><ProfileView data={viewModel} />{scanning && <BookletScanner onClose={() => setScanning(false)} />}</>;
 }

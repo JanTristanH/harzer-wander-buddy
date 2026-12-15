@@ -15,7 +15,8 @@ const fetch = require('node-fetch');
 const routingManager = require('./routingManager');
 const tourAutomation = require('./tour-automation');
 const { createTourPreview } = require('./tour-preview');
-const { compactPositionString } = require('./route-geometry');
+const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
+const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
 
 const MAX_REQUESTS_PER_CALL = process.env.MAX_REQUESTS_PER_CALL ? process.env.MAX_REQUESTS_PER_CALL : 1000;
 const PLACE_SEARCH_MIN_QUERY_LENGTH = 3;
@@ -37,11 +38,15 @@ module.exports = class api extends cds.ApplicationService {
     require('./badge-service')(this);
     require('./theme-collections')(this);
     require('./app-announcements')(this);
+    require('./app-update-prompts')(this);
 
     require('./stamp-notices').register(this);
     require('./special-stamp-catalog').register(this);
 
     this.on('READ', `Stampboxes`, onStampboxesRead.bind(this))
+    this.after('READ', 'Stampboxes', compactCoordinatesResult);
+    this.after('READ', 'ParkingSpots', compactCoordinatesResult);
+    this.after('READ', 'AllPointsOfInterest', compactCoordinatesResult);
 
     this.on('READ', 'Tours', onTourRead.bind(this));
 
@@ -52,6 +57,19 @@ module.exports = class api extends cds.ApplicationService {
 
     this.after('CREATE', 'Tours', async (req) => {
       return upsertTourDetailsById(req, this.entities('hwb.db'));
+    });
+    // A route change via PATCH gets the same validation, stats and previews as a new tour.
+    this.before('UPDATE', 'Tours', async (req) => {
+      if (req.data.idListTravelTimes === undefined) return;
+      if (!String(req.data.idListTravelTimes || '').split(';').some(Boolean)) {
+        return req.reject(400, 'A tour route cannot be cleared; delete the tour instead.');
+      }
+      await prepareCreatedTour.call(this, req);
+      if (req.errors?.length || !req.data.ID) return;
+      // Links first, then the tour row: the same lock order as updateTourByPOIList.
+      const entities = this.entities('hwb.db');
+      await DELETE.from(entities.Tour2TravelTime).where({ tour_ID: req.data.ID });
+      await upsertTourDetailsById(req.data, entities);
     });
 
     this.on('calculateTravelTimesNNearestNeighbors', calculateTravelTimesNNearestNeighbors.bind(this))
@@ -396,9 +414,37 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
   return tours;
 }
 
+function getRequestedSelectColumns(req) {
+  const columns = req?.query?.SELECT?.columns;
+  if (!Array.isArray(columns) || columns.length === 0) {
+    return null;
+  }
+
+  const requested = new Set();
+  for (const col of columns) {
+    if (
+      col === '*' ||
+      (col && typeof col === 'object' && Array.isArray(col.ref) && col.ref.includes('*'))
+    ) {
+      return null;
+    }
+    const name =
+      typeof col === 'string'
+        ? col
+        : col?.as || (Array.isArray(col?.ref) ? col.ref[col.ref.length - 1] : null);
+    if (name) {
+      requested.add(name);
+    }
+  }
+  return requested;
+}
+
 async function onStampboxesRead(req, next) {
   const db = this.entities('hwb.db');
   applyDefaultCurrentValidityFilter(req);
+  // Capture requested columns before the generic DB handler can rewrite SELECT.columns.
+  const requestedColumns = getRequestedSelectColumns(req);
+  const wants = (field) => requestedColumns === null || requestedColumns.has(field);
 
   let bReturnOnlyFirst = false;
   let stampBoxes = await next();
@@ -412,34 +458,56 @@ async function onStampboxesRead(req, next) {
     return bReturnOnlyFirst ? null : [];
   }
 
-  const whereConditions = req.query.SELECT.where || [];
-  const groupFilterStampings = extractFilters(whereConditions, "!=").groupFilterStampings;
-
-  const groupUserIds =
-    groupFilterStampings && groupFilterStampings.trim().length > 0
-      ? await require('./community-safety').visibleUserIds(req, groupFilterStampings.split(',').map(u => u.trim()))
-      : [req.user.id];
+  const wantHasVisited = wants('hasVisited');
+  const wantGroupSize = wants('groupSize');
+  const wantTotalGroupStampings = wants('totalGroupStampings');
+  const wantStampedUserIds = wants('stampedUserIds');
+  const wantStampedUsers = wants('stampedUsers');
+  const needsStampings =
+    wantHasVisited || wantTotalGroupStampings || wantStampedUserIds || wantStampedUsers;
+  const needsGroupUsers = needsStampings || wantGroupSize;
 
   const boxIds = stampBoxes.map(box => box.ID).filter(Boolean);
   if (boxIds.length === 0) return bReturnOnlyFirst ? stampBoxes[0] : stampBoxes;
-  const aStampings = await SELECT.distinct.from(db.Stampings).columns('stamp_ID', 'createdBy')
-    .where({ createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } });
-  const aUsers = await SELECT.from(db.ExternalUsers).where({ ID: { in: groupUserIds } });
-  const usersByStamp = new Map();
-  for (const stamping of aStampings) {
-    if (!usersByStamp.has(stamping.stamp_ID)) usersByStamp.set(stamping.stamp_ID, new Set());
-    usersByStamp.get(stamping.stamp_ID).add(stamping.createdBy);
+
+  let groupUserIds = [];
+  if (needsGroupUsers) {
+    const whereConditions = req.query.SELECT.where || [];
+    const groupFilterStampings = extractFilters(whereConditions, "!=").groupFilterStampings;
+
+    groupUserIds =
+      groupFilterStampings && groupFilterStampings.trim().length > 0
+        ? await require('./community-safety').visibleUserIds(req, groupFilterStampings.split(',').map(u => u.trim()))
+        : [req.user.id];
   }
 
-  const result = stampBoxes.map(box => {
-    const stampedUserIds = [...(usersByStamp.get(box.ID) || [])];
+  const usersByStamp = new Map();
+  const stampedUserIdSet = new Set();
+  if (needsStampings && groupUserIds.length > 0) {
+    const aStampings = await SELECT.distinct.from(db.Stampings).columns('stamp_ID', 'createdBy')
+      .where({ createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } });
+    for (const stamping of aStampings) {
+      if (!usersByStamp.has(stamping.stamp_ID)) usersByStamp.set(stamping.stamp_ID, new Set());
+      usersByStamp.get(stamping.stamp_ID).add(stamping.createdBy);
+      stampedUserIdSet.add(stamping.createdBy);
+    }
+  }
 
-    // Populate the custom fields:
-    box.hasVisited = stampedUserIds.includes(req.user.id);
-    box.groupSize = groupUserIds.length;
-    box.totalGroupStampings = stampedUserIds.length;
-    box.stampedUserIds = stampedUserIds;
-    box.stampedUsers = aUsers.filter(u => stampedUserIds.includes(u.ID));
+  const aUsers = wantStampedUsers && stampedUserIdSet.size > 0
+    ? await SELECT.from(db.ExternalUsers)
+      .columns('ID', 'name', 'picture')
+      .where({ ID: { in: [...stampedUserIdSet] } })
+    : [];
+
+  const result = stampBoxes.map(box => {
+    const stampedUserIds = needsStampings ? [...(usersByStamp.get(box.ID) || [])] : [];
+
+    // Populate only the requested synthetic fields:
+    if (wantHasVisited) box.hasVisited = stampedUserIds.includes(req.user.id);
+    if (wantGroupSize) box.groupSize = groupUserIds.length;
+    if (wantTotalGroupStampings) box.totalGroupStampings = stampedUserIds.length;
+    if (wantStampedUserIds) box.stampedUserIds = stampedUserIds;
+    if (wantStampedUsers) box.stampedUsers = aUsers.filter(u => stampedUserIds.includes(u.ID));
 
     if(box.Stampings){
       // XXX path authorization on expands only applies on HANA :(
@@ -601,6 +669,10 @@ async function prepareCreatedTour(req) {
   const db = this.entities('hwb.db');
   const ids = (req.data.idListTravelTimes || '').split(';').filter(Boolean);
   if (!ids.length) return;
+  // Tour2TravelTime.rank is Int16 and ranks advance in steps of 512.
+  if (ids.length * 512 > 32767) {
+    return req.reject(400, 'A tour can contain at most 63 route segments.');
+  }
   const edges = await SELECT.from(db.TravelTimes).where({ ID: { in: ids } });
   const byId = new Map(edges.map(edge => [edge.ID, edge]));
   if (ids.some(id => !byId.has(id)) || new Set(ids).size !== ids.length) {
@@ -623,12 +695,20 @@ async function prepareCreatedTour(req) {
 }
 
 async function ensureTourPreviews(db, tours) {
-  const missing = (tours || []).filter(tour => !tour.previewSvg && tour.idListTravelTimes);
-  const ids = [...new Set(missing.flatMap(tour => tour.idListTravelTimes.split(';').filter(Boolean)))];
+  const list = tours || [];
+  // The map image is identified by its route: GET /tour-preview/<ID>.webp?v=<version>
+  // renders it on demand, so reading the list never waits for rendering.
+  const mapPreviews = Boolean(tileJsonUrl());
+  for (const tour of list) {
+    if (!('previewImageVersion' in tour)) continue;
+    tour.previewImageVersion = mapPreviews ? routePreviewVersion(tour.idListTravelTimes) : null;
+  }
+  const missingSvg = list.filter(tour => !tour.previewSvg && tour.idListTravelTimes);
+  const ids = [...new Set(missingSvg.flatMap(tour => tour.idListTravelTimes.split(';').filter(Boolean)))];
   if (!ids.length) return;
   const edges = await SELECT.from(db.TravelTimes).columns('ID', 'positionString').where({ ID: { in: ids } });
   const byId = new Map(edges.map(edge => [edge.ID, edge]));
-  for (const tour of missing) {
+  for (const tour of missingSvg) {
     tour.previewSvg = createTourPreview(tour.idListTravelTimes.split(';').map(id => byId.get(id)).filter(Boolean));
     if (tour.previewSvg) await UPDATE(db.Tours).set({ previewSvg: tour.previewSvg }).where({ ID: tour.ID });
   }

@@ -3,7 +3,8 @@ import { filterFeedback, StampCatalogFilters, StampFilterScroll } from '@/compon
 import { matchesStampType, regularStampCounts, stampThemes, matchesStampTheme, SPECIAL_STAMP_COLOR, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { useOfflineVisits } from '@/lib/offline-visits';
-import { Feather } from '@expo/vector-icons';
+import { invalidateVisitQueries } from '@/lib/query-invalidation';
+import { Feather, MaterialIcons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -29,6 +30,7 @@ import {
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BookletScanner } from '@/components/booklet-scanner';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { CompletionConfetti, useCompletionConfetti } from '@/components/completion-confetti';
 import { GroupSelector } from '@/components/group-selector';
@@ -45,6 +47,7 @@ import { useHikingGroup } from '@/lib/hiking-group';
 import { useBadgeAlbum } from '@/lib/badges';
 import { useFilteredStampsOverviewQuery, useGuestFilteredStampsOverviewQuery } from '@/lib/queries';
 import { isStaticWebsite, openStaticStampArticle } from '@/lib/static-website';
+import { getFloatingActionBottomOffset } from '@/lib/tab-bar-layout';
 
 type FilterKey = 'all' | 'visited' | 'open' | 'near' | 'relocated';
 type LocationState = 'idle' | 'loading' | 'granted' | 'denied';
@@ -68,6 +71,7 @@ const DEFAULT_CONTROLS_HEIGHT = 124;
 const STAMP_LIST_START_INDEX = 2;
 const GROUP_STAMP_ROW_HEIGHT = 208;
 const FAST_SCROLLER_HIDE_DELAY_MS = 850;
+const SCANNER_BUTTON_SCROLL_IDLE_MS = 200;
 const FAST_SCROLLER_THUMB_HEIGHT = 44;
 const FAST_SCROLLER_PREVIEW_HEIGHT = 48;
 const FAST_SCROLLER_TRACK_HEIGHT = 580;
@@ -177,6 +181,25 @@ export default function StampsScreen() {
   const offlineVisits = useOfflineVisits();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
   const insets = useSafeAreaInsets();
+  const [isBookletScannerOpen, setIsBookletScannerOpen] = useState(false);
+  const [isListScrolling, setIsListScrolling] = useState(false);
+  const scrollIdleTimeout = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (scrollIdleTimeout.current !== null) clearTimeout(scrollIdleTimeout.current);
+  }, []);
+
+  const markListScrolling = useCallback(() => {
+    if (scrollIdleTimeout.current === null) {
+      setIsListScrolling(true);
+    } else {
+      clearTimeout(scrollIdleTimeout.current);
+    }
+    scrollIdleTimeout.current = setTimeout(() => {
+      scrollIdleTimeout.current = null;
+      setIsListScrolling(false);
+    }, SCANNER_BUTTON_SCROLL_IDLE_MS);
+  }, []);
+
   const [selectionMode, setSelectionMode] = useState(false);
   const [heroHeight, setHeroHeight] = useState<number>();
   const [selectionPinned, setSelectionPinned] = useState(false);
@@ -246,7 +269,7 @@ export default function StampsScreen() {
   const guestQuery = useGuestFilteredStampsOverviewQuery(backendFilter, {
     enabled: !isAuthenticated,
   });
-  const { data, error, isFetching, isPending, refetch } = isAuthenticated ? authenticatedQuery : guestQuery;
+  const { data, error, isFetching, isPending, isPaused, refetch } = isAuthenticated ? authenticatedQuery : guestQuery;
   const listRef = React.useRef<FlatList<ListEntry> | null>(null);
   const hideFastScrollerTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const stamps = data?.stamps ?? EMPTY_STAMPS;
@@ -367,7 +390,7 @@ export default function StampsScreen() {
       if (confirmedIds.length && currentUserProfile?.id) {
         publishStampingSuccess({ owner: currentUserProfile.id, visitIds: confirmedIds });
       }
-      await queryClient.invalidateQueries();
+      await invalidateVisitQueries(queryClient);
       if (!mounted.current) return;
       if (!remove && !offlineVisits.canRecord && completed > 0 && failedIds.length === 0) {
         setCelebrationCount(completed);
@@ -422,7 +445,7 @@ export default function StampsScreen() {
       setShowRemoveConfirmation(true);
     } else {
       showBulkToast('Keine Besuche zum Entfernen vorhanden.');
-      await queryClient.invalidateQueries();
+      await invalidateVisitQueries(queryClient);
     }
   }, [accessToken, canPerformWrites, hasPendingSelection, currentUserProfile?.id, selectedIds, logout, showBulkToast, queryClient]);
 
@@ -1154,6 +1177,24 @@ export default function StampsScreen() {
   }, [refetch]);
   const keyExtractor = useCallback((item: ListEntry) => item.key, []);
 
+  if (isPaused && !data) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.centered}>
+          <Text style={styles.errorTitle}>Stempelstellen offline nicht verfügbar</Text>
+          <Text accessibilityRole="alert" style={styles.errorBody}>
+            Diese Liste ist noch nicht auf deinem Gerät gespeichert. Sobald du wieder online bist, lädt sie automatisch.
+          </Text>
+          {backendFilter === 'relocated' ? (
+            <Pressable accessibilityRole="button" onPress={resetFilters} style={[styles.filterPill, styles.filterPillActive]}>
+              <Text style={styles.filterPillLabelActive}>Alle Stempelstellen anzeigen</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   if (isPending && !data) {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -1307,6 +1348,7 @@ export default function StampsScreen() {
             }
           }}
           onScroll={({ nativeEvent }) => {
+            markListScrolling();
             const pin = nativeEvent.contentOffset.y > introHeight - 40;
             setSelectionPinned((current) => current === pin ? current : pin);
             if (!isThumbDragging) {
@@ -1373,8 +1415,25 @@ export default function StampsScreen() {
             </View>
           </View>
         ) : null}
+        {isAuthenticated && !selectionMode && !isListScrolling && !isThumbDragging && !isBookletScannerOpen ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Stempelheft per Kamera erfassen"
+            testID="stamps-booklet-scan-button"
+            onPress={() => setIsBookletScannerOpen(true)}
+            style={({ pressed }) => [
+              styles.bookletScanButton,
+              { bottom: getFloatingActionBottomOffset(insets.bottom) - insets.bottom },
+              pressed && { opacity: 0.8 },
+            ]}>
+            <MaterialIcons name="auto-awesome" size={25} color="#2e6b4b" />
+          </Pressable>
+        ) : null}
         <CompletionConfetti visible={isCompletionConfettiVisible} progress={completionConfettiProgress} />
       </View>
+      {isAuthenticated && isBookletScannerOpen ? (
+        <BookletScanner onClose={() => setIsBookletScannerOpen(false)} />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -1408,6 +1467,22 @@ const styles = StyleSheet.create({
   },
   list: {
     flex: 1,
+  },
+  bookletScanButton: {
+    position: 'absolute',
+    right: 20,
+    zIndex: 12,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#e0ecdc',
+    shadowColor: AppColors.shadow,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 20,
+    elevation: 3,
   },
   listContent: {
     paddingTop: LIST_TOP_PADDING,

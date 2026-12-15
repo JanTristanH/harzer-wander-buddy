@@ -21,7 +21,7 @@ import {
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { isNetworkUnavailableError, requireOnlineForWrite } from '@/lib/offline-write';
-import { queryKeys, useMapDataQuery } from '@/lib/queries';
+import { invalidateParkingCatalogQueries, useParkingDetailQuery } from '@/lib/queries';
 
 type Claims = {
   sub?: string;
@@ -115,7 +115,9 @@ export default function AdminParkingEditorScreen() {
   const claims = useIdTokenClaims<Claims>();
   const queryClient = useQueryClient();
   const { accessToken, canPerformWrites, isOffline, logout } = useAuth();
-  const { data, error, isPending, refetch } = useMapDataQuery();
+  const { data, error, isPending, isPlaceholderData, refetch } = useParkingDetailQuery(
+    !isCreateMode ? parkingIdParam : undefined
+  );
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [imageUrlText, setImageUrlText] = useState('');
@@ -132,12 +134,12 @@ export default function AdminParkingEditorScreen() {
   const lastMapCoordinateRef = useRef<{ latitude: number; longitude: number } | null>(null);
 
   const editedParking = useMemo(() => {
-    if (isCreateMode || !parkingIdParam) {
+    if (isCreateMode || !parkingIdParam || isPlaceholderData) {
       return null;
     }
 
-    return data?.parkingSpots.find((parking) => parking.ID === parkingIdParam) ?? null;
-  }, [data?.parkingSpots, isCreateMode, parkingIdParam]);
+    return data?.parking?.ID === parkingIdParam ? data.parking : null;
+  }, [data?.parking, isCreateMode, isPlaceholderData, parkingIdParam]);
 
   useEffect(() => {
     if (isCreateMode) {
@@ -337,10 +339,7 @@ export default function AdminParkingEditorScreen() {
   }, [description, imageUrlText, latitudeText, longitudeText, name]);
 
   const invalidateAdminQueries = useCallback(async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.mapData(claims?.sub) }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.parkingDetail(claims?.sub, parkingIdParam) }),
-    ]);
+    await invalidateParkingCatalogQueries(queryClient, claims?.sub, parkingIdParam);
   }, [claims?.sub, parkingIdParam, queryClient]);
 
   const handleSave = useCallback(async () => {
@@ -382,12 +381,21 @@ export default function AdminParkingEditorScreen() {
         throw new Error('Parkplatz konnte nicht geladen werden.');
       }
 
+      const hasLatitudeChange =
+        typeof editedParking.latitude !== 'number' ||
+        !Number.isFinite(editedParking.latitude) ||
+        Math.abs(editedParking.latitude - nextPayload.latitude) > 0.0000001;
+      const hasLongitudeChange =
+        typeof editedParking.longitude !== 'number' ||
+        !Number.isFinite(editedParking.longitude) ||
+        Math.abs(editedParking.longitude - nextPayload.longitude) > 0.0000001;
+
       const updatePayload: Partial<AdminParkingSpotMutationInput> = {
         name: nextPayload.name,
         description: nextPayload.description,
         image: nextPayload.image,
-        latitude: nextPayload.latitude,
-        longitude: nextPayload.longitude,
+        ...(hasLatitudeChange ? { latitude: nextPayload.latitude } : {}),
+        ...(hasLongitudeChange ? { longitude: nextPayload.longitude } : {}),
       };
 
       if (!hasMeaningfulParkingChange(editedParking, updatePayload)) {
@@ -535,7 +543,8 @@ export default function AdminParkingEditorScreen() {
     return null;
   }, [isLocationSearchLoading, locationResults.length, locationSearchError, locationSearchQuery]);
 
-  const showNotFound = !isCreateMode && !isPending && !editedParking;
+  const isLoadingParking = !isCreateMode && (isPending || isPlaceholderData);
+  const showNotFound = !isCreateMode && !isLoadingParking && !editedParking;
 
   return (
     <AdminGuard>
@@ -557,7 +566,7 @@ export default function AdminParkingEditorScreen() {
             </View>
           </View>
 
-          {isPending ? (
+          {isLoadingParking ? (
             <View style={styles.skeletonWrap}>
               <SkeletonBlock height={52} radius={14} width="100%" />
               <SkeletonBlock height={120} radius={14} width="100%" />
