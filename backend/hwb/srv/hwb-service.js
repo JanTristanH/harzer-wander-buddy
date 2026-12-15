@@ -15,6 +15,7 @@ const fetch = require('node-fetch');
 const routingManager = require('./routingManager');
 const tourAutomation = require('./tour-automation');
 const { createTourPreview } = require('./tour-preview');
+const { renderTourMapPreview } = require('./tour-preview-map');
 const { compactPositionString } = require('./route-geometry');
 
 const MAX_REQUESTS_PER_CALL = process.env.MAX_REQUESTS_PER_CALL ? process.env.MAX_REQUESTS_PER_CALL : 1000;
@@ -669,19 +670,72 @@ async function prepareCreatedTour(req) {
     totalElevationGain: ordered.reduce((sum, edge) => sum + (Number(edge.elevationGain) || 0), 0),
     totalElevationLoss: ordered.reduce((sum, edge) => sum + (Number(edge.elevationLoss) || 0), 0),
     previewSvg: createTourPreview(ordered),
+    previewImage: null,
   });
 }
 
+const MAP_PREVIEW_BUDGET_MS = 1500;
+const MAP_PREVIEWS_PER_REQUEST = 6;
+const MAP_PREVIEW_RETRY_MS = 10 * 60 * 1000;
+const mapPreviewsInFlight = new Map();
+const mapPreviewFailures = new Map();
+const previewLog = cds.log('tour-preview');
+
 async function ensureTourPreviews(db, tours) {
-  const missing = (tours || []).filter(tour => !tour.previewSvg && tour.idListTravelTimes);
-  const ids = [...new Set(missing.flatMap(tour => tour.idListTravelTimes.split(';').filter(Boolean)))];
+  const list = tours || [];
+  const missingSvg = list.filter(tour => !tour.previewSvg && tour.idListTravelTimes);
+  // Only render map images when the client selected the column (null, not undefined).
+  const now = Date.now();
+  const missingImage = list.filter(tour => tour.previewImage === null && tour.idListTravelTimes
+    && !(now - (mapPreviewFailures.get(tour.ID) || 0) < MAP_PREVIEW_RETRY_MS))
+    .slice(0, MAP_PREVIEWS_PER_REQUEST);
+  const ids = [...new Set([...missingSvg, ...missingImage]
+    .flatMap(tour => tour.idListTravelTimes.split(';').filter(Boolean)))];
   if (!ids.length) return;
   const edges = await SELECT.from(db.TravelTimes).columns('ID', 'positionString').where({ ID: { in: ids } });
   const byId = new Map(edges.map(edge => [edge.ID, edge]));
-  for (const tour of missing) {
-    tour.previewSvg = createTourPreview(tour.idListTravelTimes.split(';').map(id => byId.get(id)).filter(Boolean));
+  const edgesOf = tour => tour.idListTravelTimes.split(';').map(id => byId.get(id)).filter(Boolean);
+  for (const tour of missingSvg) {
+    tour.previewSvg = createTourPreview(edgesOf(tour));
     if (tour.previewSvg) await UPDATE(db.Tours).set({ previewSvg: tour.previewSvg }).where({ ID: tour.ID });
   }
+  if (!missingImage.length) return;
+  const renders = missingImage.map(tour => mapPreviewFor(db, tour, edgesOf(tour))
+    .then(image => { if (image) tour.previewImage = image; }));
+  // Tile downloads may be slow: answer within the budget, the rest is persisted in the background.
+  let timer;
+  await Promise.race([
+    Promise.all(renders),
+    new Promise(resolve => { timer = setTimeout(resolve, MAP_PREVIEW_BUDGET_MS); }),
+  ]);
+  clearTimeout(timer);
+}
+
+function mapPreviewFor(db, tour, edges) {
+  const key = `${tour.ID}:${tour.idListTravelTimes}`;
+  if (mapPreviewsInFlight.has(key)) return mapPreviewsInFlight.get(key);
+  const render = renderTourMapPreview(edges)
+    .catch(error => {
+      previewLog.warn(`Map preview for tour ${tour.ID} failed: ${error.message}`);
+      return null;
+    })
+    .then(image => {
+      if (!image) mapPreviewFailures.set(tour.ID, Date.now());
+      return image;
+    });
+  mapPreviewsInFlight.set(key, render);
+  cds.spawn({}, async tx => {
+    try {
+      const image = await render;
+      if (image) {
+        await tx.run(UPDATE(db.Tours).set({ previewImage: image })
+          .where({ ID: tour.ID, idListTravelTimes: tour.idListTravelTimes }));
+      }
+    } finally {
+      mapPreviewsInFlight.delete(key);
+    }
+  });
+  return render;
 }
 
 function upsertTourDetailsById(req, entities) {
@@ -933,7 +987,7 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     const geometry = await SELECT.from(TravelTimes).columns('ID', 'positionString')
       .where({ ID: { in: orderedTravelTimes.map(edge => edge.ID) } });
     const byId = new Map(geometry.map(edge => [edge.ID, edge]));
-    await UPDATE(Tours).set({ previewSvg: createTourPreview(orderedTravelTimes.map(edge => byId.get(edge.ID) || edge)) }).where({ ID: id });
+    await UPDATE(Tours).set({ previewSvg: createTourPreview(orderedTravelTimes.map(edge => byId.get(edge.ID) || edge)), previewImage: null }).where({ ID: id });
   }
   oTour.idListTravelTimes = idListTravelTimes;
   oTour.newStampCountForUser = newStampCountForUser;

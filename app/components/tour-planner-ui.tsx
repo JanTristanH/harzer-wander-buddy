@@ -149,11 +149,49 @@ export function PlannerStepper({
 
 export function TourThumbnail({
   svg,
+  image,
   size = 100,
 }: {
   svg?: string;
+  /** Server-rendered raster map preview; preferred over the plain route SVG. */
+  image?: string;
   size?: number;
 }) {
+  if (image) {
+    return (
+      <View
+        style={{
+          width: size,
+          height: size,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+        <View style={{ width: size, aspectRatio: 4 / 3, borderRadius: 14, overflow: 'hidden' }}>
+          <Image
+            source={{ uri: image }}
+            contentFit="cover"
+            accessibilityLabel="Kartenvorschau des tatsächlichen Routenverlaufs"
+            style={{ width: '100%', height: '100%' }}
+          />
+          <Text
+            accessibilityLabel="Kartendaten © OpenStreetMap-Mitwirkende"
+            style={{
+              position: 'absolute',
+              right: 0,
+              bottom: 0,
+              paddingHorizontal: 3,
+              borderTopLeftRadius: 4,
+              backgroundColor: 'rgba(255,255,255,0.75)',
+              color: '#4f5a49',
+              fontSize: 6,
+              lineHeight: 8,
+            }}>
+            © OSM
+          </Text>
+        </View>
+      </View>
+    );
+  }
   return svg ? (
     <Image
       source={{
