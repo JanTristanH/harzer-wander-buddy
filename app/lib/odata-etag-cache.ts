@@ -30,9 +30,9 @@ export type ODataEtagCacheSnapshot = {
 };
 
 export type VerifiedAuthSessionIdentity = {
-  userId: string;
   profileId: string;
   roles?: readonly string[];
+  userId?: string;
   appMetadata?: unknown;
 };
 
@@ -258,7 +258,7 @@ export function bindVerifiedAuthScope(
   const supabaseOrigin = resolveTrustedSupabaseOrigin();
   const userId = typeof identity.userId === 'string' ? identity.userId.trim() : '';
   const profileId = typeof identity.profileId === 'string' ? identity.profileId.trim() : '';
-  if (!supabaseOrigin || !userId || !profileId) {
+  if (!supabaseOrigin || !profileId) {
     return getEphemeralAuthScopeKey(accessToken);
   }
 
@@ -268,7 +268,7 @@ export function bindVerifiedAuthScope(
     backendUrl: appConfig.backendUrl ?? '',
     authMode: appConfig.authMode,
     supabaseOrigin,
-    userId,
+    userId: userId || null,
     profileId,
     roles: normalizeRoles(identity.roles),
     appMetadata: identity.appMetadata ?? null,
@@ -290,16 +290,45 @@ export function bindVerifiedAuthScope(
   return scope;
 }
 
+let globalInvalidationSeq = 0;
+const scopeInvalidationSeq = new Map<string, number>();
+
+function bumpScopeInvalidation(scope: string): void {
+  const next = Math.max(globalInvalidationSeq, scopeInvalidationSeq.get(scope) ?? 0) + 1;
+  scopeInvalidationSeq.set(scope, next);
+}
+
+function bumpGlobalInvalidation(): void {
+  let maxSeq = globalInvalidationSeq;
+  for (const seq of scopeInvalidationSeq.values()) {
+    if (seq > maxSeq) {
+      maxSeq = seq;
+    }
+  }
+  globalInvalidationSeq = maxSeq + 1;
+  scopeInvalidationSeq.clear();
+}
+
+export function getODataEtagScopeGeneration(scope: string): number {
+  return Math.max(globalInvalidationSeq, scopeInvalidationSeq.get(scope) ?? 0);
+}
+
+export function isODataEtagScopeGenerationCurrent(scope: string, generation: number): boolean {
+  return getODataEtagScopeGeneration(scope) === generation;
+}
+
 export function revokeVerifiedAuthScope(scope: string): void {
   for (const [tokenHash, boundScope] of verifiedScopesByTokenHash.entries()) {
     if (boundScope === scope) {
       verifiedScopesByTokenHash.delete(tokenHash);
     }
   }
+  bumpScopeInvalidation(scope);
 }
 
 export function clearVerifiedAuthScopes(): void {
   verifiedScopesByTokenHash.clear();
+  bumpGlobalInvalidation();
 }
 
 export function isPersistableEtagScope(scope: string): boolean {
@@ -667,14 +696,6 @@ let persistEpoch = 0;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingPersistWrite: Promise<void> = Promise.resolve();
 let storagePurgePending = false;
-
-export function getODataEtagCacheGeneration(): number {
-  return persistEpoch;
-}
-
-export function isODataEtagCacheGenerationCurrent(generation: number): boolean {
-  return generation === persistEpoch;
-}
 
 function cancelPendingPersistTimer(): void {
   if (persistTimer !== null) {

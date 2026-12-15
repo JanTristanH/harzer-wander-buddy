@@ -7,8 +7,8 @@ import { assertLiveBackend, isStaticWebsite, loadStaticCatalogue, staticStampbox
 import { prepareProfileImageForUpload, type UploadableImage } from '@/lib/image-upload';
 import {
   getAuthScopeKey,
-  getODataEtagCacheGeneration,
-  isODataEtagCacheGenerationCurrent,
+  getODataEtagScopeGeneration,
+  isODataEtagScopeGenerationCurrent,
   odataEtagCache,
   PUBLIC_ETAG_SCOPE,
 } from '@/lib/odata-etag-cache';
@@ -832,8 +832,8 @@ async function readErrorBody(response: Response) {
 
 async function fetchOData<T>(accessToken: string, url: string) {
   assertLiveBackend();
-  const cacheGeneration = getODataEtagCacheGeneration();
   const authScope = getAuthScopeKey(accessToken);
+  const scopeGeneration = getODataEtagScopeGeneration(authScope);
   const cached = odataEtagCache.get(authScope, url);
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -846,7 +846,7 @@ async function fetchOData<T>(accessToken: string, url: string) {
   const response = await fetch(url, { headers });
 
   if (response.status === 401) {
-    if (isODataEtagCacheGenerationCurrent(cacheGeneration)) {
+    if (isODataEtagScopeGenerationCurrent(authScope, scopeGeneration)) {
       odataEtagCache.clear(authScope);
     }
     const error = new Error('Unauthorized');
@@ -855,7 +855,7 @@ async function fetchOData<T>(accessToken: string, url: string) {
   }
 
   if (response.status === 304) {
-    if (!cached || !isODataEtagCacheGenerationCurrent(cacheGeneration)) {
+    if (!cached || !isODataEtagScopeGenerationCurrent(authScope, scopeGeneration)) {
       throw new Error('Cached OData response invalidated while conditional request was in flight');
     }
     return JSON.parse(cached.bodyText) as T;
@@ -871,7 +871,7 @@ async function fetchOData<T>(accessToken: string, url: string) {
   }
 
   const data = (await response.json()) as T;
-  if (isODataEtagCacheGenerationCurrent(cacheGeneration)) {
+  if (isODataEtagScopeGenerationCurrent(authScope, scopeGeneration)) {
     const etag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
     const cacheControl =
       typeof response.headers?.get === 'function' ? response.headers.get('cache-control') : null;
@@ -896,7 +896,7 @@ export function fetchServerInfo(accessToken: string) {
 
 async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
   assertLiveBackend();
-  const cacheGeneration = getODataEtagCacheGeneration();
+  const scopeGeneration = getODataEtagScopeGeneration(PUBLIC_ETAG_SCOPE);
   const cached = odataEtagCache.get(PUBLIC_ETAG_SCOPE, url);
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -911,7 +911,7 @@ async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
   });
 
   if (response.status === 304) {
-    if (!cached || !isODataEtagCacheGenerationCurrent(cacheGeneration)) {
+    if (!cached || !isODataEtagScopeGenerationCurrent(PUBLIC_ETAG_SCOPE, scopeGeneration)) {
       throw new Error('Cached OData response invalidated while conditional request was in flight');
     }
     return JSON.parse(cached.bodyText) as T;
@@ -927,7 +927,7 @@ async function fetchPublicOData<T>(url: string, signal?: AbortSignal) {
   }
 
   const data = (await response.json()) as T;
-  if (isODataEtagCacheGenerationCurrent(cacheGeneration)) {
+  if (isODataEtagScopeGenerationCurrent(PUBLIC_ETAG_SCOPE, scopeGeneration)) {
     const etag = typeof response.headers?.get === 'function' ? response.headers.get('etag') : null;
     const cacheControl =
       typeof response.headers?.get === 'function' ? response.headers.get('cache-control') : null;

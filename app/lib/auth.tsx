@@ -225,13 +225,11 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     clearVerifiedAuthScopes();
     await queryClient.cancelQueries(); queryClient.clear(); await clearPersistedQueryCache();
   }, []);
-  const bindSessionEtagScope = useCallback((activeSession: Session | null, profile: CurrentUserProfileData | null) => {
-    if (!activeSession?.access_token || !activeSession.user?.id || !profile?.id) return;
-    bindVerifiedAuthScope(activeSession.access_token, {
-      userId: activeSession.user.id,
+  const bindSessionEtagScope = useCallback((accessToken: string | null | undefined, profile: CurrentUserProfileData | null) => {
+    if (!accessToken || !profile?.id) return;
+    bindVerifiedAuthScope(accessToken, {
       profileId: profile.id,
       roles: profile.roles,
-      appMetadata: activeSession.user.app_metadata,
     });
   }, []);
   const applySession = useCallback(async (next: Session | null) => {
@@ -264,7 +262,6 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     // Older versions stored the profile directly, without a freshness timestamp.
     const snapshot = stored ? JSON.parse(stored) : null;
     const cached: CurrentUserProfileData | null = snapshot?.profile ?? snapshot;
-    bindSessionEtagScope(next, cached);
     live.current = next;
     liveProfile.current = cached;
     setSession(next);
@@ -274,10 +271,16 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     try {
       const profile = await fetchCurrentUserProfile(next.access_token);
       if (turn !== revision.current) return;
-      bindSessionEtagScope(next, profile);
-      liveProfile.current = profile;
       await storeProfile(next.user.id, profile);
-      if (turn === revision.current) setProfile(profile);
+      if (turn !== revision.current) {
+        if (!live.current || live.current.user.id !== next.user.id) {
+          void authStorage.removeItem(profileKey(next.user.id)).catch(() => undefined);
+        }
+        return;
+      }
+      bindSessionEtagScope(next.access_token, profile);
+      liveProfile.current = profile;
+      setProfile(profile);
     } catch (error) {
       if (turn === revision.current && error instanceof Error && error.name === 'UnauthorizedError') {
         live.current = null; liveProfile.current = null; setSession(null); setProfile(null); await clearCaches();
@@ -371,19 +374,25 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     const { data, error } = await getSupabase().auth.getSession();
     if (turn !== revision.current || live.current?.user.id !== owner || data.session?.user.id !== owner) return null;
     if (error || !data.session || (data.session.expires_at || 0) <= Date.now() / 1000) return null;
-    bindSessionEtagScope(data.session, liveProfile.current);
     return data.session.access_token;
-  }, [bindSessionEtagScope, isOffline]);
+  }, [isOffline]);
   const preloadCurrentUserProfile = useCallback(async () => {
     const token = await getValidAccessToken(); if (!token) return null;
     const turn = revision.current;
+    const ownerId = live.current?.user.id ?? null;
     const profile = await fetchCurrentUserProfile(token);
     if (turn !== revision.current) return null;
-    liveProfile.current = profile;
-    if (live.current) {
-      bindSessionEtagScope({ ...live.current, access_token: token }, profile);
-      await storeProfile(live.current.user.id, profile);
+    if (ownerId) {
+      await storeProfile(ownerId, profile);
+      if (turn !== revision.current) {
+        if (!live.current || live.current.user.id !== ownerId) {
+          void authStorage.removeItem(profileKey(ownerId)).catch(() => undefined);
+        }
+        return null;
+      }
     }
+    liveProfile.current = profile;
+    bindSessionEtagScope(token, profile);
     setProfile(profile);
     return profile;
   }, [bindSessionEtagScope, getValidAccessToken]);

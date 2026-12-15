@@ -906,4 +906,58 @@ describe('fetchOData & fetchPublicOData ETag integration', () => {
     await expect(inFlight304).rejects.toThrow(/invalidated/i);
     expect(odataEtagCache.get(scopeA, serverInfoUrl)).toBeUndefined();
   });
+
+  it('prevents an in-flight 200 or 304 from repopulating or reusing a scope invalidated by a concurrent 401', async () => {
+    const token = makeSupabaseJwt({ sub: USER_A_SUB }, 'sig-401-race');
+    const scope = bindUserToken(token);
+    const serverInfoUrl = 'https://example.test/odata/v4/api/getServerInfo()';
+
+    // 1. Two concurrent GETs: first resolves 401 (clears & revokes scope), second resolves 200
+    let resolve401!: (response: Response) => void;
+    let resolveLate200!: (response: Response) => void;
+    global.fetch = jest
+      .fn()
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolve401 = resolve; }))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveLate200 = resolve; })) as typeof fetch;
+
+    const req1 = fetchServerInfo(token);
+    const req2 = fetchServerInfo(token);
+
+    resolve401(mockResponse({ status: 401 }));
+    await expect(req1).rejects.toThrow('Unauthorized');
+
+    resolveLate200(
+      mockResponse({
+        status: 200,
+        body: { version: '2.9.0', serverTime: 'late-200' },
+        headers: { etag: 'W/"late-after-401"' },
+      })
+    );
+    await req2;
+
+    expect(odataEtagCache.get(scope, serverInfoUrl)).toBeUndefined();
+    expect(odataEtagCache.exportSnapshot().entries).toEqual([]);
+    expect(isPersistableEtagScope(getAuthScopeKey(token))).toBe(false);
+
+    // 2. Two concurrent GETs with pre-cached entry: first resolves 401, second resolves 304
+    const scope2 = bindUserToken(token);
+    odataEtagCache.set(scope2, serverInfoUrl, 'W/"pre-401"', '{"version":"stale-before-401","serverTime":"t0"}');
+    let resolve401For304!: (response: Response) => void;
+    let resolveLate304!: (response: Response) => void;
+    global.fetch = jest
+      .fn()
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolve401For304 = resolve; }))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveLate304 = resolve; })) as typeof fetch;
+
+    const req3 = fetchServerInfo(token);
+    const req4 = fetchServerInfo(token);
+
+    resolve401For304(mockResponse({ status: 401 }));
+    await expect(req3).rejects.toThrow('Unauthorized');
+
+    resolveLate304(mockResponse({ status: 304, headers: { etag: 'W/"pre-401"' } }));
+    await expect(req4).rejects.toThrow(/invalidated/i);
+    expect(odataEtagCache.get(scope2, serverInfoUrl)).toBeUndefined();
+    expect(odataEtagCache.exportSnapshot().entries).toEqual([]);
+  });
 });
