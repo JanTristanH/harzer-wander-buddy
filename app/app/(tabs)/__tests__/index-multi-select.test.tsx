@@ -151,7 +151,7 @@ it('closes open swipe actions when tapping another row or switching filters', as
   expect(mockPush).toHaveBeenCalledWith('/stamps/visited');
 
   await act(async () => { swipe('visited', -100); });
-  fireEvent.press(screen.getByRole('button', { name: 'Besucht', exact: true }));
+  fireEvent.press(screen.getByRole('button', { name: 'Regulär' }));
   expect(screen.getByTestId('stamp-list-item-visited')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Stempel entfernen' })).toBeNull();
 });
