@@ -291,3 +291,54 @@ test('forced offline sync map queryFn reads fresh post-save stamps after admin s
   expect(client.getQueryState(mapKey)?.isInvalidated).toBe(false);
   unsub();
 });
+
+test('sync resuming while catalog invalidation is underway cannot republish pre-save POI data', async () => {
+  let stampName = 'Brocken';
+  let releaseMetadata!: (value: string | null) => void;
+  let releaseTours!: (value: typeof tours) => void;
+
+  (fetchStampboxes as jest.Mock).mockImplementation(async () => [{ ...stamps[0], name: stampName }]);
+  (fetchTours as jest.Mock).mockImplementationOnce(
+    () => new Promise((resolve) => { releaseTours = resolve; })
+  );
+
+  // Seed cached overview and an active POI picker observer before sync starts.
+  await fetchSharedStampsOverview(client, 'token', 'alice');
+  const poiKey = queryKeys.pointsOfInterest('alice');
+  const poiObserver = new QueryObserver(client, {
+    queryKey: poiKey,
+    queryFn: async () => {
+      const [overview, inactive, parking] = await Promise.all([
+        fetchSharedStampsOverview(client, 'token', 'alice'),
+        fetchSharedInactiveStampPois(client, 'token', 'alice'),
+        fetchSharedParkingSpots(client, 'token', 'alice'),
+      ]);
+      return buildPointsOfInterestFromCatalog(overview.stamps, parking, inactive);
+    },
+  });
+  const unsub = poiObserver.subscribe(() => {});
+  await client.refetchQueries({ queryKey: poiKey });
+  expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp')?.name).toBe('Brocken');
+
+  // Defer the startup metadata read, then resolve it and start catalog invalidation on the same turn.
+  const getItemSpy = jest.spyOn(AsyncStorage, 'getItem').mockImplementationOnce(
+    () => new Promise((resolve) => { releaseMetadata = resolve; })
+  );
+  const pendingSync = runCoreOfflineSync(params());
+  releaseMetadata(null);
+  await Promise.resolve();
+
+  stampName = 'Renamed';
+  await invalidateStampCatalogQueries(client, 'alice', 'stamp');
+  expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp')?.name).toBe('Renamed');
+
+  if (releaseTours) {
+    releaseTours(tours);
+  }
+  await pendingSync;
+
+  expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp')?.name).toBe('Renamed');
+  expect(client.getQueryState(poiKey)?.isInvalidated).toBe(false);
+  getItemSpy.mockRestore();
+  unsub();
+});

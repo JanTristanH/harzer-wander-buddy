@@ -6,7 +6,7 @@ import {
 } from '@/lib/api';
 import {
   CORE_QUERY_STALE_TIME, fetchSharedFriendsOverview, fetchSharedInactiveStampPois, fetchSharedParkingSpots,
-  fetchSharedStampsOverview, getCatalogMutationEpoch, queryKeys, type TourDetailData,
+  fetchSharedStampsOverview, getCatalogMutationEpoch, isCatalogMutationInProgress, queryKeys, type TourDetailData,
 } from '@/lib/queries';
 
 const CORE_SYNC_METADATA_KEY = 'hwb-core-offline-sync-v1';
@@ -69,8 +69,12 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
     return state?.data !== undefined && !state.isInvalidated;
   })) return;
 
+  if (isCatalogMutationInProgress(client, userId)) return;
   const catalogEpoch = getCatalogMutationEpoch(client, userId);
-  const isSyncCurrent = () => current() && getCatalogMutationEpoch(client, userId) === catalogEpoch;
+  const isSyncCurrent = () =>
+    current() &&
+    !isCatalogMutationInProgress(client, userId) &&
+    getCatalogMutationEpoch(client, userId) === catalogEpoch;
 
   const staleTime = params.force ? 0 : CORE_QUERY_STALE_TIME;
   let forceParking = Boolean(params.force);

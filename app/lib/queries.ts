@@ -187,6 +187,7 @@ export function fetchSharedParkingSpots(
   if (
     !refresh &&
     state?.data !== undefined &&
+    !state.isInvalidated &&
     state.fetchStatus !== 'fetching' &&
     age >= 0 &&
     age < CORE_QUERY_STALE_TIME
@@ -201,20 +202,46 @@ export function fetchSharedParkingSpots(
   });
 }
 
-const catalogMutationEpochs = new WeakMap<QueryClient, Map<string, number>>();
+type CatalogMutationState = {
+  epoch: number;
+  activeCount: number;
+};
 
-export function getCatalogMutationEpoch(queryClient: QueryClient, userId?: string) {
-  return catalogMutationEpochs.get(queryClient)?.get(userId ?? 'anonymous') ?? 0;
+const catalogMutationStates = new WeakMap<QueryClient, Map<string, CatalogMutationState>>();
+
+function getOrCreateCatalogMutationState(queryClient: QueryClient, userId?: string): CatalogMutationState {
+  const userKey = userId ?? 'anonymous';
+  let userStates = catalogMutationStates.get(queryClient);
+  if (!userStates) {
+    userStates = new Map();
+    catalogMutationStates.set(queryClient, userStates);
+  }
+  let state = userStates.get(userKey);
+  if (!state) {
+    state = { epoch: 0, activeCount: 0 };
+    userStates.set(userKey, state);
+  }
+  return state;
 }
 
-function bumpCatalogMutationEpoch(queryClient: QueryClient, userId?: string) {
-  const userKey = userId ?? 'anonymous';
-  let userEpochs = catalogMutationEpochs.get(queryClient);
-  if (!userEpochs) {
-    userEpochs = new Map();
-    catalogMutationEpochs.set(queryClient, userEpochs);
-  }
-  userEpochs.set(userKey, (userEpochs.get(userKey) ?? 0) + 1);
+export function getCatalogMutationEpoch(queryClient: QueryClient, userId?: string) {
+  return catalogMutationStates.get(queryClient)?.get(userId ?? 'anonymous')?.epoch ?? 0;
+}
+
+export function isCatalogMutationInProgress(queryClient: QueryClient, userId?: string) {
+  return (catalogMutationStates.get(queryClient)?.get(userId ?? 'anonymous')?.activeCount ?? 0) > 0;
+}
+
+function beginCatalogMutation(queryClient: QueryClient, userId?: string) {
+  const state = getOrCreateCatalogMutationState(queryClient, userId);
+  state.activeCount += 1;
+  state.epoch += 1;
+}
+
+function finishCatalogMutationClearing(queryClient: QueryClient, userId?: string) {
+  const state = getOrCreateCatalogMutationState(queryClient, userId);
+  state.epoch += 1;
+  state.activeCount = Math.max(0, state.activeCount - 1);
 }
 
 export async function invalidateParkingCatalogQueries(
@@ -222,7 +249,7 @@ export async function invalidateParkingCatalogQueries(
   userId?: string,
   parkingId?: string
 ) {
-  bumpCatalogMutationEpoch(queryClient, userId);
+  beginCatalogMutation(queryClient, userId);
   const userKey = userId ?? 'anonymous';
   const parkingKey = queryKeys.parkingSpots(userId);
   const consumerKeys: readonly (readonly unknown[])[] = [
@@ -234,14 +261,20 @@ export async function invalidateParkingCatalogQueries(
   // Cancel matching consumer fetches (e.g. an initial map/POI fetch awaiting
   // fetchSharedParkingSpots) before evicting the shared parking query so no
   // active consumer stays stuck awaiting a cancelled promise.
-  await Promise.all([
-    ...consumerKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
-    queryClient.cancelQueries({ queryKey: parkingKey }),
-  ]);
-  queryClient.removeQueries({ queryKey: parkingKey });
-  await Promise.all(
-    consumerKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey }))
-  );
+  let consumerInvalidations: Promise<void>[] = [];
+  try {
+    await Promise.all([
+      ...consumerKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+      queryClient.cancelQueries({ queryKey: parkingKey }),
+    ]);
+    queryClient.removeQueries({ queryKey: parkingKey });
+    consumerInvalidations = consumerKeys.map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey })
+    );
+  } finally {
+    finishCatalogMutationClearing(queryClient, userId);
+  }
+  await Promise.all(consumerInvalidations);
 }
 
 export async function invalidateStampCatalogQueries(
@@ -249,7 +282,7 @@ export async function invalidateStampCatalogQueries(
   userId?: string,
   stampId?: string
 ) {
-  bumpCatalogMutationEpoch(queryClient, userId);
+  beginCatalogMutation(queryClient, userId);
   const userKey = userId ?? 'anonymous';
   const inactiveStampKey = queryKeys.inactiveStampPois(userId);
   const sourceKeys: readonly (readonly unknown[])[] = [
@@ -267,22 +300,28 @@ export async function invalidateStampCatalogQueries(
 
   // Cancel active consumers and shared source fetches before invalidating so an
   // in-flight initial pre-save load cannot join or cache pre-save stamp data.
-  await Promise.all([
-    ...consumerKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
-    ...sourceKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
-    queryClient.cancelQueries({ queryKey: inactiveStampKey }),
-  ]);
-  queryClient.removeQueries({ queryKey: inactiveStampKey });
+  let invalidations: Promise<void>[] = [];
+  try {
+    await Promise.all([
+      ...consumerKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+      ...sourceKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+      queryClient.cancelQueries({ queryKey: inactiveStampKey }),
+    ]);
+    queryClient.removeQueries({ queryKey: inactiveStampKey });
 
-  // Invalidate sources first so every shared cache is synchronously marked stale
-  // before derived consumers (map, POI picker, profile) restart their fetches.
-  const sourceInvalidations = sourceKeys.map((queryKey) =>
-    queryClient.invalidateQueries({ queryKey })
-  );
-  const consumerInvalidations = consumerKeys.map((queryKey) =>
-    queryClient.invalidateQueries({ queryKey })
-  );
-  await Promise.all([...sourceInvalidations, ...consumerInvalidations]);
+    // Invalidate sources first so every shared cache is synchronously marked stale
+    // before derived consumers (map, POI picker, profile) restart their fetches.
+    const sourceInvalidations = sourceKeys.map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey })
+    );
+    const consumerInvalidations = consumerKeys.map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey })
+    );
+    invalidations = [...sourceInvalidations, ...consumerInvalidations];
+  } finally {
+    finishCatalogMutationClearing(queryClient, userId);
+  }
+  await Promise.all(invalidations);
 }
 
 export function fetchSharedInactiveStampPois(
