@@ -441,6 +441,9 @@ service api @(requires: 'authenticated-user') {
             '' as groupFilterStampings  : String,
             0  as AverageGroupStampings : Integer,
             0  as newStampCountForUser  : Integer
+        } excluding {
+            // Served as a cacheable image by GET /tour-preview/:ID.webp instead.
+            previewImage
         };
 
     @readonly

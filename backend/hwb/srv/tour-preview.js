@@ -1,7 +1,7 @@
 // A small, self-contained SVG of the real route, cached on Tours. No tile API,
 // credentials, or live map instances are needed for scrolling the tour list.
-function createTourPreview(edges) {
-  const coordinates = edges.flatMap((edge) => {
+function parseRouteCoordinates(edges) {
+  return (edges || []).flatMap((edge) => {
     const values = String(edge.positionString || '').split(';');
     const points = [];
     for (let i = 0; i + 1 < values.length; i += 3) {
@@ -18,6 +18,10 @@ function createTourPreview(edges) {
     }
     return points;
   });
+}
+
+function createTourPreview(edges) {
+  const coordinates = parseRouteCoordinates(edges);
   if (coordinates.length < 2) return null;
   const xs = coordinates.map((point) => point[0]),
     ys = coordinates.map((point) => point[1]);
@@ -54,4 +58,4 @@ function createTourPreview(edges) {
   const sy = Math.round(startY);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240"><defs><pattern id="g" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#d4dfd0"/></pattern><polyline id="r" points="${points}"/></defs><rect width="320" height="240" fill="#eaf0e6"/><rect width="320" height="240" fill="url(#g)"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><use href="#r" stroke="#fff" stroke-width="9"/><use href="#r" stroke="#2e6b4b" stroke-width="4"/></g><circle cx="${sx}" cy="${sy}" r="11" fill="#2e6b4b" stroke="#fff" stroke-width="3"/><text x="${sx}" y="${sy + 4}" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#fff">P</text></svg>`;
 }
-module.exports = { createTourPreview };
+module.exports = { createTourPreview, parseRouteCoordinates };
