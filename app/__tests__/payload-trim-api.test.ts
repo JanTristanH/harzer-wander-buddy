@@ -1,10 +1,17 @@
 import {
+  buildPointsOfInterestFromCatalog,
   fetchLatestVisitedStamp,
   fetchParkingDetail,
+  fetchPublicStampDetail,
+  fetchPublicStampboxes,
   fetchStampDetail,
+  fetchStampboxes,
   fetchTourById,
   fetchTourPath,
   fetchTours,
+  fetchUserProfileOverview,
+  type FriendsOverviewData,
+  type Stampbox,
 } from '@/lib/api';
 
 jest.mock('@/lib/config', () => ({
@@ -128,5 +135,429 @@ describe('OData payload trimming', () => {
       'neighborStamp($select=ID,number,name,heroImageUrl,image,imageCaption,activeNotices)';
     expect(neighborStampUrl?.searchParams.get('$expand')).toBe(expectedExpand);
     expect(neighborParkingStampUrl?.searchParams.get('$expand')).toBe(expectedExpand);
+  });
+
+  it('derives PointsOfInterest matching OData orderBy asc parity (historical/future stamps, string order, ties)', () => {
+    const validTodayStamps: Stampbox[] = [
+      {
+        ID: 'stamp-2',
+        number: '2',
+        orderBy: '2',
+        name: '  Torfhaus  ',
+        description: 'Aussicht',
+        heroImageUrl: 'https://example.test/hero.jpg',
+        imageCaption: 'Foto',
+        latitude: 51.802,
+        longitude: 10.537,
+      },
+      {
+        ID: 'stamp-010',
+        number: '010',
+        orderBy: '010',
+        name: 'Brocken',
+        latitude: 51.799,
+        longitude: 10.615,
+      },
+      {
+        ID: 'stamp-tie-a',
+        number: '010a',
+        orderBy: '010',
+        name: 'Tie First',
+        latitude: 51.79,
+        longitude: 10.61,
+      },
+      {
+        ID: 'stamp-no-orderby',
+        number: '050',
+        orderBy: undefined,
+        name: 'Ohne OrderBy',
+        latitude: 51.78,
+        longitude: 10.6,
+      },
+      {
+        ID: 'stamp-no-coords',
+        number: '003',
+        orderBy: '003',
+        name: 'Ohne Koordinaten',
+        latitude: undefined,
+        longitude: 10.6,
+      },
+    ];
+    const inactiveStamps: Stampbox[] = [
+      {
+        ID: 'stamp-expired',
+        number: '001',
+        orderBy: '001',
+        name: 'Verlegte Stempelstelle',
+        latitude: 51.75,
+        longitude: 10.55,
+      },
+      {
+        ID: 'stamp-future',
+        number: '999',
+        orderBy: '999',
+        name: 'Sonderstempel Zukunft',
+        latitude: 51.76,
+        longitude: 10.56,
+      },
+      // Overlap duplicate should be deduplicated cleanly
+      {
+        ID: 'stamp-010',
+        number: '010',
+        orderBy: '010',
+        name: 'Brocken Duplicate',
+        latitude: 51.799,
+        longitude: 10.615,
+      },
+      {
+        ID: 'stamp-009-inactive',
+        number: '009',
+        orderBy: '010',
+        name: 'Alte Stempelstelle',
+        latitude: 51.798,
+        longitude: 10.614,
+      },
+    ];
+    const parkingSpots = [
+      {
+        ID: 'parking-1',
+        name: 'Parkplatz Nord',
+        description: 'Gratis',
+        latitude: 51.81,
+        longitude: 10.54,
+      },
+      {
+        ID: 'parking-invalid',
+        name: 'Ungueltig',
+        latitude: Number.NaN,
+        longitude: 10.54,
+      },
+    ];
+
+    const derived = buildPointsOfInterestFromCatalog(validTodayStamps, parkingSpots, inactiveStamps);
+    // Matches CAP's AllPointsOfInterest?$orderby=orderBy asc&$top=1000 ordering:
+    // NULL orderBy first, then code-unit lexicographical orderBy ('001' < '010' < '2' < '999'),
+    // breaking ties by ID asc across active stamps, inactive stamps, and parking spots.
+    expect(derived.map((poi) => poi.ID)).toEqual([
+      'stamp-no-orderby',
+      'stamp-expired',
+      'stamp-009-inactive',
+      'stamp-010',
+      'stamp-tie-a',
+      'stamp-2',
+      'parking-1',
+      'stamp-future',
+    ]);
+    expect(derived.find((poi) => poi.ID === 'stamp-2')).toEqual({
+      ID: 'stamp-2',
+      name: 'Torfhaus',
+      poiType: 'stamp',
+      stampNumber: '2',
+      orderBy: '2',
+      latitude: 51.802,
+      longitude: 10.537,
+      heroImageUrl: 'https://example.test/hero.jpg',
+      imageCaption: 'Foto',
+      description: 'Aussicht',
+    });
+  });
+
+  it('omits guest-ignored visit fields in fetchPublicStampboxes and fetchPublicStampDetail', async () => {
+    const requestedUrls: URL[] = [];
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      requestedUrls.push(url);
+      return jsonResponse({
+        value: [{ ID: 'stamp-1', number: '001', orderBy: '001', name: 'Brocken' }],
+      });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const list = await fetchPublicStampboxes('validToday');
+    const detail = await fetchPublicStampDetail('stamp-1');
+
+    expect(list[0]).toMatchObject({
+      hasVisited: false,
+      totalGroupStampings: 0,
+      stampedUsers: [],
+      stampedUserIds: [],
+    });
+    expect(detail.stamp).toMatchObject({
+      hasVisited: false,
+      totalGroupStampings: 0,
+      stampedUsers: [],
+      stampedUserIds: [],
+    });
+
+    for (const url of requestedUrls) {
+      const fields = url.searchParams.get('$select')?.split(',') ?? [];
+      expect(fields).not.toContain('hasVisited');
+      expect(fields).not.toContain('totalGroupStampings');
+      expect(fields).not.toContain('stampedUsers');
+      expect(fields).not.toContain('stampedUserIds');
+    }
+  });
+
+  it('omits stampedUsers in fetchStampboxes', async () => {
+    const fetchMock = jest.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ value: [] })
+    );
+    global.fetch = fetchMock as typeof fetch;
+
+    await fetchStampboxes('access-token', 'validToday', ['alice']);
+
+    const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
+    const fields = url.searchParams.get('$select')?.split(',') ?? [];
+    expect(fields).toContain('stampedUserIds');
+    expect(fields).not.toContain('stampedUsers');
+  });
+
+  it('fetches Stampboxes at most once in fetchUserProfileOverview without prefetched stamps', async () => {
+    const requestedUrls: URL[] = [];
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      requestedUrls.push(url);
+      if (url.pathname.endsWith('/Users')) {
+        return jsonResponse({ value: [{ ID: 'bob', name: 'Bob' }] });
+      }
+      if (url.pathname.endsWith('/Stampboxes')) {
+        return jsonResponse({
+          value: [
+            {
+              ID: 'stamp-1',
+              number: '001',
+              orderBy: '001',
+              name: 'Brocken',
+              hasVisited: true,
+              totalGroupStampings: 2,
+              stampedUserIds: ['alice', 'bob'],
+            },
+            {
+              ID: 'stamp-2',
+              number: '002',
+              orderBy: '002',
+              name: 'Torfhaus',
+              hasVisited: false,
+              totalGroupStampings: 1,
+              stampedUserIds: ['bob'],
+            },
+          ],
+        });
+      }
+      if (url.pathname.endsWith('/MyFriends')) {
+        return jsonResponse({
+          value: [{ ID: 'bob', name: 'Bob', FriendshipID: 'fr-1', status: 'accepted', isAllowedToStampForMe: true }],
+        });
+      }
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const overview = await fetchUserProfileOverview('access-token', 'bob', 'alice');
+
+    const stampboxCalls = requestedUrls.filter((url) => url.pathname.endsWith('/Stampboxes'));
+    expect(stampboxCalls).toHaveLength(1);
+    expect(stampboxCalls[0]?.searchParams.get('$filter')).toBe(
+      "groupFilterStampings ne 'alice,bob'"
+    );
+    expect(stampboxCalls[0]?.searchParams.get('$select')?.split(',')).not.toContain('stampedUsers');
+    expect(overview.relationship).toBe('friend');
+    expect(overview.visitedCount).toBe(2);
+    expect(overview.sharedVisitedCount).toBe(1);
+    expect(overview.stampBuckets).toEqual({ shared: 1, friendOnly: 1, meOnly: 0, neither: 0 });
+  });
+
+  it('fetches only visit flags and skips MyFriends/PendingFriendshipRequests when prefetched data is passed to fetchUserProfileOverview', async () => {
+    const requestedUrls: URL[] = [];
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      requestedUrls.push(url);
+      if (url.pathname.endsWith('/Users')) {
+        return jsonResponse({ value: [{ ID: 'bob', name: 'Bob' }] });
+      }
+      if (url.pathname.endsWith('/Stampboxes')) {
+        return jsonResponse({
+          value: [
+            {
+              ID: 'stamp-1',
+              hasVisited: true,
+              totalGroupStampings: 2,
+              stampedUserIds: ['alice', 'bob'],
+            },
+            {
+              ID: 'stamp-2',
+              hasVisited: true,
+              totalGroupStampings: 1,
+              stampedUserIds: ['alice'],
+            },
+          ],
+        });
+      }
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const prefetchedStamps: Stampbox[] = [
+      { ID: 'stamp-1', number: '001', orderBy: '001', name: 'Brocken', hasVisited: true },
+      { ID: 'stamp-2', number: '002', orderBy: '002', name: 'Torfhaus', hasVisited: true },
+    ];
+    const prefetchedFriends: FriendsOverviewData = {
+      currentUserId: 'alice',
+      friendCount: 1,
+      incomingRequestCount: 0,
+      outgoingRequestCount: 0,
+      friends: [
+        {
+          id: 'bob',
+          name: 'Bob',
+          friendshipId: 'fr-1',
+          isAllowedToStampForMe: true,
+          isAllowedToStampForFriend: false,
+          visitedCount: 1,
+          completionPercent: 50,
+        },
+      ],
+      incomingRequests: [],
+      outgoingRequests: [],
+    };
+
+    const overview = await fetchUserProfileOverview(
+      'access-token',
+      'bob',
+      'alice',
+      prefetchedStamps,
+      prefetchedFriends
+    );
+
+    const stampboxCalls = requestedUrls.filter((url) => url.pathname.endsWith('/Stampboxes'));
+    expect(stampboxCalls).toHaveLength(1);
+    expect(stampboxCalls[0]?.searchParams.get('$select')).toBe(
+      'ID,hasVisited,totalGroupStampings,stampedUserIds'
+    );
+    expect(requestedUrls.some((url) => url.pathname.endsWith('/MyFriends'))).toBe(false);
+    expect(requestedUrls.some((url) => url.pathname.endsWith('/PendingFriendshipRequests'))).toBe(
+      false
+    );
+    expect(overview.relationship).toBe('friend');
+    expect(overview.friendshipId).toBe('fr-1');
+    expect(overview.isAllowedToStampForMe).toBe(true);
+    expect(overview.visitedCount).toBe(1);
+    expect(overview.sharedVisitedCount).toBe(1);
+    expect(overview.stampBuckets).toEqual({ shared: 1, friendOnly: 0, meOnly: 1, neither: 0 });
+  });
+
+  it('skips MyFriends in fetchStampDetail when prefetchedFriends are supplied', async () => {
+    const requestedUrls: URL[] = [];
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      requestedUrls.push(url);
+      if (url.pathname.endsWith('/Stampboxes')) {
+        return jsonResponse({ value: [{ ID: 'stamp-1', number: '001', name: 'Brocken' }] });
+      }
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    await fetchStampDetail('access-token', 'stamp-1', 'alice', ['alice'], []);
+
+    expect(requestedUrls.some((url) => url.pathname.endsWith('/MyFriends'))).toBe(false);
+  });
+
+  it('treats fresh server comparison rows as authoritative: discards removed cached stamps and falls back on missing IDs or empty cache', async () => {
+    // 1. Stale cache contains stamp-2 which server omitted, and stale hasVisited=true on stamp-1
+    const staleFetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/Users')) {
+        return jsonResponse({ value: [{ ID: 'bob', name: 'Bob' }] });
+      }
+      if (url.pathname.endsWith('/Stampboxes')) {
+        return jsonResponse({
+          value: [
+            {
+              ID: 'stamp-1',
+              hasVisited: false,
+              totalGroupStampings: 1,
+              stampedUserIds: ['bob'],
+            },
+          ],
+        });
+      }
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = staleFetchMock as typeof fetch;
+
+    const staleCache: Stampbox[] = [
+      { ID: 'stamp-1', number: '001', orderBy: '001', name: 'Brocken', hasVisited: true, stampedUserIds: ['alice'] },
+      { ID: 'stamp-2', number: '002', orderBy: '002', name: 'Removed', hasVisited: true, stampedUserIds: ['alice', 'bob'] },
+    ];
+    const staleOverview = await fetchUserProfileOverview('access-token', 'bob', 'alice', staleCache);
+    expect(staleOverview.stampComparisons.map((item) => item.stamp.ID)).toEqual(['stamp-1']);
+    expect(staleOverview.stampBuckets).toEqual({ shared: 0, friendOnly: 1, meOnly: 0, neither: 0 });
+    expect(staleOverview.visitedCount).toBe(1);
+    expect(staleOverview.completionPercent).toBe(100);
+
+    // 2. Incomplete cache missing new stamp-3 falls back to full grouped fetchStampboxes
+    const incompleteUrls: URL[] = [];
+    const incompleteFetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      incompleteUrls.push(url);
+      if (url.pathname.endsWith('/Users')) {
+        return jsonResponse({ value: [{ ID: 'bob', name: 'Bob' }] });
+      }
+      if (url.pathname.endsWith('/Stampboxes')) {
+        const select = url.searchParams.get('$select') || '';
+        if (select === 'ID,hasVisited,totalGroupStampings,stampedUserIds') {
+          return jsonResponse({
+            value: [
+              { ID: 'stamp-1', hasVisited: true, totalGroupStampings: 2, stampedUserIds: ['alice', 'bob'] },
+              { ID: 'stamp-3', hasVisited: false, totalGroupStampings: 1, stampedUserIds: ['bob'] },
+            ],
+          });
+        }
+        return jsonResponse({
+          value: [
+            { ID: 'stamp-1', number: '001', orderBy: '001', name: 'Brocken', hasVisited: true, totalGroupStampings: 2, stampedUserIds: ['alice', 'bob'] },
+            { ID: 'stamp-3', number: '003', orderBy: '003', name: 'Neu', hasVisited: false, totalGroupStampings: 1, stampedUserIds: ['bob'] },
+          ],
+        });
+      }
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = incompleteFetchMock as typeof fetch;
+
+    const incompleteOverview = await fetchUserProfileOverview(
+      'access-token',
+      'bob',
+      'alice',
+      [{ ID: 'stamp-1', number: '001', orderBy: '001', name: 'Brocken' }]
+    );
+    expect(incompleteUrls.filter((u) => u.pathname.endsWith('/Stampboxes'))).toHaveLength(2);
+    expect(incompleteOverview.stampComparisons.map((item) => item.stamp.ID)).toEqual(['stamp-1', 'stamp-3']);
+    expect(incompleteOverview.stampBuckets).toEqual({ shared: 1, friendOnly: 1, meOnly: 0, neither: 0 });
+
+    // 3. Empty cache skips lightweight probe and performs a single full grouped fetch
+    const emptyUrls: URL[] = [];
+    const emptyFetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      emptyUrls.push(url);
+      if (url.pathname.endsWith('/Users')) {
+        return jsonResponse({ value: [{ ID: 'bob', name: 'Bob' }] });
+      }
+      if (url.pathname.endsWith('/Stampboxes')) {
+        return jsonResponse({
+          value: [
+            { ID: 'stamp-1', number: '001', orderBy: '001', name: 'Brocken', hasVisited: true, totalGroupStampings: 1, stampedUserIds: ['alice'] },
+          ],
+        });
+      }
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = emptyFetchMock as typeof fetch;
+
+    const emptyOverview = await fetchUserProfileOverview('access-token', 'bob', 'alice', []);
+    const emptyStampCalls = emptyUrls.filter((u) => u.pathname.endsWith('/Stampboxes'));
+    expect(emptyStampCalls).toHaveLength(1);
+    expect(emptyStampCalls[0]?.searchParams.get('$select')).toContain('name');
+    expect(emptyOverview.stampBuckets).toEqual({ shared: 0, friendOnly: 0, meOnly: 1, neither: 0 });
   });
 });
