@@ -36,6 +36,7 @@ import { CompletionConfetti, useCompletionConfetti } from '@/components/completi
 import { GroupSelector } from '@/components/group-selector';
 import { SkeletonBlock } from '@/components/skeleton';
 import { StampListItem } from '@/components/stamp-list-item';
+import { StampSwipeRow } from '@/components/stamp-swipe-row';
 import { StampSelectionCelebration, StampSelectionFill } from '@/components/stamp-selection-feedback';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { createStamping, deleteStamping, fetchOwnStampings, type Stampbox } from '@/lib/api';
@@ -212,12 +213,12 @@ export default function StampsScreen() {
     return () => { mounted.current = false; };
   }, []);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [swipedStampId, setSwipedStampId] = useState<string | null>(null);
   const [isBulkBusy, setIsBulkBusy] = useState(false);
   const bulkBusyRef = React.useRef(false);
   const [bulkMessage, setBulkMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [toastRunId, setToastRunId] = useState(0);
-  const [showRemoveConfirmation, setShowRemoveConfirmation] = useState(false);
   const [removalPlan, setRemovalPlan] = useState<RemovalPlan>([]);
   const { groupUserIds, selectedFriendIds, selectedMembers } = useHikingGroup();
   const selectedFriendKey = selectedFriendIds.join(',');
@@ -233,6 +234,7 @@ export default function StampsScreen() {
     setQuery('');
     setStampType('all');
     setStampTheme('');
+    setSwipedStampId(null);
   }, []);
   useEffect(() => {
     if (goalParams.badgeGoal) {
@@ -280,7 +282,7 @@ export default function StampsScreen() {
   const cancelSelection = useCallback(() => {
     setSelectionMode(false);
     setSelectedIds([]);
-    setShowRemoveConfirmation(false);
+    setSwipedStampId(null);
     setRemovalPlan([]);
   }, []);
 
@@ -301,6 +303,7 @@ export default function StampsScreen() {
     setThumbRatioOverride(null);
     setBulkMessage('');
     setToastVisible(false);
+    setSwipedStampId(null);
     setSelectionMode(true);
     setSelectedIds((ids) => stampId ? (ids.includes(stampId) ? ids : [...ids, stampId]) : []);
     if (stampId && !selectedIds.includes(stampId)) {
@@ -333,9 +336,15 @@ export default function StampsScreen() {
 
   const selectedStamps = stamps.filter((stamp) => selectedIds.includes(stamp.ID));
   const stampableCount = selectedStamps.length;
-  const hasPendingSelection = offlineVisits.entries.some((entry) => selectedIds.includes(entry.stamp.ID));
+  const pendingStampIds = useMemo(() => new Set(offlineVisits.entries.map((entry) => entry.stamp.ID)), [offlineVisits.entries]);
+  const hasPendingSelection = selectedIds.some((id) => pendingStampIds.has(id));
+  const canStamp = Boolean(accessToken && canRecordVisit && (offlineVisits.canRecord || currentUserProfile?.id));
+  const canRemove = Boolean(accessToken && currentUserProfile?.id && canPerformWrites);
   const removableCount = selectedStamps.filter((stamp) => stamp.hasVisited).length;
   const removalVisitCount = removalPlan.reduce((count, place) => count + place.visitIds.length, 0);
+  const removalTarget = selectionMode
+    ? `an ${removalPlan.length} ${removalPlan.length === 1 ? 'ausgewählter Stempelstelle' : 'ausgewählten Stempelstellen'}`
+    : 'an dieser Stempelstelle';
 
   const showBulkToast = useCallback((message: string) => {
     setBulkMessage(message);
@@ -343,14 +352,16 @@ export default function StampsScreen() {
     setToastVisible(true);
   }, []);
 
-  const applyBulkAction = useCallback(async (remove: boolean, plan?: RemovalPlan) => {
-    if (!accessToken || (!offlineVisits.canRecord && !currentUserProfile?.id) || (remove ? (!canPerformWrites || hasPendingSelection) : !canRecordVisit) || bulkBusyRef.current) return;
-    if (remove && !plan) return;
+  const applyStampAction = useCallback(async (targetIds: string[], plan?: RemovalPlan) => {
+    const remove = Boolean(plan);
+    if (!accessToken || targetIds.length === 0 || bulkBusyRef.current) return;
+    if (remove ? (!canRemove || targetIds.some((id) => pendingStampIds.has(id))) : !canStamp) return;
     bulkBusyRef.current = true;
     setIsBulkBusy(true);
-    setStampProgress(remove ? null : 0.08);
+    setSwipedStampId(null);
+    const showSelectionProgress = selectionMode && !remove;
+    if (showSelectionProgress) setStampProgress(0.08);
     setToastVisible(false);
-    const targetIds = remove ? (plan ?? []).map((place) => place.stampId) : selectedIds;
     const failedIds: string[] = [];
     const confirmedIds: string[] = [];
     let completed = 0;
@@ -374,7 +385,7 @@ export default function StampsScreen() {
             }
           }
           completed++;
-          if (!remove && mounted.current) setStampProgress(0.08 + 0.82 * completed / targetIds.length);
+          if (showSelectionProgress && mounted.current) setStampProgress(0.08 + 0.82 * completed / targetIds.length);
         } catch (nextError) {
           failedIds.push(stampId);
           if (nextError instanceof Error && nextError.name === 'UnauthorizedError') {
@@ -383,7 +394,7 @@ export default function StampsScreen() {
           }
         }
       }
-      if (!remove && completed > 0 && failedIds.length === 0) {
+      if (showSelectionProgress && completed > 0 && failedIds.length === 0) {
         setStampProgress(1);
         await new Promise<void>((resolve) => setTimeout(resolve, reducedMotion ? 120 : STAMP_SELECTION_FILL_MS));
       }
@@ -393,15 +404,18 @@ export default function StampsScreen() {
       await invalidateVisitQueries(queryClient);
       if (!mounted.current) return;
       if (!remove && !offlineVisits.canRecord && completed > 0 && failedIds.length === 0) {
-        setCelebrationCount(completed);
-        // Returning to progress is intentional only after a successful explicit action.
-        listRef.current?.scrollToOffset({ offset: 0, animated: false });
+        if (selectionMode) {
+          setCelebrationCount(completed);
+          listRef.current?.scrollToOffset({ offset: 0, animated: false });
+        }
         void triggerHaptic('poiAdded').catch(() => {});
       }
-      setSelectedIds(failedIds);
-      setSelectionMode(failedIds.length > 0);
+      if (selectionMode) {
+        setSelectedIds(failedIds);
+        setSelectionMode(failedIds.length > 0);
+      }
       setRemovalPlan([]);
-      if (remove || failedIds.length > 0 || offlineVisits.canRecord) showBulkToast(failedIds.length > 0
+      if (!selectionMode || remove || failedIds.length > 0 || offlineVisits.canRecord) showBulkToast(failedIds.length > 0
         ? `${completed} erledigt. ${failedIds.length} fehlgeschlagen. Bitte erneut versuchen.`
         : remove
           ? `${removedVisits} ${removedVisits === 1 ? 'Besuch' : 'Besuche'} entfernt.`
@@ -415,16 +429,17 @@ export default function StampsScreen() {
         setStampProgress(null);
       }
     }
-  }, [accessToken, canPerformWrites, canRecordVisit, hasPendingSelection, offlineVisits, stamps, currentUserProfile?.id, logout, queryClient, reducedMotion, selectedIds, showBulkToast]);
+  }, [accessToken, canRemove, canStamp, pendingStampIds, offlineVisits, stamps, currentUserProfile?.id, logout, queryClient, reducedMotion, selectionMode, showBulkToast]);
 
-  const prepareRemoval = useCallback(async () => {
-    if (!accessToken || !currentUserProfile?.id || !canPerformWrites || hasPendingSelection || bulkBusyRef.current) return;
+  const prepareRemoval = useCallback(async (targetIds: string[]) => {
+    if (!accessToken || !currentUserProfile?.id || !canRemove || targetIds.some((id) => pendingStampIds.has(id)) || bulkBusyRef.current) return;
     bulkBusyRef.current = true;
     setIsBulkBusy(true);
+    setSwipedStampId(null);
     setToastVisible(false);
     const plan: RemovalPlan = [];
     try {
-      for (const stampId of selectedIds) {
+      for (const stampId of targetIds) {
         const visits = await fetchOwnStampings(accessToken, stampId, currentUserProfile.id);
         if (visits.length > 0) plan.push({ stampId, visitIds: visits.map((visit) => visit.ID) });
       }
@@ -440,14 +455,14 @@ export default function StampsScreen() {
       setIsBulkBusy(false);
     }
     const visitCount = plan.reduce((count, place) => count + place.visitIds.length, 0);
+    if (!mounted.current) return;
     if (visitCount > 0) {
       setRemovalPlan(plan);
-      setShowRemoveConfirmation(true);
     } else {
       showBulkToast('Keine Besuche zum Entfernen vorhanden.');
       await invalidateVisitQueries(queryClient);
     }
-  }, [accessToken, canPerformWrites, hasPendingSelection, currentUserProfile?.id, selectedIds, logout, showBulkToast, queryClient]);
+  }, [accessToken, canRemove, pendingStampIds, currentUserProfile?.id, logout, showBulkToast, queryClient]);
 
   useEffect(() => {
     let isMounted = true;
@@ -886,17 +901,17 @@ export default function StampsScreen() {
           </View>
           <Text style={styles.totalLabel}>{isBulkBusy ? 'Wird gespeichert…' : !canPerformWrites ? (offlineVisits.canRecord ? 'Besuche werden auf diesem Gerät gespeichert. Entfernen ist nur online möglich.' : 'Stempeln und Entfernen sind nur online möglich.') : 'Weitere Einträge antippen'}</Text>
           <View style={styles.selectionActions}>
-            <Pressable accessibilityRole="button" disabled={isBulkBusy || !canRecordVisit || stampableCount === 0} onPress={() => { void applyBulkAction(false); }} style={[styles.selectionButton, styles.stampPrimary, (isBulkBusy || !canRecordVisit || stampableCount === 0) && styles.selectionDisabled]}>
+            <Pressable accessibilityRole="button" disabled={isBulkBusy || !canStamp || stampableCount === 0} onPress={() => { void applyStampAction(selectedIds); }} style={[styles.selectionButton, styles.stampPrimary, (isBulkBusy || !canStamp || stampableCount === 0) && styles.selectionDisabled]}>
               {stampProgress !== null ? <StampSelectionFill progress={stampProgress} /> : null}
               <Text style={[styles.selectionButtonText, styles.stampPrimaryText]}>Stempeln ({stampableCount})</Text>
             </Pressable>
-            <Pressable accessibilityRole="button" disabled={isBulkBusy || !canPerformWrites || hasPendingSelection || removableCount === 0} onPress={() => { void prepareRemoval(); }} style={[styles.selectionButton, (isBulkBusy || !canPerformWrites || hasPendingSelection || removableCount === 0) && styles.selectionDisabled]}>
+            <Pressable accessibilityRole="button" disabled={isBulkBusy || !canRemove || hasPendingSelection || removableCount === 0} onPress={() => { void prepareRemoval(selectedIds); }} style={[styles.selectionButton, (isBulkBusy || !canRemove || hasPendingSelection || removableCount === 0) && styles.selectionDisabled]}>
               <Text style={styles.selectionButtonText}>Entfernen ({removableCount})</Text>
             </Pressable>
           </View>
 
         </View>
-  ), [heroHeight, selectedIds.length, cancelSelection, isBulkBusy, canPerformWrites, canRecordVisit, hasPendingSelection, offlineVisits.canRecord, stampableCount, removableCount, applyBulkAction, prepareRemoval, stampProgress]);
+  ), [heroHeight, selectedIds, cancelSelection, isBulkBusy, canPerformWrites, canStamp, canRemove, hasPendingSelection, offlineVisits.canRecord, stampableCount, removableCount, applyStampAction, prepareRemoval, stampProgress]);
 
   const renderIntro = useCallback(() => (
     <View style={styles.introContent}>
@@ -980,7 +995,10 @@ export default function StampsScreen() {
           onFocus={() => setIsSearchFocused(true)}
           onBlur={() => setIsSearchFocused(false)}
           returnKeyType="search"
-          onChangeText={setQuery}
+          onChangeText={(text) => {
+            setQuery(text);
+            setSwipedStampId(null);
+          }}
           placeholder="Suche nach Nummer oder Ort"
           placeholderTextColor={Design.color.muted}
           style={styles.searchInput}
@@ -1099,25 +1117,48 @@ export default function StampsScreen() {
         );
       }
 
+      const stamp = item.stampItem.stamp;
+      const hasPendingVisit = pendingStampIds.has(stamp.ID);
+      const swipeEnabled = !selectionMode && !isStaticWebsite;
+      const swipeOpen = swipeEnabled && swipedStampId === stamp.ID;
+      const onStamp = swipeEnabled && !isBulkBusy && canStamp
+        ? () => { void applyStampAction([stamp.ID]); }
+        : undefined;
+      const onRemove = swipeEnabled && !isBulkBusy && canRemove && stamp.hasVisited && !hasPendingVisit
+        ? () => { void prepareRemoval([stamp.ID]); }
+        : undefined;
       return (
         <View style={[styles.stampRow, { height: stampRowHeight }]}>
-          <StampListItem
-            currentUser={{
-              name: currentUserProfile?.name,
-              picture: currentUserProfile?.picture,
-            }}
-            groupActive={isGroupActive}
-            groupMembers={selectedMembers}
-            groupSize={groupUserIds.length}
-            index={item.stampIndex}
-            item={item.stampItem.stamp}
-            metaLabel={formatDistance(item.stampItem.distanceKm)}
-            selectionMode={selectionMode}
-            selected={selectedIds.includes(item.stampItem.stamp.ID)}
-            disabled={isBulkBusy}
-            onLongPress={isAuthenticated ? () => beginSelection(item.stampItem.stamp.ID) : undefined}
-            onPress={() => handleStampPress(item.stampItem.stamp.ID)}
-          />
+          <StampSwipeRow
+            testID={`stamp-swipe-${stamp.ID}`}
+            enabled={swipeEnabled}
+            open={swipeOpen}
+            onOpenChange={(open) => setSwipedStampId((id) => open ? stamp.ID : id === stamp.ID ? null : id)}
+            onStamp={onStamp}
+            onRemove={onRemove}>
+            <StampListItem
+              currentUser={{
+                name: currentUserProfile?.name,
+                picture: currentUserProfile?.picture,
+              }}
+              groupActive={isGroupActive}
+              groupMembers={selectedMembers}
+              groupSize={groupUserIds.length}
+              index={item.stampIndex}
+              item={stamp}
+              metaLabel={formatDistance(item.stampItem.distanceKm)}
+              selectionMode={selectionMode}
+              selected={selectedIds.includes(stamp.ID)}
+              disabled={isBulkBusy}
+              onLongPress={isAuthenticated ? () => beginSelection(stamp.ID) : undefined}
+              onStamp={onStamp}
+              onRemoveStamp={onRemove}
+              onPress={() => {
+                if (swipedStampId !== null) setSwipedStampId(null);
+                else handleStampPress(stamp.ID);
+              }}
+            />
+          </StampSwipeRow>
         </View>
       );
     },
@@ -1132,6 +1173,12 @@ export default function StampsScreen() {
       beginSelection,
       isAuthenticated,
       isBulkBusy,
+      canRemove,
+      canStamp,
+      pendingStampIds,
+      prepareRemoval,
+      applyStampAction,
+      swipedStampId,
       selectedIds,
       selectionMode,
       currentUserProfile?.name,
@@ -1306,18 +1353,18 @@ export default function StampsScreen() {
         <View style={[styles.pinnedSelection, { top: insets.top + 10 }]}>{renderSelectionToolbar(true)}</View>
       ) : null}
       <StampingSuccessToast key={toastRunId} message={bulkMessage} visible={toastVisible} onHide={() => setToastVisible(false)} topOffset={insets.top + (selectionMode ? 140 : 10)} />
-      <Modal visible={showRemoveConfirmation} transparent animationType="fade" onRequestClose={() => setShowRemoveConfirmation(false)}>
+      <Modal visible={removalPlan.length > 0} transparent animationType="fade" onRequestClose={() => setRemovalPlan([])}>
         <View style={styles.confirmOverlay}>
           <View accessibilityViewIsModal style={styles.confirmCard}>
             <Text style={styles.selectionCount}>Stempel entfernen?</Text>
-            <Text style={styles.errorBody}>{removalVisitCount} {removalVisitCount === 1 ? 'Besuch' : 'Besuche'} an {removalPlan.length} {removalPlan.length === 1 ? 'ausgewählter Stempelstelle' : 'ausgewählten Stempelstellen'} {removalVisitCount === 1 ? 'wird' : 'werden'} entfernt.</Text>
+            <Text style={styles.errorBody}>{removalVisitCount} {removalVisitCount === 1 ? 'Besuch' : 'Besuche'} {removalTarget} {removalVisitCount === 1 ? 'wird' : 'werden'} entfernt.</Text>
             <View style={styles.selectionActions}>
-              <Pressable accessibilityRole="button" onPress={() => setShowRemoveConfirmation(false)} style={styles.selectionButton}>
+              <Pressable accessibilityRole="button" onPress={() => setRemovalPlan([])} style={styles.selectionButton}>
                 <Text style={styles.selectionButtonText}>Behalten</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" disabled={isBulkBusy || !canPerformWrites || hasPendingSelection || removableCount === 0} onPress={() => {
-                setShowRemoveConfirmation(false);
-                void applyBulkAction(true, removalPlan);
+              <Pressable accessibilityRole="button" disabled={isBulkBusy || !canRemove || removalPlan.some((place) => pendingStampIds.has(place.stampId))} onPress={() => {
+                setRemovalPlan([]);
+                void applyStampAction(removalPlan.map((place) => place.stampId), removalPlan);
               }} style={styles.selectionButton}>
                 <Text style={[styles.selectionButtonText, { color: '#9a3c30' }]}>Jetzt entfernen</Text>
               </Pressable>
@@ -1356,6 +1403,7 @@ export default function StampsScreen() {
             }
           }}
           onScrollBeginDrag={() => {
+            setSwipedStampId(null);
             showFastScroller();
           }}
           onScrollEndDrag={() => {
@@ -1815,7 +1863,7 @@ const styles = StyleSheet.create({
   fastScrollerTrack: {
     width: 4,
     height: FAST_SCROLLER_TRACK_HEIGHT,
-    marginRight: 16,
+    marginRight: 12,
     borderRadius: 999,
     backgroundColor: 'rgba(46, 107, 75, 0.18)',
   },
@@ -1832,9 +1880,8 @@ const styles = StyleSheet.create({
     // Keep the outermost 4 px free for edge gestures.
     right: 4,
     bottom: 0,
-    // On web, keep the mouse target in the list's outer gutter so it cannot
-    // cover the search clear button or the stamp rows underneath the overlay.
-    width: Platform.OS === 'web' ? 16 : 36,
+    // Keep the touch area in the gutter so swipes can start at the card's right edge.
+    width: 16,
   },
   fastScrollerPreview: {
     position: 'absolute',
