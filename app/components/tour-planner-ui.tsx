@@ -157,7 +157,9 @@ export function TourThumbnail({
   image?: string;
   size?: number;
 }) {
-  if (image) {
+  // Offline, overloaded or not yet renderable: fall back to the route SVG.
+  const [failedImage, setFailedImage] = useState<string | null>(null);
+  if (image && failedImage !== image) {
     return (
       <View
         style={{
@@ -171,6 +173,7 @@ export function TourThumbnail({
             source={{ uri: image }}
             cachePolicy="disk"
             recyclingKey={image}
+            onError={() => setFailedImage(image)}
             contentFit="cover"
             accessibilityLabel="Kartenvorschau des tatsächlichen Routenverlaufs"
             style={{ width: '100%', height: '100%' }}

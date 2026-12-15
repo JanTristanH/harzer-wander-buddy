@@ -1,8 +1,10 @@
 // Renders the tour list thumbnail as one small WebP buffer: a simplified map drawn from
 // OpenFreeMap vector tiles (same source as the app's main map) with the real route
-// on top. The result is cached on Tours.previewImage, so tiles are only requested
-// once per tour geometry. Only a handful of layers are drawn and no labels, which
-// keeps rendering pure JS (MVT -> SVG -> sharp) without a native GL renderer.
+// on top. GET /tour-preview/<ID>.webp renders it on demand and caches it on
+// Tours.previewImage, so tiles are only requested once per tour route. Only a handful
+// of layers are drawn and no labels, which keeps rendering pure JS
+// (MVT -> SVG -> sharp) without a native GL renderer.
+const crypto = require('node:crypto');
 const fetch = require('node-fetch');
 const sharp = require('sharp');
 const { HttpsProxyAgent } = require('https-proxy-agent');
@@ -19,6 +21,11 @@ const MAX_TILES = 16;
 const DEFAULT_TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
 const USER_AGENT = 'HarzerWanderBuddy-TourPreview/1.0 (+https://github.com/JanTristanH/harzer-wander-buddy)';
 const TILEJSON_TTL_MS = 6 * 60 * 60 * 1000;
+const MAX_TILEJSON_BYTES = 1024 * 1024;
+const MAX_TILE_BYTES = 2 * 1024 * 1024;
+const TILE_CACHE_BYTES = 32 * 1024 * 1024;
+// Bump when the drawing changes so every client fetches a newly rendered image.
+const PREVIEW_STYLE_VERSION = '1';
 
 // Muted take on the OpenFreeMap "liberty" style so the green route stays prominent.
 const COLORS = {
@@ -42,20 +49,43 @@ function tileJsonUrl() {
   return value && value !== 'off' ? value : null;
 }
 
+/**
+ * Version of a tour's preview image, derived from its route and the drawing style.
+ * Any route change (via any API) yields a new version and therefore a new image URL.
+ */
+function routePreviewVersion(idListTravelTimes) {
+  const idList = String(idListTravelTimes || '').trim();
+  if (!idList) return null;
+  return crypto.createHash('sha256').update(`${PREVIEW_STYLE_VERSION}:${idList}`).digest('hex').slice(0, 16);
+}
+
 function agentFor(url) {
   const proxy = getProxyForUrl(url);
   return proxy ? new HttpsProxyAgent(proxy) : undefined;
 }
 
-async function fetchBuffer(url) {
+async function fetchBuffer(url, size) {
   const response = await fetch(url, {
     agent: agentFor(url),
     headers: { 'User-Agent': USER_AGENT },
     timeout: 5000,
-    size: 4 * 1024 * 1024,
+    size,
+    // Redirects could leave the configured provider; tiles are served directly.
+    redirect: 'error',
   });
   if (!response.ok) throw new Error(`${url} failed with HTTP ${response.status}`);
   return response.buffer();
+}
+
+// The TileJSON URL is trusted configuration; its tile template must stay on the same
+// HTTPS host so a compromised or misconfigured TileJSON cannot point the backend at
+// internal or arbitrary destinations.
+function assertSameProviderTemplate(tileJson, template) {
+  const configured = new URL(tileJson);
+  const tiles = new URL(template.replace(/\{[xyz]\}/g, '0'));
+  if (tiles.protocol !== 'https:' || tiles.host !== configured.host) {
+    throw new Error(`Tile template ${tiles.protocol}//${tiles.host} must use HTTPS on the configured provider ${configured.host}.`);
+  }
 }
 
 let tileJsonCache = null;
@@ -63,17 +93,19 @@ async function resolveTileTemplate(url) {
   if (tileJsonCache && tileJsonCache.url === url && Date.now() - tileJsonCache.at < TILEJSON_TTL_MS) {
     return tileJsonCache.template;
   }
-  const tileJson = JSON.parse((await fetchBuffer(url)).toString('utf8'));
+  const tileJson = JSON.parse((await fetchBuffer(url, MAX_TILEJSON_BYTES)).toString('utf8'));
   const template = tileJson.tiles && tileJson.tiles[0];
-  if (!template || !/\{z\}/.test(template) || !/\{x\}/.test(template) || !/\{y\}/.test(template)) {
+  if (typeof template !== 'string' || !/\{z\}/.test(template) || !/\{x\}/.test(template) || !/\{y\}/.test(template)) {
     throw new Error('TileJSON does not contain an XYZ tile template.');
   }
+  assertSameProviderTemplate(url, template);
   tileJsonCache = { url, template, at: Date.now() };
   return template;
 }
 
+// LRU bounded by bytes, not entries, so a few large tiles cannot exhaust memory.
 const tileCache = new Map();
-const TILE_CACHE_LIMIT = 128;
+let tileCacheBytes = 0;
 async function fetchTile(template, z, x, y) {
   const url = template.replace('{z}', z).replace('{x}', x).replace('{y}', y);
   if (tileCache.has(url)) {
@@ -82,9 +114,14 @@ async function fetchTile(template, z, x, y) {
     tileCache.set(url, cached);
     return cached;
   }
-  const buffer = await fetchBuffer(url);
+  const buffer = await fetchBuffer(url, MAX_TILE_BYTES);
   tileCache.set(url, buffer);
-  if (tileCache.size > TILE_CACHE_LIMIT) tileCache.delete(tileCache.keys().next().value);
+  tileCacheBytes += buffer.length;
+  while (tileCacheBytes > TILE_CACHE_BYTES && tileCache.size > 1) {
+    const [oldestUrl, oldest] = tileCache.entries().next().value;
+    tileCache.delete(oldestUrl);
+    tileCacheBytes -= oldest.length;
+  }
   return buffer;
 }
 
@@ -268,4 +305,4 @@ async function renderTourMapPreview(edges, {
   return sharp(Buffer.from(svg)).webp({ quality: 70, effort: 5 }).toBuffer();
 }
 
-module.exports = { renderTourMapPreview, computeViewport, tileJsonUrl };
+module.exports = { renderTourMapPreview, computeViewport, tileJsonUrl, routePreviewVersion, assertSameProviderTemplate };

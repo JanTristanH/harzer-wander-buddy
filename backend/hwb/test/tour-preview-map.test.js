@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const sharp = require('sharp');
-const { renderTourMapPreview, computeViewport } = require('../srv/tour-preview-map');
+const { renderTourMapPreview, computeViewport, assertSameProviderTemplate, routePreviewVersion } = require('../srv/tour-preview-map');
 
 const TEMPLATE = 'https://tiles.example/planet/{z}/{x}/{y}.pbf';
 const route = [{ positionString: '10.60;51.80;0;10.63;51.82;0;10.66;51.81;0;' }];
@@ -86,4 +86,24 @@ test('viewport keeps the whole route inside the padded thumbnail', () => {
     assert.ok(x >= 29 && x <= 291, `x=${x}`);
     assert.ok(y >= 29 && y <= 211, `y=${y}`);
   }
+});
+
+test('tile templates must stay on the configured HTTPS provider host', () => {
+  const tileJson = 'https://tiles.openfreemap.org/planet';
+  assert.doesNotThrow(() => assertSameProviderTemplate(tileJson, 'https://tiles.openfreemap.org/planet/2026/{z}/{x}/{y}.pbf'));
+  for (const template of [
+    'http://tiles.openfreemap.org/{z}/{x}/{y}.pbf',
+    'https://169.254.169.254/{z}/{x}/{y}',
+    'https://tiles.openfreemap.org.evil.example/{z}/{x}/{y}.pbf',
+    'https://localhost:4004/{z}/{x}/{y}',
+  ]) {
+    assert.throws(() => assertSameProviderTemplate(tileJson, template), /must use HTTPS/, template);
+  }
+});
+
+test('preview versions are derived from the route', () => {
+  assert.equal(routePreviewVersion(''), null);
+  assert.match(routePreviewVersion('a;b'), /^[0-9a-f]{16}$/);
+  assert.equal(routePreviewVersion('a;b'), routePreviewVersion('a;b'));
+  assert.notEqual(routePreviewVersion('a;b'), routePreviewVersion('a;c'));
 });
