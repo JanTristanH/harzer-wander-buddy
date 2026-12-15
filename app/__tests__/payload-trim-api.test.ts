@@ -1,7 +1,11 @@
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import {
   buildPointsOfInterestFromCatalog,
   fetchLatestVisitedStamp,
   fetchParkingDetail,
+  fetchParkingSpots,
+  fetchProfileOverview,
+  fetchPublicMapData,
   fetchPublicStampDetail,
   fetchPublicStampboxes,
   fetchStampDetail,
@@ -13,6 +17,14 @@ import {
   type FriendsOverviewData,
   type Stampbox,
 } from '@/lib/api';
+import {
+  fetchSharedInactiveStampPois,
+  fetchSharedParkingSpots,
+  fetchSharedStampsOverview,
+  invalidateParkingCatalogQueries,
+  invalidateStampCatalogQueries,
+  queryKeys,
+} from '@/lib/queries';
 
 jest.mock('@/lib/config', () => ({
   appConfig: {
@@ -560,4 +572,343 @@ describe('OData payload trimming', () => {
     expect(emptyStampCalls[0]?.searchParams.get('$select')).toContain('name');
     expect(emptyOverview.stampBuckets).toEqual({ shared: 0, friendOnly: 0, meOnly: 1, neither: 0 });
   });
+
+  it('preserves ParkingSpots description and image for map/tour search and fallback metadata', async () => {
+    const requestedUrls: URL[] = [];
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      requestedUrls.push(new URL(String(input)));
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    await fetchParkingSpots('access-token');
+    await fetchPublicMapData();
+
+    const parkingUrls = requestedUrls.filter((u) => u.pathname.endsWith('/ParkingSpots'));
+    expect(parkingUrls).toHaveLength(2);
+    expect(parkingUrls[0]?.searchParams.get('$select')).toBe(
+      'ID,name,description,image,latitude,longitude'
+    );
+    expect(parkingUrls[1]?.searchParams.get('$select')).toBe(
+      'ID,name,description,image,latitude,longitude'
+    );
+  });
+
+  it('forces fresh ParkingSpots refetch and invalidates all group map views after admin parking changes', async () => {
+    let callCount = 0;
+    const fetchMock = jest.fn(async () => {
+      callCount += 1;
+      return jsonResponse({
+        value: [
+          {
+            ID: 'p-1',
+            name: callCount === 1 ? 'Alt' : 'Neu',
+            description: 'Loipenstart',
+            latitude: 51.8,
+            longitude: 10.5,
+          },
+        ],
+      });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const queryClient = new QueryClient();
+    const selfMapKey = queryKeys.mapData('alice');
+    const groupMapKey = queryKeys.mapData('alice', ['bob']);
+    const poiKey = queryKeys.pointsOfInterest('alice');
+    queryClient.setQueryData(selfMapKey, { stamps: [], parkingSpots: [] });
+    queryClient.setQueryData(groupMapKey, { stamps: [], parkingSpots: [] });
+    queryClient.setQueryData(poiKey, []);
+
+    const first = await fetchSharedParkingSpots(queryClient, 'access-token', 'alice', false);
+    expect(first[0]?.name).toBe('Alt');
+    expect(callCount).toBe(1);
+
+    // Warm cache reuses existing rows without a network request
+    const cached = await fetchSharedParkingSpots(queryClient, 'access-token', 'alice', false);
+    expect(cached[0]?.name).toBe('Alt');
+    expect(callCount).toBe(1);
+
+    // After admin parking write, shared parking cache is cleared and ALL group map views are invalidated
+    await invalidateParkingCatalogQueries(queryClient, 'alice', 'p-1');
+    expect(queryClient.getQueryState(selfMapKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(groupMapKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(poiKey)?.isInvalidated).toBe(true);
+
+    const refreshed = await fetchSharedParkingSpots(queryClient, 'access-token', 'alice', false);
+    expect(refreshed[0]?.name).toBe('Neu');
+    expect(callCount).toBe(2);
+    queryClient.clear();
+  });
+
+  it('restarts an active pending map consumer with no cached data instead of leaving it stuck loading', async () => {
+    let resolveFirstFetch!: (res: ReturnType<typeof jsonResponse>) => void;
+    let callCount = 0;
+    const fetchMock = jest.fn(() => {
+      callCount += 1;
+      if (callCount === 1) {
+        return new Promise<ReturnType<typeof jsonResponse>>((resolve) => {
+          resolveFirstFetch = resolve;
+        });
+      }
+      return Promise.resolve(
+        jsonResponse({
+          value: [
+            {
+              ID: 'p-1',
+              name: 'Frisch gespeichert',
+              description: 'Loipenstart',
+              latitude: 51.8,
+              longitude: 10.5,
+            },
+          ],
+        })
+      );
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const mapKey = queryKeys.mapData('alice');
+    const observer = new QueryObserver(queryClient, {
+      queryKey: mapKey,
+      queryFn: async () => ({
+        stamps: [],
+        parkingSpots: await fetchSharedParkingSpots(queryClient, 'access-token', 'alice', false),
+      }),
+    });
+
+    const unsubscribe = observer.subscribe(() => {});
+    // Initial active consumer has no cached data and is awaiting the first parking fetch.
+    expect(observer.getCurrentResult().status).toBe('pending');
+    expect(observer.getCurrentResult().fetchStatus).toBe('fetching');
+    expect(callCount).toBe(1);
+
+    // Admin parking write invalidates while the first fetch is still in flight.
+    // Must cancel, issue a replacement fetch, and settle with fresh data without
+    // waiting on the superseded request.
+    await invalidateParkingCatalogQueries(queryClient, 'alice', 'p-1');
+
+    expect(callCount).toBe(2);
+    expect(observer.getCurrentResult().status).toBe('success');
+    expect(observer.getCurrentResult().fetchStatus).toBe('idle');
+    expect(observer.getCurrentResult().data?.parkingSpots[0]?.name).toBe('Frisch gespeichert');
+
+    // Even if the superseded first request resolves late, fresh data remains intact.
+    resolveFirstFetch(
+      jsonResponse({
+        value: [{ ID: 'p-1', name: 'Veraltet', latitude: 51.8, longitude: 10.5 }],
+      })
+    );
+    await Promise.resolve();
+    expect(observer.getCurrentResult().data?.parkingSpots[0]?.name).toBe('Frisch gespeichert');
+
+    unsubscribe();
+    queryClient.clear();
+  });
+
+  it('refreshes warmed inactive stamp POI cache after admin stamp save', async () => {
+    let expiredName = 'Alter abgelaufener Stempel';
+    let inactiveFetchCount = 0;
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/Stampboxes')) {
+        const filter = url.searchParams.get('$filter') ?? '';
+        if (filter.includes('validTo lt')) {
+          inactiveFetchCount += 1;
+          return jsonResponse({
+            value: [
+              {
+                ID: 'expired-1',
+                number: '999',
+                name: expiredName,
+                validTo: '2020-01-01T00:00:00.000Z',
+                latitude: 51.75,
+                longitude: 10.6,
+              },
+            ],
+          });
+        }
+        return jsonResponse({ value: [] });
+      }
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const poiKey = queryKeys.pointsOfInterest('alice');
+    const observer = new QueryObserver(queryClient, {
+      queryKey: poiKey,
+      queryFn: async () => {
+        const [overview, inactiveStamps, parkingSpots] = await Promise.all([
+          fetchSharedStampsOverview(queryClient, 'access-token', 'alice'),
+          fetchSharedInactiveStampPois(queryClient, 'access-token', 'alice'),
+          fetchSharedParkingSpots(queryClient, 'access-token', 'alice'),
+        ]);
+        return buildPointsOfInterestFromCatalog(overview.stamps, parkingSpots, inactiveStamps);
+      },
+    });
+
+    const unsubscribe = observer.subscribe(() => {});
+    await queryClient.refetchQueries({ queryKey: poiKey });
+
+    expect(inactiveFetchCount).toBe(1);
+    expect(observer.getCurrentResult().data?.find((poi) => poi.ID === 'expired-1')?.name).toBe(
+      'Alter abgelaufener Stempel'
+    );
+
+    // Admin updates the expired stamp while the inactive stamp cache is still fresh (< 15m).
+    expiredName = 'Neuer abgelaufener Stempel';
+    await invalidateStampCatalogQueries(queryClient, 'alice', 'expired-1');
+
+    expect(inactiveFetchCount).toBe(2);
+    expect(observer.getCurrentResult().status).toBe('success');
+    expect(observer.getCurrentResult().fetchStatus).toBe('idle');
+    expect(observer.getCurrentResult().data?.find((poi) => poi.ID === 'expired-1')?.name).toBe(
+      'Neuer abgelaufener Stempel'
+    );
+
+    unsubscribe();
+    queryClient.clear();
+  });
+
+  it('cancels an in-flight initial map stamp load during admin save so pre-save data cannot be cached', async () => {
+    let resolvePreSaveStamps!: (res: ReturnType<typeof jsonResponse>) => void;
+    let stampFetchCount = 0;
+    const fetchMock = jest.fn((input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/Stampboxes')) {
+        stampFetchCount += 1;
+        if (stampFetchCount === 1) {
+          return new Promise<ReturnType<typeof jsonResponse>>((resolve) => {
+            resolvePreSaveStamps = resolve;
+          });
+        }
+        return Promise.resolve(
+          jsonResponse({
+            value: [
+              {
+                ID: 's-1',
+                number: '001',
+                orderBy: '001',
+                name: 'Nach dem Speichern',
+                latitude: 51.8,
+                longitude: 10.6,
+              },
+            ],
+          })
+        );
+      }
+      return Promise.resolve(jsonResponse({ value: [] }));
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const mapKey = queryKeys.mapData('alice');
+    const sharedStampsKey = queryKeys.stampsOverviewByFilter('alice', 'validToday');
+    const observer = new QueryObserver(queryClient, {
+      queryKey: mapKey,
+      queryFn: async () => {
+        const refreshStamps = Boolean(queryClient.getQueryData(mapKey));
+        const [overview, parkingSpots] = await Promise.all([
+          fetchSharedStampsOverview(queryClient, 'access-token', 'alice', undefined, refreshStamps),
+          fetchSharedParkingSpots(queryClient, 'access-token', 'alice', false),
+        ]);
+        return { stamps: overview.stamps, parkingSpots };
+      },
+    });
+
+    const unsubscribe = observer.subscribe(() => {});
+    // Active map consumer is on its initial fetch with no cached data; pre-save stamp response is held.
+    expect(observer.getCurrentResult().status).toBe('pending');
+    expect(observer.getCurrentResult().fetchStatus).toBe('fetching');
+    expect(stampFetchCount).toBe(1);
+
+    // Admin save invalidates while initial fetch is still in flight.
+    await invalidateStampCatalogQueries(queryClient, 'alice', 's-1');
+
+    expect(stampFetchCount).toBe(2);
+    expect(observer.getCurrentResult().status).toBe('success');
+    expect(observer.getCurrentResult().fetchStatus).toBe('idle');
+    expect(observer.getCurrentResult().data?.stamps[0]?.name).toBe('Nach dem Speichern');
+    expect(queryClient.getQueryState(sharedStampsKey)?.isInvalidated).toBe(false);
+    expect(
+      (queryClient.getQueryData<{ stamps: Stampbox[] }>(sharedStampsKey)?.stamps ?? [])[0]?.name
+    ).toBe('Nach dem Speichern');
+
+    // Late resolution of the superseded pre-save request must not overwrite fresh cache data.
+    resolvePreSaveStamps(
+      jsonResponse({
+        value: [
+          {
+            ID: 's-1',
+            number: '001',
+            orderBy: '001',
+            name: 'Vor dem Speichern',
+            latitude: 51.8,
+            longitude: 10.6,
+          },
+        ],
+      })
+    );
+    await Promise.resolve();
+    expect(observer.getCurrentResult().data?.stamps[0]?.name).toBe('Nach dem Speichern');
+    expect(
+      (queryClient.getQueryData<{ stamps: Stampbox[] }>(sharedStampsKey)?.stamps ?? [])[0]?.name
+    ).toBe('Nach dem Speichern');
+
+    unsubscribe();
+    queryClient.clear();
+  });
+
+  it('omits detail-only Stampboxes fields on list fetches unless includeDetails is requested', async () => {
+    const requestedUrls: URL[] = [];
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      requestedUrls.push(new URL(String(input)));
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    await fetchStampboxes('access-token', 'validToday');
+    await fetchPublicStampboxes('validToday');
+    await fetchStampboxes('access-token', 'all', undefined, { includeDetails: true });
+
+    const detailOnlyFields = ['sourceUrl', 'sourceCheckedAt', 'imageCaption', 'validFrom'];
+    const listFields = requestedUrls[0]?.searchParams.get('$select')?.split(',') ?? [];
+    const publicListFields = requestedUrls[1]?.searchParams.get('$select')?.split(',') ?? [];
+    const adminFields = requestedUrls[2]?.searchParams.get('$select')?.split(',') ?? [];
+
+    for (const field of detailOnlyFields) {
+      expect(listFields).not.toContain(field);
+      expect(publicListFields).not.toContain(field);
+      expect(adminFields).toContain(field);
+    }
+    expect(listFields).toContain('description');
+    expect(listFields).toContain('validTo');
+  });
+
+  it('omits redundant createdBy from fetchProfileOverview Stampings select', async () => {
+    const requestedUrls: URL[] = [];
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      requestedUrls.push(new URL(String(input)));
+      return jsonResponse({ value: [] });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    await fetchProfileOverview('access-token', 'alice', { id: 'alice' });
+
+    const stampingsUrl = requestedUrls.find((u) => u.pathname.endsWith('/Stampings'));
+    expect(stampingsUrl).toBeDefined();
+    const fields = stampingsUrl?.searchParams.get('$select')?.split(',') ?? [];
+    expect(fields).toContain('ID');
+    expect(fields).toContain('stamp_ID');
+    expect(fields).toContain('visitedAt');
+    expect(fields).not.toContain('createdBy');
+  });
 });
+

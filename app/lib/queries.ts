@@ -129,11 +129,14 @@ export async function fetchStampsOverviewData(
   accessToken: string,
   userId?: string,
   stampboxFetchMode: StampboxFetchMode = 'validToday',
-  groupUserIds?: string[]
+  groupUserIds?: string[],
+  options?: { includeDetails?: boolean }
 ): Promise<StampsOverviewData> {
   const effectiveGroupUserIds = canonicalGroupUserIds(userId, groupUserIds);
   const [stamps, lastVisited] = await Promise.all([
-    fetchStampboxes(accessToken, stampboxFetchMode, effectiveGroupUserIds),
+    options?.includeDetails
+      ? fetchStampboxes(accessToken, stampboxFetchMode, effectiveGroupUserIds, { includeDetails: true })
+      : fetchStampboxes(accessToken, stampboxFetchMode, effectiveGroupUserIds),
     fetchLatestVisitedStamp(accessToken, userId),
   ]);
 
@@ -196,6 +199,128 @@ export function fetchSharedParkingSpots(
     staleTime: refresh || state?.fetchStatus === 'fetching' ? 0 : CORE_QUERY_STALE_TIME,
     queryFn: () => fetchParkingSpots(token),
   });
+}
+
+type CatalogMutationState = {
+  epoch: number;
+  activeCount: number;
+};
+
+const catalogMutationStates = new WeakMap<QueryClient, Map<string, CatalogMutationState>>();
+
+function getOrCreateCatalogMutationState(queryClient: QueryClient, userId?: string): CatalogMutationState {
+  const userKey = userId ?? 'anonymous';
+  let userStates = catalogMutationStates.get(queryClient);
+  if (!userStates) {
+    userStates = new Map();
+    catalogMutationStates.set(queryClient, userStates);
+  }
+  let state = userStates.get(userKey);
+  if (!state) {
+    state = { epoch: 0, activeCount: 0 };
+    userStates.set(userKey, state);
+  }
+  return state;
+}
+
+export function getCatalogMutationEpoch(queryClient: QueryClient, userId?: string) {
+  return catalogMutationStates.get(queryClient)?.get(userId ?? 'anonymous')?.epoch ?? 0;
+}
+
+export function isCatalogMutationInProgress(queryClient: QueryClient, userId?: string) {
+  return (catalogMutationStates.get(queryClient)?.get(userId ?? 'anonymous')?.activeCount ?? 0) > 0;
+}
+
+function beginCatalogMutation(queryClient: QueryClient, userId?: string) {
+  const state = getOrCreateCatalogMutationState(queryClient, userId);
+  state.activeCount += 1;
+  state.epoch += 1;
+}
+
+function finishCatalogMutationClearing(queryClient: QueryClient, userId?: string) {
+  const state = getOrCreateCatalogMutationState(queryClient, userId);
+  state.epoch += 1;
+  state.activeCount = Math.max(0, state.activeCount - 1);
+}
+
+export async function invalidateParkingCatalogQueries(
+  queryClient: QueryClient,
+  userId?: string,
+  parkingId?: string
+) {
+  beginCatalogMutation(queryClient, userId);
+  const userKey = userId ?? 'anonymous';
+  const parkingKey = queryKeys.parkingSpots(userId);
+  const consumerKeys: readonly (readonly unknown[])[] = [
+    ['map-data', userKey],
+    ['points-of-interest', userKey],
+    ...(parkingId ? [queryKeys.parkingDetail(userId, parkingId)] : []),
+  ];
+
+  // Cancel matching consumer fetches (e.g. an initial map/POI fetch awaiting
+  // fetchSharedParkingSpots) before evicting the shared parking query so no
+  // active consumer stays stuck awaiting a cancelled promise.
+  let consumerInvalidations: Promise<void>[] = [];
+  try {
+    await Promise.all([
+      ...consumerKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+      queryClient.cancelQueries({ queryKey: parkingKey }),
+    ]);
+    queryClient.removeQueries({ queryKey: parkingKey });
+    consumerInvalidations = consumerKeys.map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey })
+    );
+  } finally {
+    finishCatalogMutationClearing(queryClient, userId);
+  }
+  await Promise.all(consumerInvalidations);
+}
+
+export async function invalidateStampCatalogQueries(
+  queryClient: QueryClient,
+  userId?: string,
+  stampId?: string
+) {
+  beginCatalogMutation(queryClient, userId);
+  const userKey = userId ?? 'anonymous';
+  const inactiveStampKey = queryKeys.inactiveStampPois(userId);
+  const sourceKeys: readonly (readonly unknown[])[] = [
+    ['stamps-overview', userKey],
+    ['stamps-overview-by-filter', userKey],
+    queryKeys.adminStampsOverview(userId, 'validToday'),
+    queryKeys.adminStampsOverview(userId, 'all'),
+  ];
+  const consumerKeys: readonly (readonly unknown[])[] = [
+    ['map-data', userKey],
+    ['points-of-interest', userKey],
+    queryKeys.profileOverview(userId),
+    ...(stampId ? [['stamp-detail', userKey, stampId]] : []),
+  ];
+
+  // Cancel active consumers and shared source fetches before invalidating so an
+  // in-flight initial pre-save load cannot join or cache pre-save stamp data.
+  let invalidations: Promise<void>[] = [];
+  try {
+    await Promise.all([
+      ...consumerKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+      ...sourceKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+      queryClient.cancelQueries({ queryKey: inactiveStampKey }),
+    ]);
+    queryClient.removeQueries({ queryKey: inactiveStampKey });
+
+    // Invalidate sources first so every shared cache is synchronously marked stale
+    // before derived consumers (map, POI picker, profile) restart their fetches.
+    const sourceInvalidations = sourceKeys.map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey })
+    );
+    const consumerInvalidations = consumerKeys.map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey })
+    );
+    invalidations = [...sourceInvalidations, ...consumerInvalidations];
+  } finally {
+    finishCatalogMutationClearing(queryClient, userId);
+  }
+  await Promise.all(invalidations);
 }
 
 export function fetchSharedInactiveStampPois(
@@ -601,7 +726,10 @@ export function useAdminStampsOverviewQuery(filter: 'validToday' | 'all') {
   return useQuery<StampsOverviewData>({
     queryKey: queryKeys.adminStampsOverview(claims?.sub, filter),
     enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
-    queryFn: () => authorizedRequest((token) => fetchStampsOverviewData(token, claims?.sub, filter)),
+    queryFn: () =>
+      authorizedRequest((token) =>
+        fetchStampsOverviewData(token, claims?.sub, filter, undefined, { includeDetails: true })
+      ),
   });
 }
 

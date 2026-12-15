@@ -1,12 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import {
+  buildPointsOfInterestFromCatalog,
   fetchAllPointsOfInterest, fetchCurrentUserProfile, fetchInactiveStampPointsOfInterest,
   fetchLatestVisitedStamp, fetchMapData, fetchParkingSpots, fetchProfileOverview, fetchStampboxes,
   fetchFriendsOverview, fetchTourPath, fetchTours, fetchTourById,
 } from '@/lib/api';
 import { runCoreOfflineSync } from '@/lib/core-offline-sync';
-import { fetchSharedStampsOverview, queryKeys } from '@/lib/queries';
+import {
+  fetchSharedInactiveStampPois, fetchSharedParkingSpots, fetchSharedStampsOverview,
+  invalidateStampCatalogQueries, queryKeys,
+} from '@/lib/queries';
 
 jest.mock('@/lib/auth', () => ({ useAuth: jest.fn(), useIdTokenClaims: jest.fn() }));
 jest.mock('@/lib/api', () => ({
@@ -180,4 +184,161 @@ test('fills a missing offline tour even when the last sync marker is recent', as
   await runCoreOfflineSync(params());
   expect(fetchTourPath).toHaveBeenCalledTimes(tours.length + 1);
   expect(fetchStampboxes).toHaveBeenCalledTimes(1);
+});
+
+test('late offline sync completion does not overwrite refreshed POI picker after admin stamp save', async () => {
+  let releaseTours!: (value: typeof tours) => void;
+  let expiredName = 'Alter abgelaufener Stempel';
+  (fetchInactiveStampPointsOfInterest as jest.Mock).mockImplementation(async () => [
+    { ...inactiveStamps[0], name: expiredName },
+  ]);
+  (fetchTours as jest.Mock).mockImplementationOnce(
+    () => new Promise<typeof tours>((resolve) => { releaseTours = resolve; })
+  );
+
+  const poiKey = queryKeys.pointsOfInterest('alice');
+  const pendingSync = runCoreOfflineSync(params());
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  const poiObserver = new QueryObserver(client, {
+    queryKey: poiKey,
+    queryFn: async () => {
+      const [overview, inactive, parking] = await Promise.all([
+        fetchSharedStampsOverview(client, 'token', 'alice'),
+        fetchSharedInactiveStampPois(client, 'token', 'alice'),
+        fetchSharedParkingSpots(client, 'token', 'alice'),
+      ]);
+      return buildPointsOfInterestFromCatalog(overview.stamps, parking, inactive);
+    },
+  });
+  const unsub = poiObserver.subscribe(() => {});
+  await client.refetchQueries({ queryKey: poiKey });
+  expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp-expired')?.name).toBe(
+    'Alter abgelaufener Stempel'
+  );
+
+  // Admin renames the expired stamp while startup sync's tours request is still held.
+  expiredName = 'Neuer abgelaufener Stempel';
+  await invalidateStampCatalogQueries(client, 'alice', 'stamp-expired');
+  expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp-expired')?.name).toBe(
+    'Neuer abgelaufener Stempel'
+  );
+
+  // Releasing tours must not revert the POI picker to pre-save captured data.
+  releaseTours(tours);
+  await pendingSync;
+
+  expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp-expired')?.name).toBe(
+    'Neuer abgelaufener Stempel'
+  );
+  expect(client.getQueryState(poiKey)?.isInvalidated).toBe(false);
+  expect(await AsyncStorage.getItem(metadataKey)).toBeNull();
+  unsub();
+});
+
+test('forced offline sync map queryFn reads fresh post-save stamps after admin stamp save', async () => {
+  let stampName = 'Alter Stempel';
+  let releaseForcedMapFetch!: (value: { stamps: typeof stamps; parkingSpots: unknown[] }) => void;
+  (fetchStampboxes as jest.Mock).mockImplementation(async () => [{ ...stamps[0], name: stampName }]);
+  (fetchMapData as jest.Mock).mockImplementation(
+    async (_token: string, _userId: string, passedStamps: typeof stamps, _lv: unknown, _m: unknown, _g: unknown, passedParking: typeof parkingSpots) => ({
+      stamps: passedStamps,
+      parkingSpots: (passedParking ?? parkingSpots).map((spot) => ({ ...spot, kind: 'parking' })),
+    })
+  );
+
+  const mapKey = queryKeys.mapData('alice');
+  const mapObserver = new QueryObserver(client, {
+    queryKey: mapKey,
+    queryFn: async () => {
+      const [overview, parking] = await Promise.all([
+        fetchSharedStampsOverview(client, 'token', 'alice'),
+        fetchSharedParkingSpots(client, 'token', 'alice'),
+      ]);
+      return fetchMapData('token', 'alice', overview.stamps, overview.lastVisited, 'validToday', undefined, parking);
+    },
+  });
+  const unsub = mapObserver.subscribe(() => {});
+  await client.refetchQueries({ queryKey: mapKey });
+  expect(mapObserver.getCurrentResult().data?.stamps[0]?.name).toBe('Alter Stempel');
+
+  // Force offline sync and hold the map fetch it installs on the active map query.
+  (fetchMapData as jest.Mock).mockImplementationOnce(
+    () => new Promise((resolve) => { releaseForcedMapFetch = resolve; })
+  );
+  const pendingSync = runCoreOfflineSync({ ...params(), force: true });
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // Admin renames the stamp and invalidates while the forced sync's map fetch is held.
+  stampName = 'Neuer Stempel';
+  await invalidateStampCatalogQueries(client, 'alice', 'stamp');
+
+  expect(mapObserver.getCurrentResult().status).toBe('success');
+  expect(mapObserver.getCurrentResult().fetchStatus).toBe('idle');
+  expect(mapObserver.getCurrentResult().data?.stamps[0]?.name).toBe('Neuer Stempel');
+  expect(client.getQueryState(mapKey)?.isInvalidated).toBe(false);
+
+  // Release the cancelled pre-save map fetch; sync should exit cleanly without regressing cache.
+  releaseForcedMapFetch({
+    stamps: [{ ...stamps[0], name: 'Alter Stempel' }],
+    parkingSpots: parkingSpots.map((spot) => ({ ...spot, kind: 'parking' })),
+  });
+  await pendingSync;
+
+  expect(mapObserver.getCurrentResult().data?.stamps[0]?.name).toBe('Neuer Stempel');
+  expect(client.getQueryState(mapKey)?.isInvalidated).toBe(false);
+  unsub();
+});
+
+test('sync resuming while catalog invalidation is underway cannot republish pre-save POI data', async () => {
+  let stampName = 'Brocken';
+  let releaseMetadata!: (value: string | null) => void;
+  let releaseTours!: (value: typeof tours) => void;
+
+  (fetchStampboxes as jest.Mock).mockImplementation(async () => [{ ...stamps[0], name: stampName }]);
+  (fetchTours as jest.Mock).mockImplementationOnce(
+    () => new Promise((resolve) => { releaseTours = resolve; })
+  );
+
+  // Seed cached overview and an active POI picker observer before sync starts.
+  await fetchSharedStampsOverview(client, 'token', 'alice');
+  const poiKey = queryKeys.pointsOfInterest('alice');
+  const poiObserver = new QueryObserver(client, {
+    queryKey: poiKey,
+    queryFn: async () => {
+      const [overview, inactive, parking] = await Promise.all([
+        fetchSharedStampsOverview(client, 'token', 'alice'),
+        fetchSharedInactiveStampPois(client, 'token', 'alice'),
+        fetchSharedParkingSpots(client, 'token', 'alice'),
+      ]);
+      return buildPointsOfInterestFromCatalog(overview.stamps, parking, inactive);
+    },
+  });
+  const unsub = poiObserver.subscribe(() => {});
+  await client.refetchQueries({ queryKey: poiKey });
+  expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp')?.name).toBe('Brocken');
+
+  // Defer the startup metadata read, then resolve it and start catalog invalidation on the same turn.
+  const getItemSpy = jest.spyOn(AsyncStorage, 'getItem').mockImplementationOnce(
+    () => new Promise((resolve) => { releaseMetadata = resolve; })
+  );
+  const pendingSync = runCoreOfflineSync(params());
+  releaseMetadata(null);
+  await Promise.resolve();
+
+  stampName = 'Renamed';
+  await invalidateStampCatalogQueries(client, 'alice', 'stamp');
+  expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp')?.name).toBe('Renamed');
+
+  if (releaseTours) {
+    releaseTours(tours);
+  }
+  await pendingSync;
+
+  expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp')?.name).toBe('Renamed');
+  expect(client.getQueryState(poiKey)?.isInvalidated).toBe(false);
+  getItemSpy.mockRestore();
+  unsub();
 });
