@@ -27,7 +27,7 @@ export function NextBadgeGoal({ album }: { album: BadgeAlbum }) {
           fontSize: 11,
           letterSpacing: 1.2,
           fontWeight: '700',
-          color: '#2e6b4b',
+          color: '#315B43',
         }}
       >
         {entry ? 'DEIN NÄCHSTES ZIEL' : 'ALLE ZIELE ERREICHT'}

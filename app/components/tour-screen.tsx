@@ -44,6 +44,8 @@ function SavedTour({ id }: { id: string }) {
   if (!isAuthenticated)
     return (
       <SignInRequiredScreen
+        fallbackHref="/(tabs)/tours"
+        showBack
         title="Tour ansehen"
         body="Melde dich an, um diese Tour anzusehen."
         onSignIn={() => router.push("/login" as never)}

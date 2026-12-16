@@ -184,6 +184,16 @@ export default function AdminHomeScreen() {
             <Text style={styles.sectionTitle}>Daten pflegen</Text>
             <Pressable
               accessibilityRole="button"
+              onPress={() => router.push('/admin/roles' as never)}
+              style={({ pressed }) => [styles.navCard, pressed && styles.pressed]}>
+              <View style={styles.navCopy}>
+                <Text style={styles.navTitle}>Admins verwalten</Text>
+                <Text style={styles.navBody}>Adminrechte vergeben oder entziehen.</Text>
+              </View>
+              <Feather color="#2e6b4b" name="chevron-right" size={18} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
               onPress={() => router.push('/admin/announcements' as never)}
               style={({ pressed }) => [styles.navCard, pressed && styles.pressed]}>
               <View style={styles.navCopy}>
