@@ -89,6 +89,11 @@ async function upsertExternalUser(claims = {}) {
       const deleted = await tx.run(cds.ql.SELECT.one.from('hwb.db.AccountDeletions')
         .where({ subjectHash: require('./account-privacy').subjectHash(claims.sub) }));
       if (deleted) return null;
+      // Do not recreate a profile that was merged into a legacy account meanwhile.
+      if (!existingUser && claims.providerSubject) {
+        const link = await tx.run(cds.ql.SELECT.one.from('hwb.db.AuthIdentities').where({ subject: claims.providerSubject }));
+        if (link && link.internalId !== claims.sub) return null;
+      }
       const entry = {
         ID: claims.sub,
         email: claims.email ?? existingUser?.email ?? null,
