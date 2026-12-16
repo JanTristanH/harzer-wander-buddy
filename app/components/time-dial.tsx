@@ -11,6 +11,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import {
   clampDialMinutes,
+  dialAngle,
   dialAngleDelta,
   dialTrail,
   dialMinutesLabel,
@@ -29,7 +30,7 @@ type Props = {
 export function TimeDial({ minutes, onInteract, onChange }: Props) {
   const value = snapDialMinutes(Number(minutes) || 60);
   const raw = useSharedValue(value),
-    last = useSharedValue(0),
+    last = useSharedValue<number | null>(null),
     active = useSharedValue(false);
   useEffect(() => {
     if (!active.get()) raw.set(value);
@@ -44,13 +45,14 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
   const pan = Gesture.Pan()
     .minDistance(0)
     .onBegin((event) => {
-      active.set(Math.hypot(event.x - 107, event.y - 107) >= 65);
-      last.set((Math.atan2(event.x - 107, 107 - event.y) * 180) / Math.PI);
+      const start = dialAngle(event.x - 107, event.y - 107);
+      active.set(start !== null);
+      last.set(start);
       if (active.get()) scheduleOnRN(onInteract);
     })
     .onUpdate((event) => {
       if (!active.get()) return;
-      const next = (Math.atan2(event.x - 107, 107 - event.y) * 180) / Math.PI;
+      const next = dialAngle(event.x - 107, event.y - 107);
       const delta = dialAngleDelta(last.get(), next);
       raw.set(clampDialMinutes(raw.get() + delta / 6));
       last.set(next);
