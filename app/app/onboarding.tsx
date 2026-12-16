@@ -183,6 +183,10 @@ export default function OnboardingScreen() {
   const [profileName, setProfileName] = useState('');
   const [profilePicture, setProfilePicture] = useState<string | null>(null);
   const [selectedProfileImage, setSelectedProfileImage] = useState<SelectedImage | null>(null);
+  // The photo behind the "Eigenes Foto" tile: the picture the account arrived with
+  // (e.g. from SSO) or a newly picked one, so it can be reselected without picking again.
+  const [ownPhoto, setOwnPhoto] = useState<{ image: SelectedImage | null; url: string | null }>({ image: null, url: null });
+  const ownPhotoInitializedRef = useRef(false);
   const [isProfileSaving, setIsProfileSaving] = useState(false);
   const [profileSaveError, setProfileSaveError] = useState<string | null>(null);
   const hasPrefetchedListRef = useRef(false);
@@ -276,8 +280,16 @@ export default function OnboardingScreen() {
       setProfileName('');
       setProfilePicture(null);
       setSelectedProfileImage(null);
+      setOwnPhoto({ image: null, url: null });
+      ownPhotoInitializedRef.current = false;
       setProfileSaveError(null);
       return;
+    }
+
+    const initialPicture = matchingCurrentUserProfile ? matchingCurrentUserProfile.picture ?? '' : claims?.picture ?? '';
+    if (!ownPhotoInitializedRef.current) {
+      ownPhotoInitializedRef.current = true;
+      setOwnPhoto({ image: null, url: initialPicture || null });
     }
 
     setProfileName(
@@ -375,12 +387,14 @@ export default function OnboardingScreen() {
 
     const asset = result.assets[0];
     setProfileSaveError(null);
-    setSelectedAvatar('custom');
-    setSelectedProfileImage({
+    const image = {
       uri: asset.uri,
       fileName: asset.fileName || `profile-${Date.now()}.jpg`,
       mimeType: asset.mimeType || 'image/jpeg',
-    });
+    };
+    setSelectedAvatar('custom');
+    setSelectedProfileImage(image);
+    setOwnPhoto((current) => ({ ...current, image }));
   }, [canPerformWrites]);
 
   const handleSaveProfile = useCallback((options: SaveProfileOptions = {}): Promise<boolean> => {
@@ -427,9 +441,11 @@ export default function OnboardingScreen() {
 
         let nextPicture = nextPictureFromState;
 
+        let uploadedOwnPhoto = false;
         if (selectedProfileImage) {
           const uploadedImage = await uploadProfileImage(accessToken, selectedProfileImage);
           nextPicture = uploadedImage.url;
+          uploadedOwnPhoto = selectedProfileImage === ownPhoto.image;
         }
 
         const updatedProfile = await updateCurrentUserProfile(accessToken, {
@@ -460,6 +476,8 @@ export default function OnboardingScreen() {
         setProfileName(resolvedProfile.name);
         setProfilePicture(resolvedProfile.picture || null);
         setSelectedProfileImage(null);
+        // A picked photo now lives on the server; reselecting it must not upload it again.
+        if (uploadedOwnPhoto) setOwnPhoto({ image: null, url: resolvedProfile.picture || nextPicture || null });
         setProfileSaveError(null);
         return true;
       } catch (error) {
@@ -504,6 +522,7 @@ export default function OnboardingScreen() {
     isAuthenticated,
     logout,
     canPerformWrites,
+    ownPhoto.image,
     profileName,
     profilePicture,
     queryClient,
@@ -633,6 +652,22 @@ export default function OnboardingScreen() {
     }
   };
 
+  const currentPictureSource = effectiveProfilePicture
+    ? selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken, { width: 256 })
+    : null;
+  const hasOwnPhoto = !!(ownPhoto.image || ownPhoto.url);
+
+  const selectOwnPhoto = (isSelected: boolean) => {
+    if (isSelected || !hasOwnPhoto) {
+      void handlePickProfileImage();
+      return;
+    }
+    setSelectedAvatar('custom');
+    setProfileSaveError(null);
+    setSelectedProfileImage(ownPhoto.image);
+    setProfilePicture(ownPhoto.url ?? '');
+  };
+
   async function requestLocationPermission() {
     setLocationError(null);
     setLocationPermission('checking');
@@ -723,11 +758,15 @@ export default function OnboardingScreen() {
               <View style={styles.avatarGrid}>
                 {[...DEFAULT_AVATARS, { id: 'custom', label: 'Eigenes Foto', source: null }].map((avatar) => {
                   const selected = selectedAvatar === avatar.id || (avatar.id === 'custom' && selectedAvatar === null && !!effectiveProfilePicture);
+                  const ownPhotoSource = avatar.id !== 'custom' ? null :
+                    selected && effectiveProfilePicture ? currentPictureSource :
+                    ownPhoto.image ? { uri: ownPhoto.image.uri } :
+                    ownPhoto.url ? buildAuthenticatedImageSource(ownPhoto.url, accessToken, { width: 256 }) : null;
                   return <Pressable key={avatar.id} accessibilityRole="radio" accessibilityLabel={avatar.label} aria-checked={selected}
                     accessibilityState={{ checked: selected, disabled: busy || !canPerformWrites }} disabled={busy || !canPerformWrites}
-                    onPress={() => avatar.id === 'custom' ? void handlePickProfileImage() : selectAvatar(avatar.id)} style={[styles.avatarOption, selected && styles.avatarOptionSelected]}>
+                    onPress={() => avatar.id === 'custom' ? selectOwnPhoto(selected) : selectAvatar(avatar.id)} style={[styles.avatarOption, selected && styles.avatarOptionSelected]}>
                     {avatar.source ? <Image accessibilityLabel="" accessible={false} source={avatar.source} contentFit="cover" style={styles.choiceImage} /> :
-                      selected && effectiveProfilePicture ? <Image accessibilityLabel="Dein eigenes Foto" source={selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken, { width: 256 })} contentFit="cover" style={styles.choiceImage} /> :
+                      ownPhotoSource ? <Image accessibilityLabel="Dein eigenes Foto" source={ownPhotoSource} contentFit="cover" style={styles.choiceImage} /> :
                       <View style={styles.noneAvatar}><Feather name="camera" size={35} color="#788779" /></View>}
                     <Text style={[styles.avatarLabel, selected && styles.avatarLabelSelected]}>{avatar.label}</Text>
                     {selected ? <View style={styles.selectionCheck}><Feather name="check" size={14} color="white" /></View> : null}

@@ -177,8 +177,8 @@ test('selects a personal photo and shows it in its tile before and after saving'
   (ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock).mockResolvedValue({ granted: true });
   (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({ canceled: false, assets: [{ uri: 'file:/personal.jpg', fileName: 'personal.jpg', mimeType: 'image/jpeg' }] });
   await openAvatarStep();
-  fireEvent.press(screen.getByRole('radio', { name: 'Kein Avatar' }));
   await act(async () => { fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' })); });
+  expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
   expect(screen.getByRole('radio', { name: 'Kein Avatar' })).not.toBeChecked();
   expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: 'file:/personal.jpg' });
@@ -188,13 +188,46 @@ test('selects a personal photo and shows it in its tile before and after saving'
   expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: 'https://example.com/new.png' });
 });
 
-test('canceling the photo picker preserves the selected avatar', async () => {
+test('reselects the existing provider photo after switching to another option without picking or uploading again', async () => {
+  await openAvatarStep();
+  fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: mockClaims.picture });
+  fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  expect(ImagePicker.launchImageLibraryAsync).not.toHaveBeenCalled();
+  expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
+  fireEvent.press(screen.getByRole('radio', { name: 'Kein Avatar' }));
+  fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  expect(ImagePicker.launchImageLibraryAsync).not.toHaveBeenCalled();
+  await advance();
+  expect(uploadProfileImage).not.toHaveBeenCalled();
+  expect(updateCurrentUserProfile).not.toHaveBeenCalled();
+  expect(screen.getByRole('header', { name: 'Das nächste Ziel ist ganz nah.' })).toBeTruthy();
+});
+
+test('reselects a picked photo after saving without uploading it again', async () => {
+  (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({ canceled: false, assets: [{ uri: 'file:/personal.jpg', fileName: 'personal.jpg', mimeType: 'image/jpeg' }] });
+  await openAvatarStep();
+  await act(async () => { fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' })); });
+  await advance();
+  fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  fireEvent.press(screen.getByRole('radio', { name: 'Luchs' }));
+  fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
+  expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: 'https://example.com/new.png' });
+  expect(uploadProfileImage).toHaveBeenCalledTimes(1);
+  expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledTimes(1);
+});
+
+test('canceling the photo picker preserves the selected photo', async () => {
   (ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock).mockResolvedValue({ granted: true });
   (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({ canceled: true });
   await openAvatarStep();
   fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
   await act(async () => { fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' })); });
-  expect(screen.getByRole('radio', { name: 'Fuchs' })).toBeChecked();
+  expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
+  expect(screen.getByRole('radio', { name: 'Fuchs' })).not.toBeChecked();
 });
 
 test('refreshes inactive friends and profile caches after sending an onboarding request', async () => {
