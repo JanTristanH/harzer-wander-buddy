@@ -25,6 +25,7 @@ export function SuggestionResults({
   onParameters: () => void;
 }) {
   const router = useRouter();
+  const finish = () => router.replace("/tours" as never);
   const { save } = useTourSuggestions();
   const { canPerformWrites } = useAuth();
   const { data: points = [] } = usePointsOfInterestQuery();
@@ -66,7 +67,7 @@ export function SuggestionResults({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Tourenautomatik schließen"
-            onPress={() => router.replace("/tours" as never)}
+            onPress={finish}
             style={{
               width: 48,
               height: 48,
@@ -89,7 +90,7 @@ export function SuggestionResults({
           description={`${suggestions.searchLimited ? "Die Suche wurde begrenzt. Weitere passende Touren sind möglich. " : ""}Zeit und Strecke sind Schätzwerte. Anreise und Pausen bitte zusätzlich einplanen.`}
           primaryLabel={
             savedId
-              ? "Gespeichert · Bearbeiten"
+              ? "Fertig"
               : save.isPending
                 ? "Wird gespeichert …"
                 : "Als Tour speichern"
@@ -102,15 +103,19 @@ export function SuggestionResults({
               : undefined
           }
           notification={savedId ? "In „Meine Touren“ gespeichert" : undefined}
-          onParameters={onParameters}
+          onParameters={savedId ? undefined : onParameters}
+          secondaryLabel="Tour bearbeiten"
+          onSecondary={
+            savedId
+              ? () =>
+                  router.push({
+                    pathname: "/tours/[id]",
+                    params: { id: savedId, edit: "1" },
+                  } as never)
+              : undefined
+          }
           onPrimary={() => {
-            if (savedId) {
-              router.push({
-                pathname: "/tours/[id]",
-                params: { id: savedId, edit: "1" },
-              } as never);
-              return;
-            }
+            if (savedId) return finish();
             void save
               .mutateAsync({
                 route,
