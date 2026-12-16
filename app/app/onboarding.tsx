@@ -186,7 +186,11 @@ export default function OnboardingScreen() {
   // The photo behind the "Eigenes Foto" tile: the picture the account arrived with
   // (e.g. from SSO) or a newly picked one, so it can be reselected without picking again.
   const [ownPhoto, setOwnPhoto] = useState<{ image: SelectedImage | null; url: string | null }>({ image: null, url: null });
-  const ownPhotoInitializedRef = useRef(false);
+  // Follows the account's picture until the person makes a choice, since the profile can load late.
+  const selectedAvatarRef = useRef<string | null>(null);
+  // Bumped on every sign-out so a photo picked in an old session is not adopted by the next one.
+  const sessionEpochRef = useRef(0);
+  selectedAvatarRef.current = selectedAvatar;
   const [isProfileSaving, setIsProfileSaving] = useState(false);
   const [profileSaveError, setProfileSaveError] = useState<string | null>(null);
   const hasPrefetchedListRef = useRef(false);
@@ -281,15 +285,15 @@ export default function OnboardingScreen() {
       setProfilePicture(null);
       setSelectedProfileImage(null);
       setOwnPhoto({ image: null, url: null });
-      ownPhotoInitializedRef.current = false;
+      setSelectedAvatar(null);
+      sessionEpochRef.current += 1;
       setProfileSaveError(null);
       return;
     }
 
     const initialPicture = matchingCurrentUserProfile ? matchingCurrentUserProfile.picture ?? '' : claims?.picture ?? '';
-    if (!ownPhotoInitializedRef.current) {
-      ownPhotoInitializedRef.current = true;
-      setOwnPhoto({ image: null, url: initialPicture || null });
+    if (selectedAvatarRef.current === null) {
+      setOwnPhoto((current) => ({ image: current.image, url: initialPicture || null }));
     }
 
     setProfileName(
@@ -374,6 +378,7 @@ export default function OnboardingScreen() {
       return;
     }
 
+    const sessionEpoch = sessionEpochRef.current;
     const result = await ImagePicker.launchImageLibraryAsync({
       allowsEditing: true,
       aspect: [1, 1],
@@ -381,7 +386,7 @@ export default function OnboardingScreen() {
       quality: 1,
     });
 
-    if (result.canceled || result.assets.length === 0) {
+    if (result.canceled || result.assets.length === 0 || sessionEpoch !== sessionEpochRef.current) {
       return;
     }
 
