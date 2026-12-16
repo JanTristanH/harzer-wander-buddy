@@ -27,7 +27,9 @@ const writeEntries = (key: string, entries: Entry[]) =>
 function combineNotes(target: Entry, source: Entry): Entry | null {
   const a = String(target.note ?? '').trim();
   const b = String(source.note ?? '').trim();
-  const note = !a || a === b ? b : !b ? a : `${a}\n\n${b}`;
+  // Idempotent: a retry after a partly failed migration must not append the same text again.
+  const note = !a ? b : !b || a.includes(b) ? a : `${a}\n\n${b}`;
+  if (note === a && a) return target;
   if (note.length > NOTE_LIMIT) return null;
   // Keep a server conflict visible; otherwise the combined text is simply pending again.
   return { ...target, note, revision: Number(target.revision ?? 0) + 1,

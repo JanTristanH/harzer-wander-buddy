@@ -149,8 +149,9 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     const revision = sessionRevision.current;
     const profile = await fetchCurrentUserProfile(accessToken);
     if (revision !== sessionRevision.current) return null;
-    await migrateOfflineQueues(profileIdRef.current, profile.id).catch(() => undefined);
-    await saveBasicAuthSession({ token: accessToken, profile });
+    // Keep the previous ID persisted until pending offline queues have moved, so a retry can find them.
+    const migrated = await migrateOfflineQueues(profileIdRef.current, profile.id).then(() => true, () => false);
+    if (migrated) await saveBasicAuthSession({ token: accessToken, profile });
     if (revision !== sessionRevision.current) return null;
     setCurrentUserProfile(profile);
     return profile;
@@ -312,8 +313,9 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       const { profile, bindingSeq } = await fetchVerifiedProfile(next.access_token);
       if (turn !== revision.current || live.current?.user.id !== next.user.id) return;
       // A takeover on another device changed the internal ID of this login.
-      await migrateOfflineQueues(cached?.id, profile.id).catch(() => undefined);
-      await storeProfile(next.user.id, profile);
+      // Keep the previous ID persisted until pending offline queues have moved, so a retry can find them.
+      const migrated = await migrateOfflineQueues(cached?.id, profile.id).then(() => true, () => false);
+      if (migrated) await storeProfile(next.user.id, profile);
       if (turn !== revision.current || live.current?.user.id !== next.user.id) {
         if (!live.current || live.current.user.id !== next.user.id) {
           void authStorage.removeItem(profileKey(next.user.id)).catch(() => undefined);
@@ -445,8 +447,8 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     if (!token || turn !== revision.current || live.current?.user.id !== ownerId) return null;
     const { profile, bindingSeq } = await fetchVerifiedProfile(token);
     if (turn !== revision.current || live.current?.user.id !== ownerId) return null;
-    await migrateOfflineQueues(liveProfile.current?.id, profile.id).catch(() => undefined);
-    await storeProfile(ownerId, profile);
+    const migrated = await migrateOfflineQueues(liveProfile.current?.id, profile.id).then(() => true, () => false);
+    if (migrated) await storeProfile(ownerId, profile);
     if (turn !== revision.current || live.current?.user.id !== ownerId) {
       if (!live.current || live.current.user.id !== ownerId) {
         void authStorage.removeItem(profileKey(ownerId)).catch(() => undefined);
