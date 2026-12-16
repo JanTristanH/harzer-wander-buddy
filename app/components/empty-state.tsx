@@ -1,8 +1,9 @@
 import { Feather } from '@expo/vector-icons';
-import { Image, type ImageSource } from 'expo-image';
+import type { ImageSource } from 'expo-image';
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { BuddyIllustration } from '@/components/buddy-illustration';
 import { AppColors, Fonts, Radii, Spacing } from '@/constants/theme';
 
 export function EmptyState({
@@ -30,8 +31,7 @@ export function EmptyState({
         {title}
       </Text>
       {image ? (
-        <Image
-          contentFit="contain"
+        <BuddyIllustration
           source={image}
           style={[styles.emptyIllustration, variant === 'discovery' && styles.discoveryIllustration]}
         />

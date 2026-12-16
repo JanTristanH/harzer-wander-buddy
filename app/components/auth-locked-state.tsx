@@ -1,9 +1,9 @@
 import { Feather } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BuddyIllustration } from '@/components/buddy-illustration';
 import { AppColors, Design } from '@/constants/theme';
 
 const lockedIllustration = require('@/assets/images/buddy/telescope.png');
@@ -53,7 +53,7 @@ export function SignInRequiredScreen({
     <SafeAreaView style={styles.screenSafeArea}>
       <View style={styles.screenContent}>
         <View style={styles.screenCard}>
-          <Image accessibilityLabel="" accessible={false} contentFit="contain" source={lockedIllustration} style={styles.illustration} />
+          <BuddyIllustration source={lockedIllustration} style={styles.illustration} />
           <Text style={styles.screenTitle}>{title}</Text>
           <Text style={styles.screenBody}>{body}</Text>
           {previewAction ? (
