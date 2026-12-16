@@ -22,6 +22,7 @@ import { OfflineVisitStatus } from '@/components/offline-visit-status';
 import { PreviewDiagnosticsBridge } from '@/components/preview-diagnostics-bridge';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { useLegacyAccountOffer } from '@/lib/legacy-account';
 import { ConnectivityProvider, configureQueryOnlineManager } from '@/lib/connectivity';
 import { CoreOfflineSyncBridge } from '@/lib/startup-sync';
 import { HikingGroupProvider } from '@/lib/hiking-group';
@@ -103,19 +104,29 @@ function QueryFocusBridge() {
   return null;
 }
 
+const ROUTES_WITHOUT_ACCOUNT_REDIRECT = ['account-link', 'auth', 'legal', 'account-privacy', 'community-safety'];
+
 function OnboardingRouteSync() {
-  const { hasCompletedOnboarding, isAuthenticated, isLoading, passwordRecovery } = useAuth();
+  const { currentUserProfile, hasCompletedOnboarding, isAuthenticated, isLoading, passwordRecovery } = useAuth();
   const router = useRouter();
   const segments = useSegments();
-  const rootSegment = segments[0];
+  const rootSegment = segments[0] || '';
+  const needsOnboarding = !passwordRecovery && !isLoading && isAuthenticated && !hasCompletedOnboarding;
+  // New logins first get the chance to continue a pre-Supabase account with the same e-mail.
+  const legacy = useLegacyAccountOffer({ active: needsOnboarding && !!currentUserProfile });
 
   useEffect(() => {
-    if (passwordRecovery || isLoading || !isAuthenticated || hasCompletedOnboarding || ['onboarding', 'login', 'auth', 'legal', 'account-privacy', 'community-safety'].includes(rootSegment || '')) {
+    if (!needsOnboarding || !legacy.isResolved || ROUTES_WITHOUT_ACCOUNT_REDIRECT.includes(rootSegment)) {
       return;
     }
+    if (legacy.offer && !legacy.dismissed) {
+      router.replace('/account-link' as never);
+      return;
+    }
+    if (rootSegment === 'onboarding' || rootSegment === 'login') return;
 
     router.replace('/onboarding' as never);
-  }, [passwordRecovery, hasCompletedOnboarding, isAuthenticated, isLoading, rootSegment, router]);
+  }, [legacy.dismissed, legacy.isResolved, legacy.offer, needsOnboarding, rootSegment, router]);
 
   return null;
 }
@@ -162,6 +173,7 @@ export default function RootLayout() {
                       <Stack screenOptions={{ headerShown: false }}>
                         <Stack.Screen name="index" />
                         <Stack.Screen name="onboarding" />
+                        <Stack.Screen name="account-link" />
                         <Stack.Screen name="login" />
                         <Stack.Screen name="(tabs)" />
                         <Stack.Screen name="profile/edit" />
