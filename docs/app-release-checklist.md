@@ -3,8 +3,9 @@
 > PR #119 hat Anmeldung, Recovery, Export und Kontolöschung im isolierten Staging
 > geprüft. Die nachfolgenden Abschnitte enthalten auch den früheren PR-63-Stand.
 > Die [Staging-Abnahme](pr-tests/entscheidungen-pr119.md) trennt den Merge nach
-> develop von der ausstehenden Produktionsfreigabe. Die feste Sperre
-> `SUPABASE_AUTH_MIGRATION` bleibt bis zur Produktionsabnahme aktiv.
+> develop von der ausstehenden Produktionsfreigabe.
+> `ready` erfasst die Vollständigkeit der Rechtstexte. `check:legal-release` prüft
+> zusätzlich Supabase-Konfiguration, Löschjob, Scheduler-Bestätigung und CORS.
 > Architektur, Migration und Rollback stehen im [Auth-Runbook](supabase-auth-migration.md).
 
 
@@ -14,7 +15,7 @@ Stand: 6. November 2026. Diese Liste gilt ausschließlich für App und Backend. 
 
 Okta Privacy Team hat laut der vom Betreiber vorgelegten Antwort bestätigt: Der Standard-DPA gilt nicht für Auth0 Free Self-Service. Die Frage ist geklärt; kein weiterer Free-DPA-Supportkontakt erforderlich. Ziel ist Supabase Auth Free im bestehenden London-Projekt. Der [kopierfertige Migrationsprompt](supabase-auth-migration-prompt.md) beschreibt den separaten PR.
 
-Datenschutz- und Löschtexte beschreiben bereits den Zielzustand, sind jedoch sichtbar als Entwurf gekennzeichnet. App und Backend verwenden weiterhin Auth0. Der feste offene Punkt `SUPABASE_AUTH_MIGRATION` verhindert `ready=true` und eine erfolgreiche Release-Konfigurationsprüfung auch mit gesetzten Betriebsangaben. Erst nach Umsetzung und Abnahme im anderen PR darf diese Sperre durch eine tatsächliche Supabase-Readiness-Prüfung ersetzt werden. Nicht allein PR 63 als fertige Auth-Migration veröffentlichen.
+Datenschutz- und Löschtexte beschreiben Supabase Auth. Ohne ausgefüllte `LEGAL_TRANSFER_DETAILS` bleiben sie als Entwurf gekennzeichnet. Die Konfigurationsprüfung bestätigt weder Vertragsinhalte noch die Produktionsabnahme.
 
 Die folgenden Betriebsschritte sind auf das Ziel Supabase Auth ausgerichtet; historische Testergebnisse beschreiben weiterhin den damals getesteten Auth0-Code.
 
@@ -25,7 +26,7 @@ Diese Aufgaben benötigen Zugriff auf die jeweiligen Anbieter-/Store-Konten oder
 | Aufgabe | Konkrete Tätigkeit | Erledigt, wenn … |
 | --- | --- | --- |
 | Verträge und Rechtstexte | Öffentliche Free-Standardverträge sind im [Vertragsregister](provider-contracts-free.md) recherchiert. Noch Konto-/Billing-Zuordnung und Maps-Nutzungsregeln klären; Supabase-Auth-Migration abnehmen; tatsächliche Loginanbieter, Impressum und Aufbewahrung abgleichen; `LEGAL_TRANSFER_DETAILS` danach finalisieren. | Kontonachweise zum dokumentierten Standard passen; die Supabase-Standard-DPA-Zuordnung für Datenbank und Auth gesichert und Auth0 abgelöst ist. Für Supabase und reguläres GCP keine unnötige zusätzliche Unterschrift/Opt-in verlangen. |
-| Supabase-Auth-Einrichtung | Nach Implementierung Projekt-URL, öffentlichen Publishable-Key, serverseitiges Admin-Secret, Redirect-Allowlist und tatsächlich benötigte Loginanbieter konfigurieren; SMTP für E-Mail-Flows klären. | Anmeldung, Kontolöschung und Bestandskontenmigration funktionieren; Admin-Secret bleibt ausschließlich im Backend/Job. Offene Auth0-Löschaufträge sind abgearbeitet oder sicher separat geroutet. |
+| Supabase-Auth-Einrichtung | Nach Implementierung Projekt-URL, öffentlichen Publishable-Key, serverseitiges Admin-Secret, Redirect-Allowlist und tatsächlich benötigte Loginanbieter konfigurieren; SMTP für E-Mail-Flows klären. | Anmeldung und Kontolöschung funktionieren, neue Profile bleiben von Altprofilen getrennt; Admin-Secret bleibt ausschließlich im Backend/Job. Offene Auth0-Löschaufträge sind abgearbeitet oder sicher separat geroutet. |
 | Datenbank und Staging | Separates Backend und separate Testdatenbank bereitstellen, Sicherung mit Löschfrist anlegen und CAP-Schema migrieren; Datenbankzugriff außerhalb des CAP-Backends prüfen. | Tabellen einschließlich `AccountDeletions.lastAttemptAt` und `ExternalUsers.contentRestricted` vorhanden sind und keine ungeschützte Supabase Data API die CAP-Berechtigungen umgeht. |
 | Cloud-Betrieb | Cloud Run Job mit demselben Image, PostgreSQL- und künftiger Supabase-Auth-Konfiguration einrichten; Scheduler alle fünf Minuten, dedizierte Service Accounts und Alarmierung konfigurieren. | Erfolgreiche Job-Ausführungen und Rückstau überwacht werden; `ACCOUNT_DELETION_SCHEDULER_CONFIRMED=true` erst nach echtem Scheduler-/Retry-Nachweis gesetzt ist. |
 | Produktionskonfiguration und Veröffentlichung | HTTPS-Issuer und produktive CORS-Allowlist setzen, Release-Konfigurationscheck ausführen; Migration und Backend/Web-Deployment über den bestehenden `develop` → `main`-Releaseweg durchführen. | Die öffentlichen Datenschutz-/Löschseiten HTTP 200 liefern, `/legal/content` `ready=true` meldet und kein Entwurfsbanner angezeigt wird. Merge nach `develop` allein veröffentlicht diese Seiten nicht. |
@@ -38,7 +39,7 @@ Diese Aufgaben benötigen Zugriff auf die jeweiligen Anbieter-/Store-Konten oder
 
 ## Reihenfolge
 
-1. Supabase-Kontounterlagen zuordnen und separaten Auth-Migrations-PR umsetzen/abnehmen; Bestandskonten und Auth0-Abschaltung planen.
+1. Supabase-Kontounterlagen zuordnen und Supabase Auth produktiv abnehmen; Altprofile ohne Zuordnung erhalten und Auth0-Abschaltung planen.
 2. Isoliertes Staging, Datenbankmigration, Backend-Secrets und Löschjob einrichten.
 3. Die unten beschriebenen Tests auf Staging durchführen und Belege sichern.
 4. Produktiv konfigurieren, Backend/Web-App veröffentlichen und öffentliche URLs prüfen.
@@ -128,7 +129,7 @@ Store-Quellen: [Apple Guidelines](https://developer.apple.com/app-store/review/g
 
 ## Erneuter Integrationsabgleich
 
-Aktuelles develop `7513b1b` integriert. Datenschutz-/Moderations-APIs und native Offline-Besuchs-/Notiz-APIs bleiben erhalten. 373 App-Tests in 66 Suites und 54 Backend-Tests bestanden; TypeScript, gezieltes ESLint, PostgreSQL-Schemakompilierung und vollständiger Basic-Webexport erfolgreich. `check:legal-release` blockiert weiterhin erwartungsgemäß an Auth-Migration, Transferangaben, Scheduler-Verifikation, Provider-Löschkonfiguration und CORS-Allowlist.
+Historischer Teststand vor der Umstellung der Freigabeprüfung — Aktuelles develop `7513b1b` integriert. Datenschutz-/Moderations-APIs und native Offline-Besuchs-/Notiz-APIs bleiben erhalten. 373 App-Tests in 66 Suites und 54 Backend-Tests bestanden; TypeScript, gezieltes ESLint, PostgreSQL-Schemakompilierung und vollständiger Basic-Webexport erfolgreich. `check:legal-release` blockiert weiterhin erwartungsgemäß an Auth-Migration, Transferangaben, Scheduler-Verifikation, Provider-Löschkonfiguration und CORS-Allowlist.
 
 Lesende Prüfung des verbundenen Supabase-Zugangs: ein gesundes Projekt in eu-west-2, keine Entwicklungsbranches, Security Advisor ohne Befunde. Das beweist weder eine isolierte Staging-Umgebung noch SMTP, Migration/Restore oder die tatsächliche Providerlöschung. Kein Hosted-Schema, Konto, Vertrag oder Scheduler wurde verändert. #119 muss die technische Migration und die weiterhin offenen Abnahmen gesondert nachweisen.
 
