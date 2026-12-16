@@ -512,7 +512,7 @@ export function ProfileErrorState({
   );
 }
 
-export function ProfileView({ data }: { data: ProfileViewModel }) {
+export function ProfileView({ data, children }: React.PropsWithChildren<{ data: ProfileViewModel }>) {
   const badges = useBadgeAlbum(data.badgeUserId);
   const selectedFrame = badges.data?.entries.find(entry => entry.id === badges.data?.selection.frame)?.frame;
   const selectedTitle = badgeTitle(badges.data);
@@ -601,11 +601,14 @@ export function ProfileView({ data }: { data: ProfileViewModel }) {
 
         <View style={styles.headerRow}>
           {data.headerAction?.type === 'back' ? (
-            <Pressable
-              onPress={data.headerAction.onPress}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-              <Feather color="#1e2a1e" name="arrow-left" size={16} />
-            </Pressable>
+            <View style={styles.headerActions}>
+              <Pressable
+                onPress={data.headerAction.onPress}
+                style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
+                <Feather color="#1e2a1e" name="arrow-left" size={16} />
+              </Pressable>
+              {children}
+            </View>
           ) : null}
           <View style={styles.heroRow}>
             <ProfileImageViewer uri={data.avatarImage}><View style={styles.avatarBadgeWrap}>
@@ -1150,6 +1153,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   headerRow: {
     gap: 12,

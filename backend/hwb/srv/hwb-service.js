@@ -165,6 +165,7 @@ module.exports = class api extends cds.ApplicationService {
     require('./account-privacy').registerAccountPrivacy(this);
     require('./legacy-account-link').registerLegacyAccountLink(this);
     require('./community-safety').registerCommunitySafety(this);
+    require('./admin-roles').registerAdminRoles(this);
 
     return super.init()
   }

@@ -4653,3 +4653,25 @@ export type ThemeCatalogItem = {
 export async function fetchThemeCatalog(accessToken: string) {
   return fetchCollection<ThemeCatalogItem>(accessToken, 'getThemeCatalog()');
 }
+
+export type AdminProfile = { ID: string; name: string | null; email: string | null };
+export type AdminRole = { subject: string; email: string | null; enabled: boolean };
+
+export async function searchAdminProfiles(token: string, term: string) {
+  const result = await mutateOData<{ value: AdminProfile[] }>(token, buildUrl('searchAdminProfiles'), {
+    method: 'POST', body: JSON.stringify({ term }),
+  });
+  return result.value;
+}
+
+export function getAdminRole(token: string, targetUser: string) {
+  return mutateOData<AdminRole>(token, buildUrl('getAdminRole'), {
+    method: 'POST', body: JSON.stringify({ targetUser }),
+  });
+}
+
+export function setAdminRole(token: string, targetUser: string, subject: string, enabled: boolean) {
+  return mutateOData<AdminRole>(token, buildUrl('setAdminRole'), {
+    method: 'POST', body: JSON.stringify({ targetUser, subject, enabled }),
+  });
+}
