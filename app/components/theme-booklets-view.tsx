@@ -14,7 +14,7 @@ export function ThemeBookletsView({ collections, loading = false, error, onStamp
   const [missingOnly, setMissingOnly] = useState(false);
   return <View style={styles.content}>
     <Text style={styles.note}>Deine digitale Sammlung ersetzt den Nachweis im offiziellen Wanderpass und Begleitheft nicht.</Text>
-    <PageButton icon="refresh-cw" label="Fortschritt aktualisieren" onPress={onRefresh} variant="secondary" />
+    <PageButton icon="refresh-cw" label="Fortschritt aktualisieren" onPress={onRefresh} />
     {loading ? <Text style={styles.body}>Themenhefte werden geladen …</Text> : null}
     {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     {!loading && !error && !collections.length ? <Text style={styles.body}>Es sind noch keine vollständig zugeordneten Themenhefte freigegeben.</Text> : null}

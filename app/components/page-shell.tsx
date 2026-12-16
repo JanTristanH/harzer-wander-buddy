@@ -153,6 +153,6 @@ const styles = StyleSheet.create({
   buttonSecondary: { backgroundColor: BuddyColors.secondary },
   buttonDanger: { backgroundColor: BuddyColors.error },
   buttonDisabled: { opacity: 0.48 },
-  buttonLabel: { fontSize: 14, lineHeight: 18, fontWeight: '600', textAlign: 'center' },
+  buttonLabel: { flexShrink: 1, fontSize: 14, lineHeight: 18, fontWeight: '600', textAlign: 'center' },
   buttonLabelFilled: { fontWeight: '700' },
 });

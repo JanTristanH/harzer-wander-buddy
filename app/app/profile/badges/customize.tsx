@@ -170,6 +170,14 @@ function Customize() {
         if (allowLeave.current || (!hasChanges && !saving)) return;
         event.preventDefault();
         if (saving) return;
+        if (Platform.OS === 'web') {
+          // Alert.alert renders nothing on react-native-web; fall back to the browser dialog.
+          if (window.confirm('Du hast ungespeicherte Änderungen. Wirklich verwerfen?')) {
+            allowLeave.current = true;
+            navigation.dispatch(event.data.action);
+          }
+          return;
+        }
         Alert.alert('Änderungen speichern?', 'Du hast ungespeicherte Änderungen.', [
           { text: 'Abbrechen', style: 'cancel' },
           {

@@ -70,7 +70,7 @@ export default function AccountPrivacyScreen() {
         <Text accessibilityRole="header" style={styles.cardTitle}>Konto endgültig löschen</Text>
         <Text style={styles.text}>Dabei werden dein Profil, hochgeladene Bilder, Stempelbesuche, Notizen, Touren, Freundschaften und Anfragen gelöscht. Die Löschung des Anmeldekontos wird automatisch verarbeitet und bei einem Dienstausfall erneut versucht. Das lässt sich nicht rückgängig machen. Exportiere deine Daten vorher, wenn du sie behalten möchtest.</Text>
         <Text style={styles.hint}>Gib zur Bestätigung LÖSCHEN ein. Weitere Informationen zu Sicherungskopien und Löschfristen findest du in der Datenschutzerklärung.</Text>
-        <TextInput accessibilityLabel="Bestätigung der Kontolöschung" autoCapitalize="characters" autoCorrect={false} value={confirmation} onChangeText={setConfirmation} editable={!busy} placeholder="LÖSCHEN" placeholderTextColor="#8A968A" style={styles.input} />
+        <TextInput accessibilityLabel="Bestätigung der Kontolöschung" autoCapitalize="characters" autoCorrect={false} value={confirmation} onChangeText={setConfirmation} editable={!busy} placeholder="LÖSCHEN" placeholderTextColor={BuddyColors.placeholder} style={styles.input} />
         <PageButton disabled={deleteDisabled} label={busy ? 'Wird verarbeitet…' : 'Konto endgültig löschen'} onPress={() => void run('delete')} variant="danger" />
         {isOffline ? <Text style={styles.hint}>Für Export und Löschung brauchst du eine Internetverbindung.</Text> : null}
       </PageCard>
@@ -86,5 +86,5 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 16, lineHeight: 20, fontWeight: '700', color: '#263127' },
   text: { fontSize: 15, lineHeight: 23, color: BuddyColors.body },
   hint: { fontSize: 13, lineHeight: 20, color: BuddyColors.hint },
-  input: { color: BuddyColors.titleText, backgroundColor: BuddyColors.input, borderWidth: 1, borderColor: BuddyColors.inputBorder, borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
+  input: { color: BuddyColors.titleText, backgroundColor: BuddyColors.input, borderWidth: 1, borderColor: BuddyColors.inputBorderStrong, borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
 });

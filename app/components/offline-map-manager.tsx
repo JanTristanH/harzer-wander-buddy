@@ -22,12 +22,12 @@ export function OfflineMapManager({ packs, progress, busy, loading, error, curre
     </PageCard> : null}
     <Text accessibilityRole="header" style={styles.heading}>Gespeicherte Karten</Text>
     {loading ? <Text style={styles.body}>Karten werden geladen …</Text> : !packs.length ? <Text style={styles.body}>Noch keine Karte gespeichert.</Text> : null}
-    {packs.map(pack => <PageCard key={pack.id}>
+    {packs.map((pack, index) => <PageCard key={pack.id}>
       <Text style={styles.heading}>{pack.name}</Text>
       <Text style={styles.body}>{(pack.bytes / 1_000_000).toFixed(1)} MB · Ohne Netz verfügbar</Text>
       <Text style={styles.note}>Stand: {new Date(pack.createdAt).toLocaleDateString('de-DE')}</Text>
       <View style={styles.row}>
-        <PageButton accessibilityLabel={`${pack.name} öffnen`} disabled={busy} icon="map" label="Karte öffnen" onPress={() => onOpen(pack)} style={styles.rowButton} variant="secondary" />
+        <PageButton accessibilityLabel={`${pack.name} öffnen`} disabled={busy} icon="map" label="Karte öffnen" onPress={() => onOpen(pack)} style={styles.rowButton} variant={index === 0 && !currentAreaName ? 'primary' : 'secondary'} />
         <PageButton accessibilityLabel={`${pack.name} löschen`} disabled={busy} icon="trash-2" label="Löschen" onPress={() => onDelete(pack)} style={styles.rowButton} variant="secondary" />
       </View>
     </PageCard>)}

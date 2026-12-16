@@ -54,9 +54,9 @@ export default function CommunitySafetyScreen() {
       <PageCard>
         <Text accessibilityRole="header" style={styles.cardTitle}>Wen oder was möchtest du melden?</Text>
         <Text style={styles.label}>Nutzerkennung</Text>
-        <TextInput accessibilityLabel="Betroffene Nutzerkennung" value={target} onChangeText={setTarget} placeholder="Nutzerkennung" placeholderTextColor="#8A968A" autoCapitalize="none" style={styles.input} />
+        <TextInput accessibilityLabel="Betroffene Nutzerkennung" value={target} onChangeText={setTarget} placeholder="Nutzerkennung" placeholderTextColor={BuddyColors.placeholder} autoCapitalize="none" style={styles.input} />
         <Text style={styles.label}>Grund der Meldung</Text>
-        <TextInput accessibilityLabel="Grund der Meldung" value={reason} onChangeText={setReason} multiline maxLength={2000} placeholder="Inhalt und Grund der Meldung" placeholderTextColor="#8A968A" style={[styles.input, styles.multiline]} />
+        <TextInput accessibilityLabel="Grund der Meldung" value={reason} onChangeText={setReason} multiline maxLength={2000} placeholder="Inhalt und Grund der Meldung" placeholderTextColor={BuddyColors.placeholder} style={[styles.input, styles.multiline]} />
         <PageButton disabled={locked || !target.trim() || !reason.trim()} icon="flag" label="Inhalt melden" onPress={() => void run('report')} />
         <PageButton disabled={locked || !target.trim()} icon="slash" label="Profil blockieren" onPress={() => void run('block')} variant="secondary" />
       </PageCard>
@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
   label: { color: '#36503C', fontSize: 13, fontWeight: '600' },
   text: { fontSize: 15, lineHeight: 23, color: BuddyColors.body },
   hint: { fontSize: 13, lineHeight: 20, color: BuddyColors.hint },
-  input: { color: BuddyColors.titleText, backgroundColor: BuddyColors.input, borderWidth: 1, borderColor: BuddyColors.inputBorder, borderRadius: 16, padding: 16, fontSize: 16, minHeight: 52 },
+  input: { color: BuddyColors.titleText, backgroundColor: BuddyColors.input, borderWidth: 1, borderColor: BuddyColors.inputBorderStrong, borderRadius: 16, padding: 16, fontSize: 16, minHeight: 52 },
   multiline: { minHeight: 110, textAlignVertical: 'top' },
   blockRow: { gap: 8 },
 });
