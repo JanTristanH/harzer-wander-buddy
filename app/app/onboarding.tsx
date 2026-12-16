@@ -177,7 +177,7 @@ export default function OnboardingScreen() {
   const [locationError, setLocationError] = useState<string | null>(null);
   const { data: friendsOverview } = useFriendsOverviewQuery();
   const friendSearch = useFriendSearch(friendsOverview);
-  const { setIsSearchModalVisible, sentRequestItems } = friendSearch;
+  const { closeSearchModal, setIsSearchModalVisible, sentRequestItems } = friendSearch;
   const [profileName, setProfileName] = useState('');
   const [profilePicture, setProfilePicture] = useState<string | null>(null);
   const [selectedProfileImage, setSelectedProfileImage] = useState<SelectedImage | null>(null);
@@ -228,7 +228,8 @@ export default function OnboardingScreen() {
       setRestoredVariant(draft.variant);
       setSelection(draft.style ?? 'none');
       setStep(draft.variant === 'b' ? 'plan' : 'style');
-      void clearOnboardingPlanDraft().catch(() => {});
+      // The draft is cleared once onboarding finishes, so a reload during the
+      // profile steps still resumes the chosen tour.
     }).catch(() => {}).finally(() => {
       if (active) setDraftReady(true);
     });
@@ -255,6 +256,10 @@ export default function OnboardingScreen() {
       return () => cancelAnimationFrame(frame);
     }
   }, [step, isFocused, isRestoringDraft, isLoading]);
+
+  useEffect(() => {
+    if (!isAuthenticated) closeSearchModal();
+  }, [closeSearchModal, isAuthenticated]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -499,6 +504,7 @@ export default function OnboardingScreen() {
   const finish = async (choice: HikingStyle | null) => {
     if (!isAuthenticated) throw new Error('Bitte melde dich erneut an.');
     if (!hasCompletedOnboarding) await completeOnboarding();
+    await clearOnboardingPlanDraft().catch(() => {});
     if (choice) {
       router.replace({ pathname: '/tours/automatic', params: { hikingStyle: choice } });
     } else {
@@ -565,6 +571,7 @@ export default function OnboardingScreen() {
     if (busy) return;
     setAdvanceError(null);
     setSkipTour(true);
+    void clearOnboardingPlanDraft().catch(() => {});
     setStep('name');
   };
 
