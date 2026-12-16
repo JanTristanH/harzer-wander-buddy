@@ -8,6 +8,7 @@ import React, { useRef, useState, type ComponentProps } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BuddyIllustration } from '@/components/buddy-illustration';
 import { MotionButton } from '@/components/ui/motion';
 import { AppColors, Fonts, Layout, Radii, Spacing } from '@/constants/theme';
 import { linkLegacyAccount, type LegacyAccountCandidate } from '@/lib/api';
@@ -16,7 +17,6 @@ import { useLegacyAccountOffer } from '@/lib/legacy-account';
 import { clearVerifiedAuthScopes } from '@/lib/odata-etag-cache';
 import { clearPersistedQueryCache } from '@/lib/query-persistence';
 
-const buddyWithLetter = require('@/assets/images/buddy/onBenchWithLetter.png');
 const buddyCelebrating = require('@/assets/images/buddy/stamp-success-badge.png');
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -121,7 +121,7 @@ export default function AccountLinkScreen() {
   } else if (!shown) {
     body = isResolved ? (
       <>
-        <Image accessible={false} contentFit="contain" source={buddyWithLetter} style={styles.buddy} />
+        <BuddyIllustration pose="onBenchWithLetter" style={styles.buddy} />
         <Text accessibilityRole="header" style={styles.title}>Kein bisheriges Konto gefunden</Text>
         <Text style={styles.copy}>
           Zu deiner E-Mail-Adresse gibt es kein älteres Konto, das du übernehmen kannst. Bei Fragen hilft dir info@harzer-wander-buddy.de.
@@ -135,7 +135,7 @@ export default function AccountLinkScreen() {
     const newData = shown.currentStampCount + shown.currentTourCount > 0;
     body = (
       <>
-        <Image accessible={false} contentFit="contain" source={buddyWithLetter} style={styles.buddy} />
+        <BuddyIllustration pose="onBenchWithLetter" style={styles.buddy} />
         <Text style={styles.eyebrow}>Altes Konto gefunden</Text>
         <Text accessibilityRole="header" style={styles.title}>Hey, bist du das?</Text>
         <Text style={styles.copy}>
