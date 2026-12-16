@@ -393,3 +393,18 @@ it.each([false, true])('waits for the SSO profile before routing after sign-in (
   await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
   expect(hook.result.current.hasCompletedOnboarding).toBe(true);
 });
+
+it('keeps new users in onboarding across token refreshes without reloading a fresh profile', async () => {
+  mockSession = session('alice');
+  (fetchCurrentUserProfile as jest.Mock).mockResolvedValueOnce({
+    id: 'internal-alice', name: 'Alice', onboardingCompleted: false,
+  });
+  const hook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+  expect(hook.result.current.hasCompletedOnboarding).toBe(false);
+  await act(async () => { mockAuthListener('TOKEN_REFRESHED', { ...mockSession, access_token: 'new' }); });
+  await waitFor(() => expect(hook.result.current.accessToken).toBe('new'));
+  expect(hook.result.current.isLoading).toBe(false);
+  expect(hook.result.current.hasCompletedOnboarding).toBe(false);
+  expect(fetchCurrentUserProfile).toHaveBeenCalledTimes(1);
+});

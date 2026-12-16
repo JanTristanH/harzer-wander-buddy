@@ -31,7 +31,7 @@ export default function IndexScreen() {
     );
   }
 
-  const showOnboarding = isAuthenticated ? hasCompletedOnboarding === false : firstVisit;
+  const showOnboarding = isAuthenticated ? !hasCompletedOnboarding : firstVisit;
   return <Redirect href={showOnboarding ? '/onboarding' : '/(tabs)'} />;
 }
 

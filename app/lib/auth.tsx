@@ -39,7 +39,7 @@ type AuthContextValue = {
   isOffline: boolean;
   canPerformWrites: boolean;
   currentUserProfile: CurrentUserProfileData | null;
-  hasCompletedOnboarding: boolean | undefined;
+  hasCompletedOnboarding: boolean;
   isAuthenticated: boolean;
   isLoading: boolean;
   authError: string | null;
@@ -276,7 +276,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     profileRequests.current.set(accessToken, entry);
     return { profile: await entry.promise, bindingSeq: entry.startedSeq };
   }, []);
-  const applySession = useCallback(async (next: Session | null) => {
+  const applySession = useCallback(async (next: Session | null, tokenRefresh = false) => {
     if (next && signedOut.current) return;
     const turn = ++revision.current;
     const owner = next ? `${appConfig.supabaseUrl}|${next.user.id}` : '';
@@ -309,15 +309,16 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     // Resume an interrupted offline-queue migration before any queue for this profile opens.
     await migrateOfflineQueues(null, null).catch(() => undefined);
     if (turn !== revision.current) return;
+    // On sign-in, confirm an incomplete cached profile before routing. A token
+    // refresh for an already loaded account can keep using its cached status.
+    const continuing = tokenRefresh && live.current?.user.id === next.user.id && !!liveProfile.current;
+    const canUseCache = cached && (continuing || cached.onboardingCompleted === true);
+    setLoading(!offline.current && !canUseCache);
     live.current = next;
     liveProfile.current = cached;
-    // A cached incomplete profile may predate completion on another device.
-    // Keep routing pending until the server confirms it on online sign-in.
-    const completed = cached?.onboardingCompleted === true;
-    setLoading(!offline.current && !completed);
     setSession(next);
     setProfile(cached);
-    if (offline.current || (completed && Number.isFinite(snapshot.fetchedAt) && Date.now() - snapshot.fetchedAt < PROFILE_STALE_TIME)) return;
+    if (offline.current || (canUseCache && Number.isFinite(snapshot.fetchedAt) && Date.now() - snapshot.fetchedAt < PROFILE_STALE_TIME)) return;
     try {
       const { profile, bindingSeq } = await fetchVerifiedProfile(next.access_token);
       if (turn !== revision.current || live.current?.user.id !== next.user.id) return;
@@ -395,7 +396,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       if (event === 'INITIAL_SESSION') return;
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
       // Leave the SDK's auth lock before making async auth calls.
-      setTimeout(() => { if (active) void applySession(next).catch(failRestore); }, 0);
+      setTimeout(() => { if (active) void applySession(next, event === 'TOKEN_REFRESHED').catch(failRestore); }, 0);
     });
     // Apply the initial session only once. Subsequent events cover sign-ins and refreshes.
     const initialRevision = revision.current;
@@ -490,7 +491,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     accessToken: session?.access_token ?? null, idToken: null, refreshToken: session?.refresh_token ?? null,
     issuedAt: null, expiresIn: session?.expires_in ?? null, sessionMode: isOffline ? 'offline_grace' : 'online',
     isOffline, canPerformWrites: !!session && !isOffline && (session.expires_at || 0) > Date.now() / 1000,
-    currentUserProfile, hasCompletedOnboarding: currentUserProfile?.onboardingCompleted,
+    currentUserProfile, hasCompletedOnboarding: currentUserProfile?.onboardingCompleted ?? false,
     isAuthenticated: !!session, isLoading: isLoading || busy, authError, authNotice, configError, passwordRecovery,
     login: (email = '', password = '') => run(async () => {
       signedOut.current = false;
