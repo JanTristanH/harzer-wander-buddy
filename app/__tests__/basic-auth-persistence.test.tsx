@@ -169,3 +169,14 @@ test('logout removes a profile edit queued for persistence', async () => {
   expect(restarted.result.current.isAuthenticated).toBe(false);
   restarted.unmount();
 });
+
+test('logout clears an unfinished onboarding tour so another account does not resume it', async () => {
+  const { readOnboardingPlanDraft, saveOnboardingPlanDraft } = jest.requireActual('@/lib/onboarding-plan-draft');
+  const hook = await start();
+  await act(async () => { await hook.result.current.login('test-user', 'test-password'); });
+  await saveOnboardingPlanDraft({ variant: 'a', style: 'collect' });
+  expect(await readOnboardingPlanDraft()).toEqual({ variant: 'a', style: 'collect' });
+  await act(async () => { await hook.result.current.logout(); });
+  expect(await readOnboardingPlanDraft()).toBeNull();
+  hook.unmount();
+});

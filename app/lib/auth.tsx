@@ -26,6 +26,7 @@ import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
 import { authStorage, clearLegacyAuthStorage } from '@/lib/auth-storage';
 import { clearOfflineCaches } from '@/lib/offline-cache-registry';
 import { migrateOfflineQueues } from '@/lib/offline-owner-migration';
+import { clearOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { getSupabase, supabaseStorageKey } from '@/lib/supabase';
 if (typeof WebBrowser.maybeCompleteAuthSession === 'function') WebBrowser.maybeCompleteAuthSession();
 type SessionMode = 'online' | 'offline_grace';
@@ -168,6 +169,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     setAuthError(null);
     queryClient.clear();
     await clearBasicAuthSession();
+    await clearOnboardingPlanDraft().catch(() => {});
     await clearOfflineCaches();
     await clearPersistedQueryCache();
   }, []);
@@ -479,6 +481,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     signedOut.current = true;
     live.current = null; liveProfile.current = null; ++revision.current; setLoading(false); setSession(null); setProfile(null); setRecovery(false);
     await clearCaches();
+    await clearOnboardingPlanDraft().catch(() => {});
     if (old) await authStorage.removeItem(profileKey(old.user.id));
     await clearOfflineCaches();
     const keys = await AsyncStorage.getAllKeys();

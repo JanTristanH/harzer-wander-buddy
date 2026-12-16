@@ -74,7 +74,7 @@ function StaticLoginRedirect() {
 }
 
 function LiveLoginScreen() {
-  const { authError, configError, hasCompletedOnboarding, isAuthenticated, isLoading, login, signup, resetPassword, updatePassword, passwordRecovery, authNotice, loginWithProvider } =
+  const { authError, configError, currentUserProfile, hasCompletedOnboarding, isAuthenticated, isLoading, login, signup, resetPassword, updatePassword, passwordRecovery, authNotice, loginWithProvider } =
     useAuth();
 
   const [username, setUsername] = useState('');
@@ -98,11 +98,11 @@ function LiveLoginScreen() {
   useEffect(() => {
     if (!signedIn || !hasCompletedOnboarding) return;
     let active = true;
-    void readOnboardingPlanDraft()
+    void readOnboardingPlanDraft(currentUserProfile?.id)
       .then((draft) => { if (active) setResumePlan(!!draft); })
       .catch(() => { if (active) setResumePlan(false); });
     return () => { active = false; };
-  }, [hasCompletedOnboarding, signedIn]);
+  }, [currentUserProfile?.id, hasCompletedOnboarding, signedIn]);
 
   if (signedIn) {
     if (hasCompletedOnboarding && resumePlan === null) {

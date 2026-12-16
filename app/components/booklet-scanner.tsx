@@ -68,7 +68,7 @@ function PageGrid({ page, stamps, saved, onChange }: {
   </>;
 }
 
-export function BookletScanner({ onClose }: { onClose: () => void }) {
+export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSaved?: () => void }) {
   const { canPerformWrites } = useAuth();
   const { data, refetch, isError } = useStampsOverviewQuery();
   const request = useAuthorizedRequest();
@@ -215,6 +215,7 @@ export function BookletScanner({ onClose }: { onClose: () => void }) {
         await request(token => createStamping(token, stamp.ID));
         setSaved(ids => [...ids, stamp.ID]);
         completed++;
+        onSaved?.();
       }
       setPages([]);
       setBatch([]);
