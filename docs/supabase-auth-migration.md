@@ -60,6 +60,12 @@ Diese App-Rollen sind unabhängig von der PostgreSQL-Rolle der CAP-Verbindung. �
 
 ## Identität und Bestandsdaten
 
+Beim Rollout von #165 bleiben die 17 bisherigen Auth0-/Google-Profile samt
+Daten unverändert in CAP. Es wird kein Mapping importiert. Die erste Anmeldung
+über Supabase erzeugt ein unabhängiges Profil, auch bei gleicher E-Mail-Adresse.
+
+### Optionale spätere Verknüpfung außerhalb dieses Rollouts
+
 Die internen IDs bleiben stabil. `AuthIdentities(subject, internalId,
 proofReference, linkedAt, revokedAt)` ordnet genau eine Supabase-UUID genau einer
 internen Kennung zu; eindeutiger Index auf internalId. Neue Konten verwenden
@@ -193,7 +199,7 @@ faire Queue und physische Places-Cache-Bereinigung aus PR 63 bleiben erhalten.
   SMTP hat separate Limits (Custom SMTP initial 30 Mails/Stunde). Dashboard-
   Einstellungen und Verbrauch prüfen; Wiederanlauf/Login-Ausfälle organisatorisch
   abdecken, kein SLA behaupten.
-- [ ] Mapping-Besitznachweise, Dry-run, Wartungsfenster, Backup/Restore und Freigabe.
+- [ ] Prüfen, dass neue Anmeldungen keinen Zugriff auf Altprofile erhalten.
 - [ ] Cloud Run Job/Scheduler/IAM/Alarmierung aus PR 63 wirklich abnehmen; alte
   Auth0-Queue überwachen. Keine echten Nutzer zu Testzwecken löschen.
 - [ ] Vertragskonto Supabase Pte. Ltd./angenommene Version zuordnen;
@@ -201,10 +207,10 @@ faire Queue und physische Places-Cache-Bereinigung aus PR 63 bleiben erhalten.
   sind auch Singapur-/US-Supporttransfers. LEGAL_AUTH_RETENTION für tatsächliche
   Auth-Audit-Aufbewahrung; API-/DB-Logs, sichtbare Auth-Logs und persistente
   Auditdaten unterscheiden. Keine Auth0-14-Monatsfrist übernehmen.
-- [ ] Vor der Freigabe nach `main` den festen SUPABASE_AUTH_MIGRATION-Blocker
-  erst bei belegter Produktionsabnahme durch überprüfte Konfigurations- und
-  Betriebsnachweise ersetzen. Bis dahin bleibt `ready=false` und
-  `check:legal-release` schlägt fehl.
+- [ ] `npm run check:legal-release --prefix backend/hwb` mit der Betriebskonfiguration
+  ausführen. `/legal/content` meldet bei ausgefüllten Transferangaben `ready=true`.
+- [ ] Nach dem Deployment Google- und E-Mail-Login, Passwortwiederherstellung
+  und Kontolöschung mit einem eigenen Testkonto in Produktion prüfen.
 - [ ] Website JanTristanH/harzer-wander-buddy-website, PR #3: Auth0-Nennungen und
   Loginlinks auf Supabase-Flows prüfen, neue SMTP-Empfänger/Transfers ergänzen,
   live /datenschutz, /impressum und Konto-Löschlink auf Erreichbarkeit testen.
