@@ -3,8 +3,9 @@
 > PR #119 hat Anmeldung, Recovery, Export und Kontolöschung im isolierten Staging
 > geprüft. Die nachfolgenden Abschnitte enthalten auch den früheren PR-63-Stand.
 > Die [Staging-Abnahme](pr-tests/entscheidungen-pr119.md) trennt den Merge nach
-> develop von der ausstehenden Produktionsfreigabe. Die feste Sperre
-> `SUPABASE_AUTH_MIGRATION` bleibt bis zur Produktionsabnahme aktiv.
+> develop von der ausstehenden Produktionsfreigabe.
+> `ready` erfasst die Vollständigkeit der Rechtstexte. `check:legal-release` prüft
+> zusätzlich Supabase-Konfiguration, Löschjob, Scheduler-Bestätigung und CORS.
 > Architektur, Migration und Rollback stehen im [Auth-Runbook](supabase-auth-migration.md).
 
 
@@ -53,7 +54,7 @@ Die bisher offene Auth0-Free-Frage ist damit beantwortet. Eine erneute Anfrage, 
 
 Die oben belegte Standard-DPA-Einbeziehung betrifft die Supabase-Dienste einschließlich Auth, nicht nur PostgreSQL. DPA Schedule 3 nennt unter anderem Account-/Zugangsdaten und Endnutzer. Laut [Auth-Dokumentation](https://supabase.com/docs/guides/auth) liegen Auth-Daten im Projekt-PostgreSQL; das [Transfer-FAQ](https://supabase.com/legal/privacy-resources/data-residency-and-transfers-faq) ordnet Auth der gewählten Primärregion zu. Für das bestehende Projekt bedeutet das **London/UK (eu-west-2)**, nicht EU und nicht automatisch ausschließlich UK-Verarbeitung. Singapur-/US-Support und SCC bleiben zu berücksichtigen.
 
-Datenschutz- und Löschtexte in `srv/legal-content.js` sind bereits für diesen Zielzustand geschrieben. Sie enthalten einen sichtbaren Migrationshinweis. `legalDocuments()` meldet unabhängig von Environment-Overrides zusätzlich `SUPABASE_AUTH_MIGRATION` als offenen Punkt und bleibt `ready=false`. Erst der [separate Migrations-PR](supabase-auth-migration-prompt.md) darf nach tatsächlicher Umstellung und Abnahme diesen Codeblocker durch eine Prüfung der echten Supabase-Konfiguration ersetzen. Die aktuellen Auth0-Runtime-Secrets und der Auth0-Löschworker wurden hier nicht umgestellt.
+Datenschutz- und Löschtexte beschreiben Supabase Auth. Ohne ausgefüllte `LEGAL_TRANSFER_DETAILS` bleiben sie als Entwurf gekennzeichnet. Die Konfigurationsprüfung bestätigt weder Vertragsinhalte noch die Produktionsabnahme.
 
 Keine Auth0-Frist (insbesondere die 14-Monats-Sicherung) wird auf Supabase übertragen. API-/Datenbanklogfristen, Dashboard-Sichtbarkeit von Auth-Logs und gespeicherte Auth-Audit-Daten sind unterschiedliche Dinge. Eine konkrete Auth-Audit-Löschfrist wird ohne Nachweis nicht behauptet. Free ohne konfigurierte Projektbackups/PITR bedeutet keine Zusage, dass der Dienstleister keinerlei interne Sicherungskopien hat.
 
@@ -162,7 +163,7 @@ Es wurden keine produktiven Daten gelöscht oder Cloud-Jobs eingerichtet. Die ta
 - **Supabase:** Die dokumentierten direkten Standardbedingungen dem tatsächlich genutzten Konto zuordnen; nur bei Marketplace-/Sondervertrag dessen Abweichung prüfen. Kein pauschaler Neuabschluss erforderlich.
 - **Auth-Wechsel:** Free-DPA-Frage durch die Betreiber-Supportantwort beantwortet; Supabase Auth im separaten PR implementieren, bestehende Konten und offene Auth0-Löschaufträge sicher überführen und Auth0-Abschaltung/Altbestandslöschung nachweisen.
 - **Google Cloud/Maps:** Billing-Land, Vertrags-/Free-Modell und Maps-Bestandsausnahme zuordnen; CDPA nur bei fehlender Einbeziehung zusätzlich annehmen. Maps-Cache/Anzeige anhand der konkret geltenden Regeln klären und nötige technische Änderungen umsetzen.
-- **Betreibertexte:** Danach den Transferabschnitt mit den zutreffenden Vertragspartnern und Garantien finalisieren. Bis dahin bleibt `LEGAL_TRANSFER_DETAILS` bewusst ungesetzt und der zusätzliche Codeblocker `SUPABASE_AUTH_MIGRATION` bestehen; öffentliche Recherche allein schaltet `ready=true` nicht frei. Es wird keine fehlende Vertragsannahme simuliert.
+- **Betreibertexte:** Danach den Transferabschnitt mit den zutreffenden Vertragspartnern und Garantien finalisieren. Bis dahin bleibt `LEGAL_TRANSFER_DETAILS` bewusst ungesetzt; öffentliche Recherche allein schaltet `ready=true` nicht frei. Es wird keine fehlende Vertragsannahme simuliert.
 
 ## Quellenbelege
 
