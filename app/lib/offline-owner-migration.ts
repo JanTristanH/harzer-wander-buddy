@@ -28,7 +28,8 @@ function combineNotes(target: Entry, source: Entry): Entry | null {
   const a = String(target.note ?? '').trim();
   const b = String(source.note ?? '').trim();
   // Idempotent: a retry after a partly failed migration must not append the same text again.
-  const note = !a ? b : !b || a.includes(b) ? a : `${a}\n\n${b}`;
+  const alreadyMerged = a === b || a.endsWith(`\n\n${b}`);
+  const note = !a ? b : !b || alreadyMerged ? a : `${a}\n\n${b}`;
   if (note === a && a) return target;
   if (note.length > NOTE_LIMIT) return null;
   // Keep a server conflict visible; otherwise the combined text is simply pending again.
