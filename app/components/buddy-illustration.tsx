@@ -5,23 +5,23 @@ import { useReduceMotion } from '@/hooks/use-reduce-motion';
 const illustrations = {
   telescope: {
     poster: require('@/assets/images/buddy/telescope.png'),
-    animation: require('@/assets/images/buddy/telescope.webp'),
+    animation: require('@/assets/images/buddy/telescope-animation.webp'),
   },
   waitingOnBench: {
     poster: require('@/assets/images/buddy/waitingOnBench.png'),
-    animation: require('@/assets/images/buddy/waitingOnBench.webp'),
+    animation: require('@/assets/images/buddy/waitingOnBench-animation.webp'),
   },
   emptyNotebook: {
     poster: require('@/assets/images/buddy/emptyNotebook.png'),
-    animation: require('@/assets/images/buddy/emptyNotebook.webp'),
+    animation: require('@/assets/images/buddy/emptyNotebook-animation.webp'),
   },
   checkingEmptyMail: {
     poster: require('@/assets/images/buddy/checkingEmptyMail.png'),
-    animation: require('@/assets/images/buddy/checkingEmptyMail.webp'),
+    animation: require('@/assets/images/buddy/checkingEmptyMail-animation.webp'),
   },
   onBenchWithLetter: {
     poster: require('@/assets/images/buddy/onBenchWithLetter.png'),
-    animation: require('@/assets/images/buddy/onBenchWithLetter.webp'),
+    animation: require('@/assets/images/buddy/onBenchWithLetter-animation.webp'),
   },
 };
 
