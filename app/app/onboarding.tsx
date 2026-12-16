@@ -187,6 +187,7 @@ export default function OnboardingScreen() {
   const [profileSaveError, setProfileSaveError] = useState<string | null>(null);
   const hasPrefetchedListRef = useRef(false);
   const profileSavePromiseRef = useRef<Promise<boolean> | null>(null);
+  const accountId = claims?.sub ?? currentUserProfile?.id ?? null;
   const matchingCurrentUserProfile =
     claims?.sub && currentUserProfile?.id === claims.sub ? currentUserProfile : null;
 
@@ -225,9 +226,13 @@ export default function OnboardingScreen() {
   useEffect(() => {
     if (!isFocused || !isAuthenticated || isLoading || draftReady) return;
     let active = true;
-    void readOnboardingPlanDraft(currentUserProfile?.id).then((draft) => {
+    void readOnboardingPlanDraft(accountId).then((draft) => {
       // An explicitly requested variant only resumes drafts made in that variant.
       if (!active || !draft || (explicitVariant && draft.variant !== requestedVariant)) return;
+      // Bind a guest draft to this account so no later account can resume it;
+      // without a known account it is consumed instead.
+      const stored = accountId ? saveOnboardingPlanDraft(draft, accountId) : clearOnboardingPlanDraft();
+      void stored?.catch(() => {});
       setRestoredVariant(draft.variant);
       setSelection(draft.style ?? 'none');
       setStep(draft.variant === 'b' ? 'plan' : 'style');
@@ -237,7 +242,7 @@ export default function OnboardingScreen() {
       if (active) setDraftReady(true);
     });
     return () => { active = false; };
-  }, [currentUserProfile?.id, draftReady, explicitVariant, isAuthenticated, isFocused, isLoading, requestedVariant]);
+  }, [accountId, draftReady, explicitVariant, isAuthenticated, isFocused, isLoading, requestedVariant]);
 
   useEffect(() => {
     if (variant === 'a' && step === 'plan') setStep('style');
@@ -560,8 +565,9 @@ export default function OnboardingScreen() {
 
   const enterProfile = async () => {
     // Keep the confirmed tour so a reload during the profile steps resumes it.
+    // Without a known account the draft is not stored, so it cannot leak to another one.
     try {
-      await saveOnboardingPlanDraft({ variant, style }, currentUserProfile?.id);
+      if (accountId) await saveOnboardingPlanDraft({ variant, style }, accountId);
     } catch {
       // Continuing works without storage; only a reload would lose the tour.
     }
