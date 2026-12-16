@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import {
   clampDialMinutes,
+  dialAngle,
   dialAngleDelta,
   dialTrail,
   dialMinutesLabel,
@@ -25,7 +26,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
       : 60;
   const gesture = useRef<{
     pointer: number;
-    lastAngle: number;
+    lastAngle: number | null;
     rawMinutes: number;
     cx: number;
     cy: number;
@@ -35,8 +36,6 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
   const angle = position * 6;
   const ring = 2 * Math.PI * 97;
   const fraction = Math.min(1, position / 60);
-  const pointerAngle = (x: number, y: number, cx: number, cy: number) =>
-    ((Math.atan2(x - cx, cy - y) * 180) / Math.PI + 360) % 360;
   const end = (event: React.PointerEvent<HTMLDivElement>) => {
     if (gesture.current?.pointer !== event.pointerId) return;
     gesture.current = null;
@@ -81,7 +80,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
         event.currentTarget.setPointerCapture(event.pointerId);
         gesture.current = {
           pointer: event.pointerId,
-          lastAngle: pointerAngle(event.clientX, event.clientY, cx, cy),
+          lastAngle: dialAngle(event.clientX - cx, event.clientY - cy),
           rawMinutes: value,
           cx,
           cy,
@@ -92,11 +91,9 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
         const current = gesture.current;
         if (!current || current.pointer !== event.pointerId) return;
         event.preventDefault();
-        const next = pointerAngle(
-          event.clientX,
-          event.clientY,
-          current.cx,
-          current.cy,
+        const next = dialAngle(
+          event.clientX - current.cx,
+          event.clientY - current.cy,
         );
         current.rawMinutes = clampDialMinutes(
           current.rawMinutes + dialAngleDelta(current.lastAngle, next) / 6,

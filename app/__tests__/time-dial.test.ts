@@ -1,4 +1,5 @@
 import {
+  dialAngle,
   dialAngleDelta,
   snapDialMinutes,
   dialMinutesLabel,
@@ -22,4 +23,14 @@ test("rounds to the nearest minute, enforces planner bounds and labels mixed dur
   expect(snapDialMinutes(92.4)).toBe(92);
   expect(snapDialMinutes(92.5)).toBe(93);
   expect(dialMinutesLabel(90)).toBe("1 Std. 30 Min.");
+});
+
+test("crossing the centre preserves time and rotation resumes at the new edge", () => {
+  const top = dialAngle(0, -97);
+  const centre = dialAngle(2, 1);
+  const bottom = dialAngle(0, 97);
+  expect(dialAngleDelta(top, centre)).toBe(0);
+  expect(dialAngleDelta(centre, bottom)).toBe(0);
+  expect(dialAngleDelta(top, bottom)).toBe(0);
+  expect(dialAngleDelta(bottom, dialAngle(-97, 0))).toBe(90);
 });
