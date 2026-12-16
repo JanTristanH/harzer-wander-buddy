@@ -23,8 +23,8 @@ jest.mock('@/lib/legacy-account', () => ({
   useLegacyAccountOffer: () => ({ offer: mockOffer, dismissed: false, isResolved: true, dismiss: mockDismiss }),
 }));
 let mockOfflineVisits: object[] = [];
-jest.mock('@/lib/offline-visits', () => ({ useOfflineVisits: () => ({ entries: mockOfflineVisits }) }));
-jest.mock('@/lib/offline-notes', () => ({ useOfflineNotes: () => ({ entries: [] }) }));
+jest.mock('@/lib/offline-visits', () => ({ useOfflineVisits: () => ({ isNative: true, canRecord: true, entries: mockOfflineVisits }) }));
+jest.mock('@/lib/offline-notes', () => ({ useOfflineNotes: () => ({ isNative: true, ready: true, entries: [] }) }));
 const preloadCurrentUserProfile = jest.fn(async () => ({ id: 'auth0|legacy', onboardingCompleted: true }));
 
 beforeEach(() => {

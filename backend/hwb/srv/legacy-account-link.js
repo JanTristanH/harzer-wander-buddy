@@ -162,6 +162,8 @@ async function isRetiredIdentity(tx, user) {
 function registerLegacyAccountLink(service) {
   service.on('getLegacyAccountCandidate', req => getLegacyAccountCandidate(cds.tx(req), req.user));
   service.on('linkLegacyAccount', async req => {
+    // Idempotent: a retry after a lost response arrives already mapped to the legacy profile.
+    if (req.user.attr?.linked) return 'Dein bisheriges Konto wurde übernommen.';
     const result = await linkLegacyAccount(cds.tx(req), req.user);
     if (!result) return req.reject(409, 'Für dieses Konto ist keine Übernahme möglich.');
     const { clearExternalUserCaches } = require('./auth-utils');

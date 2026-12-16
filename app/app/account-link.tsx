@@ -66,11 +66,14 @@ export default function AccountLinkScreen() {
   const [linked, setLinked] = useState<{ onboardingCompleted: boolean } | null>(null);
   // Set once the server confirmed the takeover; a retry then only reloads the profile.
   const linkCommitted = useRef(false);
-  const startProfileId = useRef(currentUserProfile?.id ?? null);
   // Offline queues are keyed by the current profile ID; sync them before it changes.
   const offlineVisits = useOfflineVisits();
   const offlineNotes = useOfflineNotes();
-  const hasUnsyncedOfflineData = offlineVisits.entries.length > 0 || offlineNotes.entries.length > 0;
+  // Native queues must be loaded before an empty snapshot can be trusted.
+  const offlineQueuesReady = (!offlineVisits.isNative || offlineVisits.canRecord)
+    && (!offlineNotes.isNative || offlineNotes.ready);
+  const hasUnsyncedOfflineData = !offlineQueuesReady
+    || offlineVisits.entries.length > 0 || offlineNotes.entries.length > 0;
 
   if (!isLoading && !isAuthenticated) return <Redirect href="/login" />;
 
@@ -86,13 +89,15 @@ export default function AccountLinkScreen() {
     try {
       const token = await getValidAccessToken();
       if (!token) throw new Error('Bitte melde dich erneut an.');
+      const sourceProfileId = currentUserProfile?.id;
+      if (!sourceProfileId) throw new Error('Dein Profil wird noch geladen. Bitte versuche es gleich erneut.');
       if (!linkCommitted.current) {
         try {
           await linkLegacyAccount(token);
         } catch (cause) {
           // The response may have been lost after the server committed the takeover.
           const profile = await preloadCurrentUserProfile().catch(() => null);
-          if (!profile || profile.id === startProfileId.current) throw cause;
+          if (!profile || profile.id === sourceProfileId) throw cause;
         }
         linkCommitted.current = true;
       }

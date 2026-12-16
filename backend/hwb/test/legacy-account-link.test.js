@@ -62,7 +62,9 @@ test('a new login takes over the legacy profile with the same e-mail and merges 
   assert.equal(mapping.internalId, legacy);
 
   assert.equal((await candidate('new@hwb.de')).found, false);
-  assert.equal((await link('new@hwb.de')).status, 409);
+  // Retrying after a lost response is idempotent and changes nothing.
+  assert.equal((await link('new@hwb.de')).status, 200);
+  assert.equal((await SELECT.from('hwb.db.AuthIdentities').where({ internalId: legacy })).length, 1);
 });
 
 test('no offer without a match or for ambiguous legacy profiles', async () => {

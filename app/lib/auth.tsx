@@ -25,6 +25,7 @@ import { queryClient } from '@/lib/query-client';
 import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
 import { authStorage, clearLegacyAuthStorage } from '@/lib/auth-storage';
 import { clearOfflineCaches } from '@/lib/offline-cache-registry';
+import { migrateOfflineQueues } from '@/lib/offline-owner-migration';
 import { getSupabase, supabaseStorageKey } from '@/lib/supabase';
 if (typeof WebBrowser.maybeCompleteAuthSession === 'function') WebBrowser.maybeCompleteAuthSession();
 type SessionMode = 'online' | 'offline_grace';
@@ -122,6 +123,8 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     void restoreSession();
     return () => { active = false; };
   }, [isRestoringQueries]);
+  const profileIdRef = useRef<string | null>(null);
+  profileIdRef.current = currentUserProfile?.id ?? null;
   const updateCurrentUserProfileState = useCallback((profile: CurrentUserProfileData | null) => {
     setCurrentUserProfile((currentProfile) =>
       profile && currentProfile?.id === profile.id && typeof profile.onboardingCompleted !== 'boolean'
@@ -145,6 +148,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     const revision = sessionRevision.current;
     const profile = await fetchCurrentUserProfile(accessToken);
     if (revision !== sessionRevision.current) return null;
+    await migrateOfflineQueues(profileIdRef.current, profile.id).catch(() => undefined);
     await saveBasicAuthSession({ token: accessToken, profile });
     if (revision !== sessionRevision.current) return null;
     setCurrentUserProfile(profile);
@@ -303,6 +307,8 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     try {
       const { profile, bindingSeq } = await fetchVerifiedProfile(next.access_token);
       if (turn !== revision.current || live.current?.user.id !== next.user.id) return;
+      // A takeover on another device changed the internal ID of this login.
+      await migrateOfflineQueues(cached?.id, profile.id).catch(() => undefined);
       await storeProfile(next.user.id, profile);
       if (turn !== revision.current || live.current?.user.id !== next.user.id) {
         if (!live.current || live.current.user.id !== next.user.id) {
@@ -435,6 +441,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     if (!token || turn !== revision.current || live.current?.user.id !== ownerId) return null;
     const { profile, bindingSeq } = await fetchVerifiedProfile(token);
     if (turn !== revision.current || live.current?.user.id !== ownerId) return null;
+    await migrateOfflineQueues(liveProfile.current?.id, profile.id).catch(() => undefined);
     await storeProfile(ownerId, profile);
     if (turn !== revision.current || live.current?.user.id !== ownerId) {
       if (!live.current || live.current.user.id !== ownerId) {

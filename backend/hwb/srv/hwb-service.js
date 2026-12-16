@@ -1999,6 +1999,22 @@ async function stampForGroup(req) {
     req.reject(400, 'At least one group member or the current user is required.');
   }
 
+  // Lock target profiles in a fixed order so a concurrent account takeover cannot
+  // retire an ID between the permission check and the insert.
+  const lockedIds = Array.from(targetUserIds).filter(id => id !== req.user.id).sort();
+  for (const id of lockedIds) {
+    if (!await tx.run(SELECT.one.from('hwb.db.ExternalUsers').columns('ID').where({ ID: id }).forUpdate())) {
+      req.reject(409, 'Ein Profil in deiner Gruppe hat sich geändert. Bitte lade die Gruppe neu.');
+    }
+  }
+  if (lockedIds.length) {
+    const stillAllowed = await tx.run(SELECT.from(Friendships).columns('fromUser_ID').where({
+      status: 'accepted', isAllowedToStampForFriend: true, toUser_ID: req.user.id, fromUser_ID: { in: lockedIds } }));
+    if (new Set(stillAllowed.map(row => row.fromUser_ID)).size !== lockedIds.length) {
+      req.reject(403, 'Not allowed to stamp for one or more requested users.');
+    }
+  }
+
   const stampings = Array.from(targetUserIds, createdBy => ({
     ID: uuidv4(),
     stamp_ID: sStampId,
