@@ -422,3 +422,38 @@ backgrounding the app or leaving the screen stops after the current request.
 Keep the screen open to finish the run. If you return later, starting again safely
 skips images already processed by the server. The control requires admin access
 and an online connection.
+
+## Google-Maps-Budgets
+
+CAP reserviert jedes ausgehende Google-Maps-API-Kontingent vor dem Aufruf in
+`hwb.db.GoogleMapsUsage`. PostgreSQL zählt pro SKU und Abrechnungsmonat über
+alle CAP-Instanzen derselben Datenbank hinweg. Der Monatswechsel folgt
+`America/Los_Angeles`. Die Reservierung bleibt bei einem Providerfehler oder
+CAP-Rollback erhalten. Cache-Treffer der Ortssuche verbrauchen kein Budget.
+
+| SKU | Google-Freikontingent pro Monat | CAP-Standard | Umgebungsvariable |
+| --- | ---: | ---: | --- |
+| Compute Routes Essentials | 10.000 | 9.000 | `GOOGLE_MAPS_MONTHLY_ROUTES_LIMIT` |
+| Elevation | 5.000 | 4.500 | `GOOGLE_MAPS_MONTHLY_ELEVATION_LIMIT` |
+| Places Text Search Pro | 5.000 | 4.500 | `GOOGLE_MAPS_MONTHLY_PLACES_LIMIT` |
+
+Ein Wert von `0` sperrt die zugehörigen Provideraufrufe. Das separate Limit
+`MAX_REQUESTS_PER_CALL` (Standard 1.000) begrenzt die Routenaufrufe je
+CAP-Anfrage. Ein weiterer Admin-Lauf kann verbleibende Verbindungen ergänzen,
+solange das Monatsbudget reicht. Bei ausgeschöpftem Elevation-Budget bleiben
+bereits ermittelte Routen erhalten und Höhenprofile können später ergänzt werden.
+
+Beim ersten Rollout in einem laufenden Abrechnungsmonat den bisherigen
+Verbrauch je SKU im [Google-Maps-Billing-Bericht](https://developers.google.com/maps/billing-and-pricing/manage-costs)
+prüfen und die CAP-Limits für den Restmonat entsprechend absenken. Im
+Folgemonat gelten nach Rücknahme dieser temporären Konfiguration wieder die
+Standardwerte. Google zählt alle Projekte am Billing-Konto. Andere Datenbanken,
+Anwendungen und direkte Kartenaufrufe müssen bei der Budgetverteilung
+berücksichtigt werden. Einen zusätzlichen Schutz bieten projektbezogene
+Google-API-Quoten. [Google-Preisliste](https://developers.google.com/maps/billing-and-pricing/pricing)
+
+Der produktive CAP-Start legt die Tabelle beim Datenbankdeployment an. Bei
+`DEPLOY_ON_START=false` die Schemaänderung vorher über das CAP-Datenbankdeployment
+ausrollen. Die Tabelle beim Schutz der CAP-Tabellen vor der Supabase Data API
+berücksichtigen. Der Budget-Pool benötigt pro CAP-Instanz bis zu zwei zusätzliche
+PostgreSQL-Verbindungen. Lokales SQLite zählt innerhalb der CAP-Anfragetransaktion.

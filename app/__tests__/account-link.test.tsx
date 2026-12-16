@@ -6,8 +6,10 @@ import { useAuth } from '@/lib/auth';
 
 const mockReplace = jest.fn();
 const mockDismiss = jest.fn(async () => undefined);
-const mockOffer = { found: true, name: 'Alte Wanderin', stampCount: 12, tourCount: 1, friendCount: 3,
+const mockOffer = { found: true, name: 'Alte Wanderin', picture: 'https://example.com/alt.jpg', stampCount: 12, tourCount: 1, friendCount: 3,
   currentStampCount: 0, currentTourCount: 0 };
+let mockCurrentOffer: object | null = mockOffer;
+let mockResolved = true;
 jest.mock('expo-router', () => ({
   Redirect: () => null,
   useLocalSearchParams: () => ({}),
@@ -20,7 +22,7 @@ jest.mock('@/lib/api', () => ({ linkLegacyAccount: jest.fn() }));
 jest.mock('@/lib/auth', () => ({ useAuth: jest.fn() }));
 jest.mock('@/lib/query-persistence', () => ({ clearPersistedQueryCache: jest.fn(async () => undefined) }));
 jest.mock('@/lib/legacy-account', () => ({
-  useLegacyAccountOffer: () => ({ offer: mockOffer, dismissed: false, isResolved: true, dismiss: mockDismiss }),
+  useLegacyAccountOffer: () => ({ offer: mockCurrentOffer, dismissed: false, isResolved: mockResolved, dismiss: mockDismiss }),
 }));
 let mockOfflineVisits: object[] = [];
 jest.mock('@/lib/offline-visits', () => ({ useOfflineVisits: () => ({ isNative: true, canRecord: true, entries: mockOfflineVisits }) }));
@@ -30,6 +32,8 @@ const preloadCurrentUserProfile = jest.fn(async () => ({ id: 'auth0|legacy', onb
 beforeEach(() => {
   jest.clearAllMocks();
   mockOfflineVisits = [];
+  mockCurrentOffer = mockOffer;
+  mockResolved = true;
   (useAuth as jest.Mock).mockReturnValue({ canPerformWrites: true, isAuthenticated: true, isLoading: false,
     currentUserProfile: { id: 'supabase|new', onboardingCompleted: false },
     getValidAccessToken: async () => 'token', preloadCurrentUserProfile });
@@ -41,6 +45,7 @@ test('shows the found legacy account and takes it over', async () => {
   expect(screen.getByText('Hey, bist du das?')).toBeTruthy();
   expect(screen.getByText('Alte Wanderin')).toBeTruthy();
   expect(screen.getByText('12 Stempelstellen')).toBeTruthy();
+  expect(screen.getByTestId('legacy-account-picture')).toBeTruthy();
   fireEvent.press(screen.getByLabelText('Ja, das bin ich – Konto weiterführen'));
   await waitFor(() => expect(screen.getByText('Schön, dass du wieder da bist!')).toBeTruthy());
   expect(linkLegacyAccount).toHaveBeenCalledWith('token');
@@ -71,4 +76,27 @@ test('unsynced offline visits block the takeover', () => {
   expect(screen.getByText(/offline gespeicherte Stempel/)).toBeTruthy();
   fireEvent.press(screen.getByLabelText('Ja, das bin ich – Konto weiterführen'));
   expect(linkLegacyAccount).not.toHaveBeenCalled();
+});
+
+test('shows the loading state while the account is searched', () => {
+  mockCurrentOffer = null;
+  mockResolved = false;
+  render(<AccountLinkScreen />);
+  expect(screen.getByLabelText('Konto wird gesucht')).toBeTruthy();
+});
+
+test('falls back to the initial when the legacy account has no picture', () => {
+  mockCurrentOffer = { ...mockOffer, picture: null };
+  render(<AccountLinkScreen />);
+  expect(screen.queryByTestId('legacy-account-picture')).toBeNull();
+  expect(screen.getByText('A')).toBeTruthy();
+});
+
+test('an offer that is revoked on refresh is not kept visible', () => {
+  const view = render(<AccountLinkScreen />);
+  expect(screen.getByTestId('legacy-account-picture')).toBeTruthy();
+  mockCurrentOffer = null;
+  view.rerender(<AccountLinkScreen />);
+  expect(screen.queryByTestId('legacy-account-picture')).toBeNull();
+  expect(screen.getByText('Kein bisheriges Konto gefunden')).toBeTruthy();
 });

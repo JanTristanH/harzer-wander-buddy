@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth';
 jest.mock('expo-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => children,
   Redirect: () => null,
+  useRouter: () => ({ canGoBack: () => false, back: jest.fn(), replace: jest.fn() }),
 }));
 
 jest.mock('@/lib/onboarding-plan-draft', () => ({ readOnboardingPlanDraft: jest.fn().mockResolvedValue(null) }));
@@ -16,8 +17,12 @@ jest.mock('@/lib/auth', () => ({
 }));
 
 let mockAuthMode = 'sso';
+let mockProviders = '';
 jest.mock('@/lib/config', () => ({
-  appConfig: { get authMode() { return mockAuthMode; } },
+  appConfig: {
+    get authMode() { return mockAuthMode; },
+    get supabaseOAuthProviders() { return mockProviders; },
+  },
 }));
 
 const mockUseAuth = useAuth as jest.MockedFunction<typeof useAuth>;
@@ -35,8 +40,9 @@ function buildAuth(overrides: Partial<ReturnType<typeof useAuth>> = {}) {
   } as unknown as ReturnType<typeof useAuth>;
 }
 
+beforeEach(() => { mockAuthMode = 'sso'; mockProviders = ''; });
+
 describe('LoginScreen user interaction', () => {
-  beforeEach(() => { mockAuthMode = 'sso'; });
 
   it('submits Basic credentials from the form and hides signup', () => {
     mockAuthMode = 'basic';
@@ -70,7 +76,7 @@ it('submits Supabase signup and password reset using the entered email', () => {
   fireEvent.changeText(screen.getByLabelText('Passwort'), 'test-only-password');
   fireEvent.press(screen.getByText('Konto erstellen'));
   expect(signup).toHaveBeenCalledWith('test@example.invalid', 'test-only-password');
-  fireEvent.press(screen.getByText('Passwort vergessen'));
+  fireEvent.press(screen.getByText('Passwort vergessen?'));
   expect(resetPassword).toHaveBeenCalledWith('test@example.invalid');
 });
 it('allows an authenticated recovery session to submit a new password', () => {
@@ -92,4 +98,25 @@ it('clears the credential warning on correction and leaves connection errors unm
   view.rerender(<LoginScreen />);
   expect(screen.getByRole('alert')).toHaveTextContent('Verbindung fehlgeschlagen');
   expect(screen.getByLabelText('Passwort')).not.toHaveStyle({ borderColor: '#b42318' });
+});
+
+it('shows configured social providers above the email form and starts the provider login', () => {
+  mockProviders = 'google, apple';
+  const loginWithProvider = jest.fn();
+  mockUseAuth.mockReturnValue(buildAuth({ loginWithProvider }));
+  render(<LoginScreen />);
+  expect(screen.getByText('Mit Social Account anmelden')).toBeTruthy();
+  expect(screen.getByText('Mit Apple anmelden')).toBeTruthy();
+  fireEvent.press(screen.getByText('Mit Google anmelden'));
+  expect(loginWithProvider).toHaveBeenCalledWith('google');
+});
+
+it('hides the social section when no provider is configured and in Basic mode', () => {
+  mockUseAuth.mockReturnValue(buildAuth());
+  const view = render(<LoginScreen />);
+  expect(screen.queryByText('Mit Social Account anmelden')).toBeNull();
+  mockProviders = 'google';
+  mockAuthMode = 'basic';
+  view.rerender(<LoginScreen />);
+  expect(screen.queryByText('Mit Google anmelden')).toBeNull();
 });
