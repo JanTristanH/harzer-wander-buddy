@@ -20,7 +20,7 @@ test('a new login takes over the legacy profile with the same e-mail and merges 
   const stampA = cds.utils.uuid(), stampB = cds.utils.uuid();
   await INSERT.into('hwb.db.Stampboxes').entries([{ ID: stampA, name: 'A', number: '1' }, { ID: stampB, name: 'B', number: '2' }]);
   await INSERT.into('hwb.db.ExternalUsers').entries([
-    { ID: legacy, email: 'New@HWB.de', name: 'Alte Wanderin', onboardingCompleted: true },
+    { ID: legacy, email: 'New@HWB.de', name: 'Alte Wanderin', picture: 'https://example.com/alt.jpg', onboardingCompleted: true },
     { ID: 'auth0|friend', email: 'friend@hwb.de', name: 'Freund' },
     { ID: 'auth0|stranger', email: 'stranger@hwb.de', name: 'Fremd' },
   ]);
@@ -41,6 +41,7 @@ test('a new login takes over the legacy profile with the same e-mail and merges 
   const offer = await candidate('new@hwb.de');
   assert.equal(offer.found, true);
   assert.equal(offer.name, 'Alte Wanderin');
+  assert.equal(offer.picture, 'https://example.com/alt.jpg');
   assert.equal(offer.stampCount, 2);
   assert.equal(offer.friendCount, 1);
   assert.equal(offer.currentStampCount, 1);
@@ -108,4 +109,22 @@ test('takeover keeps moderation restrictions, enforces blocks and rejects stale 
   assert.equal(await isRetiredIdentity(db, user), true);
   assert.equal(await upsertExternalUser({ sub: current, providerSubject: subject, email: 'mod@hwb.de' }), false);
   assert.equal(await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: current }), undefined);
+});
+
+test('the candidate response is not cacheable and hides restricted or unverified matches', async () => {
+  const { INSERT } = cds.ql;
+  const { getLegacyAccountCandidate } = require('../srv/legacy-account-link');
+  const db = await cds.connect.to('db');
+  await INSERT.into('hwb.db.ExternalUsers').entries([
+    { ID: 'auth0|restricted-pic', email: 'pic@hwb.de', name: 'Gesperrt', picture: 'https://example.com/x.jpg', contentRestricted: true },
+    { ID: 'supabase|22222222-2222-4222-8222-222222222222', email: 'pic@hwb.de', name: 'Neu' },
+  ]);
+  const login = (email, emailVerified) => ({ id: 'supabase|22222222-2222-4222-8222-222222222222',
+    attr: { providerSubject: '22222222-2222-4222-8222-222222222222', email, emailVerified, linked: false } });
+  const offer = await db.tx(tx => getLegacyAccountCandidate(tx, login('pic@hwb.de', true)));
+  assert.equal(offer.found, true);
+  assert.equal(offer.picture, null);
+  assert.equal((await db.tx(tx => getLegacyAccountCandidate(tx, login('pic@hwb.de', false)))).found, false);
+  const response = await api('new@hwb.de', 'getLegacyAccountCandidate()');
+  assert.match(response.headers.get('cache-control') || '', /no-store/);
 });

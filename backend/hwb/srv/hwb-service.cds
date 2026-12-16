@@ -344,6 +344,7 @@ service api @(requires: 'authenticated-user') {
     type LegacyAccountCandidate {
         found             : Boolean;
         name              : String;
+        picture           : String(255);
         stampCount        : Integer;
         tourCount         : Integer;
         friendCount       : Integer;
