@@ -327,6 +327,19 @@ service api @(requires: 'authenticated-user') {
 
     function getCurrentUser()                                          returns Users;
 
+    // Offer a pre-Supabase profile with the same verified e-mail address to a new login.
+    type LegacyAccountCandidate {
+        found             : Boolean;
+        name              : String;
+        stampCount        : Integer;
+        tourCount         : Integer;
+        friendCount       : Integer;
+        currentStampCount : Integer;
+        currentTourCount  : Integer;
+    };
+    function getLegacyAccountCandidate() returns LegacyAccountCandidate;
+    action linkLegacyAccount()           returns String;
+
     @requires: 'authenticated-user'
     function getBadgeAlbum(userId: String) returns String;
 

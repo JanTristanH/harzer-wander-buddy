@@ -1,0 +1,53 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import AccountLinkScreen from '@/app/account-link';
+import { linkLegacyAccount } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+
+const mockReplace = jest.fn();
+const mockDismiss = jest.fn(async () => undefined);
+const mockOffer = { found: true, name: 'Alte Wanderin', stampCount: 12, tourCount: 1, friendCount: 3,
+  currentStampCount: 0, currentTourCount: 0 };
+jest.mock('expo-router', () => ({
+  Redirect: () => null,
+  useLocalSearchParams: () => ({}),
+  useRouter: () => ({ replace: mockReplace }),
+}));
+jest.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ cancelQueries: jest.fn(async () => undefined), clear: jest.fn() }),
+}));
+jest.mock('@/lib/api', () => ({ linkLegacyAccount: jest.fn() }));
+jest.mock('@/lib/auth', () => ({ useAuth: jest.fn() }));
+jest.mock('@/lib/query-persistence', () => ({ clearPersistedQueryCache: jest.fn(async () => undefined) }));
+jest.mock('@/lib/legacy-account', () => ({
+  useLegacyAccountOffer: () => ({ offer: mockOffer, dismissed: false, isResolved: true, dismiss: mockDismiss }),
+}));
+const preloadCurrentUserProfile = jest.fn(async () => ({ id: 'auth0|legacy', onboardingCompleted: true }));
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  (useAuth as jest.Mock).mockReturnValue({ canPerformWrites: true, isAuthenticated: true, isLoading: false,
+    getValidAccessToken: async () => 'token', preloadCurrentUserProfile });
+});
+
+test('shows the found legacy account and takes it over', async () => {
+  (linkLegacyAccount as jest.Mock).mockResolvedValue('ok');
+  render(<AccountLinkScreen />);
+  expect(screen.getByText('Hey, bist du das?')).toBeTruthy();
+  expect(screen.getByText('Alte Wanderin')).toBeTruthy();
+  expect(screen.getByText('12 Stempelstellen')).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Ja, das bin ich – Konto weiterführen'));
+  await waitFor(() => expect(screen.getByText('Schön, dass du wieder da bist!')).toBeTruthy());
+  expect(linkLegacyAccount).toHaveBeenCalledWith('token');
+  expect(preloadCurrentUserProfile).toHaveBeenCalled();
+  fireEvent.press(screen.getByLabelText('Weiter wandern'));
+  expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+});
+
+test('declining remembers the choice and continues with the onboarding', async () => {
+  render(<AccountLinkScreen />);
+  fireEvent.press(screen.getByLabelText('Nein, ich starte neu'));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/onboarding'));
+  expect(mockDismiss).toHaveBeenCalled();
+  expect(linkLegacyAccount).not.toHaveBeenCalled();
+});
