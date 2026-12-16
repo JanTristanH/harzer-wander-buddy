@@ -5,7 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import OnboardingScreen from '@/app/onboarding';
-import { readOnboardingPlanDraft, saveOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
+import { clearOnboardingPlanDraft, readOnboardingPlanDraft, saveOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { createFriendRequest, removeFriendship, searchUsers, type FriendsOverviewData, updateCurrentUserProfile, uploadProfileImage } from '@/lib/api';
 
 const mockOverview: FriendsOverviewData = { currentUserId: 'test-user', friends: [], incomingRequests: [], outgoingRequests: [], friendCount: 0, incomingRequestCount: 0, outgoingRequestCount: 0 };
@@ -313,6 +313,7 @@ test('a new account resuming a variant B draft walks through the profile and kee
   expect(await screen.findByText(/Bis zu 3 Std./)).toBeTruthy();
   expect(progressMax()).toBe(8);
   await advance('Weiter zum Profil');
+  expect(clearOnboardingPlanDraft).not.toHaveBeenCalled();
   await advance();
   await advance();
   await advance('Ohne Standort weiter');
@@ -320,6 +321,21 @@ test('a new account resuming a variant B draft walks through the profile and kee
   await advance('Zur Tourenplanung');
   expect(mockComplete).toHaveBeenCalledTimes(1);
   expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'explore' } });
+  expect(clearOnboardingPlanDraft).toHaveBeenCalled();
+});
+
+test('friend search closes when the session is lost', async () => {
+  const unauthorized = Object.assign(new Error('expired'), { name: 'UnauthorizedError' });
+  (searchUsers as jest.Mock).mockRejectedValue(unauthorized);
+  mockAuth.logout.mockImplementation(async () => { mockAuth.isAuthenticated = false; mockAuth.canPerformWrites = false; });
+  await openAvatarStep();
+  await advance();
+  await advance('Ohne Standort weiter');
+  await advance('Wanderbuddies finden');
+  await act(async () => { fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'buddy'); });
+  expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
+  expect(screen.queryByPlaceholderText('Name oder Nutzername suchen')).toBeNull();
+  mockAuth.logout.mockReset();
 });
 
 test('guests are not offered to skip into the profile', async () => {
