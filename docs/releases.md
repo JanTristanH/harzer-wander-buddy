@@ -100,8 +100,8 @@ Quellen: [EAS aus CI starten](https://docs.expo.dev/build/building-on-ci/),
 5. Der vorbereitete Freigabe-PR wird nach develop-Pushes und erfolgreichen Tests
    automatisch aktualisiert. Sobald die Versions-PRs gemergt sind und neue
    Versionen vorliegen, wird er zur Prüfung freigegeben. Änderungen an App-/CAP-
-   Dateien nach dem Versionsbump setzen ihn zurück auf Entwurf. Zusätzliche
-   eigene PR-Notizen bleiben beim Aktualisieren erhalten.
+   Dateien nach dem Versionsbump setzen ihn bis zur geprüften Aktualisierung
+   zurück auf Entwurf. Zusätzliche eigene PR-Notizen bleiben erhalten.
    Den Freigabe-PR prüfen und per **Merge-Commit** mergen; es gibt keinen Auto-Merge.
    Der Commit enthält bereits die neuen Versionen.
 6. Google baut/deployt wie bisher bei Änderungen auf `main`. Es gibt keinen
@@ -130,11 +130,36 @@ App-Änderungen auf `main` veröffentlichen weiterhin automatisch ein OTA auf
 Store-Einreichung. Google-Deployment, OTA und Release-Veröffentlichung laufen
 unabhängig voneinander; ein fehlgeschlagener GitHub-Job stoppt Google nicht.
 
+### Vorbereitete Version aktualisieren
+
+Wenn nach einem gemergten Versions-PR noch App- oder CAP-Änderungen auf
+`develop` landen, kann die vorbereitete Version vor ihrer Veröffentlichung
+aktualisiert werden.
+
+1. Den aktuellen `develop`-Commit ermitteln, der alle Nachträge enthält.
+2. In einem PR nach `develop` die Release Notes im Abschnitt der vorbereiteten
+   Version in `app/CHANGELOG.md` bzw. `backend/hwb/CHANGELOG.md` ergänzen.
+   Unter den Nachträgen pro betroffener Komponente genau eine Zeile
+   `<!-- release-refresh: <vollständiger Commit-SHA> -->` ergänzen oder ersetzen.
+   Referenziert wird der Commit aus Schritt 1. Manifest, Paketversionen und
+   Lockdateien behalten ihre vorbereiteten Versionen.
+3. Die Nachträge und den referenzierten Stand gemeinsam prüfen und den PR
+   mergen. **Prepare Release** prüft für jede Komponente, ob der Commit auf
+   dem zugehörigen Versionsbump aufbaut und die Dateien weiterhin dem
+   referenzierten Stand entsprechen. Bei einem gültigen Nachtrag läuft die
+   vollständige CI. Erst nach ihrem Erfolg und bei geschlossenen Versions-PRs
+   gibt der Workflow den Freigabe-PR zur Prüfung frei.
+
+Weitere Änderungen an der Komponente erfordern einen aktualisierten
+Nachtrag. Der Verweis erscheint im Freigabe-PR. Die Release Notes werden
+beim Veröffentlichen aus dem Changelog übernommen.
+
 ### Wiederholungen und Fehler
 
 - **Prepare Release** erneut auf `develop` starten, um offene Versions-PRs zu
-  aktualisieren. Ist ein Versions-PR bereits gemergt, zunächst diesen Stand über
-  main veröffentlichen; Release Please wartet solange auf dessen Tag.
+  aktualisieren. Ist ein Versions-PR bereits gemergt, wartet Release Please auf
+  dessen Tag. Für zwischenzeitliche Änderungen siehe „Vorbereitete Version
+  aktualisieren“.
 - **Releases** nur auf `main` starten. Ein erneuter Lauf kann eine unterbrochene
   Veröffentlichung ergänzen. Vorhandene Tags werden nicht verschoben.
 - Ein Wiederholungslauf veröffentlicht fehlende Tags/Releases und aktualisiert
