@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Alert, Platform, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { OfflineMapManager } from '@/components/offline-map-manager';
+import { PageCard, PageShell } from '@/components/page-shell';
+import { BuddyColors } from '@/constants/theme';
 import { OfflineMapView } from '@/components/maps/offline-map-view';
 import { listOfflineMaps, removeOfflineMap, saveOfflineMap } from '@/lib/offline-map-storage';
 import { boundsAround, type OfflineMapPack, type OfflineMapProgress, type OFFLINE_MAP_AREAS } from '@/lib/offline-maps';
@@ -57,15 +58,20 @@ export default function OfflineMapsScreen() {
       }).catch(() => setError('Die Karte konnte nicht gelöscht werden.')); } },
     ]);
   }
-  return <SafeAreaView style={{ flex: 1, backgroundColor: '#faf9f4' }} edges={['bottom']}>
-    <Stack.Screen options={{ title: activePack?.name ?? 'Offline-Karten', headerShown: true, headerBackButtonDisplayMode: 'minimal' }} />
-    {Platform.OS === 'web' ? <Text style={{ padding: 24 }}>Offline-Wanderkarten sind in den Android- und iOS-Apps verfügbar.</Text> :
-      activePack ? <View style={{ flex: 1 }}>
-        <Pressable accessibilityRole="button" onPress={() => setActivePack(null)} style={{ padding: 16 }}><Text>Zurück zu meinen Karten</Text></Pressable>
-        <OfflineMapView pack={activePack} stamps={stamps} onStampPress={id => router.push(`/stamps/${id}` as never)} />
-      </View> : <OfflineMapManager packs={packs} progress={progress} busy={busy} loading={loading} error={error}
-        currentAreaName={params.latitude && params.longitude ? 'Ausschnitt aus meiner Karte herunterladen' : undefined}
-        onDownload={area => void download(area)} onOpen={setActivePack} onDelete={confirmDelete}
-        onCancel={() => controller.current?.abort()} />}
-  </SafeAreaView>;
+  const title = activePack?.name ?? 'Offline-Wanderkarten';
+  if (Platform.OS === 'web') return <PageShell eyebrow="Profil" title={title}>
+    <PageCard><Text style={{ fontSize: 15, lineHeight: 23, color: BuddyColors.body }}>Offline-Wanderkarten sind in den Android- und iOS-Apps verfügbar.</Text></PageCard>
+  </PageShell>;
+  if (activePack) return <PageShell eyebrow="Offline-Karte" onBack={() => setActivePack(null)} scroll={false} title={title}>
+    <View style={{ flex: 1 }}>
+      <OfflineMapView pack={activePack} stamps={stamps} onStampPress={id => router.push(`/stamps/${id}` as never)} />
+    </View>
+  </PageShell>;
+  return <PageShell eyebrow="Profil" title={title}
+    subtitle="Lade vor deiner Wanderung einen Ausschnitt von etwa 10 × 10 km herunter. Wege, Wälder und Ortsnamen bleiben dann ohne Netz verfügbar.">
+    <OfflineMapManager packs={packs} progress={progress} busy={busy} loading={loading} error={error}
+      currentAreaName={params.latitude && params.longitude ? 'Ausschnitt aus meiner Karte herunterladen' : undefined}
+      onDownload={area => void download(area)} onOpen={setActivePack} onDelete={confirmDelete}
+      onCancel={() => controller.current?.abort()} />
+  </PageShell>;
 }

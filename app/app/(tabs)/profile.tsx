@@ -2,7 +2,7 @@ import { BookletScanner } from '@/components/booklet-scanner';
 import { useIsFocused } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Alert, Platform, View } from 'react-native';
+import { Alert, Platform, StyleSheet, View } from 'react-native';
 
 import { LegalLinks } from '@/components/legal-links';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
@@ -12,6 +12,7 @@ import {
   ProfileView,
   type ProfileViewModel,
 } from '@/components/profile-view';
+import { AppColors } from '@/constants/theme';
 import { useAdminAccess, useAuth, useIdTokenClaims } from '@/lib/auth';
 import {
   DEFAULT_HAPTIC_STRENGTH,
@@ -256,26 +257,32 @@ export default function ProfileScreen() {
 
   if (!isAuthenticated) {
     return (
-      <View style={{ flex: 1 }}><SignInRequiredScreen
+      <SignInRequiredScreen
         body="Melde dich an, um deinen Fortschritt, deine Besuche und deine Freunde zu sehen."
+        footer={<LegalLinks />}
         onSignIn={() => router.push('/login' as never)}
         title="Profil ist mit Konto verfügbar"
-      /><View style={{ paddingHorizontal: 24, paddingBottom: 100 }}><LegalLinks /></View></View>
+      />
     );
   }
 
   if (isPending && !data) {
-    return <View style={{ flex: 1 }}><ProfileLoadingState label="Profil wird geladen..." /><View style={{ paddingHorizontal: 24, paddingBottom: 100 }}><LegalLinks /></View></View>;
+    return <View style={styles.stateWrap}><ProfileLoadingState label="Profil wird geladen..." /><View style={styles.legalWrap}><LegalLinks /></View></View>;
   }
 
   if (blockingError || !viewModel) {
     return (
-      <View style={{ flex: 1 }}><ProfileErrorState
+      <View style={styles.stateWrap}><ProfileErrorState
         body={blockingError?.message || 'Keine Daten verfügbar.'}
         title="Profil konnte nicht geladen werden"
-      /><View style={{ paddingHorizontal: 24, paddingBottom: 100 }}><LegalLinks /></View></View>
+      /><View style={styles.legalWrap}><LegalLinks /></View></View>
     );
   }
 
   return <><ProfileView data={viewModel} />{scanning && <BookletScanner onClose={() => setScanning(false)} />}</>;
 }
+
+const styles = StyleSheet.create({
+  stateWrap: { flex: 1, backgroundColor: AppColors.background },
+  legalWrap: { paddingHorizontal: 24, paddingBottom: 100 },
+});

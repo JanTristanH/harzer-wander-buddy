@@ -1,8 +1,9 @@
-import { Link, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Platform, Share, StyleSheet, Text, TextInput } from 'react-native';
 import { LegalLinks } from '@/components/legal-links';
+import { PageButton, PageCard, PageShell } from '@/components/page-shell';
+import { BuddyColors } from '@/constants/theme';
 import { deleteMyAccount, exportMyData } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
@@ -41,40 +42,42 @@ export default function AccountPrivacyScreen() {
     } finally { setBusy(false); }
   }
   const disabled = busy || isOffline;
-  return <SafeAreaView style={styles.page}>
-    <ScrollView contentContainerStyle={styles.content}>
-      <Pressable accessibilityRole="button" onPress={() => router.replace('/(tabs)/profile' as never)}><Text style={styles.link}>Zur App</Text></Pressable>
-      <Text accessibilityRole="header" style={styles.title}>Konto und Datenschutz</Text>
-      <Text style={styles.text}>Du kannst deine Kontodaten exportieren oder dein Konto mit den zugehörigen App-Daten endgültig löschen.</Text>
-      {message ? <Text accessibilityRole="alert" selectable style={styles.text}>{message}</Text> : null}
-      {!isAuthenticated ? <Link href="/login" style={styles.link}>Anmelden, um dein Konto zu verwalten</Link> : <>
-        <Pressable accessibilityRole="button" disabled={disabled} style={[styles.button, disabled && styles.disabled]} onPress={() => void run('export')}>
-          <Text style={styles.buttonText}>Meine Daten exportieren</Text>
-        </Pressable>
-        <Link href={'/profile/edit' as never} style={styles.link}>Profil berichtigen</Link>
-        <Text accessibilityRole="header" style={styles.title}>Konto endgültig löschen</Text>
+  const deleteDisabled = disabled || confirmation !== 'LÖSCHEN';
+  return <PageShell
+    eyebrow="Profil"
+    footer={<LegalLinks />}
+    subtitle="Du kannst deine Kontodaten exportieren oder dein Konto mit den zugehörigen App-Daten endgültig löschen."
+    title="Konto und Datenschutz">
+    {message ? <PageCard><Text accessibilityRole="alert" selectable style={styles.text}>{message}</Text></PageCard> : null}
+    {!isAuthenticated ? <PageCard>
+      <Text style={styles.text}>Melde dich an, um dein Konto zu verwalten.</Text>
+      <PageButton icon="log-in" label="Anmelden" onPress={() => router.push('/login' as never)} />
+    </PageCard> : <>
+      <PageCard>
+        <Text accessibilityRole="header" style={styles.cardTitle}>Deine Daten</Text>
+        <Text style={styles.text}>Exportiere eine Kopie deiner Kontodaten oder berichtige dein Profil.</Text>
+        <PageButton disabled={disabled} icon="download" label="Meine Daten exportieren" onPress={() => void run('export')} />
+        <PageButton icon="edit-2" label="Profil berichtigen" onPress={() => router.push('/profile/edit' as never)} variant="secondary" />
+      </PageCard>
+      <PageCard>
+        <Text accessibilityRole="header" style={styles.cardTitle}>Konto endgültig löschen</Text>
         <Text style={styles.text}>Dabei werden dein Profil, hochgeladene Bilder, Stempelbesuche, Notizen, Touren, Freundschaften und Anfragen gelöscht. Die Löschung des Anmeldekontos wird automatisch verarbeitet und bei einem Dienstausfall erneut versucht. Das lässt sich nicht rückgängig machen. Exportiere deine Daten vorher, wenn du sie behalten möchtest.</Text>
-        <Text style={styles.text}>Gib zur Bestätigung LÖSCHEN ein. Weitere Informationen zu Sicherungskopien und Löschfristen findest du in der Datenschutzerklärung.</Text>
-        <TextInput accessibilityLabel="Bestätigung der Kontolöschung" autoCapitalize="characters" autoCorrect={false} value={confirmation} onChangeText={setConfirmation} editable={!busy} placeholder="LÖSCHEN" style={styles.input} />
-        <Pressable accessibilityRole="button" disabled={disabled || confirmation !== 'LÖSCHEN'} style={[styles.button, styles.danger, (disabled || confirmation !== 'LÖSCHEN') && styles.disabled]} onPress={() => void run('delete')}>
-          <Text style={styles.buttonText}>{busy ? 'Wird verarbeitet…' : 'Konto endgültig löschen'}</Text>
-        </Pressable>
-        {isOffline ? <Text style={styles.text}>Für Export und Löschung brauchst du eine Internetverbindung.</Text> : null}
-      </>}
+        <Text style={styles.hint}>Gib zur Bestätigung LÖSCHEN ein. Weitere Informationen zu Sicherungskopien und Löschfristen findest du in der Datenschutzerklärung.</Text>
+        <TextInput accessibilityLabel="Bestätigung der Kontolöschung" autoCapitalize="characters" autoCorrect={false} value={confirmation} onChangeText={setConfirmation} editable={!busy} placeholder="LÖSCHEN" placeholderTextColor="#8A968A" style={styles.input} />
+        <PageButton disabled={deleteDisabled} label={busy ? 'Wird verarbeitet…' : 'Konto endgültig löschen'} onPress={() => void run('delete')} variant="danger" />
+        {isOffline ? <Text style={styles.hint}>Für Export und Löschung brauchst du eine Internetverbindung.</Text> : null}
+      </PageCard>
+    </>}
+    <PageCard>
+      <Text accessibilityRole="header" style={styles.cardTitle}>Hilfe und Meldungen</Text>
       <Text style={styles.text}>Für Auskunft, Berichtigung weiterer Daten, Einschränkung, Widerspruch, Widerruf oder bei verlorenem Kontozugang: info@harzer-wander-buddy.de. Bitte sende niemals dein Passwort.</Text>
-      <Link href={'/community-safety' as never} style={styles.link}>Melden und Blockierungen verwalten</Link>
-      <LegalLinks />
-    </ScrollView>
-  </SafeAreaView>;
+      <PageButton icon="flag" label="Melden und Blockierungen verwalten" onPress={() => router.push('/community-safety' as never)} variant="secondary" />
+    </PageCard>
+  </PageShell>;
 }
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f7f5ef' },
-  content: { padding: 24, gap: 20, maxWidth: 800, width: '100%', alignSelf: 'center' },
-  title: { fontSize: 24, fontWeight: '700', color: '#263127' },
-  text: { fontSize: 16, lineHeight: 24, color: '#263127' },
-  link: { fontSize: 16, color: '#25643c', textDecorationLine: 'underline', paddingVertical: 8 },
-  button: { padding: 16, borderRadius: 14, backgroundColor: '#397b52' },
-  buttonText: { color: '#fff', fontWeight: '700', textAlign: 'center', fontSize: 16 },
-  danger: { backgroundColor: '#932f29' }, disabled: { opacity: 0.45 },
-  input: { padding: 16, borderWidth: 1, borderColor: '#61705f', borderRadius: 12, fontSize: 16 },
+  cardTitle: { fontSize: 16, lineHeight: 20, fontWeight: '700', color: '#263127' },
+  text: { fontSize: 15, lineHeight: 23, color: BuddyColors.body },
+  hint: { fontSize: 13, lineHeight: 20, color: BuddyColors.hint },
+  input: { color: BuddyColors.titleText, backgroundColor: BuddyColors.input, borderWidth: 1, borderColor: BuddyColors.inputBorder, borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
 });
