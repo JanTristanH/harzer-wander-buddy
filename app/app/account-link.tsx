@@ -14,6 +14,8 @@ import { AppColors, Fonts, Layout, Radii, Spacing } from '@/constants/theme';
 import { linkLegacyAccount, type LegacyAccountCandidate } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useLegacyAccountOffer } from '@/lib/legacy-account';
+import { useOfflineNotes } from '@/lib/offline-notes';
+import { useOfflineVisits } from '@/lib/offline-visits';
 import { clearVerifiedAuthScopes } from '@/lib/odata-etag-cache';
 import { clearPersistedQueryCache } from '@/lib/query-persistence';
 
@@ -53,7 +55,7 @@ export default function AccountLinkScreen() {
   const queryClient = useQueryClient();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const fromProfile = from === 'profile';
-  const { canPerformWrites, getValidAccessToken, isAuthenticated, isLoading, preloadCurrentUserProfile } = useAuth();
+  const { canPerformWrites, currentUserProfile, getValidAccessToken, isAuthenticated, isLoading, preloadCurrentUserProfile } = useAuth();
   const { offer, isResolved, dismiss } = useLegacyAccountOffer({ active: true });
   // Keep the offer visible while caches are reset after the takeover.
   const snapshot = useRef<LegacyAccountCandidate | null>(null);
@@ -62,6 +64,13 @@ export default function AccountLinkScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [linked, setLinked] = useState<{ onboardingCompleted: boolean } | null>(null);
+  // Set once the server confirmed the takeover; a retry then only reloads the profile.
+  const linkCommitted = useRef(false);
+  const startProfileId = useRef(currentUserProfile?.id ?? null);
+  // Offline queues are keyed by the current profile ID; sync them before it changes.
+  const offlineVisits = useOfflineVisits();
+  const offlineNotes = useOfflineNotes();
+  const hasUnsyncedOfflineData = offlineVisits.entries.length > 0 || offlineNotes.entries.length > 0;
 
   if (!isLoading && !isAuthenticated) return <Redirect href="/login" />;
 
@@ -77,14 +86,24 @@ export default function AccountLinkScreen() {
     try {
       const token = await getValidAccessToken();
       if (!token) throw new Error('Bitte melde dich erneut an.');
-      await linkLegacyAccount(token);
+      if (!linkCommitted.current) {
+        try {
+          await linkLegacyAccount(token);
+        } catch (cause) {
+          // The response may have been lost after the server committed the takeover.
+          const profile = await preloadCurrentUserProfile().catch(() => null);
+          if (!profile || profile.id === startProfileId.current) throw cause;
+        }
+        linkCommitted.current = true;
+      }
       // Cached data belongs to the replaced profile; load everything for the old account.
       clearVerifiedAuthScopes();
       await queryClient.cancelQueries();
       queryClient.clear();
       await clearPersistedQueryCache();
       const profile = await preloadCurrentUserProfile();
-      setLinked({ onboardingCompleted: profile?.onboardingCompleted === true });
+      if (!profile) throw new Error('Dein Konto wurde übernommen, das Profil konnte aber nicht geladen werden. Bitte versuche es erneut.');
+      setLinked({ onboardingCompleted: profile.onboardingCompleted === true });
     } catch (cause) {
       setError(cause instanceof Error && cause.message
         ? cause.message
@@ -167,10 +186,15 @@ export default function AccountLinkScreen() {
         {!canPerformWrites ? (
           <Text style={styles.note}>Für die Übernahme brauchst du eine Internetverbindung.</Text>
         ) : null}
+        {hasUnsyncedOfflineData ? (
+          <Text style={styles.note}>
+            Auf diesem Gerät warten noch offline gespeicherte Stempel oder Notizen. Synchronisiere sie zuerst, dann kannst du dein Konto übernehmen.
+          </Text>
+        ) : null}
         <View style={styles.actions}>
           <Button
             busy={busy}
-            disabled={busy || !canPerformWrites}
+            disabled={busy || !canPerformWrites || (hasUnsyncedOfflineData && !linkCommitted.current)}
             label={busy ? 'Wird übernommen…' : 'Ja, das bin ich – Konto weiterführen'}
             onPress={() => void takeOver()}
             variant="primary"

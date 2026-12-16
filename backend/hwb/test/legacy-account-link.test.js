@@ -22,6 +22,7 @@ test('a new login takes over the legacy profile with the same e-mail and merges 
   await INSERT.into('hwb.db.ExternalUsers').entries([
     { ID: legacy, email: 'New@HWB.de', name: 'Alte Wanderin', onboardingCompleted: true },
     { ID: 'auth0|friend', email: 'friend@hwb.de', name: 'Freund' },
+    { ID: 'auth0|stranger', email: 'stranger@hwb.de', name: 'Fremd' },
   ]);
   await INSERT.into('hwb.db.Stampings').entries([
     { ID: cds.utils.uuid(), stamp_ID: stampA, createdBy: legacy },
@@ -35,7 +36,7 @@ test('a new login takes over the legacy profile with the same e-mail and merges 
   await INSERT.into('hwb.db.Stampings').entries({ ID: cds.utils.uuid(), stamp_ID: stampA, createdBy: 'new@hwb.de' });
   await INSERT.into('hwb.db.Friendships').entries({ ID: cds.utils.uuid(), fromUser_ID: 'new@hwb.de',
     toUser_ID: 'auth0|friend', status: 'pending', createdBy: 'new@hwb.de' });
-  await INSERT.into('hwb.db.UserBlocks').entries({ fromUser: 'auth0|friend', toUser: 'new@hwb.de' });
+  await INSERT.into('hwb.db.UserBlocks').entries({ fromUser: 'auth0|stranger', toUser: 'new@hwb.de' });
 
   const offer = await candidate('new@hwb.de');
   assert.equal(offer.found, true);
@@ -73,4 +74,36 @@ test('no offer without a match or for ambiguous legacy profiles', async () => {
     { ID: 'google-oauth2|twice-2', email: 'twice@hwb.de', name: 'Zwei' },
   ]);
   assert.equal((await candidate('twice@hwb.de')).found, false);
+});
+
+test('takeover keeps moderation restrictions, enforces blocks and rejects stale writers', async () => {
+  const { INSERT, SELECT } = cds.ql;
+  const { linkLegacyAccount, isRetiredIdentity } = require('../srv/legacy-account-link');
+  const { upsertExternalUser } = require('../srv/auth-utils');
+  const db = await cds.connect.to('db');
+  const legacy = 'auth0|restricted-legacy', current = 'supabase|11111111-1111-4111-8111-111111111111';
+  const subject = current.slice(9);
+  const user = { id: current, attr: { providerSubject: subject, email: 'mod@hwb.de', emailVerified: true, linked: false } };
+  await INSERT.into('hwb.db.ExternalUsers').entries([
+    { ID: legacy, email: 'mod@hwb.de', name: 'Alt', picture: null },
+    { ID: current, email: 'mod@hwb.de', name: 'Neu', picture: '/img/new.png', contentRestricted: true },
+    { ID: 'auth0|blocker', email: 'blocker@hwb.de', name: 'Blocker' },
+  ]);
+  await INSERT.into('hwb.db.Friendships').entries({ ID: cds.utils.uuid(), fromUser_ID: legacy,
+    toUser_ID: 'auth0|blocker', status: 'accepted', isAllowedToStampForFriend: true, createdBy: legacy });
+  await INSERT.into('hwb.db.UserBlocks').entries({ fromUser: 'auth0|blocker', toUser: current });
+
+  assert.equal(await isRetiredIdentity(db, user), false);
+  assert.deepEqual(await db.tx(tx => linkLegacyAccount(tx, user)), { from: current, to: legacy });
+
+  const profile = await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: legacy });
+  assert.equal(profile.contentRestricted, true);
+  assert.equal(profile.picture, null);
+  assert.equal((await SELECT.from('hwb.db.UserBlocks').where({ fromUser: 'auth0|blocker', toUser: legacy })).length, 1);
+  assert.deepEqual(await SELECT.from('hwb.db.Friendships').where({ fromUser_ID: legacy }).or({ toUser_ID: legacy }), []);
+
+  // A request authenticated before the takeover keeps the old ID: writes are rejected, sync does not resurrect it.
+  assert.equal(await isRetiredIdentity(db, user), true);
+  assert.equal(await upsertExternalUser({ sub: current, providerSubject: subject, email: 'mod@hwb.de' }), false);
+  assert.equal(await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: current }), undefined);
 });

@@ -23,7 +23,7 @@ async function findLegacyAccount(tx, login, { lock = false } = {}) {
   if (!login) return null;
   const ownLink = await tx.run(SELECT.one.from('hwb.db.AuthIdentities').where({ subject: login.subject }));
   if (ownLink) return null;
-  let query = SELECT.from('hwb.db.ExternalUsers').columns('ID', 'name', 'picture', 'onboardingCompleted')
+  let query = SELECT.from('hwb.db.ExternalUsers').columns('ID', 'name', 'picture', 'onboardingCompleted', 'contentRestricted')
     .where('lower(email) =', login.email);
   if (lock) query = query.forUpdate();
   const matches = (await tx.run(query)).filter(row => row.ID !== login.id && isLegacyId(row.ID));
@@ -118,6 +118,15 @@ async function mergeAccountData(tx, from, to) {
     }
   }
 
+  // Same invariant as blockUser: no friendship or request survives between blocked profiles.
+  const merged = await tx.run(SELECT.from('hwb.db.UserBlocks').where({ fromUser: to }).or({ toUser: to }));
+  for (const block of merged) {
+    for (const name of ['PendingFriendshipRequests', 'Friendships']) {
+      await tx.run(DELETE.from(`hwb.db.${name}`).where({ fromUser_ID: block.fromUser, toUser_ID: block.toUser })
+        .or({ fromUser_ID: block.toUser, toUser_ID: block.fromUser }));
+    }
+  }
+
   const badge = await tx.run(SELECT.one.from('hwb.db.BadgeProfiles').where({ userId: to }));
   if (badge) await tx.run(DELETE.from('hwb.db.BadgeProfiles').where({ userId: from }));
   else await tx.run(UPDATE('hwb.db.BadgeProfiles').set({ userId: to }).where({ userId: from }));
@@ -133,11 +142,21 @@ async function linkLegacyAccount(tx, user) {
     proofReference: PROOF_REFERENCE, linkedAt: new Date().toISOString() }));
   await mergeAccountData(tx, login.id, legacy.ID);
   const profile = {};
-  if (!legacy.picture && current?.picture) profile.picture = current.picture;
+  // A moderation restriction on either profile survives the takeover.
+  if (current?.contentRestricted && !legacy.contentRestricted) Object.assign(profile, { contentRestricted: true, picture: null });
+  else if (!legacy.contentRestricted && !legacy.picture && current?.picture) profile.picture = current.picture;
   if (!legacy.onboardingCompleted && current?.onboardingCompleted) profile.onboardingCompleted = true;
   if (Object.keys(profile).length) await tx.run(UPDATE('hwb.db.ExternalUsers').set(profile).where({ ID: legacy.ID }));
   await tx.run(DELETE.from('hwb.db.ExternalUsers').where({ ID: login.id }));
   return { from: login.id, to: legacy.ID };
+}
+
+// True when a request was authenticated for a login that has since been taken over.
+async function isRetiredIdentity(tx, user) {
+  const attr = user?.attr;
+  if (!attr?.providerSubject || attr.linked) return false;
+  const link = await tx.run(cds.ql.SELECT.one.from('hwb.db.AuthIdentities').where({ subject: attr.providerSubject }));
+  return !!link && link.internalId !== user.id;
 }
 
 function registerLegacyAccountLink(service) {
@@ -153,5 +172,5 @@ function registerLegacyAccountLink(service) {
   });
 }
 
-module.exports = { isLegacyId, findLegacyAccount, getLegacyAccountCandidate, linkLegacyAccount,
+module.exports = { isLegacyId, isRetiredIdentity, findLegacyAccount, getLegacyAccountCandidate, linkLegacyAccount,
   mergeAccountData, registerLegacyAccountLink, PROOF_REFERENCE };
