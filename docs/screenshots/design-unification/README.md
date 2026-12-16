@@ -14,3 +14,4 @@ Der Impressum-Text wird nicht abgelegt, weil er echte Betreiberdaten enthält.
 | Profil bearbeiten | `before-profil-bearbeiten.png` | `after-profil-bearbeiten.png` |
 | Abzeichenalbum | `before-abzeichen.png` | `after-abzeichen.png` |
 | Abzeichendetails | `before-abzeichen-detail.png` | `after-abzeichen-detail.png` |
+| Profil, Fußzeile | `before-profil-fusszeile.png` | `after-profil-fusszeile.png` |

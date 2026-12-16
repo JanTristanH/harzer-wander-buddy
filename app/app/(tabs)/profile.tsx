@@ -182,16 +182,16 @@ export default function ProfileScreen() {
       refreshHint: isFetching && !isPending ? 'Aktualisiere Daten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
       footerButtons: [
-        ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', label: 'Offline-Wanderkarten',
+        ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', icon: 'download-cloud' as const, label: 'Offline-Wanderkarten',
           onPress: () => router.push('/offline-maps' as never) }] : []),
-        { key: 'booklet-scan', label: 'Stempelheft per Kamera erfassen', onPress: () => setScanning(true) },
-        { key: 'theme-booklets', label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },
-        { key: 'privacy', label: 'Konto und Datenschutz', onPress: () => router.push('/account-privacy' as never) },
-        { key: 'legal', label: 'Impressum und Rechtliches', onPress: () => router.push('/legal/imprint' as never) },
+        { key: 'booklet-scan', icon: 'camera' as const, label: 'Stempelheft per Kamera erfassen', onPress: () => setScanning(true) },
+        { key: 'theme-booklets', icon: 'book-open' as const, label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },
+        { key: 'privacy', icon: 'shield' as const, label: 'Konto und Datenschutz', onPress: () => router.push('/account-privacy' as never) },
+        { key: 'legal', icon: 'file-text' as const, label: 'Impressum und Rechtliches', onPress: () => router.push('/legal/imprint' as never) },
         ...(isAdmin
           ? [
               {
-                key: 'admin',
+                key: 'admin', icon: 'settings' as const,
                 label: 'Admin',
                 badge: pendingNoticeBadge,
                 onPress: () => {
@@ -201,7 +201,7 @@ export default function ProfileScreen() {
             ]
           : []),
         {
-          key: 'reset-app',
+          key: 'reset-app', icon: 'refresh-cw' as const,
           label: 'Onboarding neu starten',
           onPress: () => {
             void resetApp();
@@ -209,6 +209,8 @@ export default function ProfileScreen() {
         },
         {
           key: 'logout',
+          icon: 'log-out' as const,
+          tone: 'danger' as const,
           label: 'Ausloggen',
           onPress: () => {
             void logoutEverywhere();
