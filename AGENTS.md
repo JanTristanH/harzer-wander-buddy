@@ -1,9 +1,13 @@
 # Gitflow und Pull Requests
 
+- Für dieses Projekt sind keine Issues oder Tickets erforderlich, auch wenn andere
+  Skills solche voraussetzen. Die geltenden Branch-Konventionen bleiben zu beachten.
 - Feature- und Fix-Branches von `develop` erstellen; PRs nach `develop` richten.
 - Jeder PR-Titel muss Conventional Commits entsprechen: `type(scope): Beschreibung`.
   Beispiele: `feat(app): Tourenfilter hinzufügen`, `fix(cap): Gruppenstempel korrigieren`,
   `feat(cap)!: API-Antwort ändern` für inkompatible Änderungen.
+- PR-Titel so formulieren, dass sie die Änderung im generierten Changelog passend
+  beschreiben; das Format muss die Prüfung in `.github/workflows/pr-title.yml` erfüllen.
 - Erlaubte Typen: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`, `style`, `revert`.
   Scope ist optional; bevorzugt `app`, `cap` oder `release`. `feat` erhöht Minor,
   `fix`/`perf` Patch und `!` beziehungsweise `BREAKING CHANGE` Major.
