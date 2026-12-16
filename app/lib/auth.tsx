@@ -110,6 +110,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     async function restoreSession() {
       try {
         const session = await loadBasicAuthSession();
+        await migrateOfflineQueues(null, null).catch(() => undefined);
         if (active && sessionRevision.current === 0 && session) {
           setAccessToken(session.token);
           setCurrentUserProfile(session.profile);
@@ -298,6 +299,9 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     // Older versions stored the profile directly, without a freshness timestamp.
     const snapshot = stored ? JSON.parse(stored) : null;
     const cached: CurrentUserProfileData | null = snapshot?.profile ?? snapshot;
+    // Resume an interrupted offline-queue migration before any queue for this profile opens.
+    await migrateOfflineQueues(null, null).catch(() => undefined);
+    if (turn !== revision.current) return;
     live.current = next;
     liveProfile.current = cached;
     setSession(next);

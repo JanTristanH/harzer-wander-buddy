@@ -30,3 +30,36 @@ test('nothing happens when the profile ID is unchanged', async () => {
   await migrateOfflineQueues('same', 'same');
   expect((await read(key('hwb-offline-visits-v1', 'same'))).entries).toHaveLength(1);
 });
+
+test('colliding notes for one stamp are combined; too long ones stay on the device', async () => {
+  const from = 'supabase|n', to = 'auth0|l';
+  const note = (stampId: string, text: string) => ({ stampId, revision: 1, note: text, base: null, status: 'pending' });
+  await AsyncStorage.setItem(key('hwb-offline-notes-v1', to), JSON.stringify({ version: 1,
+    entries: [note('s1', 'alt'), note('s2', 'x'.repeat(400))] }));
+  await AsyncStorage.setItem(key('hwb-offline-notes-v1', from), JSON.stringify({ version: 1,
+    entries: [note('s1', 'neu'), note('s2', 'y'.repeat(200))] }));
+
+  await migrateOfflineQueues(from, to);
+
+  const merged = (await read(key('hwb-offline-notes-v1', to))).entries;
+  expect(merged[0]).toMatchObject({ stampId: 's1', note: 'alt\n\nneu', revision: 2, status: 'pending' });
+  expect(merged[1].note).toBe('x'.repeat(400));
+  expect((await read(key('hwb-offline-notes-v1', from))).entries).toEqual([note('s2', 'y'.repeat(200))]);
+});
+
+test('a failed migration is resumed on the next profile load', async () => {
+  const from = 'supabase|r', to = 'auth0|r';
+  const visit = { id: 'v', stamp: { ID: 's', name: 'S' }, visitedAt: '2026-12-01T10:00:00.000Z', status: 'pending' };
+  await AsyncStorage.setItem(key('hwb-offline-visits-v1', from), JSON.stringify({ version: 1, entries: [visit] }));
+  const setItem = AsyncStorage.setItem as jest.Mock;
+  const original = setItem.getMockImplementation()!;
+  // First write (the resume marker) succeeds, the queue write then fails.
+  setItem.mockImplementationOnce(original).mockImplementationOnce(async () => { throw new Error('disk full'); });
+  await expect(migrateOfflineQueues(from, to)).rejects.toThrow('disk full');
+  expect(await AsyncStorage.getItem(key('hwb-offline-visits-v1', to))).toBeNull();
+
+  await migrateOfflineQueues(null, null);
+
+  expect((await read(key('hwb-offline-visits-v1', to))).entries).toEqual([visit]);
+  expect(await AsyncStorage.getItem(key('hwb-offline-visits-v1', from))).toBeNull();
+});
