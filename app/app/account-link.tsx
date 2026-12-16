@@ -17,6 +17,7 @@ import { useLegacyAccountOffer } from '@/lib/legacy-account';
 import { useOfflineNotes } from '@/lib/offline-notes';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { clearVerifiedAuthScopes } from '@/lib/odata-etag-cache';
+import { buildAuthenticatedImageSource } from '@/lib/images';
 import { clearPersistedQueryCache } from '@/lib/query-persistence';
 
 const buddyCelebrating = require('@/assets/images/buddy/stamp-success-badge.png');
@@ -28,6 +29,29 @@ function Stat({ icon, label }: { icon: ComponentProps<typeof Feather>['name']; l
     <View style={styles.stat}>
       <Feather color={AppColors.primary} name={icon} size={15} />
       <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function LegacyAvatar({ name, picture }: { name?: string | null; picture?: string | null }) {
+  const { accessToken } = useAuth();
+  const [failedPicture, setFailedPicture] = useState<string | null>(null);
+  const showPicture = !!picture && failedPicture !== picture;
+  return (
+    <View style={styles.avatar}>
+      {showPicture ? (
+        <Image
+          accessible={false}
+          cachePolicy="none"
+          contentFit="cover"
+          onError={() => setFailedPicture(picture)}
+          source={buildAuthenticatedImageSource(picture, accessToken, { width: 128 })}
+          style={styles.avatarImage}
+          testID="legacy-account-picture"
+        />
+      ) : (
+        <Text style={styles.avatarLetter}>{(name || '?').trim().charAt(0).toUpperCase()}</Text>
+      )}
     </View>
   );
 }
@@ -57,15 +81,16 @@ export default function AccountLinkScreen() {
   const fromProfile = from === 'profile';
   const { canPerformWrites, currentUserProfile, getValidAccessToken, isAuthenticated, isLoading, preloadCurrentUserProfile } = useAuth();
   const { offer, isResolved, dismiss } = useLegacyAccountOffer({ active: true });
-  // Keep the offer visible while caches are reset after the takeover.
   const snapshot = useRef<LegacyAccountCandidate | null>(null);
   if (offer) snapshot.current = offer;
-  const shown = offer ?? snapshot.current;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [linked, setLinked] = useState<{ onboardingCompleted: boolean } | null>(null);
   // Set once the server confirmed the takeover; a retry then only reloads the profile.
   const linkCommitted = useRef(false);
+  // Keep the offer visible only while a takeover resets the caches; a revoked offer must disappear.
+  const takeoverStarted = busy || !!linked || linkCommitted.current;
+  const shown = offer ?? (takeoverStarted ? snapshot.current : null);
   // Offline queues are keyed by the current profile ID; sync them before it changes.
   const offlineVisits = useOfflineVisits();
   const offlineNotes = useOfflineNotes();
@@ -153,7 +178,10 @@ export default function AccountLinkScreen() {
         <Button label="Zurück" onPress={leave} variant="primary" />
       </>
     ) : (
-      <ActivityIndicator accessibilityLabel="Konto wird gesucht" color={AppColors.primary} />
+      <>
+        <BuddyIllustration pose="telescope" style={styles.buddy} />
+        <ActivityIndicator accessibilityLabel="Konto wird gesucht" color={AppColors.primary} />
+      </>
     );
   } else {
     const newData = shown.currentStampCount + shown.currentTourCount > 0;
@@ -168,9 +196,7 @@ export default function AccountLinkScreen() {
         </Text>
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarLetter}>{(name || '?').trim().charAt(0).toUpperCase()}</Text>
-            </View>
+            <LegacyAvatar name={name} picture={shown.picture} />
             <View style={styles.cardHeaderText}>
               <Text numberOfLines={1} style={styles.cardName}>{name || 'Dein bisheriges Profil'}</Text>
               <Text style={styles.cardHint}>Bisheriges Konto</Text>
@@ -297,8 +323,10 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
     height: 48,
     justifyContent: 'center',
+    overflow: 'hidden',
     width: 48,
   },
+  avatarImage: { height: '100%', width: '100%' },
   avatarLetter: { color: AppColors.primary, fontFamily: Fonts.sans, fontSize: 20, fontWeight: '700' },
   cardHeaderText: { flex: 1, gap: 2, minWidth: 0 },
   cardName: { color: AppColors.text, fontFamily: Fonts.sans, fontSize: 18, fontWeight: '700', lineHeight: 24 },
