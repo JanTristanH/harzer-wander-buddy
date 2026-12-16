@@ -39,9 +39,6 @@ const FILTER_LABELS: Record<FriendFilter, string> = {
   requests: 'Anfragen',
   sent: 'Gesendet',
 };
-const emptyFriendsIllustration = require('@/assets/images/buddy/waitingOnBench.png');
-const emptyRequestsIllustration = require('@/assets/images/buddy/checkingEmptyMail.png');
-const emptySentIllustration = require('@/assets/images/buddy/onBenchWithLetter.png');
 const waitlistUrl = 'https://www.harzer-wander-buddy.de/app-waitlist';
 
 function FriendFilterChip({
@@ -257,7 +254,7 @@ export default function FriendsScreen() {
                 title="Noch keine Freunde"
                 body="Sobald du Freunde verbunden hast, erscheinen sie hier mit ihrem Fortschritt."
                 ctaLabel="Freunde hinzufügen"
-                image={emptyFriendsIllustration}
+                image="waitingOnBench"
                 onCtaPress={() => setIsSearchModalVisible(true)}
               />
             )
@@ -284,7 +281,7 @@ export default function FriendsScreen() {
                 body="Zurzeit liegen keine eingehenden Freundschaftsanfragen vor. Lade Freunde ein und startet gemeinsam."
                 ctaLabel="Freunde einladen"
                 ctaIconName="share-2"
-                image={emptyRequestsIllustration}
+                image="checkingEmptyMail"
                 onCtaPress={() => void handleInviteFriends()}
               />
             )
@@ -299,7 +296,7 @@ export default function FriendsScreen() {
               <EmptyState
                 title="Nichts ausstehend"
                 body="Du hast aktuell keine gesendeten Freundschaftsanfragen."
-                image={emptySentIllustration}
+                image="onBenchWithLetter"
               />
             )
           ) : null}
