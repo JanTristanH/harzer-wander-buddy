@@ -1,0 +1,307 @@
+import { Feather } from '@expo/vector-icons';
+import { useQueryClient } from '@tanstack/react-query';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import React, { useRef, useState, type ComponentProps } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { MotionButton } from '@/components/ui/motion';
+import { AppColors, Fonts, Layout, Radii, Spacing } from '@/constants/theme';
+import { linkLegacyAccount, type LegacyAccountCandidate } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { useLegacyAccountOffer } from '@/lib/legacy-account';
+import { clearVerifiedAuthScopes } from '@/lib/odata-etag-cache';
+import { clearPersistedQueryCache } from '@/lib/query-persistence';
+
+const buddyWithLetter = require('@/assets/images/buddy/onBenchWithLetter.png');
+const buddyCelebrating = require('@/assets/images/buddy/stamp-success-badge.png');
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+function Stat({ icon, label }: { icon: ComponentProps<typeof Feather>['name']; label: string }) {
+  return (
+    <View style={styles.stat}>
+      <Feather color={AppColors.primary} name={icon} size={15} />
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function Button({ label, onPress, variant, disabled, busy }: {
+  label: string; onPress: () => void; variant: 'primary' | 'secondary'; disabled?: boolean; busy?: boolean;
+}) {
+  const primary = variant === 'primary';
+  return (
+    <MotionButton
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      accessibilityState={{ busy: !!busy, disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.button, primary ? styles.buttonPrimary : styles.buttonSecondary, disabled && styles.buttonDisabled]}>
+      {busy ? <ActivityIndicator color={AppColors.onPrimary} size="small" /> : null}
+      <Text style={[styles.buttonLabel, primary ? styles.buttonLabelPrimary : styles.buttonLabelSecondary]}>{label}</Text>
+    </MotionButton>
+  );
+}
+
+export default function AccountLinkScreen() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromProfile = from === 'profile';
+  const { canPerformWrites, getValidAccessToken, isAuthenticated, isLoading, preloadCurrentUserProfile } = useAuth();
+  const { offer, isResolved, dismiss } = useLegacyAccountOffer({ active: true });
+  // Keep the offer visible while caches are reset after the takeover.
+  const snapshot = useRef<LegacyAccountCandidate | null>(null);
+  if (offer) snapshot.current = offer;
+  const shown = offer ?? snapshot.current;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [linked, setLinked] = useState<{ onboardingCompleted: boolean } | null>(null);
+
+  if (!isLoading && !isAuthenticated) return <Redirect href="/login" />;
+
+  const leave = () => {
+    if (fromProfile) router.replace('/account-privacy' as never);
+    else router.replace('/onboarding' as never);
+  };
+
+  async function takeOver() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const token = await getValidAccessToken();
+      if (!token) throw new Error('Bitte melde dich erneut an.');
+      await linkLegacyAccount(token);
+      // Cached data belongs to the replaced profile; load everything for the old account.
+      clearVerifiedAuthScopes();
+      await queryClient.cancelQueries();
+      queryClient.clear();
+      await clearPersistedQueryCache();
+      const profile = await preloadCurrentUserProfile();
+      setLinked({ onboardingCompleted: profile?.onboardingCompleted === true });
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message
+        ? cause.message
+        : 'Die Übernahme hat nicht geklappt. Bitte prüfe deine Verbindung und versuche es erneut.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function decline() {
+    if (busy) return;
+    await dismiss();
+    leave();
+  }
+
+  const name = shown?.name;
+  let body: React.ReactNode;
+  if (linked) {
+    body = (
+      <>
+        <Image accessible={false} contentFit="contain" source={buddyCelebrating} style={styles.buddy} />
+        <Text accessibilityRole="header" style={styles.title}>Schön, dass du wieder da bist!</Text>
+        {name ? <Text numberOfLines={2} style={styles.welcomeName}>{name}</Text> : null}
+        <Text style={styles.copy}>
+          Dein bisheriges Konto ist jetzt mit deinem neuen Login verbunden. Stempel, Touren und Wanderbuddies sind wieder da.
+        </Text>
+        <Button
+          label="Weiter wandern"
+          onPress={() => router.replace((linked.onboardingCompleted ? '/(tabs)' : '/onboarding') as never)}
+          variant="primary"
+        />
+      </>
+    );
+  } else if (!shown) {
+    body = isResolved ? (
+      <>
+        <Image accessible={false} contentFit="contain" source={buddyWithLetter} style={styles.buddy} />
+        <Text accessibilityRole="header" style={styles.title}>Kein bisheriges Konto gefunden</Text>
+        <Text style={styles.copy}>
+          Zu deiner E-Mail-Adresse gibt es kein älteres Konto, das du übernehmen kannst. Bei Fragen hilft dir info@harzer-wander-buddy.de.
+        </Text>
+        <Button label="Zurück" onPress={leave} variant="primary" />
+      </>
+    ) : (
+      <ActivityIndicator accessibilityLabel="Konto wird gesucht" color={AppColors.primary} />
+    );
+  } else {
+    const newData = shown.currentStampCount + shown.currentTourCount > 0;
+    body = (
+      <>
+        <Image accessible={false} contentFit="contain" source={buddyWithLetter} style={styles.buddy} />
+        <Text style={styles.eyebrow}>Altes Konto gefunden</Text>
+        <Text accessibilityRole="header" style={styles.title}>Hey, bist du das?</Text>
+        <Text style={styles.copy}>
+          Unter deiner E-Mail-Adresse haben wir ein bestehendes Konto aus der Zeit vor unserem neuen Login gefunden.
+          Möchtest du es mit deinem neuen Login weiterführen?
+        </Text>
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarLetter}>{(name || '?').trim().charAt(0).toUpperCase()}</Text>
+            </View>
+            <View style={styles.cardHeaderText}>
+              <Text numberOfLines={1} style={styles.cardName}>{name || 'Dein bisheriges Profil'}</Text>
+              <Text style={styles.cardHint}>Bisheriges Konto</Text>
+            </View>
+          </View>
+          <View style={styles.stats}>
+            <Stat icon="award" label={plural(shown.stampCount, 'Stempelstelle', 'Stempelstellen')} />
+            <Stat icon="map" label={plural(shown.tourCount, 'Tour', 'Touren')} />
+            <Stat icon="users" label={plural(shown.friendCount, 'Wanderbuddy', 'Wanderbuddies')} />
+          </View>
+        </View>
+        {newData ? (
+          <Text style={styles.note}>
+            Was du mit dem neuen Login schon gesammelt hast, nehmen wir mit: Es wird in dein bisheriges Konto übertragen.
+          </Text>
+        ) : null}
+        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+        {!canPerformWrites ? (
+          <Text style={styles.note}>Für die Übernahme brauchst du eine Internetverbindung.</Text>
+        ) : null}
+        <View style={styles.actions}>
+          <Button
+            busy={busy}
+            disabled={busy || !canPerformWrites}
+            label={busy ? 'Wird übernommen…' : 'Ja, das bin ich – Konto weiterführen'}
+            onPress={() => void takeOver()}
+            variant="primary"
+          />
+          <Button
+            disabled={busy}
+            label={fromProfile ? 'Jetzt nicht' : 'Nein, ich starte neu'}
+            onPress={() => void decline()}
+            variant="secondary"
+          />
+        </View>
+        {!fromProfile ? (
+          <Text style={styles.footnote}>Du kannst das Konto auch später unter „Konto und Datenschutz“ übernehmen.</Text>
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <LinearGradient colors={['#f7f5ef', '#f1eee5', '#ece7dc']} style={styles.gradient}>
+      <StatusBar style="dark" />
+      <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
+        <ScrollView bounces={false} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          {body}
+        </ScrollView>
+      </SafeAreaView>
+    </LinearGradient>
+  );
+}
+
+const styles = StyleSheet.create({
+  gradient: { flex: 1 },
+  safeArea: { flex: 1 },
+  content: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    flexGrow: 1,
+    gap: Spacing.lg,
+    justifyContent: 'center',
+    maxWidth: 480,
+    paddingHorizontal: Spacing.xxl,
+    paddingVertical: 32,
+    width: '100%',
+  },
+  buddy: { height: 200, width: 200 },
+  eyebrow: {
+    color: '#61705f',
+    fontFamily: Fonts.sans,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 2.2,
+    lineHeight: 16,
+    textTransform: 'uppercase',
+  },
+  title: {
+    color: '#11100d',
+    fontFamily: Fonts.sans,
+    fontSize: 28,
+    fontWeight: '700',
+    lineHeight: 36,
+    textAlign: 'center',
+  },
+  welcomeName: {
+    alignSelf: 'stretch',
+    color: AppColors.primaryStrong,
+    fontFamily: Fonts.sans,
+    fontSize: 18,
+    fontWeight: '700',
+    lineHeight: 24,
+    textAlign: 'center',
+  },
+  copy: {
+    color: '#5a6655',
+    fontFamily: Fonts.sans,
+    fontSize: 16,
+    lineHeight: 24,
+    textAlign: 'center',
+  },
+  card: {
+    alignSelf: 'stretch',
+    backgroundColor: AppColors.surface,
+    borderRadius: Radii.discovery,
+    elevation: 3,
+    gap: Spacing.lg,
+    padding: Spacing.xl,
+    shadowColor: AppColors.shadow,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 18,
+  },
+  cardHeader: { alignItems: 'center', flexDirection: 'row', gap: Spacing.md },
+  avatar: {
+    alignItems: 'center',
+    backgroundColor: AppColors.subtle,
+    borderRadius: Radii.pill,
+    height: 48,
+    justifyContent: 'center',
+    width: 48,
+  },
+  avatarLetter: { color: AppColors.primary, fontFamily: Fonts.sans, fontSize: 20, fontWeight: '700' },
+  cardHeaderText: { flex: 1, gap: 2, minWidth: 0 },
+  cardName: { color: AppColors.text, fontFamily: Fonts.sans, fontSize: 18, fontWeight: '700', lineHeight: 24 },
+  cardHint: { color: AppColors.textMuted, fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18 },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  stat: {
+    alignItems: 'center',
+    backgroundColor: AppColors.actionSurface,
+    borderRadius: Radii.pill,
+    flexDirection: 'row',
+    gap: 6,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 7,
+  },
+  statLabel: { color: AppColors.textSecondary, fontFamily: Fonts.sans, fontSize: 13, fontWeight: '600', lineHeight: 18 },
+  note: { color: AppColors.textMuted, fontFamily: Fonts.sans, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  error: { color: '#932f29', fontFamily: Fonts.sans, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  actions: { alignSelf: 'stretch', gap: Spacing.md },
+  button: {
+    alignItems: 'center',
+    borderRadius: Radii.pill,
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    justifyContent: 'center',
+    minHeight: Layout.touchTarget + 4,
+    paddingHorizontal: Spacing.xl,
+  },
+  buttonPrimary: { backgroundColor: AppColors.primary },
+  buttonSecondary: { backgroundColor: 'transparent', borderColor: AppColors.border, borderWidth: 1 },
+  buttonDisabled: { opacity: 0.5 },
+  buttonLabel: { fontFamily: Fonts.sans, fontSize: 16, fontWeight: '700', lineHeight: 22, textAlign: 'center' },
+  buttonLabelPrimary: { color: AppColors.onPrimary },
+  buttonLabelSecondary: { color: AppColors.primaryStrong },
+  footnote: { color: '#61705f', fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18, textAlign: 'center' },
+});

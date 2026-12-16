@@ -163,6 +163,7 @@ module.exports = class api extends cds.ApplicationService {
     this.on('syncStampNote', syncStampNote.bind(this));
 
     require('./account-privacy').registerAccountPrivacy(this);
+    require('./legacy-account-link').registerLegacyAccountLink(this);
     require('./community-safety').registerCommunitySafety(this);
 
     return super.init()
