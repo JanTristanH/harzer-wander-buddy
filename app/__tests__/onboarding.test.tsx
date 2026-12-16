@@ -408,6 +408,30 @@ test('the scanner closes when the session is lost', async () => {
   expect(screen.queryByRole('button', { name: 'Scanner schließen' })).toBeNull();
 });
 
+test('an explicit variant B resumes its own draft after a reload', async () => {
+  mockRequestedVariant = 'b';
+  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'b', style: 'break' });
+  await renderOnboarding();
+  expect(await screen.findByText(/Bis zu 1 Std./)).toBeTruthy();
+});
+
+test('an explicit variant ignores drafts from the other variant', async () => {
+  mockRequestedVariant = 'b';
+  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'a', style: 'break' });
+  await renderOnboarding();
+  expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
+});
+
+test('opting into the profile as a returning account saves the current tour', async () => {
+  mockAuth.hasCompletedOnboarding = true;
+  await renderOnboarding();
+  await reachStyles();
+  chooseStyle(/Lange Runde/);
+  await advance('Profil zuerst einrichten');
+  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'a', style: 'explore' });
+  expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
+});
+
 test('guests are not offered to skip into the profile', async () => {
   mockAuth.isAuthenticated = false;
   mockAuth.canPerformWrites = false;
