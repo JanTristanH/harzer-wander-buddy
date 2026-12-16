@@ -145,6 +145,9 @@ export type ProfileViewModel = {
   emptyStampIllustration?: React.ComponentProps<typeof Image>['source'];
   footerButtons?: {
     badge?: string;
+    icon?: React.ComponentProps<typeof Feather>['name'];
+    /** `danger` renders a separate, outlined action below the list (e.g. logout). */
+    tone?: 'default' | 'danger';
     key: string;
     label: string;
     onPress: () => void;
@@ -509,7 +512,7 @@ export function ProfileErrorState({
   );
 }
 
-export function ProfileView({ data }: { data: ProfileViewModel }) {
+export function ProfileView({ data, children }: React.PropsWithChildren<{ data: ProfileViewModel }>) {
   const badges = useBadgeAlbum(data.badgeUserId);
   const selectedFrame = badges.data?.entries.find(entry => entry.id === badges.data?.selection.frame)?.frame;
   const selectedTitle = badgeTitle(badges.data);
@@ -598,11 +601,14 @@ export function ProfileView({ data }: { data: ProfileViewModel }) {
 
         <View style={styles.headerRow}>
           {data.headerAction?.type === 'back' ? (
-            <Pressable
-              onPress={data.headerAction.onPress}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-              <Feather color="#1e2a1e" name="arrow-left" size={16} />
-            </Pressable>
+            <View style={styles.headerActions}>
+              <Pressable
+                onPress={data.headerAction.onPress}
+                style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
+                <Feather color="#1e2a1e" name="arrow-left" size={16} />
+              </Pressable>
+              {children}
+            </View>
           ) : null}
           <View style={styles.heroRow}>
             <ProfileImageViewer uri={data.avatarImage}><View style={styles.avatarBadgeWrap}>
@@ -1033,15 +1039,32 @@ export function ProfileView({ data }: { data: ProfileViewModel }) {
 
         {data.footerButtons?.length ? (
           <View style={styles.footerButtonStack}>
-            {data.footerButtons.map((button) => (
+            <View style={styles.footerList}>
+              {data.footerButtons.filter((button) => button.tone !== 'danger').map((button, index) => (
+                <Pressable
+                  key={button.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={[button.label, button.badge].filter(Boolean).join(', ')}
+                  onPress={button.onPress}
+                  style={({ pressed }) => [styles.footerRow, index > 0 && styles.footerRowDivider, pressed && styles.pressed]}>
+                  <View style={styles.footerIcon}>
+                    <Feather color="#315B43" name={button.icon ?? 'chevron-right'} size={18} />
+                  </View>
+                  <Text style={styles.footerLabel}>{button.label}</Text>
+                  {button.badge ? <Text style={styles.noticeBadge}>{button.badge}</Text> : null}
+                  <Feather color="#8A968A" name="chevron-right" size={20} />
+                </Pressable>
+              ))}
+            </View>
+            {data.footerButtons.filter((button) => button.tone === 'danger').map((button) => (
               <Pressable
                 key={button.key}
                 accessibilityRole="button"
-                accessibilityLabel={[button.label, button.badge].filter(Boolean).join(', ')}
+                accessibilityLabel={button.label}
                 onPress={button.onPress}
-                style={({ pressed }) => [styles.logoutButton, pressed && styles.pressed]}>
-                <Text style={styles.logoutLabel}>{button.label}</Text>
-                {button.badge ? <Text style={styles.noticeBadge}>{button.badge}</Text> : null}
+                style={({ pressed }) => [styles.dangerButton, pressed && styles.pressed]}>
+                <Feather color="#8A2D1F" name={button.icon ?? 'log-out'} size={18} />
+                <Text style={styles.dangerLabel}>{button.label}</Text>
               </Pressable>
             ))}
           </View>
@@ -1130,6 +1153,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   headerRow: {
     gap: 12,
@@ -1692,24 +1720,58 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
   },
-  logoutButton: {
+  footerButtonStack: {
+    gap: 16,
+    marginTop: 8,
+  },
+  footerList: {
+    backgroundColor: '#FFFFFFCC',
+    borderRadius: 24,
+    overflow: 'hidden',
+  },
+  footerRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    backgroundColor: '#f0e9dd',
-    borderRadius: 12,
-    minHeight: 44,
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 60,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  footerRowDivider: {
+    borderTopWidth: 1,
+    borderTopColor: '#E1E4D8',
+  },
+  footerIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: '#DFE7D4',
   },
-  footerButtonStack: {
-    gap: 10,
+  footerLabel: {
+    flex: 1,
+    color: '#21382B',
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '600',
   },
-  logoutLabel: {
-    color: '#2e3a2e',
-    fontSize: 13,
-    lineHeight: 16,
-    textAlign: 'center',
+  dangerButton: {
+    minHeight: 52,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderColor: '#E3C5BD',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+  },
+  dangerLabel: {
+    color: '#8A2D1F',
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '700',
   },
   pressed: {
     opacity: 0.84,

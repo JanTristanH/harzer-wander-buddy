@@ -74,6 +74,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
   const request = useAuthorizedRequest();
   const client = useQueryClient();
   const [batch, setBatch] = useState<Capture[]>([]);
+  const [preview, setPreview] = useState<number | null>(null);
   const [pages, setPages] = useState<ScanPage[]>([]);
   // -1 collects photos, 0…n-1 reviews pages, n shows the final selection.
   const [index, setIndex] = useState(-1);
@@ -129,6 +130,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
   }
 
   async function rotate(i: number) {
+    setMessage('');
     setBusy('Foto drehen …');
     try {
       const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
@@ -244,13 +246,17 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
           <Action label={batch.length ? 'Weiteres Foto aufnehmen' : 'Foto aufnehmen'} onPress={() => capture(false)} />
           <Action label="Fotos auswählen" secondary onPress={() => capture(true)} />
           {batch.length > 0 && <>
-            <Text style={styles.label}>Prüfe die Nummer oben links je Foto</Text>
-            <Text style={styles.copy}>Die Nummern werden fortlaufend vorgeschlagen. Tippe auf den Seitentyp, um ihn zu ändern.</Text>
+            <Text style={styles.label}>Prüfe die erste Stempelnummer oben links</Text>
+            <Text style={styles.copy}>Wir zählen pro Einzelseite 12 Stempel weiter, pro Doppelseite 24. Tippe auf das Foto zum Vergrößern oder auf den Seitentyp zum Ändern.</Text>
             {batch.map((item, i) => <View key={i} style={styles.header}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} drehen`} onPress={() => rotate(i)}>
-                <Image source={{ uri: item.uri }} style={styles.thumb} resizeMode="contain" />
-                <Text style={styles.turn}>↻ Drehen</Text>
-              </Pressable>
+              <View>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} vergrößern`} onPress={() => setPreview(i)}>
+                  <Image source={{ uri: item.uri }} style={styles.thumb} resizeMode="contain" />
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} drehen`} onPress={() => rotate(i)}>
+                  <Text style={styles.turn}>↻ Drehen</Text>
+                </Pressable>
+              </View>
               <View style={styles.grow}>
                 <Text>Foto {i + 1}</Text>
                 <Pressable accessibilityRole="button" onPress={() => setBatch(editCapture(batch, i, { spread: !item.spread }))}>
@@ -313,6 +319,23 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
             </View>
           </View>}
       </View>}
+      {preview !== null && <Modal visible onRequestClose={() => !busy && setPreview(null)} animationType="fade">
+        <SafeAreaView style={styles.screen}>
+          <View style={styles.preview}>
+            <View style={styles.header}>
+              <Text style={styles.title}>Foto {preview + 1} von {batch.length}</Text>
+              <Pressable accessibilityRole="button" disabled={!!busy} onPress={() => setPreview(null)}>
+                <Text style={styles.link}>Zurück</Text>
+              </Pressable>
+            </View>
+            <Image source={{ uri: batch[preview].uri }} style={styles.grow} resizeMode="contain"
+              accessibilityLabel={`Foto ${preview + 1} in Großansicht`} />
+            {!!message && <Text accessibilityLiveRegion="polite" style={styles.copy}>{message}</Text>}
+            <Text style={styles.label}>{batch[preview].spread ? 'Doppelseite' : 'Einzelseite'} · Nr. {batch[preview].first || '–'}</Text>
+            <Action label={busy || '↻ Drehen'} secondary disabled={!!busy} onPress={() => rotate(preview)} />
+          </View>
+        </SafeAreaView>
+      </Modal>}
     </SafeAreaView>
   </Modal>;
 }
@@ -321,8 +344,9 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   footer: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 14, borderTopWidth: 1, borderColor: '#d9dfd4' },
   secondary: { backgroundColor: '#e2ecdf' },
-  turn: { textAlign: 'center', color: '#315b43', paddingVertical: 4, fontWeight: '600' },
-  thumb: { width: 74, height: 66, borderRadius: 8, backgroundColor: '#eee' },
+  turn: { textAlign: 'center', color: '#315b43', paddingVertical: 12, fontWeight: '600' },
+  preview: { flex: 1, padding: 14, gap: 10 },
+  thumb: { width: 96, height: 96, borderRadius: 8, backgroundColor: '#eee' },
   remove: { fontSize: 26, padding: 6, color: '#734236' },
   known: { backgroundColor: '#ffffffaa' },
   dot: { position: 'absolute', width: 16, height: 16, margin: -8, borderRadius: 8, borderWidth: 2, borderColor: 'white', backgroundColor: '#185434' },

@@ -1,6 +1,6 @@
 # Harzer Wander Buddy · Designsprache
 
-Diese Datei beschreibt die mit dem geführten Onboarding eingeführte Designsprache. Sie dient als Referenz, um weitere Ansichten der App schrittweise daran auszurichten. Die Werte stammen aus `app/app/onboarding.tsx`; sie sind bisher lokal definiert und noch kein zentral implementiertes Design-System. Das bestehende `Colors`-Objekt in `app/constants/theme.ts` entspricht dieser Palette noch nicht.
+Diese Datei beschreibt die mit dem geführten Onboarding eingeführte Designsprache. Sie dient als Referenz, um weitere Ansichten der App schrittweise daran auszurichten. Die Werte stammen aus `app/app/onboarding.tsx`. Nebenseiten beziehen sie aus `BuddyColors` in `app/constants/theme.ts` und nutzen `PageShell`, `PageCard` und `PageButton` aus `app/components/page-shell.tsx` (runder Zurück-Pfeil, Serifentitel, warmer Hintergrund). Das Onboarding selbst definiert seine Werte weiterhin lokal; das bestehende `Colors`-Objekt entspricht dieser Palette nicht.
 
 ## 1. Charakter und Leitlinien
 

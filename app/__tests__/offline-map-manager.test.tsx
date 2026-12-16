@@ -29,3 +29,8 @@ test('failed download is visible and can be retried', () => {
   fireEvent.press(view.getByText('Brocken & Schierke herunterladen'));
   expect(props.onDownload).toHaveBeenCalledTimes(1);
 });
+test('downloads the current map section from the primary action', () => {
+  const view = render(<OfflineMapManager {...props} currentAreaName="Ausschnitt aus meiner Karte herunterladen" />);
+  fireEvent.press(view.getByText('Ausschnitt aus meiner Karte herunterladen'));
+  expect(props.onDownload).toHaveBeenCalledWith();
+});

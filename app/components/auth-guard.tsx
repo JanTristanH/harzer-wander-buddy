@@ -42,7 +42,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
-    backgroundColor: '#f4efe4',
+    backgroundColor: '#F3EFE6',
     gap: 10,
   },
   eyebrow: {
