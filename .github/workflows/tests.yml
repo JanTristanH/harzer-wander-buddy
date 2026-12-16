@@ -44,6 +44,8 @@ jobs:
             assert.equal(require("./catalogue/special-stamps.json").stamps.length, 151);
             require("./srv/special-stamp-identity");
             assert.ok(fs.existsSync("app/rnweb/index.html"));
+            // Supabase pooler: pg only honours the camelCase option from .cdsrc.json.
+            assert.equal(require("@sap/cds").env.requires.db.credentials.ssl.rejectUnauthorized, false);
             require("sharp")({create: {width: 2, height: 2, channels: 3, background: "red"}})
               .webp().toBuffer().then(buffer => assert.ok(buffer.length > 0))
               .catch(error => { console.error(error); process.exitCode = 1; });
