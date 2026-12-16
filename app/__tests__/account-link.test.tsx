@@ -22,11 +22,16 @@ jest.mock('@/lib/query-persistence', () => ({ clearPersistedQueryCache: jest.fn(
 jest.mock('@/lib/legacy-account', () => ({
   useLegacyAccountOffer: () => ({ offer: mockOffer, dismissed: false, isResolved: true, dismiss: mockDismiss }),
 }));
+let mockOfflineVisits: object[] = [];
+jest.mock('@/lib/offline-visits', () => ({ useOfflineVisits: () => ({ entries: mockOfflineVisits }) }));
+jest.mock('@/lib/offline-notes', () => ({ useOfflineNotes: () => ({ entries: [] }) }));
 const preloadCurrentUserProfile = jest.fn(async () => ({ id: 'auth0|legacy', onboardingCompleted: true }));
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockOfflineVisits = [];
   (useAuth as jest.Mock).mockReturnValue({ canPerformWrites: true, isAuthenticated: true, isLoading: false,
+    currentUserProfile: { id: 'supabase|new', onboardingCompleted: false },
     getValidAccessToken: async () => 'token', preloadCurrentUserProfile });
 });
 
@@ -49,5 +54,21 @@ test('declining remembers the choice and continues with the onboarding', async (
   fireEvent.press(screen.getByLabelText('Nein, ich starte neu'));
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/onboarding'));
   expect(mockDismiss).toHaveBeenCalled();
+  expect(linkLegacyAccount).not.toHaveBeenCalled();
+});
+
+test('a takeover whose response was lost is detected and not repeated', async () => {
+  (linkLegacyAccount as jest.Mock).mockRejectedValue(new Error('Network request failed'));
+  render(<AccountLinkScreen />);
+  fireEvent.press(screen.getByLabelText('Ja, das bin ich – Konto weiterführen'));
+  await waitFor(() => expect(screen.getByText('Schön, dass du wieder da bist!')).toBeTruthy());
+  expect(linkLegacyAccount).toHaveBeenCalledTimes(1);
+});
+
+test('unsynced offline visits block the takeover', () => {
+  mockOfflineVisits = [{ id: 'v1', status: 'pending' }];
+  render(<AccountLinkScreen />);
+  expect(screen.getByText(/offline gespeicherte Stempel/)).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Ja, das bin ich – Konto weiterführen'));
   expect(linkLegacyAccount).not.toHaveBeenCalled();
 });
