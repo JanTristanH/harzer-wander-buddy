@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
+const refreshMarker = /^<!-- release-refresh: ([0-9a-f]{40}) -->[ \t]*$/gm;
 
 function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -30,7 +31,9 @@ function loadPlan(root = '.', runGit = git) {
     const version = manifest[path];
     validateVersion(path, version, read(`${path}/package.json`), read(`${path}/package-lock.json`));
     const changelogPath = `${root}/${path}/CHANGELOG.md`;
-    const notes = releaseNotes(fs.existsSync(changelogPath) ? fs.readFileSync(changelogPath, 'utf8') : '', version);
+    const section = releaseNotes(fs.existsSync(changelogPath) ? fs.readFileSync(changelogPath, 'utf8') : '', version) || '';
+    const refreshes = [...section.matchAll(refreshMarker)];
+    const notes = section.replace(refreshMarker, '').trim();
     if (!notes) {
       const baseline = JSON.parse(runGit('show', `${config['bootstrap-sha']}:${path}/package.json`)).version;
       if (version !== baseline) throw new Error(`Missing release notes for ${path} ${version}; merge its preparation PR first`);
@@ -41,7 +44,8 @@ function loadPlan(root = '.', runGit = git) {
     try { tagSha = runGit('rev-parse', '--verify', `refs/tags/${tag}^{commit}`); }
     catch (error) { if (error.status !== 128) throw error; }
     if (tagSha) runGit('merge-base', '--is-ancestor', tagSha, 'HEAD');
-    return { path, version, tag, tagSha, notes };
+    const refreshSource = refreshes.length === 1 ? refreshes[0][1] : undefined;
+    return { path, version, tag, tagSha, notes, refreshSource };
   }).filter(Boolean);
 }
 
