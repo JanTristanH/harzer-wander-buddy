@@ -83,7 +83,7 @@ async function reachStyles() {
 async function openProfileSetup() {
   await reachStyles();
   chooseStyle(/Ohne Vorgaben starten/);
-  await advance('Profil zuerst einrichten');
+  await advance('Weiter zum Profil');
 }
 
 async function openAvatarStep() {
@@ -225,16 +225,52 @@ test('onboarding shows persisted requests with the shared recall action', async 
   expect(removeFriendship).toHaveBeenCalledWith('token', 'friendship');
 });
 
-test('A shows the chosen settings inline and opens the planner directly', async () => {
+function progressMax() {
+  return screen.getByLabelText('Onboarding-Fortschritt').props.accessibilityValue.max;
+}
+
+test('A shows the chosen settings inline and continues into the profile within one progress bar', async () => {
   await renderOnboarding();
+  expect(progressMax()).toBe(7);
   await reachStyles();
-  expect(screen.getByRole('button', { name: 'Zu den Stempelstellen' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Weiter zum Profil' })).toBeDisabled();
   chooseStyle(/Stempeljagd/);
   expect(screen.getByText('Bis zu 2 Std. Wanderzeit · mind. 2 Stempelstellen')).toBeTruthy();
-  expect(screen.queryByLabelText('Dein Anzeigename')).toBeNull();
+  await advance('Weiter zum Profil');
+  expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
+  expect(progressMax()).toBe(7);
+  expect(mockComplete).not.toHaveBeenCalled();
+  await advance();
+  await advance();
+  await advance('Ohne Standort weiter');
   await advance('Zur Tourenplanung');
   expect(mockComplete).toHaveBeenCalledTimes(1);
   expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'collect' } });
+});
+
+test('the sample tour can be skipped and the profile steps still follow', async () => {
+  await renderOnboarding();
+  await advance('Beispielrunde überspringen');
+  expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
+  expect(progressMax()).toBe(5);
+  fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  expect(progressMax()).toBe(7);
+  await advance('Beispielrunde ansehen');
+  await advance('Beispielrunde überspringen');
+  await advance();
+  await advance();
+  await advance('Ohne Standort weiter');
+  await advance('Zu den Stempelstellen');
+  expect(mockComplete).toHaveBeenCalledTimes(1);
+  expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+});
+
+test('guests are not offered to skip into the profile', async () => {
+  mockAuth.isAuthenticated = false;
+  mockAuth.canPerformWrites = false;
+  await renderOnboarding();
+  expect(screen.queryByRole('button', { name: 'Beispielrunde überspringen' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeTruthy();
 });
 
 test('B shows the settings on a separate step, preserves selection on back and lets users clear it', async () => {
@@ -249,8 +285,8 @@ test('B shows the settings on a separate step, preserves selection on back and l
   expect(screen.getByRole('radio', { name: /Lange Runde/ })).toBeChecked();
   chooseStyle(/Ohne Vorgaben starten/);
   await advance('Meine Vorgaben ansehen');
-  await advance('Zu den Stempelstellen');
-  expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+  await advance('Weiter zum Profil');
+  expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
 });
 
 test('guests see their payoff before sign-in and the selection is saved for continuation', async () => {
