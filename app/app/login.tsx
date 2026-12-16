@@ -108,7 +108,7 @@ function LiveLoginScreen() {
     if (hasCompletedOnboarding && resumePlan === null) {
       return <ActivityIndicator accessibilityLabel="Anmeldung wird abgeschlossen" color="#315B43" />;
     }
-    return <Redirect href={hasCompletedOnboarding && !resumePlan ? '/(tabs)' : '/onboarding'} />;
+    return <Redirect href={hasCompletedOnboarding === false || resumePlan ? '/onboarding' : '/(tabs)'} />;
   }
 
   const errorMessage = configError || (edited && authError === INVALID_CREDENTIALS ? null : authError);

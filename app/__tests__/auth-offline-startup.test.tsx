@@ -374,3 +374,22 @@ it('verifies and binds persistent ETag scope on first getValidAccessToken after 
   expect(getAuthScopeKey('alice-jwt-2')).toBe(scope1);
   hook.unmount();
 });
+
+it.each([false, true])('waits for the SSO profile before routing after sign-in (cached incomplete=%s)', async cached => {
+  const hook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+  const profile = { id: 'internal-alice', name: 'Alice', onboardingCompleted: true };
+  if (cached) {
+    mockStorage.set(profileKey('alice'), JSON.stringify({
+      profile: { ...profile, onboardingCompleted: false }, fetchedAt: Date.now(),
+    }));
+  }
+  let resolve!: (profile: unknown) => void;
+  (fetchCurrentUserProfile as jest.Mock).mockReturnValueOnce(new Promise(r => { resolve = r; }));
+  await act(async () => { mockAuthListener('SIGNED_IN', session('alice')); });
+  await waitFor(() => expect(hook.result.current.isAuthenticated).toBe(true));
+  expect(hook.result.current.isLoading).toBe(true);
+  await act(async () => { resolve(profile); });
+  await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+  expect(hook.result.current.hasCompletedOnboarding).toBe(true);
+});

@@ -111,7 +111,7 @@ function OnboardingRouteSync() {
   const router = useRouter();
   const segments = useSegments();
   const rootSegment = segments[0] || '';
-  const needsOnboarding = !passwordRecovery && !isLoading && isAuthenticated && !hasCompletedOnboarding;
+  const needsOnboarding = !passwordRecovery && !isLoading && isAuthenticated && hasCompletedOnboarding === false;
   // New logins first get the chance to continue a pre-Supabase account with the same e-mail.
   const legacy = useLegacyAccountOffer({ active: needsOnboarding && !!currentUserProfile });
 
