@@ -70,11 +70,12 @@ const STEPS = {
   name: { label: 'Dein Name', icon: 'edit-3', title: 'Wie dürfen wir dich nennen?', copy: 'Mit diesem Namen finden dich deine Wanderbuddies in der App.' },
   avatar: { label: 'Dein Avatar', icon: 'image', title: 'Welcher Buddy bist du?', copy: 'Wähle dein Profilbild. Du kannst auch ohne Avatar starten.' },
   location: { label: 'Standort', icon: 'map-pin', title: 'Das nächste Ziel ist ganz nah.', copy: 'Mit deinem Standort siehst du Entfernungen, Stempelstellen und Parkplätze in deiner Nähe.' },
+  booklet: { label: 'Stempelheft', icon: 'camera', title: 'Schon Stempel gesammelt?', copy: 'Übernimm die Stempel aus deinem Wanderpass einfach per Kamera.' },
   friends: { label: 'Wanderbuddies', icon: 'users', title: 'Zusammen macht’s mehr Spaß.', copy: 'Finde deine Freunde, vergleicht eure Stempel und plant das nächste Abenteuer.' },
 } as const;
 
 type Step = keyof typeof STEPS;
-const PROFILE_STEPS = ['name', 'avatar', 'location', 'friends'] as const;
+const PROFILE_STEPS = ['name', 'avatar', 'location', 'booklet', 'friends'] as const;
 
 type LoginClaims = {
   sub?: string;
@@ -142,6 +143,7 @@ function ActionButton({
 export default function OnboardingScreen() {
   const router = useRouter();
   const [scanning, setScanning] = useState(false);
+  const [hasOpenedScanner, setHasOpenedScanner] = useState(false);
   const isFocused = useIsFocused();
   const { variant: requestedVariant } = useLocalSearchParams<{ variant?: string }>();
   const explicitVariant = requestedVariant === 'a' || requestedVariant === 'b';
@@ -582,7 +584,8 @@ export default function OnboardingScreen() {
     isPlanStep && includeProfile ? 'Weiter zum Profil' :
     isPlanStep ? (isAuthenticated ? plannerLabel : signInLabel) :
     step === 'friends' ? plannerLabel :
-    step === 'location' && locationPermission !== 'granted' ? 'Ohne Standort weiter' : 'Weiter';
+    step === 'location' && locationPermission !== 'granted' ? 'Ohne Standort weiter' :
+    step === 'booklet' && !hasOpenedScanner ? 'Später erfassen' : 'Weiter';
 
   const selectAvatar = (id: string) => {
     const avatar = DEFAULT_AVATARS.find((item) => item.id === id);
@@ -728,7 +731,15 @@ export default function OnboardingScreen() {
               {sentRequestItems.length > 0 ? <View style={styles.sentRequestsBox}><Text style={styles.sentRequestsTitle}>Deine Anfragen sind unterwegs</Text><FriendsList items={sentRequestItems} /></View> :
                 <Text style={styles.guidance}>Auch allein beginnt ein gutes Abenteuer. Freunde kannst du jederzeit später hinzufügen.</Text>}
             </View> : null}
-            {isAuthenticated && completesHere ? <View style={styles.inputCard}>
+            {step === 'booklet' ? <View style={styles.inputCard}>
+              <View style={styles.infoRow}><Feather name="book-open" size={22} color="#315B43" /><View style={styles.permissionBody}>
+                <Text style={styles.cardTitle}>Wanderpass zur Hand?</Text><Text style={styles.cardCopy}>Fotografiere die Seiten, Buddy erkennt deine Stempel und du bestätigst sie.</Text>
+              </View></View>
+              <ActionButton disabled={busy || !canPerformWrites} label="Stempelheft per Kamera erfassen"
+                onPress={() => { setHasOpenedScanner(true); setScanning(true); }} variant="secondary" />
+              <Text style={styles.inputHint}>Kein Problem, wenn nicht: Den Import kannst du jederzeit später im Profil oder in der Stempelliste nachholen.</Text>
+            </View> : null}
+            {isAuthenticated && isPlanStep && !includeProfile ? <View style={styles.inputCard}>
               <Text style={styles.cardTitle}>Schon Stempel gesammelt?</Text>
               <Text style={styles.cardCopy}>Übernimm sie aus deinem Wanderpass. Das geht auch später im Profil.</Text>
               <ActionButton disabled={busy} label="Stempelheft per Kamera erfassen" onPress={() => setScanning(true)} variant="secondary" />
@@ -748,7 +759,10 @@ export default function OnboardingScreen() {
               onPress={() => void handleAdvance()} variant="primary" style={styles.bottomButton}
             />
             {includeProfile && (step === 'welcome' || step === 'demo') ? (
-              <ActionButton disabled={busy} label="Beispielrunde überspringen" onPress={skipSampleTour} />
+              <>
+                <ActionButton disabled={busy} label="Beispielrunde überspringen" onPress={skipSampleTour} />
+                <Text style={styles.footerNote}>Eine Runde planen kannst du jederzeit später unter Touren.</Text>
+              </>
             ) : isPlanStep && selection !== null && isAuthenticated && !includeProfile ? (
               <ActionButton
                 disabled={busy || !canPerformWrites}
