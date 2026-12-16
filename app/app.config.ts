@@ -16,6 +16,8 @@ type BuildEnvironment = Record<string, string | undefined>;
 
 export function resolveBackendUrl(envValue?: string) {
   const candidate = envValue?.trim() || LOCAL_BACKEND_URL;
+  // Static web previews call the CAP server that serves their own bundle.
+  if (candidate === 'same-origin') return candidate;
   let parsedUrl: URL;
 
   try {
@@ -35,8 +37,28 @@ export function createExpoConfig(
   env: BuildEnvironment = process.env,
   baseConfig: ExpoConfig = config
 ): ExpoConfig {
-  const androidGoogleMapsApiKey = env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
+  if (env.EAS_BUILD_PROFILE === 'production' && env.EXPO_PUBLIC_AUTH_MODE === 'basic') {
+    throw new Error('Production builds cannot use local Basic authentication.');
+  }
+  if (['preview', 'production'].includes(env.EAS_BUILD_PROFILE || '') && env.EXPO_PUBLIC_AUTH_MODE !== 'basic') {
+    if (!env.EXPO_PUBLIC_BACKEND_URL?.startsWith('https://') ||
+        !env.EXPO_PUBLIC_SUPABASE_URL?.startsWith('https://') ||
+        !env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.startsWith('sb_publishable_')) {
+      throw new Error('EAS SSO builds require explicit HTTPS backend, Supabase project URL and Publishable-Key.');
+    }
+    if (env.EAS_BUILD_PROFILE === 'preview' && new URL(env.EXPO_PUBLIC_BACKEND_URL).hostname === 'app.harzer-wander-buddy.de') {
+      throw new Error('Preview builds require an isolated staging backend.');
+    }
+  }
+  const androidGoogleMapsApiKey = env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim();
   const isAndroidEasBuild = env.EAS_BUILD_PLATFORM === 'android';
+  const previewPr = env.HWB_PREVIEW_PR;
+  if (previewPr && !/^[1-9]\d*$/.test(previewPr)) {
+    throw new Error('HWB_PREVIEW_PR must be a positive PR number.');
+  }
+  if (previewPr && env.EXPO_PUBLIC_AUTH_MODE !== 'basic') {
+    throw new Error('PR previews require EXPO_PUBLIC_AUTH_MODE=basic.');
+  }
 
   if (isAndroidEasBuild && !androidGoogleMapsApiKey) {
     throw new Error(
@@ -47,12 +69,23 @@ export function createExpoConfig(
   return {
     ...baseConfig,
     version,
+    ...(previewPr ? {
+      name: `HWB PR ${previewPr}`,
+      scheme: `hwb-preview-${previewPr}`,
+      updates: { ...baseConfig.updates, enabled: false },
+      // Standalone Gradle builds do not need EAS runtime fingerprint resolution.
+      runtimeVersion: version,
+    } : {}),
     experiments: {
       ...baseConfig.experiments,
-      baseUrl: env.EXPO_PUBLIC_AUTH_MODE === 'basic' ? '' : baseConfig.experiments?.baseUrl,
+      baseUrl: previewPr ? '/app/rnweb'
+        : env.EXPO_PUBLIC_DATA_MODE === 'static'
+          ? env.EXPO_PUBLIC_STATIC_BASE_PATH || '/preview/overview/app'
+          : env.EXPO_PUBLIC_AUTH_MODE === 'basic' ? '' : baseConfig.experiments?.baseUrl,
     },
     android: {
       ...baseConfig.android,
+      ...(previewPr ? { package: `${baseConfig.android?.package}.preview.pr${previewPr}` } : {}),
       config: {
         ...(baseConfig.android?.config ?? {}),
         ...(androidGoogleMapsApiKey
@@ -67,6 +100,18 @@ export function createExpoConfig(
     extra: {
       ...(baseConfig.extra ?? {}),
       backendUrl: resolveBackendUrl(env.EXPO_PUBLIC_BACKEND_URL),
+      supabaseUrl: env.EXPO_PUBLIC_SUPABASE_URL || '',
+      supabasePublishableKey: env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || '',
+      supabaseOAuthProviders: env.EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS || '',
+      ...(previewPr ? {
+        preview: {
+          pr: previewPr,
+          sha: env.HWB_PREVIEW_SHA || '',
+          // android.config is stripped from Expo's public manifest. Expose only
+          // this boolean so JS can avoid mounting Maps without a native key.
+          mapsConfigured: !!(androidGoogleMapsApiKey || baseConfig.android?.config?.googleMaps?.apiKey?.trim()),
+        },
+      } : {}),
     },
   };
 }

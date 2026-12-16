@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 
 import { FriendAvatar } from '@/components/friends-list';
-import { Fonts } from '@/constants/theme';
+import { AppColors, Fonts, Layout } from '@/constants/theme';
+import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { useAuth } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
 
@@ -26,8 +27,9 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
     isLoading,
     members,
     selectedFriendIds,
-    toggleFriend,
+    addFriend,
   } = useHikingGroup();
+  const [draftIds, setDraftIds] = useState<string[]>([]);
   const [isVisible, setIsVisible] = useState(false);
 
   const closeSelector = useCallback(() => {
@@ -52,19 +54,19 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
         accessibilityLabel={buttonAccessibilityLabel}
         accessibilityRole="button"
         accessibilityState={{ expanded: isVisible }}
-        onPress={() => setIsVisible(true)}
+        onPress={() => { setDraftIds([...selectedFriendIds]); setIsVisible(true); }}
         style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}
         testID={testID}>
-        <Feather color="#2E6B4B" name="users" size={16} />
+        <Feather color={AppColors.primary} name="users" size={16} />
         <Text style={styles.triggerLabel}>Gruppe</Text>
         {selectionCount > 0 ? (
           <View style={styles.countBadge}>
-            <Text style={styles.countBadgeLabel}>{selectionCount}</Text>
+            <Text style={styles.countBadgeLabel}>{selectionCount + 1}</Text>
           </View>
         ) : null}
       </Pressable>
 
-      <Modal
+      <Modal accessibilityLabel="Wandergruppe auswählen"
         animationType="fade"
         onRequestClose={closeSelector}
         transparent
@@ -92,13 +94,13 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
                 onPress={closeSelector}
                 style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}
                 testID="group-selector-close">
-                <Feather color="#1E2A1E" name="x" size={17} />
+                <Feather color={AppColors.text} name="x" size={17} />
               </Pressable>
             </View>
 
             {isLoading ? (
               <View style={styles.statusWrap} testID="group-selector-loading">
-                <ActivityIndicator color="#2E6B4B" size="small" />
+                <ActivityIndicator color={AppColors.primary} size="small" />
                 <Text style={styles.statusText}>Freunde werden geladen …</Text>
               </View>
             ) : members.length === 0 ? (
@@ -111,42 +113,48 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
                 showsVerticalScrollIndicator={false}
                 style={styles.membersScroll}>
                 {members.map((member, index) => {
-                  const isSelected = selectedFriendIds.includes(member.id);
+                  const isSelected = draftIds.includes(member.id);
                   return (
                     <Pressable
                       accessibilityLabel={`${member.name} ${
                         isSelected ? 'aus der Wandergruppe entfernen' : 'zur Wandergruppe hinzufügen'
                       }`}
+                      {...checkableKeyboardProps(() => setDraftIds((ids) => ids.includes(member.id) ? ids.filter((id) => id !== member.id) : [...ids, member.id]))}
+                      accessible
                       accessibilityRole="checkbox"
+                      aria-checked={isSelected}
                       accessibilityState={{ checked: isSelected }}
                       key={member.id}
-                      onPress={() => toggleFriend(member.id)}
+                      onPress={() => setDraftIds((ids) => ids.includes(member.id) ? ids.filter((id) => id !== member.id) : [...ids, member.id])}
                       style={({ pressed }) => [
                         styles.memberRow,
                         isSelected && styles.memberRowSelected,
                         pressed && styles.pressed,
                       ]}
                       testID={`group-selector-friend-${member.id}`}>
-                      <FriendAvatar
-                        image={member.picture}
-                        index={index}
-                        radius={18}
-                        size={42}
-                      />
-                      <View style={styles.memberCopy}>
-                        <Text style={styles.memberName}>{member.name}</Text>
-                        <Text style={styles.memberMeta}>
-                          {member.visitedCount} Stempel · {member.completionPercent} %
-                        </Text>
-                      </View>
-                      <View
-                        style={[
-                          styles.checkbox,
-                          isSelected && styles.checkboxSelected,
-                        ]}>
-                        {isSelected ? (
-                          <Feather color="#FFFFFF" name="check" size={15} />
-                        ) : null}
+                      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.memberContent}>
+                        <FriendAvatar
+                          image={member.picture}
+                          name={member.name}
+                          index={index}
+                          radius={18}
+                          size={42}
+                        />
+                        <View style={styles.memberCopy}>
+                          <Text style={styles.memberName}>{member.name}</Text>
+                          <Text style={styles.memberMeta}>
+                            {member.visitedCount} Stempel · {member.completionPercent} %
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.checkbox,
+                            isSelected && styles.checkboxSelected,
+                          ]}>
+                          {isSelected ? (
+                            <Feather color={AppColors.surface} name="check" size={15} />
+                          ) : null}
+                        </View>
                       </View>
                     </Pressable>
                   );
@@ -158,18 +166,18 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
               <Pressable
                 accessibilityLabel="Wandergruppe leeren"
                 accessibilityRole="button"
-                disabled={selectionCount === 0}
-                onPress={clearGroup}
+                disabled={draftIds.length === 0}
+                onPress={() => setDraftIds([])}
                 style={({ pressed }) => [
                   styles.secondaryButton,
-                  selectionCount === 0 && styles.buttonDisabled,
-                  pressed && selectionCount > 0 && styles.pressed,
+                  draftIds.length === 0 && styles.buttonDisabled,
+                  pressed && draftIds.length > 0 && styles.pressed,
                 ]}
                 testID="group-selector-clear">
                 <Text
                   style={[
                     styles.secondaryButtonLabel,
-                    selectionCount === 0 && styles.buttonLabelDisabled,
+                    draftIds.length === 0 && styles.buttonLabelDisabled,
                   ]}>
                   Auswahl leeren
                 </Text>
@@ -177,7 +185,7 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
               <Pressable
                 accessibilityLabel="Gruppenauswahl übernehmen"
                 accessibilityRole="button"
-                onPress={closeSelector}
+                onPress={() => { clearGroup(); draftIds.forEach((id) => addFriend(id)); closeSelector(); }}
                 style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
                 testID="group-selector-done">
                 <Text style={styles.primaryButtonLabel}>Fertig</Text>
@@ -200,12 +208,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flexDirection: 'row',
     gap: 7,
-    minHeight: 36,
-    paddingHorizontal: 12,
+    minHeight: 48,
+    paddingHorizontal: 8,
     paddingVertical: 7,
   },
   triggerLabel: {
-    color: '#2E3A2E',
+    color: AppColors.textSecondary,
     fontFamily: Fonts.sans,
     fontSize: 13,
     fontWeight: '700',
@@ -213,7 +221,7 @@ const styles = StyleSheet.create({
   },
   countBadge: {
     alignItems: 'center',
-    backgroundColor: '#2E6B4B',
+    backgroundColor: AppColors.primary,
     borderRadius: 999,
     justifyContent: 'center',
     minHeight: 20,
@@ -221,7 +229,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
   },
   countBadgeLabel: {
-    color: '#FFFFFF',
+    color: AppColors.surface,
     fontFamily: Fonts.sans,
     fontSize: 11,
     fontWeight: '800',
@@ -238,13 +246,13 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     alignSelf: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: AppColors.surface,
     borderRadius: 22,
     maxHeight: '82%',
     maxWidth: 520,
     paddingHorizontal: 18,
     paddingVertical: 18,
-    shadowColor: '#141E14',
+    shadowColor: AppColors.shadow,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.2,
     shadowRadius: 28,
@@ -263,7 +271,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   modalTitle: {
-    color: '#1E2A1E',
+    color: AppColors.text,
     fontFamily: Fonts.serif,
     fontSize: 21,
     lineHeight: 26,
@@ -278,9 +286,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#F0E9DD',
     borderRadius: 9,
-    height: 32,
+    height: Layout.touchTarget,
     justifyContent: 'center',
-    width: 32,
+    width: Layout.touchTarget,
   },
   statusWrap: {
     alignItems: 'center',
@@ -325,18 +333,24 @@ const styles = StyleSheet.create({
     backgroundColor: '#EEF7F0',
     borderColor: '#9FC2A8',
   },
+  memberContent: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
   memberCopy: {
     flex: 1,
   },
   memberName: {
-    color: '#1E2A1E',
+    color: AppColors.text,
     fontFamily: Fonts.sans,
     fontSize: 15,
     fontWeight: '700',
     lineHeight: 20,
   },
   memberMeta: {
-    color: '#6B7A6B',
+    color: AppColors.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 12,
     lineHeight: 16,
@@ -352,8 +366,8 @@ const styles = StyleSheet.create({
     width: 24,
   },
   checkboxSelected: {
-    backgroundColor: '#2E6B4B',
-    borderColor: '#2E6B4B',
+    backgroundColor: AppColors.primary,
+    borderColor: AppColors.primary,
   },
   actions: {
     flexDirection: 'row',
@@ -372,7 +386,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   secondaryButtonLabel: {
-    color: '#2E6B4B',
+    color: AppColors.primary,
     fontFamily: Fonts.sans,
     fontSize: 13,
     fontWeight: '700',
@@ -380,7 +394,7 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     alignItems: 'center',
-    backgroundColor: '#2E6B4B',
+    backgroundColor: AppColors.primary,
     borderRadius: 999,
     justifyContent: 'center',
     minHeight: 42,
@@ -388,7 +402,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   primaryButtonLabel: {
-    color: '#F5F3EE',
+    color: AppColors.background,
     fontFamily: Fonts.sans,
     fontSize: 13,
     fontWeight: '800',

@@ -1,0 +1,175 @@
+import Svg, { Circle, Line } from "react-native-svg";
+import React, { useEffect } from "react";
+import { Text, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  useAnimatedReaction,
+  useAnimatedProps,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+import {
+  clampDialMinutes,
+  dialAngle,
+  dialAngleDelta,
+  dialTrail,
+  dialMinutesLabel,
+  snapDialMinutes,
+  TIME_DIAL_MIN,
+  TIME_DIAL_MAX,
+} from "@/lib/time-dial";
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const circumference = 2 * Math.PI * 97;
+type Props = {
+  minutes: string;
+  onInteract: () => void;
+  onChange: (minutes: string) => void;
+};
+/** A turn is an hour. Only whole-minute detents cross from the UI thread to React. */
+export function TimeDial({ minutes, onInteract, onChange }: Props) {
+  const value = snapDialMinutes(Number(minutes) || 60);
+  const raw = useSharedValue(value),
+    last = useSharedValue<number | null>(null),
+    active = useSharedValue(false);
+  useEffect(() => {
+    if (!active.get()) raw.set(value);
+  }, [value, raw, active]);
+  const commit = (next: number) => onChange(String(next));
+  useAnimatedReaction(
+    () => snapDialMinutes(raw.get()),
+    (next, previous) => {
+      if (active.get() && next !== previous) scheduleOnRN(commit, next);
+    },
+  );
+  const pan = Gesture.Pan()
+    .minDistance(0)
+    .onBegin((event) => {
+      const start = dialAngle(event.x - 107, event.y - 107);
+      active.set(start !== null);
+      last.set(start);
+      if (active.get()) scheduleOnRN(onInteract);
+    })
+    .onUpdate((event) => {
+      if (!active.get()) return;
+      const next = dialAngle(event.x - 107, event.y - 107);
+      const delta = dialAngleDelta(last.get(), next);
+      raw.set(clampDialMinutes(raw.get() + delta / 6));
+      last.set(next);
+    })
+    .onFinalize(() => {
+      if (!active.get()) return;
+      active.set(false);
+      raw.set(snapDialMinutes(raw.get()));
+      scheduleOnRN(commit, snapDialMinutes(raw.get()));
+    });
+  const ring = useAnimatedProps(() => {
+    return {
+      strokeDashoffset: circumference * (1 - Math.min(1, raw.get() / 60)),
+    };
+  });
+  const rotation = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${raw.get() * 6}deg` }],
+  }));
+  return (
+    <GestureDetector gesture={pan}>
+      <View
+        testID="time-dial"
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel="Zeitbudget durch Drehen einstellen"
+        accessibilityValue={{
+          min: TIME_DIAL_MIN,
+          max: TIME_DIAL_MAX,
+          now: value,
+          text: dialMinutesLabel(value),
+        }}
+        accessibilityActions={[
+          { name: "increment", label: "1 Minute mehr" },
+          { name: "decrement", label: "1 Minute weniger" },
+        ]}
+        onAccessibilityAction={(event) => {
+          onInteract();
+          onChange(
+            String(
+              snapDialMinutes(
+                value + (event.nativeEvent.actionName === "increment" ? 1 : -1),
+              ),
+            ),
+          );
+        }}
+        style={{
+          width: 214,
+          height: 214,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Svg
+          width={214}
+          height={214}
+          viewBox="0 0 214 214"
+          pointerEvents="none"
+          style={{ position: "absolute", inset: 0 }}
+        >
+          <Circle
+            cx={107}
+            cy={107}
+            r={97}
+            fill="none"
+            stroke="#c7d2c3"
+            strokeWidth={19}
+          />
+          <AnimatedCircle
+            cx={107}
+            cy={107}
+            r={97}
+            fill="none"
+            stroke="#1e563d"
+            strokeWidth={19}
+            strokeLinecap="round"
+            strokeDasharray={[circumference, circumference]}
+            rotation={-90}
+            origin="107,107"
+            animatedProps={ring}
+          />
+          {Array.from({ length: 30 }, (_, index) => (
+            <Line
+              key={index}
+              x1={107}
+              y1={26}
+              x2={107}
+              y2={index % 5 === 0 ? 34 : 31}
+              stroke="#a4b5a0"
+              strokeWidth={index % 5 === 0 ? 2 : 1}
+              rotation={index * 12}
+              origin="107,107"
+            />
+          ))}
+        </Svg>
+        <Animated.View
+          pointerEvents="none"
+          style={[{ position: "absolute", inset: 0 }, rotation]}
+        >
+          <Svg width={214} height={214}>
+            {dialTrail.map(({ x, y, color }, i) => (
+              <Circle key={i} cx={x} cy={y} r={9.5} fill={color} />
+            ))}
+          </Svg>
+        </Animated.View>
+        <Text
+          style={{
+            fontSize: value % 60 ? 19 : 32,
+            fontWeight: "700",
+            color: "#1e2a1e",
+          }}
+        >
+          {dialMinutesLabel(value)}
+        </Text>
+        <Text style={{ marginTop: 7, fontSize: 11, color: "#596553" }}>
+          Drehen für eigene Zeit
+        </Text>
+      </View>
+    </GestureDetector>
+  );
+}

@@ -1,3 +1,4 @@
+import { Expandable } from '@/components/ui/motion';
 import { Feather } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
@@ -5,6 +6,7 @@ import React, { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useServerInfoQuery } from '@/lib/queries';
+import { PreviewDiagnostics } from './preview-diagnostics';
 
 export function TechnicalDetails() {
   const [expanded, setExpanded] = useState(false);
@@ -57,7 +59,7 @@ export function TechnicalDetails() {
         <Text style={styles.title}>Technische Details</Text>
         <Feather color="#6b7a6b" name={expanded ? 'chevron-up' : 'chevron-down'} size={20} />
       </Pressable>
-      {expanded ? (
+      <Expandable open={expanded}>
         <View style={styles.details}>
           {rows.map(([label, value]) => (
             <View key={label} style={styles.row}>
@@ -67,8 +69,9 @@ export function TechnicalDetails() {
               </Text>
             </View>
           ))}
+          <PreviewDiagnostics />
         </View>
-      ) : null}
+      </Expandable>
     </View>
   );
 }

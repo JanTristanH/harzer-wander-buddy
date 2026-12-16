@@ -1,3 +1,4 @@
+const { regularStampKeys, indexTourStampProgress, summarizeTourStamps } = require('./tour-stamp-counts');
 const cds = require('@sap/cds/lib')
 const {
   v4: uuidv4
@@ -12,6 +13,10 @@ const {
 
 const fetch = require('node-fetch');
 const routingManager = require('./routingManager');
+const tourAutomation = require('./tour-automation');
+const { createTourPreview } = require('./tour-preview');
+const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
+const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
 
 const MAX_REQUESTS_PER_CALL = process.env.MAX_REQUESTS_PER_CALL ? process.env.MAX_REQUESTS_PER_CALL : 1000;
 const PLACE_SEARCH_MIN_QUERY_LENGTH = 3;
@@ -26,18 +31,45 @@ const STAMP_NOTE_MAX_LENGTH = 500;
 // 40.000 free 
 //  2.500 used
 let count = 0;
-let aTravelTimesGlobal = [];
 
 module.exports = class api extends cds.ApplicationService {
   init() {
     require('./attachment-images')(this);
+    require('./badge-service')(this);
+    require('./theme-collections')(this);
+    require('./app-announcements')(this);
+    require('./app-update-prompts')(this);
+
+    require('./stamp-notices').register(this);
+    require('./special-stamp-catalog').register(this);
 
     this.on('READ', `Stampboxes`, onStampboxesRead.bind(this))
+    this.after('READ', 'Stampboxes', compactCoordinatesResult);
+    this.after('READ', 'ParkingSpots', compactCoordinatesResult);
+    this.after('READ', 'AllPointsOfInterest', compactCoordinatesResult);
 
     this.on('READ', 'Tours', onTourRead.bind(this));
 
+    this.after('READ', 'TravelTimes', compactTravelTimesResult);
+    this.after('READ', 'Tour2TravelTime', compactTourLinksResult);
+
+    this.before('CREATE', 'Tours', prepareCreatedTour);
+
     this.after('CREATE', 'Tours', async (req) => {
       return upsertTourDetailsById(req, this.entities('hwb.db'));
+    });
+    // A route change via PATCH gets the same validation, stats and previews as a new tour.
+    this.before('UPDATE', 'Tours', async (req) => {
+      if (req.data.idListTravelTimes === undefined) return;
+      if (!String(req.data.idListTravelTimes || '').split(';').some(Boolean)) {
+        return req.reject(400, 'A tour route cannot be cleared; delete the tour instead.');
+      }
+      await prepareCreatedTour.call(this, req);
+      if (req.errors?.length || !req.data.ID) return;
+      // Links first, then the tour row: the same lock order as updateTourByPOIList.
+      const entities = this.entities('hwb.db');
+      await DELETE.from(entities.Tour2TravelTime).where({ tour_ID: req.data.ID });
+      await upsertTourDetailsById(req.data, entities);
     });
 
     this.on('calculateTravelTimesNNearestNeighbors', calculateTravelTimesNNearestNeighbors.bind(this))
@@ -83,6 +115,7 @@ module.exports = class api extends cds.ApplicationService {
     this.on('addElevationToAllTravelTimes', addElevationToAllTravelTimes)
 
     this.on('stampForGroup', stampForGroup)
+    this.on('stampForGroupWithFeedback', stampForGroup)
     this.on('getStampFriendVisits', getStampFriendVisits)
     this.on('getUsersProgress', getUsersProgress)
     this.on('searchPlacesByName', searchPlacesByName)
@@ -112,7 +145,7 @@ module.exports = class api extends cds.ApplicationService {
     }));
 
     this.on('getVersion', async (req) => {
-      return process.env.npm_package_version;
+      return process.env.npm_package_version || require('../package.json').version;
     });
 
     this.on('acceptPendingFriendshipRequest', acceptPendingFriendshipRequest);
@@ -126,6 +159,10 @@ module.exports = class api extends cds.ApplicationService {
     this.before("CREATE", "StampNotes", validateAndNormalizeStampNoteCreate.bind(this))
     this.before("UPDATE", "StampNotes", validateAndNormalizeStampNoteUpdate.bind(this))
     this.on("CREATE", "StampNotes", upsertStampNote.bind(this))
+    this.on('syncStampNote', syncStampNote.bind(this));
+
+    require('./account-privacy').registerAccountPrivacy(this);
+    require('./community-safety').registerCommunitySafety(this);
 
     return super.init()
   }
@@ -219,6 +256,32 @@ function validateAndNormalizeStampNoteUpdate(req) {
   normalizeAndValidateNote(req, false);
 }
 
+async function syncStampNote(req) {
+  if (!normalizeAndValidateNote(req, true)) return;
+  const { stampId, note, expectedId, expectedModifiedAt, expectedNote } = req.data;
+  if (!stampId || !await assertStampExists.call(this, req, stampId)) return req.reject(404, 'Stamp not found.');
+  const tx = cds.transaction(req);
+  const db = this.entities('hwb.db');
+  // A parent row exists even for the first note. Lock it before reading, so two
+  // devices cannot both pass a check against an absent note (Postgres included).
+  await tx.run(SELECT.one.from(db.Stampboxes).where({ ID: stampId }).forUpdate());
+  const current = await tx.run(SELECT.one.from(db.StampNotes).where({ createdBy: req.user.id, stamp_ID: stampId }).forUpdate());
+  // A lost response is safe to replay; equal contents need no write.
+  if (current && current.note === note) return { conflict: false, current };
+  const matches = current
+    ? expectedId === current.ID && expectedNote === current.note && expectedModifiedAt &&
+      new Date(expectedModifiedAt).getTime() === new Date(current.modifiedAt).getTime()
+    : !expectedId && !expectedModifiedAt;
+  if (!matches) return { conflict: true, current: current || null };
+  if (current) {
+    await tx.update(db.StampNotes).set({ note }).where({ ID: current.ID });
+  } else {
+    await tx.create(db.StampNotes).entries({ ID: uuidv4(), stamp_ID: stampId, note });
+  }
+  return { conflict: false, current: await tx.run(SELECT.one.from(db.StampNotes)
+    .where({ createdBy: req.user.id, stamp_ID: stampId })) };
+}
+
 async function upsertStampNote(req) {
   const tx = cds.transaction(req);
   const db = this.entities('hwb.db');
@@ -227,6 +290,8 @@ async function upsertStampNote(req) {
   const stampId = extractStampIdFromPayload(req.data);
   const createdBy = req.user.id;
 
+  // Serialize creation as well as updates for a stamp, including legacy online writers.
+  await tx.run(SELECT.one.from(db.Stampboxes).where({ ID: stampId }).forUpdate());
   const [existingNote] = await tx.read(StampNotes).where({ createdBy, stamp_ID: stampId });
 
   if (existingNote) {
@@ -263,112 +328,123 @@ async function onTourRead(req, next) {
 
   const groupUserIds =
     groupFilterStampings && groupFilterStampings.trim().length > 0
-      ? groupFilterStampings.split(',').map(u => u.trim())
+      ? await require('./community-safety').visibleUserIds(req, groupFilterStampings.split(',').map(u => u.trim()))
       : [req.user.id];
 
+  await ensureTourPreviews(db, tours);
+  compactTourPathGeometries(tours);
   const result = await addGroupDetailsToTours(db, tours, groupUserIds, req.user.id);
 
   return bReturnOnlyFirst ? result[0] : result;
 }
 
-function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
-  if (!tours) {
-    return Promise.resolve([]);
-  }
-
-  return new Promise(async (resolve, reject) => {
-    // Query stampings where createdBy is in the provided group.
-    const aStampings = await SELECT.from(db.Stampings).where({ createdBy: { in: groupUserIds } });
-    const aUsers = await SELECT.from(db.ExternalUsers).where({ ID: { in: groupUserIds } });
-    const aStampingsByUser = getStampingByUsers(aStampings, aUsers);
-    const stampBoxes = await SELECT.from(db.Stampboxes).columns('ID');
-    const stampBoxIds = new Set(stampBoxes.map(stamp => stamp.ID));
-    const requestedUserStampings = currentUserId
-      ? await SELECT.from(db.Stampings).columns('stamp_ID').where({ createdBy: currentUserId })
-      : [];
-    const requestedUserStampIds = new Set(requestedUserStampings.map(stamping => stamping.stamp_ID));
-
-    const result = await Promise.all(
-      tours?.map(tour => {
-        return new Promise(async (resolve, reject) => {
-          try {
-            tour.groupSize = groupUserIds.length;
-            const tourId = tour.ID;
-            let toPois;
-            if (tourId) {
-              const ttt = await SELECT
-                .from(db.Tour2TravelTime)
-                .where({ tour_ID: tourId });
-              ttt.sort((a, b) => a.rank - b.rank);
-
-              const tt = await SELECT
-              .from(db.TravelTimes)
-              .where({ ID: { in: ttt.map(t => t.travelTime_ID) } });
-          
-              toPois = tt.map(t => t.toPoi);
-
-              if (tt.length > 0 && ttt.length > 0) {
-                const firstTravelTime = tt.filter( tt => tt.ID == ttt[0].travelTime_ID)[0];
-                toPois.push(firstTravelTime.fromPoi);
-              }
-            } else {
-              toPois = tour.path?.map(p => p.poi)
-            }
-            if (!toPois) {
-              tour.AverageGroupStampings = 0;
-              tour.newStampCountForUser = 0;
-              resolve(tour);
-              return;
-            }
-            const nAverageGroupStampings = getTotalStampings(aStampingsByUser, toPois) / groupUserIds.length;
-            const uniqueTourStampIds = [...new Set(toPois.filter(poiId => stampBoxIds.has(poiId)))];
-            const newStampCountForUser = uniqueTourStampIds.filter(
-              stampId => !requestedUserStampIds.has(stampId)
-            ).length;
-
-            // Populate the custom fields:
-            tour.AverageGroupStampings = Math.round(nAverageGroupStampings * 100) / 100;
-            tour.newStampCountForUser = newStampCountForUser;
-
-            resolve(tour);
-          } catch (error) {
-            reject(error);
-          }
-        });
-      })
-    );
-    resolve(result);
-  });
-}
-
-function getTotalStampings(stampings, toPois) {
-  let aStampCount = [];
-  for (let i = 0; i < toPois.length; i++) {
-    const poi = toPois[i];
-    const aStampings = stampings.filter(s => s.stamping.stamp_ID == poi);
-    aStampCount.push(aStampings.length);
-  }
-  return aStampCount.reduce((p, c) => p + c, 0);
-}
-
-function getStampingByUsers(stampings, users) {
-  let result = [];
-  for (let i = 0; i < stampings.length; i++) {
-    let stamping = stampings[i];
-    let user = users.find(u => u.ID == stamping.createdBy);
-    if (user) {
-      result.push({
-        user: user,
-        stamping: stamping
-      });
+function compactTravelTimesResult(results) {
+  if (!results) return results;
+  const rows = Array.isArray(results) ? results : [results];
+  for (const row of rows) {
+    if (row && typeof row.positionString === 'string') {
+      row.positionString = compactPositionString(row.positionString);
     }
   }
-  return result;
+  return results;
+}
+
+function compactTourLinksResult(results) {
+  if (!results) return results;
+  const rows = Array.isArray(results) ? results : [results];
+  for (const row of rows) {
+    if (row?.travelTime && typeof row.travelTime.positionString === 'string') {
+      row.travelTime.positionString = compactPositionString(row.travelTime.positionString);
+    }
+  }
+  return results;
+}
+
+function compactTourPathGeometries(tours) {
+  if (!Array.isArray(tours)) return;
+  for (const tour of tours) {
+    if (Array.isArray(tour?.path)) {
+      compactTourLinksResult(tour.path);
+    }
+  }
+}
+
+async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
+  if (!tours || tours.length === 0) return tours || [];
+
+  const users = [...new Set([...groupUserIds, currentUserId].filter(Boolean))];
+  const stampBoxes = await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
+  const visits = users.length
+    ? await SELECT.distinct.from(db.Stampings).columns('createdBy', 'stamp_ID')
+      .where({ createdBy: { in: users }, stamp_ID: { '!=': null } })
+    : [];
+  const stampProgress = indexTourStampProgress(stampBoxes, visits);
+
+  // Fetch all links and small edge metadata once per page, rather than per tour.
+  const tourIds = tours.map(tour => tour.ID).filter(Boolean);
+  const links = tourIds.length
+    ? await SELECT.from(db.Tour2TravelTime).columns('tour_ID', 'travelTime_ID', 'rank')
+      .where({ tour_ID: { in: tourIds } }).orderBy('rank')
+    : [];
+  const edgeIds = [...new Set(links.map(link => link.travelTime_ID))];
+  const edges = edgeIds.length
+    ? await SELECT.from(db.TravelTimes).columns('ID', 'fromPoi', 'toPoi').where({ ID: { in: edgeIds } })
+    : [];
+  const edgeById = new Map(edges.map(edge => [edge.ID, edge]));
+  const linksByTour = new Map();
+  for (const link of links) {
+    if (!linksByTour.has(link.tour_ID)) linksByTour.set(link.tour_ID, []);
+    linksByTour.get(link.tour_ID).push(link);
+  }
+
+  for (const tour of tours) {
+    tour.groupSize = groupUserIds.length;
+    let toPois = tour.path?.flatMap(leg => leg.poi ? [leg.poi] : [leg.fromPoi, leg.toPoi]);
+    if (tour.ID) {
+      const tourLinks = linksByTour.get(tour.ID) || [];
+      // The old IN query counted each edge once, even if several links referred to it.
+      const tourEdges = [...new Set(tourLinks.map(link => link.travelTime_ID))]
+        .map(id => edgeById.get(id)).filter(Boolean);
+      toPois = tourEdges.map(edge => edge.toPoi);
+      const firstEdge = edgeById.get(tourLinks[0]?.travelTime_ID);
+      if (firstEdge) toPois.push(firstEdge.fromPoi);
+    }
+    Object.assign(tour, summarizeTourStamps(stampProgress, toPois || [], currentUserId, groupUserIds));
+  }
+  return tours;
+}
+
+function getRequestedSelectColumns(req) {
+  const columns = req?.query?.SELECT?.columns;
+  if (!Array.isArray(columns) || columns.length === 0) {
+    return null;
+  }
+
+  const requested = new Set();
+  for (const col of columns) {
+    if (
+      col === '*' ||
+      (col && typeof col === 'object' && Array.isArray(col.ref) && col.ref.includes('*'))
+    ) {
+      return null;
+    }
+    const name =
+      typeof col === 'string'
+        ? col
+        : col?.as || (Array.isArray(col?.ref) ? col.ref[col.ref.length - 1] : null);
+    if (name) {
+      requested.add(name);
+    }
+  }
+  return requested;
 }
 
 async function onStampboxesRead(req, next) {
   const db = this.entities('hwb.db');
   applyDefaultCurrentValidityFilter(req);
+  // Capture requested columns before the generic DB handler can rewrite SELECT.columns.
+  const requestedColumns = getRequestedSelectColumns(req);
+  const wants = (field) => requestedColumns === null || requestedColumns.has(field);
 
   let bReturnOnlyFirst = false;
   let stampBoxes = await next();
@@ -382,27 +458,56 @@ async function onStampboxesRead(req, next) {
     return bReturnOnlyFirst ? null : [];
   }
 
-  const whereConditions = req.query.SELECT.where || [];
-  const groupFilterStampings = extractFilters(whereConditions, "!=").groupFilterStampings;
+  const wantHasVisited = wants('hasVisited');
+  const wantGroupSize = wants('groupSize');
+  const wantTotalGroupStampings = wants('totalGroupStampings');
+  const wantStampedUserIds = wants('stampedUserIds');
+  const wantStampedUsers = wants('stampedUsers');
+  const needsStampings =
+    wantHasVisited || wantTotalGroupStampings || wantStampedUserIds || wantStampedUsers;
+  const needsGroupUsers = needsStampings || wantGroupSize;
 
-  const groupUserIds =
-    groupFilterStampings && groupFilterStampings.trim().length > 0
-      ? groupFilterStampings.split(',').map(u => u.trim())
-      : [req.user.id];
+  const boxIds = stampBoxes.map(box => box.ID).filter(Boolean);
+  if (boxIds.length === 0) return bReturnOnlyFirst ? stampBoxes[0] : stampBoxes;
 
-  const aStampings = await SELECT.from(db.Stampings).where({ createdBy: { in: groupUserIds } });
-  const aUsers = await SELECT.from(db.ExternalUsers).where({ ID: { in: groupUserIds } });
+  let groupUserIds = [];
+  if (needsGroupUsers) {
+    const whereConditions = req.query.SELECT.where || [];
+    const groupFilterStampings = extractFilters(whereConditions, "!=").groupFilterStampings;
+
+    groupUserIds =
+      groupFilterStampings && groupFilterStampings.trim().length > 0
+        ? await require('./community-safety').visibleUserIds(req, groupFilterStampings.split(',').map(u => u.trim()))
+        : [req.user.id];
+  }
+
+  const usersByStamp = new Map();
+  const stampedUserIdSet = new Set();
+  if (needsStampings && groupUserIds.length > 0) {
+    const aStampings = await SELECT.distinct.from(db.Stampings).columns('stamp_ID', 'createdBy')
+      .where({ createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } });
+    for (const stamping of aStampings) {
+      if (!usersByStamp.has(stamping.stamp_ID)) usersByStamp.set(stamping.stamp_ID, new Set());
+      usersByStamp.get(stamping.stamp_ID).add(stamping.createdBy);
+      stampedUserIdSet.add(stamping.createdBy);
+    }
+  }
+
+  const aUsers = wantStampedUsers && stampedUserIdSet.size > 0
+    ? await SELECT.from(db.ExternalUsers)
+      .columns('ID', 'name', 'picture')
+      .where({ ID: { in: [...stampedUserIdSet] } })
+    : [];
 
   const result = stampBoxes.map(box => {
-    const boxStampings = aStampings.filter(s => s.stamp_ID == box.ID);
-    const stampedUserIds = [...new Set(boxStampings.map(s => s.createdBy))];
+    const stampedUserIds = needsStampings ? [...(usersByStamp.get(box.ID) || [])] : [];
 
-    // Populate the custom fields:
-    box.hasVisited = stampedUserIds.includes(req.user.id);
-    box.groupSize = groupUserIds.length;
-    box.totalGroupStampings = stampedUserIds.length;
-    box.stampedUserIds = stampedUserIds;
-    box.stampedUsers = aUsers.filter(u => stampedUserIds.includes(u.ID));
+    // Populate only the requested synthetic fields:
+    if (wantHasVisited) box.hasVisited = stampedUserIds.includes(req.user.id);
+    if (wantGroupSize) box.groupSize = groupUserIds.length;
+    if (wantTotalGroupStampings) box.totalGroupStampings = stampedUserIds.length;
+    if (wantStampedUserIds) box.stampedUserIds = stampedUserIds;
+    if (wantStampedUsers) box.stampedUsers = aUsers.filter(u => stampedUserIds.includes(u.ID));
 
     if(box.Stampings){
       // XXX path authorization on expands only applies on HANA :(
@@ -417,6 +522,7 @@ async function onStampboxesRead(req, next) {
 
     return box;
   });
+  if (stampBoxes.$count !== undefined) result.$count = stampBoxes.$count;
   return bReturnOnlyFirst ? result[0] : result;
 }
 
@@ -428,9 +534,9 @@ function applyDefaultCurrentValidityFilter(req) {
 
   const nowIso = new Date().toISOString();
   const currentValidityFilter = [
-    { ref: ['validFrom'] }, '<=', { val: nowIso },
+    { xpr: [{ ref: ['validFrom'] }, 'is', { val: null }, 'or', { ref: ['validFrom'] }, '<=', { val: nowIso }] },
     'and',
-    { ref: ['validTo'] }, '>', { val: nowIso }
+    { xpr: [{ ref: ['validTo'] }, 'is', { val: null }, 'or', { ref: ['validTo'] }, '>', { val: nowIso }] }
   ];
 
   if (!select.where || select.where.length === 0) {
@@ -559,10 +665,60 @@ async function addIsFriend(users, req) {
   return Array.isArray(users) ? usersList : usersList[0];
 }
 
+async function prepareCreatedTour(req) {
+  const db = this.entities('hwb.db');
+  const ids = (req.data.idListTravelTimes || '').split(';').filter(Boolean);
+  if (!ids.length) return;
+  // Tour2TravelTime.rank is Int16 and ranks advance in steps of 512.
+  if (ids.length * 512 > 32767) {
+    return req.reject(400, 'A tour can contain at most 63 route segments.');
+  }
+  const edges = await SELECT.from(db.TravelTimes).where({ ID: { in: ids } });
+  const byId = new Map(edges.map(edge => [edge.ID, edge]));
+  if (ids.some(id => !byId.has(id)) || new Set(ids).size !== ids.length) {
+    return req.reject(400, 'The tour contains missing or duplicate route segments.');
+  }
+  const ordered = ids.map(id => byId.get(id));
+  if (ordered.some((edge, index) => index > 0 && ordered[index - 1].toPoi !== edge.fromPoi)) {
+    return req.reject(400, 'The tour route segments must be connected.');
+  }
+  const poiIds = new Set(ordered.flatMap(edge => [edge.fromPoi, edge.toPoi]));
+  const stamps = await SELECT.from(db.Stampboxes).columns('ID').where({ ID: { in: [...poiIds] } });
+  Object.assign(req.data, {
+    stampCount: stamps.length,
+    distance: ordered.reduce((sum, edge) => sum + (isDriveTravelMode(edge.travelMode) ? 0 : Number(edge.distanceMeters) || 0), 0),
+    duration: ordered.reduce((sum, edge) => sum + (Number(edge.durationSeconds) || 0), 0),
+    totalElevationGain: ordered.reduce((sum, edge) => sum + (Number(edge.elevationGain) || 0), 0),
+    totalElevationLoss: ordered.reduce((sum, edge) => sum + (Number(edge.elevationLoss) || 0), 0),
+    previewSvg: createTourPreview(ordered),
+  });
+}
+
+async function ensureTourPreviews(db, tours) {
+  const list = tours || [];
+  // The map image is identified by its route: GET /tour-preview/<ID>.webp?v=<version>
+  // renders it on demand, so reading the list never waits for rendering.
+  const mapPreviews = Boolean(tileJsonUrl());
+  for (const tour of list) {
+    if (!('previewImageVersion' in tour)) continue;
+    tour.previewImageVersion = mapPreviews ? routePreviewVersion(tour.idListTravelTimes) : null;
+  }
+  const missingSvg = list.filter(tour => !tour.previewSvg && tour.idListTravelTimes);
+  const ids = [...new Set(missingSvg.flatMap(tour => tour.idListTravelTimes.split(';').filter(Boolean)))];
+  if (!ids.length) return;
+  const edges = await SELECT.from(db.TravelTimes).columns('ID', 'positionString').where({ ID: { in: ids } });
+  const byId = new Map(edges.map(edge => [edge.ID, edge]));
+  for (const tour of missingSvg) {
+    tour.previewSvg = createTourPreview(tour.idListTravelTimes.split(';').map(id => byId.get(id)).filter(Boolean));
+    if (tour.previewSvg) await UPDATE(db.Tours).set({ previewSvg: tour.previewSvg }).where({ ID: tour.ID });
+  }
+}
+
 function upsertTourDetailsById(req, entities) {
   const { Tour2TravelTime } = entities;
   //TODO recalculate Details of distance & duration
-  const aTravelTimeIds = req.idListTravelTimes.split(";");
+  const aTravelTimeIds = (req.idListTravelTimes || "").split(";").filter(Boolean);
+  if (!aTravelTimeIds.length) return;
   let rank = 0;
   let aTour2TravelTime = aTravelTimeIds.map(travelTime_ID => {
     rank = rank + 512;
@@ -657,7 +813,6 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     .from(Stampings)
     .columns('stamp_ID')
     .where({ createdBy: req.user.id });
-  const stampedStampBoxIds = new Set(aUserStampings.map(stamping => stamping.stamp_ID));
 
   // Loop through all POI pairs and create the list of required pairs
   for (let i = 0; i < aPois.length - 1; i++) {
@@ -685,6 +840,19 @@ async function handleTourByPOIList(req, options = { persist: true }) {
       return isParkingToParking ? isDriveTravelMode(route.travelMode) : !isDriveTravelMode(route.travelMode);
     });
   aTravelTimesWithPositionString = getUniqueRoutes(aTravelTimesWithPositionString);
+  // The typed view intentionally omits the large geometry. Load only the
+  // selected existing legs, so the update response can redraw the saved route.
+  if (aTravelTimesWithPositionString.length) {
+    const geometries = await SELECT.from(TravelTimes)
+      .columns('ID', 'positionString')
+      .where({ ID: { in: aTravelTimesWithPositionString.map(route => route.ID) } });
+    const geometryById = new Map(
+      geometries.map(route => [route.ID, compactPositionString(route.positionString)])
+    );
+    aTravelTimesWithPositionString = aTravelTimesWithPositionString.map(route => ({
+      ...route, positionString: geometryById.get(route.ID)
+    }));
+  }
 
   // Step 2: Identify missing travel times
   // Create a set of POI pairs from the results for easier lookup
@@ -757,17 +925,10 @@ async function handleTourByPOIList(req, options = { persist: true }) {
   }
 
   let distance = 0, duration = 0, stampCount = 0, newStampCountForUser = 0, idListTravelTimes = "", totalElevationGain = 0, totalElevationLoss = 0;
-  const countedStampIds = new Set();
-
-  function countStampIfNeeded(poiId) {
-    if (oStampBoxById[poiId] && !countedStampIds.has(poiId)) {
-      countedStampIds.add(poiId);
-      stampCount++;
-      if (!stampedStampBoxIds.has(poiId)) {
-        newStampCountForUser++;
-      }
-    }
-  }
+  const summary = summarizeTourStamps(indexTourStampProgress(aStampBoxes,
+    aUserStampings.map(visit => ({ ...visit, createdBy: req.user.id }))), aPois, req.user.id);
+  stampCount = summary.stampCount;
+  newStampCountForUser = summary.newStampCountForUser;
 
   for (let i = 0; i < orderedTravelTimes.length; i++) {
     const oTravelTime = orderedTravelTimes[i];
@@ -782,10 +943,6 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     }
     duration += durationSeconds;
 
-    if (i === 0) {
-      countStampIfNeeded(oTravelTime.fromPoi);
-    }
-    countStampIfNeeded(oTravelTime.toPoi);
   }
   idListTravelTimes = orderedTour2TravelTime.map(tt => tt.travelTime_ID).join(";");
 
@@ -802,9 +959,18 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     await UPSERT(oTour).into(Tours);
   }
 
+  if (persist) {
+    const geometry = await SELECT.from(TravelTimes).columns('ID', 'positionString')
+      .where({ ID: { in: orderedTravelTimes.map(edge => edge.ID) } });
+    const byId = new Map(geometry.map(edge => [edge.ID, edge]));
+    await UPDATE(Tours).set({ previewSvg: createTourPreview(orderedTravelTimes.map(edge => byId.get(edge.ID) || edge)) }).where({ ID: id });
+  }
   oTour.idListTravelTimes = idListTravelTimes;
   oTour.newStampCountForUser = newStampCountForUser;
-  oTour.path = orderedTour2TravelTime;
+  oTour.path = orderedTour2TravelTime.map(link => ({
+    ...link,
+    travelTime: travelTimesById.get(link.travelTime_ID)
+  }));
   return oTour;
 
   function getRankedTour2TravelTimes(aRelevantTravelTimes, aPois, tourId) {
@@ -881,19 +1047,13 @@ async function getTourByIdListTravelTimes(req) {
     .where({ ID: { in: aPathIds } })
     .from(typedTravelTimes);
 
-  let aStampBoxes = await SELECT.from(Stampboxes);
+  const aStampBoxes = await SELECT.from(Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
   const currentUser = req.user.id; // Get the current user ID
-  let aStampingForUser = await SELECT.from(Stampings).where({ createdBy: currentUser });
-  const stampedStampBoxIds = new Set(aStampingForUser.map(stamping => stamping.stamp_ID));
+  const aStampingForUser = await SELECT.distinct.from(Stampings).columns('createdBy', 'stamp_ID')
+    .where({ createdBy: currentUser });
 
-  let oStampBoxById = {};
-  aStampBoxes.forEach(box => {
-    box.stampedByUser = stampedStampBoxIds.has(box.ID);
-    oStampBoxById[box.ID] = box;
-  });
 
   let distance = 0, duration = 0, stampCount = 0, newStampCountForUser = 0;
-  const countedStampIds = new Set();
   if (aTravelTimesWithPositionString.length == 0) {
     return {
       stampCount: 0,
@@ -905,17 +1065,10 @@ async function getTourByIdListTravelTimes(req) {
     };
   }
 
-  function countStampIfNeeded(poiId) {
-    if (!oStampBoxById[poiId] || countedStampIds.has(poiId)) {
-      return;
-    }
-
-    countedStampIds.add(poiId);
-    stampCount++;
-    if (!stampedStampBoxIds.has(poiId)) {
-      newStampCountForUser++;
-    }
-  }
+  const summary = summarizeTourStamps(indexTourStampProgress(aStampBoxes, aStampingForUser),
+    aTravelTimesWithPositionString.flatMap(leg => [leg.fromPoi, leg.toPoi]), currentUser);
+  stampCount = summary.stampCount;
+  newStampCountForUser = summary.newStampCountForUser;
 
   for (let i = 0; i < aTravelTimesWithPositionString.length; i++) {
     const oTravelTime = aTravelTimesWithPositionString[i];
@@ -926,10 +1079,6 @@ async function getTourByIdListTravelTimes(req) {
     }
     duration += durationSeconds;
 
-    if (i == 0) {
-      countStampIfNeeded(oTravelTime.fromPoi);
-    }
-    countStampIfNeeded(oTravelTime.toPoi);
 
     oTravelTime.id = oTravelTime.ID;
     aTravelTimesWithPositionString[i] = oTravelTime;
@@ -962,62 +1111,54 @@ async function getTourByIdListTravelTimes(req) {
 }
 
 async function calculateHikingRoute(req) {
+  let params;
+  try {
+    params = tourAutomation.validateParameters(req.data);
+  } catch (error) {
+    return req.reject(400, error.message);
+  }
   const db = this.entities('hwb.db');
-  // req.data.startId = "5810c033-235d-4836-b09d-f7829929e2fe";
-  console.log(req.data);
-  const { typedTravelTimes, Stampboxes, Stampings } = getApiEntities(this) || {};
-  if (!typedTravelTimes) {
-    req.error(500, "Unable to resolve travel time view.");
-    return;
+  const requestedGroupUserIds = [...new Set([req.user.id,
+    ...(params.groupFilterStampings || '').split(',').map(id => id.trim()).filter(Boolean)
+  ])];
+  if (requestedGroupUserIds.length > 20) return req.reject(400, 'A group can contain at most 20 people.');
+  const groupUserIds = requestedGroupUserIds.length > 1
+    ? await require('./community-safety').visibleUserIds(req, requestedGroupUserIds)
+    : requestedGroupUserIds;
+  const friendIds = groupUserIds.filter(id => id !== req.user.id);
+  if (friendIds.length) {
+    const friendships = await SELECT.from(db.Friendships).where({
+      fromUser_ID: req.user.id, toUser_ID: { in: friendIds }, status: 'accepted'
+    });
+    const accepted = new Set(friendships.map(friendship => friendship.toUser_ID));
+    if (friendIds.some(id => !accepted.has(id))) {
+      return req.reject(403, 'Only accepted friends can be included in route planning.');
+    }
   }
-  if (aTravelTimesGlobal.length == 0) {
-    aTravelTimesGlobal = await SELECT
-      .columns('ID', 'fromPoi', 'toPoi', 'toPoiType', 'durationSeconds', 'distanceMeters', 'travelMode', 'name')
-      .from(typedTravelTimes);
+  const { typedTravelTimes } = getApiEntities(this) || {};
+  if (!typedTravelTimes) return req.reject(500, 'Unable to resolve travel time view.');
+  // Load per request: changes to the graph and different users must never share stale results.
+  const edges = await SELECT.from(typedTravelTimes);
+  const regularKeys = regularStampKeys(await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey'));
+  const stampings = await SELECT.from(db.Stampings).columns('stamp_ID', 'createdBy')
+    .where({ createdBy: { in: groupUserIds } });
+  const parking = await determineStartingParking.call(this, params);
+  let candidates = [];
+  let searchLimited = false;
+  for (const start of parking) {
+    const result = tourAutomation.findRoutes({ ...params, startId: start.NeighborsID },
+      edges, stampings, groupUserIds, req.user.id, regularKeys);
+    candidates.push(...result.results);
+    searchLimited ||= result.searchLimited;
   }
-
-  let aStampsDoneByUser = await SELECT
-    .columns('stamp_ID')
-    .where({ createdBy: req.user.id })
-    .from(Stampings);
-  aStampsDoneByUser = aStampsDoneByUser.map(s => s.stamp_ID);
-
-  //Determine starting Parking spaces and iterate
-  let aStartingParking = await determineStartingParking.bind(this)(req.data);
-
-  let results = [];
-  for (let i = 0; i < aStartingParking.length; i++) {
-    req.data.startId = aStartingParking[i].NeighborsID;
-    let newRoutes = await routingManager.calculateHikingRoutes(req.data, aTravelTimesGlobal, aStampsDoneByUser);
-    results = results.concat(newRoutes);
-  }
-
-  if (results.length > 0) {
-    const groupFilterStampings = req.data.groupFilterStampings;
-    const groupUserIds =
-      groupFilterStampings && groupFilterStampings.trim().length > 0
-        ? groupFilterStampings.split(',').map(u => u.trim())
-        : [req.user.id];
-
-    results = await addGroupDetailsToTours(db, results, groupUserIds, req.user.id);
-  }
-
-  return { results }
-
-  return {
-    Points: [{
-      "ID": "00012d90-308f-427b-a80d-1a4b6f287fa6",
-      "fromPoi": "5810c033-235d-4836-b09d-f7829929e2fe",
-      "toPoi": "5810c033-235d-4836-b09d-f7829929e2fe",
-      "durationSeconds": "2397",
-      "distanceMeters": "2484",
-      "travelMode": "walk",
-      "positionString": "10.8015411;51.8247587;0;10.8015486;51.8247947;0;"
-    }],
-    totalDistance: 1,
-    totalDuration: 2,
-    totalNewStamps: 3
-  }
+  candidates = tourAutomation.selectRoutes(candidates);
+  const ids = [...new Set(candidates.flatMap(route => route.path.map(edge => edge.ID)))];
+  const geometry = ids.length ? await SELECT.from(db.TravelTimes).columns('ID', 'positionString')
+    .where({ ID: { in: ids } }) : [];
+  const geometryById = new Map(
+    geometry.map(edge => [edge.ID, { ...edge, positionString: compactPositionString(edge.positionString) }])
+  );
+  return { results: candidates.map(route => tourAutomation.toTourResult(route, geometryById)), searchLimited };
 }
 
 async function getRouteToStampFromPosition(req) {
@@ -1060,7 +1201,7 @@ async function getRouteToStampFromPosition(req) {
 
   const targetLatitude = Number(targetPoi.latitude);
   const targetLongitude = Number(targetPoi.longitude);
-  if (!Number.isFinite(targetLatitude) || !Number.isFinite(targetLongitude)) {
+  if (targetPoi.latitude == null || targetPoi.longitude == null || !Number.isFinite(targetLatitude) || !Number.isFinite(targetLongitude)) {
     req.error(422, `Point of interest with ID ${targetPoiId} does not have coordinates.`);
     return null;
   }
@@ -1155,26 +1296,18 @@ function estimateWalkingDurationSeconds(distanceMeters) {
 }
 
 async function determineStartingParking(params) {
-  return new Promise(async (resolve, reject) => {
-
-    const { RouteCalculationRequest } = this.entities('hwb.db');
-    let calculationRequest = {
-      ID: uuidv4(),
-      latitude: params.latitudeStart,
-      longitude: params.longitudeStart
-    }
-    await INSERT(calculationRequest).into(RouteCalculationRequest);
-
-    const { NeighborsCalculationRequestParking } = getApiEntities(this) || {};
-    if (!NeighborsCalculationRequestParking) {
-      reject(new Error("Unable to resolve NeighborsCalculationRequestParking view."));
-      return;
-    }
-    let parking = await SELECT.from(NeighborsCalculationRequestParking)
-      .where({ ID: calculationRequest.ID })
-      .limit(2);
-    resolve(parking);
+  const { RouteCalculationRequest } = this.entities('hwb.db');
+  const { NeighborsCalculationRequestParking } = getApiEntities(this) || {};
+  if (!NeighborsCalculationRequestParking) throw new Error('Unable to resolve parking view.');
+  const ID = uuidv4();
+  await INSERT.into(RouteCalculationRequest).entries({
+    ID, latitude: params.latitudeStart, longitude: params.longitudeStart
   });
+  try {
+    return await SELECT.from(NeighborsCalculationRequestParking).where({ ID }).limit(2);
+  } finally {
+    await DELETE.from(RouteCalculationRequest).where({ ID });
+  }
 }
 
 /** Check if all expected routes are present */
@@ -1372,9 +1505,10 @@ function getTravelTimes(box, neighborPois, travelMode, routeBudget = createRoute
 }
 
 function mapPolyLineToPositionString(aCoordinates) {
-  return aCoordinates.map(coordinatePair => coordinatePair.concat([0]))
+  const raw = aCoordinates.map(coordinatePair => coordinatePair.concat([0]))
     .map(coordinatePair => coordinatePair.join(";"))
-    .join(";")
+    .join(";");
+  return compactPositionString(raw);
 }
 
 function calculateRoute(pointA, pointB, travelMode, routeBudget = createRouteBudget()) {
@@ -1876,7 +2010,12 @@ async function stampForGroup(req) {
 
   await tx.run(INSERT.into(Stampings).entries(stampings));
 
-  return "ok";
+  if (req.event !== 'stampForGroupWithFeedback') return 'ok';
+  return JSON.stringify({
+    eventId: uuidv4(),
+    ownVisitIds: stampings.filter(visit => visit.createdBy === req.user.id).map(visit => visit.ID),
+    friendVisitCount: stampings.filter(visit => visit.createdBy !== req.user.id).length,
+  });
 }
 
 async function backfillMissingVisitedAt(req) {
@@ -2013,37 +2152,14 @@ async function getUsersProgress(req) {
     return JSON.stringify([]);
   }
 
-  const allStampboxes = await SELECT
-    .from(Stampboxes)
-    .columns('ID');
-  const totalCount = allStampboxes.length;
-
-  const stampings = await SELECT
-    .from(Stampings)
-    .columns('createdBy', 'stamp_ID')
-    .where({
-      createdBy: { in: userIds }
-    });
-  const stampedIdsByUser = new Map();
-
-  for (const stamping of stampings) {
-    const userId = stamping.createdBy;
-    const stampId = stamping.stamp_ID;
-    if (!userId || !stampId) {
-      continue;
-    }
-
-    let stampedIds = stampedIdsByUser.get(userId);
-    if (!stampedIds) {
-      stampedIds = new Set();
-      stampedIdsByUser.set(userId, stampedIds);
-    }
-
-    stampedIds.add(stampId);
-  }
+  const stamps = await SELECT.from(Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
+  const visits = await SELECT.distinct.from(Stampings).columns('createdBy', 'stamp_ID')
+    .where({ createdBy: { in: userIds }, stamp_ID: { '!=': null } });
+  const { keys, visitedByUser } = indexTourStampProgress(stamps, visits);
+  const totalCount = new Set(keys.values()).size;
 
   const progress = userIds.map(userId => {
-    const visitedCount = stampedIdsByUser.get(userId)?.size || 0;
+    const visitedCount = visitedByUser.get(userId)?.size || 0;
     const completionPercent = totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
 
     return {

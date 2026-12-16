@@ -1,6 +1,9 @@
+import { Design } from '@/constants/theme';
 import { Feather } from '@expo/vector-icons';
-import React, { useCallback, useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type OverflowAction = {
   key: string;
@@ -12,71 +15,111 @@ type OverflowAction = {
 
 type DetailOverflowMenuProps = {
   actions: OverflowAction[];
-  topOffset: number;
 };
 
-export function DetailOverflowMenu({ actions, topOffset }: DetailOverflowMenuProps) {
-  const [isVisible, setIsVisible] = useState(false);
+const MENU_MARGIN = 12;
 
-  const enabledActions = useMemo(() => actions.filter((action) => Boolean(action)), [actions]);
+export function DetailOverflowMenu({ actions }: DetailOverflowMenuProps) {
+  const trigger = useRef<View>(null);
+  const [anchor, setAnchor] = useState<{ bottom: number; right: number } | null>(null);
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
+  const scale = useRef(new Animated.Value(1)).current;
 
-  const closeMenu = useCallback(() => {
-    setIsVisible(false);
-  }, []);
+  function closeMenu() {
+    setAnchor(null);
+  }
 
-  const openMenu = useCallback(() => {
-    setIsVisible(true);
-  }, []);
+  function openMenu() {
+    trigger.current?.measureInWindow((x, y, buttonWidth, buttonHeight) => {
+      scale.setValue(reducedMotion ? 1 : 0.94);
+      setAnchor({ bottom: y + buttonHeight, right: x + buttonWidth });
+    });
+  }
 
-  const handleActionPress = useCallback(
-    (action: OverflowAction) => {
-      closeMenu();
-      action.onPress();
-    },
-    [closeMenu]
-  );
+  useEffect(() => {
+    if (!anchor || reducedMotion) return;
+    const opening = Animated.timing(scale, {
+      toValue: 1,
+      duration: 160,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'web',
+    });
+    opening.start();
+    return () => opening.stop();
+  }, [anchor, reducedMotion, scale]);
 
-  if (enabledActions.length === 0) {
+  if (actions.length === 0) {
     return null;
   }
+
+  const menuWidth = Math.min(256, width - 2 * MENU_MARGIN);
+  const bottomLimit = height - Math.max(insets.bottom, MENU_MARGIN);
+  const top = Math.max(insets.top + MENU_MARGIN, Math.min((anchor?.bottom ?? 0) + 6, bottomLimit - 120));
+  const right = Math.max(MENU_MARGIN, Math.min(width - (anchor?.right ?? width), width - menuWidth - MENU_MARGIN));
 
   return (
     <>
       <Pressable
+        ref={trigger}
         accessibilityRole="button"
         accessibilityLabel="Aktionen"
+        accessibilityState={{ expanded: anchor !== null }}
+        aria-expanded={anchor !== null}
+        aria-haspopup={Platform.OS === 'web' ? 'dialog' : undefined}
         hitSlop={10}
         onPress={openMenu}
-        style={({ pressed }) => [styles.overflowHeaderButton, pressed && styles.headerButtonPressed]}>
+        style={({ pressed }) => [
+          styles.overflowHeaderButton,
+          pressed && styles.headerButtonPressed,
+          pressed && !reducedMotion && styles.pressedScale,
+        ]}>
         <Feather color="#2e3a2e" name="more-vertical" size={16} />
       </Pressable>
 
-      <Modal animationType="fade" onRequestClose={closeMenu} transparent visible={isVisible}>
-        <Pressable onPress={closeMenu} style={styles.overflowModalBackdrop}>
-          <Pressable onPress={() => undefined} style={[styles.overflowPopover, { top: topOffset }]}>
-            <Text style={styles.overflowTitle}>Aktionen</Text>
-            {enabledActions.map((action) => (
-              <Pressable
-                key={action.key}
-                disabled={action.disabled}
-                onPress={() => handleActionPress(action)}
-                style={({ pressed }) => [
-                  styles.overflowActionButton,
-                  action.disabled && styles.overflowActionButtonDisabled,
-                  pressed && !action.disabled && styles.headerButtonPressed,
-                ]}>
-                <Feather color={action.disabled ? '#98a398' : '#2e6b4b'} name={action.icon} size={15} />
-                <Text
-                  style={[
-                    styles.overflowActionLabel,
-                    action.disabled && styles.overflowActionLabelDisabled,
+      <Modal accessibilityLabel="Aktionen" onRequestClose={closeMenu} transparent visible={anchor !== null}>
+        <View style={styles.overflowModalBackdrop}>
+          <View onStartShouldSetResponder={() => true} onResponderRelease={closeMenu} style={StyleSheet.absoluteFill} />
+          <Animated.View
+            accessibilityViewIsModal
+            onAccessibilityEscape={closeMenu}
+            style={[
+              styles.overflowPopover,
+              { top, right, width: menuWidth, maxHeight: bottomLimit - top, transform: [{ scale }] },
+            ]}>
+            <ScrollView contentContainerStyle={styles.overflowContent}>
+              <Text style={styles.overflowTitle}>Aktionen</Text>
+              {actions.map((action) => (
+                <Pressable
+                  key={action.key}
+                  accessibilityLabel={action.label}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !!action.disabled }}
+                  disabled={action.disabled}
+                  onAccessibilityEscape={closeMenu}
+                  onPress={() => {
+                    closeMenu();
+                    action.onPress();
+                  }}
+                  style={({ pressed }) => [
+                    styles.overflowActionButton,
+                    action.disabled && styles.overflowActionButtonDisabled,
+                    pressed && !action.disabled && styles.headerButtonPressed,
                   ]}>
-                  {action.label}
-                </Text>
-              </Pressable>
-            ))}
-          </Pressable>
-        </Pressable>
+                  <Feather color={action.disabled ? '#98a398' : '#2e6b4b'} name={action.icon} size={15} />
+                  <Text
+                    style={[
+                      styles.overflowActionLabel,
+                      action.disabled && styles.overflowActionLabelDisabled,
+                    ]}>
+                    {action.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </Animated.View>
+        </View>
       </Modal>
     </>
   );
@@ -84,9 +127,11 @@ export function DetailOverflowMenu({ actions, topOffset }: DetailOverflowMenuPro
 
 const styles = StyleSheet.create({
   overflowHeaderButton: {
-    width: 32,
-    height: 32,
+    width: Design.touch,
+    height: Design.touch,
     borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(20,30,20,0.10)',
     backgroundColor: '#eef4ee',
     alignItems: 'center',
     justifyContent: 'center',
@@ -97,7 +142,11 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   headerButtonPressed: {
-    opacity: 0.88,
+    backgroundColor: '#dde9de',
+    borderTopColor: 'rgba(255,255,255,0.75)',
+  },
+  pressedScale: {
+    transform: [{ scale: 0.94 }],
   },
   overflowModalBackdrop: {
     flex: 1,
@@ -105,27 +154,31 @@ const styles = StyleSheet.create({
   },
   overflowPopover: {
     position: 'absolute',
-    right: 16,
-    width: 240,
+    transformOrigin: 'right top',
     backgroundColor: '#ffffff',
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(20,30,20,0.10)',
+    ...Platform.select({
+      web: { boxShadow: '0 1px 3px rgba(20,30,20,0.10), 0 6px 12px rgba(20,30,20,0.10), 0 16px 26px rgba(20,30,20,0.09)' },
+      default: { shadowColor: '#141e14', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.16, shadowRadius: 16, elevation: 6 },
+    }),
+  },
+  overflowContent: {
+    padding: 11,
     gap: 10,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.16,
-    shadowRadius: 24,
-    elevation: 6,
   },
   overflowTitle: {
-    color: '#1e2a1e',
+    color: Design.color.ink,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   overflowActionButton: {
-    borderRadius: 12,
+    minHeight: Design.touch,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'transparent',
     paddingHorizontal: 12,
     paddingVertical: 10,
     flexDirection: 'row',
@@ -137,6 +190,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f1f4f1',
   },
   overflowActionLabel: {
+    flexShrink: 1,
     color: '#1e2a1e',
     fontSize: 13,
     lineHeight: 16,

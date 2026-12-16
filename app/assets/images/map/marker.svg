@@ -11,12 +11,9 @@
       stroke="#ffffff"
       stroke-width="2"
     />
-    <circle
-      cx="__LABEL_X__"
-      cy="__BADGE_Y__"
-      r="__BADGE_RADIUS__"
-      fill="__BADGE_FILL__"
-    />
+    __STAR__
+    <rect x="__BADGE_X__" y="__BADGE_TOP__" width="__BADGE_WIDTH__" height="__BADGE_HEIGHT__"
+      rx="__BADGE_RADIUS__" fill="__BADGE_FILL__" />
     <text
       x="__LABEL_X__"
       y="__LABEL_Y__"

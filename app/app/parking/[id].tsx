@@ -1,3 +1,4 @@
+import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -17,6 +18,8 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SectionCard } from '@/components/section-card';
+import { AppColors } from '@/constants/theme';
 import { LockedGuestRows } from '@/components/auth-locked-state';
 import { CurrentPositionDistanceSection } from '@/components/current-position-distance-section';
 import { DetailOverflowMenu } from '@/components/detail-overflow-menu';
@@ -111,29 +114,13 @@ function SkeletonRow() {
   );
 }
 
-function Section({
-  title,
-  children,
-}: React.PropsWithChildren<{
-  title: string;
-}>) {
-  return (
-    <View style={styles.section}>
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>{title}</Text>
-      </View>
-      {children}
-    </View>
-  );
-}
-
 function ParkingDetailLoadingState({ onBack }: { onBack: () => void }) {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         <View style={styles.loadingHero}>
           <Pressable onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
-            <Feather color="#1e2a1e" name="arrow-left" size={18} />
+            <Feather color={AppColors.text} name="arrow-left" size={18} />
           </Pressable>
           <View style={styles.heroBadge}>
             <Text style={styles.heroBadgeText}>Parkplatz</Text>
@@ -148,16 +135,16 @@ function ParkingDetailLoadingState({ onBack }: { onBack: () => void }) {
             <SkeletonLine width="56%" />
           </View>
 
-          <Section title="Stempel in der Nähe">
+          <SectionCard title="Stempel in der Nähe">
             <SkeletonRow />
             <SkeletonRow />
             <SkeletonRow />
-          </Section>
+          </SectionCard>
 
-          <Section title="Parkplätze in der Nähe">
+          <SectionCard title="Parkplätze in der Nähe">
             <SkeletonRow />
             <SkeletonRow />
-          </Section>
+          </SectionCard>
         </View>
 
         <Text style={styles.helperText}>Lade Parkplatz-Details...</Text>
@@ -318,7 +305,7 @@ function ParkingDetailContent() {
       <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Keine Detaildaten gefunden</Text>
-          <Text style={styles.helperText}>Fuer diesen Parkplatz liegen aktuell keine Daten vor.</Text>
+          <Text style={styles.helperText}>Für diesen Parkplatz liegen aktuell keine Daten vor.</Text>
         </View>
       </SafeAreaView>
     );
@@ -369,7 +356,7 @@ function ParkingDetailContent() {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
       <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: 180 + bottomInset }]}
+        contentContainerStyle={styles.scrollContent}
         refreshControl={
           <RefreshControl
             onRefresh={() => {
@@ -380,13 +367,13 @@ function ParkingDetailContent() {
           />
         }
         showsVerticalScrollIndicator={false}>
-        <LinearGradient colors={['#4e88cc', '#78b2e8', '#ddeaf7']} style={styles.hero}>
+        <LinearGradient colors={['#4e88cc', '#78b2e8', '#ddeaf7']} style={[styles.hero, !heroImageUri && styles.heroWithoutImage]}>
           {heroImageUri ? (
             <>
               <Image
                 cachePolicy="disk"
                 contentFit="cover"
-                source={buildAuthenticatedImageSource(heroImageUri, accessToken)}
+                source={buildAuthenticatedImageSource(heroImageUri, accessToken, { width: 1024 })}
                 style={styles.heroImage}
               />
               <View style={styles.heroImageOverlay} />
@@ -394,7 +381,7 @@ function ParkingDetailContent() {
           ) : null}
 
           <Pressable onPress={handleBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
-            <Feather color="#1e2a1e" name="arrow-left" size={18} />
+            <Feather color={AppColors.text} name="arrow-left" size={18} />
           </Pressable>
 
           {isAdmin ? (
@@ -408,7 +395,6 @@ function ParkingDetailContent() {
                     onPress: () => router.push(`/admin/parking/${parking.ID}` as never),
                   },
                 ]}
-                topOffset={insets.top + 58}
               />
             </View>
           ) : null}
@@ -429,10 +415,10 @@ function ParkingDetailContent() {
               <SkeletonLine width="56%" />
             </View>
           ) : (
-            <Text style={styles.description}>Keine Beschreibung fuer diesen Parkplatz verfuegbar.</Text>
+            <Text style={styles.description}>Keine Beschreibung für diesen Parkplatz verfügbar.</Text>
           )}
 
-          <Section title="Stempel in der Nähe">
+          <SectionCard title="Stempel in der Nähe">
             {isGuest ? (
               <LockedGuestRows
                 body="Melde dich an, um nahe Stempelstellen und Reisezeiten zu sehen."
@@ -454,7 +440,7 @@ function ParkingDetailContent() {
                     <Image
                       cachePolicy="disk"
                       contentFit="cover"
-                      source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken)}
+                      source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
                       style={styles.rowArtwork}
                     />
                   ) : (
@@ -468,6 +454,7 @@ function ParkingDetailContent() {
                     <Text style={styles.rowTitle}>
                       {neighbor.number || '--'} {'\u2022'} {neighbor.name}
                     </Text>
+                    <StampNoticeBadge value={neighbor.activeNotices} />
                     <Text style={styles.rowMeta}>
                       {formatDistance(neighbor.distanceKm)}
                       {neighbor.durationMinutes ? ` • ${formatDuration(neighbor.durationMinutes)}` : ''}
@@ -489,9 +476,9 @@ function ParkingDetailContent() {
                 </Text>
               </View>
             )}
-          </Section>
+          </SectionCard>
 
-          <Section title="Parkplätze in der Nähe">
+          <SectionCard title="Parkplätze in der Nähe">
             {isGuest ? (
               <LockedGuestRows
                 body="Melde dich an, um nahe Parkplätze und Reisezeiten zu sehen."
@@ -529,15 +516,15 @@ function ParkingDetailContent() {
             ) : (
               <Text style={styles.emptySectionText}>Keine Parkplätze in der Nähe gefunden.</Text>
             )}
-          </Section>
+          </SectionCard>
 
           {isGuest ? (
-            <Section title="Von aktueller Position">
+            <SectionCard title="Von aktueller Position">
               <LockedGuestRows
                 body="Melde dich an, um Distanz, Höhenmeter und Reisezeit von deinem Standort zu berechnen."
                 onSignIn={() => router.push('/login' as never)}
               />
-            </Section>
+            </SectionCard>
           ) : (
             <CurrentPositionDistanceSection
               actionLabel="Distanz berechnen"
@@ -595,7 +582,7 @@ function ParkingDetailContent() {
                       pressed && styles.sectionActionPressed,
                     ]}>
                     <Feather
-                      color="#2e3a2e"
+                      color={AppColors.textSecondary}
                       name={routeToCurrentPositionQuery.isFetching ? 'refresh-cw' : 'rotate-cw'}
                       size={14}
                     />
@@ -607,10 +594,11 @@ function ParkingDetailContent() {
         </View>
       </ScrollView>
 
-      <View pointerEvents="box-none" style={[styles.bottomDock, { bottom: 18 + bottomInset }]}>
+      <View pointerEvents="box-none" style={[styles.bottomDock, { paddingBottom: Math.max(12, bottomInset) }]}>
         <View style={styles.bottomActions}>
           <View style={styles.secondaryButtonRow}>
             <Pressable
+              accessibilityRole="button"
               onPress={handleStartNavigation}
               style={({ pressed }) => [
                 styles.secondaryButton,
@@ -618,10 +606,11 @@ function ParkingDetailContent() {
                 styles.secondaryButtonWithIcon,
                 pressed && styles.secondaryButtonPressed,
               ]}>
-              <Feather color="#2e3a2e" name="navigation" size={16} />
+              <Feather color={AppColors.textSecondary} name="navigation" size={16} />
               <Text style={styles.secondaryButtonLabel}>Navigation starten</Text>
             </Pressable>
             <Pressable
+              accessibilityRole="button"
               onPress={handleShowOnMap}
               style={({ pressed }) => [
                 styles.secondaryButton,
@@ -629,7 +618,7 @@ function ParkingDetailContent() {
                 styles.secondaryButtonWithIcon,
                 pressed && styles.secondaryButtonPressed,
               ]}>
-              <Feather color="#2e3a2e" name="map-pin" size={16} />
+              <Feather color={AppColors.textSecondary} name="map-pin" size={16} />
               <Text style={styles.secondaryButtonLabel}>Auf Karte anzeigen</Text>
             </Pressable>
           </View>
@@ -640,7 +629,7 @@ function ParkingDetailContent() {
               styles.secondaryButtonWithIcon,
               pressed && styles.secondaryButtonPressed,
             ]}>
-            <Feather color="#2e3a2e" name="share-2" size={16} />
+            <Feather color={AppColors.textSecondary} name="share-2" size={16} />
             <Text style={styles.secondaryButtonLabel}>Parkplatz teilen</Text>
           </Pressable>
         </View>
@@ -656,10 +645,13 @@ export default function ParkingDetailScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: AppColors.background,
   },
   scrollContent: {
-    paddingBottom: 180,
+    paddingBottom: 24,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   loadingContent: {
     paddingBottom: 40,
@@ -681,13 +673,13 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   helperText: {
-    color: '#6b7a6b',
+    color: AppColors.textMuted,
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
   },
   errorTitle: {
-    color: '#1e2a1e',
+    color: AppColors.text,
     fontSize: 18,
     lineHeight: 22,
     textAlign: 'center',
@@ -696,7 +688,7 @@ const styles = StyleSheet.create({
   retryButton: {
     marginTop: 6,
     borderRadius: 999,
-    backgroundColor: '#2e6b4b',
+    backgroundColor: AppColors.primary,
     paddingHorizontal: 16,
     paddingVertical: 9,
   },
@@ -704,10 +696,13 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
   retryButtonLabel: {
-    color: '#f5f3ee',
+    color: AppColors.background,
     fontSize: 13,
     lineHeight: 16,
     fontWeight: '600',
+  },
+  heroWithoutImage: {
+    height: 144,
   },
   hero: {
     height: 240,
@@ -747,13 +742,13 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 20,
     bottom: 16,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: AppColors.background,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   heroBadgeText: {
-    color: '#1e2a1e',
+    color: AppColors.text,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -766,39 +761,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    color: '#1e2a1e',
+    color: AppColors.text,
     fontSize: 24,
     lineHeight: 30,
-    fontFamily: 'serif',
+    fontWeight: '700',
   },
   description: {
     color: '#445244',
     fontSize: 14,
     lineHeight: 22,
-  },
-  section: {
-    backgroundColor: '#ffffff',
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    gap: 8,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    elevation: 3,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  sectionTitle: {
-    color: '#1e2a1e',
-    fontSize: 16,
-    lineHeight: 20,
-    fontWeight: '600',
   },
   rowItem: {
     flexDirection: 'row',
@@ -834,7 +805,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   rowBadgeLabelStamp: {
-    color: '#2e6b4b',
+    color: AppColors.primary,
   },
   rowBadgeLabelParking: {
     color: '#2f7dd7',
@@ -849,12 +820,12 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   rowMeta: {
-    color: '#6b7a6b',
+    color: AppColors.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
   emptySectionText: {
-    color: '#6b7a6b',
+    color: AppColors.textMuted,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -912,10 +883,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   bottomDock: {
-    position: 'absolute',
-    left: 18,
-    right: 18,
-    bottom: 18,
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    backgroundColor: '#f5f3ee',
+    borderTopWidth: 1,
+    borderColor: '#d7dfd3',
   },
   bottomActions: {
     gap: 8,
@@ -925,7 +897,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   secondaryButton: {
-    height: 45,
+    minHeight: 48,
+    paddingVertical: 12,
     borderRadius: 14,
     backgroundColor: '#e9e2d6',
     alignItems: 'center',
@@ -943,7 +916,7 @@ const styles = StyleSheet.create({
     opacity: 0.9,
   },
   secondaryButtonLabel: {
-    color: '#2e3a2e',
+    color: AppColors.textSecondary,
     fontSize: 13,
     lineHeight: 16,
     textAlign: 'center',

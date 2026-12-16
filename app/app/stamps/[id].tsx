@@ -1,3 +1,11 @@
+import { useCarouselEdge } from '@/hooks/use-carousel-edge';
+import { publishStampingSuccess } from '@/lib/stamping-feedback';
+import { StampCatalogInfo } from '@/components/stamp-catalog-info';
+import { StampNoticeBadge } from '@/components/stamp-notice-badge';
+import { StampNoticesSection } from '@/components/stamp-notices-section';
+import { useOfflineNotes } from '@/lib/offline-notes';
+import { useOfflineVisits } from '@/lib/offline-visits';
+import { invalidateVisitQueries } from '@/lib/query-invalidation';
 import { Feather } from '@expo/vector-icons';
 import DateTimePicker, {
   type DateTimePickerEvent,
@@ -34,6 +42,8 @@ import Markdown from 'react-native-markdown-display';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SectionCard } from '@/components/section-card';
+import { AppColors } from '@/constants/theme';
 import { LockedGuestRows } from '@/components/auth-locked-state';
 import { CurrentPositionDistanceSection } from '@/components/current-position-distance-section';
 import { DetailOverflowMenu } from '@/components/detail-overflow-menu';
@@ -57,6 +67,7 @@ import {
   type StampDetailData,
   updateStamping,
   upsertStampNote,
+  type StampNote,
   type VisitStamping,
 } from '@/lib/api';
 import { useAdminAccess, useAuth, useIdTokenClaims } from '@/lib/auth';
@@ -281,32 +292,13 @@ function SkeletonRow() {
   );
 }
 
-function Section({
-  title,
-  action,
-  children,
-}: React.PropsWithChildren<{
-  title: string;
-  action?: React.ReactNode;
-}>) {
-  return (
-    <View style={styles.section}>
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>{title}</Text>
-        {action}
-      </View>
-      {children}
-    </View>
-  );
-}
-
 function StampDetailLoadingState({ onBack }: { onBack: () => void }) {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         <View style={styles.loadingHero}>
           <Pressable onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
-            <Feather color="#1e2a1e" name="arrow-left" size={18} />
+            <Feather color={AppColors.text} name="arrow-left" size={18} />
           </Pressable>
           <View style={styles.heroBadge}>
             <Text style={styles.heroBadgeText}>Stempelstelle</Text>
@@ -321,16 +313,16 @@ function StampDetailLoadingState({ onBack }: { onBack: () => void }) {
             <SkeletonLine width="62%" />
           </View>
 
-          <Section title="Stempel in der Naehe">
+          <SectionCard title="Stempel in der Naehe">
             <SkeletonRow />
             <SkeletonRow />
             <SkeletonRow />
-          </Section>
+          </SectionCard>
 
-          <Section title="Parkplätze in der Nähe">
+          <SectionCard title="Parkplätze in der Nähe">
             <SkeletonRow />
             <SkeletonRow />
-          </Section>
+          </SectionCard>
         </View>
 
         <Text style={styles.helperText}>Lade Details aus dem OData-v4-Service...</Text>
@@ -358,13 +350,16 @@ function StampDetailContent() {
     logout,
   } = useAuth();
   const requireSignIn = useRequireSignInAction();
+  const offlineVisits = useOfflineVisits();
+  const offlineNotes = useOfflineNotes();
+  const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
   const claims = useIdTokenClaims<IdClaims>();
   const queryClient = useQueryClient();
   const { groupUserIds, selectedFriendIds, selectedMembers } = useHikingGroup();
   const stampId = Array.isArray(params.id) ? params.id[0] : params.id;
   const { data: detail, error, isFetching, isPending, isPlaceholderData, refetch } =
     useStampDetailQuery(stampId, { groupUserIds });
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { isAdmin } = useAdminAccess();
   const [isStamping, setIsStamping] = useState(false);
@@ -374,7 +369,10 @@ function StampDetailContent() {
   const [isEditingVisits, setIsEditingVisits] = useState(false);
   const [visitDrafts, setVisitDrafts] = useState<Record<string, string>>({});
   const [busyVisitId, setBusyVisitId] = useState<string | null>(null);
+  const localNote = offlineNotes.entries.find((entry) => entry.stampId === stampId);
+  const savedNoteText = localNote?.note ?? detail?.myNote?.note ?? '';
   const [noteDraft, setNoteDraft] = useState('');
+  const editBaseRef = useRef<{ base: StampNote | null } | null>(null);
   const persistedNoteRef = useRef('');
   const recentNoteSaveAtRef = useRef<number | null>(null);
   const [isSavingNote, setIsSavingNote] = useState(false);
@@ -413,7 +411,7 @@ function StampDetailContent() {
   }, [isOffline, refetch]);
   const heroImageUri = detail?.stamp.heroImageUrl?.trim() || detail?.stamp.image?.trim() || '';
   const [heroImageSize, setHeroImageSize] = useState<{ uri: string; width: number; height: number } | null>(null);
-  const heroHeight = getStampHeroHeight(windowWidth, windowHeight,
+  const heroHeight = !heroImageUri ? 144 : getStampHeroHeight(windowWidth, windowHeight,
     heroImageSize?.uri === heroImageUri ? heroImageSize : undefined);
   const stretchyHeader = useStretchyHeader(heroHeight, handleRefresh, isFetching && !isPending);
   const promptSignIn = useCallback(
@@ -431,7 +429,7 @@ function StampDetailContent() {
     setVisitDrafts(
       Object.fromEntries(detail.myVisits.map((visit) => [visit.ID, getVisitTimestamp(visit) ?? '']))
     );
-    const nextPersistedNote = detail.myNote?.note ?? '';
+    const nextPersistedNote = savedNoteText;
     setNoteDraft((currentDraft) => {
       const previousPersistedNote = persistedNoteRef.current;
       const hasUnsavedLocalChanges = currentDraft.trim() !== previousPersistedNote.trim();
@@ -449,7 +447,7 @@ function StampDetailContent() {
 
       return nextPersistedNote;
     });
-  }, [detail]);
+  }, [detail, savedNoteText]);
 
   const handleSaveNote = useCallback(async (): Promise<boolean> => {
     if (!isAuthenticated) {
@@ -457,12 +455,12 @@ function StampDetailContent() {
       return false;
     }
 
-    if (!accessToken || !stampId || isSavingNote) {
+    if ((!accessToken && !offlineNotes.isNative) || !stampId || isSavingNote) {
       return false;
     }
 
     const normalizedNote = noteDraft.trim();
-    const persistedNote = detail?.myNote?.note ?? '';
+    const persistedNote = savedNoteText;
     if (normalizedNote === persistedNote.trim()) {
       return true;
     }
@@ -475,10 +473,17 @@ function StampDetailContent() {
     const stampDetailKey = queryKeys.stampDetail(claims?.sub, stampId, groupUserIds);
 
     try {
-      requireOnlineForWrite(canPerformWrites, 'Notizen koennen nur online gespeichert werden.');
       setIsSavingNote(true);
+      if (offlineNotes.isNative) {
+        await offlineNotes.save(stampId, normalizedNote, editBaseRef.current ? editBaseRef.current.base : detail?.myNote ?? null);
+        editBaseRef.current = null;
+        persistedNoteRef.current = normalizedNote;
+        setNoteDraft(normalizedNote);
+        return true;
+      }
+      requireOnlineForWrite(canPerformWrites, 'Notizen koennen nur online gespeichert werden.');
 
-      const savedNote = await upsertStampNote(accessToken, stampId, normalizedNote);
+      const savedNote = await upsertStampNote(accessToken!, stampId, normalizedNote);
       const persistedNote = {
         ID: savedNote.ID || detail?.myNote?.ID || `note-${stampId}`,
         stamp_ID: savedNote.stamp_ID || stampId,
@@ -522,11 +527,11 @@ function StampDetailContent() {
     }
   }, [
     accessToken,
+    offlineNotes,
+    savedNoteText,
+    detail?.myNote,
     canPerformWrites,
     claims?.sub,
-    detail?.myNote?.ID,
-    detail?.myNote?.createdAt,
-    detail?.myNote?.note,
     groupUserIds,
     isSavingNote,
     isAuthenticated,
@@ -611,6 +616,16 @@ function StampDetailContent() {
 
   function handleShowOnMap() {
     if (!detail?.stamp.ID) {
+      return;
+    }
+
+    if (
+      typeof detail.stamp.latitude !== 'number' ||
+      !Number.isFinite(detail.stamp.latitude) ||
+      typeof detail.stamp.longitude !== 'number' ||
+      !Number.isFinite(detail.stamp.longitude)
+    ) {
+      Alert.alert('Kartenansicht nicht möglich', 'Diese Stempelstelle hat keine Koordinaten.');
       return;
     }
 
@@ -863,6 +878,20 @@ function StampDetailContent() {
       return;
     }
 
+    if (offlineVisits.canRecord) {
+      const localStamp = detail?.stamp;
+      if (!localStamp) return;
+      setIsStamping(true);
+      try {
+        await offlineVisits.record(localStamp);
+        setStampSuccessMessage('Besuch auf diesem Gerät gespeichert.');
+        setIsStampSuccessToastVisible(true);
+      } catch (error) {
+        Alert.alert('Besuch nicht gespeichert', error instanceof Error ? error.message : 'Bitte erneut versuchen.');
+      } finally { setIsStamping(false); }
+      return;
+    }
+
     const nowIsoTimestamp = new Date().toISOString();
     const optimisticVisitId = `optimistic-${stampId}-${Date.now()}`;
     const stampSnapshot = detail?.stamp ?? null;
@@ -892,7 +921,7 @@ function StampDetailContent() {
     setIsStamping(true);
 
     try {
-      requireOnlineForWrite(canPerformWrites, 'Stempeln ist nur online verfuegbar.');
+      requireOnlineForWrite(canPerformWrites, 'Stempeln ist nur online verfügbar.');
 
       await Promise.all([
         queryClient.cancelQueries({ queryKey: mapDataKey }),
@@ -1055,6 +1084,7 @@ function StampDetailContent() {
       });
 
       const createdStamping = await createStamping(accessToken, stampId);
+      if (createdStamping.ID && claims?.sub) publishStampingSuccess({ owner: claims.sub, visitIds: [createdStamping.ID] });
       const persistedVisitTimestamp =
         createdStamping.visitedAt || createdStamping.createdAt || nowIsoTimestamp;
       const persistedVisit: VisitStamping = {
@@ -1151,10 +1181,8 @@ function StampDetailContent() {
         };
       });
 
-      await queryClient.invalidateQueries();
-      queryClient.removeQueries({ type: 'inactive' });
-      setStampSuccessMessage('Stempel erfolgreich gesetzt.');
-      setIsStampSuccessToastVisible(true);
+      await invalidateVisitQueries(queryClient);
+
     } catch (nextError) {
       rollbackOptimisticUpdates();
       if (isNetworkUnavailableError(nextError)) {
@@ -1191,7 +1219,7 @@ function StampDetailContent() {
     }
 
     try {
-      requireOnlineForWrite(canPerformWrites, 'Besuche koennen nur online geloescht werden.');
+      requireOnlineForWrite(canPerformWrites, 'Besuche können nur online geloescht werden.');
       setBusyVisitId(stampingId);
       await deleteStamping(accessToken, stampingId);
       removeVisitFromCaches(stampingId);
@@ -1218,7 +1246,7 @@ function StampDetailContent() {
 
   function confirmDeleteVisit(stampingId: string) {
     if (!canPerformWrites) {
-      Alert.alert('Offline', 'Besuche koennen nur online geloescht werden.');
+      Alert.alert('Offline', 'Besuche können nur online geloescht werden.');
       return;
     }
 
@@ -1244,7 +1272,7 @@ function StampDetailContent() {
     }
 
     try {
-      requireOnlineForWrite(canPerformWrites, 'Besuche koennen nur online bearbeitet werden.');
+      requireOnlineForWrite(canPerformWrites, 'Besuche können nur online bearbeitet werden.');
       setBusyVisitId(stampingId);
       setVisitDrafts((current) => ({
         ...current,
@@ -1275,7 +1303,7 @@ function StampDetailContent() {
 
   function handleToggleVisitEditing() {
     if (!canPerformWrites && !isEditingVisits) {
-      Alert.alert('Offline', 'Besuche koennen nur online bearbeitet werden.');
+      Alert.alert('Offline', 'Besuche können nur online bearbeitet werden.');
       return;
     }
 
@@ -1331,7 +1359,7 @@ function StampDetailContent() {
   }
 
   const selectedStamp = detail?.stamp;
-  const persistedNote = detail?.myNote?.note ?? '';
+  const persistedNote = savedNoteText;
   const normalizedNoteDraft = noteDraft.trim();
   const isNoteTooLong = normalizedNoteDraft.length > STAMP_NOTE_MAX_LENGTH;
   const isNoteDirty = normalizedNoteDraft !== persistedNote.trim();
@@ -1421,6 +1449,7 @@ function StampDetailContent() {
     });
   }, [detail, heroImageUri, selectedStamp]);
 
+  const edge = useCarouselEdge(activeCarouselIndex, carouselImages.length, zoomedImageId !== null);
   const openImageCarousel = useCallback((startIndex = 0) => {
     if (carouselImages.length === 0) {
       return;
@@ -1667,8 +1696,8 @@ function StampDetailContent() {
 
   const showLeaveDialog = useCallback((onDiscard: () => void, onSave: () => void) => {
     Alert.alert(
-      'Aenderungen speichern?',
-      'Du hast ungespeicherte Aenderungen. Moechtest du speichern oder verwerfen?',
+      'Änderungen speichern?',
+      'Du hast ungespeicherte Änderungen. Moechtest du speichern oder verwerfen?',
       [
         { text: 'Abbrechen', style: 'cancel' },
         { text: 'Verwerfen', style: 'destructive', onPress: onDiscard },
@@ -1823,7 +1852,7 @@ function StampDetailContent() {
   const isPullRefreshing = isFetching && !isPending;
 
   return (
-    <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
+    <SafeAreaView key={fontScale} edges={['top', 'bottom']} style={styles.safeArea}>
       <StampingSuccessToast
         message={stampSuccessMessage}
         onHide={() => setIsStampSuccessToastVisible(false)}
@@ -1836,7 +1865,7 @@ function StampDetailContent() {
           ref={stretchyHeader.scrollRef}
           alwaysBounceVertical
           bounces
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: 232 + bottomInset }]}
+          contentContainerStyle={styles.scrollContent}
           onScroll={stretchyHeader.onScroll}
           scrollEventThrottle={16}
           overScrollMode="never"
@@ -1845,7 +1874,7 @@ function StampDetailContent() {
               <RefreshControl
                 onRefresh={handleRefresh}
                 refreshing={isPullRefreshing}
-                tintColor="#2e6b4b"
+                tintColor={AppColors.primary}
               />
             ) : undefined
           }
@@ -1863,7 +1892,7 @@ function StampDetailContent() {
                           current?.uri === heroImageUri && current.width === source.width && current.height === source.height
                             ? current
                             : { uri: heroImageUri, width: source.width, height: source.height })}
-                        source={buildAuthenticatedImageSource(heroImageUri, accessToken)}
+                        source={buildAuthenticatedImageSource(heroImageUri, accessToken, { width: 1024 })}
                         style={styles.heroImage}
                       />
                       <View style={styles.heroImageOverlay} />
@@ -1882,14 +1911,14 @@ function StampDetailContent() {
                   ]}
                 />
               ) : null}
-              <Pressable onPress={handleBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
-                <Feather color="#1e2a1e" name="arrow-left" size={18} />
+              <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={handleBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
+                <Feather color={AppColors.text} name="arrow-left" size={18} />
               </Pressable>
 
-              <View style={styles.topRightActions}>
+              <View style={[styles.topRightActions, fontScale >= 1.5 && styles.topRightActionsLargeText]}>
                 <View style={[styles.statusPill, visited ? styles.statusPillVisited : styles.statusPillOpen]}>
                   <Feather
-                    color={visited ? '#2e6b4b' : '#7a6a4a'}
+                    color={visited ? AppColors.primary : '#7a6a4a'}
                     name={visited ? 'check' : 'x'}
                     size={11}
                   />
@@ -1902,6 +1931,8 @@ function StampDetailContent() {
                   </Text>
                 </View>
                 <Pressable
+                  accessibilityLabel="Stempelstelle teilen"
+                  accessibilityRole="button"
                   onPress={handleShare}
                   style={({ pressed }) => [styles.shareHeaderButton, pressed && styles.topButtonPressed]}>
                   <Feather color="#3a4f84" name="share-2" size={14} />
@@ -1920,7 +1951,6 @@ function StampDetailContent() {
                           }),
                       },
                     ]}
-                    topOffset={insets.top + 58}
                   />
                 ) : null}
               </View>
@@ -1944,7 +1974,9 @@ function StampDetailContent() {
             ) : null}
 
             <View style={styles.body}>
-              <Text style={styles.title}>{stamp.name}</Text>
+              <Text textBreakStrategy="balanced" style={styles.title}>{stamp.name}</Text>
+              <StampCatalogInfo stamp={stamp} />
+              <StampNoticesSection key={stamp.ID} stampId={stamp.ID} value={stamp.activeNotices} />
               {stamp.description?.trim() ? (
                 <Text style={styles.description}>{stamp.description.trim()}</Text>
               ) : showDeferredSkeletons ? (
@@ -1958,7 +1990,7 @@ function StampDetailContent() {
               )}
 
               {!isGuest ? (
-                <Section action={<GroupSelector />} title="Wandergruppe">
+                <SectionCard action={<GroupSelector />} title="Wandergruppe">
                   {selectedFriendIds.length > 0 ? (
                     <>
                       <Text style={styles.groupSummary}>
@@ -2016,11 +2048,11 @@ function StampDetailContent() {
                       Wähle Freunde aus, um den gemeinsamen Fortschritt zu sehen.
                     </Text>
                   )}
-                </Section>
+                </SectionCard>
               ) : null}
 
               {isGuest || detail.myVisits.length > 0 ? (
-                <Section
+                <SectionCard
                   title="Meine bisherigen Besuche"
                   action={
                     !isGuest && detail.myVisits.length > 0 ? (
@@ -2054,7 +2086,7 @@ function StampDetailContent() {
                         {isEditingVisits ? (
                           <View style={styles.visitInlineRow}>
                             <Pressable
-                              disabled={busyVisitId === visit.ID || !canPerformWrites}
+                              disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
                               onPress={() => openVisitPicker(visit.ID, visitDrafts[visit.ID])}
                               style={({ pressed }) => [
                                 styles.visitPickerButton,
@@ -2072,7 +2104,7 @@ function StampDetailContent() {
                               <Feather color="#637062" name="calendar" size={16} />
                             </Pressable>
                             <Pressable
-                              disabled={busyVisitId === visit.ID || !canPerformWrites}
+                              disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
                               onPress={() => confirmDeleteVisit(visit.ID)}
                               style={({ pressed }) => [
                                 styles.visitActionButton,
@@ -2095,25 +2127,42 @@ function StampDetailContent() {
                       </View>
                     ))
                   )}
-                </Section>
+                </SectionCard>
               ) : null}
 
               {isGuest ? (
-                <Section title="Meine Notiz">
+                <SectionCard title="Meine Notiz">
                   <LockedGuestRows
                     body="Melde dich an, um persönliche Notizen zu dieser Stempelstelle zu speichern."
                     onSignIn={() => router.push('/login' as never)}
                   />
-                </Section>
+                </SectionCard>
               ) : (
                 <StampNoteSection
+                  syncStatus={offlineNotes.isNative ? offlineNotes.storageError ?? (!offlineNotes.ready
+                    ? 'Lokaler Notizspeicher wird geladen.'
+                    : localNote?.status === 'conflict' ? 'Konflikt: Die Notiz wurde auf einem anderen Gerät geändert.'
+                    : localNote?.status === 'error' ? 'Übertragung fehlgeschlagen. Notiz bleibt auf diesem Gerät; erneuter Versuch folgt.'
+                    : localNote ? (offlineNotes.syncing ? 'Notiz wird synchronisiert …' : 'Auf Gerät gespeichert · Synchronisierung ausstehend')
+                    : 'Notiz synchronisiert') : undefined}
+                  remoteNote={localNote?.status === 'conflict' ? localNote.remote?.note ?? '' : undefined}
+                  onResolve={localNote?.status === 'conflict' ? (choice) => {
+                    const remoteText = localNote.remote?.note ?? '';
+                    void offlineNotes.resolve(stampId!, choice).then(() => {
+                      if (choice === 'remote') { persistedNoteRef.current = remoteText; setNoteDraft(remoteText); }
+                    }).catch((e) => Alert.alert('Speichern fehlgeschlagen', e.message));
+                  } : undefined}
+                  onRetry={offlineNotes.storageError || localNote?.status === 'error' ? () => { void offlineNotes.retry(); } : undefined}
                   isDirty={isNoteDirty}
                   isSaving={isSavingNote}
                   isTooLong={isNoteTooLong}
                   maxLength={STAMP_NOTE_MAX_LENGTH}
                   noteDraft={noteDraft}
                   noteLength={normalizedNoteDraft.length}
-                  onChangeNote={setNoteDraft}
+                  onChangeNote={(value) => {
+                    if (!editBaseRef.current) editBaseRef.current = { base: detail?.myNote ?? null };
+                    setNoteDraft(value);
+                  }}
                   onSave={() => {
                     void handleSaveNote();
                   }}
@@ -2121,12 +2170,12 @@ function StampDetailContent() {
               )}
 
               {isGuest ? (
-                <Section title="Von aktueller Position">
+                <SectionCard title="Von aktueller Position">
                   <LockedGuestRows
                     body="Melde dich an, um Distanz, Höhenmeter und Reisezeit von deinem Standort zu berechnen."
                     onSignIn={() => router.push('/login' as never)}
                   />
-                </Section>
+                </SectionCard>
               ) : (
                 <CurrentPositionDistanceSection
                   actionLabel="Distanz berechnen"
@@ -2188,7 +2237,7 @@ function StampDetailContent() {
                           styles.sectionActionPressed,
                         ]}>
                         <Feather
-                          color="#2e3a2e"
+                          color={AppColors.textSecondary}
                           name={routeToCurrentPositionQuery.isFetching ? 'refresh-cw' : 'rotate-cw'}
                           size={14}
                         />
@@ -2198,7 +2247,7 @@ function StampDetailContent() {
                 </CurrentPositionDistanceSection>
               )}
 
-              <Section title="Parkplätze in der Nähe">
+              <SectionCard title="Parkplätze in der Nähe">
                 {isGuest ? (
                   <LockedGuestRows
                     body="Melde dich an, um nahe Parkplätze und Reisezeiten zu sehen."
@@ -2237,9 +2286,9 @@ function StampDetailContent() {
                 ) : (
                   <Text style={styles.emptySectionText}>Keine Parkplätze in der Nähe gefunden.</Text>
                 )}
-              </Section>
+              </SectionCard>
 
-              <Section title="Stempel in der Nähe">
+              <SectionCard title="Stempel in der Nähe">
                 {isGuest ? (
                   <LockedGuestRows
                     body="Melde dich an, um nahe Stempelstellen und Reisezeiten zu sehen."
@@ -2265,7 +2314,7 @@ function StampDetailContent() {
                         <Image
                           cachePolicy="disk"
                           contentFit="cover"
-                          source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken)}
+                          source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
                           style={styles.rowArtwork}
                         />
                       ) : (
@@ -2277,6 +2326,7 @@ function StampDetailContent() {
                         <Text style={styles.rowTitle}>
                           {neighbor.number || '--'} {'\u2022'} {neighbor.name}
                         </Text>
+                        <StampNoticeBadge value={neighbor.activeNotices} />
                         <Text style={styles.rowMeta}>
                           {formatDistance(neighbor.distanceKm)}
                           {neighbor.durationMinutes ? ` • ${formatDuration(neighbor.durationMinutes)}` : ''}
@@ -2298,9 +2348,9 @@ function StampDetailContent() {
                     </Text>
                   </View>
                 )}
-              </Section>
+              </SectionCard>
 
-              <Section title="Freunde hier gewesen">
+              <SectionCard title="Freunde hier gewesen">
                 {isGuest ? (
                   <LockedGuestRows
                     body="Melde dich an, um Besuche deiner Freunde zu sehen."
@@ -2323,21 +2373,26 @@ function StampDetailContent() {
                 ) : (
                   <Text style={styles.emptySectionText}>Noch keine Freundesbesuche fuer diese Stelle.</Text>
                 )}
-              </Section>
+              </SectionCard>
 
             </View>
           </Animated.View>
         </Animated.ScrollView>
         </AndroidHeaderGesture>
         {!stretchyHeader.usesNativeBounce && isPullRefreshing ? (
-          <ActivityIndicator color="#2e6b4b" style={styles.refreshIndicator} />
+          <ActivityIndicator color={AppColors.primary} style={styles.refreshIndicator} />
         ) : null}
       </View>
 
-      <View pointerEvents="box-none" style={[styles.bottomDock, { bottom: 18 + bottomInset }]}>
+      <ScrollView style={{ flexGrow: 0, maxHeight: fontScale >= 1.5 ? '45%' : undefined }} contentContainerStyle={[styles.bottomDock, { paddingBottom: Math.max(12, bottomInset) }]} showsVerticalScrollIndicator={fontScale >= 1.5}>
+        {isStampSuccessToastVisible ? (
+          <Text accessible={false} style={styles.stampSavedHint}>{stampSuccessMessage}</Text>
+        ) : null}
         <View style={styles.bottomActions}>
-          <View style={styles.secondaryButtonRow}>
+          <View style={[styles.secondaryButtonRow, fontScale >= 1.5 && { flexDirection: 'column' }]}>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Navigation starten"
               onPress={handleStartNavigation}
               style={({ pressed }) => [
                 styles.secondaryButton,
@@ -2345,10 +2400,12 @@ function StampDetailContent() {
                 styles.secondaryButtonWithIcon,
                 pressed && styles.secondaryButtonPressed,
               ]}>
-              <Feather color="#2e3a2e" name="navigation" size={16} />
+              <Feather color={AppColors.textSecondary} name="navigation" size={16} />
               <Text style={styles.secondaryButtonLabel}>Navigation starten</Text>
             </Pressable>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Auf Karte anzeigen"
               onPress={handleShowOnMap}
               style={({ pressed }) => [
                 styles.secondaryButton,
@@ -2356,11 +2413,11 @@ function StampDetailContent() {
                 styles.secondaryButtonWithIcon,
                 pressed && styles.secondaryButtonPressed,
               ]}>
-              <Feather color="#2e3a2e" name="map-pin" size={16} />
+              <Feather color={AppColors.textSecondary} name="map-pin" size={16} />
               <Text style={styles.secondaryButtonLabel}>Auf Karte anzeigen</Text>
             </Pressable>
           </View>
-          {!isGuest ? (
+          {!isGuest && selectedFriendIds.length > 0 ? (
             <Pressable
               accessibilityRole="button"
               disabled={!accessToken || !canPerformWrites}
@@ -2374,7 +2431,7 @@ function StampDetailContent() {
               <Text style={styles.groupStampButtonLabel}>Für Gruppe stempeln</Text>
             </Pressable>
           ) : null}
-          <StampPressStage enabled={!isStamping && (isGuest || canPerformWrites)} style={styles.primaryStampStage}>
+          <StampPressStage enabled={!isStamping && (isGuest || canRecordVisit)} style={styles.primaryStampStage}>
             {({ buttonAnimatedStyle, isTouchActive, onPressIn, onPressOut }) => (
               <Animated.View
                 style={[
@@ -2383,17 +2440,19 @@ function StampDetailContent() {
                   buttonAnimatedStyle,
                 ]}>
                 <Pressable
-                  disabled={isStamping || (!isGuest && !canPerformWrites)}
+                  accessibilityRole="button"
+                  accessibilityLabel={isGuest ? 'Anmelden zum Stempeln' : isStamping ? 'Stemple...' : visited ? 'Erneut stempeln' : 'Besuch stempeln'}
+                  disabled={isStamping || (!isGuest && !canRecordVisit)}
                   onPress={handlePrimaryStampButtonPress}
                   onPressIn={onPressIn}
                   onPressOut={onPressOut}
                   style={({ pressed }) => [
                     styles.primaryButton,
                     styles.primaryButtonWithIcon,
-                    (isStamping || (!isGuest && !canPerformWrites)) && styles.primaryButtonDisabled,
-                    pressed && !isStamping && (isGuest || canPerformWrites) && styles.primaryButtonPressed,
+                    (isStamping || (!isGuest && !canRecordVisit)) && styles.primaryButtonDisabled,
+                    pressed && !isStamping && (isGuest || canRecordVisit) && styles.primaryButtonPressed,
                   ]}>
-                  <Feather color="#f5f3ee" name={visited ? 'refresh-cw' : 'check-circle'} size={16} />
+                  <Feather color={AppColors.background} name={visited ? 'refresh-cw' : 'check-circle'} size={16} />
                   <Text style={styles.primaryButtonLabel}>
                     {isGuest
                       ? 'Anmelden zum Stempeln'
@@ -2408,7 +2467,7 @@ function StampDetailContent() {
             )}
           </StampPressStage>
         </View>
-      </View>
+      </ScrollView>
 
       <GroupStampDialog
         currentUserAlreadyStamped={visited}
@@ -2416,8 +2475,7 @@ function StampDetailContent() {
         onClose={() => setIsGroupStampDialogVisible(false)}
         onSuccess={() => {
           setIsGroupStampDialogVisible(false);
-          setStampSuccessMessage('Gruppenstempel erfolgreich gesetzt.');
-          setIsStampSuccessToastVisible(true);
+
           void refetch();
         }}
         stampId={stamp.ID}
@@ -2481,7 +2539,7 @@ function StampDetailContent() {
                     activeCarouselIndex <= 0 && styles.webCarouselNavButtonDisabled,
                     pressed && activeCarouselIndex > 0 && styles.topButtonPressed,
                   ]}>
-                  <Feather color="#f5f3ee" name="chevron-left" size={18} />
+                  <Feather color={AppColors.background} name="chevron-left" size={18} />
                   <Text style={styles.webCarouselNavButtonLabel}>Zurück</Text>
                 </Pressable>
 
@@ -2494,7 +2552,7 @@ function StampDetailContent() {
                     pressed && activeCarouselIndex < carouselImages.length - 1 && styles.topButtonPressed,
                   ]}>
                   <Text style={styles.webCarouselNavButtonLabel}>Weiter</Text>
-                  <Feather color="#f5f3ee" name="chevron-right" size={18} />
+                  <Feather color={AppColors.background} name="chevron-right" size={18} />
                 </Pressable>
               </View>
 
@@ -2520,7 +2578,10 @@ function StampDetailContent() {
               ) : null}
             </View>
           ) : (
+            <Animated.View {...edge.handlers} style={{ flex: 1, transform: [{ translateX: edge.offset }] }}>
             <FlatList
+              bounces={edge.bounces}
+              overScrollMode="never"
               data={carouselImages}
               getItemLayout={(_, index) => ({
                 index,
@@ -2593,6 +2654,7 @@ function StampDetailContent() {
               )}
               showsHorizontalScrollIndicator={false}
             />
+            </Animated.View>
           )}
 
           <View style={[styles.carouselTopBar, { top: insets.top + 12 }]}>
@@ -2600,7 +2662,7 @@ function StampDetailContent() {
               hitSlop={14}
               onPress={closeImageCarousel}
               style={({ pressed }) => [styles.carouselCloseButton, pressed && styles.topButtonPressed]}>
-              <Feather color="#f5f3ee" name="x" size={18} />
+              <Feather color={AppColors.background} name="x" size={18} />
             </Pressable>
             {showNearbyCarouselPill ? (
               <View style={styles.carouselNearbyPill}>
@@ -2624,7 +2686,7 @@ function StampDetailContent() {
                 display="spinner"
                 mode="datetime"
                 onChange={handlePickerChange}
-                textColor="#1e2a1e"
+                textColor={AppColors.text}
                 themeVariant="light"
                 value={pickerState.value}
               />
@@ -2666,16 +2728,21 @@ function StampDetailContent() {
 }
 
 export default function StampDetailScreen() {
-  return <StampDetailContent />;
+  const claims = useIdTokenClaims<IdClaims>();
+  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  return <StampDetailContent key={`${claims?.sub ?? 'guest'}:${params.id}`} />;
 }
 
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: AppColors.background,
   },
   scrollContent: {
-    paddingBottom: 180,
+    paddingBottom: 24,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
   },
   scrollViewport: {
     flex: 1,
@@ -2687,7 +2754,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     padding: 8,
     borderRadius: 20,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: AppColors.background,
   },
   loadingContent: {
     paddingBottom: 40,
@@ -2700,6 +2767,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     paddingHorizontal: 18,
     paddingTop: 16,
+  },
+  heroWithoutImage: {
+    height: 144,
   },
   hero: {
     height: 240,
@@ -2726,8 +2796,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(245, 243, 238, 0.08)',
   },
   topButton: {
-    width: 40,
-    height: 40,
+    width: 48,
+    height: 48,
     borderRadius: 12,
     backgroundColor: 'rgba(240,233,221,0.96)',
     alignItems: 'center',
@@ -2744,8 +2814,16 @@ const styles = StyleSheet.create({
     gap: 12,
     alignItems: 'center',
   },
+  topRightActionsLargeText: {
+    left: 72,
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
   shareHeaderButton: {
-    minHeight: 32,
+    flexShrink: 1,
+    paddingVertical: 8,
+    minHeight: 48,
     borderRadius: 10,
     backgroundColor: '#edf2fc',
     alignItems: 'center',
@@ -2753,19 +2831,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 6,
     paddingHorizontal: 10,
-    shadowColor: '#141e14',
+    shadowColor: AppColors.shadow,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
     elevation: 3,
   },
   shareHeaderButtonLabel: {
+    flexShrink: 1,
     color: '#3a4f84',
     fontSize: 12,
-    lineHeight: 16,
     fontWeight: '700',
   },
   statusPill: {
+    flexShrink: 1,
+    paddingVertical: 8,
     minHeight: 40,
     borderRadius: 12,
     paddingHorizontal: 14,
@@ -2781,28 +2861,27 @@ const styles = StyleSheet.create({
     backgroundColor: '#f0e9dd',
   },
   statusPillLabel: {
+    flexShrink: 1,
     fontSize: 12,
-    lineHeight: 16,
   },
   statusPillLabelVisited: {
-    color: '#2e6b4b',
+    color: AppColors.primary,
   },
   statusPillLabelOpen: {
-    color: '#7a6a4a',
+    color: '#71592f',
   },
   heroBadge: {
     position: 'absolute',
     left: 20,
     bottom: 16,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: AppColors.background,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   heroBadgeText: {
-    color: '#1e2a1e',
+    color: AppColors.text,
     fontSize: 12,
-    lineHeight: 16,
   },
   heroCaptionWrap: {
     paddingHorizontal: 20,
@@ -2812,7 +2891,6 @@ const styles = StyleSheet.create({
   heroCaptionBody: {
     color: '#5a675a',
     fontSize: 13,
-    lineHeight: 18,
     textAlign: 'center',
   },
   heroCaptionParagraph: {
@@ -2821,7 +2899,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   heroCaptionStrong: {
-    color: '#2e3a2e',
+    color: AppColors.textSecondary,
     fontWeight: '700',
   },
   heroCaptionLink: {
@@ -2837,21 +2915,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    color: '#1e2a1e',
+    color: AppColors.text,
     fontSize: 24,
     lineHeight: 30,
     fontFamily: 'serif',
+    ...Platform.select({ web: { textWrap: 'balance' } }),
   },
   description: {
     color: '#445244',
     fontSize: 14,
-    lineHeight: 22,
     marginTop: 8,
   },
   groupSummary: {
     color: '#445244',
     fontSize: 13,
-    lineHeight: 18,
   },
   groupMemberList: {
     gap: 7,
@@ -2864,42 +2941,16 @@ const styles = StyleSheet.create({
   },
   groupMemberName: {
     flex: 1,
-    color: '#1e2a1e',
+    color: AppColors.text,
     fontSize: 13,
-    lineHeight: 17,
   },
   groupMemberStatus: {
-    color: '#6b7a6b',
+    color: AppColors.textMuted,
     fontSize: 12,
-    lineHeight: 16,
-  },
-  section: {
-    backgroundColor: '#ffffff',
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    gap: 8,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    elevation: 3,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  sectionTitle: {
-    color: '#1e2a1e',
-    fontSize: 16,
-    lineHeight: 20,
-    fontWeight: '600',
   },
   sectionAction: {
     borderRadius: 999,
-    backgroundColor: '#eef4ef',
+    backgroundColor: AppColors.actionSurface,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
@@ -2907,9 +2958,8 @@ const styles = StyleSheet.create({
     opacity: 0.82,
   },
   sectionActionLabel: {
-    color: '#2e6b4b',
+    color: AppColors.primary,
     fontSize: 12,
-    lineHeight: 16,
     fontWeight: '600',
   },
   rowItem: {
@@ -2943,10 +2993,9 @@ const styles = StyleSheet.create({
   },
   rowBadgeLabel: {
     fontSize: 12,
-    lineHeight: 16,
   },
   rowBadgeLabelStamp: {
-    color: '#2e6b4b',
+    color: AppColors.primary,
   },
   rowBadgeLabelParking: {
     color: '#2f7dd7',
@@ -2964,7 +3013,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: '#eef4ef',
+    backgroundColor: AppColors.actionSurface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2974,12 +3023,10 @@ const styles = StyleSheet.create({
   rowTitle: {
     color: '#111111',
     fontSize: 13,
-    lineHeight: 16,
   },
   rowMeta: {
-    color: '#6b7a6b',
+    color: AppColors.textMuted,
     fontSize: 12,
-    lineHeight: 16,
   },
   simpleItem: {
     gap: 2,
@@ -3011,16 +3058,15 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 42,
     borderRadius: 12,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: AppColors.background,
     paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   visitPickerLabel: {
-    color: '#1e2a1e',
+    color: AppColors.text,
     fontSize: 13,
-    lineHeight: 16,
   },
   visitActionButton: {
     minHeight: 38,
@@ -3041,18 +3087,15 @@ const styles = StyleSheet.create({
   visitDeleteLabel: {
     color: '#6f5e40',
     fontSize: 12,
-    lineHeight: 16,
     fontWeight: '600',
   },
   simpleItemTitle: {
-    color: '#6b7a6b',
+    color: AppColors.textMuted,
     fontSize: 12,
-    lineHeight: 16,
   },
   emptySectionText: {
-    color: '#6b7a6b',
+    color: AppColors.textMuted,
     fontSize: 12,
-    lineHeight: 16,
   },
   emptyNearbyStampsState: {
     alignItems: 'center',
@@ -3065,11 +3108,19 @@ const styles = StyleSheet.create({
   emptyNearbyStampsText: {
     textAlign: 'center',
   },
+  stampSavedHint: {
+    color: AppColors.primary,
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+    paddingBottom: 8,
+  },
   bottomDock: {
-    position: 'absolute',
-    left: 18,
-    right: 18,
-    bottom: 18,
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    backgroundColor: '#f5f3ee',
+    borderTopWidth: 1,
+    borderColor: '#d7dfd3',
     overflow: 'visible',
   },
   bottomActions: {
@@ -3081,7 +3132,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   secondaryButton: {
-    height: 45,
+    minHeight: 48,
+    paddingVertical: 12,
     borderRadius: 14,
     backgroundColor: '#e9e2d6',
     alignItems: 'center',
@@ -3099,9 +3151,9 @@ const styles = StyleSheet.create({
     opacity: 0.9,
   },
   secondaryButtonLabel: {
-    color: '#2e3a2e',
+    flexShrink: 1,
+    color: AppColors.textSecondary,
     fontSize: 13,
-    lineHeight: 16,
     textAlign: 'center',
   },
   groupStampButton: {
@@ -3115,9 +3167,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   groupStampButtonLabel: {
+    flexShrink: 1,
     color: '#59483f',
     fontSize: 13,
-    lineHeight: 16,
     fontWeight: '600',
   },
   primaryStampStage: {
@@ -3126,7 +3178,7 @@ const styles = StyleSheet.create({
   },
   primaryButtonShadow: {
     borderRadius: 14,
-    backgroundColor: '#2e6b4b',
+    backgroundColor: AppColors.primary,
     shadowColor: '#132217',
     shadowOffset: { width: 0, height: 9 },
     shadowOpacity: 0.28,
@@ -3140,9 +3192,10 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   primaryButton: {
-    height: 48,
+    minHeight: 48,
+    paddingVertical: 12,
     borderRadius: 14,
-    backgroundColor: '#2e6b4b',
+    backgroundColor: AppColors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3159,9 +3212,9 @@ const styles = StyleSheet.create({
     transform: [{ translateY: 2 }, { scale: 0.99 }],
   },
   primaryButtonLabel: {
-    color: '#f5f3ee',
+    flexShrink: 1,
+    color: AppColors.background,
     fontSize: 13,
-    lineHeight: 16,
     textAlign: 'center',
   },
   carouselScreen: {
@@ -3197,9 +3250,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   webCarouselFallbackTitle: {
-    color: '#f5f3ee',
+    color: AppColors.background,
     fontSize: 15,
-    lineHeight: 20,
     fontWeight: '600',
     textAlign: 'center',
   },
@@ -3217,7 +3269,6 @@ const styles = StyleSheet.create({
   webCarouselFallbackButtonLabel: {
     color: '#b4d6ff',
     fontSize: 13,
-    lineHeight: 16,
     fontWeight: '600',
   },
   webCarouselNavRow: {
@@ -3243,9 +3294,8 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   webCarouselNavButtonLabel: {
-    color: '#f5f3ee',
+    color: AppColors.background,
     fontSize: 13,
-    lineHeight: 16,
     fontWeight: '600',
   },
   carouselTopBar: {
@@ -3267,9 +3317,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   carouselCounterLabel: {
-    color: '#f5f3ee',
+    color: AppColors.background,
     fontSize: 13,
-    lineHeight: 16,
     fontWeight: '600',
     backgroundColor: 'rgba(29, 38, 31, 0.88)',
     borderRadius: 10,
@@ -3288,7 +3337,6 @@ const styles = StyleSheet.create({
   carouselNearbyPillLabel: {
     color: '#2f7dd7',
     fontSize: 12,
-    lineHeight: 16,
     fontWeight: '600',
   },
   carouselSlide: {
@@ -3320,23 +3368,20 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   carouselCaptionTitle: {
-    color: '#f5f3ee',
+    color: AppColors.background,
     fontSize: 16,
-    lineHeight: 20,
     fontWeight: '600',
     textAlign: 'center',
   },
   carouselCaptionSubtitle: {
     color: '#ccd5cb',
     fontSize: 12,
-    lineHeight: 16,
     textAlign: 'center',
     marginBottom: 4,
   },
   carouselCaptionBody: {
     color: '#e6ede4',
     fontSize: 13,
-    lineHeight: 18,
   },
   carouselCaptionParagraph: {
     marginTop: 2,
@@ -3344,7 +3389,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   carouselCaptionStrong: {
-    color: '#f5f3ee',
+    color: AppColors.background,
     fontWeight: '700',
   },
   carouselCaptionLink: {
@@ -3357,7 +3402,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalCard: {
-    backgroundColor: '#fffaf0',
+    backgroundColor: AppColors.discoverySurface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
@@ -3366,9 +3411,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   modalTitle: {
-    color: '#1e2a1e',
+    color: AppColors.text,
     fontSize: 18,
-    lineHeight: 24,
     fontWeight: '700',
     textAlign: 'center',
   },
@@ -3384,21 +3428,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modalButtonPrimary: {
-    backgroundColor: '#2e6b4b',
+    backgroundColor: AppColors.primary,
   },
   modalButtonSecondary: {
     backgroundColor: '#e9e2d6',
   },
   modalButtonPrimaryLabel: {
-    color: '#f5f3ee',
+    color: AppColors.background,
     fontSize: 13,
-    lineHeight: 16,
     fontWeight: '600',
   },
   modalButtonSecondaryLabel: {
-    color: '#2e3a2e',
+    color: AppColors.textSecondary,
     fontSize: 13,
-    lineHeight: 16,
     fontWeight: '600',
   },
   centered: {
@@ -3411,20 +3453,17 @@ const styles = StyleSheet.create({
   helperText: {
     color: '#496149',
     fontSize: 15,
-    lineHeight: 22,
     textAlign: 'center',
   },
   errorTitle: {
     color: '#3d2a15',
     fontSize: 22,
-    lineHeight: 28,
     fontWeight: '800',
     textAlign: 'center',
   },
   errorBody: {
     color: '#655d4a',
     fontSize: 15,
-    lineHeight: 22,
     textAlign: 'center',
   },
 });

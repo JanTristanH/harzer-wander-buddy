@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { AppColors } from '@/constants/theme';
 import type { ParkingSpot, Stampbox } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
@@ -26,7 +27,9 @@ export function AdminPoiListItem({
 }) {
   const { accessToken } = useAuth();
   const artworkUri = item.heroImageUrl?.trim() || item.image?.trim() || '';
-  const artworkSource = artworkUri ? buildAuthenticatedImageSource(artworkUri, accessToken) : null;
+  const artworkSource = artworkUri
+    ? buildAuthenticatedImageSource(artworkUri, accessToken, { width: 128 })
+    : null;
 
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
@@ -41,7 +44,7 @@ export function AdminPoiListItem({
           {item.name?.trim() || item.badgeLabel}
         </Text>
         <Text numberOfLines={2} style={styles.cardDescription}>
-          {item.description?.trim() || 'Keine Beschreibung verfuegbar.'}
+          {item.description?.trim() || 'Keine Beschreibung verfügbar.'}
         </Text>
 
         <View style={styles.cardMetaRow}>
@@ -63,11 +66,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#ffffff',
+    backgroundColor: AppColors.surface,
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 12,
-    shadowColor: '#141e14',
+    shadowColor: AppColors.shadow,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.08,
     shadowRadius: 18,
@@ -86,13 +89,13 @@ const styles = StyleSheet.create({
     minWidth: 1,
   },
   cardTitle: {
-    color: '#1e2a1e',
+    color: AppColors.text,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '600',
   },
   cardDescription: {
-    color: '#6b7a6b',
+    color: AppColors.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -110,13 +113,13 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   statePillLabel: {
-    color: '#2e6b4b',
+    color: AppColors.primary,
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '700',
   },
   distanceLabel: {
-    color: '#6b7a6b',
+    color: AppColors.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
