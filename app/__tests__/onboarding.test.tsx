@@ -143,6 +143,7 @@ test('optional steps can be skipped and completion only happens at the end', asy
   await advance();
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   expect(mockComplete).not.toHaveBeenCalled();
   await advance('Zu den Stempelstellen');
   expect(mockComplete).toHaveBeenCalledTimes(1);
@@ -155,6 +156,7 @@ test('denied location permission still allows completing onboarding', async () =
   await advance();
   await advance('Standort aktivieren');
   await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   await advance('Zu den Stempelstellen');
   expect(mockComplete).toHaveBeenCalledTimes(1);
 });
@@ -190,6 +192,7 @@ test('refreshes inactive friends and profile caches after sending an onboarding 
   await openAvatarStep();
   await advance();
   await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   await advance('Wanderbuddies finden');
   fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'buddy');
   await screen.findByText('Wanderbuddy');
@@ -205,6 +208,7 @@ test('onboarding marks the current user as Du and prevents self requests', async
   await openAvatarStep();
   await advance();
   await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   await advance('Wanderbuddies finden');
   fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'Alex');
   await screen.findByText('Du');
@@ -218,6 +222,7 @@ test('onboarding shows persisted requests with the shared recall action', async 
   await openAvatarStep();
   await advance();
   await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   expect(screen.getByText('Wanderbuddy')).toBeTruthy();
   fireEvent.press(screen.getByText('Zurueckrufen'));
   const confirmation = jest.mocked(Alert.alert).mock.calls.find((call) => call[0] === 'Anfrage zurueckrufen?');
@@ -231,18 +236,19 @@ function progressMax() {
 
 test('A shows the chosen settings inline and continues into the profile within one progress bar', async () => {
   await renderOnboarding();
-  expect(progressMax()).toBe(7);
+  expect(progressMax()).toBe(8);
   await reachStyles();
   expect(screen.getByRole('button', { name: 'Weiter zum Profil' })).toBeDisabled();
   chooseStyle(/Stempeljagd/);
   expect(screen.getByText('Bis zu 2 Std. Wanderzeit · mind. 2 Stempelstellen')).toBeTruthy();
   await advance('Weiter zum Profil');
   expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
-  expect(progressMax()).toBe(7);
+  expect(progressMax()).toBe(8);
   expect(mockComplete).not.toHaveBeenCalled();
   await advance();
   await advance();
   await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   await advance('Zur Tourenplanung');
   expect(mockComplete).toHaveBeenCalledTimes(1);
   expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'collect' } });
@@ -252,14 +258,15 @@ test('the sample tour can be skipped and the profile steps still follow', async 
   await renderOnboarding();
   await advance('Beispielrunde überspringen');
   expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
-  expect(progressMax()).toBe(5);
+  expect(progressMax()).toBe(6);
   fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
-  expect(progressMax()).toBe(7);
+  expect(progressMax()).toBe(8);
   await advance('Beispielrunde ansehen');
   await advance('Beispielrunde überspringen');
   await advance();
   await advance();
   await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   await advance('Zu den Stempelstellen');
   expect(mockComplete).toHaveBeenCalledTimes(1);
   expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
@@ -302,7 +309,7 @@ test('returning accounts can still opt into profile setup from the plan step', a
   expect(progressMax()).toBe(3);
   await advance('Profil zuerst einrichten');
   expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
-  expect(progressMax()).toBe(7);
+  expect(progressMax()).toBe(8);
   fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
   expect(progressMax()).toBe(3);
 });
@@ -311,12 +318,13 @@ test('a new account resuming a variant B draft walks through the profile and kee
   jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'b', style: 'explore' });
   await renderOnboarding();
   expect(await screen.findByText(/Bis zu 3 Std./)).toBeTruthy();
-  expect(progressMax()).toBe(8);
+  expect(progressMax()).toBe(9);
   await advance('Weiter zum Profil');
   expect(clearOnboardingPlanDraft).not.toHaveBeenCalled();
   await advance();
   await advance();
   await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   expect(mockComplete).not.toHaveBeenCalled();
   await advance('Zur Tourenplanung');
   expect(mockComplete).toHaveBeenCalledTimes(1);
@@ -331,11 +339,27 @@ test('friend search closes when the session is lost', async () => {
   await openAvatarStep();
   await advance();
   await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   await advance('Wanderbuddies finden');
   await act(async () => { fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'buddy'); });
   expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
   expect(screen.queryByPlaceholderText('Name oder Nutzername suchen')).toBeNull();
   mockAuth.logout.mockReset();
+});
+
+test('the stamp booklet import is its own skippable step with a hint to do it later', async () => {
+  await renderOnboarding();
+  expect(screen.getByText('Eine Runde planen kannst du jederzeit später unter Touren.')).toBeTruthy();
+  await advance('Beispielrunde überspringen');
+  await advance();
+  await advance();
+  await advance('Ohne Standort weiter');
+  expect(screen.getByRole('header', { name: 'Schon Stempel gesammelt?' })).toBeTruthy();
+  expect(screen.getByText(/jederzeit später im Profil oder in der Stempelliste nachholen/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Stempelheft per Kamera erfassen' })).toBeEnabled();
+  await advance('Später erfassen');
+  expect(screen.getByRole('header', { name: 'Zusammen macht’s mehr Spaß.' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Stempelheft per Kamera erfassen' })).toBeNull();
 });
 
 test('guests are not offered to skip into the profile', async () => {
