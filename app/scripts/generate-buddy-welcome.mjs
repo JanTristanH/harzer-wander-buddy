@@ -219,7 +219,7 @@ for (let i=0; i<90; i++) {
 }
 const sequence = () => sharp(Buffer.concat(frames), {raw:{width,height:height*frames.length,channels:4,pageHeight:height}});
 const delay = frames.map((_,i)=> i === frames.length-1 ? 900 : 40);
-await sequence().webp({quality:90,loop:1,delay}).toFile(asset('welcome.webp'));
+await sequence().webp({quality:90,loop:1,delay}).toFile(asset('welcome-animation.webp'));
 await sharp(Buffer.from(frame(3.6))).png().toFile(asset('welcome.png'));
 await sequence().flatten({background:'#f7f5ef'}).gif({loop:0,delay,dither:0}).toFile(gif);
 
