@@ -225,7 +225,7 @@ export default function OnboardingScreen() {
   useEffect(() => {
     if (!isFocused || !isAuthenticated || isLoading || draftReady) return;
     let active = true;
-    void readOnboardingPlanDraft().then((draft) => {
+    void readOnboardingPlanDraft(currentUserProfile?.id).then((draft) => {
       // An explicitly requested variant only resumes drafts made in that variant.
       if (!active || !draft || (explicitVariant && draft.variant !== requestedVariant)) return;
       setRestoredVariant(draft.variant);
@@ -237,7 +237,7 @@ export default function OnboardingScreen() {
       if (active) setDraftReady(true);
     });
     return () => { active = false; };
-  }, [draftReady, explicitVariant, isAuthenticated, isFocused, isLoading, requestedVariant]);
+  }, [currentUserProfile?.id, draftReady, explicitVariant, isAuthenticated, isFocused, isLoading, requestedVariant]);
 
   useEffect(() => {
     if (variant === 'a' && step === 'plan') setStep('style');
@@ -561,7 +561,7 @@ export default function OnboardingScreen() {
   const enterProfile = async () => {
     // Keep the confirmed tour so a reload during the profile steps resumes it.
     try {
-      await saveOnboardingPlanDraft({ variant, style });
+      await saveOnboardingPlanDraft({ variant, style }, currentUserProfile?.id);
     } catch {
       // Continuing works without storage; only a reload would lose the tour.
     }
