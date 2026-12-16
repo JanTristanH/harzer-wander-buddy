@@ -3,18 +3,19 @@
 > PR #119 hat Anmeldung, Recovery, Export und Kontolöschung im isolierten Staging
 > geprüft. Die nachfolgenden Abschnitte enthalten auch den früheren PR-63-Stand.
 > Die [Staging-Abnahme](pr-tests/entscheidungen-pr119.md) trennt den Merge nach
-> develop von der ausstehenden Produktionsfreigabe. Die feste Sperre
-> `SUPABASE_AUTH_MIGRATION` bleibt bis zur Produktionsabnahme aktiv.
+> develop von der ausstehenden Produktionsfreigabe.
+> `ready` erfasst die Vollständigkeit der Rechtstexte. `check:legal-release` prüft
+> zusätzlich Supabase-Konfiguration, Löschjob, Scheduler-Bestätigung und CORS.
 > Architektur, Migration und Rollback stehen im [Auth-Runbook](supabase-auth-migration.md).
 
 
-Stand: 6. November 2026. Die abhakbare Betreiber-Anleitung mit konkreten Einrichtungsschritten und Abnahmetests steht in [app-release-checklist.md](app-release-checklist.md). Anbieter, Regionen und aktuelle Aufbewahrungsfristen sind bestätigt und ergänzt. Die technischen Lücken bei Kontolöschung, Datenexport, Rechtstextzugang, Berechtigungen und Nutzerinhalten sind im Quellcode bearbeitet. Eine Veröffentlichung benötigt zusätzlich den separaten Supabase-Auth-Migrations-PR, die bestätigte Betriebskonfiguration und Store-Einstellungen. Die Datenschutztexte bleiben ausdrücklich ein Entwurf, solange diese Angaben fehlen. Diese Prüfung ersetzt keine verbindliche rechtliche Bewertung des konkreten Betriebs.
+Stand: 6. November 2026. Die abhakbare Betreiber-Anleitung mit konkreten Einrichtungsschritten und Abnahmetests steht in [app-release-checklist.md](app-release-checklist.md). Anbieter, Regionen und aktuelle Aufbewahrungsfristen sind bestätigt und ergänzt. Die technischen Lücken bei Kontolöschung, Datenexport, Rechtstextzugang, Berechtigungen und Nutzerinhalten sind im Quellcode bearbeitet. Eine Veröffentlichung benötigt zusätzlich die produktive Supabase-Abnahme, die bestätigte Betriebskonfiguration und Store-Einstellungen. Die Datenschutztexte bleiben ausdrücklich ein Entwurf, solange diese Angaben fehlen. Diese Prüfung ersetzt keine verbindliche rechtliche Bewertung des konkreten Betriebs.
 
 ## Entscheidung vom 6. November 2026
 
 Der Betreiber hat eine Antwort des Okta Privacy Teams vorgelegt: Standard-DPA-Abdeckung gibt es nicht für Auth0 Free Self-Service, sondern erst für einen bezahlten Self-Service- oder Enterprise-Tarif. Diese Supportauskunft ist ein vom Betreiber mitgeteilter Nachweis; das Original bleibt intern. Die zuvor offene Free-DPA-Frage ist beantwortet. Ziel ist Supabase Auth Free, dessen Standard-DPA auch Auth umfasst; Vertrags-/Kontozuordnung siehe [Vertragsregister](provider-contracts-free.md).
 
-Datenschutz- und Löschtexte sind für Supabase Auth vorbereitet. Der produktive Auth-Code wird **in einem anderen PR** migriert; dafür liegt ein [kopierfertiger Prompt](supabase-auth-migration-prompt.md) vor. `SUPABASE_AUTH_MIGRATION` hält die Rechtstext-Readiness im Code unabhängig von Umgebungsvariablen gesperrt. Der Entwurfshinweis steht in Datenschutz- und Löschtext und auf beiden HTML-Seiten. Der Implementierungs-PR muss die Sperre erst nach echter Migration und Abnahme durch providerbezogene Konfigurationsprüfungen ersetzen.
+Datenschutz- und Löschtexte beschreiben Supabase Auth. Ohne ausgefüllte `LEGAL_TRANSFER_DETAILS` bleiben sie als Entwurf gekennzeichnet. Die Konfigurationsprüfung bestätigt weder Vertragsinhalte noch die Produktionsabnahme.
 
 Die folgenden technischen Auth0-Beschreibungen und bisherigen Testergebnisse dokumentieren den bestehenden/historisch geprüften Code. Sie sind keine Empfehlung mehr, Auth0 Free als Zielbetrieb neu einzurichten. Insbesondere sind die frühere M2M-Anleitung und 14-Monats-Auth0-Sicherung nicht auf Supabase übertragbar. Aktuelle Ziel-Betreiberaufgaben stehen in der [Release-Checkliste](app-release-checklist.md).
 
@@ -110,7 +111,7 @@ Der Betreiber hat am 30. Oktober 2026 die Free-Tarife bestätigt. Das [Vertragsr
 - **Google Cloud:** Standardvertrag § 5.2 bezieht CDPA ein; zusätzlicher Opt-in nur bei abweichendem Vertrag ohne Einbeziehung. Free Tier ist vom zeitlich begrenzten Trial und gegebenenfalls separat geregelten Starter-Ressourcen zu unterscheiden. Billing-Land und Vertragsmodell bleiben Konto-Fakten.
 - **Maps/Expo:** Maps Core unterliegt eigenständigen Maps-/Controller-Controller-Regeln; Expo Terms § 3.2 enthält Rollen und SCC. Beides nicht durch einen Cloud-Run-CDPA ersetzen. Der Codeabgleich benennt konkrete Maps-Cache-/Anzeige-/Langzeitspeicherpunkte, die vor Freigabe geklärt bzw. angepasst werden müssen.
 
-`LEGAL_TRANSFER_DETAILS` bleibt bis zur Kontozuordnung bewusst offen; die Auth0-Free-Frage ist durch die Betreiber-Supportantwort beantwortet. Zusätzlich blockiert `SUPABASE_AUTH_MIGRATION` die Veröffentlichung der vorbereiteten Texte als freigegeben. Keine Verträge wurden angenommen, unterzeichnet oder an Anbieter übermittelt. Alle übrigen technischen Einrichtungs- und Stagingpflichten bleiben in der [Release-Checkliste](app-release-checklist.md) bestehen.
+`LEGAL_TRANSFER_DETAILS` bleibt bis zur Kontozuordnung bewusst offen; die Auth0-Free-Frage ist durch die Betreiber-Supportantwort beantwortet. Keine Verträge wurden angenommen, unterzeichnet oder an Anbieter übermittelt. Alle übrigen technischen Einrichtungs- und Stagingpflichten bleiben in der [Release-Checkliste](app-release-checklist.md) bestehen.
 
 Zusätzliche technische Prüfung: Der eigenständige Löschjob wurde gegen eine frisch angelegte, isolierte SQLite-Testdatenbank mit leerer Warteschlange ausgeführt und beendet sich korrekt mit Status 0. Ohne Löschprovider-Konfiguration beendet er sich mit Status 1. Die Integrationstests verifizieren erfolgreiche und fehlgeschlagene Providerlöschungen anhand eines simulierten Providers. Produktive Auth0-Zugriffe und ein tatsächlicher Cloud-Scheduler-Aufruf stehen weiter aus.
 
@@ -160,4 +161,4 @@ Die historische Nachprüfung oben beschreibt den damaligen Stand. Aktuell offen 
 
 ## Validierung der Supabase-Auth-Textvorbereitung am 6. November 2026
 
-44 Backend-Tests erfolgreich mit den Lockfile-Abhängigkeiten (CAP 8.9.10), einschließlich drei Rechtstexttests für Zielanbieter/Fristen, nicht per Environment übersteuerbare Migrationssperre und sichtbaren Hinweis auf Datenschutz- und Löschseite. Der Releasechecker wurde mit ausschließlich synthetischen, sonst vollständigen Konfigurationswerten ausgeführt und blockiert erwartungsgemäß mit Exit 1 ausschließlich auf `SUPABASE_AUTH_MIGRATION`. Diese Werte sind kein Betriebsnachweis und wurden nicht als Deployment-Konfiguration gespeichert. Auth-Implementierung und bestehende lokale App-Änderungen wurden nicht verändert; echte Supabase-Auth-Abnahme folgt im separaten PR.
+Historischer Teststand vor der Umstellung der Freigabeprüfung — 44 Backend-Tests erfolgreich mit den Lockfile-Abhängigkeiten (CAP 8.9.10), einschließlich drei Rechtstexttests für Zielanbieter/Fristen, nicht per Environment übersteuerbare Migrationssperre und sichtbaren Hinweis auf Datenschutz- und Löschseite. Der Releasechecker wurde mit ausschließlich synthetischen, sonst vollständigen Konfigurationswerten ausgeführt und blockiert erwartungsgemäß mit Exit 1 ausschließlich auf `SUPABASE_AUTH_MIGRATION`. Diese Werte sind kein Betriebsnachweis und wurden nicht als Deployment-Konfiguration gespeichert. Auth-Implementierung und bestehende lokale App-Änderungen wurden nicht verändert; echte Supabase-Auth-Abnahme folgt im separaten PR.
