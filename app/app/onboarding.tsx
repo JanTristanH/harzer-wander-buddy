@@ -143,7 +143,7 @@ function ActionButton({
 export default function OnboardingScreen() {
   const router = useRouter();
   const [scanning, setScanning] = useState(false);
-  const [hasOpenedScanner, setHasOpenedScanner] = useState(false);
+  const [hasImportedStamps, setHasImportedStamps] = useState(false);
   const isFocused = useIsFocused();
   const { variant: requestedVariant } = useLocalSearchParams<{ variant?: string }>();
   const explicitVariant = requestedVariant === 'a' || requestedVariant === 'b';
@@ -260,7 +260,9 @@ export default function OnboardingScreen() {
   }, [step, isFocused, isRestoringDraft, isLoading]);
 
   useEffect(() => {
-    if (!isAuthenticated) closeSearchModal();
+    if (isAuthenticated) return;
+    closeSearchModal();
+    setScanning(false);
   }, [closeSearchModal, isAuthenticated]);
 
   useEffect(() => {
@@ -535,6 +537,12 @@ export default function OnboardingScreen() {
         setSkipTour(false);
         setStep('demo');
       } else if (isPlanStep && includeProfile) {
+        // Keep the confirmed tour so a reload during the profile steps resumes it.
+        try {
+          await saveOnboardingPlanDraft({ variant, style });
+        } catch {
+          // Continuing works without storage; only a reload would lose the tour.
+        }
         setStep('name');
       } else if (isPlanStep) {
         if (needsSignIn) await startSignIn();
@@ -585,7 +593,7 @@ export default function OnboardingScreen() {
     isPlanStep ? (isAuthenticated ? plannerLabel : signInLabel) :
     step === 'friends' ? plannerLabel :
     step === 'location' && locationPermission !== 'granted' ? 'Ohne Standort weiter' :
-    step === 'booklet' && !hasOpenedScanner ? 'Später erfassen' : 'Weiter';
+    step === 'booklet' && !hasImportedStamps ? 'Später erfassen' : 'Weiter';
 
   const selectAvatar = (id: string) => {
     const avatar = DEFAULT_AVATARS.find((item) => item.id === id);
@@ -736,7 +744,7 @@ export default function OnboardingScreen() {
                 <Text style={styles.cardTitle}>Wanderpass zur Hand?</Text><Text style={styles.cardCopy}>Fotografiere die Seiten, Buddy erkennt deine Stempel und du bestätigst sie.</Text>
               </View></View>
               <ActionButton disabled={busy || !canPerformWrites} label="Stempelheft per Kamera erfassen"
-                onPress={() => { setHasOpenedScanner(true); setScanning(true); }} variant="secondary" />
+                onPress={() => setScanning(true)} variant="secondary" />
               <Text style={styles.inputHint}>Kein Problem, wenn nicht: Den Import kannst du jederzeit später im Profil oder in der Stempelliste nachholen.</Text>
             </View> : null}
             {isAuthenticated && isPlanStep && !includeProfile ? <View style={styles.inputCard}>
@@ -784,7 +792,7 @@ export default function OnboardingScreen() {
           </View>
         </KeyboardAvoidingView>
 
-        {scanning && <BookletScanner onClose={() => setScanning(false)} />}
+        {scanning && <BookletScanner onClose={() => setScanning(false)} onSaved={() => setHasImportedStamps(true)} />}
         <FriendSearchModal search={friendSearch} hint="Profile kannst du nach dem Onboarding in der Freunde-Ansicht oeffnen." />
       </SafeAreaView>
     </LinearGradient>
