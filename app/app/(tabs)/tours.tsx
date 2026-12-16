@@ -59,8 +59,6 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'nameAsc', label: 'Name A-Z' },
   { key: 'nameDesc', label: 'Name Z-A' },
 ];
-const emptySearchIllustration = require('@/assets/images/buddy/telescope.png');
-const emptyVisitedIllustration = require('@/assets/images/buddy/emptyNotebook.png');
 
 function formatDistance(distanceMeters: number | null) {
   if (distanceMeters === null || !Number.isFinite(distanceMeters)) {
@@ -331,7 +329,7 @@ export default function ToursTabScreen() {
       ? 'Passe die Suche an oder wechsle zu Entdecken.'
       : 'Erstelle eine neue Tour oder wechsle zu Entdecken.'
     : 'Passe die Suche an oder erstelle eine neue Tour.';
-  const emptyStateIllustration = isMineFilter && !isSearching ? emptyVisitedIllustration : emptySearchIllustration;
+  const emptyStateIllustration = isMineFilter && !isSearching ? 'emptyNotebook' : 'telescope';
   const handleOpenTour = useCallback(
     (tour: Tour) => {
       router.push(`/tours/${encodeURIComponent(tour.ID)}` as never);

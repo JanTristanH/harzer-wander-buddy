@@ -6,8 +6,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BuddyIllustration } from '@/components/buddy-illustration';
 import { AppColors, Design } from '@/constants/theme';
 
-const lockedIllustration = require('@/assets/images/buddy/telescope.png');
-
 export function LockedGuestRows({
   body = 'Melde dich an, um diese Details freizuschalten.',
   ctaLabel = 'Anmelden',
@@ -53,7 +51,7 @@ export function SignInRequiredScreen({
     <SafeAreaView style={styles.screenSafeArea}>
       <View style={styles.screenContent}>
         <View style={styles.screenCard}>
-          <BuddyIllustration source={lockedIllustration} style={styles.illustration} />
+          <BuddyIllustration pose="telescope" style={styles.illustration} />
           <Text style={styles.screenTitle}>{title}</Text>
           <Text style={styles.screenBody}>{body}</Text>
           {previewAction ? (
