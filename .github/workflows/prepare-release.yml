@@ -15,6 +15,8 @@ concurrency:
 jobs:
   check-branch:
     runs-on: ubuntu-latest
+    outputs:
+      refreshed: ${{ steps.prepared.outputs.refreshed }}
     steps:
       - name: Require develop
         env:
@@ -33,12 +35,19 @@ jobs:
             echo '::error::Merge main back into develop before preparing the next release.'
             exit 1
           fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check for updated release notes
+        id: prepared
+        run: |
+          node -e 'const { inspectPreparation } = require("./scripts/prepare-promotion-pr.cjs"); console.log("refreshed=" + (inspectPreparation().refreshed.length > 0));' >> "$GITHUB_OUTPUT"
 
   tests:
     needs: check-branch
     uses: ./.github/workflows/tests.yml
     with:
-      force-full: ${{ github.event_name == 'workflow_dispatch' }}
+      force-full: ${{ github.event_name == 'workflow_dispatch' || needs.check-branch.outputs.refreshed == 'true' }}
 
   prepare:
     if: github.event_name == 'workflow_dispatch'
@@ -63,7 +72,10 @@ jobs:
 
   promotion-pr:
     needs: [tests, prepare]
-    if: always() && needs.tests.result == 'success' && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped')
+    if: >-
+      always() &&
+      ((needs.tests.result == 'success' && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped'))
+      || needs.tests.result == 'failure' || needs.tests.result == 'cancelled')
     runs-on: ubuntu-latest
     steps:
       - name: Check release token
@@ -86,4 +98,4 @@ jobs:
           github-token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           script: |
             const { preparePromotion } = require('./scripts/prepare-promotion-pr.cjs');
-            await preparePromotion({ github, context, core });
+            await preparePromotion({ github, context, core, testsPassed: '${{ needs.tests.result }}' === 'success' });
