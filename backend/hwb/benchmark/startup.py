@@ -30,7 +30,9 @@ password = uuid.uuid4().hex
 config = json.dumps({'requires': {'db': {
     'kind': 'postgres', 'impl': '@cap-js/postgres',
     'credentials': {'host': database, 'port': 5432, 'user': 'postgres',
-                    'password': password, 'database': 'postgres'},
+                    'password': password, 'database': 'postgres',
+                    # Local PostgreSQL has no TLS; override the Supabase SSL options from .cdsrc.json.
+                    'ssl': False},
 }, 'auth': {'kind': 'mocked'}}})
 common = ['--network', network, '-e', 'CDS_CONFIG=' + config,
           '-e', 'CDS_REQUIRES_AUTH_KIND=mocked']
