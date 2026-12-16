@@ -15,7 +15,8 @@ import {
   removeFriendship,
   updateFriendshipPermission,
 } from '@/lib/api';
-import { useAuth, useIdTokenClaims } from '@/lib/auth';
+import { DetailOverflowMenu } from '@/components/detail-overflow-menu';
+import { useAdminAccess, useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
 import {
   isNetworkUnavailableError,
@@ -28,6 +29,7 @@ import { queryKeys, useUserProfileOverviewQuery } from '@/lib/queries';
 type ComparisonFilter = 'visited' | 'shared' | 'friendOnly' | 'meOnly' | 'neither';
 
 export default function FriendProfileScreen() {
+  const { isAdmin, isResolved } = useAdminAccess();
   const router = useRouter();
   const params = useLocalSearchParams<{ userId?: string | string[] }>();
   const userIdParam = Array.isArray(params.userId) ? params.userId[0] : params.userId;
@@ -398,5 +400,19 @@ export default function FriendProfileScreen() {
     );
   }
 
-  return <ProfileView data={viewModel} />;
+  return (
+    <ProfileView data={viewModel}>
+      {isResolved && isAdmin && !isPlaceholderData && data?.relationship !== 'self' && (
+        <DetailOverflowMenu
+          key={userId}
+          actions={[{
+            key: 'manage-admin',
+            label: 'Adminrechte verwalten',
+            icon: 'shield',
+            onPress: () => router.push({ pathname: '/admin/roles', params: { userId } } as never),
+          }]}
+        />
+      )}
+    </ProfileView>
+  );
 }
