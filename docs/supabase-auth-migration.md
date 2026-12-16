@@ -174,6 +174,31 @@ und persönliche Outboxes. Providerwechsel übernimmt keine alten Sitzungen.
 Bildcache-Invalidierung, eigener Export einschließlich Base64/Streams, Moderation,
 faire Queue und physische Places-Cache-Bereinigung aus PR 63 bleiben erhalten.
 
+## Wiederkehrender PostgREST-Logfehler bei deaktivierter Data API
+
+Wenn im PostgREST-Log `schema "pg_pgrst_no_exposed_schemas" does not exist`
+steht, versucht Supabase trotz deaktivierter Data API, den Schema-Cache für ein
+internes Platzhalterschema zu laden. CAP greift per PostgreSQL auf die DB zu.
+[Supabase-Störungshinweis und Workaround](https://supabase.com/kb/troubleshooting/schema-pg_pgrst_no_exposed_schemas-does-not-exist)
+
+1. Im betroffenen Supabase-Projekt prüfen, dass die Data API deaktiviert ist.
+2. Zuerst in Staging das [SQL-Skript](../backend/hwb/util/quietDisabledSupabaseDataApi.sql)
+   im SQL Editor ausführen. PostgREST lädt damit ausschließlich ein leeres
+   Schema. Das Skript bricht bei einem belegten Schema oder einer abweichenden
+   manuellen `pgrst.db_schemas`-Einstellung für `authenticator` ab.
+3. Nach dem Neuladen prüfen, dass der Logfehler ausbleibt, CAP-Tabellen über die
+   Data API unzugänglich bleiben und Anmeldung sowie CAP-Datenzugriff funktionieren.
+   Falls Staging erfolgreich ist, dieselben Schritte im betroffenen Projekt ausführen.
+
+Vor einer späteren Aktivierung der Data API den manuellen Override zurücksetzen,
+damit wieder die Dashboard-Konfiguration gilt. Das Platzhalterschema kann leer
+bestehen bleiben.
+
+```sql
+ALTER ROLE authenticator RESET pgrst.db_schemas;
+NOTIFY pgrst;
+```
+
 ## Konkrete Betreiberaufgaben vor Freigabe
 
 - [ ] Je Umgebung isoliertes Supabase-Projekt/Backend, reale Projekt-URL und
