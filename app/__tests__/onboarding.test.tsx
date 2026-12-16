@@ -330,6 +330,8 @@ test('a new account resuming a variant B draft walks through the profile and kee
   await renderOnboarding();
   expect(await screen.findByText(/Bis zu 3 Std./)).toBeTruthy();
   expect(progressMax()).toBe(9);
+  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'b', style: 'explore' }, 'test-user');
+  jest.mocked(saveOnboardingPlanDraft).mockClear();
   await advance('Weiter zum Profil');
   expect(clearOnboardingPlanDraft).not.toHaveBeenCalled();
   expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'b', style: 'explore' }, 'test-user');
@@ -430,6 +432,24 @@ test('opting into the profile as a returning account saves the current tour', as
   await advance('Profil zuerst einrichten');
   expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'a', style: 'explore' }, 'test-user');
   expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
+});
+
+test('without a known account id the confirmed tour is not stored', async () => {
+  const sub = mockClaims.sub;
+  const profile = mockAuth.currentUserProfile;
+  Object.assign(mockClaims, { sub: undefined });
+  Object.assign(mockAuth, { currentUserProfile: null });
+  try {
+    await renderOnboarding();
+    await reachStyles();
+    chooseStyle(/Stempeljagd/);
+    await advance('Weiter zum Profil');
+    expect(saveOnboardingPlanDraft).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
+  } finally {
+    Object.assign(mockClaims, { sub });
+    Object.assign(mockAuth, { currentUserProfile: profile });
+  }
 });
 
 test('guests are not offered to skip into the profile', async () => {
