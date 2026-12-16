@@ -509,7 +509,7 @@ export function ProfileErrorState({
   );
 }
 
-export function ProfileView({ data }: { data: ProfileViewModel }) {
+export function ProfileView({ data, children }: React.PropsWithChildren<{ data: ProfileViewModel }>) {
   const badges = useBadgeAlbum(data.badgeUserId);
   const selectedFrame = badges.data?.entries.find(entry => entry.id === badges.data?.selection.frame)?.frame;
   const selectedTitle = badgeTitle(badges.data);
@@ -629,6 +629,7 @@ export function ProfileView({ data }: { data: ProfileViewModel }) {
           </View>
         </View>
 
+        {children}
         {data.refreshHint ? <Text style={styles.refreshHint}>{data.refreshHint}</Text> : null}
 
         <View style={styles.statsCard}>
