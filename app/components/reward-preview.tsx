@@ -130,11 +130,11 @@ const r = StyleSheet.create({
     textAlign: 'center',
     fontSize: 13,
     fontWeight: '600',
-    color: '#2e6b4b',
+    color: '#315B43',
   },
   link: {
     fontSize: 12,
-    color: '#2e6b4b',
+    color: '#315B43',
     fontWeight: '600',
     paddingVertical: 8,
     textAlign: 'center',

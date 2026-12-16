@@ -178,6 +178,10 @@ function registerAccountPrivacy(service) {
     const tx = cds.tx(req);
     // Serialize writes with deletion so a pre-authenticated in-flight write cannot recreate orphaned data.
     if (req.event !== 'READ') await tx.run(cds.ql.SELECT.one.from('hwb.db.ExternalUsers').where({ ID: req.user.id }).forUpdate());
+    // A request authenticated before an account takeover committed must not write to the retired profile.
+    if (req.event !== 'READ' && await require('./legacy-account-link').isRetiredIdentity(tx, req.user)) {
+      return req.reject(409, 'Dein Konto wurde gerade übernommen. Bitte versuche es erneut.');
+    }
     const deleted = await tx.run(cds.ql.SELECT.one.from('hwb.db.AccountDeletions').where({ subjectHash: subjectHash(req.user.id) }));
     if (deleted) req.reject(401, 'Dieses Konto wurde gelöscht.');
   });

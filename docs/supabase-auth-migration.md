@@ -64,7 +64,31 @@ Beim Rollout von #165 bleiben die 17 bisherigen Auth0-/Google-Profile samt
 Daten unverändert in CAP. Es wird kein Mapping importiert. Die erste Anmeldung
 über Supabase erzeugt ein unabhängiges Profil, auch bei gleicher E-Mail-Adresse.
 
-### Optionale spätere Verknüpfung außerhalb dieses Rollouts
+### Selbstständige Übernahme per bestätigter E-Mail-Adresse
+
+Seit diesem Stand bietet die App einer neuen Anmeldung an, ein bisheriges
+Auth0-/Google-Profil weiterzuführen, wenn dessen `ExternalUsers.email`
+(ohne Groß-/Kleinschreibung) der **von Supabase bestätigten** E-Mail-Adresse
+entspricht. Der Betreiber hat dies als ausreichenden Besitznachweis entschieden:
+Supabase erlaubt Sitzungen erst nach bestätigter E-Mail, Zugriff auf das Postfach
+belegt also die Adresse des Altprofils.
+
+- Angebot nur, solange die neue Anmeldung noch nicht verknüpft ist und das
+  Onboarding nicht abgeschlossen hat; danach weiterhin unter „Konto und
+  Datenschutz“. „Nein“ wird pro Gerät gespeichert.
+- Genau ein unverknüpftes, nicht gelöschtes Altprofil mit Präfix `<provider>|`
+  (nicht `supabase|`). Mehrere Treffer werden nicht angeboten (manuelle Prüfung).
+- `linkLegacyAccount` legt in einer Transaktion `AuthIdentities` mit
+  `proofReference = self-service:verified-email-match` an, überträgt eventuelle
+  Daten des neuen `supabase|UUID`-Profils (Besuche, Notizen, Touren, Uploads,
+  Freundschaften inkl. Dublettenbereinigung, Blockierungen, Meldungen,
+  Abzeichenprofil) auf die Alt-ID und löscht das leere neue Profil.
+- Die Alt-ID wird dem Client nicht übermittelt. Der Operator-Weg unten bleibt
+  für Fälle ohne passende E-Mail-Adresse bestehen.
+- Lokal (`dev-basic`) gilt der Basic-Login als bestätigte Adresse; so lässt sich
+  der Ablauf mit `user1@hwb.de` und dem Seed-Profil `auth0|…` prüfen.
+
+### Operator-Verknüpfung außerhalb der App
 
 Die internen IDs bleiben stabil. `AuthIdentities(subject, internalId,
 proofReference, linkedAt, revokedAt)` ordnet genau eine Supabase-UUID genau einer
@@ -81,7 +105,7 @@ Damit bleiben ohne Referenzumschreibung erhalten:
 - ContentReports.targetUser/createdBy, UserBlocks.fromUser/toUser sowie die
   subjectHash-Schutzmarker in AccountDeletions.
 
-Es gibt **keinen E-Mail-Abgleich und keinen unbelegten Passwortimport**. Zugriff
+Das Operator-Werkzeug macht **keinen E-Mail-Abgleich und keinen unbelegten Passwortimport**. Zugriff
 auf einen Auth0-Free-Passworthash-Export ist nicht nachgewiesen. Supabase-Reset
 setzt ausschließlich ein existierendes Supabase-Passwort zurück. Er beweist
 keinen Besitz am alten Auth0-Konto. Neue Registrierung allein verknüpft keine

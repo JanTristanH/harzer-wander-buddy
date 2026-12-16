@@ -312,6 +312,19 @@ service api @(requires: 'authenticated-user') {
         };
 
     @requires: 'admin'
+    action searchAdminProfiles(term : String) returns many {
+        ID : String; name : String; email : String;
+    };
+    @requires: 'admin'
+    action getAdminRole(targetUser : String) returns {
+        subject : String; email : String; enabled : Boolean;
+    };
+    @requires: 'admin'
+    action setAdminRole(targetUser : String, subject : String, enabled : Boolean) returns {
+        subject : String; email : String; enabled : Boolean;
+    };
+
+    @requires: 'admin'
     action moderateReportedUser(reportId : UUID) returns String;
     action reportUser(targetUser : String, reason : String) returns String;
     action blockUser(targetUser : String) returns String;
@@ -326,6 +339,19 @@ service api @(requires: 'authenticated-user') {
     action deleteMyAccount(confirmation : String) returns String;
 
     function getCurrentUser()                                          returns Users;
+
+    // Offer a pre-Supabase profile with the same verified e-mail address to a new login.
+    type LegacyAccountCandidate {
+        found             : Boolean;
+        name              : String;
+        stampCount        : Integer;
+        tourCount         : Integer;
+        friendCount       : Integer;
+        currentStampCount : Integer;
+        currentTourCount  : Integer;
+    };
+    function getLegacyAccountCandidate() returns LegacyAccountCandidate;
+    action linkLegacyAccount()           returns String;
 
     @requires: 'authenticated-user'
     function getBadgeAlbum(userId: String) returns String;

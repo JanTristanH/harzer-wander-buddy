@@ -5,7 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import OnboardingScreen from '@/app/onboarding';
-import { readOnboardingPlanDraft, saveOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
+import { clearOnboardingPlanDraft, readOnboardingPlanDraft, saveOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { createFriendRequest, removeFriendship, searchUsers, type FriendsOverviewData, updateCurrentUserProfile, uploadProfileImage } from '@/lib/api';
 
 const mockOverview: FriendsOverviewData = { currentUserId: 'test-user', friends: [], incomingRequests: [], outgoingRequests: [], friendCount: 0, incomingRequestCount: 0, outgoingRequestCount: 0 };
@@ -43,6 +43,17 @@ jest.mock('@/lib/images', () => ({
   buildAuthenticatedImageSource: (uri: string, token?: string | null, options?: { width?: number }) =>
     mockBuildAuthenticatedImageSource(uri, token, options),
 }));
+jest.mock('@/components/booklet-scanner', () => {
+  const { Pressable, Text, View } = jest.requireActual('react-native');
+  return {
+    BookletScanner: ({ onClose, onSaved }: { onClose: () => void; onSaved?: () => void }) => (
+      <View>
+        <Pressable accessibilityRole="button" onPress={onClose}><Text>Scanner schließen</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={onSaved}><Text>Stempel importieren</Text></Pressable>
+      </View>
+    ),
+  };
+});
 jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'basic' } }));
 
 beforeEach(() => {
@@ -60,7 +71,7 @@ beforeEach(() => {
 });
 
 async function renderOnboarding() {
-  await renderAsync(
+  return renderAsync(
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
       <OnboardingScreen />
     </SafeAreaProvider>
@@ -83,7 +94,7 @@ async function reachStyles() {
 async function openProfileSetup() {
   await reachStyles();
   chooseStyle(/Ohne Vorgaben starten/);
-  await advance('Profil zuerst einrichten');
+  await advance('Weiter zum Profil');
 }
 
 async function openAvatarStep() {
@@ -143,6 +154,7 @@ test('optional steps can be skipped and completion only happens at the end', asy
   await advance();
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   expect(mockComplete).not.toHaveBeenCalled();
   await advance('Zu den Stempelstellen');
   expect(mockComplete).toHaveBeenCalledTimes(1);
@@ -155,6 +167,7 @@ test('denied location permission still allows completing onboarding', async () =
   await advance();
   await advance('Standort aktivieren');
   await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   await advance('Zu den Stempelstellen');
   expect(mockComplete).toHaveBeenCalledTimes(1);
 });
@@ -190,6 +203,7 @@ test('refreshes inactive friends and profile caches after sending an onboarding 
   await openAvatarStep();
   await advance();
   await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   await advance('Wanderbuddies finden');
   fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'buddy');
   await screen.findByText('Wanderbuddy');
@@ -205,6 +219,7 @@ test('onboarding marks the current user as Du and prevents self requests', async
   await openAvatarStep();
   await advance();
   await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   await advance('Wanderbuddies finden');
   fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'Alex');
   await screen.findByText('Du');
@@ -218,6 +233,7 @@ test('onboarding shows persisted requests with the shared recall action', async 
   await openAvatarStep();
   await advance();
   await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   expect(screen.getByText('Wanderbuddy')).toBeTruthy();
   fireEvent.press(screen.getByText('Zurueckrufen'));
   const confirmation = jest.mocked(Alert.alert).mock.calls.find((call) => call[0] === 'Anfrage zurueckrufen?');
@@ -225,16 +241,223 @@ test('onboarding shows persisted requests with the shared recall action', async 
   expect(removeFriendship).toHaveBeenCalledWith('token', 'friendship');
 });
 
-test('A shows the chosen settings inline and opens the planner directly', async () => {
+function progressMax() {
+  return screen.getByLabelText('Onboarding-Fortschritt').props.accessibilityValue.max;
+}
+
+test('A shows the chosen settings inline and continues into the profile within one progress bar', async () => {
   await renderOnboarding();
+  expect(progressMax()).toBe(8);
   await reachStyles();
-  expect(screen.getByRole('button', { name: 'Zu den Stempelstellen' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Weiter zum Profil' })).toBeDisabled();
   chooseStyle(/Stempeljagd/);
   expect(screen.getByText('Bis zu 2 Std. Wanderzeit · mind. 2 Stempelstellen')).toBeTruthy();
-  expect(screen.queryByLabelText('Dein Anzeigename')).toBeNull();
+  await advance('Weiter zum Profil');
+  expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
+  expect(progressMax()).toBe(8);
+  expect(mockComplete).not.toHaveBeenCalled();
+  await advance();
+  await advance();
+  await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
   await advance('Zur Tourenplanung');
   expect(mockComplete).toHaveBeenCalledTimes(1);
   expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'collect' } });
+});
+
+test('the sample tour can be skipped and the profile steps still follow', async () => {
+  await renderOnboarding();
+  await advance('Beispielrunde überspringen');
+  expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
+  expect(progressMax()).toBe(6);
+  fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  expect(progressMax()).toBe(8);
+  await advance('Beispielrunde ansehen');
+  await advance('Beispielrunde überspringen');
+  await advance();
+  await advance();
+  await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
+  await advance('Zu den Stempelstellen');
+  expect(mockComplete).toHaveBeenCalledTimes(1);
+  expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+});
+
+test('skipping and going back does not preselect a hiking style', async () => {
+  await renderOnboarding();
+  await advance('Beispielrunde überspringen');
+  fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  await reachStyles();
+  expect(screen.getByRole('radio', { name: /Ohne Vorgaben starten/ })).not.toBeChecked();
+  expect(screen.getByRole('button', { name: 'Weiter zum Profil' })).toBeDisabled();
+});
+
+test('a lost session during a profile step returns to the start instead of stranding the user', async () => {
+  const unauthorized = Object.assign(new Error('expired'), { name: 'UnauthorizedError' });
+  (updateCurrentUserProfile as jest.Mock).mockRejectedValueOnce(unauthorized);
+  mockAuth.logout.mockImplementationOnce(async () => { mockAuth.isAuthenticated = false; mockAuth.canPerformWrites = false; });
+  await renderOnboarding();
+  await advance('Beispielrunde überspringen');
+  fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), 'Neu');
+  await advance();
+  expect(mockAuth.logout).toHaveBeenCalled();
+  expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeTruthy();
+});
+
+test('offline new accounts see why the name cannot be changed', async () => {
+  mockAuth.canPerformWrites = false;
+  await renderOnboarding();
+  await advance('Beispielrunde überspringen');
+  expect(screen.getByText('Deinen Namen kannst du nur mit einer Verbindung ändern.')).toBeTruthy();
+});
+
+test('returning accounts can still opt into profile setup from the plan step', async () => {
+  mockAuth.hasCompletedOnboarding = true;
+  await renderOnboarding();
+  await reachStyles();
+  chooseStyle(/Stempeljagd/);
+  expect(progressMax()).toBe(3);
+  await advance('Profil zuerst einrichten');
+  expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
+  expect(progressMax()).toBe(8);
+  fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  expect(progressMax()).toBe(3);
+});
+
+test('a new account resuming a variant B draft walks through the profile and keeps its style', async () => {
+  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'b', style: 'explore' });
+  await renderOnboarding();
+  expect(await screen.findByText(/Bis zu 3 Std./)).toBeTruthy();
+  expect(progressMax()).toBe(9);
+  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'b', style: 'explore' }, 'test-user');
+  jest.mocked(saveOnboardingPlanDraft).mockClear();
+  await advance('Weiter zum Profil');
+  expect(clearOnboardingPlanDraft).not.toHaveBeenCalled();
+  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'b', style: 'explore' }, 'test-user');
+  await advance();
+  await advance();
+  await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
+  expect(mockComplete).not.toHaveBeenCalled();
+  await advance('Zur Tourenplanung');
+  expect(mockComplete).toHaveBeenCalledTimes(1);
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'explore' } });
+  expect(clearOnboardingPlanDraft).toHaveBeenCalled();
+});
+
+test('friend search closes when the session is lost', async () => {
+  const unauthorized = Object.assign(new Error('expired'), { name: 'UnauthorizedError' });
+  (searchUsers as jest.Mock).mockRejectedValue(unauthorized);
+  mockAuth.logout.mockImplementation(async () => { mockAuth.isAuthenticated = false; mockAuth.canPerformWrites = false; });
+  await openAvatarStep();
+  await advance();
+  await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
+  await advance('Wanderbuddies finden');
+  await act(async () => { fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'buddy'); });
+  expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
+  expect(screen.queryByPlaceholderText('Name oder Nutzername suchen')).toBeNull();
+  mockAuth.logout.mockReset();
+});
+
+test('the stamp booklet import is its own skippable step with a hint to do it later', async () => {
+  await renderOnboarding();
+  expect(screen.getByText('Eine Runde planen kannst du jederzeit später unter Touren.')).toBeTruthy();
+  await advance('Beispielrunde überspringen');
+  await advance();
+  await advance();
+  await advance('Ohne Standort weiter');
+  expect(screen.getByRole('header', { name: 'Schon Stempel gesammelt?' })).toBeTruthy();
+  expect(screen.getByText(/jederzeit später im Profil oder in der Stempelliste nachholen/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Stempelheft per Kamera erfassen' })).toBeEnabled();
+  await advance('Später erfassen');
+  expect(screen.getByRole('header', { name: 'Zusammen macht’s mehr Spaß.' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Stempelheft per Kamera erfassen' })).toBeNull();
+});
+
+async function reachBookletStep() {
+  await advance('Beispielrunde überspringen');
+  await advance();
+  await advance();
+  await advance('Ohne Standort weiter');
+}
+
+test('closing the scanner without importing keeps the skip label', async () => {
+  await renderOnboarding();
+  await reachBookletStep();
+  await advance('Stempelheft per Kamera erfassen');
+  await advance('Scanner schließen');
+  expect(screen.getByRole('button', { name: 'Später erfassen' })).toBeTruthy();
+  await advance('Stempelheft per Kamera erfassen');
+  await advance('Stempel importieren');
+  await advance('Scanner schließen');
+  expect(screen.getByRole('button', { name: 'Weiter' })).toBeTruthy();
+});
+
+test('the scanner closes when the session is lost', async () => {
+  const view = await renderOnboarding();
+  await reachBookletStep();
+  await advance('Stempelheft per Kamera erfassen');
+  mockAuth.isAuthenticated = false;
+  mockAuth.canPerformWrites = false;
+  await view.rerenderAsync(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
+      <OnboardingScreen />
+    </SafeAreaProvider>
+  );
+  expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Scanner schließen' })).toBeNull();
+});
+
+test('an explicit variant B resumes its own draft after a reload', async () => {
+  mockRequestedVariant = 'b';
+  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'b', style: 'break' });
+  await renderOnboarding();
+  expect(await screen.findByText(/Bis zu 1 Std./)).toBeTruthy();
+});
+
+test('an explicit variant ignores drafts from the other variant', async () => {
+  mockRequestedVariant = 'b';
+  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'a', style: 'break' });
+  await renderOnboarding();
+  expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
+});
+
+test('opting into the profile as a returning account saves the current tour', async () => {
+  mockAuth.hasCompletedOnboarding = true;
+  await renderOnboarding();
+  await reachStyles();
+  chooseStyle(/Lange Runde/);
+  await advance('Profil zuerst einrichten');
+  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'a', style: 'explore' }, 'test-user');
+  expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
+});
+
+test('without a known account id the confirmed tour is not stored', async () => {
+  const sub = mockClaims.sub;
+  const profile = mockAuth.currentUserProfile;
+  Object.assign(mockClaims, { sub: undefined });
+  Object.assign(mockAuth, { currentUserProfile: null });
+  try {
+    await renderOnboarding();
+    await reachStyles();
+    chooseStyle(/Stempeljagd/);
+    await advance('Weiter zum Profil');
+    expect(saveOnboardingPlanDraft).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
+  } finally {
+    Object.assign(mockClaims, { sub });
+    Object.assign(mockAuth, { currentUserProfile: profile });
+  }
+});
+
+test('guests are not offered to skip into the profile', async () => {
+  mockAuth.isAuthenticated = false;
+  mockAuth.canPerformWrites = false;
+  await renderOnboarding();
+  expect(screen.queryByRole('button', { name: 'Beispielrunde überspringen' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeTruthy();
 });
 
 test('B shows the settings on a separate step, preserves selection on back and lets users clear it', async () => {
@@ -249,8 +472,8 @@ test('B shows the settings on a separate step, preserves selection on back and l
   expect(screen.getByRole('radio', { name: /Lange Runde/ })).toBeChecked();
   chooseStyle(/Ohne Vorgaben starten/);
   await advance('Meine Vorgaben ansehen');
-  await advance('Zu den Stempelstellen');
-  expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+  await advance('Weiter zum Profil');
+  expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
 });
 
 test('guests see their payoff before sign-in and the selection is saved for continuation', async () => {

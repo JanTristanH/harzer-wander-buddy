@@ -50,6 +50,8 @@ export const queryPersistOptions = {
   dehydrateOptions: {
     shouldDehydrateQuery: (query: Query) =>
       query.queryKey[0] !== 'pendingNoticeCount'
+      && query.queryKey[0] !== 'legacy-account-candidate'
+      && query.queryKey[0] !== 'legacy-account-dismissed'
       && query.queryKey[0] !== appAnnouncementKey[0]
       && query.queryKey[0] !== appUpdatePromptsKey[0]
       && defaultShouldDehydrateQuery(query),

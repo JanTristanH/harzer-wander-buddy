@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.1.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.0.1...cap-v3.1.0) (2026-12-16)
+
+
+### Features
+
+* **app:** Adminrechte im Adminbereich und auf Profilen verwalten ([#185](https://github.com/JanTristanH/harzer-wander-buddy/issues/185)) ([3aa6aae](https://github.com/JanTristanH/harzer-wander-buddy/commit/3aa6aae96d61461a887a439743d3d33810c2554c))
+* **app:** Bisheriges Konto nach Neuanmeldung übernehmen ([#182](https://github.com/JanTristanH/harzer-wander-buddy/issues/182)) ([b059ac5](https://github.com/JanTristanH/harzer-wander-buddy/commit/b059ac5bfa5ffedf3f3cda76d782c4e8a4591154))
+
+
+### Bug Fixes
+
+* **cap:** Validity-Filter für Stampboxes auf PostgreSQL korrigieren ([#179](https://github.com/JanTristanH/harzer-wander-buddy/issues/179)) ([46a0a74](https://github.com/JanTristanH/harzer-wander-buddy/commit/46a0a74a2d6ba0d7439f50c7783b028cb3dce4a2))
+
+### Nachträge
+
+* **cap:** Reisezeiten gesammelt laden und doppelte Profilsynchronisierungen vermeiden ([#193](https://github.com/JanTristanH/harzer-wander-buddy/issues/193)) ([b502ad1](https://github.com/JanTristanH/harzer-wander-buddy/commit/b502ad1c4cab4b0c564982bc513f94f38569bbad))
+
+<!-- release-refresh: b502ad1c4cab4b0c564982bc513f94f38569bbad -->
+
 ## [3.0.1](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.0.0...cap-v3.0.1) (2026-12-16)
 
 

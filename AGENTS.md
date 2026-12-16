@@ -30,6 +30,19 @@
 - Google baut und deployt das Docker-Image weiterhin von `main`; keinen zusätzlichen
   Docker-Publish-Workflow anlegen. Details und Einrichtung: `docs/releases.md`.
 
+# Oberfläche und Design
+
+- `Design.md` ist die Referenz für neue und überarbeitete Ansichten. Nebenseiten
+  nutzen `PageShell` (`app/components/page-shell.tsx`) mit rundem Zurück-Pfeil,
+  Serifentitel und warmem Hintergrund, Farben aus `BuddyColors`
+  (`app/constants/theme.ts`). Kein Textlink „Zur App“ als Zurück-Aktion.
+- **Pro Ansicht gibt es genau einen Primärbutton** (grün, `PageButton` mit
+  `variant="primary"`). Weitere Aktionen sind `secondary` (Sand) oder, bei
+  unwiderruflichen Aktionen, `danger`. Mehrere gleichartige Einträge (z. B.
+  Listenzeilen) bekommen keinen eigenen Primärbutton.
+- Gesperrte Ansichten (`SignInRequiredScreen`) zeigen „Anmelden“ als einzige
+  Primäraktion; Seiten, die per Push geöffnet werden, setzen `showBack`.
+
 # Testzugang
 
 Für lokale Tests kann folgender Benutzer verwendet werden:

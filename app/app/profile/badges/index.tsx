@@ -11,6 +11,7 @@ import {
   BadgeProgress,
   badgeStyles as s,
 } from '@/components/badge-ui';
+import { BuddyColors } from '@/constants/theme';
 import { useBadgeAlbum } from '@/lib/badges';
 
 function Album() {
@@ -19,7 +20,7 @@ function Album() {
   const [filter, setFilter] = useState('Alle');
   return (
     <BadgePage title="Abzeichenalbum">
-      <BadgeButton onPress={() => router.push('/theme-booklets' as never)}>Themenhefte & Themenwege</BadgeButton>
+      <BadgeButton secondary onPress={() => router.push('/theme-booklets' as never)}>Themenhefte & Themenwege</BadgeButton>
       {!data ? (
         <BadgeLoadState error={error} retry={() => void refetch()} />
       ) : (
@@ -63,7 +64,7 @@ function Album() {
                 onPress={() => setFilter(label)}
                 style={[s.chip, filter === label && s.selected]}
               >
-                <Text style={[s.text, filter === label && { color: '#20291f' }]}>
+                <Text style={[s.text, filter === label && { color: BuddyColors.titleText, fontWeight: '700' }]}>
                   {label}
                 </Text>
               </Pressable>

@@ -150,6 +150,8 @@ export default function AutomaticTourScreen() {
   if (!isAuthenticated)
     return (
       <SignInRequiredScreen
+        fallbackHref="/(tabs)/tours"
+        showBack
         title="Deine nächste Stempelrunde"
         body="Melde dich an, um passende Touren für dich oder deine Wandergruppe zu finden."
         onSignIn={() => router.push('/login' as never)}

@@ -25,6 +25,8 @@ import { queryClient } from '@/lib/query-client';
 import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
 import { authStorage, clearLegacyAuthStorage } from '@/lib/auth-storage';
 import { clearOfflineCaches } from '@/lib/offline-cache-registry';
+import { migrateOfflineQueues } from '@/lib/offline-owner-migration';
+import { clearOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { getSupabase, supabaseStorageKey } from '@/lib/supabase';
 if (typeof WebBrowser.maybeCompleteAuthSession === 'function') WebBrowser.maybeCompleteAuthSession();
 type SessionMode = 'online' | 'offline_grace';
@@ -109,6 +111,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     async function restoreSession() {
       try {
         const session = await loadBasicAuthSession();
+        await migrateOfflineQueues(null, null).catch(() => undefined);
         if (active && sessionRevision.current === 0 && session) {
           setAccessToken(session.token);
           setCurrentUserProfile(session.profile);
@@ -122,6 +125,9 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     void restoreSession();
     return () => { active = false; };
   }, [isRestoringQueries]);
+  const profileIdRef = useRef<string | null>(null);
+  const pendingMigrationFrom = useRef<string | null>(null);
+  profileIdRef.current = currentUserProfile?.id ?? null;
   const updateCurrentUserProfileState = useCallback((profile: CurrentUserProfileData | null) => {
     setCurrentUserProfile((currentProfile) =>
       profile && currentProfile?.id === profile.id && typeof profile.onboardingCompleted !== 'boolean'
@@ -145,7 +151,12 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     const revision = sessionRevision.current;
     const profile = await fetchCurrentUserProfile(accessToken);
     if (revision !== sessionRevision.current) return null;
-    await saveBasicAuthSession({ token: accessToken, profile });
+    // Keep the previous ID persisted until pending offline queues have moved, so a retry can find them.
+    const from = pendingMigrationFrom.current ?? profileIdRef.current;
+    const migrated = await migrateOfflineQueues(from, profile.id).then(() => true, () => false);
+    // Remember a failed source for later reloads in this session.
+    pendingMigrationFrom.current = migrated ? null : from;
+    if (migrated) await saveBasicAuthSession({ token: accessToken, profile });
     if (revision !== sessionRevision.current) return null;
     setCurrentUserProfile(profile);
     return profile;
@@ -158,6 +169,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     setAuthError(null);
     queryClient.clear();
     await clearBasicAuthSession();
+    await clearOnboardingPlanDraft().catch(() => {});
     await clearOfflineCaches();
     await clearPersistedQueryCache();
   }, []);
@@ -219,6 +231,8 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const [passwordRecovery, setRecovery] = useState(false);
   const live = useRef<Session | null>(null);
   const liveProfile = useRef<CurrentUserProfileData | null>(null);
+  // Source ID of an offline-queue migration that failed; retried on the next profile load.
+  const pendingMigrationFrom = useRef<string | null>(null);
   const offline = useRef(isOffline); offline.current = isOffline;
   const signedOut = useRef(false);
   const exchanges = useRef(new Map<string, Promise<boolean>>());
@@ -264,7 +278,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     profileRequests.current.set(accessToken, entry);
     return { profile: await entry.promise, bindingSeq: entry.startedSeq };
   }, []);
-  const applySession = useCallback(async (next: Session | null) => {
+  const applySession = useCallback(async (next: Session | null, tokenRefresh = false) => {
     if (next && signedOut.current) return;
     const turn = ++revision.current;
     const owner = next ? `${appConfig.supabaseUrl}|${next.user.id}` : '';
@@ -294,16 +308,28 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     // Older versions stored the profile directly, without a freshness timestamp.
     const snapshot = stored ? JSON.parse(stored) : null;
     const cached: CurrentUserProfileData | null = snapshot?.profile ?? snapshot;
+    // Resume an interrupted offline-queue migration before any queue for this profile opens.
+    await migrateOfflineQueues(null, null).catch(() => undefined);
+    if (turn !== revision.current) return;
+    // On sign-in, confirm an incomplete cached profile before routing. A token
+    // refresh for an already loaded account can keep using its cached status.
+    const continuing = tokenRefresh && live.current?.user.id === next.user.id && !!liveProfile.current;
+    const canUseCache = cached && (continuing || cached.onboardingCompleted === true);
+    setLoading(!offline.current && !canUseCache);
     live.current = next;
     liveProfile.current = cached;
     setSession(next);
     setProfile(cached);
-    if (cached || offline.current) setLoading(false);
-    if (offline.current || (cached && Number.isFinite(snapshot.fetchedAt) && Date.now() - snapshot.fetchedAt < PROFILE_STALE_TIME)) return;
+    if (offline.current || (canUseCache && Number.isFinite(snapshot.fetchedAt) && Date.now() - snapshot.fetchedAt < PROFILE_STALE_TIME)) return;
     try {
       const { profile, bindingSeq } = await fetchVerifiedProfile(next.access_token);
       if (turn !== revision.current || live.current?.user.id !== next.user.id) return;
-      await storeProfile(next.user.id, profile);
+      // A takeover on another device changed the internal ID of this login.
+      // Keep the previous ID persisted until pending offline queues have moved, so a retry can find them.
+      const from = pendingMigrationFrom.current ?? cached?.id ?? null;
+      const migrated = await migrateOfflineQueues(from, profile.id).then(() => true, () => false);
+      pendingMigrationFrom.current = migrated ? null : from;
+      if (migrated) await storeProfile(next.user.id, profile);
       if (turn !== revision.current || live.current?.user.id !== next.user.id) {
         if (!live.current || live.current.user.id !== next.user.id) {
           void authStorage.removeItem(profileKey(next.user.id)).catch(() => undefined);
@@ -372,7 +398,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       if (event === 'INITIAL_SESSION') return;
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
       // Leave the SDK's auth lock before making async auth calls.
-      setTimeout(() => { if (active) void applySession(next).catch(failRestore); }, 0);
+      setTimeout(() => { if (active) void applySession(next, event === 'TOKEN_REFRESHED').catch(failRestore); }, 0);
     });
     // Apply the initial session only once. Subsequent events cover sign-ins and refreshes.
     const initialRevision = revision.current;
@@ -435,7 +461,10 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     if (!token || turn !== revision.current || live.current?.user.id !== ownerId) return null;
     const { profile, bindingSeq } = await fetchVerifiedProfile(token);
     if (turn !== revision.current || live.current?.user.id !== ownerId) return null;
-    await storeProfile(ownerId, profile);
+    const from = pendingMigrationFrom.current ?? liveProfile.current?.id ?? null;
+    const migrated = await migrateOfflineQueues(from, profile.id).then(() => true, () => false);
+    pendingMigrationFrom.current = migrated ? null : from;
+    if (migrated) await storeProfile(ownerId, profile);
     if (turn !== revision.current || live.current?.user.id !== ownerId) {
       if (!live.current || live.current.user.id !== ownerId) {
         void authStorage.removeItem(profileKey(ownerId)).catch(() => undefined);
@@ -452,6 +481,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     signedOut.current = true;
     live.current = null; liveProfile.current = null; ++revision.current; setLoading(false); setSession(null); setProfile(null); setRecovery(false);
     await clearCaches();
+    await clearOnboardingPlanDraft().catch(() => {});
     if (old) await authStorage.removeItem(profileKey(old.user.id));
     await clearOfflineCaches();
     const keys = await AsyncStorage.getAllKeys();

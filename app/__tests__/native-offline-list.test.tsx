@@ -1,3 +1,8 @@
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useScrollToTop: jest.fn(),
+}));
+
 jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => ({ data: undefined }) }));
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';

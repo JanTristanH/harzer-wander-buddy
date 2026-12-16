@@ -14,6 +14,7 @@ function setBoundedCache(cache, key, value) {
 }
 const externalUserClaimsCache = new Map();
 const externalUserSyncCache = new Map();
+const pendingUserSyncs = new Map();
 
 class SupabaseUser extends cds.User {
   is(role) {
@@ -89,6 +90,11 @@ async function upsertExternalUser(claims = {}) {
       const deleted = await tx.run(cds.ql.SELECT.one.from('hwb.db.AccountDeletions')
         .where({ subjectHash: require('./account-privacy').subjectHash(claims.sub) }));
       if (deleted) return null;
+      // Do not recreate a profile that was merged into a legacy account meanwhile.
+      if (!existingUser && claims.providerSubject) {
+        const link = await tx.run(cds.ql.SELECT.one.from('hwb.db.AuthIdentities').where({ subject: claims.providerSubject }));
+        if (link && link.internalId !== claims.sub) return null;
+      }
       const entry = {
         ID: claims.sub,
         email: claims.email ?? existingUser?.email ?? null,
@@ -103,8 +109,11 @@ async function upsertExternalUser(claims = {}) {
         onboardingCompleted: existingUser?.onboardingCompleted ?? false,
         updated_at_iso_string: claims.updated_at ?? existingUser?.updated_at_iso_string ?? null,
       };
-      if (existingUser) await tx.update(ExternalUsers).set(entry).where({ ID: claims.sub });
-      else await tx.create(ExternalUsers).entries(entry);
+      if (!existingUser) {
+        await tx.create(ExternalUsers).entries(entry);
+      } else if (Object.keys(entry).some(key => existingUser[key] !== entry[key])) {
+        await tx.update(ExternalUsers).set(entry).where({ ID: claims.sub });
+      }
       return entry;
     });
     if (!entry) return false;
@@ -126,13 +135,22 @@ async function syncExternalUserIfNeeded(claims = {}) {
     return;
   }
 
-  const synced = await upsertExternalUser(claims);
-  if (synced) {
-    setBoundedCache(externalUserSyncCache, claims.sub, Date.now());
-  }
+  const id = claims.sub;
+  if (pendingUserSyncs.has(id)) return pendingUserSyncs.get(id);
+
+  const pending = upsertExternalUser(claims).then(synced => {
+    if (synced && pendingUserSyncs.get(id) === pending) {
+      setBoundedCache(externalUserSyncCache, id, Date.now());
+    }
+  }).finally(() => {
+    if (pendingUserSyncs.get(id) === pending) pendingUserSyncs.delete(id);
+  });
+  pendingUserSyncs.set(id, pending);
+  return pending;
 }
 
 function clearExternalUserCaches(id) {
+  pendingUserSyncs.delete(id);
   externalUserClaimsCache.delete(id);
   externalUserSyncCache.delete(id);
 }

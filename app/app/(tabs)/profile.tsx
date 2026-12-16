@@ -1,8 +1,8 @@
 import { BookletScanner } from '@/components/booklet-scanner';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused, useScrollToTop } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
-import { Alert, Platform, View } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
 
 import { LegalLinks } from '@/components/legal-links';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
@@ -12,6 +12,7 @@ import {
   ProfileView,
   type ProfileViewModel,
 } from '@/components/profile-view';
+import { AppColors } from '@/constants/theme';
 import { useAdminAccess, useAuth, useIdTokenClaims } from '@/lib/auth';
 import {
   DEFAULT_HAPTIC_STRENGTH,
@@ -40,6 +41,8 @@ export default function ProfileScreen() {
   const { isAdmin, isResolved } = useAdminAccess();
   const claims = useIdTokenClaims<ProfileClaims & { sub?: string }>();
   const focused = useIsFocused();
+  const scrollRef = useRef<ScrollView>(null);
+  useScrollToTop(scrollRef);
   const pendingNoticeBadge = usePendingNoticeBadge(isAdmin && isResolved && focused);
   const matchingCurrentUserProfile =
     claims?.sub && currentUserProfile?.id === claims.sub ? currentUserProfile : null;
@@ -181,16 +184,16 @@ export default function ProfileScreen() {
       refreshHint: isFetching && !isPending ? 'Aktualisiere Daten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
       footerButtons: [
-        ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', label: 'Offline-Wanderkarten',
+        ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', icon: 'download-cloud' as const, label: 'Offline-Wanderkarten',
           onPress: () => router.push('/offline-maps' as never) }] : []),
-        { key: 'booklet-scan', label: 'Stempelheft per Kamera erfassen', onPress: () => setScanning(true) },
-        { key: 'theme-booklets', label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },
-        { key: 'privacy', label: 'Konto und Datenschutz', onPress: () => router.push('/account-privacy' as never) },
-        { key: 'legal', label: 'Impressum und Rechtliches', onPress: () => router.push('/legal/imprint' as never) },
+        { key: 'booklet-scan', icon: 'camera' as const, label: 'Stempelheft per Kamera erfassen', onPress: () => setScanning(true) },
+        { key: 'theme-booklets', icon: 'book-open' as const, label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },
+        { key: 'privacy', icon: 'shield' as const, label: 'Konto und Datenschutz', onPress: () => router.push('/account-privacy' as never) },
+        { key: 'legal', icon: 'file-text' as const, label: 'Impressum und Rechtliches', onPress: () => router.push('/legal/imprint' as never) },
         ...(isAdmin
           ? [
               {
-                key: 'admin',
+                key: 'admin', icon: 'settings' as const,
                 label: 'Admin',
                 badge: pendingNoticeBadge,
                 onPress: () => {
@@ -200,7 +203,7 @@ export default function ProfileScreen() {
             ]
           : []),
         {
-          key: 'reset-app',
+          key: 'reset-app', icon: 'refresh-cw' as const,
           label: 'Onboarding neu starten',
           onPress: () => {
             void resetApp();
@@ -208,6 +211,8 @@ export default function ProfileScreen() {
         },
         {
           key: 'logout',
+          icon: 'log-out' as const,
+          tone: 'danger' as const,
           label: 'Ausloggen',
           onPress: () => {
             void logoutEverywhere();
@@ -256,26 +261,32 @@ export default function ProfileScreen() {
 
   if (!isAuthenticated) {
     return (
-      <View style={{ flex: 1 }}><SignInRequiredScreen
+      <SignInRequiredScreen
         body="Melde dich an, um deinen Fortschritt, deine Besuche und deine Freunde zu sehen."
+        footer={<LegalLinks />}
         onSignIn={() => router.push('/login' as never)}
         title="Profil ist mit Konto verfügbar"
-      /><View style={{ paddingHorizontal: 24, paddingBottom: 100 }}><LegalLinks /></View></View>
+      />
     );
   }
 
   if (isPending && !data) {
-    return <View style={{ flex: 1 }}><ProfileLoadingState label="Profil wird geladen..." /><View style={{ paddingHorizontal: 24, paddingBottom: 100 }}><LegalLinks /></View></View>;
+    return <View style={styles.stateWrap}><ProfileLoadingState label="Profil wird geladen..." /><View style={styles.legalWrap}><LegalLinks /></View></View>;
   }
 
   if (blockingError || !viewModel) {
     return (
-      <View style={{ flex: 1 }}><ProfileErrorState
+      <View style={styles.stateWrap}><ProfileErrorState
         body={blockingError?.message || 'Keine Daten verfügbar.'}
         title="Profil konnte nicht geladen werden"
-      /><View style={{ paddingHorizontal: 24, paddingBottom: 100 }}><LegalLinks /></View></View>
+      /><View style={styles.legalWrap}><LegalLinks /></View></View>
     );
   }
 
-  return <><ProfileView data={viewModel} />{scanning && <BookletScanner onClose={() => setScanning(false)} />}</>;
+  return <><ProfileView data={viewModel} scrollRef={scrollRef} />{scanning && <BookletScanner onClose={() => setScanning(false)} />}</>;
 }
+
+const styles = StyleSheet.create({
+  stateWrap: { flex: 1, backgroundColor: AppColors.background },
+  legalWrap: { paddingHorizontal: 24, paddingBottom: 100 },
+});
