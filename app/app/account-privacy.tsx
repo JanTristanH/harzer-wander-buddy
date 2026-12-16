@@ -6,6 +6,7 @@ import { PageButton, PageCard, PageShell } from '@/components/page-shell';
 import { BuddyColors } from '@/constants/theme';
 import { deleteMyAccount, exportMyData } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useLegacyAccountOffer } from '@/lib/legacy-account';
 
 export default function AccountPrivacyScreen() {
   const { isAuthenticated, isOffline, getValidAccessToken, logout } = useAuth();
@@ -13,6 +14,7 @@ export default function AccountPrivacyScreen() {
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const { offer: legacyAccount } = useLegacyAccountOffer({ active: isAuthenticated });
   async function run(action: 'export' | 'delete') {
     if (busy || isOffline) return;
     setBusy(true); setMessage('');
@@ -59,6 +61,11 @@ export default function AccountPrivacyScreen() {
         <PageButton disabled={disabled} icon="download" label="Meine Daten exportieren" onPress={() => void run('export')} />
         <PageButton icon="edit-2" label="Profil berichtigen" onPress={() => router.push('/profile/edit' as never)} variant="secondary" />
       </PageCard>
+      {legacyAccount ? <PageCard>
+        <Text accessibilityRole="header" style={styles.cardTitle}>Bisheriges Konto übernehmen</Text>
+        <Text style={styles.text}>Unter deiner E-Mail-Adresse gibt es ein Konto aus der Zeit vor unserem neuen Login. Du kannst es mit deinem aktuellen Login weiterführen.</Text>
+        <PageButton disabled={disabled} icon="link" label="Bisheriges Konto ansehen" onPress={() => router.push({ pathname: '/account-link', params: { from: 'profile' } } as never)} variant="secondary" />
+      </PageCard> : null}
       <PageCard>
         <Text accessibilityRole="header" style={styles.cardTitle}>Konto endgültig löschen</Text>
         <Text style={styles.text}>Dabei werden dein Profil, hochgeladene Bilder, Stempelbesuche, Notizen, Touren, Freundschaften und Anfragen gelöscht. Die Löschung des Anmeldekontos wird automatisch verarbeitet und bei einem Dienstausfall erneut versucht. Das lässt sich nicht rückgängig machen. Exportiere deine Daten vorher, wenn du sie behalten möchtest.</Text>

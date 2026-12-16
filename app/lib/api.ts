@@ -4569,6 +4569,37 @@ export async function deleteMyAccount(accessToken: string): Promise<string> {
   return result.value;
 }
 
+export type LegacyAccountCandidate = {
+  found: boolean;
+  name: string | null;
+  stampCount: number;
+  tourCount: number;
+  friendCount: number;
+  currentStampCount: number;
+  currentTourCount: number;
+};
+export async function fetchLegacyAccountCandidate(accessToken: string): Promise<LegacyAccountCandidate> {
+  const result = parseODataFunctionResult<Partial<LegacyAccountCandidate> | null>(
+    await fetchOData<unknown>(accessToken, buildUrl('getLegacyAccountCandidate()')),
+    'getLegacyAccountCandidate'
+  );
+  const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+  return {
+    found: result?.found === true,
+    name: typeof result?.name === 'string' && result.name.trim() ? result.name : null,
+    stampCount: count(result?.stampCount),
+    tourCount: count(result?.tourCount),
+    friendCount: count(result?.friendCount),
+    currentStampCount: count(result?.currentStampCount),
+    currentTourCount: count(result?.currentTourCount),
+  };
+}
+export async function linkLegacyAccount(accessToken: string) {
+  return parseActionStringResult(await mutateOData(accessToken, buildUrl('linkLegacyAccount'), {
+    method: 'POST', body: JSON.stringify({}),
+  }));
+}
+
 export async function reportUser(accessToken: string, targetUser: string, reason: string) {
   return parseActionStringResult(await mutateOData(accessToken, buildUrl('reportUser'), {
     method: 'POST', body: JSON.stringify({ targetUser, reason }),
