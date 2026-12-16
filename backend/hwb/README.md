@@ -452,6 +452,8 @@ Anwendungen und direkte Kartenaufrufe müssen bei der Budgetverteilung
 berücksichtigt werden. Einen zusätzlichen Schutz bieten projektbezogene
 Google-API-Quoten. [Google-Preisliste](https://developers.google.com/maps/billing-and-pricing/pricing)
 
-Die Tabelle vor dem produktiven Rollout über das CAP-Datenbankdeployment
-anlegen und beim Schutz der CAP-Tabellen vor der Supabase Data API
-berücksichtigen. Lokales SQLite zählt innerhalb der CAP-Anfragetransaktion.
+Der produktive CAP-Start legt die Tabelle beim Datenbankdeployment an. Bei
+`DEPLOY_ON_START=false` die Schemaänderung vorher über das CAP-Datenbankdeployment
+ausrollen. Die Tabelle beim Schutz der CAP-Tabellen vor der Supabase Data API
+berücksichtigen. Der Budget-Pool benötigt pro CAP-Instanz bis zu zwei zusätzliche
+PostgreSQL-Verbindungen. Lokales SQLite zählt innerhalb der CAP-Anfragetransaktion.

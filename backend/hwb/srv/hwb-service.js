@@ -1234,10 +1234,11 @@ async function getRouteToStampFromPosition(req) {
       positionString: mapPolyLineToPositionString(resolvedRoute.polyline.geoJsonLinestring.coordinates)
     });
   } catch (error) {
-    if (error instanceof GoogleMapsBudgetExceeded) return req.reject(429, error.message);
-    console.error('getRouteToStampFromPosition elevation calculation failed:', error);
-    req.error(502, 'Unable to calculate elevation metrics.');
-    return null;
+    if (!(error instanceof GoogleMapsBudgetExceeded)) {
+      console.error('getRouteToStampFromPosition elevation calculation failed:', error);
+      req.error(502, 'Unable to calculate elevation metrics.');
+      return null;
+    }
   }
 
   const distanceMeters = Number.parseFloat(resolvedRoute.distanceMeters);
@@ -1246,8 +1247,8 @@ async function getRouteToStampFromPosition(req) {
   return {
     distanceMeters: Number.isFinite(distanceMeters) ? Math.round(distanceMeters) : 0,
     durationSeconds: Number.isFinite(durationSeconds) ? Math.round(durationSeconds) : 0,
-    elevationGainMeters: Math.round(Number(elevationResult?.elevationGain ?? 0)),
-    elevationLossMeters: Math.round(Number(elevationResult?.elevationLoss ?? 0))
+    elevationGainMeters: elevationResult ? Math.round(Number(elevationResult.elevationGain ?? 0)) : null,
+    elevationLossMeters: elevationResult ? Math.round(Number(elevationResult.elevationLoss ?? 0)) : null
   };
 }
 
@@ -1649,12 +1650,19 @@ async function addElevationToAllTravelTimes(req) {
   if (aTravelTimes.length == 0) {
     return "No TravelTimes without elevation profile found";
   }
-  const aResults = (await Promise.all(aTravelTimes.map(route => (
-    addElevationProfileToTravelTime(route).catch(error => {
-      if (error instanceof GoogleMapsBudgetExceeded) return null;
-      throw error;
-    })
-  )))).filter(Boolean);
+  const aResults = [];
+  const batchSize = 2;
+  for (let offset = 0; offset < aTravelTimes.length; offset += batchSize) {
+    const batch = aTravelTimes.slice(offset, offset + batchSize);
+    const results = await Promise.all(batch.map(route => (
+      addElevationProfileToTravelTime(route).catch(error => {
+        if (error instanceof GoogleMapsBudgetExceeded) return null;
+        throw error;
+      })
+    )));
+    aResults.push(...results.filter(Boolean));
+    if (results.includes(null)) break;
+  }
   if (!aResults.length) return req.reject(429, 'Das monatliche Google-Maps-Budget ist ausgeschöpft.');
   // persist the results
   await UPSERT(aResults).into(TravelTimes);
