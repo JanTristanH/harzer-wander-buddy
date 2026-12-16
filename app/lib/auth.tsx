@@ -39,7 +39,7 @@ type AuthContextValue = {
   isOffline: boolean;
   canPerformWrites: boolean;
   currentUserProfile: CurrentUserProfileData | null;
-  hasCompletedOnboarding: boolean;
+  hasCompletedOnboarding: boolean | undefined;
   isAuthenticated: boolean;
   isLoading: boolean;
   authError: string | null;
@@ -311,10 +311,13 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     if (turn !== revision.current) return;
     live.current = next;
     liveProfile.current = cached;
+    // A cached incomplete profile may predate completion on another device.
+    // Keep routing pending until the server confirms it on online sign-in.
+    const completed = cached?.onboardingCompleted === true;
+    setLoading(!offline.current && !completed);
     setSession(next);
     setProfile(cached);
-    if (cached || offline.current) setLoading(false);
-    if (offline.current || (cached && Number.isFinite(snapshot.fetchedAt) && Date.now() - snapshot.fetchedAt < PROFILE_STALE_TIME)) return;
+    if (offline.current || (completed && Number.isFinite(snapshot.fetchedAt) && Date.now() - snapshot.fetchedAt < PROFILE_STALE_TIME)) return;
     try {
       const { profile, bindingSeq } = await fetchVerifiedProfile(next.access_token);
       if (turn !== revision.current || live.current?.user.id !== next.user.id) return;
@@ -487,7 +490,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     accessToken: session?.access_token ?? null, idToken: null, refreshToken: session?.refresh_token ?? null,
     issuedAt: null, expiresIn: session?.expires_in ?? null, sessionMode: isOffline ? 'offline_grace' : 'online',
     isOffline, canPerformWrites: !!session && !isOffline && (session.expires_at || 0) > Date.now() / 1000,
-    currentUserProfile, hasCompletedOnboarding: currentUserProfile?.onboardingCompleted ?? false,
+    currentUserProfile, hasCompletedOnboarding: currentUserProfile?.onboardingCompleted,
     isAuthenticated: !!session, isLoading: isLoading || busy, authError, authNotice, configError, passwordRecovery,
     login: (email = '', password = '') => run(async () => {
       signedOut.current = false;
