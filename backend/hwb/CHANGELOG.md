@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.0.0...cap-v3.0.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **cap:** Supabase-SSL-Konfiguration wieder ins Runtime-Image übernehmen ([#175](https://github.com/JanTristanH/harzer-wander-buddy/issues/175)) ([e1fc298](https://github.com/JanTristanH/harzer-wander-buddy/commit/e1fc298b8294d9f488358e426f964363f63557b0))
+
 ## [3.0.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v2.9.0...cap-v3.0.0) (2026-12-15)
 
 
