@@ -13,6 +13,12 @@
 
 * **cap:** Validity-Filter für Stampboxes auf PostgreSQL korrigieren ([#179](https://github.com/JanTristanH/harzer-wander-buddy/issues/179)) ([46a0a74](https://github.com/JanTristanH/harzer-wander-buddy/commit/46a0a74a2d6ba0d7439f50c7783b028cb3dce4a2))
 
+### Nachträge
+
+* **cap:** Reisezeiten gesammelt laden und doppelte Profilsynchronisierungen vermeiden ([#193](https://github.com/JanTristanH/harzer-wander-buddy/issues/193)) ([b502ad1](https://github.com/JanTristanH/harzer-wander-buddy/commit/b502ad1c4cab4b0c564982bc513f94f38569bbad))
+
+<!-- release-refresh: b502ad1c4cab4b0c564982bc513f94f38569bbad -->
+
 ## [3.0.1](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.0.0...cap-v3.0.1) (2026-12-16)
 
 
