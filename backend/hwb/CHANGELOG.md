@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.2.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.1.0...cap-v3.2.0) (2026-12-16)
+
+
+### Features
+
+* **app:** Profilbild und Animation in der Kontoübernahme anzeigen ([#197](https://github.com/JanTristanH/harzer-wander-buddy/issues/197)) ([267937f](https://github.com/JanTristanH/harzer-wander-buddy/commit/267937f95840968822434b79699fb5a16fa09229))
+
+
+### Bug Fixes
+
+* **cap:** Google-Maps-Aufrufe pro Monat begrenzen ([#200](https://github.com/JanTristanH/harzer-wander-buddy/issues/200)) ([4cfb082](https://github.com/JanTristanH/harzer-wander-buddy/commit/4cfb0823be8d24f8513261b356dcf5566e467fa3))
+
 ## [3.1.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.0.1...cap-v3.1.0) (2026-12-16)
 
 

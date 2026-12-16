@@ -9,6 +9,12 @@ using { Attachments } from '@cap-js/attachments';
 
 type User : String(255);
 
+entity GoogleMapsUsage {
+    key billingMonth : String(7);
+    key sku          : String(32);
+    requests         : Integer not null;
+}
+
 entity AppAnnouncements {
     key slot      : String(12);
     revision      : UUID not null;
