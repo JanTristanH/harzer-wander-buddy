@@ -166,7 +166,7 @@ export default function OnboardingScreen() {
   const [selection, setSelection] = useState<HikingStyleSelection | null>(null);
   const style = selection === 'none' ? null : selection;
   const [draftReady, setDraftReady] = useState(false);
-  const [isSettingUpProfile, setIsSettingUpProfile] = useState(false);
+  const [skipTour, setSkipTour] = useState(false);
   const actionPending = useRef(false);
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
   const [isAdvancing, setIsAdvancing] = useState(false);
@@ -199,13 +199,17 @@ export default function OnboardingScreen() {
   }, [isFocused, isLoading]);
 
   const currentStep = STEPS[step];
-  const steps: readonly Step[] = [
-    'welcome', 'demo', 'style', ...(variant === 'b' ? ['plan' as const] : []),
-    ...(isSettingUpProfile ? PROFILE_STEPS : []),
-  ];
+  // New accounts always walk through the profile steps; the sample tour is optional.
+  const includeProfile = isAuthenticated && !hasCompletedOnboarding;
+  const tourSteps: readonly Step[] = skipTour && includeProfile
+    ? []
+    : ['demo', 'style', ...(variant === 'b' ? ['plan' as const] : [])];
+  const steps: readonly Step[] = ['welcome', ...tourSteps, ...(includeProfile ? PROFILE_STEPS : [])];
   const stepIndex = steps.indexOf(step);
   const stepMotion = useStepMotion(stepIndex);
   const isPlanStep = step === 'plan' || (step === 'style' && variant === 'a');
+  const isProfileStep = (PROFILE_STEPS as readonly Step[]).includes(step);
+  const completesHere = step === 'friends' || (isPlanStep && !includeProfile);
   const isRestoringDraft = isAuthenticated && !explicitVariant && !draftReady;
   const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
   const plannerLabel = style ? 'Zur Tourenplanung' : 'Zu den Stempelstellen';
@@ -508,6 +512,11 @@ export default function OnboardingScreen() {
     try {
       if (step === 'style' && variant === 'b') {
         setStep('plan');
+      } else if (step === 'welcome') {
+        setSkipTour(false);
+        setStep('demo');
+      } else if (isPlanStep && includeProfile) {
+        setStep('name');
       } else if (isPlanStep) {
         if (needsSignIn) await startSignIn();
         else if (isAuthenticated) await finish(style);
@@ -536,14 +545,23 @@ export default function OnboardingScreen() {
     const previousStep = steps[stepIndex - 1];
     if (!previousStep) return;
     setAdvanceError(null);
-    if (step === 'name') setIsSettingUpProfile(false);
+    if (previousStep === 'welcome') setSkipTour(false);
     setStep(previousStep);
+  };
+
+  const skipSampleTour = () => {
+    if (busy) return;
+    setAdvanceError(null);
+    setSelection('none');
+    setSkipTour(true);
+    setStep('name');
   };
 
   const actionLabel =
     step === 'welcome' ? 'Beispielrunde ansehen' :
     step === 'demo' ? 'Meine Runde vorbereiten' :
     step === 'style' && variant === 'b' ? 'Meine Vorgaben ansehen' :
+    isPlanStep && includeProfile ? 'Weiter zum Profil' :
     isPlanStep ? (isAuthenticated ? plannerLabel : signInLabel) :
     step === 'friends' ? plannerLabel :
     step === 'location' && locationPermission !== 'granted' ? 'Ohne Standort weiter' : 'Weiter';
@@ -692,30 +710,27 @@ export default function OnboardingScreen() {
               {sentRequestItems.length > 0 ? <View style={styles.sentRequestsBox}><Text style={styles.sentRequestsTitle}>Deine Anfragen sind unterwegs</Text><FriendsList items={sentRequestItems} /></View> :
                 <Text style={styles.guidance}>Auch allein beginnt ein gutes Abenteuer. Freunde kannst du jederzeit später hinzufügen.</Text>}
             </View> : null}
-            {isAuthenticated && (step === 'friends' || isPlanStep) ? <View style={styles.inputCard}>
+            {isAuthenticated && completesHere ? <View style={styles.inputCard}>
               <Text style={styles.cardTitle}>Schon Stempel gesammelt?</Text>
               <Text style={styles.cardCopy}>Übernimm sie aus deinem Wanderpass. Das geht auch später im Profil.</Text>
               <ActionButton disabled={busy} label="Stempelheft per Kamera erfassen" onPress={() => setScanning(true)} variant="secondary" />
             </View> : null}
-            {profileSaveError && isSettingUpProfile ? <Text accessibilityRole="alert" style={styles.errorText}>{profileSaveError}</Text> : null}
+            {profileSaveError && isProfileStep ? <Text accessibilityRole="alert" style={styles.errorText}>{profileSaveError}</Text> : null}
             <LegalLinks />
           </Animated.ScrollView>
           <View style={styles.flowDock}>
             <ActionButton
               disabled={busy ||
                 (step === 'style' && selection === null) ||
-                ((isPlanStep || step === 'friends') && isAuthenticated && !hasCompletedOnboarding && !canPerformWrites) ||
+                (completesHere && isAuthenticated && !hasCompletedOnboarding && !canPerformWrites) ||
                 (needsSignIn && !!configError) ||
                 (step === 'name' && !profileName.trim()) ||
                 locationPermission === 'checking'}
               label={isAdvancing ? 'Wird vorbereitet…' : actionLabel}
               onPress={() => void handleAdvance()} variant="primary" style={styles.bottomButton}
             />
-            {isPlanStep && selection !== null && isAuthenticated ? (
-              <ActionButton
-                disabled={busy || !canPerformWrites}
-                label="Profil zuerst einrichten" onPress={() => { setIsSettingUpProfile(true); setStep('name'); }}
-              />
+            {includeProfile && (step === 'welcome' || step === 'demo') ? (
+              <ActionButton disabled={busy} label="Beispielrunde überspringen" onPress={skipSampleTour} />
             ) : !isAuthenticated && (step === 'welcome' || needsSignIn) ? (
               <ActionButton disabled={busy} label="Ohne Konto stöbern" onPress={() => void browseWithoutAccount()} />
             ) : null}
@@ -723,7 +738,7 @@ export default function OnboardingScreen() {
               <Text style={styles.footerNote}>Mit einem Konto kannst du Touren berechnen und speichern.</Text>
             ) : null}
             {advanceError ? <Text accessibilityRole="alert" style={styles.errorText}>{advanceError}</Text> : null}
-            {isAuthenticated && !hasCompletedOnboarding && !canPerformWrites && (isPlanStep || step === 'friends') ? (
+            {isAuthenticated && !hasCompletedOnboarding && !canPerformWrites && completesHere ? (
               <Text style={styles.footerNote}>Zum Abschließen brauchst du eine Verbindung.</Text>
             ) : null}
           </View>
