@@ -27,9 +27,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      # Match Google's existing main trigger: no build args, no image push.
+      # Match Google's existing main trigger: legacy builder, no build args, no push.
       - name: Build deployment image with defaults
-        run: docker build --tag harzer-wander-buddy:ci .
+        run: DOCKER_BUILDKIT=0 docker build --tag harzer-wander-buddy:ci .
       - name: Check minimal runtime and native image processing
         run: |
           docker run --rm harzer-wander-buddy:ci node -e '

@@ -143,10 +143,10 @@ Join our community of developers creating universal apps.
 In particular:
 
 - local development: `EXPO_PUBLIC_BACKEND_URL=http://localhost:4004`
-- preview: explicit isolated staging HTTPS backend via the EAS `preview` environment
+- preview: explicit HTTPS backend via the EAS `preview` environment (currently the production backend, as no separate staging backend is deployed)
 - production: `EXPO_PUBLIC_BACKEND_URL=https://app.harzer-wander-buddy.de`
 
-Production defines the backend in `eas.json`; preview reads isolated backend and Supabase values from its named EAS environment. Preview rejects the production backend. The root `Dockerfile` defaults
+Production defines the backend in `eas.json`; preview reads backend and Supabase values from its named EAS environment. The Supabase project must match the backend that verifies its sessions. The root `Dockerfile` defaults
 to the production backend so Google's existing container trigger can build without
 arguments. Set the `EXPO_PUBLIC_BACKEND_URL` build argument to override it for
 another environment. GitHub Actions validates the Docker build without publishing
