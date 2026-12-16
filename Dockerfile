@@ -69,7 +69,8 @@ ENTRYPOINT []
 ENV NODE_ENV=production
 WORKDIR /usr/src/app
 COPY --chown=65532:65532 --from=backend-deps /usr/src/app/node_modules ./node_modules
-COPY --chown=65532:65532 backend/hwb/package.json ./
+# .cdsrc.json keeps ssl.rejectUnauthorized in camelCase; CDS_* env vars would lowercase it.
+COPY --chown=65532:65532 backend/hwb/package.json backend/hwb/.cdsrc.json ./
 COPY --chown=65532:65532 backend/hwb/db/init.js ./db/init.js
 COPY --chown=65532:65532 backend/hwb/srv/*.js ./srv/
 COPY --chown=65532:65532 backend/hwb/catalogue/special-stamps.json backend/hwb/catalogue/special-stamp-key-aliases.json ./catalogue/
