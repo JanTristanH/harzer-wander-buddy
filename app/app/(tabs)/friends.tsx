@@ -1,7 +1,8 @@
 import { Feather } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useState } from 'react';
+import { useScrollToTop } from '@react-navigation/native';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -67,6 +68,8 @@ function FriendFilterChip({
 }
 
 export default function FriendsScreen() {
+  const scrollRef = useRef<ScrollView>(null);
+  useScrollToTop(scrollRef);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const requireSignIn = useRequireSignInAction();
@@ -159,6 +162,7 @@ export default function FriendsScreen() {
     <SafeAreaView edges={['top']} style={styles.safeArea}>
       <View style={styles.screen}>
         <ScrollView
+          ref={scrollRef}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.content}
           refreshControl={
