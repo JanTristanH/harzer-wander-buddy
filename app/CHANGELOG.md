@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.2.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.1.0...app-v2.2.0) (2026-12-16)
+
+
+### Features
+
+* **app:** Anmeldeansicht mit Logo, Social-Anmeldung und abgesetztem E-Mail-Formular ([#203](https://github.com/JanTristanH/harzer-wander-buddy/issues/203)) ([81927ab](https://github.com/JanTristanH/harzer-wander-buddy/commit/81927abc7cdd01d0d4f69b0f28a37bc6e3f4c84e))
+* **app:** Profilbild und Animation in der Kontoübernahme anzeigen ([#197](https://github.com/JanTristanH/harzer-wander-buddy/issues/197)) ([267937f](https://github.com/JanTristanH/harzer-wander-buddy/commit/267937f95840968822434b79699fb5a16fa09229))
+
+
+### Bug Fixes
+
+* **app:** Tourenplanung nach dem Speichern mit „Fertig“ abschließen ([#199](https://github.com/JanTristanH/harzer-wander-buddy/issues/199)) ([38abe31](https://github.com/JanTristanH/harzer-wander-buddy/commit/38abe310f7f39db15539aebe427de05f07be19fe))
+* **app:** Vorhandenes Profilbild im Avatar-Schritt wieder auswählbar ([#198](https://github.com/JanTristanH/harzer-wander-buddy/issues/198)) ([f9e919d](https://github.com/JanTristanH/harzer-wander-buddy/commit/f9e919d1c0fc19de5ccd9f61c24cd18b946ac28d))
+
 ## [2.1.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.0.1...app-v2.1.0) (2026-12-16)
 
 
