@@ -62,6 +62,7 @@ beforeEach(() => {
   mockAuth.canPerformWrites = true;
   mockAuth.isAuthenticated = true;
   mockAuth.hasCompletedOnboarding = false;
+  mockAuth.currentUserProfile = mockProfile;
   jest.mocked(readOnboardingPlanDraft).mockResolvedValue(null);
   mockOverview.outgoingRequests = [];
   (Location.getForegroundPermissionsAsync as jest.Mock).mockResolvedValue({ granted: false, status: 'undetermined' });
@@ -214,8 +215,28 @@ test('reselects a picked photo after saving without uploading it again', async (
   fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
   expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
   expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: 'https://example.com/new.png' });
+  await advance();
   expect(uploadProfileImage).toHaveBeenCalledTimes(1);
+  expect(updateCurrentUserProfile).toHaveBeenLastCalledWith('token', { name: 'Alex', picture: 'https://example.com/new.png' });
   expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledTimes(1);
+});
+
+test('offers a profile picture that loads late as the existing photo', async () => {
+  mockAuth.currentUserProfile = { ...mockProfile, picture: '' };
+  const view = await renderOnboarding();
+  await openProfileSetup();
+  mockAuth.currentUserProfile = { ...mockProfile, picture: 'https://example.com/late.png' };
+  await view.rerenderAsync(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
+      <OnboardingScreen />
+    </SafeAreaProvider>
+  );
+  await advance();
+  fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: 'https://example.com/late.png' });
+  fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  expect(ImagePicker.launchImageLibraryAsync).not.toHaveBeenCalled();
+  expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
 });
 
 test('canceling the photo picker preserves the selected photo', async () => {
