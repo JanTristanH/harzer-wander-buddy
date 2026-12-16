@@ -43,6 +43,17 @@ jest.mock('@/lib/images', () => ({
   buildAuthenticatedImageSource: (uri: string, token?: string | null, options?: { width?: number }) =>
     mockBuildAuthenticatedImageSource(uri, token, options),
 }));
+jest.mock('@/components/booklet-scanner', () => {
+  const { Pressable, Text, View } = jest.requireActual('react-native');
+  return {
+    BookletScanner: ({ onClose, onSaved }: { onClose: () => void; onSaved?: () => void }) => (
+      <View>
+        <Pressable accessibilityRole="button" onPress={onClose}><Text>Scanner schließen</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={onSaved}><Text>Stempel importieren</Text></Pressable>
+      </View>
+    ),
+  };
+});
 jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'basic' } }));
 
 beforeEach(() => {
@@ -60,7 +71,7 @@ beforeEach(() => {
 });
 
 async function renderOnboarding() {
-  await renderAsync(
+  return renderAsync(
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
       <OnboardingScreen />
     </SafeAreaProvider>
@@ -321,6 +332,7 @@ test('a new account resuming a variant B draft walks through the profile and kee
   expect(progressMax()).toBe(9);
   await advance('Weiter zum Profil');
   expect(clearOnboardingPlanDraft).not.toHaveBeenCalled();
+  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'b', style: 'explore' });
   await advance();
   await advance();
   await advance('Ohne Standort weiter');
@@ -360,6 +372,40 @@ test('the stamp booklet import is its own skippable step with a hint to do it la
   await advance('Später erfassen');
   expect(screen.getByRole('header', { name: 'Zusammen macht’s mehr Spaß.' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Stempelheft per Kamera erfassen' })).toBeNull();
+});
+
+async function reachBookletStep() {
+  await advance('Beispielrunde überspringen');
+  await advance();
+  await advance();
+  await advance('Ohne Standort weiter');
+}
+
+test('closing the scanner without importing keeps the skip label', async () => {
+  await renderOnboarding();
+  await reachBookletStep();
+  await advance('Stempelheft per Kamera erfassen');
+  await advance('Scanner schließen');
+  expect(screen.getByRole('button', { name: 'Später erfassen' })).toBeTruthy();
+  await advance('Stempelheft per Kamera erfassen');
+  await advance('Stempel importieren');
+  await advance('Scanner schließen');
+  expect(screen.getByRole('button', { name: 'Weiter' })).toBeTruthy();
+});
+
+test('the scanner closes when the session is lost', async () => {
+  const view = await renderOnboarding();
+  await reachBookletStep();
+  await advance('Stempelheft per Kamera erfassen');
+  mockAuth.isAuthenticated = false;
+  mockAuth.canPerformWrites = false;
+  await view.rerenderAsync(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
+      <OnboardingScreen />
+    </SafeAreaProvider>
+  );
+  expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Scanner schließen' })).toBeNull();
 });
 
 test('guests are not offered to skip into the profile', async () => {
