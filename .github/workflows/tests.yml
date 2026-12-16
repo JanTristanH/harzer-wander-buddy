@@ -27,6 +27,19 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # Anonymous Docker Hub pulls are rate limited per shared runner IP (HTTP 429).
+      # Pull the official base images through Google's Docker Hub cache and tag them
+      # under their Docker Hub names; the legacy builder uses local images as is.
+      - name: Pull base images through mirror.gcr.io
+        run: |
+          for image in node:22-bookworm-slim debian:bookworm-slim postgres:16-alpine; do
+            for attempt in 1 2 3; do
+              docker pull "mirror.gcr.io/library/$image" && break
+              [ "$attempt" = 3 ] && exit 1
+              sleep $((attempt * 15))
+            done
+            docker tag "mirror.gcr.io/library/$image" "$image"
+          done
       # Match Google's existing main trigger: legacy builder, no build args, no push.
       - name: Build deployment image with defaults
         run: DOCKER_BUILDKIT=0 docker build --tag harzer-wander-buddy:ci .
@@ -52,7 +65,6 @@ jobs:
           '
       - name: Verify production startup with PostgreSQL
         run: |
-          docker pull postgres:16-alpine
           python3 backend/hwb/benchmark/startup.py harzer-wander-buddy:ci --runs 1
 
   release-tests:
