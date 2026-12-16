@@ -1,5 +1,9 @@
 /* eslint-disable no-undef */
 
+// findBy*/waitFor default to 1 s. Cold transforms and busy CI runners can exceed
+// that for modal render chains (e.g. app-announcement-host reconnect test).
+require('@testing-library/react-native').configure({ asyncUtilTimeout: 5000 });
+
 // AsyncStorage native module is unavailable under Jest; use the official mock.
 jest.mock(
   '@react-native-async-storage/async-storage',
