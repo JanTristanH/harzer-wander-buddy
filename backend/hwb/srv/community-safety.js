@@ -13,7 +13,8 @@ function registerCommunitySafety(service) {
   async function validateTarget(req) {
     const id = req.data.targetUser?.trim();
     if (!id || id === req.user.id || id.length > 255) return req.reject(400, 'Bitte wähle ein anderes Profil.');
-    if (!await cds.tx(req).run(SELECT.one.from('hwb.db.ExternalUsers').where({ ID: id }))) {
+    // Locking serializes with an account takeover that may retire or merge this profile.
+    if (!await cds.tx(req).run(SELECT.one.from('hwb.db.ExternalUsers').where({ ID: id }).forUpdate())) {
       return req.reject(404, 'Profil nicht gefunden.');
     }
     return id;
@@ -21,8 +22,14 @@ function registerCommunitySafety(service) {
   service.on('moderateReportedUser', async req => {
     if (!req.user.is('admin')) return req.reject(403, 'Administrator access required');
     const tx = cds.tx(req);
-    const report = await tx.run(SELECT.one.from('hwb.db.ContentReports').where({ ID: req.data.reportId }));
+    let report = await tx.run(SELECT.one.from('hwb.db.ContentReports').where({ ID: req.data.reportId }));
     if (!report) return req.reject(404, 'Meldung nicht gefunden.');
+    // A takeover may move the report to a legacy profile while we wait for the lock.
+    if (!await tx.run(SELECT.one.from('hwb.db.ExternalUsers').columns('ID').where({ ID: report.targetUser }).forUpdate())) {
+      report = await tx.run(SELECT.one.from('hwb.db.ContentReports').where({ ID: req.data.reportId }));
+      if (!report || !await tx.run(SELECT.one.from('hwb.db.ExternalUsers').columns('ID')
+        .where({ ID: report.targetUser }).forUpdate())) return req.reject(409, 'Das gemeldete Profil hat sich geändert. Bitte erneut versuchen.');
+    }
     await tx.run(UPDATE('hwb.db.ExternalUsers').set({ name: 'Profil moderiert', picture: null,
       contentRestricted: true }).where({ ID: report.targetUser }));
     await tx.run(UPDATE('hwb.db.Tours').set({ name: 'Tour moderiert' }).where({ createdBy: report.targetUser }));
