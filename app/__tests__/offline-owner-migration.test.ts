@@ -78,3 +78,12 @@ test('retrying a note merge after a failed cleanup does not duplicate text', asy
   expect((await read(key('hwb-offline-notes-v1', to))).entries).toEqual([note('ziel\n\nquelle', 2)]);
   expect(await AsyncStorage.getItem(key('hwb-offline-notes-v1', from))).toBeNull();
 });
+
+test('a shorter note contained in a longer one is still kept', async () => {
+  const from = 'supabase|b', to = 'auth0|b';
+  const note = (text: string) => ({ stampId: 's1', revision: 1, note: text, base: null, status: 'pending' });
+  await AsyncStorage.setItem(key('hwb-offline-notes-v1', to), JSON.stringify({ version: 1, entries: [note('Brockenblick')] }));
+  await AsyncStorage.setItem(key('hwb-offline-notes-v1', from), JSON.stringify({ version: 1, entries: [note('Brocken')] }));
+  await migrateOfflineQueues(from, to);
+  expect((await read(key('hwb-offline-notes-v1', to))).entries[0].note).toBe('Brockenblick\n\nBrocken');
+});

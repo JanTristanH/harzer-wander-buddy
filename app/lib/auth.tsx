@@ -125,6 +125,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     return () => { active = false; };
   }, [isRestoringQueries]);
   const profileIdRef = useRef<string | null>(null);
+  const pendingMigrationFrom = useRef<string | null>(null);
   profileIdRef.current = currentUserProfile?.id ?? null;
   const updateCurrentUserProfileState = useCallback((profile: CurrentUserProfileData | null) => {
     setCurrentUserProfile((currentProfile) =>
@@ -150,7 +151,10 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     const profile = await fetchCurrentUserProfile(accessToken);
     if (revision !== sessionRevision.current) return null;
     // Keep the previous ID persisted until pending offline queues have moved, so a retry can find them.
-    const migrated = await migrateOfflineQueues(profileIdRef.current, profile.id).then(() => true, () => false);
+    const from = pendingMigrationFrom.current ?? profileIdRef.current;
+    const migrated = await migrateOfflineQueues(from, profile.id).then(() => true, () => false);
+    // Remember a failed source for later reloads in this session.
+    pendingMigrationFrom.current = migrated ? null : from;
     if (migrated) await saveBasicAuthSession({ token: accessToken, profile });
     if (revision !== sessionRevision.current) return null;
     setCurrentUserProfile(profile);
@@ -225,6 +229,8 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const [passwordRecovery, setRecovery] = useState(false);
   const live = useRef<Session | null>(null);
   const liveProfile = useRef<CurrentUserProfileData | null>(null);
+  // Source ID of an offline-queue migration that failed; retried on the next profile load.
+  const pendingMigrationFrom = useRef<string | null>(null);
   const offline = useRef(isOffline); offline.current = isOffline;
   const signedOut = useRef(false);
   const exchanges = useRef(new Map<string, Promise<boolean>>());
@@ -314,7 +320,9 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       if (turn !== revision.current || live.current?.user.id !== next.user.id) return;
       // A takeover on another device changed the internal ID of this login.
       // Keep the previous ID persisted until pending offline queues have moved, so a retry can find them.
-      const migrated = await migrateOfflineQueues(cached?.id, profile.id).then(() => true, () => false);
+      const from = pendingMigrationFrom.current ?? cached?.id ?? null;
+      const migrated = await migrateOfflineQueues(from, profile.id).then(() => true, () => false);
+      pendingMigrationFrom.current = migrated ? null : from;
       if (migrated) await storeProfile(next.user.id, profile);
       if (turn !== revision.current || live.current?.user.id !== next.user.id) {
         if (!live.current || live.current.user.id !== next.user.id) {
@@ -447,7 +455,9 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     if (!token || turn !== revision.current || live.current?.user.id !== ownerId) return null;
     const { profile, bindingSeq } = await fetchVerifiedProfile(token);
     if (turn !== revision.current || live.current?.user.id !== ownerId) return null;
-    const migrated = await migrateOfflineQueues(liveProfile.current?.id, profile.id).then(() => true, () => false);
+    const from = pendingMigrationFrom.current ?? liveProfile.current?.id ?? null;
+    const migrated = await migrateOfflineQueues(from, profile.id).then(() => true, () => false);
+    pendingMigrationFrom.current = migrated ? null : from;
     if (migrated) await storeProfile(ownerId, profile);
     if (turn !== revision.current || live.current?.user.id !== ownerId) {
       if (!live.current || live.current.user.id !== ownerId) {
