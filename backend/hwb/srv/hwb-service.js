@@ -13,6 +13,7 @@ const {
 
 const fetch = require('node-fetch');
 const routingManager = require('./routingManager');
+const { buildCurrentValidityFilter } = require('./current-validity-filter');
 const tourAutomation = require('./tour-automation');
 const { createTourPreview } = require('./tour-preview');
 const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
@@ -533,11 +534,7 @@ function applyDefaultCurrentValidityFilter(req) {
   }
 
   const nowIso = new Date().toISOString();
-  const currentValidityFilter = [
-    { xpr: [{ ref: ['validFrom'] }, 'is', { val: null }, 'or', { ref: ['validFrom'] }, '<=', { val: nowIso }] },
-    'and',
-    { xpr: [{ ref: ['validTo'] }, 'is', { val: null }, 'or', { ref: ['validTo'] }, '>', { val: nowIso }] }
-  ];
+  const currentValidityFilter = buildCurrentValidityFilter(nowIso);
 
   if (!select.where || select.where.length === 0) {
     select.where = currentValidityFilter;
