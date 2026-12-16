@@ -1,7 +1,13 @@
 # Gitflow und Pull Requests
 
-- Für dieses Projekt sind keine Issues oder Tickets erforderlich, auch wenn andere
-  Skills solche voraussetzen. Die geltenden Branch-Konventionen bleiben zu beachten.
+- **Keine Tickets, keine Rückfragen danach.** Für dieses Projekt sind keine Issues
+  oder Tickets erforderlich, auch wenn andere Skills oder globale Regeln solche
+  voraussetzen. Nie nach einer Ticketnummer fragen, keine erfinden und keine in
+  Branch, Titel, Commit oder PR-Beschreibung aufnehmen. Das hat Vorrang vor der
+  globalen Regel, vor dem Anlegen eines Branches nach der Ticketnummer zu fragen.
+- Branch-Namen: `<typ>/<kurzer_name>` mit Typ `feature`, `bugfix`, `hotfix` oder
+  `docu`, Kleinbuchstaben und Unterstrichen, ohne Ticketnummer
+  (z. B. `bugfix/offline_kontowechsel`).
 - Feature- und Fix-Branches von `develop` erstellen; PRs nach `develop` richten.
 - Jeder PR-Titel muss Conventional Commits entsprechen: `type(scope): Beschreibung`.
   Beispiele: `feat(app): Tourenfilter hinzufügen`, `fix(cap): Gruppenstempel korrigieren`,
@@ -29,6 +35,23 @@
   Auf main nur vorbereitete Tags/Releases veröffentlichen, keine weiteren Versionscommits.
 - Google baut und deployt das Docker-Image weiterhin von `main`; keinen zusätzlichen
   Docker-Publish-Workflow anlegen. Details und Einrichtung: `docs/releases.md`.
+
+# Skills für PR-Abläufe
+
+Die Skills liegen unter `.agents/skills/` (für Claude Code per Link
+unter `.claude/skills/<name>` erreichbar). Sie basieren auf [t3dotgg/tstack](https://github.com/t3dotgg/tstack)
+(MIT, `.agents/skills/LICENSE-tstack`) und sind auf dieses Repo angepasst.
+
+- **„full send“** (`full-send`): Änderung selbstständig bis zum gemergten PR nach
+  `develop` bringen, ohne Ticket. Merge per Squash, sobald das Merge-Gate besteht
+  (Pflicht-Checks `CI result` und `Conventional Commit PR title` grün, Bots
+  erledigt, Branch aktuell). Nie `--admin`, kein Auto-Merge, nie Release-PRs.
+- **„full stop“** (`full-stop`): gleicher Ablauf, aber der PR wird **nie** gemergt.
+  Er wird bis grün und mergebar betreut; gemergt wird per Hand.
+- `cross-review`: Zweitreview durch ein anderes Modell als das implementierende,
+  bei riskanten Änderungen (Auth, Rechte, Datenverlust, Schema, Kosten, große Diffs).
+- Hilfsskills: `file-pr` (PR öffnen), `babysit-pr` (CI und Bots begleiten),
+  `leaving-pr-comments` (Kommentare im Auftrag kennzeichnen).
 
 # Oberfläche und Design
 
