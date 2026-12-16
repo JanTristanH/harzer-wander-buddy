@@ -4622,3 +4622,17 @@ export type ThemeCatalogItem = {
 export async function fetchThemeCatalog(accessToken: string) {
   return fetchCollection<ThemeCatalogItem>(accessToken, 'getThemeCatalog()');
 }
+
+export type TourQuota = {
+  enabled: boolean;
+  premium?: boolean;
+  purchasesReady?: boolean;
+  passExpiresAt?: string;
+  remaining?: number;
+  limit?: number;
+};
+
+export async function fetchTourQuota(token: string) {
+  const response = await fetchOData<unknown>(token, buildUrl('getTourQuota()'));
+  return parseODataFunctionResult<TourQuota>(response, 'getTourQuota');
+}

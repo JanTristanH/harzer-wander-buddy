@@ -275,6 +275,43 @@ test('old tours receive a cached route preview, and editing the POI list regener
   assert.equal(updated.idListTravelTimes, [uuid(13), uuid(14)].join(';'));
 });
 
+test('five successful calculations per account, including group requests', async t => {
+  const prior = process.env.TOUR_QUOTA_ENABLED;
+  process.env.TOUR_QUOTA_ENABLED = 'true';
+  t.after(() => {
+    if (prior === undefined) delete process.env.TOUR_QUOTA_ENABLED;
+    else process.env.TOUR_QUOTA_ENABLED = prior;
+  });
+  async function status(user) {
+    const response = await fetch(server.url + '/odata/v4/api/getTourQuota()', {
+      headers: { authorization: 'Basic ' + Buffer.from(user + ':pass').toString('base64') },
+    });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    const { enabled, premium, remaining, limit } = await response.json();
+    assert.equal(enabled, true);
+    assert.equal(premium, false);
+    assert.equal(limit, 5);
+    return remaining;
+  }
+  await INSERT.into('hwb.db.TourAutomationUsage').entries({ createdBy: 'alice', month: '2000-01', used: 5 });
+  assert.equal(await status('alice'), 5);
+  const empty = await request({ minStampCount: 20 });
+  assert.deepEqual((await empty.json()).results, []);
+  for (let i = 0; i < 4; i++) {
+    const response = await request();
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.ok((await response.json()).results.length);
+  }
+  assert.equal(await status('alice'), 1);
+  const finalSlot = await Promise.all([request(), request()]);
+  assert.deepEqual(finalSlot.map(r => r.status).sort(), [200, 429]);
+  assert.equal((await request({ groupFilterStampings: '' })).status, 429);
+  assert.equal(await status('alice'), 0);
+  assert.equal(await status('bob'), 5);
+  assert.equal((await request({ groupFilterStampings: '' }, { user: 'bob' })).status, 200);
+});
+
 test('a subsequent graph change is visible without restarting the server', async () => {
   await UPDATE('hwb.db.TravelTimes')
     .set({ durationSeconds: 5000 })

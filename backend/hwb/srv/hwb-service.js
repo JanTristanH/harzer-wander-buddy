@@ -96,6 +96,7 @@ module.exports = class api extends cds.ApplicationService {
 
     this.on('getMissingTravelTimesCount', getMissingTravelTimesCount.bind(this))
 
+    this.on('getTourQuota', require('./tour-quota').getTourQuota);
     this.on('calculateHikingRoute', calculateHikingRoute)
     this.on('getRouteToStampFromPosition', getRouteToStampFromPosition)
 
@@ -1135,6 +1136,7 @@ async function calculateHikingRoute(req) {
       return req.reject(403, 'Only accepted friends can be included in route planning.');
     }
   }
+  const consumeQuota = await require("./tour-quota").prepareQuota(req);
   const { typedTravelTimes } = getApiEntities(this) || {};
   if (!typedTravelTimes) return req.reject(500, 'Unable to resolve travel time view.');
   // Load per request: changes to the graph and different users must never share stale results.
@@ -1158,6 +1160,7 @@ async function calculateHikingRoute(req) {
   const geometryById = new Map(
     geometry.map(edge => [edge.ID, { ...edge, positionString: compactPositionString(edge.positionString) }])
   );
+  if (candidates.length) await consumeQuota?.();
   return { results: candidates.map(route => tourAutomation.toTourResult(route, geometryById)), searchLimited };
 }
 

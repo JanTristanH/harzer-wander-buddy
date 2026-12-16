@@ -48,8 +48,15 @@ EXPO_PUBLIC_AUTH_MODE=basic EXPO_PUBLIC_BACKEND_URL=http://localhost:4004 \
   -scheme HarzerWanderbuddy -configuration Release -sdk iphonesimulator \
   -destination 'id=40ABA026-2D77-4B89-920B-B4204017F824' \
   -derivedDataPath /private/tmp/hwb-ios-build \
-  IPHONEOS_DEPLOYMENT_TARGET=15.1 CODE_SIGNING_ALLOWED=NO build
+  IPHONEOS_DEPLOYMENT_TARGET=15.1 CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-" build
 ```
+
+Für den lokalen Login benötigt die App Zugriff auf den iOS-Schlüsselbund.
+Bei deaktivierter Signatur kann SecureStore trotz erfolgreicher Authentifizierung
+mit `-34018` abbrechen. Die lokale Ad-hoc-Signatur ist nur für den Simulator.
+Der Debug-Build startet den Expo-Launcher nach dem Erstellen des Szenenfensters
+und der React-Root-View. Bei mehreren installierten Vorschauversionen den
+Metro-Server direkt im Launcher über „Enter URL manually“ auswählen.
 
 Das Deployment-Target muss für diesen Build explizit gesetzt werden: Xcode 27
 lehnt die alten Mindestversionen einiger Pods ab. Der Release enthält sein

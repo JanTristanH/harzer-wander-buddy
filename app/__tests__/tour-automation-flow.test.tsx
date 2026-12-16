@@ -9,8 +9,10 @@ import React from "react";
 import { AccessibilityInfo } from "react-native";
 import { useRouter } from "expo-router";
 import AutomaticTourScreen from "@/app/tours/automatic";
+import { HttpStatusError } from "@/lib/api";
 import type { TourSuggestions } from "@/lib/tour-suggestions";
 
+let mockQuotaError: HttpStatusError | undefined;
 let mockSelectedFriends: string[] = [];
 let mockSuggestions: TourSuggestions | undefined;
 let mockHikingStyle: string | undefined;
@@ -78,7 +80,8 @@ jest.mock("@/lib/tour-suggestions", () => ({
     const [, update] = require("react").useReducer((n: number) => n + 1, 0);
     return {
       suggestions: mockSuggestions,
-      generation: { isPending: false, mutateAsync: mockGenerate },
+      quota: mockQuotaError ? { data: { enabled: true, remaining: 0, limit: 5 } } : undefined,
+      generation: { isPending: false, mutateAsync: mockGenerate, error: mockQuotaError },
       save: {
         isPending: false,
         mutateAsync: async (payload: unknown) => {
@@ -147,6 +150,7 @@ async function openStepTwo() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockQuotaError = undefined;
   mockSelectedFriends = [];
   mockSuggestions = undefined;
   mockHikingStyle = undefined;
@@ -301,4 +305,14 @@ test("stations open their existing detail page directly from the sheet", async (
   expect(screen.getByLabelText("1 aktuelle Sperrungen oder Hinweise")).toBeTruthy();
   fireEvent.press(screen.getByRole("button", { name: "Ziel: Am Brocken öffnen" }));
   expect(useRouter().push).toHaveBeenLastCalledWith("/stamps/stamp");
+});
+
+test("an exhausted quota keeps the planner open and explains the monthly reset", async () => {
+  mockQuotaError = new HttpStatusError(429, "Kontingent aufgebraucht");
+  render(<AutomaticTourScreen />);
+  await openStepTwo();
+  expect(screen.getByText("0 von 5 Berechnungen frei")).toBeTruthy();
+  expect(screen.getByText(/Ab dem 1. des nächsten Monats/)).toBeTruthy();
+  expect(screen.getByText(/Parkplatz am Wald/)).toBeTruthy();
+  expect(mockGenerate).not.toHaveBeenCalled();
 });

@@ -218,6 +218,15 @@ service api @(requires: 'authenticated-user') {
     @requires: 'admin'
     action   DeleteSpotWithRoutes(SpotId : UUID)                       returns String;
 
+    function getTourQuota() returns {
+        enabled : Boolean;
+        premium : Boolean;
+        purchasesReady : Boolean;
+        passExpiresAt : Timestamp;
+        remaining : Integer;
+        limit : Integer;
+    };
+
     function calculateHikingRoute(maxDepth : Integer,
                                   maxDuration : Integer,
                                   maxDistance : Integer,

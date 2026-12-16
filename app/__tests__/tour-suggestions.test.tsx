@@ -24,6 +24,7 @@ jest.mock('@/lib/queries', () => ({
 }));
 jest.mock('@/lib/api', () => ({
   calculateHikingRoute: jest.fn(),
+  fetchTourQuota: async () => ({ enabled: false }),
   createTour: jest.fn(),
 }));
 
