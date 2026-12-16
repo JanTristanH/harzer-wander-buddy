@@ -265,6 +265,63 @@ test('the sample tour can be skipped and the profile steps still follow', async 
   expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
 });
 
+test('skipping and going back does not preselect a hiking style', async () => {
+  await renderOnboarding();
+  await advance('Beispielrunde überspringen');
+  fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  await reachStyles();
+  expect(screen.getByRole('radio', { name: /Ohne Vorgaben starten/ })).not.toBeChecked();
+  expect(screen.getByRole('button', { name: 'Weiter zum Profil' })).toBeDisabled();
+});
+
+test('a lost session during a profile step returns to the start instead of stranding the user', async () => {
+  const unauthorized = Object.assign(new Error('expired'), { name: 'UnauthorizedError' });
+  (updateCurrentUserProfile as jest.Mock).mockRejectedValueOnce(unauthorized);
+  mockAuth.logout.mockImplementationOnce(async () => { mockAuth.isAuthenticated = false; mockAuth.canPerformWrites = false; });
+  await renderOnboarding();
+  await advance('Beispielrunde überspringen');
+  fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), 'Neu');
+  await advance();
+  expect(mockAuth.logout).toHaveBeenCalled();
+  expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeTruthy();
+});
+
+test('offline new accounts see why the name cannot be changed', async () => {
+  mockAuth.canPerformWrites = false;
+  await renderOnboarding();
+  await advance('Beispielrunde überspringen');
+  expect(screen.getByText('Deinen Namen kannst du nur mit einer Verbindung ändern.')).toBeTruthy();
+});
+
+test('returning accounts can still opt into profile setup from the plan step', async () => {
+  mockAuth.hasCompletedOnboarding = true;
+  await renderOnboarding();
+  await reachStyles();
+  chooseStyle(/Stempeljagd/);
+  expect(progressMax()).toBe(3);
+  await advance('Profil zuerst einrichten');
+  expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
+  expect(progressMax()).toBe(7);
+  fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  expect(progressMax()).toBe(3);
+});
+
+test('a new account resuming a variant B draft walks through the profile and keeps its style', async () => {
+  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'b', style: 'explore' });
+  await renderOnboarding();
+  expect(await screen.findByText(/Bis zu 3 Std./)).toBeTruthy();
+  expect(progressMax()).toBe(8);
+  await advance('Weiter zum Profil');
+  await advance();
+  await advance();
+  await advance('Ohne Standort weiter');
+  expect(mockComplete).not.toHaveBeenCalled();
+  await advance('Zur Tourenplanung');
+  expect(mockComplete).toHaveBeenCalledTimes(1);
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'explore' } });
+});
+
 test('guests are not offered to skip into the profile', async () => {
   mockAuth.isAuthenticated = false;
   mockAuth.canPerformWrites = false;

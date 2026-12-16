@@ -167,6 +167,7 @@ export default function OnboardingScreen() {
   const style = selection === 'none' ? null : selection;
   const [draftReady, setDraftReady] = useState(false);
   const [skipTour, setSkipTour] = useState(false);
+  const [wantsProfile, setWantsProfile] = useState(false);
   const actionPending = useRef(false);
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
   const [isAdvancing, setIsAdvancing] = useState(false);
@@ -200,7 +201,8 @@ export default function OnboardingScreen() {
 
   const currentStep = STEPS[step];
   // New accounts always walk through the profile steps; the sample tour is optional.
-  const includeProfile = isAuthenticated && !hasCompletedOnboarding;
+  // Returning accounts can still opt into them from the plan step.
+  const includeProfile = isAuthenticated && (!hasCompletedOnboarding || wantsProfile);
   const tourSteps: readonly Step[] = skipTour && includeProfile
     ? []
     : ['demo', 'style', ...(variant === 'b' ? ['plan' as const] : [])];
@@ -211,8 +213,9 @@ export default function OnboardingScreen() {
   const isProfileStep = (PROFILE_STEPS as readonly Step[]).includes(step);
   const completesHere = step === 'friends' || (isPlanStep && !includeProfile);
   const isRestoringDraft = isAuthenticated && !explicitVariant && !draftReady;
+  const tourStyle = skipTour ? null : style;
   const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
-  const plannerLabel = style ? 'Zur Tourenplanung' : 'Zu den Stempelstellen';
+  const plannerLabel = tourStyle ? 'Zur Tourenplanung' : 'Zu den Stempelstellen';
   const signInLabel = style ? 'Anmelden und Tour planen' : plannerLabel;
   const needsSignIn = isPlanStep && !isAuthenticated && !!style;
   const [advanceError, setAdvanceError] = useState<string | null>(null);
@@ -235,6 +238,14 @@ export default function OnboardingScreen() {
   useEffect(() => {
     if (variant === 'a' && step === 'plan') setStep('style');
   }, [step, variant]);
+
+  useEffect(() => {
+    // E.g. a lost session removes the profile steps while one of them is shown.
+    if (isRestoringDraft || isLoading || stepIndex >= 0 || (variant === 'a' && step === 'plan')) return;
+    setSkipTour(false);
+    setWantsProfile(false);
+    setStep('welcome');
+  }, [isRestoringDraft, isLoading, stepIndex, step, variant]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -522,7 +533,7 @@ export default function OnboardingScreen() {
         else if (isAuthenticated) await finish(style);
         else await browseWithoutAccount();
       } else if (step === 'friends') {
-        await finish(style);
+        await finish(tourStyle);
       } else {
         if ((step === 'name' || step === 'avatar') && !(await handleSaveProfile())) return;
         const nextStep = steps[stepIndex + 1];
@@ -546,13 +557,13 @@ export default function OnboardingScreen() {
     if (!previousStep) return;
     setAdvanceError(null);
     if (previousStep === 'welcome') setSkipTour(false);
+    if (step === 'name' && hasCompletedOnboarding) setWantsProfile(false);
     setStep(previousStep);
   };
 
   const skipSampleTour = () => {
     if (busy) return;
     setAdvanceError(null);
-    setSelection('none');
     setSkipTour(true);
     setStep('name');
   };
@@ -731,11 +742,19 @@ export default function OnboardingScreen() {
             />
             {includeProfile && (step === 'welcome' || step === 'demo') ? (
               <ActionButton disabled={busy} label="Beispielrunde überspringen" onPress={skipSampleTour} />
+            ) : isPlanStep && selection !== null && isAuthenticated && !includeProfile ? (
+              <ActionButton
+                disabled={busy || !canPerformWrites}
+                label="Profil zuerst einrichten" onPress={() => { setWantsProfile(true); setStep('name'); }}
+              />
             ) : !isAuthenticated && (step === 'welcome' || needsSignIn) ? (
               <ActionButton disabled={busy} label="Ohne Konto stöbern" onPress={() => void browseWithoutAccount()} />
             ) : null}
             {needsSignIn ? (
               <Text style={styles.footerNote}>Mit einem Konto kannst du Touren berechnen und speichern.</Text>
+            ) : null}
+            {step === 'name' && !canPerformWrites ? (
+              <Text style={styles.footerNote}>Deinen Namen kannst du nur mit einer Verbindung ändern.</Text>
             ) : null}
             {advanceError ? <Text accessibilityRole="alert" style={styles.errorText}>{advanceError}</Text> : null}
             {isAuthenticated && !hasCompletedOnboarding && !canPerformWrites && completesHere ? (
