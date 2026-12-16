@@ -2,6 +2,8 @@ import { Link } from 'expo-router';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { BuddyColors } from '@/constants/theme';
+
 export function LegalLinks() {
   return <View style={styles.links}>
     <Link href={'/legal/imprint' as never} style={styles.link}>Impressum</Link>
@@ -12,5 +14,5 @@ export function LegalLinks() {
 }
 const styles = StyleSheet.create({
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, paddingVertical: 18 },
-  link: { color: '#25643c', fontSize: 14, textDecorationLine: 'underline', paddingVertical: 8 },
+  link: { color: BuddyColors.link, fontSize: 14, textDecorationLine: 'underline', paddingVertical: 8 },
 });

@@ -1,44 +1,59 @@
-import { Feather } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import React from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Fonts } from '@/constants/theme';
+import { BackButton, BuddyBackground, useBuddyBack } from '@/components/page-shell';
+import { MotionButton } from '@/components/ui/motion';
+import { BuddyColors, Fonts } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import type { BadgeEntry } from '@/lib/badge-types';
 
 export const badgeStyles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#f5f3ee' },
+  page: { flex: 1 },
   content: {
-    padding: 20,
-    gap: 18,
+    paddingHorizontal: 28,
+    paddingTop: 20,
+    gap: 16,
     maxWidth: 650,
     width: '100%',
     alignSelf: 'center',
     paddingBottom: 40,
   },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    maxWidth: 650,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  eyebrow: {
+    color: BuddyColors.eyebrow,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 2,
+    textTransform: 'uppercase',
+  },
   title: {
     fontSize: 28,
+    lineHeight: 34,
     fontFamily: Fonts.serif,
-    fontWeight: '700',
-    color: '#20291f',
+    color: BuddyColors.titleText,
   },
   heading: {
-    fontSize: 21,
-    fontFamily: Fonts.serif,
+    fontSize: 18,
+    lineHeight: 24,
     fontWeight: '700',
-    color: '#20291f',
+    color: BuddyColors.titleText,
   },
-  text: { fontSize: 15, lineHeight: 22, color: '#4c5a50' },
-  card: { padding: 18, borderRadius: 20, backgroundColor: '#fff', gap: 12 },
+  text: { fontSize: 15, lineHeight: 23, color: BuddyColors.body },
+  card: { padding: 20, borderRadius: 24, backgroundColor: BuddyColors.card, gap: 16 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -46,49 +61,55 @@ export const badgeStyles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   button: {
-    minHeight: 48,
+    minHeight: 52,
     paddingHorizontal: 18,
     paddingVertical: 12,
-    borderRadius: 25,
-    backgroundColor: '#2e6b4b',
+    borderRadius: 18,
+    backgroundColor: BuddyColors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   buttonText: {
-    color: '#fff',
-    fontWeight: '600',
-    fontSize: 15,
+    color: BuddyColors.onPrimary,
+    fontWeight: '700',
+    fontSize: 14,
+    lineHeight: 18,
     textAlign: 'center',
   },
-  secondary: {
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#c3cfc3',
-  },
-  secondaryText: { color: '#2e6b4b' },
+  secondary: { backgroundColor: BuddyColors.secondary },
+  secondaryText: { color: BuddyColors.onSecondary, fontWeight: '600' },
   chip: {
-    borderRadius: 22,
-    backgroundColor: '#eceae2',
+    borderRadius: 18,
+    backgroundColor: BuddyColors.tile,
+    borderWidth: 2,
+    borderColor: BuddyColors.border,
     paddingHorizontal: 16,
     paddingVertical: 12,
     minHeight: 44,
   },
-  selected: { backgroundColor: '#e3e6df' },
+  selected: { backgroundColor: BuddyColors.selected, borderColor: BuddyColors.accent },
   status: {
     alignSelf: 'center',
     borderRadius: 20,
-    backgroundColor: '#e8f0e7',
+    backgroundColor: BuddyColors.selected,
     paddingHorizontal: 14,
     paddingVertical: 7,
   },
-  mutedStatus: { backgroundColor: '#eae9e3' },
-  notice: { backgroundColor: '#eee8d6', padding: 14, borderRadius: 14 },
+  mutedStatus: { backgroundColor: '#EBEEE5' },
+  notice: { backgroundColor: BuddyColors.secondary, padding: 14, borderRadius: 16, color: BuddyColors.onSecondary },
   divider: {
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: BuddyColors.border,
     paddingVertical: 10,
   },
   center: { alignItems: 'center', gap: 14 },
+  footer: {
+    paddingHorizontal: 28,
+    paddingTop: 12,
+    paddingBottom: 16,
+    backgroundColor: '#F3EFE6',
+  },
+  footerInner: { maxWidth: 594, width: '100%', alignSelf: 'center', gap: 10 },
 });
 export function BadgeButton({
   children,
@@ -102,15 +123,15 @@ export function BadgeButton({
   disabled?: boolean;
 }) {
   return (
-    <Pressable
+    <MotionButton
       accessibilityRole="button"
       disabled={disabled}
       accessibilityState={{ disabled }}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={[
         badgeStyles.button,
         secondary && badgeStyles.secondary,
-        { opacity: disabled ? 0.5 : pressed ? 0.75 : 1 },
+        { opacity: disabled ? 0.48 : 1 },
       ]}
     >
       <Text
@@ -118,37 +139,29 @@ export function BadgeButton({
       >
         {children}
       </Text>
-    </Pressable>
+    </MotionButton>
   );
 }
 export function BadgePage({
   title,
+  eyebrow = 'Profil',
   children,
   footer,
-}: React.PropsWithChildren<{ title: string; footer?: React.ReactNode }>) {
-  const router = useRouter();
+}: React.PropsWithChildren<{ title: string; eyebrow?: string; footer?: React.ReactNode }>) {
+  const goBack = useBuddyBack('/(tabs)/profile');
   const { isOffline } = useAuth();
   return (
-    <SafeAreaView style={badgeStyles.page}>
+    <BuddyBackground>
+      <View style={badgeStyles.topBar}>
+        <BackButton onPress={goBack} />
+        <Text style={badgeStyles.eyebrow}>{eyebrow}</Text>
+      </View>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={badgeStyles.content}
+        keyboardShouldPersistTaps="handled"
       >
-        <View style={badgeStyles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Zurück"
-            onPress={() =>
-              router.canGoBack()
-                ? router.back()
-                : router.replace('/(tabs)/profile')
-            }
-            style={{ padding: 12, minHeight: 44, minWidth: 44 }}
-          >
-            <Feather name="arrow-left" size={22} color="#2e6b4b" />
-          </Pressable>
-          <Text style={[badgeStyles.title, { flex: 1 }]}>{title}</Text>
-        </View>
+        <Text accessibilityRole="header" style={badgeStyles.title}>{title}</Text>
         {isOffline ? (
           <Text style={[badgeStyles.text, badgeStyles.notice]}>
             Offline · Gespeicherter Stand. Änderungen sind wieder online
@@ -158,28 +171,11 @@ export function BadgePage({
         {children}
       </ScrollView>
       {footer ? (
-        <View
-          style={{
-            paddingHorizontal: 20,
-            paddingTop: 12,
-            paddingBottom: 16,
-            borderTopWidth: 1,
-            borderTopColor: '#e1e4d8',
-          }}
-        >
-          <View
-            style={{
-              maxWidth: 610,
-              width: '100%',
-              alignSelf: 'center',
-              gap: 10,
-            }}
-          >
-            {footer}
-          </View>
+        <View style={badgeStyles.footer}>
+          <View style={badgeStyles.footerInner}>{footer}</View>
         </View>
       ) : null}
-    </SafeAreaView>
+    </BuddyBackground>
   );
 }
 export function BadgeLoadState({
@@ -206,7 +202,7 @@ export function BadgeLoadState({
         </>
       ) : (
         <>
-          <ActivityIndicator color="#2e6b4b" />
+          <ActivityIndicator color={BuddyColors.icon} />
           <Text style={badgeStyles.text}>Deine Abzeichen werden geladen …</Text>
         </>
       )}
@@ -242,7 +238,7 @@ export function BadgeProgress({
           <View
             style={{
               height: 7,
-              backgroundColor: '#e6e5dd',
+              backgroundColor: '#DCE1D4',
               borderRadius: 5,
               overflow: 'hidden',
             }}
@@ -251,7 +247,7 @@ export function BadgeProgress({
               style={{
                 height: 7,
                 width: `${Math.min(100, (progress.current / progress.total) * 100)}%`,
-                backgroundColor: '#2e6b4b',
+                backgroundColor: BuddyColors.accent,
               }}
             />
           </View>
