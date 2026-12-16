@@ -16,10 +16,10 @@ test("unwraps the noon seam in either direction for repeated turns", () => {
       ),
   ).toBe(180);
 });
-test("snaps to five minutes, enforces planner bounds and labels mixed durations", () => {
+test("rounds to the nearest minute, enforces planner bounds and labels mixed durations", () => {
   expect(snapDialMinutes(1)).toBe(15);
   expect(snapDialMinutes(999)).toBe(720);
-  expect(snapDialMinutes(92)).toBe(90);
-  expect(snapDialMinutes(93)).toBe(95);
+  expect(snapDialMinutes(92.4)).toBe(92);
+  expect(snapDialMinutes(92.5)).toBe(93);
   expect(dialMinutesLabel(90)).toBe("1 Std. 30 Min.");
 });
