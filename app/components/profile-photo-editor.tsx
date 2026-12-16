@@ -131,7 +131,7 @@ export function ProfilePhotoEditor({
         if (!saving) onCancel();
       }}
     >
-      <SafeAreaView style={s.page}>
+      <SafeAreaView style={[s.page, { backgroundColor: '#F7F5EF' }]}>
         <ScrollView
           contentContainerStyle={{
             padding: 24,

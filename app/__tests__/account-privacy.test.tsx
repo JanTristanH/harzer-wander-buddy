@@ -42,3 +42,11 @@ test('offers the takeover of a legacy account with the same e-mail address', () 
   expect(screen.getByText('Bisheriges Konto übernehmen')).toBeTruthy();
   expect(screen.getByText('Bisheriges Konto ansehen')).toBeTruthy();
 });
+test('offline keeps deletion disabled even with the confirmation typed', async () => {
+  (useAuth as jest.Mock).mockReturnValue({ isAuthenticated: true, isOffline: true, logout, getValidAccessToken });
+  render(<AccountPrivacyScreen />);
+  fireEvent.changeText(screen.getByLabelText('Bestätigung der Kontolöschung'), 'LÖSCHEN');
+  fireEvent.press(screen.getAllByText('Konto endgültig löschen').at(-1)!);
+  expect(deleteMyAccount).not.toHaveBeenCalled();
+  expect(screen.getByText('Für Export und Löschung brauchst du eine Internetverbindung.')).toBeTruthy();
+});
