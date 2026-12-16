@@ -185,7 +185,7 @@ test("defaults to an existing group and allows explicit solo generation without 
   await waitFor(() => expect(mockGenerate).toHaveBeenCalledTimes(1));
   expect(mockGenerate.mock.calls[0][0]).toMatchObject({
     groupFilterStampings: "",
-    maxDuration: 7200,
+    maxDuration: 3600,
   });
 });
 
@@ -258,7 +258,7 @@ test("dial adjustment selects custom time and presets remain available", async (
       .selected,
   ).toBe(true);
   expect(screen.getByTestId("time-dial").props.accessibilityValue.now).toBe(
-    115,
+    59,
   );
   fireEvent.press(screen.getByText("3 Std."));
   expect(screen.getByTestId("time-dial").props.accessibilityValue.now).toBe(

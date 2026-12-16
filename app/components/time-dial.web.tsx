@@ -1,13 +1,14 @@
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import {
   clampDialMinutes,
+  dialAngle,
   dialAngleDelta,
+  dialTrail,
   dialMinutesLabel,
   snapDialMinutes,
   TIME_DIAL_MIN,
   TIME_DIAL_MAX,
 } from "@/lib/time-dial";
-import { MaterialIcons } from "@expo/vector-icons";
 
 type Props = {
   minutes: string;
@@ -22,23 +23,23 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
     numeric >= TIME_DIAL_MIN &&
     numeric <= TIME_DIAL_MAX
       ? numeric
-      : 120;
+      : 60;
   const gesture = useRef<{
     pointer: number;
-    lastAngle: number;
+    lastAngle: number | null;
     rawMinutes: number;
     cx: number;
     cy: number;
   } | null>(null);
-  const angle = (value % 60) * 6;
-  const radians = (angle * Math.PI) / 180;
-  const ring = 2 * Math.PI * 104;
-  const fraction = value % 60 === 0 ? 1 : (value % 60) / 60;
-  const pointerAngle = (x: number, y: number, cx: number, cy: number) =>
-    ((Math.atan2(x - cx, cy - y) * 180) / Math.PI + 360) % 360;
+  const [drag, setDrag] = useState<number | null>(null);
+  const position = drag ?? value;
+  const angle = position * 6;
+  const ring = 2 * Math.PI * 97;
+  const fraction = Math.min(1, position / 60);
   const end = (event: React.PointerEvent<HTMLDivElement>) => {
     if (gesture.current?.pointer !== event.pointerId) return;
     gesture.current = null;
+    setDrag(null);
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
   };
@@ -79,7 +80,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
         event.currentTarget.setPointerCapture(event.pointerId);
         gesture.current = {
           pointer: event.pointerId,
-          lastAngle: pointerAngle(event.clientX, event.clientY, cx, cy),
+          lastAngle: dialAngle(event.clientX - cx, event.clientY - cy),
           rawMinutes: value,
           cx,
           cy,
@@ -90,29 +91,29 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
         const current = gesture.current;
         if (!current || current.pointer !== event.pointerId) return;
         event.preventDefault();
-        const next = pointerAngle(
-          event.clientX,
-          event.clientY,
-          current.cx,
-          current.cy,
+        const next = dialAngle(
+          event.clientX - current.cx,
+          event.clientY - current.cy,
         );
         current.rawMinutes = clampDialMinutes(
           current.rawMinutes + dialAngleDelta(current.lastAngle, next) / 6,
         );
         current.lastAngle = next;
+        setDrag(current.rawMinutes);
         onChange(String(snapDialMinutes(current.rawMinutes)));
       }}
       onPointerUp={end}
       onPointerCancel={end}
       onLostPointerCapture={() => {
         gesture.current = null;
+        setDrag(null);
       }}
       onKeyDown={(event) => {
         const values: Record<string, number> = {
-          ArrowUp: value + 5,
-          ArrowRight: value + 5,
-          ArrowDown: value - 5,
-          ArrowLeft: value - 5,
+          ArrowUp: value + 1,
+          ArrowRight: value + 1,
+          ArrowDown: value - 1,
+          ArrowLeft: value - 1,
           PageUp: value + 60,
           PageDown: value - 60,
           Home: TIME_DIAL_MIN,
@@ -139,55 +140,40 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
         <circle
           cx="107"
           cy="107"
-          r="104"
+          r="97"
           fill="none"
           stroke="#c7d2c3"
-          strokeWidth="5"
+          strokeWidth="19"
         />
         <circle
           cx="107"
           cy="107"
-          r="104"
+          r="97"
           fill="none"
-          stroke="#2e6b4b"
-          strokeWidth="5"
+          stroke="#1e563d"
+          strokeWidth="19"
           strokeLinecap="round"
           strokeDasharray={`${ring * fraction} ${ring}`}
           transform="rotate(-90 107 107)"
         />
-        {Array.from({ length: 12 }, (_, i) => (
+        {Array.from({ length: 30 }, (_, i) => (
           <line
             key={i}
             x1="107"
-            y1="16"
+            y1="26"
             x2="107"
-            y2={i % 3 === 0 ? 24 : 20}
+            y2={i % 5 === 0 ? 34 : 31}
             stroke="#a4b5a0"
-            strokeWidth={i % 3 === 0 ? 2 : 1}
-            transform={`rotate(${i * 30} 107 107)`}
+            strokeWidth={i % 5 === 0 ? 2 : 1}
+            transform={`rotate(${i * 12} 107 107)`}
           />
         ))}
+        <g transform={`rotate(${angle} 107 107)`}>
+          {dialTrail.map(({ x, y, color }, i) => (
+            <circle key={i} cx={x} cy={y} r={9.5} fill={color} />
+          ))}
+        </g>
       </svg>
-      <div
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          left: 107 + 104 * Math.sin(radians) - 22,
-          top: 107 - 104 * Math.cos(radians) - 22,
-          width: 44,
-          height: 44,
-          borderRadius: "50%",
-          background: "#2e6b4b",
-          color: "#ffffff",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          boxShadow: "0 2px 7px #183c2926",
-          pointerEvents: "auto",
-        }}
-      >
-        <MaterialIcons name="hiking" size={27} color="#ffffff" />
-      </div>
       <div
         aria-hidden="true"
         style={{
@@ -205,7 +191,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
       >
         <span
           style={{
-            fontSize: value % 60 ? 27 : 36,
+            fontSize: value % 60 ? 19 : 32,
             lineHeight: 1.2,
             fontWeight: 700,
             fontVariantNumeric: "tabular-nums",
@@ -214,7 +200,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
         >
           {dialMinutesLabel(value)}
         </span>
-        <span style={{ color: "#596553", fontSize: 12 }}>
+        <span style={{ color: "#596553", fontSize: 11 }}>
           Drehen für eigene Zeit
         </span>
       </div>

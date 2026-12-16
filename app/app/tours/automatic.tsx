@@ -54,7 +54,7 @@ export default function AutomaticTourScreen() {
   const { suggestions, generation } = useTourSuggestions();
   const [step, setStep] = useState(1);
   const stepMotion = useStepMotion(step);
-  const [minutes, setMinutes] = useState(() => String(preset?.minutes ?? 120));
+  const [minutes, setMinutes] = useState(() => String(preset?.minutes ?? 60));
   const [customTime, setCustomTime] = useState(false);
   const [start, setStart] = useState<Start | null>(null);
   const [startSearch, setStartSearch] = useState('');
