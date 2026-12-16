@@ -332,7 +332,7 @@ test('a new account resuming a variant B draft walks through the profile and kee
   expect(progressMax()).toBe(9);
   await advance('Weiter zum Profil');
   expect(clearOnboardingPlanDraft).not.toHaveBeenCalled();
-  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'b', style: 'explore' });
+  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'b', style: 'explore' }, 'test-user');
   await advance();
   await advance();
   await advance('Ohne Standort weiter');
@@ -428,7 +428,7 @@ test('opting into the profile as a returning account saves the current tour', as
   await reachStyles();
   chooseStyle(/Lange Runde/);
   await advance('Profil zuerst einrichten');
-  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'a', style: 'explore' });
+  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'a', style: 'explore' }, 'test-user');
   expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
 });
 
