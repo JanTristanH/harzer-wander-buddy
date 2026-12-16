@@ -312,6 +312,19 @@ service api @(requires: 'authenticated-user') {
         };
 
     @requires: 'admin'
+    action searchAdminProfiles(term : String) returns many {
+        ID : String; name : String; email : String;
+    };
+    @requires: 'admin'
+    action getAdminRole(targetUser : String) returns {
+        subject : String; email : String; enabled : Boolean;
+    };
+    @requires: 'admin'
+    action setAdminRole(targetUser : String, subject : String, enabled : Boolean) returns {
+        subject : String; email : String; enabled : Boolean;
+    };
+
+    @requires: 'admin'
     action moderateReportedUser(reportId : UUID) returns String;
     action reportUser(targetUser : String, reason : String) returns String;
     action blockUser(targetUser : String) returns String;
