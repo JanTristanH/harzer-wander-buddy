@@ -60,3 +60,12 @@ test('maps all four corners of a tilted page and rejects crossed or collapsed gr
   expect(validCorners([...points].reverse())).toBe(false);
   expect(validCorners(Array(4).fill(points[0]))).toBe(false);
 });
+
+test('counts twelve fields per single page and updates the batch after rotation', () => {
+  const single = { ...capture, spread: false };
+  const batch = [single, { ...single, first: '13' }, { ...capture, first: '25' }];
+  expect(nextFirst(batch)).toBe('49');
+  const rotated = editCapture(batch, 0, { uri: 'rotated', spread: true });
+  expect(rotated.map(photo => photo.first)).toEqual(['1', '25', '37']);
+  expect(scanPages(rotated[2], blank, 'preview').map(page => page.first)).toEqual([37, 49]);
+});
