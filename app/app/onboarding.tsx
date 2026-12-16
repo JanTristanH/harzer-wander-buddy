@@ -214,7 +214,7 @@ export default function OnboardingScreen() {
   const isPlanStep = step === 'plan' || (step === 'style' && variant === 'a');
   const isProfileStep = (PROFILE_STEPS as readonly Step[]).includes(step);
   const completesHere = step === 'friends' || (isPlanStep && !includeProfile);
-  const isRestoringDraft = isAuthenticated && !explicitVariant && !draftReady;
+  const isRestoringDraft = isAuthenticated && !draftReady;
   const tourStyle = skipTour ? null : style;
   const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
   const plannerLabel = tourStyle ? 'Zur Tourenplanung' : 'Zu den Stempelstellen';
@@ -223,10 +223,11 @@ export default function OnboardingScreen() {
   const [advanceError, setAdvanceError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isFocused || !isAuthenticated || isLoading || explicitVariant || draftReady) return;
+    if (!isFocused || !isAuthenticated || isLoading || draftReady) return;
     let active = true;
     void readOnboardingPlanDraft().then((draft) => {
-      if (!active || !draft) return;
+      // An explicitly requested variant only resumes drafts made in that variant.
+      if (!active || !draft || (explicitVariant && draft.variant !== requestedVariant)) return;
       setRestoredVariant(draft.variant);
       setSelection(draft.style ?? 'none');
       setStep(draft.variant === 'b' ? 'plan' : 'style');
@@ -236,7 +237,7 @@ export default function OnboardingScreen() {
       if (active) setDraftReady(true);
     });
     return () => { active = false; };
-  }, [draftReady, explicitVariant, isAuthenticated, isFocused, isLoading]);
+  }, [draftReady, explicitVariant, isAuthenticated, isFocused, isLoading, requestedVariant]);
 
   useEffect(() => {
     if (variant === 'a' && step === 'plan') setStep('style');
@@ -537,13 +538,7 @@ export default function OnboardingScreen() {
         setSkipTour(false);
         setStep('demo');
       } else if (isPlanStep && includeProfile) {
-        // Keep the confirmed tour so a reload during the profile steps resumes it.
-        try {
-          await saveOnboardingPlanDraft({ variant, style });
-        } catch {
-          // Continuing works without storage; only a reload would lose the tour.
-        }
-        setStep('name');
+        await enterProfile();
       } else if (isPlanStep) {
         if (needsSignIn) await startSignIn();
         else if (isAuthenticated) await finish(style);
@@ -560,6 +555,27 @@ export default function OnboardingScreen() {
     } finally {
       actionPending.current = false;
       setIsAdvancing(false);
+    }
+  };
+
+  const enterProfile = async () => {
+    // Keep the confirmed tour so a reload during the profile steps resumes it.
+    try {
+      await saveOnboardingPlanDraft({ variant, style });
+    } catch {
+      // Continuing works without storage; only a reload would lose the tour.
+    }
+    setStep('name');
+  };
+
+  const openOptionalProfile = async () => {
+    if (busy || actionPending.current) return;
+    actionPending.current = true;
+    try {
+      setWantsProfile(true);
+      await enterProfile();
+    } finally {
+      actionPending.current = false;
     }
   };
 
@@ -774,7 +790,7 @@ export default function OnboardingScreen() {
             ) : isPlanStep && selection !== null && isAuthenticated && !includeProfile ? (
               <ActionButton
                 disabled={busy || !canPerformWrites}
-                label="Profil zuerst einrichten" onPress={() => { setWantsProfile(true); setStep('name'); }}
+                label="Profil zuerst einrichten" onPress={() => void openOptionalProfile()}
               />
             ) : !isAuthenticated && (step === 'welcome' || needsSignIn) ? (
               <ActionButton disabled={busy} label="Ohne Konto stöbern" onPress={() => void browseWithoutAccount()} />
