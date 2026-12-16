@@ -63,3 +63,18 @@ test('a failed migration is resumed on the next profile load', async () => {
   expect((await read(key('hwb-offline-visits-v1', to))).entries).toEqual([visit]);
   expect(await AsyncStorage.getItem(key('hwb-offline-visits-v1', from))).toBeNull();
 });
+
+test('retrying a note merge after a failed cleanup does not duplicate text', async () => {
+  const from = 'supabase|d', to = 'auth0|d';
+  const note = (text: string, revision = 1) => ({ stampId: 's1', revision, note: text, base: null, status: 'pending' });
+  await AsyncStorage.setItem(key('hwb-offline-notes-v1', to), JSON.stringify({ version: 1, entries: [note('ziel')] }));
+  await AsyncStorage.setItem(key('hwb-offline-notes-v1', from), JSON.stringify({ version: 1, entries: [note('quelle')] }));
+  const removeItem = AsyncStorage.removeItem as jest.Mock;
+  removeItem.mockImplementationOnce(async () => { throw new Error('io'); });
+  await expect(migrateOfflineQueues(from, to)).rejects.toThrow('io');
+
+  await migrateOfflineQueues(null, null);
+
+  expect((await read(key('hwb-offline-notes-v1', to))).entries).toEqual([note('ziel\n\nquelle', 2)]);
+  expect(await AsyncStorage.getItem(key('hwb-offline-notes-v1', from))).toBeNull();
+});
