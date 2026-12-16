@@ -5,6 +5,7 @@
   },
   "build": {
     "development": {
+      "node": "22.x",
       "developmentClient": true,
       "distribution": "internal",
       "env": {
@@ -16,12 +17,14 @@
       "channel": "development"
     },
     "preview": {
+      "node": "22.x",
       "distribution": "internal",
       "environment": "preview",
       "channel": "preview",
       "autoIncrement": true
     },
     "production": {
+      "node": "22.x",
       "autoIncrement": true,
       "environment": "production",
       "env": {
