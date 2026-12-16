@@ -46,9 +46,6 @@ export function createExpoConfig(
         !env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.startsWith('sb_publishable_')) {
       throw new Error('EAS SSO builds require explicit HTTPS backend, Supabase project URL and Publishable-Key.');
     }
-    if (env.EAS_BUILD_PROFILE === 'preview' && new URL(env.EXPO_PUBLIC_BACKEND_URL).hostname === 'app.harzer-wander-buddy.de') {
-      throw new Error('Preview builds require an isolated staging backend.');
-    }
   }
   const androidGoogleMapsApiKey = env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim();
   const isAndroidEasBuild = env.EAS_BUILD_PLATFORM === 'android';
