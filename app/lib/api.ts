@@ -4572,6 +4572,7 @@ export async function deleteMyAccount(accessToken: string): Promise<string> {
 export type LegacyAccountCandidate = {
   found: boolean;
   name: string | null;
+  picture: string | null;
   stampCount: number;
   tourCount: number;
   friendCount: number;
@@ -4587,6 +4588,7 @@ export async function fetchLegacyAccountCandidate(accessToken: string): Promise<
   return {
     found: result?.found === true,
     name: typeof result?.name === 'string' && result.name.trim() ? result.name : null,
+    picture: typeof result?.picture === 'string' && result.picture.trim() ? result.picture.trim() : null,
     stampCount: count(result?.stampCount),
     tourCount: count(result?.tourCount),
     friendCount: count(result?.friendCount),

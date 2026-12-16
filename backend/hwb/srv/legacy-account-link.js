@@ -53,7 +53,8 @@ async function getLegacyAccountCandidate(tx, user) {
   const legacy = await findLegacyAccount(tx, loginOf(user));
   if (!legacy) return { found: false };
   const own = await countOwned(tx, user.id);
-  return { found: true, name: legacy.name || null, ...await countOwned(tx, legacy.ID),
+  return { found: true, name: legacy.name || null, picture: legacy.contentRestricted ? null : legacy.picture || null,
+    ...await countOwned(tx, legacy.ID),
     currentStampCount: own.stampCount, currentTourCount: own.tourCount };
 }
 
@@ -160,7 +161,11 @@ async function isRetiredIdentity(tx, user) {
 }
 
 function registerLegacyAccountLink(service) {
-  service.on('getLegacyAccountCandidate', req => getLegacyAccountCandidate(cds.tx(req), req.user));
+  service.on('getLegacyAccountCandidate', req => {
+    // Contains another profile's name and picture; keep it out of HTTP and client caches.
+    req.http?.res?.setHeader('Cache-Control', 'no-store');
+    return getLegacyAccountCandidate(cds.tx(req), req.user);
+  });
   service.on('linkLegacyAccount', async req => {
     // Idempotent: a retry after a lost response arrives already mapped to the legacy profile.
     if (req.user.attr?.linked) return 'Dein bisheriges Konto wurde übernommen.';
