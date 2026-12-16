@@ -22,6 +22,11 @@ const mockStamps = [
   { ID: 'visited', number: '3', name: 'Kruzifix', hasVisited: true },
 ];
 
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useScrollToTop: jest.fn(),
+}));
+
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => mockClient }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, setParams: mockSetParams }), useLocalSearchParams: () => mockGoalParams }));
 jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => mockBadgeAlbum() }));

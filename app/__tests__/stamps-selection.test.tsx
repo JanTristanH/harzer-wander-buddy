@@ -3,6 +3,11 @@ import React from 'react';
 
 import StampsScreen from '@/app/(tabs)/index';
 import { triggerHaptic } from '@/lib/haptics-preferences';
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useScrollToTop: jest.fn(),
+}));
+
 jest.mock('@/lib/badges', () => ({useBadgeAlbum: () => ({data:undefined})}));
 
 jest.mock('@tanstack/react-query', () => ({

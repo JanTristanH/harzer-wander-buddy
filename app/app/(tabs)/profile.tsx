@@ -1,8 +1,8 @@
 import { BookletScanner } from '@/components/booklet-scanner';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused, useScrollToTop } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
-import { Alert, Platform, StyleSheet, View } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
 
 import { LegalLinks } from '@/components/legal-links';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
@@ -41,6 +41,8 @@ export default function ProfileScreen() {
   const { isAdmin, isResolved } = useAdminAccess();
   const claims = useIdTokenClaims<ProfileClaims & { sub?: string }>();
   const focused = useIsFocused();
+  const scrollRef = useRef<ScrollView>(null);
+  useScrollToTop(scrollRef);
   const pendingNoticeBadge = usePendingNoticeBadge(isAdmin && isResolved && focused);
   const matchingCurrentUserProfile =
     claims?.sub && currentUserProfile?.id === claims.sub ? currentUserProfile : null;
@@ -281,7 +283,7 @@ export default function ProfileScreen() {
     );
   }
 
-  return <><ProfileView data={viewModel} />{scanning && <BookletScanner onClose={() => setScanning(false)} />}</>;
+  return <><ProfileView data={viewModel} scrollRef={scrollRef} />{scanning && <BookletScanner onClose={() => setScanning(false)} />}</>;
 }
 
 const styles = StyleSheet.create({
