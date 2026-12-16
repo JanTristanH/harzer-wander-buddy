@@ -1324,110 +1324,109 @@ async function calculateTravelTimesNNearestNeighbors(req) {
   return result;
 }
 
-function processTravelTimes(nearestNeighborsCount, processor, routeBudget = createRouteBudget()) {
+async function processTravelTimes(nearestNeighborsCount, processor, routeBudget = createRouteBudget()) {
   const { Stampboxes, TravelTimes, ParkingSpots } = this.entities('hwb.db')
   const { NeighborsStampStamp, NeighborsStampParking, NeighborsParkingStamp, NeighborsParkingParking } = getApiEntities(this) || {};
   if (!NeighborsStampStamp || !NeighborsStampParking || !NeighborsParkingStamp || !NeighborsParkingParking) {
     throw new Error("Unable to resolve neighbors views.");
   }
   let missingTravelTimesCount = 0;
-  return new Promise(async (resolve, reject) => {
-    // s -> s walk
-    // s -> p walk
+  const destinations = new Map();
+  for (const { fromPoi, toPoi } of await SELECT.from(TravelTimes).columns('fromPoi', 'toPoi')) {
+    if (!destinations.has(fromPoi)) destinations.set(fromPoi, new Set());
+    destinations.get(fromPoi).add(toPoi);
+  }
 
-    // fetch all stamps and iterate
-    let aStampBoxes = await SELECT.from(Stampboxes);
-    let actualUpdateCount = 0;
+  // fetch all stamps and iterate
+  let aStampBoxes = await SELECT.from(Stampboxes);
+  let actualUpdateCount = 0;
 
-    for (let i = 0; i < aStampBoxes.length; i++) {
-      const box = aStampBoxes[i];
-      let aExistingTravelTimes = await SELECT.from(TravelTimes).where({ fromPoi: box.ID });
-      aExistingTravelTimes = aExistingTravelTimes.map(t => t.toPoi);
+  for (let i = 0; i < aStampBoxes.length; i++) {
+    const box = aStampBoxes[i];
+    const existingTargets = destinations.get(box.ID) ?? new Set();
 
-      let aTravelTimesWalk = await getTravelTimesStampStamps(box, aExistingTravelTimes);
-      if (aTravelTimesWalk && aTravelTimesWalk.length) {
-        await UPSERT(aTravelTimesWalk).into(TravelTimes);
-        actualUpdateCount += aTravelTimesWalk.length;
-      }
-
-      aTravelTimesWalk = await getTravelTimesStampParkingSpaces(box, aExistingTravelTimes);
-      if (aTravelTimesWalk && aTravelTimesWalk.length) {
-        await UPSERT(aTravelTimesWalk).into(TravelTimes);
-        actualUpdateCount += aTravelTimesWalk.length;
-      }
-
+    let aTravelTimesWalk = await getTravelTimesStampStamps(box, existingTargets);
+    if (aTravelTimesWalk && aTravelTimesWalk.length) {
+      await UPSERT(aTravelTimesWalk).into(TravelTimes);
+      actualUpdateCount += aTravelTimesWalk.length;
     }
 
-    //repeat same for parking spaces
-    // p -> s walk
-    // p -> p drive
-
-    // fetch all parking spaces and iterate
-    let aParkingSpots = await SELECT.from(ParkingSpots);
-
-    for (let i = 0; i < aParkingSpots.length; i++) {
-      const spot = aParkingSpots[i];
-      let aExistingTravelTimes = await SELECT.from(TravelTimes).where({ fromPoi: spot.ID });
-      aExistingTravelTimes = aExistingTravelTimes.map(t => t.toPoi);
-
-      let aTravelTimesWalk = await getTravelTimesParkingStamps(spot, aExistingTravelTimes);
-
-      if (aTravelTimesWalk && aTravelTimesWalk.length) {
-        await UPSERT(aTravelTimesWalk).into(TravelTimes);
-        actualUpdateCount += aTravelTimesWalk.length;
-      }
-
-      let aTravelTimesDrive = await getTravelTimesParkingParking(spot, aExistingTravelTimes);
-      if (aTravelTimesDrive && aTravelTimesDrive.length) {
-        await UPSERT(aTravelTimesDrive).into(TravelTimes);
-        actualUpdateCount += aTravelTimesDrive.length;
-      }
+    aTravelTimesWalk = await getTravelTimesStampParkingSpaces(box, existingTargets);
+    if (aTravelTimesWalk && aTravelTimesWalk.length) {
+      await UPSERT(aTravelTimesWalk).into(TravelTimes);
+      actualUpdateCount += aTravelTimesWalk.length;
     }
 
-    resolve(missingTravelTimesCount);
-  });
+  }
 
-  async function getTravelTimesParkingParking(spot, aExistingTravelTimes) {
+  //repeat same for parking spaces
+  // p -> s walk
+  // p -> p drive
+
+  // fetch all parking spaces and iterate
+  let aParkingSpots = await SELECT.from(ParkingSpots);
+
+  for (let i = 0; i < aParkingSpots.length; i++) {
+    const spot = aParkingSpots[i];
+    const existingTargets = destinations.get(spot.ID) ?? new Set();
+
+    let aTravelTimesWalk = await getTravelTimesParkingStamps(spot, existingTargets);
+
+    if (aTravelTimesWalk && aTravelTimesWalk.length) {
+      await UPSERT(aTravelTimesWalk).into(TravelTimes);
+      actualUpdateCount += aTravelTimesWalk.length;
+    }
+
+    let aTravelTimesDrive = await getTravelTimesParkingParking(spot, existingTargets);
+    if (aTravelTimesDrive && aTravelTimesDrive.length) {
+      await UPSERT(aTravelTimesDrive).into(TravelTimes);
+      actualUpdateCount += aTravelTimesDrive.length;
+    }
+  }
+
+  return missingTravelTimesCount;
+
+  async function getTravelTimesParkingParking(spot, existingTargets) {
     // get n nearest parking spaces
     let adjacentParkingSpots = await SELECT
       .from(NeighborsParkingParking)
       .where({ ID: spot.ID })
       .limit(nearestNeighborsCount);
 
-    adjacentParkingSpots = adjacentParkingSpots.filter(s => !aExistingTravelTimes.includes(s.NeighborsID));
+    adjacentParkingSpots = adjacentParkingSpots.filter(s => !existingTargets.has(s.NeighborsID));
     missingTravelTimesCount += adjacentParkingSpots.length;
 
     // calculate travel time by car via maps api
     return processor(spot, adjacentParkingSpots, 'drive', routeBudget);
   }
 
-  async function getTravelTimesParkingStamps(spot, aExistingTravelTimes) {
+  async function getTravelTimesParkingStamps(spot, existingTargets) {
     // get n nearest stamp neighbors
     let adjacentStamps = await SELECT
       .from(NeighborsParkingStamp)
       .where({ ID: spot.ID })
       .limit(nearestNeighborsCount);
 
-    adjacentStamps = adjacentStamps.filter(s => !aExistingTravelTimes.includes(s.NeighborsID));
+    adjacentStamps = adjacentStamps.filter(s => !existingTargets.has(s.NeighborsID));
     missingTravelTimesCount += adjacentStamps.length;
 
     // calculate travel time by foot via maps api
     return processor(spot, adjacentStamps, 'walk', routeBudget);
   }
 
-  async function getTravelTimesStampParkingSpaces(box, aExistingTravelTimes) {
+  async function getTravelTimesStampParkingSpaces(box, existingTargets) {
     let adjacentParkingSpots = await SELECT
       .from(NeighborsStampParking)
       .where({ ID: box.ID })
       .limit(nearestNeighborsCount);
 
-    adjacentParkingSpots = adjacentParkingSpots.filter(s => !aExistingTravelTimes.includes(s.NeighborsID));
+    adjacentParkingSpots = adjacentParkingSpots.filter(s => !existingTargets.has(s.NeighborsID));
     missingTravelTimesCount += adjacentParkingSpots.length;
     // calculate travel time by foot via maps api
     return processor(box, adjacentParkingSpots, 'walk', routeBudget);
   }
 
-  async function getTravelTimesStampStamps(box, aExistingTravelTimes) {
+  async function getTravelTimesStampStamps(box, existingTargets) {
     // // get neighbors within 10 km
     // let adjacentStamps = await SELECT
     //   .from(NeighborsStampStamp)
@@ -1442,7 +1441,7 @@ function processTravelTimes(nearestNeighborsCount, processor, routeBudget = crea
       .where({ ID: box.ID })
       .limit(nearestNeighborsCount);
 
-    adjacentStamps = adjacentStamps.filter(s => !aExistingTravelTimes.includes(s.NeighborsID));
+    adjacentStamps = adjacentStamps.filter(s => !existingTargets.has(s.NeighborsID));
     missingTravelTimesCount += adjacentStamps.length;
 
     return processor(box, adjacentStamps, 'walk', routeBudget);
