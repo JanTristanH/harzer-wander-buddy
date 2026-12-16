@@ -215,6 +215,17 @@ test("uses the onboarding preset when generating a route", async () => {
   }));
 });
 
+test("finishing a saved tour returns to the overview without opening the editor", async () => {
+  render(<AutomaticTourScreen />);
+  await openStepTwo();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  fireEvent.press(await screen.findByText("Als Tour speichern"));
+  fireEvent.press(await screen.findByText("Fertig"));
+  expect(useRouter().replace).toHaveBeenCalledWith("/tours");
+  expect(useRouter().push).not.toHaveBeenCalled();
+  expect(mockSave).toHaveBeenCalledTimes(1);
+});
+
 test("saving stays on the screen, every proposal can be saved, and editing requires another tap", async () => {
   render(<AutomaticTourScreen />);
   await openStepTwo();
@@ -226,9 +237,13 @@ test("saving stays on the screen, every proposal can be saved, and editing requi
     fireEvent.press(screen.getByText("Als Tour speichern")),
   );
   expect(useRouter().push).not.toHaveBeenCalled();
-  expect(screen.getByText("Gespeichert · Bearbeiten")).toBeTruthy();
+  expect(screen.getByText("In „Meine Touren“ gespeichert")).toBeTruthy();
+  expect(screen.getByText("Fertig")).toBeTruthy();
+  expect(screen.queryByText("Parameter ändern")).toBeNull();
   fireEvent.press(screen.getByLabelText("Nächster Vorschlag"));
   expect(screen.getByText("2 / 2 Vorschläge")).toBeTruthy();
+  expect(screen.getByText("Parameter ändern")).toBeTruthy();
+  expect(screen.queryByText("Tour bearbeiten")).toBeNull();
   expect(screen.getByText("Stationen")).toBeTruthy();
   expect(screen.queryByText("Details und Stationen ansehen")).toBeNull();
   await act(async () =>
@@ -239,7 +254,7 @@ test("saving stays on the screen, every proposal can be saved, and editing requi
     "second",
   ]);
   expect(useRouter().push).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByText("Gespeichert · Bearbeiten"));
+  fireEvent.press(screen.getByText("Tour bearbeiten"));
   expect(useRouter().push).toHaveBeenLastCalledWith({
     pathname: "/tours/[id]",
     params: { id: "saved-second", edit: "1" },
