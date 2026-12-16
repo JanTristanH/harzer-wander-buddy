@@ -24,6 +24,35 @@ export const AppColors = {
   discoverySurface: '#fffaf0',
 } as const;
 
+// Buddy design language from Design.md (onboarding). Used by page shells and
+// secondary pages so they share the warm background, cards and button roles.
+export const BuddyColors = {
+  gradient: ['#F7F5EF', '#F3EFE6', '#F0EBE1'],
+  card: '#FFFFFFCC',
+  tile: '#FFFFFF99',
+  selected: '#E7EDDE',
+  titleText: '#21382B',
+  icon: '#315B43',
+  backIcon: '#284C3B',
+  backSurface: '#E7EBDD',
+  primary: '#397B52',
+  onPrimary: '#F5F3EE',
+  secondary: '#E8DFCF',
+  onSecondary: '#374337',
+  body: '#4D604F',
+  hint: '#5D6755',
+  eyebrow: '#68775D',
+  accent: '#41664A',
+  border: '#E1E4D8',
+  input: '#F4F6ED',
+  inputBorder: '#CBD6BF',
+  inputBorderStrong: '#7F9373',
+  placeholder: '#667260',
+  illustration: '#DFE7D4',
+  error: '#8A2D1F',
+  link: '#2F6B49',
+} as const;
+
 export const Spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24 } as const;
 export const Radii = { small: 8, sm: 12, card: 16, discovery: 22, sheet: 24, pill: 999 } as const;
 export const Layout = { touchTarget: 48, contentWidth: 720 } as const;

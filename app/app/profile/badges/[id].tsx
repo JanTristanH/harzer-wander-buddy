@@ -16,6 +16,7 @@ import {
   BadgeProgress,
   badgeStyles as s,
 } from '@/components/badge-ui';
+import { BuddyColors } from '@/constants/theme';
 import { useBadgeAlbum } from '@/lib/badges';
 
 function Detail() {
@@ -68,7 +69,7 @@ function Detail() {
             <BadgeProgress entry={entry} />
           </View>
           {entry.note ? (
-            <View style={[s.card, { backgroundColor: '#eaf0e7' }]}>
+            <View style={[s.card, { backgroundColor: BuddyColors.selected }]}>
               <Text style={s.heading}>Digital für alle</Text>
               <Text style={s.text}>{entry.note}</Text>
             </View>

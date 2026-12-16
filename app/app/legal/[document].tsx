@@ -1,8 +1,9 @@
-import { Link, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, StyleSheet, Text } from 'react-native';
 import { LegalLinks } from '@/components/legal-links';
+import { PageCard, PageShell } from '@/components/page-shell';
+import { BuddyColors } from '@/constants/theme';
 import { appConfig } from '@/lib/config';
 
 type LegalContent = { ready: boolean; documents: Record<string, { title: string; text: string }> };
@@ -22,17 +23,19 @@ export default function LegalScreen() {
     return () => { active = false; };
   }, [document]);
   const doc = content?.documents[document];
-  return <SafeAreaView style={{ flex: 1, backgroundColor: '#f7f5ef' }}>
-    <ScrollView contentContainerStyle={{ padding: 24, gap: 18, maxWidth: 800, width: '100%', alignSelf: 'center' }}>
-      <Link href={'/(tabs)/profile' as never}>Zur App</Link>
-      {error ? <Text accessibilityRole="alert">{error}</Text> : !content ? <ActivityIndicator /> : null}
-      {content && !doc ? <Text>Dieser Rechtstext ist nicht verfügbar.</Text> : null}
-      {doc ? <View style={{ gap: 18 }}>
-        <Text accessibilityRole="header" style={{ fontSize: 26, fontWeight: '700', color: '#263127' }}>{doc.title}</Text>
-        {!content?.ready && document === 'privacy' ? <Text accessibilityRole="alert">Entwurf: Betriebsangaben noch unvollständig.</Text> : null}
-        <Text selectable style={{ fontSize: 16, lineHeight: 25, color: '#263127' }}>{doc.text}</Text>
-      </View> : null}
-      <LegalLinks />
-    </ScrollView>
-  </SafeAreaView>;
+  return <PageShell
+    eyebrow="Rechtliches"
+    footer={<LegalLinks />}
+    title={doc?.title ?? 'Rechtliches'}>
+    {error ? <PageCard><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text></PageCard> : !content ? <ActivityIndicator accessibilityLabel="Rechtstext wird geladen" color={BuddyColors.icon} /> : null}
+    {content && !doc ? <PageCard><Text style={styles.text}>Dieser Rechtstext ist nicht verfügbar.</Text></PageCard> : null}
+    {doc ? <>
+      {!content?.ready && document === 'privacy' ? <PageCard><Text accessibilityRole="alert" style={styles.errorText}>Entwurf: Betriebsangaben noch unvollständig.</Text></PageCard> : null}
+      <PageCard><Text selectable style={styles.text}>{doc.text}</Text></PageCard>
+    </> : null}
+  </PageShell>;
 }
+const styles = StyleSheet.create({
+  text: { fontSize: 15, lineHeight: 24, color: '#263127' },
+  errorText: { fontSize: 14, lineHeight: 21, color: BuddyColors.error },
+});

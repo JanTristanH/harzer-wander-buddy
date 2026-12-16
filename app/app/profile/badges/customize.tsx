@@ -7,6 +7,7 @@ import { Alert, Platform, Modal, Pressable, ScrollView, Text, View } from 'react
 import { AuthGuard } from '@/components/auth-guard';
 import { BadgeArtwork } from '@/components/badge-artwork';
 import { BadgeProfilePreview } from '@/components/badge-profile-preview';
+import { BuddyColors } from '@/constants/theme';
 import { BadgeButton, BadgeLoadState, BadgePage, badgeStyles as s } from '@/components/badge-ui';
 import { saveBadgeProfile, updateCurrentUserProfile, uploadProfileImage } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
@@ -169,6 +170,14 @@ function Customize() {
         if (allowLeave.current || (!hasChanges && !saving)) return;
         event.preventDefault();
         if (saving) return;
+        if (Platform.OS === 'web') {
+          // Alert.alert renders nothing on react-native-web; fall back to the browser dialog.
+          if (window.confirm('Du hast ungespeicherte Änderungen. Wirklich verwerfen?')) {
+            allowLeave.current = true;
+            navigation.dispatch(event.data.action);
+          }
+          return;
+        }
         Alert.alert('Änderungen speichern?', 'Du hast ungespeicherte Änderungen.', [
           { text: 'Abbrechen', style: 'cancel' },
           {
@@ -260,7 +269,7 @@ function Customize() {
                         width: 90,
                         padding: 7,
                         borderWidth: selection.frame === e.id ? 2 : 1,
-                        borderColor: selection.frame === e.id ? '#596252' : '#dce2d7',
+                        borderColor: selection.frame === e.id ? BuddyColors.accent : BuddyColors.border,
                         borderRadius: 14,
                         alignItems: 'center',
                         gap: 6,
@@ -291,9 +300,9 @@ function Customize() {
                   aria-checked={selection.title === title.id}
                   onPress={() => change({ title: title.id })}
                   accessibilityLabel={title.label}
-                  style={[s.chip, { maxWidth: '100%', borderWidth: 2, borderColor: selection.title === title.id ? '#2e6b4b' : 'transparent' }, selection.title === title.id && { backgroundColor: '#e6eee4' }]}
+                  style={[s.chip, { maxWidth: '100%', borderWidth: 2, borderColor: selection.title === title.id ? BuddyColors.accent : 'transparent' }, selection.title === title.id && { backgroundColor: BuddyColors.selected }]}
                 >
-                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[s.text, selection.title === title.id && { color: '#214f36', fontWeight: '700' }]}>{selection.title === title.id ? '✓ ' : ''}{title.label}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[s.text, selection.title === title.id && { color: BuddyColors.icon, fontWeight: '700' }]}>{selection.title === title.id ? '✓ ' : ''}{title.label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -318,7 +327,7 @@ function Customize() {
                   width: '100%',
                   maxWidth: 600,
                   maxHeight: '85%',
-                  backgroundColor: '#f5f3ee',
+                  backgroundColor: '#F7F5EF',
                   borderRadius: 22,
                 }}
                 contentContainerStyle={{ padding: 22, gap: 16 }}
@@ -353,11 +362,11 @@ function Customize() {
                         alignItems: 'center',
                         padding: 12,
                         gap: 8,
-                        backgroundColor: '#fff',
-                        borderRadius: 16,
+                        backgroundColor: BuddyColors.tile,
+                        borderRadius: 20,
                         borderWidth:
                           picker !== null && selection.featured[picker] === entry.id ? 2 : 1,
-                        borderColor: '#596252',
+                        borderColor: BuddyColors.accent,
                         opacity: entry.unlocked ? 1 : 0.4,
                       }}
                     >
@@ -365,7 +374,7 @@ function Customize() {
                       <Text style={[s.text, { fontSize: 13, textAlign: 'center' }]}>
                         {entry.name}
                       </Text>
-                      <Text style={{ fontSize: 14, fontWeight: '700', color: entry.unlocked ? '#214f36' : '#647064', backgroundColor: entry.unlocked ? '#e6eee4' : '#eceae2', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, overflow: 'hidden' }}>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: entry.unlocked ? BuddyColors.icon : '#647064', backgroundColor: entry.unlocked ? '#e6eee4' : '#eceae2', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, overflow: 'hidden' }}>
                         {picker !== null && selection.featured[picker] === entry.id
                           ? '✓ Auf diesem Platz'
                           : entry.unlocked

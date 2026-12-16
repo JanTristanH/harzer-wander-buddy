@@ -4569,6 +4569,37 @@ export async function deleteMyAccount(accessToken: string): Promise<string> {
   return result.value;
 }
 
+export type LegacyAccountCandidate = {
+  found: boolean;
+  name: string | null;
+  stampCount: number;
+  tourCount: number;
+  friendCount: number;
+  currentStampCount: number;
+  currentTourCount: number;
+};
+export async function fetchLegacyAccountCandidate(accessToken: string): Promise<LegacyAccountCandidate> {
+  const result = parseODataFunctionResult<Partial<LegacyAccountCandidate> | null>(
+    await fetchOData<unknown>(accessToken, buildUrl('getLegacyAccountCandidate()')),
+    'getLegacyAccountCandidate'
+  );
+  const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+  return {
+    found: result?.found === true,
+    name: typeof result?.name === 'string' && result.name.trim() ? result.name : null,
+    stampCount: count(result?.stampCount),
+    tourCount: count(result?.tourCount),
+    friendCount: count(result?.friendCount),
+    currentStampCount: count(result?.currentStampCount),
+    currentTourCount: count(result?.currentTourCount),
+  };
+}
+export async function linkLegacyAccount(accessToken: string) {
+  return parseActionStringResult(await mutateOData(accessToken, buildUrl('linkLegacyAccount'), {
+    method: 'POST', body: JSON.stringify({}),
+  }));
+}
+
 export async function reportUser(accessToken: string, targetUser: string, reason: string) {
   return parseActionStringResult(await mutateOData(accessToken, buildUrl('reportUser'), {
     method: 'POST', body: JSON.stringify({ targetUser, reason }),
@@ -4621,4 +4652,26 @@ export type ThemeCatalogItem = {
 
 export async function fetchThemeCatalog(accessToken: string) {
   return fetchCollection<ThemeCatalogItem>(accessToken, 'getThemeCatalog()');
+}
+
+export type AdminProfile = { ID: string; name: string | null; email: string | null };
+export type AdminRole = { subject: string; email: string | null; enabled: boolean };
+
+export async function searchAdminProfiles(token: string, term: string) {
+  const result = await mutateOData<{ value: AdminProfile[] }>(token, buildUrl('searchAdminProfiles'), {
+    method: 'POST', body: JSON.stringify({ term }),
+  });
+  return result.value;
+}
+
+export function getAdminRole(token: string, targetUser: string) {
+  return mutateOData<AdminRole>(token, buildUrl('getAdminRole'), {
+    method: 'POST', body: JSON.stringify({ targetUser }),
+  });
+}
+
+export function setAdminRole(token: string, targetUser: string, subject: string, enabled: boolean) {
+  return mutateOData<AdminRole>(token, buildUrl('setAdminRole'), {
+    method: 'POST', body: JSON.stringify({ targetUser, subject, enabled }),
+  });
 }

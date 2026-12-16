@@ -16,6 +16,8 @@ export default function TourProposalScreen() {
   if (!isAuthenticated)
     return (
       <SignInRequiredScreen
+        fallbackHref="/(tabs)/tours"
+        showBack
         title="Tourvorschlag"
         body="Melde dich an, um deine Tourvorschläge anzusehen."
         onSignIn={() => router.push("/login" as never)}

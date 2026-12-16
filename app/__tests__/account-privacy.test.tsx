@@ -6,6 +6,8 @@ import { useAuth } from '@/lib/auth';
 
 jest.mock('@/lib/api', () => ({ deleteMyAccount: jest.fn(), exportMyData: jest.fn() }));
 jest.mock('@/lib/auth', () => ({ useAuth: jest.fn() }));
+const mockLegacyOffer = jest.fn((_options: { active: boolean }) => ({ offer: null as object | null, dismissed: false, isResolved: true, dismiss: jest.fn() }));
+jest.mock('@/lib/legacy-account', () => ({ useLegacyAccountOffer: (options: { active: boolean }) => mockLegacyOffer(options) }));
 const logout = jest.fn();
 const getValidAccessToken = jest.fn(async () => 'token');
 beforeEach(() => {
@@ -31,4 +33,20 @@ test('a failed deletion keeps the session and explains the error', async () => {
   fireEvent.press(screen.getAllByText('Konto endgültig löschen').at(-1)!);
   await waitFor(() => expect(screen.getByText('Vorübergehend nicht verfügbar')).toBeTruthy());
   expect(logout).not.toHaveBeenCalled();
+});
+test('offers the takeover of a legacy account with the same e-mail address', () => {
+  render(<AccountPrivacyScreen />);
+  expect(screen.queryByText('Bisheriges Konto übernehmen')).toBeNull();
+  mockLegacyOffer.mockReturnValue({ offer: { found: true }, dismissed: true, isResolved: true, dismiss: jest.fn() });
+  render(<AccountPrivacyScreen />);
+  expect(screen.getByText('Bisheriges Konto übernehmen')).toBeTruthy();
+  expect(screen.getByText('Bisheriges Konto ansehen')).toBeTruthy();
+});
+test('offline keeps deletion disabled even with the confirmation typed', async () => {
+  (useAuth as jest.Mock).mockReturnValue({ isAuthenticated: true, isOffline: true, logout, getValidAccessToken });
+  render(<AccountPrivacyScreen />);
+  fireEvent.changeText(screen.getByLabelText('Bestätigung der Kontolöschung'), 'LÖSCHEN');
+  fireEvent.press(screen.getAllByText('Konto endgültig löschen').at(-1)!);
+  expect(deleteMyAccount).not.toHaveBeenCalled();
+  expect(screen.getByText('Für Export und Löschung brauchst du eine Internetverbindung.')).toBeTruthy();
 });

@@ -70,11 +70,12 @@ const STEPS = {
   name: { label: 'Dein Name', icon: 'edit-3', title: 'Wie dürfen wir dich nennen?', copy: 'Mit diesem Namen finden dich deine Wanderbuddies in der App.' },
   avatar: { label: 'Dein Avatar', icon: 'image', title: 'Welcher Buddy bist du?', copy: 'Wähle dein Profilbild. Du kannst auch ohne Avatar starten.' },
   location: { label: 'Standort', icon: 'map-pin', title: 'Das nächste Ziel ist ganz nah.', copy: 'Mit deinem Standort siehst du Entfernungen, Stempelstellen und Parkplätze in deiner Nähe.' },
+  booklet: { label: 'Stempelheft', icon: 'camera', title: 'Schon Stempel gesammelt?', copy: 'Übernimm die Stempel aus deinem Wanderpass einfach per Kamera.' },
   friends: { label: 'Wanderbuddies', icon: 'users', title: 'Zusammen macht’s mehr Spaß.', copy: 'Finde deine Freunde, vergleicht eure Stempel und plant das nächste Abenteuer.' },
 } as const;
 
 type Step = keyof typeof STEPS;
-const PROFILE_STEPS = ['name', 'avatar', 'location', 'friends'] as const;
+const PROFILE_STEPS = ['name', 'avatar', 'location', 'booklet', 'friends'] as const;
 
 type LoginClaims = {
   sub?: string;
@@ -142,6 +143,7 @@ function ActionButton({
 export default function OnboardingScreen() {
   const router = useRouter();
   const [scanning, setScanning] = useState(false);
+  const [hasImportedStamps, setHasImportedStamps] = useState(false);
   const isFocused = useIsFocused();
   const { variant: requestedVariant } = useLocalSearchParams<{ variant?: string }>();
   const explicitVariant = requestedVariant === 'a' || requestedVariant === 'b';
@@ -166,7 +168,8 @@ export default function OnboardingScreen() {
   const [selection, setSelection] = useState<HikingStyleSelection | null>(null);
   const style = selection === 'none' ? null : selection;
   const [draftReady, setDraftReady] = useState(false);
-  const [isSettingUpProfile, setIsSettingUpProfile] = useState(false);
+  const [skipTour, setSkipTour] = useState(false);
+  const [wantsProfile, setWantsProfile] = useState(false);
   const actionPending = useRef(false);
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
   const [isAdvancing, setIsAdvancing] = useState(false);
@@ -176,7 +179,7 @@ export default function OnboardingScreen() {
   const [locationError, setLocationError] = useState<string | null>(null);
   const { data: friendsOverview } = useFriendsOverviewQuery();
   const friendSearch = useFriendSearch(friendsOverview);
-  const { setIsSearchModalVisible, sentRequestItems } = friendSearch;
+  const { closeSearchModal, setIsSearchModalVisible, sentRequestItems } = friendSearch;
   const [profileName, setProfileName] = useState('');
   const [profilePicture, setProfilePicture] = useState<string | null>(null);
   const [selectedProfileImage, setSelectedProfileImage] = useState<SelectedImage | null>(null);
@@ -184,6 +187,7 @@ export default function OnboardingScreen() {
   const [profileSaveError, setProfileSaveError] = useState<string | null>(null);
   const hasPrefetchedListRef = useRef(false);
   const profileSavePromiseRef = useRef<Promise<boolean> | null>(null);
+  const accountId = claims?.sub ?? currentUserProfile?.id ?? null;
   const matchingCurrentUserProfile =
     claims?.sub && currentUserProfile?.id === claims.sub ? currentUserProfile : null;
 
@@ -199,38 +203,58 @@ export default function OnboardingScreen() {
   }, [isFocused, isLoading]);
 
   const currentStep = STEPS[step];
-  const steps: readonly Step[] = [
-    'welcome', 'demo', 'style', ...(variant === 'b' ? ['plan' as const] : []),
-    ...(isSettingUpProfile ? PROFILE_STEPS : []),
-  ];
+  // New accounts always walk through the profile steps; the sample tour is optional.
+  // Returning accounts can still opt into them from the plan step.
+  const includeProfile = isAuthenticated && (!hasCompletedOnboarding || wantsProfile);
+  const tourSteps: readonly Step[] = skipTour && includeProfile
+    ? []
+    : ['demo', 'style', ...(variant === 'b' ? ['plan' as const] : [])];
+  const steps: readonly Step[] = ['welcome', ...tourSteps, ...(includeProfile ? PROFILE_STEPS : [])];
   const stepIndex = steps.indexOf(step);
   const stepMotion = useStepMotion(stepIndex);
   const isPlanStep = step === 'plan' || (step === 'style' && variant === 'a');
-  const isRestoringDraft = isAuthenticated && !explicitVariant && !draftReady;
+  const isProfileStep = (PROFILE_STEPS as readonly Step[]).includes(step);
+  const completesHere = step === 'friends' || (isPlanStep && !includeProfile);
+  const isRestoringDraft = isAuthenticated && !draftReady;
+  const tourStyle = skipTour ? null : style;
   const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
-  const plannerLabel = style ? 'Zur Tourenplanung' : 'Zu den Stempelstellen';
+  const plannerLabel = tourStyle ? 'Zur Tourenplanung' : 'Zu den Stempelstellen';
   const signInLabel = style ? 'Anmelden und Tour planen' : plannerLabel;
   const needsSignIn = isPlanStep && !isAuthenticated && !!style;
   const [advanceError, setAdvanceError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isFocused || !isAuthenticated || isLoading || explicitVariant || draftReady) return;
+    if (!isFocused || !isAuthenticated || isLoading || draftReady) return;
     let active = true;
-    void readOnboardingPlanDraft().then((draft) => {
-      if (!active || !draft) return;
+    void readOnboardingPlanDraft(accountId).then((draft) => {
+      // An explicitly requested variant only resumes drafts made in that variant.
+      if (!active || !draft || (explicitVariant && draft.variant !== requestedVariant)) return;
+      // Bind a guest draft to this account so no later account can resume it;
+      // without a known account it is consumed instead.
+      const stored = accountId ? saveOnboardingPlanDraft(draft, accountId) : clearOnboardingPlanDraft();
+      void stored?.catch(() => {});
       setRestoredVariant(draft.variant);
       setSelection(draft.style ?? 'none');
       setStep(draft.variant === 'b' ? 'plan' : 'style');
-      void clearOnboardingPlanDraft().catch(() => {});
+      // The draft is cleared once onboarding finishes, so a reload during the
+      // profile steps still resumes the chosen tour.
     }).catch(() => {}).finally(() => {
       if (active) setDraftReady(true);
     });
     return () => { active = false; };
-  }, [draftReady, explicitVariant, isAuthenticated, isFocused, isLoading]);
+  }, [accountId, draftReady, explicitVariant, isAuthenticated, isFocused, isLoading, requestedVariant]);
 
   useEffect(() => {
     if (variant === 'a' && step === 'plan') setStep('style');
   }, [step, variant]);
+
+  useEffect(() => {
+    // E.g. a lost session removes the profile steps while one of them is shown.
+    if (isRestoringDraft || isLoading || stepIndex >= 0 || (variant === 'a' && step === 'plan')) return;
+    setSkipTour(false);
+    setWantsProfile(false);
+    setStep('welcome');
+  }, [isRestoringDraft, isLoading, stepIndex, step, variant]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -240,6 +264,12 @@ export default function OnboardingScreen() {
       return () => cancelAnimationFrame(frame);
     }
   }, [step, isFocused, isRestoringDraft, isLoading]);
+
+  useEffect(() => {
+    if (isAuthenticated) return;
+    closeSearchModal();
+    setScanning(false);
+  }, [closeSearchModal, isAuthenticated]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -484,6 +514,7 @@ export default function OnboardingScreen() {
   const finish = async (choice: HikingStyle | null) => {
     if (!isAuthenticated) throw new Error('Bitte melde dich erneut an.');
     if (!hasCompletedOnboarding) await completeOnboarding();
+    await clearOnboardingPlanDraft().catch(() => {});
     if (choice) {
       router.replace({ pathname: '/tours/automatic', params: { hikingStyle: choice } });
     } else {
@@ -508,12 +539,17 @@ export default function OnboardingScreen() {
     try {
       if (step === 'style' && variant === 'b') {
         setStep('plan');
+      } else if (step === 'welcome') {
+        setSkipTour(false);
+        setStep('demo');
+      } else if (isPlanStep && includeProfile) {
+        await enterProfile();
       } else if (isPlanStep) {
         if (needsSignIn) await startSignIn();
         else if (isAuthenticated) await finish(style);
         else await browseWithoutAccount();
       } else if (step === 'friends') {
-        await finish(style);
+        await finish(tourStyle);
       } else {
         if ((step === 'name' || step === 'avatar') && !(await handleSaveProfile())) return;
         const nextStep = steps[stepIndex + 1];
@@ -527,6 +563,28 @@ export default function OnboardingScreen() {
     }
   };
 
+  const enterProfile = async () => {
+    // Keep the confirmed tour so a reload during the profile steps resumes it.
+    // Without a known account the draft is not stored, so it cannot leak to another one.
+    try {
+      if (accountId) await saveOnboardingPlanDraft({ variant, style }, accountId);
+    } catch {
+      // Continuing works without storage; only a reload would lose the tour.
+    }
+    setStep('name');
+  };
+
+  const openOptionalProfile = async () => {
+    if (busy || actionPending.current) return;
+    actionPending.current = true;
+    try {
+      setWantsProfile(true);
+      await enterProfile();
+    } finally {
+      actionPending.current = false;
+    }
+  };
+
   const browseWithoutAccount = async () => {
     await clearOnboardingPlanDraft().catch(() => {});
     router.replace('/(tabs)');
@@ -536,17 +594,28 @@ export default function OnboardingScreen() {
     const previousStep = steps[stepIndex - 1];
     if (!previousStep) return;
     setAdvanceError(null);
-    if (step === 'name') setIsSettingUpProfile(false);
+    if (previousStep === 'welcome') setSkipTour(false);
+    if (step === 'name' && hasCompletedOnboarding) setWantsProfile(false);
     setStep(previousStep);
+  };
+
+  const skipSampleTour = () => {
+    if (busy) return;
+    setAdvanceError(null);
+    setSkipTour(true);
+    void clearOnboardingPlanDraft().catch(() => {});
+    setStep('name');
   };
 
   const actionLabel =
     step === 'welcome' ? 'Beispielrunde ansehen' :
     step === 'demo' ? 'Meine Runde vorbereiten' :
     step === 'style' && variant === 'b' ? 'Meine Vorgaben ansehen' :
+    isPlanStep && includeProfile ? 'Weiter zum Profil' :
     isPlanStep ? (isAuthenticated ? plannerLabel : signInLabel) :
     step === 'friends' ? plannerLabel :
-    step === 'location' && locationPermission !== 'granted' ? 'Ohne Standort weiter' : 'Weiter';
+    step === 'location' && locationPermission !== 'granted' ? 'Ohne Standort weiter' :
+    step === 'booklet' && !hasImportedStamps ? 'Später erfassen' : 'Weiter';
 
   const selectAvatar = (id: string) => {
     const avatar = DEFAULT_AVATARS.find((item) => item.id === id);
@@ -692,29 +761,42 @@ export default function OnboardingScreen() {
               {sentRequestItems.length > 0 ? <View style={styles.sentRequestsBox}><Text style={styles.sentRequestsTitle}>Deine Anfragen sind unterwegs</Text><FriendsList items={sentRequestItems} /></View> :
                 <Text style={styles.guidance}>Auch allein beginnt ein gutes Abenteuer. Freunde kannst du jederzeit später hinzufügen.</Text>}
             </View> : null}
-            {isAuthenticated && (step === 'friends' || isPlanStep) ? <View style={styles.inputCard}>
+            {step === 'booklet' ? <View style={styles.inputCard}>
+              <View style={styles.infoRow}><Feather name="book-open" size={22} color="#315B43" /><View style={styles.permissionBody}>
+                <Text style={styles.cardTitle}>Wanderpass zur Hand?</Text><Text style={styles.cardCopy}>Fotografiere die Seiten, Buddy erkennt deine Stempel und du bestätigst sie.</Text>
+              </View></View>
+              <ActionButton disabled={busy || !canPerformWrites} label="Stempelheft per Kamera erfassen"
+                onPress={() => setScanning(true)} variant="secondary" />
+              <Text style={styles.inputHint}>Kein Problem, wenn nicht: Den Import kannst du jederzeit später im Profil oder in der Stempelliste nachholen.</Text>
+            </View> : null}
+            {isAuthenticated && isPlanStep && !includeProfile ? <View style={styles.inputCard}>
               <Text style={styles.cardTitle}>Schon Stempel gesammelt?</Text>
               <Text style={styles.cardCopy}>Übernimm sie aus deinem Wanderpass. Das geht auch später im Profil.</Text>
               <ActionButton disabled={busy} label="Stempelheft per Kamera erfassen" onPress={() => setScanning(true)} variant="secondary" />
             </View> : null}
-            {profileSaveError && isSettingUpProfile ? <Text accessibilityRole="alert" style={styles.errorText}>{profileSaveError}</Text> : null}
+            {profileSaveError && isProfileStep ? <Text accessibilityRole="alert" style={styles.errorText}>{profileSaveError}</Text> : null}
             <LegalLinks />
           </Animated.ScrollView>
           <View style={styles.flowDock}>
             <ActionButton
               disabled={busy ||
                 (step === 'style' && selection === null) ||
-                ((isPlanStep || step === 'friends') && isAuthenticated && !hasCompletedOnboarding && !canPerformWrites) ||
+                (completesHere && isAuthenticated && !hasCompletedOnboarding && !canPerformWrites) ||
                 (needsSignIn && !!configError) ||
                 (step === 'name' && !profileName.trim()) ||
                 locationPermission === 'checking'}
               label={isAdvancing ? 'Wird vorbereitet…' : actionLabel}
               onPress={() => void handleAdvance()} variant="primary" style={styles.bottomButton}
             />
-            {isPlanStep && selection !== null && isAuthenticated ? (
+            {includeProfile && (step === 'welcome' || step === 'demo') ? (
+              <>
+                <ActionButton disabled={busy} label="Beispielrunde überspringen" onPress={skipSampleTour} />
+                <Text style={styles.footerNote}>Eine Runde planen kannst du jederzeit später unter Touren.</Text>
+              </>
+            ) : isPlanStep && selection !== null && isAuthenticated && !includeProfile ? (
               <ActionButton
                 disabled={busy || !canPerformWrites}
-                label="Profil zuerst einrichten" onPress={() => { setIsSettingUpProfile(true); setStep('name'); }}
+                label="Profil zuerst einrichten" onPress={() => void openOptionalProfile()}
               />
             ) : !isAuthenticated && (step === 'welcome' || needsSignIn) ? (
               <ActionButton disabled={busy} label="Ohne Konto stöbern" onPress={() => void browseWithoutAccount()} />
@@ -722,14 +804,17 @@ export default function OnboardingScreen() {
             {needsSignIn ? (
               <Text style={styles.footerNote}>Mit einem Konto kannst du Touren berechnen und speichern.</Text>
             ) : null}
+            {step === 'name' && !canPerformWrites ? (
+              <Text style={styles.footerNote}>Deinen Namen kannst du nur mit einer Verbindung ändern.</Text>
+            ) : null}
             {advanceError ? <Text accessibilityRole="alert" style={styles.errorText}>{advanceError}</Text> : null}
-            {isAuthenticated && !hasCompletedOnboarding && !canPerformWrites && (isPlanStep || step === 'friends') ? (
+            {isAuthenticated && !hasCompletedOnboarding && !canPerformWrites && completesHere ? (
               <Text style={styles.footerNote}>Zum Abschließen brauchst du eine Verbindung.</Text>
             ) : null}
           </View>
         </KeyboardAvoidingView>
 
-        {scanning && <BookletScanner onClose={() => setScanning(false)} />}
+        {scanning && <BookletScanner onClose={() => setScanning(false)} onSaved={() => setHasImportedStamps(true)} />}
         <FriendSearchModal search={friendSearch} hint="Profile kannst du nach dem Onboarding in der Freunde-Ansicht oeffnen." />
       </SafeAreaView>
     </LinearGradient>

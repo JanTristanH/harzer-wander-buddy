@@ -20,13 +20,18 @@ module.exports = function createBasicAuth(options) {
       // JSON response avoids a browser-native Basic challenge over the app form.
       return res.status(401).json({ error: { code: '401', message: 'Unauthorized' } });
     }
-    if (await require('./account-privacy').isAccountDeleted(id)) {
+    // Mirrors Supabase identity mapping so legacy account takeover can be tested locally.
+    const db = await cds.connect.to('db');
+    const link = await db.run(cds.ql.SELECT.one.from('hwb.db.AuthIdentities').where({ subject: id }));
+    const internalId = link && !link.revokedAt ? link.internalId : id;
+    if (link?.revokedAt || await require('./account-privacy').isAccountDeleted(internalId)) {
       return res.status(401).json({ error: { code: '401', message: 'Dieses Konto wurde gelöscht.' } });
     }
     const roles = ['authenticated-user', ...(account.roles || [])];
-    req.user = new cds.User({ id, roles, _roles: roles });
+    req.user = new cds.User({ id: internalId, roles, _roles: roles });
+    req.user.attr = { providerSubject: id, email: id, emailVerified: id.includes('@'), linked: !!link };
     if (cds.context) cds.context.user = req.user;
-    await syncExternalUserIfNeeded({ sub: id, email: id, name: id });
+    await syncExternalUserIfNeeded({ sub: internalId, email: id, name: id, providerSubject: id });
     next();
   };
 };

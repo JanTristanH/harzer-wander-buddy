@@ -47,7 +47,7 @@ async function authenticate(token, dependencies = {}) {
   const user = data.user;
   return { ...user.user_metadata, sub: id, providerSubject: user.id,
     email: user.email, email_verified: !!user.email_confirmed_at,
-    app_metadata: user.app_metadata, session_id: payload.session_id };
+    app_metadata: user.app_metadata, session_id: payload.session_id, identityLinked: id !== `supabase|${user.id}` };
 }
 async function bearerAuth(req, res, next) {
   const header = req.headers.authorization || '';
@@ -56,6 +56,9 @@ async function bearerAuth(req, res, next) {
     const claims = await authenticate(header.slice(7));
     req.supabaseClaims = claims;
     req.user = require('./auth-utils').buildCapUserFromClaims(claims);
+    // Login facts for the self-service legacy account takeover; never used for roles.
+    req.user.attr = { providerSubject: claims.providerSubject, email: claims.email,
+      emailVerified: claims.email_verified === true, linked: claims.identityLinked };
     await require('./auth-utils').syncExternalUserIfNeeded(claims);
     return next();
   } catch {
