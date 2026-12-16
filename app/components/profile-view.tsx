@@ -598,11 +598,14 @@ export function ProfileView({ data, children }: React.PropsWithChildren<{ data: 
 
         <View style={styles.headerRow}>
           {data.headerAction?.type === 'back' ? (
-            <Pressable
-              onPress={data.headerAction.onPress}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-              <Feather color="#1e2a1e" name="arrow-left" size={16} />
-            </Pressable>
+            <View style={styles.headerActions}>
+              <Pressable
+                onPress={data.headerAction.onPress}
+                style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
+                <Feather color="#1e2a1e" name="arrow-left" size={16} />
+              </Pressable>
+              {children}
+            </View>
           ) : null}
           <View style={styles.heroRow}>
             <ProfileImageViewer uri={data.avatarImage}><View style={styles.avatarBadgeWrap}>
@@ -629,7 +632,6 @@ export function ProfileView({ data, children }: React.PropsWithChildren<{ data: 
           </View>
         </View>
 
-        {children}
         {data.refreshHint ? <Text style={styles.refreshHint}>{data.refreshHint}</Text> : null}
 
         <View style={styles.statsCard}>
@@ -1131,6 +1133,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   headerRow: {
     gap: 12,

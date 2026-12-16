@@ -15,7 +15,7 @@ import {
   removeFriendship,
   updateFriendshipPermission,
 } from '@/lib/api';
-import { AdminRoleControl } from '@/components/admin-role';
+import { DetailOverflowMenu } from '@/components/detail-overflow-menu';
 import { useAdminAccess, useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
 import {
@@ -403,7 +403,15 @@ export default function FriendProfileScreen() {
   return (
     <ProfileView data={viewModel}>
       {isResolved && isAdmin && !isPlaceholderData && data?.relationship !== 'self' && (
-        <AdminRoleControl key={userId} userId={userId} />
+        <DetailOverflowMenu
+          key={userId}
+          actions={[{
+            key: 'manage-admin',
+            label: 'Adminrechte verwalten',
+            icon: 'shield',
+            onPress: () => router.push({ pathname: '/admin/roles', params: { userId } } as never),
+          }]}
+        />
       )}
     </ProfileView>
   );
