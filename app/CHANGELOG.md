@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.0.0...app-v2.0.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **app:** OTA-Preview ohne separates Staging-Backend zulassen ([#170](https://github.com/JanTristanH/harzer-wander-buddy/issues/170)) ([f749ab7](https://github.com/JanTristanH/harzer-wander-buddy/commit/f749ab76b68344e861249646d4c172352c47029c))
+
 ## [2.0.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v1.8.0...app-v2.0.0) (2026-12-15)
 
 
