@@ -1,0 +1,376 @@
+import { act, renderHook, waitFor } from '@testing-library/react-native';
+import React from 'react';
+import { AuthProvider, useAuth } from '@/lib/auth';
+import {
+  clearVerifiedAuthScopes,
+  getAuthScopeKey,
+  isPersistableEtagScope,
+  odataEtagCache,
+} from '@/lib/odata-etag-cache';
+import { queryClient } from '@/lib/query-client';
+import { fetchCurrentUserProfile } from '@/lib/api';
+let mockOffline = false;
+let mockRestoring = false;
+const mockGetSession = jest.fn(async () => ({ data: { session: mockSession }, error: null }));
+jest.mock('@tanstack/react-query', () => ({ useIsRestoring: () => mockRestoring }));
+let mockSession: any = null;
+let mockLinkListener: (event: { url: string }) => void;
+let mockAuthListener: (event: string, session: any) => void;
+const mockStorage = new Map<string, string>();
+const mockExchange = jest.fn();
+const mockSignOut = jest.fn(async () => ({ error: null }));
+const mockRefreshStart = jest.fn(), mockRefreshStop = jest.fn();
+jest.mock('expo-web-browser', () => ({ maybeCompleteAuthSession: jest.fn() }));
+jest.mock('expo-auth-session', () => ({ makeRedirectUri: () => 'harzerwanderbuddyapp://auth/callback' }));
+jest.mock('expo-linking', () => ({ addEventListener: (_event: string, listener: typeof mockLinkListener) => { mockLinkListener = listener; return { remove: jest.fn() }; }, getInitialURL: async () => null }));
+jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'sso', supabaseUrl: 'https://test.supabase.co', supabaseOAuthProviders: '' }, getMissingConfig: () => [] }));
+jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOffline: mockOffline }) }));
+jest.mock('@/lib/auth-storage', () => ({ clearLegacyAuthStorage: async () => {}, authStorage: {
+  getItem: async (k: string) => mockStorage.get(k) ?? null,
+  setItem: async (k: string, v: string) => { mockStorage.set(k, v); },
+  removeItem: async (k: string) => { mockStorage.delete(k); },
+} }));
+jest.mock('@/lib/supabase', () => ({ supabaseStorageKey: 'session-key', getSupabase: () => ({ auth: {
+  getSession: mockGetSession,
+  onAuthStateChange: (listener: typeof mockAuthListener) => { mockAuthListener = listener; return { data: { subscription: { unsubscribe: jest.fn() } } }; },
+  startAutoRefresh: mockRefreshStart, stopAutoRefresh: mockRefreshStop, signOut: mockSignOut,
+  exchangeCodeForSession: mockExchange,
+} }) }));
+jest.mock('@/lib/api', () => ({ fetchCurrentUserProfile: jest.fn() }));
+jest.mock('@/lib/query-client', () => ({ queryClient: { cancelQueries: jest.fn(async () => {}), clear: jest.fn() } }));
+jest.mock('@/lib/query-persistence', () => ({ clearPersistedQueryCache: jest.fn(async () => {}) }));
+jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
+const session = (id: string, expired = false) => ({ user: { id }, access_token: id, refresh_token: 'test-only', expires_at: expired ? 1 : Date.now() / 1000 + 300, expires_in: 300 });
+const profileKey = (id: string) => `hwb-supabase-profile-https---test.supabase.co-${id}`;
+function wrapper({ children }: React.PropsWithChildren) { return <AuthProvider>{children}</AuthProvider>; }
+beforeEach(() => {
+  jest.clearAllMocks(); mockStorage.clear(); clearVerifiedAuthScopes(); mockOffline = false; mockRestoring = false; mockSession = null;
+  (fetchCurrentUserProfile as jest.Mock).mockImplementation(async id => ({ id: `internal-${id}`, name: id, onboardingCompleted: true }));
+});
+it('keeps only the same owner offline profile and never returns an expired token for network writes', async () => {
+  mockOffline = true; mockSession = session('alice', true);
+  mockStorage.set('session-key', JSON.stringify(mockSession));
+  mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|alice');
+  mockStorage.set(profileKey('alice'), JSON.stringify({ id: 'internal-alice', name: 'Alice', onboardingCompleted: true }));
+  const hook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+  expect(hook.result.current.currentUserProfile?.id).toBe('internal-alice');
+  expect(hook.result.current.canPerformWrites).toBe(false);
+  expect(await hook.result.current.getValidAccessToken()).toBeNull();
+  expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
+});
+it('clears personal caches before exposing another user and uses the backend internal ID', async () => {
+  mockSession = session('alice');
+  const hook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.currentUserProfile?.id).toBe('internal-alice'));
+  await act(async () => { mockAuthListener('SIGNED_IN', session('bob')); });
+  await waitFor(() => expect(hook.result.current.currentUserProfile?.id).toBe('internal-bob'));
+  expect(queryClient.clear).toHaveBeenCalledTimes(2);
+});
+it('discards a profile request completing after logout and rejects delayed signed-in events', async () => {
+  mockSession = session('alice');
+  let resolve!: (profile: unknown) => void;
+  (fetchCurrentUserProfile as jest.Mock).mockReturnValue(new Promise(r => { resolve = r; }));
+  const hook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(fetchCurrentUserProfile).toHaveBeenCalled());
+  await act(async () => { await hook.result.current.logout(); resolve({ id: 'internal-alice' }); mockAuthListener('TOKEN_REFRESHED', session('alice')); });
+  await waitFor(() => expect(hook.result.current.isAuthenticated).toBe(false));
+  expect(hook.result.current.currentUserProfile).toBeNull();
+  expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
+});
+it('marks password recovery so the login route shows the password update form', async () => {
+  const hook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+  await act(async () => { mockAuthListener('PASSWORD_RECOVERY', session('alice')); });
+  await waitFor(() => expect(hook.result.current.passwordRecovery).toBe(true));
+});
+
+it('only exchanges exact native callbacks, deduplicates codes and surfaces expired-link errors', async () => {
+  const hook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+  mockExchange.mockResolvedValueOnce({ data: { session: session('alice') }, error: null });
+  await act(async () => {
+    mockLinkListener({ url: 'otherapp://auth/callback?code=foreign' });
+    mockLinkListener({ url: 'harzerwanderbuddyapp://auth/callback?code=valid' });
+    mockLinkListener({ url: 'harzerwanderbuddyapp://auth/callback?code=valid' });
+  });
+  await waitFor(() => expect(hook.result.current.currentUserProfile?.id).toBe('internal-alice'));
+  expect(mockExchange).toHaveBeenCalledTimes(1);
+  expect(mockExchange).toHaveBeenCalledWith('valid');
+  mockExchange.mockResolvedValueOnce({ data: { session: null }, error: { message: 'expired' } });
+  await act(async () => { mockLinkListener({ url: 'harzerwanderbuddyapp://auth/callback?code=expired' }); });
+  await waitFor(() => expect(hook.result.current.authError).toContain('abgelaufen'));
+});
+
+it('never hands an outbox a different SDK user token during account transition', async () => {
+  mockSession = session('alice');
+  const hook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.currentUserProfile?.id).toBe('internal-alice'));
+  mockSession = session('bob');
+  expect(await hook.result.current.getValidAccessToken()).toBeNull();
+});
+
+it('waits for query hydration before clearing a previous owner on an offline cold start', async () => {
+  mockRestoring = true;
+  mockOffline = true;
+  mockStorage.set('session-key', JSON.stringify(session('bob', true)));
+  mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|alice');
+  mockStorage.set(profileKey('alice'), JSON.stringify({ id: 'internal-alice', name: 'Alice' }));
+  mockStorage.set(profileKey('bob'), JSON.stringify({ id: 'internal-bob', name: 'Bob' }));
+  const hook = renderHook(useAuth, { wrapper });
+
+  expect(hook.result.current.isLoading).toBe(true);
+  expect(queryClient.clear).not.toHaveBeenCalled();
+  mockRestoring = false;
+  hook.rerender({});
+
+  await waitFor(() => expect(hook.result.current.currentUserProfile?.id).toBe('internal-bob'));
+  expect(hook.result.current.canPerformWrites).toBe(false);
+  expect(queryClient.clear).toHaveBeenCalledTimes(1);
+  expect(mockGetSession).not.toHaveBeenCalled();
+  expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
+});
+
+it('keeps a fresh profile snapshot untouched and refreshes a stale snapshot in the background', async () => {
+  mockSession = session('alice');
+  mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|alice');
+  const profile = { id: 'internal-alice', name: 'Cached Alice', onboardingCompleted: true };
+  const key = profileKey('alice');
+  const fresh = JSON.stringify({ profile, fetchedAt: Date.now() - 10_000 });
+  mockStorage.set(key, fresh);
+  const first = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+  expect(first.result.current.currentUserProfile).toEqual(profile);
+  expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
+  expect(mockStorage.get(key)).toBe(fresh);
+  first.unmount();
+
+  mockStorage.set(key, JSON.stringify({ profile, fetchedAt: Date.now() - 16 * 60_000 }));
+  let resolve!: (profile: unknown) => void;
+  (fetchCurrentUserProfile as jest.Mock).mockReturnValueOnce(new Promise(r => { resolve = r; }));
+  const second = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(second.result.current.isLoading).toBe(false));
+  expect(second.result.current.currentUserProfile).toEqual(profile);
+  expect(fetchCurrentUserProfile).toHaveBeenCalledTimes(1);
+  await act(async () => { resolve({ ...profile, name: 'Updated Alice' }); });
+  expect(second.result.current.currentUserProfile?.name).toBe('Updated Alice');
+});
+
+it('keeps locally restored offline and fresh-cache tokens ephemeral until CAP verifies them', async () => {
+  // 1. Offline restore from authStorage must NEVER bind a persistent user: scope
+  mockOffline = true;
+  const offlineSession = session('offline-opaque-token');
+  mockStorage.set('session-key', JSON.stringify(offlineSession));
+  mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|offline-opaque-token');
+  mockStorage.set(
+    profileKey('offline-opaque-token'),
+    JSON.stringify({ profile: { id: 'internal-alice', name: 'Alice', onboardingCompleted: true }, fetchedAt: Date.now() })
+  );
+  const offlineHook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(offlineHook.result.current.isLoading).toBe(false));
+  expect(offlineHook.result.current.currentUserProfile?.id).toBe('internal-alice');
+  expect(isPersistableEtagScope(getAuthScopeKey(offlineSession.access_token))).toBe(false);
+  expect(getAuthScopeKey(offlineSession.access_token)).toMatch(/^auth-mem:/);
+  offlineHook.unmount();
+
+  // 2. Online restore with fresh cached profile (no CAP call yet) must ALSO stay ephemeral until verified
+  clearVerifiedAuthScopes();
+  mockOffline = false;
+  const localOnlySession = session('fresh-local-token');
+  mockSession = localOnlySession;
+  mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|fresh-local-token');
+  mockStorage.set(
+    profileKey('fresh-local-token'),
+    JSON.stringify({ profile: { id: 'internal-alice', name: 'Alice', onboardingCompleted: true }, fetchedAt: Date.now() })
+  );
+  const onlineHook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(onlineHook.result.current.isLoading).toBe(false));
+  expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
+  expect(isPersistableEtagScope(getAuthScopeKey(localOnlySession.access_token))).toBe(false);
+
+  // 3. First ordinary authenticated request (getValidAccessToken) verifies with CAP and binds persistent user: scope
+  expect(await onlineHook.result.current.getValidAccessToken()).toBe('fresh-local-token');
+  expect(fetchCurrentUserProfile).toHaveBeenCalledWith('fresh-local-token');
+  expect(isPersistableEtagScope(getAuthScopeKey(localOnlySession.access_token))).toBe(true);
+  expect(getAuthScopeKey(localOnlySession.access_token)).toMatch(/^user:[0-9a-f]{64}$/);
+  onlineHook.unmount();
+});
+
+it('does not restore currentUserProfile or bind scope if logout completes while preloadCurrentUserProfile is saving profile', async () => {
+  mockSession = session('alice');
+  const hook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.currentUserProfile?.id).toBe('internal-alice'));
+
+  const { authStorage } = require('@/lib/auth-storage') as {
+    authStorage: { setItem: (key: string, value: string) => Promise<void> };
+  };
+  const originalSetItem = authStorage.setItem;
+  let releaseWrite!: () => void;
+  let writeStarted!: () => void;
+  const writeStartedPromise = new Promise<void>((resolve) => { writeStarted = resolve; });
+  const writeGate = new Promise<void>((resolve) => { releaseWrite = resolve; });
+
+  authStorage.setItem = async (key: string, value: string) => {
+    if (key === profileKey('alice')) {
+      writeStarted();
+      await writeGate;
+    }
+    return originalSetItem(key, value);
+  };
+
+  try {
+    let preloadResult: unknown = 'unset';
+    const preloadPromise = (async () => {
+      preloadResult = await hook.result.current.preloadCurrentUserProfile();
+    })();
+    await writeStartedPromise;
+
+    await act(async () => {
+      await hook.result.current.logout();
+    });
+    expect(hook.result.current.isAuthenticated).toBe(false);
+    expect(hook.result.current.currentUserProfile).toBeNull();
+
+    await act(async () => {
+      releaseWrite();
+      await preloadPromise;
+    });
+
+    expect(preloadResult).toBeNull();
+    expect(hook.result.current.isAuthenticated).toBe(false);
+    expect(hook.result.current.currentUserProfile).toBeNull();
+    expect(isPersistableEtagScope(getAuthScopeKey('alice'))).toBe(false);
+    await waitFor(() => expect(mockStorage.has(profileKey('alice'))).toBe(false));
+  } finally {
+    authStorage.setItem = originalSetItem;
+    hook.unmount();
+  }
+});
+
+it('discards preloadCurrentUserProfile when logout starts between token validation and profile fetch', async () => {
+  mockSession = session('alice');
+  const hook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.currentUserProfile?.id).toBe('internal-alice'));
+  (fetchCurrentUserProfile as jest.Mock).mockClear();
+
+  let resolveGetSession!: (value: { data: { session: unknown }; error: null }) => void;
+  let getSessionCalled!: () => void;
+  const getSessionStarted = new Promise<void>((resolve) => { getSessionCalled = resolve; });
+  mockGetSession.mockImplementationOnce(() => {
+    getSessionCalled();
+    return new Promise((resolve) => { resolveGetSession = resolve; });
+  });
+
+  let preloadResult: unknown = 'unset';
+  const preloadPromise = (async () => {
+    preloadResult = await hook.result.current.preloadCurrentUserProfile();
+  })();
+  await getSessionStarted;
+
+  // Resolve token validation, then immediately trigger logout before the
+  // preload continuation can capture turn/owner or invoke fetchCurrentUserProfile.
+  resolveGetSession({ data: { session: mockSession }, error: null });
+  await act(async () => {
+    await hook.result.current.logout();
+    await preloadPromise;
+  });
+
+  expect(preloadResult).toBeNull();
+  expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
+  expect(hook.result.current.isAuthenticated).toBe(false);
+  expect(hook.result.current.currentUserProfile).toBeNull();
+  expect(isPersistableEtagScope(getAuthScopeKey('alice'))).toBe(false);
+  hook.unmount();
+});
+
+it('does not rebind a persistent ETag scope when a concurrent 401 revokes it during preload', async () => {
+  mockSession = session('alice');
+  const hook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.currentUserProfile?.id).toBe('internal-alice'));
+  const boundScope = getAuthScopeKey('alice');
+  expect(isPersistableEtagScope(boundScope)).toBe(true);
+
+  let releaseProfile!: (value: { id: string; name: string; onboardingCompleted: boolean }) => void;
+  let profileFetchStarted!: () => void;
+  const profileStartedPromise = new Promise<void>((resolve) => { profileFetchStarted = resolve; });
+  (fetchCurrentUserProfile as jest.Mock).mockImplementationOnce(() => {
+    profileFetchStarted();
+    return new Promise((resolve) => { releaseProfile = resolve; });
+  });
+
+  const preloadPromise = hook.result.current.preloadCurrentUserProfile();
+  await profileStartedPromise;
+
+  // Simulate a concurrent 401 clearing and revoking the user's ETag scope.
+  odataEtagCache.clear(boundScope);
+  expect(isPersistableEtagScope(getAuthScopeKey('alice'))).toBe(false);
+
+  await act(async () => {
+    releaseProfile({ id: 'internal-alice', name: 'Alice', onboardingCompleted: true });
+    await preloadPromise;
+  });
+
+  expect(isPersistableEtagScope(getAuthScopeKey('alice'))).toBe(false);
+  hook.unmount();
+});
+
+it('verifies and binds persistent ETag scope on first getValidAccessToken after fresh-profile startup and JWT refresh', async () => {
+  const initialSession = {
+    user: { id: 'alice' },
+    access_token: 'alice-jwt-1',
+    refresh_token: 'test-only',
+    expires_at: Date.now() / 1000 + 300,
+    expires_in: 300,
+  };
+  mockSession = initialSession;
+  mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|alice');
+  const initialSnapshot = JSON.stringify({
+    fetchedAt: Date.now(),
+    profile: { id: 'internal-alice', name: 'Alice', onboardingCompleted: true, roles: ['user'] },
+  });
+  mockStorage.set(profileKey('alice'), initialSnapshot);
+  (fetchCurrentUserProfile as jest.Mock).mockImplementation(async () => ({
+    id: 'internal-alice',
+    name: 'Alice',
+    onboardingCompleted: true,
+    roles: ['user'],
+  }));
+
+  const hook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+  // Fresh startup still avoids eager CAP calls and leaves the cached snapshot untouched.
+  expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
+  expect(isPersistableEtagScope(getAuthScopeKey('alice-jwt-1'))).toBe(false);
+
+  // Concurrent authenticated requests share a single CAP verification and bind the token.
+  const [tokenA, tokenB] = await Promise.all([
+    hook.result.current.getValidAccessToken(),
+    hook.result.current.getValidAccessToken(),
+  ]);
+  expect(tokenA).toBe('alice-jwt-1');
+  expect(tokenB).toBe('alice-jwt-1');
+  expect(fetchCurrentUserProfile).toHaveBeenCalledTimes(1);
+  expect(mockStorage.get(profileKey('alice'))).toBe(initialSnapshot);
+  const scope1 = getAuthScopeKey('alice-jwt-1');
+  expect(isPersistableEtagScope(scope1)).toBe(true);
+
+  // Subsequent token lookups reuse the bound scope with zero extra CAP calls.
+  expect(await hook.result.current.getValidAccessToken()).toBe('alice-jwt-1');
+  expect(fetchCurrentUserProfile).toHaveBeenCalledTimes(1);
+
+  // Ordinary JWT refresh with a still-fresh profile binds the new token to the exact same scope.
+  const refreshedSession = {
+    ...initialSession,
+    access_token: 'alice-jwt-2',
+  };
+  mockSession = refreshedSession;
+  await act(async () => {
+    mockAuthListener('TOKEN_REFRESHED', refreshedSession);
+  });
+  expect(isPersistableEtagScope(getAuthScopeKey('alice-jwt-2'))).toBe(false);
+
+  expect(await hook.result.current.getValidAccessToken()).toBe('alice-jwt-2');
+  expect(fetchCurrentUserProfile).toHaveBeenCalledTimes(2);
+  expect(getAuthScopeKey('alice-jwt-2')).toBe(scope1);
+  hook.unmount();
+});

@@ -1,5 +1,8 @@
+import { subscribeStampingSuccess } from '@/lib/stamping-feedback';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
+import { State } from 'react-native-gesture-handler';
+import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 
 import StampsScreen from '@/app/(tabs)/index';
 
@@ -8,6 +11,9 @@ const mockDelete = jest.fn();
 const mockVisits = jest.fn();
 const mockInvalidate = jest.fn();
 const mockPush = jest.fn();
+const mockGoalParams: { badgeGoal?: string } = {};
+const mockBadgeAlbum = jest.fn();
+const mockSetParams = jest.fn();
 const mockAuth = jest.fn();
 const mockClient = { invalidateQueries: mockInvalidate };
 const mockGroup = { groupUserIds: [], selectedFriendIds: [], selectedMembers: [] };
@@ -17,10 +23,17 @@ const mockStamps = [
 ];
 
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => mockClient }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, setParams: mockSetParams }), useLocalSearchParams: () => mockGoalParams }));
+jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => mockBadgeAlbum() }));
 jest.mock('@/lib/auth', () => ({ useAuth: () => mockAuth() }));
 jest.mock('@/lib/hiking-group', () => ({ useHikingGroup: () => mockGroup }));
 jest.mock('@/components/group-selector', () => ({ GroupSelector: () => null }));
+jest.mock('@/components/booklet-scanner', () => ({
+  BookletScanner: ({ onClose }: { onClose: () => void }) => {
+    const { Pressable, Text } = jest.requireActual('react-native');
+    return <Pressable onPress={onClose}><Text>Scanner schließen</Text></Pressable>;
+  },
+}));
 jest.mock('@/lib/api', () => ({
   createStamping: (...args: unknown[]) => mockCreate(...args),
   deleteStamping: (...args: unknown[]) => mockDelete(...args),
@@ -42,16 +55,39 @@ function hold(id: string) {
   fireEvent(screen.getByTestId(`stamp-list-item-${id}`), 'longPress');
 }
 
+function swipe(id: string, translationX: number) {
+  const testID = `stamp-swipe-${id}`;
+  fireEvent(screen.getByTestId(testID), 'layout', { nativeEvent: { layout: { width: 350 } } });
+  fireGestureHandler(getByGestureTestId(testID), [
+    { state: State.BEGAN, translationX: 0 },
+    { state: State.ACTIVE, translationX },
+    { state: State.END, translationX },
+  ]);
+  jest.runAllTicks();
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
+  delete mockGoalParams.badgeGoal;
+  mockBadgeAlbum.mockReturnValue({data:undefined});
   jest.useFakeTimers();
   mockAuth.mockReturnValue({ isAuthenticated: true, accessToken: 'test-token', canPerformWrites: true, currentUserProfile: { id: 'self' } });
-  mockCreate.mockResolvedValue({});
+  mockCreate.mockImplementation(async (_token: string, id: string) => ({ ID: `visit-${id}` }));
   mockDelete.mockResolvedValue(null);
   mockInvalidate.mockResolvedValue(undefined);
   mockVisits.mockResolvedValue([]);
 });
 afterEach(() => { jest.useRealTimers(); });
+
+it('shows only missing goal stamps and allows resetting the goal filter',async () => {
+  mockGoalParams.badgeGoal = 'goethe';
+  mockBadgeAlbum.mockReturnValue({data:{entries:[{id:'goethe',name:'Goethe im Harz',required:[{id:'open',visited:false},{id:'visited',visited:true}],progress:[]}]}});
+  await openScreen();
+  expect(screen.getByTestId('stamp-list-item-open')).toBeTruthy();
+  expect(screen.queryByTestId('stamp-list-item-visited')).toBeNull();
+  fireEvent.press(screen.getByLabelText('Zielfilter entfernen'));
+  expect(mockSetParams).toHaveBeenCalledWith({badgeGoal:''});
+});
 
 it('opens details normally, then toggles rows without navigation after holding', async () => {
   await openScreen();
@@ -62,6 +98,7 @@ it('opens details normally, then toggles rows without navigation after holding',
   expect(screen.getByText('1 ausgewählt')).toBeTruthy();
   fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
   expect(screen.getByText('2 ausgewählt')).toBeTruthy();
+  fireEvent(screen.getByTestId('stamp-list-item-open'), 'pressIn');
   fireEvent.press(screen.getByTestId('stamp-list-item-open'));
   expect(screen.getByText('1 ausgewählt')).toBeTruthy();
   expect(mockPush).not.toHaveBeenCalled();
@@ -69,18 +106,97 @@ it('opens details normally, then toggles rows without navigation after holding',
   expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
 });
 
+it('hides the booklet scanner button while scrolling and opens the scanner once idle', async () => {
+  await openScreen();
+  const button = () => screen.queryByLabelText('Stempelheft per Kamera erfassen');
+  const scroll = (y: number) => fireEvent.scroll(screen.getByTestId('stamp-list'), {
+    nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 900 }, layoutMeasurement: { width: 390, height: 600 } },
+  });
+
+  expect(button()).toBeTruthy();
+  scroll(100);
+  expect(button()).toBeNull();
+  act(() => jest.advanceTimersByTime(150));
+  scroll(200);
+  act(() => jest.advanceTimersByTime(150));
+  expect(button()).toBeNull();
+  act(() => jest.advanceTimersByTime(100));
+  fireEvent.press(screen.getByLabelText('Stempelheft per Kamera erfassen'));
+  expect(button()).toBeNull();
+  fireEvent.press(screen.getByText('Scanner schließen'));
+  expect(button()).toBeTruthy();
+});
+
+it('reveals both actions, disables the unavailable one, and stamps on a full left swipe', async () => {
+  await openScreen();
+  await act(async () => { swipe('open', -100); });
+  expect(screen.getByRole('button', { name: 'Stempeln' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Stempel entfernen' })).toBeDisabled();
+  expect(mockCreate).not.toHaveBeenCalled();
+
+  await act(async () => { swipe('open', -200); });
+  expect(mockCreate.mock.calls).toEqual([['test-token', 'open']]);
+  expect(screen.queryByRole('button', { name: 'Stempeln' })).toBeNull();
+  expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
+  expect(mockPush).not.toHaveBeenCalled();
+});
+
+it('closes open swipe actions when tapping another row or switching filters', async () => {
+  await openScreen();
+  await act(async () => { swipe('open', -100); });
+  fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
+  expect(screen.queryByRole('button', { name: 'Stempeln' })).toBeNull();
+  expect(mockPush).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
+  expect(mockPush).toHaveBeenCalledWith('/stamps/visited');
+
+  await act(async () => { swipe('visited', -100); });
+  fireEvent.press(screen.getByRole('button', { name: 'Regulär' }));
+  expect(screen.getByTestId('stamp-list-item-visited')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Stempel entfernen' })).toBeNull();
+});
+
+it('allows another visit and confirmed removal on a visited place', async () => {
+  mockVisits.mockResolvedValue([{ ID: 'visit-1' }]);
+  await openScreen();
+  await act(async () => { swipe('visited', -100); });
+  expect(screen.getByRole('button', { name: 'Stempeln' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Stempel entfernen' })).toBeEnabled();
+  expect(mockCreate).not.toHaveBeenCalled();
+
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Stempeln' })); });
+  expect(mockCreate.mock.calls).toEqual([['test-token', 'visited']]);
+  await act(async () => { swipe('visited', -300); });
+  expect(mockCreate.mock.calls).toEqual([['test-token', 'visited'], ['test-token', 'visited']]);
+  expect(mockVisits).not.toHaveBeenCalled();
+
+  await act(async () => { swipe('visited', -100); });
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Stempel entfernen' })); });
+  expect(mockVisits).toHaveBeenCalledWith('test-token', 'visited', 'self');
+  expect(screen.getByText('1 Besuch an dieser Stempelstelle wird entfernt.')).toBeTruthy();
+  expect(mockDelete).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.press(screen.getByText('Jetzt entfernen')); });
+  expect(mockDelete).toHaveBeenCalledWith('test-token', 'visit-1');
+});
+
 it('stamps every selected place including existing visits and exits selection', async () => {
+  const confirmed = jest.fn();
+  const unsubscribe = subscribeStampingSuccess(confirmed);
   await openScreen();
   hold('open');
   fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
   await act(async () => { fireEvent.press(screen.getByText('Stempeln (2)')); });
+  await act(async () => { jest.advanceTimersByTime(1250); });
   expect(mockCreate).toHaveBeenCalledTimes(2);
   expect(mockCreate).toHaveBeenCalledWith('test-token', 'open');
   expect(mockCreate).toHaveBeenCalledWith('test-token', 'visited');
   expect(mockDelete).not.toHaveBeenCalled();
   expect(mockInvalidate).toHaveBeenCalled();
-  expect(screen.getByText('2 Besuche gestempelt.')).toBeTruthy();
+  expect(screen.queryByText('2 Besuche gestempelt.')).toBeNull();
   expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
+  expect(confirmed).toHaveBeenCalledTimes(1);
+  expect(confirmed).toHaveBeenCalledWith({ owner: 'self', visitIds: ['visit-open', 'visit-visited'] });
+  unsubscribe();
   await act(async () => { jest.advanceTimersByTime(2500); });
   expect(screen.queryByText('2 Besuche gestempelt.')).toBeNull();
 });
@@ -105,10 +221,12 @@ it('retains failed places for retry and permits an intentional repeated visit', 
   await openScreen();
   hold('open');
   await act(async () => { fireEvent.press(screen.getByText('Stempeln (1)')); });
+  await act(async () => { jest.advanceTimersByTime(1250); });
   expect(screen.getByText('1 ausgewählt')).toBeTruthy();
   expect(screen.getByText('0 erledigt. 1 fehlgeschlagen. Bitte erneut versuchen.')).toBeTruthy();
   mockVisits.mockResolvedValue([{ ID: 'already-created' }]);
   await act(async () => { fireEvent.press(screen.getByText('Stempeln (1)')); });
+  await act(async () => { jest.advanceTimersByTime(1250); });
   expect(mockCreate).toHaveBeenCalledTimes(2);
   expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
 });
@@ -122,29 +240,6 @@ it('disables mutations while offline', async () => {
   expect(mockCreate).not.toHaveBeenCalled();
 });
 
-
-it('requires confirmation even for a single visit', async () => {
-  mockVisits.mockResolvedValue([{ ID: 'only-visit' }]);
-  await openScreen();
-  hold('visited');
-  await act(async () => { fireEvent.press(screen.getByText('Entfernen (1)')); });
-  expect(mockDelete).not.toHaveBeenCalled();
-  expect(screen.getByText('1 Besuch an 1 ausgewählter Stempelstelle wird entfernt.')).toBeTruthy();
-  await act(async () => { fireEvent.press(screen.getByText('Jetzt entfernen')); });
-  expect(mockDelete).toHaveBeenCalledWith('test-token', 'only-visit');
-  expect(screen.queryByText('Stempel entfernen?')).toBeNull();
-  expect(screen.getByText('1 Besuch entfernt.')).toBeTruthy();
-});
-
-it('confirms the actual visit count even when only one place is selected', async () => {
-  mockVisits.mockResolvedValue([{ ID: 'first' }, { ID: 'second' }, { ID: 'third' }]);
-  await openScreen();
-  hold('visited');
-  await act(async () => { fireEvent.press(screen.getByText('Entfernen (1)')); });
-  expect(screen.getByText('3 Besuche an 1 ausgewählter Stempelstelle werden entfernt.')).toBeTruthy();
-  expect(mockDelete).not.toHaveBeenCalled();
-});
-
 it('does not delete any visits if preparation fails', async () => {
   mockVisits.mockRejectedValueOnce(new Error('Offline'));
   await openScreen();
@@ -152,4 +247,26 @@ it('does not delete any visits if preparation fails', async () => {
   await act(async () => { fireEvent.press(screen.getByText('Entfernen (1)')); });
   expect(mockDelete).not.toHaveBeenCalled();
   expect(screen.getByText('Besuche konnten nicht geladen werden. Bitte erneut versuchen.')).toBeTruthy();
+});
+
+it('starts empty selection from the header button without a long press', async () => {
+  await openScreen();
+  fireEvent.press(screen.getByLabelText('Stempelstellen auswählen'));
+  expect(screen.getByText('0 ausgewählt')).toBeTruthy();
+  expect(screen.queryByTestId('stamp-progress-hero')).toBeNull();
+  fireEvent.press(screen.getByTestId('stamp-list-item-open'));
+  expect(screen.getByText('1 ausgewählt')).toBeTruthy();
+  expect(mockPush).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByLabelText('Auswahl beenden'));
+  expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
+});
+
+it('takes guests to login instead of enabling unauthenticated selection', async () => {
+  mockAuth.mockReturnValue({ isAuthenticated: false, canPerformWrites: false });
+  await openScreen();
+  expect(screen.queryByText('2 gesamt')).toBeNull();
+  fireEvent.press(screen.getByLabelText('Stempelstellen auswählen'));
+  expect(mockPush).toHaveBeenCalledWith('/login');
+  expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
+  expect(mockCreate).not.toHaveBeenCalled();
 });

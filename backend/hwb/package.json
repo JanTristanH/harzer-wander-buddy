@@ -1,34 +1,38 @@
 {
   "name": "hwb",
-  "version": "2.9.0",
+  "version": "3.0.0",
   "description": "A simple CAP project.",
   "repository": "<Add your repository here>",
   "license": "UNLICENSED",
   "private": true,
   "dependencies": {
-    "@cap-js-community/odata-v2-adapter": "^1.12.8",
+    "@cap-js-community/odata-v2-adapter": "^1.16.1",
     "@cap-js/attachments": "^1.2.1",
-    "@cap-js/postgres": "^1.8.0",
-    "@sap/cds": "^8",
+    "@cap-js/postgres": "^1.14.2",
+    "@mapbox/vector-tile": "2.0.4",
+    "@sap/cds": "^8.9.10",
+    "@supabase/supabase-js": "2.119.0",
+    "cheerio": "^1.0.0",
+    "compression": "^1.8.2",
     "cors": "^2.8.6",
-    "dotenv": "^16.4.5",
-    "express": "^4",
-    "express-openid-connect": "^2.17.1",
-    "hwb": "file:",
-    "jose": "^6.2.1",
-    "jsonwebtoken": "^9.0.2",
+    "dotenv": "^16.6.1",
+    "express": "^4.22.3",
+    "https-proxy-agent": "7.0.6",
+    "jose": "^6.2.12",
     "node-fetch": "^2.7.0",
+    "pbf": "4.0.1",
+    "proxy-from-env": "1.1.0",
     "sharp": "^0.35.5",
-    "sqlite3": "^5.0.8",
-    "uuid": "^9.0.0"
+    "uuid": "^9.0.1"
   },
   "devDependencies": {
-    "@sap/cds-dk": "^7"
+    "@sap/cds-dk": "^7.9.10",
+    "sqlite3": "^5.1.7"
   },
   "scripts": {
     "dev:basic:cap": "npm run watch:basic",
     "dev:sso:cap": "npm run watch:sso",
-    "test": "node --test test/*.test.js",
+    "test": "TOUR_PREVIEW_TILEJSON_URL=off node --test test/*.test.js",
     "start": "cds-serve",
     "watch": "cds watch",
     "deploy": "cds deploy",
@@ -39,7 +43,9 @@
     "watch:basic": "node util/prepareLocalDatabase.js && cds watch --profile dev-basic",
     "start:basic": "node util/prepareLocalDatabase.js && cds serve --profile dev-basic",
     "watch:sso": "node util/prepareLocalDatabase.js && cds watch --profile dev-sso",
-    "start:sso": "node util/prepareLocalDatabase.js && cds serve --profile dev-sso"
+    "start:sso": "node util/prepareLocalDatabase.js && cds serve --profile dev-sso",
+    "check:legal-release": "node util/checkLegalRelease.js",
+    "job:account-deletions": "node util/runAccountDeletionJob.js"
   },
   "cds": {
     "requires": {
@@ -86,30 +92,6 @@
         }
       },
       "auth": {
-        "[developmentBasic]": {
-          "kind": "basic-auth",
-          "users": {
-            "Tris": {
-              "pass": "pass"
-            },
-            "Momo": {
-              "pass": "pass"
-            },
-            "Lars": {
-              "pass": "pass"
-            },
-            "Kevin": {
-              "pass": "pass",
-              "roles": [
-                "dummy"
-              ]
-            },
-            "Alice": {
-              "pass": "pass"
-            },
-            "*": false
-          }
-        },
         "[development]": {
           "impl": "srv/auth.js"
         },
@@ -124,6 +106,13 @@
               "password": "user1@hwb.deA",
               "roles": [
                 "authenticated-user"
+              ]
+            },
+            "admin@hwb.de": {
+              "password": "admin@hwb.deA",
+              "roles": [
+                "authenticated-user",
+                "admin"
               ]
             },
             "*": false
@@ -162,7 +151,7 @@
   },
   "hwbProfiles": {
     "dev-basic": {
-      "description": "Lokaler CAP-Server mit SQLite und HTTP Basic Auth; benötigt kein Auth0.",
+      "description": "Lokaler CAP-Server mit SQLite und HTTP Basic Auth; benötigt kein Supabase Auth.",
       "watch": "npm run dev:basic:cap",
       "start": "npm run start:basic",
       "frontend": "Im zweiten Terminal: npm run dev:basic:web --prefix app (vom Projektroot).",
@@ -170,16 +159,22 @@
       "testCredentials": "../../AGENTS.md"
     },
     "dev-sso": {
-      "description": "Lokaler CAP-Server mit SQLite und Auth0 SSO.",
+      "description": "Lokaler CAP-Server mit SQLite und Supabase Auth SSO.",
       "watch": "npm run dev:sso:cap",
       "start": "npm run start:sso",
       "frontend": "npm run dev:sso:web:build --prefix app (vom Projektroot).",
       "url": "http://localhost:4004/app/rnweb"
     },
     "production": {
-      "description": "Bestehendes Container-Profil mit PostgreSQL und Auth0; unverändert.",
-      "start": "npm start (im bestehenden Container mit Produktionsprofil)"
+      "description": "Produktionscontainer mit PostgreSQL und Supabase Auth.",
+      "start": "node util/startProduction.js"
     },
     "note": "Nur einen CAP-Server auf Port 4004 starten; vor dem Profilwechsel den laufenden Server beenden."
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "overrides": {
+    "napi-build-utils": "^2.0.0"
   }
 }

@@ -1,3 +1,5 @@
+import { DialogCard, MotionButton } from '@/components/ui/motion';
+import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { Feather } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -17,6 +19,7 @@ import * as api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
 import { isNetworkUnavailableError } from '@/lib/offline-write';
+import { invalidateVisitQueries } from '@/lib/query-invalidation';
 
 export type GroupStampDialogProps = {
   visible: boolean;
@@ -62,6 +65,7 @@ export function GroupStampDialog({
   const queryClient = useQueryClient();
   const {
     accessToken,
+    currentUserProfile,
     canPerformWrites,
     isAuthenticated,
     isOffline,
@@ -174,12 +178,23 @@ export function GroupStampDialog({
 
     setIsSubmitting(true);
     try {
-      await groupStampApi.stampForGroup(accessToken, {
+      const send = groupStampApi.stampForGroupWithFeedback ?? groupStampApi.stampForGroup;
+      const result = await send(accessToken, {
         stampId,
         friendIds: selectedStampFriendIds,
         includeCurrentUser: shouldIncludeCurrentUser,
       });
-      await queryClient.invalidateQueries();
+      if (currentUserProfile?.id) {
+        const raw = typeof result === 'string' ? result : (result as { value?: unknown })?.value;
+        let confirmed: { eventId?: string; ownVisitIds?: string[]; friendVisitCount?: number } = {};
+        try { if (typeof raw === 'string') confirmed = JSON.parse(raw); } catch { /* Older backend: no personal progress claim. */ }
+        publishStampingSuccess({ owner: currentUserProfile.id,
+          eventId: confirmed.eventId ?? `group-${Date.now()}`,
+          visitIds: confirmed.ownVisitIds ?? [],
+          friendVisitCount: confirmed.friendVisitCount ?? selectedStampFriendIds.length,
+        });
+      }
+      await invalidateVisitQueries(queryClient);
       await onSuccess();
       onClose();
     } catch (nextError) {
@@ -205,6 +220,7 @@ export function GroupStampDialog({
     }
   }, [
     accessToken,
+    currentUserProfile?.id,
     canPerformWrites,
     isAuthenticated,
     isOffline,
@@ -220,7 +236,7 @@ export function GroupStampDialog({
 
   return (
     <Modal
-      animationType="fade"
+      animationType="none"
       onRequestClose={closeDialog}
       transparent
       visible={visible}>
@@ -232,7 +248,7 @@ export function GroupStampDialog({
           style={styles.modalBackdrop}
           testID="group-stamp-backdrop"
         />
-        <View accessibilityViewIsModal style={styles.modalCard}>
+        <DialogCard accessibilityViewIsModal style={styles.modalCard}>
           <View style={styles.modalHeader}>
             <View style={styles.modalHeading}>
               <Text style={styles.modalTitle}>Für Gruppe stempeln</Text>
@@ -393,29 +409,27 @@ export function GroupStampDialog({
           ) : null}
 
           <View style={styles.actions}>
-            <Pressable
+            <MotionButton
               accessibilityLabel="Gruppenstempel abbrechen"
               accessibilityRole="button"
               disabled={isSubmitting}
               onPress={closeDialog}
-              style={({ pressed }) => [
+              style={[
                 styles.secondaryButton,
                 isSubmitting && styles.buttonDisabled,
-                pressed && !isSubmitting && styles.pressed,
               ]}
               testID="group-stamp-cancel">
               <Text style={styles.secondaryButtonLabel}>Abbrechen</Text>
-            </Pressable>
-            <Pressable
+            </MotionButton>
+            <MotionButton
               accessibilityLabel="Ausgewählte Gruppe stempeln"
               accessibilityRole="button"
               accessibilityState={{ disabled: !canSubmit }}
               disabled={!canSubmit}
               onPress={() => void confirmGroupStamp()}
-              style={({ pressed }) => [
+              style={[
                 styles.primaryButton,
                 !canSubmit && styles.primaryButtonDisabled,
-                pressed && canSubmit && styles.pressed,
               ]}
               testID="group-stamp-confirm">
               {isSubmitting ? (
@@ -429,9 +443,9 @@ export function GroupStampDialog({
                   Gruppe stempeln
                 </Text>
               )}
-            </Pressable>
+            </MotionButton>
           </View>
-        </View>
+        </DialogCard>
       </View>
     </Modal>
   );

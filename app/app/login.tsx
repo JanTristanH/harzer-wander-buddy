@@ -1,27 +1,35 @@
+import { INVALID_CREDENTIALS } from '@/lib/login-error';
+import { useMotionPreference } from '@/hooks/motion-preference';
+import { MotionButton } from '@/components/ui/motion';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Link, Redirect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  Pressable,
+  ActivityIndicator,
+  Animated,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
   type PressableProps,
-  type PressableStateCallbackType,
+  type ViewProps,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Fonts } from '@/constants/theme';
+import { LegalLinks } from '@/components/legal-links';
+import { Design, Fonts } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { appConfig } from '@/lib/config';
+import { readOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
+import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
 
-const bearIllustration = require('@/assets/images/onboarding-bear.png');
+const bearIllustration = require('@/assets/images/buddy/portrait.png');
 
-type ActionButtonProps = PressableProps & {
+type ActionButtonProps = Omit<PressableProps, 'style'> & Pick<ViewProps, 'style'> & {
   label: string;
   variant?: 'primary' | 'secondary';
 };
@@ -33,19 +41,16 @@ function ActionButton({
   style,
   ...props
 }: ActionButtonProps) {
-  const resolveStyle = (state: PressableStateCallbackType) =>
-    typeof style === 'function' ? style(state) : style;
-
   return (
-    <Pressable
+    <MotionButton
       accessibilityRole="button"
       disabled={disabled}
-      style={(state) => [
+      accessibilityState={{ disabled: !!disabled }}
+      style={[
         styles.actionButton,
         variant === 'primary' ? styles.actionButtonPrimary : styles.actionButtonSecondary,
         disabled && styles.actionButtonDisabled,
-        state.pressed && !disabled && styles.actionButtonPressed,
-        resolveStyle(state),
+        style,
       ]}
       {...props}>
       <Text
@@ -55,23 +60,58 @@ function ActionButton({
         ]}>
         {label}
       </Text>
-    </Pressable>
+    </MotionButton>
   );
 }
 
 export default function LoginScreen() {
-  const { authError, configError, hasCompletedOnboarding, isAuthenticated, isLoading, login, signup } =
+  return isStaticWebsite ? <StaticLoginRedirect /> : <LiveLoginScreen />;
+}
+
+function StaticLoginRedirect() {
+  useEffect(() => { openLiveAppLogin(); }, []);
+  return <View><Text>Weiter zur Anmeldung …</Text></View>;
+}
+
+function LiveLoginScreen() {
+  const { authError, configError, hasCompletedOnboarding, isAuthenticated, isLoading, login, signup, resetPassword, updatePassword, passwordRecovery, authNotice, loginWithProvider } =
     useAuth();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const reduced = useMotionPreference();
+  const shake = React.useRef(new Animated.Value(0)).current;
+  const [edited, setEdited] = useState(false);
+  const invalid = !edited && !configError && !passwordRecovery && authError === INVALID_CREDENTIALS;
+  useEffect(() => {
+    shake.setValue(0);
+    if (!invalid || reduced) return;
+    const animation = Animated.sequence([-10, 10, -6, 6, -3, 0].map(toValue =>
+      Animated.timing(shake, { toValue, duration: 60, useNativeDriver: Platform.OS !== 'web' })));
+    animation.start();
+    return () => animation.stop();
+  }, [invalid, reduced, shake]);
   const isBasic = appConfig.authMode === 'basic';
+  const [resumePlan, setResumePlan] = useState<boolean | null>(null);
+  const signedIn = isAuthenticated && !isLoading && !passwordRecovery;
 
-  if (isAuthenticated && !isLoading) {
-    return <Redirect href={(hasCompletedOnboarding ? '/(tabs)' : '/onboarding') as never} />;
+  useEffect(() => {
+    if (!signedIn || !hasCompletedOnboarding) return;
+    let active = true;
+    void readOnboardingPlanDraft()
+      .then((draft) => { if (active) setResumePlan(!!draft); })
+      .catch(() => { if (active) setResumePlan(false); });
+    return () => { active = false; };
+  }, [hasCompletedOnboarding, signedIn]);
+
+  if (signedIn) {
+    if (hasCompletedOnboarding && resumePlan === null) {
+      return <ActivityIndicator accessibilityLabel="Anmeldung wird abgeschlossen" color="#315B43" />;
+    }
+    return <Redirect href={hasCompletedOnboarding && !resumePlan ? '/(tabs)' : '/onboarding'} />;
   }
 
-  const errorMessage = configError || authError;
+  const errorMessage = configError || (edited && authError === INVALID_CREDENTIALS ? null : authError);
 
   return (
     <LinearGradient colors={['#f7f5ef', '#f1eee5', '#ece7dc']} style={styles.gradient}>
@@ -81,56 +121,70 @@ export default function LoginScreen() {
           bounces={false}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}>
-          <Text style={styles.eyebrow}>Login</Text>
+          <Link href="/(tabs)" accessibilityLabel="Zurück zu den Stempelstellen" style={styles.backLink}>← Stempelstellen</Link>
+          <Text style={styles.eyebrow}>Dein Stempelpass</Text>
 
           <View style={styles.heroCard}>
             <View style={styles.heroTextColumn}>
-              <Text style={styles.title}>Zurueck auf den Harzer Weg</Text>
+              <Text style={styles.title}>Willkommen zurück</Text>
               <Text style={styles.copy}>
-                Melde dich an und spring direkt zu deinen Stempelstellen, Freunden und Profilen.
+                Sammle deine Stempel, plane Touren und entdecke den Harz mit Freunden.
               </Text>
             </View>
-            <Image contentFit="contain" source={bearIllustration} style={styles.heroImage} />
+            <Image accessibilityLabel="" accessible={false} contentFit="contain" source={bearIllustration} style={styles.heroImage} />
           </View>
 
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Konto</Text>
-            {errorMessage ? <Text style={styles.errorText}>{errorMessage}</Text> : null}
+            {!isBasic ? <Text style={styles.cardCopy}>Bestehende Konten: Deine bisherigen App-Daten bleiben erhalten. Nach der erneuten Registrierung muss der Support die Kontozuordnung anhand eines Besitznachweises bestätigen. Gleiche E-Mail-Adressen werden nicht automatisch verknüpft.</Text> : null}
+            {errorMessage ? <Text accessibilityRole="alert" style={styles.errorText}>{errorMessage}</Text> : null}
+            {authNotice ? <Text style={styles.copy}>{authNotice}</Text> : null}
 
-            {isBasic ? (
+            {(
               <View style={styles.buttonColumn}>
-                <TextInput accessibilityLabel="Nutzername" placeholder="Nutzername" autoCapitalize="none"
-                  autoComplete="username" value={username} onChangeText={setUsername} style={styles.input} />
-                <TextInput accessibilityLabel="Passwort" placeholder="Passwort" secureTextEntry
-                  autoComplete="current-password" value={password} onChangeText={setPassword} style={styles.input} />
+                <TextInput accessibilityLabel={isBasic ? "Nutzername" : "E-Mail"} placeholder={isBasic ? "Nutzername" : "E-Mail"} autoCapitalize="none"
+                  autoComplete="username" value={username} onChangeText={value => { setEdited(true); setUsername(value); }} style={styles.input} />
+                <Animated.View style={{ transform: [{ translateX: shake }] }}>
+                  <TextInput accessibilityLabel="Passwort" placeholder="Passwort" secureTextEntry
+                  autoComplete="current-password" value={password} onChangeText={value => { setEdited(true); setPassword(value); }}
+                    style={[styles.input, invalid && { borderColor: '#b42318' }]} />
+                </Animated.View>
               </View>
-            ) : null}
+            )}
             <View style={styles.buttonColumn}>
               <ActionButton
                 disabled={!!configError || isLoading}
-                label={isLoading ? 'Wird vorbereitet...' : 'Anmelden'}
-                onPress={() => void login(username, password)}
+                label={isLoading ? 'Wird vorbereitet...' : passwordRecovery ? 'Neues Passwort speichern' : 'Anmelden'}
+                onPress={() => {
+                  setEdited(false);
+                  void (passwordRecovery ? updatePassword?.(password) : login(username, password));
+                }}
                 variant="primary"
               />
               {!isBasic ? <ActionButton
                 disabled={!!configError || isLoading}
                 label={isLoading ? 'Wird vorbereitet...' : 'Konto erstellen'}
-                onPress={signup}
+                onPress={() => void signup(username, password)}
               /> : null}
+              {!isBasic && !passwordRecovery ? <ActionButton label="Passwort vergessen" onPress={() => void resetPassword?.(username)} /> : null}
+              {!isBasic ? (appConfig.supabaseOAuthProviders || '').split(',').filter(Boolean).map(provider =>
+                <ActionButton key={provider} label={`Mit ${provider} anmelden`} onPress={() => void loginWithProvider?.(provider)} />) : null}
             </View>
           </View>
 
+          <Text style={styles.copy}>Dein Profilname und Profilbild sind für andere angemeldete Nutzer auffindbar. Informationen über Standort, Kontodaten und Löschung findest du unter Datenschutz.</Text>
           {!hasCompletedOnboarding ? (
             <View style={styles.noteCard}>
               <Text style={styles.noteTitle}>Neu hier?</Text>
               <Text style={styles.noteCopy}>
-                Schau dir zuerst das Onboarding mit Standortfreigabe und Freundesuche an.
+                Probiere aus, wie Buddy deine erste Stempelrunde vorbereitet.
               </Text>
               <Link href="/onboarding" style={styles.noteLink}>
                 Zum Onboarding
               </Link>
             </View>
           ) : null}
+          <LegalLinks />
         </ScrollView>
       </SafeAreaView>
     </LinearGradient>
@@ -147,7 +201,17 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
   },
+  backLink: {
+    color: Design.color.brand,
+    minHeight: Design.touch,
+    paddingVertical: 14,
+    fontSize: 15,
+    fontWeight: '600',
+  },
   scrollContent: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
     paddingHorizontal: 22,
     paddingTop: 18,
     paddingBottom: 32,
@@ -163,24 +227,25 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   heroCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.76)',
-    borderRadius: 28,
-    paddingHorizontal: 20,
-    paddingVertical: 22,
+    backgroundColor: 'transparent',
+    borderRadius: Design.radius.card,
+    paddingHorizontal: 0,
+    paddingVertical: 8,
     marginBottom: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+    flexDirection: 'column-reverse',
+    alignItems: 'flex-start',
+    gap: 16,
   },
   heroTextColumn: {
-    flex: 1,
+    width: '100%',
     gap: 10,
   },
   title: {
     color: '#11100d',
     fontSize: 28,
     lineHeight: 36,
-    fontFamily: Fonts.serif,
+    fontFamily: Fonts.sans,
+    fontWeight: '700',
   },
   copy: {
     color: '#5a6655',
@@ -188,12 +253,12 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
   heroImage: {
-    width: 120,
-    height: 120,
+    width: 72,
+    height: 72,
   },
   card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 28,
+    backgroundColor: Design.color.surface,
+    borderRadius: Design.radius.card,
     padding: 20,
     gap: 14,
     shadowColor: '#bda981',
@@ -209,7 +274,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   cardCopy: {
-    color: '#778177',
+    color: Design.color.muted,
     fontSize: 13,
     lineHeight: 19,
   },
@@ -237,9 +302,6 @@ const styles = StyleSheet.create({
   actionButtonDisabled: {
     opacity: 0.48,
   },
-  actionButtonPressed: {
-    opacity: 0.88,
-  },
   actionButtonLabel: {
     fontSize: 14,
     lineHeight: 18,
@@ -247,7 +309,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   actionButtonLabelPrimary: {
-    color: '#f5f3ee',
+    color: Design.color.canvas,
   },
   actionButtonLabelSecondary: {
     color: '#374337',
@@ -272,6 +334,8 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   noteLink: {
+    minHeight: Design.touch,
+    paddingVertical: 14,
     color: '#2f6d49',
     fontSize: 13,
     lineHeight: 18,

@@ -1,0 +1,38 @@
+name: Static website Expo build
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+    with:
+      force-full: ${{ github.event_name == 'workflow_dispatch' }}
+
+  static-expo:
+    needs: changes
+    if: needs.changes.outputs.static == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: app
+      - run: npx jest --config jest.config.js __tests__/static-website.test.ts --runInBand --watchman=false
+        working-directory: app
+      - run: node scripts/build-static-website.mjs /tmp/expo-static-website
+      - uses: actions/upload-artifact@v5
+        with:
+          name: real-expo-static-website
+          path: /tmp/expo-static-website
+          retention-days: 7

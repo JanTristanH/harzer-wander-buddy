@@ -1,43 +1,47 @@
+import { MotionButton, useStepMotion } from '@/components/ui/motion';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { BookletScanner } from '@/components/booklet-scanner';
 import { Feather } from '@expo/vector-icons';
+import { useIsFocused } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { Asset } from 'expo-asset';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { Redirect, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ActivityIndicator,
   Alert,
-  Modal,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  Animated,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
   type PressableProps,
-  type PressableStateCallbackType,
+  type ViewProps,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ClearableSearchInput } from '@/components/clearable-search-input';
-import { FriendsList, type FriendsListItem } from '@/components/friends-list';
-import { Fonts } from '@/constants/theme';
+import { LegalLinks } from '@/components/legal-links';
+import { OnboardingBuddy } from '@/components/onboarding-buddy';
+import { HikingStyleChoices, OnboardingPlanPreview } from '@/components/onboarding-plan';
+import { FriendsList } from '@/components/friends-list';
+import { FriendSearchModal } from '@/components/friend-search-modal';
+import { useFriendSearch } from '@/lib/use-friend-search';
+import { Design, Fonts } from '@/constants/theme';
 import {
-  createFriendRequest,
-  searchUsers,
   updateCurrentUserProfile,
   uploadProfileImage,
   type ProfileOverviewData,
-  type SearchUserResult,
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
-import { appConfig } from '@/lib/config';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { type UploadableImage } from '@/lib/image-upload';
 import {
@@ -45,33 +49,38 @@ import {
   OFFLINE_REFRESH_MESSAGE,
   requireOnlineForWrite,
 } from '@/lib/offline-write';
-import { fetchStampsOverviewData, queryKeys } from '@/lib/queries';
+import { fetchStampsOverviewData, queryKeys, useFriendsOverviewQuery } from '@/lib/queries';
+import { hikingStyles, type HikingStyle, type HikingStyleSelection } from '@/lib/onboarding-plan';
+import {
+  clearOnboardingPlanDraft,
+  readOnboardingPlanDraft,
+  saveOnboardingPlanDraft,
+} from '@/lib/onboarding-plan-draft';
 
-const bearIllustration = require('@/assets/images/onboarding-bear.png');
 const DEFAULT_AVATARS = [
   { id: 'bear', label: 'Bär', source: require('@/assets/images/avatars/bear.png') },
   { id: 'fox', label: 'Fuchs', source: require('@/assets/images/avatars/fox.png') },
   { id: 'lynx', label: 'Luchs', source: require('@/assets/images/avatars/lynx.png') },
 ] as const;
-const STEPS = [
-  { label: 'Willkommen', title: 'Dein nächstes Abenteuer wartet.', copy: 'Entdecke den Harz, sammle Stempel und teile deine Wanderungen mit deinen Buddies.' },
-  { label: 'Dein Name', title: 'Wie dürfen wir dich nennen?', copy: 'Mit diesem Namen finden dich deine Wanderbuddies in der App.' },
-  { label: 'Dein Avatar', title: 'Welcher Buddy bist du?', copy: 'Wähle deinen Begleiter für den Harz. Oder starte ganz ohne Avatar.' },
-  { label: 'Standort', title: 'Das nächste Ziel ist ganz nah.', copy: 'Mit deinem Standort siehst du Entfernungen, Stempelstellen und Parkplätze in deiner Nähe.' },
-  { label: 'Wanderbuddies', title: 'Zusammen macht’s mehr Spaß.', copy: 'Finde deine Freunde, vergleicht eure Stempel und plant das nächste Abenteuer.' },
-] as const;
+const STEPS = {
+  welcome: { label: 'Willkommen', icon: 'map', title: 'Deine erste Stempelrunde im Harz', copy: 'Entdecke, wie Buddy aus deinem Zeitbudget und einem Startpunkt eine Wanderrunde mit Rückweg plant.' },
+  demo: { label: 'Beispielrunde', icon: 'navigation', title: 'So könnte deine Runde aussehen', copy: 'Du gibst Zeit und Startpunkt vor. Buddy sucht eine passende Runde und plant den Rückweg mit ein.' },
+  style: { label: 'Dein Wandertyp', icon: 'compass', title: 'Wie willst du heute wandern?', copy: 'Deine Wahl stellt Wanderzeit und Anzahl der Stempelstellen für die Tourenplanung ein. Du kannst beides später ändern.' },
+  plan: { label: 'Dein Start', icon: 'flag', title: 'Dein Start in den Harz', copy: 'Wähle im Tourenplaner deinen Startpunkt und lass dir passende Runden vorschlagen.' },
+  name: { label: 'Dein Name', icon: 'edit-3', title: 'Wie dürfen wir dich nennen?', copy: 'Mit diesem Namen finden dich deine Wanderbuddies in der App.' },
+  avatar: { label: 'Dein Avatar', icon: 'image', title: 'Welcher Buddy bist du?', copy: 'Wähle dein Profilbild. Du kannst auch ohne Avatar starten.' },
+  location: { label: 'Standort', icon: 'map-pin', title: 'Das nächste Ziel ist ganz nah.', copy: 'Mit deinem Standort siehst du Entfernungen, Stempelstellen und Parkplätze in deiner Nähe.' },
+  friends: { label: 'Wanderbuddies', icon: 'users', title: 'Zusammen macht’s mehr Spaß.', copy: 'Finde deine Freunde, vergleicht eure Stempel und plant das nächste Abenteuer.' },
+} as const;
+
+type Step = keyof typeof STEPS;
+const PROFILE_STEPS = ['name', 'avatar', 'location', 'friends'] as const;
 
 type LoginClaims = {
   sub?: string;
   given_name?: string;
   name?: string;
   nickname?: string;
-  picture?: string;
-};
-
-type SentRequestPreview = {
-  key: string;
-  name: string;
   picture?: string;
 };
 
@@ -82,7 +91,7 @@ type SaveProfileOptions = {
   showErrorAlert?: boolean;
 };
 
-type ActionButtonProps = PressableProps & {
+type ActionButtonProps = Omit<PressableProps, 'style'> & Pick<ViewProps, 'style'> & {
   label: string;
   variant?: 'primary' | 'secondary';
 };
@@ -107,19 +116,16 @@ function ActionButton({
   style,
   ...props
 }: ActionButtonProps) {
-  const resolveStyle = (state: PressableStateCallbackType) =>
-    typeof style === 'function' ? style(state) : style;
-
   return (
-    <Pressable
+    <MotionButton
       accessibilityRole="button"
       disabled={disabled}
-      style={(state) => [
+      accessibilityState={{ disabled: !!disabled }}
+      style={[
         styles.actionButton,
         variant === 'primary' ? styles.actionButtonPrimary : styles.actionButtonSecondary,
         disabled && styles.actionButtonDisabled,
-        state.pressed && !disabled && styles.actionButtonPressed,
-        resolveStyle(state),
+        style,
       ]}
       {...props}>
       <Text
@@ -129,13 +135,16 @@ function ActionButton({
         ]}>
         {label}
       </Text>
-    </Pressable>
+    </MotionButton>
   );
 }
 
 export default function OnboardingScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const [scanning, setScanning] = useState(false);
+  const isFocused = useIsFocused();
+  const { variant: requestedVariant } = useLocalSearchParams<{ variant?: string }>();
+  const explicitVariant = requestedVariant === 'a' || requestedVariant === 'b';
   const queryClient = useQueryClient();
   const {
     accessToken,
@@ -144,29 +153,30 @@ export default function OnboardingScreen() {
     configError,
     currentUserProfile,
     hasCompletedOnboarding,
-    isOffline,
     isAuthenticated,
-    login,
-    signup,
     completeOnboarding,
     isLoading,
     logout,
     setCurrentUserProfile,
   } = useAuth();
   const claims = useIdTokenClaims<LoginClaims>();
-  const [step, setStep] = useState(0);
+  const [restoredVariant, setRestoredVariant] = useState<'a' | 'b'>('a');
+  const variant = explicitVariant ? requestedVariant : restoredVariant;
+  const [step, setStep] = useState<Step>('welcome');
+  const [selection, setSelection] = useState<HikingStyleSelection | null>(null);
+  const style = selection === 'none' ? null : selection;
+  const [draftReady, setDraftReady] = useState(false);
+  const [isSettingUpProfile, setIsSettingUpProfile] = useState(false);
+  const actionPending = useRef(false);
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
   const [isAdvancing, setIsAdvancing] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
+  const headingRef = useRef<Text>(null);
   const [locationPermission, setLocationPermission] = useState<LocationPermissionState>('unknown');
   const [locationError, setLocationError] = useState<string | null>(null);
-  const [isSearchModalVisible, setIsSearchModalVisible] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<SearchUserResult[]>([]);
-  const [isSearchLoading, setIsSearchLoading] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [submittingUserId, setSubmittingUserId] = useState<string | null>(null);
-  const [sentRequests, setSentRequests] = useState<SentRequestPreview[]>([]);
+  const { data: friendsOverview } = useFriendsOverviewQuery();
+  const friendSearch = useFriendSearch(friendsOverview);
+  const { setIsSearchModalVisible, sentRequestItems } = friendSearch;
   const [profileName, setProfileName] = useState('');
   const [profilePicture, setProfilePicture] = useState<string | null>(null);
   const [selectedProfileImage, setSelectedProfileImage] = useState<SelectedImage | null>(null);
@@ -176,33 +186,60 @@ export default function OnboardingScreen() {
   const profileSavePromiseRef = useRef<Promise<boolean> | null>(null);
   const matchingCurrentUserProfile =
     claims?.sub && currentUserProfile?.id === claims.sub ? currentUserProfile : null;
-  const primaryDisabled = !isAuthenticated || !!configError || isLoading;
+
   const errorMessage = configError || authError;
   const fallbackProfileName = getInitialProfileName(
     matchingCurrentUserProfile?.name || claims?.name || claims?.nickname || claims?.given_name || ''
   );
   const effectiveProfilePicture = selectedProfileImage?.uri || profilePicture || null;
-  const bottomDockPadding = Math.max(insets.bottom, 16);
+  useEffect(() => {
+    if (isFocused && !isLoading) {
+      void AsyncStorage.setItem('hwb-onboarding-seen', '1').catch(() => {});
+    }
+  }, [isFocused, isLoading]);
+
   const currentStep = STEPS[step];
-  const busy = isProfileSaving || isAdvancing;
+  const steps: readonly Step[] = [
+    'welcome', 'demo', 'style', ...(variant === 'b' ? ['plan' as const] : []),
+    ...(isSettingUpProfile ? PROFILE_STEPS : []),
+  ];
+  const stepIndex = steps.indexOf(step);
+  const stepMotion = useStepMotion(stepIndex);
+  const isPlanStep = step === 'plan' || (step === 'style' && variant === 'a');
+  const isRestoringDraft = isAuthenticated && !explicitVariant && !draftReady;
+  const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
+  const plannerLabel = style ? 'Zur Tourenplanung' : 'Zu den Stempelstellen';
+  const signInLabel = style ? 'Anmelden und Tour planen' : plannerLabel;
+  const needsSignIn = isPlanStep && !isAuthenticated && !!style;
+  const [advanceError, setAdvanceError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isFocused || !isAuthenticated || isLoading || explicitVariant || draftReady) return;
+    let active = true;
+    void readOnboardingPlanDraft().then((draft) => {
+      if (!active || !draft) return;
+      setRestoredVariant(draft.variant);
+      setSelection(draft.style ?? 'none');
+      setStep(draft.variant === 'b' ? 'plan' : 'style');
+      void clearOnboardingPlanDraft().catch(() => {});
+    }).catch(() => {}).finally(() => {
+      if (active) setDraftReady(true);
+    });
+    return () => { active = false; };
+  }, [draftReady, explicitVariant, isAuthenticated, isFocused, isLoading]);
+
+  useEffect(() => {
+    if (variant === 'a' && step === 'plan') setStep('style');
+  }, [step, variant]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [step]);
-
-  const sentRequestIdSet = useMemo(
-    () => new Set(sentRequests.map((request) => request.key)),
-    [sentRequests]
-  );
-
-  const closeSearchModal = useCallback(() => {
-    setIsSearchModalVisible(false);
-    setSearchQuery('');
-    setSearchResults([]);
-    setSearchError(null);
-    setIsSearchLoading(false);
-    setSubmittingUserId(null);
-  }, []);
+    if (Platform.OS === 'web' && isFocused && !isRestoringDraft && !isLoading) {
+      // React Native Web renders the heading as a focusable DOM element.
+      const frame = requestAnimationFrame(() => headingRef.current?.focus());
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [step, isFocused, isRestoringDraft, isLoading]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -259,65 +296,6 @@ export default function OnboardingScreen() {
   }, []);
 
   useEffect(() => {
-    if (!isSearchModalVisible) {
-      return;
-    }
-
-    const normalizedQuery = searchQuery.trim();
-    if (normalizedQuery.length < 2) {
-      setSearchResults([]);
-      setSearchError(null);
-      setIsSearchLoading(false);
-      return;
-    }
-
-    if (!accessToken || isOffline) {
-      setSearchResults([]);
-      setSearchError(null);
-      setIsSearchLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setIsSearchLoading(true);
-
-    const timer = setTimeout(() => {
-      void (async () => {
-        try {
-          const results = await searchUsers(accessToken, normalizedQuery);
-          if (cancelled) {
-            return;
-          }
-
-          setSearchResults(results);
-          setSearchError(null);
-        } catch (error) {
-          if (cancelled) {
-            return;
-          }
-
-          if (error instanceof Error && error.name === 'UnauthorizedError') {
-            await logout();
-            return;
-          }
-
-          setSearchError(error instanceof Error ? error.message : 'Unknown error');
-          setSearchResults([]);
-        } finally {
-          if (!cancelled) {
-            setIsSearchLoading(false);
-          }
-        }
-      })();
-    }, 250);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [accessToken, isOffline, isSearchModalVisible, logout, searchQuery]);
-
-  useEffect(() => {
     if (!accessToken || !isAuthenticated || hasPrefetchedListRef.current) {
       return;
     }
@@ -350,16 +328,7 @@ export default function OnboardingScreen() {
 
   const handlePickProfileImage = useCallback(async () => {
     if (!canPerformWrites) {
-      Alert.alert('Offline', 'Profilbilder koennen nur online geaendert werden.');
-      return;
-    }
-
-    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permissionResult.granted) {
-      Alert.alert(
-        'Zugriff auf Fotos benoetigt',
-        'Bitte erlaube den Zugriff auf deine Fotos, um ein Profilbild auszuwaehlen.'
-      );
+      Alert.alert('Offline', 'Profilbilder können nur online geändert werden.');
       return;
     }
 
@@ -376,7 +345,7 @@ export default function OnboardingScreen() {
 
     const asset = result.assets[0];
     setProfileSaveError(null);
-    setSelectedAvatar(null);
+    setSelectedAvatar('custom');
     setSelectedProfileImage({
       uri: asset.uri,
       fileName: asset.fileName || `profile-${Date.now()}.jpg`,
@@ -512,23 +481,72 @@ export default function OnboardingScreen() {
     setCurrentUserProfile,
   ]);
 
+  const finish = async (choice: HikingStyle | null) => {
+    if (!isAuthenticated) throw new Error('Bitte melde dich erneut an.');
+    if (!hasCompletedOnboarding) await completeOnboarding();
+    if (choice) {
+      router.replace({ pathname: '/tours/automatic', params: { hikingStyle: choice } });
+    } else {
+      router.replace('/(tabs)');
+    }
+  };
+
+  const startSignIn = async () => {
+    try {
+      await saveOnboardingPlanDraft({ variant, style });
+    } catch {
+      // Sign-in still works if browser storage is unavailable.
+    }
+    router.push('/login');
+  };
+
   const handleAdvance = async () => {
-    if (busy) return;
+    if (busy || actionPending.current) return;
+    actionPending.current = true;
+    setAdvanceError(null);
     setIsAdvancing(true);
     try {
-      if ((step === 1 || step === 2 || step === 4) && !(await handleSaveProfile())) return;
-      if (step === STEPS.length - 1) {
-        await completeOnboarding();
-        router.replace('/(tabs)');
+      if (step === 'style' && variant === 'b') {
+        setStep('plan');
+      } else if (isPlanStep) {
+        if (needsSignIn) await startSignIn();
+        else if (isAuthenticated) await finish(style);
+        else await browseWithoutAccount();
+      } else if (step === 'friends') {
+        await finish(style);
       } else {
-        setStep((current) => current + 1);
+        if ((step === 'name' || step === 'avatar') && !(await handleSaveProfile())) return;
+        const nextStep = steps[stepIndex + 1];
+        if (nextStep) setStep(nextStep);
       }
     } catch (error) {
-      Alert.alert('Onboarding konnte nicht abgeschlossen werden', error instanceof Error ? error.message : 'Bitte versuche es erneut.');
+      setAdvanceError(error instanceof Error ? error.message : 'Bitte versuche es erneut.');
     } finally {
+      actionPending.current = false;
       setIsAdvancing(false);
     }
   };
+
+  const browseWithoutAccount = async () => {
+    await clearOnboardingPlanDraft().catch(() => {});
+    router.replace('/(tabs)');
+  };
+
+  const handleBack = () => {
+    const previousStep = steps[stepIndex - 1];
+    if (!previousStep) return;
+    setAdvanceError(null);
+    if (step === 'name') setIsSettingUpProfile(false);
+    setStep(previousStep);
+  };
+
+  const actionLabel =
+    step === 'welcome' ? 'Beispielrunde ansehen' :
+    step === 'demo' ? 'Meine Runde vorbereiten' :
+    step === 'style' && variant === 'b' ? 'Meine Vorgaben ansehen' :
+    isPlanStep ? (isAuthenticated ? plannerLabel : signInLabel) :
+    step === 'friends' ? plannerLabel :
+    step === 'location' && locationPermission !== 'granted' ? 'Ohne Standort weiter' : 'Weiter';
 
   const selectAvatar = (id: string) => {
     const avatar = DEFAULT_AVATARS.find((item) => item.id === id);
@@ -546,85 +564,6 @@ export default function OnboardingScreen() {
     }
   };
 
-  const handleCreateRequest = useCallback(
-    async (userId: string) => {
-      if (!accessToken) {
-        return;
-      }
-
-      try {
-        requireOnlineForWrite(canPerformWrites);
-        setSubmittingUserId(userId);
-        await createFriendRequest(accessToken, userId);
-        const matchedUser = searchResults.find((result) => result.id === userId);
-        setSentRequests((current) => {
-          if (current.some((request) => request.key === userId)) {
-            return current;
-          }
-
-          return [
-            ...current,
-            {
-              key: userId,
-              name: matchedUser?.name || userId,
-              picture: matchedUser?.picture,
-            },
-          ];
-        });
-      } catch (error) {
-        if (isNetworkUnavailableError(error)) {
-          Alert.alert('Offline', error.message);
-          return;
-        }
-
-        if (error instanceof Error && error.name === 'UnauthorizedError') {
-          await logout();
-          return;
-        }
-
-        Alert.alert(
-          'Anfrage konnte nicht gesendet werden',
-          error instanceof Error ? error.message : 'Unknown error'
-        );
-      } finally {
-        setSubmittingUserId(null);
-      }
-    },
-    [accessToken, canPerformWrites, logout, searchResults]
-  );
-  const searchListItems = useMemo<FriendsListItem[]>(
-    () =>
-      searchResults.map((result) => {
-        const status: 'request' | 'sent' | 'friend' =
-          result.isFriend || sentRequestIdSet.has(result.id)
-            ? (result.isFriend ? 'friend' : 'sent')
-            : 'request';
-
-        return {
-          id: result.id,
-          name: result.name,
-          image: result.picture,
-          subtitle: `${result.visitedCount} Stempel • ${result.completionPercent}%`,
-          actionLabel:
-            status === 'sent' ? 'Gesendet' : status === 'friend' ? 'Verbunden' : 'Anfrage',
-          actionMuted: status !== 'request',
-          actionDisabled: status !== 'request' || submittingUserId === result.id || !canPerformWrites,
-          onActionPress: () => void handleCreateRequest(result.id),
-        };
-      }),
-    [canPerformWrites, handleCreateRequest, searchResults, sentRequestIdSet, submittingUserId]
-  );
-  const sentRequestItems = useMemo<FriendsListItem[]>(
-    () =>
-      sentRequests.map((request) => ({
-        id: request.key,
-        name: request.name,
-        image: request.picture,
-        subtitle: 'Anfrage gesendet',
-      })),
-    [sentRequests]
-  );
-
   async function requestLocationPermission() {
     setLocationError(null);
     setLocationPermission('checking');
@@ -640,89 +579,103 @@ export default function OnboardingScreen() {
     }
   }
 
-  if (hasCompletedOnboarding && !isAuthenticated) {
-    return <Redirect href="/login" />;
+  if (isRestoringDraft || isLoading) {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator accessibilityLabel="Deine Runde wird vorbereitet" color="#315B43" />
+      </View>
+    );
   }
 
   return (
     <LinearGradient colors={['#f7f5ef', '#f3efe6', '#f0ebe1']} style={styles.gradient}>
       <StatusBar style="dark" />
-      <SafeAreaView edges={['top']} style={styles.safeArea}>
+      <SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={styles.safeArea}>
         <KeyboardAvoidingView style={styles.flow} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.navigation}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Vorheriger Schritt" disabled={step === 0 || busy}
-              onPress={() => setStep((current) => Math.max(0, current - 1))}
-              style={[styles.backButton, step === 0 && { opacity: 0 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Vorheriger Schritt"
+              disabled={stepIndex <= 0 || busy} aria-hidden={stepIndex <= 0}
+              onPress={handleBack} style={[styles.backButton, stepIndex <= 0 && styles.hidden]}>
               <Feather name="arrow-left" size={20} color="#284C3B" />
             </Pressable>
             <Text style={styles.stepLabel}>{currentStep.label}</Text>
-            <Text style={styles.stepCount}>{step + 1} / {STEPS.length}</Text>
+            <View style={styles.navigationSpacer} />
           </View>
-          <View accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: STEPS.length, now: step + 1 }}
+          <View accessibilityRole="progressbar"
+            aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={Math.max(0, stepIndex) + 1}
+            accessibilityValue={{ min: 1, max: steps.length, now: Math.max(0, stepIndex) + 1 }}
             accessibilityLabel="Onboarding-Fortschritt" style={styles.progressRow}>
-            {STEPS.map((item, index) => <View key={item.label} style={[styles.progressSegment, index <= step && styles.progressActive]} />)}
+            {steps.map((id, index) => <View key={id} style={[styles.progressSegment, index <= stepIndex && styles.progressActive]} />)}
           </View>
-          <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" bounces={false}
-            contentContainerStyle={styles.flowContent} showsVerticalScrollIndicator={false}>
-            <View style={[styles.scene, step === 2 && styles.compactScene]}>
-              {step === 0 ? <Image contentFit="contain" source={bearIllustration} style={styles.welcomeIllustration} /> :
-                step === 1 || step === 2 ? <View style={[styles.avatarPreview, step === 2 && styles.compactAvatarPreview]}>
-                  {effectiveProfilePicture ? <Image contentFit="cover" source={selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken)} style={styles.previewImage} /> :
-                    <Feather name="user" size={58} color="#496850" />}
-                </View> : <View style={styles.featureScene}>
-                  <View style={styles.sceneOrbit} />
-                  <View style={styles.sceneBadge}><Feather name={step === 3 ? 'map-pin' : 'users'} size={54} color="#315B43" /></View>
-                  <View style={styles.smallBadge}><Feather name={step === 3 ? 'navigation' : 'heart'} size={22} color="#315B43" /></View>
-                </View>}
+          <Animated.ScrollView ref={scrollRef} style={[styles.stepScroll, stepMotion]} keyboardShouldPersistTaps="handled" bounces={false}
+            contentContainerStyle={[styles.flowContent, step === 'style' && styles.surveyContent]}
+            showsVerticalScrollIndicator={step === 'style'}>
+            <View style={step === 'avatar' ? styles.pairedScene : undefined}>
+              <OnboardingBuddy
+                demo={step === 'demo' || (step === 'plan' && !!style)}
+                stamps={step === 'plan' && style ? hikingStyles[style].minStamps : 2}
+                hero={step === 'welcome'}
+                cue={`${step}-${style ?? ''}`}
+                icon={step === 'style' && style ? hikingStyles[style].icon : currentStep.icon}
+              />
+              {step === 'avatar' ? (
+                <View style={styles.avatarPreview}>
+                  {effectiveProfilePicture ? <Image contentFit="cover" source={selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken, { width: 256 })} style={styles.previewImage} /> :
+                    <Feather name="user" size={28} color="#496850" />}
+                </View>
+              ) : null}
             </View>
-            <Text style={styles.flowEyebrow}>{step === 0 ? 'HARZER WANDER BUDDY' : `SCHRITT ${step + 1} · ${step >= 3 ? 'OPTIONAL' : 'DEIN PROFIL'}`}</Text>
-            <Text accessibilityRole="header" style={[styles.flowTitle, step === 2 && styles.compactTitle]}>{currentStep.title}</Text>
-            <Text style={styles.flowCopy}>{currentStep.copy}</Text>
+            <Text
+              ref={headingRef} accessibilityRole="header"
+              {...(Platform.OS === 'web' ? { tabIndex: -1 } : {})}
+              style={[styles.flowTitle, step !== 'welcome' && styles.compactTitle]}>
+              {step === 'plan' && style ? 'Deine Vorgaben für die Runde' : currentStep.title}
+            </Text>
+            <Text style={styles.flowCopy}>
+              {step === 'plan' && !style ? 'Such dir in der Stempelliste ein erstes Ziel aus.' : currentStep.copy}
+            </Text>
 
-            {step === 0 ? <>
-              <View style={styles.benefitRow}>
-                {[['map', 'Ziele entdecken'], ['award', 'Stempel sammeln'], ['users', 'Gemeinsam los']].map(([icon, label]) =>
-                  <View key={label} style={styles.benefit}><Feather name={icon as 'map' | 'award' | 'users'} size={22} color="#315B43" /><Text style={styles.benefitText}>{label}</Text></View>)}
-              </View>
-              <Text style={styles.guidance}>Vier kurze Schritte, dann geht’s los. Name und Avatar kannst du später im Profil ändern.</Text>
-              {!isAuthenticated ? <View style={styles.card}>
-                <Text style={styles.cardTitle}>Deine Stempel bekommen ein Zuhause.</Text>
-                <Text style={styles.cardCopy}>Melde dich an, um deine Wandererfolge zu speichern.</Text>
-                <ActionButton disabled={!!configError || isLoading} label={isLoading ? 'Wird vorbereitet…' : 'Anmelden'}
-                  onPress={() => appConfig.authMode === 'basic' ? router.push('/login') : void login()} variant="primary" />
-                {appConfig.authMode !== 'basic' ? <ActionButton disabled={!!configError || isLoading} label="Konto erstellen" onPress={signup} /> : null}
-              </View> : null}
-              {errorMessage ? <Text style={styles.errorText}>{errorMessage}</Text> : null}
-            </> : null}
-
-            {step === 1 ? <View style={styles.inputCard}>
+            {step === 'demo' ? <OnboardingPlanPreview style="collect" /> : null}
+            {step === 'style' ? (
+              <HikingStyleChoices selected={selection} inline={variant === 'a'} disabled={busy} onSelect={setSelection} />
+            ) : null}
+            {step === 'plan' ? <OnboardingPlanPreview style={style} /> : null}
+            {errorMessage ? <Text accessibilityRole="alert" style={styles.errorText}>{errorMessage}</Text> : null}
+            {step === 'name' ? <View style={styles.inputCard}>
               <Text style={styles.inputLabel}>Dein Anzeigename</Text>
               <TextInput accessibilityLabel="Dein Anzeigename" autoCapitalize="words" maxLength={80}
                 editable={!busy && canPerformWrites} onChangeText={(value) => { setProfileName(value); setProfileSaveError(null); }}
-                onSubmitEditing={() => { if (profileName.trim()) void handleAdvance(); }} returnKeyType="next"
+                onSubmitEditing={() => { if (profileName.trim() && canPerformWrites) void handleAdvance(); }} returnKeyType="next"
                 placeholder="Zum Beispiel Alex" placeholderTextColor="#8A968A" style={styles.nameInput} value={profileName} />
-              <Text style={styles.inputHint}>Ein Vorname oder Spitzname reicht.</Text>
+              <Text style={styles.inputHint}>Ein Vorname oder Spitzname reicht. Dein Profilname ist für andere angemeldete Nutzer auffindbar.</Text>
             </View> : null}
 
-            {step === 2 ? <>
+            {step === 'avatar' ? <>
               <View style={styles.avatarGrid}>
-                {[...DEFAULT_AVATARS, { id: 'none', label: 'Kein Avatar', source: null }].map((avatar) => {
-                  const selected = selectedAvatar === avatar.id || (avatar.id === 'none' && !effectiveProfilePicture);
-                  return <Pressable key={avatar.id} accessibilityRole="radio" accessibilityLabel={avatar.label}
+                {[...DEFAULT_AVATARS, { id: 'custom', label: 'Eigenes Foto', source: null }].map((avatar) => {
+                  const selected = selectedAvatar === avatar.id || (avatar.id === 'custom' && selectedAvatar === null && !!effectiveProfilePicture);
+                  return <Pressable key={avatar.id} accessibilityRole="radio" accessibilityLabel={avatar.label} aria-checked={selected}
                     accessibilityState={{ checked: selected, disabled: busy || !canPerformWrites }} disabled={busy || !canPerformWrites}
-                    onPress={() => selectAvatar(avatar.id)} style={[styles.avatarOption, selected && styles.avatarOptionSelected]}>
-                    {avatar.source ? <Image source={avatar.source} contentFit="cover" style={styles.choiceImage} /> :
-                      <View style={styles.noneAvatar}><Feather name="user" size={35} color="#788779" /></View>}
+                    onPress={() => avatar.id === 'custom' ? void handlePickProfileImage() : selectAvatar(avatar.id)} style={[styles.avatarOption, selected && styles.avatarOptionSelected]}>
+                    {avatar.source ? <Image accessibilityLabel="" accessible={false} source={avatar.source} contentFit="cover" style={styles.choiceImage} /> :
+                      selected && effectiveProfilePicture ? <Image accessibilityLabel="Dein eigenes Foto" source={selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken, { width: 256 })} contentFit="cover" style={styles.choiceImage} /> :
+                      <View style={styles.noneAvatar}><Feather name="camera" size={35} color="#788779" /></View>}
                     <Text style={[styles.avatarLabel, selected && styles.avatarLabelSelected]}>{avatar.label}</Text>
                     {selected ? <View style={styles.selectionCheck}><Feather name="check" size={14} color="white" /></View> : null}
                   </Pressable>;
                 })}
               </View>
-              <ActionButton disabled={busy || !canPerformWrites} label="Eigenes Foto hochladen" onPress={() => void handlePickProfileImage()} />
-              <Text style={styles.guidance}>Dein Avatar ist für deine Wanderbuddies sichtbar.</Text>
+              <Pressable accessibilityRole="radio" accessibilityLabel="Kein Avatar" aria-checked={selectedAvatar === 'none' || !effectiveProfilePicture}
+                accessibilityState={{ checked: selectedAvatar === 'none' || !effectiveProfilePicture, disabled: busy || !canPerformWrites }}
+                disabled={busy || !canPerformWrites} onPress={() => selectAvatar('none')}
+                style={[styles.noAvatarButton, (selectedAvatar === 'none' || !effectiveProfilePicture) && styles.avatarOptionSelected]}>
+                <Text style={styles.avatarLabel}>Kein Avatar</Text>
+                {selectedAvatar === 'none' || !effectiveProfilePicture ? <Feather name="check" size={18} color="#41664A" /> : null}
+              </Pressable>
+              <Text style={styles.guidance}>Dein Avatar ist für andere angemeldete Nutzer auffindbar.</Text>
             </> : null}
 
-            {step === 3 ? <View style={styles.inputCard}>
+            {step === 'location' ? <View style={styles.inputCard}>
               <View style={styles.infoRow}><Feather name="compass" size={22} color="#315B43" /><View style={styles.permissionBody}>
                 <Text style={styles.cardTitle}>Orientierung unterwegs</Text><Text style={styles.cardCopy}>Entfernungen auf einen Blick – direkt auf deiner Karte.</Text>
               </View></View>
@@ -734,124 +687,76 @@ export default function OnboardingScreen() {
               <Text style={styles.inputHint}>Die Freigabe ist freiwillig und lässt sich in deinen Geräte- oder Browsereinstellungen ändern.</Text>
             </View> : null}
 
-            {step === 4 ? <View style={styles.inputCard}>
+            {step === 'friends' ? <View style={styles.inputCard}>
               <ActionButton disabled={!accessToken || !canPerformWrites || busy} label="Wanderbuddies finden" onPress={() => setIsSearchModalVisible(true)} variant="secondary" />
-              {sentRequests.length > 0 ? <View style={styles.sentRequestsBox}><Text style={styles.sentRequestsTitle}>Deine Anfragen sind unterwegs</Text><FriendsList items={sentRequestItems} /></View> :
+              {sentRequestItems.length > 0 ? <View style={styles.sentRequestsBox}><Text style={styles.sentRequestsTitle}>Deine Anfragen sind unterwegs</Text><FriendsList items={sentRequestItems} /></View> :
                 <Text style={styles.guidance}>Auch allein beginnt ein gutes Abenteuer. Freunde kannst du jederzeit später hinzufügen.</Text>}
             </View> : null}
-            {profileSaveError && step > 0 ? <Text accessibilityRole="alert" style={styles.errorText}>{profileSaveError}</Text> : null}
-          </ScrollView>
-          <View style={[styles.flowDock, { paddingBottom: bottomDockPadding }]}>
-            <ActionButton disabled={primaryDisabled || busy || (step === 1 && !profileName.trim()) || locationPermission === 'checking'}
-              label={busy ? 'Wird gespeichert…' : step === 0 ? 'Los geht’s' : step === 4 ? 'Zu den Stempelstellen' : step === 3 && locationPermission !== 'granted' ? 'Ohne Standort weiter' : 'Weiter'}
-              onPress={() => void handleAdvance()} variant="primary" style={styles.bottomButton} />
-            <Text style={styles.footerNote}>{step === 4 ? 'Bereit für deinen ersten Stempel?' : step === 3 ? 'Du entscheidest, was du freigibst.' : 'Dein Abenteuer. Dein Tempo.'}</Text>
+            {isAuthenticated && (step === 'friends' || isPlanStep) ? <View style={styles.inputCard}>
+              <Text style={styles.cardTitle}>Schon Stempel gesammelt?</Text>
+              <Text style={styles.cardCopy}>Übernimm sie aus deinem Wanderpass. Das geht auch später im Profil.</Text>
+              <ActionButton disabled={busy} label="Stempelheft per Kamera erfassen" onPress={() => setScanning(true)} variant="secondary" />
+            </View> : null}
+            {profileSaveError && isSettingUpProfile ? <Text accessibilityRole="alert" style={styles.errorText}>{profileSaveError}</Text> : null}
+            <LegalLinks />
+          </Animated.ScrollView>
+          <View style={styles.flowDock}>
+            <ActionButton
+              disabled={busy ||
+                (step === 'style' && selection === null) ||
+                ((isPlanStep || step === 'friends') && isAuthenticated && !hasCompletedOnboarding && !canPerformWrites) ||
+                (needsSignIn && !!configError) ||
+                (step === 'name' && !profileName.trim()) ||
+                locationPermission === 'checking'}
+              label={isAdvancing ? 'Wird vorbereitet…' : actionLabel}
+              onPress={() => void handleAdvance()} variant="primary" style={styles.bottomButton}
+            />
+            {isPlanStep && selection !== null && isAuthenticated ? (
+              <ActionButton
+                disabled={busy || !canPerformWrites}
+                label="Profil zuerst einrichten" onPress={() => { setIsSettingUpProfile(true); setStep('name'); }}
+              />
+            ) : !isAuthenticated && (step === 'welcome' || needsSignIn) ? (
+              <ActionButton disabled={busy} label="Ohne Konto stöbern" onPress={() => void browseWithoutAccount()} />
+            ) : null}
+            {needsSignIn ? (
+              <Text style={styles.footerNote}>Mit einem Konto kannst du Touren berechnen und speichern.</Text>
+            ) : null}
+            {advanceError ? <Text accessibilityRole="alert" style={styles.errorText}>{advanceError}</Text> : null}
+            {isAuthenticated && !hasCompletedOnboarding && !canPerformWrites && (isPlanStep || step === 'friends') ? (
+              <Text style={styles.footerNote}>Zum Abschließen brauchst du eine Verbindung.</Text>
+            ) : null}
           </View>
         </KeyboardAvoidingView>
 
-        <Modal
-          animationType="fade"
-          transparent
-          visible={isSearchModalVisible}
-          onRequestClose={closeSearchModal}>
-          <View style={styles.modalOverlay}>
-            <Pressable style={styles.modalBackdrop} onPress={closeSearchModal} />
-            <View style={styles.modalCard}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Freunde finden</Text>
-                <Pressable
-                  accessibilityLabel="Suche schliessen"
-                  onPress={closeSearchModal}
-                  style={({ pressed }) => [styles.modalCloseButton, pressed && styles.actionButtonPressed]}>
-                  <Feather color="#1E2A1E" name="x" size={16} />
-                </Pressable>
-              </View>
-
-              <View style={styles.searchInputShell}>
-                <View style={styles.searchInputIconWrap}>
-                  <Feather color="#6B7A6B" name="search" size={14} />
-                </View>
-                <ClearableSearchInput
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoFocus
-                  onChangeText={setSearchQuery}
-                  placeholder="Name oder Nutzername suchen"
-                  placeholderTextColor="#6B7A6B"
-                  style={styles.searchInput}
-                  value={searchQuery}
-                />
-              </View>
-
-              <View style={styles.searchResultsColumn}>
-                {isSearchLoading ? (
-                  <View style={styles.searchStatusWrap}>
-                    <ActivityIndicator color="#2E6B4B" size="small" />
-                  </View>
-                ) : null}
-
-                {!isSearchLoading && searchError ? (
-                  <Text style={styles.searchStatusText}>{searchError}</Text>
-                ) : null}
-
-                {!isSearchLoading && !searchError && searchQuery.trim().length < 2 ? (
-                  <Text style={styles.searchStatusText}>
-                    Gib mindestens zwei Zeichen ein, um nach Freunden zu suchen.
-                  </Text>
-                ) : null}
-
-                {!isSearchLoading &&
-                !searchError &&
-                searchQuery.trim().length >= 2 &&
-                searchResults.length === 0 ? (
-                  <Text style={styles.searchStatusText}>Keine passenden Nutzer gefunden.</Text>
-                ) : null}
-
-                {!isSearchLoading && !searchError && searchResults.length > 0 ? (
-                  <FriendsList items={searchListItems} />
-                ) : null}
-              </View>
-
-              <View style={styles.modalHint}>
-                <Text style={styles.modalHintText}>
-                  Profile kannst du nach dem Onboarding in der Freunde-Ansicht oeffnen.
-                </Text>
-              </View>
-            </View>
-          </View>
-        </Modal>
+        {scanning && <BookletScanner onClose={() => setScanning(false)} />}
+        <FriendSearchModal search={friendSearch} hint="Profile kannst du nach dem Onboarding in der Freunde-Ansicht oeffnen." />
       </SafeAreaView>
     </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
+  loading: { flex: 1, justifyContent: 'center', backgroundColor: '#F7F5EF' },
+  stepScroll: { flex: 1, minHeight: 0 },
+  noAvatarButton: { minHeight: 52, borderWidth: 2, borderColor: '#E1E4D8', borderRadius: 18, backgroundColor: '#e8dfcf', padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   flow: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
   navigation: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingTop: 12 },
-  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: '#E7EBDD' },
+  backButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: '#E7EBDD' },
   stepLabel: { color: '#315B43', fontWeight: '600', fontSize: 14 },
-  stepCount: { color: '#64725E', fontSize: 13, width: 44, textAlign: 'right' },
+  navigationSpacer: { width: 48 },
+  hidden: { opacity: 0 },
   progressRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 28, marginTop: 18 },
   progressSegment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: '#DCE1D4' },
   progressActive: { backgroundColor: '#41664A' },
   flowContent: { paddingHorizontal: 28, paddingTop: 20, paddingBottom: 24, gap: 16 },
-  scene: { height: 170, alignItems: 'center', justifyContent: 'center' },
-  compactScene: { height: 86 },
-  compactAvatarPreview: { width: 80, height: 80, borderRadius: 40, borderWidth: 4 },
+  surveyContent: { paddingTop: 12, gap: 12 },
   compactTitle: { fontSize: 28, lineHeight: 34 },
-  welcomeIllustration: { width: 200, height: 180 },
-  avatarPreview: { width: 142, height: 142, borderRadius: 71, backgroundColor: '#E4E9D9', alignItems: 'center', justifyContent: 'center', borderWidth: 6, borderColor: '#FFFFFF' },
-  previewImage: { width: '100%', height: '100%', borderRadius: 71 },
-  featureScene: { width: 220, height: 160, alignItems: 'center', justifyContent: 'center' },
-  sceneOrbit: { position: 'absolute', width: 208, height: 136, borderRadius: 70, borderWidth: 1, borderColor: '#C8D3BC', transform: [{ rotate: '-20deg' }] },
-  sceneBadge: { width: 126, height: 126, borderRadius: 63, backgroundColor: '#DFE7D4', alignItems: 'center', justifyContent: 'center', borderWidth: 6, borderColor: '#F9FAF4' },
-  smallBadge: { position: 'absolute', right: 16, bottom: 12, width: 52, height: 52, borderRadius: 26, backgroundColor: '#F6DFC4', alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: '#F7F5EF' },
-  flowEyebrow: { color: '#68775D', fontSize: 11, fontWeight: '700', letterSpacing: 2, textAlign: 'center' },
+  pairedScene: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 27 },
+  avatarPreview: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#E4E9D9', alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: '#FFFFFF' },
+  previewImage: { width: '100%', height: '100%', borderRadius: 32 },
   flowTitle: { fontFamily: Fonts.serif, color: '#21382B', fontSize: 32, lineHeight: 39, textAlign: 'center' },
-  flowCopy: { color: '#65715E', fontSize: 15, lineHeight: 23, textAlign: 'center', marginBottom: 6 },
-  benefitRow: { flexDirection: 'row', gap: 8 },
-  benefit: { flex: 1, paddingVertical: 16, paddingHorizontal: 6, borderRadius: 20, backgroundColor: '#FFFFFF99', alignItems: 'center', gap: 10 },
-  benefitText: { fontSize: 11, color: '#39523E', textAlign: 'center', fontWeight: '600' },
+  flowCopy: { color: '#4D604F', fontSize: 15, lineHeight: 23, textAlign: 'center', marginBottom: 6 },
   guidance: { color: '#697361', fontSize: 13, lineHeight: 20, textAlign: 'center' },
   inputCard: { padding: 20, backgroundColor: '#FFFFFFCC', borderRadius: 24, gap: 16 },
   inputLabel: { color: '#36503C', fontSize: 13, fontWeight: '600' },
@@ -866,24 +771,12 @@ const styles = StyleSheet.create({
   avatarLabelSelected: { color: '#315B43', fontWeight: '700' },
   selectionCheck: { position: 'absolute', top: 10, right: 10, backgroundColor: '#41664A', width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   infoRow: { flexDirection: 'row', gap: 14, alignItems: 'center' },
-  flowDock: { paddingHorizontal: 28, paddingTop: 12, gap: 10, backgroundColor: '#F3EFE6' },
+  flowDock: { flexShrink: 0, paddingHorizontal: 28, paddingTop: 12, paddingBottom: 16, gap: 10, backgroundColor: '#F3EFE6' },
   gradient: {
     flex: 1,
   },
   safeArea: {
     flex: 1,
-  },
-  card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 28,
-    padding: 18,
-    gap: 12,
-    shadowColor: '#bda981',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.18,
-    shadowRadius: 24,
-    elevation: 5,
-    marginBottom: 18,
   },
   cardTitle: {
     color: '#263127',
@@ -892,9 +785,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   cardCopy: {
-    color: '#778177',
-    fontSize: 12,
-    lineHeight: 18,
+    color: Design.color.muted,
+    fontSize: 14,
+    lineHeight: 21,
   },
   errorText: {
     color: '#8a2d1f',
@@ -908,7 +801,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    flex: 1,
+    flexGrow: 0,
+    flexShrink: 0,
   },
   actionButtonPrimary: {
     backgroundColor: '#397b52',
@@ -917,10 +811,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#e8dfcf',
   },
   actionButtonDisabled: {
-    opacity: 0.48,
-  },
-  actionButtonPressed: {
-    opacity: 0.88,
+    opacity: 0.7,
   },
   actionButtonLabel: {
     fontSize: 13,
@@ -951,107 +842,13 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontWeight: '700',
   },
-  modalOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: 'flex-start',
-  },
-  modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(46,58,46,0.35)',
-  },
-  modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    marginHorizontal: 20,
-    marginTop: 120,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    shadowColor: '#141E14',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.2,
-    shadowRadius: 28,
-    elevation: 10,
-  },
-  modalHeader: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  modalTitle: {
-    color: '#1E2A1E',
-    fontFamily: Fonts.serif,
-    fontSize: 20,
-    lineHeight: 24,
-  },
-  modalCloseButton: {
-    alignItems: 'center',
-    backgroundColor: '#F0E9DD',
-    borderRadius: 8,
-    height: 28,
-    justifyContent: 'center',
-    width: 28,
-  },
-  searchInputShell: {
-    alignItems: 'center',
-    backgroundColor: '#F6F2EA',
-    borderRadius: 14,
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  searchInputIconWrap: {
-    alignItems: 'center',
-    height: 14,
-    justifyContent: 'center',
-    width: 14,
-  },
-  searchInput: {
-    color: '#1E2A1E',
-    flex: 1,
-    fontFamily: Fonts.sans,
-    fontSize: 12,
-    lineHeight: 16,
-    padding: 0,
-  },
-  searchResultsColumn: {
-    gap: 10,
-    minHeight: 120,
-  },
-  searchStatusWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 16,
-  },
-  searchStatusText: {
-    color: '#6B7A6B',
-    fontFamily: Fonts.sans,
-    fontSize: 12,
-    lineHeight: 16,
-    paddingVertical: 8,
-  },
-  modalHint: {
-    backgroundColor: '#F8F6F1',
-    borderRadius: 14,
-    marginTop: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-  },
-  modalHintText: {
-    color: '#6B7A6B',
-    fontFamily: Fonts.sans,
-    fontSize: 12,
-    lineHeight: 16,
-  },
   bottomButton: {
     width: '100%',
     minHeight: 58,
     borderRadius: 22,
   },
   footerNote: {
-    color: '#798275',
+    color: '#4D604F',
     fontSize: 12,
     lineHeight: 17,
     textAlign: 'center',

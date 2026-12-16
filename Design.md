@@ -172,3 +172,14 @@ Langfristig können gemeinsame Farben, Abstände, Typografiestile und Buttonvari
 - [Headspace-Fallstudie](https://growth.design/case-studies/headspace-user-onboarding/): freundliche Illustrationen und positive, am Nutzen orientierte Ansprache.
 
 Die recherchierten Beispiele dienen als Muster für den Ablauf. Layout, Texte und Avatare sind für Harzer Wander Buddy gestaltet.
+
+## Bewegung und Interaktion
+
+- Hauptaktionen reagieren beim Drücken in 100 ms mit einer Skalierung auf 97 % und kehren in 150 ms zurück. Deaktivierte Aktionen bleiben ruhig.
+- Dialogkarten blenden in 180 ms von 97 % auf volle Größe ein. Die Stempelprägung behält ihre eigene Bewegung.
+- Beim Schrittwechsel kommt der Inhalt in 240 ms von rechts, beim Zurückgehen von links. Der Weg beträgt 28 Punkte. Navigation und Fortschrittsanzeige bleiben stehen.
+- Aufklappbare Inhalte wechseln in 200 ms zur gemessenen Höhe. Für reine Positionswechsel verwenden wir Translationen.
+- Ungültige Zugangsdaten lösen eine kurze horizontale Bewegung am Passwortfeld aus. Die Fehlermeldung bleibt auch ohne Bewegung verständlich.
+- Gesten übernehmen beim Loslassen die Geschwindigkeit. Bildgalerien federn an den Rändern zurück. Gezoomte Bilder lassen sich unabhängig davon verschieben.
+- Im Web erscheint der erste Kartenhinweis nach 450 ms. Beim direkten Wechsel innerhalb von 400 ms entfällt die Wartezeit. Farbwechsel erfolgen ohne Zwischenfarben.
+- Bei reduzierter Bewegung bleiben Inhalte unmittelbar bedienbar. Druckfeedback erfolgt über Deckkraft, Fehler über Text und Farbe.

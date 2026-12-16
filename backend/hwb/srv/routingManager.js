@@ -1,7 +1,5 @@
 const cds = require('@sap/cds/lib')
-const {
-    v4: uuidv4
-} = require('uuid');
+const { compactPositionString } = require('./route-geometry')
 
 async function loadSubTree(ID) {
     const visited = new Set(); // A set to keep track of visited nodes
@@ -48,167 +46,158 @@ async function loadSubTree(ID) {
     });
 }
 
-async function calculateHikingRoutes(calculationParamsOuter, aTravelTimes, aStampsDoneByUser) {
-    return new Promise(async (resolve, reject) => {
-        // Create an adjacency list where each edge is directional
-        const adjacencyList = new Map();
-        aTravelTimes.forEach(edge => {
-            if (!adjacencyList.has(edge.fromPoi)) {
-                adjacencyList.set(edge.fromPoi, []);
-            }
-            adjacencyList.get(edge.fromPoi).push(edge);
-        });
-
-        const routes = [];
-        const visited = new Set();
-
-        const dfs = (poi, poiType, path, duration, distance, depth, stampCount, canDrive, calculationParamsInner) => {
-            if (duration > calculationParamsInner.maxDuration ||
-                distance > calculationParamsInner.maxDistance ||
-                depth > calculationParamsInner.maxDepth) {
-                return;
-            }
-            if (poi === calculationParamsInner.startId && calculationParamsInner.pathLengthSinceCar > 1) {
-                routes.push({ path: path, stampCount: stampCount, distance, duration });
-                if (!calculationParamsInner.allowDriveInRoute) {
-                    return;
-                }
-                canDrive = true; //we are again at out parking spot and can drive again
-            }
-
-            visited.add(poi);
-            const neighbors = adjacencyList.get(poi);
-            if (!!neighbors) {
-                neighbors.forEach(neighbor => {
-                    if (!path.map(p => p.poi).includes(neighbor.toPoi) || neighbor.toPoi === calculationParamsInner.startId) {
-                        let newDistance = distance;
-                        let newStampCount = stampCount;
-
-                        let calculationParamsInnerClone = { ...calculationParamsInner };
-                        // Increment distance only if travel mode is not 'drive'
-                        if (neighbor.travelMode !== 'drive') {
-                            newDistance += parseInt(neighbor.distanceMeters);
-                        } else if (canDrive) {
-                            //update car location to new parking space
-                            calculationParamsInnerClone.startId = neighbor.toPoi;
-                            calculationParamsInnerClone.pathLengthSinceCar = 0;
-                            canDrive = false;
-                        } else {
-                            // can not drive as car is parked at other space.
-                            // Path invalid and return
-                            return;
-                        }
-                        calculationParamsInnerClone.pathLengthSinceCar++;
-
-                        // Increment stamp count if poi is of type 'stamp'
-                        if (neighbor.toPoiType === 'stamp'
-                            && !path.map(p => p.poi).includes(neighbor.toPoi)
-                            && !aStampsDoneByUser.includes(neighbor.toPoi)) {
-                            newStampCount++;
-                        }
-
-                        dfs(neighbor.toPoi,
-                            neighbor.toPoiType,
-                            path.concat({
-                                poi: neighbor.toPoi,
-                                id: neighbor.ID,
-                                name: neighbor.name,
-                                toPoiType: neighbor.toPoiType,
-                                travelMode: neighbor.travelMode,
-                                duration: neighbor.durationSeconds,
-                                distance: neighbor.distanceMeters
-                            }),
-                            duration + parseInt(neighbor.durationSeconds),
-                            newDistance,
-                            depth + 1,
-                            newStampCount,
-                            canDrive,
-                            calculationParamsInnerClone);
-                    }
-                });
-            }
-
-            if (poi !== calculationParamsInner.startId) {
-                visited.delete(poi);
-                if (poiType === 'stamp') {
-                }
-            }
-        };
-
-        calculationParamsOuter.pathLengthSinceCar = 1;
-        dfs(calculationParamsOuter.startId, "Start", [{ poi: calculationParamsOuter.startId, id: null, name: "Start" }], 0, 0, 0, 0, true, calculationParamsOuter);
-
-        let sortedRoutes = routes.filter(route => route.stampCount >= calculationParamsOuter.minStampCount)
-            .sort((a, b) => {
-                if (b.stampCount - a.stampCount === 0) {  // If stampCounts are equal, use secondary sort
-                    const valueA = a.stampCount / a.distance //(a.distance + a.duration);
-                    const valueB = b.stampCount / b.distance //(b.distance + b.duration);
-                    return valueB - valueA;
-                }
-                return b.stampCount - a.stampCount;  // Primary sort by stampCount
-            });
-
-        //Only return top 5
-        // return sortedRoutes;
-        sortedRoutes = filterUniquePaths(sortedRoutes)
-            .slice(0, 5);
-        sortedRoutes.map(r => r.path.shift());
-        sortedRoutes = await addPositionStrings(sortedRoutes);
-        resolve(sortedRoutes);
+async function calculateHikingRoutes(calculationParamsOuter, aTravelTimes, aStampsDoneByUser, regularKeys = new Map()) {
+    const collected = new Set(aStampsDoneByUser.map(id => regularKeys.get(id)).filter(Boolean));
+    // Create an adjacency list where each edge is directional
+    const adjacencyList = new Map();
+    aTravelTimes.forEach(edge => {
+        if (!adjacencyList.has(edge.fromPoi)) {
+            adjacencyList.set(edge.fromPoi, []);
+        }
+        adjacencyList.get(edge.fromPoi).push(edge);
     });
-}
 
-function addPositionStrings(aRoutes) {
-    return new Promise(async (resolve, reject) => {
+    const routes = [];
+    const pathPoiIds = new Set([calculationParamsOuter.startId]);
 
-        let uniqueIds = new Set();
-
-        aRoutes.forEach(route => {
-            route.path.forEach(item => {
-                if (item?.id) {
-                    uniqueIds.add(item.id);
-                }
-            });
-        });
-
-        // Convert Set to Array
-        uniqueIds = Array.from(uniqueIds);
-
-        // Format UUIDs for SQL query (ensure each UUID is surrounded by single quotes)
-        let formattedIds = uniqueIds.map(id => `'${id}'`).join(',');
-        if (formattedIds == '') {
-            resolve([]);
+    const dfs = (poi, path, duration, distance, depth, stampCount, canDrive, calculationParamsInner) => {
+        if (duration > calculationParamsInner.maxDuration ||
+            distance > calculationParamsInner.maxDistance ||
+            depth > calculationParamsInner.maxDepth) {
             return;
         }
-        formattedIds = "'xx'," + formattedIds;
+        if (poi === calculationParamsInner.startId && calculationParamsInner.pathLengthSinceCar > 1) {
+            if (stampCount >= calculationParamsOuter.minStampCount) {
+                routes.push({ path: path.slice(), stampCount, distance, duration });
+            }
+            if (!calculationParamsInner.allowDriveInRoute) {
+                return;
+            }
+            canDrive = true; //we are again at out parking spot and can drive again
+        }
 
-        // Read required positionStrings
-        const aTravelTimesWithPositionString = await cds.run(SELECT.from('hwb_db_TravelTimes').where(`ID in (${formattedIds})`));
-        const dataMap = aTravelTimesWithPositionString.reduce((map, obj) => {
-            // probably old local db
-            map[obj.ID] = obj.positionString;
-            // below from production
-            map[obj.id] = obj.positionstring;
-            return map;
-        }, {});
+        const neighbors = adjacencyList.get(poi);
+        if (!!neighbors) {
+            neighbors.forEach(neighbor => {
+                const alreadyInPath = pathPoiIds.has(neighbor.toPoi);
+                if (!alreadyInPath || neighbor.toPoi === calculationParamsInner.startId) {
+                    let newDistance = distance;
+                    let newStampCount = stampCount;
+                    let nextCanDrive = canDrive;
 
-        let i = 0;
-        aRoutes.forEach(route => {
-            route.id = route.path.reduce((acc, obj) => acc + ";" + obj.id, "").substring(1);
-            i++;
-            let itemOrder = 0;
-            route.path.forEach(item => {
-                item.positionString = dataMap[item.id];
-                item.order = itemOrder;
-                itemOrder++;
+                    let calculationParamsInnerClone = { ...calculationParamsInner };
+                    // Increment distance only if travel mode is not 'drive'
+                    if (String(neighbor.travelMode).toLowerCase() !== 'drive') {
+                        newDistance += parseInt(neighbor.distanceMeters);
+                    } else if (calculationParamsInner.allowDriveInRoute && canDrive
+                        && poi === calculationParamsInner.startId) {
+                        //update car location to new parking space
+                        calculationParamsInnerClone.startId = neighbor.toPoi;
+                        calculationParamsInnerClone.pathLengthSinceCar = 0;
+                        nextCanDrive = false;
+                    } else {
+                        // can not drive as car is parked at other space.
+                        // Path invalid and return
+                        return;
+                    }
+                    calculationParamsInnerClone.pathLengthSinceCar++;
+
+                    // Increment stamp count if poi is of type 'stamp'
+                    if (regularKeys.has(neighbor.toPoi)
+                        && !path.some(p => regularKeys.get(p.poi) === regularKeys.get(neighbor.toPoi))
+                        && !collected.has(regularKeys.get(neighbor.toPoi))) {
+                        newStampCount++;
+                    }
+
+                    path.push({
+                        poi: neighbor.toPoi,
+                        id: neighbor.ID,
+                        name: neighbor.name,
+                        toPoiType: neighbor.toPoiType,
+                        travelMode: neighbor.travelMode,
+                        duration: neighbor.durationSeconds,
+                        distance: neighbor.distanceMeters
+                    });
+                    if (!alreadyInPath) pathPoiIds.add(neighbor.toPoi);
+                    dfs(neighbor.toPoi,
+                        path,
+                        duration + parseInt(neighbor.durationSeconds),
+                        newDistance,
+                        depth + 1,
+                        newStampCount,
+                        nextCanDrive,
+                        calculationParamsInnerClone);
+                    path.pop();
+                    if (!alreadyInPath) pathPoiIds.delete(neighbor.toPoi);
+                }
             });
+        }
+
+    };
+
+    const initialParams = { ...calculationParamsOuter, pathLengthSinceCar: 1 };
+    dfs(calculationParamsOuter.startId, [{ poi: calculationParamsOuter.startId, id: null, name: "Start" }], 0, 0, 0, 0, true, initialParams);
+
+    let sortedRoutes = routes.filter(route => route.stampCount >= calculationParamsOuter.minStampCount)
+        .sort((a, b) => {
+            if (b.stampCount - a.stampCount === 0) {  // If stampCounts are equal, use secondary sort
+                return a.distance - b.distance;
+            }
+            return b.stampCount - a.stampCount;  // Primary sort by stampCount
         });
-        resolve(aRoutes);
-    })
+
+    // Only return the top five distinct stamp sets.
+    sortedRoutes = filterUniquePaths(sortedRoutes, regularKeys)
+        .slice(0, 5);
+    sortedRoutes.forEach(r => r.path.shift());
+    sortedRoutes = await addPositionStrings(sortedRoutes);
+    return sortedRoutes;
+}
+
+async function addPositionStrings(aRoutes) {
+
+    let uniqueIds = new Set();
+
+    aRoutes.forEach(route => {
+        route.path.forEach(item => {
+            if (item?.id) {
+                uniqueIds.add(item.id);
+            }
+        });
+    });
+
+    // Convert Set to Array
+    uniqueIds = Array.from(uniqueIds);
+
+    if (uniqueIds.length === 0) {
+        return [];
+    }
+
+    const aTravelTimesWithPositionString = await cds.run(
+        SELECT.from('hwb_db_TravelTimes').columns('ID', 'positionString').where({ ID: { in: uniqueIds } })
+    );
+    const dataMap = aTravelTimesWithPositionString.reduce((map, obj) => {
+        // probably old local db
+        map[obj.ID] = compactPositionString(obj.positionString);
+        // below from production
+        map[obj.id] = compactPositionString(obj.positionstring);
+        return map;
+    }, {});
+
+    aRoutes.forEach(route => {
+        route.id = route.path.reduce((acc, obj) => acc + ";" + obj.id, "").substring(1);
+        let itemOrder = 0;
+        route.path.forEach(item => {
+            item.positionString = dataMap[item.id];
+            item.order = itemOrder;
+            itemOrder++;
+        });
+    });
+    return aRoutes;
 }
 
 
-function filterUniquePaths(paths) {
+function filterUniquePaths(paths, regularKeys) {
     // Object to store unique sets of POIs
     const uniquePaths = [];
     const seenPOISets = new Set();
@@ -216,7 +205,7 @@ function filterUniquePaths(paths) {
     // Iterate through each path in the data
     paths.forEach(path => {
         // Create a set of POIs from the current path to ensure uniqueness and to ignore order
-        const poiSet = new Set(path.path.filter(poi => poi.toPoiType == "stamp").map(poi => poi.poi));
+        const poiSet = new Set(path.path.map(poi => regularKeys.get(poi.poi)).filter(Boolean));
 
         // Convert the set to a string to use as a unique key (since sets cannot be directly compared)
         const poiSetKey = Array.from(poiSet).sort().join(',');

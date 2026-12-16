@@ -1,6 +1,12 @@
 # Harzer Wanderbuddy app
 
-This is the React Native app for Harzer Wanderbuddy. Basic development uses a separate Expo Web server; Auth0 web development is served by CAP; see [Local web development and Auth0](#local-web-development-and-auth0).
+Aktueller iOS-Simulator-Stand, Build-Befehl und offene Tests:
+[Übergabe zum iOS Simulator](../docs/ios-simulator-handoff.md).
+
+Die öffentliche Website baut dieselbe Expo-App mit statischem Datenprofil:
+[Buildprofil und Datenadapter](../docs/public-stamp-catalogue.md).
+
+This is the React Native app for Harzer Wanderbuddy. Basic development uses a separate Expo Web server; Supabase Auth web development is served by CAP; see [Local web development and Supabase Auth](#local-web-development-and-supabase-auth).
 
 ## Local development profiles
 
@@ -13,7 +19,7 @@ overwritten. Visits and profile edits remain local and keep the Git checkout cle
 From the repository root:
 
 ```bash
-# Terminal 1: CAP, SQLite and local test users; no Auth0 configuration needed
+# Terminal 1: CAP, SQLite and local test users; no Supabase Auth configuration needed
 npm run watch:basic --prefix backend/hwb
 
 # Terminal 2: Expo Web with hot reload
@@ -22,9 +28,9 @@ npm run web:basic --prefix app
 
 Open `http://localhost:8081/login`. Enter the test credentials documented in `../AGENTS.md`.
 The app sends HTTP Basic credentials to CAP at `http://localhost:4004` and creates the
-local user profile on first login. Credentials stay in memory: logout or a page reload
-requires a new login. Local accounts are configured under `[dev-basic]` in CAP's
-`package.json`; registration and Auth0 are not used in this mode.
+local user profile on first login. In the browser, credentials stay in memory: logout
+or a page reload requires a new login. Local accounts are configured under `[dev-basic]` in CAP's
+`package.json`; registration and Supabase Auth are not used in this mode.
 
 Onboarding is controlled by the user's `onboardingCompleted` field in CAP's
 `ExternalUsers` table, not by the authentication method. A new user starts with
@@ -38,11 +44,15 @@ the in-memory Basic session and requires another login. For repeat onboarding te
 reset only the test user's `onboardingCompleted` field in your own ignored
 `backend/hwb/db.local.db`; do not delete the database or change the checked-in seed.
 
+Native Basic sessions (including PR preview APKs) are saved in Expo SecureStore.
+The login and cached onboarding state survive closing the app and an offline restart.
+Logout, logout everywhere and app reset remove the saved session.
+
 For native Basic development, use `npm run start:basic`. On a physical device, override
 `EXPO_PUBLIC_BACKEND_URL` with the CAP host's LAN address instead of localhost; start
 Expo with `EXPO_PUBLIC_AUTH_MODE=basic EXPO_PUBLIC_BACKEND_URL=http://<host>:4004 npx expo start`.
 
-### SSO: Auth0 and CAP-served web export
+### SSO: Supabase Auth and CAP-served web export
 
 ```bash
 ./scripts/build-and-copy-rnweb.sh
@@ -53,7 +63,7 @@ Open `http://localhost:4004/app/rnweb`. SSO web login continues to use the regis
 CAP callbacks below. The build script explicitly selects SSO and keeps the CAP mount
 path even after a Basic Expo session. Run the script after changes to `app/` and reload
 the browser. `npm run web:basic` is the separate Expo Web workflow; it does not require
-Auth0 callback changes.
+Supabase Auth callback changes.
 
 ## Get started
 
@@ -63,13 +73,24 @@ Auth0 callback changes.
    npm ci
    ```
 
+   Run `npm ci` after checkout or when the lockfile changes. It installs the locked
+   dependencies, including `react-native-svg` and its `filter-image` entry point.
+   The test, native-build and OTA workflows use the same installation. From the
+   repository root, use `npm ci --prefix app`.
+
+   Run the app tests with the configuration also used by CI:
+
+   ```bash
+   npm test -- --runInBand --config jest.config.js
+   ```
+
 2. Start Expo for native development
 
    ```bash
    npx expo start
    ```
 
-Use this Expo server for iOS/Android development. Do not press `w` or add `--web` for local Auth0 login; use the CAP-served web workflow below.
+Use this Expo server for iOS/Android development. Do not press `w` or add `--web` for local Supabase Auth login; use the CAP-served web workflow below.
 
 You can open the native app in a
 
@@ -122,9 +143,10 @@ Join our community of developers creating universal apps.
 In particular:
 
 - local development: `EXPO_PUBLIC_BACKEND_URL=http://localhost:4004`
-- preview and production builds: `EXPO_PUBLIC_BACKEND_URL=https://app.harzer-wander-buddy.de`
+- preview: explicit isolated staging HTTPS backend via the EAS `preview` environment
+- production: `EXPO_PUBLIC_BACKEND_URL=https://app.harzer-wander-buddy.de`
 
-The EAS profiles define both values in `eas.json`. The root `Dockerfile` defaults
+Production defines the backend in `eas.json`; preview reads isolated backend and Supabase values from its named EAS environment. Preview rejects the production backend. The root `Dockerfile` defaults
 to the production backend so Google's existing container trigger can build without
 arguments. Set the `EXPO_PUBLIC_BACKEND_URL` build argument to override it for
 another environment. GitHub Actions validates the Docker build without publishing
@@ -133,21 +155,15 @@ an image; Google continues to build and deploy from `main`.
 Android emulators automatically map the local hostname to `10.0.2.2`. A physical
 device needs an explicit LAN URL or HTTPS tunnel via `EXPO_PUBLIC_BACKEND_URL`.
 
-The remaining public Auth0 configuration is stored in `app.json`:
+Supabase Auth uses `EXPO_PUBLIC_SUPABASE_URL` and
+`EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; see `sample.env`. Never include a server
+secret in Expo configuration. The full setup, callbacks, identity mapping,
+SMTP requirements and acceptance checklist are in
+[the migration runbook](../docs/supabase-auth-migration.md).
 
-```
-      "auth0Domain": "dev-ijucl08spdudaszc.us.auth0.com",
-      "auth0ClientId": "Pf0WY4b3Q2yu6CllOGaZC4RIlolcd4xh", => legacy fallback
-      "auth0ClientIdNative": "Pf0WY4b3Q2yu6CllOGaZC4RIlolcd4xh", => needs to be a native app
-      "auth0ClientIdWeb": "YOUR_WEB_CLIENT_ID", => needs to be a SPA app
-      "auth0Audience": "https://app.harzer-wander-buddy.de/api/v2/",
-      "auth0Scope": "openid profile email offline_access",
-      "auth0LogoutReturnPath": "auth/logout",
-```
+### Local web development and Supabase Auth
 
-### Local web development and Auth0
-
-For web login, serve the static Expo export through CAP. Do not use `npx expo start --web` for this flow: Auth0's local callback is registered for the CAP URL, not Expo's development-server URL. Follow the [CAP React Native Web instructions](../backend/hwb/README.md#react-native-web-via-cap).
+Serve the exported web app through CAP and allowlist its exact callback URL.
 
 After editing files under `app/`, rebuild and copy the web export again:
 
@@ -193,7 +209,7 @@ For `eas build --local`, EAS cannot read variables with `secret` visibility. Exp
 eas build --platform android --profile preview
 ```
 
-npx eas update --channel preview --platform android --message "Message"
+npx eas update --channel preview --environment preview --platform android --message "Message"
 
 ## OTA-Pipeline mit GitHub Actions
 
@@ -229,11 +245,11 @@ Lege den Backend-Endpunkt in der EAS-Umgebung `preview` an, falls er dort fehlt:
 ```bash
 npx eas-cli@latest env:create --environment preview \
   --name EXPO_PUBLIC_BACKEND_URL \
-  --value https://app.harzer-wander-buddy.de --visibility plaintext
+  --value https://YOUR-STAGING-BACKEND.example --visibility plaintext
 ```
 
 Für eine bereits vorhandene Variable verwende `env:update` statt `env:create`.
-Weitere öffentliche Konfigurationswerte, etwa Auth0-Overrides oder der Google
+Weitere öffentliche Konfigurationswerte, etwa Supabase Auth-Overrides oder der Google
 Maps Key, müssen zum installierten Build passen. Für OTA benötigte Variablen
 brauchen `plaintext` oder `sensitive` Sichtbarkeit; EAS-Variablen mit `secret`
 Sichtbarkeit können auf dem GitHub-Runner nicht geladen werden.
@@ -305,8 +321,72 @@ startet Produktionsbuilds für beide Plattformen; Produktions-OTA und
 Store-Einreichung erfolgen nicht automatisch. Google baut das Docker-Image
 weiterhin von `main`. Einrichtung und Ablauf: [Releases](../docs/releases.md).
 
+## App-Mitteilungen und Store-Updates
+
+Unter **Admin → App-Mitteilungen** können Admins eine Meldung veröffentlichen
+und zurückziehen. Pro Backend-Umgebung ist eine Meldung aktiv. Eine neue
+Veröffentlichung ersetzt die aktuelle Meldung.
+
+- **Info für alle** erscheint in der nativen App und in der Live-Web-App,
+  auch vor der Anmeldung. Wer sie schließt, sieht sie erst bei einer neuen Veröffentlichung wieder.
+- **Update empfehlen** erscheint auf der gewählten Plattform oder auf beiden,
+  wenn die installierte App-Version unter der Zielversion liegt. Der Dialog verlinkt den Store und
+  lässt sich mit **Später** schließen.
+- **Update verlangen** sperrt dieselben Installationen bei erfolgreichem Online-Abruf.
+  Aktiviere es erst, wenn die Zielversion für alle betroffenen Nutzer:innen im
+  Store erhältlich ist. Für iOS wird der App-Store-Link beim Veröffentlichen
+  angegeben. Android verwendet den Play-Store-Link des konfigurierten Pakets.
+
+Die App prüft die Meldung beim Start, bei Rückkehr in den Vordergrund, beim
+Wiederverbinden und alle fünf Minuten während der Nutzung. Ohne Verbindung
+oder bei einem fehlgeschlagenen Abruf bleibt die App nutzbar. Die Funktion
+erreicht Installationen, die diese Prüfung bereits enthalten. Verteile sie
+zuerst per kompatiblem Expo-Update oder über einen neuen Store-Build.
+
+## Update-Aufforderungen
+
+Unter **Admin → Update-Aufforderungen** legen Admins beliebig viele Aufforderungen an,
+bearbeiten, pausieren oder löschen sie. Jede Aufforderung hat:
+
+- **Art:** *Optional* (mit **Später** schließbar) oder *Erzwungen* (blockiert die App,
+  nur der Update-Button bleibt).
+- **Plattform:** Android, iOS oder beide.
+- **Versionen:** leer = alle Versionen. Möglich sind einzelne Versionen (`1.8.0`),
+  Reihen (`1.8`, `1.8.x`), Bereiche (`1.2.0 - 1.4.5`), Vergleiche (`<1.10.0`,
+  `>=1.2 <1.5`) und Kombinationen mit `||` oder `,`. Ein Testfeld zeigt, ob eine
+  bestimmte Version betroffen ist.
+- **Titel, Nachricht, optionales Bild (HTTPS, Querformat 16:9), Link und Button-Beschriftung.**
+
+Gelten mehrere Aufforderungen für eine Installation, gewinnt die neueste erzwungene,
+sonst die neueste noch nicht geschlossene optionale. Nach einer Bearbeitung erscheint
+eine geschlossene optionale Aufforderung erneut. Die Admin-Seite zeigt eine Live-Vorschau
+und eine Vollbild-Vorschau des Dialogs.
+
+Aufforderungen gelten nur in der nativen App. Die Web-App ist immer aktuell. Wie bei den
+App-Mitteilungen blockiert eine erzwungene Aufforderung nur nach erfolgreichem Online-Abruf.
+Die Funktion erreicht nur Installationen, die diese Prüfung bereits enthalten.
+Die öffentliche API `GET /odata/v4/public/AppUpdatePrompts` liefert nur aktive
+Aufforderungen ohne Autorenfelder. Schreibzugriffe laufen über
+`saveAppUpdatePrompt` und `deleteAppUpdatePrompt` (nur Admins).
+
 ## build ios locally
 
 npx expo run:ios --configuration Release
 
 then in xcode -> run on the connected device
+
+## Native offline visits
+
+On iOS and Android, own visits from the list, map and stamp details are saved to an
+account-specific device outbox before confirmation and uploaded when connected.
+Group stamping, editing and deleting remain online. See the
+[implementation notes, tests and screenshot previews](../docs/screenshots/native-offline-visits/README.md)
+for persistence, retry behaviour and device-validation limits.
+
+## Native offline notes
+
+Personal stamp notes on iOS and Android are saved in an account-specific persistent
+outbox and synchronized on reconnect. Conflicting changes from other devices remain
+available for an explicit choice between the local and remote versions. See
+[offline note synchronization](../docs/native-offline-notes.md) for behavior,
+backend requirements, tests and limitations.

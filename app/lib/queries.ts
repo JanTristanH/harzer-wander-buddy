@@ -1,3 +1,4 @@
+import { regularStampCounts } from '@/lib/stamp-catalog';
 import {
   keepPreviousData,
   useMutation,
@@ -6,13 +7,19 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
+import { useConnectivity } from '@/lib/connectivity';
 import { Platform } from 'react-native';
+import { useOfflineVisitData } from '@/lib/offline-visit-overlay';
 
 import {
+  buildPointsOfInterestFromCatalog,
   createTour,
   deleteTour,
-  fetchAllPointsOfInterest,
+  fetchInactiveStampPointsOfInterest,
+  fetchPendingNoticeCount,
+  fetchThemeCatalog,
   fetchParkingDetail,
+  fetchParkingSpots,
   fetchPublicParkingDetail,
   fetchFriendsOverview,
   fetchLatestVisitedStamp,
@@ -34,7 +41,9 @@ import {
   type FriendsOverviewData,
   type LatestVisitedStamp,
   type MapData,
+  type MyFriend,
   type ParkingDetailData,
+  type ParkingSpot,
   type PointOfInterest,
   type ProfileOverviewData,
   type RouteToStampFromPositionData,
@@ -54,6 +63,13 @@ type AuthClaims = {
   picture?: string;
 };
 
+const NOTICE_REFETCH_OPTIONS = {
+  staleTime: 5 * 60 * 1000,
+  refetchOnMount: true,
+  refetchOnWindowFocus: true,
+  refetchOnReconnect: true,
+  refetchInterval: 5 * 60 * 1000,
+} as const;
 const MAP_AND_LIST_QUERY_GC_TIME = Platform.OS === 'web' ? 30 * 60 * 1000 : undefined;
 const DETAIL_QUERY_GC_TIME = Platform.OS === 'web' ? 15 * 60 * 1000 : undefined;
 const ROUTE_QUERY_GC_TIME = Platform.OS === 'web' ? 10 * 60 * 1000 : undefined;
@@ -84,7 +100,8 @@ type StampsOverviewData = {
 
 export function getReusableQueryData<T>(
   queryClient: QueryClient,
-  queryKeysByPriority: QueryKey[]
+  queryKeysByPriority: QueryKey[],
+  maxAgeMs: number = CORE_QUERY_STALE_TIME
 ) {
   for (const queryKey of queryKeysByPriority) {
     const state = queryClient.getQueryState<T>(queryKey);
@@ -92,7 +109,12 @@ export function getReusableQueryData<T>(
       continue;
     }
 
-    return state.isInvalidated ? undefined : state.data;
+    if (state.isInvalidated || state.data === undefined) {
+      return undefined;
+    }
+
+    const age = state.dataUpdatedAt > 0 ? Date.now() - state.dataUpdatedAt : Number.NaN;
+    return age >= 0 && age < maxAgeMs ? state.data : undefined;
   }
 
   return undefined;
@@ -106,12 +128,15 @@ export type TourDetailData = {
 export async function fetchStampsOverviewData(
   accessToken: string,
   userId?: string,
-  stampboxFetchMode: StampboxFetchMode = 'default',
-  groupUserIds?: string[]
+  stampboxFetchMode: StampboxFetchMode = 'validToday',
+  groupUserIds?: string[],
+  options?: { includeDetails?: boolean }
 ): Promise<StampsOverviewData> {
   const effectiveGroupUserIds = canonicalGroupUserIds(userId, groupUserIds);
   const [stamps, lastVisited] = await Promise.all([
-    fetchStampboxes(accessToken, stampboxFetchMode, effectiveGroupUserIds),
+    options?.includeDetails
+      ? fetchStampboxes(accessToken, stampboxFetchMode, effectiveGroupUserIds, { includeDetails: true })
+      : fetchStampboxes(accessToken, stampboxFetchMode, effectiveGroupUserIds),
     fetchLatestVisitedStamp(accessToken, userId),
   ]);
 
@@ -119,6 +144,223 @@ export async function fetchStampsOverviewData(
     stamps,
     lastVisited,
   };
+}
+
+// Imperative startup work and mounted screens must share the same queries.
+export const CORE_QUERY_STALE_TIME = 15 * 60 * 1000;
+
+export function fetchSharedStampsOverview(
+  queryClient: QueryClient, token: string, userId?: string,
+  groupUserIds?: readonly string[], refresh = false
+) {
+  const queryKey = queryKeys.stampsOverviewByFilter(userId, 'validToday', groupUserIds);
+  return queryClient.fetchQuery({
+    queryKey,
+    staleTime: refresh || queryClient.getQueryState(queryKey)?.fetchStatus === 'fetching'
+      ? 0 : CORE_QUERY_STALE_TIME,
+    queryFn: () => fetchStampsOverviewData(token, userId, 'validToday', canonicalGroupUserIds(userId, groupUserIds)),
+  });
+}
+
+export function fetchSharedFriendsOverview(
+  queryClient: QueryClient, token: string, userId?: string, refresh = false
+) {
+  const queryKey = queryKeys.friendsOverview(userId);
+  return queryClient.fetchQuery({
+    queryKey,
+    staleTime: refresh || queryClient.getQueryState(queryKey)?.fetchStatus === 'fetching'
+      ? 0 : CORE_QUERY_STALE_TIME,
+    queryFn: () => fetchFriendsOverview(token, userId),
+  });
+}
+
+export function fetchSharedParkingSpots(
+  queryClient: QueryClient,
+  token: string,
+  userId?: string,
+  refresh = false
+) {
+  const queryKey = queryKeys.parkingSpots(userId);
+  const state = queryClient.getQueryState<ParkingSpot[]>(queryKey);
+  const age = state?.dataUpdatedAt ? Date.now() - state.dataUpdatedAt : Number.NaN;
+  // Parking spots are near-static catalog data; avoid re-downloading on stamp visits or group switches.
+  if (
+    !refresh &&
+    state?.data !== undefined &&
+    state.fetchStatus !== 'fetching' &&
+    age >= 0 &&
+    age < CORE_QUERY_STALE_TIME
+  ) {
+    return Promise.resolve(state.data);
+  }
+
+  return queryClient.fetchQuery({
+    queryKey,
+    staleTime: refresh || state?.fetchStatus === 'fetching' ? 0 : CORE_QUERY_STALE_TIME,
+    queryFn: () => fetchParkingSpots(token),
+  });
+}
+
+type CatalogMutationState = {
+  epoch: number;
+  activeCount: number;
+};
+
+const catalogMutationStates = new WeakMap<QueryClient, Map<string, CatalogMutationState>>();
+
+function getOrCreateCatalogMutationState(queryClient: QueryClient, userId?: string): CatalogMutationState {
+  const userKey = userId ?? 'anonymous';
+  let userStates = catalogMutationStates.get(queryClient);
+  if (!userStates) {
+    userStates = new Map();
+    catalogMutationStates.set(queryClient, userStates);
+  }
+  let state = userStates.get(userKey);
+  if (!state) {
+    state = { epoch: 0, activeCount: 0 };
+    userStates.set(userKey, state);
+  }
+  return state;
+}
+
+export function getCatalogMutationEpoch(queryClient: QueryClient, userId?: string) {
+  return catalogMutationStates.get(queryClient)?.get(userId ?? 'anonymous')?.epoch ?? 0;
+}
+
+export function isCatalogMutationInProgress(queryClient: QueryClient, userId?: string) {
+  return (catalogMutationStates.get(queryClient)?.get(userId ?? 'anonymous')?.activeCount ?? 0) > 0;
+}
+
+function beginCatalogMutation(queryClient: QueryClient, userId?: string) {
+  const state = getOrCreateCatalogMutationState(queryClient, userId);
+  state.activeCount += 1;
+  state.epoch += 1;
+}
+
+function finishCatalogMutationClearing(queryClient: QueryClient, userId?: string) {
+  const state = getOrCreateCatalogMutationState(queryClient, userId);
+  state.epoch += 1;
+  state.activeCount = Math.max(0, state.activeCount - 1);
+}
+
+export async function invalidateParkingCatalogQueries(
+  queryClient: QueryClient,
+  userId?: string,
+  parkingId?: string
+) {
+  beginCatalogMutation(queryClient, userId);
+  const userKey = userId ?? 'anonymous';
+  const parkingKey = queryKeys.parkingSpots(userId);
+  const consumerKeys: readonly (readonly unknown[])[] = [
+    ['map-data', userKey],
+    ['points-of-interest', userKey],
+    ...(parkingId ? [queryKeys.parkingDetail(userId, parkingId)] : []),
+  ];
+
+  // Cancel matching consumer fetches (e.g. an initial map/POI fetch awaiting
+  // fetchSharedParkingSpots) before evicting the shared parking query so no
+  // active consumer stays stuck awaiting a cancelled promise.
+  let consumerInvalidations: Promise<void>[] = [];
+  try {
+    await Promise.all([
+      ...consumerKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+      queryClient.cancelQueries({ queryKey: parkingKey }),
+    ]);
+    queryClient.removeQueries({ queryKey: parkingKey });
+    consumerInvalidations = consumerKeys.map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey })
+    );
+  } finally {
+    finishCatalogMutationClearing(queryClient, userId);
+  }
+  await Promise.all(consumerInvalidations);
+}
+
+export async function invalidateStampCatalogQueries(
+  queryClient: QueryClient,
+  userId?: string,
+  stampId?: string
+) {
+  beginCatalogMutation(queryClient, userId);
+  const userKey = userId ?? 'anonymous';
+  const inactiveStampKey = queryKeys.inactiveStampPois(userId);
+  const sourceKeys: readonly (readonly unknown[])[] = [
+    ['stamps-overview', userKey],
+    ['stamps-overview-by-filter', userKey],
+    queryKeys.adminStampsOverview(userId, 'validToday'),
+    queryKeys.adminStampsOverview(userId, 'all'),
+  ];
+  const consumerKeys: readonly (readonly unknown[])[] = [
+    ['map-data', userKey],
+    ['points-of-interest', userKey],
+    queryKeys.profileOverview(userId),
+    ...(stampId ? [['stamp-detail', userKey, stampId]] : []),
+  ];
+
+  // Cancel active consumers and shared source fetches before invalidating so an
+  // in-flight initial pre-save load cannot join or cache pre-save stamp data.
+  let invalidations: Promise<void>[] = [];
+  try {
+    await Promise.all([
+      ...consumerKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+      ...sourceKeys.map((queryKey) => queryClient.cancelQueries({ queryKey })),
+      queryClient.cancelQueries({ queryKey: inactiveStampKey }),
+    ]);
+    queryClient.removeQueries({ queryKey: inactiveStampKey });
+
+    // Invalidate sources first so every shared cache is synchronously marked stale
+    // before derived consumers (map, POI picker, profile) restart their fetches.
+    const sourceInvalidations = sourceKeys.map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey })
+    );
+    const consumerInvalidations = consumerKeys.map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey })
+    );
+    invalidations = [...sourceInvalidations, ...consumerInvalidations];
+  } finally {
+    finishCatalogMutationClearing(queryClient, userId);
+  }
+  await Promise.all(invalidations);
+}
+
+export function fetchSharedInactiveStampPois(
+  queryClient: QueryClient,
+  token: string,
+  userId?: string,
+  refresh = false
+) {
+  const queryKey = queryKeys.inactiveStampPois(userId);
+  const state = queryClient.getQueryState<Stampbox[]>(queryKey);
+  const age = state?.dataUpdatedAt ? Date.now() - state.dataUpdatedAt : Number.NaN;
+  if (
+    !refresh &&
+    state?.data !== undefined &&
+    !state.isInvalidated &&
+    state.fetchStatus !== 'fetching' &&
+    age >= 0 &&
+    age < CORE_QUERY_STALE_TIME
+  ) {
+    return Promise.resolve(state.data);
+  }
+
+  return queryClient.fetchQuery({
+    queryKey,
+    staleTime: refresh || state?.fetchStatus === 'fetching' ? 0 : CORE_QUERY_STALE_TIME,
+    queryFn: () => fetchInactiveStampPointsOfInterest(token),
+  });
+}
+
+export function fetchSharedGuestStampsOverview(
+  queryClient: QueryClient,
+  refresh = false
+) {
+  const queryKey = queryKeys.stampsOverviewByFilter(undefined, 'validToday');
+  return queryClient.fetchQuery({
+    queryKey,
+    staleTime: refresh || queryClient.getQueryState(queryKey)?.fetchStatus === 'fetching'
+      ? 0 : CORE_QUERY_STALE_TIME,
+    queryFn: () => fetchGuestStampsOverviewData('validToday'),
+  });
 }
 
 export async function fetchGuestStampsOverviewData(
@@ -153,6 +395,8 @@ export const queryKeys = {
     ['admin-stamps-overview', userId ?? 'anonymous', filter] as const,
   mapData: (userId?: string, groupUserIds?: readonly string[]) =>
     ['map-data', userId ?? 'anonymous', canonicalGroupSignature(userId, groupUserIds)] as const,
+  parkingSpots: (userId?: string) => ['parking-spots', userId ?? 'anonymous'] as const,
+  inactiveStampPois: (userId?: string) => ['inactive-stamp-pois', userId ?? 'anonymous'] as const,
   toursOverview: (userId?: string, groupUserIds?: readonly string[]) =>
     [
       'tours-overview',
@@ -270,8 +514,8 @@ function getCachedStamp(
   groupUserIds?: readonly string[]
 ) {
   const stampsOverview = queryClient.getQueryData<StampsOverviewData>(
-    queryKeys.stampsOverview(userId, groupUserIds)
-  );
+    queryKeys.stampsOverviewByFilter(userId, 'validToday', groupUserIds)
+  ) ?? queryClient.getQueryData<StampsOverviewData>(queryKeys.stampsOverview(userId, groupUserIds));
   const fromOverview = stampsOverview?.stamps.find((stamp) => stamp.ID === stampId);
   if (fromOverview) {
     return fromOverview;
@@ -309,7 +553,8 @@ function getCachedParking(
     return fromMap;
   }
 
-  return undefined;
+  const parkingSpots = queryClient.getQueryData<ParkingSpot[]>(queryKeys.parkingSpots(userId));
+  return parkingSpots?.find((parking) => parking.ID === parkingId);
 }
 
 function getCachedMapData(
@@ -335,13 +580,19 @@ function getCachedMapData(
     return undefined;
   }
 
+  const cachedParkingSpots =
+    queryClient.getQueryData<ParkingSpot[]>(queryKeys.parkingSpots(userId)) ?? [];
+
   return {
     stamps: stampsOverview.stamps.map((stamp) => ({
       ...stamp,
       visitedAt: stampsOverview.lastVisited?.stampId === stamp.ID ? stampsOverview.lastVisited.visitedAt : undefined,
       kind: stamp.hasVisited ? ('visited-stamp' as const) : ('open-stamp' as const),
     })),
-    parkingSpots: [],
+    parkingSpots: cachedParkingSpots.map((parkingSpot) => ({
+      ...parkingSpot,
+      kind: 'parking' as const,
+    })),
   } satisfies MapData;
 }
 
@@ -364,8 +615,8 @@ function getCachedSelfProfileOverview(
   }
 
   const stampsOverview = queryClient.getQueryData<StampsOverviewData>(
-    queryKeys.stampsOverview(claims?.sub)
-  );
+    queryKeys.stampsOverviewByFilter(claims?.sub, 'validToday')
+  ) ?? queryClient.getQueryData<StampsOverviewData>(queryKeys.stampsOverview(claims?.sub));
   const friendsOverview = queryClient.getQueryData<FriendsOverviewData>(
     queryKeys.friendsOverview(claims?.sub)
   );
@@ -375,8 +626,7 @@ function getCachedSelfProfileOverview(
   }
 
   const stamps = stampsOverview?.stamps ?? [];
-  const visitedCount = stamps.filter((stamp) => stamp.hasVisited).length;
-  const totalCount = stamps.length;
+  const { visited: visitedCount, total: totalCount } = regularStampCounts(stamps);
   const openCount = Math.max(0, totalCount - visitedCount);
   const completionPercent = totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
 
@@ -398,7 +648,7 @@ function getCachedSelfProfileOverview(
   } satisfies ProfileOverviewData;
 }
 
-function useAuthorizedRequest() {
+export function useAuthorizedRequest() {
   const { getValidAccessToken, logout } = useAuth();
 
   return async function authorizedRequest<T>(request: (token: string) => Promise<T>) {
@@ -419,6 +669,26 @@ function useAuthorizedRequest() {
   };
 }
 
+export function usePendingNoticeBadge(active: boolean) {
+  const claims = useIdTokenClaims<AuthClaims>();
+  const { accessToken, isAuthenticated, isOffline } = useAuth();
+  const { isOnline } = useConnectivity();
+  const authorizedRequest = useAuthorizedRequest();
+  const enabled = active && isAuthenticated && !isOffline && isOnline && Boolean(accessToken && claims?.sub);
+  const count = useQuery({
+    queryKey: ['pendingNoticeCount', claims?.sub],
+    queryFn: () => authorizedRequest(fetchPendingNoticeCount),
+    enabled,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: true,
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: true,
+  });
+  if (!enabled || !count.isSuccess || count.data <= 0) return undefined;
+  return count.data === 1 ? '1 offene Meldung' : `${count.data} offene Meldungen`;
+}
+
 export function useServerInfoQuery(enabled: boolean) {
   const { accessToken, isAuthenticated } = useAuth();
   const authorizedRequest = useAuthorizedRequest();
@@ -437,12 +707,15 @@ export function useStampsOverviewQuery() {
   const { accessToken, isAuthenticated } = useAuth();
   const authorizedRequest = useAuthorizedRequest();
 
-  return useQuery<StampsOverviewData>({
+  const query = useQuery<StampsOverviewData>({
+    ...NOTICE_REFETCH_OPTIONS,
     ...REMOTE_VISIT_REFETCH_OPTIONS,
     queryKey: queryKeys.stampsOverview(claims?.sub),
-    enabled: Boolean(accessToken && isAuthenticated),
+    enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
     queryFn: () => authorizedRequest((token) => fetchStampsOverviewData(token, claims?.sub)),
   });
+  const data = useOfflineVisitData(query.data, 'stamps', { userId: claims?.sub });
+  return { ...query, data };
 }
 
 export function useAdminStampsOverviewQuery(filter: 'validToday' | 'all') {
@@ -452,8 +725,11 @@ export function useAdminStampsOverviewQuery(filter: 'validToday' | 'all') {
 
   return useQuery<StampsOverviewData>({
     queryKey: queryKeys.adminStampsOverview(claims?.sub, filter),
-    enabled: Boolean(accessToken && isAuthenticated),
-    queryFn: () => authorizedRequest((token) => fetchStampsOverviewData(token, claims?.sub, filter)),
+    enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
+    queryFn: () =>
+      authorizedRequest((token) =>
+        fetchStampsOverviewData(token, claims?.sub, filter, undefined, { includeDetails: true })
+      ),
   });
 }
 
@@ -467,19 +743,26 @@ export function useFilteredStampsOverviewQuery(
   const claims = useIdTokenClaims<AuthClaims>();
   const { accessToken, isAuthenticated } = useAuth();
   const authorizedRequest = useAuthorizedRequest();
+  const queryClient = useQueryClient();
   const stampboxFetchMode: StampboxFetchMode = filter;
   const groupUserIds = canonicalGroupUserIds(claims?.sub, options?.groupUserIds);
 
-  return useQuery<StampsOverviewData>({
+  const query = useQuery<StampsOverviewData>({
+    ...NOTICE_REFETCH_OPTIONS,
     ...REMOTE_VISIT_REFETCH_OPTIONS,
     queryKey: queryKeys.stampsOverviewByFilter(claims?.sub, filter, groupUserIds),
-    enabled: (options?.enabled ?? true) && Boolean(accessToken && isAuthenticated),
+    enabled: (options?.enabled ?? true) && Boolean(accessToken && isAuthenticated && claims?.sub),
     gcTime: MAP_AND_LIST_QUERY_GC_TIME,
+    placeholderData: () => filter === 'validToday'
+      ? queryClient.getQueryData<StampsOverviewData>(queryKeys.stampsOverview(claims?.sub, groupUserIds))
+      : undefined,
     queryFn: () =>
       authorizedRequest((token) =>
         fetchStampsOverviewData(token, claims?.sub, stampboxFetchMode, groupUserIds)
       ),
   });
+  const data = useOfflineVisitData(query.data, 'stamps', { userId: claims?.sub, filter });
+  return { ...query, data };
 }
 
 export function useGuestFilteredStampsOverviewQuery(
@@ -488,11 +771,13 @@ export function useGuestFilteredStampsOverviewQuery(
     enabled?: boolean;
   }
 ) {
+  const { isLoading } = useAuth();
   const stampboxFetchMode: StampboxFetchMode = filter;
 
   return useQuery<StampsOverviewData>({
+    ...NOTICE_REFETCH_OPTIONS,
     queryKey: queryKeys.stampsOverviewByFilter(undefined, filter),
-    enabled: options?.enabled ?? true,
+    enabled: (options?.enabled ?? true) && !isLoading,
     gcTime: MAP_AND_LIST_QUERY_GC_TIME,
     queryFn: () => fetchGuestStampsOverviewData(stampboxFetchMode),
   });
@@ -508,53 +793,55 @@ export function useMapDataQuery(options?: {
   const queryClient = useQueryClient();
   const groupUserIds = canonicalGroupUserIds(claims?.sub, options?.groupUserIds);
 
-  return useQuery<MapData>({
+  const query = useQuery<MapData>({
+    ...NOTICE_REFETCH_OPTIONS,
     ...REMOTE_VISIT_REFETCH_OPTIONS,
     queryKey: queryKeys.mapData(claims?.sub, groupUserIds),
-    enabled: (options?.enabled ?? true) && Boolean(accessToken && isAuthenticated),
+    enabled: (options?.enabled ?? true) && Boolean(accessToken && isAuthenticated && claims?.sub),
     gcTime: MAP_AND_LIST_QUERY_GC_TIME,
     placeholderData: () => getCachedMapData(queryClient, claims?.sub, groupUserIds),
-    queryFn: () =>
-      authorizedRequest((token) => {
-        const cachedStampsOverview = getReusableQueryData<StampsOverviewData>(
-          queryClient,
-          [
-            queryKeys.stampsOverviewByFilter(claims?.sub, 'validToday', groupUserIds),
-            queryKeys.stampsOverview(claims?.sub, groupUserIds),
-          ]
-        );
-
-        return fetchMapData(
-          token,
-          claims?.sub,
-          cachedStampsOverview?.stamps,
-          cachedStampsOverview?.lastVisited,
-          'validToday',
-          groupUserIds
-        );
-      }),
+    queryFn: () => authorizedRequest(async (token) => {
+      const refreshStamps = Boolean(
+        queryClient.getQueryData(queryKeys.mapData(claims?.sub, groupUserIds))
+      );
+      const [overview, parkingSpots] = await Promise.all([
+        fetchSharedStampsOverview(queryClient, token, claims?.sub, groupUserIds, refreshStamps),
+        fetchSharedParkingSpots(queryClient, token, claims?.sub, false),
+      ]);
+      return fetchMapData(
+        token,
+        claims?.sub,
+        overview.stamps,
+        overview.lastVisited,
+        'validToday',
+        groupUserIds,
+        parkingSpots
+      );
+    }),
   });
+  const data = useOfflineVisitData(query.data, 'map', { userId: claims?.sub });
+  return { ...query, data };
 }
 
 export function useGuestMapDataQuery(options?: {
   enabled?: boolean;
 }) {
+  const { isLoading } = useAuth();
   const queryClient = useQueryClient();
 
   return useQuery<MapData>({
+    ...NOTICE_REFETCH_OPTIONS,
     queryKey: queryKeys.mapData(undefined),
-    enabled: options?.enabled ?? true,
+    enabled: (options?.enabled ?? true) && !isLoading,
     gcTime: MAP_AND_LIST_QUERY_GC_TIME,
     placeholderData: () => getCachedMapData(queryClient, undefined),
-    queryFn: () => {
-      const cachedStampsOverview =
-        queryClient.getQueryData<StampsOverviewData>(
-          queryKeys.stampsOverviewByFilter(undefined, 'validToday')
-        ) ??
-        queryClient.getQueryData<StampsOverviewData>(queryKeys.stampsOverview(undefined));
-
+    queryFn: async () => {
+      const overview = await fetchSharedGuestStampsOverview(
+        queryClient,
+        Boolean(queryClient.getQueryData(queryKeys.mapData(undefined)))
+      );
       return fetchPublicMapData(
-        cachedStampsOverview?.stamps,
+        overview.stamps,
         'validToday'
       );
     },
@@ -569,7 +856,7 @@ export function useFriendsOverviewQuery() {
   return useQuery<FriendsOverviewData>({
     ...REMOTE_VISIT_REFETCH_OPTIONS,
     queryKey: queryKeys.friendsOverview(claims?.sub),
-    enabled: Boolean(accessToken && isAuthenticated),
+    enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
     queryFn: () => authorizedRequest((token) => fetchFriendsOverview(token, claims?.sub)),
   });
 }
@@ -582,17 +869,19 @@ export function useProfileOverviewQuery() {
   const matchingCurrentUserProfile =
     claims?.sub && currentUserProfile?.id === claims.sub ? currentUserProfile : null;
 
-  return useQuery<ProfileOverviewData>({
+  const query = useQuery<ProfileOverviewData>({
     ...REMOTE_VISIT_REFETCH_OPTIONS,
     queryKey: queryKeys.profileOverview(claims?.sub),
-    enabled: Boolean(accessToken && isAuthenticated),
+    enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
     placeholderData: () =>
       getCachedSelfProfileOverview(queryClient, claims, matchingCurrentUserProfile),
     queryFn: () =>
-      authorizedRequest((token) => {
-        const cachedStampsOverview = queryClient.getQueryData<StampsOverviewData>(
-          queryKeys.stampsOverview(claims?.sub)
-        );
+      authorizedRequest(async (token) => {
+        const refresh = Boolean(queryClient.getQueryData(queryKeys.profileOverview(claims?.sub)));
+        const [cachedStampsOverview, friendsOverview] = await Promise.all([
+          fetchSharedStampsOverview(queryClient, token, claims?.sub, undefined, refresh),
+          fetchSharedFriendsOverview(queryClient, token, claims?.sub, refresh),
+        ]);
         const prefetchedCurrentUser = matchingCurrentUserProfile
           ? {
               id: matchingCurrentUserProfile.id,
@@ -607,14 +896,18 @@ export function useProfileOverviewQuery() {
               }
             : null;
 
+        // Refresh visit flags with history; a cached list may predate a visit or removal.
         return fetchProfileOverview(
           token,
           claims?.sub,
           prefetchedCurrentUser,
-          cachedStampsOverview?.stamps
+          cachedStampsOverview.stamps,
+          friendsOverview
         );
       }),
   });
+  const data = useOfflineVisitData(query.data, 'profile', { userId: claims?.sub });
+  return { ...query, data };
 }
 
 export function useStampDetailQuery(
@@ -629,10 +922,11 @@ export function useStampDetailQuery(
   const queryClient = useQueryClient();
   const groupUserIds = canonicalGroupUserIds(claims?.sub, options?.groupUserIds);
 
-  return useQuery<StampDetailData>({
+  const query = useQuery<StampDetailData>({
+    ...NOTICE_REFETCH_OPTIONS,
     ...REMOTE_VISIT_REFETCH_OPTIONS,
     queryKey: queryKeys.stampDetail(claims?.sub, stampId, groupUserIds),
-    enabled: Boolean(stampId && (isAuthenticated ? accessToken : true)),
+    enabled: Boolean(stampId && (isAuthenticated ? accessToken && claims?.sub : true)),
     gcTime: DETAIL_QUERY_GC_TIME,
     placeholderData: () => {
       if (!stampId) {
@@ -655,11 +949,32 @@ export function useStampDetailQuery(
     },
     queryFn: () =>
       isAuthenticated
-        ? authorizedRequest((token) =>
-            fetchStampDetail(token, stampId!, claims?.sub, groupUserIds)
-          )
+        ? authorizedRequest((token) => {
+            const detailQueryKey = queryKeys.stampDetail(claims?.sub, stampId, groupUserIds);
+            const isRefresh = queryClient.getQueryData(detailQueryKey) !== undefined;
+            const cachedFriendsOverview = isRefresh
+              ? undefined
+              : getReusableQueryData<FriendsOverviewData>(queryClient, [
+                  queryKeys.friendsOverview(claims?.sub),
+                ]);
+            const prefetchedFriends: MyFriend[] | undefined =
+              cachedFriendsOverview && cachedFriendsOverview.currentUserId === claims?.sub
+                ? cachedFriendsOverview.friends.map((friend) => ({
+                    ID: friend.id,
+                    name: friend.name,
+                    picture: friend.picture,
+                    FriendshipID: friend.friendshipId,
+                    status: 'accepted' as const,
+                    isAllowedToStampForMe: friend.isAllowedToStampForMe,
+                    isAllowedToStampForFriend: friend.isAllowedToStampForFriend,
+                  }))
+                : undefined;
+            return fetchStampDetail(token, stampId!, claims?.sub, groupUserIds, prefetchedFriends);
+          })
         : fetchPublicStampDetail(stampId!),
   });
+  const data = useOfflineVisitData(query.data, 'detail', { userId: isAuthenticated ? claims?.sub : undefined });
+  return { ...query, data };
 }
 
 export function useParkingDetailQuery(parkingId?: string) {
@@ -670,7 +985,7 @@ export function useParkingDetailQuery(parkingId?: string) {
 
   return useQuery<ParkingDetailData>({
     queryKey: queryKeys.parkingDetail(claims?.sub, parkingId),
-    enabled: Boolean(parkingId && (isAuthenticated ? accessToken : true)),
+    enabled: Boolean(parkingId && (isAuthenticated ? accessToken && claims?.sub : true)),
     gcTime: DETAIL_QUERY_GC_TIME,
     placeholderData: () => {
       if (!parkingId) {
@@ -708,7 +1023,7 @@ export function useRouteToStampFromPositionQuery(
     queryKey: queryKeys.routeToStampFromPosition(claims?.sub, stampId, latitude, longitude),
     gcTime: ROUTE_QUERY_GC_TIME,
     enabled:
-      Boolean(accessToken && isAuthenticated && stampId) &&
+      Boolean(accessToken && isAuthenticated && claims?.sub && stampId) &&
       typeof latitude === 'number' &&
       Number.isFinite(latitude) &&
       typeof longitude === 'number' &&
@@ -731,10 +1046,10 @@ export function useUserProfileOverviewQuery(targetUserId?: string) {
   const authorizedRequest = useAuthorizedRequest();
   const queryClient = useQueryClient();
 
-  return useQuery<UserProfileOverviewData>({
+  const query = useQuery<UserProfileOverviewData>({
     ...REMOTE_VISIT_REFETCH_OPTIONS,
     queryKey: queryKeys.userProfileOverview(claims?.sub, targetUserId),
-    enabled: Boolean(accessToken && isAuthenticated && targetUserId),
+    enabled: Boolean(accessToken && isAuthenticated && claims?.sub && targetUserId),
     placeholderData: () => {
       if (!targetUserId) {
         return undefined;
@@ -770,8 +1085,32 @@ export function useUserProfileOverviewQuery(targetUserId?: string) {
         stampComparisons: [],
       } satisfies UserProfileOverviewData;
     },
-    queryFn: () => authorizedRequest((token) => fetchUserProfileOverview(token, targetUserId!, claims?.sub)),
+    queryFn: () =>
+      authorizedRequest((token) => {
+        const profileQueryKey = queryKeys.userProfileOverview(claims?.sub, targetUserId);
+        const isRefresh = queryClient.getQueryData(profileQueryKey) !== undefined;
+        const prefetchedStamps = isRefresh
+          ? undefined
+          : getReusableQueryData<StampsOverviewData>(queryClient, [
+              queryKeys.stampsOverviewByFilter(claims?.sub, 'validToday'),
+              queryKeys.stampsOverview(claims?.sub),
+            ])?.stamps;
+        const prefetchedFriends = isRefresh
+          ? undefined
+          : getReusableQueryData<FriendsOverviewData>(queryClient, [
+              queryKeys.friendsOverview(claims?.sub),
+            ]);
+        return fetchUserProfileOverview(
+          token,
+          targetUserId!,
+          claims?.sub,
+          prefetchedStamps,
+          prefetchedFriends
+        );
+      }),
   });
+  const data = useOfflineVisitData(query.data, 'user-profile', { userId: claims?.sub });
+  return { ...query, data };
 }
 
 export function useToursOverviewQuery(options?: {
@@ -784,8 +1123,9 @@ export function useToursOverviewQuery(options?: {
 
   return useQuery<Tour[]>({
     ...REMOTE_VISIT_REFETCH_OPTIONS,
+    placeholderData: keepPreviousData,
     queryKey: queryKeys.toursOverview(claims?.sub, groupUserIds),
-    enabled: Boolean(accessToken && isAuthenticated),
+    enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
     queryFn: () =>
       authorizedRequest((token) =>
         fetchTours(token, groupUserIds)
@@ -808,7 +1148,7 @@ export function useTourDetailQuery(
   return useQuery<TourDetailData>({
     ...REMOTE_VISIT_REFETCH_OPTIONS,
     queryKey: queryKeys.tourDetail(claims?.sub, tourId, groupUserIds),
-    enabled: Boolean(accessToken && isAuthenticated && tourId),
+    enabled: Boolean(accessToken && isAuthenticated && claims?.sub && tourId),
     placeholderData: () => {
       if (!tourId) {
         return undefined;
@@ -830,8 +1170,16 @@ export function useTourDetailQuery(
     },
     queryFn: () =>
       authorizedRequest(async (token) => {
+        const tourDetailKey = queryKeys.tourDetail(claims?.sub, tourId, groupUserIds);
+        const isRefresh = queryClient.getQueryData(tourDetailKey) !== undefined;
+        const cachedTours = isRefresh
+          ? undefined
+          : getReusableQueryData<Tour[]>(queryClient, [
+              queryKeys.toursOverview(claims?.sub, groupUserIds),
+            ]);
+        const cachedTour = cachedTours?.find((tour) => tour.ID === tourId);
         const [tour, path] = await Promise.all([
-          fetchTourById(token, tourId!, groupUserIds),
+          cachedTour ? Promise.resolve(cachedTour) : fetchTourById(token, tourId!, groupUserIds),
           fetchTourPath(token, tourId!),
         ]);
 
@@ -844,11 +1192,20 @@ export function usePointsOfInterestQuery() {
   const claims = useIdTokenClaims<AuthClaims>();
   const { accessToken, isAuthenticated } = useAuth();
   const authorizedRequest = useAuthorizedRequest();
+  const queryClient = useQueryClient();
 
   return useQuery<PointOfInterest[]>({
     queryKey: queryKeys.pointsOfInterest(claims?.sub),
-    enabled: Boolean(accessToken && isAuthenticated),
-    queryFn: () => authorizedRequest((token) => fetchAllPointsOfInterest(token)),
+    enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
+    queryFn: () =>
+      authorizedRequest(async (token) => {
+        const [overview, inactiveStamps, parkingSpots] = await Promise.all([
+          fetchSharedStampsOverview(queryClient, token, claims?.sub),
+          fetchSharedInactiveStampPois(queryClient, token, claims?.sub),
+          fetchSharedParkingSpots(queryClient, token, claims?.sub),
+        ]);
+        return buildPointsOfInterestFromCatalog(overview.stamps, parkingSpots, inactiveStamps);
+      }),
   });
 }
 
@@ -972,5 +1329,20 @@ export function useUpdateTourNameMutation(tourId?: string) {
         }),
       ]);
     },
+  });
+}
+
+
+
+
+export function useThemeCatalogQuery() {
+  const claims = useIdTokenClaims<AuthClaims>();
+  const { accessToken, isAuthenticated } = useAuth();
+  const authorizedRequest = useAuthorizedRequest();
+  return useQuery({
+    ...REMOTE_VISIT_REFETCH_OPTIONS,
+    queryKey: ['themeCatalog', claims?.sub],
+    enabled: Boolean(accessToken && isAuthenticated),
+    queryFn: () => authorizedRequest(fetchThemeCatalog),
   });
 }
