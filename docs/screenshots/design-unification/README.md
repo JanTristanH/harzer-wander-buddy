@@ -11,3 +11,6 @@ Der Impressum-Text wird nicht abgelegt, weil er echte Betreiberdaten enthält.
 | Melden und Blockieren | `before-melden-blockieren.png` | `after-melden-blockieren.png` |
 | Themenhefte | `before-themenhefte.png` | `after-themenhefte.png` |
 | Themenhefte (Gast) | `before-themenhefte-gast.png` | `after-themenhefte-gast.png` |
+| Profil bearbeiten | `before-profil-bearbeiten.png` | `after-profil-bearbeiten.png` |
+| Abzeichenalbum | `before-abzeichen.png` | `after-abzeichen.png` |
+| Abzeichendetails | `before-abzeichen-detail.png` | `after-abzeichen-detail.png` |
