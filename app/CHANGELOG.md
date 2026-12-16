@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.1.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.0.1...app-v2.1.0) (2026-12-16)
+
+
+### Features
+
+* **app:** Adminrechte im Adminbereich und auf Profilen verwalten ([#185](https://github.com/JanTristanH/harzer-wander-buddy/issues/185)) ([3aa6aae](https://github.com/JanTristanH/harzer-wander-buddy/commit/3aa6aae96d61461a887a439743d3d33810c2554c))
+* **app:** Bisheriges Konto nach Neuanmeldung übernehmen ([#182](https://github.com/JanTristanH/harzer-wander-buddy/issues/182)) ([b059ac5](https://github.com/JanTristanH/harzer-wander-buddy/commit/b059ac5bfa5ffedf3f3cda76d782c4e8a4591154))
+* **app:** Buddy bei Kontohinweisen und leeren Listen einmal animieren ([fbc4a2e](https://github.com/JanTristanH/harzer-wander-buddy/commit/fbc4a2e7c860818c20f9a966d412ac417a7632a1))
+* **app:** Buddy bei Kontohinweisen und leeren Listen einmal animieren ([0f1455e](https://github.com/JanTristanH/harzer-wander-buddy/commit/0f1455e0c021b54f255866683a6b0c963e1a6b63))
+* **app:** Buddy je nach Motiv winken, suchen und blättern lassen ([e80fcfd](https://github.com/JanTristanH/harzer-wander-buddy/commit/e80fcfdd7534640d2995f779c2d4a520718fce6f))
+* **app:** Fotos im Stempelheft-Scanner groß anzeigen und drehen ([#187](https://github.com/JanTristanH/harzer-wander-buddy/issues/187)) ([e011f45](https://github.com/JanTristanH/harzer-wander-buddy/commit/e011f458d60f3aa9f3bfbf0da90f9c9e1cab2e1f))
+* **app:** Nebenseiten und Sperransichten im Buddy-Design vereinheitlichen ([#183](https://github.com/JanTristanH/harzer-wander-buddy/issues/183)) ([57ef171](https://github.com/JanTristanH/harzer-wander-buddy/commit/57ef17118229dd392f98f8632951b1330db4ea78))
+* **app:** Onboarding als durchgehenden Ablauf mit Profil und überspringbarer Beispielrunde ([#186](https://github.com/JanTristanH/harzer-wander-buddy/issues/186)) ([77a1af4](https://github.com/JanTristanH/harzer-wander-buddy/commit/77a1af4564cae9c68731bbb8861c418fa48cec29))
+* **app:** Zweiter Tipp auf ein Tab-Symbol scrollt die Liste nach oben ([#188](https://github.com/JanTristanH/harzer-wander-buddy/issues/188)) ([a69f73e](https://github.com/JanTristanH/harzer-wander-buddy/commit/a69f73e70b8ba2c6870e8c088062869b98456f4f))
+
+
+### Bug Fixes
+
+* **app:** Erneutes Onboarding nach SSO-Anmeldung verhindern ([#184](https://github.com/JanTristanH/harzer-wander-buddy/issues/184)) ([9e90e51](https://github.com/JanTristanH/harzer-wander-buddy/commit/9e90e51e3d5114e8b2a1975b55580991af55d616))
+
 ## [2.0.1](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.0.0...app-v2.0.1) (2026-12-16)
 
 
