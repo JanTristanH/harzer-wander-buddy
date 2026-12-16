@@ -1,7 +1,8 @@
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React, { useCallback, useMemo, useState } from 'react';
+import { useScrollToTop } from '@react-navigation/native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -216,6 +217,8 @@ function BuddySuggestionCard({ route, index, saved, onPress }: { route: HikingRo
 }
 
 export default function ToursTabScreen() {
+  const listRef = useRef<FlatList<ToursListItem>>(null);
+  useScrollToTop(listRef);
   const router = useRouter();
   const requireSignIn = useRequireSignInAction();
   const insets = useSafeAreaInsets();
@@ -497,6 +500,7 @@ export default function ToursTabScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <FlatList
+        ref={listRef}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.listContent}
         data={listItems}

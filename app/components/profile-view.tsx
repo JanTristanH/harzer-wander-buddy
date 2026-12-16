@@ -512,7 +512,11 @@ export function ProfileErrorState({
   );
 }
 
-export function ProfileView({ data, children }: React.PropsWithChildren<{ data: ProfileViewModel }>) {
+export function ProfileView({
+  data,
+  children,
+  scrollRef,
+}: React.PropsWithChildren<{ data: ProfileViewModel; scrollRef?: React.Ref<ScrollView> }>) {
   const badges = useBadgeAlbum(data.badgeUserId);
   const selectedFrame = badges.data?.entries.find(entry => entry.id === badges.data?.selection.frame)?.frame;
   const selectedTitle = badgeTitle(badges.data);
@@ -582,6 +586,7 @@ export function ProfileView({ data, children }: React.PropsWithChildren<{ data: 
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView
+        ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
         contentInset={{ bottom: 160 }}
