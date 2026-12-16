@@ -69,7 +69,7 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
         <Image
           source={reducedMotion
             ? require('@/assets/images/buddy/welcome.png')
-            : require('@/assets/images/buddy/welcome.webp')}
+            : require('@/assets/images/buddy/welcome-animation.webp')}
           contentFit="contain"
           style={styles.welcome}
         />

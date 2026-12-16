@@ -120,9 +120,13 @@ describe('Expo backend configuration', () => {
   });
 });
 
-it('requires isolated configured EAS preview authentication', () => {
+it('requires explicitly configured EAS preview authentication', () => {
   expect(() => createExpoConfig({ EAS_BUILD_PROFILE: 'production', EXPO_PUBLIC_AUTH_MODE: 'basic' })).toThrow('cannot use local Basic');
   expect(() => createExpoConfig({ EAS_BUILD_PROFILE: 'preview' })).toThrow('explicit HTTPS');
-  expect(() => createExpoConfig({ EAS_BUILD_PROFILE: 'preview', EXPO_PUBLIC_BACKEND_URL: 'https://app.harzer-wander-buddy.de',
-    EXPO_PUBLIC_SUPABASE_URL: 'https://staging.supabase.co', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test' })).toThrow('isolated staging');
+});
+
+it('allows EAS preview builds against the production backend', () => {
+  expect(() => createExpoConfig({ EAS_BUILD_PROFILE: 'preview', EAS_BUILD_PLATFORM: 'android',
+    EXPO_PUBLIC_BACKEND_URL: 'https://app.harzer-wander-buddy.de', EXPO_PUBLIC_SUPABASE_URL: 'https://project.supabase.co',
+    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: 'maps-key' })).not.toThrow();
 });
