@@ -17,7 +17,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 ## Stempelstellen und Stempeln
 
 - [ ] **Horizontales Scrollen der Filter sichtbar machen.** In der Stempelstellenliste und im Stempelvergleich fremder Profile per Randverlauf, Schatten oder Scrollhinweis zeigen, dass weitere Filter vorhanden sind. (16.12., 22:13 und 22:48) [Stempelstellen](bilder/16_2213_filterleiste.jpeg) · [Profilvergleich](bilder/16_2248_filterverlauf.jpeg)
-- [ ] **Quellenzeile bei Sonderstempeln entfernen.** Die gesamte Zeile „Quelle“ aus der Sonderstempelansicht entfernen. Das geteilte „Kleine Schloss Blankenburg“ ist das Beispiel aus dem Test. (16.12., 22:12–22:14)
+- [x] **Quellenzeile bei Sonderstempeln entfernen.** Die gesamte Zeile „Quelle“ aus der Sonderstempelansicht entfernen. Das geteilte „Kleine Schloss Blankenburg“ ist das Beispiel aus dem Test. (16.12., 22:12–22:14) Erledigt: Die Zeile „Offizielle Quelle · geprüft am …“ ist aus der Sonderstempelkarte entfernt, Jest-Test ergänzt und im Web am „Kleinen Schloss Blankenburg“ geprüft. [Screenshot](../../screenshots/sonderstempel-ohne-quellenzeile.png)
 - [ ] **Feedback beim normalen Stempeln stabilisieren.** Defekte Animation, Flackern, Synchronisierung und doppelte Erfolgsmeldung prüfen. Liste und Karte sollen den neuen Zustand ohne Flackern zeigen und die vorgesehene Animation abspielen. (16.12., 22:26–22:27)
 - [ ] **Besuche in Stempeldetails weiter oben anzeigen.** Änderungen nach dem Stempeln sollen dort sofort erkennbar sein. (16.12., 22:27)
 - [ ] **Stempelheft-Fotos zoombar machen.** In der Fotoansicht die Doppelseite vergrößern können. (16.12., 22:43) [Bild](bilder/16_2243_fotozoom.jpeg)
