@@ -3,11 +3,12 @@ import { useMotionPreference } from '@/hooks/motion-preference';
 import { MotionButton } from '@/components/ui/motion';
 import { Image } from 'expo-image';
 import { Link, Redirect } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Animated,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -26,6 +27,13 @@ import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
 
 const logo = require('@/assets/images/icon.png');
 
+const accountTabs = [
+  { id: 'login', label: 'Anmelden' },
+  { id: 'signup', label: 'Registrieren' },
+] as const;
+type AccountTab = (typeof accountTabs)[number]['id'];
+type FormMode = AccountTab | 'recovery';
+
 export default function LoginScreen() {
   return isStaticWebsite ? <StaticLoginRedirect /> : <LiveLoginScreen />;
 }
@@ -36,16 +44,33 @@ function StaticLoginRedirect() {
 }
 
 function LiveLoginScreen() {
-  const { authError, configError, currentUserProfile, hasCompletedOnboarding, isAuthenticated, isLoading, login, signup, resetPassword, updatePassword, passwordRecovery, authNotice, loginWithProvider } =
+  const { clearAuthFeedback, authError, configError, currentUserProfile, hasCompletedOnboarding, isAuthenticated, isLoading, login, signup, resetPassword, updatePassword, passwordRecovery, authNotice, loginWithProvider } =
     useAuth();
 
   const goBack = useBuddyBack('/(tabs)');
   const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+  const [passwords, setPasswords] = useState({ login: '', signup: '', recovery: '' });
+  const [tab, setTab] = useState<AccountTab>('login');
+  const [feedbackMode, setFeedbackMode] = useState<FormMode>('login');
+  const isBasic = appConfig.authMode === 'basic';
+  const showTabs = !isBasic && !passwordRecovery;
+  const mode = passwordRecovery ? 'recovery' : showTabs ? tab : 'login';
+  const isSignup = mode === 'signup';
+  const submitted = useRef(false);
+  function beginAction() {
+    submitted.current = true;
+    setFeedbackMode(mode);
+  }
+  // Leave incoming callback errors intact until this form has handled an action.
+  useEffect(() => () => {
+    if (submitted.current) clearAuthFeedback?.();
+  }, [clearAuthFeedback]);
+  const tabRefs = useRef<Partial<Record<AccountTab, ComponentRef<typeof Pressable> | null>>>({});
   const reduced = useMotionPreference();
   const shake = React.useRef(new Animated.Value(0)).current;
   const [edited, setEdited] = useState(false);
-  const invalid = !edited && !configError && !passwordRecovery && authError === INVALID_CREDENTIALS;
+  const showFeedback = mode === feedbackMode || passwordRecovery;
+  const invalid = mode === 'login' && showFeedback && !edited && !configError && authError === INVALID_CREDENTIALS;
   useEffect(() => {
     shake.setValue(0);
     if (!invalid || reduced) return;
@@ -54,7 +79,6 @@ function LiveLoginScreen() {
     animation.start();
     return () => animation.stop();
   }, [invalid, reduced, shake]);
-  const isBasic = appConfig.authMode === 'basic';
   const [resumePlan, setResumePlan] = useState<boolean | null>(null);
   const signedIn = isAuthenticated && !isLoading && !passwordRecovery;
 
@@ -74,12 +98,37 @@ function LiveLoginScreen() {
     return <Redirect href={hasCompletedOnboarding && !resumePlan ? '/(tabs)' : '/onboarding'} />;
   }
 
-  const errorMessage = configError || (edited && authError === INVALID_CREDENTIALS ? null : authError);
+  const hideCredentialError = mode === 'login' && edited && authError === INVALID_CREDENTIALS;
+  const errorMessage = configError || (showFeedback && !hideCredentialError ? authError : null);
 
-  const providers = !isBasic && !passwordRecovery
+  const providers = showTabs
     ? (appConfig.supabaseOAuthProviders || '').split(',').map(provider => provider.trim()).filter(Boolean)
     : [];
   const blocked = !!configError || isLoading;
+  const usernameLabel = isBasic ? 'Nutzername' : 'E-Mail';
+  const actionLabel = passwordRecovery ? 'Neues Passwort speichern' : isSignup ? 'Konto erstellen' : 'Anmelden';
+
+  function handleTabKey(event: KeyboardEvent, current: AccountTab) {
+    if (isLoading || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    let next: AccountTab;
+    switch (event.key) {
+      case 'ArrowLeft':
+      case 'ArrowRight':
+        next = current === 'login' ? 'signup' : 'login';
+        break;
+      case 'Home':
+        next = 'login';
+        break;
+      case 'End':
+        next = 'signup';
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    setTab(next);
+    tabRefs.current[next]?.focus();
+  }
 
   return (
     <BuddyBackground>
@@ -96,69 +145,130 @@ function LiveLoginScreen() {
             <Text style={styles.brandName}>Harzer{'\n'}Wander Buddy</Text>
           </View>
 
-          {providers.length ? (
-            <View style={styles.section}>
-              <Text accessibilityRole="header" style={styles.heading}>Mit Social Account anmelden</Text>
-              {providers.map(provider => (
-                <MotionButton
-                  key={provider}
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: blocked }}
-                  disabled={blocked}
-                  onPress={() => void loginWithProvider?.(provider)}
-                  style={[styles.providerButton, blocked && styles.disabled]}>
-                  <View style={styles.providerLogo}><ProviderLogo provider={provider} /></View>
-                  <Text style={styles.providerLabel}>{`Mit ${providerName(provider)} anmelden`}</Text>
-                </MotionButton>
-              ))}
-              <Text style={styles.divider}>ODER</Text>
+          {showTabs ? (
+            <View accessibilityRole="tablist" accessibilityLabel="Konto" style={styles.tabList}>
+              {accountTabs.map(({ id, label }) => {
+                const selected = id === tab;
+                return (
+                  <Pressable
+                    key={id}
+                    ref={element => { tabRefs.current[id] = element; }}
+                    nativeID={`account-tab-${id}`}
+                    accessibilityRole="tab"
+                    accessibilityLabel={label}
+                    accessibilityState={{ selected, disabled: isLoading }}
+                    aria-controls={`account-panel-${id}`}
+                    aria-selected={selected}
+                    {...(Platform.OS === 'web' ? { onKeyDown: (event: KeyboardEvent) => handleTabKey(event, id) } : {})}
+                    tabIndex={Platform.OS === 'web' ? (selected && !isLoading ? 0 : -1) : undefined}
+                    disabled={isLoading}
+                    onPress={() => setTab(id)}
+                    style={({ pressed }) => [styles.tab, selected && styles.selectedTab, pressed && styles.pressedTab]}>
+                    <Text style={[styles.tabLabel, selected && styles.selectedTabLabel]}>{label}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
           ) : null}
 
-          <View style={styles.panel}>
-            <Text accessibilityRole="header" style={styles.heading}>
-              {passwordRecovery ? 'Neues Passwort festlegen' : isBasic ? 'Mit Nutzernamen anmelden' : 'Mit deiner E-Mail-Adresse anmelden'}
-            </Text>
-            {errorMessage ? <Text accessibilityRole="alert" style={styles.errorText}>{errorMessage}</Text> : null}
-            {authNotice ? <Text style={styles.copy}>{authNotice}</Text> : null}
-
-            <View style={styles.fields}>
-              {!passwordRecovery ? (
-                <TextInput accessibilityLabel={isBasic ? 'Nutzername' : 'E-Mail'} placeholder={isBasic ? 'Nutzername' : 'E-Mail-Adresse'}
-                  placeholderTextColor={BuddyColors.placeholder} autoCapitalize="none" keyboardType={isBasic ? 'default' : 'email-address'}
-                  autoComplete="username" value={username} onChangeText={value => { setEdited(true); setUsername(value); }} style={styles.input} />
-              ) : null}
-              <Animated.View style={{ transform: [{ translateX: shake }] }}>
-                <TextInput accessibilityLabel="Passwort" placeholder="Passwort" placeholderTextColor={BuddyColors.placeholder} secureTextEntry
-                  autoComplete={passwordRecovery ? 'new-password' : 'current-password'} value={password}
-                  onChangeText={value => { setEdited(true); setPassword(value); }}
-                  style={[styles.input, invalid && { borderColor: '#b42318' }]} />
-              </Animated.View>
-            </View>
-
-            {!isBasic && !passwordRecovery ? (
-              <MotionButton accessibilityRole="link" onPress={() => void resetPassword?.(username)} style={styles.forgotLink}>
-                <Text style={styles.forgotLabel}>Passwort vergessen?</Text>
-              </MotionButton>
+          <View
+            key={mode}
+            role={showTabs ? 'tabpanel' : undefined}
+            nativeID={showTabs ? `account-panel-${tab}` : undefined}
+            aria-labelledby={showTabs ? `account-tab-${tab}` : undefined}
+            style={styles.formSection}>
+            {providers.length ? (
+              <View style={styles.section}>
+                <Text accessibilityRole="header" style={styles.heading}>{isSignup ? 'Mit Social Account registrieren' : 'Mit Social Account anmelden'}</Text>
+                {providers.map(provider => (
+                  <MotionButton
+                    key={provider}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: blocked }}
+                    disabled={blocked}
+                    onPress={() => {
+                      beginAction();
+                      void loginWithProvider?.(provider);
+                    }}
+                    style={[styles.providerButton, blocked && styles.disabled]}>
+                    <View style={styles.providerLogo}><ProviderLogo provider={provider} /></View>
+                    <Text style={styles.providerLabel}>{`Mit ${providerName(provider)} ${isSignup ? 'registrieren' : 'anmelden'}`}</Text>
+                  </MotionButton>
+                ))}
+                <Text style={styles.divider}>ODER</Text>
+              </View>
             ) : null}
 
-            <PageButton
-              disabled={blocked}
-              label={isLoading ? 'Wird vorbereitet...' : passwordRecovery ? 'Neues Passwort speichern' : 'Anmelden'}
-              onPress={() => {
-                setEdited(false);
-                void (passwordRecovery ? updatePassword?.(password) : login(username, password));
-              }}
-              variant="primary"
-            />
-          </View>
+            <View style={styles.panel}>
+              <Text accessibilityRole="header" style={styles.heading}>
+                {passwordRecovery ? 'Neues Passwort festlegen' : isSignup ? 'Dein neues Konto' : isBasic ? 'Mit Nutzernamen anmelden' : 'Mit deiner E-Mail-Adresse anmelden'}
+              </Text>
+              {errorMessage ? <Text accessibilityRole="alert" style={styles.errorText}>{errorMessage}</Text> : null}
+              {showFeedback && authNotice ? (
+                <Text aria-live="polite" accessibilityLiveRegion="polite" style={styles.copy}>{authNotice}</Text>
+              ) : null}
 
-          {!isBasic && !passwordRecovery ? (
-            <View style={styles.section}>
-              <Text accessibilityRole="header" style={styles.heading}>Du hast noch kein Konto?</Text>
-              <Text style={styles.copy}>Bestehende Konten: Deine bisherigen App-Daten bleiben erhalten. Nach der erneuten Registrierung muss der Support die Kontozuordnung anhand eines Besitznachweises bestätigen. Gleiche E-Mail-Adressen werden nicht automatisch verknüpft.</Text>
-              <PageButton disabled={blocked} label="Konto erstellen" onPress={() => void signup(username, password)} variant="secondary" />
+              <View style={styles.fields}>
+                {!passwordRecovery ? (
+                  <View style={styles.field}>
+                    <Text style={styles.fieldLabel}>{usernameLabel}</Text>
+                    <TextInput accessibilityLabel={usernameLabel} autoCapitalize="none" keyboardType={isBasic ? 'default' : 'email-address'}
+                      autoComplete={isSignup ? 'email' : 'username'} value={username}
+                      onChangeText={value => { setEdited(true); setUsername(value); }} style={styles.input} />
+                  </View>
+                ) : null}
+                <View style={styles.field}>
+                  <Text style={styles.fieldLabel}>Passwort</Text>
+                  <Animated.View style={{ transform: [{ translateX: shake }] }}>
+                    <TextInput accessibilityLabel="Passwort" secureTextEntry
+                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={passwords[mode]}
+                      onChangeText={value => {
+                        if (mode === 'login') setEdited(true);
+                        setPasswords(previous => ({ ...previous, [mode]: value }));
+                      }}
+                      style={[styles.input, invalid && { borderColor: '#b42318' }]} />
+                  </Animated.View>
+                </View>
+              </View>
+
+              {showTabs && !isSignup ? (
+                <MotionButton
+                  accessibilityRole="link"
+                  accessibilityState={{ disabled: blocked }}
+                  disabled={blocked}
+                  onPress={() => {
+                    beginAction();
+                    void resetPassword?.(username);
+                  }}
+                  style={[styles.forgotLink, blocked && styles.disabled]}>
+                  <Text style={styles.forgotLabel}>Passwort vergessen?</Text>
+                </MotionButton>
+              ) : null}
+
+              <PageButton
+                disabled={blocked}
+                label={isLoading ? 'Wird vorbereitet...' : actionLabel}
+                onPress={() => {
+                  setEdited(false);
+                  beginAction();
+                  if (passwordRecovery) void updatePassword?.(passwords.recovery);
+                  else if (isSignup) void signup(username, passwords.signup);
+                  else void login(username, passwords.login);
+                }}
+                variant="primary"
+              />
             </View>
+
+            {isSignup ? (
+              <Text style={styles.copy}>Bestehende Konten: Deine bisherigen App-Daten bleiben erhalten. Nach der erneuten Registrierung muss der Support die Kontozuordnung anhand eines Besitznachweises bestätigen. Gleiche E-Mail-Adressen werden nicht automatisch verknüpft.</Text>
+            ) : null}
+          </View>
+          {showTabs && Platform.OS === 'web' ? (
+            <View
+              key={isSignup ? 'login' : 'signup'}
+              nativeID={`account-panel-${isSignup ? 'login' : 'signup'}`}
+              style={styles.hiddenPanel}
+            />
           ) : null}
 
           <Text style={styles.copy}>Dein Profilname und Profilbild sind für andere angemeldete Nutzer auffindbar. Informationen über Standort, Kontodaten und Löschung findest du unter Datenschutz.</Text>
@@ -186,6 +296,19 @@ const styles = StyleSheet.create({
   brand: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   logo: { width: 64, height: 64, borderRadius: 16 },
   brandName: { flexShrink: 1, color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 24, lineHeight: 28 },
+  tabList: {
+    flexDirection: 'row', gap: 4, padding: 4, backgroundColor: BuddyColors.secondary, borderRadius: 18,
+  },
+  tab: {
+    flex: 1, minHeight: Design.touch, alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 8, paddingVertical: 8, borderRadius: 14, borderWidth: 2, borderColor: 'transparent',
+  },
+  selectedTab: { backgroundColor: BuddyColors.selected, borderColor: BuddyColors.accent },
+  pressedTab: { opacity: 0.88 },
+  tabLabel: { color: BuddyColors.onSecondary, fontSize: 15, textAlign: 'center' },
+  selectedTabLabel: { color: BuddyColors.titleText, fontWeight: '700' },
+  formSection: { gap: 20 },
+  hiddenPanel: { display: 'none' },
   section: { gap: 14 },
   heading: { color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 24, lineHeight: 30 },
   providerButton: {
@@ -197,6 +320,8 @@ const styles = StyleSheet.create({
   divider: { color: BuddyColors.eyebrow, fontSize: 12, fontWeight: '700', letterSpacing: 2, marginTop: 4 },
   panel: { backgroundColor: BuddyColors.selected, borderRadius: 24, padding: 20, gap: 16 },
   fields: { gap: 12 },
+  field: { gap: 6 },
+  fieldLabel: { color: BuddyColors.titleText, fontSize: 13, fontWeight: '600' },
   input: {
     minHeight: 56, borderWidth: 1, borderColor: BuddyColors.inputBorder, borderRadius: 16, backgroundColor: '#FFFFFF',
     paddingHorizontal: 16, paddingVertical: 14, color: BuddyColors.titleText, fontSize: 17,

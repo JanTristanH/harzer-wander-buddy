@@ -44,6 +44,17 @@ beforeEach(() => { mockAuthMode = 'sso'; mockProviders = ''; });
 
 describe('LoginScreen user interaction', () => {
 
+  it('clears form feedback on exit without discarding incoming callback errors on mount', () => {
+    const clearAuthFeedback = jest.fn();
+    mockUseAuth.mockReturnValue(buildAuth({ clearAuthFeedback, authError: 'Link abgelaufen' }));
+    const view = render(<LoginScreen />);
+    expect(screen.getByText('Link abgelaufen')).toBeTruthy();
+    expect(clearAuthFeedback).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByRole('button', { name: 'Anmelden' }));
+    view.unmount();
+    expect(clearAuthFeedback).toHaveBeenCalledTimes(1);
+  });
+
   it('submits Basic credentials from the form and hides signup', () => {
     mockAuthMode = 'basic';
     const login = jest.fn();
@@ -53,6 +64,7 @@ describe('LoginScreen user interaction', () => {
     fireEvent.changeText(screen.getByLabelText('Passwort'), 'test-password');
     fireEvent.press(screen.getByText('Anmelden'));
     expect(login).toHaveBeenCalledWith('user1@hwb.de', 'test-password');
+    expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByText('Konto erstellen')).toBeNull();
   });
 
@@ -62,27 +74,74 @@ describe('LoginScreen user interaction', () => {
     render(<LoginScreen />);
 
     expect(screen.getByText('Missing OAuth config')).toBeTruthy();
-    fireEvent.press(screen.getByText('Anmelden'));
+    fireEvent.press(screen.getByRole('button', { name: 'Anmelden' }));
 
     expect(login).not.toHaveBeenCalled();
   });
 });
 
-it('submits Supabase signup and password reset using the entered email', () => {
-  const signup = jest.fn(), resetPassword = jest.fn();
-  mockUseAuth.mockReturnValue(buildAuth({ signup, resetPassword }));
+it('offers signup before form entry and submits only the active tab’s password', () => {
+  const signup = jest.fn();
+  const login = jest.fn();
+  const resetPassword = jest.fn();
+  mockUseAuth.mockReturnValue(buildAuth({ signup, login, resetPassword }));
   render(<LoginScreen />);
+
+  expect(screen.getByRole('tab', { name: 'Anmelden', selected: true })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Konto erstellen' })).toBeNull();
   fireEvent.changeText(screen.getByLabelText('E-Mail'), 'test@example.invalid');
+  fireEvent.changeText(screen.getByLabelText('Passwort'), 'login-password');
+  fireEvent.press(screen.getByRole('tab', { name: 'Registrieren' }));
+
+  expect(screen.getByRole('tab', { name: 'Registrieren', selected: true })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Anmelden' })).toBeNull();
+  expect(screen.queryByText('Passwort vergessen?')).toBeNull();
+  expect(screen.getByLabelText('E-Mail')).toHaveDisplayValue('test@example.invalid');
+  expect(screen.getByLabelText('Passwort')).toHaveDisplayValue('');
+  expect(screen.getByLabelText('Passwort')).toHaveProp('autoComplete', 'new-password');
   fireEvent.changeText(screen.getByLabelText('Passwort'), 'test-only-password');
-  fireEvent.press(screen.getByText('Konto erstellen'));
+  fireEvent.press(screen.getByRole('button', { name: 'Konto erstellen' }));
   expect(signup).toHaveBeenCalledWith('test@example.invalid', 'test-only-password');
+  expect(login).not.toHaveBeenCalled();
+
+  fireEvent.press(screen.getByRole('tab', { name: 'Anmelden' }));
+  expect(screen.getByLabelText('Passwort')).toHaveDisplayValue('login-password');
+  expect(screen.getByLabelText('Passwort')).toHaveProp('autoComplete', 'current-password');
   fireEvent.press(screen.getByText('Passwort vergessen?'));
   expect(resetPassword).toHaveBeenCalledWith('test@example.invalid');
+  fireEvent.press(screen.getByRole('button', { name: 'Anmelden' }));
+  expect(login).toHaveBeenCalledWith('test@example.invalid', 'login-password');
 });
+
+it('keeps auth feedback with the form that submitted and blocks tab switches while busy', () => {
+  const invalidCredentials = 'Nutzername oder Passwort ist falsch.';
+  mockUseAuth.mockReturnValue(buildAuth({ authError: invalidCredentials }));
+  const view = render(<LoginScreen />);
+  expect(screen.getByRole('alert')).toHaveTextContent(invalidCredentials);
+
+  fireEvent.press(screen.getByRole('tab', { name: 'Registrieren' }));
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'Konto erstellen' }));
+
+  mockUseAuth.mockReturnValue(buildAuth({ isLoading: true }));
+  view.rerender(<LoginScreen />);
+  fireEvent.press(screen.getByRole('tab', { name: 'Anmelden', disabled: true }));
+  expect(screen.getByRole('tab', { name: 'Registrieren', selected: true })).toBeTruthy();
+
+  const signupNotice = 'Bitte bestätige deine E-Mail-Adresse über den zugesandten Link auf diesem Gerät.';
+  mockUseAuth.mockReturnValue(buildAuth({ authNotice: signupNotice }));
+  view.rerender(<LoginScreen />);
+  expect(screen.getByText(signupNotice)).toBeTruthy();
+  fireEvent.press(screen.getByRole('tab', { name: 'Anmelden' }));
+  expect(screen.queryByText(signupNotice)).toBeNull();
+});
+
 it('allows an authenticated recovery session to submit a new password', () => {
   const updatePassword = jest.fn();
   mockUseAuth.mockReturnValue(buildAuth({ isAuthenticated: true, passwordRecovery: true, updatePassword }));
   render(<LoginScreen />);
+  expect(screen.queryByRole('tab')).toBeNull();
+  expect(screen.queryByLabelText('E-Mail')).toBeNull();
   fireEvent.changeText(screen.getByLabelText('Passwort'), 'new-test-only-password');
   fireEvent.press(screen.getByText('Neues Passwort speichern'));
   expect(updatePassword).toHaveBeenCalledWith('new-test-only-password');
@@ -109,6 +168,11 @@ it('shows configured social providers above the email form and starts the provid
   expect(screen.getByText('Mit Apple anmelden')).toBeTruthy();
   fireEvent.press(screen.getByText('Mit Google anmelden'));
   expect(loginWithProvider).toHaveBeenCalledWith('google');
+  fireEvent.press(screen.getByRole('tab', { name: 'Registrieren' }));
+  fireEvent.press(screen.getByText('Mit Apple registrieren'));
+  expect(loginWithProvider).toHaveBeenLastCalledWith('apple');
+  fireEvent.press(screen.getByRole('tab', { name: 'Anmelden' }));
+  expect(screen.getByText('Mit Google anmelden')).toBeTruthy();
 });
 
 it('hides the social section when no provider is configured and in Basic mode', () => {
