@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Platform, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -18,9 +18,20 @@ export function ZoomablePhoto({ uri, accessibilityLabel }: { uri: string; access
     Image.getSize(uri, (width, height) => setAspect(width / height), () => {});
   }, [uri]);
   const photo = containSize(frame, aspect);
+  const { width: photoWidth, height: photoHeight } = photo;
   const scale = useSharedValue(1);
   const x = useSharedValue(0);
   const y = useSharedValue(0);
+
+  // A new frame or late aspect ratio can shrink the allowed offset; pull the photo back inside.
+  useEffect(() => {
+    const zoom = { scale: scale.get(), x: x.get(), y: y.get() };
+    const next = clampZoom(zoom, frame, { width: photoWidth, height: photoHeight });
+    if (next.x !== zoom.x || next.y !== zoom.y) {
+      x.set(next.x);
+      y.set(next.y);
+    }
+  }, [frame, photoWidth, photoHeight, scale, x, y]);
 
   function current(): PhotoZoom {
     'worklet';
@@ -51,8 +62,10 @@ export function ZoomablePhoto({ uri, accessibilityLabel }: { uri: string; access
       apply(clampZoom(next, frame, photo), false);
     })
     .onEnd(settle);
+  // Follow the centre of all fingers: on Android Pan otherwise tracks the last finger and drifts while pinching.
   const pan = Gesture.Pan()
     .withTestId('zoomable-photo-pan')
+    .averageTouches(true)
     .onChange(({ changeX, changeY }) => {
       const zoom = current();
       apply(clampZoom({ ...zoom, x: zoom.x + changeX, y: zoom.y + changeY }, frame, photo), false);
@@ -64,6 +77,22 @@ export function ZoomablePhoto({ uri, accessibilityLabel }: { uri: string; access
       if (success) scheduleOnRN(setZoomed, toggle(tapX - frame.width / 2, tapY - frame.height / 2));
     });
   const gesture = Gesture.Race(doubleTap, Gesture.Simultaneous(pinch, pan));
+
+  function toggleFromAccessibility() {
+    setZoomed(toggle(0, 0));
+  }
+  // Web: focusable with Tab, Enter or Space toggles the zoom.
+  const webKeyboard =
+    Platform.OS === 'web'
+      ? ({
+          focusable: true,
+          onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            toggleFromAccessibility();
+          },
+        } as object)
+      : {};
 
   const transform = useAnimatedStyle(() => ({
     transform: [{ translateX: x.get() }, { translateY: y.get() }, { scale: scale.get() }],
@@ -82,7 +111,9 @@ export function ZoomablePhoto({ uri, accessibilityLabel }: { uri: string; access
         accessibilityValue={{ text: zoomed ? 'Vergrößert' : 'Originalgröße' }}
         accessibilityHint={zoomed ? 'Doppeltippen setzt die Ansicht zurück.' : 'Doppeltippen vergrößert das Foto.'}
         accessibilityActions={[{ name: 'activate', label: zoomed ? 'Zurücksetzen' : 'Vergrößern' }]}
-        onAccessibilityAction={() => setZoomed(toggle(0, 0))}>
+        onAccessibilityAction={toggleFromAccessibility}
+        onAccessibilityTap={toggleFromAccessibility}
+        {...webKeyboard}>
         <Animated.View style={[photo, transform]}>
           <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
         </Animated.View>
