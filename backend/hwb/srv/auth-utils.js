@@ -67,6 +67,19 @@ function pickProfileClaimsFromExternalUser(externalUser = {}) {
   };
 }
 
+// Placeholders (ID or full address) are replaced; names the user chose are kept.
+function deriveDisplayNameFromEmail(email) {
+  if (typeof email !== 'string') return null;
+  const [local] = email.trim().split('@');
+  const words = local.split('+')[0].split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const name = words.map(word => word[0].toLocaleUpperCase('de-DE') + word.slice(1)).join(' ');
+  return name.slice(0, 80) || null;
+}
+
+function isPlaceholderName(name, ...identifiers) {
+  return !name?.trim() || identifiers.some(identifier => identifier && name === identifier);
+}
+
 function setCachedExternalUserClaims(userId, claims = {}) {
   if (!userId) {
     return;
@@ -95,13 +108,18 @@ async function upsertExternalUser(claims = {}) {
         const link = await tx.run(cds.ql.SELECT.one.from('hwb.db.AuthIdentities').where({ subject: claims.providerSubject }));
         if (link && link.internalId !== claims.sub) return null;
       }
+      const email = claims.email ?? existingUser?.email ?? null;
+      const providedName = claims.name ?? claims.nickname;
+      const keepName = !isPlaceholderName(existingUser?.name, existingUser?.ID, claims.providerSubject, email, existingUser?.email);
       const entry = {
         ID: claims.sub,
-        email: claims.email ?? existingUser?.email ?? null,
+        email,
         email_verified: claims.email_verified ?? existingUser?.email_verified ?? null,
         family_name: claims.family_name ?? existingUser?.family_name ?? null,
         given_name: claims.given_name ?? existingUser?.given_name ?? null,
-        name: existingUser?.name ?? claims.name ?? claims.nickname ?? claims.sub,
+        name: keepName ? existingUser.name
+          : (isPlaceholderName(providedName, claims.sub, claims.providerSubject, email) ? null : providedName)
+            ?? deriveDisplayNameFromEmail(email) ?? existingUser?.name ?? claims.sub,
         nickname: claims.nickname ?? existingUser?.nickname ?? null,
         picture: existingUser?.contentRestricted ? null : existingUser?.picture ?? claims.picture ?? null,
         sid: claims.sid ?? existingUser?.sid ?? null,
@@ -157,6 +175,7 @@ function clearExternalUserCaches(id) {
 
 module.exports = {
   clearExternalUserCaches,
+  deriveDisplayNameFromEmail,
   SupabaseUser,
   buildCapUserFromClaims,
   getRoleClaimKey,
