@@ -18,10 +18,10 @@ export function filterFeedback(pressed: boolean, reducedMotion: boolean) {
   return reducedMotion ? styles.pressed : styles.pressedScale;
 }
 
-export function StampCatalogFilters({ type, theme, themes, onTypeChange, onThemeChange, automatic = false, themeOnly = false, includeBadgeRelevant = false }: {
+export function StampCatalogFilters({ type, theme, themes, onTypeChange, onThemeChange, automatic = false, themeOnly = false, includeBadgeRelevant = false, bleed = 0 }: {
   type: StampTypeFilter; theme: string; themes: string[];
   onTypeChange: (type: StampTypeFilter) => void; onThemeChange: (theme: string) => void;
-  automatic?: boolean; themeOnly?: boolean; includeBadgeRelevant?: boolean;
+  automatic?: boolean; themeOnly?: boolean; includeBadgeRelevant?: boolean; bleed?: number;
 }) {
   const reducedMotion = useReduceMotion();
   const surface = automatic ? Design.color.surface : Design.color.canvas;
@@ -37,12 +37,12 @@ export function StampCatalogFilters({ type, theme, themes, onTypeChange, onTheme
   }
   return <View style={styles.container}>
     {!themeOnly ? <><Text style={styles.caption}>{automatic ? 'Standard: Sonderstempel erst bei näherem Zoom.' : 'Stempelart · Sonderstempel sind violett'}</Text>
-    <StampFilterScroll surface={surface}>
+    <StampFilterScroll surface={surface} bleed={bleed}>
       {(automatic ? ['auto', 'all', 'regular', 'special'] as const : ['all', 'regular', 'special'] as const).map(key => chip(key,
         { auto: 'Standard', all: 'Alle Arten', regular: 'Regulär (1–222)', special: 'Sonderstempel' }[key],
         type === key, () => onTypeChange(key)))}
     </StampFilterScroll></> : null}
-    {themes.length > 0 || includeBadgeRelevant ? <StampFilterScroll surface={surface}>
+    {themes.length > 0 || includeBadgeRelevant ? <StampFilterScroll surface={surface} bleed={bleed}>
       {chip('all-themes', 'Alle Themen', theme === '', () => onThemeChange(''))}
       {includeBadgeRelevant ? chip('badge-relevant', 'Abzeichenrelevant', theme === 'badge-relevant', () => onThemeChange('badge-relevant')) : null}
       {themes.map(key => chip(key, stampThemeLabels[key] || key, theme === key, () => onThemeChange(key)))}
@@ -50,36 +50,67 @@ export function StampCatalogFilters({ type, theme, themes, onTypeChange, onTheme
   </View>;
 }
 
-export function StampFilterScroll({ children, surface = Design.color.canvas }: React.PropsWithChildren<{ surface?: string }>) {
-  const filterEdgeColors = ['transparent', surface] as const;
+/** Width of the soft edge fade; wide enough that a chip under it reads as cut off even when a gap meets the edge. */
+export const FILTER_EDGE_FADE = 40;
+
+function transparentVersion(color: string, alpha: number) {
+  const hex = /^#([0-9a-f]{6})$/i.exec(color)?.[1];
+  if (!hex) return color;
+  const [r, g, b] = [0, 2, 4].map(index => parseInt(hex.slice(index, index + 2), 16));
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+/** Horizontal padding of the chip row without bleed. */
+const FILTER_ROW_PADDING = 2;
+
+/**
+ * Strength of each edge fade: grows over the first FADE px of chips hidden beyond an edge, so it never pops in
+ * and is gone once the last chip is fully visible. `inset` is the empty padding at each end of the row, which
+ * scrolling may reveal but which is no further filter.
+ */
+export function filterEdgeStrength({ offset, viewport, content, inset = 0 }: { offset: number; viewport: number; content: number; inset?: number }) {
+  if (viewport <= 0) return { left: 0, right: 0 };
+  // A shrunken row clamps the scroll position before the next scroll event reports it.
+  const position = Math.min(offset, Math.max(0, content - viewport));
+  const strength = (distance: number) => distance <= 1 ? 0 : Math.round(Math.min(1, distance / FILTER_EDGE_FADE) * 10) / 10;
+  return { left: strength(position - inset), right: strength(content - inset - viewport - position) };
+}
+
+/**
+ * Horizontal chip row. The row bleeds `bleed` px into the parent's padding so chips are clipped at the outer edge,
+ * and a soft fade in the background colour appears only on the side that can still scroll.
+ */
+export function StampFilterScroll({ children, surface = Design.color.canvas, bleed = 0 }: React.PropsWithChildren<{ surface?: string; bleed?: number }>) {
+  const fadeColors = [transparentVersion(surface, 0), transparentVersion(surface, 0.55), surface] as const;
+  // With bleed the fade mostly covers the outer padding, so fully visible chip labels keep their contrast.
+  const fadeWidth = bleed ? Math.min(FILTER_EDGE_FADE, bleed + 12) : FILTER_EDGE_FADE;
+  const inset = bleed || FILTER_ROW_PADDING;
   const metrics = React.useRef({ offset: 0, viewport: 0, content: 0 });
-  const [edges, setEdges] = useState({ left: false, right: false });
+  const [edges, setEdges] = useState({ left: 0, right: 0 });
 
   function updateEdges(values: Partial<typeof metrics.current>) {
     Object.assign(metrics.current, values);
-    const { offset, viewport, content } = metrics.current;
-    const left = offset > 1;
-    const right = viewport > 0 && content - viewport - offset > 1;
-    setEdges((current) => current.left === left && current.right === right ? current : { left, right });
+    const next = filterEdgeStrength({ ...metrics.current, inset });
+    setEdges((current) => current.left === next.left && current.right === next.right ? current : next);
   }
 
   return (
-    <View>
+    <View style={bleed ? { marginHorizontal: -bleed } : undefined}>
       <ScrollView
         horizontal
         keyboardShouldPersistTaps="handled"
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterRow}
+        contentContainerStyle={[styles.filterRow, bleed ? { paddingHorizontal: bleed } : null]}
         onLayout={({ nativeEvent }) => updateEdges({ viewport: nativeEvent.layout.width })}
         onContentSizeChange={(content) => updateEdges({ content })}
         onScroll={({ nativeEvent }) => updateEdges({ offset: nativeEvent.contentOffset.x })}
-        scrollEventThrottle={32}>
+        scrollEventThrottle={16}>
         {children}
       </ScrollView>
-      {edges.left ? <LinearGradient pointerEvents="none" colors={filterEdgeColors}
-        start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }} style={[styles.filterEdge, styles.filterEdgeLeft]} /> : null}
-      {edges.right ? <LinearGradient pointerEvents="none" colors={filterEdgeColors}
-        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.filterEdge, styles.filterEdgeRight]} /> : null}
+      {edges.left > 0 ? <LinearGradient testID="filter-edge-left" pointerEvents="none" colors={fadeColors} locations={[0, 0.55, 1]}
+        start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }} style={[styles.filterEdge, styles.filterEdgeLeft, { width: fadeWidth, opacity: edges.left }]} /> : null}
+      {edges.right > 0 ? <LinearGradient testID="filter-edge-right" pointerEvents="none" colors={fadeColors} locations={[0, 0.55, 1]}
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.filterEdge, styles.filterEdgeRight, { width: fadeWidth, opacity: edges.right }]} /> : null}
     </View>
   );
 }
@@ -89,12 +120,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    width: 12,
   },
   filterEdgeLeft: { left: 0 },
   filterEdgeRight: { right: 0 },
   container: { gap: 8, marginVertical: 10 },
-  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, paddingHorizontal: 2 },
+  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, paddingHorizontal: FILTER_ROW_PADDING },
   caption: { color: '#695479', fontSize: 12 },
   pressed: { opacity: 0.85 },
   pressedScale: { opacity: 0.85, transform: [{ scale: 0.97 }] },
