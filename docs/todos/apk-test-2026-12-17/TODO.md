@@ -11,7 +11,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [x] **Standard-Anzeigenamen korrigieren.** Nach der Registrierung erscheint eine ID. Erwartet wurde ein aus der E-Mail abgeleiteter Anzeigename. (16.12., 22:18)
 - [x] **Avatar-Vorschau aktualisieren.** Mit ausgewähltem Luchs bleibt der obere Vorschaukreis leer. (16.12., 22:18) [Bild](bilder/16_2218_avatar_icon.jpeg) Korrektur umgesetzt (Vorschau nutzt das gebündelte Bild statt der `file:///android_res/`-URI), auf Android 15 mit Luchs und Fuchs geprüft. ([Web-Screenshot](../../screenshots/avatar-vorschau/luchs-vorschau.png))
 - [x] **Speichern des Standardavatars auf Android reparieren.** Beim Weitergehen mit dem Luchs scheitert `Context.renderAsync` am Laden von `lynx.png` als Bitmap. (16.12., 22:18) [Bild](bilder/16_2218_avatar_speichern.jpeg)
-- [ ] **Links im Ablauf prüfen.** Die Notiz „Links in den Screens dir nicht müssen“ braucht eine Zuordnung. Der Gast-Screenshot zeigt Impressum, Datenschutz und Nutzungshinweise. (16.12., 22:20) [Bild](bilder/16_2215_anmeldung.jpeg)
+- [x] **Links im Ablauf prüfen.** Die Notiz „Links in den Screens dir nicht müssen“ braucht eine Zuordnung. Der Gast-Screenshot zeigt Impressum, Datenschutz und Nutzungshinweise. (16.12., 22:20) [Bild](bilder/16_2215_anmeldung.jpeg)
 - [ ] **Fehlendes SSO auf Mobilgeräten prüfen.** Erwarteten Anbieter oder Anmeldeweg klären. (16.12., 22:50) Ursache geklärt: Die APK wurde vor dem Anlegen von `EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS=google` in der EAS-Umgebung `preview` gebaut. Ein neuer nativer Preview-Build ist nötig, ein OTA-Update reicht nicht. [Diagnose](mobiles-sso.md)
 
 ## Stempelstellen und Stempeln
