@@ -669,6 +669,11 @@ export default function OnboardingScreen() {
     ? selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken, { width: 256 })
     : null;
   const hasOwnPhoto = !!(ownPhoto.image || ownPhoto.url);
+  // Default avatars are shown from the bundled module, like the tiles below. On Android release
+  // builds Asset.uri is a file:///android_res/ URI, which the image view cannot open.
+  const defaultAvatarSource = DEFAULT_AVATARS.find((item) => item.id === selectedAvatar)?.source;
+  const previewSource = defaultAvatarSource ??
+    (selectedProfileImage ? { uri: selectedProfileImage.uri } : effectiveProfilePicture ? buildAuthenticatedImageSource(effectiveProfilePicture, accessToken, { width: 256 }) : null);
 
   const selectOwnPhoto = (isSelected: boolean) => {
     if (isSelected || !hasOwnPhoto) {
@@ -737,7 +742,7 @@ export default function OnboardingScreen() {
               />
               {step === 'avatar' ? (
                 <View style={styles.avatarPreview}>
-                  {effectiveProfilePicture ? <Image contentFit="cover" source={selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken, { width: 256 })} style={styles.previewImage} /> :
+                  {effectiveProfilePicture ? <Image testID="avatar-preview-image" contentFit="cover" source={previewSource} style={styles.previewImage} /> :
                     <Feather name="user" size={28} color="#496850" />}
                 </View>
               ) : null}
