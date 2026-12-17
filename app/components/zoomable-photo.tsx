@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Image, Platform, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { clampZoom, containSize, toggleZoom, UNZOOMED, zoomAround, type PhotoZoom } from '@/lib/photo-zoom';
 
 /**
@@ -26,14 +26,19 @@ export function ZoomablePhoto({ uri, accessibilityLabel }: { uri: string; access
   // Where the last gesture or animation is heading; layout changes clamp this, not an in-between animation frame.
   const target = useSharedValue<PhotoZoom>(UNZOOMED);
   // A new frame or late aspect ratio can shrink the allowed offset; pull the photo back inside.
+  // Read, clamp and write on the UI thread, in order with gestures, so a reset started meanwhile is never overwritten.
   useEffect(() => {
-    const goal = target.get();
-    const next = clampZoom(goal, frame, { width: photoWidth, height: photoHeight });
-    if (next.x !== goal.x || next.y !== goal.y) {
-      target.set(next);
-      x.set(withTiming(next.x));
-      y.set(withTiming(next.y));
-    }
+    const bounds = { width: photoWidth, height: photoHeight };
+    scheduleOnUI((frameSize: typeof frame) => {
+      'worklet';
+      const goal = target.get();
+      const next = clampZoom(goal, frameSize, bounds);
+      if (next.x !== goal.x || next.y !== goal.y) {
+        target.set(next);
+        x.set(withTiming(next.x));
+        y.set(withTiming(next.y));
+      }
+    }, frame);
   }, [frame, photoWidth, photoHeight, target, x, y]);
 
   function current(): PhotoZoom {
