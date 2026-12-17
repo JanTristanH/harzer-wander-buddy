@@ -28,9 +28,13 @@ export function clampZoom(zoom: PhotoZoom, frame: Size, photo: Size): PhotoZoom 
   };
 }
 
-/** Scales to `scale` while the photo point under the focal point (relative to the centre) stays put. */
-export function zoomAround(zoom: PhotoZoom, scale: number, focalX: number, focalY: number): PhotoZoom {
+/**
+ * Scales to `scale` (kept between 1 and the maximum) while the photo point under the focal point
+ * (relative to the centre) stays put. Clamping first keeps the photo still at the zoom limit.
+ */
+export function zoomAround(zoom: PhotoZoom, requested: number, focalX: number, focalY: number): PhotoZoom {
   'worklet';
+  const scale = Math.min(MAX_PHOTO_ZOOM, Math.max(1, requested));
   const factor = scale / zoom.scale;
   return { scale, x: focalX - factor * (focalX - zoom.x), y: focalY - factor * (focalY - zoom.y) };
 }

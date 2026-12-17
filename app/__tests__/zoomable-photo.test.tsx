@@ -74,6 +74,26 @@ test('screen reader activation toggles the zoom', async () => {
   expect(photo.props.accessibilityValue).toEqual({ text: 'Vergrößert' });
 });
 
+test('VoiceOver double tap toggles the zoom', async () => {
+  const photo = await renderPhoto();
+  act(() => fireEvent(photo, 'accessibilityTap'));
+  expect(photo.props.accessibilityValue).toEqual({ text: 'Vergrößert' });
+  act(() => fireEvent(photo, 'accessibilityTap'));
+  expect(photo.props.accessibilityValue).toEqual({ text: 'Originalgröße' });
+});
+
+test('a smaller frame pulls a zoomed photo back inside its edges', async () => {
+  const photo = await renderPhoto();
+  await doubleTap(380, 400);
+  const before = photoTransform()[0].translateX;
+  fireEvent(photo, 'layout', { nativeEvent: { layout: { width: 300, height: 800 } } });
+  await act(async () => {});
+  screen.rerender(photoElement());
+  // 300 wide frame: photo 300 × 225 at 2.5× allows at most (750 - 300) / 2 = 225.
+  expect(Math.abs(photoTransform()[0].translateX)).toBeLessThanOrEqual(225);
+  expect(Math.abs(before)).toBeGreaterThan(225);
+});
+
 test('pinch zooms around the fingers and dragging stays inside the photo', async () => {
   const photo = await renderPhoto();
   await act(async () => {

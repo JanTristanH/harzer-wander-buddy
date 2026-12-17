@@ -30,3 +30,9 @@ test('double tap zooms into the tapped point and resets when zoomed', () => {
   expect(zoomed).toEqual({ scale: 2.5, x: -180, y: 0 });
   expect(toggleZoom(zoomed, 0, 0, frame, spread)).toEqual(UNZOOMED);
 });
+
+test('zoomAround keeps the photo still once the maximum zoom is reached', () => {
+  const atLimit = { scale: MAX_PHOTO_ZOOM, x: 120, y: -40 };
+  expect(zoomAround(atLimit, MAX_PHOTO_ZOOM * 1.2, 150, 90)).toEqual(atLimit);
+  expect(zoomAround({ scale: 1, x: 0, y: 0 }, 0.5, 150, 90)).toEqual({ scale: 1, x: 0, y: 0 });
+});
