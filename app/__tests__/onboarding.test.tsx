@@ -162,6 +162,15 @@ test('uploads the bundled default avatar from its downloaded local file, not the
   expect(uploaded).not.toHaveProperty('bundledAsset');
 });
 
+test('shows the bundled image in the preview instead of the Android resource uri', async () => {
+  await openAvatarStep();
+  fireEvent.press(screen.getByRole('radio', { name: 'Luchs' }));
+  const preview = screen.getByTestId('avatar-preview-image');
+  expect(preview.props.source).toBe(require('@/assets/images/avatars/lynx.png'));
+  fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  expect(screen.getByTestId('avatar-preview-image').props.source).toBe(require('@/assets/images/avatars/fox.png'));
+});
+
 test('failed upload retains the draft and prevents advancing, then allows retry', async () => {
   await openAvatarStep();
   (uploadProfileImage as jest.Mock).mockRejectedValueOnce(new Error('Upload fehlgeschlagen'));
