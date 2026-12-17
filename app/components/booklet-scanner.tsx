@@ -1,8 +1,10 @@
 import { toByteArray } from 'base64-js';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
+import { ZoomablePhoto } from '@/components/zoomable-photo';
 import { useAuth } from '@/lib/auth';
 import { createStamping, type Stampbox } from '@/lib/api';
 import { useAuthorizedRequest, useStampsOverviewQuery } from '@/lib/queries';
@@ -320,7 +322,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
           </View>}
       </View>}
       {preview !== null && <Modal visible onRequestClose={() => !busy && setPreview(null)} animationType="fade">
-        <SafeAreaView style={styles.screen}>
+        <GestureHandlerRootView style={styles.grow}><SafeAreaView style={styles.screen}>
           <View style={styles.preview}>
             <View style={styles.header}>
               <Text style={styles.title}>Foto {preview + 1} von {batch.length}</Text>
@@ -328,13 +330,13 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
                 <Text style={styles.link}>Zurück</Text>
               </Pressable>
             </View>
-            <Image source={{ uri: batch[preview].uri }} style={styles.grow} resizeMode="contain"
-              accessibilityLabel={`Foto ${preview + 1} in Großansicht`} />
+            <ZoomablePhoto key={batch[preview].uri} uri={batch[preview].uri} accessibilityLabel={`Foto ${preview + 1} in Großansicht`} />
             {!!message && <Text accessibilityLiveRegion="polite" style={styles.copy}>{message}</Text>}
             <Text style={styles.label}>{batch[preview].spread ? 'Doppelseite' : 'Einzelseite'} · Nr. {batch[preview].first || '–'}</Text>
+            <Text style={styles.hint}>Doppeltippen oder mit zwei Fingern vergrößern, dann verschieben.</Text>
             <Action label={busy || '↻ Drehen'} secondary disabled={!!busy} onPress={() => rotate(preview)} />
           </View>
-        </SafeAreaView>
+        </SafeAreaView></GestureHandlerRootView>
       </Modal>}
     </SafeAreaView>
   </Modal>;
@@ -358,6 +360,7 @@ const styles = StyleSheet.create({
   link: { color: '#315b43', fontWeight: '700', paddingVertical: 12 },
   copy: { color: '#365444', fontSize: 16, lineHeight: 23 },
   label: { color: '#183d2b', fontWeight: '600', fontSize: 16 },
+  hint: { color: '#697361', fontSize: 13, lineHeight: 20 },
   input: { borderWidth: 1, borderColor: '#789683', borderRadius: 12, padding: 10, width: 62, backgroundColor: 'white', fontSize: 18 },
   grid: { aspectRatio: columns / rows, width: '100%', flexDirection: 'row', flexWrap: 'wrap' },
   field: { overflow: 'hidden', backgroundColor: '#e8e8de', width: '33.3333%', height: '25%', borderWidth: 1, borderColor: '#5558', alignItems: 'flex-start' },
