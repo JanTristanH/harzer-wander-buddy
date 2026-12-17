@@ -31,7 +31,7 @@ module.exports = function createBasicAuth(options) {
     req.user = new cds.User({ id: internalId, roles, _roles: roles });
     req.user.attr = { providerSubject: id, email: id, emailVerified: id.includes('@'), linked: !!link };
     if (cds.context) cds.context.user = req.user;
-    await syncExternalUserIfNeeded({ sub: internalId, email: id, name: id, providerSubject: id });
+    await syncExternalUserIfNeeded({ sub: internalId, email: id, providerSubject: id });
     next();
   };
 };
