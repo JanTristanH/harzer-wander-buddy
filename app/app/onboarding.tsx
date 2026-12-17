@@ -832,7 +832,7 @@ export default function OnboardingScreen() {
               <ActionButton disabled={busy} label="Stempelheft per Kamera erfassen" onPress={() => setScanning(true)} variant="secondary" />
             </View> : null}
             {profileSaveError && isProfileStep ? <Text accessibilityRole="alert" style={styles.errorText}>{profileSaveError}</Text> : null}
-            <LegalLinks />
+            {step === 'welcome' ? <LegalLinks /> : null}
           </Animated.ScrollView>
           <View style={styles.flowDock}>
             <ActionButton
