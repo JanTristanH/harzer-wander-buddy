@@ -21,6 +21,10 @@ const mockAuth = { accessToken: 'token', isAuthenticated: true, canPerformWrites
   authError: null as string | null, configError: null as string | null,
   hasCompletedOnboarding: false, currentUserProfile: mockProfile, completeOnboarding: mockComplete, setCurrentUserProfile: mockSetProfile, logout: jest.fn() };
 
+// jest-expo otherwise maps every bundled PNG to the same module ID.
+jest.mock('@/assets/images/avatars/lynx.png', () => 101);
+jest.mock('@/assets/images/avatars/fox.png', () => 102);
+
 jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }), useLocalSearchParams: () => ({ variant: mockRequestedVariant }), Redirect: () => null, Link: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 jest.mock('@/components/onboarding-buddy', () => ({ OnboardingBuddy: () => null }));
@@ -160,6 +164,15 @@ test('uploads the bundled default avatar from its downloaded local file, not the
   const uploaded = (uploadProfileImage as jest.Mock).mock.calls[0][1];
   expect(uploaded.uri).toBe('file:///cache/avatar.png');
   expect(uploaded).not.toHaveProperty('bundledAsset');
+});
+
+test('shows the bundled image in the preview instead of the Android resource uri', async () => {
+  await openAvatarStep();
+  fireEvent.press(screen.getByRole('radio', { name: 'Luchs' }));
+  const preview = screen.getByTestId('avatar-preview-image');
+  expect(preview.props.source).toBe(require('@/assets/images/avatars/lynx.png'));
+  fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  expect(screen.getByTestId('avatar-preview-image').props.source).toBe(require('@/assets/images/avatars/fox.png'));
 });
 
 test('failed upload retains the draft and prevents advancing, then allows retry', async () => {
