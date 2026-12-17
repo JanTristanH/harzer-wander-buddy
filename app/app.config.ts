@@ -66,6 +66,20 @@ export function createExpoConfig(
   return {
     ...baseConfig,
     version,
+    // EAS also evaluates the runtime fingerprint before setting EAS_BUILD_PLATFORM.
+    plugins: env.HWB_ANDROID_PREVIEW === '1'
+      ? [
+          ...(baseConfig.plugins ?? []),
+          './plugins/with-android-preview',
+          ['expo-build-properties', {
+            android: {
+              buildArchs: ['arm64-v8a'],
+              enableMinifyInReleaseBuilds: true,
+              enableShrinkResourcesInReleaseBuilds: true,
+            },
+          }],
+        ]
+      : baseConfig.plugins,
     ...(previewPr ? {
       name: `HWB PR ${previewPr}`,
       scheme: `hwb-preview-${previewPr}`,
