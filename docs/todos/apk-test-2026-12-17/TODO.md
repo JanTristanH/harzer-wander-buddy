@@ -12,7 +12,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [ ] **Avatar-Vorschau aktualisieren.** Mit ausgewähltem Luchs bleibt der obere Vorschaukreis leer. (16.12., 22:18) [Bild](bilder/16_2218_avatar_icon.jpeg)
 - [ ] **Speichern des Standardavatars auf Android reparieren.** Beim Weitergehen mit dem Luchs scheitert `Context.renderAsync` am Laden von `lynx.png` als Bitmap. (16.12., 22:18) [Bild](bilder/16_2218_avatar_speichern.jpeg)
 - [ ] **Links im Ablauf prüfen.** Die Notiz „Links in den Screens dir nicht müssen“ braucht eine Zuordnung. Der Gast-Screenshot zeigt Impressum, Datenschutz und Nutzungshinweise. (16.12., 22:20) [Bild](bilder/16_2215_anmeldung.jpeg)
-- [ ] **Fehlendes SSO auf Mobilgeräten prüfen.** Erwarteten Anbieter oder Anmeldeweg klären. (16.12., 22:50)
+- [ ] **Fehlendes SSO auf Mobilgeräten prüfen.** Erwarteten Anbieter oder Anmeldeweg klären. (16.12., 22:50) Ursache geklärt: Die APK wurde vor dem Anlegen von `EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS=google` in der EAS-Umgebung `preview` gebaut. Ein neuer nativer Preview-Build ist nötig, ein OTA-Update reicht nicht. [Diagnose](mobiles-sso.md)
 
 ## Stempelstellen und Stempeln
 
@@ -84,4 +84,4 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 1. Welche Ansichten oder Texte meinst du mit „Filter komisch“, „Pfeile inkonsistent“ und „Ös und äs“? Welches GIF blieb nach welchem Tabwechsel stehen?
 2. Was genau soll beim Stempelheft gespeichert werden, und welcher Schritt soll den Erfolgsbildschirm auslösen?
 3. Meinst du mit „Google Maps komisch unten links“ das vom Sheet teilweise verdeckte Logo?
-4. Welche Gast-Animation ist gemeint, welche Links sollen aus welchen Screens raus und welchen SSO-Anbieter erwartest du mobil?
+4. Welche Gast-Animation ist gemeint, und welche Links sollen aus welchen Screens raus? Ist mobil neben Google ein weiterer SSO-Anbieter gewünscht?
