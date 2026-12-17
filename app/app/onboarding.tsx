@@ -199,7 +199,6 @@ export default function OnboardingScreen() {
   const matchingCurrentUserProfile =
     claims?.sub && currentUserProfile?.id === claims.sub ? currentUserProfile : null;
 
-  const errorMessage = configError || authError;
   const fallbackProfileName = getInitialProfileName(
     matchingCurrentUserProfile?.name || claims?.name || claims?.nickname || claims?.given_name || ''
   );
@@ -229,6 +228,8 @@ export default function OnboardingScreen() {
   const plannerLabel = tourStyle ? 'Zur Tourenplanung' : 'Zu den Stempelstellen';
   const signInLabel = style ? 'Anmelden und Tour planen' : plannerLabel;
   const needsSignIn = isPlanStep && !isAuthenticated && !!style;
+  // Login failures belong to /login. The profile steps also use authError for local save failures.
+  const errorMessage = needsSignIn ? configError : isProfileStep ? authError : null;
   const [advanceError, setAdvanceError] = useState<string | null>(null);
 
   useEffect(() => {
