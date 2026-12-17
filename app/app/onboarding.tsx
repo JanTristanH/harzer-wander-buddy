@@ -43,7 +43,7 @@ import {
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
-import { type UploadableImage } from '@/lib/image-upload';
+import { resolveBundledImageUri, type UploadableImage } from '@/lib/image-upload';
 import {
   isNetworkUnavailableError,
   OFFLINE_REFRESH_MESSAGE,
@@ -85,7 +85,9 @@ type LoginClaims = {
   picture?: string;
 };
 
-type SelectedImage = UploadableImage;
+// `bundledAsset` marks a bundled default avatar (`require` module id) whose readable
+// file URI is only resolved when it is uploaded, never while it is being selected.
+type SelectedImage = UploadableImage & { bundledAsset?: number };
 
 type SaveProfileOptions = {
   showValidationAlert?: boolean;
@@ -449,7 +451,11 @@ export default function OnboardingScreen() {
 
         let uploadedOwnPhoto = false;
         if (selectedProfileImage) {
-          const uploadedImage = await uploadProfileImage(accessToken, selectedProfileImage);
+          const { bundledAsset, ...image } = selectedProfileImage;
+          const uploadedImage = await uploadProfileImage(
+            accessToken,
+            bundledAsset === undefined ? image : { ...image, uri: await resolveBundledImageUri(bundledAsset) }
+          );
           nextPicture = uploadedImage.url;
           uploadedOwnPhoto = selectedProfileImage === ownPhoto.image;
         }
@@ -651,6 +657,7 @@ export default function OnboardingScreen() {
         uri: Asset.fromModule(avatar.source).uri,
         fileName: `avatar-${id}.png`,
         mimeType: 'image/png',
+        bundledAsset: avatar.source,
       });
     } else {
       setSelectedProfileImage(null);
