@@ -28,7 +28,7 @@ Alle Befehle geben keine Schlüssel aus. Sie laufen im Ordner `app/` mit install
 Providerliste einer APK lesen:
 
 ```bash
-unzip -p harzer-wander-buddy-preview.<version>.apk assets/app.config \
+unzip -p "harzer-wander-buddy-preview.2.2.0.apk" assets/app.config \
   | python3 -I -c "import json,sys; print(repr(json.load(sys.stdin)['extra'].get('supabaseOAuthProviders')))"
 ```
 
@@ -50,7 +50,7 @@ npx eas env:exec preview \
 Prüfen, ob ein OTA-Update eine installierte APK erreichen kann. Die beiden Werte müssen übereinstimmen:
 
 ```bash
-unzip -p harzer-wander-buddy-preview.<version>.apk assets/fingerprint; echo
+unzip -p "harzer-wander-buddy-preview.2.2.0.apk" assets/fingerprint; echo
 npx eas env:exec preview "HWB_ANDROID_PREVIEW=1 npx expo-updates fingerprint:generate --platform android" \
   | python3 -I -c "import json,sys; r=sys.stdin.read(); print(json.loads(r[r.index('{'):])['hash'])"
 ```
