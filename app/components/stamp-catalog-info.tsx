@@ -1,5 +1,5 @@
 import React from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { Stampbox } from '@/lib/api';
 import { isSpecialStamp, stampThemes, stampThemeLabels } from '@/lib/stamp-catalog';
 
@@ -13,14 +13,10 @@ export function StampCatalogInfo({ stamp }: { stamp: Stampbox }) {
     {stamp.locationStatus === 'mobile' ? <Text style={styles.body}>Mobiler Zugstempel, ohne festen Kartenstandort.</Text>
       : stamp.locationStatus === 'unverified' ? <Text style={styles.body}>Standortkoordinaten sind noch nicht bestätigt.</Text> : null}
     {stamp.availability === 'withdrawn' ? <Text style={styles.body}>Laut offizieller Meldung entfallen. Frühere Besuche bleiben erhalten.</Text> : null}
-    {stamp.sourceUrl?.startsWith('https://www.harzer-wandernadel.de/') ? <Pressable
-      accessibilityRole="link" onPress={() => void Linking.openURL(stamp.sourceUrl!)}>
-      <Text style={styles.link}>Offizielle Quelle · geprüft am {stamp.sourceCheckedAt || 'unbekannt'}</Text>
-    </Pressable> : null}
   </View>;
 }
 const styles = StyleSheet.create({
   card: { backgroundColor: '#f2edf8', borderRadius: 14, padding: 14, gap: 8 },
   title: { color: '#5b3285', fontWeight: '700', lineHeight: 21 },
-  body: { color: '#5f5469', lineHeight: 21 }, link: { color: '#68458f', textDecorationLine: 'underline' },
+  body: { color: '#5f5469', lineHeight: 21 },
 });
