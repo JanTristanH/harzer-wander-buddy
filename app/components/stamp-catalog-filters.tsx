@@ -60,11 +60,18 @@ function transparentVersion(color: string, alpha: number) {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
-/** Strength of each edge fade: grows over the first FADE px away from an end, so it never pops in and is gone at that end. */
-export function filterEdgeStrength({ offset, viewport, content }: { offset: number; viewport: number; content: number }) {
-  if (viewport <= 0 || content - viewport <= 1) return { left: 0, right: 0 };
+/** Horizontal padding of the chip row without bleed. */
+const FILTER_ROW_PADDING = 2;
+
+/**
+ * Strength of each edge fade: grows over the first FADE px of chips hidden beyond an edge, so it never pops in
+ * and is gone once the last chip is fully visible. `inset` is the empty padding at each end of the row, which
+ * scrolling may reveal but which is no further filter.
+ */
+export function filterEdgeStrength({ offset, viewport, content, inset = 0 }: { offset: number; viewport: number; content: number; inset?: number }) {
+  if (viewport <= 0 || content - 2 * inset - viewport <= 1) return { left: 0, right: 0 };
   const strength = (distance: number) => distance <= 1 ? 0 : Math.round(Math.min(1, distance / FILTER_EDGE_FADE) * 10) / 10;
-  return { left: strength(offset), right: strength(content - viewport - offset) };
+  return { left: strength(offset - inset), right: strength(content - inset - viewport - offset) };
 }
 
 /**
@@ -72,13 +79,16 @@ export function filterEdgeStrength({ offset, viewport, content }: { offset: numb
  * and a soft fade in the background colour appears only on the side that can still scroll.
  */
 export function StampFilterScroll({ children, surface = Design.color.canvas, bleed = 0 }: React.PropsWithChildren<{ surface?: string; bleed?: number }>) {
-  const fadeColors = [transparentVersion(surface, 0), transparentVersion(surface, 0.7), surface] as const;
+  const fadeColors = [transparentVersion(surface, 0), transparentVersion(surface, 0.55), surface] as const;
+  // With bleed the fade mostly covers the outer padding, so fully visible chip labels keep their contrast.
+  const fadeWidth = bleed ? Math.min(FILTER_EDGE_FADE, bleed + 12) : FILTER_EDGE_FADE;
+  const inset = bleed || FILTER_ROW_PADDING;
   const metrics = React.useRef({ offset: 0, viewport: 0, content: 0 });
   const [edges, setEdges] = useState({ left: 0, right: 0 });
 
   function updateEdges(values: Partial<typeof metrics.current>) {
     Object.assign(metrics.current, values);
-    const next = filterEdgeStrength(metrics.current);
+    const next = filterEdgeStrength({ ...metrics.current, inset });
     setEdges((current) => current.left === next.left && current.right === next.right ? current : next);
   }
 
@@ -96,9 +106,9 @@ export function StampFilterScroll({ children, surface = Design.color.canvas, ble
         {children}
       </ScrollView>
       {edges.left > 0 ? <LinearGradient testID="filter-edge-left" pointerEvents="none" colors={fadeColors} locations={[0, 0.55, 1]}
-        start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }} style={[styles.filterEdge, styles.filterEdgeLeft, { opacity: edges.left }]} /> : null}
+        start={{ x: 1, y: 0 }} end={{ x: 0, y: 0 }} style={[styles.filterEdge, styles.filterEdgeLeft, { width: fadeWidth, opacity: edges.left }]} /> : null}
       {edges.right > 0 ? <LinearGradient testID="filter-edge-right" pointerEvents="none" colors={fadeColors} locations={[0, 0.55, 1]}
-        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.filterEdge, styles.filterEdgeRight, { opacity: edges.right }]} /> : null}
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.filterEdge, styles.filterEdgeRight, { width: fadeWidth, opacity: edges.right }]} /> : null}
     </View>
   );
 }
@@ -108,12 +118,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    width: FILTER_EDGE_FADE,
   },
   filterEdgeLeft: { left: 0 },
   filterEdgeRight: { right: 0 },
   container: { gap: 8, marginVertical: 10 },
-  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, paddingHorizontal: 2 },
+  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, paddingHorizontal: FILTER_ROW_PADDING },
   caption: { color: '#695479', fontSize: 12 },
   pressed: { opacity: 0.85 },
   pressedScale: { opacity: 0.85, transform: [{ scale: 0.97 }] },

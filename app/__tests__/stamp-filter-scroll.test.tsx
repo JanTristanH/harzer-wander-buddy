@@ -62,6 +62,37 @@ it('bleeds into the surrounding padding so chips are clipped at the outer edge, 
 it('fades into the surrounding surface colour without passing through grey', () => {
   const filters = renderRow({ surface: '#ffffff' });
   filters.size(300, 500);
-  expect(edge('right')?.props.colors).toEqual(['rgba(255,255,255,0)', 'rgba(255,255,255,0.7)', '#ffffff']);
+  expect(edge('right')?.props.colors).toEqual(['rgba(255,255,255,0)', 'rgba(255,255,255,0.55)', '#ffffff']);
   expect(edge('right')?.props.pointerEvents).toBe('none');
+});
+
+it('ignores the empty bleed padding: no hint when every chip fits between the paddings', () => {
+  // 360 px viewport, 20 px bleed per side, chips 330 px wide: content 370 px, but the last chip ends at 350 px.
+  const filters = renderRow({ bleed: 20 });
+  filters.size(360, 370);
+  expect(edge('left')).toBeNull();
+  expect(edge('right')).toBeNull();
+});
+
+it('keeps the fade mostly inside the bleed so visible labels stay readable', () => {
+  const filters = renderRow({ bleed: 16 });
+  filters.size(300, 600);
+  expect(StyleSheet.flatten(edge('right')?.props.style).width).toBe(28);
+});
+
+it('updates the hint when the row is resized or loses chips after scrolling', () => {
+  const filters = renderRow({ bleed: 20 });
+  filters.size(360, 700);
+  filters.scroll(320);
+  expect(opacity('left')).toBe(1);
+  expect(edge('right')).toBeNull();
+  // Fewer chips: everything fits now, the stale offset must not keep a hint.
+  fireEvent(filters.row, 'contentSizeChange', 380, 56);
+  expect(edge('left')).toBeNull();
+  expect(edge('right')).toBeNull();
+  // Wider again: the right hint returns.
+  fireEvent(filters.row, 'contentSizeChange', 700, 56);
+  filters.scroll(0);
+  expect(edge('left')).toBeNull();
+  expect(opacity('right')).toBe(1);
 });
