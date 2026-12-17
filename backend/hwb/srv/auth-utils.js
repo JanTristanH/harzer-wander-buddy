@@ -77,7 +77,8 @@ function deriveDisplayNameFromEmail(email) {
 }
 
 function isPlaceholderName(name, ...identifiers) {
-  return !name?.trim() || identifiers.some(identifier => identifier && name === identifier);
+  return typeof name !== 'string' || !name.trim() || /\S+@\S+/.test(name)
+    || identifiers.includes(name.trim());
 }
 
 function setCachedExternalUserClaims(userId, claims = {}) {
@@ -109,8 +110,10 @@ async function upsertExternalUser(claims = {}) {
         if (link && link.internalId !== claims.sub) return null;
       }
       const email = claims.email ?? existingUser?.email ?? null;
-      const providedName = claims.name ?? claims.nickname;
-      const keepName = !isPlaceholderName(existingUser?.name, existingUser?.ID, claims.providerSubject, email, existingUser?.email);
+      const providedName = [claims.name, claims.nickname].find(
+        name => !isPlaceholderName(name, claims.sub, claims.providerSubject)
+      );
+      const keepName = !isPlaceholderName(existingUser?.name, existingUser?.ID, claims.providerSubject);
       const entry = {
         ID: claims.sub,
         email,
@@ -118,8 +121,7 @@ async function upsertExternalUser(claims = {}) {
         family_name: claims.family_name ?? existingUser?.family_name ?? null,
         given_name: claims.given_name ?? existingUser?.given_name ?? null,
         name: keepName ? existingUser.name
-          : (isPlaceholderName(providedName, claims.sub, claims.providerSubject, email) ? null : providedName)
-            ?? deriveDisplayNameFromEmail(email) ?? existingUser?.name ?? claims.sub,
+          : providedName ?? deriveDisplayNameFromEmail(email) ?? 'Wanderbuddy',
         nickname: claims.nickname ?? existingUser?.nickname ?? null,
         picture: existingUser?.contentRestricted ? null : existingUser?.picture ?? claims.picture ?? null,
         sid: claims.sid ?? existingUser?.sid ?? null,
