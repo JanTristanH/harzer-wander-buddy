@@ -1,0 +1,87 @@
+# Android-APK-Test vom 16. und 17. Dezember 2026
+
+Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:12 bis zur Login-Referenz am 17.12. um 19:33. Die Uhrzeiten beziehen sich auf die Nachrichten. Die verlinkten Bilder liegen neben dieser Liste im Ordner `bilder`.
+
+## Anmeldung und Onboarding
+
+- [ ] **Gast-Animation abstimmen.** Der Chat vermerkt eine abweichende Animation im Gastmodus. Ablauf und Sollverhalten klären. (16.12., 22:14)
+- [ ] **Anmeldefehler beim Schrittwechsel zurücksetzen.** Auf „Dein Wandertyp“ steht weiterhin „Anmeldung fehlgeschlagen“. (16.12., 22:15) [Bild](bilder/16_2215_anmeldung.jpeg)
+- [ ] **„Konto erstellen“ leichter auffindbar machen.** Der Button am unteren Rand wurde als unintuitiv empfunden. Getrennte Tabs für Anmeldung und Registrierung als mögliche Lösung prüfen. (16.12., 22:17 und 17.12., 19:33) [Designreferenz](bilder/17_1933_login_referenz.jpeg)
+- [ ] **Kontomails lokalisieren.** Die Mailvorlagen waren auf Englisch. (16.12., 22:17)
+- [ ] **Standard-Anzeigenamen korrigieren.** Nach der Registrierung erscheint eine ID. Erwartet wurde ein aus der E-Mail abgeleiteter Anzeigename. (16.12., 22:18)
+- [ ] **Avatar-Vorschau aktualisieren.** Mit ausgewähltem Luchs bleibt der obere Vorschaukreis leer. (16.12., 22:18) [Bild](bilder/16_2218_avatar_icon.jpeg)
+- [ ] **Speichern des Standardavatars auf Android reparieren.** Beim Weitergehen mit dem Luchs scheitert `Context.renderAsync` am Laden von `lynx.png` als Bitmap. (16.12., 22:18) [Bild](bilder/16_2218_avatar_speichern.jpeg)
+- [ ] **Links im Ablauf prüfen.** Die Notiz „Links in den Screens dir nicht müssen“ braucht eine Zuordnung. Der Gast-Screenshot zeigt Impressum, Datenschutz und Nutzungshinweise. (16.12., 22:20) [Bild](bilder/16_2215_anmeldung.jpeg)
+- [ ] **Fehlendes SSO auf Mobilgeräten prüfen.** Erwarteten Anbieter oder Anmeldeweg klären. (16.12., 22:50)
+
+## Stempelstellen und Stempeln
+
+- [ ] **Horizontales Scrollen der Filter sichtbar machen.** In der Stempelstellenliste und im Stempelvergleich fremder Profile per Randverlauf, Schatten oder Scrollhinweis zeigen, dass weitere Filter vorhanden sind. (16.12., 22:13 und 22:48) [Stempelstellen](bilder/16_2213_filterleiste.jpeg) · [Profilvergleich](bilder/16_2248_filterverlauf.jpeg)
+- [ ] **Quellenzeile bei Sonderstempeln entfernen.** Die gesamte Zeile „Quelle“ aus der Sonderstempelansicht entfernen. Das geteilte „Kleine Schloss Blankenburg“ ist das Beispiel aus dem Test. (16.12., 22:12–22:14)
+- [ ] **Feedback beim normalen Stempeln stabilisieren.** Defekte Animation, Flackern, Synchronisierung und doppelte Erfolgsmeldung prüfen. Liste und Karte sollen den neuen Zustand ohne Flackern zeigen und die vorgesehene Animation abspielen. (16.12., 22:26–22:27)
+- [ ] **Besuche in Stempeldetails weiter oben anzeigen.** Änderungen nach dem Stempeln sollen dort sofort erkennbar sein. (16.12., 22:27)
+- [ ] **Stempelheft-Fotos zoombar machen.** In der Fotoansicht die Doppelseite vergrößern können. (16.12., 22:43) [Bild](bilder/16_2243_fotozoom.jpeg)
+- [ ] **Einzeln gespeicherte Stempel auf weißem Hintergrund prüfen.** Gewünschtes Speicherformat und Hintergrund für den Ablauf am Stempelheft klären. (16.12., 22:43)
+- [ ] **Abschluss des Stempelheft-Ablaufs sichtbar machen.** Einen Erfolgsschritt mit einem klaren Weg aus dem Ablauf vorsehen. (16.12., 22:43)
+- [ ] **Kopfbereich der Mehrfachauswahl fixieren.** „Auswählen“ und die Aktionen müssen beim Scrollen sichtbar und vollständig bedienbar bleiben. (17.12., 08:53) [Bild](bilder/17_0853_auswaehlen.jpeg)
+
+## Touren
+
+- [ ] **Zeitregler direkt auf die Berührung reagieren lassen.** Der Regler soll am nächstliegenden Punkt des Rings aufsetzen und dem Finger ohne sichtbare Verzögerung folgen. (16.12., 22:20) [Bild](bilder/16_2220_zeitregler.jpeg)
+- [ ] **Leichtes haptisches Feedback am Zeitregler ergänzen.** (16.12., 22:20) [Bild](bilder/16_2220_zeitregler.jpeg)
+- [ ] **Eingaben bei offener Android-Tastatur sichtbar halten.** Im Tourenassistenten verdeckt die Tastatur den Eingabebereich unter „Zeit & Start“. (16.12., 22:21) [Bild](bilder/16_2221_tastatur.jpeg)
+- [ ] **„Weitere Optionen“ in der Tourenautomatik prüfen.** Die Optionen wurden als unnötig empfunden. (16.12., 22:21)
+- [ ] **Initialen Kartenzoom der Tourenvorschläge korrigieren.** Bei „Runde bei Liebesbank“ war die Karte zunächst auf Deutschland herausgezoomt. (16.12., 22:22) [Bild](bilder/16_2222_kartenzoom.jpeg)
+- [ ] **Android-Absturz beim Öffnen der Tourenvorschläge reproduzieren.** Der Absturz wurde zusammen mit dem falschen Startzoom gemeldet. (16.12., 22:22) [Bild davor](bilder/16_2222_kartenzoom.jpeg)
+- [ ] **Vorschlagsnavigation besser bedienbar machen.** Links- und Rechts-Tasten vergrößern und die Position in der Reihenfolge klar anzeigen. (16.12., 22:23) [Bild](bilder/16_2222_kartenzoom.jpeg)
+- [ ] **GIF nach Tabwechsel erneut abspielen.** Betroffenes GIF und Tabwechsel klären. (16.12., 22:32)
+- [ ] **Bottom Sheet beim Tippen in der manuellen Tourenerstellung schließen.** Das Schließen soll auch bei einem Tipp außerhalb der Karte funktionieren. (16.12., 22:35)
+- [ ] **Icons im Menü „Touraktionen“ vereinheitlichen.** Aktuell hat nur der GPX-Export ein Icon. (16.12., 22:36) [Bild](bilder/16_2236_touraktionen.jpeg)
+- [ ] **Vollbildmodus der Tour prüfen.** Die korrigierte Chatnotiz lautet „Vollbild geht … nicht“. (16.12., 22:36) [Touransicht](bilder/16_2236_touraktionen.jpeg)
+- [ ] **„Tour teilen“ direkt erreichbar machen.** Die Teilen-Aktion in der Touransicht analog zur Teilen-Aktion bei POIs direkt anzeigen. (16.12., 22:36)
+- [ ] **Touraktionsdialog bei einem Tipp daneben schließen.** (16.12., 22:37) [Bild](bilder/16_2236_touraktionen.jpeg)
+- [ ] **Buddy-Empfehlungen mit Routenvorschau versehen.** In der Tourenliste fehlt links neben dem Text die Vorschau. Die Notiz nennt die Strecke ohne Kartenhintergrund als gewünschte Darstellung. (16.12., 22:38) [Bild](bilder/16_2238_buddyempfehlung.jpeg)
+- [ ] **Ersteller einer Tour sichtbar machen.** (16.12., 22:38)
+- [ ] **Tour-Bottom-Sheet weiter einklappen können.** Der kleinste Zustand lässt noch zu viel Fläche belegt. (16.12., 22:39)
+- [ ] **Position beim Zurückgehen aus einer Tour erhalten.** Den vorherigen Stand im Touren-Tab wiederherstellen, einschließlich Untertab und Scrollposition, soweit relevant. (17.12., 08:52)
+- [ ] **Erstellungsanimation der Tourenautomatik mindestens einmal vollständig abspielen.** (17.12., 09:01)
+- [ ] **„Wandern“-Legende als Kartenhinweis gestalten.** Die Anzeige links oben wirkt wie eine Schaltfläche. (17.12., 09:01) [Bild](bilder/17_0901_legende.jpeg)
+
+## Karte und Offline-Nutzung
+
+- [ ] **Auffälligen Filterzustand eingrenzen.** Die Notiz „Filter komisch“ folgt auf den Stempel-/Kartenablauf. Betroffene Ansicht und konkreten Filter klären. (16.12., 22:28)
+- [ ] **Leeren Kartenausschnitt verständlich behandeln.** Wenn kein POI sichtbar ist, einen Hinweis mit einer Aktion zum Zurücksetzen anbieten. (16.12., 22:29)
+- [ ] **Google-Maps-Anzeige unten links prüfen.** Klären, ob das Logo vom Touren-Bottom-Sheet abgeschnitten wird, wie es im Screenshot aussieht, oder etwas anderes gemeint ist. (16.12., 22:51) [Kartenansicht](bilder/16_2222_kartenzoom.jpeg)
+- [ ] **Android-Cache in der aktuellen APK nachmessen.** Der Screenshot der älteren Version 2.2.0 zeigt 97,78 MB Cache und 406 MB Gesamtbelegung. (17.12., 07:42) [Bild](bilder/17_0742_cache.jpeg)
+- [ ] **Parkplatzmarker so deutlich wie Stempelmarker hervorheben.** (17.12., 08:40)
+- [ ] **Position der Offline-Karte in der Oberfläche überarbeiten.** Sie ist zu präsent. Gewünschten Zugang und Erwartungen an bereits gecachte Kartendaten klären. (17.12., 08:50)
+- [ ] **Refresh-Button im Karten-/Offline-Kontext auf Entbehrlichkeit prüfen.** (17.12., 08:50)
+- [ ] **Marker beim langsamen Verschieben früher rendern.** Außerhalb des sichtbaren Kartenausschnitts etwa eine Markerbreite Puffer verwenden, damit Marker am Rand nicht plötzlich auftauchen. (17.12., 08:55)
+
+## Freunde und Profile
+
+- [ ] **Ladezustand auf die gesendete Freundschaftsanfrage begrenzen.** Beim Senden in „Freunde finden“ gehen aktuell alle Anfrage-Buttons gleichzeitig in den Ladezustand. Nur der Button beim ausgewählten Profil soll den Sendevorgang anzeigen. (16.12., 22:40) [Bild](bilder/16_2240_freundschaftsanfragen.png)
+- [ ] **Freunde-Untertabs per horizontalem Swipe wechseln.** (16.12., 22:41)
+- [ ] **Profilrahmen am Profilbild auswählen und Abzeichenplätze tauschen können.** Der obere Profilbereich soll die Rahmenauswahl anbieten. Bereits platzierte Abzeichen sollen sich zwischen den sichtbaren Plätzen vertauschen lassen. (16.12., 22:45) [Profilrahmen](bilder/16_2245_profilrahmen.jpeg) · [Abzeichenplätze](bilder/17_profilabzeichen.jpeg)
+- [ ] **Öffnen der „Technischen Details“ reparieren.** Der Eintrag im Profil reagierte im Test nicht wie erwartet. (16.12., 22:46)
+- [ ] **Vibrationseinstellung vereinfachen.** Nur „An“ mit starker Vibration und „Aus“ anbieten. Test-Button entfernen. (16.12., 22:46)
+- [ ] **Themenhefte und Themenwege für Nicht-Admins prüfen.** Klären, ob der betreffende Einstieg Admins vorbehalten sein soll. (16.12., 22:47)
+- [ ] **Platz für den Profilrahmen beim Android-Kaltstart von Anfang an reservieren.** Der später gerenderte Rahmen verschiebt den Inhalt. (17.12., 07:31)
+- [ ] **Annahme einer Freundschaftsanfrage sichtbar bestätigen.** Die Anfrage verschwindet derzeit unmittelbar. Einen sichtbaren Status „Angenommen“ oder einen animierten Übergang in die Freundesliste prüfen. (17.12., 08:43)
+- [ ] **Fremde Nutzerprofile übersichtlicher gliedern.** Tabs wurden als mögliche Struktur vorgeschlagen. (17.12., 08:44)
+- [ ] **Profilauswahl bei Meldungen verständlicher machen.** Name und Bild anzeigen, die technische ID aus der Oberfläche entfernen und die Auswahl nach erfolgreicher Meldung zurücksetzen. (17.12., 08:45)
+- [ ] **Profilauswahl beim Blockieren anpassen.** Name verwenden, das Bild ausblenden und das Zurücksetzen der Auswahl wie beim Melden prüfen. (17.12., 08:45)
+
+## Allgemein, Einladungen und Verwaltung
+
+- [ ] **Pfeile vereinheitlichen.** Die Notiz nennt inkonsistente Pfeile. Betroffene Ansichten und Pfeiltypen klären. (16.12., 22:45)
+- [ ] **Darstellung von Umlauten prüfen.** Die Notiz nennt „Ös und äs“. Betroffenen Text oder Suchablauf klären. (17.12., 08:42)
+- [ ] **Social Preview des App-Einladungslinks verbessern.** Die Vorschau zeigt „Harzer Wanderbuddy App öffnen“. Das Vorschau-Motiv und den Text für geteilte Einladungen prüfen. (17.12., 08:48)
+- [ ] **Defektmeldungen für Admins zentral verwaltbar machen.** Alle Meldungen einsehen und eine automatisch erstellte Meldung entfernen können. (17.12., 08:58)
+
+## Rückfragen
+
+1. Welche Ansichten oder Texte meinst du mit „Filter komisch“, „Pfeile inkonsistent“ und „Ös und äs“? Welches GIF blieb nach welchem Tabwechsel stehen?
+2. Was genau soll beim Stempelheft gespeichert werden, und welcher Schritt soll den Erfolgsbildschirm auslösen?
+3. Meinst du mit „Google Maps komisch unten links“ das vom Sheet teilweise verdeckte Logo?
+4. Welche Gast-Animation ist gemeint, welche Links sollen aus welchen Screens raus und welchen SSO-Anbieter erwartest du mobil?
