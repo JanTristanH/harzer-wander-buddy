@@ -5,7 +5,7 @@ import { Asset } from 'expo-asset';
 
 import { prepareProfileImageForUpload, PROFILE_IMAGE_PRESET, resolveBundledImageUri } from '@/lib/image-upload';
 
-jest.mock('expo-asset', () => ({ Asset: { fromModule: jest.fn() } }));
+jest.mock('expo-asset', () => ({ Asset: Object.assign(jest.fn(), { fromModule: jest.fn() }) }));
 jest.mock('expo-image-manipulator', () => ({
   SaveFormat: { WEBP: 'webp', JPEG: 'jpeg' },
   manipulateAsync: jest.fn(async (uri: string) => ({ uri: `${uri}-compressed.webp` })),
@@ -47,6 +47,16 @@ describe('PROFILE_IMAGE_PRESET & prepareProfileImageForUpload', () => {
 });
 
 describe('resolveBundledImageUri', () => {
+  test('copies already resolved Android drawable names into a real cache file', async () => {
+    const source = { uri: 'avatars_lynx', localUri: 'avatars_lynx', downloaded: true };
+    (Asset.fromModule as jest.Mock).mockReturnValue(source);
+    (Asset as unknown as jest.Mock).mockImplementationOnce(() => ({
+      localUri: 'file:///cache/lynx.png', downloadAsync: jest.fn(),
+    }));
+    await expect(resolveBundledImageUri(42)).resolves.toBe('file:///cache/lynx.png');
+    expect(Asset).toHaveBeenCalledWith(source);
+  });
+
   test('downloads the bundled image and returns its readable local file URI', async () => {
     // Android release: `uri` is an unreadable file:///android_res/ URI until downloadAsync() fills localUri.
     type FakeAsset = { uri: string; localUri: string | null; downloadAsync: jest.Mock };

@@ -8,15 +8,12 @@ export type UploadableImage = {
   mimeType: string;
 };
 
-/**
- * Gives a bundled image (a `require(...)` module id) a URI the native image
- * pipeline can read. Release builds on Android embed such images as resources
- * whose `file:///android_res/...` URI the image manipulator cannot decode
- * ("Loading bitmap failed"); `downloadAsync` copies them into the cache and
- * returns a real file URI in `localUri`. Concurrent calls share one download.
- */
+// Expo treats bare Android drawable names as already downloaded for Image.
+// A fresh Asset bypasses that shortcut without mutating the shared module.
 export async function resolveBundledImageUri(moduleId: number): Promise<string> {
-  const asset = await Asset.fromModule(moduleId).downloadAsync();
+  const source = Asset.fromModule(moduleId);
+  const asset = source.localUri && !source.localUri.includes(':') ? new Asset(source) : source;
+  await asset.downloadAsync();
   if (!asset.localUri) {
     throw new Error('Das Standardbild konnte nicht bereitgestellt werden.');
   }
