@@ -29,6 +29,12 @@ Auth0 Connections inventarisieren, jeden bestehenden Provider in Staging
 übernehmen und mit realem Konto abnehmen. Provider-Client-ID/Secret und bei Apple
 Widerrufsanforderungen sind zusätzliche Dashboard-Aufgaben, keine Codebelege.
 
+Stand 17.12.2026 ist `google` in den EAS-Umgebungen `preview` und `production`
+eingetragen und im Supabase-Projekt aktiv. Der Wert wird beim nativen Build
+eingebettet und geht in den Runtime-Fingerprint ein. Nach einer Änderung ist ein
+neuer nativer Build nötig, ein OTA-Update erreicht bestehende Installationen
+nicht. Diagnose und Prüfbefehle: [Fehlendes SSO in der Android-Preview-APK](todos/apk-test-2026-12-17/mobiles-sso.md).
+
 Backend akzeptiert ausschließlich ES256/RS256-Projekt-JWTs mit Issuer
 `SUPABASE_URL/auth/v1`, Audience `authenticated`, exp/iat/sub/session_id,
 maximalem Tokenalter einer Stunde und nichtanonymen Nutzern. JWKS kommt nur vom
