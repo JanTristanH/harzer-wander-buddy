@@ -73,7 +73,7 @@ Supabase-Projekt nicht verändert.
      Das Skript schaltet keine Sicherheitsbenachrichtigungen ein. Diese bei Bedarf
      über `mailer_notifications_*_enabled` gesondert aktivieren.
 3. **Absender und Zustellung:** Absendername „Harzer Wanderbuddy“, verifizierte
-   Absenderadresse, SPF/DKIM/DMARC und Link-Tracking beim Maildienst ausschalten
+   Absenderadresse und SPF/DKIM/DMARC einrichten. Nur das Link-Tracking beim Maildienst ausschalten
    (umgeschriebene Links funktionieren nicht). Nicht im Repository belegt.
 4. **Redirects:** Site URL und Redirect-Allowlist wie im Migrations-Runbook.
    Die App übergibt weiterhin `emailRedirectTo`/`redirectTo`; Links, die nicht in
