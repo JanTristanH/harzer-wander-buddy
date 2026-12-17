@@ -16,7 +16,8 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 
 ## Stempelstellen und Stempeln
 
-- [ ] **Horizontales Scrollen der Filter sichtbar machen.** In der Stempelstellenliste und im Stempelvergleich fremder Profile per Randverlauf, Schatten oder Scrollhinweis zeigen, dass weitere Filter vorhanden sind. (16.12., 22:13 und 22:48) [Stempelstellen](bilder/16_2213_filterleiste.jpeg) · [Profilvergleich](bilder/16_2248_filterverlauf.jpeg)
+- [x] **Horizontales Scrollen der Filter sichtbar machen.** In der Stempelstellenliste und im Stempelvergleich fremder Profile erscheinen bei Platzmangel beschriftete Richtungstasten. An den Rändern ist die jeweilige Taste deaktiviert. (16.12., 22:13 und 22:48) [Stempelstellen](bilder/16_2213_filterleiste.jpeg) · [Profilvergleich](bilder/16_2248_filterverlauf.jpeg)
+  - Im T3-Browser mit lokalen Testdaten bei 320, 390 und 900 Pixeln geprüft. [Stempelstellen am Anfang](../../screenshots/filter-scrollhinweis/stempelstellen-anfang.png) · [am Ende](../../screenshots/filter-scrollhinweis/stempelstellen-ende.png) · [Profilvergleich am Anfang](../../screenshots/filter-scrollhinweis/profilvergleich-anfang.png) · [am Ende](../../screenshots/filter-scrollhinweis/profilvergleich-ende.png)
 - [ ] **Quellenzeile bei Sonderstempeln entfernen.** Die gesamte Zeile „Quelle“ aus der Sonderstempelansicht entfernen. Das geteilte „Kleine Schloss Blankenburg“ ist das Beispiel aus dem Test. (16.12., 22:12–22:14)
 - [ ] **Feedback beim normalen Stempeln stabilisieren.** Defekte Animation, Flackern, Synchronisierung und doppelte Erfolgsmeldung prüfen. Liste und Karte sollen den neuen Zustand ohne Flackern zeigen und die vorgesehene Animation abspielen. (16.12., 22:26–22:27)
 - [ ] **Besuche in Stempeldetails weiter oben anzeigen.** Änderungen nach dem Stempeln sollen dort sofort erkennbar sein. (16.12., 22:27)
