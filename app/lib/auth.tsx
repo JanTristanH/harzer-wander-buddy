@@ -50,6 +50,7 @@ type AuthContextValue = {
   resetPassword?: (email: string) => Promise<void>;
   updatePassword?: (password: string) => Promise<void>;
   loginWithProvider?: (provider: string) => Promise<void>;
+  clearAuthFeedback?: () => void;
   authNotice?: string | null;
   passwordRecovery?: boolean;
   completeWebRedirectAuth: () => Promise<boolean>;
@@ -104,6 +105,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
   const [currentUserProfile, setCurrentUserProfile] = useState<CurrentUserProfileData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const clearAuthFeedback = useCallback(() => setAuthError(null), []);
   const sessionRevision = useRef(0);
   useEffect(() => {
     if (isRestoringQueries) return;
@@ -210,7 +212,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     accessToken, idToken: null, refreshToken: null, issuedAt: null, expiresIn: null,
     sessionMode: 'online', isOffline, canPerformWrites: !!accessToken && !isOffline,
     currentUserProfile, hasCompletedOnboarding: currentUserProfile?.onboardingCompleted ?? false,
-    isAuthenticated: !!accessToken, isLoading, authError, configError: null,
+    isAuthenticated: !!accessToken, isLoading, clearAuthFeedback, authError, configError: null,
     login, signup, completeWebRedirectAuth, getValidAccessToken,
     completeOnboarding, logout, logoutEverywhere: logout, resetApp: logout,
     preloadCurrentUserProfile, setCurrentUserProfile: updateCurrentUserProfileState,
@@ -228,6 +230,10 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const actionPending = useRef(false);
   const [authError, setError] = useState<string | null>(null);
   const [authNotice, setNotice] = useState<string | null>(null);
+  const clearAuthFeedback = useCallback(() => {
+    setError(null);
+    setNotice(null);
+  }, []);
   const [passwordRecovery, setRecovery] = useState(false);
   const live = useRef<Session | null>(null);
   const liveProfile = useRef<CurrentUserProfileData | null>(null);
@@ -495,7 +501,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     issuedAt: null, expiresIn: session?.expires_in ?? null, sessionMode: isOffline ? 'offline_grace' : 'online',
     isOffline, canPerformWrites: !!session && !isOffline && (session.expires_at || 0) > Date.now() / 1000,
     currentUserProfile, hasCompletedOnboarding: currentUserProfile?.onboardingCompleted ?? false,
-    isAuthenticated: !!session, isLoading: isLoading || busy, authError, authNotice, configError, passwordRecovery,
+    isAuthenticated: !!session, isLoading: isLoading || busy, clearAuthFeedback, authError, authNotice, configError, passwordRecovery,
     login: (email = '', password = '') => run(async () => {
       signedOut.current = false;
       const { error } = await getSupabase().auth.signInWithPassword({ email, password });
