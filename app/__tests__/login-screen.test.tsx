@@ -44,6 +44,17 @@ beforeEach(() => { mockAuthMode = 'sso'; mockProviders = ''; });
 
 describe('LoginScreen user interaction', () => {
 
+  it('clears form feedback on exit without discarding incoming callback errors on mount', () => {
+    const clearAuthFeedback = jest.fn();
+    mockUseAuth.mockReturnValue(buildAuth({ clearAuthFeedback, authError: 'Link abgelaufen' }));
+    const view = render(<LoginScreen />);
+    expect(screen.getByText('Link abgelaufen')).toBeTruthy();
+    expect(clearAuthFeedback).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByRole('button', { name: 'Anmelden' }));
+    view.unmount();
+    expect(clearAuthFeedback).toHaveBeenCalledTimes(1);
+  });
+
   it('submits Basic credentials from the form and hides signup', () => {
     mockAuthMode = 'basic';
     const login = jest.fn();
@@ -158,7 +169,8 @@ it('shows configured social providers above the email form and starts the provid
   fireEvent.press(screen.getByText('Mit Google anmelden'));
   expect(loginWithProvider).toHaveBeenCalledWith('google');
   fireEvent.press(screen.getByRole('tab', { name: 'Registrieren' }));
-  expect(screen.queryByText('Mit Google anmelden')).toBeNull();
+  fireEvent.press(screen.getByText('Mit Apple registrieren'));
+  expect(loginWithProvider).toHaveBeenLastCalledWith('apple');
   fireEvent.press(screen.getByRole('tab', { name: 'Anmelden' }));
   expect(screen.getByText('Mit Google anmelden')).toBeTruthy();
 });

@@ -44,7 +44,7 @@ function StaticLoginRedirect() {
 }
 
 function LiveLoginScreen() {
-  const { authError, configError, currentUserProfile, hasCompletedOnboarding, isAuthenticated, isLoading, login, signup, resetPassword, updatePassword, passwordRecovery, authNotice, loginWithProvider } =
+  const { clearAuthFeedback, authError, configError, currentUserProfile, hasCompletedOnboarding, isAuthenticated, isLoading, login, signup, resetPassword, updatePassword, passwordRecovery, authNotice, loginWithProvider } =
     useAuth();
 
   const goBack = useBuddyBack('/(tabs)');
@@ -56,6 +56,15 @@ function LiveLoginScreen() {
   const showTabs = !isBasic && !passwordRecovery;
   const mode = passwordRecovery ? 'recovery' : showTabs ? tab : 'login';
   const isSignup = mode === 'signup';
+  const submitted = useRef(false);
+  function beginAction() {
+    submitted.current = true;
+    setFeedbackMode(mode);
+  }
+  // Leave incoming callback errors intact until this form has handled an action.
+  useEffect(() => () => {
+    if (submitted.current) clearAuthFeedback?.();
+  }, [clearAuthFeedback]);
   const tabRefs = useRef<Partial<Record<AccountTab, ComponentRef<typeof Pressable> | null>>>({});
   const reduced = useMotionPreference();
   const shake = React.useRef(new Animated.Value(0)).current;
@@ -92,7 +101,7 @@ function LiveLoginScreen() {
   const hideCredentialError = mode === 'login' && edited && authError === INVALID_CREDENTIALS;
   const errorMessage = configError || (showFeedback && !hideCredentialError ? authError : null);
 
-  const providers = showTabs && !isSignup
+  const providers = showTabs
     ? (appConfig.supabaseOAuthProviders || '').split(',').map(provider => provider.trim()).filter(Boolean)
     : [];
   const blocked = !!configError || isLoading;
@@ -100,7 +109,7 @@ function LiveLoginScreen() {
   const actionLabel = passwordRecovery ? 'Neues Passwort speichern' : isSignup ? 'Konto erstellen' : 'Anmelden';
 
   function handleTabKey(event: KeyboardEvent, current: AccountTab) {
-    if (isLoading) return;
+    if (isLoading || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     let next: AccountTab;
     switch (event.key) {
       case 'ArrowLeft':
@@ -170,7 +179,7 @@ function LiveLoginScreen() {
             style={styles.formSection}>
             {providers.length ? (
               <View style={styles.section}>
-                <Text accessibilityRole="header" style={styles.heading}>Mit Social Account anmelden</Text>
+                <Text accessibilityRole="header" style={styles.heading}>{isSignup ? 'Mit Social Account registrieren' : 'Mit Social Account anmelden'}</Text>
                 {providers.map(provider => (
                   <MotionButton
                     key={provider}
@@ -178,12 +187,12 @@ function LiveLoginScreen() {
                     accessibilityState={{ disabled: blocked }}
                     disabled={blocked}
                     onPress={() => {
-                      setFeedbackMode(mode);
+                      beginAction();
                       void loginWithProvider?.(provider);
                     }}
                     style={[styles.providerButton, blocked && styles.disabled]}>
                     <View style={styles.providerLogo}><ProviderLogo provider={provider} /></View>
-                    <Text style={styles.providerLabel}>{`Mit ${providerName(provider)} anmelden`}</Text>
+                    <Text style={styles.providerLabel}>{`Mit ${providerName(provider)} ${isSignup ? 'registrieren' : 'anmelden'}`}</Text>
                   </MotionButton>
                 ))}
                 <Text style={styles.divider}>ODER</Text>
@@ -228,7 +237,7 @@ function LiveLoginScreen() {
                   accessibilityState={{ disabled: blocked }}
                   disabled={blocked}
                   onPress={() => {
-                    setFeedbackMode(mode);
+                    beginAction();
                     void resetPassword?.(username);
                   }}
                   style={[styles.forgotLink, blocked && styles.disabled]}>
@@ -241,7 +250,7 @@ function LiveLoginScreen() {
                 label={isLoading ? 'Wird vorbereitet...' : actionLabel}
                 onPress={() => {
                   setEdited(false);
-                  setFeedbackMode(mode);
+                  beginAction();
                   if (passwordRecovery) void updatePassword?.(passwords.recovery);
                   else if (isSignup) void signup(username, passwords.signup);
                   else void login(username, passwords.login);
@@ -254,7 +263,7 @@ function LiveLoginScreen() {
               <Text style={styles.copy}>Bestehende Konten: Deine bisherigen App-Daten bleiben erhalten. Nach der erneuten Registrierung muss der Support die Kontozuordnung anhand eines Besitznachweises bestätigen. Gleiche E-Mail-Adressen werden nicht automatisch verknüpft.</Text>
             ) : null}
           </View>
-          {showTabs ? (
+          {showTabs && Platform.OS === 'web' ? (
             <View
               key={isSignup ? 'login' : 'signup'}
               nativeID={`account-panel-${isSignup ? 'login' : 'signup'}`}
