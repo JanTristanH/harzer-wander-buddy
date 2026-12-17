@@ -1,3 +1,4 @@
+import { Asset } from 'expo-asset';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { Image as ReactNativeImage } from 'react-native';
 
@@ -6,6 +7,21 @@ export type UploadableImage = {
   fileName: string;
   mimeType: string;
 };
+
+/**
+ * Gives a bundled image (a `require(...)` module id) a URI the native image
+ * pipeline can read. Release builds on Android embed such images as resources
+ * whose `file:///android_res/...` URI the image manipulator cannot decode
+ * ("Loading bitmap failed"); `downloadAsync` copies them into the cache and
+ * returns a real file URI in `localUri`. Concurrent calls share one download.
+ */
+export async function resolveBundledImageUri(moduleId: number): Promise<string> {
+  const asset = await Asset.fromModule(moduleId).downloadAsync();
+  if (!asset.localUri) {
+    throw new Error('Das Standardbild konnte nicht bereitgestellt werden.');
+  }
+  return asset.localUri;
+}
 
 type ImageUploadPreset = {
   maxDimension: number;

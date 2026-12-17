@@ -29,7 +29,19 @@ jest.mock('@/lib/onboarding-plan-draft', () => ({
   saveOnboardingPlanDraft: jest.fn(),
 }));
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
-jest.mock('expo-asset', () => ({ Asset: Object.assign(class Asset {}, { fromModule: () => ({ uri: 'asset:/avatar.png' }) }) }));
+// Like the real Asset on Android release builds: `uri` is not readable, only `localUri` is, and only after downloadAsync().
+jest.mock('expo-asset', () => ({
+  Asset: Object.assign(class Asset {}, {
+    fromModule: () => {
+      const asset = {
+        uri: 'asset:/avatar.png',
+        localUri: null as string | null,
+        downloadAsync: async () => { asset.localUri = 'file:///cache/avatar.png'; return asset; },
+      };
+      return asset;
+    },
+  }),
+}));
 jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(), launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-location', () => ({ getForegroundPermissionsAsync: jest.fn(), requestForegroundPermissionsAsync: jest.fn() }));
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => mockQueryClient }));
@@ -132,10 +144,19 @@ test('uploads the chosen default avatar and preserves the selection on back navi
   await openAvatarStep();
   fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
   await advance();
-  expect(uploadProfileImage).toHaveBeenCalledWith('token', { uri: 'asset:/avatar.png', fileName: 'avatar-fox.png', mimeType: 'image/png' });
+  expect(uploadProfileImage).toHaveBeenCalledWith('token', { uri: 'file:///cache/avatar.png', fileName: 'avatar-fox.png', mimeType: 'image/png' });
   expect(updateCurrentUserProfile).toHaveBeenCalledWith('token', { name: 'Alex', picture: 'https://example.com/new.png' });
   fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
   expect(screen.getByRole('radio', { name: 'Fuchs' })).toBeChecked();
+});
+
+test('uploads the bundled default avatar from its downloaded local file, not the unreadable resource URI', async () => {
+  await openAvatarStep();
+  fireEvent.press(screen.getByRole('radio', { name: 'Luchs' }));
+  await advance();
+  const uploaded = (uploadProfileImage as jest.Mock).mock.calls[0][1];
+  expect(uploaded.uri).toBe('file:///cache/avatar.png');
+  expect(uploaded).not.toHaveProperty('bundledAsset');
 });
 
 test('failed upload retains the draft and prevents advancing, then allows retry', async () => {
