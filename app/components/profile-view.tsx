@@ -30,6 +30,7 @@ import { InstallAppBanner } from '@/components/profile/install-app-banner';
 import { TechnicalDetails } from '@/components/profile/technical-details';
 import { ProfileTimelineSummarySection } from '@/components/profile-timeline-summary-section';
 import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
+import { StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { useAuth } from '@/lib/auth';
 import type { HapticStrength } from '@/lib/haptics-preferences';
 import { buildAuthenticatedImageSource } from '@/lib/images';
@@ -890,11 +891,7 @@ export function ProfileView({
               <SkeletonVisitRow />
             </>
           ) : (
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.chipRow}
-              horizontal
-              showsHorizontalScrollIndicator={false}>
+            <StampFilterScroll>
               {data.stampChips.map((chip) => {
                 const active = data.activeStampChip === chip.key;
                 return (
@@ -920,7 +917,7 @@ export function ProfileView({
                   </Pressable>
                 );
               })}
-            </ScrollView>
+            </StampFilterScroll>
           )}
 
           {!data.showDeferredSkeletons ? (
@@ -1519,10 +1516,6 @@ const styles = StyleSheet.create({
     color: '#6b7a6b',
     fontSize: 12,
     lineHeight: 16,
-  },
-  chipRow: {
-    gap: 8,
-    paddingRight: 8,
   },
   stampSearchInputShell: {
     alignItems: 'center',
