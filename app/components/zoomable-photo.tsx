@@ -3,7 +3,7 @@ import { Image, Platform, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { clampZoom, containSize, toggleZoom, zoomAround, type PhotoZoom } from '@/lib/photo-zoom';
+import { clampZoom, containSize, toggleZoom, UNZOOMED, zoomAround, type PhotoZoom } from '@/lib/photo-zoom';
 
 /**
  * Local photo that can be inspected closely: pinch to zoom, double tap to zoom in or reset,
@@ -23,15 +23,18 @@ export function ZoomablePhoto({ uri, accessibilityLabel }: { uri: string; access
   const x = useSharedValue(0);
   const y = useSharedValue(0);
 
+  // Where the last gesture or animation is heading; layout changes clamp this, not an in-between animation frame.
+  const target = useSharedValue<PhotoZoom>(UNZOOMED);
   // A new frame or late aspect ratio can shrink the allowed offset; pull the photo back inside.
   useEffect(() => {
-    const zoom = { scale: scale.get(), x: x.get(), y: y.get() };
-    const next = clampZoom(zoom, frame, { width: photoWidth, height: photoHeight });
-    if (next.x !== zoom.x || next.y !== zoom.y) {
-      x.set(next.x);
-      y.set(next.y);
+    const goal = target.get();
+    const next = clampZoom(goal, frame, { width: photoWidth, height: photoHeight });
+    if (next.x !== goal.x || next.y !== goal.y) {
+      target.set(next);
+      x.set(withTiming(next.x));
+      y.set(withTiming(next.y));
     }
-  }, [frame, photoWidth, photoHeight, scale, x, y]);
+  }, [frame, photoWidth, photoHeight, target, x, y]);
 
   function current(): PhotoZoom {
     'worklet';
@@ -39,6 +42,7 @@ export function ZoomablePhoto({ uri, accessibilityLabel }: { uri: string; access
   }
   function apply(next: PhotoZoom, animate: boolean) {
     'worklet';
+    target.set(next);
     scale.set(animate ? withTiming(next.scale) : next.scale);
     x.set(animate ? withTiming(next.x) : next.x);
     y.set(animate ? withTiming(next.y) : next.y);
