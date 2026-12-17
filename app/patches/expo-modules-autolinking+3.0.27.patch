@@ -1,0 +1,23 @@
+diff --git a/node_modules/expo-modules-autolinking/android/expo-gradle-plugin/expo-autolinking-plugin-shared/src/main/kotlin/expo/modules/plugin/AutolinkigCommandBuilder.kt b/node_modules/expo-modules-autolinking/android/expo-gradle-plugin/expo-autolinking-plugin-shared/src/main/kotlin/expo/modules/plugin/AutolinkigCommandBuilder.kt
+--- a/node_modules/expo-modules-autolinking/android/expo-gradle-plugin/expo-autolinking-plugin-shared/src/main/kotlin/expo/modules/plugin/AutolinkigCommandBuilder.kt
++++ b/node_modules/expo-modules-autolinking/android/expo-gradle-plugin/expo-autolinking-plugin-shared/src/main/kotlin/expo/modules/plugin/AutolinkigCommandBuilder.kt
+@@ -24,3 +24,3 @@
+   private var useJson = emptyList<String>()
+-  private val optionsMap = mutableMapOf<String, String>()
++  private val optionsMap = mutableMapOf<String, List<String>>()
+   private var searchPaths = emptyList<String>()
+@@ -38,3 +38,3 @@
+   fun option(key: String, value: String) = apply {
+-    optionsMap[key] = value
++    optionsMap[key] = listOf(value)
+   }
+@@ -45,3 +45,3 @@
+   fun option(key: String, value: List<String>) = apply {
+-    optionsMap[key] = value.joinToString(" ")
++    if (value.isNotEmpty()) optionsMap[key] = value
+   }
+@@ -73,3 +73,3 @@
+       useJson +
+-      optionsMap.map { (key, value) -> listOf("--$key", value) }.flatMap { it } +
++      optionsMap.map { (key, value) -> listOf("--$key") + value }.flatMap { it } +
+       searchPaths
