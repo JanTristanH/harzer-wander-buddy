@@ -1,0 +1,12 @@
+{
+  "confirmation": "Bestätige deine E-Mail-Adresse für den Harzer Wanderbuddy",
+  "recovery": "Passwort für den Harzer Wanderbuddy zurücksetzen",
+  "email_change": "Neue E-Mail-Adresse bestätigen",
+  "invite": "Einladung zum Harzer Wanderbuddy",
+  "magic_link": "Dein Anmeldelink",
+  "reauthentication": "{{ .Token }} ist dein Bestätigungscode",
+  "password_changed_notification": "Dein Passwort wurde geändert",
+  "email_changed_notification": "Deine E-Mail-Adresse wurde geändert",
+  "identity_linked_notification": "Eine Anmeldemethode wurde hinzugefügt",
+  "identity_unlinked_notification": "Eine Anmeldemethode wurde entfernt"
+}
