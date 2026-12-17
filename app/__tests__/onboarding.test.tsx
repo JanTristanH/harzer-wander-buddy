@@ -25,7 +25,7 @@ const mockAuth = { accessToken: 'token', isAuthenticated: true, canPerformWrites
 jest.mock('@/assets/images/avatars/lynx.png', () => 101);
 jest.mock('@/assets/images/avatars/fox.png', () => 102);
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }), useLocalSearchParams: () => ({ variant: mockRequestedVariant }), Redirect: () => null, Link: ({ children }: { children: React.ReactNode }) => children }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }), useLocalSearchParams: () => ({ variant: mockRequestedVariant }), Redirect: () => null, Link: ({ children }: { children: React.ReactNode }) => { const { Text } = jest.requireActual('react-native'); return <Text>{children}</Text>; } }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 jest.mock('@/components/onboarding-buddy', () => ({ OnboardingBuddy: () => null }));
 jest.mock('@/lib/onboarding-plan-draft', () => ({
@@ -625,4 +625,18 @@ test('after sign-in a returning account resumes its plan without rewriting onboa
   await advance('Zur Tourenplanung');
   expect(mockComplete).not.toHaveBeenCalled();
   expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'explore' } });
+});
+
+test('legal links only appear on the welcome step and are not repeated on later steps', async () => {
+  await renderOnboarding();
+  expect(screen.getByText('Impressum')).toBeTruthy();
+  expect(screen.getByText('Datenschutz')).toBeTruthy();
+  await advance('Beispielrunde ansehen');
+  expect(screen.queryByText('Impressum')).toBeNull();
+  await advance('Meine Runde vorbereiten');
+  expect(screen.queryByText('Datenschutz')).toBeNull();
+  chooseStyle(/Ohne Vorgaben starten/);
+  await advance('Weiter zum Profil');
+  expect(screen.queryByText('Nutzungshinweise')).toBeNull();
+  expect(screen.queryByText('Konto und Datenschutz')).toBeNull();
 });
