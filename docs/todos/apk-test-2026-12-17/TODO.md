@@ -8,7 +8,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [x] **Anmeldefehler beim Schrittwechsel zurücksetzen.** Auf „Dein Wandertyp“ steht weiterhin „Anmeldung fehlgeschlagen“. (16.12., 22:15) [Bild](bilder/16_2215_anmeldung.jpeg)
 - [x] **„Konto erstellen“ leichter auffindbar machen.** Der Button am unteren Rand wurde als unintuitiv empfunden. Getrennte Tabs für Anmeldung und Registrierung als mögliche Lösung prüfen. (16.12., 22:17 und 17.12., 19:33) [Designreferenz](bilder/17_1933_login_referenz.jpeg)
 - [ ] **Kontomails lokalisieren.** Die Mailvorlagen waren auf Englisch. (16.12., 22:17) Deutsche Vorlagen liegen unter `backend/hwb/auth-mail/`; offen bleibt das Einspielen im Supabase-Projekt, siehe [Kontomails](../../supabase-auth-mails.md).
-- [ ] **Standard-Anzeigenamen korrigieren.** Nach der Registrierung erscheint eine ID. Erwartet wurde ein aus der E-Mail abgeleiteter Anzeigename. (16.12., 22:18)
+- [x] **Standard-Anzeigenamen korrigieren.** Nach der Registrierung erscheint eine ID. Erwartet wurde ein aus der E-Mail abgeleiteter Anzeigename. (16.12., 22:18)
 - [ ] **Avatar-Vorschau aktualisieren.** Mit ausgewähltem Luchs bleibt der obere Vorschaukreis leer. (16.12., 22:18) [Bild](bilder/16_2218_avatar_icon.jpeg)
 - [x] **Speichern des Standardavatars auf Android reparieren.** Beim Weitergehen mit dem Luchs scheitert `Context.renderAsync` am Laden von `lynx.png` als Bitmap. (16.12., 22:18) [Bild](bilder/16_2218_avatar_speichern.jpeg)
 - [ ] **Links im Ablauf prüfen.** Die Notiz „Links in den Screens dir nicht müssen“ braucht eine Zuordnung. Der Gast-Screenshot zeigt Impressum, Datenschutz und Nutzungshinweise. (16.12., 22:20) [Bild](bilder/16_2215_anmeldung.jpeg)
