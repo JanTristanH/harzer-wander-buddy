@@ -145,3 +145,9 @@ it('optimizes Android preview builds only', () => {
   expect(createExpoConfig({ ...env, ...build.production.env, EAS_BUILD_PROFILE: 'production' }).plugins).toEqual(plugins);
   expect(createExpoConfig(build.development.env).plugins).toEqual(plugins);
 });
+
+it('embeds social providers only from the build environment', () => {
+  // Native builds read this value at build time; changing EAS later needs a new build.
+  expect(createExpoConfig({}).extra?.supabaseOAuthProviders).toBe('');
+  expect(createExpoConfig({ EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS: 'google' }).extra?.supabaseOAuthProviders).toBe('google');
+});
