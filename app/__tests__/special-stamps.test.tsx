@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { isSpecialStamp, matchesStampType, regularStampCounts, stampThemes } from '@/lib/stamp-catalog';
+import { StampCatalogInfo } from '@/components/stamp-catalog-info';
 import { AdminSpecialStampsPanel } from '@/components/admin-special-stamps-panel';
 import { initializeSpecialStamps, type Stampbox } from '@/lib/api';
 import { isMapStampVisible, MAP_DETAIL_LONGITUDE_DELTA } from '@/lib/map-stamp-visibility';
@@ -59,4 +60,14 @@ test('legacy theme keys remain special while canonical regular keys still count'
   expect(isSpecialStamp(regular)).toBe(false);
   expect(isSpecialStamp(legacy)).toBe(true);
   expect(regularStampCounts([regular, legacy])).toEqual({ total: 1, visited: 1 });
+});
+
+test('special stamp info shows no source line even when source data exists', () => {
+  render(<StampCatalogInfo stamp={stamp({
+    ID: 'blankenburg', number: '9901', name: 'Kleines Schloss Blankenburg', stampType: 'special', catalogKey: 'special-9901',
+    sourceUrl: 'https://www.harzer-wandernadel.de/stempelstellen/sonderstempel/', sourceCheckedAt: '2026-11-07',
+  })} />);
+  expect(screen.getByText(/Sonderstempel/)).toBeTruthy();
+  expect(screen.queryByText(/Quelle/)).toBeNull();
+  expect(screen.queryByText(/geprüft am/)).toBeNull();
 });
