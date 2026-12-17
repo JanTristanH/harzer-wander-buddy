@@ -20,6 +20,9 @@
       "node": "22.20.0",
       "distribution": "internal",
       "environment": "preview",
+      "env": {
+        "HWB_ANDROID_PREVIEW": "1"
+      },
       "channel": "preview",
       "autoIncrement": true
     },
