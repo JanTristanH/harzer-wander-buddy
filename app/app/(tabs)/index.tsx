@@ -64,6 +64,8 @@ const FILTERS: { key: FilterKey; label: string }[] = [
 ];
 
 const NEARBY_DISTANCE_KM = 15;
+// Horizontal page inset of the list controls; filter rows bleed into it so chips are clipped at the screen edge.
+const CONTROLS_INSET = 20;
 const LIST_TOP_PADDING = 20;
 const LIST_BOTTOM_PADDING = 220;
 // 116 px for two description lines, padding and selection border, plus 12 px spacing.
@@ -1009,7 +1011,7 @@ export default function StampsScreen() {
 
       </View>
 
-      <StampFilterScroll>
+      <StampFilterScroll bleed={CONTROLS_INSET}>
         {visibleFilters.map((filter) => {
           const isActive = activeFilter === filter.key;
           return (
@@ -1047,7 +1049,7 @@ export default function StampsScreen() {
           <Text style={[styles.filterPillLabel, stampType === 'regular' && styles.filterPillLabelActive]}>Regulär</Text>
         </Pressable>
       </StampFilterScroll>
-      {stampType === 'special' ? <StampCatalogFilters themeOnly includeBadgeRelevant type={stampType} theme={stampTheme}
+      {stampType === 'special' ? <StampCatalogFilters themeOnly includeBadgeRelevant bleed={CONTROLS_INSET} type={stampType} theme={stampTheme}
         themes={[...new Set(stamps.filter(stamp => matchesStampType(stamp, 'special')).flatMap(stampThemes))].sort()} onTypeChange={setStampType}
         onThemeChange={setStampTheme} /> : null}
 
@@ -1591,7 +1593,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   controlsWrap: {
-    paddingHorizontal: 20,
+    paddingHorizontal: CONTROLS_INSET,
     paddingTop: 8,
     paddingBottom: 12,
     backgroundColor: Design.color.canvas,
