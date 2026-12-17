@@ -30,7 +30,7 @@ test('templates use only documented placeholders', () => {
 test('link mails contain the confirmation link and no other link', () => {
   const linkMails = ['confirmation', 'recovery', 'email_change', 'invite', 'magic_link'];
   for (const { name, html } of templates) {
-    const hrefs = [...html.matchAll(/href\s*=\s*"([^"]*)"/gi)].map(match => match[1]);
+    const hrefs = [...html.matchAll(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)].map(match => match[1] ?? match[2] ?? match[3]);
     if (linkMails.includes(name)) {
       assert.deepEqual(hrefs, ['{{ .ConfirmationURL }}'], `${name}: link must be the Supabase confirmation URL`);
       assert.ok((html.match(/\{\{ \.ConfirmationURL \}\}/g) || []).length >= 2, `${name}: plain-text fallback link missing`);
