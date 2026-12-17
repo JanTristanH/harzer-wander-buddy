@@ -207,7 +207,8 @@ faire Queue und physische Places-Cache-Bereinigung aus PR 63 bleiben erhalten.
   Auch anon/authenticated/PUBLIC-Grants auf abweichende Schema-/View-Namen und
   SECURITY DEFINER-RPCs prüfen. CAP-Ownership ersetzt diese Prüfung nicht.
 - [ ] Tatsächlichen **Custom SMTP** auswählen/einrichten: Host, Port/TLS, SMTP-User/
-  Secret, verifizierter Absender, SPF/DKIM/DMARC, Bestätigungs-/Recovery-Templates,
+  Secret, verifizierter Absender, SPF/DKIM/DMARC, Bestätigungs-/Recovery-Templates (deutsche Vorlagen und Einspielweg:
+  [Kontomails](supabase-auth-mails.md)),
   Redirects, Rate Limits, Bounce-/Zustelltests. Supabase-Standardversand ist auf
   Teamadressen und derzeit 2 Mails/Stunde beschränkt, ohne Zustell-SLA. STRATO ist
   ausschließlich für Betreiber-Mail/Domain bestätigt, nicht als Auth-SMTP.
