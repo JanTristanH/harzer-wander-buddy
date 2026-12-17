@@ -69,9 +69,11 @@ const FILTER_ROW_PADDING = 2;
  * scrolling may reveal but which is no further filter.
  */
 export function filterEdgeStrength({ offset, viewport, content, inset = 0 }: { offset: number; viewport: number; content: number; inset?: number }) {
-  if (viewport <= 0 || content - 2 * inset - viewport <= 1) return { left: 0, right: 0 };
+  if (viewport <= 0) return { left: 0, right: 0 };
+  // A shrunken row clamps the scroll position before the next scroll event reports it.
+  const position = Math.min(offset, Math.max(0, content - viewport));
   const strength = (distance: number) => distance <= 1 ? 0 : Math.round(Math.min(1, distance / FILTER_EDGE_FADE) * 10) / 10;
-  return { left: strength(offset - inset), right: strength(content - inset - viewport - offset) };
+  return { left: strength(position - inset), right: strength(content - inset - viewport - position) };
 }
 
 /**

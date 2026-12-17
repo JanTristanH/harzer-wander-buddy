@@ -96,3 +96,26 @@ it('updates the hint when the row is resized or loses chips after scrolling', ()
   expect(edge('left')).toBeNull();
   expect(opacity('right')).toBe(1);
 });
+
+it('hints at a last chip that is cut off by only a few pixels', () => {
+  // Chips end at x = 370 in a 360 px viewport: 10 px of the last chip are hidden.
+  const filters = renderRow({ bleed: 20 });
+  filters.size(360, 390);
+  expect(edge('left')).toBeNull();
+  expect(opacity('right')).toBeGreaterThan(0);
+  filters.scroll(30);
+  expect(edge('right')).toBeNull();
+});
+
+it('reacts to a wider viewport after scrolling', () => {
+  const filters = renderRow({ bleed: 20 });
+  filters.size(360, 600);
+  filters.scroll(100);
+  expect(opacity('left')).toBe(1);
+  expect(opacity('right')).toBe(1);
+  // Rotation: the row now fits completely.
+  fireEvent(filters.row, 'layout', { nativeEvent: { layout: { width: 700 } } });
+  filters.scroll(0);
+  expect(edge('left')).toBeNull();
+  expect(edge('right')).toBeNull();
+});
