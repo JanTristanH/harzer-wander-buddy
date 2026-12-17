@@ -50,3 +50,18 @@ test('existing ID or full-address placeholders are replaced by the derived name'
   await upsertExternalUser({ sub: byMail, email: 'old.mail@example.org' });
   assert.equal((await stored(byMail)).name, 'Old Mail');
 });
+
+test('unsafe metadata and empty local names never expose an email or internal ID', async () => {
+  await server;
+  const { upsertExternalUser } = require('../srv/auth-utils');
+  for (const [claims, expected] of [
+    [{ name: 'Anna.Meyer@example.org' }, 'Anna Meyer'],
+    [{ nickname: 'old@example.org ' }, 'Anna Meyer'],
+    [{ name: { givenName: 'Anna' } }, 'Anna Meyer'],
+    [{ email: '+hwb@example.org' }, 'Wanderbuddy'],
+  ]) {
+    const sub = `supabase|${randomUUID()}`;
+    await upsertExternalUser({ sub, email: 'anna.meyer@example.org', ...claims });
+    assert.equal((await stored(sub)).name, expected);
+  }
+});
