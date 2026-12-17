@@ -18,6 +18,7 @@ const mockQueryClient = { prefetchQuery: jest.fn().mockResolvedValue(undefined),
 const mockClaims = { sub: 'test-user', name: 'Alex', picture: 'https://example.com/old.png' };
 const mockProfile = { id: 'test-user', name: 'Alex', picture: mockClaims.picture };
 const mockAuth = { accessToken: 'token', isAuthenticated: true, canPerformWrites: true,
+  authError: null as string | null, configError: null as string | null,
   hasCompletedOnboarding: false, currentUserProfile: mockProfile, completeOnboarding: mockComplete, setCurrentUserProfile: mockSetProfile, logout: jest.fn() };
 
 jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }), useLocalSearchParams: () => ({ variant: mockRequestedVariant }), Redirect: () => null, Link: ({ children }: { children: React.ReactNode }) => children }));
@@ -59,6 +60,8 @@ jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'basic' } }));
 beforeEach(() => {
   jest.clearAllMocks();
   mockRequestedVariant = undefined;
+  mockAuth.authError = null;
+  mockAuth.configError = null;
   mockAuth.canPerformWrites = true;
   mockAuth.isAuthenticated = true;
   mockAuth.hasCompletedOnboarding = false;
@@ -512,6 +515,40 @@ test('guests are not offered to skip into the profile', async () => {
   await renderOnboarding();
   expect(screen.queryByRole('button', { name: 'Beispielrunde überspringen' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeTruthy();
+});
+
+test('a failed login does not follow guests into the hiking style step or block another attempt', async () => {
+  mockAuth.isAuthenticated = false;
+  mockAuth.authError = 'Anmeldung fehlgeschlagen.';
+  await renderOnboarding();
+  await reachStyles();
+  expect(screen.queryByRole('alert')).toBeNull();
+  chooseStyle(/Stempeljagd/);
+  expect(screen.queryByRole('alert')).toBeNull();
+  await advance('Anmelden und Tour planen');
+  expect(mockPush).toHaveBeenCalledWith('/login');
+});
+
+test('a configuration error appears only while it blocks sign-in', async () => {
+  mockAuth.isAuthenticated = false;
+  mockAuth.configError = 'Anmeldung konfigurieren';
+  await renderOnboarding();
+  await reachStyles();
+  chooseStyle(/Stempeljagd/);
+  expect(screen.getByRole('alert')).toHaveTextContent('Anmeldung konfigurieren');
+  expect(screen.getByRole('button', { name: 'Anmelden und Tour planen' })).toBeDisabled();
+  chooseStyle(/Ohne Vorgaben starten/);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Zu den Stempelstellen' })).toBeEnabled();
+});
+
+test('local profile storage errors remain visible during profile setup', async () => {
+  mockAuth.authError = 'Profil konnte nicht lokal gespeichert werden.';
+  await renderOnboarding();
+  await openProfileSetup();
+  expect(screen.getByRole('alert')).toHaveTextContent('Profil konnte nicht lokal gespeichert werden.');
+  await advance('Vorheriger Schritt');
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 test('B shows the settings on a separate step, preserves selection on back and lets users clear it', async () => {

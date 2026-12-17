@@ -5,7 +5,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 ## Anmeldung und Onboarding
 
 - [ ] **Gast-Animation abstimmen.** Der Chat vermerkt eine abweichende Animation im Gastmodus. Ablauf und Sollverhalten klären. (16.12., 22:14)
-- [ ] **Anmeldefehler beim Schrittwechsel zurücksetzen.** Auf „Dein Wandertyp“ steht weiterhin „Anmeldung fehlgeschlagen“. (16.12., 22:15) [Bild](bilder/16_2215_anmeldung.jpeg)
+- [x] **Anmeldefehler beim Schrittwechsel zurücksetzen.** Auf „Dein Wandertyp“ steht weiterhin „Anmeldung fehlgeschlagen“. (16.12., 22:15) [Bild](bilder/16_2215_anmeldung.jpeg)
 - [ ] **„Konto erstellen“ leichter auffindbar machen.** Der Button am unteren Rand wurde als unintuitiv empfunden. Getrennte Tabs für Anmeldung und Registrierung als mögliche Lösung prüfen. (16.12., 22:17 und 17.12., 19:33) [Designreferenz](bilder/17_1933_login_referenz.jpeg)
 - [ ] **Kontomails lokalisieren.** Die Mailvorlagen waren auf Englisch. (16.12., 22:17)
 - [ ] **Standard-Anzeigenamen korrigieren.** Nach der Registrierung erscheint eine ID. Erwartet wurde ein aus der E-Mail abgeleiteter Anzeigename. (16.12., 22:18)
