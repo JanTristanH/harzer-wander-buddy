@@ -51,7 +51,7 @@ import {
 } from '@/lib/offline-write';
 import { fetchStampsOverviewData, queryKeys, useFriendsOverviewQuery } from '@/lib/queries';
 import { hikingStyles, type HikingStyle, type HikingStyleSelection } from '@/lib/onboarding-plan';
-import { GrainOverlay } from '@/components/grain-overlay';
+import { GrainOverlay } from '@/components/page-shell';
 import {
   clearOnboardingPlanDraft,
   readOnboardingPlanDraft,

@@ -34,7 +34,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BookletScanner } from '@/components/booklet-scanner';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { CompletionConfetti, useCompletionConfetti } from '@/components/completion-confetti';
-import { GrainOverlay } from '@/components/grain-overlay';
 import { GroupSelector } from '@/components/group-selector';
 import { SkeletonBlock } from '@/components/skeleton';
 import { StampListItem } from '@/components/stamp-list-item';
@@ -944,7 +943,6 @@ export default function StampsScreen() {
         {({ pressed }) => <LinearGradient
           colors={AppColors.progressGradient}
           style={[styles.progressCard, pressed && styles.progressCardPressedEdge]}>
-          <GrainOverlay borderRadius={Design.radius.card} />
           <Text style={styles.progressEyebrow}>{isAuthenticated ? 'Dein Fortschritt' : 'Dein digitaler Stempelpass'}</Text>
           <Text textBreakStrategy="balanced" style={[styles.progressTitle, balancedTitleWebStyle]}>
             {isAuthenticated ? `${animatedVisitedCount} von ${totalCount} Stempelstellen` : 'Harz entdecken'}
@@ -1259,7 +1257,6 @@ export default function StampsScreen() {
               {renderSelectionButton(true)}
             </View>
             <LinearGradient colors={AppColors.progressGradient} style={styles.loadingProgressCard}>
-              <GrainOverlay borderRadius={22} />
               <SkeletonBlock height={14} radius={7} width="34%" />
               <SkeletonBlock height={24} radius={12} tone="strong" width="64%" />
               <SkeletonBlock height={8} radius={999} tone="muted" width="100%" />
