@@ -43,9 +43,11 @@ export function FriendAvatar({
     width: size,
   } as const;
 
-  if (image) {
+  const [failedImage, setFailedImage] = React.useState<string>();
+  if (image && image !== failedImage) {
     return (
       <Image
+        onError={() => setFailedImage(image)}
         cachePolicy="disk"
         contentFit="cover"
         source={buildAuthenticatedImageSource(image, accessToken, { width: size <= 64 ? 128 : 256 })}

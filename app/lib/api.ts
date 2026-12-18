@@ -544,6 +544,7 @@ export type Tour = {
   totalElevationLoss: number | null;
   createdBy?: string;
   createdByName?: string;
+  createdByPicture?: string;
   createdAt?: string;
   groupFilterStampings?: string;
   averageGroupStampings: number | null;
@@ -1324,6 +1325,7 @@ function normalizeTourRow(value: TourRow) {
     totalElevationLoss: toFiniteNumber(value.totalElevationLoss),
     createdBy: safeTrim(value.createdBy) || undefined,
     createdByName: safeTrim(value.creator?.name) || undefined,
+    createdByPicture: safeTrim(value.creator?.picture) || undefined,
     createdAt: safeTrim(value.createdAt) || undefined,
     groupFilterStampings: safeTrim(value.groupFilterStampings) || undefined,
     averageGroupStampings: toFiniteNumber(value.AverageGroupStampings),
@@ -2746,7 +2748,7 @@ export async function fetchTours(accessToken: string, groupUserIds: string[] = [
     ],
     expand: {
       creator: {
-        select: ['name'],
+        select: ['name', 'picture'],
       },
     },
     orderBy: 'createdAt desc',
@@ -2792,7 +2794,7 @@ export async function fetchTourById(accessToken: string, tourId: string, groupUs
         ],
         expand: {
           creator: {
-            select: ['name'],
+            select: ['name', 'picture'],
           },
         },
         top: 1,

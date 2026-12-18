@@ -190,6 +190,7 @@ function SavedTour({ id }: { id: string }) {
           points={points}
           title={t.name}
           creatorLabel={tourCreatorLabel(t, own)}
+          creatorPicture={t.createdByPicture}
           disabled={own && !canPerformWrites}
           primaryLabel={
             own

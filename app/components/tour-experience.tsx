@@ -1,3 +1,4 @@
+import { FriendAvatar } from "@/components/friends-list";
 import { BuddyColors } from "@/constants/theme";
 import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
@@ -25,6 +26,7 @@ type Props = {
   points: PointOfInterest[];
   title?: string;
   creatorLabel?: string;
+  creatorPicture?: string;
   index?: number;
   total?: number;
   onSelect?: (index: number) => void;
@@ -44,6 +46,7 @@ export function TourExperience({
   points,
   title,
   creatorLabel,
+  creatorPicture,
   index = 0,
   total = 1,
   onSelect,
@@ -203,9 +206,19 @@ export function TourExperience({
               {title || routeName(route, points, index)}
             </Text>
             {creatorLabel && (
-              <Text numberOfLines={1} style={{ marginTop: 4, color: BuddyColors.body }}>
-                Von: {creatorLabel}
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+                <FriendAvatar
+                  image={creatorPicture}
+                  name={creatorLabel}
+                  index={0}
+                  size={28}
+                  radius={14}
+                  testID="tour-creator-avatar"
+                />
+                <Text numberOfLines={1} style={{ flexShrink: 1, color: BuddyColors.body }}>
+                  Von: {creatorLabel}
+                </Text>
+              </View>
             )}
             <Text style={{ fontSize: 16, color: "#42563e", marginVertical: 8 }}>
               {formatTourDuration(route.duration)} ·{" "}
