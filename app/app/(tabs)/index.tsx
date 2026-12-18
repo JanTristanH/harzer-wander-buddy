@@ -66,11 +66,11 @@ const FILTERS: { key: FilterKey; label: string }[] = [
 const NEARBY_DISTANCE_KM = 15;
 // Horizontal page inset of the list controls; filter rows bleed into it so chips are clipped at the screen edge.
 const CONTROLS_INSET = 20;
-const LIST_TOP_PADDING = 20;
+const LIST_TOP_PADDING = 8;
 const LIST_BOTTOM_PADDING = 220;
 // 116 px for two description lines, padding and selection border, plus 12 px spacing.
 const KNOWN_STAMP_ROW_HEIGHT = 136;
-const DEFAULT_INTRO_HEIGHT = 220;
+const DEFAULT_INTRO_HEIGHT = 180;
 const DEFAULT_CONTROLS_HEIGHT = 124;
 const STAMP_LIST_START_INDEX = 2;
 const GROUP_STAMP_ROW_HEIGHT = 208;
@@ -204,9 +204,8 @@ export default function StampsScreen() {
     }, SCANNER_BUTTON_SCROLL_IDLE_MS);
   }, []);
 
+  const [fixedHeaderHeight, setFixedHeaderHeight] = useState(0);
   const [selectionMode, setSelectionMode] = useState(false);
-  const [heroHeight, setHeroHeight] = useState<number>();
-  const [selectionPinned, setSelectionPinned] = useState(false);
   const [stampProgress, setStampProgress] = useState<number | null>(null);
   const [celebrationCount, setCelebrationCount] = useState(0);
   const finishCelebration = useCallback(() => setCelebrationCount(0), []);
@@ -895,8 +894,8 @@ export default function StampsScreen() {
     [router, selectionMode, selectedIds, cancelSelection]
   );
 
-  const renderSelectionToolbar = useCallback((pinned = false) => (
-        <View style={[styles.selectionToolbar, !pinned && { minHeight: heroHeight }]} testID={pinned ? "stamp-selection-toolbar-pinned" : "stamp-selection-toolbar"}>
+  const renderSelectionToolbar = useCallback(() => (
+        <View style={styles.selectionToolbar} testID="stamp-selection-toolbar">
           <View style={styles.selectionTitleRow}>
             <Text style={styles.selectionCount}>{selectedIds.length} ausgewählt</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Auswahl beenden" disabled={isBulkBusy} onPress={cancelSelection} style={styles.selectionButton}>
@@ -915,26 +914,31 @@ export default function StampsScreen() {
           </View>
 
         </View>
-  ), [heroHeight, selectedIds, cancelSelection, isBulkBusy, canPerformWrites, canStamp, canRemove, hasPendingSelection, offlineVisits.canRecord, stampableCount, removableCount, applyStampAction, prepareRemoval, stampProgress]);
+  ), [selectedIds, cancelSelection, isBulkBusy, canPerformWrites, canStamp, canRemove, hasPendingSelection, offlineVisits.canRecord, stampableCount, removableCount, applyStampAction, prepareRemoval, stampProgress]);
+
+  // The title row and the selection toolbar sit above the list so that
+  // "Auswählen" and the bulk actions stay reachable while scrolling.
+  const renderFixedHeader = () => (
+    <View
+      style={styles.fixedHeader}
+      testID="stamps-fixed-header"
+      onLayout={({ nativeEvent }) => setFixedHeaderHeight(nativeEvent.layout.height)}>
+      {selectionMode ? renderSelectionToolbar() : (
+        <View style={styles.titleRow} testID="stamps-title-row">
+          <View style={styles.headerTitleGroup}>
+            <Text style={styles.title}>Stempelstellen</Text>
+            {isAuthenticated ? <GroupSelector testID="stamps-header-group-selector" /> : null}
+          </View>
+          {renderSelectionButton()}
+        </View>
+      )}
+    </View>
+  );
 
   const renderIntro = useCallback(() => (
     <View style={styles.introContent}>
-      <View style={styles.titleRow} testID="stamps-title-row">
-        <View style={styles.headerTitleGroup}>
-          <Text style={styles.title}>Stempelstellen</Text>
-          {isAuthenticated ? <GroupSelector testID="stamps-header-group-selector" /> : null}
-        </View>
-        {!selectionMode ? renderSelectionButton() : null}
-      </View>
-
-      <View
-        testID="stamp-hero-slot"
-        accessibilityElementsHidden={selectionMode && selectionPinned}
-        importantForAccessibility={selectionMode && selectionPinned ? "no-hide-descendants" : "auto"}
-        pointerEvents={selectionMode && selectionPinned ? "none" : "auto"}
-        onLayout={(event) => { if (!selectionMode) setHeroHeight(event.nativeEvent.layout.height); }}
-        style={selectionMode ? { minHeight: heroHeight } : undefined}>
-      {selectionMode ? renderSelectionToolbar() : <Pressable
+      <View testID="stamp-hero-slot">
+      {selectionMode ? null : <Pressable
         testID="stamp-progress-hero"
         accessibilityRole="button"
         onPress={() => router.push((isAuthenticated ? '/profile/timeline/self' : '/login') as never)}
@@ -972,7 +976,7 @@ export default function StampsScreen() {
       {isRefreshing ? <Text style={styles.refreshHint}>Aktualisiere Daten im Hintergrund...</Text> : null}
     </View>
   ), [
-    selectionMode, selectionPinned, heroHeight, renderSelectionToolbar, renderSelectionButton, celebrationCount, finishCelebration,
+    selectionMode, celebrationCount, finishCelebration,
     isAuthenticated,
     isRefreshing,
     lastVisited,
@@ -1353,10 +1357,7 @@ export default function StampsScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {selectionMode && selectionPinned ? (
-        <View style={[styles.pinnedSelection, { top: insets.top + 10 }]}>{renderSelectionToolbar(true)}</View>
-      ) : null}
-      <StampingSuccessToast key={toastRunId} message={bulkMessage} visible={toastVisible} onHide={() => setToastVisible(false)} topOffset={insets.top + (selectionMode ? 140 : 10)} />
+      <StampingSuccessToast key={toastRunId} message={bulkMessage} visible={toastVisible} onHide={() => setToastVisible(false)} topOffset={insets.top + (selectionMode ? fixedHeaderHeight + 10 : 10)} />
       <Modal visible={removalPlan.length > 0} transparent animationType="fade" onRequestClose={() => setRemovalPlan([])}>
         <View style={styles.confirmOverlay}>
           <View accessibilityViewIsModal style={styles.confirmCard}>
@@ -1376,6 +1377,7 @@ export default function StampsScreen() {
           </View>
         </View>
       </Modal>
+      {renderFixedHeader()}
       <View style={styles.listContainer}>
         <FlatList
           testID="stamp-list"
@@ -1400,8 +1402,6 @@ export default function StampsScreen() {
           }}
           onScroll={({ nativeEvent }) => {
             markListScrolling();
-            const pin = nativeEvent.contentOffset.y > introHeight - 40;
-            setSelectionPinned((current) => current === pin ? current : pin);
             if (!isThumbDragging) {
               updatePreviewFromOffset(nativeEvent.contentOffset.y);
             }
@@ -1443,7 +1443,7 @@ export default function StampsScreen() {
             />
           }
           scrollEventThrottle={16}
-          stickyHeaderIndices={[1]}
+          stickyHeaderIndices={selectionMode ? undefined : [1]}
           updateCellsBatchingPeriod={50}
           windowSize={9}
           scrollIndicatorInsets={{ bottom: 160 }}
@@ -1498,7 +1498,7 @@ const styles = StyleSheet.create({
   headerSelectionLabel: { color: '#5c745f', fontSize: 12, fontWeight: '600' },
   selectionToolbar: { padding: 12, gap: 6, justifyContent: 'center', borderRadius: 22, backgroundColor: '#e2eee6', zIndex: 20 },
   selectionTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  pinnedSelection: { position: 'absolute', top: 0, left: 20, right: 20, zIndex: 30, elevation: 8 },
+  fixedHeader: { width: '100%', maxWidth: Design.contentWidth, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 4, backgroundColor: Design.color.canvas },
   stampPrimary: { backgroundColor: '#2e6b4b', minHeight: 48, overflow: 'hidden', justifyContent: 'center', flexGrow: 1, alignItems: 'center' },
   stampPrimaryText: { color: '#ffffff' },
   selectionCount: { color: '#1e2a1e', fontSize: 18, fontWeight: '700' },

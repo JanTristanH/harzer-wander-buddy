@@ -1,5 +1,5 @@
 import { subscribeStampingSuccess } from '@/lib/stamping-feedback';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import React from 'react';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
@@ -274,4 +274,33 @@ it('takes guests to login instead of enabling unauthenticated selection', async 
   expect(mockPush).toHaveBeenCalledWith('/login');
   expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
   expect(mockCreate).not.toHaveBeenCalled();
+});
+
+it('keeps the selection header and its actions outside the scrolling list', async () => {
+  await openScreen();
+  const list = () => screen.getByTestId('stamp-list');
+  const header = () => screen.getByTestId('stamps-fixed-header');
+  const scroll = (y: number) => fireEvent.scroll(list(), {
+    nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 2000 }, layoutMeasurement: { width: 390, height: 600 } },
+  });
+
+  expect(list().props.stickyHeaderIndices).toEqual([1]);
+  expect(within(header()).getByLabelText('Stempelstellen auswählen')).toBeTruthy();
+  expect(within(list()).queryByLabelText('Stempelstellen auswählen')).toBeNull();
+  scroll(800);
+  fireEvent.press(within(header()).getByLabelText('Stempelstellen auswählen'));
+
+  expect(list().props.stickyHeaderIndices ?? []).toEqual([]);
+  expect(within(header()).getByTestId('stamp-selection-toolbar')).toBeTruthy();
+  expect(within(list()).queryByTestId('stamp-selection-toolbar')).toBeNull();
+  expect(screen.getAllByTestId('stamp-selection-toolbar')).toHaveLength(1);
+  expect(screen.getByTestId('stamp-list-item-open')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('stamp-list-item-open'));
+  scroll(1200);
+  expect(within(header()).getByText('1 ausgewählt')).toBeTruthy();
+  await act(async () => { fireEvent.press(within(header()).getByText('Stempeln (1)')); });
+  await act(async () => { jest.advanceTimersByTime(1250); });
+  expect(mockCreate).toHaveBeenCalledWith('test-token', 'open');
+  expect(list().props.stickyHeaderIndices).toEqual([1]);
+  expect(within(header()).getByLabelText('Stempelstellen auswählen')).toBeTruthy();
 });
