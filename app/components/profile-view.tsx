@@ -611,6 +611,8 @@ export function ProfileView({
           {data.headerAction?.type === 'back' ? (
             <View style={styles.headerActions}>
               <Pressable
+                accessibilityLabel="Zurück"
+                accessibilityRole="button"
                 onPress={data.headerAction.onPress}
                 style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
                 <Feather color="#1e2a1e" name="arrow-left" size={16} />

@@ -398,14 +398,7 @@ test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel,
     },
   ]);
 
-  const heroOpenPressable = tree.UNSAFE_root.findAll(
-    (node: { props?: Record<string, unknown> }) =>
-      typeof node.props?.onPress === 'function' &&
-      !node.props?.accessibilityLabel &&
-      node.props?.children === undefined
-  )[0];
-  expect(heroOpenPressable).toBeDefined();
-  fireEvent.press(heroOpenPressable);
+  fireEvent.press(tree.getByLabelText('Fotos ansehen'));
 
   const carouselSources = getAttachmentImageSources(tree);
   expect(carouselSources.filter((s) => s.uri.includes('stamp-hero'))).toEqual([
