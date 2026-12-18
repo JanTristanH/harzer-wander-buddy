@@ -51,3 +51,42 @@ test.each(['ready', 'layout'])('Android fits once after both events (%s first)',
     jest.useRealTimers();
   }
 });
+
+test('sheet changes preserve a manually moved camera until an explicit fit or route change', async () => {
+  jest.useFakeTimers();
+  try {
+    mockFit.mockClear();
+    const collapse = jest.fn();
+    const view = (height: number, id = 'a') => (
+      <TourRouteMap route={{ ...route, id }} points={[]} stampsById={new Map()} fullHeight
+        sheetHeight={height} animate={false} onShowRoute={height === 330 ? collapse : undefined} />
+    );
+    const { rerender } = render(view(330));
+    const map = screen.getByTestId('map');
+    const flush = () => act(async () => { jest.advanceTimersByTime(50); });
+    fireEvent(map, 'mapReady');
+    fireEvent(map, 'layout', { nativeEvent: { layout: { height: 420 } } });
+    await flush();
+    expect(mockFit).not.toHaveBeenCalled();
+    fireEvent(map, 'layout', { nativeEvent: { layout: { height: 600 } } });
+    await flush();
+    expect(mockFit).toHaveBeenCalledTimes(1);
+    fireEvent(map, 'regionChangeComplete', { latitudeDelta: 0.003 });
+    for (const height of [167, 193, 330]) {
+      rerender(view(height));
+      await flush();
+      expect(map.props.mapPadding.bottom).toBe(height);
+      expect(mockFit).toHaveBeenCalledTimes(1);
+    }
+    fireEvent.press(screen.getByLabelText('Ganze Route anzeigen'));
+    expect(collapse).toHaveBeenCalledTimes(1);
+    rerender(view(167));
+    await flush();
+    expect(mockFit).toHaveBeenCalledTimes(2);
+    rerender(view(167, 'b'));
+    await flush();
+    expect(mockFit).toHaveBeenCalledTimes(3);
+  } finally {
+    jest.useRealTimers();
+  }
+});

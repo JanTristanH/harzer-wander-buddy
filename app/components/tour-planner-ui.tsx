@@ -314,21 +314,27 @@ export function TourRouteMap({
   const sheetPadding = fullHeight
     ? Math.round(sheetHeight ?? Math.min(350, mapHeight * 0.52))
     : 0;
+  const routeKey = useMemo(() => JSON.stringify([route.id, route.path.map(link =>
+    [link.rank, link.travelTime?.positionString])]), [route.id, route.path]);
+  const fittedRoute = useRef<string | null>(null);
   // Android adds edgePadding to the map's permanent padding during a fit.
   const fit = React.useCallback(() => {
     if (!ready || !coordinates.length || mapHeight <= sheetPadding + 90) return;
-    ref.current?.fitToCoordinates(coordinates, {
+    if (!ref.current) return;
+    fittedRoute.current = routeKey;
+    ref.current.fitToCoordinates(coordinates, {
       edgePadding: {
         top: 45, right: 45, left: 45,
         bottom: Platform.OS === 'android' ? 45 : sheetPadding + 45,
       },
       animated: false,
     });
-  }, [coordinates, mapHeight, ready, sheetPadding]);
+  }, [coordinates, mapHeight, ready, routeKey, sheetPadding]);
   useEffect(() => {
+    if (fittedRoute.current === routeKey) return;
     const frame = requestAnimationFrame(fit);
     return () => cancelAnimationFrame(frame);
-  }, [fit]);
+  }, [fit, routeKey]);
   if (!coordinates.length)
     return (
       <View style={ui.noMap}>
@@ -437,7 +443,12 @@ export function TourRouteMap({
         </View>
       )}
       <Pressable
-        onPress={onShowRoute ?? fit}
+        onPress={() => {
+          // Wait for the collapsed padding before fitting the entire route.
+          fittedRoute.current = null;
+          if (onShowRoute) onShowRoute();
+          else fit();
+        }}
         accessibilityRole="button"
         accessibilityLabel="Ganze Route anzeigen"
         style={ui.fitButton}>

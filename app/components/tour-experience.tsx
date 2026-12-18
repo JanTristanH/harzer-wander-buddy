@@ -73,12 +73,18 @@ export function TourExperience({
     middle = Math.max(minimumSummary, Math.min(390, height * 0.55));
   const y = useSharedValue(maximum - middle),
     start = useSharedValue(0);
-  useEffect(() => {
-    setVisible(middle);
-    y.set(maximum - middle);
-  }, [middle, maximum, peek, y]);
   const collapsed = visible < middle - 0.5;
-  const settle = (next: number) => setVisible(maximum - next);
+  // Only remeasurements should reposition the sheet without a spring.
+  const selected = React.useRef<"peek" | "middle" | "full">("middle");
+  useEffect(() => {
+    const target = selected.current === "peek" ? peek : selected.current === "full" ? maximum : middle;
+    setVisible(target);
+    y.set(maximum - target);
+  }, [middle, maximum, peek, y]);
+  const settle = (next: number) => {
+    selected.current = next === 0 ? "full" : next === maximum - peek ? "peek" : "middle";
+    setVisible(maximum - next);
+  };
   const move = (next: number) => {
     y.set(
       withSpring(next, {
@@ -88,7 +94,7 @@ export function TourExperience({
         reduceMotion: ReduceMotion.System,
       }),
     );
-    setVisible(maximum - next);
+    settle(next);
   };
   const gesture = Gesture.Pan()
     .onBegin(() => {
@@ -360,6 +366,7 @@ export function TourExperience({
         </ScrollView>
       </Animated.View>
       <View
+        testID="tour-sheet-footer"
         onLayout={(event) => setFooter(event.nativeEvent.layout.height)}
         style={{
           position: "absolute",

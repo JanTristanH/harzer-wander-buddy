@@ -228,3 +228,21 @@ test("the collapsed tour leaves only the measured handle and actions above the m
   fireEvent.press(handle);
   expect(screen.getByText("Waldrunde")).toBeTruthy();
 });
+
+test("footer measurements preserve the selected sheet position", () => {
+  mockWithRoute = true;
+  render(<TourScreen />);
+  const handle = screen.getByTestId("tour-sheet-handle");
+  const resize = (height: number) =>
+    fireEvent(screen.getByTestId("tour-sheet-footer"), "layout", { nativeEvent: { layout: { height } } });
+  fireEvent.press(screen.getByLabelText("Ganze Route anzeigen"));
+  for (const height of [145, 190, 115]) {
+    resize(height);
+    expect(handle.props.accessibilityValue.now).toBe(52 + height);
+    expect(screen.queryByText("Waldrunde")).toBeNull();
+  }
+  fireEvent.press(handle);
+  fireEvent.press(handle);
+  resize(170);
+  expect(handle.props.accessibilityValue.now).toBe(handle.props.accessibilityValue.max);
+});
