@@ -8,6 +8,33 @@ async function visibleUserIds(req, ids) {
   const blocked = new Set(await blockedUserIds(req));
   return ids.filter(id => !blocked.has(id));
 }
+// Friends whose visits the current user may see: an accepted friendship in both directions.
+// Removing a friend deletes only one row, which must revoke access for both sides.
+async function mutualFriendIds(req, ids) {
+  const me = req.user.id;
+  if (Array.isArray(ids) && ids.length === 0) return [];
+  const others = Array.isArray(ids) ? { in: ids } : { '!=': null };
+  const tx = cds.tx(req);
+  const [outgoing, incoming, blocked] = await Promise.all([
+    tx.run(cds.ql.SELECT.from('hwb.db.Friendships').columns('toUser_ID')
+      .where({ status: 'accepted', fromUser_ID: me, toUser_ID: others })),
+    tx.run(cds.ql.SELECT.from('hwb.db.Friendships').columns('fromUser_ID')
+      .where({ status: 'accepted', toUser_ID: me, fromUser_ID: others })),
+    blockedUserIds(req),
+  ]);
+  const confirmed = new Set(incoming.map(row => row.fromUser_ID));
+  const excluded = new Set([me, ...blocked]);
+  return [...new Set(outgoing.map(row => row.toUser_ID))].filter(id => confirmed.has(id) && !excluded.has(id));
+}
+// Users whose stamp visits, progress and badges the current user may read: themselves and
+// mutual friends; admins keep operator access. Blocked users are always excluded.
+async function visibleStampingOwnerIds(req, ids) {
+  const unique = [...new Set(ids.map(id => String(id ?? '').trim()).filter(Boolean))];
+  const visible = await visibleUserIds(req, unique);
+  if (req.user.is('admin')) return visible;
+  const friends = new Set(await mutualFriendIds(req, visible.filter(id => id !== req.user.id)));
+  return visible.filter(id => id === req.user.id || friends.has(id));
+}
 function registerCommunitySafety(service) {
   const { SELECT, INSERT, DELETE, UPDATE } = cds.ql;
   async function validateTarget(req) {
@@ -84,6 +111,11 @@ function registerCommunitySafety(service) {
     const ids = await blockedUserIds(req);
     if (ids.length) req.query.where({ [field]: { 'not in': ids } });
   });
+  // Visits reveal where and when someone hiked: only the owner and mutual friends may read them.
+  service.before('READ', 'Stampings', async req => {
+    if (req.user.is('admin')) return;
+    req.query.where({ createdBy: { in: [req.user.id, ...await mutualFriendIds(req)] } });
+  });
   service.before('CREATE', ['Stampings', 'StampNotes', 'Tours', 'Attachments'], req => {
     req.data.createdBy = req.user.id;
   });
@@ -105,4 +137,4 @@ function registerCommunitySafety(service) {
     if ((await visibleUserIds(req, ids)).length !== ids.length) req.reject(403, 'Diese Verbindung ist blockiert.');
   });
 }
-module.exports = { registerCommunitySafety, visibleUserIds };
+module.exports = { registerCommunitySafety, visibleUserIds, mutualFriendIds, visibleStampingOwnerIds };
