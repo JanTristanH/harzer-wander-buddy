@@ -59,6 +59,8 @@ export default function AdminStampListScreen() {
         <View style={styles.content}>
           <View style={styles.headerRow}>
             <Pressable
+              accessibilityLabel="Zurück"
+              accessibilityRole="button"
               onPress={() => router.back()}
               style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
               <Feather color="#1e2a1e" name="arrow-left" size={16} />

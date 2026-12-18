@@ -119,7 +119,7 @@ function ParkingDetailLoadingState({ onBack }: { onBack: () => void }) {
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         <View style={styles.loadingHero}>
-          <Pressable onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
+          <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
             <Feather color={AppColors.text} name="arrow-left" size={18} />
           </Pressable>
           <View style={styles.heroBadge}>
@@ -380,7 +380,7 @@ function ParkingDetailContent() {
             </>
           ) : null}
 
-          <Pressable onPress={handleBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
+          <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={handleBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
             <Feather color={AppColors.text} name="arrow-left" size={18} />
           </Pressable>
 
@@ -568,6 +568,8 @@ function ParkingDetailContent() {
                     </Text>
                   </View>
                   <Pressable
+                    accessibilityLabel="Route zur aktuellen Position aktualisieren"
+                    accessibilityRole="button"
                     disabled={routeToCurrentPositionQuery.isFetching || isOffline}
                     onPress={() => {
                       if (isOffline) {
