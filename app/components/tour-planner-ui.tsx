@@ -395,7 +395,7 @@ export function TourRouteMap({
                 key={point.ID}
                 pinColor={image ? undefined : color}
                 image={image}
-                stampType={parking ? undefined : special ? 'special' : 'regular'}
+                pinType={parking ? 'parking' : special ? 'special' : 'regular'}
                 noticeBadge={hasNotice}
                 coordinate={{
                   latitude: point.latitude!,

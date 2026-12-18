@@ -2704,7 +2704,7 @@ function ClassicTourEditor() {
             coordinate={state.coordinate}
             noticeBadge={parseActiveNotices(state.item.activeNotices).length > 0}
             image={state.baseImage}
-            stampType={state.item.stampType}
+            pinType={state.item.kind === 'parking' ? 'parking' : state.item.stampType}
             {...(Platform.OS === 'web' ? {
               selected: normalizedSelectedMapItemId === state.id.toLowerCase(),
               pinColor: geometry.colors[state.baseImageKind],

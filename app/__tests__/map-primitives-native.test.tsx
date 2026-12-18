@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
-import { View } from 'react-native';
+import { Image, View } from 'react-native';
 
 import MapView, { Marker } from '@/components/maps/map-primitives.native';
 
@@ -75,10 +75,21 @@ it('does not create the native map or its markers when a preview Maps key is mis
 });
 
 it('keeps the group label and notice visible on a selected stamp', () => {
-  const view = render(<Marker coordinate={coordinate} selected noticeBadge stampType="special">
+  const view = render(<Marker coordinate={coordinate} selected noticeBadge pinType="special">
     <View testID="group-number" />
   </Marker>);
   expect(view.getByTestId('group-number')).toBeTruthy();
   expect(view.getByText('⚡')).toBeTruthy();
   expect(view.getByTestId('native-marker').props.image).toBeUndefined();
+});
+
+it('enlarges the parking bitmap on selection and restores it on dismissal', () => {
+  const props = { coordinate, image: baseImage, pinType: 'parking' as const };
+  const view = render(<Marker {...props} selected />);
+  expect(view.getByTestId('native-marker').props.image).toBeUndefined();
+  const image = view.UNSAFE_getByType(Image);
+  expect(image.props.source).toEqual(baseImage);
+  expect(image.props.style).toMatchObject({ width: 54 });
+  view.rerender(<Marker {...props} />);
+  expect(view.getByTestId('native-marker').props.image).toEqual(baseImage);
 });

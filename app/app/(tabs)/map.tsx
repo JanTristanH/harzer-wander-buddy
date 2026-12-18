@@ -243,16 +243,6 @@ function preventCancelableDefault(event: Event) {
   }
 }
 
-function parkingColors() {
-  return {
-    fill: geometry.colors.parking,
-    shadow: 'rgba(24,57,99,0.18)',
-    text: Design.color.canvas,
-    badgeFill: '#e3effc',
-    badgeText: '#2f7dd7',
-  };
-}
-
 function markerZIndex(kind: MarkerKind) {
   return kind === 'parking' ? MARKER_Z_INDEX_PARKING : MARKER_Z_INDEX_STAMP;
 }
@@ -592,7 +582,7 @@ const StampMarker = React.memo(function StampMarker({
       key={`${stampItem.id}:${hasNotice}:${visualKind}`}
       onPress={() => onSelect(stampItem)}
       selected={selected}
-      stampType={stampType}
+      pinType={stampType}
       pinColor={Platform.OS === 'web' ? fill : undefined}
       tracksViewChanges={false}
       zIndex={markerZIndex(stampItem.kind)}>
@@ -621,35 +611,6 @@ const ParkingMarker = React.memo(function ParkingMarker({ item, onSelect, select
   selected: boolean;
 }) {
   const markerImage = getPreGeneratedMapMarkerImageSource({ kind: 'parking', label: 'P' });
-  const colors = parkingColors();
-
-  if (!markerImage) {
-    return (
-      <Marker
-        accessibilityLabel={`Parkplatz: ${item.title}`}
-        anchor={MARKER_ANCHOR}
-        coordinate={item.coordinate}
-        identifier={item.id}
-        onPress={() => onSelect(item)}
-        selected={selected}
-        zIndex={markerZIndex(item.kind)}>
-        <View collapsable={false} style={styles.pinMarker}>
-          <View
-            style={[
-              styles.pinHead,
-              styles.parkingMarkerHead,
-              { backgroundColor: colors.fill, shadowColor: colors.shadow },
-            ]}>
-            <Text style={[styles.parkingMarkerText, { color: colors.text }]}>P</Text>
-          </View>
-          <View style={styles.pinTipWrap}>
-            <View style={[styles.pinTip, styles.pinTipCompact, { backgroundColor: colors.fill }]} />
-          </View>
-        </View>
-      </Marker>
-    );
-  }
-
   return (
     <Marker
       accessibilityLabel={`Parkplatz: ${item.title}`}
@@ -657,11 +618,14 @@ const ParkingMarker = React.memo(function ParkingMarker({ item, onSelect, select
       coordinate={item.coordinate}
       identifier={item.id}
       image={markerImage}
+      pinType="parking"
+      pinColor={Platform.OS === 'web' ? geometry.colors.parking : undefined}
       onPress={() => onSelect(item)}
-        selected={selected}
+      selected={selected}
       tracksViewChanges={false}
-      zIndex={markerZIndex(item.kind)}
-    />
+      zIndex={markerZIndex(item.kind)}>
+      {!markerImage && <Text>P</Text>}
+    </Marker>
   );
 });
 
@@ -2725,12 +2689,6 @@ const styles = StyleSheet.create({
     fontSize: 24,
     lineHeight: 28,
   },
-  pinMarker: {
-    width: 56,
-    height: 60,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
   generatedGroupMarker: {
     height: geometry.outputHeight,
     width: geometry.outputWidth,
@@ -2752,40 +2710,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderRadius: 999,
     color: geometry.textColor,
-    fontWeight: '700',
-  },
-  pinHead: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 1,
-    shadowRadius: 18,
-    elevation: 6,
-  },
-  pinTipWrap: {
-    marginTop: -5,
-    height: 14,
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-  },
-  pinTip: {
-    width: 14,
-    height: 14,
-    borderRadius: 3,
-    transform: [{ rotate: '45deg' }],
-  },
-  pinTipCompact: {
-    width: 12,
-    height: 12,
-  },
-  parkingMarkerHead: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-  },
-  parkingMarkerText: {
-    fontSize: 12,
-    lineHeight: 14,
     fontWeight: '700',
   },
   bottomSheet: {
