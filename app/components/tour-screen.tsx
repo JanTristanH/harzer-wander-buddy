@@ -1,12 +1,15 @@
 import React, { useState } from "react";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Linking, Share, Modal, Pressable, Text, View } from "react-native";
+import {
+  Linking, Share, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View,
+} from "react-native";
 import {
   buildGoogleMapsDirectionsUrl,
   buildTourShareUrl,
 } from "@/lib/tour-links";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { BuddyColors } from "@/constants/theme";
 import { TourGpxExport } from "@/components/tour-gpx-export";
 import { GroupSelector } from "@/components/group-selector";
 import { SignInRequiredScreen } from "@/components/auth-locked-state";
@@ -30,6 +33,7 @@ export default function TourScreen({ Editor }: { Editor: React.ComponentType }) 
 }
 function SavedTour({ id }: { id: string }) {
   const router = useRouter();
+  const { width, fontScale } = useWindowDimensions();
   const { isAuthenticated, canPerformWrites } = useAuth();
   const sub = useIdTokenClaims<{ sub?: string }>()?.sub;
   const group = useHikingGroup();
@@ -92,6 +96,18 @@ function SavedTour({ id }: { id: string }) {
     )
     .map((p) => `${p.latitude},${p.longitude}`);
   const url = buildGoogleMapsDirectionsUrl(locations);
+  const closeMenu = () => {
+    setMenu(false);
+    setConfirm(false);
+  };
+  const shareTour = () => {
+    const url = buildTourShareUrl(id, t.name);
+    void Share.share({
+      title: t.name,
+      message: `${t.name}\n${url}`,
+      url,
+    }).catch(() => setNotice("Die Tour konnte nicht geteilt werden."));
+  };
   const navigate = () => {
     if (url)
       void Linking.openURL(url).catch(() =>
@@ -105,7 +121,7 @@ function SavedTour({ id }: { id: string }) {
       >
         <View
           style={{
-            height: 52,
+            minHeight: 52,
             flexDirection: "row",
             alignItems: "center",
             paddingHorizontal: 4,
@@ -136,6 +152,17 @@ function SavedTour({ id }: { id: string }) {
             Deine Tour
           </Text>
           <GroupSelector />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tour teilen"
+            onPress={shareTour}
+            style={styles.shareButton}
+          >
+            <Feather color="#3a4f84" name="share-2" size={14} />
+            {width >= 360 * fontScale && (
+              <Text style={styles.shareLabel}>Teilen</Text>
+            )}
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Touraktionen"
@@ -183,12 +210,10 @@ function SavedTour({ id }: { id: string }) {
           transparent
           visible={menu}
           animationType="fade"
-          onRequestClose={() => {
-            setMenu(false);
-            setConfirm(false);
-          }}
+          onRequestClose={closeMenu}
         >
           <View
+            accessibilityViewIsModal
             style={{
               flex: 1,
               backgroundColor: "rgba(20,35,24,.35)",
@@ -197,8 +222,13 @@ function SavedTour({ id }: { id: string }) {
               padding: 24,
             }}
           >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Touraktionen schließen"
+              style={StyleSheet.absoluteFill}
+              onPress={closeMenu}
+            />
             <View
-              accessibilityViewIsModal
               style={{
                 backgroundColor: "#fff",
                 padding: 24,
@@ -219,6 +249,7 @@ function SavedTour({ id }: { id: string }) {
                     „{t.name}“ wird aus deinen gespeicherten Touren entfernt.
                   </Text>
                   <Action
+                    icon="trash-2"
                     label={
                       remove.isPending
                         ? "Wird gelöscht …"
@@ -240,6 +271,7 @@ function SavedTour({ id }: { id: string }) {
                 <>
                   {own && canPerformWrites && (
                     <Action
+                      icon="edit-2"
                       label="Tour bearbeiten"
                       onPress={() => {
                         setMenu(false);
@@ -247,24 +279,24 @@ function SavedTour({ id }: { id: string }) {
                       }}
                     />
                   )}
-                  <Action
-                    label="Tour teilen"
-                    onPress={() => {
-                      setMenu(false);
-                      const url = buildTourShareUrl(id, t.name);
-                      void Share.share({
-                        title: t.name,
-                        message: `${t.name}\n${url}`,
-                        url,
-                      }).catch(() =>
-                        setNotice("Die Tour konnte nicht geteilt werden."),
-                      );
-                    }}
+                  <TourGpxExport
+                    name={t.name}
+                    path={data.path}
+                    disabled={isFetching}
+                    onExported={closeMenu}
+                    renderTrigger={(open, disabled) => (
+                      <Action
+                        icon="download"
+                        label="Als GPX exportieren"
+                        accessibilityLabel="Tour als GPX exportieren"
+                        disabled={disabled}
+                        onPress={open}
+                      />
+                    )}
                   />
-                  <TourGpxExport name={t.name} path={data.path} disabled={isFetching}
-                    onExported={() => setMenu(false)} />
                   {own && canPerformWrites && (
                     <Action
+                      icon="trash-2"
                       label="Tour löschen"
                       danger
                       onPress={() => setConfirm(true)}
@@ -272,13 +304,7 @@ function SavedTour({ id }: { id: string }) {
                   )}
                 </>
               )}
-              <Action
-                label="Abbrechen"
-                onPress={() => {
-                  setMenu(false);
-                  setConfirm(false);
-                }}
-              />
+              <Action icon="x" label="Abbrechen" onPress={closeMenu} />
             </View>
           </View>
         </Modal>
@@ -287,28 +313,36 @@ function SavedTour({ id }: { id: string }) {
   );
 }
 function Action({
+  icon,
+  accessibilityLabel,
   label,
   onPress,
   danger,
   disabled,
 }: {
+  icon: React.ComponentProps<typeof Feather>["name"];
+  accessibilityLabel?: string;
   label: string;
   onPress: () => void;
   danger?: boolean;
   disabled?: boolean;
 }) {
+  const color = danger ? BuddyColors.error : BuddyColors.icon;
   return (
     <Pressable
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityRole="button"
       onPress={onPress}
       disabled={disabled}
       accessibilityState={{ disabled: Boolean(disabled) }}
-      style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}
+      style={[styles.action, disabled && { opacity: 0.5 }]}
     >
+      <Feather name={icon} size={18} color={color} />
       <Text
         style={{
+          flexShrink: 1,
           fontSize: 16,
-          color: danger ? "#a63d2f" : "#2e6b4b",
+          color,
           fontWeight: "600",
         }}
       >
@@ -317,3 +351,25 @@ function Action({
     </Pressable>
   );
 }
+
+const styles = StyleSheet.create({
+  shareButton: {
+    minWidth: 48,
+    minHeight: 48,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: "#edf2fc",
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 6,
+  },
+  shareLabel: { color: "#3a4f84", fontSize: 12, fontWeight: "700" },
+  action: {
+    minHeight: 48,
+    paddingHorizontal: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+});
