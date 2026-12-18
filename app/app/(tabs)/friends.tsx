@@ -19,6 +19,7 @@ import { EmptyState } from '@/components/empty-state';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
 import { FriendsList } from '@/components/friends-list';
 import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
+import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { FriendSearchModal } from '@/components/friend-search-modal';
 import { useFriendSearch } from '@/lib/use-friend-search';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
@@ -78,6 +79,7 @@ export default function FriendsScreen() {
   const queryClient = useQueryClient();
   const [activeFilter, setActiveFilter] = useState<FriendFilter>('friends');
   const [acceptingPendingRequestId, setAcceptingPendingRequestId] = useState<string | null>(null);
+  const [acceptedRequest, setAcceptedRequest] = useState<{ id: string; name: string } | null>(null);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const { data, error, isFetching, isPending, refetch } = useFriendsOverviewQuery();
   const friendSearch = useFriendSearch(data, (userId) => {
@@ -93,7 +95,7 @@ export default function FriendsScreen() {
   const sentLabel = `Gesendet${data && data.outgoingRequestCount > 0 ? ` (${data.outgoingRequestCount})` : ''}`;
 
   const handleAcceptRequest = useCallback(
-    async (pendingRequestId: string) => {
+    async (pendingRequestId: string, name: string) => {
       if (!isAuthenticated) {
         requireSignIn('Melde dich an, um Freundschaftsanfragen zu verwalten.');
         return;
@@ -107,6 +109,7 @@ export default function FriendsScreen() {
         requireOnlineForWrite(canPerformWrites);
         setAcceptingPendingRequestId(pendingRequestId);
         await acceptPendingFriendshipRequest(accessToken, pendingRequestId);
+        setAcceptedRequest({ id: pendingRequestId, name });
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: queryKeys.friendsOverview(claims?.sub) }),
           queryClient.invalidateQueries({ queryKey: queryKeys.profileOverview(claims?.sub) }),
@@ -276,7 +279,7 @@ export default function FriendsScreen() {
                   actionLabel: acceptingPendingRequestId === request.pendingRequestId ? '...' : 'Annehmen',
                   actionDisabled:
                     acceptingPendingRequestId === request.pendingRequestId || !canPerformWrites,
-                  onActionPress: () => void handleAcceptRequest(request.pendingRequestId),
+                  onActionPress: () => void handleAcceptRequest(request.pendingRequestId, request.name),
                 }))}
               />
             ) : (
@@ -324,6 +327,15 @@ export default function FriendsScreen() {
         </View>
       ) : null}
 
+        {acceptedRequest ? (
+          <StampingSuccessToast
+            key={acceptedRequest.id}
+            message={`Anfrage von ${acceptedRequest.name} angenommen.`}
+            onHide={() => setAcceptedRequest(null)}
+            topOffset={10}
+            visible
+          />
+        ) : null}
         <FriendSearchModal search={friendSearch} />
       </View>
     </SafeAreaView>
