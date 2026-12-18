@@ -877,8 +877,10 @@ export default function MapScreen() {
   // Web skips region state updates for pans at the same detail level.
   const [emptyViewport, setEmptyViewport] = useState(false);
   const checkViewport = useCallback((bounds: Region) => {
-    setEmptyViewport(hasFittedInitialRegion.current && isMapViewportEmpty(visibleItems, bounds));
-  }, [visibleItems]);
+    // After crossing the zoom threshold, wait for the matching marker list.
+    const markersMatchZoom = parkingVisibleAtZoom === (bounds.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA);
+    setEmptyViewport(hasFittedInitialRegion.current && markersMatchZoom && isMapViewportEmpty(visibleItems, bounds));
+  }, [parkingVisibleAtZoom, visibleItems]);
 
   useEffect(() => {
     checkViewport(regionRef.current);
@@ -2048,7 +2050,7 @@ export default function MapScreen() {
     ]);
   }, [claims?.sub, groupUserIds, isOnline, queryClient]);
 
-  const showEmptyViewport = isMapReady && data && !error && !isPending && !isFetching && !isPlaceholderData &&
+  const showEmptyViewport = isMapReady && data && !isPlaceholderData &&
     !selectedItem && !selectedExternalPlace && !isSearchFocused && !isFilterOpen &&
     emptyViewport && allItems.length > 0;
 
