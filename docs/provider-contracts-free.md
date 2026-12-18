@@ -58,7 +58,7 @@ Datenschutz- und Löschtexte beschreiben Supabase Auth. Ohne ausgefüllte `LEGAL
 
 Keine Auth0-Frist (insbesondere die 14-Monats-Sicherung) wird auf Supabase übertragen. API-/Datenbanklogfristen, Dashboard-Sichtbarkeit von Auth-Logs und gespeicherte Auth-Audit-Daten sind unterschiedliche Dinge. Eine konkrete Auth-Audit-Löschfrist wird ohne Nachweis nicht behauptet. Free ohne konfigurierte Projektbackups/PITR bedeutet keine Zusage, dass der Dienstleister keinerlei interne Sicherungskopien hat.
 
-Für E-Mail-Anmeldung muss der Implementierungs-PR außerdem [SMTP](https://supabase.com/docs/guides/auth/auth-smtp) klären: Der eingebaute Versand ist für Tests eingeschränkt und kein fertiger Produktions-Maildienst für beliebige App-Nutzer. Ein zusätzlicher Mailanbieter wäre mit seinen Datenflüssen und Vertragsbedingungen zu dokumentieren; STRATO ist bisher nur für Betreiber-Mail/Domain bestätigt, nicht als Auth-SMTP.
+Der Betreiber hat STRATO als [SMTP-Dienst für Supabase Auth](https://supabase.com/docs/guides/auth/auth-smtp) bestätigt. Bestätigungs- und Rücksetzlinks über den produktiven Absender testen. Die SMTP-Einrichtung in Supabase stellt dem CAP-Backend keinen eigenen Versandzugang bereit.
 
 ## Google Cloud: Free-Kontingent, CDPA und Vertragspartner
 

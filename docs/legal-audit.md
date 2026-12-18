@@ -23,7 +23,7 @@ Die folgenden technischen Auth0-Beschreibungen und bisherigen Testergebnisse dok
 
 | Thema | Vorher | Änderung oder verbleibende Voraussetzung |
 | --- | --- | --- |
-| Anbieterkennzeichnung | Kein erreichbares Impressum in der Expo-App; Website mit Schreibfehler, TMG- und OS-Verweis | App-Impressum mit bestätigtem Einzelunternehmen Nordfpad Solutions – Tristan Heisecke, Anschrift und E-Mail; § 5 DDG; Website separat aktualisieren |
+| Anbieterkennzeichnung | Kein erreichbares Impressum in der Expo-App; Website mit Schreibfehler, TMG- und OS-Verweis | App-Impressum mit bestätigtem Einzelunternehmen Nordpfad Solutions – Tristan Heisecke, Anschrift und E-Mail; § 5 DDG; Website separat aktualisieren |
 | Datenschutzinformation | Website-Generatortext; keine App-spezifischen Hinweise im Login/Profil | Öffentliche App-Texte mit Kontodaten, Standort, Fotos, Freundes-/Profilansichten, Karten, Empfängern, Zwecken, Rechtsgrundlagen, Rechten und Löschung; Anbieter, Regionen, Free-Tarife und Fristen bestätigt; vereinbarte Transfergarantien noch zu belegen |
 | Vollständige Kontolöschung | Keine Funktion | Bestätigung in der App, transaktionale Löschung persönlicher App-Daten und dauerhafte Auth0-Löschwarteschlange; kein Supportkontakt erforderlich; produktive Auth0-M2M-Konfiguration noch erforderlich |
 | Eigene Daten erhalten | Kein eigener Export; ganze Tabellen über CSV für angemeldete Nutzer erreichbar | JSON-Export des eigenen Kontos; Tabellenexport auf Administratoren beschränkt |
