@@ -401,6 +401,8 @@ export type SearchUserResult = {
   isFriend: boolean;
   visitedCount: number;
   completionPercent: number;
+  /** False when the backend keeps this user's progress private (not a mutual friend). */
+  progressVisible?: boolean;
 };
 
 export type CurrentUserProfileData = {
@@ -1609,16 +1611,22 @@ async function fetchUsersProgress(
   const progressByUserId = new Map<string, { visitedCount: number; completionPercent: number }>();
   let effectiveTotalCount = normalizeOptionalTotalCount(totalCount);
 
+  let actionSucceeded = false;
   try {
     const actionProgress = await fetchUsersProgressFromAction(accessToken, uniqueUserIds, effectiveTotalCount);
     for (const [userId, progress] of actionProgress.entries()) {
       progressByUserId.set(userId, progress);
     }
+    actionSucceeded = true;
   } catch {
     // Backend action is optional; fall back to existing per-user reads.
   }
 
-  const unresolvedUserIds = uniqueUserIds.filter((userId) => !progressByUserId.has(userId));
+  // The backend omits users whose progress is private (no mutual friendship), so only
+  // fall back to per-user reads when the action itself failed.
+  const unresolvedUserIds = actionSucceeded
+    ? []
+    : uniqueUserIds.filter((userId) => !progressByUserId.has(userId));
   if (unresolvedUserIds.length > 0) {
     if (effectiveTotalCount === null) {
       effectiveTotalCount = await fetchTotalStampCount(accessToken);
@@ -1670,7 +1678,7 @@ async function attachUserProgress<T extends { id: string }>(
   users: T[]
 ) {
   if (users.length === 0) {
-    return [] as (T & { visitedCount: number; completionPercent: number })[];
+    return [] as (T & { visitedCount: number; completionPercent: number; progressVisible: boolean })[];
   }
 
   const progressByUserId = await fetchUsersProgress(
@@ -1681,6 +1689,7 @@ async function attachUserProgress<T extends { id: string }>(
   return users.map((user) => ({
     ...user,
     ...(progressByUserId.get(user.id) ?? { visitedCount: 0, completionPercent: 0 }),
+    progressVisible: progressByUserId.has(user.id),
   }));
 }
 

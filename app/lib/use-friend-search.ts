@@ -276,7 +276,10 @@ export function useFriendSearch(
           image: result.picture,
           name: result.name,
           onPress: onProfilePress ? () => onProfilePress(result.id) : undefined,
-          subtitle: `${result.visitedCount} Stempel • ${result.completionPercent}%`,
+          subtitle:
+            result.progressVisible === false
+              ? 'Fortschritt nur für Freunde sichtbar'
+              : `${result.visitedCount} Stempel • ${result.completionPercent}%`,
           actionLabel:
             status === 'sent'
               ? 'Gesendet'
