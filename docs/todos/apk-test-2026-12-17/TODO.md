@@ -35,7 +35,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [ ] **Android-Absturz beim Öffnen der Tourenvorschläge reproduzieren.** Der Absturz wurde zusammen mit dem falschen Startzoom gemeldet. (16.12., 22:22) [Bild davor](bilder/16_2222_kartenzoom.jpeg)
 - [x] **Vorschlagsnavigation besser bedienbar machen.** Links- und Rechts-Tasten vergrößern und die Position in der Reihenfolge klar anzeigen. Web/Jest geprüft, APK-Test offen. (16.12., 22:23) [Bild](bilder/16_2222_kartenzoom.jpeg)
 - [ ] **GIF nach Tabwechsel erneut abspielen.** Betroffenes GIF und Tabwechsel klären. (16.12., 22:32)
-- [ ] **Bottom Sheet beim Tippen in der manuellen Tourenerstellung schließen.** Das Schließen soll auch bei einem Tipp außerhalb der Karte funktionieren. (16.12., 22:35)
+- [x] **Bottom Sheet beim Tippen in der manuellen Tourenerstellung schließen.** Das Schließen soll auch bei einem Tipp außerhalb der Karte funktionieren. (16.12., 22:35) Geprüft in Expo Web mit Chromium und lokalen Testdaten, nicht auf Android.
 - [x] **Icons im Menü „Touraktionen“ vereinheitlichen.** Aktuell hat nur der GPX-Export ein Icon. (16.12., 22:36) [Bild](bilder/16_2236_touraktionen.jpeg)
 - [ ] **Vollbildmodus der Tour prüfen.** Die korrigierte Chatnotiz lautet „Vollbild geht … nicht“. (16.12., 22:36) [Touransicht](bilder/16_2236_touraktionen.jpeg)
 - [x] **„Tour teilen“ direkt erreichbar machen.** Die Teilen-Aktion in der Touransicht analog zur Teilen-Aktion bei POIs direkt anzeigen. (16.12., 22:36)

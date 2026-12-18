@@ -959,6 +959,7 @@ function ClassicTourEditor() {
   const [draftPoiIds, setDraftPoiIds] = useState<string[]>([]);
   const [lastPersistedPoiIds, setLastPersistedPoiIds] = useState<string[]>([]);
   const [hasInitialized, setHasInitialized] = useState(false);
+  const tapStart = useRef<{ pageX: number; pageY: number } | null>(null);
   const [selectedMapItemId, setSelectedMapItemId] = useState<string | null>(null);
   const [selectedExternalPlace, setSelectedExternalPlace] = useState<ExternalPlaceSearchCandidate | null>(null);
   const [poiSearchQuery, setPoiSearchQuery] = useState('');
@@ -2650,9 +2651,36 @@ function ClassicTourEditor() {
     );
   }
 
+  function clearMapSelection() {
+    setSelectedMapItemId(null);
+    setSelectedExternalPlace(null);
+  }
+
+  // Observe taps without claiming the responder from inputs, buttons or the scroll view.
+  function beginTap({ nativeEvent }: { nativeEvent: { pageX: number; pageY: number } }) {
+    tapStart.current = { pageX: nativeEvent.pageX, pageY: nativeEvent.pageY };
+  }
+
+  function cancelTap() {
+    tapStart.current = null;
+  }
+
+  function finishTap({ nativeEvent }: { nativeEvent: { pageX: number; pageY: number } }) {
+    const start = tapStart.current;
+    cancelTap();
+    if (start && Math.hypot(nativeEvent.pageX - start.pageX, nativeEvent.pageY - start.pageY) < 10) {
+      clearMapSelection();
+    }
+  }
+
+  const outsideTapHandlers = Platform.OS === 'web'
+    ? { onPointerDown: beginTap, onPointerUp: finishTap, onPointerCancel: cancelTap }
+    : { onTouchStart: beginTap, onTouchEnd: finishTap, onTouchCancel: cancelTap };
+
   const renderTourMap = (isFullscreen: boolean) => (
     <View
       testID="tour-map-card"
+      {...(Platform.OS === 'web' ? { onPointerUp: cancelTap } : { onTouchEnd: cancelTap })}
       role={Platform.OS === 'web' && isFullscreen ? 'dialog' : undefined}
       aria-modal={Platform.OS === 'web' && isFullscreen ? true : undefined}
       accessibilityLabel={isFullscreen ? 'Tourkarte' : undefined}
@@ -2670,8 +2698,7 @@ function ClassicTourEditor() {
             return;
           }
 
-          setSelectedMapItemId(null);
-          setSelectedExternalPlace(null);
+          clearMapSelection();
           setIsSearchFocused(false);
         }}
         onRegionChangeComplete={(nextRegion) => {
@@ -2810,8 +2837,7 @@ function ClassicTourEditor() {
                 }
 
                 setIsSearchFocused(true);
-                setSelectedMapItemId(null);
-                setSelectedExternalPlace(null);
+                clearMapSelection();
                 if (!isFullscreen) openMapFullscreen();
               }}
               accessibilityLabel="Tourpunkte suchen"
@@ -3049,7 +3075,7 @@ function ClassicTourEditor() {
       (isOffline && normalizedSearchQuery.length > 0));
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} {...(isEditMode && (selectedMapItem || selectedExternalPlace) ? outsideTapHandlers : {})}>
       <StampingSuccessToast
         message="Tour erfolgreich gespeichert."
         onHide={() => setIsSaveSuccessToastVisible(false)}
