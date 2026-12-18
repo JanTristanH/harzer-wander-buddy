@@ -331,7 +331,10 @@ service api @(requires: 'authenticated-user') {
     action unblockUser(targetUser : String) returns String;
     @restrict: [{ grant: 'READ', where: 'fromUser = $user' }]
     @readonly
-    entity MyBlocks as projection on db.UserBlocks;
+    entity MyBlocks as select from db.UserBlocks as b
+        left join db.ExternalUsers as u on u.ID = b.toUser {
+            key b.fromUser, key b.toUser, b.createdAt, u.name
+        };
     @requires: 'admin'
     entity ContentReports as projection on db.ContentReports;
 
