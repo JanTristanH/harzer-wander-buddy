@@ -3,6 +3,7 @@ import {
   areMapCoordinatesEqual,
   isCoordinateInPaddedRegion,
   isMapViewportEmpty,
+  withMarkerMargin,
 } from '@/lib/map-viewport';
 
 describe('map viewport helpers', () => {
@@ -12,6 +13,20 @@ describe('map viewport helpers', () => {
     latitudeDelta: 0.4,
     longitudeDelta: 0.4,
   };
+
+  it('preloads one marker width on each axis during a pan without changing empty bounds', () => {
+    const size = { width: 400, height: 800 };
+    const nearby = { latitude: 51.972, longitude: 10.865 };
+    const inside = (longitude: number) => isCoordinateInPaddedRegion(
+      nearby, withMarkerMargin({ ...region, longitude }, size, 46), 0
+    );
+    expect(inside(10.618)).toBe(false);
+    expect(inside(10.62)).toBe(true);
+    expect(isCoordinateInPaddedRegion({ ...nearby, latitude: 51.974 },
+      withMarkerMargin(region, size, 46), 0)).toBe(false);
+    expect(isMapViewportEmpty([{ coordinate: nearby }], region)).toBe(true);
+    expect(withMarkerMargin(region, { width: 0, height: 0 }, 46)).toEqual(region);
+  });
 
   it('keeps coordinates in the viewport and its padding', () => {
     expect(MAP_VIEWPORT_PADDING_RATIO).toBe(0.25);

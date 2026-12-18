@@ -64,7 +64,7 @@ import { useHikingGroup } from '@/lib/hiking-group';
 import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { selectMapMarker } from '@/lib/map-marker-selection';
 import { geometry, resolveMapMarkerLabelStyle } from '@/lib/map-marker-style';
-import { isCoordinateInPaddedRegion, isMapViewportEmpty } from '@/lib/map-viewport';
+import { isCoordinateInPaddedRegion, isMapViewportEmpty, withMarkerMargin } from '@/lib/map-viewport';
 import { canCreateMapVisit, getMapPrimaryActionLabel } from '@/lib/map-stamp-action';
 import {
   isNetworkUnavailableError,
@@ -797,15 +797,17 @@ export default function MapScreen() {
       .filter((item): item is ParkingMarkerItem => item !== null);
   }, [parkingSpots]);
 
+  const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [webParkingItems, setWebParkingItems] = useState<ParkingMarkerItem[]>([]);
   const updateWebParkingItems = useCallback((nextRegion: Region) => {
+    const padded = withMarkerMargin(nextRegion, mapSize, geometry.outputWidth);
     const next = showParking && nextRegion.longitudeDelta < PARKING_HIDE_LONGITUDE_DELTA
-      ? parkingItems.filter((item) => isCoordinateInPaddedRegion(item.coordinate, nextRegion))
+      ? parkingItems.filter((item) => isCoordinateInPaddedRegion(item.coordinate, padded, 0))
       : [];
     setWebParkingItems((current) =>
       next.length === current.length && next.every((item, index) => item === current[index]) ? current : next
     );
-  }, [parkingItems, showParking]);
+  }, [mapSize, parkingItems, showParking]);
 
   useEffect(() => {
     if (Platform.OS === 'web') updateWebParkingItems(regionRef.current);
@@ -1922,6 +1924,8 @@ export default function MapScreen() {
   }, [checkViewport, syncMapHeading, updateMapRegion]);
 
   const handleRegionChange = useCallback((nextRegion: Region) => {
+    // Keep the last settled camera as the reference for sheet gestures and empty-state checks.
+    if (Platform.OS === 'web' && parkingVisibleAtZoom) updateWebParkingItems(nextRegion);
     if (!selectedItem || selectionSheetMode === 'compact') {
       return;
     }
@@ -1947,7 +1951,7 @@ export default function MapScreen() {
     }
 
     setSelectionSheetMode('compact');
-  }, [selectedItem, selectionSheetMode]);
+  }, [parkingVisibleAtZoom, selectedItem, selectionSheetMode, updateWebParkingItems]);
 
   const handleSelectionSheetToggleExpand = useCallback(() => {
     setSelectionSheetMode('expanded');
@@ -2092,7 +2096,9 @@ export default function MapScreen() {
   );
 
   return (
-    <View style={styles.screen}>
+    <View style={styles.screen} onLayout={Platform.OS === 'web' ? ({ nativeEvent: { layout } }) => {
+      setMapSize({ width: layout.width, height: layout.height });
+    } : undefined}>
       {showStartupLoading || isManualRefresh ? (
         <View style={[styles.refreshBadge, { top: topOverlayContentOffset }]}>
           <Text style={styles.refreshBadgeText}>
@@ -2125,7 +2131,8 @@ export default function MapScreen() {
           setIsSearchFocused(false);
         }}
         onRegionChangeComplete={handleRegionChangeComplete}
-        onRegionChange={selectedItem && selectionSheetMode === 'expanded' ? handleRegionChange : undefined}
+        onRegionChange={(Platform.OS === 'web' && showParking && parkingVisibleAtZoom) ||
+          (selectedItem && selectionSheetMode === 'expanded') ? handleRegionChange : undefined}
         showsCompass={false}
         showsUserLocation={locationState === 'granted'}
         showsMyLocationButton={false}
