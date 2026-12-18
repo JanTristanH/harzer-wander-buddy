@@ -297,7 +297,7 @@ function StampDetailLoadingState({ onBack }: { onBack: () => void }) {
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         <View style={styles.loadingHero}>
-          <Pressable onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
+          <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
             <Feather color={AppColors.text} name="arrow-left" size={18} />
           </Pressable>
           <View style={styles.heroBadge}>
@@ -1902,6 +1902,8 @@ function StampDetailContent() {
               </Animated.View>
               {carouselImages.length > 0 ? (
                 <Pressable
+                  accessibilityLabel="Fotos ansehen"
+                  accessibilityRole="button"
                   onPress={() => {
                     if (!stretchyHeader.didPull.current) openImageCarousel(0);
                   }}
@@ -2219,6 +2221,8 @@ function StampDetailContent() {
                         </Text>
                       </View>
                       <Pressable
+                        accessibilityLabel="Route zur aktuellen Position aktualisieren"
+                        accessibilityRole="button"
                         disabled={routeToCurrentPositionQuery.isFetching || isOffline}
                         onPress={() => {
                           if (isOffline) {
@@ -2600,6 +2604,8 @@ function StampDetailContent() {
               renderItem={({ item }) => (
                 <View style={[styles.carouselSlide, { width: windowWidth }]}>
                   <Pressable
+                    accessibilityLabel="Foto der Stempelstelle"
+                    accessibilityRole="image"
                     onLayout={handleCarouselImageLayout}
                     onPress={(event) => handleCarouselImagePress(item.id, event)}
                     style={styles.carouselImagePressable}>
@@ -2659,6 +2665,8 @@ function StampDetailContent() {
 
           <View style={[styles.carouselTopBar, { top: insets.top + 12 }]}>
             <Pressable
+              accessibilityLabel="Schließen"
+              accessibilityRole="button"
               hitSlop={14}
               onPress={closeImageCarousel}
               style={({ pressed }) => [styles.carouselCloseButton, pressed && styles.topButtonPressed]}>

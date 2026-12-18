@@ -2598,7 +2598,7 @@ function ClassicTourEditor() {
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.loadingContainer}>
           <View style={styles.loadingHeaderRow}>
-            <Pressable onPress={handleBackPress} style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
+            <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={handleBackPress} style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
               <Feather color="#1e2a1e" name="arrow-left" size={16} />
             </Pressable>
             <SkeletonBlock height={34} radius={12} tone="strong" width="56%" />
@@ -3339,6 +3339,9 @@ function ClassicTourEditor() {
                   {isEditMode ? (
                     <View style={styles.pathActions}>
                       <Pressable
+                        accessibilityLabel={`${title} nach oben verschieben`}
+                        accessibilityRole="button"
+                        hitSlop={8}
                         disabled={editingBlocked || index === 0}
                         onPress={() => movePoi(index, -1)}
                         style={({ pressed }) => [
@@ -3354,6 +3357,9 @@ function ClassicTourEditor() {
                       </Pressable>
 
                       <Pressable
+                        accessibilityLabel={`${title} nach unten verschieben`}
+                        accessibilityRole="button"
+                        hitSlop={8}
                         disabled={editingBlocked || index === draftPoiIds.length - 1}
                         onPress={() => movePoi(index, 1)}
                         style={({ pressed }) => [
@@ -3369,6 +3375,9 @@ function ClassicTourEditor() {
                       </Pressable>
 
                       <Pressable
+                        accessibilityLabel={`${title} entfernen`}
+                        accessibilityRole="button"
+                        hitSlop={8}
                         disabled={editingBlocked}
                         onPress={() => removePoiAtIndex(index)}
                         style={({ pressed }) => [
@@ -3382,12 +3391,18 @@ function ClassicTourEditor() {
                   ) : item ? (
                     <View style={styles.pathActions}>
                       <Pressable
+                        accessibilityLabel={`Navigation zu ${title} starten`}
+                        accessibilityRole="button"
+                        hitSlop={8}
                         onPress={() => handleStartNavigation(item)}
                         style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
                         >
                         <Feather color="#2e3a2e" name="navigation" size={22} />
                       </Pressable>
                       <Pressable
+                        accessibilityLabel={`${title} öffnen`}
+                        accessibilityRole="button"
+                        hitSlop={8}
                         onPress={() => openListItemDetailPage(item)}
                         style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
                         <Feather color="#8b957f" name="chevron-right" size={22} />
@@ -3457,7 +3472,7 @@ function ClassicTourEditor() {
         transparent
         visible={isViewOverflowOpen}>
         <View style={styles.overflowModalBackdrop}>
-          <Pressable onPress={handleCloseViewOverflowMenu} style={StyleSheet.absoluteFill} />
+          <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={handleCloseViewOverflowMenu} style={StyleSheet.absoluteFill} />
           <View style={[styles.overflowPopover, { top: insets.top + 58 }]}>
             <Text style={styles.overflowTitle}>Aktionen</Text>
 
@@ -3499,7 +3514,7 @@ function ClassicTourEditor() {
         transparent
         visible={isRemoveVisitDialogOpen}>
         <View style={styles.removeVisitBackdrop}>
-          <Pressable onPress={closeRemoveVisitDialog} style={StyleSheet.absoluteFill} />
+          <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={closeRemoveVisitDialog} style={StyleSheet.absoluteFill} />
           <View style={styles.removeVisitDialog}>
             <Text style={styles.removeVisitTitle}>Welchen Besuch entfernen?</Text>
             <Text style={styles.removeVisitSubtitle}>Waehle den Besuch aus, der aus der Tour entfernt werden soll.</Text>
