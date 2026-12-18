@@ -6,6 +6,7 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Animated,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -246,7 +247,7 @@ export function TourRouteMap({
   const ref = useRef<MapViewRef | null>(null);
   const { height } = useWindowDimensions();
   const [latitudeDelta, setLatitudeDelta] = useState(.02);
-  const [mapHeight, setMapHeight] = useState(height);
+  const [mapHeight, setMapHeight] = useState(0);
   const segments = useMemo(() => {
     const path = [...route.path].sort((left,right) => left.rank-right.rank);
     const ids = [path[0]?.travelTime?.fromPoi, ...path.map(link => link.travelTime?.toPoi)].filter((id): id is string => Boolean(id));
@@ -254,8 +255,8 @@ export function TourRouteMap({
   }, [route.path]);
   const directions = useMemo(() => segments.map(segment => ({
     color: TOUR_ROUTE_STYLES[segment.mode].color,
-    arrows: buildRouteDirectionArrows(segment.coordinates, latitudeDelta, mapHeight),
-  })), [segments, latitudeDelta, mapHeight]);
+    arrows: buildRouteDirectionArrows(segment.coordinates, latitudeDelta, mapHeight || height),
+  })), [segments, latitudeDelta, mapHeight, height]);
   const coordinates = useMemo(
     () => segments.flatMap((segment) => segment.coordinates),
     [segments]
@@ -306,11 +307,24 @@ export function TourRouteMap({
       progress.removeListener(listener);
     };
   }, [animate, progress, ready, reduceMotion]);
+  const sheetPadding = fullHeight
+    ? Math.round(Math.min(390, mapHeight * 0.55))
+    : 0;
+  // Android adds edgePadding to the map's permanent padding during a fit.
+  const fit = React.useCallback(() => {
+    if (!ready || !coordinates.length || mapHeight <= sheetPadding + 90) return;
+    ref.current?.fitToCoordinates(coordinates, {
+      edgePadding: {
+        top: 45, right: 45, left: 45,
+        bottom: Platform.OS === 'android' ? 45 : sheetPadding + 45,
+      },
+      animated: false,
+    });
+  }, [coordinates, mapHeight, ready, sheetPadding]);
   useEffect(() => {
-    if (!ready || !fullHeight || !coordinates.length) return;
-    const frame = requestAnimationFrame(() => ref.current?.fitToCoordinates(coordinates, {edgePadding:{top:45,right:45,bottom:Math.min(370,(height-52)*.52+20),left:45},animated:false}));
+    const frame = requestAnimationFrame(fit);
     return () => cancelAnimationFrame(frame);
-  }, [ready, fullHeight, coordinates, height]);
+  }, [fit]);
   if (!coordinates.length)
     return (
       <View style={ui.noMap}>
@@ -318,13 +332,6 @@ export function TourRouteMap({
         <Text>Kartenverlauf nicht verfügbar</Text>
       </View>
     );
-  const fit = () => {
-    ref.current?.fitToCoordinates(coordinates, {
-      edgePadding: { top: 45, right: 45, bottom: fullHeight ? Math.min(370,(height-52)*.52+20) : 45, left: 45 },
-      animated: false,
-    });
-    setReady(true);
-  };
   const latitudes = coordinates.map((point) => point.latitude),
     longitudes = coordinates.map((point) => point.longitude);
   const minLat = Math.min(...latitudes),
@@ -344,7 +351,7 @@ export function TourRouteMap({
         ref={ref}
         userInterfaceStyle="light"
         controlsAtTop={fullHeight}
-        mapPadding={{top:0,right:0,bottom:fullHeight?Math.min(370,(height-52)*.52+20):0,left:0}}
+        mapPadding={{top:0,right:0,bottom:sheetPadding,left:0}}
         style={StyleSheet.absoluteFill}
         initialRegion={{
           latitude: (minLat + maxLat) / 2,
@@ -353,7 +360,7 @@ export function TourRouteMap({
           longitudeDelta: Math.max(0.008, (maxLng - minLng) * 1.4),
         }}
         onRegionChangeComplete={region => setLatitudeDelta(region.latitudeDelta)}
-        onMapReady={fit}>
+        onMapReady={() => setReady(true)}>
         {segments.map((segment, index) => {
           const visibleCount = Math.max(
             0,
