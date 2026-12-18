@@ -69,8 +69,8 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [x] **Platz für den Profilrahmen beim Android-Kaltstart von Anfang an reservieren.** Der später gerenderte Rahmen verschiebt den Inhalt. (17.12., 07:31)
 - [ ] **Annahme einer Freundschaftsanfrage sichtbar bestätigen.** Die Anfrage verschwindet derzeit unmittelbar. Einen sichtbaren Status „Angenommen“ oder einen animierten Übergang in die Freundesliste prüfen. (17.12., 08:43)
 - [ ] **Fremde Nutzerprofile übersichtlicher gliedern.** Tabs wurden als mögliche Struktur vorgeschlagen. (17.12., 08:44)
-- [ ] **Profilauswahl bei Meldungen verständlicher machen.** Name und Bild anzeigen, die technische ID aus der Oberfläche entfernen und die Auswahl nach erfolgreicher Meldung zurücksetzen. (17.12., 08:45)
-- [ ] **Profilauswahl beim Blockieren anpassen.** Name verwenden, das Bild ausblenden und das Zurücksetzen der Auswahl wie beim Melden prüfen. (17.12., 08:45)
+- [x] **Profilauswahl bei Meldungen verständlicher machen.** Name und Bild anzeigen, die technische ID aus der Oberfläche entfernen und die Auswahl nach erfolgreicher Meldung zurücksetzen. (17.12., 08:45)
+- [x] **Profilauswahl beim Blockieren anpassen.** Name verwenden, das Bild ausblenden und das Zurücksetzen der Auswahl wie beim Melden prüfen. (17.12., 08:45)
 
 ## Allgemein, Einladungen und Verwaltung
 

@@ -4626,8 +4626,16 @@ export async function unblockUser(accessToken: string, targetUser: string) {
     method: 'POST', body: JSON.stringify({ targetUser }),
   }));
 }
+export async function fetchSafetyProfiles(accessToken: string, query: string, byId = false) {
+  const value = escapeODataString(query.trim());
+  return fetchCollection<User>(accessToken, 'Users', {
+    select: ['ID', 'name', 'picture'],
+    filter: byId ? `ID eq '${value}'` : `contains(tolower(name),'${value.toLowerCase()}')`,
+    top: byId ? 1 : 12,
+  });
+}
 export async function fetchMyBlocks(accessToken: string) {
-  return fetchCollection<{ toUser: string }>(accessToken, 'MyBlocks');
+  return fetchCollection<{ toUser: string; name?: string }>(accessToken, 'MyBlocks');
 }
 export async function fetchContentReports(accessToken: string) {
   return fetchCollection<{ ID: string; targetUser: string; reason: string; status: string }>(accessToken, 'ContentReports', { orderBy: ['createdAt desc'], top: 100 });
