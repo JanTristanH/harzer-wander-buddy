@@ -2,6 +2,15 @@ import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo, Share } from "react-native";
 import TourScreenView from "@/components/tour-screen";
+// The stock mock returns a new shared value on every render, resetting the sheet.
+jest.mock("react-native-reanimated", () => {
+  const mock = jest.requireActual("react-native-reanimated/mock");
+  const React = jest.requireActual("react");
+  return {
+    ...mock,
+    useSharedValue: (initial: number) => React.useRef(mock.useSharedValue(initial)).current,
+  };
+});
 jest.mock("@/lib/share-gpx", () => ({ shareGpx: jest.fn().mockResolvedValue(undefined) }));
 let mockParams = { id: "tour", edit: "0" };
 let mockUser = "alice";
@@ -10,6 +19,7 @@ let mockCreatorName: string | undefined;
 let mockAuthenticated = true;
 let mockWrites = true;
 let mockLoading = false;
+let mockWithRoute = false;
 const mockSetParams = jest.fn(),
   mockDelete = jest.fn(),
   mockBack = jest.fn(),
@@ -66,7 +76,9 @@ jest.mock("@/lib/queries", () => ({
         stampCount: 1,
         newStampCountForUser: 1,
       },
-      path: [],
+      path: mockWithRoute ? [{ rank: 1, travelTime: {
+        fromPoi: "a", toPoi: "b", positionString: "10.6;51.7;0;10.61;51.72;0",
+      } }] : [],
     },
   }),
   useDeleteTourMutation: () => ({ isPending: false, mutateAsync: mockDelete }),
@@ -80,6 +92,7 @@ beforeEach(() => {
   mockAuthenticated = true;
   mockWrites = true;
   mockLoading = false;
+  mockWithRoute = false;
   mockDelete.mockResolvedValue(null);
   mockCanGoBack.mockReturnValue(true);
   jest
@@ -202,4 +215,34 @@ test("offline ownership does not enable writing and signed-out readers request l
   expect(screen.queryByTestId("tour-creator-avatar")).toBeNull();
   expect(screen.getByText("Anmelden")).toBeTruthy();
   expect(screen.queryByTestId("tour-map-sheet")).toBeNull();
+});
+
+test("the collapsed tour leaves only the measured handle and actions above the map", () => {
+  mockWithRoute = true;
+  render(<TourScreen />);
+  const handle = screen.getByTestId("tour-sheet-handle");
+  fireEvent(handle, "layout", { nativeEvent: { layout: { height: 54 } } });
+  fireEvent.press(screen.getByLabelText("Ganze Route anzeigen"));
+  expect(handle.props.accessibilityValue.now).toBe(54 + 115);
+  expect(screen.queryByText("Waldrunde")).toBeNull();
+  fireEvent.press(handle);
+  expect(screen.getByText("Waldrunde")).toBeTruthy();
+});
+
+test("footer measurements preserve the selected sheet position", () => {
+  mockWithRoute = true;
+  render(<TourScreen />);
+  const handle = screen.getByTestId("tour-sheet-handle");
+  const resize = (height: number) =>
+    fireEvent(screen.getByTestId("tour-sheet-footer"), "layout", { nativeEvent: { layout: { height } } });
+  fireEvent.press(screen.getByLabelText("Ganze Route anzeigen"));
+  for (const height of [145, 190, 115]) {
+    resize(height);
+    expect(handle.props.accessibilityValue.now).toBe(52 + height);
+    expect(screen.queryByText("Waldrunde")).toBeNull();
+  }
+  fireEvent.press(handle);
+  fireEvent.press(handle);
+  resize(170);
+  expect(handle.props.accessibilityValue.now).toBe(handle.props.accessibilityValue.max);
 });
