@@ -115,7 +115,7 @@ function FriendsListRow({
           </Text>
         </Pressable>
       ) : item.onPress ? (
-        <Pressable hitSlop={8} onPress={item.onPress} style={({ pressed }) => [styles.chevronButton, pressed && styles.pressed]}>
+        <Pressable accessibilityLabel={`${item.name} öffnen`} accessibilityRole="button" hitSlop={8} onPress={item.onPress} style={({ pressed }) => [styles.chevronButton, pressed && styles.pressed]}>
           <Feather color={AppColors.primary} name="chevron-right" size={18} />
         </Pressable>
       ) : null}
