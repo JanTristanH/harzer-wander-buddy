@@ -6,25 +6,48 @@ import {
   reviewStampNotice,
   syncOfficialNotices,
   type NoticeSyncResult,
+  type StampNoticeReport,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useConnectivity } from "@/lib/connectivity";
 import { noticeKindLabels } from "@/lib/stamp-notices";
 
+const statusLabels = {
+  pending: "In Prüfung",
+  approved: "Veröffentlicht",
+  rejected: "Abgelehnt",
+  resolved: "Erledigt",
+  removed: "Entfernt",
+};
+
+function moderationActions(report: StampNoticeReport) {
+  if (report.source !== "community") return [];
+  if (report.status === "pending") return [["approved", "Freigeben"], ["rejected", "Ablehnen"]];
+  if (report.status === "approved") return [["resolved", "Als erledigt markieren"]];
+  return [];
+}
+
 export function AdminNoticesPanel() {
-  const { accessToken } = useAuth();
+  const { accessToken, currentUserProfile } = useAuth();
   const { isOffline } = useConnectivity();
   const client = useQueryClient();
   const [sync, setSync] = useState<NoticeSyncResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [confirmId, setConfirmId] = useState<string>();
+  const [archive, setArchive] = useState(false);
   const reports = useQuery({
-    queryKey: ["admin-notices"],
+    gcTime: 0,
+    queryKey: ["admin-notices", currentUserProfile?.id],
     queryFn: () => fetchNoticeReports(accessToken!),
     enabled: Boolean(accessToken) && !isOffline,
     staleTime: 0,
     refetchOnMount: true,
+  });
+  const visible = reports.data?.filter((report) => {
+    const active = report.status === "pending" || report.status === "approved";
+    return archive ? !active : active;
   });
   async function run(work: () => Promise<void>) {
     if (busy || isOffline || !accessToken) return;
@@ -41,6 +64,7 @@ export function AdminNoticesPanel() {
   }
   async function moderate(ID: string, status: string) {
     await reviewStampNotice(accessToken!, ID, status);
+    setConfirmId(undefined);
     await client.invalidateQueries();
     setMessage("Meldung aktualisiert.");
   }
@@ -135,8 +159,23 @@ export function AdminNoticesPanel() {
           {message}
         </Text>
       ) : null}
-      <Text style={styles.subtitle}>Nutzermeldungen prüfen</Text>
-      {reports.isPending ? (
+      <View style={styles.actions}>
+        {["Aktuell", "Archiv"].map((label, index) => (
+          <Pressable
+            key={label}
+            accessibilityRole="button"
+            accessibilityState={{ selected: archive === Boolean(index) }}
+            style={styles.button}
+            onPress={() => {
+              setArchive(Boolean(index));
+              setConfirmId(undefined);
+            }}
+          >
+            <Text style={styles.link}>{archive === Boolean(index) ? "✓ " : ""}{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {reports.isPending && !isOffline ? (
         <Text style={styles.meta}>Meldungen werden geladen …</Text>
       ) : null}
       {reports.isError ? (
@@ -146,31 +185,44 @@ export function AdminNoticesPanel() {
           </Text>
         </Pressable>
       ) : null}
-      {reports.data
-        ?.filter(
-          (report) =>
-            report.source === "community" &&
-            ["pending", "approved"].includes(report.status),
-        )
-        .map((report) => (
+      {visible?.map((report) => (
           <View style={styles.preview} key={report.ID}>
             <Text style={styles.subtitle}>
               {report.stamp?.number} · {report.stamp?.name || report.stamp_ID}
             </Text>
             <Text style={styles.meta}>
               {noticeKindLabels[report.kind]} ·{" "}
-              {report.status === "pending" ? "In Prüfung" : "Veröffentlicht"} ·{" "}
+              {report.source === "official" ? "Offiziell" : "Community"} ·{" "}
+              {statusLabels[report.status]} ·{" "}
               {new Date(report.createdAt).toLocaleDateString("de-DE")}
             </Text>
             <Text style={styles.body}>{report.message}</Text>
-            <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
-              {(report.status === "pending"
-                ? [
-                    ["approved", "Freigeben"],
-                    ["rejected", "Ablehnen"],
-                  ]
-                : [["resolved", "Als erledigt markieren"]]
-              ).map(([status, label]) => (
+            {report.source === "official" && report.kind === "defect" && report.status === "approved" ? (
+              confirmId === report.ID ? (
+                <>
+                  <Text style={styles.body}>
+                    Aus der App entfernen? Die Meldung bleibt im Archiv und wird bei unverändertem Import nicht erneut veröffentlicht.
+                  </Text>
+                  <View style={styles.actions}>
+                    <Pressable accessibilityRole="button" disabled={disabled} style={styles.button}
+                      onPress={() => setConfirmId(undefined)}>
+                      <Text style={styles.link}>Abbrechen</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" disabled={disabled} style={styles.button}
+                      onPress={() => void run(() => moderate(report.ID, "removed"))}>
+                      <Text style={styles.error}>Entfernen bestätigen</Text>
+                    </Pressable>
+                  </View>
+                </>
+              ) : (
+                <Pressable accessibilityRole="button" disabled={disabled} style={styles.button}
+                  onPress={() => setConfirmId(report.ID)}>
+                  <Text style={styles.link}>Defektmeldung entfernen</Text>
+                </Pressable>
+              )
+            ) : null}
+            <View style={styles.actions}>
+              {moderationActions(report).map(([status, label]) => (
                 <Pressable
                   key={status}
                   accessibilityRole="button"
@@ -184,18 +236,14 @@ export function AdminNoticesPanel() {
             </View>
           </View>
         ))}
-      {reports.data &&
-      !reports.data.some(
-        (report) =>
-          report.source === "community" &&
-          ["pending", "approved"].includes(report.status),
-      ) ? (
-        <Text style={styles.meta}>Keine offenen Nutzermeldungen.</Text>
+      {visible?.length === 0 ? (
+        <Text style={styles.meta}>{archive ? "Das Archiv ist leer." : "Keine aktuellen Meldungen."}</Text>
       ) : null}
     </View>
   );
 }
 const styles = StyleSheet.create({
+  actions: { flexDirection: "row", gap: 10, flexWrap: "wrap" },
   card: { backgroundColor: "#fff", borderRadius: 18, padding: 18, gap: 14 },
   title: { color: "#1e2a1e", fontSize: 19, fontWeight: "700" },
   subtitle: { color: "#1e2a1e", fontSize: 15, fontWeight: "600" },

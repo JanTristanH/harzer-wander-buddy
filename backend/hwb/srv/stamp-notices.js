@@ -62,6 +62,9 @@ async function reportCooldown(stampId, userId) {
   return until > Date.now() ? new Date(until).toISOString() : null;
 }
 function register(service) {
+  service.before("READ", "StampNotices", (req) => {
+    req.http?.res?.setHeader("Cache-Control", "private, no-store");
+  });
   service.after("READ", "Stampboxes", attachActiveNotices);
   service.after(
     "READ",
@@ -121,7 +124,7 @@ function register(service) {
   });
   service.on("reviewStampNotice", async (req) => {
     const { noticeId, status } = req.data;
-    if (!["approved", "rejected", "resolved"].includes(status))
+    if (!["approved", "rejected", "resolved", "removed"].includes(status))
       return req.reject(400, "Ungültiger Status.");
     const { StampNotices } = cds.entities("hwb.db");
     const notice = await SELECT.one
@@ -129,17 +132,15 @@ function register(service) {
       .where({ ID: noticeId })
       .forUpdate();
     if (!notice) return req.reject(404, "Meldung nicht gefunden.");
-    if (notice.source === "official")
-      return req.reject(
-        400,
-        "Offizielle Meldungen werden über die Synchronisierung gepflegt.",
-      );
-    const allowed =
-      notice.status === "pending"
-        ? ["approved", "rejected"]
-        : notice.status === "approved"
-          ? ["resolved"]
-          : [];
+    let allowed = [];
+    if (notice.source === "official") {
+      // Only imported defects may be hidden. Never suppress closures or safety notices.
+      if (notice.kind === "defect" && notice.status === "approved")
+        allowed = ["removed"];
+    } else if (notice.source === "community") {
+      if (notice.status === "pending") allowed = ["approved", "rejected"];
+      if (notice.status === "approved") allowed = ["resolved"];
+    }
     if (!allowed.includes(status))
       return req.reject(
         409,
@@ -201,9 +202,11 @@ function register(service) {
         matched,
         unmatched,
       });
+    // Resolved generations retain their reviews. A recurrence gets a fresh UUID.
     const previous = await SELECT.from(StampNotices).where({
       source: "official",
-    });
+      status: { in: ["approved", "removed"] },
+    }).forUpdate();
     for (const entry of matched) {
       const old = previous.find(
         (n) => n.sourceKey === entry.sourceKey && n.stamp_ID === entry.stamp_ID,
@@ -212,7 +215,8 @@ function register(service) {
         stamp_ID: entry.stamp_ID,
         kind: entry.kind,
         message: entry.message,
-        status: "approved",
+        // A changed text has its own sourceKey. A confirmed absence ends suppression.
+        status: old?.status === "removed" && entry.kind === "defect" ? "removed" : "approved",
         source: "official",
         sourceUrl: SOURCE_URL,
         sourceKey: entry.sourceKey,
@@ -226,7 +230,6 @@ function register(service) {
     if (!unmatched.length) {
       for (const old of previous.filter(
         (n) =>
-          n.status === "approved" &&
           !matched.some(
             (e) => e.sourceKey === n.sourceKey && e.stamp_ID === n.stamp_ID,
           ),
