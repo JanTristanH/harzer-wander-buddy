@@ -364,7 +364,6 @@ function StampDetailContent() {
   const { isAdmin } = useAdminAccess();
   const [isStamping, setIsStamping] = useState(false);
   const [isStampSuccessToastVisible, setIsStampSuccessToastVisible] = useState(false);
-  const [stampSuccessMessage, setStampSuccessMessage] = useState('Stempel erfolgreich gesetzt.');
   const [isGroupStampDialogVisible, setIsGroupStampDialogVisible] = useState(false);
   const [isEditingVisits, setIsEditingVisits] = useState(false);
   const [visitDrafts, setVisitDrafts] = useState<Record<string, string>>({});
@@ -402,18 +401,20 @@ function StampDetailContent() {
     userLocation?.longitude
   );
   const isGuest = !isAuthenticated;
+  const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const handleRefresh = useCallback(() => {
     if (isOffline) {
       Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
       return;
     }
-    void refetch();
+    setIsPullRefreshing(true);
+    void refetch().finally(() => setIsPullRefreshing(false));
   }, [isOffline, refetch]);
   const heroImageUri = detail?.stamp.heroImageUrl?.trim() || detail?.stamp.image?.trim() || '';
   const [heroImageSize, setHeroImageSize] = useState<{ uri: string; width: number; height: number } | null>(null);
   const heroHeight = !heroImageUri ? 144 : getStampHeroHeight(windowWidth, windowHeight,
     heroImageSize?.uri === heroImageUri ? heroImageSize : undefined);
-  const stretchyHeader = useStretchyHeader(heroHeight, handleRefresh, isFetching && !isPending);
+  const stretchyHeader = useStretchyHeader(heroHeight, handleRefresh, isPullRefreshing);
   const promptSignIn = useCallback(
     (message?: string) => {
       requireSignIn(message);
@@ -884,8 +885,7 @@ function StampDetailContent() {
       setIsStamping(true);
       try {
         await offlineVisits.record(localStamp);
-        setStampSuccessMessage('Besuch auf diesem Gerät gespeichert.');
-        setIsStampSuccessToastVisible(true);
+        setIsStampSuccessToastVisible(isOffline);
       } catch (error) {
         Alert.alert('Besuch nicht gespeichert', error instanceof Error ? error.message : 'Bitte erneut versuchen.');
       } finally { setIsStamping(false); }
@@ -1849,12 +1849,11 @@ function StampDetailContent() {
   const showNearbyCarouselPill =
     isImageCarouselVisible && activeCarouselItem?.kind === 'nearby';
   const bottomInset = Math.max(insets.bottom, 0);
-  const isPullRefreshing = isFetching && !isPending;
 
   return (
     <SafeAreaView key={fontScale} edges={['top', 'bottom']} style={styles.safeArea}>
       <StampingSuccessToast
-        message={stampSuccessMessage}
+        message="Besuch auf diesem Gerät gespeichert."
         onHide={() => setIsStampSuccessToastVisible(false)}
         topOffset={insets.top + 10}
         visible={isStampSuccessToastVisible}
@@ -2389,9 +2388,6 @@ function StampDetailContent() {
       </View>
 
       <ScrollView style={{ flexGrow: 0, maxHeight: fontScale >= 1.5 ? '45%' : undefined }} contentContainerStyle={[styles.bottomDock, { paddingBottom: Math.max(12, bottomInset) }]} showsVerticalScrollIndicator={fontScale >= 1.5}>
-        {isStampSuccessToastVisible ? (
-          <Text accessible={false} style={styles.stampSavedHint}>{stampSuccessMessage}</Text>
-        ) : null}
         <View style={styles.bottomActions}>
           <View style={[styles.secondaryButtonRow, fontScale >= 1.5 && { flexDirection: 'column' }]}>
             <Pressable
@@ -3115,13 +3111,6 @@ const styles = StyleSheet.create({
   },
   emptyNearbyStampsText: {
     textAlign: 'center',
-  },
-  stampSavedHint: {
-    color: AppColors.primary,
-    fontSize: 14,
-    fontWeight: '600',
-    textAlign: 'center',
-    paddingBottom: 8,
   },
   bottomDock: {
     paddingHorizontal: 18,

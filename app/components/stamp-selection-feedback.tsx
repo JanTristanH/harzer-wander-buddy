@@ -57,7 +57,7 @@ function ConfettiPiece({ index, elapsed, start, duration }: { index: number; ela
   return <Reanimated.View style={[styles.confetti, { backgroundColor: ['#d2c18f', '#8fd2a4', '#f5f3ee'][index % 3] }, style]} />;
 }
 
-/** Only mounted after all requested visits have been acknowledged by the backend. */
+/** Celebrates a fully saved selection, including visits stored locally. */
 export function StampSelectionCelebration({ count, onFinish }: { count: number; onFinish: () => void }) {
   const reduced = useReducedMotion();
   const elapsed = useSharedValue(0);
