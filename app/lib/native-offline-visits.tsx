@@ -109,7 +109,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
         if (snapshots.length) setConfirmedByQuery((previous) => {
           const next = new Map(previous);
           for (const { queryHash, staleStamp } of snapshots) {
-            const others = (next.get(queryHash) ?? []).filter((item) => item.stamp.ID !== entry.stamp.ID);
+            const others = (next.get(queryHash) ?? []).filter((item) => item.id !== entry.id);
             next.set(queryHash, [...others, { ...entry, staleStamp }]);
           }
           return next;

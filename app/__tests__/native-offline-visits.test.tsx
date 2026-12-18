@@ -9,6 +9,7 @@ import { fetchMapData, fetchStampboxes, HttpStatusError, syncOfflineStamping, ty
 import { NativeOfflineVisitsProvider } from '@/lib/native-offline-visits';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { queryKeys, useFilteredStampsOverviewQuery, useMapDataQuery } from '@/lib/queries';
+import { invalidateVisitQueries } from '@/lib/query-invalidation';
 
 let mockUser = 'alice'; let mockOnline = false; let mockNumber = 0;
 let client: QueryClient;
@@ -205,6 +206,48 @@ it('clears only the deleted visit even when the stale cache already says open', 
   act(() => { view.result.current.visits.clearConfirmation?.(visit.id); });
   expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false);
   expect(view.result.current.visits.confirmedByQuery?.size).toBe(0);
+});
+
+it.each(['list', 'detail'])('keeps the older visit until the last deletion from %s while map requests fail', async (source) => {
+  const view = await recordWithActiveViews();
+  await act(async () => { await view.result.current.visits.record(stamp); });
+  const [older, newer] = view.result.current.visits.entries;
+  jest.mocked(fetchStampboxes).mockResolvedValue([{ ...stamp, hasVisited: true }]);
+  jest.mocked(fetchMapData).mockRejectedValue(new HttpStatusError(503, 'unavailable'));
+  mockOnline = true;
+  view.rerender({});
+  await waitFor(() => expect(view.result.current.visits.entries).toHaveLength(0));
+  expect(view.result.current.map.isRefetchError).toBe(true);
+  expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
+
+  async function afterDeletion(id: string, remainingTime?: string) {
+    const requests = jest.mocked(fetchMapData).mock.calls.length;
+    const hasVisited = Boolean(remainingTime);
+    jest.mocked(fetchStampboxes).mockResolvedValue([{ ...stamp, hasVisited }]);
+    await act(async () => {
+      view.result.current.visits.clearConfirmation?.(id);
+      // Only the detail screen also writes the remaining visits into the map cache.
+      if (source === 'detail') {
+        client.setQueryData<MapData>(queryKeys.mapData('alice'), (data) => data && ({
+          ...data, stamps: data.stamps.map((item) => ({
+            ...item, hasVisited, visitedAt: remainingTime, kind: hasVisited ? 'visited-stamp' : 'open-stamp',
+          })),
+        }));
+      }
+      await invalidateVisitQueries(client);
+    });
+    expect(fetchMapData).toHaveBeenCalledTimes(requests + 1);
+    await waitFor(() => expect(view.result.current.map.isRefetchError).toBe(true));
+  }
+
+  await afterDeletion(newer.id, older.visitedAt);
+  await waitFor(() => expect(view.result.current.map.data?.stamps[0]).toMatchObject({
+    hasVisited: true, kind: 'visited-stamp', visitedAt: older.visitedAt,
+  }));
+  await afterDeletion(older.id);
+  await waitFor(() => expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false));
+  expect(view.result.current.visits.confirmedByQuery?.size).toBe(0);
+  expect(mockSync).toHaveBeenCalledTimes(2);
 });
 
 it('drops stale map confirmations on account changes without resending the visit', async () => {
