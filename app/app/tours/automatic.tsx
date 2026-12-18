@@ -1,5 +1,5 @@
 import { useIsFocused } from '@react-navigation/native';
-import { Expandable, useStepMotion } from '@/components/ui/motion';
+import { useStepMotion } from '@/components/ui/motion';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -85,6 +85,7 @@ export default function AutomaticTourScreen() {
     'missing_any'
   );
   const [advanced, setAdvanced] = useState((preset?.minStamps ?? 1) > 1);
+  const revealOptions = React.useRef(false);
   const [maxKm, setMaxKm] = useState('20');
   const [minStamps, setMinStamps] = useState<number>(preset?.minStamps ?? 1);
   const [allowDrive, setAllowDrive] = useState(false);
@@ -229,6 +230,11 @@ export default function AutomaticTourScreen() {
           <Animated.ScrollView style={stepMotion}
             ref={scrollRef}
             onLayout={revealInput}
+            onContentSizeChange={() => {
+              if (!revealOptions.current) return;
+              revealOptions.current = false;
+              scrollRef.current?.scrollToEnd({ animated: false });
+            }}
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
@@ -240,78 +246,6 @@ export default function AutomaticTourScreen() {
                 <Text style={[styles.body, bodyStyle]}>
                   {preset ? `Startvorgabe: ${preset.title}. Du kannst Zeit und Stempelzahl anpassen.` : 'Wir finden neue Stempel auf deinem Weg.'}
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Weitere Optionen"
-                  accessibilityState={{ expanded: advanced }}
-                  onPress={() => setAdvanced(!advanced)}
-                  style={[styles.optionsToggle, { backgroundColor: colors.soft }]}>
-                  <Feather name="sliders" size={18} color={colors.accent} />
-                  <Text style={[styles.label, { flex: 1, color: colors.accent }]}>
-                    Weitere Optionen
-                  </Text>
-                  <Feather
-                    name={advanced ? 'chevron-up' : 'chevron-down'}
-                    size={18}
-                    color={colors.accent}
-                  />
-                </Pressable>
-                <Expandable open={advanced}>
-                  <View style={[styles.panel, panel]}>
-                    <Text style={[styles.label, { color: colors.text }]}>
-                      Maximale Gehstrecke in km
-                    </Text>
-                    <TextInput
-                      accessibilityLabel="Maximale Gehstrecke in Kilometern"
-                      keyboardType="decimal-pad"
-                      value={maxKm}
-                      onChangeText={setMaxKm}
-                      style={[
-                        styles.input,
-                        { color: colors.text, borderColor: colors.border },
-                      ]}
-                    />
-                    {!validDistance ? (
-                      <Text style={styles.error}>
-                        Bitte gib eine Strecke größer als 0 bis 200 km ein.
-                      </Text>
-                    ) : null}
-                    <View style={styles.row}>
-                      <Text
-                        style={[styles.body, { color: colors.text, flex: 1 }]}>
-                        Mindestens {minStamps} passende Stempel
-                      </Text>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Weniger passende Stempel"
-                        onPress={() => setMinStamps(Math.max(1, minStamps - 1))}
-                        style={ui.iconButton}>
-                        <Feather name="minus" size={20} color={colors.accent} />
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Mehr passende Stempel"
-                        onPress={() =>
-                          setMinStamps(Math.min(20, minStamps + 1))
-                        }
-                        style={ui.iconButton}>
-                        <Feather name="plus" size={20} color={colors.accent} />
-                      </Pressable>
-                    </View>
-                    <View style={styles.row}>
-                      <Text
-                        style={[styles.body, { color: colors.text, flex: 1 }]}>
-                        Fahrten zwischen Parkplätzen erlauben
-                      </Text>
-                      <Switch
-                        accessibilityLabel="Fahrten zwischen Parkplätzen erlauben"
-                        value={allowDrive}
-                        onValueChange={setAllowDrive}
-                        trackColor={{ true: '#2e6b4b' }}
-                      />
-                    </View>
-                  </View>
-                </Expandable>
                 <View style={styles.clockWrap}>
                   <TimeDial minutes={minutes} onInteract={() => setCustomTime(true)} onChange={setMinutes} />
                 </View>
@@ -447,6 +381,81 @@ export default function AutomaticTourScreen() {
                     </Text>
                   ) : null}
                 </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Weitere Optionen"
+                  accessibilityState={{ expanded: advanced }}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    revealOptions.current = !advanced;
+                    setAdvanced(!advanced);
+                  }}
+                  style={styles.optionsToggle}>
+                  <Text style={[styles.body, { color: colors.accent }]}>
+                    Weitere Optionen
+                  </Text>
+                  <Feather
+                    name={advanced ? 'chevron-up' : 'chevron-down'}
+                    size={18}
+                    color={colors.accent}
+                  />
+                </Pressable>
+                {advanced ? (
+                  <View style={[styles.panel, panel]}>
+                    <Text style={[styles.label, { color: colors.text }]}>
+                      Maximale Gehstrecke in km
+                    </Text>
+                    <TextInput
+                      accessibilityLabel="Maximale Gehstrecke in Kilometern"
+                      keyboardType="decimal-pad"
+                      value={maxKm}
+                      onChangeText={setMaxKm}
+                      style={[
+                        styles.input,
+                        { color: colors.text, borderColor: colors.border },
+                      ]}
+                    />
+                    {!validDistance ? (
+                      <Text style={styles.error}>
+                        Bitte gib eine Strecke größer als 0 bis 200 km ein.
+                      </Text>
+                    ) : null}
+                    <View style={styles.row}>
+                      <Text
+                        style={[styles.body, { color: colors.text, flex: 1 }]}>
+                        Mindestens {minStamps} passende Stempel
+                      </Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Weniger passende Stempel"
+                        onPress={() => setMinStamps(Math.max(1, minStamps - 1))}
+                        style={ui.iconButton}>
+                        <Feather name="minus" size={20} color={colors.accent} />
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Mehr passende Stempel"
+                        onPress={() =>
+                          setMinStamps(Math.min(20, minStamps + 1))
+                        }
+                        style={ui.iconButton}>
+                        <Feather name="plus" size={20} color={colors.accent} />
+                      </Pressable>
+                    </View>
+                    <View style={styles.row}>
+                      <Text
+                        style={[styles.body, { color: colors.text, flex: 1 }]}>
+                        Fahrten zwischen Parkplätzen erlauben
+                      </Text>
+                      <Switch
+                        accessibilityLabel="Fahrten zwischen Parkplätzen erlauben"
+                        value={allowDrive}
+                        onValueChange={setAllowDrive}
+                        trackColor={{ true: '#2e6b4b' }}
+                      />
+                    </View>
+                  </View>
+                ) : null}
               </View>
             ) : null}
             {step === 2 ? (
@@ -723,9 +732,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   optionsToggle: {
-    minHeight: 48,
-    paddingHorizontal: 16,
-    borderRadius: 14,
+    minHeight: 44,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',

@@ -178,16 +178,16 @@ beforeEach(() => {
 test("opens further options before choosing a start and keeps them when collapsed", async () => {
   render(<AutomaticTourScreen />);
   const toggle = screen.getByRole("button", { name: "Weitere Optionen" });
-  const controls = screen.getAllByLabelText(
-    /^(Weitere Optionen|Zeitbudget durch Drehen einstellen|Parkplatz suchen)$/,
-  );
-  expect(controls[0]).toBe(toggle);
   expect(toggle.props.accessibilityState.expanded).toBe(false);
   fireEvent.press(toggle);
   expect(toggle.props.accessibilityState.expanded).toBe(true);
   fireEvent.changeText(screen.getByLabelText("Maximale Gehstrecke in Kilometern"), "7,5");
   fireEvent.press(screen.getByLabelText("Mehr passende Stempel"));
   fireEvent(screen.getByLabelText("Fahrten zwischen Parkplätzen erlauben"), "valueChange", true);
+  fireEvent.press(toggle);
+  expect(screen.queryByLabelText("Maximale Gehstrecke in Kilometern")).toBeNull();
+  fireEvent.press(toggle);
+  expect(screen.getByDisplayValue("7,5")).toBeTruthy();
   fireEvent.press(toggle);
   await openStepTwo();
   await act(async () => fireEvent.press(screen.getByText("Touren finden")));
