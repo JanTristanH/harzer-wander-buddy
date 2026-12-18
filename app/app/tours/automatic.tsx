@@ -1,5 +1,5 @@
 import { useIsFocused } from '@react-navigation/native';
-import { Expandable, useStepMotion } from '@/components/ui/motion';
+import { useStepMotion } from '@/components/ui/motion';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -85,6 +85,7 @@ export default function AutomaticTourScreen() {
     'missing_any'
   );
   const [advanced, setAdvanced] = useState((preset?.minStamps ?? 1) > 1);
+  const revealOptions = React.useRef(false);
   const [maxKm, setMaxKm] = useState('20');
   const [minStamps, setMinStamps] = useState<number>(preset?.minStamps ?? 1);
   const [allowDrive, setAllowDrive] = useState(false);
@@ -229,6 +230,11 @@ export default function AutomaticTourScreen() {
           <Animated.ScrollView style={stepMotion}
             ref={scrollRef}
             onLayout={revealInput}
+            onContentSizeChange={() => {
+              if (!revealOptions.current) return;
+              revealOptions.current = false;
+              scrollRef.current?.scrollToEnd({ animated: false });
+            }}
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
@@ -377,8 +383,13 @@ export default function AutomaticTourScreen() {
                 </View>
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel="Weitere Optionen"
                   accessibilityState={{ expanded: advanced }}
-                  onPress={() => setAdvanced(!advanced)}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    revealOptions.current = !advanced;
+                    setAdvanced(!advanced);
+                  }}
                   style={styles.optionsToggle}>
                   <Text style={[styles.body, { color: colors.accent }]}>
                     Weitere Optionen
@@ -389,7 +400,7 @@ export default function AutomaticTourScreen() {
                     color={colors.accent}
                   />
                 </Pressable>
-                <Expandable open={advanced}>
+                {advanced ? (
                   <View style={[styles.panel, panel]}>
                     <Text style={[styles.label, { color: colors.text }]}>
                       Maximale Gehstrecke in km
@@ -444,7 +455,7 @@ export default function AutomaticTourScreen() {
                       />
                     </View>
                   </View>
-                </Expandable>
+                ) : null}
               </View>
             ) : null}
             {step === 2 ? (
