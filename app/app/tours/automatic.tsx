@@ -1,3 +1,4 @@
+import { useIsFocused } from '@react-navigation/native';
 import { Expandable, useStepMotion } from '@/components/ui/motion';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
@@ -52,6 +53,13 @@ export default function AutomaticTourScreen() {
   const { data: points = [], isPending: pointsPending } =
     usePointsOfInterestQuery();
   const { suggestions, generation } = useTourSuggestions();
+  const focused = useIsFocused();
+  const [planning, setPlanning] = useState<'idle' | 'pending' | 'ready'>('idle');
+  const busy = generation.isPending || planning !== 'idle';
+  useEffect(() => {
+    if (!focused || !isAuthenticated) setPlanning('idle');
+  }, [focused, isAuthenticated]);
+
   const [step, setStep] = useState(1);
   const stepMotion = useStepMotion(step);
   const [minutes, setMinutes] = useState(() => String(preset?.minutes ?? 60));
@@ -119,6 +127,7 @@ export default function AutomaticTourScreen() {
   };
   const generate = async () => {
     if (
+      busy ||
       !start ||
       !validBudget ||
       !validDistance ||
@@ -127,6 +136,7 @@ export default function AutomaticTourScreen() {
     )
       return;
     try {
+      setPlanning('pending');
       await generation.mutateAsync({
         maxDepth: 16,
         maxDuration: Number(minutes) * 60,
@@ -139,9 +149,10 @@ export default function AutomaticTourScreen() {
           audience === 'group' ? group.selectedFriendIds.join(',') : '',
         groupMode,
       });
-      setIndex(0);
-      setStep(3);
+      // A dismissed planner must not reopen when its request resolves.
+      setPlanning(current => current === 'pending' ? 'ready' : current);
     } catch {
+      setPlanning('idle');
       /* The error is rendered next to the action; parameters stay intact. */
     }
   };
@@ -161,7 +172,17 @@ export default function AutomaticTourScreen() {
   if (step === 3 && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(2)} onParameters={() => setStep(1)} /></Animated.View>;
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-      {generation.isPending && <BuddyLoading />}
+      {focused && planning !== 'idle' && (
+        <BuddyLoading
+          ready={planning === 'ready'}
+          onCancel={() => setPlanning('idle')}
+          onFinish={() => {
+            setPlanning('idle');
+            setIndex(0);
+            setStep(3);
+          }}
+        />
+      )}
       <KeyboardAvoidingView
         style={styles.safe}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -172,7 +193,7 @@ export default function AutomaticTourScreen() {
               accessibilityLabel={
                 step > 1 ? 'Vorheriger Schritt' : 'Zurück zu Touren'
               }
-              disabled={generation.isPending}
+              disabled={busy}
               onPress={() => (step > 1 ? setStep(step - 1) : closePlanner())}
               style={ui.iconButton}>
               <Feather name="chevron-left" size={24} color={colors.accent} />
@@ -191,7 +212,7 @@ export default function AutomaticTourScreen() {
           {step === 3 && <Animated.View style={[{padding:24,gap:16}, stepMotion]}><Text style={{color:colors.text}}>Für diese Einstellungen wurde keine passende Runde gefunden. Erhöhe das Zeitbudget oder ändere den Startpunkt.</Text><PlannerButton title="Parameter ändern" onPress={() => setStep(1)} /></Animated.View>}
           <PlannerStepper
             step={step}
-            onStepPress={generation.isPending ? undefined : setStep}
+            onStepPress={busy ? undefined : setStep}
           />
           <Animated.ScrollView style={stepMotion}
             contentContainerStyle={styles.scroll}
@@ -429,7 +450,7 @@ export default function AutomaticTourScreen() {
                     accessibilityRole="radio"
                     aria-checked={audience === value}
                     accessibilityState={{ checked: audience === value }}
-                    disabled={generation.isPending}
+                    disabled={busy}
                     onPress={() => setAudience(value)}
                     style={[
                       styles.choice,
@@ -520,7 +541,7 @@ export default function AutomaticTourScreen() {
                         aria-checked={groupMode === mode}
                         accessibilityState={{ checked: groupMode === mode }}
                         onPress={() => setGroupMode(mode)}
-                        disabled={generation.isPending}
+                        disabled={busy}
                         style={[
                           styles.choice,
                           {
@@ -564,7 +585,7 @@ export default function AutomaticTourScreen() {
                     versuche es erneut. Deine Einstellungen bleiben erhalten.
                   </Text>
                 ) : null}
-                {generation.isPending ? (
+                {busy ? (
                   <View style={styles.row} accessibilityLiveRegion="polite">
                     <ActivityIndicator color={colors.accent} />
                     <Text style={[styles.body, bodyStyle]}>
@@ -591,9 +612,9 @@ export default function AutomaticTourScreen() {
             {step === 2 ? (
               <PlannerButton
                 sparkle
-                loading={generation.isPending}
+                loading={busy}
                 title={
-                  generation.isPending
+                  busy
                     ? 'Touren werden gesucht …'
                     : generation.error
                       ? 'Erneut Touren finden'
@@ -601,7 +622,7 @@ export default function AutomaticTourScreen() {
                 }
                 disabled={
                   !canPerformWrites ||
-                  generation.isPending ||
+                  busy ||
                   audience === null ||
                   (audience === 'group' && !group.selectedFriendIds.length)
                 }
