@@ -160,7 +160,6 @@ export type ProfileViewModel = {
       label: string;
     }[];
     onChange: (value: HapticStrength) => void;
-    onTest?: () => void;
   };
   onRefresh?: () => void;
   refreshing?: boolean;
@@ -1004,8 +1003,7 @@ export function ProfileView({
         </ProfileSection>
 
         {hapticSettings ? (
-          <ProfileSection title="Haptik">
-            <Text style={styles.settingsLabel}>Vibrationsstaerke</Text>
+          <ProfileSection title="Vibration">
             <View style={styles.hapticChipRow}>
               {hapticSettings.options.map((option) => {
                 const isActive = hapticSettings.value === option.key;
@@ -1029,13 +1027,6 @@ export function ProfileView({
                 );
               })}
             </View>
-            {hapticSettings.onTest ? (
-              <Pressable
-                onPress={hapticSettings.onTest}
-                style={({ pressed }) => [styles.hapticTestButton, pressed && styles.pressed]}>
-                <Text style={styles.hapticTestButtonLabel}>Testen</Text>
-              </Pressable>
-            ) : null}
           </ProfileSection>
         ) : null}
 
@@ -1600,14 +1591,6 @@ const styles = StyleSheet.create({
   countChipLabelBrown: {
     color: '#1e2a1e',
   },
-  settingsLabel: {
-    color: '#5f6e5f',
-    fontSize: 13,
-    fontWeight: '600',
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
-    marginBottom: 10,
-  },
   hapticChipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1632,21 +1615,6 @@ const styles = StyleSheet.create({
   },
   hapticChipLabelActive: {
     color: '#20291f',
-  },
-  hapticTestButton: {
-    borderWidth: 1,
-    borderColor: '#c3cfc3',
-    marginTop: 10,
-    alignSelf: 'flex-start',
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  hapticTestButtonLabel: {
-    color: '#2e6b4b',
-    fontSize: 13,
-    fontWeight: '700',
   },
   countChipLabelSubtle: {
     color: '#7a6a4a',

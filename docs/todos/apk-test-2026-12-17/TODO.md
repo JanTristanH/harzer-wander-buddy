@@ -64,7 +64,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [ ] **Freunde-Untertabs per horizontalem Swipe wechseln.** (16.12., 22:41)
 - [ ] **Profilrahmen am Profilbild auswählen und Abzeichenplätze tauschen können.** Der obere Profilbereich soll die Rahmenauswahl anbieten. Bereits platzierte Abzeichen sollen sich zwischen den sichtbaren Plätzen vertauschen lassen. (16.12., 22:45) [Profilrahmen](bilder/16_2245_profilrahmen.jpeg) · [Abzeichenplätze](bilder/17_profilabzeichen.jpeg)
 - [ ] **Öffnen der „Technischen Details“ reparieren.** Der Eintrag im Profil reagierte im Test nicht wie erwartet. (16.12., 22:46)
-- [ ] **Vibrationseinstellung vereinfachen.** Nur „An“ mit starker Vibration und „Aus“ anbieten. Test-Button entfernen. (16.12., 22:46)
+- [x] **Vibrationseinstellung vereinfachen.** Nur „An“ mit starker Vibration und „Aus“ anbieten. Test-Button entfernen. (16.12., 22:46)
 - [ ] **Themenhefte und Themenwege für Nicht-Admins prüfen.** Klären, ob der betreffende Einstieg Admins vorbehalten sein soll. (16.12., 22:47)
 - [ ] **Platz für den Profilrahmen beim Android-Kaltstart von Anfang an reservieren.** Der später gerenderte Rahmen verschiebt den Inhalt. (17.12., 07:31)
 - [ ] **Annahme einer Freundschaftsanfrage sichtbar bestätigen.** Die Anfrage verschwindet derzeit unmittelbar. Einen sichtbaren Status „Angenommen“ oder einen animierten Übergang in die Freundesliste prüfen. (17.12., 08:43)
