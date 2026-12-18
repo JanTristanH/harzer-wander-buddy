@@ -34,10 +34,13 @@ test.each(['ready', 'layout'])('Android fits once after both events (%s first)',
     render(<TourRouteMap route={route} points={[]} stampsById={new Map()} fullHeight sheetHeight={330} animate={false} />);
     const map = screen.getByTestId('map');
     const ready = () => fireEvent(map, 'mapReady');
-    const layout = () => fireEvent(map, 'layout', { nativeEvent: { layout: { height: 600, width: 360 } } });
+    const layout = (width = 360) => fireEvent(map, 'layout', { nativeEvent: { layout: { height: 600, width } } });
+    layout(0);
     const steps = first === 'ready' ? [ready, layout] : [layout, ready];
     steps[0]();
     await act(async () => jest.advanceTimersByTime(50));
+    expect(mockFit).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByLabelText('Ganze Route anzeigen'));
     expect(mockFit).not.toHaveBeenCalled();
     steps[1]();
     await act(async () => jest.advanceTimersByTime(50));
@@ -65,10 +68,10 @@ test('sheet changes preserve a manually moved camera until an explicit fit or ro
     const map = screen.getByTestId('map');
     const flush = () => act(async () => { jest.advanceTimersByTime(50); });
     fireEvent(map, 'mapReady');
-    fireEvent(map, 'layout', { nativeEvent: { layout: { height: 420 } } });
+    fireEvent(map, 'layout', { nativeEvent: { layout: { height: 420, width: 360 } } });
     await flush();
     expect(mockFit).not.toHaveBeenCalled();
-    fireEvent(map, 'layout', { nativeEvent: { layout: { height: 600 } } });
+    fireEvent(map, 'layout', { nativeEvent: { layout: { height: 600, width: 360 } } });
     await flush();
     expect(mockFit).toHaveBeenCalledTimes(1);
     fireEvent(map, 'regionChangeComplete', { latitudeDelta: 0.003 });

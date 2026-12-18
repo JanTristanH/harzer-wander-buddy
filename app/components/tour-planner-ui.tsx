@@ -251,7 +251,7 @@ export function TourRouteMap({
   const ref = useRef<MapViewRef | null>(null);
   const { height } = useWindowDimensions();
   const [latitudeDelta, setLatitudeDelta] = useState(.02);
-  const [mapHeight, setMapHeight] = useState(0);
+  const [{ width: mapWidth, height: mapHeight }, setMapSize] = useState({ width: 0, height: 0 });
   const segments = useMemo(() => {
     const path = [...route.path].sort((left,right) => left.rank-right.rank);
     const ids = [path[0]?.travelTime?.fromPoi, ...path.map(link => link.travelTime?.toPoi)].filter((id): id is string => Boolean(id));
@@ -319,17 +319,19 @@ export function TourRouteMap({
   const fittedRoute = useRef<string | null>(null);
   // Android adds edgePadding to the map's permanent padding during a fit.
   const fit = React.useCallback(() => {
-    if (!ready || !coordinates.length || mapHeight <= sheetPadding + 90) return;
-    if (!ref.current) return;
+    if (!ready || !coordinates.length || !ref.current) return;
+    // A hidden map can already report its full height but have no usable width.
+    const inset = 45;
+    if (mapWidth <= 2 * inset || mapHeight <= sheetPadding + 2 * inset) return;
     fittedRoute.current = routeKey;
     ref.current.fitToCoordinates(coordinates, {
       edgePadding: {
-        top: 45, right: 45, left: 45,
-        bottom: Platform.OS === 'android' ? 45 : sheetPadding + 45,
+        top: inset, right: inset, left: inset,
+        bottom: Platform.OS === 'android' ? inset : sheetPadding + inset,
       },
       animated: false,
     });
-  }, [coordinates, mapHeight, ready, routeKey, sheetPadding]);
+  }, [coordinates, mapHeight, mapWidth, ready, routeKey, sheetPadding]);
   useEffect(() => {
     if (fittedRoute.current === routeKey) return;
     const frame = requestAnimationFrame(fit);
@@ -351,7 +353,7 @@ export function TourRouteMap({
   let offset = 0;
   return (
     <View
-      onLayout={event => setMapHeight(event.nativeEvent.layout.height)}
+      onLayout={event => setMapSize(event.nativeEvent.layout)}
       style={[
         ui.map,
         compact && { height: Math.max(200, Math.min(270, height * 0.28)) },
