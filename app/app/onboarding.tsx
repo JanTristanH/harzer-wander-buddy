@@ -51,6 +51,7 @@ import {
 } from '@/lib/offline-write';
 import { fetchStampsOverviewData, queryKeys, useFriendsOverviewQuery } from '@/lib/queries';
 import { hikingStyles, type HikingStyle, type HikingStyleSelection } from '@/lib/onboarding-plan';
+import { GrainOverlay } from '@/components/page-shell';
 import {
   clearOnboardingPlanDraft,
   readOnboardingPlanDraft,
@@ -711,6 +712,7 @@ export default function OnboardingScreen() {
 
   return (
     <LinearGradient colors={['#f7f5ef', '#f3efe6', '#f0ebe1']} style={styles.gradient}>
+      <GrainOverlay />
       <StatusBar style="dark" />
       <SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={styles.safeArea}>
         <KeyboardAvoidingView style={styles.flow} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
