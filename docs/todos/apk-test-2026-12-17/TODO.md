@@ -7,7 +7,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [ ] **Gast-Animation abstimmen.** Der Chat vermerkt eine abweichende Animation im Gastmodus. Ablauf und Sollverhalten klären. (16.12., 22:14)
 - [x] **Anmeldefehler beim Schrittwechsel zurücksetzen.** Auf „Dein Wandertyp“ steht weiterhin „Anmeldung fehlgeschlagen“. (16.12., 22:15) [Bild](bilder/16_2215_anmeldung.jpeg)
 - [x] **„Konto erstellen“ leichter auffindbar machen.** Der Button am unteren Rand wurde als unintuitiv empfunden. Getrennte Tabs für Anmeldung und Registrierung als mögliche Lösung prüfen. (16.12., 22:17 und 17.12., 19:33) [Designreferenz](bilder/17_1933_login_referenz.jpeg)
-- [ ] **Kontomails lokalisieren.** Die Mailvorlagen waren auf Englisch. (16.12., 22:17) Deutsche Vorlagen liegen unter `backend/hwb/auth-mail/`; offen bleibt das Einspielen im Supabase-Projekt, siehe [Kontomails](../../supabase-auth-mails.md).
+- [x] **Kontomails lokalisieren.** Die Mailvorlagen waren auf Englisch. (16.12., 22:17) Deutsche Vorlagen wurden manuell in Supabase eingespielt. [Kontomails](../../supabase-auth-mails.md)
 - [x] **Standard-Anzeigenamen korrigieren.** Nach der Registrierung erscheint eine ID. Erwartet wurde ein aus der E-Mail abgeleiteter Anzeigename. (16.12., 22:18)
 - [x] **Avatar-Vorschau aktualisieren.** Mit ausgewähltem Luchs bleibt der obere Vorschaukreis leer. (16.12., 22:18) [Bild](bilder/16_2218_avatar_icon.jpeg) Korrektur umgesetzt (Vorschau nutzt das gebündelte Bild statt der `file:///android_res/`-URI), auf Android 15 mit Luchs und Fuchs geprüft. ([Web-Screenshot](../../screenshots/avatar-vorschau/luchs-vorschau.png))
 - [x] **Speichern des Standardavatars auf Android reparieren.** Beim Weitergehen mit dem Luchs scheitert `Context.renderAsync` am Laden von `lynx.png` als Bitmap. (16.12., 22:18) [Bild](bilder/16_2218_avatar_speichern.jpeg)
@@ -47,7 +47,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [x] **Touraktionsdialog bei einem Tipp daneben schließen.** (16.12., 22:37) [Bild](bilder/16_2236_touraktionen.jpeg)
 - [x] **Buddy-Empfehlungen mit Routenvorschau versehen.** In der Tourenliste fehlt links neben dem Text die Vorschau. Die Notiz nennt die Strecke ohne Kartenhintergrund als gewünschte Darstellung. (16.12., 22:38) [Bild](bilder/16_2238_buddyempfehlung.jpeg)
 - [x] **Ersteller einer Tour sichtbar machen.** (16.12., 22:38) [Tourdetails](../../screenshots/tour-ersteller.png) · Geprüft mit Jest und isoliert in Chrome mit Testdaten, kein APK-Test.
-- [ ] **Tour-Bottom-Sheet weiter einklappen können.** Der kleinste Zustand lässt noch zu viel Fläche belegt. (16.12., 22:39) Das Einklappen bis zum Griff ist im offenen PR. [PR #277](https://github.com/JanTristanH/harzer-wander-buddy/pull/277)
+- [x] **Tour-Bottom-Sheet weiter einklappen können.** Der kleinste Zustand lässt noch zu viel Fläche belegt. (16.12., 22:39) Die Details lassen sich bis zum Griff einklappen. Kameraposition beim Einklappen auf Android nachprüfen. [PR #277](https://github.com/JanTristanH/harzer-wander-buddy/pull/277)
 - [x] **Position beim Zurückgehen aus einer Tour erhalten.** Den vorherigen Stand im Touren-Tab wiederherstellen, einschließlich Untertab und Scrollposition, soweit relevant. (17.12., 08:52) Geprüft in Expo Web mit Chromium und simulierten Touren. „Entdecken“ und die Scrollposition blieben beim Zurückgehen erhalten.
 - [x] **Erstellungsanimation der Tourenautomatik mindestens einmal vollständig abspielen.** (17.12., 09:01) Geprüft mit Jest und isoliert in Expo Web (Chrome, simulierte Antworten), nicht auf Android.
 - [x] **„Wandern“-Legende als Kartenhinweis gestalten.** Die Anzeige links oben wirkt wie eine Schaltfläche. (17.12., 09:01) [Bild](bilder/17_0901_legende.jpeg)
@@ -60,9 +60,9 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [ ] **Google-Maps-Anzeige unten links prüfen.** Klären, ob das Logo vom Touren-Bottom-Sheet abgeschnitten wird, wie es im Screenshot aussieht, oder etwas anderes gemeint ist. (16.12., 22:51) [Kartenansicht](bilder/16_2222_kartenzoom.jpeg) Den Abstand zum Logo auf Android mit dem Stand aus develop prüfen. [PR #277](https://github.com/JanTristanH/harzer-wander-buddy/pull/277)
 - [ ] **Android-Cache in der aktuellen APK nachmessen.** Der Screenshot der älteren Version 2.2.0 zeigt 97,78 MB Cache und 406 MB Gesamtbelegung. (17.12., 07:42) [Bild](bilder/17_0742_cache.jpeg)
 - [x] **Parkplatzmarker so deutlich wie Stempelmarker hervorheben.** (17.12., 08:40) Geprüft mit Leaflet-Canvas in Chrome (isoliert, ohne Kartenkacheln) und nativen Jest-Komponententests. APK offen.
-- [ ] **Position der Offline-Karte in der Oberfläche überarbeiten.** Sie ist zu präsent. Gewünschten Zugang und Erwartungen an bereits gecachte Kartendaten klären. (17.12., 08:50)
+- [x] **Position der Offline-Karte in der Oberfläche überarbeiten.** Sie ist zu präsent. Gewünschten Zugang und Erwartungen an bereits gecachte Kartendaten klären. (17.12., 08:50) Auf Mobilgeräten ist der Offline-Zugang jetzt bei den Kartenwerkzeugen. Öffnen und Verlassen wurden auf Android 15 geprüft. [PR #279](https://github.com/JanTristanH/harzer-wander-buddy/pull/279)
 - [x] **„Karte aktualisieren“ online beibehalten.** (17.12., 08:50) Der Button stößt die Aktualisierung aktiver Abfragen für Karte, Stempelliste und Profil sofort an, auch vor dem nächsten automatischen Abruf der Karte nach fünf Minuten. Offline zeigt er nur einen Hinweis. Er lädt keine Kartenkacheln herunter und aktualisiert keine Offline-Pakete. Beide Pfade im isolierten Handler geprüft.
-- [ ] **Marker beim langsamen Verschieben früher rendern.** Außerhalb des sichtbaren Kartenausschnitts etwa eine Markerbreite Puffer verwenden, damit Marker am Rand nicht plötzlich auftauchen. (17.12., 08:55)
+- [ ] **Marker beim langsamen Verschieben früher rendern.** Außerhalb des sichtbaren Kartenausschnitts etwa eine Markerbreite Puffer verwenden, damit Marker am Rand nicht plötzlich auftauchen. (17.12., 08:55) Der Vorlauf für Parkplatzmarker wurde auf der Webkarte korrigiert. Das gemeldete Verhalten auf Android noch nachprüfen. [PR #279](https://github.com/JanTristanH/harzer-wander-buddy/pull/279)
 
 ## Freunde und Profile
 
@@ -85,7 +85,14 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [ ] **Pfeile vereinheitlichen.** Die Notiz nennt inkonsistente Pfeile. Betroffene Ansichten und Pfeiltypen klären. (16.12., 22:45)
 - [ ] **Darstellung von Umlauten prüfen.** Die Notiz nennt „Ös und äs“. Betroffenen Text oder Suchablauf klären. (17.12., 08:42)
 - [x] **Social Preview des App-Einladungslinks verbessern.** Die Vorschau zeigt „Harzer Wanderbuddy App öffnen“. Das Vorschau-Motiv und den Text für geteilte Einladungen prüfen. (17.12., 08:48)
-- [ ] **Defektmeldungen für Admins zentral verwaltbar machen.** Alle Meldungen einsehen und eine automatisch erstellte Meldung entfernen können. (17.12., 08:58) Verwaltung und Archiv sind im offenen PR. Die Android-Prüfung steht aus. [PR #278](https://github.com/JanTristanH/harzer-wander-buddy/pull/278)
+- [x] **Defektmeldungen für Admins zentral verwaltbar machen.** Alle Meldungen einsehen und eine automatisch erstellte Meldung entfernen können. (17.12., 08:58) Verwaltung und Archiv sind auf `develop`. Die Android-Prüfung steht aus. [PR #278](https://github.com/JanTristanH/harzer-wander-buddy/pull/278)
+
+## Reihenfolge vor dem nächsten APK-Build
+
+1. **Vor dem Build:** Beim Öffnen aus dem Stempeldetail einen passenden Besuchsstatus beibehalten. Bei einem Konflikt weiterhin auf „Alle“ wechseln, damit der Zielstempel sichtbar ist.
+2. **Weitere Vorarbeiten:** Betroffene Stellen für Umlaute und Pfeile ermitteln. Für Gast-Animation, GIF und einzeln gespeicherte Stempel zuerst den betroffenen Ablauf und das Sollverhalten klären.
+3. **Touren auf der neuen APK:** „Runde bei Liebesbank“ mit Google Play Services öffnen. Absturz, erste Einpassung, Vollbild, Google-Maps-Logo und Kameraposition beim Einklappen prüfen. Bei einem erneuten Absturz Logcat sichern. „Weitere Optionen“ und das Scrollen zu den Einstellungen auf Android nachprüfen.
+4. **Karte und weitere Nachtests:** Besuchsfilter, Marker beim langsamen Verschieben und Cache-Größe prüfen. Defektverwaltung und Stempelfeedback einschließlich nativer Haptik nachtesten.
 
 ## Rückfragen
 
