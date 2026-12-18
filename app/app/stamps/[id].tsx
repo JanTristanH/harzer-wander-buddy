@@ -1977,82 +1977,6 @@ function StampDetailContent() {
 
             <View style={styles.body}>
               <Text textBreakStrategy="balanced" style={styles.title}>{stamp.name}</Text>
-              <StampCatalogInfo stamp={stamp} />
-              <StampNoticesSection key={stamp.ID} stampId={stamp.ID} value={stamp.activeNotices} />
-              {stamp.description?.trim() ? (
-                <Text style={styles.description}>{stamp.description.trim()}</Text>
-              ) : showDeferredSkeletons ? (
-                <View style={styles.descriptionSkeleton}>
-                  <SkeletonLine width="100%" />
-                  <SkeletonLine width="92%" />
-                  <SkeletonLine width="64%" />
-                </View>
-              ) : (
-                <Text style={styles.description}>Keine Beschreibung fuer diese Stempelstelle verfuegbar.</Text>
-              )}
-
-              {!isGuest ? (
-                <SectionCard action={<GroupSelector />} title="Wandergruppe">
-                  {selectedFriendIds.length > 0 ? (
-                    <>
-                      <Text style={styles.groupSummary}>
-                        {groupVisitedCount} von {groupSize} Gruppenmitgliedern waren hier.
-                      </Text>
-                      <View style={styles.groupMemberList}>
-                        <View
-                          accessibilityLabel={`Ich: ${visited ? 'besucht' : 'offen'}`}
-                          accessible
-                          style={styles.groupMemberRow}>
-                          <GroupMemberStatusAvatar
-                            accessible={false}
-                            accessibilityName="Ich"
-                            image={currentUserProfile?.picture}
-                            index={0}
-                            name={currentUserProfile?.name?.trim() || 'Ich'}
-                            testID="stamp-detail-group-avatar-self"
-                            visited={visited}
-                          />
-                          <Text style={styles.groupMemberName}>Ich</Text>
-                          <Text style={styles.groupMemberStatus}>
-                            {visited ? 'besucht' : 'offen'}
-                          </Text>
-                        </View>
-                        {selectedMembers.map((member, memberIndex) => {
-                          const memberVisited = stampedUserIds.has(member.id);
-                          return (
-                            <View
-                              accessibilityLabel={`${member.name}: ${
-                                memberVisited ? 'besucht' : 'offen'
-                              }`}
-                              accessible
-                              key={member.id}
-                              style={styles.groupMemberRow}>
-                              <GroupMemberStatusAvatar
-                                accessible={false}
-                                accessibilityName={member.name}
-                                image={member.picture}
-                                index={memberIndex + 1}
-                                name={member.name}
-                                testID={`stamp-detail-group-avatar-${member.id}`}
-                                visited={memberVisited}
-                              />
-                              <Text style={styles.groupMemberName}>{member.name}</Text>
-                              <Text style={styles.groupMemberStatus}>
-                                {memberVisited ? 'besucht' : 'offen'}
-                              </Text>
-                            </View>
-                          );
-                        })}
-                      </View>
-                    </>
-                  ) : (
-                    <Text style={styles.emptySectionText}>
-                      Wähle Freunde aus, um den gemeinsamen Fortschritt zu sehen.
-                    </Text>
-                  )}
-                </SectionCard>
-              ) : null}
-
               {isGuest || detail.myVisits.length > 0 ? (
                 <SectionCard
                   title="Meine bisherigen Besuche"
@@ -2128,6 +2052,82 @@ function StampDetailContent() {
                         )}
                       </View>
                     ))
+                  )}
+                </SectionCard>
+              ) : null}
+
+              <StampCatalogInfo stamp={stamp} />
+              <StampNoticesSection key={stamp.ID} stampId={stamp.ID} value={stamp.activeNotices} />
+              {stamp.description?.trim() ? (
+                <Text style={styles.description}>{stamp.description.trim()}</Text>
+              ) : showDeferredSkeletons ? (
+                <View style={styles.descriptionSkeleton}>
+                  <SkeletonLine width="100%" />
+                  <SkeletonLine width="92%" />
+                  <SkeletonLine width="64%" />
+                </View>
+              ) : (
+                <Text style={styles.description}>Keine Beschreibung fuer diese Stempelstelle verfuegbar.</Text>
+              )}
+
+              {!isGuest ? (
+                <SectionCard action={<GroupSelector />} title="Wandergruppe">
+                  {selectedFriendIds.length > 0 ? (
+                    <>
+                      <Text style={styles.groupSummary}>
+                        {groupVisitedCount} von {groupSize} Gruppenmitgliedern waren hier.
+                      </Text>
+                      <View style={styles.groupMemberList}>
+                        <View
+                          accessibilityLabel={`Ich: ${visited ? 'besucht' : 'offen'}`}
+                          accessible
+                          style={styles.groupMemberRow}>
+                          <GroupMemberStatusAvatar
+                            accessible={false}
+                            accessibilityName="Ich"
+                            image={currentUserProfile?.picture}
+                            index={0}
+                            name={currentUserProfile?.name?.trim() || 'Ich'}
+                            testID="stamp-detail-group-avatar-self"
+                            visited={visited}
+                          />
+                          <Text style={styles.groupMemberName}>Ich</Text>
+                          <Text style={styles.groupMemberStatus}>
+                            {visited ? 'besucht' : 'offen'}
+                          </Text>
+                        </View>
+                        {selectedMembers.map((member, memberIndex) => {
+                          const memberVisited = stampedUserIds.has(member.id);
+                          return (
+                            <View
+                              accessibilityLabel={`${member.name}: ${
+                                memberVisited ? 'besucht' : 'offen'
+                              }`}
+                              accessible
+                              key={member.id}
+                              style={styles.groupMemberRow}>
+                              <GroupMemberStatusAvatar
+                                accessible={false}
+                                accessibilityName={member.name}
+                                image={member.picture}
+                                index={memberIndex + 1}
+                                name={member.name}
+                                testID={`stamp-detail-group-avatar-${member.id}`}
+                                visited={memberVisited}
+                              />
+                              <Text style={styles.groupMemberName}>{member.name}</Text>
+                              <Text style={styles.groupMemberStatus}>
+                                {memberVisited ? 'besucht' : 'offen'}
+                              </Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    </>
+                  ) : (
+                    <Text style={styles.emptySectionText}>
+                      Wähle Freunde aus, um den gemeinsamen Fortschritt zu sehen.
+                    </Text>
                   )}
                 </SectionCard>
               ) : null}
