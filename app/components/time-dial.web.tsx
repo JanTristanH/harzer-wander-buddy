@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import {
   clampDialMinutes,
   dialAngle,
+  dialStartMinutes,
   dialAngleDelta,
   dialTrail,
   dialMinutesLabel,
@@ -75,17 +76,22 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
           cy = bounds.top + bounds.height / 2;
         const radius = Math.hypot(event.clientX - cx, event.clientY - cy);
         if (radius < 70 || radius > 135) return;
+        const start = dialAngle(event.clientX - cx, event.clientY - cy);
+        if (start === null) return;
+        const rawMinutes = dialStartMinutes(value, start);
         event.preventDefault();
         event.currentTarget.focus({ preventScroll: true });
         event.currentTarget.setPointerCapture(event.pointerId);
         gesture.current = {
           pointer: event.pointerId,
-          lastAngle: dialAngle(event.clientX - cx, event.clientY - cy),
-          rawMinutes: value,
+          lastAngle: start,
+          rawMinutes,
           cx,
           cy,
         };
         onInteract();
+        setDrag(rawMinutes);
+        onChange(String(snapDialMinutes(rawMinutes)));
       }}
       onPointerMove={(event) => {
         const current = gesture.current;

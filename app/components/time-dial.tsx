@@ -1,3 +1,4 @@
+import { triggerHaptic } from "@/lib/haptics-preferences";
 import Svg, { Circle, Line } from "react-native-svg";
 import React, { useEffect } from "react";
 import { Text, View } from "react-native";
@@ -5,13 +6,13 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
-  useAnimatedReaction,
   useAnimatedProps,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import {
   clampDialMinutes,
   dialAngle,
+  dialStartMinutes,
   dialAngleDelta,
   dialTrail,
   dialMinutesLabel,
@@ -35,33 +36,38 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
   useEffect(() => {
     if (!active.get()) raw.set(value);
   }, [value, raw, active]);
-  const commit = (next: number) => onChange(String(next));
-  useAnimatedReaction(
-    () => snapDialMinutes(raw.get()),
-    (next, previous) => {
-      if (active.get() && next !== previous) scheduleOnRN(commit, next);
-    },
-  );
+  const commit = (next: number) => {
+    onChange(String(next));
+    void triggerHaptic("dialChange");
+  };
+  const moveTo = (minutes: number) => {
+    "worklet";
+    const previous = snapDialMinutes(raw.get());
+    raw.set(minutes);
+    const next = snapDialMinutes(minutes);
+    if (next !== previous) scheduleOnRN(commit, next);
+  };
   const pan = Gesture.Pan()
     .minDistance(0)
     .onBegin((event) => {
       const start = dialAngle(event.x - 107, event.y - 107);
       active.set(start !== null);
       last.set(start);
-      if (active.get()) scheduleOnRN(onInteract);
+      if (start === null) return;
+      scheduleOnRN(onInteract);
+      moveTo(dialStartMinutes(raw.get(), start));
     })
     .onUpdate((event) => {
       if (!active.get()) return;
       const next = dialAngle(event.x - 107, event.y - 107);
       const delta = dialAngleDelta(last.get(), next);
-      raw.set(clampDialMinutes(raw.get() + delta / 6));
+      moveTo(clampDialMinutes(raw.get() + delta / 6));
       last.set(next);
     })
     .onFinalize(() => {
       if (!active.get()) return;
       active.set(false);
       raw.set(snapDialMinutes(raw.get()));
-      scheduleOnRN(commit, snapDialMinutes(raw.get()));
     });
   const ring = useAnimatedProps(() => {
     return {
@@ -90,13 +96,10 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
         ]}
         onAccessibilityAction={(event) => {
           onInteract();
-          onChange(
-            String(
-              snapDialMinutes(
-                value + (event.nativeEvent.actionName === "increment" ? 1 : -1),
-              ),
-            ),
+          const next = snapDialMinutes(
+            value + (event.nativeEvent.actionName === "increment" ? 1 : -1),
           );
+          if (next !== value) commit(next);
         }}
         style={{
           width: 214,

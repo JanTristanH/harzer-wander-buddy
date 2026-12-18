@@ -17,6 +17,15 @@ export function snapDialMinutes(minutes: number) {
   "worklet";
   return clampDialMinutes(Math.round(minutes));
 }
+/** Pick the closest valid turn at the touched angle, keeping fractional minutes. */
+export function dialStartMinutes(current: number, angle: number) {
+  "worklet";
+  const offset = angle / 6;
+  const turn = Math.round((current - offset) / 60);
+  const first = Math.ceil((TIME_DIAL_MIN - offset) / 60);
+  const last = Math.floor((TIME_DIAL_MAX - offset) / 60);
+  return offset + 60 * Math.min(last, Math.max(first, turn));
+}
 // Crossing the label interrupts rotation. Re-anchor on the next ring sample.
 export function dialAngle(x: number, y: number) {
   "worklet";

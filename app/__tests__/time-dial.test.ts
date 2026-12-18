@@ -1,5 +1,6 @@
 import {
   dialAngle,
+  dialStartMinutes,
   dialAngleDelta,
   snapDialMinutes,
   dialMinutesLabel,
@@ -33,4 +34,17 @@ test("crossing the centre preserves time and rotation resumes at the new edge", 
   expect(dialAngleDelta(centre, bottom)).toBe(0);
   expect(dialAngleDelta(top, bottom)).toBe(0);
   expect(dialAngleDelta(bottom, dialAngle(-97, 0))).toBe(90);
+});
+
+test.each([
+  [120, 90, 135],
+  [120, -90, 105],
+  [120, 180, 150],
+  [120, -180, 150],
+  [59, 0, 60],
+  [15, -6, 59],
+  [720, 6, 661],
+  [120, 3, 120.5],
+])("starts at the nearest valid turn from %i at %i degrees", (current, angle, expected) => {
+  expect(dialStartMinutes(current, angle)).toBe(expected);
 });

@@ -10,7 +10,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 jest.mock('expo-haptics', () => ({
   impactAsync: mockImpact,
   notificationAsync: mockNotification,
-  ImpactFeedbackStyle: { Medium: 'medium' },
+  ImpactFeedbackStyle: { Light: 'light', Medium: 'medium' },
   NotificationFeedbackType: { Success: 'success' },
 }));
 
@@ -51,5 +51,18 @@ test('keeps vibration off until explicitly enabled and persists both choices', a
   await setHapticStrengthPreference('off');
   expect(mockSetItem).toHaveBeenLastCalledWith('@hwb:haptic-strength', 'off');
   await triggerHaptic('selectionChange');
+  expect(mockImpact).toHaveBeenCalledTimes(1);
+});
+
+test('uses a light dial impact only while vibration is enabled', async () => {
+  mockGetItem.mockResolvedValue('off');
+  const { triggerHaptic, setHapticStrengthPreference } = loadPreferences();
+  await triggerHaptic('dialChange');
+  expect(mockImpact).not.toHaveBeenCalled();
+  await setHapticStrengthPreference('strong');
+  await triggerHaptic('dialChange');
+  expect(mockImpact).toHaveBeenCalledWith('light');
+  await setHapticStrengthPreference('off');
+  await triggerHaptic('dialChange');
   expect(mockImpact).toHaveBeenCalledTimes(1);
 });
