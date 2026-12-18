@@ -7,6 +7,10 @@ const { join } = require('node:path');
 const { selectJobs, changedPaths, previewChangesRelevant } = require('./select-jobs.cjs');
 const enabled = paths => Object.entries(selectJobs(paths)).filter(([, v]) => v).map(([k]) => k);
 const cases = [
+  [['app/__tests__/zoomable-photo.test.tsx', 'app/jest.setup.js'], ['app']],
+  [['backend/hwb/test/service.test.js'], ['backend']],
+  [['app/jest.config.js', 'backend/hwb/test/service.test.js'], ['backend', 'app']],
+  [['app/__tests__/zoomable-photo.test.tsx', 'app/components/zoomable-photo.tsx'], ['docker', 'app', 'static', 'preview']],
   [['app/xTODO.md', 'docs/todos/a.md', 'founder/pricing-strategy.md'], []],
   [['README.md', 'backend/hwb/README.md'], []],
   [['app/app/(tabs)/map.tsx'], ['docker', 'app', 'static', 'preview']],

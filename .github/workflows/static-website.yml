@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# Only supersede older revisions of the same PR. Release calls keep their own run.
+concurrency:
+  group: static-website-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   changes:
     uses: ./.github/workflows/changes.yml

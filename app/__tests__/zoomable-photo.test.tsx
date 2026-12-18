@@ -1,9 +1,15 @@
 import React from 'react';
 import { Image, StyleSheet } from 'react-native';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
+
+// Execute both sides of the worklet bridge before the next gesture or assertion.
+jest.mock('react-native-worklets', () => {
+  const run = (callback: (...args: unknown[]) => unknown, ...args: unknown[]) => callback(...args);
+  return { ...jest.requireActual('react-native-worklets'), scheduleOnUI: run, scheduleOnRN: run };
+});
 
 // The default mock creates a fresh shared value on every render; keep it like the real hook does.
 jest.mock('react-native-reanimated', () => {
@@ -87,12 +93,9 @@ test('a smaller frame pulls a zoomed photo back inside its edges', async () => {
   await doubleTap(380, 400);
   const before = photoTransform()[0].translateX;
   fireEvent(photo, 'layout', { nativeEvent: { layout: { width: 300, height: 800 } } });
-  // The clamp runs on the UI runtime, which the test environment schedules asynchronously.
-  await waitFor(() => {
-    screen.rerender(photoElement());
-    // 300 wide frame: photo 300 × 225 at 2.5× allows at most (750 - 300) / 2 = 225.
-    expect(Math.abs(photoTransform()[0].translateX)).toBeLessThanOrEqual(225);
-  });
+  screen.rerender(photoElement());
+  // 300 wide frame: photo 300 × 225 at 2.5× allows at most (750 - 300) / 2 = 225.
+  expect(photoTransform()[0].translateX).toBe(-225);
   expect(Math.abs(before)).toBeGreaterThan(225);
 });
 

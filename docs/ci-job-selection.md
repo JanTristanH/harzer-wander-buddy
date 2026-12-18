@@ -27,6 +27,8 @@ Bekannte Dokumentation: Markdown unter `docs/` und `founder/`, `app/xTODO.md` un
 | Änderung | Docker | Backend | App inkl. Fingerprint | Release-Skripte | Statisches Expo | Automatisches Preview* |
 | --- | --- | --- | --- | --- | --- | --- |
 | Nur bekannte Dokumentation, einschließlich #121 | – | – | – | – | – | – |
+| `app/__tests__/**`, `app/jest.config.js`, `app/jest.setup.js` | – | – | ✓ | – | – | – |
+| `backend/hwb/test/**` | – | ✓ | – | – | – | – |
 | `app/app/(tabs)/map.tsx`, App-Lockfile oder App-Skripte | ✓ | – | ✓ | – | ✓ | ✓ |
 | `backend/hwb/srv/service.cds`, Backend-Lockfile oder UI5 im Backend | ✓ | ✓ | – | – | – | ✓ |
 | `scripts/prepare-promotion-pr.cjs` (generell scripts/, außer statischem Builder) | – | – | – | ✓ | – | ✓ |
@@ -48,7 +50,7 @@ Preview nutzt im bestehenden source-Job die paginierte PR-Dateiliste und bei Umb
 
 ## Wiederverwendung, Releases und OTA
 
-`tests.yml` hat bei workflow_call `force-full: true` als sicheren Standard. `releases.yml` nutzt ihn weiterhin unverändert: alle vier Prüfungen müssen vor Veröffentlichung bestehen, auch bei einem Dokumentationsrelease. Manuelle Tests-Starts laufen vollständig. Manuelle Prepare-Release-Starts setzen force-full ebenfalls; auf automatischen develop-Pushes wird hingegen nach Diff ausgewählt. Die vorhandene Prüfung, dass main integriert ist, und die Aktualisierung bestehender Freigabe-PRs laufen weiter. Release-, Backmerge-, Versions-, Tag- und Changelog-Logik bleiben erhalten. Doppelte volle Prüfungen bei main-Push und Release-Aufruf werden nicht pauschal abgeschafft; eine erfolgreiche frühere Pipeline wird nicht als Ersatz für den Release-Gate verwendet.
+`tests.yml` hat bei workflow_call `force-full: true` als sicheren Standard. `releases.yml` nutzt ihn weiterhin unverändert: alle vier Prüfungen müssen vor Veröffentlichung bestehen, auch bei einem Dokumentationsrelease. Manuelle Tests-Starts laufen vollständig. Manuelle Prepare-Release-Starts setzen force-full ebenfalls; auf automatischen develop-Pushes wird hingegen nach Diff ausgewählt. Die vorhandene Prüfung, dass main integriert ist, und die Aktualisierung bestehender Freigabe-PRs laufen weiter. Release-, Backmerge-, Versions-, Tag- und Changelog-Logik bleiben erhalten. Pushes starten die Tests nur über Prepare Release (develop) bzw. Releases (main). Bei einem neuen PR-Stand brechen Tests und statischer Build ihre jeweils ältere Ausführung für denselben PR ab. Jest nutzt im App-Job bis zu zwei Worker.
 
 OTA nutzt dieselbe App-Auswahl statt `app/**`. Dokumentationspushes veröffentlichen kein Update; manuelle OTA-Starts führen weiter App-Tests, Tokenprüfung und EAS-Umgebungsprüfung aus. Native Builds bleiben ausdrücklich manuell und führen ihre Tests aus.
 

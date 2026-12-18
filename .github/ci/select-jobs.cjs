@@ -17,7 +17,9 @@ function selectJobs(paths, force = false) {
     if (documentation(path)) continue;
     let affected;
     if (path.startsWith('.github/')) return all();
-    if (path.startsWith('app/')) affected = ['app', 'docker', 'static', 'preview'];
+    if (path.startsWith('app/__tests__/') || /^app\/jest\.(config|setup)\.js$/.test(path)) affected = ['app'];
+    else if (path.startsWith('backend/hwb/test/')) affected = ['backend'];
+    else if (path.startsWith('app/')) affected = ['app', 'docker', 'static', 'preview'];
     else if (path.startsWith('backend/')) affected = ['backend', 'docker', 'preview'];
     else if (path.startsWith('.agents/skills/hwb-sites-preview/')) affected = ['static'];
     else if (path === 'scripts/build-static-website.mjs') affected = ['static'];
