@@ -13,6 +13,12 @@ import { OfflineVisitQueue, type OfflineVisit } from '@/lib/offline-visit-queue'
 import { OfflineVisitsContext } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
 
+type Confirmation = OfflineVisit & { staleStamp?: Stampbox };
+
+function cachedStamp(data: unknown, id: string) {
+  return (data as { stamps?: Stampbox[] } | undefined)?.stamps?.find((stamp) => stamp.ID === id);
+}
+
 const STORE_ERROR = 'Besuche konnten nicht sicher auf diesem Gerät gespeichert werden. Bitte erneut versuchen.';
 
 export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildren) {
@@ -25,7 +31,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
   const activeQueue = useRef<OfflineVisitQueue | null>(null);
   const [queue, setQueue] = useState<OfflineVisitQueue | null>(null);
   const [snapshot, setSnapshot] = useState<{ entries: readonly OfflineVisit[]; syncing: boolean }>({ entries: [], syncing: false });
-  const [confirmedByQuery, setConfirmedByQuery] = useState(new Map<string, readonly OfflineVisit[]>());
+  const [confirmedByQuery, setConfirmedByQuery] = useState(new Map<string, readonly Confirmation[]>());
   const [storageError, setStorageError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const live = useRef({ auth, isOnline, userId: nativeUserId });
@@ -36,11 +42,21 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
     setConfirmedByQuery(new Map());
     if (!nativeUserId) return;
     return queryClient.getQueryCache().subscribe((event) => {
-      if (event.type !== 'removed' && !(event.type === 'updated' && event.action.type === 'success')) return;
+      const success = event.type === 'updated' && event.action.type === 'success' ? event.action : undefined;
+      if (event.type !== 'removed' && !success) return;
+      const { queryHash } = event.query;
+      // Manual writes (including rollbacks) can target a different stamp.
+      // A real fetch supersedes every confirmation even if the data is identical.
       setConfirmedByQuery((previous) => {
-        if (!previous.has(event.query.queryHash)) return previous;
+        const entries = previous.get(queryHash);
+        if (!entries) return previous;
+        const remaining = success?.manual
+          ? entries.filter((entry) => cachedStamp(success.data, entry.stamp.ID) === entry.staleStamp)
+          : [];
+        if (remaining.length === entries.length) return previous;
         const next = new Map(previous);
-        next.delete(event.query.queryHash);
+        if (remaining.length) next.set(queryHash, remaining);
+        else next.delete(queryHash);
         return next;
       });
     });
@@ -87,11 +103,14 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
           query.queryKey[1] === owner && query.state.isInvalidated && query.state.data !== undefined &&
           ['stamps-overview', 'stamps-overview-by-filter', 'map-data'].includes(String(query.queryKey[0])),
         });
-        if (stale.length) setConfirmedByQuery((previous) => {
+        const snapshots = stale.map(({ queryHash, state }) => ({
+          queryHash, staleStamp: cachedStamp(state.data, entry.stamp.ID),
+        }));
+        if (snapshots.length) setConfirmedByQuery((previous) => {
           const next = new Map(previous);
-          for (const { queryHash } of stale) {
+          for (const { queryHash, staleStamp } of snapshots) {
             const others = (next.get(queryHash) ?? []).filter((item) => item.stamp.ID !== entry.stamp.ID);
-            next.set(queryHash, [...others, entry]);
+            next.set(queryHash, [...others, { ...entry, staleStamp }]);
           }
           return next;
         });
@@ -146,6 +165,20 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
     catch { if (activeQueue.current === queue) setStorageError(STORE_ERROR); }
   }, [queryClient, queue]);
 
+  // Deleting the last visit can leave an already-open cache structurally unchanged.
+  const clearConfirmation = (visitId: string) => {
+    if (!queue || activeQueue.current !== queue) return;
+    setConfirmedByQuery((previous) => {
+      const next = new Map(previous);
+      for (const [hash, entries] of previous) {
+        const remaining = entries.filter((entry) => entry.id !== visitId);
+        if (remaining.length) next.set(hash, remaining);
+        else next.delete(hash);
+      }
+      return next;
+    });
+  };
+
   const ownsSnapshot = queueOwner === nativeUserId && Boolean(nativeUserId);
   return <OfflineVisitsContext.Provider value={{
     isNative: Platform.OS !== 'web',
@@ -155,6 +188,6 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
     confirmedByQuery: ownsSnapshot ? confirmedByQuery : undefined,
     syncing: ownsSnapshot && snapshot.syncing,
     storageError: ownsSnapshot ? storageError : null,
-    record, retry, discard,
+    record, retry, discard, clearConfirmation,
   }}>{children}</OfflineVisitsContext.Provider>;
 }

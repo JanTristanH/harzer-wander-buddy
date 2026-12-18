@@ -375,6 +375,7 @@ export default function StampsScreen() {
           if (remove) {
             for (const visitId of plan?.find((place) => place.stampId === stampId)?.visitIds ?? []) {
               await deleteStamping(accessToken, visitId);
+              offlineVisits.clearConfirmation?.(visitId);
               removedVisits++;
             }
           } else {

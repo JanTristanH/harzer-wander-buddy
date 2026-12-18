@@ -1222,6 +1222,7 @@ function StampDetailContent() {
       requireOnlineForWrite(canPerformWrites, 'Besuche können nur online geloescht werden.');
       setBusyVisitId(stampingId);
       await deleteStamping(accessToken, stampingId);
+      offlineVisits.clearConfirmation?.(stampingId);
       removeVisitFromCaches(stampingId);
       await refreshAfterVisitMutation();
     } catch (nextError) {

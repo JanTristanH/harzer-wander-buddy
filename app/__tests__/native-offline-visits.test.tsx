@@ -5,10 +5,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import { Platform } from 'react-native';
 
-import { fetchMapData, fetchStampboxes, HttpStatusError, syncOfflineStamping, type Stampbox } from '@/lib/api';
+import { fetchMapData, fetchStampboxes, HttpStatusError, syncOfflineStamping, type MapData, type Stampbox } from '@/lib/api';
 import { NativeOfflineVisitsProvider } from '@/lib/native-offline-visits';
 import { useOfflineVisits } from '@/lib/offline-visits';
-import { useFilteredStampsOverviewQuery, useMapDataQuery } from '@/lib/queries';
+import { queryKeys, useFilteredStampsOverviewQuery, useMapDataQuery } from '@/lib/queries';
 
 let mockUser = 'alice'; let mockOnline = false; let mockNumber = 0;
 let client: QueryClient;
@@ -150,7 +150,7 @@ async function recordWithActiveViews() {
   return view;
 }
 
-it('keeps an acknowledged visit on a stale map until its next successful fetch', async () => {
+async function acknowledgeWithStaleMap() {
   const view = await recordWithActiveViews();
   jest.mocked(fetchStampboxes).mockResolvedValue([{ ...stamp, hasVisited: true }]);
   jest.mocked(fetchMapData).mockRejectedValueOnce(new HttpStatusError(503, 'unavailable'));
@@ -164,12 +164,47 @@ it('keeps an acknowledged visit on a stale map until its next successful fetch',
   expect(view.result.current.list.data?.stamps[0].hasVisited).toBe(true);
   expect(view.result.current.map.data?.stamps[0].kind).toBe('visited-stamp');
   expect(view.result.current.visits.confirmedByQuery?.size).toBe(1);
+  return view;
+}
+
+it('keeps an acknowledged visit across another stamp’s update and rollback until a real refetch', async () => {
+  const view = await acknowledgeWithStaleMap();
+  const key = queryKeys.mapData('alice');
+  const before = client.getQueryData<MapData>(key)!;
+  const other = { ...before.stamps[0], ID: 'other', hasVisited: true, kind: 'visited-stamp' as const };
+  act(() => { client.setQueryData(key, { ...before, stamps: [{ ...before.stamps[0] }, other] }); });
+  await waitFor(() => expect(view.result.current.map.data?.stamps[1]?.hasVisited).toBe(true));
+  expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
+  // Rolling back the other stamp must also leave the confirmation intact.
+  act(() => { client.setQueryData(key, before); });
+  await waitFor(() => expect(view.result.current.map.data?.stamps).toHaveLength(1));
+  expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
   // A later removal on the server must win, even with structurally identical data.
   jest.mocked(fetchStampboxes).mockResolvedValue([stamp]);
   await act(async () => { await view.result.current.map.refetch(); });
   await waitFor(() => expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false));
   expect(view.result.current.visits.confirmedByQuery?.size).toBe(0);
   expect(mockSync).toHaveBeenCalledTimes(1);
+});
+
+it('lets a manual change to the confirmed stamp supersede the overlay', async () => {
+  const view = await acknowledgeWithStaleMap();
+  const key = queryKeys.mapData('alice');
+  const before = client.getQueryData<MapData>(key)!;
+  act(() => { client.setQueryData(key, { ...before, stamps: [{ ...before.stamps[0], hasVisited: true }] }); });
+  expect(view.result.current.visits.confirmedByQuery?.size).toBe(0);
+  act(() => { client.setQueryData(key, before); });
+  await waitFor(() => expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false));
+});
+
+it('clears only the deleted visit even when the stale cache already says open', async () => {
+  const view = await acknowledgeWithStaleMap();
+  const visit = mockSync.mock.calls[0][2];
+  act(() => { view.result.current.visits.clearConfirmation?.('other'); });
+  expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
+  act(() => { view.result.current.visits.clearConfirmation?.(visit.id); });
+  expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false);
+  expect(view.result.current.visits.confirmedByQuery?.size).toBe(0);
 });
 
 it('drops stale map confirmations on account changes without resending the visit', async () => {
