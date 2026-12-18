@@ -175,6 +175,29 @@ beforeEach(() => {
   });
 });
 
+test("opens further options before choosing a start and keeps them when collapsed", async () => {
+  render(<AutomaticTourScreen />);
+  const toggle = screen.getByRole("button", { name: "Weitere Optionen" });
+  const controls = screen.getAllByLabelText(
+    /^(Weitere Optionen|Zeitbudget durch Drehen einstellen|Parkplatz suchen)$/,
+  );
+  expect(controls[0]).toBe(toggle);
+  expect(toggle.props.accessibilityState.expanded).toBe(false);
+  fireEvent.press(toggle);
+  expect(toggle.props.accessibilityState.expanded).toBe(true);
+  fireEvent.changeText(screen.getByLabelText("Maximale Gehstrecke in Kilometern"), "7,5");
+  fireEvent.press(screen.getByLabelText("Mehr passende Stempel"));
+  fireEvent(screen.getByLabelText("Fahrten zwischen Parkplätzen erlauben"), "valueChange", true);
+  fireEvent.press(toggle);
+  await openStepTwo();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  expect(mockGenerate).toHaveBeenCalledWith(expect.objectContaining({
+    maxDistance: 7500,
+    minStampCount: 2,
+    allowDriveInRoute: true,
+  }));
+});
+
 test("defaults to an existing group and allows explicit solo generation without sending friends", async () => {
   mockSelectedFriends = ["bob"];
   render(<AutomaticTourScreen />);
