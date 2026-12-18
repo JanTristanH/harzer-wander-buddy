@@ -284,11 +284,13 @@ it('keeps the selection header and its actions outside the scrolling list', asyn
     nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 2000 }, layoutMeasurement: { width: 390, height: 600 } },
   });
 
+  expect(list().props.stickyHeaderIndices).toEqual([1]);
   expect(within(header()).getByLabelText('Stempelstellen auswählen')).toBeTruthy();
   expect(within(list()).queryByLabelText('Stempelstellen auswählen')).toBeNull();
   scroll(800);
   fireEvent.press(within(header()).getByLabelText('Stempelstellen auswählen'));
 
+  expect(list().props.stickyHeaderIndices ?? []).toEqual([]);
   expect(within(header()).getByTestId('stamp-selection-toolbar')).toBeTruthy();
   expect(within(list()).queryByTestId('stamp-selection-toolbar')).toBeNull();
   expect(screen.getAllByTestId('stamp-selection-toolbar')).toHaveLength(1);
@@ -299,5 +301,6 @@ it('keeps the selection header and its actions outside the scrolling list', asyn
   await act(async () => { fireEvent.press(within(header()).getByText('Stempeln (1)')); });
   await act(async () => { jest.advanceTimersByTime(1250); });
   expect(mockCreate).toHaveBeenCalledWith('test-token', 'open');
+  expect(list().props.stickyHeaderIndices).toEqual([1]);
   expect(within(header()).getByLabelText('Stempelstellen auswählen')).toBeTruthy();
 });

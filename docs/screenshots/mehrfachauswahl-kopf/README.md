@@ -1,8 +1,8 @@
 # Fixierter Kopfbereich der Stempelstellenliste
 
-Aufgenommen am 17.12.2026 in der lokalen Web-App (390 × 800, angemeldet mit dem Testkonto gegen das lokale Backend). Anlass ist ein Befund aus dem Android-APK-Test: [Bild](../../todos/apk-test-2026-12-17/bilder/17_0853_auswaehlen.jpeg).
+Die Vorher-Bilder und die normale Liste wurden am 17.12.2026 in der lokalen Web-App (390 × 800, angemeldet mit dem Testkonto gegen das lokale Backend) aufgenommen. Anlass ist ein Befund aus dem Android-APK-Test: [Bild](../../todos/apk-test-2026-12-17/bilder/17_0853_auswaehlen.jpeg).
 
-Die Bilder stammen aus der Vorarbeit zum fixierten Kopfbereich. Inzwischen reichen die Filterchips bis zum Bildschirmrand. Die Position des Kopfbereichs ist davon unabhängig. Die kleine Ansicht zeigt ein Webfenster in iPhone-SE-Größe.
+Die vier neuen Auswahlbilder vom 18.12.2026 zeigen die isolierte Webansicht in Chromium mit synthetischen Testdaten und simuliertem Anmeldestatus, ohne Tab-Leiste. Alle sind 510 px gescrollt.
 
 ## Vorher
 
@@ -16,6 +16,12 @@ Titelzeile und Auswahlleiste scrollten mit der Liste. Die Leiste war deshalb zei
 
 | Liste, 300 px gescrollt | Auswahl, gescrollt | Auswahl, iPhone SE (375 × 667) |
 | --- | --- | --- |
-| ![„Auswählen“ bleibt sichtbar](nachher-liste-300px.png) | ![Auswahlleiste über Suche und Filtern](nachher-auswahl-gescrollt.png) | ![Kleines Display](nachher-auswahl-iphone-se.png) |
+| ![„Auswählen“ bleibt sichtbar](nachher-liste-300px.png) | ![Auswahlleiste über der gescrollten Liste](nachher-auswahl-gescrollt.png) | ![Kleines Display](nachher-auswahl-iphone-se.png) |
 
-Titelzeile mit „Auswählen“ und im Auswahlmodus die Auswahlleiste stehen jetzt fest über der Liste. Suche und Filter bleiben darunter wie bisher am oberen Listenrand haften. „Stempeln“ ist weiterhin der einzige Primärbutton. Native iOS- und Android-Ansichten wurden hier nicht aufgenommen.
+Titelzeile mit „Auswählen“ und im Auswahlmodus die Auswahlleiste stehen jetzt fest über der Liste. In der normalen Liste bleiben Suche und Filter am oberen Listenrand. Bei der Mehrfachauswahl scrollen sie mit den Einträgen weg. „Stempeln“ ist weiterhin der einzige Primärbutton. Native iOS- und Android-Ansichten wurden hier nicht aufgenommen.
+
+| Offline, 360 × 640 | Nach simuliertem Speicherfehler, 360 × 640 |
+| --- | --- |
+| ![Feste Aktionen mit Offline-Hinweis](nachher-auswahl-offline.png) | ![Fehlermeldung unter den Aktionen](nachher-auswahl-toast.png) |
+
+Für diese beiden Aufnahmen wurden die Offline-Speicherung simuliert und die Textgröße per CSS auf 120 % der Elternschrift gesetzt. Der Auswahlkopf ist rund 219 px hoch. Der Toast beginnt 10 px darunter und lässt beide Aktionen sichtbar.

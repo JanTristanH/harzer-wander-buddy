@@ -204,6 +204,7 @@ export default function StampsScreen() {
     }, SCANNER_BUTTON_SCROLL_IDLE_MS);
   }, []);
 
+  const [fixedHeaderHeight, setFixedHeaderHeight] = useState(0);
   const [selectionMode, setSelectionMode] = useState(false);
   const [stampProgress, setStampProgress] = useState<number | null>(null);
   const [celebrationCount, setCelebrationCount] = useState(0);
@@ -918,7 +919,10 @@ export default function StampsScreen() {
   // The title row and the selection toolbar sit above the list so that
   // "Auswählen" and the bulk actions stay reachable while scrolling.
   const renderFixedHeader = () => (
-    <View style={styles.fixedHeader} testID="stamps-fixed-header">
+    <View
+      style={styles.fixedHeader}
+      testID="stamps-fixed-header"
+      onLayout={({ nativeEvent }) => setFixedHeaderHeight(nativeEvent.layout.height)}>
       {selectionMode ? renderSelectionToolbar() : (
         <View style={styles.titleRow} testID="stamps-title-row">
           <View style={styles.headerTitleGroup}>
@@ -1353,7 +1357,7 @@ export default function StampsScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StampingSuccessToast key={toastRunId} message={bulkMessage} visible={toastVisible} onHide={() => setToastVisible(false)} topOffset={insets.top + (selectionMode ? 170 : 10)} />
+      <StampingSuccessToast key={toastRunId} message={bulkMessage} visible={toastVisible} onHide={() => setToastVisible(false)} topOffset={insets.top + (selectionMode ? fixedHeaderHeight + 10 : 10)} />
       <Modal visible={removalPlan.length > 0} transparent animationType="fade" onRequestClose={() => setRemovalPlan([])}>
         <View style={styles.confirmOverlay}>
           <View accessibilityViewIsModal style={styles.confirmCard}>
@@ -1439,7 +1443,7 @@ export default function StampsScreen() {
             />
           }
           scrollEventThrottle={16}
-          stickyHeaderIndices={[1]}
+          stickyHeaderIndices={selectionMode ? undefined : [1]}
           updateCellsBatchingPeriod={50}
           windowSize={9}
           scrollIndicatorInsets={{ bottom: 160 }}
