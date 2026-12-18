@@ -800,7 +800,7 @@ export default function MapScreen() {
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [webParkingItems, setWebParkingItems] = useState<ParkingMarkerItem[]>([]);
   const updateWebParkingItems = useCallback((nextRegion: Region) => {
-    const padded = withMarkerMargin(nextRegion, mapSize, geometry.outputWidth);
+    const padded = withMarkerMargin(nextRegion, mapSize, geometry.outputWidth, geometry.outputHeight);
     const next = showParking && nextRegion.longitudeDelta < PARKING_HIDE_LONGITUDE_DELTA
       ? parkingItems.filter((item) => isCoordinateInPaddedRegion(item.coordinate, padded, 0))
       : [];

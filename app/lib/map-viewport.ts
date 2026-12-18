@@ -50,12 +50,13 @@ export function isCoordinateInPaddedRegion(
 export function withMarkerMargin(
   region: MapViewportRegion,
   { width, height }: { width: number; height: number },
-  markerWidth: number
+  markerWidth: number,
+  markerHeight = markerWidth
 ): MapViewportRegion {
   if (!(width > 0 && height > 0)) return region;
   return {
     ...region,
-    latitudeDelta: region.latitudeDelta * (1 + 2 * markerWidth / height),
+    latitudeDelta: region.latitudeDelta * (1 + 2 * markerHeight / height),
     longitudeDelta: region.longitudeDelta * (1 + 2 * markerWidth / width),
   };
 }

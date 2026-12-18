@@ -28,6 +28,17 @@ describe('map viewport helpers', () => {
     expect(withMarkerMargin(region, { width: 0, height: 0 }, 46)).toEqual(region);
   });
 
+  it('preloads bottom-anchored pins by their full height below the viewport', () => {
+    const padded = withMarkerMargin(region, { width: 400, height: 800 }, 46, 56);
+    const below = (px: number) => isCoordinateInPaddedRegion({
+      latitude: region.latitude - region.latitudeDelta * (0.5 + px / 800),
+      longitude: region.longitude,
+    }, padded, 0);
+    expect(below(53)).toBe(true);
+    expect(below(57)).toBe(false);
+    expect(isCoordinateInPaddedRegion({ ...region, longitude: 10.87 }, padded, 0)).toBe(false);
+  });
+
   it('keeps coordinates in the viewport and its padding', () => {
     expect(MAP_VIEWPORT_PADDING_RATIO).toBe(0.25);
     expect(
