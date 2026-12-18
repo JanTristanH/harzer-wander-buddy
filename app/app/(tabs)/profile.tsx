@@ -83,12 +83,6 @@ export default function ProfileScreen() {
     })();
   }, []);
 
-  const testHapticStrength = React.useCallback(() => {
-    void triggerHaptic('poiAdded').catch(() => {
-      // Ignore non-critical haptic errors in manual test action.
-    });
-  }, []);
-
   const viewModel = useMemo<ProfileViewModel | null>(() => {
     if (!data) {
       return null;
@@ -225,13 +219,10 @@ export default function ProfileScreen() {
             hapticSettings: {
               value: hapticStrength,
               options: [
+                { key: 'strong', label: 'An' },
                 { key: 'off', label: 'Aus' },
-                { key: 'light', label: 'Leicht' },
-                { key: 'medium', label: 'Mittel' },
-                { key: 'strong', label: 'Stark' },
               ],
               onChange: updateHapticStrength,
-              onTest: testHapticStrength,
             },
           }),
     };
@@ -255,7 +246,6 @@ export default function ProfileScreen() {
     refetch,
     resetApp,
     router,
-    testHapticStrength,
     updateHapticStrength,
   ]);
 
