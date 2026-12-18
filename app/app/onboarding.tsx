@@ -902,7 +902,7 @@ const styles = StyleSheet.create({
   guidance: { color: '#697361', fontSize: 13, lineHeight: 20, textAlign: 'center' },
   inputCard: { padding: 20, backgroundColor: '#FFFFFFCC', borderRadius: 24, gap: 16 },
   inputLabel: { color: '#36503C', fontSize: 13, fontWeight: '600' },
-  nameInput: { color: '#21382B', backgroundColor: '#F4F6ED', borderWidth: 1, borderColor: '#CBD6BF', borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
+  nameInput: { color: '#21382B', backgroundColor: '#F4F6ED', borderWidth: 1, borderColor: '#7F9373', borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
   inputHint: { color: '#6C7666', fontSize: 12, lineHeight: 18 },
   avatarGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between' },
   avatarOption: { width: '47%', borderWidth: 2, borderColor: '#E1E4D8', borderRadius: 24, padding: 12, alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF99' },

@@ -46,7 +46,7 @@ export function FriendSearchModal({
       onRequestClose={closeSearchModal}
     >
       <View style={styles.modalOverlay}>
-        <Pressable style={styles.modalBackdrop} onPress={closeSearchModal} />
+        <Pressable accessibilityLabel="Schließen" accessibilityRole="button" style={styles.modalBackdrop} onPress={closeSearchModal} />
         <View
           style={[
             styles.modalSafeArea,

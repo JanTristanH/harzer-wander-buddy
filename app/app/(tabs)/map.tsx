@@ -2387,7 +2387,7 @@ export default function MapScreen() {
 
       <Modal accessibilityLabel="Kartenfilter" animationType="fade" onRequestClose={() => setIsFilterOpen(false)} transparent visible={isFilterOpen}>
         <View style={styles.modalBackdrop}>
-          <Pressable onPress={() => setIsFilterOpen(false)} style={StyleSheet.absoluteFill} />
+          <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={() => setIsFilterOpen(false)} style={StyleSheet.absoluteFill} />
           <View style={[styles.filterPopover, { top: topOverlayContentOffset, width: filterPopoverWidth }]}>
             <Text accessibilityRole="header" style={styles.filterTitle}>Kartenfilter</Text>
 
