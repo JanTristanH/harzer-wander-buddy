@@ -19,9 +19,11 @@ test('privacy routes are public; whole-database export is forbidden to normal us
   for (const path of ['impressum', 'datenschutz', 'konto-loeschen', 'nutzungshinweise']) {
     const res = await fetch(`${server.url}/legal/${path}`);
     assert.equal(res.status, 200);
-    assert.match(await res.text(), /Nordfpad Solutions/);
+    assert.match(await res.text(), /Nordpfad Solutions/);
   }
   const content = await (await fetch(`${server.url}/legal/content`)).json();
+  assert.match(content.documents.privacy.text, /SMTP-Dienst von STRATO/);
+  assert.match(content.documents.privacy.text, /gegenseitig bestätigte Freunde/);
   assert.equal(content.documents.imprint.text.includes('TMG'), false);
   assert.equal(content.documents.imprint.text.includes('consumers/odr'), false);
   assert.equal((await fetch(`${server.url}/export/csv/ExternalUsers`, { headers })).status, 403);
