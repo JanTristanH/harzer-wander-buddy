@@ -15,13 +15,14 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Svg, { Circle, Polyline } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TourThumbnail } from '@/components/tour-planner-ui';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { formatTourDistance, formatTourDuration, routeName } from '@/lib/tour-automation';
 import { EmptyState } from '@/components/empty-state';
-import { AppColors, Layout, Radii } from '@/constants/theme';
+import { AppColors, BuddyColors, Layout, Radii } from '@/constants/theme';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { GroupSelector } from '@/components/group-selector';
 import { SkeletonBlock } from '@/components/skeleton';
@@ -201,11 +202,27 @@ export function TourCard({
   );
 }
 
+function BuddyRoutePreview({ svg }: { svg?: string }) {
+  // createTourPreview already projects the route into a 320 × 240 viewBox.
+  // Draw only its line, without the grid or an SVG data URI in expo-image.
+  const points = svg?.match(/<polyline\b[^>]*\bpoints="(\d+,\d+(?: \d+,\d+)+)"/)?.[1];
+  if (!points) return <TourThumbnail />;
+
+  const [x, y] = points.split(' ', 1)[0].split(',');
+  return (
+    <Svg width={100} height={100} viewBox="0 0 320 240" accessibilityLabel="Routenverlauf">
+      <Polyline points={points} fill="none" stroke={BuddyColors.icon} strokeWidth={8}
+        strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx={x} cy={y} r={13} fill={BuddyColors.primary} stroke="white" strokeWidth={4} />
+    </Svg>
+  );
+}
+
 function BuddySuggestionCard({ route, index, saved, onPress }: { route: HikingRouteResult; index: number; saved: boolean; onPress: () => void }) {
   const { data: points = [] } = usePointsOfInterestQuery();
   return <View style={styles.cardRow}><Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
     <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-      <TourThumbnail svg={route.previewSvg} />
+      <BuddyRoutePreview svg={route.previewSvg} />
       <View style={{ flex: 1, gap: 7 }}>
         <Text style={styles.cardTitle}>{routeName(route, points, index)}</Text>
         <Text style={styles.cardMeta}>{formatTourDuration(route.duration)} · {formatTourDistance(route.distance)}</Text>
