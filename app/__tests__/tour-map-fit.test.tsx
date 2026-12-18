@@ -6,8 +6,8 @@ import type { HikingRouteResult } from '@/lib/api';
 
 const mockFit = jest.fn();
 jest.mock('@/components/maps/map-primitives', () => {
-  const React = require('react');
-  const { View } = require('react-native');
+  const React = jest.requireActual('react');
+  const { View } = jest.requireActual('react-native');
   return {
     __esModule: true,
     default: React.forwardRef(function MapView(props: object, ref: unknown) {
@@ -31,7 +31,7 @@ test.each(['ready', 'layout'])('Android fits once after both events (%s first)',
   Platform.OS = 'android';
   try {
     mockFit.mockClear();
-    render(<TourRouteMap route={route} points={[]} stampsById={new Map()} fullHeight animate={false} />);
+    render(<TourRouteMap route={route} points={[]} stampsById={new Map()} fullHeight sheetHeight={330} animate={false} />);
     const map = screen.getByTestId('map');
     const ready = () => fireEvent(map, 'mapReady');
     const layout = () => fireEvent(map, 'layout', { nativeEvent: { layout: { height: 600, width: 360 } } });

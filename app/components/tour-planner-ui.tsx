@@ -236,6 +236,8 @@ export function TourRouteMap({
   animate = true,
   compact = false,
   fullHeight = false,
+  sheetHeight,
+  onShowRoute,
 }: {
   route: HikingRouteResult;
   points: PointOfInterest[];
@@ -243,6 +245,8 @@ export function TourRouteMap({
   animate?: boolean;
   compact?: boolean;
   fullHeight?: boolean;
+  sheetHeight?: number;
+  onShowRoute?: () => void;
 }) {
   const ref = useRef<MapViewRef | null>(null);
   const { height } = useWindowDimensions();
@@ -308,7 +312,7 @@ export function TourRouteMap({
     };
   }, [animate, progress, ready, reduceMotion]);
   const sheetPadding = fullHeight
-    ? Math.round(Math.min(390, mapHeight * 0.55))
+    ? Math.round(sheetHeight ?? Math.min(350, mapHeight * 0.52))
     : 0;
   // Android adds edgePadding to the map's permanent padding during a fit.
   const fit = React.useCallback(() => {
@@ -433,7 +437,7 @@ export function TourRouteMap({
         </View>
       )}
       <Pressable
-        onPress={fit}
+        onPress={onShowRoute ?? fit}
         accessibilityRole="button"
         accessibilityLabel="Ganze Route anzeigen"
         style={ui.fitButton}>

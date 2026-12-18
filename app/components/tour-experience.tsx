@@ -64,17 +64,20 @@ export function TourExperience({
   const router = useRouter();
   const [height, setHeight] = useState(700),
     [visible, setVisible] = useState(350),
+    [handle, setHandle] = useState(52),
     [summary, setSummary] = useState(160),
     [footer, setFooter] = useState(115);
   const maximum = Math.max(240, height - 24),
-    peek = Math.min(Math.max(290, summary + footer + 12), maximum),
-    middle = Math.max(peek, Math.min(390, height * 0.55));
+    peek = Math.min(handle + footer, maximum),
+    minimumSummary = Math.min(Math.max(290, summary + footer + 12), maximum),
+    middle = Math.max(minimumSummary, Math.min(390, height * 0.55));
   const y = useSharedValue(maximum - middle),
     start = useSharedValue(0);
   useEffect(() => {
     setVisible(middle);
     y.set(maximum - middle);
-  }, [middle, maximum, y]);
+  }, [middle, maximum, peek, y]);
+  const collapsed = visible < middle - 0.5;
   const settle = (next: number) => setVisible(maximum - next);
   const move = (next: number) => {
     y.set(
@@ -130,7 +133,15 @@ export function TourExperience({
       style={{ flex: 1, overflow: "hidden" }}
     >
       <View style={StyleSheet.absoluteFill}>
-        <TourRouteMap key={route.id} route={route} points={points} stampsById={stampsById} fullHeight />
+        <TourRouteMap
+          key={route.id}
+          route={route}
+          points={points}
+          stampsById={stampsById}
+          fullHeight
+          sheetHeight={collapsed ? peek : middle}
+          onShowRoute={collapsed || peek === middle ? undefined : () => move(maximum - peek)}
+        />
       </View>
       <Animated.View
         testID="tour-bottom-sheet"
@@ -154,6 +165,7 @@ export function TourExperience({
             <Animated.View>
               <Pressable
                 testID="tour-sheet-handle"
+                onLayout={(event) => setHandle(event.nativeEvent.layout.height)}
                 accessibilityRole="adjustable"
                 accessibilityLabel="Höhe der Touren-Details"
                 accessibilityValue={{
@@ -173,7 +185,7 @@ export function TourExperience({
                   )
                 }
                 onPress={() =>
-                  move(visible < maximum - 30 ? 0 : maximum - middle)
+                  move(collapsed ? maximum - middle : visible < maximum - 30 ? 0 : maximum - peek)
                 }
                 style={{
                   minHeight: 48,
@@ -197,7 +209,11 @@ export function TourExperience({
               </Pressable>
             </Animated.View>
           </GestureDetector>
-          <View style={{ paddingHorizontal: 22 }}>
+          <View
+            accessibilityElementsHidden={collapsed}
+            importantForAccessibility={collapsed ? "no-hide-descendants" : "auto"}
+            style={{ paddingHorizontal: 22 }}
+          >
             <Text
               accessibilityRole="header"
               style={{ fontSize: 22, fontWeight: "700", color: "#1e2a1e" }}
@@ -263,6 +279,8 @@ export function TourExperience({
         </View>
         <ScrollView
           key={route.id}
+          accessibilityElementsHidden={collapsed}
+          importantForAccessibility={collapsed ? "no-hide-descendants" : "auto"}
           style={{
             height: Math.max(0, visible - summary - footer),
             flexGrow: 0,
