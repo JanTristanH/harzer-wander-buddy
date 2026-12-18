@@ -9,3 +9,16 @@ export function isMapStampVisible({ special, type, longitudeDelta, explicitFilte
   if (type === 'special') return special;
   return !special || type === 'all' || explicitFilter || longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA;
 }
+
+// A direct link can target a stamp outside the filters left on the map tab.
+export function filtersForRequestedStamp(
+  stamp: { special: boolean; themes: readonly string[] },
+  type: StampTypeFilter,
+  theme: string
+) {
+  const conflicts = (type === 'regular' && stamp.special) || (type === 'special' && !stamp.special);
+  return {
+    type: conflicts ? 'auto' as const : type,
+    theme: stamp.themes.includes(theme) ? theme : '',
+  };
+}
