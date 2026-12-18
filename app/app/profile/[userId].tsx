@@ -404,7 +404,7 @@ export default function FriendProfileScreen() {
   }
 
   return (
-    <ProfileView data={viewModel}>
+    <ProfileView key={viewModel.badgeUserId} data={viewModel}>
       {isResolved && isAdmin && !isPlaceholderData && data?.relationship !== 'self' && (
         <DetailOverflowMenu
           key={userId}
