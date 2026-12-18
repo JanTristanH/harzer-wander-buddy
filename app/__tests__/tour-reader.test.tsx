@@ -7,14 +7,19 @@ let mockParams = { id: "tour", edit: "0" };
 let mockUser = "alice";
 let mockAuthenticated = true;
 let mockWrites = true;
+let mockLoading = false;
 const mockSetParams = jest.fn(),
   mockDelete = jest.fn(),
+  mockBack = jest.fn(),
+  mockCanGoBack = jest.fn(),
   mockReplace = jest.fn();
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
   useRouter: () => ({
     setParams: mockSetParams,
     replace: mockReplace,
+    canGoBack: mockCanGoBack,
+    back: mockBack,
     push: jest.fn(),
   }),
 }));
@@ -47,7 +52,7 @@ jest.mock("@/lib/queries", () => ({
   useStampsOverviewQuery: () => ({ data: { stamps: [] } }),
   usePointsOfInterestQuery: () => ({ data: [] }),
   useTourDetailQuery: () => ({
-    data: {
+    data: mockLoading ? undefined : {
       tour: {
         ID: "tour",
         name: "Waldrunde",
@@ -68,10 +73,39 @@ beforeEach(() => {
   mockUser = "alice";
   mockAuthenticated = true;
   mockWrites = true;
+  mockLoading = false;
   mockDelete.mockResolvedValue(null);
+  mockCanGoBack.mockReturnValue(true);
   jest
     .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
     .mockResolvedValue(true);
+});
+test("back returns to the existing tour list without replacing it", () => {
+  render(<TourScreen />);
+  fireEvent.press(screen.getByLabelText("Zurück zu Touren"));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+  expect(mockReplace).not.toHaveBeenCalled();
+});
+test("back also preserves the list while the tour is loading", () => {
+  mockLoading = true;
+  render(<TourScreen />);
+  fireEvent.press(screen.getByText("Zurück zu Touren"));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+  expect(mockReplace).not.toHaveBeenCalled();
+});
+test("a direct link without history falls back to the tours tab", () => {
+  mockCanGoBack.mockReturnValue(false);
+  render(<TourScreen />);
+  fireEvent.press(screen.getByLabelText("Zurück zu Touren"));
+  expect(mockReplace).toHaveBeenCalledWith("/tours");
+  expect(mockBack).not.toHaveBeenCalled();
+});
+test("the return action on a tour without directions also uses history", () => {
+  mockUser = "bob";
+  render(<TourScreen />);
+  fireEvent.press(screen.getByText("Zurück zu Touren"));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+  expect(mockReplace).not.toHaveBeenCalled();
 });
 test("readers can share the tour directly without opening the menu", () => {
   mockUser = "bob";
