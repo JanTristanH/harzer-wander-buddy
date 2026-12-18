@@ -43,7 +43,7 @@ const FILTER_LABELS: Record<FriendFilter, string> = {
   requests: 'Anfragen',
   sent: 'Gesendet',
 };
-const waitlistUrl = 'https://www.harzer-wander-buddy.de/app-waitlist';
+const appInviteUrl = 'https://app.harzer-wander-buddy.de/app/pbc/einladung/';
 
 function FriendFilterChip({
   active,
@@ -157,9 +157,9 @@ export default function FriendsScreen() {
   const handleInviteFriends = useCallback(async () => {
     try {
       await Share.share({
-        message: `Komm mit in die Harzer Wander Buddy App und sammle Stempel zusammen.\n${waitlistUrl}`,
-        title: 'Harzer Wander Buddy',
-        url: waitlistUrl,
+        message: `Komm mit in den Harz! Lass uns gemeinsam Stempel für die Harzer Wandernadel sammeln.\n${appInviteUrl}`,
+        title: 'Komm mit in den Harz! | Harzer Wanderbuddy',
+        url: appInviteUrl,
       });
     } catch (nextError) {
       Alert.alert(
