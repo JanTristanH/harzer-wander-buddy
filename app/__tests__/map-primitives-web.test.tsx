@@ -151,11 +151,18 @@ describe('web map primitives', () => {
 
   it('keeps the number, star and notice when selecting a special stamp', () => {
     const props = { coordinate: { latitude: 51.7, longitude: 10.6 }, pinColor: '#aa806b' };
-    const view = render(<Marker {...props} stampType="regular">9900</Marker>);
+    const view = render(<Marker {...props} pinType="regular">9900</Marker>);
     expect((mockDivIcon.mock.calls[0][0] as { html: string }).html).not.toContain('hwb-marker-star');
-    view.rerender(<Marker {...props} stampType="special" selected noticeBadge>9900</Marker>);
+    view.rerender(<Marker {...props} pinType="special" selected noticeBadge>9900</Marker>);
     const { html } = mockDivIcon.mock.calls.at(-1)![0] as { html: string };
     for (const token of ['9900', 'hwb-marker-star', 'hwb-marker-outline', '⚡']) expect(html).toContain(token);
+  });
+
+  it('keeps the blue P inside the selection outline for parking', () => {
+    render(<Marker coordinate={{ latitude: 51.7, longitude: 10.6 }} pinType="parking" pinColor="#2f7dd7" selected>P</Marker>);
+    const { html } = mockDivIcon.mock.calls.at(-1)![0] as { html: string };
+    for (const token of ['>P<', '#2f7dd7', 'hwb-marker-outline']) expect(html).toContain(token);
+    expect(html).not.toContain('hwb-marker-star');
   });
 
   it('highlights selection above other pins and restores the normal icon on close', () => {

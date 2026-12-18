@@ -1,3 +1,5 @@
+export type PinType = 'regular' | 'special' | 'parking';
+
 export const geometry: {
   width: number;
   height: number;

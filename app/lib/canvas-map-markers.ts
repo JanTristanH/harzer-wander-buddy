@@ -1,10 +1,10 @@
 import L from 'leaflet';
 import { SELECTED_MAP_PIN } from './map-marker-selection';
-import { geometry, markerHeight, resolveMapMarkerLabelStyle } from './map-marker-style';
+import { geometry, type PinType, markerHeight, resolveMapMarkerLabelStyle } from './map-marker-style';
 
 export type CanvasMapMarker = {
   selected?: boolean;
-  stampType?: 'regular' | 'special';
+  pinType?: PinType;
   latitude: number; longitude: number; color: string; label: string | null;
   size: number; anchorX: number; anchorY: number; zIndex: number;
 };
@@ -25,7 +25,7 @@ export function deferTargetZoom(map: L.Map, marker: L.Marker) {
 type Sprite = { image: HTMLCanvasElement; sx: number; sy: number; width: number; height: number };
 
 function spriteHeight(record: CanvasMapMarker) {
-  if (record.selected && !record.stampType) return SELECTED_MAP_PIN.height;
+  if (record.selected && !record.pinType) return SELECTED_MAP_PIN.height;
   return record.size <= 18 ? record.size : markerHeight(record.size);
 }
 
@@ -194,7 +194,7 @@ export class CanvasMapMarkers {
   };
 
   private sprite(record: CanvasMapMarker) {
-    const key = `${record.stampType}:${record.color}:${record.label}:${record.size}:${Boolean(record.selected)}`;
+    const key = `${record.pinType}:${record.color}:${record.label}:${record.size}:${Boolean(record.selected)}`;
     const cached = this.sprites.get(key);
     if (cached) return cached;
     const width = record.size;
@@ -222,7 +222,7 @@ export class CanvasMapMarkers {
     context.clip();
     context.scale(this.ratio, this.ratio);
     context.translate(8, 8);
-    if (record.selected && !record.stampType) {
+    if (record.selected && !record.pinType) {
       const pin = SELECTED_MAP_PIN;
       context.scale(width / pin.width, height / pin.height);
       context.fillStyle = pin.color;
@@ -254,7 +254,7 @@ export class CanvasMapMarkers {
       context.roundRect((geometry.width - badge.badgeWidth) / 2, geometry.badgeY - geometry.badgeHeight / 2,
         badge.badgeWidth, geometry.badgeHeight, geometry.badgeHeight / 2);
       context.fillStyle = '#fff'; context.fill();
-      if (record.stampType === 'special') context.fill(new Path2D(geometry.starPath));
+      if (record.pinType === 'special') context.fill(new Path2D(geometry.starPath));
       context.font = `700 ${badge.fontSize}px Arial, Helvetica, sans-serif`;
       context.textAlign = 'center'; context.textBaseline = 'middle';
       context.fillStyle = geometry.textColor; context.fillText(label, geometry.width / 2, geometry.labelY);

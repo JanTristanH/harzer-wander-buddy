@@ -53,7 +53,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [ ] **Leeren Kartenausschnitt verständlich behandeln.** Wenn kein POI sichtbar ist, einen Hinweis mit einer Aktion zum Zurücksetzen anbieten. (16.12., 22:29)
 - [ ] **Google-Maps-Anzeige unten links prüfen.** Klären, ob das Logo vom Touren-Bottom-Sheet abgeschnitten wird, wie es im Screenshot aussieht, oder etwas anderes gemeint ist. (16.12., 22:51) [Kartenansicht](bilder/16_2222_kartenzoom.jpeg)
 - [ ] **Android-Cache in der aktuellen APK nachmessen.** Der Screenshot der älteren Version 2.2.0 zeigt 97,78 MB Cache und 406 MB Gesamtbelegung. (17.12., 07:42) [Bild](bilder/17_0742_cache.jpeg)
-- [ ] **Parkplatzmarker so deutlich wie Stempelmarker hervorheben.** (17.12., 08:40)
+- [x] **Parkplatzmarker so deutlich wie Stempelmarker hervorheben.** (17.12., 08:40) Geprüft mit Leaflet-Canvas in Chrome (isoliert, ohne Kartenkacheln) und nativen Jest-Komponententests. APK offen.
 - [ ] **Position der Offline-Karte in der Oberfläche überarbeiten.** Sie ist zu präsent. Gewünschten Zugang und Erwartungen an bereits gecachte Kartendaten klären. (17.12., 08:50)
 - [ ] **Refresh-Button im Karten-/Offline-Kontext auf Entbehrlichkeit prüfen.** (17.12., 08:50)
 - [ ] **Marker beim langsamen Verschieben früher rendern.** Außerhalb des sichtbaren Kartenausschnitts etwa eine Markerbreite Puffer verwenden, damit Marker am Rand nicht plötzlich auftauchen. (17.12., 08:55)

@@ -1,4 +1,4 @@
-import { geometry, markerHeight, resolveMapMarkerLabelStyle } from './map-marker-style';
+import { geometry, type PinType, markerHeight, resolveMapMarkerLabelStyle } from './map-marker-style';
 
 const FALLBACK_MARKER_COLOR = '#2e6b4b';
 const CSS_HEX_COLOR_PATTERN = /^#[0-9a-f]{3,8}$/i;
@@ -29,15 +29,15 @@ export function createCssMapMarkerHtml(options: {
   color: string;
   label?: string | null;
   size: number;
-  stampType?: 'regular' | 'special';
+  pinType?: PinType;
   selected?: boolean;
 }) {
   const color = normalizeMarkerColor(options.color);
   const label = normalizeWebMarkerLabel(options.label ?? null);
   const compactClass = options.size <= 18 ? ' hwb-css-marker--compact' : '';
   const labelStyle = resolveMapMarkerLabelStyle(label ?? '');
-  const special = options.stampType === 'special' ? '<i class="hwb-marker-star"></i>' : '';
-  const outline = options.selected && options.stampType ? '<i class="hwb-marker-outline"></i>' : '';
+  const special = options.pinType === 'special' ? '<i class="hwb-marker-star"></i>' : '';
+  const outline = options.selected && options.pinType ? '<i class="hwb-marker-outline"></i>' : '';
   const height = markerHeight(options.size);
 
   return `<span aria-hidden="true" class="hwb-css-marker${compactClass}" style="--hwb-badge-width:${labelStyle.badgeWidth}px;--hwb-marker-color:${color};--hwb-marker-font-size:${labelStyle.fontSize}px;--hwb-marker-scale-x:${options.size / geometry.width};--hwb-marker-scale-y:${height / geometry.height}">${outline}${special}<span class="hwb-css-marker__label">${
