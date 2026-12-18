@@ -19,7 +19,7 @@ Die App wirkt wie ein freundlicher Begleiter für draußen: warm, ruhig, naturve
 
 | Rolle | Aktueller Wert | Verwendung |
 | --- | --- | --- |
-| Seitenhintergrund | `#F7F5EF` → `#F3EFE6` → `#F0EBE1` | Sehr sanfter vertikaler Verlauf, keine kräftigen Farbwechsel |
+| Seitenhintergrund | `#F7F5EF` → `#F3EFE6` → `#F0EBE1` | Sehr sanfter vertikaler Verlauf mit feiner Papierkörnung (`GrainOverlay`), keine kräftigen Farbwechsel |
 | Aktionsbereich unten | `#F3EFE6` | Ruhige Fläche hinter der Hauptaktion |
 | Inhaltskarte | `#FFFFFFCC` | Weiß mit 80 % Deckkraft über dem warmen Hintergrund |
 | Leichte Kachel | `#FFFFFF99` | Weiß mit 60 % Deckkraft für Vorteile und Avatar-Auswahl |

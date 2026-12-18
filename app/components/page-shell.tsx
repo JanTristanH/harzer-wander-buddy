@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ComponentProps, PropsWithChildren, ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MotionButton } from '@/components/ui/motion';
@@ -26,10 +26,22 @@ export function BackButton({ onPress, label = 'Zurück' }: { onPress: () => void
   );
 }
 
-/** Warm gradient page background with safe areas; the base for every Buddy screen. */
+const grainTexture = require('@/assets/images/texture/grain.png');
+
+/** Fine paper grain over a background gradient; purely decorative and ignores touches. */
+export function GrainOverlay() {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Image accessible={false} resizeMode="repeat" source={grainTexture} style={styles.grain} />
+    </View>
+  );
+}
+
+/** Warm gradient page background with grain and safe areas; the base for every Buddy screen. */
 export function BuddyBackground({ children, bottomInset = true }: PropsWithChildren<{ bottomInset?: boolean }>) {
   return (
     <LinearGradient colors={[...BuddyColors.gradient]} style={styles.fill}>
+      <GrainOverlay />
       <StatusBar style="dark" />
       <SafeAreaView edges={bottomInset ? ['top', 'right', 'bottom', 'left'] : ['top', 'right', 'left']} style={styles.fill}>
         {children}
@@ -130,6 +142,7 @@ export function PageButton({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  grain: { height: '100%', width: '100%' },
   column: { flex: 1, width: '100%', alignSelf: 'center' },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 24, paddingTop: 12 },
   backButton: {
