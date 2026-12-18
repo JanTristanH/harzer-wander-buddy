@@ -21,7 +21,7 @@ import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { FriendsList } from '@/components/friends-list';
 import { ProfileImageViewer } from '@/components/profile-image-viewer';
 import { BadgeTitle } from '@/components/badge-title';
-import { BadgeArtwork } from '@/components/badge-artwork';
+import { BadgeArtwork, badgeCrownSpace } from '@/components/badge-artwork';
 import { BadgeProfileSection } from '@/components/badge-profile-section';
 import { useBadgeAlbum } from '@/lib/badges';
 import { badgeTitle } from '@/lib/badge-types';
@@ -216,6 +216,9 @@ function artworkGradient(index: number, visited: boolean) {
     ? (['#b6beac', '#e1d2bd'] as const)
     : (['#a6b39c', '#d7cfbb'] as const);
 }
+
+const PROFILE_FRAME_SIZE = 118;
+const PROFILE_TITLE_SPACE = 10;
 
 function HeaderAvatar({
   image,
@@ -445,7 +448,9 @@ export function ProfileLoadingState({ label }: { label: string }) {
     <SafeAreaView style={styles.safeArea}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         <View style={styles.loadingHeaderRow}>
-          <SkeletonCircle size={104} tone="muted" />
+          <View style={[styles.avatarBadgeWrap, styles.unframedAvatar]}>
+            <SkeletonCircle size={104} tone="muted" />
+          </View>
           <View style={styles.loadingHeaderCopy}>
             <SkeletonBlock height={20} radius={10} tone="strong" width="64%" />
             <SkeletonBlock height={14} radius={7} width="72%" />
@@ -621,8 +626,8 @@ export function ProfileView({
             </View>
           ) : null}
           <View style={styles.heroRow}>
-            <ProfileImageViewer uri={data.avatarImage}><View style={styles.avatarBadgeWrap}>
-              {selectedFrame ? <BadgeArtwork frame={selectedFrame} image={data.avatarImage} initials={data.name.slice(0,2).toUpperCase()} size={118} /> : <HeaderAvatar
+            <ProfileImageViewer uri={data.avatarImage}><View style={[styles.avatarBadgeWrap, !selectedFrame && styles.unframedAvatar]}>
+              {selectedFrame ? <BadgeArtwork frame={selectedFrame} image={data.avatarImage} initials={data.name.slice(0,2).toUpperCase()} size={PROFILE_FRAME_SIZE} /> : <HeaderAvatar
                 color={data.avatarColor || avatarColor()}
                 compact={false}
                 image={data.avatarImage}
@@ -1123,8 +1128,7 @@ const styles = StyleSheet.create({
   loadingHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    marginBottom: 4,
+    gap: 16,
   },
   loadingHeaderCopy: {
     flex: 1,
@@ -1175,7 +1179,14 @@ const styles = StyleSheet.create({
   },
   avatarBadgeWrap: {
     position: 'relative',
-    paddingBottom: 10,
+    paddingBottom: PROFILE_TITLE_SPACE,
+  },
+  unframedAvatar: {
+    width: PROFILE_FRAME_SIZE,
+    height: PROFILE_FRAME_SIZE + badgeCrownSpace(PROFILE_FRAME_SIZE) + PROFILE_TITLE_SPACE,
+    paddingTop: badgeCrownSpace(PROFILE_FRAME_SIZE),
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   backButton: {
     width: Layout.touchTarget,

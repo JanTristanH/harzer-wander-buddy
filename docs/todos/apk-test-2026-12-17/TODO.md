@@ -66,7 +66,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [ ] **Öffnen der „Technischen Details“ reparieren.** Der Eintrag im Profil reagierte im Test nicht wie erwartet. (16.12., 22:46)
 - [ ] **Vibrationseinstellung vereinfachen.** Nur „An“ mit starker Vibration und „Aus“ anbieten. Test-Button entfernen. (16.12., 22:46)
 - [ ] **Themenhefte und Themenwege für Nicht-Admins prüfen.** Klären, ob der betreffende Einstieg Admins vorbehalten sein soll. (16.12., 22:47)
-- [ ] **Platz für den Profilrahmen beim Android-Kaltstart von Anfang an reservieren.** Der später gerenderte Rahmen verschiebt den Inhalt. (17.12., 07:31)
+- [x] **Platz für den Profilrahmen beim Android-Kaltstart von Anfang an reservieren.** Der später gerenderte Rahmen verschiebt den Inhalt. (17.12., 07:31)
 - [ ] **Annahme einer Freundschaftsanfrage sichtbar bestätigen.** Die Anfrage verschwindet derzeit unmittelbar. Einen sichtbaren Status „Angenommen“ oder einen animierten Übergang in die Freundesliste prüfen. (17.12., 08:43)
 - [ ] **Fremde Nutzerprofile übersichtlicher gliedern.** Tabs wurden als mögliche Struktur vorgeschlagen. (17.12., 08:44)
 - [ ] **Profilauswahl bei Meldungen verständlicher machen.** Name und Bild anzeigen, die technische ID aus der Oberfläche entfernen und die Auswahl nach erfolgreicher Meldung zurücksetzen. (17.12., 08:45)
