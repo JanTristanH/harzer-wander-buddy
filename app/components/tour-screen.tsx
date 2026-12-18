@@ -45,6 +45,10 @@ function SavedTour({ id }: { id: string }) {
   const [menu, setMenu] = useState(false),
     [confirm, setConfirm] = useState(false),
     [notice, setNotice] = useState("");
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/tours" as never);
+  };
   if (!isAuthenticated)
     return (
       <SignInRequiredScreen
@@ -68,7 +72,7 @@ function SavedTour({ id }: { id: string }) {
         <Text>{error ? "Tour nicht gefunden." : "Tour wird geladen …"}</Text>
         <Pressable
           accessibilityRole="button"
-          onPress={() => router.replace("/tours" as never)}
+          onPress={goBack}
         >
           <Text>Zurück zu Touren</Text>
         </Pressable>
@@ -131,7 +135,7 @@ function SavedTour({ id }: { id: string }) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Zurück zu Touren"
-            onPress={() => router.replace("/tours" as never)}
+            onPress={goBack}
             style={{
               width: 44,
               height: 48,
@@ -203,7 +207,7 @@ function SavedTour({ id }: { id: string }) {
               ? router.setParams({ edit: "1" })
               : url
                 ? navigate()
-                : router.replace("/tours" as never)
+                : goBack()
           }
         />
         <Modal

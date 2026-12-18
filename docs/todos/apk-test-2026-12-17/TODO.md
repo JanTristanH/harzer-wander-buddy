@@ -43,7 +43,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [x] **Buddy-Empfehlungen mit Routenvorschau versehen.** In der Tourenliste fehlt links neben dem Text die Vorschau. Die Notiz nennt die Strecke ohne Kartenhintergrund als gewünschte Darstellung. (16.12., 22:38) [Bild](bilder/16_2238_buddyempfehlung.jpeg)
 - [ ] **Ersteller einer Tour sichtbar machen.** (16.12., 22:38)
 - [ ] **Tour-Bottom-Sheet weiter einklappen können.** Der kleinste Zustand lässt noch zu viel Fläche belegt. (16.12., 22:39)
-- [ ] **Position beim Zurückgehen aus einer Tour erhalten.** Den vorherigen Stand im Touren-Tab wiederherstellen, einschließlich Untertab und Scrollposition, soweit relevant. (17.12., 08:52)
+- [x] **Position beim Zurückgehen aus einer Tour erhalten.** Den vorherigen Stand im Touren-Tab wiederherstellen, einschließlich Untertab und Scrollposition, soweit relevant. (17.12., 08:52) Geprüft in Expo Web mit Chromium und simulierten Touren. „Entdecken“ und die Scrollposition blieben beim Zurückgehen erhalten.
 - [ ] **Erstellungsanimation der Tourenautomatik mindestens einmal vollständig abspielen.** (17.12., 09:01)
 - [x] **„Wandern“-Legende als Kartenhinweis gestalten.** Die Anzeige links oben wirkt wie eine Schaltfläche. (17.12., 09:01) [Bild](bilder/17_0901_legende.jpeg)
 
