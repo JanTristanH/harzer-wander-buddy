@@ -22,7 +22,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [x] **Besuche in Stempeldetails weiter oben anzeigen.** Änderungen nach dem Stempeln sollen dort sofort erkennbar sein. (16.12., 22:27)
 - [ ] **Stempelheft-Fotos zoombar machen.** In der Fotoansicht die Doppelseite vergrößern können. (16.12., 22:43) [Bild](bilder/16_2243_fotozoom.jpeg)
 - [ ] **Einzeln gespeicherte Stempel auf weißem Hintergrund prüfen.** Gewünschtes Speicherformat und Hintergrund für den Ablauf am Stempelheft klären. (16.12., 22:43)
-- [ ] **Abschluss des Stempelheft-Ablaufs sichtbar machen.** Einen Erfolgsschritt mit einem klaren Weg aus dem Ablauf vorsehen. (16.12., 22:43)
+- [x] **Abschluss des Stempelheft-Ablaufs sichtbar machen.** Einen Erfolgsschritt mit einem klaren Weg aus dem Ablauf vorsehen. (16.12., 22:43) In Expo Web mit synthetischem Foto und simulierter API geprüft. [Abschluss mit Rückkehr zur Stempelliste](../../screenshots/stempelheft/abschluss.png)
 - [x] **Kopfbereich der Mehrfachauswahl fixieren.** „Auswählen“ und die Aktionen müssen beim Scrollen sichtbar und vollständig bedienbar bleiben. (17.12., 08:53) [Bild](bilder/17_0853_auswaehlen.jpeg) [Web-Aufnahmen vom 17.12.](../../screenshots/mehrfachauswahl-kopf/README.md) und Jest-Test der React-Native-Komponente. Kein erneuter APK-Test.
 
 ## Touren
