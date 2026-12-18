@@ -170,7 +170,7 @@ export default function StampsScreen() {
   const initiallyReduced = useReducedMotion();
   const reducedMotion = useReduceMotion(initiallyReduced);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, logout } = useAuth();
+  const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, isOffline, logout } = useAuth();
   const visibleFilters = useMemo(() => isAuthenticated ? FILTERS : FILTERS.filter((filter) => filter.key !== 'visited' && filter.key !== 'open'), [isAuthenticated]);
   const goalParams = useLocalSearchParams<{badgeGoal?:string}>();
   const goalAlbum = useBadgeAlbum(undefined,Boolean(goalParams.badgeGoal));
@@ -273,13 +273,12 @@ export default function StampsScreen() {
   const guestQuery = useGuestFilteredStampsOverviewQuery(backendFilter, {
     enabled: !isAuthenticated,
   });
-  const { data, error, isFetching, isPending, isPaused, refetch } = isAuthenticated ? authenticatedQuery : guestQuery;
+  const { data, error, isPending, isPaused, refetch } = isAuthenticated ? authenticatedQuery : guestQuery;
   const listRef = React.useRef<FlatList<ListEntry> | null>(null);
   useScrollToTop(listRef);
   const hideFastScrollerTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const stamps = data?.stamps ?? EMPTY_STAMPS;
   const lastVisited = data?.lastVisited ?? null;
-  const isRefreshing = isFetching && !isPending;
   const blockingError = !data ? error : null;
 
   const cancelSelection = useCallback(() => {
@@ -405,9 +404,12 @@ export default function StampsScreen() {
       if (confirmedIds.length && currentUserProfile?.id) {
         publishStampingSuccess({ owner: currentUserProfile.id, visitIds: confirmedIds });
       }
-      await invalidateVisitQueries(queryClient);
+      // Local visits already overlay the cache. Sync refreshes it after acknowledgement.
+      if (removedVisits > 0 || (!remove && !offlineVisits.canRecord && completed > 0)) {
+        await invalidateVisitQueries(queryClient);
+      }
       if (!mounted.current) return;
-      if (!remove && !offlineVisits.canRecord && completed > 0 && failedIds.length === 0) {
+      if (!remove && completed > 0 && failedIds.length === 0) {
         if (selectionMode) {
           setCelebrationCount(completed);
           listRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -419,13 +421,13 @@ export default function StampsScreen() {
         setSelectionMode(failedIds.length > 0);
       }
       setRemovalPlan([]);
-      if (!selectionMode || remove || failedIds.length > 0 || offlineVisits.canRecord) showBulkToast(failedIds.length > 0
-        ? `${completed} erledigt. ${failedIds.length} fehlgeschlagen. Bitte erneut versuchen.`
-        : remove
-          ? `${removedVisits} ${removedVisits === 1 ? 'Besuch' : 'Besuche'} entfernt.`
-          : offlineVisits.canRecord
-            ? `${completed} ${completed === 1 ? 'Besuch' : 'Besuche'} auf diesem Gerät gespeichert.`
-            : `${completed} ${completed === 1 ? 'Besuch' : 'Besuche'} gestempelt.`);
+      if (failedIds.length > 0) {
+        showBulkToast(`${completed} erledigt. ${failedIds.length} fehlgeschlagen. Bitte erneut versuchen.`);
+      } else if (remove) {
+        showBulkToast(`${removedVisits} ${removedVisits === 1 ? 'Besuch' : 'Besuche'} entfernt.`);
+      } else if (offlineVisits.canRecord && isOffline) {
+        showBulkToast(`${completed} ${completed === 1 ? 'Besuch' : 'Besuche'} auf diesem Gerät gespeichert.`);
+      }
     } finally {
       bulkBusyRef.current = false;
       if (mounted.current) {
@@ -433,7 +435,7 @@ export default function StampsScreen() {
         setStampProgress(null);
       }
     }
-  }, [accessToken, canRemove, canStamp, pendingStampIds, offlineVisits, stamps, currentUserProfile?.id, logout, queryClient, reducedMotion, selectionMode, showBulkToast]);
+  }, [accessToken, canRemove, canStamp, pendingStampIds, isOffline, offlineVisits, stamps, currentUserProfile?.id, logout, queryClient, reducedMotion, selectionMode, showBulkToast]);
 
   const prepareRemoval = useCallback(async (targetIds: string[]) => {
     if (!accessToken || !currentUserProfile?.id || !canRemove || targetIds.some((id) => pendingStampIds.has(id)) || bulkBusyRef.current) return;
@@ -788,6 +790,8 @@ export default function StampsScreen() {
   const lastProgressRun = React.useRef<number | null>(null);
   const previousVisitedCount = React.useRef(0);
   useEffect(() => {
+    // The progress card is hidden during selection. Animate once it is visible again.
+    if (selectionMode) return;
     let isActive = true;
     const replay = lastProgressRun.current !== progressAnimationRunId;
     lastProgressRun.current = progressAnimationRunId;
@@ -822,16 +826,6 @@ export default function StampsScreen() {
       };
     }
 
-    if (reducedMotion) {
-      progressFillAnimation.setValue(progressRatio);
-      visitedCountAnimation.setValue(visitedCount);
-      setAnimatedVisitedCount(visitedCount);
-      return () => {
-        isActive = false;
-        visitedCountAnimation.removeListener(listenerId);
-      };
-    }
-
     Animated.parallel([
       Animated.timing(progressFillAnimation, {
         toValue: progressRatio,
@@ -848,10 +842,6 @@ export default function StampsScreen() {
     ]).start(({ finished }) => {
       if (finished && isActive) {
         setAnimatedVisitedCount(visitedCount);
-
-        if (hasCompletedAllStamps && celebrationCount > 0 && offlineVisits.entries.length === 0) {
-          playCompletionConfetti();
-        }
       }
     });
 
@@ -862,10 +852,7 @@ export default function StampsScreen() {
       visitedCountAnimation.removeListener(listenerId);
     };
   }, [
-    celebrationCount,
-    offlineVisits.entries.length,
-    hasCompletedAllStamps,
-    playCompletionConfetti,
+    selectionMode,
     progressFillAnimation,
     progressRatio,
     progressAnimationRunId,
@@ -874,6 +861,15 @@ export default function StampsScreen() {
     visitedCount,
     visitedCountAnimation,
   ]);
+
+  // Confirmation can arrive mid-animation. Only confetti depends on the outbox.
+  useEffect(() => {
+    if (!reducedMotion && hasCompletedAllStamps && animatedVisitedCount === visitedCount &&
+        celebrationCount > 0 && offlineVisits.entries.length === 0) {
+      playCompletionConfetti();
+    }
+  }, [animatedVisitedCount, celebrationCount, hasCompletedAllStamps, offlineVisits.entries.length,
+    playCompletionConfetti, reducedMotion, visitedCount]);
 
   const handleStampPress = useCallback(
     (stampId: string) => {
@@ -973,13 +969,10 @@ export default function StampsScreen() {
       </Pressable>}
       {!selectionMode && celebrationCount > 0 ? <StampSelectionCelebration count={celebrationCount} onFinish={finishCelebration} /> : null}
       </View>
-
-      {isRefreshing ? <Text style={styles.refreshHint}>Aktualisiere Daten im Hintergrund...</Text> : null}
     </View>
   ), [
     selectionMode, celebrationCount, finishCelebration,
     isAuthenticated,
-    isRefreshing,
     lastVisited,
     animatedProgressWidth,
     animatedVisitedCount,
@@ -1684,11 +1677,6 @@ const styles = StyleSheet.create({
     color: Design.color.canvas,
     fontSize: 12,
     lineHeight: 16,
-  },
-  refreshHint: {
-    color: '#4d6d56',
-    fontSize: 13,
-    marginTop: 12,
   },
   searchShell: {
     minHeight: Design.touch,

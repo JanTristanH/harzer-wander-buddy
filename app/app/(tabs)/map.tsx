@@ -637,7 +637,7 @@ export default function MapScreen() {
     stampId?: string | string[];
     parkingId?: string | string[];
   }>();
-  const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, logout } = useAuth();
+  const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, isOffline, logout } = useAuth();
   const offlineVisits = useOfflineVisits();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
   const { groupUserIds, selectedFriendIds, selectedMembers } = useHikingGroup();
@@ -662,7 +662,7 @@ export default function MapScreen() {
     groupUserIds,
   });
   const guestMapQuery = useGuestMapDataQuery({ enabled: !isAuthenticated });
-  const { data, error, isFetching, isPending, isPlaceholderData } = isAuthenticated
+  const { data, error, isPending, isPlaceholderData } = isAuthenticated
     ? authenticatedMapQuery
     : guestMapQuery;
   const [region, setRegion] = useState<Region>(initialRegion);
@@ -687,7 +687,6 @@ export default function MapScreen() {
   const [isMapReady, setIsMapReady] = useState(false);
   const [isStamping, setIsStamping] = useState(false);
   const [isStampSuccessToastVisible, setIsStampSuccessToastVisible] = useState(false);
-  const [stampSuccessMessage, setStampSuccessMessage] = useState('Stempel erfolgreich gesetzt.');
   const [isGroupStampDialogVisible, setIsGroupStampDialogVisible] = useState(false);
   const [selectedSheetHeight, setSelectedSheetHeight] = useState(0);
   const [selectionSheetMode, setSelectionSheetMode] = useState<SelectionSheetMode>('expanded');
@@ -1428,8 +1427,7 @@ export default function MapScreen() {
       setIsStamping(true);
       try {
         await offlineVisits.record(localStamp);
-        setStampSuccessMessage('Besuch auf diesem Gerät gespeichert.');
-        setIsStampSuccessToastVisible(true);
+        setIsStampSuccessToastVisible(isOffline);
       } catch (error) {
         Alert.alert('Besuch nicht gespeichert', error instanceof Error ? error.message : 'Bitte erneut versuchen.');
       } finally { setIsStamping(false); }
@@ -1779,6 +1777,7 @@ export default function MapScreen() {
     accessToken,
     canPerformWrites,
     offlineVisits,
+    isOffline,
     claims?.sub,
     data?.stamps,
     groupUserIds,
@@ -2038,19 +2037,21 @@ export default function MapScreen() {
     setIsGroupStampDialogVisible(true);
   }, [selectedItem]);
 
+  const [isManualRefresh, setIsManualRefresh] = useState(false);
   const handleManualRefresh = useCallback(() => {
     if (!isOnline) {
       Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
       return;
     }
 
+    setIsManualRefresh(true);
     void Promise.all([
       queryClient.invalidateQueries({
         queryKey: queryKeys.stampsOverview(claims?.sub, groupUserIds),
       }),
       queryClient.invalidateQueries({ queryKey: queryKeys.mapData(claims?.sub, groupUserIds) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.profileOverview(claims?.sub) }),
-    ]);
+    ]).finally(() => setIsManualRefresh(false));
   }, [claims?.sub, groupUserIds, isOnline, queryClient]);
 
   const showEmptyViewport = isMapReady && data && !isPlaceholderData &&
@@ -2092,7 +2093,7 @@ export default function MapScreen() {
 
   return (
     <View style={styles.screen}>
-      {showStartupLoading || isFetching ? (
+      {showStartupLoading || isManualRefresh ? (
         <View style={[styles.refreshBadge, { top: topOverlayContentOffset }]}>
           <Text style={styles.refreshBadgeText}>
             {showStartupLoading ? 'Lade Kartenpunkte...' : 'Aktualisiere Kartenpunkte...'}
@@ -2100,7 +2101,7 @@ export default function MapScreen() {
         </View>
       ) : null}
       <StampingSuccessToast
-        message={stampSuccessMessage}
+        message="Besuch auf diesem Gerät gespeichert."
         onHide={() => setIsStampSuccessToastVisible(false)}
         topOffset={topOverlayContentOffset}
         visible={isStampSuccessToastVisible}
@@ -2246,7 +2247,7 @@ export default function MapScreen() {
                 <Text style={styles.filterButtonLabel}>Offline</Text>
               </Pressable>
             ) : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="Karte aktualisieren" onPress={handleManualRefresh} style={({ pressed }) => [styles.quickRefreshButton, pressed && styles.pressed]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Karte aktualisieren" disabled={isManualRefresh} onPress={handleManualRefresh} style={({ pressed }) => [styles.quickRefreshButton, pressed && styles.pressed]}>
               <Feather color={Design.color.ink} name="refresh-cw" size={14} />
             </Pressable>
             <Pressable
