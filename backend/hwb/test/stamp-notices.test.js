@@ -41,6 +41,8 @@ async function request(path, user = "alice", data, method) {
     },
     ...(data ? { body: JSON.stringify(data) } : {}),
   });
+  if (path.startsWith("api/StampNotices") && response.ok && !data)
+    assert.match(response.headers.get("cache-control") || "", /no-store/);
   const text = await response.text();
   let body;
   try {
@@ -288,4 +290,30 @@ test("moderation, privacy, authorization and official reconciliation", async () 
     1,
     "replaced official warning is resolved",
   );
+
+  const noticeId = (await readPublic())[0].ID;
+  const remove = (id, user = "admin") =>
+    request("api/reviewStampNotice", user, { noticeId: id, status: "removed" });
+  assert.equal((await remove(noticeId, "alice")).status, 403);
+  assert.equal((await remove(ID)).status, 409);
+  assert.equal((await remove(noticeId)).status, 200);
+  assert.equal((await remove(noticeId)).status, 409);
+  const sync = async () => {
+    const response = await request("api/syncOfficialNotices", "admin", { preview: false });
+    assert.equal(response.status, 200);
+  };
+  await sync();
+  assert.deepEqual(await readPublic(), []);
+  const all = await request("api/StampNotices?$select=ID,stamp_ID,source,status,kind,message,createdAt&$expand=stamp($select=number,name)", "admin");
+  assert.ok(all.body.value.some((entry) => entry.source === "community" && entry.status === "pending"));
+  assert.ok(all.body.value.some((entry) => entry.ID === noticeId && entry.stamp.name === "Achtermannshöhe"));
+  const archived = await request(`api/StampNotices(${noticeId})`, "admin");
+  assert.equal(archived.body.status, "removed");
+  assert.equal(archived.body.reviewedBy, "admin");
+  html = page(["HWN 12 Achtermannshöhe – gesperrt"]);
+  await sync();
+  assert.equal((await remove((await readPublic())[0].ID)).status, 409);
+  html = page(["HWN 12 Achtermannshöhe – Stempel fehlt"]);
+  await sync();
+  assert.equal((await readPublic()).length, 1, "a recurring defect is published again");
 });

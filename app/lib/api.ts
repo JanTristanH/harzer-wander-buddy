@@ -69,7 +69,7 @@ export type StampNotice = {
 export type StampNoticeReport = StampNotice & {
   stamp_ID: string;
   stamp?: { number: string; name: string };
-  status: 'pending' | 'approved' | 'rejected' | 'resolved';
+  status: 'pending' | 'approved' | 'rejected' | 'resolved' | 'removed';
   createdAt: string;
 };
 export type NoticeSyncResult = {
@@ -4479,8 +4479,8 @@ export async function fetchNoticeReports(accessToken: string) {
   for (let skip = 0; ; skip += pageSize) {
     const page = await fetchCollection<StampNoticeReport>(accessToken, 'StampNotices', {
       expand: { stamp: { select: ['number', 'name'] } },
-      filter: "source eq 'community' and (status eq 'pending' or status eq 'approved')",
-      orderBy: 'status desc,createdAt desc,ID asc',
+      select: ['ID', 'stamp_ID', 'source', 'status', 'kind', 'message', 'createdAt'],
+      orderBy: 'createdAt desc,ID asc',
       top: pageSize,
       skip,
     });
