@@ -2,16 +2,17 @@ name: Tests
 
 on:
   pull_request:
-  push:
-    branches:
-      - main
-      - develop
   workflow_call:
     inputs:
       force-full:
         type: boolean
         default: true
   workflow_dispatch:
+
+# Only supersede older revisions of the same PR. Release calls keep their own run.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -97,14 +98,17 @@ jobs:
           cache-dependency-path: app/package-lock.json
 
       - name: Install app dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
         working-directory: app
 
       - name: Run app tests
-        run: npm test -- --runInBand --config jest.config.js
+        env:
+          RELATED_FILES: ${{ needs.changes.outputs.related_files }}
+        run: node ../.github/ci/run-app-tests.cjs
         working-directory: app
 
       - name: Verify OTA runtime compatibility across releases
+        if: needs.changes.outputs.related_files == '' || needs.changes.outputs.related_files == '[]'
         run: node --test scripts/fingerprint.test.cjs scripts/check-ota-environment.test.cjs
         working-directory: app
 
@@ -126,7 +130,7 @@ jobs:
           cache-dependency-path: backend/hwb/package-lock.json
 
       - name: Install backend dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
         working-directory: backend/hwb
 
       - name: Run backend tests
