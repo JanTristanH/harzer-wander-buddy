@@ -1,3 +1,4 @@
+import { BuddyColors } from "@/constants/theme";
 import { useRouter } from "expo-router";
 import { useMotionPreference } from "@/hooks/motion-preference";
 import { Animated } from "react-native";
@@ -307,28 +308,22 @@ export function TourExperience({
                 aria-label="Vorheriger Vorschlag"
                 disabled={index === 0}
                 onClick={() => onSelect(index - 1)}
-                style={{
-                  ...pagerButton(index === 0),
-                  height: compact ? 32 : 42,
-                }}
+                style={pagerButton(index === 0)}
               >
                 ‹
               </button>
               <span
                 aria-live="polite"
-                style={{ fontSize: 14, fontVariantNumeric: "tabular-nums" }}
+                style={{ fontSize: 16, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}
               >
-                {index + 1} / {total} Vorschläge
+                Vorschlag {index + 1} von {total}
               </span>
               <button
                 type="button"
                 aria-label="Nächster Vorschlag"
                 disabled={index === total - 1}
                 onClick={() => onSelect(index + 1)}
-                style={{
-                  ...pagerButton(index === total - 1),
-                  height: compact ? 32 : 42,
-                }}
+                style={pagerButton(index === total - 1)}
               >
                 ›
               </button>
@@ -542,12 +537,14 @@ export function TourExperience({
 }
 function pagerButton(disabled: boolean): React.CSSProperties {
   return {
-    width: 48,
-    height: 42,
+    width: 56,
+    height: 48,
+    borderRadius: 13,
     border: 0,
-    background: "transparent",
-    color: green,
-    fontSize: 28,
+    background: BuddyColors.secondary,
+    color: BuddyColors.onSecondary,
+    fontSize: 32,
+    lineHeight: "36px",
     cursor: disabled ? "default" : "pointer",
     opacity: disabled ? 0.35 : 1,
   };
