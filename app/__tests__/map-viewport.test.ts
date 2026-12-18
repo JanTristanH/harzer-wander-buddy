@@ -2,6 +2,7 @@ import {
   MAP_VIEWPORT_PADDING_RATIO,
   areMapCoordinatesEqual,
   isCoordinateInPaddedRegion,
+  isMapViewportEmpty,
 } from '@/lib/map-viewport';
 
 describe('map viewport helpers', () => {
@@ -20,6 +21,17 @@ describe('map viewport helpers', () => {
     expect(
       isCoordinateInPaddedRegion({ latitude: 52.04, longitude: 10.62 }, region)
     ).toBe(true);
+  });
+
+  it('distinguishes a preloaded marker from one actually in view after a pan', () => {
+    const markers = [{ coordinate: { latitude: 52.04, longitude: 10.62 } }];
+    expect(isMapViewportEmpty(markers, region)).toBe(true);
+    expect(isMapViewportEmpty(markers, { ...region, latitude: 52 })).toBe(false);
+  });
+
+  it('only reports an empty filtered list once the camera has valid bounds', () => {
+    expect(isMapViewportEmpty([], { ...region, longitudeDelta: 0 })).toBe(false);
+    expect(isMapViewportEmpty([], region)).toBe(true);
   });
 
   it('changes the rendered subset when the viewport moves', () => {

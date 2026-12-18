@@ -46,3 +46,12 @@ export function isCoordinateInPaddedRegion(
     longitudeDistance(coordinate.longitude, region.longitude) <= longitudeRadius
   );
 }
+
+export function isMapViewportEmpty(
+  markers: readonly { coordinate: MapCoordinate }[],
+  region: MapViewportRegion
+) {
+  // Ignore incomplete camera bounds and exclude the parking preload margin.
+  return region.latitudeDelta > 0 && region.longitudeDelta > 0 &&
+    !markers.some(({ coordinate }) => isCoordinateInPaddedRegion(coordinate, region, 0));
+}
