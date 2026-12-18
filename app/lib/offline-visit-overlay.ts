@@ -1,3 +1,4 @@
+import { hashKey, type QueryKey } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import type { MapData, ProfileOverviewData, Stampbox, StampDetailData, UserProfileOverviewData, VisitStamping } from '@/lib/api';
@@ -7,7 +8,7 @@ import { useOfflineVisits } from '@/lib/offline-visits';
 type Overview = { stamps: Stampbox[]; lastVisited: { stampId: string; visitedAt?: string; stampNumber?: string; stampName: string } | null };
 export type OverlayKind = 'stamps' | 'map' | 'detail' | 'profile' | 'user-profile';
 
-type Options = { userId?: string; filter?: string; groupUserIds?: string[] };
+type Options = { queryKey?: QueryKey; userId?: string; filter?: string; groupUserIds?: string[] };
 
 function markStamp(stamp: Stampbox, entries: readonly OfflineVisit[], userId: string) {
   const visits = entries.filter((entry) => entry.stamp.ID === stamp.ID);
@@ -42,6 +43,8 @@ function timeline(entries: readonly OfflineVisit[], existing: ProfileOverviewDat
 export function overlayOfflineVisits<T>(data: T | undefined, kind: OverlayKind, entries: readonly OfflineVisit[], options: Options): T | undefined {
   const userId = options.userId;
   if (!userId || !entries.length || !data) return data;
+  entries = entries.filter((entry) => entry.status === 'pending');
+  if (!entries.length) return data;
   if (kind === 'stamps' || kind === 'map') {
     const original = data as unknown as Overview & MapData;
     let stamps = original.stamps.map((stamp) => markStamp(stamp, entries, userId));
@@ -103,8 +106,9 @@ export function overlayOfflineVisits<T>(data: T | undefined, kind: OverlayKind, 
 
 export function useOfflineVisitData<T>(data: T | undefined, kind: OverlayKind, options: Options) {
   const offline = useOfflineVisits();
+  const confirmed = options.queryKey && offline.confirmedByQuery?.get(hashKey(options.queryKey));
   return useMemo(() => overlayOfflineVisits(data, kind,
-    offline.userId === options.userId ? offline.entries : [], options),
+    offline.userId === options.userId ? [...(confirmed ?? []), ...offline.entries] : [], options),
   // Group-specific server data is already represented by `data`.
-  [data, kind, offline.entries, offline.userId, options.userId, options.filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  [data, kind, confirmed, offline.entries, offline.userId, options.userId, options.filter]); // eslint-disable-line react-hooks/exhaustive-deps
 }

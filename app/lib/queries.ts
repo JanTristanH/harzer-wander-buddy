@@ -707,14 +707,15 @@ export function useStampsOverviewQuery() {
   const { accessToken, isAuthenticated } = useAuth();
   const authorizedRequest = useAuthorizedRequest();
 
+  const queryKey = queryKeys.stampsOverview(claims?.sub);
   const query = useQuery<StampsOverviewData>({
     ...NOTICE_REFETCH_OPTIONS,
     ...REMOTE_VISIT_REFETCH_OPTIONS,
-    queryKey: queryKeys.stampsOverview(claims?.sub),
+    queryKey,
     enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
     queryFn: () => authorizedRequest((token) => fetchStampsOverviewData(token, claims?.sub)),
   });
-  const data = useOfflineVisitData(query.data, 'stamps', { userId: claims?.sub });
+  const data = useOfflineVisitData(query.data, 'stamps', { queryKey, userId: claims?.sub });
   return { ...query, data };
 }
 
@@ -747,10 +748,11 @@ export function useFilteredStampsOverviewQuery(
   const stampboxFetchMode: StampboxFetchMode = filter;
   const groupUserIds = canonicalGroupUserIds(claims?.sub, options?.groupUserIds);
 
+  const queryKey = queryKeys.stampsOverviewByFilter(claims?.sub, filter, groupUserIds);
   const query = useQuery<StampsOverviewData>({
     ...NOTICE_REFETCH_OPTIONS,
     ...REMOTE_VISIT_REFETCH_OPTIONS,
-    queryKey: queryKeys.stampsOverviewByFilter(claims?.sub, filter, groupUserIds),
+    queryKey,
     enabled: (options?.enabled ?? true) && Boolean(accessToken && isAuthenticated && claims?.sub),
     gcTime: MAP_AND_LIST_QUERY_GC_TIME,
     placeholderData: () => filter === 'validToday'
@@ -761,7 +763,7 @@ export function useFilteredStampsOverviewQuery(
         fetchStampsOverviewData(token, claims?.sub, stampboxFetchMode, groupUserIds)
       ),
   });
-  const data = useOfflineVisitData(query.data, 'stamps', { userId: claims?.sub, filter });
+  const data = useOfflineVisitData(query.data, 'stamps', { queryKey, userId: claims?.sub, filter });
   return { ...query, data };
 }
 
@@ -793,10 +795,11 @@ export function useMapDataQuery(options?: {
   const queryClient = useQueryClient();
   const groupUserIds = canonicalGroupUserIds(claims?.sub, options?.groupUserIds);
 
+  const queryKey = queryKeys.mapData(claims?.sub, groupUserIds);
   const query = useQuery<MapData>({
     ...NOTICE_REFETCH_OPTIONS,
     ...REMOTE_VISIT_REFETCH_OPTIONS,
-    queryKey: queryKeys.mapData(claims?.sub, groupUserIds),
+    queryKey,
     enabled: (options?.enabled ?? true) && Boolean(accessToken && isAuthenticated && claims?.sub),
     gcTime: MAP_AND_LIST_QUERY_GC_TIME,
     placeholderData: () => getCachedMapData(queryClient, claims?.sub, groupUserIds),
@@ -819,7 +822,7 @@ export function useMapDataQuery(options?: {
       );
     }),
   });
-  const data = useOfflineVisitData(query.data, 'map', { userId: claims?.sub });
+  const data = useOfflineVisitData(query.data, 'map', { queryKey, userId: claims?.sub });
   return { ...query, data };
 }
 
