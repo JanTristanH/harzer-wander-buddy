@@ -687,7 +687,7 @@ export default function ToursTabScreen() {
 
       <Modal animationType="fade" onRequestClose={() => setIsSortOpen(false)} transparent visible={isSortOpen}>
         <View style={styles.modalBackdrop}>
-          <Pressable onPress={() => setIsSortOpen(false)} style={StyleSheet.absoluteFill} />
+          <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={() => setIsSortOpen(false)} style={StyleSheet.absoluteFill} />
           <View style={[styles.sortPopover, { top: insets.top + 72, width: sortPopoverWidth }]}>
             <Text style={styles.sortTitle}>Sortieren</Text>
             <Text style={styles.sortSectionLabel}>Reihenfolge</Text>
