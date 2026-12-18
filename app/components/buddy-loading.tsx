@@ -1,32 +1,38 @@
 import React, { useEffect, useState } from "react";
 import {
-  AccessibilityInfo,
   ActivityIndicator,
   Modal,
   Text,
   View,
 } from "react-native";
 import { Image } from "expo-image";
-export function BuddyLoading() {
-  const [reduced, setReduced] = useState(true);
+import { useMotionPreference } from "@/hooks/motion-preference";
+
+// map-loop.webp contains 77 frames with a total duration of 4000 ms.
+const LOOP_MS = 4000;
+
+export function BuddyLoading({ ready, onFinish, onCancel }: {
+  ready: boolean;
+  onFinish: () => void;
+  onCancel: () => void;
+}) {
+  const reduced = useMotionPreference();
+  const [displayed, setDisplayed] = useState(false);
+  const [played, setPlayed] = useState(false);
+
   useEffect(() => {
-    let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then((value) => {
-        if (mounted) setReduced(value);
-      })
-      .catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      setReduced,
-    );
-    return () => {
-      mounted = false;
-      subscription.remove();
-    };
-  }, []);
+    if (reduced || played) return;
+    // Bound the wait even if the image renderer never reports display or error.
+    const timer = setTimeout(() => setPlayed(true), displayed ? LOOP_MS : 5000);
+    return () => clearTimeout(timer);
+  }, [displayed, played, reduced]);
+
+  useEffect(() => {
+    if (ready && (reduced || played)) onFinish();
+  }, [ready, reduced, played, onFinish]);
+
   return (
-    <Modal visible animationType="fade" onRequestClose={() => {}}>
+    <Modal visible animationType={reduced ? "none" : "fade"} onRequestClose={onCancel}>
       <View
         accessibilityViewIsModal
         accessibilityLiveRegion="polite"
@@ -41,6 +47,9 @@ export function BuddyLoading() {
         }}
       >
         <Image
+          key={reduced ? "poster" : "loop"}
+          onDisplay={reduced ? undefined : () => setDisplayed(true)}
+          onError={() => setPlayed(true)}
           source={
             reduced
               ? require("@/assets/images/buddy/map-poster.png")
