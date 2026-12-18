@@ -38,14 +38,16 @@ beforeEach(() => {
 });
 
 test('counts confirmed stamps across retries and closes only on request', async () => {
-  mockCreate.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error());
+  mockCreate.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error());
   const close = await review();
   fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
   expect(await screen.findByText(/1 gespeichert\. Bitte/)).toBeTruthy();
   expect(screen.queryByText('Zur Stempelliste')).toBeNull();
   fireEvent.press(screen.getByText('1 mit heutigem Datum speichern'));
+  expect(await screen.findByText(/1 gespeichert\. Bitte/)).toBeTruthy();
+  fireEvent.press(screen.getByText('1 mit heutigem Datum speichern'));
   expect(await screen.findByText('2 neue Stempel wurden gespeichert.')).toBeTruthy();
-  expect(mockCreate.mock.calls.map(call => call[1])).toEqual(['1', '2', '2']);
+  expect(mockCreate.mock.calls.map(call => call[1])).toEqual(['1', '2', '2', '2']);
   expect(screen.queryByText('Foto aufnehmen')).toBeNull();
   expect(close).not.toHaveBeenCalled();
   fireEvent.press(screen.getByText('Zur Stempelliste'));

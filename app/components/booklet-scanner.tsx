@@ -217,7 +217,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
       urls.current.forEach(uri => URL.revokeObjectURL(uri));
       urls.current.clear();
     } catch {
-      setMessage(`${completed} gespeichert. Bitte prüfe die übrigen Felder und versuche es erneut.`);
+      setMessage(`${saved.length + completed} gespeichert. Bitte prüfe die übrigen Felder und versuche es erneut.`);
     } finally {
       await client.invalidateQueries();
       setBusy('');
