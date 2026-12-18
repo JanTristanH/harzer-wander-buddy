@@ -231,8 +231,9 @@ test("saving stays on the screen, every proposal can be saved, and editing requi
   await openStepTwo();
   await act(async () => fireEvent.press(screen.getByText("Touren finden")));
   await waitFor(() =>
-    expect(screen.getByText("1 / 2 Vorschläge")).toBeTruthy(),
+    expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy(),
   );
+  expect(screen.getByLabelText("Vorheriger Vorschlag")).toBeDisabled();
   await act(async () =>
     fireEvent.press(screen.getByText("Als Tour speichern")),
   );
@@ -241,7 +242,8 @@ test("saving stays on the screen, every proposal can be saved, and editing requi
   expect(screen.getByText("Fertig")).toBeTruthy();
   expect(screen.queryByText("Parameter ändern")).toBeNull();
   fireEvent.press(screen.getByLabelText("Nächster Vorschlag"));
-  expect(screen.getByText("2 / 2 Vorschläge")).toBeTruthy();
+  expect(screen.getByText("Vorschlag 2 von 2")).toBeTruthy();
+  expect(screen.getByLabelText("Nächster Vorschlag")).toBeDisabled();
   expect(screen.getByText("Parameter ändern")).toBeTruthy();
   expect(screen.queryByText("Tour bearbeiten")).toBeNull();
   expect(screen.getByText("Stationen")).toBeTruthy();

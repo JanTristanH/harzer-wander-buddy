@@ -1,3 +1,4 @@
+import { BuddyColors } from "@/constants/theme";
 import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -220,24 +221,21 @@ export function TourExperience({
                   accessibilityLabel="Vorheriger Vorschlag"
                   disabled={index === 0}
                   onPress={() => onSelect(index - 1)}
-                  style={{ padding: 12, opacity: index === 0 ? 0.3 : 1 }}
+                  style={[styles.arrow, index === 0 && styles.disabled]}
                 >
-                  <Text>‹</Text>
+                  <Text style={styles.chevron}>‹</Text>
                 </Pressable>
-                <Text accessibilityLiveRegion="polite">
-                  {index + 1} / {total} Vorschläge
+                <Text accessibilityLiveRegion="polite" style={styles.position}>
+                  Vorschlag {index + 1} von {total}
                 </Text>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Nächster Vorschlag"
                   disabled={index === total - 1}
                   onPress={() => onSelect(index + 1)}
-                  style={{
-                    padding: 12,
-                    opacity: index === total - 1 ? 0.3 : 1,
-                  }}
+                  style={[styles.arrow, index === total - 1 && styles.disabled]}
                 >
-                  <Text>›</Text>
+                  <Text style={styles.chevron}>›</Text>
                 </Pressable>
               </View>
             )}
@@ -387,3 +385,23 @@ export function TourExperience({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  arrow: {
+    width: 56,
+    height: 48,
+    borderRadius: 13,
+    backgroundColor: BuddyColors.secondary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  disabled: { opacity: 0.35 },
+  chevron: { fontSize: 32, lineHeight: 36, color: BuddyColors.onSecondary },
+  position: {
+    flexShrink: 1,
+    textAlign: "center",
+    fontSize: 16,
+    fontWeight: "600",
+    color: BuddyColors.titleText,
+  },
+});
