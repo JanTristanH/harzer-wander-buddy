@@ -680,6 +680,9 @@ export default function MapScreen() {
   const [visitFilter, setVisitFilter] = useState<VisitFilter>('all');
   const [showStamps, setShowStamps] = useState(true);
   const [showParking, setShowParking] = useState(true);
+  const activeFilterCount = [
+    stampType !== 'auto', stampTheme !== '', visitFilter !== 'all', !showStamps, !showParking,
+  ].filter(Boolean).length;
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isMapReady, setIsMapReady] = useState(false);
   const [isStamping, setIsStamping] = useState(false);
@@ -2246,9 +2249,15 @@ export default function MapScreen() {
             <Pressable accessibilityRole="button" accessibilityLabel="Karte aktualisieren" onPress={handleManualRefresh} style={({ pressed }) => [styles.quickRefreshButton, pressed && styles.pressed]}>
               <Feather color={Design.color.ink} name="refresh-cw" size={14} />
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Kartenfilter öffnen" accessibilityState={{ expanded: isFilterOpen }} onPress={() => setIsFilterOpen(true)} style={({ pressed }) => [styles.filterButton, pressed && styles.pressed]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={activeFilterCount ? `Kartenfilter öffnen, ${activeFilterCount} Filter aktiv` : 'Kartenfilter öffnen'}
+              accessibilityState={{ expanded: isFilterOpen }}
+              onPress={() => setIsFilterOpen(true)}
+              style={({ pressed }) => [styles.filterButton, pressed && styles.pressed]}>
               <Feather color={Design.color.ink} name="sliders" size={14} />
               <Text style={styles.filterButtonLabel}>Filter</Text>
+              {activeFilterCount > 0 && <Text style={styles.filterBadge}>{activeFilterCount}</Text>}
             </Pressable>
           </View>
         </View>
@@ -2591,6 +2600,22 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 20,
     elevation: 4,
+  },
+  filterBadge: {
+    position: 'absolute',
+    top: -5,
+    right: -5,
+    minWidth: 20,
+    lineHeight: 18,
+    borderRadius: 10,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Design.color.surface,
+    backgroundColor: Design.color.brand,
+    color: Design.color.onBrand,
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
   },
   quickRefreshButton: {
     width: Design.touch,
