@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { before, test } = require('node:test');
 const cds = require('@sap/cds/lib');
 
-// Visits (incl. visitedAt), progress and badges are visible only to the owner, mutual
+// Visits (incl. visitedAt), and progress are visible only to the owner, mutual
 // friends and admins. Everything else is omitted silently (empty result, no 403).
 const users = ['alice', 'friend', 'pending', 'stranger', 'blocked', 'oneway', 'admin'];
 cds.env.requires.auth = {
@@ -60,7 +60,7 @@ before(async () => {
   ]));
   await db.run(INSERT.into('hwb.db.UserBlocks').entries({ fromUser: 'blocked', toUser: 'alice' }));
   // Stale showcases (badge not unlocked) reveal whether an album was evaluated.
-  await db.run(INSERT.into('hwb.db.BadgeProfiles').entries(['friend', 'stranger'].map(userId => ({
+  await db.run(INSERT.into('hwb.db.BadgeProfiles').entries(['friend', 'stranger', 'blocked'].map(userId => ({
     userId, featured: '["bronze"]', title: '', frame: '', selectionChanged: false,
   }))));
 });
@@ -126,7 +126,7 @@ test('friend visit details are limited to mutual friends', async () => {
   assert.deepEqual(JSON.parse(body.value).map(visit => visit.friendId), ['friend']);
 });
 
-test('getBadgeAlbum returns other albums only for mutual friends', async () => {
+test('getBadgeAlbum respects blocks and removes stale selections for non-friends too', async () => {
   const album = async (userId, user = 'alice') => JSON.parse((await get(`getBadgeAlbum(userId='${userId}')`, user)).value);
   assert.ok((await album('alice')).entries.length > 0);
   for (const other of ['stranger', 'pending', 'oneway']) {
@@ -135,15 +135,13 @@ test('getBadgeAlbum returns other albums only for mutual friends', async () => {
     }, other);
   }
   assert.deepEqual((await album('blocked')).entries, []);
-  // A friend's album is evaluated (here: the stale showcase is revoked); a stranger's is not touched.
+  const blocked = await SELECT.one.from('hwb.db.BadgeProfiles').where({ userId: 'blocked' });
+  assert.equal(blocked.featured, '["bronze"]');
   const friendAlbum = await album('friend');
   assert.equal(friendAlbum.selectionChanged, false);
   const profiles = await SELECT.from('hwb.db.BadgeProfiles').where({ userId: { in: ['friend', 'stranger'] } });
   assert.equal(profiles.find(row => row.userId === 'friend').featured, '[]');
-  assert.equal(profiles.find(row => row.userId === 'stranger').featured, '["bronze"]');
-  await album('stranger', 'admin');
-  const adminRead = await SELECT.one.from('hwb.db.BadgeProfiles').where({ userId: 'stranger' });
-  assert.equal(adminRead.featured, '[]');
+  assert.equal(profiles.find(row => row.userId === 'stranger').featured, '[]');
 });
 
 test('tour group progress ignores strangers', async () => {

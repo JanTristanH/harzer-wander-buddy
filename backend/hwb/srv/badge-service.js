@@ -2,7 +2,7 @@ const cds = require('@sap/cds');
 const { buildAlbum, sanitizeSelection } = require('./badge-catalog');
 const { loadThemeBadgeRules } = require('./theme-badge-rules');
 const { buildStampingFeedback } = require('./stamping-feedback');
-const { visibleStampingOwnerIds } = require('./community-safety');
+const { visibleUserIds } = require('./community-safety');
 
 const EMPTY_ALBUM = Object.freeze({
   entries: [],
@@ -57,9 +57,9 @@ module.exports = function registerBadgeService(service) {
   }
   service.on('getBadgeAlbum', async (req) => {
     const userId = req.data.userId || req.user.id;
-    // Badges are derived from visits: only the owner, mutual friends and admins may see them.
+    // Honor blocks even for public showcases.
     if (userId !== req.user.id) {
-      const [visible] = await visibleStampingOwnerIds(req, [userId]);
+      const [visible] = await visibleUserIds(req, [userId]);
       if (!visible) return JSON.stringify(EMPTY_ALBUM);
     }
     const album = await load(userId);
@@ -71,6 +71,10 @@ module.exports = function registerBadgeService(service) {
           e.id === album.selection.frame ||
           e.titles.some((t) => t.id === album.selection.title)
       );
+      // A selected badge may contain individual visits and an acquisition date.
+      album.entries = album.entries.map(entry => ({
+        ...entry, required: [], progress: [], acquiredAt: null,
+      }));
       album.selectionChanged = false;
     }
     return JSON.stringify(album);

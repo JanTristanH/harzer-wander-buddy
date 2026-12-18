@@ -85,27 +85,20 @@ test('authenticated album persists selection, rejects locked options and revokes
     200
   );
   assert.deepEqual((await read()).selection, selection);
-  // A different profile shows that owner's choices, never the viewer's choices,
-  // and only to mutual friends.
+  // The selected showcase is visible without a friendship, without visit details.
+  await INSERT.into(Stampings).entries(visitRows.slice(0, 8).map(row => ({
+    ...row, ID: cds.utils.uuid(), createdBy: 'other-user',
+  })));
   await INSERT.into(BadgeProfiles).entries({
-    userId: 'other-user',
-    featured: '[]',
-    title: 'wanderer',
-    frame: '',
+    userId: 'other-user', featured: '["bronze"]', title: 'wanderer', frame: '',
   });
-  assert.deepEqual((await read('other-user')).selection, { featured: [], title: '', frame: '' });
-  const { Friendships } = cds.entities('hwb.db');
-  await INSERT.into(Friendships).entries([
-    { ID: cds.utils.uuid(), fromUser_ID: 'user1@hwb.de', toUser_ID: 'other-user', createdBy: 'user1@hwb.de', status: 'accepted' },
-    { ID: cds.utils.uuid(), fromUser_ID: 'other-user', toUser_ID: 'user1@hwb.de', createdBy: 'other-user', status: 'accepted' },
-  ]);
   const other = await read('other-user');
-  assert.deepEqual(other.selection, {
-    featured: [],
-    title: 'wanderer',
-    frame: '',
-  });
-  assert.deepEqual(other.entries, []);
+  assert.deepEqual(other.selection.featured, ['bronze']);
+  assert.equal(other.selection.title, 'wanderer');
+  assert.deepEqual(other.entries.map(entry => entry.id), ['bronze']);
+  assert.equal(other.entries[0].acquiredAt, null);
+  assert.deepEqual(other.entries[0].required, []);
+  assert.deepEqual(other.entries[0].progress, []);
   const deletion = await request(`Stampings(${visitRows[49].ID})`, 'DELETE');
   assert.equal(deletion.status, 204);
   // Re-earn before reading: deleted selection must not silently come back.
