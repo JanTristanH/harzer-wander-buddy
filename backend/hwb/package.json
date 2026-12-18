@@ -22,7 +22,7 @@
     "node-fetch": "^2.7.0",
     "pbf": "4.0.1",
     "proxy-from-env": "1.1.0",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "uuid": "^9.0.1"
   },
   "devDependencies": {
