@@ -26,7 +26,7 @@ async function mutualFriendIds(req, ids) {
   const excluded = new Set([me, ...blocked]);
   return [...new Set(outgoing.map(row => row.toUser_ID))].filter(id => confirmed.has(id) && !excluded.has(id));
 }
-// Users whose stamp visits, progress and badges the current user may read: themselves and
+// Users whose stamp visits and progress the current user may read: themselves and
 // mutual friends; admins keep operator access. Blocked users are always excluded.
 async function visibleStampingOwnerIds(req, ids) {
   const unique = [...new Set(ids.map(id => String(id ?? '').trim()).filter(Boolean))];
