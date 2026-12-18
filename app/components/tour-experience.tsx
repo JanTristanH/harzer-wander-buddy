@@ -24,6 +24,7 @@ type Props = {
   route: HikingRouteResult;
   points: PointOfInterest[];
   title?: string;
+  creatorLabel?: string;
   index?: number;
   total?: number;
   onSelect?: (index: number) => void;
@@ -42,6 +43,7 @@ export function TourExperience({
   route,
   points,
   title,
+  creatorLabel,
   index = 0,
   total = 1,
   onSelect,
@@ -200,6 +202,11 @@ export function TourExperience({
             >
               {title || routeName(route, points, index)}
             </Text>
+            {creatorLabel && (
+              <Text numberOfLines={1} style={{ marginTop: 4, color: BuddyColors.body }}>
+                Von: {creatorLabel}
+              </Text>
+            )}
             <Text style={{ fontSize: 16, color: "#42563e", marginVertical: 8 }}>
               {formatTourDuration(route.duration)} ·{" "}
               {formatTourDistance(route.distance)}

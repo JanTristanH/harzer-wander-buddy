@@ -21,6 +21,7 @@ import {
 } from "@/lib/queries";
 import { useAuth, useIdTokenClaims } from "@/lib/auth";
 import { useHikingGroup } from "@/lib/hiking-group";
+import { tourCreatorLabel } from "@/lib/tour-creator";
 import { routeStops } from "@/lib/tour-automation";
 import type { HikingRouteResult } from "@/lib/api";
 export default function TourScreen({ Editor }: { Editor: React.ComponentType }) {
@@ -188,6 +189,7 @@ function SavedTour({ id }: { id: string }) {
           route={route}
           points={points}
           title={t.name}
+          creatorLabel={tourCreatorLabel(t, own)}
           disabled={own && !canPerformWrites}
           primaryLabel={
             own

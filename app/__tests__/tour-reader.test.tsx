@@ -5,6 +5,7 @@ import TourScreenView from "@/components/tour-screen";
 jest.mock("@/lib/share-gpx", () => ({ shareGpx: jest.fn().mockResolvedValue(undefined) }));
 let mockParams = { id: "tour", edit: "0" };
 let mockUser = "alice";
+let mockCreatorName: string | undefined;
 let mockAuthenticated = true;
 let mockWrites = true;
 let mockLoading = false;
@@ -57,6 +58,7 @@ jest.mock("@/lib/queries", () => ({
         ID: "tour",
         name: "Waldrunde",
         createdBy: "alice",
+        createdByName: mockCreatorName,
         distance: 1000,
         duration: 1200,
         stampCount: 1,
@@ -71,6 +73,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockParams = { id: "tour", edit: "0" };
   mockUser = "alice";
+  mockCreatorName = undefined;
   mockAuthenticated = true;
   mockWrites = true;
   mockLoading = false;
@@ -137,9 +140,21 @@ test("outside taps dismiss the menu and cancel delete confirmation", () => {
   fireEvent.press(screen.getByLabelText("Tour als GPX exportieren"));
   expect(screen.getByText("Verbundene Route")).toBeTruthy();
 });
-test("other users cannot edit or delete a readable tour", () => {
+test.each([undefined, "  ", "Alice", "alice@example.org", "123456", "f9be2748-c514-425e-9081-c3324a1fefec"])(
+  "hides missing or technical creator names (%s)",
+  (name) => {
+    mockUser = "bob";
+    mockCreatorName = name;
+    render(<TourScreen />);
+    expect(screen.getByText("Von: Unbekannt")).toBeTruthy();
+  },
+);
+test.each([true, false])("readers see the creator without edit or delete access (writes: %s)", (writes) => {
+  mockWrites = writes;
+  mockCreatorName = "  Anna Berg  ";
   mockUser = "bob";
   render(<TourScreen />);
+  expect(screen.getByText("Von: Anna Berg")).toBeTruthy();
   fireEvent.press(screen.getByLabelText("Touraktionen"));
   expect(screen.queryByText("Tour bearbeiten")).toBeNull();
   expect(screen.queryByText("Tour löschen")).toBeNull();
@@ -162,6 +177,7 @@ test("delete requires confirmation and cancel keeps the tour", async () => {
 test("offline ownership does not enable writing and signed-out readers request login", () => {
   mockWrites = false;
   const view = render(<TourScreen />);
+  expect(screen.getByText("Von: Du")).toBeTruthy();
   expect(
     screen.getByRole("button", { name: "Tour bearbeiten" }).props
       .accessibilityState.disabled,
