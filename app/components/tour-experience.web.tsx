@@ -92,6 +92,7 @@ export function TourExperience({
   );
   const expanded = sheet > middle + 30;
   const compact = sheet < middle - 30;
+  const compactPager = compact && !!onSelect;
   useEffect(() => {
     if (content.current) content.current.scrollTop = 0;
   }, [route.id]);
@@ -147,7 +148,9 @@ export function TourExperience({
           bottom: 0,
           left: 0,
           right: 0,
-          height: bounded(sheet),
+          // Let the controls and bottom safe area determine the minimum collapsed height.
+          height: compactPager ? "auto" : bounded(sheet),
+          minHeight: compactPager ? bounded(sheet) : undefined,
           background: "#fff",
           borderRadius: "28px 28px 0 0",
           boxShadow: "0 -5px 25px #243e2526",
@@ -332,6 +335,7 @@ export function TourExperience({
         </div>
         <div
           ref={content}
+          hidden={compactPager}
           data-testid="tour-sheet-content"
           style={{
             overflowY: "auto",
