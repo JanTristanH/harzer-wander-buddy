@@ -54,13 +54,14 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 
 ## Karte und Offline-Nutzung
 
-- [ ] **Auffälligen Filterzustand eingrenzen.** Die Notiz „Filter komisch“ folgt auf den Stempel-/Kartenablauf. Betroffene Ansicht und konkreten Filter klären. (16.12., 22:28)
+- [x] **„Filter komisch“ auf den Besuchsstatus der Karte eingegrenzt.** (16.12., 22:28) Angemeldet „Unbesucht“ wählen und aus dem Stempeldetail eine unbesuchte Stelle erstmals auf der Karte öffnen. Der Status springt auf „Alle“, obwohl die Stelle zum Filter passt. Dasselbe passiert bei „Besucht“ und einer besuchten Stelle. Der Direktlink mit `stampId` setzt den Status immer zurück. Typ und Thema bleiben erhalten, wenn sie passen. In der isolierten Kartenlogik geprüft. Ob das die ursprüngliche Beobachtung erklärt, ist ohne erneuten APK-Test offen.
+  - [ ] Beim Öffnen aus dem Stempeldetail einen passenden Besuchsstatus beibehalten. Bei einem Konflikt weiterhin auf „Alle“ wechseln, damit das Ziel sichtbar ist.
 - [x] **Leeren Kartenausschnitt verständlich behandeln.** Wenn kein POI sichtbar ist, einen Hinweis mit einer Aktion zum Zurücksetzen anbieten. (16.12., 22:29) [Hinweis](../../screenshots/leerer-kartenausschnitt/hinweis.png) und [Zurücksetzen](../../screenshots/leerer-kartenausschnitt/reset.png) in Expo Web mit Chrome und simulierten Gastdaten geprüft. Kein erneuter APK-Test.
 - [ ] **Google-Maps-Anzeige unten links prüfen.** Klären, ob das Logo vom Touren-Bottom-Sheet abgeschnitten wird, wie es im Screenshot aussieht, oder etwas anderes gemeint ist. (16.12., 22:51) [Kartenansicht](bilder/16_2222_kartenzoom.jpeg) Den Abstand zum Logo auf Android mit dem Stand aus dem offenen PR prüfen. [PR #277](https://github.com/JanTristanH/harzer-wander-buddy/pull/277)
 - [ ] **Android-Cache in der aktuellen APK nachmessen.** Der Screenshot der älteren Version 2.2.0 zeigt 97,78 MB Cache und 406 MB Gesamtbelegung. (17.12., 07:42) [Bild](bilder/17_0742_cache.jpeg)
 - [x] **Parkplatzmarker so deutlich wie Stempelmarker hervorheben.** (17.12., 08:40) Geprüft mit Leaflet-Canvas in Chrome (isoliert, ohne Kartenkacheln) und nativen Jest-Komponententests. APK offen.
 - [ ] **Position der Offline-Karte in der Oberfläche überarbeiten.** Sie ist zu präsent. Gewünschten Zugang und Erwartungen an bereits gecachte Kartendaten klären. (17.12., 08:50)
-- [ ] **Refresh-Button im Karten-/Offline-Kontext auf Entbehrlichkeit prüfen.** (17.12., 08:50)
+- [x] **„Karte aktualisieren“ online beibehalten.** (17.12., 08:50) Der Button stößt die Aktualisierung aktiver Abfragen für Karte, Stempelliste und Profil sofort an, auch vor dem nächsten automatischen Abruf der Karte nach fünf Minuten. Offline zeigt er nur einen Hinweis. Er lädt keine Kartenkacheln herunter und aktualisiert keine Offline-Pakete. Beide Pfade im isolierten Handler geprüft.
 - [ ] **Marker beim langsamen Verschieben früher rendern.** Außerhalb des sichtbaren Kartenausschnitts etwa eine Markerbreite Puffer verwenden, damit Marker am Rand nicht plötzlich auftauchen. (17.12., 08:55)
 
 ## Freunde und Profile
@@ -88,7 +89,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 
 ## Rückfragen
 
-1. Welche Ansichten oder Texte meinst du mit „Filter komisch“, „Pfeile inkonsistent“ und „Ös und äs“? Welches GIF blieb nach welchem Tabwechsel stehen?
+1. Welche Ansichten oder Texte meinst du mit „Pfeile inkonsistent“ und „Ös und äs“? Welches GIF blieb nach welchem Tabwechsel stehen?
 2. Was genau soll beim Stempelheft gespeichert werden, und welcher Schritt soll den Erfolgsbildschirm auslösen?
 3. Meinst du mit „Google Maps komisch unten links“ das vom Sheet teilweise verdeckte Logo?
 4. Welche Gast-Animation ist gemeint, und welche Links sollen aus welchen Screens raus? Ist mobil neben Google ein weiterer SSO-Anbieter gewünscht?
