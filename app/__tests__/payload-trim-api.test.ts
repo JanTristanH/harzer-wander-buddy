@@ -66,11 +66,11 @@ describe('OData payload trimming', () => {
     );
   });
 
-  it('trims creator expand in fetchTours and fetchTourById to name only', async () => {
+  it('trims creator expand in fetchTours and fetchTourById to name and picture', async () => {
     const fetchMock = jest.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
         jsonResponse({
-          value: [{ ID: 'tour-1', name: 'Brockenrunde', creator: { name: 'Alice' } }],
+          value: [{ ID: 'tour-1', name: 'Brockenrunde', creator: { name: 'Alice', picture: ' /alice.jpg ' } }],
         })
     );
     global.fetch = fetchMock as typeof fetch;
@@ -80,10 +80,12 @@ describe('OData payload trimming', () => {
 
     expect(tours[0]?.createdByName).toBe('Alice');
     expect(tour.createdByName).toBe('Alice');
+    expect(tours[0]?.createdByPicture).toBe('/alice.jpg');
+    expect(tour.createdByPicture).toBe('/alice.jpg');
 
     for (const call of fetchMock.mock.calls) {
       const url = new URL(String(call[0]));
-      expect(url.searchParams.get('$expand')).toBe('creator($select=name)');
+      expect(url.searchParams.get('$expand')).toBe('creator($select=name,picture)');
     }
   });
 

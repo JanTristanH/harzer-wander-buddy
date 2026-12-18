@@ -18,6 +18,7 @@ import {
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { tourCreatorLabel } from '@/lib/tour-creator';
 import { TourThumbnail } from '@/components/tour-planner-ui';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { formatTourDistance, formatTourDuration, routeName } from '@/lib/tour-automation';
@@ -99,38 +100,6 @@ function normalizeUserId(value?: string | null) {
   return normalized && normalized.length > 0 ? normalized : null;
 }
 
-function resolveCreatedBy(item: Tour, normalizedCurrentUserId: string | null) {
-  const createdBy = item.createdBy?.trim();
-  const displayName = item.createdByName?.trim();
-  const isOwnTour = Boolean(createdBy && normalizeUserId(createdBy) === normalizedCurrentUserId);
-
-  if (isOwnTour) {
-    return {
-      label: displayName || 'Du',
-      isOwnTour: true,
-    };
-  }
-
-  if (displayName) {
-    return {
-      label: displayName,
-      isOwnTour: false,
-    };
-  }
-
-  if (!createdBy) {
-    return {
-      label: 'Unbekannt',
-      isOwnTour: false,
-    };
-  }
-
-  return {
-    label: 'Unbekannt',
-    isOwnTour: false,
-  };
-}
-
 export function TourCard({
   groupActive,
   item,
@@ -142,8 +111,9 @@ export function TourCard({
   onPress: () => void;
   normalizedCurrentUserId: string | null;
 }) {
-  const createdBy = resolveCreatedBy(item, normalizedCurrentUserId);
-  const showOwnBadge = createdBy.isOwnTour && createdBy.label !== 'Du';
+  const isOwnTour = Boolean(normalizedCurrentUserId && normalizeUserId(item.createdBy) === normalizedCurrentUserId);
+  const creatorLabel = tourCreatorLabel(item, isOwnTour);
+  const showOwnBadge = isOwnTour && creatorLabel !== 'Du';
 
   return (
     <Pressable
@@ -177,7 +147,7 @@ export function TourCard({
       ) : null}
 
       <View style={styles.cardCreatorRow}>
-        <Text numberOfLines={1} style={styles.cardCreatorText}>{`Von: ${createdBy.label}`}</Text>
+        <Text numberOfLines={1} style={styles.cardCreatorText}>{`Von: ${creatorLabel}`}</Text>
         {showOwnBadge ? (
           <View style={styles.creatorBadge}>
             <Text style={styles.creatorBadgeLabel}>Du</Text>

@@ -41,7 +41,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [x] **„Tour teilen“ direkt erreichbar machen.** Die Teilen-Aktion in der Touransicht analog zur Teilen-Aktion bei POIs direkt anzeigen. (16.12., 22:36)
 - [x] **Touraktionsdialog bei einem Tipp daneben schließen.** (16.12., 22:37) [Bild](bilder/16_2236_touraktionen.jpeg)
 - [x] **Buddy-Empfehlungen mit Routenvorschau versehen.** In der Tourenliste fehlt links neben dem Text die Vorschau. Die Notiz nennt die Strecke ohne Kartenhintergrund als gewünschte Darstellung. (16.12., 22:38) [Bild](bilder/16_2238_buddyempfehlung.jpeg)
-- [ ] **Ersteller einer Tour sichtbar machen.** (16.12., 22:38)
+- [x] **Ersteller einer Tour sichtbar machen.** (16.12., 22:38) [Tourdetails](../../screenshots/tour-ersteller.png) · Geprüft mit Jest und isoliert in Chrome mit Testdaten, kein APK-Test.
 - [ ] **Tour-Bottom-Sheet weiter einklappen können.** Der kleinste Zustand lässt noch zu viel Fläche belegt. (16.12., 22:39)
 - [x] **Position beim Zurückgehen aus einer Tour erhalten.** Den vorherigen Stand im Touren-Tab wiederherstellen, einschließlich Untertab und Scrollposition, soweit relevant. (17.12., 08:52) Geprüft in Expo Web mit Chromium und simulierten Touren. „Entdecken“ und die Scrollposition blieben beim Zurückgehen erhalten.
 - [x] **Erstellungsanimation der Tourenautomatik mindestens einmal vollständig abspielen.** (17.12., 09:01) Geprüft mit Jest und isoliert in Expo Web (Chrome, simulierte Antworten), nicht auf Android.
