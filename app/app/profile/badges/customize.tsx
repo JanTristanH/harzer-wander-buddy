@@ -98,6 +98,10 @@ function Customize() {
   }, [data, selection, badge]);
   const change = (value: Partial<BadgeSelection>) =>
     setSelection((old) => (old ? { ...old, ...value } : old));
+  function closePicker() {
+    setPicker(null);
+    setFrames(false);
+  }
   function choose(id: string) {
     if (!selection || picker === null || disabled) return;
     const next = Array.from({ length: 3 }, (_, i) => selection.featured[i] || '');
@@ -230,60 +234,12 @@ function Customize() {
             offline={disabled}
             onName={setName}
             onSlot={setPicker}
+            onFrame={() => setFrames(true)}
             onAvatar={() => void pickImage()}
           />
           <ProfileImageViewer uri={selectedImage?.uri || currentUserProfile?.picture}>
             <Text style={s.text}>Profilbild groß ansehen</Text>
           </ProfileImageViewer>
-          <View style={s.card}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Avatarrahmen Auswahl"
-              accessibilityState={{ expanded: frames }}
-              onPress={() => setFrames(!frames)}
-              style={[s.row, { justifyContent: 'space-between' }]}
-            >
-              <View>
-                <Text style={s.heading}>Avatarrahmen</Text>
-                <Text style={s.text}>
-                  {data.entries.find((e) => e.id === selection.frame)?.name || 'Kein Rahmen'}
-                </Text>
-              </View>
-              <Feather name={frames ? 'chevron-up' : 'chevron-down'} size={22} color="#596252" />
-            </Pressable>
-            {frames ? (
-              <View style={s.row}>
-                {[{ id: '', name: 'Kein Rahmen', frame: '', unlocked: true }, ...data.entries].map(
-                  (e) => (
-                    <Pressable
-                      key={e.id}
-                      disabled={disabled || !e.unlocked}
-                      accessibilityRole="radio"
-                      accessibilityLabel={`Rahmen ${e.name}`}
-                      accessibilityState={{
-                        checked: selection.frame === e.id,
-                        disabled: disabled || !e.unlocked,
-                      }}
-                      onPress={() => change({ frame: e.id })}
-                      style={{
-                        width: 90,
-                        padding: 7,
-                        borderWidth: selection.frame === e.id ? 2 : 1,
-                        borderColor: selection.frame === e.id ? BuddyColors.accent : BuddyColors.border,
-                        borderRadius: 14,
-                        alignItems: 'center',
-                        gap: 6,
-                        opacity: e.unlocked ? 1 : 0.4,
-                      }}
-                    >
-                      <BadgeArtwork frame={e.frame} locked={!e.unlocked} size={66} />
-                      <Text style={{ fontSize: 11, textAlign: 'center' }}>{e.name}</Text>
-                    </Pressable>
-                  )
-                )}
-              </View>
-            ) : null}
-          </View>
           <View style={s.card}>
             <Text style={s.heading}>Dein Titel</Text>
             <View style={s.row}>
@@ -308,10 +264,10 @@ function Customize() {
             </View>
           </View>
           <Modal
-            visible={picker !== null}
+            visible={frames || picker !== null}
             transparent
             animationType="fade"
-            onRequestClose={() => setPicker(null)}
+            onRequestClose={closePicker}
           >
             <View
               style={{
@@ -333,60 +289,108 @@ function Customize() {
                 contentContainerStyle={{ padding: 22, gap: 16 }}
               >
                 <View style={[s.row, { justifyContent: 'space-between' }]}>
-                  <Text style={s.heading}>Abzeichen aussuchen</Text>
+                  <Text style={s.heading}>{frames ? 'Rahmen wählen' : 'Abzeichen aussuchen'}</Text>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Auswahl schließen"
-                    onPress={() => setPicker(null)}
+                    onPress={closePicker}
                     style={{ padding: 10 }}
                   >
                     <Feather name="x" size={22} />
                   </Pressable>
                 </View>
-                <Text style={s.text}>Platz {(picker || 0) + 1}</Text>
-                <View style={s.row}>
-                  {data.entries.map((entry) => (
-                    <Pressable
-                      key={entry.id}
-                      accessibilityRole="radio"
-                      accessibilityLabel={entry.name}
-                      accessibilityState={{
-                        checked: picker !== null && selection.featured[picker] === entry.id,
-                        disabled: disabled || !entry.unlocked,
-                      }}
-                      disabled={disabled || !entry.unlocked}
-                      onPress={() => choose(entry.id)}
-                      style={{
-                        width: '46%',
-                        flexGrow: 1,
-                        alignItems: 'center',
-                        padding: 12,
-                        gap: 8,
-                        backgroundColor: BuddyColors.tile,
-                        borderRadius: 20,
-                        borderWidth:
-                          picker !== null && selection.featured[picker] === entry.id ? 2 : 1,
-                        borderColor: BuddyColors.accent,
-                        opacity: entry.unlocked ? 1 : 0.4,
-                      }}
-                    >
-                      <BadgeArtwork entry={entry} locked={!entry.unlocked} size={88} />
-                      <Text style={[s.text, { fontSize: 13, textAlign: 'center' }]}>
-                        {entry.name}
-                      </Text>
-                      <Text style={{ fontSize: 14, fontWeight: '700', color: entry.unlocked ? BuddyColors.icon : '#647064', backgroundColor: entry.unlocked ? '#e6eee4' : '#eceae2', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, overflow: 'hidden' }}>
-                        {picker !== null && selection.featured[picker] === entry.id
-                          ? '✓ Auf diesem Platz'
-                          : entry.unlocked
-                            ? 'Auswählen'
-                            : 'Noch offen'}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-                <BadgeButton secondary disabled={disabled} onPress={() => choose('')}>
-                  Diesen Platz leeren
-                </BadgeButton>
+                {frames ? (
+                  <View style={s.row}>
+                    {[{ id: '', name: 'Kein Rahmen', frame: '', unlocked: true }, ...data.entries].map(
+                      (e) => (
+                        <Pressable
+                          key={e.id}
+                          disabled={disabled || !e.unlocked}
+                          accessibilityRole="radio"
+                          accessibilityLabel={`Rahmen ${e.name}`}
+                          accessibilityState={{
+                            checked: selection.frame === e.id,
+                            disabled: disabled || !e.unlocked,
+                          }}
+                          onPress={() => {
+                            change({ frame: e.id });
+                            closePicker();
+                          }}
+                          style={{
+                            width: 90,
+                            padding: 7,
+                            borderWidth: selection.frame === e.id ? 2 : 1,
+                            borderColor: selection.frame === e.id ? BuddyColors.accent : BuddyColors.border,
+                            borderRadius: 14,
+                            alignItems: 'center',
+                            gap: 6,
+                            opacity: e.unlocked ? 1 : 0.4,
+                          }}
+                        >
+                          <BadgeArtwork frame={e.frame} locked={!e.unlocked} size={66} />
+                          <Text style={{ fontSize: 11, textAlign: 'center' }}>{e.name}</Text>
+                        </Pressable>
+                      )
+                    )}
+                  </View>
+                ) : (
+                  <>
+                    <Text style={s.text}>Platz {(picker || 0) + 1}</Text>
+                    <View style={s.row}>
+                      {data.entries.map((entry) => {
+                        const from = selection.featured.indexOf(entry.id);
+                        const swap =
+                          picker !== null &&
+                          !!selection.featured[picker] &&
+                          from >= 0 &&
+                          from !== picker &&
+                          entry.unlocked;
+                        const action = swap ? `Mit Platz ${from + 1} tauschen` : 'Auswählen';
+                        return (
+                          <Pressable
+                            key={entry.id}
+                            accessibilityRole="radio"
+                            accessibilityLabel={swap ? `${entry.name}, ${action}` : entry.name}
+                            accessibilityState={{
+                              checked: picker !== null && selection.featured[picker] === entry.id,
+                              disabled: disabled || !entry.unlocked,
+                            }}
+                            disabled={disabled || !entry.unlocked}
+                            onPress={() => choose(entry.id)}
+                            style={{
+                              width: '46%',
+                              flexGrow: 1,
+                              alignItems: 'center',
+                              padding: 12,
+                              gap: 8,
+                              backgroundColor: BuddyColors.tile,
+                              borderRadius: 20,
+                              borderWidth:
+                                picker !== null && selection.featured[picker] === entry.id ? 2 : 1,
+                              borderColor: BuddyColors.accent,
+                              opacity: entry.unlocked ? 1 : 0.4,
+                            }}
+                          >
+                            <BadgeArtwork entry={entry} locked={!entry.unlocked} size={88} />
+                            <Text style={[s.text, { fontSize: 13, textAlign: 'center' }]}>
+                              {entry.name}
+                            </Text>
+                            <Text style={{ fontSize: 14, fontWeight: '700', color: entry.unlocked ? BuddyColors.icon : '#647064', backgroundColor: entry.unlocked ? '#e6eee4' : '#eceae2', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, overflow: 'hidden' }}>
+                              {picker !== null && selection.featured[picker] === entry.id
+                                ? '✓ Auf diesem Platz'
+                                : entry.unlocked
+                                  ? action
+                                  : 'Noch offen'}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                    <BadgeButton secondary disabled={disabled} onPress={() => choose('')}>
+                      Diesen Platz leeren
+                    </BadgeButton>
+                  </>
+                )}
               </ScrollView>
             </View>
           </Modal>

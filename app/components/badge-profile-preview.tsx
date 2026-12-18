@@ -1,3 +1,4 @@
+import { BuddyColors } from '@/constants/theme';
 import React from 'react';
 import {
   View,
@@ -21,6 +22,7 @@ export function BadgeProfilePreview({
   onName,
   onSlot,
   onAvatar,
+  onFrame,
 }: {
   album: BadgeAlbum;
   name: string;
@@ -30,6 +32,7 @@ export function BadgeProfilePreview({
   offline?: boolean;
   onName?: (name: string) => void;
   onSlot?: (slot: number) => void;
+  onFrame?: () => void;
   onAvatar?: () => void;
 }) {
   const { width } = useWindowDimensions();
@@ -75,6 +78,18 @@ export function BadgeProfilePreview({
           </View>
         ) : null}
       </Pressable>
+      {editable && onFrame ? (
+        <Pressable
+          accessibilityRole="button"
+          disabled={offline}
+          onPress={onFrame}
+          style={{ paddingHorizontal: 16, paddingVertical: 12, borderRadius: 22, backgroundColor: BuddyColors.tile }}
+        >
+          <Text style={{ color: BuddyColors.icon, fontWeight: '600' }}>
+            {album.selection.frame ? 'Rahmen ändern' : 'Rahmen wählen'}
+          </Text>
+        </Pressable>
+      ) : null}
       {editable ? (
         <View style={s.nameRow}>
           <TextInput
