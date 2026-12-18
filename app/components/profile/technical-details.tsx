@@ -1,4 +1,3 @@
-import { Expandable } from '@/components/ui/motion';
 import { Feather } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
@@ -59,7 +58,7 @@ export function TechnicalDetails() {
         <Text style={styles.title}>Technische Details</Text>
         <Feather color="#6b7a6b" name={expanded ? 'chevron-up' : 'chevron-down'} size={20} />
       </Pressable>
-      <Expandable open={expanded}>
+      {expanded ? (
         <View style={styles.details}>
           {rows.map(([label, value]) => (
             <View key={label} style={styles.row}>
@@ -71,7 +70,7 @@ export function TechnicalDetails() {
           ))}
           <PreviewDiagnostics />
         </View>
-      </Expandable>
+      ) : null}
     </View>
   );
 }
