@@ -42,9 +42,13 @@ test.each([
   [120, 180, 150],
   [120, -180, 150],
   [59, 0, 60],
-  [15, -6, 59],
-  [720, 6, 661],
+  [15, -6, 15],
+  [15, 60, 15],
+  [30, 30, 15],
+  [720, 6, 720],
+  [710, 60, 720],
+  [720, -6, 719],
   [120, 3, 120.5],
-])("starts at the nearest valid turn from %i at %i degrees", (current, angle, expected) => {
+])("clamps after choosing the nearest turn from %i at %i degrees", (current, angle, expected) => {
   expect(dialStartMinutes(current, angle)).toBe(expected);
 });
