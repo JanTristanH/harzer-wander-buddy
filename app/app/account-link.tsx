@@ -19,7 +19,7 @@ import { useOfflineVisits } from '@/lib/offline-visits';
 import { clearVerifiedAuthScopes } from '@/lib/odata-etag-cache';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { clearPersistedQueryCache } from '@/lib/query-persistence';
-import { GrainOverlay } from '@/components/page-shell';
+import { GrainOverlay } from '@/components/grain-overlay';
 
 const buddyCelebrating = require('@/assets/images/buddy/stamp-success-badge.png');
 
