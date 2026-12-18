@@ -528,6 +528,8 @@ export function ProfileView({
   const selectedFrame = badges.data?.entries.find(entry => entry.id === badges.data?.selection.frame)?.frame;
   const selectedTitle = badgeTitle(badges.data);
   const actionCard = data.actionCard;
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const own = data.mode === 'self';
   const [showAllVisits, setShowAllVisits] = useState(false);
   const [showAllFriends, setShowAllFriends] = useState(false);
   const [showAllStamps, setShowAllStamps] = useState(false);
@@ -761,6 +763,27 @@ export function ProfileView({
           </View>
         ) : null}
 
+        {!own && (
+          <View accessibilityRole="tablist" style={styles.profileTabs}>
+            {['Übersicht', 'Stempelvergleich'].map((label, index) => {
+              const selected = comparisonOpen === (index === 1);
+              return (
+                <Pressable
+                  key={label}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected }}
+                  onPress={() => setComparisonOpen(index === 1)}
+                  style={[styles.countChip, styles.profileTab, selected && styles.countChipActive]}>
+                  <Text style={[styles.countChipLabel, selected && styles.countChipLabelActive]}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        {(own || !comparisonOpen) && <>
         <BadgeProfileSection album={badges.data} error={badges.error} own={data.mode === 'self'} />
         {data.achievements && data.achievements.length > 0 ? (
           <ProfileSection title="Erfolge & Meilensteine">
@@ -886,7 +909,9 @@ export function ProfileView({
           </ProfileSection>
         ) : null}
 
-        <ProfileSection title={data.stampsTitle || 'Stempelstellen'}>
+        </>}
+
+        {(own || comparisonOpen) && <ProfileSection title={data.stampsTitle || 'Stempelstellen'}>
           {data.showDeferredSkeletons ? (
             <>
               <View style={styles.skeletonChipRow}>
@@ -1005,7 +1030,7 @@ export function ProfileView({
               <Text style={styles.emptyText}>{data.emptyStampText}</Text>
             )
           ) : null}
-        </ProfileSection>
+        </ProfileSection>}
 
         {hapticSettings ? (
           <ProfileSection title="Vibration">
@@ -1547,6 +1572,8 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     padding: 0,
   },
+  profileTabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  profileTab: { flexGrow: 1, alignItems: 'center' },
   countChip: {
     backgroundColor: AppColors.subtle,
     minHeight: Layout.touchTarget,
