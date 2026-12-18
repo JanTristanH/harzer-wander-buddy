@@ -13,6 +13,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/empty-state';
@@ -34,7 +35,8 @@ import {
 import { getFloatingActionBottomOffset } from '@/lib/tab-bar-layout';
 import { queryKeys, useFriendsOverviewQuery } from '@/lib/queries';
 
-type FriendFilter = 'friends' | 'requests' | 'sent';
+const FILTERS = ['friends', 'requests', 'sent'] as const;
+type FriendFilter = (typeof FILTERS)[number];
 
 const FILTER_LABELS: Record<FriendFilter, string> = {
   friends: 'Meine Freunde',
@@ -90,6 +92,22 @@ export default function FriendsScreen() {
   const isRefreshing = isFetching && !isPending;
   const blockingError = !data ? error : null;
   const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom);
+
+  const swipe = Gesture.Pan()
+    .maxPointers(1)
+    .activeOffsetX([-12, 12])
+    .failOffsetY([-10, 10])
+    .runOnJS(true)
+    .onEnd(({ translationX, translationY }, success) => {
+      if (!success || Math.abs(translationX) < 48 || Math.abs(translationX) <= Math.abs(translationY)) {
+        return;
+      }
+      const next = FILTERS[FILTERS.indexOf(activeFilter) + (translationX < 0 ? 1 : -1)];
+      if (next) {
+        setActiveFilter(next);
+        scrollRef.current?.scrollTo({ y: 0, animated: false });
+      }
+    });
 
   const requestsLabel = `Anfragen (${data?.incomingRequestCount ?? 0})`;
   const sentLabel = `Gesendet${data && data.outgoingRequestCount > 0 ? ` (${data.outgoingRequestCount})` : ''}`;
@@ -162,8 +180,8 @@ export default function FriendsScreen() {
   }
 
   return (
-    <SafeAreaView edges={['top']} style={styles.safeArea}>
-      <View style={styles.screen}>
+    <GestureDetector gesture={swipe} touchAction="pan-y">
+      <SafeAreaView edges={['top']} style={styles.safeArea}>
         <ScrollView
           ref={scrollRef}
           keyboardShouldPersistTaps="handled"
@@ -337,17 +355,13 @@ export default function FriendsScreen() {
           />
         ) : null}
         <FriendSearchModal search={friendSearch} />
-      </View>
-    </SafeAreaView>
+      </SafeAreaView>
+    </GestureDetector>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: {
-    flex: 1,
-    backgroundColor: AppColors.background,
-  },
-  screen: {
     flex: 1,
     backgroundColor: AppColors.background,
   },
