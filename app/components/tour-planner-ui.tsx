@@ -411,11 +411,20 @@ export function TourRouteMap({
             );
           })}
       </MapView>
-      {segments.length > 0 && <View pointerEvents="none" style={{position:'absolute',top:12,left:12,backgroundColor:'#ffffff',borderRadius:12,paddingHorizontal:10,paddingVertical:7,gap:4}}>
-        {(['walk','drive'] as const).filter(mode => segments.some(segment => segment.mode === mode)).map(mode => <View key={mode} style={{flexDirection:'row',alignItems:'center',gap:6}}>
-          <Feather name="arrow-right" color={TOUR_ROUTE_STYLES[mode].color} size={18}/><Text style={{fontSize:12,color:'#263526',fontWeight:'600'}}>{TOUR_ROUTE_STYLES[mode].label}</Text>
-        </View>)}
-      </View>}
+      {segments.length > 0 && (
+        <View pointerEvents="none" style={ui.routeLegend}>
+          {(['walk', 'drive'] as const).map(mode => {
+            if (!segments.some(segment => segment.mode === mode)) return null;
+            const { color, label } = TOUR_ROUTE_STYLES[mode];
+            return (
+              <View key={mode} style={ui.legendItem}>
+                <View style={[ui.legendLine, { backgroundColor: color }]} />
+                <Text style={ui.legendLabel}>{label}</Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
       <Pressable
         onPress={fit}
         accessibilityRole="button"
@@ -475,6 +484,18 @@ export const ui = StyleSheet.create({
     gap: 12,
     backgroundColor: '#e6eee4',
   },
+  routeLegend: {
+    position: 'absolute',
+    top: 12,
+    left: 0,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    gap: 3,
+  },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendLine: { width: 22, height: 4 },
+  legendLabel: { fontSize: 12, color: '#263526' },
   fitButton: {
     position: 'absolute',
     top: 12,
