@@ -12,15 +12,15 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [x] **Avatar-Vorschau aktualisieren.** Mit ausgewähltem Luchs bleibt der obere Vorschaukreis leer. (16.12., 22:18) [Bild](bilder/16_2218_avatar_icon.jpeg) Korrektur umgesetzt (Vorschau nutzt das gebündelte Bild statt der `file:///android_res/`-URI), auf Android 15 mit Luchs und Fuchs geprüft. ([Web-Screenshot](../../screenshots/avatar-vorschau/luchs-vorschau.png))
 - [x] **Speichern des Standardavatars auf Android reparieren.** Beim Weitergehen mit dem Luchs scheitert `Context.renderAsync` am Laden von `lynx.png` als Bitmap. (16.12., 22:18) [Bild](bilder/16_2218_avatar_speichern.jpeg)
 - [x] **Links im Ablauf prüfen.** Die Notiz „Links in den Screens dir nicht müssen“ braucht eine Zuordnung. Der Gast-Screenshot zeigt Impressum, Datenschutz und Nutzungshinweise. (16.12., 22:20) [Bild](bilder/16_2215_anmeldung.jpeg)
-- [ ] **Fehlendes SSO auf Mobilgeräten prüfen.** Erwarteten Anbieter oder Anmeldeweg klären. (16.12., 22:50) Ursache geklärt: Die APK wurde vor dem Anlegen von `EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS=google` in der EAS-Umgebung `preview` gebaut. Ein neuer nativer Preview-Build ist nötig, ein OTA-Update reicht nicht. [Diagnose](mobiles-sso.md)
+- [x] **Fehlendes SSO auf Mobilgeräten prüfen.** (16.12., 22:50) Die ursprüngliche APK wurde vor dem Anlegen von `EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS=google` in der EAS-Umgebung `preview` gebaut. Google-SSO wurde auf einem Mobilgerät erfolgreich geprüft. [Diagnose](mobiles-sso.md)
 
 ## Stempelstellen und Stempeln
 
-- [ ] **Horizontales Scrollen der Filter sichtbar machen.** In der Stempelstellenliste und im Stempelvergleich fremder Profile per Randverlauf, Schatten oder Scrollhinweis zeigen, dass weitere Filter vorhanden sind. (16.12., 22:13 und 22:48) [Stempelstellen](bilder/16_2213_filterleiste.jpeg) · [Profilvergleich](bilder/16_2248_filterverlauf.jpeg)
+- [x] **Horizontales Scrollen der Filter sichtbar machen.** In der Stempelstellenliste und im Stempelvergleich fremder Profile per Randverlauf, Schatten oder Scrollhinweis zeigen, dass weitere Filter vorhanden sind. (16.12., 22:13 und 22:48) [Stempelstellen](bilder/16_2213_filterleiste.jpeg) · [Profilvergleich](bilder/16_2248_filterverlauf.jpeg) Der Randverlauf ist in der Stempelstellenliste und im Profilvergleich umgesetzt. [PR #225](https://github.com/JanTristanH/harzer-wander-buddy/pull/225)
 - [x] **Quellenzeile bei Sonderstempeln entfernen.** Die gesamte Zeile „Quelle“ aus der Sonderstempelansicht entfernen. Das geteilte „Kleine Schloss Blankenburg“ ist das Beispiel aus dem Test. (16.12., 22:12–22:14) Erledigt: Die Zeile „Offizielle Quelle · geprüft am …“ ist aus der Sonderstempelkarte entfernt, Jest-Test ergänzt und im Web am „Kleinen Schloss Blankenburg“ geprüft. [Screenshot](../../screenshots/sonderstempel-ohne-quellenzeile.png)
-- [ ] **Feedback beim normalen Stempeln stabilisieren.** Defekte Animation, Flackern, Synchronisierung und doppelte Erfolgsmeldung prüfen. Liste und Karte sollen den neuen Zustand ohne Flackern zeigen und die vorgesehene Animation abspielen. (16.12., 22:26–22:27)
+- [x] **Feedback beim normalen Stempeln stabilisieren.** Defekte Animation, Flackern, Synchronisierung und doppelte Erfolgsmeldung prüfen. Liste und Karte sollen den neuen Zustand ohne Flackern zeigen und die vorgesehene Animation abspielen. (16.12., 22:26–22:27) Erfolgsmeldung, Animation und Synchronisierung korrigiert. Native Haptik und Verhalten in der Android-APK noch am Gerät prüfen. [PR #272](https://github.com/JanTristanH/harzer-wander-buddy/pull/272) · [PR #273](https://github.com/JanTristanH/harzer-wander-buddy/pull/273)
 - [x] **Besuche in Stempeldetails weiter oben anzeigen.** Änderungen nach dem Stempeln sollen dort sofort erkennbar sein. (16.12., 22:27)
-- [ ] **Stempelheft-Fotos zoombar machen.** In der Fotoansicht die Doppelseite vergrößern können. (16.12., 22:43) [Bild](bilder/16_2243_fotozoom.jpeg)
+- [x] **Stempelheft-Fotos zoombar machen.** In der Fotoansicht die Doppelseite vergrößern können. (16.12., 22:43) [Bild](bilder/16_2243_fotozoom.jpeg) Pinch-Zoom, Doppeltipp und Verschieben in der vergrößerten Ansicht sind umgesetzt. [PR #224](https://github.com/JanTristanH/harzer-wander-buddy/pull/224)
 - [ ] **Einzeln gespeicherte Stempel auf weißem Hintergrund prüfen.** Gewünschtes Speicherformat und Hintergrund für den Ablauf am Stempelheft klären. (16.12., 22:43)
 - [x] **Abschluss des Stempelheft-Ablaufs sichtbar machen.** Einen Erfolgsschritt mit einem klaren Weg aus dem Ablauf vorsehen. (16.12., 22:43) In Expo Web mit synthetischem Foto und simulierter API geprüft. [Abschluss mit Rückkehr zur Stempelliste](../../screenshots/stempelheft/abschluss.png)
 - [x] **Kopfbereich der Mehrfachauswahl fixieren.** „Auswählen“ und die Aktionen müssen beim Scrollen sichtbar und vollständig bedienbar bleiben. (17.12., 08:53) [Bild](bilder/17_0853_auswaehlen.jpeg) [Web-Aufnahmen vom 17.12.](../../screenshots/mehrfachauswahl-kopf/README.md) und Jest-Test der React-Native-Komponente. Kein erneuter APK-Test.
@@ -31,7 +31,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [x] **Leichtes haptisches Feedback am Zeitregler ergänzen.** (16.12., 22:20) [Bild](bilder/16_2220_zeitregler.jpeg) Leichter Impuls und „Aus“ mit gemockter Haptik-API geprüft. Gerätetest steht aus.
 - [x] **Eingaben bei offener Android-Tastatur sichtbar halten.** Im Tourenassistenten verdeckt die Tastatur den Eingabebereich unter „Zeit & Start“. (16.12., 22:21) [Bild](bilder/16_2221_tastatur.jpeg)
 - [ ] **„Weitere Optionen“ in der Tourenautomatik prüfen.** Die Optionen wurden als unnötig empfunden. (16.12., 22:21)
-- [ ] **Initialen Kartenzoom der Tourenvorschläge korrigieren.** Bei „Runde bei Liebesbank“ war die Karte zunächst auf Deutschland herausgezoomt. (16.12., 22:22) [Bild](bilder/16_2222_kartenzoom.jpeg)
+- [ ] **Initialen Kartenzoom der Tourenvorschläge korrigieren.** Bei „Runde bei Liebesbank“ war die Karte zunächst auf Deutschland herausgezoomt. (16.12., 22:22) [Bild](bilder/16_2222_kartenzoom.jpeg) Die Korrektur ist im offenen PR. Die erste Einpassung auf Android noch am Gerät prüfen. [PR #277](https://github.com/JanTristanH/harzer-wander-buddy/pull/277)
 - [ ] **Android-Absturz beim Öffnen der Tourenvorschläge reproduzieren.** Der Absturz wurde zusammen mit dem falschen Startzoom gemeldet. (16.12., 22:22) [Bild davor](bilder/16_2222_kartenzoom.jpeg)
 - [x] **Vorschlagsnavigation besser bedienbar machen.** Links- und Rechts-Tasten vergrößern und die Position in der Reihenfolge klar anzeigen. Web/Jest geprüft, APK-Test offen. (16.12., 22:23) [Bild](bilder/16_2222_kartenzoom.jpeg)
 - [ ] **GIF nach Tabwechsel erneut abspielen.** Betroffenes GIF und Tabwechsel klären. (16.12., 22:32)
@@ -42,7 +42,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [x] **Touraktionsdialog bei einem Tipp daneben schließen.** (16.12., 22:37) [Bild](bilder/16_2236_touraktionen.jpeg)
 - [x] **Buddy-Empfehlungen mit Routenvorschau versehen.** In der Tourenliste fehlt links neben dem Text die Vorschau. Die Notiz nennt die Strecke ohne Kartenhintergrund als gewünschte Darstellung. (16.12., 22:38) [Bild](bilder/16_2238_buddyempfehlung.jpeg)
 - [x] **Ersteller einer Tour sichtbar machen.** (16.12., 22:38) [Tourdetails](../../screenshots/tour-ersteller.png) · Geprüft mit Jest und isoliert in Chrome mit Testdaten, kein APK-Test.
-- [ ] **Tour-Bottom-Sheet weiter einklappen können.** Der kleinste Zustand lässt noch zu viel Fläche belegt. (16.12., 22:39)
+- [ ] **Tour-Bottom-Sheet weiter einklappen können.** Der kleinste Zustand lässt noch zu viel Fläche belegt. (16.12., 22:39) Das Einklappen bis zum Griff ist im offenen PR. [PR #277](https://github.com/JanTristanH/harzer-wander-buddy/pull/277)
 - [x] **Position beim Zurückgehen aus einer Tour erhalten.** Den vorherigen Stand im Touren-Tab wiederherstellen, einschließlich Untertab und Scrollposition, soweit relevant. (17.12., 08:52) Geprüft in Expo Web mit Chromium und simulierten Touren. „Entdecken“ und die Scrollposition blieben beim Zurückgehen erhalten.
 - [x] **Erstellungsanimation der Tourenautomatik mindestens einmal vollständig abspielen.** (17.12., 09:01) Geprüft mit Jest und isoliert in Expo Web (Chrome, simulierte Antworten), nicht auf Android.
 - [x] **„Wandern“-Legende als Kartenhinweis gestalten.** Die Anzeige links oben wirkt wie eine Schaltfläche. (17.12., 09:01) [Bild](bilder/17_0901_legende.jpeg)
@@ -51,7 +51,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 
 - [ ] **Auffälligen Filterzustand eingrenzen.** Die Notiz „Filter komisch“ folgt auf den Stempel-/Kartenablauf. Betroffene Ansicht und konkreten Filter klären. (16.12., 22:28)
 - [x] **Leeren Kartenausschnitt verständlich behandeln.** Wenn kein POI sichtbar ist, einen Hinweis mit einer Aktion zum Zurücksetzen anbieten. (16.12., 22:29) [Hinweis](../../screenshots/leerer-kartenausschnitt/hinweis.png) und [Zurücksetzen](../../screenshots/leerer-kartenausschnitt/reset.png) in Expo Web mit Chrome und simulierten Gastdaten geprüft. Kein erneuter APK-Test.
-- [ ] **Google-Maps-Anzeige unten links prüfen.** Klären, ob das Logo vom Touren-Bottom-Sheet abgeschnitten wird, wie es im Screenshot aussieht, oder etwas anderes gemeint ist. (16.12., 22:51) [Kartenansicht](bilder/16_2222_kartenzoom.jpeg)
+- [ ] **Google-Maps-Anzeige unten links prüfen.** Klären, ob das Logo vom Touren-Bottom-Sheet abgeschnitten wird, wie es im Screenshot aussieht, oder etwas anderes gemeint ist. (16.12., 22:51) [Kartenansicht](bilder/16_2222_kartenzoom.jpeg) Den Abstand zum Logo auf Android mit dem Stand aus dem offenen PR prüfen. [PR #277](https://github.com/JanTristanH/harzer-wander-buddy/pull/277)
 - [ ] **Android-Cache in der aktuellen APK nachmessen.** Der Screenshot der älteren Version 2.2.0 zeigt 97,78 MB Cache und 406 MB Gesamtbelegung. (17.12., 07:42) [Bild](bilder/17_0742_cache.jpeg)
 - [x] **Parkplatzmarker so deutlich wie Stempelmarker hervorheben.** (17.12., 08:40) Geprüft mit Leaflet-Canvas in Chrome (isoliert, ohne Kartenkacheln) und nativen Jest-Komponententests. APK offen.
 - [ ] **Position der Offline-Karte in der Oberfläche überarbeiten.** Sie ist zu präsent. Gewünschten Zugang und Erwartungen an bereits gecachte Kartendaten klären. (17.12., 08:50)
@@ -68,7 +68,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [ ] **Themenhefte und Themenwege für Nicht-Admins prüfen.** Klären, ob der betreffende Einstieg Admins vorbehalten sein soll. (16.12., 22:47)
 - [x] **Platz für den Profilrahmen beim Android-Kaltstart von Anfang an reservieren.** Der später gerenderte Rahmen verschiebt den Inhalt. (17.12., 07:31)
 - [x] **Annahme einer Freundschaftsanfrage sichtbar bestätigen.** Die Anfrage verschwindet derzeit unmittelbar. Einen sichtbaren Status „Angenommen“ oder einen animierten Übergang in die Freundesliste prüfen. (17.12., 08:43)
-- [ ] **Fremde Nutzerprofile übersichtlicher gliedern.** Tabs wurden als mögliche Struktur vorgeschlagen. (17.12., 08:44)
+- [x] **Fremde Nutzerprofile übersichtlicher gliedern.** Tabs wurden als mögliche Struktur vorgeschlagen. (17.12., 08:44) Fremde Profile sind in Übersicht und Stempelvergleich gegliedert. [PR #276](https://github.com/JanTristanH/harzer-wander-buddy/pull/276)
 - [x] **Profilauswahl bei Meldungen verständlicher machen.** Name und Bild anzeigen, die technische ID aus der Oberfläche entfernen und die Auswahl nach erfolgreicher Meldung zurücksetzen. (17.12., 08:45)
 - [x] **Profilauswahl beim Blockieren anpassen.** Name verwenden, das Bild ausblenden und das Zurücksetzen der Auswahl wie beim Melden prüfen. (17.12., 08:45)
 
@@ -77,7 +77,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [ ] **Pfeile vereinheitlichen.** Die Notiz nennt inkonsistente Pfeile. Betroffene Ansichten und Pfeiltypen klären. (16.12., 22:45)
 - [ ] **Darstellung von Umlauten prüfen.** Die Notiz nennt „Ös und äs“. Betroffenen Text oder Suchablauf klären. (17.12., 08:42)
 - [x] **Social Preview des App-Einladungslinks verbessern.** Die Vorschau zeigt „Harzer Wanderbuddy App öffnen“. Das Vorschau-Motiv und den Text für geteilte Einladungen prüfen. (17.12., 08:48)
-- [ ] **Defektmeldungen für Admins zentral verwaltbar machen.** Alle Meldungen einsehen und eine automatisch erstellte Meldung entfernen können. (17.12., 08:58)
+- [ ] **Defektmeldungen für Admins zentral verwaltbar machen.** Alle Meldungen einsehen und eine automatisch erstellte Meldung entfernen können. (17.12., 08:58) Verwaltung und Archiv sind im offenen PR. Die Android-Prüfung steht aus. [PR #278](https://github.com/JanTristanH/harzer-wander-buddy/pull/278)
 
 ## Rückfragen
 
