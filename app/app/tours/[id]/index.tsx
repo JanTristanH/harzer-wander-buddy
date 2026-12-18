@@ -3075,7 +3075,7 @@ function ClassicTourEditor() {
       (isOffline && normalizedSearchQuery.length > 0));
 
   return (
-    <SafeAreaView style={styles.safeArea} {...(isEditMode && (selectedMapItem || selectedExternalPlace) ? outsideTapHandlers : {})}>
+    <SafeAreaView style={styles.safeArea} {...(isEditMode && !isRemoveVisitDialogOpen && (selectedMapItem || selectedExternalPlace) ? outsideTapHandlers : {})}>
       <StampingSuccessToast
         message="Tour erfolgreich gespeichert."
         onHide={() => setIsSaveSuccessToastVisible(false)}
