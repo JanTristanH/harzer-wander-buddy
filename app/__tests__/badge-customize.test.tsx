@@ -176,6 +176,7 @@ test('disables offline saving and slot edits', async () => {
   expect(saveBadgeProfile).not.toHaveBeenCalled();
   expect(updateCurrentUserProfile).not.toHaveBeenCalled();
   expect(screen.getByLabelText('Profilabzeichen 2 hinzufügen')).toBeDisabled();
+  expect(screen.getByText('Rahmen ändern')).toBeDisabled();
 });
 test('preserves an unsaved inline name during background profile refresh', async () => {
   const { rerender } = render(<Customize />);
@@ -253,4 +254,26 @@ test('uses one photo action and marks the selected title explicitly', async () =
   fireEvent.press(screen.getByRole('radio', { name: 'Kein Titel' }));
   expect(screen.getByRole('radio', { name: 'Kein Titel' })).toBeChecked();
   expect(screen.getByText('✓ Kein Titel')).toBeTruthy();
+});
+
+test('keeps frame and swapped badges together when retrying a failed save', async () => {
+  (saveBadgeProfile as jest.Mock).mockRejectedValueOnce(new Error('Speichern fehlgeschlagen'));
+  render(<Customize />);
+  fireEvent.press(await screen.findByText('Rahmen ändern'));
+  expect(screen.getByLabelText('Rahmen Wanderkönig')).toBeDisabled();
+  fireEvent.press(screen.getByLabelText('Rahmen Silber'));
+  fireEvent.press(screen.getByLabelText('Profilabzeichen 2 hinzufügen'));
+  fireEvent.press(screen.getByLabelText('Silber'));
+  fireEvent.press(screen.getByLabelText('Gold bearbeiten'));
+  fireEvent.press(screen.getByLabelText('Silber, Mit Platz 2 tauschen'));
+  fireEvent.press(screen.getByText('Änderungen speichern'));
+  await screen.findByText('Speichern fehlgeschlagen');
+  expect(mockRouter.replace).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByText('Änderungen speichern'));
+  await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+  for (const attempt of [1, 2]) {
+    expect(saveBadgeProfile).toHaveBeenNthCalledWith(attempt, 'token', {
+      featured: ['silver', 'gold'], title: 'wanderer', frame: 'silver',
+    });
+  }
 });

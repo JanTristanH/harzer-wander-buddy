@@ -62,7 +62,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 
 - [x] **Ladezustand auf die gesendete Freundschaftsanfrage begrenzen.** Beim Senden in „Freunde finden“ gehen aktuell alle Anfrage-Buttons gleichzeitig in den Ladezustand. Nur der Button beim ausgewählten Profil soll den Sendevorgang anzeigen. (16.12., 22:40) [Bild](bilder/16_2240_freundschaftsanfragen.png)
 - [x] **Freunde-Untertabs per horizontalem Swipe wechseln.** (16.12., 22:41)
-- [ ] **Profilrahmen am Profilbild auswählen und Abzeichenplätze tauschen können.** Der obere Profilbereich soll die Rahmenauswahl anbieten. Bereits platzierte Abzeichen sollen sich zwischen den sichtbaren Plätzen vertauschen lassen. (16.12., 22:45) [Profilrahmen](bilder/16_2245_profilrahmen.jpeg) · [Abzeichenplätze](bilder/17_profilabzeichen.jpeg)
+- [x] **Profilrahmen am Profilbild auswählen und Abzeichenplätze tauschen können.** Der obere Profilbereich soll die Rahmenauswahl anbieten. Bereits platzierte Abzeichen sollen sich zwischen den sichtbaren Plätzen vertauschen lassen. (16.12., 22:45) [Profilrahmen](bilder/16_2245_profilrahmen.jpeg) · [Abzeichenplätze](bilder/17_profilabzeichen.jpeg) Geprüft in Expo Web mit Chromium und Testdaten (414 × 896).
 - [x] **Öffnen der „Technischen Details“ reparieren.** Der Eintrag im Profil reagierte im Test nicht wie erwartet. (16.12., 22:46)
 - [x] **Vibrationseinstellung vereinfachen.** Nur „An“ mit starker Vibration und „Aus“ anbieten. Test-Button entfernen. (16.12., 22:46)
 - [ ] **Themenhefte und Themenwege für Nicht-Admins prüfen.** Klären, ob der betreffende Einstieg Admins vorbehalten sein soll. (16.12., 22:47)
