@@ -502,6 +502,8 @@ service api @(requires: 'authenticated-user') {
             } where latitude is not null and longitude is not null;
 
 
+    // READ is narrowed in srv/community-safety.js to the own visits and those of mutual
+    // friends (admins: all). @restrict cannot express the friendship lookup.
     entity Stampings @(restrict: [
         {
             grant: 'READ',

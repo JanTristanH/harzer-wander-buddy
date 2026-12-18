@@ -122,6 +122,9 @@ export default function FriendProfileScreen() {
     });
 
     const firstName = data.name.split(' ')[0] || data.name;
+    // The backend shares visits only between mutual friends (admins keep operator access).
+    const visitsHidden = data.relationship !== 'friend' && !isAdmin;
+    const hiddenVisitsText = 'Besuche sind nur für Freunde sichtbar.';
     const timelinePreview = buildTimelinePreview(data.stampings ?? []);
     const subtitleBase = data.collectorSinceYear
       ? `Wandert seit ${data.collectorSinceYear}`
@@ -148,9 +151,9 @@ export default function FriendProfileScreen() {
       avatarColor: '#dde9df',
       avatarImage: data.picture,
       stats: [
-        { label: 'Besucht', value: String(visitedCount) },
-        { label: 'Abschluss', value: `${completionPercent}%` },
-        { label: 'Gemeinsam', value: String(sharedVisitedCount) },
+        { label: 'Besucht', value: visitsHidden ? '–' : String(visitedCount) },
+        { label: 'Abschluss', value: visitsHidden ? '–' : `${completionPercent}%` },
+        { label: 'Gemeinsam', value: visitsHidden ? '–' : String(sharedVisitedCount) },
       ],
       actionCard:
         data.relationship === 'friend'
@@ -326,13 +329,13 @@ export default function FriendProfileScreen() {
                 },
               },
       latestVisits: data.latestVisits,
-      latestVisitsEmptyText: 'Dieses Profil hat noch keine Besuche.',
+      latestVisitsEmptyText: visitsHidden ? hiddenVisitsText : 'Dieses Profil hat noch keine Besuche.',
       onVisitPress: (stampId) => router.push(`/stamps/${stampId}` as never),
       timeline: {
         thisWeek: timelinePreview.thisWeek,
         thisMonth: timelinePreview.thisMonth,
-        weekEmptyText: 'Diese Woche gab es noch keine Besuche.',
-        monthEmptyText: 'In diesem Monat gab es noch keine Besuche.',
+        weekEmptyText: visitsHidden ? hiddenVisitsText : 'Diese Woche gab es noch keine Besuche.',
+        monthEmptyText: visitsHidden ? hiddenVisitsText : 'In diesem Monat gab es noch keine Besuche.',
         onOpenAll: () => router.push(`/profile/timeline/${encodeURIComponent(data.userId)}` as never),
       },
       friendsList: {
@@ -361,7 +364,7 @@ export default function FriendProfileScreen() {
         otherVisited: item.userVisited,
       })),
       onStampPress: (stampId) => router.push(`/stamps/${stampId}` as never),
-      emptyStampText: 'Für diesen Vergleich gibt es gerade keine Stempelstellen.',
+      emptyStampText: visitsHidden ? hiddenVisitsText : 'Für diesen Vergleich gibt es gerade keine Stempelstellen.',
       onRefresh: () => {
         void (async () => {
           setIsPullRefreshing(true);
@@ -381,7 +384,7 @@ export default function FriendProfileScreen() {
         isFetching && !isPending ? 'Aktualisiere Profildaten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
     };
-  }, [accessToken, activeFilter, addFriend, canPerformWrites, data, handleMutationError, invalidateRelationshipQueries, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds, userId]);
+  }, [accessToken, activeFilter, addFriend, canPerformWrites, data, handleMutationError, invalidateRelationshipQueries, isAdmin, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds, userId]);
 
   if (!userId) {
     return <ProfileErrorState body="Keine Benutzer-ID uebergeben." title="Profil konnte nicht geladen werden" />;
