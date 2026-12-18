@@ -2,7 +2,7 @@ import Svg, { Path } from 'react-native-svg';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { BuddyColors, Design } from '@/constants/theme';
 import { StampCatalogFilters } from '@/components/stamp-catalog-filters';
-import { MAP_DETAIL_LONGITUDE_DELTA, isMapStampVisible } from '@/lib/map-stamp-visibility';
+import { filtersForRequestedStamp, MAP_DETAIL_LONGITUDE_DELTA, isMapStampVisible } from '@/lib/map-stamp-visibility';
 import { isSpecialStamp, stampThemes, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
@@ -1891,11 +1891,14 @@ export default function MapScreen() {
       return;
     }
 
+    const filters = filtersForRequestedStamp(requestedItem, stampType, stampTheme);
+    setStampType(filters.type);
+    setStampTheme(filters.theme);
     setShowStamps(true);
     setVisitFilter('all');
     focusItemOnMap(requestedItem);
     handledRequestedStampIdRef.current = requestedStampId;
-  }, [focusItemOnMap, isMapReady, requestedStampId, stampItems]);
+  }, [focusItemOnMap, isMapReady, requestedStampId, stampItems, stampTheme, stampType]);
 
   useEffect(() => {
     if (!requestedParkingId) {
