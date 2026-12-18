@@ -202,8 +202,10 @@ function register(service) {
         matched,
         unmatched,
       });
+    // Resolved generations retain their reviews. A recurrence gets a fresh UUID.
     const previous = await SELECT.from(StampNotices).where({
       source: "official",
+      status: { in: ["approved", "removed"] },
     }).forUpdate();
     for (const entry of matched) {
       const old = previous.find(
@@ -228,7 +230,6 @@ function register(service) {
     if (!unmatched.length) {
       for (const old of previous.filter(
         (n) =>
-          ["approved", "removed"].includes(n.status) &&
           !matched.some(
             (e) => e.sourceKey === n.sourceKey && e.stamp_ID === n.stamp_ID,
           ),
