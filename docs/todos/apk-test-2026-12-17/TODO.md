@@ -40,7 +40,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 - [ ] **Vollbildmodus der Tour prüfen.** Die korrigierte Chatnotiz lautet „Vollbild geht … nicht“. (16.12., 22:36) [Touransicht](bilder/16_2236_touraktionen.jpeg)
 - [ ] **„Tour teilen“ direkt erreichbar machen.** Die Teilen-Aktion in der Touransicht analog zur Teilen-Aktion bei POIs direkt anzeigen. (16.12., 22:36)
 - [ ] **Touraktionsdialog bei einem Tipp daneben schließen.** (16.12., 22:37) [Bild](bilder/16_2236_touraktionen.jpeg)
-- [ ] **Buddy-Empfehlungen mit Routenvorschau versehen.** In der Tourenliste fehlt links neben dem Text die Vorschau. Die Notiz nennt die Strecke ohne Kartenhintergrund als gewünschte Darstellung. (16.12., 22:38) [Bild](bilder/16_2238_buddyempfehlung.jpeg)
+- [x] **Buddy-Empfehlungen mit Routenvorschau versehen.** In der Tourenliste fehlt links neben dem Text die Vorschau. Die Notiz nennt die Strecke ohne Kartenhintergrund als gewünschte Darstellung. (16.12., 22:38) [Bild](bilder/16_2238_buddyempfehlung.jpeg)
 - [ ] **Ersteller einer Tour sichtbar machen.** (16.12., 22:38)
 - [ ] **Tour-Bottom-Sheet weiter einklappen können.** Der kleinste Zustand lässt noch zu viel Fläche belegt. (16.12., 22:39)
 - [ ] **Position beim Zurückgehen aus einer Tour erhalten.** Den vorherigen Stand im Touren-Tab wiederherstellen, einschließlich Untertab und Scrollposition, soweit relevant. (17.12., 08:52)
