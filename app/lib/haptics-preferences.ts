@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
 export type HapticStrength = 'off' | 'strong';
-export type HapticEvent = 'poiAdded' | 'tabChange' | 'selectionChange';
+export type HapticEvent = 'poiAdded' | 'tabChange' | 'selectionChange' | 'dialChange';
 
 const HAPTIC_STRENGTH_STORAGE_KEY = '@hwb:haptic-strength';
 export const DEFAULT_HAPTIC_STRENGTH: HapticStrength = 'strong';
@@ -86,5 +86,7 @@ export async function triggerHaptic(event: HapticEvent) {
     return;
   }
 
-  await safeImpactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  await safeImpactAsync(
+    event === 'dialChange' ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium,
+  );
 }
