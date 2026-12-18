@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   field: { gap: 6 },
   fieldLabel: { color: BuddyColors.titleText, fontSize: 13, fontWeight: '600' },
   input: {
-    minHeight: 56, borderWidth: 1, borderColor: BuddyColors.inputBorder, borderRadius: 16, backgroundColor: '#FFFFFF',
+    minHeight: 56, borderWidth: 1, borderColor: BuddyColors.inputBorderStrong, borderRadius: 16, backgroundColor: '#FFFFFF',
     paddingHorizontal: 16, paddingVertical: 14, color: BuddyColors.titleText, fontSize: 17,
   },
   forgotLink: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
