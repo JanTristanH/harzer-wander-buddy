@@ -1,10 +1,11 @@
-import { toByteArray } from 'base64-js';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
+import { PageButton, PageShell } from '@/components/page-shell';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
+import { loadImagePicker, readPhoto } from '@/lib/booklet-photo';
 import { useAuth } from '@/lib/auth';
 import { createStamping, type Stampbox } from '@/lib/api';
 import { useAuthorizedRequest, useStampsOverviewQuery } from '@/lib/queries';
@@ -12,16 +13,6 @@ import {
   bookletPage, columns, detectInk, editCapture, nextFirst, pageProjection, rows, scanPages, selectedStamps,
   validCorners, type Capture, type Point, type ScanPage,
 } from '@/lib/booklet-scan';
-
-async function readPhoto(uri: string) {
-  const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
-  const { decode } = await import('jpeg-js');
-  const photo = await manipulateAsync(uri, [{ resize: { width: 900 } }],
-    { format: SaveFormat.JPEG, compress: 0.94, base64: true });
-  if (!photo.base64 || photo.height > 2400) throw new Error();
-  const pixels = decode(toByteArray(photo.base64), { useTArray: true });
-  return { uri: photo.uri, pixels };
-}
 
 function Action({ label, onPress, disabled, secondary }: {
   label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
@@ -85,6 +76,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
   const [points, setPoints] = useState<Point[] | null>(null);
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState('');
+  const [finished, setFinished] = useState(false);
   const [saved, setSaved] = useState<string[]>([]);
   const frame = useRef({ width: 0, height: 0 });
   const scroll = useRef<ScrollView>(null);
@@ -110,7 +102,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
     setMessage('');
     setBusy('Fotos laden …');
     try {
-      const picker = await import('expo-image-picker');
+      const picker = await loadImagePicker();
       if (!gallery && Platform.OS !== 'web' && !(await picker.requestCameraPermissionsAsync()).granted) {
         setMessage('Erlaube den Kamerazugriff in den Einstellungen oder wähle vorhandene Fotos.');
         return;
@@ -221,16 +213,27 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
       }
       setPages([]);
       setBatch([]);
-      go(-1);
+      setFinished(true);
       urls.current.forEach(uri => URL.revokeObjectURL(uri));
       urls.current.clear();
-      setMessage(`${completed} neue Stempel gespeichert.`);
     } catch {
-      setMessage(`${completed} gespeichert. Bitte prüfe die übrigen Felder und versuche es erneut.`);
+      setMessage(`${saved.length + completed} gespeichert. Bitte prüfe die übrigen Felder und versuche es erneut.`);
     } finally {
       await client.invalidateQueries();
       setBusy('');
     }
+  }
+
+  if (finished) {
+    const summary = saved.length === 0 ? 'Alle ausgewählten Stempel waren schon in deiner Liste.'
+      : saved.length === 1 ? '1 neuer Stempel wurde gespeichert.'
+        : `${saved.length} neue Stempel wurden gespeichert.`;
+    return <Modal visible onRequestClose={onClose} animationType="slide">
+      <PageShell eyebrow="Stempelheft" title={saved.length ? 'Stempel gespeichert' : 'Schon gesammelt'}
+        subtitle={summary} onBack={onClose} maxWidth={520}>
+        <PageButton label="Zur Stempelliste" onPress={onClose} variant="primary" />
+      </PageShell>
+    </Modal>;
   }
 
   return <Modal visible onRequestClose={() => !busy && onClose()} animationType="slide">
