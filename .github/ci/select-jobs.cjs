@@ -9,7 +9,18 @@ function documentation(path) {
   return /^(docs|founder)\/.*\.md$/i.test(path) ||
     /^(?:.*\/)?(?:README|CHANGELOG|AGENTS)\.md$/i.test(path) || path === 'app/xTODO.md';
 }
-function selectJobs(paths, force = false) {
+// Only feature PRs use the shorter path. Pushes and release PRs keep full coverage.
+function uiFile(path) {
+  return /^app\/(app|components|__tests__)\/.+\.tsx?$/.test(path) &&
+    !/(?:^|\/)(_layout|\+html|.*\.web|.*\.d)\.tsx?$/.test(path);
+}
+function relatedFiles(paths) {
+  const app = paths.filter(path => path.startsWith('app/') && !documentation(path));
+  if (!app.every(uiFile)) return [];
+  const files = app.map(path => path.slice(4));
+  return JSON.stringify(files).length <= 16000 ? files : [];
+}
+function selectJobs(paths, force = false, featurePR = false) {
   if (force || !Array.isArray(paths) || paths.length === 0) return all();
   const selected = Object.fromEntries(jobs.map(job => [job, false]));
   for (const path of paths) {
@@ -19,10 +30,16 @@ function selectJobs(paths, force = false) {
     if (path.startsWith('.github/')) return all();
     if (path.startsWith('app/__tests__/') || /^app\/jest\.(config|setup)\.js$/.test(path)) affected = ['app'];
     else if (path.startsWith('backend/hwb/test/')) affected = ['backend'];
-    else if (path.startsWith('app/')) affected = ['app', 'docker', 'static', 'preview'];
+    else if (featurePR && uiFile(path)) affected = ['app', 'preview'];
+    else if (featurePR && /^app\/(lib|hooks|constants)\//.test(path) && !path.endsWith('.web.ts') && !path.endsWith('.web.tsx')) {
+      affected = ['app', 'preview'];
+      if (['app/lib/static-website.ts', 'app/lib/query-persistence.ts'].includes(path)) affected.push('static');
+    } else if (path.startsWith('app/')) affected = ['app', 'docker', 'static', 'preview'];
     else if (path.startsWith('backend/')) affected = ['backend', 'docker', 'preview'];
     else if (path.startsWith('.agents/skills/hwb-sites-preview/')) affected = ['static'];
     else if (path === 'scripts/build-static-website.mjs') affected = ['static'];
+    else if (featurePR && /^scripts\/(prepare-backmerge-pr|prepare-promotion-pr|publish-prepared-releases)(\.test)?\.cjs$/.test(path)) affected = ['release'];
+    else if (featurePR && (path === 'scripts/export-public-stamps.py' || path.startsWith('scripts/tests/'))) continue;
     else if (path.startsWith('scripts/')) affected = ['release', 'preview'];
     else if (path.startsWith('deploy/')) affected = ['docker', 'preview'];
     else return all();
@@ -62,14 +79,21 @@ async function previewChangesRelevant({ github, context, pr }) {
 }
 if (require.main === module) {
   let selected;
+  let files = [];
   try {
     const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-    selected = process.env.FORCE_FULL === 'true' ? all() : selectJobs(changedPaths(process.env.GITHUB_EVENT_NAME, event));
+    const force = process.env.FORCE_FULL === 'true';
+    const paths = force ? [] : changedPaths(process.env.GITHUB_EVENT_NAME, event);
+    const featurePR = process.env.GITHUB_EVENT_NAME === 'pull_request' && event.pull_request.base.ref === 'develop' &&
+      event.pull_request.head.ref !== 'main';
+    selected = selectJobs(paths, force, featurePR);
+    if (featurePR && !force && !selected.docker && !selected.release) files = relatedFiles(paths);
   } catch (error) {
     console.warn(`Cannot safely determine changes; running all jobs: ${error.message}`);
     selected = all();
   }
   for (const [job, value] of Object.entries(selected)) appendFileSync(process.env.GITHUB_OUTPUT, `${job}=${value}\n`);
+  appendFileSync(process.env.GITHUB_OUTPUT, `related_files=${JSON.stringify(files)}\n`);
   console.log(selected);
 }
-module.exports = { selectJobs, changedPaths, documentation, previewChangesRelevant };
+module.exports = { relatedFiles, selectJobs, changedPaths, documentation, previewChangesRelevant };

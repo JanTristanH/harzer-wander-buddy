@@ -73,3 +73,30 @@ test('CLI falls back to all jobs when history/event is missing', () => {
     assert.equal(readFileSync(output, 'utf8').split('=true\n').length - 1, 6);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('feature PRs defer UI builds but keep shared, static and deployment checks', () => {
+  const pr = (...paths) => Object.entries(selectJobs(paths, false, true)).filter(([, on]) => on).map(([job]) => job);
+  assert.deepEqual(pr('app/app/(tabs)/map.tsx'), ['app', 'preview']);
+  assert.deepEqual(pr('app/lib/auth.tsx'), ['app', 'preview']);
+  assert.deepEqual(pr('app/lib/static-website.ts'), ['app', 'static', 'preview']);
+  assert.deepEqual(pr('app/components/card.tsx', 'backend/hwb/srv/api.js'), ['docker', 'backend', 'app', 'preview']);
+  assert.deepEqual(pr('app/package-lock.json'), ['docker', 'app', 'static', 'preview']);
+  assert.deepEqual(pr('scripts/prepare-promotion-pr.cjs'), ['release']);
+  assert.deepEqual(pr('scripts/export-public-stamps.py'), []);
+  assert.equal(pr('.github/workflows/tests.yml').length, 6);
+});
+
+test('related suites only for bounded UI changes with existing files and matching tests', () => {
+  const { relatedFiles } = require('./select-jobs.cjs');
+  const { testArgs } = require('./run-app-tests.cjs');
+  const ui = 'app/app/(tabs)/map.tsx';
+  const files = relatedFiles([ui, 'README.md']);
+  assert.deepEqual(files, ['app/(tabs)/map.tsx']);
+  for (const path of ['app/lib/api.ts', 'app/app/_layout.tsx', 'app/components/map.web.tsx', 'app/jest.setup.js']) {
+    assert.deepEqual(relatedFiles([ui, path]), []);
+  }
+  assert.deepEqual(testArgs(files, () => ['map.test.ts'], () => true), ['--runTestsByPath', 'map.test.ts']);
+  assert.deepEqual(testArgs(files, () => [], () => true), []);
+  assert.deepEqual(testArgs(files, assert.fail, () => false), []);
+  assert.deepEqual(testArgs([], assert.fail), []);
+});

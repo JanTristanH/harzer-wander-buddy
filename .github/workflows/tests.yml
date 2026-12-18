@@ -102,10 +102,13 @@ jobs:
         working-directory: app
 
       - name: Run app tests
-        run: npm test -- --maxWorkers=2 --config jest.config.js
+        env:
+          RELATED_FILES: ${{ needs.changes.outputs.related_files }}
+        run: node ../.github/ci/run-app-tests.cjs
         working-directory: app
 
       - name: Verify OTA runtime compatibility across releases
+        if: needs.changes.outputs.related_files == '' || needs.changes.outputs.related_files == '[]'
         run: node --test scripts/fingerprint.test.cjs scripts/check-ota-environment.test.cjs
         working-directory: app
 
