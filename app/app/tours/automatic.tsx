@@ -6,7 +6,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
+  type ScrollView,
   Platform,
   Pressable,
   Animated,
@@ -61,6 +63,16 @@ export default function AutomaticTourScreen() {
   }, [focused, isAuthenticated]);
 
   const [step, setStep] = useState(1);
+  const scrollRef = React.useRef<ScrollView>(null);
+  const contentRef = React.useRef<View>(null);
+  const revealInput = () => {
+    if (Platform.OS !== 'android' || !Keyboard.isVisible() || !contentRef.current) return;
+    const input = TextInput.State.currentlyFocusedInput();
+    input?.measureLayout(contentRef.current, (_, y) => {
+      // Leave space for the label above the focused field.
+      scrollRef.current?.scrollTo({ y: Math.max(0, y - 48), animated: true });
+    });
+  };
   const stepMotion = useStepMotion(step);
   const [minutes, setMinutes] = useState(() => String(preset?.minutes ?? 60));
   const [customTime, setCustomTime] = useState(false);
@@ -185,7 +197,7 @@ export default function AutomaticTourScreen() {
       )}
       <KeyboardAvoidingView
         style={styles.safe}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        behavior={Platform.select({ ios: 'padding', android: 'height' })}>
         <View style={styles.container}>
           <View style={styles.nav}>
             <Pressable
@@ -215,11 +227,13 @@ export default function AutomaticTourScreen() {
             onStepPress={busy ? undefined : setStep}
           />
           <Animated.ScrollView style={stepMotion}
+            ref={scrollRef}
+            onLayout={revealInput}
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
             {step === 1 ? (
-              <View style={styles.content}>
+              <View ref={contentRef} style={styles.content}>
                 <Text style={[styles.heading, { color: colors.text }]}>
                   Wie viel Zeit hast du?
                 </Text>

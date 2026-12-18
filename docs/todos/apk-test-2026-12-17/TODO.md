@@ -29,7 +29,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 
 - [x] **Zeitregler direkt auf die Berührung reagieren lassen.** Der Regler soll am nächstliegenden Punkt des Rings aufsetzen und dem Finger ohne sichtbare Verzögerung folgen. (16.12., 22:20) [Bild](bilder/16_2220_zeitregler.jpeg) Webtest mit direktem Aufsetzen und Ziehen bestanden. Latenz auf Android noch prüfen.
 - [x] **Leichtes haptisches Feedback am Zeitregler ergänzen.** (16.12., 22:20) [Bild](bilder/16_2220_zeitregler.jpeg) Leichter Impuls und „Aus“ mit gemockter Haptik-API geprüft. Gerätetest steht aus.
-- [ ] **Eingaben bei offener Android-Tastatur sichtbar halten.** Im Tourenassistenten verdeckt die Tastatur den Eingabebereich unter „Zeit & Start“. (16.12., 22:21) [Bild](bilder/16_2221_tastatur.jpeg)
+- [x] **Eingaben bei offener Android-Tastatur sichtbar halten.** Im Tourenassistenten verdeckt die Tastatur den Eingabebereich unter „Zeit & Start“. (16.12., 22:21) [Bild](bilder/16_2221_tastatur.jpeg)
 - [ ] **„Weitere Optionen“ in der Tourenautomatik prüfen.** Die Optionen wurden als unnötig empfunden. (16.12., 22:21)
 - [ ] **Initialen Kartenzoom der Tourenvorschläge korrigieren.** Bei „Runde bei Liebesbank“ war die Karte zunächst auf Deutschland herausgezoomt. (16.12., 22:22) [Bild](bilder/16_2222_kartenzoom.jpeg)
 - [ ] **Android-Absturz beim Öffnen der Tourenvorschläge reproduzieren.** Der Absturz wurde zusammen mit dem falschen Startzoom gemeldet. (16.12., 22:22) [Bild davor](bilder/16_2222_kartenzoom.jpeg)
