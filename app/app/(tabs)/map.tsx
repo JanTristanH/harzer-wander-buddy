@@ -2246,14 +2246,6 @@ export default function MapScreen() {
           </View>
 
           <View style={styles.secondaryControlsRow} testID="map-secondary-controls-row">
-            {Platform.OS !== 'web' ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Offline-Wanderkarten öffnen"
-                onPress={() => router.push({ pathname: '/offline-maps', params: { latitude: String(region.latitude), longitude: String(region.longitude) } } as never)}
-                style={({ pressed }) => [styles.filterButton, styles.offlineButton, pressed && styles.pressed]}>
-                <Feather color={Design.color.ink} name="download" size={14} />
-                <Text style={styles.filterButtonLabel}>Offline</Text>
-              </Pressable>
-            ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel="Karte aktualisieren" disabled={isManualRefresh} onPress={handleManualRefresh} style={({ pressed }) => [styles.quickRefreshButton, pressed && styles.pressed]}>
               <Feather color={Design.color.ink} name="refresh-cw" size={14} />
             </Pressable>
@@ -2279,6 +2271,18 @@ export default function MapScreen() {
         ) : null}
 
         <View style={[styles.zoomControls, { bottom: zoomControlsBottomOffset }]}>
+          {Platform.OS !== 'web' && !selectedItem && !selectedExternalPlace ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Offline-Wanderkarten öffnen"
+              onPress={() => router.push({
+                pathname: '/offline-maps',
+                params: { latitude: String(region.latitude), longitude: String(region.longitude) },
+              } as never)}
+              style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+              <Feather color={Design.color.ink} name="download-cloud" size={19} />
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityLabel="Standort freigeben und anzeigen"
             accessibilityState={{ busy: locationState === 'loading', disabled: locationState === 'loading' }}
@@ -2590,7 +2594,6 @@ const styles = StyleSheet.create({
     position: 'relative',
     zIndex: 2,
   },
-  offlineButton: { width: 100 },
   filterButton: {
     width: 92,
     flexShrink: 0,
