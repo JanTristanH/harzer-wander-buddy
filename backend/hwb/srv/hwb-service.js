@@ -327,9 +327,10 @@ async function onTourRead(req, next) {
   const whereConditions = req.query.SELECT.where || [];
   const groupFilterStampings = extractFilters(whereConditions, "!=").groupFilterStampings;
 
+  // Group progress is visit data: keep only the current user and mutual friends.
   const groupUserIds =
     groupFilterStampings && groupFilterStampings.trim().length > 0
-      ? await require('./community-safety').visibleUserIds(req, groupFilterStampings.split(',').map(u => u.trim()))
+      ? await require('./community-safety').visibleStampingOwnerIds(req, groupFilterStampings.split(','))
       : [req.user.id];
 
   await ensureTourPreviews(db, tours);
@@ -476,9 +477,10 @@ async function onStampboxesRead(req, next) {
     const whereConditions = req.query.SELECT.where || [];
     const groupFilterStampings = extractFilters(whereConditions, "!=").groupFilterStampings;
 
+    // Group progress is visit data: keep only the current user and mutual friends.
     groupUserIds =
       groupFilterStampings && groupFilterStampings.trim().length > 0
-        ? await require('./community-safety').visibleUserIds(req, groupFilterStampings.split(',').map(u => u.trim()))
+        ? await require('./community-safety').visibleStampingOwnerIds(req, groupFilterStampings.split(','))
         : [req.user.id];
   }
 
@@ -619,7 +621,8 @@ function extractFilters(filters, operator) {
   if (!filters) {
     return null;
   }
-  if (filters[0]?.xpr) {
+  // OData `ne` and the default validity filter each wrap the client filter in an xpr.
+  while (filters[0]?.xpr) {
     filters = filters[0].xpr;
   }
   let result = {};
@@ -1124,10 +1127,7 @@ async function calculateHikingRoute(req) {
     : requestedGroupUserIds;
   const friendIds = groupUserIds.filter(id => id !== req.user.id);
   if (friendIds.length) {
-    const friendships = await SELECT.from(db.Friendships).where({
-      fromUser_ID: req.user.id, toUser_ID: { in: friendIds }, status: 'accepted'
-    });
-    const accepted = new Set(friendships.map(friendship => friendship.toUser_ID));
+    const accepted = new Set(await require('./community-safety').mutualFriendIds(req, friendIds));
     if (friendIds.some(id => !accepted.has(id))) {
       return req.reject(403, 'Only accepted friends can be included in route planning.');
     }
@@ -2112,7 +2112,8 @@ async function getStampFriendVisits(req) {
   const requestedFriendIds = sGroupUserIds && sGroupUserIds.trim().length > 0
     ? sGroupUserIds.split(',').map(userId => userId.trim()).filter(Boolean)
     : acceptedFriendIds;
-  const allowedRequestedIds = requestedFriendIds.filter(userId => acceptedFriendIds.includes(userId));
+  const mutualFriendIds = new Set(await require('./community-safety').mutualFriendIds(req, requestedFriendIds));
+  const allowedRequestedIds = requestedFriendIds.filter(userId => acceptedFriendIds.includes(userId) && mutualFriendIds.has(userId));
 
   if (allowedRequestedIds.length === 0) {
     return JSON.stringify([]);
@@ -2186,7 +2187,8 @@ async function getUsersProgress(req) {
   const arrayIds = Array.isArray(data.userIds)
     ? data.userIds.map(id => `${id}`.trim()).filter(Boolean)
     : [];
-  const userIds = Array.from(new Set([...arrayIds, ...csvIds]));
+  // Strangers and pending requests are omitted silently; only self and mutual friends remain.
+  const userIds = await require('./community-safety').visibleStampingOwnerIds(req, [...arrayIds, ...csvIds]);
 
   if (userIds.length === 0) {
     return JSON.stringify([]);

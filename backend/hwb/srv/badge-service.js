@@ -2,6 +2,13 @@ const cds = require('@sap/cds');
 const { buildAlbum, sanitizeSelection } = require('./badge-catalog');
 const { loadThemeBadgeRules } = require('./theme-badge-rules');
 const { buildStampingFeedback } = require('./stamping-feedback');
+const { visibleStampingOwnerIds } = require('./community-safety');
+
+const EMPTY_ALBUM = Object.freeze({
+  entries: [],
+  selection: { featured: [], title: '', frame: '' },
+  selectionChanged: false,
+});
 
 module.exports = function registerBadgeService(service) {
   const { BadgeProfiles, Stampboxes, Stampings } = cds.entities('hwb.db');
@@ -50,6 +57,11 @@ module.exports = function registerBadgeService(service) {
   }
   service.on('getBadgeAlbum', async (req) => {
     const userId = req.data.userId || req.user.id;
+    // Badges are derived from visits: only the owner, mutual friends and admins may see them.
+    if (userId !== req.user.id) {
+      const [visible] = await visibleStampingOwnerIds(req, [userId]);
+      if (!visible) return JSON.stringify(EMPTY_ALBUM);
+    }
     const album = await load(userId);
     // Other profiles expose only their owner's active selection.
     if (userId !== req.user.id) {
