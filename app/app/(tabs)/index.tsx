@@ -1437,6 +1437,10 @@ export default function StampsScreen() {
             />
           }
           scrollEventThrottle={16}
+          // On Android, ScrollView disables subview clipping only while sticky headers are set.
+          // Toggling them for the selection mode switched clipping at runtime and crashed the app
+          // when leaving the selection. Keep clipping off in both modes.
+          removeClippedSubviews={false}
           stickyHeaderIndices={selectionMode ? undefined : [1]}
           updateCellsBatchingPeriod={50}
           windowSize={9}
