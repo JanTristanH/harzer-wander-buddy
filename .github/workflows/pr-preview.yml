@@ -208,7 +208,7 @@ jobs:
         with:
           # The legacy "tools" package in the action's default is no longer available.
           packages: platform-tools
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - run: npm ci
         working-directory: app
       - name: Build standalone APK (no EAS, no Metro server)
