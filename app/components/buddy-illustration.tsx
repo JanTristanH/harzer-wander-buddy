@@ -1,6 +1,7 @@
 import { Image, type ImageProps } from 'expo-image';
 
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
+import { useRefocusCount } from '@/hooks/use-refocus-count';
 
 const illustrations = {
   telescope: {
@@ -29,10 +30,12 @@ export type BuddyPose = keyof typeof illustrations;
 
 export function BuddyIllustration({ pose, style }: { pose: BuddyPose; style: ImageProps['style'] }) {
   const reduced = useReduceMotion();
+  // Remount on every return to the screen so the one-shot animation plays again.
+  const refocusCount = useRefocusCount();
   const { poster, animation } = illustrations[pose];
   return (
     <Image
-      key={pose}
+      key={`${pose}-${refocusCount}`}
       accessible={false}
       contentFit="contain"
       source={reduced ? poster : animation}
