@@ -38,6 +38,34 @@ export function dialAngleDelta(previous: number | null, next: number | null) {
   // Sparse events can skip the centre entirely on a straight swipe.
   return Math.abs(delta) > 120 ? 0 : delta;
 }
+/**
+ * Keep the leading edge under the finger. Small steps rotate relatively so the
+ * limits hold; after the centre or a skipped sample the dial re-anchors to the
+ * finger on the nearest turn instead of continuing from a stale offset.
+ */
+export function dialFollowMinutes(
+  current: number,
+  previous: number | null,
+  next: number | null,
+) {
+  "worklet";
+  if (next === null) return current;
+  if (previous === null) return dialStartMinutes(current, next);
+  const delta = ((next - previous + 540) % 360) - 180;
+  return Math.abs(delta) > 120
+    ? dialStartMinutes(current, next)
+    : clampDialMinutes(current + delta / 6);
+}
+// Slow turns tick every minute. Fast turns drop minute ticks and keep the
+// five-minute marks, so feedback stays crisp and the gesture is not flooded.
+export const DIAL_HAPTIC_MINUTE_GAP_MS = 70;
+export const DIAL_HAPTIC_MARK_GAP_MS = 30;
+export function dialHapticDue(minutes: number, sinceLastMs: number) {
+  return (
+    sinceLastMs >=
+    (minutes % 5 === 0 ? DIAL_HAPTIC_MARK_GAP_MS : DIAL_HAPTIC_MINUTE_GAP_MS)
+  );
+}
 export function dialMinutesLabel(minutes: number) {
   const hours = Math.floor(minutes / 60),
     rest = minutes % 60;
