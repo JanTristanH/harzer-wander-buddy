@@ -6,7 +6,7 @@ import { StampNoticesSection } from '@/components/stamp-notices-section';
 import { useOfflineNotes } from '@/lib/offline-notes';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import DateTimePicker, {
   type DateTimePickerEvent,
 } from '@react-native-community/datetimepicker';

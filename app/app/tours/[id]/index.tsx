@@ -6,7 +6,7 @@ import TourScreen from '@/components/tour-screen';
 import { buildGoogleMapsDirectionsUrl, buildTourShareUrl } from '@/lib/tour-links';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { parseActiveNotices } from '@/lib/stamp-notices';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';

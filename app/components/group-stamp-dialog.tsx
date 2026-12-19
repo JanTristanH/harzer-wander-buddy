@@ -1,6 +1,6 @@
 import { DialogCard, MotionButton } from '@/components/ui/motion';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {

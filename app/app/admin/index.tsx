@@ -1,6 +1,6 @@
 import { AdminNoticesPanel } from '@/components/admin-notices-panel';
 import { AdminSpecialStampsPanel } from '@/components/admin-special-stamps-panel';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Link, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {

@@ -1,4 +1,4 @@
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -10,52 +10,52 @@ import { buildAuthenticatedImageSource } from '@/lib/images';
 // Individual transparent assets avoid atlas coordinates and neighbouring frame bleed.
 const frames: Record<string, { active: number; locked: number }> = {
   bronze: {
-    active: require('@/assets/images/badges/bronze.png'),
-    locked: require('@/assets/images/badges/bronze-locked.png'),
+    active: require('@/assets/images/badges/bronze.webp'),
+    locked: require('@/assets/images/badges/bronze-locked.webp'),
   },
   silver: {
-    active: require('@/assets/images/badges/silver.png'),
-    locked: require('@/assets/images/badges/silver-locked.png'),
+    active: require('@/assets/images/badges/silver.webp'),
+    locked: require('@/assets/images/badges/silver-locked.webp'),
   },
   gold: {
-    active: require('@/assets/images/badges/gold.png'),
-    locked: require('@/assets/images/badges/gold-locked.png'),
+    active: require('@/assets/images/badges/gold.webp'),
+    locked: require('@/assets/images/badges/gold-locked.webp'),
   },
   king: {
-    active: require('@/assets/images/badges/king-raised-crown.png'),
-    locked: require('@/assets/images/badges/king-raised-crown-locked.png'),
+    active: require('@/assets/images/badges/king-raised-crown.webp'),
+    locked: require('@/assets/images/badges/king-raised-crown-locked.webp'),
   },
   backpack: {
-    active: require('@/assets/images/badges/backpack.png'),
-    locked: require('@/assets/images/badges/backpack-locked.png'),
+    active: require('@/assets/images/badges/backpack.webp'),
+    locked: require('@/assets/images/badges/backpack-locked.webp'),
   },
   steiger: {
-    active: require('@/assets/images/badges/steiger.png'),
-    locked: require('@/assets/images/badges/steiger-locked.png'),
+    active: require('@/assets/images/badges/steiger.webp'),
+    locked: require('@/assets/images/badges/steiger-locked.webp'),
   },
   shoe: {
-    active: require('@/assets/images/badges/shoe.png'),
-    locked: require('@/assets/images/badges/shoe-locked.png'),
+    active: require('@/assets/images/badges/shoe.webp'),
+    locked: require('@/assets/images/badges/shoe-locked.webp'),
   },
   emperor: {
-    active: require('@/assets/images/badges/emperor.png'),
-    locked: require('@/assets/images/badges/emperor-locked.png'),
+    active: require('@/assets/images/badges/emperor.webp'),
+    locked: require('@/assets/images/badges/emperor-locked.webp'),
   },
   prince: {
-    active: require('@/assets/images/badges/prince.png'),
-    locked: require('@/assets/images/badges/prince-locked.png'),
+    active: require('@/assets/images/badges/prince.webp'),
+    locked: require('@/assets/images/badges/prince-locked.webp'),
   },
   goethe: {
-    active: require('@/assets/images/badges/goethe.png'),
-    locked: require('@/assets/images/badges/goethe-locked.png'),
+    active: require('@/assets/images/badges/goethe.webp'),
+    locked: require('@/assets/images/badges/goethe-locked.webp'),
   },
   witch: {
-    active: require('@/assets/images/badges/witch.png'),
-    locked: require('@/assets/images/badges/witch-locked.png'),
+    active: require('@/assets/images/badges/witch.webp'),
+    locked: require('@/assets/images/badges/witch-locked.webp'),
   },
   border: {
-    active: require('@/assets/images/badges/border.png'),
-    locked: require('@/assets/images/badges/border-locked.png'),
+    active: require('@/assets/images/badges/border.webp'),
+    locked: require('@/assets/images/badges/border-locked.webp'),
   },
 };
 

@@ -1,10 +1,21 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
 import { SectionCard } from '@/components/section-card';
 import { SkeletonBlock } from '@/components/skeleton';
 import { AppColors } from '@/constants/theme';
+
+function MapMarkerDistanceIcon({ color = 'black', size = 16 }: { color?: string; size?: number }) {
+  return (
+    <Svg accessibilityElementsHidden height={size} importantForAccessibility="no-hide-descendants" viewBox="0 0 24 24" width={size}>
+      <Path
+        fill={color}
+        d="M7 2C9.2 2 11 3.8 11 6C11 7.6 10.1 9 8.7 9.6L7 13L5.3 9.6C3.9 9 3 7.6 3 6C3 3.8 4.8 2 7 2M7 4C5.9 4 5 4.9 5 6C5 7.1 5.9 8 7 8C8.1 8 9 7.1 9 6C9 4.9 8.1 4 7 4M17 11C19.2 11 21 12.8 21 15C21 16.6 20.1 18 18.7 18.6L17 22L15.3 18.6C13.9 18 13 16.6 13 15C13 12.8 14.8 11 17 11M17 13C15.9 13 15 13.9 15 15C15 16.1 15.9 17 17 17C18.1 17 19 16.1 19 15C19 13.9 18.1 13 17 13M10.4 16.4L13.6 19.6L12.2 21L9 17.8L7.6 19.2L6.2 17.8L9 15L10.4 16.4Z"
+      />
+    </Svg>
+  );
+}
 
 export type CurrentPositionDistanceSectionStatus =
   | 'no-coordinates'
@@ -51,7 +62,7 @@ export function CurrentPositionDistanceSection({
             accessibilityRole="button"
             onPress={onRequestDistance}
             style={({ pressed }) => [styles.routeActionButton, pressed && styles.sectionActionPressed]}>
-            <MaterialCommunityIcons color="black" name="map-marker-distance" size={16} />
+            <MapMarkerDistanceIcon color="black" size={16} />
             <Text style={styles.routeActionButtonLabel}>
               {status === 'idle' ? actionLabel : status === 'denied' ? retryLabel : errorActionLabel}
             </Text>

@@ -227,7 +227,7 @@ async function main() {
           .resize(outputWidth, outputHeight, {
             fit: 'fill',
           })
-          .png({ compressionLevel: 9, adaptiveFiltering: true })
+          .png({ palette: true, quality: 90, compressionLevel: 9, effort: 10 })
           .toFile(assetPath);
       }
 

@@ -1,7 +1,7 @@
 import { MotionButton, useStepMotion } from '@/components/ui/motion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BookletScanner } from '@/components/booklet-scanner';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useIsFocused } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { Asset } from 'expo-asset';
@@ -59,9 +59,9 @@ import {
 } from '@/lib/onboarding-plan-draft';
 
 const DEFAULT_AVATARS = [
-  { id: 'bear', label: 'Bär', source: require('@/assets/images/avatars/bear.png') },
-  { id: 'fox', label: 'Fuchs', source: require('@/assets/images/avatars/fox.png') },
-  { id: 'lynx', label: 'Luchs', source: require('@/assets/images/avatars/lynx.png') },
+  { id: 'bear', label: 'Bär', source: require('@/assets/images/avatars/bear.webp') },
+  { id: 'fox', label: 'Fuchs', source: require('@/assets/images/avatars/fox.webp') },
+  { id: 'lynx', label: 'Luchs', source: require('@/assets/images/avatars/lynx.webp') },
 ] as const;
 const STEPS = {
   welcome: { label: 'Willkommen', icon: 'map', title: 'Deine erste Stempelrunde im Harz', copy: 'Entdecke, wie Buddy aus deinem Zeitbudget und einem Startpunkt eine Wanderrunde mit Rückweg plant.' },
@@ -656,8 +656,8 @@ export default function OnboardingScreen() {
     if (avatar) {
       setSelectedProfileImage({
         uri: Asset.fromModule(avatar.source).uri,
-        fileName: `avatar-${id}.png`,
-        mimeType: 'image/png',
+        fileName: `avatar-${id}.webp`,
+        mimeType: 'image/webp',
         bundledAsset: avatar.source,
       });
     } else {

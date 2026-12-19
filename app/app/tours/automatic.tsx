@@ -1,6 +1,7 @@
 import { useIsFocused } from '@react-navigation/native';
 import { useStepMotion } from '@/components/ui/motion';
-import { Feather, MaterialIcons } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';

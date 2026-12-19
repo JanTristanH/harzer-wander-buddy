@@ -20,9 +20,9 @@ Diese Regeln sichern Wiedererkennbarkeit über verschiedene Geschichten. Für Au
 
 | Figur | Originalavatar | Datei ab Repositorywurzel | Stimme | Chatseite |
 |---|---|---|---|---|
-| Lena | Fuchs | `app/assets/images/avatars/fox.png` | Pocket TTS **Anna** (`anna`, deutsches `german_24l`) | links |
-| Tom | Luchs | `app/assets/images/avatars/lynx.png` | Pocket TTS **Giovanni** (`giovanni`, deutsches `german_24l`) | rechts |
-| Ben | Bär | `app/assets/images/avatars/bear.png` | Pocket TTS **Jean** (`jean`, deutsches `german_24l`) | links |
+| Lena | Fuchs | `app/assets/images/avatars/fox.webp` | Pocket TTS **Anna** (`anna`, deutsches `german_24l`) | links |
+| Tom | Luchs | `app/assets/images/avatars/lynx.webp` | Pocket TTS **Giovanni** (`giovanni`, deutsches `german_24l`) | rechts |
+| Ben | Bär | `app/assets/images/avatars/bear.webp` | Pocket TTS **Jean** (`jean`, deutsches `german_24l`) | links |
 
 - Figuren bleiben Lena, Tom und **Ben**. Ben nicht unbemerkt in „Du“ umbenennen. Jean ist bestätigt; weder Dean noch Daan verwenden.
 - Originaldateien und identische Namens-/Avatar-/Stimmenzuordnung in Chat, echter Demo-App und Hörproben verwenden. Tiere nicht neu erfinden, vertauschen oder durch generierte Menschen ersetzen.
