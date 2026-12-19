@@ -201,7 +201,7 @@ function AdminUpdatePrompts() {
   const testValue = testVersion.trim();
 
   return (
-    <AdminScreen style={styles.screen}>
+    <AdminScreen>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
           <Feather name="arrow-left" size={18} color="#2e6b4b" />
@@ -403,7 +403,6 @@ function ChoiceRow<T extends string>({ choices, selected, onSelect }: {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#f5f3ee' },
   content: { alignSelf: 'center', width: '100%', maxWidth: 660, gap: 14, padding: 20, paddingBottom: 40 },
   back: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, alignSelf: 'flex-start' },
   title: { color: '#1e2a1e', fontSize: 28, fontWeight: '700' },
