@@ -151,6 +151,26 @@ function formatDuration(durationMinutes: number | null) {
   return `${durationMinutes} Min`;
 }
 
+function BottomDockContainer({
+  children,
+  contentStyle,
+  scrollable,
+}: {
+  children: React.ReactNode;
+  contentStyle: StyleProp<ViewStyle>;
+  scrollable: boolean;
+}) {
+  if (scrollable) {
+    return (
+      <ScrollView contentContainerStyle={contentStyle} showsVerticalScrollIndicator style={{ flexGrow: 0, maxHeight: '45%' }}>
+        {children}
+      </ScrollView>
+    );
+  }
+
+  return <View style={[contentStyle, styles.bottomDockStatic]}>{children}</View>;
+}
+
 function formatElevationSummary(elevationGainMeters: number | null, elevationLossMeters: number | null) {
   const parts: string[] = [];
 
@@ -2417,7 +2437,11 @@ function StampDetailContent() {
         ) : null}
       </View>
 
-      <ScrollView style={{ flexGrow: 0, maxHeight: fontScale >= 1.5 ? '45%' : undefined }} contentContainerStyle={[styles.bottomDock, { paddingBottom: Math.max(12, bottomInset) }]} showsVerticalScrollIndicator={fontScale >= 1.5}>
+      {/* Eine ScrollView schneidet den animierten Stempel ab, der über die Leiste hinausragt.
+          Scrollen ist nur bei sehr großer Schrift nötig. */}
+      <BottomDockContainer
+        contentStyle={[styles.bottomDock, { paddingBottom: Math.max(12, bottomInset) }]}
+        scrollable={fontScale >= 1.5}>
         <View style={styles.bottomActions}>
           <View style={[styles.secondaryButtonRow, fontScale >= 1.5 && { flexDirection: 'column' }]}>
             <Pressable
@@ -2497,7 +2521,7 @@ function StampDetailContent() {
             )}
           </StampPressStage>
         </View>
-      </ScrollView>
+      </BottomDockContainer>
 
       <GroupStampDialog
         currentUserAlreadyStamped={visited}
@@ -3157,6 +3181,9 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: '#d7dfd3',
     overflow: 'visible',
+  },
+  bottomDockStatic: {
+    zIndex: 1,
   },
   bottomActions: {
     gap: 8,
