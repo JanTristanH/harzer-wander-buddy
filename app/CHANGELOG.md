@@ -65,8 +65,11 @@
 ### Nachtrag
 
 * **app:** Die Stempelstellenansicht behält ihre Position, während bisherige Besuche geladen werden. [#295](https://github.com/JanTristanH/harzer-wander-buddy/pull/295)
+* **app:** Die Buddy-Animation wird bei jedem Tabwechsel erneut abgespielt. [#297](https://github.com/JanTristanH/harzer-wander-buddy/pull/297)
+* **app:** Das Zeitrad bleibt beim Wischen durch die Mitte synchron und gibt abgestuftes haptisches Feedback. [#294](https://github.com/JanTristanH/harzer-wander-buddy/pull/294)
+* **app:** App und Weboberfläche nutzen standardmäßig den gekörnten Hintergrund, einschließlich Admin-Seiten und Web-Einstieg. [#296](https://github.com/JanTristanH/harzer-wander-buddy/pull/296), [#300](https://github.com/JanTristanH/harzer-wander-buddy/pull/300)
 
-<!-- release-refresh: 03ad661c331c58e2830fa20ca35aed15f7b1f463 -->
+<!-- release-refresh: a2d3d762895708fd11689eb17785258f7b6e59cc -->
 
 ## [2.2.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.1.0...app-v2.2.0) (2026-12-16)
 
