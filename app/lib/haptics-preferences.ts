@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
 export type HapticStrength = 'off' | 'strong';
-export type HapticEvent = 'poiAdded' | 'tabChange' | 'selectionChange' | 'dialChange';
+export type HapticEvent = 'poiAdded' | 'tabChange' | 'selectionChange' | 'dialChange' | 'dialMark';
 
 const HAPTIC_STRENGTH_STORAGE_KEY = '@hwb:haptic-strength';
 export const DEFAULT_HAPTIC_STRENGTH: HapticStrength = 'strong';
@@ -70,6 +70,19 @@ async function safeNotificationAsync(type: Haptics.NotificationFeedbackType) {
   await Haptics.notificationAsync(type);
 }
 
+async function safeSelectionAsync() {
+  if (typeof Haptics.selectionAsync !== 'function') {
+    return safeImpactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }
+
+  try {
+    await Haptics.selectionAsync();
+  } catch {
+    // Expo exports selectionAsync even where the device cannot run it.
+    await safeImpactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }
+}
+
 export async function triggerHaptic(event: HapticEvent) {
   if (Platform.OS === 'web') {
     return;
@@ -86,7 +99,13 @@ export async function triggerHaptic(event: HapticEvent) {
     return;
   }
 
+  if (event === 'dialChange') {
+    // Picker-style tick for single minutes.
+    await safeSelectionAsync();
+    return;
+  }
+
   await safeImpactAsync(
-    event === 'dialChange' ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium,
+    event === 'dialMark' ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium,
   );
 }

@@ -2,6 +2,7 @@ const mockGetItem = jest.fn();
 const mockSetItem = jest.fn();
 const mockImpact = jest.fn();
 const mockNotification = jest.fn();
+const mockSelection = jest.fn();
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: mockGetItem,
@@ -10,6 +11,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 jest.mock('expo-haptics', () => ({
   impactAsync: mockImpact,
   notificationAsync: mockNotification,
+  selectionAsync: mockSelection,
   ImpactFeedbackStyle: { Light: 'light', Medium: 'medium' },
   NotificationFeedbackType: { Success: 'success' },
 }));
@@ -54,15 +56,27 @@ test('keeps vibration off until explicitly enabled and persists both choices', a
   expect(mockImpact).toHaveBeenCalledTimes(1);
 });
 
-test('uses a light dial impact only while vibration is enabled', async () => {
+test('ticks the dial like a picker and marks five minutes, only while vibration is enabled', async () => {
   mockGetItem.mockResolvedValue('off');
   const { triggerHaptic, setHapticStrengthPreference } = loadPreferences();
   await triggerHaptic('dialChange');
+  await triggerHaptic('dialMark');
+  expect(mockSelection).not.toHaveBeenCalled();
   expect(mockImpact).not.toHaveBeenCalled();
   await setHapticStrengthPreference('strong');
   await triggerHaptic('dialChange');
+  await triggerHaptic('dialMark');
+  expect(mockSelection).toHaveBeenCalledTimes(1);
   expect(mockImpact).toHaveBeenCalledWith('light');
   await setHapticStrengthPreference('off');
   await triggerHaptic('dialChange');
-  expect(mockImpact).toHaveBeenCalledTimes(1);
+  expect(mockSelection).toHaveBeenCalledTimes(1);
+});
+
+test('falls back to a light impact when the selection tick is unavailable', async () => {
+  mockGetItem.mockResolvedValue('strong');
+  mockSelection.mockRejectedValueOnce(new Error('UnavailabilityError'));
+  const { triggerHaptic } = loadPreferences();
+  await triggerHaptic('dialChange');
+  expect(mockImpact).toHaveBeenCalledWith('light');
 });

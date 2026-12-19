@@ -1,6 +1,6 @@
 import { triggerHaptic } from "@/lib/haptics-preferences";
 import Svg, { Circle, Line } from "react-native-svg";
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -10,10 +10,10 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import {
-  clampDialMinutes,
   dialAngle,
+  dialFollowMinutes,
+  dialHapticDue,
   dialStartMinutes,
-  dialAngleDelta,
   dialTrail,
   dialMinutesLabel,
   snapDialMinutes,
@@ -27,7 +27,11 @@ type Props = {
   onInteract: () => void;
   onChange: (minutes: string) => void;
 };
-/** A turn is an hour. Only whole-minute detents cross from the UI thread to React. */
+/**
+ * A turn is an hour. Only whole-minute detents cross from the UI thread to
+ * React. A touch may start or pass through the label; the dial picks up again
+ * under the finger as soon as it reaches the ring.
+ */
 export function TimeDial({ minutes, onInteract, onChange }: Props) {
   const value = snapDialMinutes(Number(minutes) || 60);
   const raw = useSharedValue(value),
@@ -36,9 +40,15 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
   useEffect(() => {
     if (!active.get()) raw.set(value);
   }, [value, raw, active]);
+  const lastHapticAt = useRef(0);
   const commit = (next: number) => {
     onChange(String(next));
-    void triggerHaptic("dialChange");
+    const now = Date.now();
+    if (!dialHapticDue(next, now - lastHapticAt.current)) return;
+    lastHapticAt.current = now;
+    void triggerHaptic(next % 5 === 0 ? "dialMark" : "dialChange").catch(
+      () => {},
+    );
   };
   const moveTo = (minutes: number) => {
     "worklet";
@@ -51,7 +61,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
     .minDistance(0)
     .onBegin((event) => {
       const start = dialAngle(event.x - 107, event.y - 107);
-      active.set(start !== null);
+      active.set(true);
       last.set(start);
       if (start === null) return;
       scheduleOnRN(onInteract);
@@ -59,10 +69,12 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
     })
     .onUpdate((event) => {
       if (!active.get()) return;
+      const previous = last.get();
       const next = dialAngle(event.x - 107, event.y - 107);
-      const delta = dialAngleDelta(last.get(), next);
-      moveTo(clampDialMinutes(raw.get() + delta / 6));
       last.set(next);
+      if (next === null) return;
+      if (previous === null) scheduleOnRN(onInteract);
+      moveTo(dialFollowMinutes(raw.get(), previous, next));
     })
     .onFinalize(() => {
       if (!active.get()) return;
