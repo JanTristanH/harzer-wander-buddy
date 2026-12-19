@@ -41,3 +41,10 @@ Aufgenommen am 19. Dezember 2026 mit App 2.3.0, App-Stand `8b131469`, iPhone 18 
 | [05](de-DE/05.png) · Abzeichen | Profil → [Alle Abzeichen entdecken](ios/05.png). | coffee.png |
 
 Gestaltung nach [Adrian Partains Reel](https://www.instagram.com/reel/DhElteMpIJe/). Die Hügel laufen über alle fünf Bilder weiter. Die hervorgehobenen Karten sind vergrößerte Ausschnitte der App. Die [Buddy-Illustrationen](../../app/assets/images/buddy/) stammen aus dem Projekt. Kein Videomaterial aus dem Reel ist enthalten.
+
+## Google Play
+
+- [Smartphone](google-play/Smartphone/) enthält die fünf Motive in der Reihenfolge 01 bis 05 als RGB-PNGs mit 1080 × 1920 Pixeln (9:16).
+- [Vorstellungsgrafik](google-play/Vorstellungsgrafik/Harzer-Wander-Buddy.png) ist das separate Querformat mit 1024 × 500 Pixeln.
+
+Die Smartphone-Motive verwenden dieselben iOS-Aufnahmen wie das iPhone-Listing. Das Layout ist für Google Play angepasst. Der Generator für die iPhone-Bilder lässt diese Exporte unverändert.
