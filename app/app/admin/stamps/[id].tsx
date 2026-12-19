@@ -643,7 +643,7 @@ export default function AdminStampEditorScreen() {
 
   return (
     <AdminGuard>
-      <AdminScreen style={styles.safeArea}>
+      <AdminScreen>
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardDismissMode="on-drag"
@@ -937,10 +937,6 @@ export default function AdminStampEditorScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#f5f3ee',
-  },
   content: {
     paddingHorizontal: 20,
     paddingTop: 18,

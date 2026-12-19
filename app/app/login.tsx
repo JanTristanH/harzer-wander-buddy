@@ -40,7 +40,11 @@ export default function LoginScreen() {
 
 function StaticLoginRedirect() {
   useEffect(() => { openLiveAppLogin(); }, []);
-  return <View><Text>Weiter zur Anmeldung …</Text></View>;
+  return (
+    <BuddyBackground>
+      <Text>Weiter zur Anmeldung …</Text>
+    </BuddyBackground>
+  );
 }
 
 function LiveLoginScreen() {

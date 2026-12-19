@@ -3,6 +3,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AuthGuard } from '@/components/auth-guard';
+import { BuddyBackdrop } from '@/components/page-shell';
 import { SkeletonBlock } from '@/components/skeleton';
 import { useAdminAccess } from '@/lib/auth';
 
@@ -13,6 +14,7 @@ export function AdminGuard({ children }: React.PropsWithChildren) {
     <AuthGuard>
       {!isResolved ? (
         <View style={styles.centered}>
+          <BuddyBackdrop />
           <View style={styles.loadingCard}>
             <SkeletonBlock height={16} radius={8} tone="strong" width="42%" />
             <SkeletonBlock height={42} radius={14} width="100%" />
@@ -34,7 +36,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
-    backgroundColor: '#f4efe4',
     gap: 10,
   },
   loadingCard: {

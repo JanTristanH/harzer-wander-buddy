@@ -52,7 +52,7 @@ export default function AdminParkingListScreen() {
 
   return (
     <AdminGuard>
-      <AdminScreen style={styles.safeArea}>
+      <AdminScreen>
         <View style={styles.content}>
           <View style={styles.headerRow}>
             <Pressable
@@ -157,10 +157,6 @@ export default function AdminParkingListScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#f5f3ee',
-  },
   content: {
     flex: 1,
     paddingHorizontal: 20,
