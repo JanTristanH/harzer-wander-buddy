@@ -69,6 +69,7 @@ import {
   useUpdateTourByPOIListMutation,
   useUpdateTourNameMutation,
 } from '@/lib/queries';
+import { BuddyBackdrop } from '@/components/page-shell';
 
 const HARZ_REGION: Region = {
   latitude: 51.7544,
@@ -2702,6 +2703,7 @@ function ClassicTourEditor() {
   if (!tourId) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Tour-ID fehlt</Text>
         </View>
@@ -2714,6 +2716,7 @@ function ClassicTourEditor() {
   if ((isPending && !data) || !tourMetrics) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.loadingContainer}>
           <View style={styles.loadingHeaderRow}>
             <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={handleBackPress} style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
@@ -2760,6 +2763,7 @@ function ClassicTourEditor() {
   if (!data || error) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Tour konnte nicht geladen werden</Text>
           <Text style={styles.errorBody}>{error?.message || 'Keine Daten verfügbar.'}</Text>
@@ -3195,6 +3199,7 @@ function ClassicTourEditor() {
 
   return (
     <SafeAreaView style={styles.safeArea} {...(isEditMode && !isRemoveVisitDialogOpen && (selectedMapItem || selectedExternalPlace) ? outsideTapHandlers : {})}>
+      <BuddyBackdrop />
       <StampingSuccessToast
         message="Tour erfolgreich gespeichert."
         onHide={() => setIsSaveSuccessToastVisible(false)}

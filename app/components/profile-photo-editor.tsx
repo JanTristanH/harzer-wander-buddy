@@ -20,6 +20,7 @@ import {
   type PhotoDimensions,
   type PhotoPosition,
 } from '@/lib/profile-photo-crop';
+import { BuddyBackdrop } from '@/components/page-shell';
 
 export function ProfilePhotoEditor({
   image,
@@ -132,6 +133,7 @@ export function ProfilePhotoEditor({
       }}
     >
       <SafeAreaView style={[s.page, { backgroundColor: '#F7F5EF' }]}>
+        <BuddyBackdrop />
         <ScrollView
           contentContainerStyle={{
             padding: 24,

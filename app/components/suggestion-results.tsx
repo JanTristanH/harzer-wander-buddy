@@ -11,6 +11,7 @@ import {
   useTourSuggestions,
   type TourSuggestions,
 } from "@/lib/tour-suggestions";
+import { BuddyBackdrop } from "@/components/page-shell";
 export function SuggestionResults({
   suggestions,
   index,
@@ -34,6 +35,7 @@ export function SuggestionResults({
   if (!route) return null;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
+      <BuddyBackdrop />
       <View
         style={{ flex: 1, maxWidth: 720, width: "100%", alignSelf: "center" }}
       >
