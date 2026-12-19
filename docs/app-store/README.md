@@ -22,17 +22,17 @@ Im Abzeichenalbum siehst du, welche Ziele du erreicht hast und wie viele Stempel
 Harzer Wander Buddy ist ein unabhängiger Begleiter für deine Wanderungen. Die App ersetzt dein offizielles Stempelheft nicht.
 
 **Schlüsselwörter**
-wandern,harz,wandernadel,stempelstellen,wanderkarte,ausflug,abzeichen,freunde,rundweg,brocken
+wandern,harz,wandernadel,stempelstellen,wanderkarte,ausflug,abzeichen,stempelheft,rundweg,brocken
 
 ## Bildfolge für iPhone
 
-Die fünf RGB-PNGs in [de-DE](de-DE/) in nummerierter Reihenfolge verwenden (1320 × 2868 px). Vor Veröffentlichung die Demoansichten mit dem einzureichenden iOS-Build abgleichen.
+Die fünf RGB-PNGs in [de-DE](de-DE/) in nummerierter Reihenfolge verwenden (1320 × 2868 px). Vor dem Upload jede Demoansicht im einzureichenden iOS-Build prüfen und abweichende Aufnahmen ersetzen.
 
 | Motiv | Original aus dem Projekt unter `docs/screenshots/` | Buddy unter `app/assets/images/buddy/` |
 | --- | --- | --- |
-| [01](de-DE/01.png) · Überblick | ux-interaktionsdetails/stempelliste-nachher.png | welcome.png |
-| [02](de-DE/02.png) · Besuche | stempeldetails_besuche.png | stamp-success-badge.png |
-| [03](de-DE/03.png) · Gruppenvergleich | map-group-stamp-status/map-expanded.png | telescope.png |
+| [01](de-DE/01.png) · Überblick | tour-automation/current/results-mobile.png | welcome.png |
+| [02](de-DE/02.png) · Besuche | besuche-skeleton-geladen.png | stamp-success-badge.png |
+| [03](de-DE/03.png) · Gruppenplanung | tour-automation/03-group-default.png | telescope.png |
 | [04](de-DE/04.png) · Zeitbudget | tour-automation/02-time-budget.png | map-poster.png |
 | [05](de-DE/05.png) · Abzeichen | abzeichenalbum/album-mixed.png | coffee.png |
 
