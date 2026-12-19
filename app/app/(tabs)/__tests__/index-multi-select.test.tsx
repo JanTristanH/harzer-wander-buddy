@@ -294,7 +294,7 @@ it('keeps the selection header and its actions outside the scrolling list', asyn
   });
 
   expect(list().props.stickyHeaderIndices).toEqual([1]);
-  // Toggling the sticky header must not hit Android's clipped-subview drawing order crash.
+  // Leaving the selection must not switch Android subview clipping at runtime.
   expect(list().props.removeClippedSubviews).toBe(false);
   expect(within(header()).getByLabelText('Stempelstellen auswählen')).toBeTruthy();
   expect(within(list()).queryByLabelText('Stempelstellen auswählen')).toBeNull();
