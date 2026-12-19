@@ -1437,6 +1437,9 @@ export default function StampsScreen() {
             />
           }
           scrollEventThrottle={16}
+          // Android clips offscreen children by default. Toggling the sticky header (zIndex)
+          // or removing the selection celebration then crashes in getChildDrawingOrder.
+          removeClippedSubviews={false}
           stickyHeaderIndices={selectionMode ? undefined : [1]}
           updateCellsBatchingPeriod={50}
           windowSize={9}

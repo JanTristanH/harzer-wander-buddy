@@ -91,7 +91,9 @@ export function StampSelectionCelebration({ count, onFinish }: { count: number; 
 
 const styles = StyleSheet.create({
   fill: { position: 'absolute', top: 0, bottom: 0, left: 0, backgroundColor: '#66934d' },
-  celebration: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', zIndex: 5 },
+  // No zIndex: as the last child it already draws on top, and zIndex changes inside the
+  // Android list make child drawing order unstable.
+  celebration: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   flyingStamp: { position: 'absolute', width: 44, height: 44, borderRadius: 22, backgroundColor: '#dfe9cc', alignItems: 'center', justifyContent: 'center' },
   seal: { padding: 10, borderRadius: 20, borderWidth: 1, borderColor: '#2e6b4b', backgroundColor: '#edf5ee', flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
   successBadge: { width: 104, height: 104 },
