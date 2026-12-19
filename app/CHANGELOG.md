@@ -62,6 +62,12 @@
 * **app:** Zeitregler direkt auf Berührung reagieren lassen und leichtes Feedback geben ([#259](https://github.com/JanTristanH/harzer-wander-buddy/issues/259)) ([047d12d](https://github.com/JanTristanH/harzer-wander-buddy/commit/047d12d2f99552e7a04c38b7c500dde658ef29ca))
 * **cap:** Stempelungen nur für Freunde sichtbar machen ([#228](https://github.com/JanTristanH/harzer-wander-buddy/issues/228)) ([dd934ff](https://github.com/JanTristanH/harzer-wander-buddy/commit/dd934ff0c770338a0cdbb618e7a80c817a06ef4d))
 
+### Nachtrag
+
+* **app:** Die Stempelstellenansicht behält ihre Position, während bisherige Besuche geladen werden. [#295](https://github.com/JanTristanH/harzer-wander-buddy/pull/295)
+
+<!-- release-refresh: 03ad661c331c58e2830fa20ca35aed15f7b1f463 -->
+
 ## [2.2.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.1.0...app-v2.2.0) (2026-12-16)
 
 
