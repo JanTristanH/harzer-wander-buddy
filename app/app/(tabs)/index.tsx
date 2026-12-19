@@ -1,4 +1,5 @@
 import { AppColors, Design } from '@/constants/theme';
+import { BuddyBackdrop } from '@/components/page-shell';
 import { filterFeedback, StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { matchesStampType, regularStampCounts, stampThemes, matchesStampTheme, SPECIAL_STAMP_COLOR, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
@@ -1229,6 +1230,7 @@ export default function StampsScreen() {
   if (isPaused && !data) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Stempelstellen offline nicht verfügbar</Text>
           <Text accessibilityRole="alert" style={styles.errorBody}>
@@ -1247,6 +1249,7 @@ export default function StampsScreen() {
   if (isPending && !data) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.loadingContent}>
           <View style={styles.loadingIntro}>
             <View style={styles.loadingTitleRow} testID="stamps-title-row">
@@ -1338,6 +1341,7 @@ export default function StampsScreen() {
   if (blockingError) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Stempelstellen konnten nicht geladen werden</Text>
           <Text accessibilityRole="alert" selectable style={styles.errorBody}>Prüfe deine Verbindung und versuche es noch einmal.</Text>
@@ -1351,6 +1355,7 @@ export default function StampsScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <BuddyBackdrop />
       <StampingSuccessToast key={toastRunId} message={bulkMessage} visible={toastVisible} onHide={() => setToastVisible(false)} topOffset={insets.top + (selectionMode ? fixedHeaderHeight + 10 : 10)} />
       <Modal visible={removalPlan.length > 0} transparent animationType="fade" onRequestClose={() => setRemovalPlan([])}>
         <View style={styles.confirmOverlay}>

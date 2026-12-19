@@ -23,6 +23,7 @@ import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { FriendSearchModal } from '@/components/friend-search-modal';
 import { useFriendSearch } from '@/lib/use-friend-search';
+import { BuddyBackdrop } from '@/components/page-shell';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
 import { acceptPendingFriendshipRequest } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
@@ -182,6 +183,7 @@ export default function FriendsScreen() {
   return (
     <GestureDetector gesture={swipe} touchAction="pan-y">
       <SafeAreaView edges={['top']} style={styles.safeArea}>
+        <BuddyBackdrop />
         <ScrollView
           ref={scrollRef}
           keyboardShouldPersistTaps="handled"

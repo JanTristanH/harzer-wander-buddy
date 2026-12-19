@@ -23,6 +23,7 @@ import { TourThumbnail } from '@/components/tour-planner-ui';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { formatTourDistance, formatTourDuration, routeName } from '@/lib/tour-automation';
 import { EmptyState } from '@/components/empty-state';
+import { BuddyBackdrop } from '@/components/page-shell';
 import { AppColors, BuddyColors, Layout, Radii } from '@/constants/theme';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { GroupSelector } from '@/components/group-selector';
@@ -392,6 +393,7 @@ export default function ToursTabScreen() {
   if (isPending && !data) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.loadingContent}>
           <View style={styles.headerWrap}>
             <View style={styles.loadingTitleRow} testID="tours-title-row">
@@ -478,6 +480,7 @@ export default function ToursTabScreen() {
   if (blockingError) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Touren konnten nicht geladen werden</Text>
           <Text style={styles.errorBody}>{blockingError.message}</Text>
@@ -488,6 +491,7 @@ export default function ToursTabScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <BuddyBackdrop />
       <FlatList
         ref={listRef}
         keyboardShouldPersistTaps="handled"

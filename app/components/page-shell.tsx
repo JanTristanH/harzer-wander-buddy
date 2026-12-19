@@ -37,6 +37,18 @@ export function GrainOverlay() {
   );
 }
 
+/**
+ * Default app background: warm gradient with paper grain, filling its parent.
+ * Render it as the first child of a screen's root view; later siblings draw on top.
+ */
+export function BuddyBackdrop() {
+  return (
+    <LinearGradient colors={[...BuddyColors.gradient]} pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <GrainOverlay />
+    </LinearGradient>
+  );
+}
+
 /** Warm gradient page background with grain and safe areas; the base for every Buddy screen. */
 export function BuddyBackground({ children, bottomInset = true }: PropsWithChildren<{ bottomInset?: boolean }>) {
   return (

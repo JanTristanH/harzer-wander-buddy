@@ -1,4 +1,5 @@
 import { AppColors, Layout, Radii } from '@/constants/theme';
+import { BuddyBackdrop } from '@/components/page-shell';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -445,6 +446,7 @@ function SkeletonFriendRow() {
 export function ProfileLoadingState({ label }: { label: string }) {
   return (
     <SafeAreaView style={styles.safeArea}>
+      <BuddyBackdrop />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         <View style={styles.loadingHeaderRow}>
           <View style={[styles.avatarBadgeWrap, styles.unframedAvatar]}>
@@ -511,6 +513,7 @@ export function ProfileErrorState({
 }) {
   return (
     <SafeAreaView style={styles.safeArea}>
+      <BuddyBackdrop />
       <View style={styles.centered}>
         <Text style={styles.errorTitle}>{title}</Text>
         <Text style={styles.errorBody}>{body}</Text>
@@ -594,6 +597,7 @@ export function ProfileView({
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <BuddyBackdrop />
       <ScrollView
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
