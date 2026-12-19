@@ -23,7 +23,7 @@ import { TourThumbnail } from '@/components/tour-planner-ui';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { formatTourDistance, formatTourDuration, routeName } from '@/lib/tour-automation';
 import { EmptyState } from '@/components/empty-state';
-import { BuddyBackdrop } from '@/components/page-shell';
+import { BuddyBackdrop, GrainOverlay } from '@/components/page-shell';
 import { AppColors, BuddyColors, Layout, Radii } from '@/constants/theme';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { GroupSelector } from '@/components/group-selector';
@@ -50,7 +50,9 @@ type ToursListItem =
   | { type: 'empty'; key: 'empty' }
   | { type: 'tour'; key: string; tour: Tour }
   | { type: 'buddy-intro'; key: string }
-  | { type: 'suggestion'; key: string; route: HikingRouteResult; index: number };
+  | { type: 'suggestion'; key: string; route: HikingRouteResult; index: number; name: string };
+
+const LIST_PADDING_TOP = 20;
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'mine', label: 'Meine Touren' },
@@ -190,13 +192,12 @@ function BuddyRoutePreview({ svg }: { svg?: string }) {
   );
 }
 
-function BuddySuggestionCard({ route, index, saved, onPress }: { route: HikingRouteResult; index: number; saved: boolean; onPress: () => void }) {
-  const { data: points = [] } = usePointsOfInterestQuery();
+function BuddySuggestionCard({ route, name, saved, onPress }: { route: HikingRouteResult; name: string; saved: boolean; onPress: () => void }) {
   return <View style={styles.cardRow}><Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
     <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
       <BuddyRoutePreview svg={route.previewSvg} />
       <View style={{ flex: 1, gap: 7 }}>
-        <Text style={styles.cardTitle}>{routeName(route, points, index)}</Text>
+        <Text style={styles.cardTitle}>{name}</Text>
         <Text style={styles.cardMeta}>{formatTourDuration(route.duration)} · {formatTourDistance(route.distance)}</Text>
         <Text style={styles.cardGroupProgress}>{route.matchingStampCount} passende Stempel · Für dich {route.newStampCountForUser ?? 0} neu</Text>
         <Text style={styles.cardMeta}>{saved ? '✓ Gespeichert · Details ansehen' : 'Vorschlag ansehen und speichern'}</Text>
@@ -224,10 +225,18 @@ export default function ToursTabScreen() {
   const [activeSort, setActiveSort] = useState<SortKey>('newest');
   const [isSortOpen, setIsSortOpen] = useState(false);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
+  // The controls only need an opaque surface while pinned above scrolling rows; at rest they sit on the backdrop.
+  const listScrollRef = useRef({ offset: 0, headerHeight: 0 });
+  const [isControlsPinned, setIsControlsPinned] = useState(false);
+  const updateControlsPinned = useCallback((next: { offset?: number; headerHeight?: number }) => {
+    const state = Object.assign(listScrollRef.current, next);
+    setIsControlsPinned(state.headerHeight > 0 && state.offset > LIST_PADDING_TOP + state.headerHeight);
+  }, []);
   const { data, error, isPending, isFetching, refetch } = useToursOverviewQuery({
     groupUserIds,
   });
   const { suggestions } = useTourSuggestions();
+  const { data: pointsOfInterest = [] } = usePointsOfInterestQuery();
   const createTourMutation = useCreateTourMutation();
   const isCreateDisabled = createTourMutation.isPending || !canPerformWrites;
   const tours = useMemo(() => data ?? [], [data]);
@@ -296,11 +305,31 @@ export default function ToursTabScreen() {
 
     return sorted;
   }, [activeSort, filteredTours]);
+  const visibleSuggestions = useMemo(() => {
+    const normalized = query.trim().toLowerCase();
+    // Keep the original index: it addresses the proposal in the suggestion session.
+    const named = (suggestions?.results ?? []).map((route, index) => ({
+      route,
+      index,
+      name: routeName(route, pointsOfInterest, index),
+    }));
+    const matching = normalized ? named.filter((entry) => entry.name.toLowerCase().includes(normalized)) : named;
+    // Suggestions share one creation time, so "newest" keeps Buddy's order and "oldest" reverses it.
+    if (activeSort === 'oldest') return [...matching].reverse();
+    if (activeSort === 'nameAsc') return [...matching].sort((left, right) => left.name.localeCompare(right.name, 'de-DE'));
+    if (activeSort === 'nameDesc') return [...matching].sort((left, right) => right.name.localeCompare(left.name, 'de-DE'));
+    return matching;
+  }, [activeSort, pointsOfInterest, query, suggestions]);
+
   const listItems = useMemo<ToursListItem[]>(() => {
     const items: ToursListItem[] = [{ type: 'controls', key: 'controls' }];
     if (activeFilter === 'buddy') {
       items.push({ type: 'buddy-intro', key: 'buddy-intro' });
-      items.push(...(suggestions?.results ?? []).map((route, index) => ({ type: 'suggestion' as const, key: route.id, route, index })));
+      if (suggestions?.results.length && visibleSuggestions.length === 0) {
+        items.push({ type: 'empty', key: 'empty' });
+        return items;
+      }
+      items.push(...visibleSuggestions.map(({ route, index, name }) => ({ type: 'suggestion' as const, key: route.id, route, index, name })));
       return items;
     }
     if (sortedTours.length === 0) {
@@ -310,13 +339,18 @@ export default function ToursTabScreen() {
 
     items.push(...sortedTours.map((tour) => ({ type: 'tour' as const, key: tour.ID, tour })));
     return items;
-  }, [activeFilter, sortedTours, suggestions]);
+  }, [activeFilter, sortedTours, suggestions, visibleSuggestions]);
 
   const blockingError = !data ? error : null;
   const isMineFilter = activeFilter === 'mine';
+  const isBuddyFilter = activeFilter === 'buddy';
   const isSearching = query.trim().length > 0;
-  const emptyStateTitle = isMineFilter ? 'Keine eigenen Touren gefunden' : 'Keine Touren gefunden';
-  const emptyStateCopy = isMineFilter
+  const emptyStateTitle = isBuddyFilter
+    ? 'Keine passenden Empfehlungen gefunden'
+    : isMineFilter ? 'Keine eigenen Touren gefunden' : 'Keine Touren gefunden';
+  const emptyStateCopy = isBuddyFilter
+    ? 'Passe die Suche an oder lass dir neue Vorschläge finden.'
+    : isMineFilter
     ? isSearching
       ? 'Passe die Suche an oder wechsle zu Entdecken.'
       : 'Erstelle eine neue Tour oder wechsle zu Entdecken.'
@@ -498,8 +532,12 @@ export default function ToursTabScreen() {
         contentContainerStyle={styles.listContent}
         data={listItems}
         keyExtractor={(item) => item.key}
+        onScroll={({ nativeEvent }) => {
+          updateControlsPinned({ offset: nativeEvent.contentOffset.y });
+        }}
+        scrollEventThrottle={16}
         ListHeaderComponent={
-          <View style={styles.headerWrap}>
+          <View onLayout={({ nativeEvent }) => updateControlsPinned({ headerHeight: nativeEvent.layout.height })} style={styles.headerWrap}>
             <View style={styles.titleRow} testID="tours-title-row">
               <View style={styles.titleCopy}>
                 <Text style={styles.title}>Touren</Text>
@@ -556,8 +594,9 @@ export default function ToursTabScreen() {
         renderItem={({ item }) => {
           if (item.type === 'controls') {
             return (
-              <View style={styles.stickyControlsWrap}>
-                {activeFilter !== 'buddy' ? <View style={styles.searchRow}>
+              <View style={[styles.stickyControlsWrap, isControlsPinned && styles.stickyControlsWrapPinned]}>
+                {isControlsPinned ? <GrainOverlay /> : null}
+                <View style={styles.searchRow}>
                   <View style={styles.searchShell}>
                     <Feather color="#6d7d6e" name="search" size={14} />
                     <ClearableSearchInput
@@ -575,7 +614,7 @@ export default function ToursTabScreen() {
                     <MaterialIcons name="sort" size={24} color="black" />
                     <Text style={styles.sortButtonLabel}>Sortieren</Text>
                   </Pressable>
-                </View> : null}
+                </View>
 
                 <View style={styles.controlsRow}>
                   <View style={styles.filterRow}>
@@ -617,7 +656,7 @@ export default function ToursTabScreen() {
             </View></View>;
           }
           if (item.type === 'suggestion') {
-            return <BuddySuggestionCard route={item.route} index={item.index} saved={Boolean(suggestions?.savedTourIds[item.route.id])}
+            return <BuddySuggestionCard route={item.route} name={item.name} saved={Boolean(suggestions?.savedTourIds[item.route.id])}
               onPress={() => router.push({ pathname: '/tours/proposal', params: { session: suggestions?.sessionId, index: String(item.index) } } as never)} />;
           }
 
@@ -723,7 +762,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 720,
     alignSelf: 'center',
-    paddingTop: 20,
+    paddingTop: LIST_PADDING_TOP,
     paddingBottom: 220,
   },
   loadingContent: {
@@ -741,7 +780,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 12,
     gap: 12,
-    backgroundColor: AppColors.background,
+  },
+  stickyControlsWrapPinned: {
+    backgroundColor: BuddyColors.gradient[0],
   },
   loadingTitleRow: {
     flexDirection: 'row',
