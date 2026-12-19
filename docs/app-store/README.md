@@ -11,13 +11,13 @@ Zwei Stunden Zeit und Lust auf den Harz? Finde eine Runde mit Stempelstellen, di
 
 **Beschreibung**
 
-Du warst schon am Brocken, aber wem aus deiner Wandergruppe fehlt der Stempel noch? Mit Harzer Wander Buddy findest du ein Ziel für euren nächsten gemeinsamen Ausflug.
+Du hast den Stempel vom Brocken schon, aber deiner Freundin fehlt er noch. Dann geht’s eben zusammen noch mal rauf.
 
-Entdecke die 222 regulären Stempelstellen der Harzer Wandernadel auf der Karte oder in der Liste. Halte deine Besuche fest und schreib dir auf, was du beim nächsten Mal wiedersehen möchtest. Auch wenn du mehrmals am selben Ort warst, kannst du deine Besuche nachschlagen.
+Mit Harzer Wander Buddy siehst du auf der Karte, wer aus deiner Wandergruppe wo schon war. Wähle dafür die Freunde aus, die diesmal mitkommen. Wenn ihr nur einen Nachmittag Zeit habt, gib euren Startpunkt und die Zeit fürs Wandern an. Die App schlägt euch passende Runden vor.
 
-Wähle für eine gemeinsame Tour Freunde aus und sieh auf der Karte, wer wo schon war. Du hast nur einen Nachmittag Zeit? Gib deinen Startpunkt und deine Wanderzeit an und lass dir passende Runden vorschlagen.
+Die Karte und die Liste zeigen alle 222 regulären Stempelstellen der Harzer Wandernadel. Für jeden Ort kannst du deine Besuche nachschlagen und dir eine Notiz machen. Zum Beispiel, wo der schönste Platz für eine Pause war.
 
-Im Abzeichenalbum siehst du, welche Ziele du erreicht hast und wie viele Stempel dir zum nächsten Abzeichen fehlen.
+Im Abzeichenalbum siehst du, welche Abzeichen du schon hast und wie viele Stempel dir zum nächsten fehlen.
 
 Harzer Wander Buddy ist ein unabhängiger Begleiter für deine Wanderungen. Die App ersetzt dein offizielles Stempelheft nicht.
 
