@@ -4,7 +4,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
-import { PageButton, PageShell } from '@/components/page-shell';
+import { BuddyBackdrop, PageButton, PageShell } from '@/components/page-shell';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
 import { loadImagePicker, readPhoto } from '@/lib/booklet-photo';
 import { useAuth } from '@/lib/auth';
@@ -275,6 +275,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
 
   return <Modal visible onRequestClose={() => !busy && onClose()} animationType="slide">
     <SafeAreaView style={styles.screen}>
+      <BuddyBackdrop />
       <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Text style={styles.title}>{collecting ? 'Stempelheft erfassen' : page ? `Seite ${index + 1} von ${pages.length}` : 'Auswahl prüfen'}</Text>
@@ -363,6 +364,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
       </View>}
       {preview !== null && <Modal visible onRequestClose={() => !busy && setPreview(null)} animationType="fade">
         <GestureHandlerRootView style={styles.grow}><SafeAreaView style={styles.screen}>
+          <BuddyBackdrop />
           <View style={styles.preview}>
             <View style={styles.header}>
               <Text style={styles.title}>Foto {preview + 1} von {batch.length}</Text>
