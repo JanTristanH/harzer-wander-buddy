@@ -142,6 +142,8 @@ const PARKING_HIDE_LONGITUDE_DELTA = MAP_DETAIL_LONGITUDE_DELTA;
 const WEB_MARKER_DIAGNOSTIC_INTERVAL_MS = 4000;
 const WEB_MARKER_BUILD_WARN_MS = 14;
 const WEB_LONG_TASK_WARN_MS = 100;
+/** Horizontal padding of the map filter popover; the chip rows bleed into it so they scroll to the dialog edge. */
+const FILTER_POPOVER_INSET = 16;
 const MIN_ZOOM_DELTA = 0.0018;
 const MAX_ZOOM_DELTA = 1.2;
 const CAMERA_MIN_ZOOM = 2;
@@ -2423,7 +2425,7 @@ export default function MapScreen() {
             <Text accessibilityRole="header" style={styles.filterTitle}>Kartenfilter</Text>
 
 
-            <StampCatalogFilters automatic type={stampType} theme={stampTheme}
+            <StampCatalogFilters automatic bleed={FILTER_POPOVER_INSET} type={stampType} theme={stampTheme}
               themes={[...new Set(stampItems.flatMap(item => item.themes))].sort()}
               onTypeChange={setStampType} onThemeChange={setStampTheme} />
             <Text style={styles.filterSectionLabel}>Status</Text>
@@ -2922,7 +2924,7 @@ const styles = StyleSheet.create({
     width: 300,
     backgroundColor: Design.color.surface,
     borderRadius: 22,
-    paddingHorizontal: 16,
+    paddingHorizontal: FILTER_POPOVER_INSET,
     paddingVertical: 16,
     gap: 12,
     shadowColor: '#141e14',
