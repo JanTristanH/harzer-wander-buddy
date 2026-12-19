@@ -37,6 +37,7 @@ import { hikingStyles, parseHikingStyle } from '@/lib/onboarding-plan';
 import { usePointsOfInterestQuery } from '@/lib/queries';
 import { validateTimeBudget } from '@/lib/tour-automation';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
+import { BuddyBackdrop } from '@/components/page-shell';
 
 type Start = { latitude: number; longitude: number; name: string };
 
@@ -185,6 +186,7 @@ export default function AutomaticTourScreen() {
   if (step === 3 && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(2)} onParameters={() => setStep(1)} /></Animated.View>;
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+      <BuddyBackdrop />
       {focused && planning !== 'idle' && (
         <BuddyLoading
           ready={planning === 'ready'}

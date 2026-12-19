@@ -47,6 +47,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { SectionCard } from '@/components/section-card';
 import { AppColors } from '@/constants/theme';
+import { BuddyBackdrop } from '@/components/page-shell';
 import { LockedGuestRows } from '@/components/auth-locked-state';
 import { CurrentPositionDistanceSection } from '@/components/current-position-distance-section';
 import { DetailOverflowMenu } from '@/components/detail-overflow-menu';
@@ -311,6 +312,7 @@ function SkeletonText({ sample, textStyle, style }: { sample: string; textStyle:
 function StampDetailLoadingState({ onBack }: { onBack: () => void }) {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
+      <BuddyBackdrop />
       <ScrollView contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         <View style={styles.loadingHero}>
           <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
@@ -1817,6 +1819,7 @@ function StampDetailContent() {
   if (!stampId) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Ungültige Stempelstelle</Text>
         </View>
@@ -1831,6 +1834,7 @@ function StampDetailContent() {
   if (error && !detail) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Details konnten nicht geladen werden</Text>
           <Text style={styles.errorBody}>{error.message}</Text>
@@ -1842,6 +1846,7 @@ function StampDetailContent() {
   if (!detail) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Keine Detaildaten gefunden</Text>
         </View>
@@ -1871,6 +1876,7 @@ function StampDetailContent() {
 
   return (
     <SafeAreaView key={fontScale} edges={['top', 'bottom']} style={styles.safeArea}>
+      <BuddyBackdrop />
       <StampingSuccessToast
         message="Besuch auf diesem Gerät gespeichert."
         onHide={() => setIsStampSuccessToastVisible(false)}

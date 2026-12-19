@@ -1,5 +1,5 @@
-import { AppColors, Design } from '@/constants/theme';
-import { BuddyBackdrop } from '@/components/page-shell';
+import { AppColors, BuddyColors, Design } from '@/constants/theme';
+import { BuddyBackdrop, GrainOverlay } from '@/components/page-shell';
 import { filterFeedback, StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { matchesStampType, regularStampCounts, stampThemes, matchesStampTheme, SPECIAL_STAMP_COLOR, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
@@ -1087,6 +1087,8 @@ export default function StampsScreen() {
               );
             }}
             style={styles.controlsWrap}>
+            {/* Sticky over scrolling rows, so it keeps an opaque grain surface. */}
+            <GrainOverlay />
             {renderControls()}
           </View>
         );
@@ -1501,7 +1503,7 @@ const styles = StyleSheet.create({
   headerSelectionLabel: { color: '#5c745f', fontSize: 12, fontWeight: '600' },
   selectionToolbar: { padding: 12, gap: 6, justifyContent: 'center', borderRadius: 22, backgroundColor: '#e2eee6', zIndex: 20 },
   selectionTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  fixedHeader: { width: '100%', maxWidth: Design.contentWidth, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 4, backgroundColor: Design.color.canvas },
+  fixedHeader: { width: '100%', maxWidth: Design.contentWidth, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 4 },
   stampPrimary: { backgroundColor: '#2e6b4b', minHeight: 48, overflow: 'hidden', justifyContent: 'center', flexGrow: 1, alignItems: 'center' },
   stampPrimaryText: { color: '#ffffff' },
   selectionCount: { color: '#1e2a1e', fontSize: 18, fontWeight: '700' },
@@ -1599,7 +1601,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: CONTROLS_INSET,
     paddingTop: 8,
     paddingBottom: 12,
-    backgroundColor: Design.color.canvas,
+    backgroundColor: BuddyColors.gradient[0],
   },
   controlsContent: {
     gap: 12,
