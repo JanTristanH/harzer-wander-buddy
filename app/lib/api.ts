@@ -2812,6 +2812,8 @@ export async function fetchTourById(accessToken: string, tourId: string, groupUs
   throw new HttpStatusError(404, 'Tour not found');
 }
 
+export const NEW_TOUR_DEFAULT_NAME = 'Neue Tour';
+
 export async function createTour(
   accessToken: string,
   payload: {
@@ -2823,7 +2825,7 @@ export async function createTour(
   const response = await mutateOData<unknown>(accessToken, buildUrl('Tours'), {
     method: 'POST',
     body: JSON.stringify({
-      name: safeTrim(payload.name) || 'Neue Tour',
+      name: safeTrim(payload.name) || NEW_TOUR_DEFAULT_NAME,
       idListTravelTimes: safeTrim(payload.idListTravelTimes),
       ...(safeTrim(payload.groupFilterStampings)
         ? { groupFilterStampings: safeTrim(payload.groupFilterStampings) }

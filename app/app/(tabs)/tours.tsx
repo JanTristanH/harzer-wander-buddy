@@ -28,7 +28,8 @@ import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { GroupSelector } from '@/components/group-selector';
 import { SkeletonBlock } from '@/components/skeleton';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
-import type { HikingRouteResult, Tour } from '@/lib/api';
+import { NEW_TOUR_DEFAULT_NAME, type HikingRouteResult, type Tour } from '@/lib/api';
+import { markNewTourDraft } from '@/lib/new-tour-drafts';
 import { isStaticWebsite } from '@/lib/static-website';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useRequireSignInAction } from '@/lib/auth-actions';
@@ -348,11 +349,12 @@ export default function ToursTabScreen() {
     try {
       requireOnlineForWrite(canPerformWrites);
       const created = await createTourMutation.mutateAsync({
-        name: 'Neue Tour',
+        name: NEW_TOUR_DEFAULT_NAME,
         idListTravelTimes: '',
       });
 
       if (options?.startInEditMode) {
+        markNewTourDraft(created.ID);
         handleOpenTourInEditMode(created);
         return;
       }
