@@ -346,7 +346,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
           <Text style={styles.copy}>Prüfe die Zuordnung vor dem Speichern. Doppelte und bereits gesammelte Stempel werden übersprungen.</Text>
           {pages.map((item, i) => <Pressable key={i} accessibilityRole="button" onPress={() => { go(i); setEditing(true); }} style={styles.summary}>
             <Text style={styles.label}>Seite {i + 1} · Nr. {item.first}–{Math.min(222, item.first + 11)}</Text>
-            <Text style={styles.copy}>{selectedStamps([item], stamps, saved).map(s => `${s.number} ${s.name}`).join(', ') || 'Keine neuen Stempel'}</Text>
+            <StampList items={selectedStamps([item], stamps, saved)} />
             <Text style={styles.link}>Auswahl ändern</Text>
           </Pressable>)}
           {!canPerformWrites && <Text style={styles.copy}>Zum Speichern brauchst du eine Internetverbindung.</Text>}
@@ -384,6 +384,16 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
   </Modal>;
 }
 
+function StampList({ items }: { items: Stampbox[] }) {
+  if (!items.length) return <Text style={styles.copy}>Keine neuen Stempel</Text>;
+  return <View>
+    {items.map(s => <View key={s.ID} testID={`stamp-row-${s.ID}`} style={styles.row}>
+      <Text style={styles.number}>{s.number}</Text>
+      <Text style={[styles.copy, styles.grow]}>{s.name}</Text>
+    </View>)}
+  </View>;
+}
+
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   footer: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 14, borderTopWidth: 1, borderColor: '#d9dfd4' },
@@ -402,6 +412,8 @@ const styles = StyleSheet.create({
   link: { color: '#315b43', fontWeight: '700', paddingVertical: 12 },
   copy: { color: '#365444', fontSize: 16, lineHeight: 23 },
   label: { color: '#183d2b', fontWeight: '600', fontSize: 16 },
+  row: { flexDirection: 'row', gap: 10, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#d9dfd4' },
+  number: { minWidth: 32, color: '#183d2b', fontWeight: '700', fontSize: 16, lineHeight: 23, fontVariant: ['tabular-nums'] },
   hint: { color: '#697361', fontSize: 13, lineHeight: 20 },
   input: { borderWidth: 1, borderColor: '#789683', borderRadius: 12, padding: 10, width: 62, backgroundColor: 'white', fontSize: 18 },
   grid: { aspectRatio: columns / rows, width: '100%', flexDirection: 'row', flexWrap: 'wrap' },
