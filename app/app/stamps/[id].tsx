@@ -300,6 +300,7 @@ function SkeletonText({ sample, textStyle, style }: { sample: string; textStyle:
   return (
     <View
       accessibilityElementsHidden
+      aria-hidden
       importantForAccessibility="no-hide-descendants"
       style={[style, styles.skeletonText]}>
       <Text style={[textStyle, styles.skeletonTextLabel]}>{sample}</Text>
