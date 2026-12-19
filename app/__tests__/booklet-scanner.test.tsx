@@ -1,8 +1,8 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { BookletScanner } from '@/components/booklet-scanner';
 
-const mockStamps = ['1', '2'].map(number => ({ ID: number, number, name: 'Test' }));
+const mockStamps = ['1', '2'].map(number => ({ ID: number, number, name: `Stempel ${number}` }));
 const mockRefetch = jest.fn();
 const mockCreate = jest.fn();
 
@@ -38,6 +38,15 @@ beforeEach(() => {
   mockRefetch.mockReset().mockResolvedValue({ data: { stamps: mockStamps } });
   mockCreate.mockReset().mockResolvedValue({});
   mockUuid = 0;
+});
+
+test('lists each selected stamp on its own row in the review', async () => {
+  await review();
+  for (const number of ['1', '2']) {
+    const row = within(screen.getByTestId(`stamp-row-${number}`));
+    expect(row.getByText(number)).toBeTruthy();
+    expect(row.getByText(`Stempel ${number}`)).toBeTruthy();
+  }
 });
 
 test('saves the selection in one batch and keeps it after a failed attempt', async () => {
