@@ -37,6 +37,9 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import Markdown from 'react-native-markdown-display';
 import { GestureDetector } from 'react-native-gesture-handler';
@@ -288,6 +291,19 @@ function SkeletonRow() {
         <SkeletonLine width="68%" />
         <SkeletonLine height={12} width="44%" />
       </View>
+    </View>
+  );
+}
+
+/** Text-sized placeholder: renders invisible sample text so the block matches the real line height. */
+function SkeletonText({ sample, textStyle, style }: { sample: string; textStyle: StyleProp<TextStyle>; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View
+      accessibilityElementsHidden
+      aria-hidden
+      importantForAccessibility="no-hide-descendants"
+      style={[style, styles.skeletonText]}>
+      <Text style={[textStyle, styles.skeletonTextLabel]}>{sample}</Text>
     </View>
   );
 }
@@ -1843,6 +1859,8 @@ function StampDetailContent() {
     (visited ? 1 : 0) +
       selectedMembers.filter((member) => stampedUserIds.has(member.id)).length;
   const showDeferredSkeletons = isFetching && isPlaceholderData;
+  // Placeholder data from the stamp list never carries visits; reserve their space while loading.
+  const showVisitSkeletons = showDeferredSkeletons && !isGuest && visited;
   const activeCarouselItem = carouselImages[activeCarouselIndex] ?? null;
   const isWebCarousel = Platform.OS === 'web';
   const isActiveCarouselImageFailed =
@@ -1977,11 +1995,17 @@ function StampDetailContent() {
 
             <View style={styles.body}>
               <Text textBreakStrategy="balanced" style={styles.title}>{stamp.name}</Text>
-              {isGuest || detail.myVisits.length > 0 ? (
+              {isGuest || detail.myVisits.length > 0 || showVisitSkeletons ? (
                 <SectionCard
                   title="Meine bisherigen Besuche"
                   action={
-                    !isGuest && detail.myVisits.length > 0 ? (
+                    showVisitSkeletons ? (
+                      <SkeletonText
+                        sample="Bearbeiten"
+                        style={styles.sectionAction}
+                        textStyle={styles.sectionActionLabel}
+                      />
+                    ) : !isGuest && detail.myVisits.length > 0 ? (
                       <Pressable
                         disabled={!!busyVisitId || !canPerformWrites}
                         onPress={handleToggleVisitEditing}
@@ -2001,11 +2025,10 @@ function StampDetailContent() {
                       body="Melde dich an, um deine Besuche zu speichern und zu verwalten."
                       onSignIn={() => router.push('/login' as never)}
                     />
-                  ) : showDeferredSkeletons ? (
-                    <>
-                      <SkeletonLine width="72%" />
-                      <SkeletonLine width="58%" />
-                    </>
+                  ) : showVisitSkeletons ? (
+                    <View style={styles.visitCard}>
+                      <SkeletonText sample="00. September 0000" textStyle={styles.simpleItemTitle} />
+                    </View>
                   ) : (
                     detail.myVisits.map((visit) => (
                       <View key={visit.ID} style={styles.visitCard}>
@@ -2915,6 +2938,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 16,
     gap: 12,
+  },
+  skeletonText: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    backgroundColor: '#E6E0D4',
+  },
+  skeletonTextLabel: {
+    color: 'transparent',
   },
   descriptionSkeleton: {
     gap: 8,
