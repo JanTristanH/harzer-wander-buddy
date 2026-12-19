@@ -21,9 +21,9 @@ const mockAuth = { accessToken: 'token', isAuthenticated: true, canPerformWrites
   authError: null as string | null, configError: null as string | null,
   hasCompletedOnboarding: false, currentUserProfile: mockProfile, completeOnboarding: mockComplete, setCurrentUserProfile: mockSetProfile, logout: jest.fn() };
 
-// jest-expo otherwise maps every bundled PNG to the same module ID.
-jest.mock('@/assets/images/avatars/lynx.png', () => 101);
-jest.mock('@/assets/images/avatars/fox.png', () => 102);
+// jest-expo otherwise maps every bundled WebP to the same module ID.
+jest.mock('@/assets/images/avatars/lynx.webp', () => 101);
+jest.mock('@/assets/images/avatars/fox.webp', () => 102);
 
 jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }), useLocalSearchParams: () => ({ variant: mockRequestedVariant }), Redirect: () => null, Link: ({ children }: { children: React.ReactNode }) => { const { Text } = jest.requireActual('react-native'); return <Text>{children}</Text>; } }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
@@ -151,7 +151,7 @@ test('uploads the chosen default avatar and preserves the selection on back navi
   await openAvatarStep();
   fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
   await advance();
-  expect(uploadProfileImage).toHaveBeenCalledWith('token', { uri: 'file:///cache/avatar.png', fileName: 'avatar-fox.png', mimeType: 'image/png' });
+  expect(uploadProfileImage).toHaveBeenCalledWith('token', { uri: 'file:///cache/avatar.png', fileName: 'avatar-fox.webp', mimeType: 'image/webp' });
   expect(updateCurrentUserProfile).toHaveBeenCalledWith('token', { name: 'Alex', picture: 'https://example.com/new.png' });
   fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
   expect(screen.getByRole('radio', { name: 'Fuchs' })).toBeChecked();
@@ -170,9 +170,9 @@ test('shows the bundled image in the preview instead of the Android resource uri
   await openAvatarStep();
   fireEvent.press(screen.getByRole('radio', { name: 'Luchs' }));
   const preview = screen.getByTestId('avatar-preview-image');
-  expect(preview.props.source).toBe(require('@/assets/images/avatars/lynx.png'));
+  expect(preview.props.source).toBe(require('@/assets/images/avatars/lynx.webp'));
   fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
-  expect(screen.getByTestId('avatar-preview-image').props.source).toBe(require('@/assets/images/avatars/fox.png'));
+  expect(screen.getByTestId('avatar-preview-image').props.source).toBe(require('@/assets/images/avatars/fox.webp'));
 });
 
 test('failed upload retains the draft and prevents advancing, then allows retry', async () => {

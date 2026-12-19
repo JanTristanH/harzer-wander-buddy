@@ -205,7 +205,7 @@ for (const pose of scenes) {
     frames.push(await sharp(Buffer.from(frame(i/25,pose))).resize(360,270).raw().toBuffer());
   }
   await sharp(Buffer.concat(frames), {raw:{width:360,height:270*frames.length,channels:4,pageHeight:270}})
-    .webp({quality:88,loop:1,delay:frames.map(() => 40)}).toFile(asset(pose+'.webp'));
+    .webp({quality:75,alphaQuality:85,effort:6,loop:1,delay:frames.map(() => 40)}).toFile(asset(pose+'.webp'));
 }
 
 for (const pose of [...scenes, 'coffee', 'stamp-success-badge', 'portrait']) {
@@ -219,7 +219,7 @@ for (let i=0; i<90; i++) {
 }
 const sequence = () => sharp(Buffer.concat(frames), {raw:{width,height:height*frames.length,channels:4,pageHeight:height}});
 const delay = frames.map((_,i)=> i === frames.length-1 ? 900 : 40);
-await sequence().webp({quality:90,loop:1,delay}).toFile(asset('welcome-animation.webp'));
+await sequence().webp({quality:75,alphaQuality:85,effort:6,loop:1,delay}).toFile(asset('welcome-animation.webp'));
 await sharp(Buffer.from(frame(3.6))).png().toFile(asset('welcome.png'));
 await sequence().flatten({background:'#f7f5ef'}).gif({loop:0,delay,dither:0}).toFile(gif);
 
@@ -229,7 +229,7 @@ for (let i=0; i<80; i++) {
   planningFrames.push(await sharp(Buffer.from(frame(i/20,'planning'))).resize(400,300).ensureAlpha().raw().toBuffer());
 }
 await sharp(Buffer.concat(planningFrames), {raw:{width:400,height:300*planningFrames.length,channels:4,pageHeight:300}})
-  .webp({quality:86,loop:0,delay:planningFrames.map(() => 50)}).toFile(asset('map-loop.webp'));
+  .webp({quality:75,alphaQuality:85,effort:6,loop:0,delay:planningFrames.map(() => 50)}).toFile(asset('map-loop.webp'));
 await sharp(Buffer.from(frame(1,'planning'))).png().toFile(asset('map-poster.png'));
 const preview = sharp(asset('map-loop.webp'), {animated:true});
 const metadata = await preview.metadata();

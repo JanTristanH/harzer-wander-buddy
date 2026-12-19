@@ -37,17 +37,14 @@ jest.mock('expo-linear-gradient', () => {
 });
 
 // Icon fonts load asynchronously and trigger act() warnings; stub the icons.
-jest.mock('@expo/vector-icons', () => {
+const mockVectorIcon = () => {
   const React = require('react');
   const { Text } = require('react-native');
-  const makeIcon = () => function MockIcon(props) { return React.createElement(Text, props, null); };
-  return new Proxy(
-    {},
-    {
-      get: () => makeIcon(),
-    }
-  );
-});
+  return function MockIcon(props) { return React.createElement(Text, props, null); };
+};
+jest.mock('@expo/vector-icons/Feather', () => ({ __esModule: true, default: mockVectorIcon() }));
+jest.mock('@expo/vector-icons/Ionicons', () => ({ __esModule: true, default: mockVectorIcon() }));
+jest.mock('@expo/vector-icons/MaterialIcons', () => ({ __esModule: true, default: mockVectorIcon() }));
 
 // UI-thread animations have no native runtime in Jest.
 jest.mock('react-native-reanimated', () => ({

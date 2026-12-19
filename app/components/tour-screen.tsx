@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Feather } from "@expo/vector-icons";
+import Feather from "@expo/vector-icons/Feather";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   Linking, Share, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View,

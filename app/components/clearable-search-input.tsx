@@ -1,5 +1,5 @@
 import { AppColors, Layout } from '@/constants/theme';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import React, { forwardRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
 

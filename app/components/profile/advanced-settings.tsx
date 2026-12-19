@@ -1,5 +1,5 @@
 import { Expandable } from '@/components/ui/motion';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 

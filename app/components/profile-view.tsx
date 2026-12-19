@@ -1,6 +1,6 @@
 import { AppColors, Layout, Radii } from '@/constants/theme';
 import { BuddyBackdrop } from '@/components/page-shell';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useMemo, useState } from 'react';

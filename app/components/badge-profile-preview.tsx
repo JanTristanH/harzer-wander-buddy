@@ -8,7 +8,7 @@ import {
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { BadgeArtwork } from './badge-artwork';
 import { BadgeTitle } from './badge-title';
 import { badgeTitle, type BadgeAlbum } from '@/lib/badge-types';
