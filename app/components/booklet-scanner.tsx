@@ -3,6 +3,7 @@ import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextIn
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
+import * as Crypto from 'expo-crypto';
 import { PageButton, PageShell } from '@/components/page-shell';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
 import { loadImagePicker, readPhoto } from '@/lib/booklet-photo';
@@ -81,6 +82,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
   const frame = useRef({ width: 0, height: 0 });
   const scroll = useRef<ScrollView>(null);
   const urls = useRef(new Set<string>());
+  const visitIds = useRef(new Map<string, string>());
   useEffect(() => {
     const blobs = urls.current;
     return () => blobs.forEach(uri => URL.revokeObjectURL(uri));
@@ -190,33 +192,69 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
     }
   }
 
+  // One visit ID per stamp for the whole session: a retry after a lost response then
+  // conflicts on the key instead of saving the stamp twice.
+  function visitId(stampId: string) {
+    const known = visitIds.current.get(stampId);
+    if (known) return known;
+    const id = Crypto.randomUUID();
+    visitIds.current.set(stampId, id);
+    return id;
+  }
+
+  function complete() {
+    setPages([]);
+    setBatch([]);
+    setFinished(true);
+    urls.current.forEach(uri => URL.revokeObjectURL(uri));
+    urls.current.clear();
+  }
+
+  // Returns the stamps the server now lists as visited, or null if that is unknown.
+  async function confirmedAfterFailure(pending: Stampbox[]) {
+    try {
+      const fresh = await refetch({ throwOnError: true });
+      if (!fresh.data) return null;
+      const visited = new Set(fresh.data.stamps.filter(stamp => stamp.hasVisited).map(stamp => stamp.ID));
+      return pending.filter(stamp => visited.has(stamp.ID)).map(stamp => stamp.ID);
+    } catch {
+      return null;
+    }
+  }
+
   async function save() {
     setBusy('Stempel prüfen …');
     setMessage('');
+    let pending: Stampbox[] = [];
     try {
       const fresh = await refetch({ throwOnError: true });
       if (!fresh.data) throw new Error();
       const available = fresh.data.stamps;
-      const remaining = selected.filter(stamp => {
+      pending = selected.filter(stamp => {
         const match = bookletPage(available, Number(stamp.number))[0];
         if (match?.hasVisited) return false;
         if (match?.ID !== stamp.ID) throw new Error();
         return true;
       });
-      if (remaining.length) {
-        setBusy(`${remaining.length} Stempel speichern …`);
-        const ids = remaining.map(stamp => stamp.ID);
-        await request(token => createStampings(token, ids));
-        setSaved(ids);
+      if (pending.length) {
+        setBusy(`${pending.length} Stempel speichern …`);
+        const visits = pending.map(stamp => ({ id: visitId(stamp.ID), stampId: stamp.ID }));
+        await request(token => createStampings(token, visits));
+        setSaved(ids => [...ids, ...visits.map(visit => visit.stampId)]);
         onSaved?.();
       }
-      setPages([]);
-      setBatch([]);
-      setFinished(true);
-      urls.current.forEach(uri => URL.revokeObjectURL(uri));
-      urls.current.clear();
+      complete();
     } catch {
-      setMessage('Es wurde nichts gespeichert. Bitte prüfe die Auswahl und versuche es erneut.');
+      // A lost response can hide a committed batch, so check the server before reporting.
+      const confirmed = pending.length ? await confirmedAfterFailure(pending) : [];
+      if (confirmed?.length) {
+        setSaved(ids => [...ids, ...confirmed]);
+        onSaved?.();
+      }
+      if (confirmed && pending.length && confirmed.length === pending.length) complete();
+      else if (!confirmed) setMessage('Ob die Stempel gespeichert wurden, ist unklar. Versuche es erneut, doppelte Stempel entstehen dabei nicht.');
+      else if (confirmed.length) setMessage(`${confirmed.length} gespeichert, die übrigen nicht. Bitte prüfe sie und versuche es erneut.`);
+      else setMessage('Es wurde nichts gespeichert. Bitte prüfe die Auswahl und versuche es erneut.');
     } finally {
       await client.invalidateQueries();
       setBusy('');

@@ -15,7 +15,7 @@ const boxes = ['201', '202', '203'].map(number => ({ ID: cds.utils.uuid(), numbe
 let db;
 
 // Same request shape as createStampings in app/lib/api.ts.
-function postBatch(stampIds) {
+function postBatch(stampIds, visitIds = stampIds.map(() => cds.utils.uuid())) {
   return fetch(`${server.url}/odata/v4/api/$batch`, {
     method: 'POST',
     headers: {
@@ -26,7 +26,7 @@ function postBatch(stampIds) {
     body: JSON.stringify({
       requests: stampIds.map((ID, i) => ({
         id: String(i), atomicityGroup: 'stamps', method: 'POST', url: 'Stampings',
-        headers: { 'content-type': 'application/json' }, body: { stamp: { ID } },
+        headers: { 'content-type': 'application/json' }, body: { ID: visitIds[i], stamp: { ID } },
       })),
     }),
   });
@@ -41,12 +41,17 @@ before(async () => {
   await db.run(INSERT.into(Stampboxes).entries(boxes));
 });
 
-test('one $batch request saves every booklet stamp', async () => {
+test('one $batch request saves every booklet stamp and a retry cannot duplicate it', async () => {
   const ids = boxes.slice(0, 2).map(box => box.ID);
-  const response = await postBatch(ids);
+  const visits = ids.map(() => cds.utils.uuid());
+  const response = await postBatch(ids, visits);
   assert.equal(response.status, 200);
   const { responses } = await response.json();
   assert.deepEqual(responses.map(item => item.status), [201, 201]);
+  assert.equal(await count(ids), 2);
+  // A client that lost the response resends the same visit IDs.
+  const retry = await (await postBatch(ids, visits)).json();
+  assert.ok(retry.responses.some(item => item.status >= 400));
   assert.equal(await count(ids), 2);
 });
 
