@@ -12,6 +12,7 @@ import {
   ProfileView,
   type ProfileViewModel,
 } from '@/components/profile-view';
+import { BuddyBackdrop } from '@/components/page-shell';
 import { AppColors } from '@/constants/theme';
 import { useAdminAccess, useAuth, useIdTokenClaims } from '@/lib/auth';
 import {
@@ -261,12 +262,12 @@ export default function ProfileScreen() {
   }
 
   if (isPending && !data) {
-    return <View style={styles.stateWrap}><ProfileLoadingState label="Profil wird geladen..." /><View style={styles.legalWrap}><LegalLinks /></View></View>;
+    return <View style={styles.stateWrap}><BuddyBackdrop /><ProfileLoadingState label="Profil wird geladen..." /><View style={styles.legalWrap}><LegalLinks /></View></View>;
   }
 
   if (blockingError || !viewModel) {
     return (
-      <View style={styles.stateWrap}><ProfileErrorState
+      <View style={styles.stateWrap}><BuddyBackdrop /><ProfileErrorState
         body={blockingError?.message || 'Keine Daten verfügbar.'}
         title="Profil konnte nicht geladen werden"
       /><View style={styles.legalWrap}><LegalLinks /></View></View>

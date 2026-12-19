@@ -8,6 +8,8 @@ export default function Html({ children }: PropsWithChildren) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <ScrollViewStyleReset />
+        {/* Matches the first gradient stop so overscroll and loading never flash white. */}
+        <style dangerouslySetInnerHTML={{ __html: 'html, body { background-color: #F7F5EF; }' }} />
       </head>
       <body>{children}</body>
     </html>

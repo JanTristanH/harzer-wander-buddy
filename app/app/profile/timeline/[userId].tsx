@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BadgeButton } from '@/components/badge-ui';
 import { ProfileErrorState, ProfileLoadingState } from '@/components/profile-view';
+import { BuddyBackdrop } from '@/components/page-shell';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { groupTimelineEntriesByDay, trimTimelineEntries } from '@/lib/profile-timeline';
@@ -443,6 +444,7 @@ export default function ProfileTimelineScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <BuddyBackdrop />
       <View style={styles.timelineContainer}>
         <ScrollView
           ref={scrollRef}
