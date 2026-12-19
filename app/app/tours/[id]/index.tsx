@@ -40,6 +40,7 @@ import { SkeletonBlock } from '@/components/skeleton';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import {
   HttpStatusError,
+  NEW_TOUR_DEFAULT_NAME,
   type PlaceSearchResult,
   type Tour,
   type TourPathEntry,
@@ -47,6 +48,8 @@ import {
   searchPlacesByName,
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
+import { confirmAction } from '@/lib/confirm-action';
+import { clearNewTourDraft, isNewTourDraft } from '@/lib/new-tour-drafts';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { buildRouteDirectionArrows, buildTourRouteSegments, findSharedRouteSections, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
@@ -948,6 +951,8 @@ function ClassicTourEditor() {
   const tourId = Array.isArray(params.id) ? params.id[0] : params.id;
   const editParam = Array.isArray(params.edit) ? params.edit[0] : params.edit;
   const shouldStartInEditMode = editParam === '1' || editParam === 'true';
+  // A tour created from the list stays a draft until "Fertig"; cancelling deletes it again.
+  const [isUnfinishedNewTour, setIsUnfinishedNewTour] = useState(() => isNewTourDraft(tourId));
   const { data, error, isPending, isFetching, refetch } = useTourDetailQuery(tourId, {
     groupUserIds,
   });
@@ -983,6 +988,7 @@ function ClassicTourEditor() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isMapFullscreen, setIsMapFullscreen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [finishRequested, setFinishRequested] = useState(false);
   const [isSaveSuccessToastVisible, setIsSaveSuccessToastVisible] = useState(false);
   const [isViewOverflowOpen, setIsViewOverflowOpen] = useState(false);
   const [isRemoveVisitDialogOpen, setIsRemoveVisitDialogOpen] = useState(false);
@@ -1559,9 +1565,11 @@ function ClassicTourEditor() {
   }, [canEnterEditMode, handleEnterEditMode, hasInitialized, ownershipResolved, shouldStartInEditMode]);
   const exitEditMode = useCallback(() => {
     router.setParams({ edit: '0' });
+    clearNewTourDraft(tourId);
+    setIsUnfinishedNewTour(false);
     setTourNameDraft(data?.tour.name ?? '');
     setIsEditMode(false);
-  }, [data?.tour.name, router]);
+  }, [data?.tour.name, router, tourId]);
   useEffect(() => {
     const wasEditMode = wasEditModeRef.current;
     wasEditModeRef.current = isEditMode;
@@ -1579,7 +1587,109 @@ function ClassicTourEditor() {
 
     router.replace('/(tabs)/tours' as never);
   }, [router]);
+  const isDiscardingNewTourRef = useRef(false);
+  const queuedDiscardLeaveRef = useRef<(() => void) | null>(null);
+  const [isDiscardQueued, setIsDiscardQueued] = useState(false);
+  const isTourSavePending = updateTourMutation.isPending || updateTourNameMutation.isPending;
+  const newTourHasContent =
+    draftPoiIds.length > 0 ||
+    lastPersistedPoiIds.length > 0 ||
+    !['', NEW_TOUR_DEFAULT_NAME].includes(tourNameDraft.trim());
+  const requestDiscardNewTour = useCallback(
+    (leave: () => void) => {
+      // "Fertig" is already queued behind a running save; it wins over a later cancel.
+      if (isDiscardingNewTourRef.current || deleteTourMutation.isPending || finishRequested) {
+        return;
+      }
+
+      // Tapping cancel blurs the name field and starts its autosave; discard once it settles.
+      if (isTourSavePending) {
+        queuedDiscardLeaveRef.current = leave;
+        setIsDiscardQueued(true);
+        return;
+      }
+
+      const leaveWithoutSaving = () => {
+        isDiscardingNewTourRef.current = true;
+        clearNewTourDraft(tourId);
+        resetDraftToPersistedState();
+        if (renameDebounceTimeoutRef.current) {
+          clearTimeout(renameDebounceTimeoutRef.current);
+          renameDebounceTimeoutRef.current = null;
+        }
+        skipNextPreventRemoveRef.current = true;
+        leave();
+      };
+
+      if (!canPerformWrites) {
+        confirmAction({
+          title: 'Offline',
+          message: 'Die neue Tour kann nur online verworfen werden. Sie bleibt in deinen Touren, bis du sie dort löschst.',
+          confirmText: 'Trotzdem verlassen',
+          cancelText: 'Weiter bearbeiten',
+          onConfirm: leaveWithoutSaving,
+        });
+        return;
+      }
+
+      const discard = () => {
+        leaveWithoutSaving();
+
+        void deleteTourMutation.mutateAsync().catch((nextError) => {
+          if (nextError instanceof HttpStatusError && nextError.status === 404) {
+            return;
+          }
+
+          Alert.alert(
+            'Tour konnte nicht verworfen werden',
+            nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
+          );
+        });
+      };
+
+      if (!newTourHasContent) {
+        discard();
+        return;
+      }
+
+      confirmAction({
+        title: 'Neue Tour verwerfen?',
+        message: 'Die Tour ist noch nicht fertig und wird mit allen Orten gelöscht.',
+        confirmText: 'Verwerfen',
+        cancelText: 'Weiter bearbeiten',
+        destructive: true,
+        onConfirm: discard,
+      });
+    },
+    [
+      canPerformWrites,
+      deleteTourMutation,
+      finishRequested,
+      isTourSavePending,
+      newTourHasContent,
+      resetDraftToPersistedState,
+      tourId,
+    ]
+  );
+  useEffect(() => {
+    if (!isDiscardQueued || isTourSavePending) {
+      return;
+    }
+
+    setIsDiscardQueued(false);
+    const leave = queuedDiscardLeaveRef.current;
+    queuedDiscardLeaveRef.current = null;
+    if (leave) {
+      requestDiscardNewTour(leave);
+    }
+  }, [isDiscardQueued, isTourSavePending, requestDiscardNewTour]);
   const handleBackPress = useCallback(() => {
+    // Also while the tour is still loading, before the editor has opened.
+    if (isUnfinishedNewTour) {
+      requestDiscardNewTour(navigateBackToTours);
+      return;
+    }
+
     if (updateTourMutation.isPending || updateTourNameMutation.isPending) {
       return;
     }
@@ -1618,7 +1728,9 @@ function ClassicTourEditor() {
     exitEditMode,
     hasPendingChanges,
     isEditMode,
+    isUnfinishedNewTour,
     navigateBackToTours,
+    requestDiscardNewTour,
     resetDraftToPersistedState,
     updateTourMutation.isPending,
     updateTourNameMutation.isPending,
@@ -1666,9 +1778,15 @@ function ClassicTourEditor() {
   }, [canEnterEditMode, isEditMode, resetDraftToPersistedState]);
   const skipNextPreventRemoveRef = useRef(false);
 
-  usePreventRemove(isEditMode && hasPendingChanges && !updateTourMutation.isPending, (event) => {
+  usePreventRemove(isUnfinishedNewTour || (isEditMode && hasPendingChanges && !updateTourMutation.isPending), (event) => {
     if (skipNextPreventRemoveRef.current) {
       skipNextPreventRemoveRef.current = false;
+      navigation.dispatch(event.data.action);
+      return;
+    }
+
+    if (isUnfinishedNewTour) {
+      requestDiscardNewTour(() => navigation.dispatch(event.data.action));
       return;
     }
 
@@ -2223,7 +2341,6 @@ function ClassicTourEditor() {
 
   // Blurring the name starts its autosave before the finish press arrives.
   // Queue this intent rather than swallowing the first tap during that save.
-  const [finishRequested, setFinishRequested] = useState(false);
   useEffect(() => {
     if (!finishRequested || updateTourMutation.isPending || updateTourNameMutation.isPending) return;
     setFinishRequested(false);
@@ -3063,7 +3180,9 @@ function ClassicTourEditor() {
   const footerActionsDisabled =
     updateTourMutation.isPending || updateTourNameMutation.isPending || deleteTourMutation.isPending;
   const footerEditActionsDisabled = footerActionsDisabled || !canPerformWrites;
-  const finishDisabled = !canPerformWrites || updateTourMutation.isPending || deleteTourMutation.isPending || finishRequested;
+  const cancelNewTourDisabled = deleteTourMutation.isPending || finishRequested;
+  const finishDisabled =
+    !canPerformWrites || updateTourMutation.isPending || deleteTourMutation.isPending || finishRequested || isDiscardQueued;
   const footerBottomInset = Math.max(insets.bottom, 12);
   const footerReservedHeight = 88 + footerBottomInset;
   const showSearchPopover =
@@ -3446,7 +3565,21 @@ function ClassicTourEditor() {
 
       <View style={[styles.floatingFooterShell, { paddingBottom: footerBottomInset }]}>
         <View style={styles.floatingFooterBar}>
-          {isEditMode ? (
+          {isEditMode && isUnfinishedNewTour ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Neue Tour abbrechen"
+              disabled={cancelNewTourDisabled}
+              onPress={handleBackPress}
+              style={({ pressed }) => [
+                styles.footerSecondaryButton,
+                cancelNewTourDisabled && styles.footerSecondaryButtonDisabled,
+                pressed && !cancelNewTourDisabled && styles.pressed,
+              ]}>
+              <Feather color="#8a5a3a" name="x" size={14} />
+              <Text style={styles.footerSecondaryButtonLabel}>Abbrechen</Text>
+            </Pressable>
+          ) : isEditMode ? (
             <View style={styles.footerEditHintPlaceholder} />
           ) : (
             <Pressable
