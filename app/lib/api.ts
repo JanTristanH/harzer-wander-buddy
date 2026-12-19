@@ -4412,6 +4412,43 @@ export async function createStamping(accessToken: string, stampId: string) {
   });
 }
 
+/**
+ * Saves several visits in one OData $batch; the atomicity group commits all or none.
+ * Callers keep each visit ID across retries, so a repeated batch after a lost response
+ * hits a key conflict instead of creating the visit twice.
+ */
+export async function createStampings(accessToken: string, visits: { id: string; stampId: string }[]) {
+  if (!visits.length) return;
+  const result = await mutateOData<{ responses?: { id?: unknown; status?: unknown; body?: unknown }[] }>(
+    accessToken, buildUrl('$batch'), {
+      method: 'POST',
+      body: JSON.stringify({
+        requests: visits.map((visit, i) => ({
+          id: String(i), atomicityGroup: 'stamps', method: 'POST', url: 'Stampings',
+          headers: { 'content-type': 'application/json' }, body: { ID: visit.id, stamp: { ID: visit.stampId } },
+        })),
+      }),
+    });
+  const responses = Array.isArray(result?.responses) ? result.responses : [];
+  // An inner 401 (e.g. account changed mid-request) must sign out like an outer one.
+  if (responses.some(item => item?.status === 401)) {
+    throw Object.assign(new Error('Unauthorized'), { name: 'UnauthorizedError' });
+  }
+  const failed = responses.find(item => typeof item?.status === 'number' && item.status >= 400);
+  if (failed) {
+    throw new HttpStatusError(failed.status as number, JSON.stringify(failed.body ?? ''));
+  }
+  // Acknowledge only one 2xx answer per request; anything else counts as not saved.
+  const confirmed = visits.every((_, i) => {
+    const matches = responses.filter(item => item?.id === String(i));
+    return matches.length === 1 && typeof matches[0].status === 'number' &&
+      matches[0].status >= 200 && matches[0].status < 300;
+  });
+  if (!confirmed || responses.length !== visits.length) {
+    throw new HttpStatusError(502, 'Der Server hat nicht alle Stempel bestätigt.');
+  }
+}
+
 export async function upsertStampNote(accessToken: string, stampId: string, note: string) {
   return mutateOData<StampNote>(accessToken, buildUrl('StampNotes'), {
     method: 'POST',
