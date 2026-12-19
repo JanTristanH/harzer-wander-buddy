@@ -35,7 +35,7 @@ export function BuddyIllustration({ pose, style }: { pose: BuddyPose; style: Ima
   const { poster, animation } = illustrations[pose];
   return (
     <Image
-      key={`${pose}-${refocusCount}`}
+      key={reduced ? pose : `${pose}-${refocusCount}`}
       accessible={false}
       contentFit="contain"
       source={reduced ? poster : animation}

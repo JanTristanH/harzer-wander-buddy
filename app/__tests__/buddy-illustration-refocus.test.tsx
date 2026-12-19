@@ -7,12 +7,11 @@ import { BuddyIllustration } from '@/components/buddy-illustration';
 const mockImageMounts: string[] = [];
 
 jest.mock('expo-image', () => {
-  const React = require('react');
+  const { useState } = jest.requireActual<typeof import('react')>('react');
   return {
     Image: (props: { source: unknown }) => {
-      React.useEffect(() => {
-        mockImageMounts.push(String(props.source));
-      }, []);
+      // The state initializer runs exactly once per mount.
+      useState(() => mockImageMounts.push(String(props.source)));
       return null;
     },
   };
@@ -20,9 +19,9 @@ jest.mock('expo-image', () => {
 
 jest.mock('@/hooks/use-reduce-motion', () => ({ useReduceMotion: () => false }));
 
-function createNavigation() {
+function createNavigation(initiallyFocused = true) {
   const listeners: Record<string, Set<() => void>> = { focus: new Set(), blur: new Set() };
-  let focused = true;
+  let focused = initiallyFocused;
   return {
     navigation: {
       isFocused: () => focused,
@@ -68,6 +67,17 @@ describe('BuddyIllustration', () => {
     act(() => tab.emit('blur'));
     act(() => tab.emit('focus'));
     expect(mockImageMounts).toHaveLength(3);
+  });
+
+  it('plays on the first focus of a screen mounted in the background', () => {
+    const tab = createNavigation(false);
+    render(
+      <Screen navigation={tab.navigation}>
+        <BuddyIllustration pose="checkingEmptyMail" style={{}} />
+      </Screen>
+    );
+    act(() => tab.emit('focus'));
+    expect(mockImageMounts).toHaveLength(2);
   });
 
   it('renders once outside a navigator', () => {
