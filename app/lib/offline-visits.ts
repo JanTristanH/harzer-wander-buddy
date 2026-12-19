@@ -8,6 +8,8 @@ export type OfflineVisitsValue = {
   canRecord: boolean;
   userId?: string;
   entries: readonly OfflineVisit[];
+  confirmedByQuery?: ReadonlyMap<string, readonly OfflineVisit[]>;
+  clearConfirmation?(visitId: string): void;
   syncing: boolean;
   storageError: string | null;
   record(stamp: Stampbox): Promise<void>;

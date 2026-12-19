@@ -43,7 +43,7 @@ import {
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
-import { type UploadableImage } from '@/lib/image-upload';
+import { resolveBundledImageUri, type UploadableImage } from '@/lib/image-upload';
 import {
   isNetworkUnavailableError,
   OFFLINE_REFRESH_MESSAGE,
@@ -51,6 +51,7 @@ import {
 } from '@/lib/offline-write';
 import { fetchStampsOverviewData, queryKeys, useFriendsOverviewQuery } from '@/lib/queries';
 import { hikingStyles, type HikingStyle, type HikingStyleSelection } from '@/lib/onboarding-plan';
+import { GrainOverlay } from '@/components/page-shell';
 import {
   clearOnboardingPlanDraft,
   readOnboardingPlanDraft,
@@ -85,7 +86,9 @@ type LoginClaims = {
   picture?: string;
 };
 
-type SelectedImage = UploadableImage;
+// `bundledAsset` marks a bundled default avatar (`require` module id) whose readable
+// file URI is only resolved when it is uploaded, never while it is being selected.
+type SelectedImage = UploadableImage & { bundledAsset?: number };
 
 type SaveProfileOptions = {
   showValidationAlert?: boolean;
@@ -199,7 +202,6 @@ export default function OnboardingScreen() {
   const matchingCurrentUserProfile =
     claims?.sub && currentUserProfile?.id === claims.sub ? currentUserProfile : null;
 
-  const errorMessage = configError || authError;
   const fallbackProfileName = getInitialProfileName(
     matchingCurrentUserProfile?.name || claims?.name || claims?.nickname || claims?.given_name || ''
   );
@@ -229,6 +231,8 @@ export default function OnboardingScreen() {
   const plannerLabel = tourStyle ? 'Zur Tourenplanung' : 'Zu den Stempelstellen';
   const signInLabel = style ? 'Anmelden und Tour planen' : plannerLabel;
   const needsSignIn = isPlanStep && !isAuthenticated && !!style;
+  // Login failures belong to /login. The profile steps also use authError for local save failures.
+  const errorMessage = needsSignIn ? configError : isProfileStep ? authError : null;
   const [advanceError, setAdvanceError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -448,7 +452,11 @@ export default function OnboardingScreen() {
 
         let uploadedOwnPhoto = false;
         if (selectedProfileImage) {
-          const uploadedImage = await uploadProfileImage(accessToken, selectedProfileImage);
+          const { bundledAsset, ...image } = selectedProfileImage;
+          const uploadedImage = await uploadProfileImage(
+            accessToken,
+            bundledAsset === undefined ? image : { ...image, uri: await resolveBundledImageUri(bundledAsset) }
+          );
           nextPicture = uploadedImage.url;
           uploadedOwnPhoto = selectedProfileImage === ownPhoto.image;
         }
@@ -650,6 +658,7 @@ export default function OnboardingScreen() {
         uri: Asset.fromModule(avatar.source).uri,
         fileName: `avatar-${id}.png`,
         mimeType: 'image/png',
+        bundledAsset: avatar.source,
       });
     } else {
       setSelectedProfileImage(null);
@@ -661,6 +670,11 @@ export default function OnboardingScreen() {
     ? selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken, { width: 256 })
     : null;
   const hasOwnPhoto = !!(ownPhoto.image || ownPhoto.url);
+  // Default avatars are shown from the bundled module, like the tiles below. On Android release
+  // builds Asset.uri is a file:///android_res/ URI, which the image view cannot open.
+  const defaultAvatarSource = DEFAULT_AVATARS.find((item) => item.id === selectedAvatar)?.source;
+  const previewSource = defaultAvatarSource ??
+    (selectedProfileImage ? { uri: selectedProfileImage.uri } : effectiveProfilePicture ? buildAuthenticatedImageSource(effectiveProfilePicture, accessToken, { width: 256 }) : null);
 
   const selectOwnPhoto = (isSelected: boolean) => {
     if (isSelected || !hasOwnPhoto) {
@@ -698,6 +712,7 @@ export default function OnboardingScreen() {
 
   return (
     <LinearGradient colors={['#f7f5ef', '#f3efe6', '#f0ebe1']} style={styles.gradient}>
+      <GrainOverlay />
       <StatusBar style="dark" />
       <SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={styles.safeArea}>
         <KeyboardAvoidingView style={styles.flow} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -729,7 +744,7 @@ export default function OnboardingScreen() {
               />
               {step === 'avatar' ? (
                 <View style={styles.avatarPreview}>
-                  {effectiveProfilePicture ? <Image contentFit="cover" source={selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken, { width: 256 })} style={styles.previewImage} /> :
+                  {effectiveProfilePicture ? <Image testID="avatar-preview-image" contentFit="cover" source={previewSource} style={styles.previewImage} /> :
                     <Feather name="user" size={28} color="#496850" />}
                 </View>
               ) : null}
@@ -819,7 +834,7 @@ export default function OnboardingScreen() {
               <ActionButton disabled={busy} label="Stempelheft per Kamera erfassen" onPress={() => setScanning(true)} variant="secondary" />
             </View> : null}
             {profileSaveError && isProfileStep ? <Text accessibilityRole="alert" style={styles.errorText}>{profileSaveError}</Text> : null}
-            <LegalLinks />
+            {step === 'welcome' ? <LegalLinks /> : null}
           </Animated.ScrollView>
           <View style={styles.flowDock}>
             <ActionButton
@@ -889,7 +904,7 @@ const styles = StyleSheet.create({
   guidance: { color: '#697361', fontSize: 13, lineHeight: 20, textAlign: 'center' },
   inputCard: { padding: 20, backgroundColor: '#FFFFFFCC', borderRadius: 24, gap: 16 },
   inputLabel: { color: '#36503C', fontSize: 13, fontWeight: '600' },
-  nameInput: { color: '#21382B', backgroundColor: '#F4F6ED', borderWidth: 1, borderColor: '#CBD6BF', borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
+  nameInput: { color: '#21382B', backgroundColor: '#F4F6ED', borderWidth: 1, borderColor: '#7F9373', borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
   inputHint: { color: '#6C7666', fontSize: 12, lineHeight: 18 },
   avatarGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between' },
   avatarOption: { width: '47%', borderWidth: 2, borderColor: '#E1E4D8', borderRadius: 24, padding: 12, alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF99' },

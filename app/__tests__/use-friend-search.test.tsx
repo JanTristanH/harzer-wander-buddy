@@ -143,6 +143,29 @@ test('sends once on a double tap and refreshes both shared caches', async () => 
   });
 });
 
+test('tracks concurrent requests by profile and releases only the completed one', async () => {
+  const pending = new Map<string, () => void>();
+  (createFriendRequest as jest.Mock).mockImplementation(
+    (_token: string, id: string) => new Promise<void>((resolve) => pending.set(id, resolve))
+  );
+  (searchUsers as jest.Mock).mockResolvedValue([users[4], { ...users[4], id: 'other' }]);
+  const { result } = renderHook(() => useFriendSearch(overview));
+  await search(result);
+  const items = () => result.current.searchListItems;
+
+  act(() => items()[0].onActionPress());
+  expect(items()[0]).toMatchObject({ actionLabel: 'Sende…', actionDisabled: true });
+  expect(items()[1]).toMatchObject({ actionLabel: 'Anfrage', actionDisabled: false });
+
+  act(() => items()[1].onActionPress());
+  expect(createFriendRequest).toHaveBeenCalledTimes(2);
+  await act(async () => pending.get('other')!());
+  expect(items()[0].actionDisabled).toBe(true);
+  expect(items()[1].actionDisabled).toBe(false);
+  await act(async () => pending.get('new')!());
+  expect(items()[0].actionDisabled).toBe(false);
+});
+
 test('recalls persisted requests only after confirmation using the friendship id', async () => {
   const { result, rerender } = renderHook(
     ({ data }: { data: FriendsOverviewData }) => useFriendSearch(data),

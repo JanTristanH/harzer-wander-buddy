@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
-export type HapticStrength = 'off' | 'light' | 'medium' | 'strong';
-export type HapticEvent = 'poiAdded' | 'tabChange' | 'selectionChange';
+export type HapticStrength = 'off' | 'strong';
+export type HapticEvent = 'poiAdded' | 'tabChange' | 'selectionChange' | 'dialChange' | 'dialMark';
 
 const HAPTIC_STRENGTH_STORAGE_KEY = '@hwb:haptic-strength';
 export const DEFAULT_HAPTIC_STRENGTH: HapticStrength = 'strong';
@@ -11,10 +11,6 @@ export const DEFAULT_HAPTIC_STRENGTH: HapticStrength = 'strong';
 let cachedStrength: HapticStrength = DEFAULT_HAPTIC_STRENGTH;
 let hasLoadedStrength = false;
 let loadStrengthPromise: Promise<HapticStrength> | null = null;
-
-function isHapticStrength(value: string): value is HapticStrength {
-  return value === 'off' || value === 'light' || value === 'medium' || value === 'strong';
-}
 
 export function getCachedHapticStrength() {
   return cachedStrength;
@@ -32,11 +28,8 @@ export async function loadHapticStrengthPreference() {
   loadStrengthPromise = (async () => {
     try {
       const rawValue = await AsyncStorage.getItem(HAPTIC_STRENGTH_STORAGE_KEY);
-      if (rawValue && isHapticStrength(rawValue)) {
-        cachedStrength = rawValue;
-      } else {
-        cachedStrength = DEFAULT_HAPTIC_STRENGTH;
-      }
+      // Legacy light and medium preferences also mean vibration is enabled.
+      cachedStrength = rawValue === 'off' ? 'off' : DEFAULT_HAPTIC_STRENGTH;
     } catch {
       cachedStrength = DEFAULT_HAPTIC_STRENGTH;
     } finally {
@@ -61,14 +54,6 @@ export async function setHapticStrengthPreference(strength: HapticStrength) {
   }
 }
 
-async function safeSelectionAsync() {
-  if (typeof Haptics.selectionAsync !== 'function') {
-    return;
-  }
-
-  await Haptics.selectionAsync();
-}
-
 async function safeImpactAsync(style: Haptics.ImpactFeedbackStyle) {
   if (typeof Haptics.impactAsync !== 'function') {
     return;
@@ -85,6 +70,19 @@ async function safeNotificationAsync(type: Haptics.NotificationFeedbackType) {
   await Haptics.notificationAsync(type);
 }
 
+async function safeSelectionAsync() {
+  if (typeof Haptics.selectionAsync !== 'function') {
+    return safeImpactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }
+
+  try {
+    await Haptics.selectionAsync();
+  } catch {
+    // Expo exports selectionAsync even where the device cannot run it.
+    await safeImpactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }
+}
+
 export async function triggerHaptic(event: HapticEvent) {
   if (Platform.OS === 'web') {
     return;
@@ -97,29 +95,17 @@ export async function triggerHaptic(event: HapticEvent) {
   }
 
   if (event === 'poiAdded') {
-    if (strength === 'light') {
-      await safeImpactAsync(Haptics.ImpactFeedbackStyle.Light);
-      return;
-    }
-
-    if (strength === 'medium') {
-      await safeImpactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      return;
-    }
-
     await safeNotificationAsync(Haptics.NotificationFeedbackType.Success);
     return;
   }
 
-  if (strength === 'light') {
+  if (event === 'dialChange') {
+    // Picker-style tick for single minutes.
     await safeSelectionAsync();
     return;
   }
 
-  if (strength === 'medium') {
-    await safeImpactAsync(Haptics.ImpactFeedbackStyle.Light);
-    return;
-  }
-
-  await safeImpactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  await safeImpactAsync(
+    event === 'dialMark' ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium,
+  );
 }

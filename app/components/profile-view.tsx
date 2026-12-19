@@ -1,4 +1,5 @@
 import { AppColors, Layout, Radii } from '@/constants/theme';
+import { BuddyBackdrop } from '@/components/page-shell';
 import { Feather } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -21,7 +22,7 @@ import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { FriendsList } from '@/components/friends-list';
 import { ProfileImageViewer } from '@/components/profile-image-viewer';
 import { BadgeTitle } from '@/components/badge-title';
-import { BadgeArtwork } from '@/components/badge-artwork';
+import { BadgeArtwork, badgeCrownSpace } from '@/components/badge-artwork';
 import { BadgeProfileSection } from '@/components/badge-profile-section';
 import { useBadgeAlbum } from '@/lib/badges';
 import { badgeTitle } from '@/lib/badge-types';
@@ -30,6 +31,7 @@ import { InstallAppBanner } from '@/components/profile/install-app-banner';
 import { TechnicalDetails } from '@/components/profile/technical-details';
 import { ProfileTimelineSummarySection } from '@/components/profile-timeline-summary-section';
 import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
+import { StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { useAuth } from '@/lib/auth';
 import type { HapticStrength } from '@/lib/haptics-preferences';
 import { buildAuthenticatedImageSource } from '@/lib/images';
@@ -159,7 +161,6 @@ export type ProfileViewModel = {
       label: string;
     }[];
     onChange: (value: HapticStrength) => void;
-    onTest?: () => void;
   };
   onRefresh?: () => void;
   refreshing?: boolean;
@@ -168,6 +169,8 @@ export type ProfileViewModel = {
 };
 
 const DEFAULT_VISIBLE_ITEMS = 5;
+// Inner horizontal padding of profile sections; the stamp chip row bleeds into it up to the card edge.
+const SECTION_INSET = 12;
 const MIN_ITEMS_FOR_TOP_COLLAPSE_TOGGLE = 15;
 
 function formatVisitDate(value?: string) {
@@ -213,6 +216,9 @@ function artworkGradient(index: number, visited: boolean) {
     ? (['#b6beac', '#e1d2bd'] as const)
     : (['#a6b39c', '#d7cfbb'] as const);
 }
+
+const PROFILE_FRAME_SIZE = 118;
+const PROFILE_TITLE_SPACE = 10;
 
 function HeaderAvatar({
   image,
@@ -440,9 +446,12 @@ function SkeletonFriendRow() {
 export function ProfileLoadingState({ label }: { label: string }) {
   return (
     <SafeAreaView style={styles.safeArea}>
+      <BuddyBackdrop />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         <View style={styles.loadingHeaderRow}>
-          <SkeletonCircle size={104} tone="muted" />
+          <View style={[styles.avatarBadgeWrap, styles.unframedAvatar]}>
+            <SkeletonCircle size={104} tone="muted" />
+          </View>
           <View style={styles.loadingHeaderCopy}>
             <SkeletonBlock height={20} radius={10} tone="strong" width="64%" />
             <SkeletonBlock height={14} radius={7} width="72%" />
@@ -504,6 +513,7 @@ export function ProfileErrorState({
 }) {
   return (
     <SafeAreaView style={styles.safeArea}>
+      <BuddyBackdrop />
       <View style={styles.centered}>
         <Text style={styles.errorTitle}>{title}</Text>
         <Text style={styles.errorBody}>{body}</Text>
@@ -521,6 +531,8 @@ export function ProfileView({
   const selectedFrame = badges.data?.entries.find(entry => entry.id === badges.data?.selection.frame)?.frame;
   const selectedTitle = badgeTitle(badges.data);
   const actionCard = data.actionCard;
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const own = data.mode === 'self';
   const [showAllVisits, setShowAllVisits] = useState(false);
   const [showAllFriends, setShowAllFriends] = useState(false);
   const [showAllStamps, setShowAllStamps] = useState(false);
@@ -585,6 +597,7 @@ export function ProfileView({
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <BuddyBackdrop />
       <ScrollView
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
@@ -608,6 +621,8 @@ export function ProfileView({
           {data.headerAction?.type === 'back' ? (
             <View style={styles.headerActions}>
               <Pressable
+                accessibilityLabel="Zurück"
+                accessibilityRole="button"
                 onPress={data.headerAction.onPress}
                 style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
                 <Feather color="#1e2a1e" name="arrow-left" size={16} />
@@ -616,8 +631,8 @@ export function ProfileView({
             </View>
           ) : null}
           <View style={styles.heroRow}>
-            <ProfileImageViewer uri={data.avatarImage}><View style={styles.avatarBadgeWrap}>
-              {selectedFrame ? <BadgeArtwork frame={selectedFrame} image={data.avatarImage} initials={data.name.slice(0,2).toUpperCase()} size={118} /> : <HeaderAvatar
+            <ProfileImageViewer uri={data.avatarImage}><View style={[styles.avatarBadgeWrap, !selectedFrame && styles.unframedAvatar]}>
+              {selectedFrame ? <BadgeArtwork frame={selectedFrame} image={data.avatarImage} initials={data.name.slice(0,2).toUpperCase()} size={PROFILE_FRAME_SIZE} /> : <HeaderAvatar
                 color={data.avatarColor || avatarColor()}
                 compact={false}
                 image={data.avatarImage}
@@ -752,6 +767,27 @@ export function ProfileView({
           </View>
         ) : null}
 
+        {!own && (
+          <View accessibilityRole="tablist" style={styles.profileTabs}>
+            {['Übersicht', 'Stempelvergleich'].map((label, index) => {
+              const selected = comparisonOpen === (index === 1);
+              return (
+                <Pressable
+                  key={label}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected }}
+                  onPress={() => setComparisonOpen(index === 1)}
+                  style={[styles.countChip, styles.profileTab, selected && styles.countChipActive]}>
+                  <Text style={[styles.countChipLabel, selected && styles.countChipLabelActive]}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        {(own || !comparisonOpen) && <>
         <BadgeProfileSection album={badges.data} error={badges.error} own={data.mode === 'self'} />
         {data.achievements && data.achievements.length > 0 ? (
           <ProfileSection title="Erfolge & Meilensteine">
@@ -877,7 +913,9 @@ export function ProfileView({
           </ProfileSection>
         ) : null}
 
-        <ProfileSection title={data.stampsTitle || 'Stempelstellen'}>
+        </>}
+
+        {(own || comparisonOpen) && <ProfileSection title={data.stampsTitle || 'Stempelstellen'}>
           {data.showDeferredSkeletons ? (
             <>
               <View style={styles.skeletonChipRow}>
@@ -890,11 +928,7 @@ export function ProfileView({
               <SkeletonVisitRow />
             </>
           ) : (
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.chipRow}
-              horizontal
-              showsHorizontalScrollIndicator={false}>
+            <StampFilterScroll bleed={SECTION_INSET} surface={AppColors.surface}>
               {data.stampChips.map((chip) => {
                 const active = data.activeStampChip === chip.key;
                 return (
@@ -920,7 +954,7 @@ export function ProfileView({
                   </Pressable>
                 );
               })}
-            </ScrollView>
+            </StampFilterScroll>
           )}
 
           {!data.showDeferredSkeletons ? (
@@ -1000,11 +1034,10 @@ export function ProfileView({
               <Text style={styles.emptyText}>{data.emptyStampText}</Text>
             )
           ) : null}
-        </ProfileSection>
+        </ProfileSection>}
 
         {hapticSettings ? (
-          <ProfileSection title="Haptik">
-            <Text style={styles.settingsLabel}>Vibrationsstaerke</Text>
+          <ProfileSection title="Vibration">
             <View style={styles.hapticChipRow}>
               {hapticSettings.options.map((option) => {
                 const isActive = hapticSettings.value === option.key;
@@ -1028,13 +1061,6 @@ export function ProfileView({
                 );
               })}
             </View>
-            {hapticSettings.onTest ? (
-              <Pressable
-                onPress={hapticSettings.onTest}
-                style={({ pressed }) => [styles.hapticTestButton, pressed && styles.pressed]}>
-                <Text style={styles.hapticTestButtonLabel}>Testen</Text>
-              </Pressable>
-            ) : null}
           </ProfileSection>
         ) : null}
 
@@ -1122,8 +1148,7 @@ const styles = StyleSheet.create({
   loadingHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    marginBottom: 4,
+    gap: 16,
   },
   loadingHeaderCopy: {
     flex: 1,
@@ -1174,7 +1199,14 @@ const styles = StyleSheet.create({
   },
   avatarBadgeWrap: {
     position: 'relative',
-    paddingBottom: 10,
+    paddingBottom: PROFILE_TITLE_SPACE,
+  },
+  unframedAvatar: {
+    width: PROFILE_FRAME_SIZE,
+    height: PROFILE_FRAME_SIZE + badgeCrownSpace(PROFILE_FRAME_SIZE) + PROFILE_TITLE_SPACE,
+    paddingTop: badgeCrownSpace(PROFILE_FRAME_SIZE),
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   backButton: {
     width: Layout.touchTarget,
@@ -1415,9 +1447,9 @@ const styles = StyleSheet.create({
     color: '#2e3a2e',
   },
   section: {
-    backgroundColor: '#ffffff',
+    backgroundColor: AppColors.surface,
     borderRadius: Radii.card,
-    paddingHorizontal: 12,
+    paddingHorizontal: SECTION_INSET,
     paddingVertical: 12,
     gap: 8,
     shadowColor: '#141e14',
@@ -1520,10 +1552,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
   },
-  chipRow: {
-    gap: 8,
-    paddingRight: 8,
-  },
   stampSearchInputShell: {
     alignItems: 'center',
     backgroundColor: '#f6f2ea',
@@ -1548,6 +1576,8 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     padding: 0,
   },
+  profileTabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  profileTab: { flexGrow: 1, alignItems: 'center' },
   countChip: {
     backgroundColor: AppColors.subtle,
     minHeight: Layout.touchTarget,
@@ -1603,14 +1633,6 @@ const styles = StyleSheet.create({
   countChipLabelBrown: {
     color: '#1e2a1e',
   },
-  settingsLabel: {
-    color: '#5f6e5f',
-    fontSize: 13,
-    fontWeight: '600',
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
-    marginBottom: 10,
-  },
   hapticChipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1635,21 +1657,6 @@ const styles = StyleSheet.create({
   },
   hapticChipLabelActive: {
     color: '#20291f',
-  },
-  hapticTestButton: {
-    borderWidth: 1,
-    borderColor: '#c3cfc3',
-    marginTop: 10,
-    alignSelf: 'flex-start',
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  hapticTestButtonLabel: {
-    color: '#2e6b4b',
-    fontSize: 13,
-    fontWeight: '700',
   },
   countChipLabelSubtle: {
     color: '#7a6a4a',

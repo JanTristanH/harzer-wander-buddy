@@ -109,3 +109,20 @@ test('Users search returns isFriend without crashing', async () => {
   assert.equal(updatedCurrentUserBody.ID, 'alice');
   assert.equal(updatedCurrentUserBody.onboardingCompleted, true);
 });
+
+test('MyBlocks includes only names of profiles blocked by the caller', async () => {
+  const db = await cds.connect.to('db');
+  const { ExternalUsers, UserBlocks } = db.entities('hwb.db');
+  await INSERT.into(ExternalUsers).entries({ ID: 'blocked', name: 'Lina', picture: 'private.png' });
+  await INSERT.into(UserBlocks).entries([
+    { fromUser: 'alice', toUser: 'blocked' },
+    { fromUser: 'blocked', toUser: 'alice' },
+  ]);
+  const response = await fetch(`${server.url}/odata/v4/api/MyBlocks`, {
+    headers: { authorization: `Basic ${Buffer.from('alice:pass').toString('base64')}` },
+  });
+  const body = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(body));
+  assert.deepEqual(body.value.map(({ toUser, name, picture }) => ({ toUser, name, picture })),
+    [{ toUser: 'blocked', name: 'Lina', picture: undefined }]);
+});

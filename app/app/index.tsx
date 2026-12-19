@@ -5,6 +5,7 @@ import { Redirect } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/lib/auth';
+import { BuddyBackdrop } from '@/components/page-shell';
 
 export default function IndexScreen() {
   const { hasCompletedOnboarding, isAuthenticated, isLoading } = useAuth();
@@ -22,6 +23,7 @@ export default function IndexScreen() {
   if (isLoading || (!isAuthenticated && !isStaticWebsite && firstVisit === null)) {
     return (
       <View style={styles.loadingShell}>
+        <BuddyBackdrop />
         <View style={styles.loadingCard}>
           <ActivityIndicator color="#397b52" size="small" />
           <Text style={styles.loadingEyebrow}>Harzer Wander Buddy</Text>

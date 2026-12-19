@@ -59,6 +59,7 @@
     },
     "plugins": [
       "./plugins/with-ios-scene-lifecycle",
+      "./plugins/with-android-maps-legacy-renderer",
       "expo-router",
       [
         "expo-location",

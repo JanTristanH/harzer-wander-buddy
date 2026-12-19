@@ -398,14 +398,7 @@ test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel,
     },
   ]);
 
-  const heroOpenPressable = tree.UNSAFE_root.findAll(
-    (node: { props?: Record<string, unknown> }) =>
-      typeof node.props?.onPress === 'function' &&
-      !node.props?.accessibilityLabel &&
-      node.props?.children === undefined
-  )[0];
-  expect(heroOpenPressable).toBeDefined();
-  fireEvent.press(heroOpenPressable);
+  fireEvent.press(tree.getByLabelText('Fotos ansehen'));
 
   const carouselSources = getAttachmentImageSources(tree);
   expect(carouselSources.filter((s) => s.uri.includes('stamp-hero'))).toEqual([
@@ -420,6 +413,30 @@ test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel,
       headers: { Authorization: 'Basic test-token', Accept: 'image/avif,image/webp,*/*' },
     },
   ]);
+});
+
+test('StampDetailScreen reserves space for previous visits while showing placeholder data', () => {
+  const loaded = renderWithSafeArea(<StampDetailScreen />);
+  expect(loaded.queryByText('Meine bisherigen Besuche')).toBeNull();
+  loaded.unmount();
+
+  Object.assign(MOCK_STAMP_QUERY, { isFetching: true, isPlaceholderData: true });
+  try {
+    const placeholder = renderWithSafeArea(<StampDetailScreen />);
+    expect(placeholder.getByText('Meine bisherigen Besuche')).toBeTruthy();
+    // Hidden sample text sizes the skeletons like the real "Bearbeiten" pill and visit date.
+    expect(placeholder.getByText('Bearbeiten', { includeHiddenElements: true })).toBeTruthy();
+    expect(placeholder.queryByText('Bearbeiten')).toBeNull();
+    placeholder.unmount();
+
+    Object.assign(MOCK_STAMP_QUERY.data.stamp, { hasVisited: false });
+    const notVisited = renderWithSafeArea(<StampDetailScreen />);
+    expect(notVisited.queryByText('Meine bisherigen Besuche')).toBeNull();
+    notVisited.unmount();
+  } finally {
+    Object.assign(MOCK_STAMP_QUERY, { isFetching: false, isPlaceholderData: false });
+    Object.assign(MOCK_STAMP_QUERY.data.stamp, { hasVisited: true });
+  }
 });
 
 test('TourDetailScreen requests 128px waypoint artwork thumbnails', () => {

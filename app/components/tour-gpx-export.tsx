@@ -5,7 +5,8 @@ import type { TourPathEntry } from '@/lib/api';
 import { buildTourGpx, type TourGpxMode } from '@/lib/tour-gpx';
 import { shareGpx } from '@/lib/share-gpx';
 
-export function TourGpxExport({ name, path, disabled = false, onExported }: {
+export function TourGpxExport({ name, path, disabled = false, onExported, renderTrigger }: {
+  renderTrigger?: (open: () => void, disabled: boolean) => React.ReactElement;
   name: string; path: TourPathEntry[]; disabled?: boolean; onExported?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -44,6 +45,7 @@ export function TourGpxExport({ name, path, disabled = false, onExported }: {
       <Text style={styles.label}>Abbrechen</Text>
     </Pressable>
   </View>;
+  if (renderTrigger) return renderTrigger(() => setChoosing(true), disabled || busy);
   return <Pressable accessibilityRole="button" accessibilityLabel="Tour als GPX exportieren"
     accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy}
     onPress={() => setChoosing(true)} style={[styles.button, (disabled || busy) && styles.disabled]}>

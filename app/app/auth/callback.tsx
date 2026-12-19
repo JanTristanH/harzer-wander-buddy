@@ -3,6 +3,7 @@ import React, { useEffect } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/lib/auth';
+import { BuddyBackdrop } from '@/components/page-shell';
 
 export default function AuthCallbackScreen() {
   const router = useRouter();
@@ -32,6 +33,7 @@ export default function AuthCallbackScreen() {
 
   return (
     <View style={styles.container}>
+      <BuddyBackdrop />
       <ActivityIndicator size="small" />
     </View>
   );

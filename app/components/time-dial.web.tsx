@@ -1,8 +1,8 @@
 import React, { useRef, useState } from "react";
 import {
-  clampDialMinutes,
   dialAngle,
-  dialAngleDelta,
+  dialFollowMinutes,
+  dialStartMinutes,
   dialTrail,
   dialMinutesLabel,
   snapDialMinutes,
@@ -74,18 +74,25 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
           cx = bounds.left + bounds.width / 2,
           cy = bounds.top + bounds.height / 2;
         const radius = Math.hypot(event.clientX - cx, event.clientY - cy);
-        if (radius < 70 || radius > 135) return;
+        if (radius > 135) return;
+        // A drag may start on the label; it picks up once it reaches the ring.
+        const start = dialAngle(event.clientX - cx, event.clientY - cy);
+        const rawMinutes =
+          start === null ? value : dialStartMinutes(value, start);
         event.preventDefault();
         event.currentTarget.focus({ preventScroll: true });
         event.currentTarget.setPointerCapture(event.pointerId);
         gesture.current = {
           pointer: event.pointerId,
-          lastAngle: dialAngle(event.clientX - cx, event.clientY - cy),
-          rawMinutes: value,
+          lastAngle: start,
+          rawMinutes,
           cx,
           cy,
         };
+        if (start === null) return;
         onInteract();
+        setDrag(rawMinutes);
+        onChange(String(snapDialMinutes(rawMinutes)));
       }}
       onPointerMove={(event) => {
         const current = gesture.current;
@@ -95,8 +102,15 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
           event.clientX - current.cx,
           event.clientY - current.cy,
         );
-        current.rawMinutes = clampDialMinutes(
-          current.rawMinutes + dialAngleDelta(current.lastAngle, next) / 6,
+        if (next === null) {
+          current.lastAngle = null;
+          return;
+        }
+        if (current.lastAngle === null) onInteract();
+        current.rawMinutes = dialFollowMinutes(
+          current.rawMinutes,
+          current.lastAngle,
+          next,
         );
         current.lastAngle = next;
         setDrag(current.rawMinutes);

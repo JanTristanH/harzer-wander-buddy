@@ -6,10 +6,15 @@ import {
   waitFor,
 } from "@testing-library/react-native";
 import React from "react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Modal } from "react-native";
 import { useRouter } from "expo-router";
+import { MotionPreference } from "@/hooks/motion-preference";
 import AutomaticTourScreen from "@/app/tours/automatic";
 import type { TourSuggestions } from "@/lib/tour-suggestions";
+
+let mockFocused = true;
+jest.mock("@react-navigation/native", () => ({ useIsFocused: () => mockFocused }));
+jest.mock("expo-image", () => ({ Image: require("react-native").Image }));
 
 let mockSelectedFriends: string[] = [];
 let mockSuggestions: TourSuggestions | undefined;
@@ -170,6 +175,29 @@ beforeEach(() => {
   });
 });
 
+test("opens further options before choosing a start and keeps them when collapsed", async () => {
+  render(<AutomaticTourScreen />);
+  const toggle = screen.getByRole("button", { name: "Weitere Optionen" });
+  expect(toggle.props.accessibilityState.expanded).toBe(false);
+  fireEvent.press(toggle);
+  expect(toggle.props.accessibilityState.expanded).toBe(true);
+  fireEvent.changeText(screen.getByLabelText("Maximale Gehstrecke in Kilometern"), "7,5");
+  fireEvent.press(screen.getByLabelText("Mehr passende Stempel"));
+  fireEvent(screen.getByLabelText("Fahrten zwischen Parkplätzen erlauben"), "valueChange", true);
+  fireEvent.press(toggle);
+  expect(screen.queryByLabelText("Maximale Gehstrecke in Kilometern")).toBeNull();
+  fireEvent.press(toggle);
+  expect(screen.getByDisplayValue("7,5")).toBeTruthy();
+  fireEvent.press(toggle);
+  await openStepTwo();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  expect(mockGenerate).toHaveBeenCalledWith(expect.objectContaining({
+    maxDistance: 7500,
+    minStampCount: 2,
+    allowDriveInRoute: true,
+  }));
+});
+
 test("defaults to an existing group and allows explicit solo generation without sending friends", async () => {
   mockSelectedFriends = ["bob"];
   render(<AutomaticTourScreen />);
@@ -181,7 +209,7 @@ test("defaults to an existing group and allows explicit solo generation without 
   expect(screen.getByText("Fehlt allen")).toBeTruthy();
   fireEvent.press(screen.getByText("Nur ich"));
   expect(screen.queryByText("Fehlt allen")).toBeNull();
-  fireEvent.press(screen.getByText("Touren finden"));
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
   await waitFor(() => expect(mockGenerate).toHaveBeenCalledTimes(1));
   expect(mockGenerate.mock.calls[0][0]).toMatchObject({
     groupFilterStampings: "",
@@ -194,7 +222,7 @@ test("uses the selected group and missing_all when generating for friends", asyn
   render(<AutomaticTourScreen />);
   await openStepTwo();
   fireEvent.press(screen.getByText("Fehlt allen"));
-  fireEvent.press(screen.getByText("Touren finden"));
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
   await waitFor(() => expect(mockGenerate).toHaveBeenCalledTimes(1));
   expect(mockGenerate.mock.calls[0][0]).toMatchObject({
     groupFilterStampings: "bob,charlie",
@@ -231,8 +259,9 @@ test("saving stays on the screen, every proposal can be saved, and editing requi
   await openStepTwo();
   await act(async () => fireEvent.press(screen.getByText("Touren finden")));
   await waitFor(() =>
-    expect(screen.getByText("1 / 2 Vorschläge")).toBeTruthy(),
+    expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy(),
   );
+  expect(screen.getByLabelText("Vorheriger Vorschlag")).toBeDisabled();
   await act(async () =>
     fireEvent.press(screen.getByText("Als Tour speichern")),
   );
@@ -241,7 +270,8 @@ test("saving stays on the screen, every proposal can be saved, and editing requi
   expect(screen.getByText("Fertig")).toBeTruthy();
   expect(screen.queryByText("Parameter ändern")).toBeNull();
   fireEvent.press(screen.getByLabelText("Nächster Vorschlag"));
-  expect(screen.getByText("2 / 2 Vorschläge")).toBeTruthy();
+  expect(screen.getByText("Vorschlag 2 von 2")).toBeTruthy();
+  expect(screen.getByLabelText("Nächster Vorschlag")).toBeDisabled();
   expect(screen.getByText("Parameter ändern")).toBeTruthy();
   expect(screen.queryByText("Tour bearbeiten")).toBeNull();
   expect(screen.getByText("Stationen")).toBeTruthy();
@@ -316,4 +346,80 @@ test("stations open their existing detail page directly from the sheet", async (
   expect(screen.getByLabelText("1 aktuelle Sperrungen oder Hinweise")).toBeTruthy();
   fireEvent.press(screen.getByRole("button", { name: "Ziel: Am Brocken öffnen" }));
   expect(useRouter().push).toHaveBeenLastCalledWith("/stamps/stamp");
+});
+
+describe("Buddy playback", () => {
+  const planner = () => (
+    <MotionPreference.Provider value={false}>
+      <AutomaticTourScreen />
+    </MotionPreference.Provider>
+  );
+
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(() => {
+    mockFocused = true;
+    jest.useRealTimers();
+  });
+
+  async function generate() {
+    render(planner());
+    await openStepTwo();
+    await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  }
+
+  test("a fast response waits for one loop from display", async () => {
+    await generate();
+    act(() => jest.advanceTimersByTime(300));
+    fireEvent(screen.getByLabelText(/Buddy schaut/), "display");
+    act(() => jest.advanceTimersByTime(3999));
+    expect(screen.getByText(/Buddy plant/)).toBeTruthy();
+    act(() => jest.advanceTimersByTime(1));
+    expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy();
+  });
+
+  test("a slow response needs no additional loop", async () => {
+    let finish!: () => void;
+    mockGenerate.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+    await generate();
+    fireEvent(screen.getByLabelText(/Buddy schaut/), "display");
+    act(() => jest.advanceTimersByTime(4500));
+    expect(screen.getByText(/Buddy plant/)).toBeTruthy();
+    await act(async () => finish());
+    expect(screen.getByText(/keine passende Runde/)).toBeTruthy();
+  });
+
+  test("generation errors immediately return to the parameters", async () => {
+    mockGenerate.mockRejectedValueOnce(new Error("offline"));
+    await generate();
+    expect(screen.queryByText(/Buddy plant/)).toBeNull();
+    expect(screen.getByText("Für wen planst du?")).toBeTruthy();
+  });
+
+  test("a failed image does not delay a successful response", async () => {
+    await generate();
+    fireEvent(screen.getByLabelText(/Buddy schaut/), "error");
+    expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy();
+  });
+
+  test("dismissing the modal ignores a late response", async () => {
+    let finish!: () => void;
+    mockGenerate.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+    await generate();
+    fireEvent(screen.UNSAFE_getByType(Modal), "requestClose");
+    await act(async () => finish());
+    act(() => jest.advanceTimersByTime(5000));
+    expect(screen.getByText("Für wen planst du?")).toBeTruthy();
+    expect(screen.queryByText(/Buddy plant/)).toBeNull();
+  });
+
+  test("leaving the screen cancels the transition", async () => {
+    await generate();
+    fireEvent(screen.getByLabelText(/Buddy schaut/), "display");
+    mockFocused = false;
+    screen.rerender(planner());
+    act(() => jest.advanceTimersByTime(5000));
+    mockFocused = true;
+    screen.rerender(planner());
+    expect(screen.getByText("Für wen planst du?")).toBeTruthy();
+  });
 });

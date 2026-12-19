@@ -46,9 +46,6 @@ export function createExpoConfig(
         !env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.startsWith('sb_publishable_')) {
       throw new Error('EAS SSO builds require explicit HTTPS backend, Supabase project URL and Publishable-Key.');
     }
-    if (env.EAS_BUILD_PROFILE === 'preview' && new URL(env.EXPO_PUBLIC_BACKEND_URL).hostname === 'app.harzer-wander-buddy.de') {
-      throw new Error('Preview builds require an isolated staging backend.');
-    }
   }
   const androidGoogleMapsApiKey = env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim();
   const isAndroidEasBuild = env.EAS_BUILD_PLATFORM === 'android';
@@ -69,6 +66,20 @@ export function createExpoConfig(
   return {
     ...baseConfig,
     version,
+    // EAS also evaluates the runtime fingerprint before setting EAS_BUILD_PLATFORM.
+    plugins: env.HWB_ANDROID_PREVIEW === '1'
+      ? [
+          ...(baseConfig.plugins ?? []),
+          './plugins/with-android-preview',
+          ['expo-build-properties', {
+            android: {
+              buildArchs: ['arm64-v8a'],
+              enableMinifyInReleaseBuilds: true,
+              enableShrinkResourcesInReleaseBuilds: true,
+            },
+          }],
+        ]
+      : baseConfig.plugins,
     ...(previewPr ? {
       name: `HWB PR ${previewPr}`,
       scheme: `hwb-preview-${previewPr}`,

@@ -2,6 +2,8 @@ import {
   MAP_VIEWPORT_PADDING_RATIO,
   areMapCoordinatesEqual,
   isCoordinateInPaddedRegion,
+  isMapViewportEmpty,
+  withMarkerMargin,
 } from '@/lib/map-viewport';
 
 describe('map viewport helpers', () => {
@@ -12,6 +14,31 @@ describe('map viewport helpers', () => {
     longitudeDelta: 0.4,
   };
 
+  it('preloads one marker width on each axis during a pan without changing empty bounds', () => {
+    const size = { width: 400, height: 800 };
+    const nearby = { latitude: 51.972, longitude: 10.865 };
+    const inside = (longitude: number) => isCoordinateInPaddedRegion(
+      nearby, withMarkerMargin({ ...region, longitude }, size, 46), 0
+    );
+    expect(inside(10.618)).toBe(false);
+    expect(inside(10.62)).toBe(true);
+    expect(isCoordinateInPaddedRegion({ ...nearby, latitude: 51.974 },
+      withMarkerMargin(region, size, 46), 0)).toBe(false);
+    expect(isMapViewportEmpty([{ coordinate: nearby }], region)).toBe(true);
+    expect(withMarkerMargin(region, { width: 0, height: 0 }, 46)).toEqual(region);
+  });
+
+  it('preloads bottom-anchored pins by their full height below the viewport', () => {
+    const padded = withMarkerMargin(region, { width: 400, height: 800 }, 46, 56);
+    const below = (px: number) => isCoordinateInPaddedRegion({
+      latitude: region.latitude - region.latitudeDelta * (0.5 + px / 800),
+      longitude: region.longitude,
+    }, padded, 0);
+    expect(below(53)).toBe(true);
+    expect(below(57)).toBe(false);
+    expect(isCoordinateInPaddedRegion({ ...region, longitude: 10.87 }, padded, 0)).toBe(false);
+  });
+
   it('keeps coordinates in the viewport and its padding', () => {
     expect(MAP_VIEWPORT_PADDING_RATIO).toBe(0.25);
     expect(
@@ -20,6 +47,17 @@ describe('map viewport helpers', () => {
     expect(
       isCoordinateInPaddedRegion({ latitude: 52.04, longitude: 10.62 }, region)
     ).toBe(true);
+  });
+
+  it('distinguishes a preloaded marker from one actually in view after a pan', () => {
+    const markers = [{ coordinate: { latitude: 52.04, longitude: 10.62 } }];
+    expect(isMapViewportEmpty(markers, region)).toBe(true);
+    expect(isMapViewportEmpty(markers, { ...region, latitude: 52 })).toBe(false);
+  });
+
+  it('only reports an empty filtered list once the camera has valid bounds', () => {
+    expect(isMapViewportEmpty([], { ...region, longitudeDelta: 0 })).toBe(false);
+    expect(isMapViewportEmpty([], region)).toBe(true);
   });
 
   it('changes the rendered subset when the viewport moves', () => {

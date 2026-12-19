@@ -6,6 +6,8 @@ on:
         type: boolean
         default: false
     outputs:
+      related_files:
+        value: ${{ jobs.changes.outputs.related_files }}
       docker:
         value: ${{ jobs.changes.outputs.docker }}
       backend:
@@ -20,6 +22,7 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
+      related_files: ${{ steps.select.outputs.related_files }}
       docker: ${{ steps.select.outputs.docker }}
       backend: ${{ steps.select.outputs.backend }}
       app: ${{ steps.select.outputs.app }}

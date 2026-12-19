@@ -1,35 +1,48 @@
 import { subscribeStampingSuccess } from '@/lib/stamping-feedback';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import { Platform } from 'react-native';
 
-import { syncOfflineStamping, type Stampbox } from '@/lib/api';
+import { fetchMapData, fetchStampboxes, HttpStatusError, syncOfflineStamping, type MapData, type Stampbox } from '@/lib/api';
 import { NativeOfflineVisitsProvider } from '@/lib/native-offline-visits';
 import { useOfflineVisits } from '@/lib/offline-visits';
+import { queryKeys, useFilteredStampsOverviewQuery, useMapDataQuery } from '@/lib/queries';
+import { invalidateVisitQueries } from '@/lib/query-invalidation';
 
 let mockUser = 'alice'; let mockOnline = false; let mockNumber = 0;
-const mockInvalidate = jest.fn(async () => undefined);
-const mockQueryClient = { invalidateQueries: mockInvalidate };
+let client: QueryClient;
 const mockToken = jest.fn(async () => `token-for-${mockUser}`);
-jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => mockQueryClient }));
 jest.mock('@/lib/auth', () => ({
-  useAuth: () => ({ isAuthenticated: Boolean(mockUser), getValidAccessToken: mockToken }),
+  useAuth: () => ({ accessToken: 'token', isAuthenticated: Boolean(mockUser), getValidAccessToken: mockToken }),
   useIdTokenClaims: () => ({ sub: mockUser }),
 }));
 jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOnline: mockOnline }) }));
 jest.mock('@/lib/config', () => ({ appConfig: { backendUrl: 'https://backend.test' } }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => `11111111-1111-4111-8111-${String(++mockNumber).padStart(12, '0')}` }));
-jest.mock('@/lib/api', () => ({ ...jest.requireActual('@/lib/api'), syncOfflineStamping: jest.fn(async () => undefined) }));
+jest.mock('@/lib/api', () => ({
+  ...jest.requireActual('@/lib/api'),
+  syncOfflineStamping: jest.fn(async () => undefined),
+  fetchStampboxes: jest.fn(), fetchLatestVisitedStamp: async () => null,
+  fetchParkingSpots: async () => [], fetchMapData: jest.fn(),
+}));
 const mockSync = syncOfflineStamping as jest.MockedFunction<typeof syncOfflineStamping>;
 const stamp = { ID: 'stamp', number: '1', name: 'Brocken', hasVisited: false } as Stampbox;
 const originalPlatform = Platform.OS;
-function wrapper({ children }: React.PropsWithChildren) { return <NativeOfflineVisitsProvider>{children}</NativeOfflineVisitsProvider>; }
+function wrapper({ children }: React.PropsWithChildren) {
+  return <QueryClientProvider client={client}>
+    <NativeOfflineVisitsProvider>{children}</NativeOfflineVisitsProvider>
+  </QueryClientProvider>;
+}
 beforeEach(async () => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  jest.mocked(fetchStampboxes).mockResolvedValue([stamp]);
+  jest.mocked(fetchMapData).mockResolvedValue({ stamps: [{ ...stamp, hasVisited: false, kind: 'open-stamp', visitedAt: undefined }], parkingSpots: [] });
   Object.defineProperty(Platform, 'OS', { configurable: true, value: 'ios' });
   mockUser = 'alice'; mockOnline = false; mockNumber = 0; jest.clearAllMocks(); await AsyncStorage.clear();
 });
-afterEach(() => { Object.defineProperty(Platform, 'OS', { configurable: true, value: originalPlatform }); });
+afterEach(() => { client.clear(); Object.defineProperty(Platform, 'OS', { configurable: true, value: originalPlatform }); });
 
 it('records offline, restores on remount and uploads with the same visit time on reconnect', async () => {
   const confirmation = jest.fn();
@@ -43,6 +56,7 @@ it('records offline, restores on remount and uploads with the same visit time on
   await waitFor(() => expect(second.result.current.entries).toHaveLength(1));
   mockOnline = true; second.rerender({});
   await waitFor(() => expect(second.result.current.entries).toHaveLength(0));
+  expect(second.result.current.confirmedByQuery?.size).toBe(0);
   expect(mockSync).toHaveBeenCalledWith('token-for-alice', 'alice', original);
   await waitFor(() => expect(confirmation).toHaveBeenCalledWith({ owner: 'alice', visitIds: [original.id] }));
   expect(confirmation).toHaveBeenCalledTimes(1);
@@ -117,5 +131,153 @@ it('never sends pending visits under the next account when switching online', as
   mockUser = 'alice';
   view.rerender({});
   await waitFor(() => expect(mockSync).toHaveBeenCalledWith('token-for-alice', 'alice', original));
+  expect(mockSync).toHaveBeenCalledTimes(1);
+});
+
+async function recordWithActiveViews() {
+  const view = renderHook(() => ({
+    visits: useOfflineVisits(),
+    list: useFilteredStampsOverviewQuery('validToday'),
+    map: useMapDataQuery(),
+  }), { wrapper });
+  await waitFor(() => {
+    expect(view.result.current.visits.canRecord).toBe(true);
+    expect(view.result.current.list.data?.stamps[0].hasVisited).toBe(false);
+    expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false);
+  });
+  await act(async () => { await view.result.current.visits.record(stamp); });
+  expect(view.result.current.list.data?.stamps[0].hasVisited).toBe(true);
+  expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
+  return view;
+}
+
+async function acknowledgeWithStaleMap() {
+  const view = await recordWithActiveViews();
+  jest.mocked(fetchStampboxes).mockResolvedValue([{ ...stamp, hasVisited: true }]);
+  jest.mocked(fetchMapData).mockRejectedValueOnce(new HttpStatusError(503, 'unavailable'));
+  mockOnline = true;
+  view.rerender({});
+  await waitFor(() => {
+    expect(view.result.current.visits.entries).toHaveLength(0);
+    expect(view.result.current.map.isRefetchError).toBe(true);
+    expect(view.result.current.list.isSuccess).toBe(true);
+  });
+  expect(view.result.current.list.data?.stamps[0].hasVisited).toBe(true);
+  expect(view.result.current.map.data?.stamps[0].kind).toBe('visited-stamp');
+  expect(view.result.current.visits.confirmedByQuery?.size).toBe(1);
+  return view;
+}
+
+it('keeps an acknowledged visit across another stamp’s update and rollback until a real refetch', async () => {
+  const view = await acknowledgeWithStaleMap();
+  const key = queryKeys.mapData('alice');
+  const before = client.getQueryData<MapData>(key)!;
+  const other = { ...before.stamps[0], ID: 'other', hasVisited: true, kind: 'visited-stamp' as const };
+  act(() => { client.setQueryData(key, { ...before, stamps: [{ ...before.stamps[0] }, other] }); });
+  await waitFor(() => expect(view.result.current.map.data?.stamps[1]?.hasVisited).toBe(true));
+  expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
+  // Rolling back the other stamp must also leave the confirmation intact.
+  act(() => { client.setQueryData(key, before); });
+  await waitFor(() => expect(view.result.current.map.data?.stamps).toHaveLength(1));
+  expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
+  // A later removal on the server must win, even with structurally identical data.
+  jest.mocked(fetchStampboxes).mockResolvedValue([stamp]);
+  await act(async () => { await view.result.current.map.refetch(); });
+  await waitFor(() => expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false));
+  expect(view.result.current.visits.confirmedByQuery?.size).toBe(0);
+  expect(mockSync).toHaveBeenCalledTimes(1);
+});
+
+it('lets a manual change to the confirmed stamp supersede the overlay', async () => {
+  const view = await acknowledgeWithStaleMap();
+  const key = queryKeys.mapData('alice');
+  const before = client.getQueryData<MapData>(key)!;
+  act(() => { client.setQueryData(key, { ...before, stamps: [{ ...before.stamps[0], hasVisited: true }] }); });
+  expect(view.result.current.visits.confirmedByQuery?.size).toBe(0);
+  act(() => { client.setQueryData(key, before); });
+  await waitFor(() => expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false));
+});
+
+it('clears only the deleted visit even when the stale cache already says open', async () => {
+  const view = await acknowledgeWithStaleMap();
+  const visit = mockSync.mock.calls[0][2];
+  act(() => { view.result.current.visits.clearConfirmation?.('other'); });
+  expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
+  act(() => { view.result.current.visits.clearConfirmation?.(visit.id); });
+  expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false);
+  expect(view.result.current.visits.confirmedByQuery?.size).toBe(0);
+});
+
+it.each(['list', 'detail'])('keeps the older visit until the last deletion from %s while map requests fail', async (source) => {
+  const view = await recordWithActiveViews();
+  await act(async () => { await view.result.current.visits.record(stamp); });
+  const [older, newer] = view.result.current.visits.entries;
+  jest.mocked(fetchStampboxes).mockResolvedValue([{ ...stamp, hasVisited: true }]);
+  jest.mocked(fetchMapData).mockRejectedValue(new HttpStatusError(503, 'unavailable'));
+  mockOnline = true;
+  view.rerender({});
+  await waitFor(() => expect(view.result.current.visits.entries).toHaveLength(0));
+  expect(view.result.current.map.isRefetchError).toBe(true);
+  expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
+
+  async function afterDeletion(id: string, remainingTime?: string) {
+    const requests = jest.mocked(fetchMapData).mock.calls.length;
+    const hasVisited = Boolean(remainingTime);
+    jest.mocked(fetchStampboxes).mockResolvedValue([{ ...stamp, hasVisited }]);
+    await act(async () => {
+      view.result.current.visits.clearConfirmation?.(id);
+      // Only the detail screen also writes the remaining visits into the map cache.
+      if (source === 'detail') {
+        client.setQueryData<MapData>(queryKeys.mapData('alice'), (data) => data && ({
+          ...data, stamps: data.stamps.map((item) => ({
+            ...item, hasVisited, visitedAt: remainingTime, kind: hasVisited ? 'visited-stamp' : 'open-stamp',
+          })),
+        }));
+      }
+      await invalidateVisitQueries(client);
+    });
+    expect(fetchMapData).toHaveBeenCalledTimes(requests + 1);
+    await waitFor(() => expect(view.result.current.map.isRefetchError).toBe(true));
+  }
+
+  await afterDeletion(newer.id, older.visitedAt);
+  await waitFor(() => expect(view.result.current.map.data?.stamps[0]).toMatchObject({
+    hasVisited: true, kind: 'visited-stamp', visitedAt: older.visitedAt,
+  }));
+  await afterDeletion(older.id);
+  await waitFor(() => expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false));
+  expect(view.result.current.visits.confirmedByQuery?.size).toBe(0);
+  expect(mockSync).toHaveBeenCalledTimes(2);
+});
+
+it('drops stale map confirmations on account changes without resending the visit', async () => {
+  const view = await recordWithActiveViews();
+  jest.mocked(fetchMapData).mockRejectedValueOnce(new HttpStatusError(503, 'unavailable'));
+  mockOnline = true;
+  view.rerender({});
+  await waitFor(() => {
+    expect(view.result.current.visits.entries).toHaveLength(0);
+    expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
+  });
+  for (const user of ['bob', 'alice']) {
+    mockUser = user;
+    view.rerender({});
+    await waitFor(() => {
+      expect(view.result.current.visits.canRecord).toBe(true);
+      expect(view.result.current.visits.confirmedByQuery?.size).toBe(0);
+      expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false);
+    });
+  }
+  expect(mockSync).toHaveBeenCalledTimes(1);
+});
+
+it('keeps a rejected visit available for retry without marking either view visited', async () => {
+  const view = await recordWithActiveViews();
+  mockSync.mockRejectedValueOnce(new HttpStatusError(400, 'rejected'));
+  mockOnline = true;
+  view.rerender({});
+  await waitFor(() => expect(view.result.current.visits.entries[0]?.status).toBe('failed'));
+  expect(view.result.current.list.data?.stamps[0].hasVisited).toBe(false);
+  expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false);
   expect(mockSync).toHaveBeenCalledTimes(1);
 });

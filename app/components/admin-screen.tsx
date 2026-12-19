@@ -1,12 +1,15 @@
 import type { PropsWithChildren } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-export function AdminScreen({ children, style }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) {
+import { BuddyBackdrop } from '@/components/page-shell';
+
+export function AdminScreen({ children }: PropsWithChildren) {
   const insets = useSafeAreaInsets();
 
   return (
-    <SafeAreaView style={style}>
+    <SafeAreaView style={styles.container}>
+      <BuddyBackdrop />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         enabled={Platform.OS !== 'web'}

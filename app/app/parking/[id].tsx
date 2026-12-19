@@ -20,6 +20,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { SectionCard } from '@/components/section-card';
 import { AppColors } from '@/constants/theme';
+import { BuddyBackdrop } from '@/components/page-shell';
 import { LockedGuestRows } from '@/components/auth-locked-state';
 import { CurrentPositionDistanceSection } from '@/components/current-position-distance-section';
 import { DetailOverflowMenu } from '@/components/detail-overflow-menu';
@@ -117,9 +118,10 @@ function SkeletonRow() {
 function ParkingDetailLoadingState({ onBack }: { onBack: () => void }) {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
+      <BuddyBackdrop />
       <ScrollView contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         <View style={styles.loadingHero}>
-          <Pressable onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
+          <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
             <Feather color={AppColors.text} name="arrow-left" size={18} />
           </Pressable>
           <View style={styles.heroBadge}>
@@ -287,6 +289,7 @@ function ParkingDetailContent() {
   if (error && !detail) {
     return (
       <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Details konnten nicht geladen werden</Text>
           <Text style={styles.helperText}>{error.message}</Text>
@@ -303,6 +306,7 @@ function ParkingDetailContent() {
   if (!detail) {
     return (
       <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Keine Detaildaten gefunden</Text>
           <Text style={styles.helperText}>Für diesen Parkplatz liegen aktuell keine Daten vor.</Text>
@@ -355,6 +359,7 @@ function ParkingDetailContent() {
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
+      <BuddyBackdrop />
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         refreshControl={
@@ -380,7 +385,7 @@ function ParkingDetailContent() {
             </>
           ) : null}
 
-          <Pressable onPress={handleBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
+          <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={handleBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
             <Feather color={AppColors.text} name="arrow-left" size={18} />
           </Pressable>
 
@@ -568,6 +573,8 @@ function ParkingDetailContent() {
                     </Text>
                   </View>
                   <Pressable
+                    accessibilityLabel="Route zur aktuellen Position aktualisieren"
+                    accessibilityRole="button"
                     disabled={routeToCurrentPositionQuery.isFetching || isOffline}
                     onPress={() => {
                       if (isOffline) {

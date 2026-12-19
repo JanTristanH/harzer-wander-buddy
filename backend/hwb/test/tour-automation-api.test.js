@@ -59,13 +59,11 @@ before(async () => {
     { ID: 'bob', name: 'Bob' },
     { ID: 'stranger', name: 'Stranger' },
   ]);
-  await INSERT.into('hwb.db.Friendships').entries({
-    ID: uuid(99),
-    fromUser_ID: 'alice',
-    toUser_ID: 'bob',
-    createdBy: 'alice',
-    status: 'accepted',
-  });
+  // An accepted friendship is stored in both directions.
+  await INSERT.into('hwb.db.Friendships').entries([
+    { ID: uuid(99), fromUser_ID: 'alice', toUser_ID: 'bob', createdBy: 'alice', status: 'accepted' },
+    { ID: uuid(98), fromUser_ID: 'bob', toUser_ID: 'alice', createdBy: 'bob', status: 'accepted' },
+  ]);
   await INSERT.into('hwb.db.ParkingSpots').entries({
     ID: p,
     name: 'Start',

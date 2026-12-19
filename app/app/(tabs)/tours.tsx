@@ -15,18 +15,22 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Svg, { Circle, Polyline } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { tourCreatorLabel } from '@/lib/tour-creator';
 import { TourThumbnail } from '@/components/tour-planner-ui';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { formatTourDistance, formatTourDuration, routeName } from '@/lib/tour-automation';
 import { EmptyState } from '@/components/empty-state';
-import { AppColors, Layout, Radii } from '@/constants/theme';
+import { BuddyBackdrop } from '@/components/page-shell';
+import { AppColors, BuddyColors, Layout, Radii } from '@/constants/theme';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { GroupSelector } from '@/components/group-selector';
 import { SkeletonBlock } from '@/components/skeleton';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
-import type { HikingRouteResult, Tour } from '@/lib/api';
+import { NEW_TOUR_DEFAULT_NAME, type HikingRouteResult, type Tour } from '@/lib/api';
+import { markNewTourDraft } from '@/lib/new-tour-drafts';
 import { isStaticWebsite } from '@/lib/static-website';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useRequireSignInAction } from '@/lib/auth-actions';
@@ -98,38 +102,6 @@ function normalizeUserId(value?: string | null) {
   return normalized && normalized.length > 0 ? normalized : null;
 }
 
-function resolveCreatedBy(item: Tour, normalizedCurrentUserId: string | null) {
-  const createdBy = item.createdBy?.trim();
-  const displayName = item.createdByName?.trim();
-  const isOwnTour = Boolean(createdBy && normalizeUserId(createdBy) === normalizedCurrentUserId);
-
-  if (isOwnTour) {
-    return {
-      label: displayName || 'Du',
-      isOwnTour: true,
-    };
-  }
-
-  if (displayName) {
-    return {
-      label: displayName,
-      isOwnTour: false,
-    };
-  }
-
-  if (!createdBy) {
-    return {
-      label: 'Unbekannt',
-      isOwnTour: false,
-    };
-  }
-
-  return {
-    label: 'Unbekannt',
-    isOwnTour: false,
-  };
-}
-
 export function TourCard({
   groupActive,
   item,
@@ -141,8 +113,9 @@ export function TourCard({
   onPress: () => void;
   normalizedCurrentUserId: string | null;
 }) {
-  const createdBy = resolveCreatedBy(item, normalizedCurrentUserId);
-  const showOwnBadge = createdBy.isOwnTour && createdBy.label !== 'Du';
+  const isOwnTour = Boolean(normalizedCurrentUserId && normalizeUserId(item.createdBy) === normalizedCurrentUserId);
+  const creatorLabel = tourCreatorLabel(item, isOwnTour);
+  const showOwnBadge = isOwnTour && creatorLabel !== 'Du';
 
   return (
     <Pressable
@@ -176,7 +149,7 @@ export function TourCard({
       ) : null}
 
       <View style={styles.cardCreatorRow}>
-        <Text numberOfLines={1} style={styles.cardCreatorText}>{`Von: ${createdBy.label}`}</Text>
+        <Text numberOfLines={1} style={styles.cardCreatorText}>{`Von: ${creatorLabel}`}</Text>
         {showOwnBadge ? (
           <View style={styles.creatorBadge}>
             <Text style={styles.creatorBadgeLabel}>Du</Text>
@@ -201,11 +174,27 @@ export function TourCard({
   );
 }
 
+function BuddyRoutePreview({ svg }: { svg?: string }) {
+  // createTourPreview already projects the route into a 320 × 240 viewBox.
+  // Draw only its line, without the grid or an SVG data URI in expo-image.
+  const points = svg?.match(/<polyline\b[^>]*\bpoints="(\d+,\d+(?: \d+,\d+)+)"/)?.[1];
+  if (!points) return <TourThumbnail />;
+
+  const [x, y] = points.split(' ', 1)[0].split(',');
+  return (
+    <Svg width={100} height={100} viewBox="0 0 320 240" accessibilityLabel="Routenverlauf">
+      <Polyline points={points} fill="none" stroke={BuddyColors.icon} strokeWidth={8}
+        strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx={x} cy={y} r={13} fill={BuddyColors.primary} stroke="white" strokeWidth={4} />
+    </Svg>
+  );
+}
+
 function BuddySuggestionCard({ route, index, saved, onPress }: { route: HikingRouteResult; index: number; saved: boolean; onPress: () => void }) {
   const { data: points = [] } = usePointsOfInterestQuery();
   return <View style={styles.cardRow}><Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
     <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-      <TourThumbnail svg={route.previewSvg} />
+      <BuddyRoutePreview svg={route.previewSvg} />
       <View style={{ flex: 1, gap: 7 }}>
         <Text style={styles.cardTitle}>{routeName(route, points, index)}</Text>
         <Text style={styles.cardMeta}>{formatTourDuration(route.duration)} · {formatTourDistance(route.distance)}</Text>
@@ -361,11 +350,12 @@ export default function ToursTabScreen() {
     try {
       requireOnlineForWrite(canPerformWrites);
       const created = await createTourMutation.mutateAsync({
-        name: 'Neue Tour',
+        name: NEW_TOUR_DEFAULT_NAME,
         idListTravelTimes: '',
       });
 
       if (options?.startInEditMode) {
+        markNewTourDraft(created.ID);
         handleOpenTourInEditMode(created);
         return;
       }
@@ -403,6 +393,7 @@ export default function ToursTabScreen() {
   if (isPending && !data) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.loadingContent}>
           <View style={styles.headerWrap}>
             <View style={styles.loadingTitleRow} testID="tours-title-row">
@@ -489,6 +480,7 @@ export default function ToursTabScreen() {
   if (blockingError) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Touren konnten nicht geladen werden</Text>
           <Text style={styles.errorBody}>{blockingError.message}</Text>
@@ -499,6 +491,7 @@ export default function ToursTabScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <BuddyBackdrop />
       <FlatList
         ref={listRef}
         keyboardShouldPersistTaps="handled"
@@ -687,7 +680,7 @@ export default function ToursTabScreen() {
 
       <Modal animationType="fade" onRequestClose={() => setIsSortOpen(false)} transparent visible={isSortOpen}>
         <View style={styles.modalBackdrop}>
-          <Pressable onPress={() => setIsSortOpen(false)} style={StyleSheet.absoluteFill} />
+          <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={() => setIsSortOpen(false)} style={StyleSheet.absoluteFill} />
           <View style={[styles.sortPopover, { top: insets.top + 72, width: sortPopoverWidth }]}>
             <Text style={styles.sortTitle}>Sortieren</Text>
             <Text style={styles.sortSectionLabel}>Reihenfolge</Text>

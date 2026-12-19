@@ -1,10 +1,15 @@
 import { subscribeStampingSuccess } from '@/lib/stamping-feedback';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import React from 'react';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 
 import StampsScreen from '@/app/(tabs)/index';
+
+const mockOfflineVisits = jest.fn();
+const mockHaptic = jest.fn();
+jest.mock('@/lib/offline-visits', () => ({ useOfflineVisits: () => mockOfflineVisits() }));
+jest.mock('@/lib/haptics-preferences', () => ({ triggerHaptic: (kind: string) => mockHaptic(kind) }));
 
 const mockCreate = jest.fn();
 const mockDelete = jest.fn();
@@ -73,6 +78,8 @@ function swipe(id: string, translationX: number) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockOfflineVisits.mockReturnValue({ entries: [], canRecord: false });
+  mockHaptic.mockResolvedValue(undefined);
   delete mockGoalParams.badgeGoal;
   mockBadgeAlbum.mockReturnValue({data:undefined});
   jest.useFakeTimers();
@@ -141,6 +148,7 @@ it('reveals both actions, disables the unavailable one, and stamps on a full lef
 
   await act(async () => { swipe('open', -200); });
   expect(mockCreate.mock.calls).toEqual([['test-token', 'open']]);
+  expect(screen.queryByText('1 Besuch gestempelt.')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Stempeln' })).toBeNull();
   expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
   expect(mockPush).not.toHaveBeenCalled();
@@ -182,6 +190,7 @@ it('allows another visit and confirmed removal on a visited place', async () => 
   expect(mockDelete).not.toHaveBeenCalled();
   await act(async () => { fireEvent.press(screen.getByText('Jetzt entfernen')); });
   expect(mockDelete).toHaveBeenCalledWith('test-token', 'visit-1');
+  expect(screen.getByText('1 Besuch entfernt.')).toBeTruthy();
 });
 
 it('stamps every selected place including existing visits and exits selection', async () => {
@@ -274,4 +283,82 @@ it('takes guests to login instead of enabling unauthenticated selection', async 
   expect(mockPush).toHaveBeenCalledWith('/login');
   expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
   expect(mockCreate).not.toHaveBeenCalled();
+});
+
+it('keeps the selection header and its actions outside the scrolling list', async () => {
+  await openScreen();
+  const list = () => screen.getByTestId('stamp-list');
+  const header = () => screen.getByTestId('stamps-fixed-header');
+  const scroll = (y: number) => fireEvent.scroll(list(), {
+    nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 2000 }, layoutMeasurement: { width: 390, height: 600 } },
+  });
+
+  expect(list().props.stickyHeaderIndices).toEqual([1]);
+  // Leaving the selection must not switch Android subview clipping at runtime.
+  expect(list().props.removeClippedSubviews).toBe(false);
+  expect(within(header()).getByLabelText('Stempelstellen auswählen')).toBeTruthy();
+  expect(within(list()).queryByLabelText('Stempelstellen auswählen')).toBeNull();
+  scroll(800);
+  fireEvent.press(within(header()).getByLabelText('Stempelstellen auswählen'));
+
+  expect(list().props.stickyHeaderIndices ?? []).toEqual([]);
+  expect(within(header()).getByTestId('stamp-selection-toolbar')).toBeTruthy();
+  expect(within(list()).queryByTestId('stamp-selection-toolbar')).toBeNull();
+  expect(screen.getAllByTestId('stamp-selection-toolbar')).toHaveLength(1);
+  expect(screen.getByTestId('stamp-list-item-open')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('stamp-list-item-open'));
+  scroll(1200);
+  expect(within(header()).getByText('1 ausgewählt')).toBeTruthy();
+  await act(async () => { fireEvent.press(within(header()).getByText('Stempeln (1)')); });
+  await act(async () => { jest.advanceTimersByTime(1250); });
+  expect(mockCreate).toHaveBeenCalledWith('test-token', 'open');
+  expect(list().props.stickyHeaderIndices).toEqual([1]);
+  expect(within(header()).getByLabelText('Stempelstellen auswählen')).toBeTruthy();
+});
+
+it.each([true, false])('celebrates a locally saved selection without refetching (offline=%s)', async (isOffline) => {
+  const record = jest.fn().mockResolvedValue(undefined);
+  mockOfflineVisits.mockReturnValue({ isNative: true, entries: [], canRecord: true, record });
+  mockAuth.mockReturnValue({ ...mockAuth(), isOffline, canPerformWrites: !isOffline });
+  const confirmed = jest.fn();
+  const unsubscribe = subscribeStampingSuccess(confirmed);
+  try {
+    await openScreen();
+    hold('open');
+    await act(async () => { fireEvent.press(screen.getByText('Stempeln (1)')); });
+    await act(async () => { jest.advanceTimersByTime(1250); });
+    expect(record).toHaveBeenCalledWith(mockStamps[0]);
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockInvalidate).not.toHaveBeenCalled();
+    expect(confirmed).not.toHaveBeenCalled();
+    expect(mockHaptic).toHaveBeenCalledWith('poiAdded');
+    expect(screen.getByTestId('stamp-selection-celebration', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryAllByText('1 Besuch auf diesem Gerät gespeichert.')).toHaveLength(isOffline ? 1 : 0);
+  } finally {
+    unsubscribe();
+  }
+});
+
+it('keeps the rolling count in flight when sync clears a pending visit', async () => {
+  mockOfflineVisits.mockReturnValue({ entries: [{ stamp: mockStamps[1] }], canRecord: true });
+  const view = render(<StampsScreen />);
+  await act(async () => { jest.advanceTimersByTime(150); });
+  expect(screen.getByText('0 von 2 Stempelstellen')).toBeTruthy();
+  mockOfflineVisits.mockReturnValue({ entries: [], canRecord: true });
+  view.rerender(<StampsScreen />);
+  expect(screen.getByText('0 von 2 Stempelstellen')).toBeTruthy();
+  await act(async () => { jest.advanceTimersByTime(4000); });
+  expect(screen.getByText('1 von 2 Stempelstellen')).toBeTruthy();
+});
+
+it('reports a local write failure without celebrating or refetching', async () => {
+  const record = jest.fn().mockRejectedValue(new Error('storage full'));
+  mockOfflineVisits.mockReturnValue({ isNative: true, entries: [], canRecord: true, record });
+  await openScreen();
+  await act(async () => { swipe('open', -100); });
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Stempeln' })); });
+  expect(record).toHaveBeenCalled();
+  expect(screen.getByText(/1 fehlgeschlagen/)).toBeTruthy();
+  expect(mockHaptic).not.toHaveBeenCalledWith('poiAdded');
+  expect(mockInvalidate).not.toHaveBeenCalled();
 });

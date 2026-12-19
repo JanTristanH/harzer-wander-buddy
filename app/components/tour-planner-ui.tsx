@@ -6,6 +6,7 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Animated,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -235,6 +236,8 @@ export function TourRouteMap({
   animate = true,
   compact = false,
   fullHeight = false,
+  sheetHeight,
+  onShowRoute,
 }: {
   route: HikingRouteResult;
   points: PointOfInterest[];
@@ -242,11 +245,13 @@ export function TourRouteMap({
   animate?: boolean;
   compact?: boolean;
   fullHeight?: boolean;
+  sheetHeight?: number;
+  onShowRoute?: () => void;
 }) {
   const ref = useRef<MapViewRef | null>(null);
   const { height } = useWindowDimensions();
   const [latitudeDelta, setLatitudeDelta] = useState(.02);
-  const [mapHeight, setMapHeight] = useState(height);
+  const [{ width: mapWidth, height: mapHeight }, setMapSize] = useState({ width: 0, height: 0 });
   const segments = useMemo(() => {
     const path = [...route.path].sort((left,right) => left.rank-right.rank);
     const ids = [path[0]?.travelTime?.fromPoi, ...path.map(link => link.travelTime?.toPoi)].filter((id): id is string => Boolean(id));
@@ -254,8 +259,8 @@ export function TourRouteMap({
   }, [route.path]);
   const directions = useMemo(() => segments.map(segment => ({
     color: TOUR_ROUTE_STYLES[segment.mode].color,
-    arrows: buildRouteDirectionArrows(segment.coordinates, latitudeDelta, mapHeight),
-  })), [segments, latitudeDelta, mapHeight]);
+    arrows: buildRouteDirectionArrows(segment.coordinates, latitudeDelta, mapHeight || height),
+  })), [segments, latitudeDelta, mapHeight, height]);
   const coordinates = useMemo(
     () => segments.flatMap((segment) => segment.coordinates),
     [segments]
@@ -306,11 +311,32 @@ export function TourRouteMap({
       progress.removeListener(listener);
     };
   }, [animate, progress, ready, reduceMotion]);
+  const sheetPadding = fullHeight
+    ? Math.round(sheetHeight ?? Math.min(350, mapHeight * 0.52))
+    : 0;
+  const routeKey = useMemo(() => JSON.stringify([route.id, route.path.map(link =>
+    [link.rank, link.travelTime?.positionString])]), [route.id, route.path]);
+  const fittedRoute = useRef<string | null>(null);
+  // Android adds edgePadding to the map's permanent padding during a fit.
+  const fit = React.useCallback(() => {
+    if (!ready || !coordinates.length || !ref.current) return;
+    // A hidden map can already report its full height but have no usable width.
+    const inset = 45;
+    if (mapWidth <= 2 * inset || mapHeight <= sheetPadding + 2 * inset) return;
+    fittedRoute.current = routeKey;
+    ref.current.fitToCoordinates(coordinates, {
+      edgePadding: {
+        top: inset, right: inset, left: inset,
+        bottom: Platform.OS === 'android' ? inset : sheetPadding + inset,
+      },
+      animated: false,
+    });
+  }, [coordinates, mapHeight, mapWidth, ready, routeKey, sheetPadding]);
   useEffect(() => {
-    if (!ready || !fullHeight || !coordinates.length) return;
-    const frame = requestAnimationFrame(() => ref.current?.fitToCoordinates(coordinates, {edgePadding:{top:45,right:45,bottom:Math.min(370,(height-52)*.52+20),left:45},animated:false}));
+    if (fittedRoute.current === routeKey) return;
+    const frame = requestAnimationFrame(fit);
     return () => cancelAnimationFrame(frame);
-  }, [ready, fullHeight, coordinates, height]);
+  }, [fit, routeKey]);
   if (!coordinates.length)
     return (
       <View style={ui.noMap}>
@@ -318,13 +344,6 @@ export function TourRouteMap({
         <Text>Kartenverlauf nicht verfügbar</Text>
       </View>
     );
-  const fit = () => {
-    ref.current?.fitToCoordinates(coordinates, {
-      edgePadding: { top: 45, right: 45, bottom: fullHeight ? Math.min(370,(height-52)*.52+20) : 45, left: 45 },
-      animated: false,
-    });
-    setReady(true);
-  };
   const latitudes = coordinates.map((point) => point.latitude),
     longitudes = coordinates.map((point) => point.longitude);
   const minLat = Math.min(...latitudes),
@@ -334,7 +353,7 @@ export function TourRouteMap({
   let offset = 0;
   return (
     <View
-      onLayout={event => setMapHeight(event.nativeEvent.layout.height)}
+      onLayout={event => setMapSize(event.nativeEvent.layout)}
       style={[
         ui.map,
         compact && { height: Math.max(200, Math.min(270, height * 0.28)) },
@@ -344,7 +363,7 @@ export function TourRouteMap({
         ref={ref}
         userInterfaceStyle="light"
         controlsAtTop={fullHeight}
-        mapPadding={{top:0,right:0,bottom:fullHeight?Math.min(370,(height-52)*.52+20):0,left:0}}
+        mapPadding={{top:0,right:0,bottom:sheetPadding,left:0}}
         style={StyleSheet.absoluteFill}
         initialRegion={{
           latitude: (minLat + maxLat) / 2,
@@ -353,7 +372,7 @@ export function TourRouteMap({
           longitudeDelta: Math.max(0.008, (maxLng - minLng) * 1.4),
         }}
         onRegionChangeComplete={region => setLatitudeDelta(region.latitudeDelta)}
-        onMapReady={fit}>
+        onMapReady={() => setReady(true)}>
         {segments.map((segment, index) => {
           const visibleCount = Math.max(
             0,
@@ -395,7 +414,7 @@ export function TourRouteMap({
                 key={point.ID}
                 pinColor={image ? undefined : color}
                 image={image}
-                stampType={parking ? undefined : special ? 'special' : 'regular'}
+                pinType={parking ? 'parking' : special ? 'special' : 'regular'}
                 noticeBadge={hasNotice}
                 coordinate={{
                   latitude: point.latitude!,
@@ -411,13 +430,27 @@ export function TourRouteMap({
             );
           })}
       </MapView>
-      {segments.length > 0 && <View pointerEvents="none" style={{position:'absolute',top:12,left:12,backgroundColor:'#ffffff',borderRadius:12,paddingHorizontal:10,paddingVertical:7,gap:4}}>
-        {(['walk','drive'] as const).filter(mode => segments.some(segment => segment.mode === mode)).map(mode => <View key={mode} style={{flexDirection:'row',alignItems:'center',gap:6}}>
-          <Feather name="arrow-right" color={TOUR_ROUTE_STYLES[mode].color} size={18}/><Text style={{fontSize:12,color:'#263526',fontWeight:'600'}}>{TOUR_ROUTE_STYLES[mode].label}</Text>
-        </View>)}
-      </View>}
+      {segments.length > 0 && (
+        <View pointerEvents="none" style={ui.routeLegend}>
+          {(['walk', 'drive'] as const).map(mode => {
+            if (!segments.some(segment => segment.mode === mode)) return null;
+            const { color, label } = TOUR_ROUTE_STYLES[mode];
+            return (
+              <View key={mode} style={ui.legendItem}>
+                <View style={[ui.legendLine, { backgroundColor: color }]} />
+                <Text style={ui.legendLabel}>{label}</Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
       <Pressable
-        onPress={fit}
+        onPress={() => {
+          // Wait for the collapsed padding before fitting the entire route.
+          fittedRoute.current = null;
+          if (onShowRoute) onShowRoute();
+          else fit();
+        }}
         accessibilityRole="button"
         accessibilityLabel="Ganze Route anzeigen"
         style={ui.fitButton}>
@@ -475,6 +508,18 @@ export const ui = StyleSheet.create({
     gap: 12,
     backgroundColor: '#e6eee4',
   },
+  routeLegend: {
+    position: 'absolute',
+    top: 12,
+    left: 0,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    gap: 3,
+  },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendLine: { width: 22, height: 4 },
+  legendLabel: { fontSize: 12, color: '#263526' },
   fitButton: {
     position: 'absolute',
     top: 12,

@@ -1,25 +1,19 @@
-import { toByteArray } from 'base64-js';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
+import * as Crypto from 'expo-crypto';
+import { BuddyBackdrop, PageButton, PageShell } from '@/components/page-shell';
+import { ZoomablePhoto } from '@/components/zoomable-photo';
+import { loadImagePicker, readPhoto } from '@/lib/booklet-photo';
 import { useAuth } from '@/lib/auth';
-import { createStamping, type Stampbox } from '@/lib/api';
+import { createStampings, type Stampbox } from '@/lib/api';
 import { useAuthorizedRequest, useStampsOverviewQuery } from '@/lib/queries';
 import {
   bookletPage, columns, detectInk, editCapture, nextFirst, pageProjection, rows, scanPages, selectedStamps,
   validCorners, type Capture, type Point, type ScanPage,
 } from '@/lib/booklet-scan';
-
-async function readPhoto(uri: string) {
-  const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
-  const { decode } = await import('jpeg-js');
-  const photo = await manipulateAsync(uri, [{ resize: { width: 900 } }],
-    { format: SaveFormat.JPEG, compress: 0.94, base64: true });
-  if (!photo.base64 || photo.height > 2400) throw new Error();
-  const pixels = decode(toByteArray(photo.base64), { useTArray: true });
-  return { uri: photo.uri, pixels };
-}
 
 function Action({ label, onPress, disabled, secondary }: {
   label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
@@ -83,10 +77,12 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
   const [points, setPoints] = useState<Point[] | null>(null);
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState('');
+  const [finished, setFinished] = useState(false);
   const [saved, setSaved] = useState<string[]>([]);
   const frame = useRef({ width: 0, height: 0 });
   const scroll = useRef<ScrollView>(null);
   const urls = useRef(new Set<string>());
+  const visitIds = useRef(new Map<string, string>());
   useEffect(() => {
     const blobs = urls.current;
     return () => blobs.forEach(uri => URL.revokeObjectURL(uri));
@@ -108,7 +104,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
     setMessage('');
     setBusy('Fotos laden …');
     try {
-      const picker = await import('expo-image-picker');
+      const picker = await loadImagePicker();
       if (!gallery && Platform.OS !== 'web' && !(await picker.requestCameraPermissionsAsync()).granted) {
         setMessage('Erlaube den Kamerazugriff in den Einstellungen oder wähle vorhandene Fotos.');
         return;
@@ -196,43 +192,90 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
     }
   }
 
+  // One visit ID per stamp for the whole session: a retry after a lost response then
+  // conflicts on the key instead of saving the stamp twice.
+  function visitId(stampId: string) {
+    const known = visitIds.current.get(stampId);
+    if (known) return known;
+    const id = Crypto.randomUUID();
+    visitIds.current.set(stampId, id);
+    return id;
+  }
+
+  function complete() {
+    setPages([]);
+    setBatch([]);
+    setFinished(true);
+    urls.current.forEach(uri => URL.revokeObjectURL(uri));
+    urls.current.clear();
+  }
+
+  // Returns the stamps the server now lists as visited, or null if that is unknown.
+  async function confirmedAfterFailure(pending: Stampbox[]) {
+    try {
+      const fresh = await refetch({ throwOnError: true });
+      if (!fresh.data) return null;
+      const visited = new Set(fresh.data.stamps.filter(stamp => stamp.hasVisited).map(stamp => stamp.ID));
+      return pending.filter(stamp => visited.has(stamp.ID)).map(stamp => stamp.ID);
+    } catch {
+      return null;
+    }
+  }
+
   async function save() {
     setBusy('Stempel prüfen …');
     setMessage('');
-    let completed = 0;
+    let pending: Stampbox[] = [];
     try {
       const fresh = await refetch({ throwOnError: true });
       if (!fresh.data) throw new Error();
       const available = fresh.data.stamps;
-      const remaining = selected.filter(stamp => {
+      pending = selected.filter(stamp => {
         const match = bookletPage(available, Number(stamp.number))[0];
         if (match?.hasVisited) return false;
         if (match?.ID !== stamp.ID) throw new Error();
         return true;
       });
-      for (const stamp of remaining) {
-        setBusy(`Stempel ${completed + 1} von ${remaining.length} speichern …`);
-        await request(token => createStamping(token, stamp.ID));
-        setSaved(ids => [...ids, stamp.ID]);
-        completed++;
+      if (pending.length) {
+        setBusy(`${pending.length} Stempel speichern …`);
+        const visits = pending.map(stamp => ({ id: visitId(stamp.ID), stampId: stamp.ID }));
+        await request(token => createStampings(token, visits));
+        setSaved(ids => [...ids, ...visits.map(visit => visit.stampId)]);
         onSaved?.();
       }
-      setPages([]);
-      setBatch([]);
-      go(-1);
-      urls.current.forEach(uri => URL.revokeObjectURL(uri));
-      urls.current.clear();
-      setMessage(`${completed} neue Stempel gespeichert.`);
+      complete();
     } catch {
-      setMessage(`${completed} gespeichert. Bitte prüfe die übrigen Felder und versuche es erneut.`);
+      // A lost response can hide a committed batch, so check the server before reporting.
+      const confirmed = pending.length ? await confirmedAfterFailure(pending) : [];
+      if (confirmed?.length) {
+        setSaved(ids => [...ids, ...confirmed]);
+        onSaved?.();
+      }
+      if (confirmed && pending.length && confirmed.length === pending.length) complete();
+      else if (!confirmed) setMessage('Ob die Stempel gespeichert wurden, ist unklar. Versuche es erneut, doppelte Stempel entstehen dabei nicht.');
+      else if (confirmed.length) setMessage(`${confirmed.length} gespeichert, die übrigen nicht. Bitte prüfe sie und versuche es erneut.`);
+      else setMessage('Es wurde nichts gespeichert. Bitte prüfe die Auswahl und versuche es erneut.');
     } finally {
       await client.invalidateQueries();
       setBusy('');
     }
   }
 
+  if (finished) {
+    const summary = saved.length === 0 ? 'Alle ausgewählten Stempel waren schon in deiner Liste.'
+      : saved.length === 1 ? '1 neuer Stempel wurde gespeichert.'
+        : `${saved.length} neue Stempel wurden gespeichert.`;
+    return <Modal visible onRequestClose={onClose} animationType="slide">
+      <PageShell eyebrow="Stempelheft" title={saved.length ? 'Stempel gespeichert' : 'Schon gesammelt'}
+        subtitle={summary} onBack={onClose} maxWidth={520}>
+        <PageButton label="Zur Stempelliste" onPress={onClose} variant="primary" />
+      </PageShell>
+    </Modal>;
+  }
+
   return <Modal visible onRequestClose={() => !busy && onClose()} animationType="slide">
     <SafeAreaView style={styles.screen}>
+      <BuddyBackdrop />
       <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Text style={styles.title}>{collecting ? 'Stempelheft erfassen' : page ? `Seite ${index + 1} von ${pages.length}` : 'Auswahl prüfen'}</Text>
@@ -320,7 +363,8 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
           </View>}
       </View>}
       {preview !== null && <Modal visible onRequestClose={() => !busy && setPreview(null)} animationType="fade">
-        <SafeAreaView style={styles.screen}>
+        <GestureHandlerRootView style={styles.grow}><SafeAreaView style={styles.screen}>
+          <BuddyBackdrop />
           <View style={styles.preview}>
             <View style={styles.header}>
               <Text style={styles.title}>Foto {preview + 1} von {batch.length}</Text>
@@ -328,13 +372,13 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
                 <Text style={styles.link}>Zurück</Text>
               </Pressable>
             </View>
-            <Image source={{ uri: batch[preview].uri }} style={styles.grow} resizeMode="contain"
-              accessibilityLabel={`Foto ${preview + 1} in Großansicht`} />
+            <ZoomablePhoto key={batch[preview].uri} uri={batch[preview].uri} accessibilityLabel={`Foto ${preview + 1} in Großansicht`} />
             {!!message && <Text accessibilityLiveRegion="polite" style={styles.copy}>{message}</Text>}
             <Text style={styles.label}>{batch[preview].spread ? 'Doppelseite' : 'Einzelseite'} · Nr. {batch[preview].first || '–'}</Text>
+            <Text style={styles.hint}>Doppeltippen oder mit zwei Fingern vergrößern, dann verschieben.</Text>
             <Action label={busy || '↻ Drehen'} secondary disabled={!!busy} onPress={() => rotate(preview)} />
           </View>
-        </SafeAreaView>
+        </SafeAreaView></GestureHandlerRootView>
       </Modal>}
     </SafeAreaView>
   </Modal>;
@@ -358,6 +402,7 @@ const styles = StyleSheet.create({
   link: { color: '#315b43', fontWeight: '700', paddingVertical: 12 },
   copy: { color: '#365444', fontSize: 16, lineHeight: 23 },
   label: { color: '#183d2b', fontWeight: '600', fontSize: 16 },
+  hint: { color: '#697361', fontSize: 13, lineHeight: 20 },
   input: { borderWidth: 1, borderColor: '#789683', borderRadius: 12, padding: 10, width: 62, backgroundColor: 'white', fontSize: 18 },
   grid: { aspectRatio: columns / rows, width: '100%', flexDirection: 'row', flexWrap: 'wrap' },
   field: { overflow: 'hidden', backgroundColor: '#e8e8de', width: '33.3333%', height: '25%', borderWidth: 1, borderColor: '#5558', alignItems: 'flex-start' },

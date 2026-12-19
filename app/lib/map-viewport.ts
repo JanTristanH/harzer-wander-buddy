@@ -46,3 +46,26 @@ export function isCoordinateInPaddedRegion(
     longitudeDistance(coordinate.longitude, region.longitude) <= longitudeRadius
   );
 }
+
+export function withMarkerMargin(
+  region: MapViewportRegion,
+  { width, height }: { width: number; height: number },
+  markerWidth: number,
+  markerHeight = markerWidth
+): MapViewportRegion {
+  if (!(width > 0 && height > 0)) return region;
+  return {
+    ...region,
+    latitudeDelta: region.latitudeDelta * (1 + 2 * markerHeight / height),
+    longitudeDelta: region.longitudeDelta * (1 + 2 * markerWidth / width),
+  };
+}
+
+export function isMapViewportEmpty(
+  markers: readonly { coordinate: MapCoordinate }[],
+  region: MapViewportRegion
+) {
+  // Ignore incomplete camera bounds and exclude the parking preload margin.
+  return region.latitudeDelta > 0 && region.longitudeDelta > 0 &&
+    !markers.some(({ coordinate }) => isCoordinateInPaddedRegion(coordinate, region, 0));
+}

@@ -67,6 +67,12 @@ const crownedRings: Record<string, { canvas: number; left: number; top: number; 
   prince: { canvas: 420, left: 14, top: 30, width: 402, height: 378 },
 };
 
+export function badgeCrownSpace(size: number) {
+  // Reserve the crown's full overhang for every frame, so neighbouring rings
+  // share a baseline and callers cannot collide with content above the badge.
+  return Math.ceil(size * crownedRings.king.top / crownedRings.king.height) + 4;
+}
+
 export function BadgeArtwork({
   entry,
   frame,
@@ -97,11 +103,8 @@ export function BadgeArtwork({
     : StyleSheet.absoluteFill;
   const centerSize = size * 0.76;
   const palette = medalColors[frameId];
-  // Reserve the crown's full overhang for every frame, so neighbouring rings
-  // share a baseline and callers cannot collide with content above the badge.
-  const crownSpace = Math.ceil(size * crownedRings.king.top / crownedRings.king.height) + 4;
   return (
-    <View style={{ width: size, paddingTop: crownSpace }}>
+    <View style={{ width: size, paddingTop: badgeCrownSpace(size) }}>
     <View
       accessible={false}
       style={{

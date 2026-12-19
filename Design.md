@@ -19,7 +19,7 @@ Die App wirkt wie ein freundlicher Begleiter für draußen: warm, ruhig, naturve
 
 | Rolle | Aktueller Wert | Verwendung |
 | --- | --- | --- |
-| Seitenhintergrund | `#F7F5EF` → `#F3EFE6` → `#F0EBE1` | Sehr sanfter vertikaler Verlauf, keine kräftigen Farbwechsel |
+| Seitenhintergrund | `#F7F5EF` → `#F3EFE6` → `#F0EBE1` | Standardhintergrund aller Ansichten in App und Web: sehr sanfter vertikaler Verlauf mit feiner Papierkörnung (`BuddyBackground` bzw. `BuddyBackdrop` als erstes Kind der Wurzelansicht), keine kräftigen Farbwechsel |
 | Aktionsbereich unten | `#F3EFE6` | Ruhige Fläche hinter der Hauptaktion |
 | Inhaltskarte | `#FFFFFFCC` | Weiß mit 80 % Deckkraft über dem warmen Hintergrund |
 | Leichte Kachel | `#FFFFFF99` | Weiß mit 60 % Deckkraft für Vorteile und Avatar-Auswahl |
@@ -40,11 +40,11 @@ Die App wirkt wie ein freundlicher Begleiter für draußen: warm, ruhig, naturve
 | Text auf Sekundärbutton | `#374337` | Dunkler Text auf Sand |
 | Fließtext | `#65715E` | Gedämpftes Grün für Erklärungen |
 | Hilfstext | `#697361` bzw. `#6C7666` | Kurze Hinweise unter Komponenten |
-| Eyebrow | `#68775D` | Kleine kontextgebende Überschrift |
+| Eyebrow | `#5D6755` | Kleine kontextgebende Überschrift |
 | Aktiver Fortschritt / Auswahlrand | `#41664A` | Fortschrittssegmente, Auswahlrand, Häkchenfläche |
 | Inaktiver Fortschritt | `#DCE1D4` | Sichtbar, aber deutlich zurückhaltend |
 | Neutraler Auswahlrand | `#E1E4D8` | Ungewählte Kacheln |
-| Eingaberand | `#CBD6BF` | Feine Abgrenzung des Eingabefelds |
+| Eingaberand | `#7F9373` | Abgrenzung des Eingabefelds, mindestens 3:1 zur Fläche (WCAG 1.4.11) |
 | Fehler | `#8A2D1F` | Dunkles Rostrot plus konkrete Fehlermeldung |
 
 Für neue Ansichten diese Rollen wiederverwenden, statt jeweils ähnliche neue Grüntöne einzuführen. Bei einer späteren Zentralisierung eignen sich Namen wie `background`, `surface`, `textStrong`, `textMuted`, `primary`, `secondary`, `selectedSurface`, `border` und `error`. Diese Namen sind eine Empfehlung und derzeit keine vorhandenen Exporte.

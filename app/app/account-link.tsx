@@ -19,6 +19,7 @@ import { useOfflineVisits } from '@/lib/offline-visits';
 import { clearVerifiedAuthScopes } from '@/lib/odata-etag-cache';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { clearPersistedQueryCache } from '@/lib/query-persistence';
+import { GrainOverlay } from '@/components/page-shell';
 
 const buddyCelebrating = require('@/assets/images/buddy/stamp-success-badge.png');
 
@@ -246,6 +247,7 @@ export default function AccountLinkScreen() {
 
   return (
     <LinearGradient colors={['#f7f5ef', '#f1eee5', '#ece7dc']} style={styles.gradient}>
+      <GrainOverlay />
       <StatusBar style="dark" />
       <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
         <ScrollView bounces={false} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>

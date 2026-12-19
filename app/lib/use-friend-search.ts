@@ -27,8 +27,8 @@ export function useFriendSearch(
   const [searchResults, setSearchResults] = useState<SearchUserResult[]>([]);
   const [isSearchLoading, setIsSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [submittingUserId, setSubmittingUserId] = useState<string | null>(null);
-  const submittingRef = useRef(false);
+  const submittingRef = useRef(new Set<string>());
+  const [submittingUserIds, setSubmittingUserIds] = useState<ReadonlySet<string>>(new Set());
   const searchInputRef = useRef<TextInput | null>(null);
   useEffect(() => {
     if (!isSearchModalVisible) {
@@ -122,7 +122,7 @@ export function useFriendSearch(
       if (
         !accessToken ||
         !data ||
-        submittingRef.current ||
+        submittingRef.current.has(userId) ||
         userId === data.currentUserId ||
         friendIds.has(userId) ||
         sentRequestIds.has(userId) ||
@@ -134,8 +134,8 @@ export function useFriendSearch(
 
       try {
         requireOnlineForWrite(canPerformWrites);
-        submittingRef.current = true;
-        setSubmittingUserId(userId);
+        submittingRef.current.add(userId);
+        setSubmittingUserIds(new Set(submittingRef.current));
         await createFriendRequest(accessToken, userId);
         await Promise.all([
           queryClient.invalidateQueries({
@@ -164,8 +164,8 @@ export function useFriendSearch(
           nextError instanceof Error ? nextError.message : 'Unknown error'
         );
       } finally {
-        submittingRef.current = false;
-        setSubmittingUserId(null);
+        submittingRef.current.delete(userId);
+        setSubmittingUserIds(new Set(submittingRef.current));
       }
     },
     [
@@ -271,12 +271,16 @@ export function useFriendSearch(
                   ? 'sent'
                   : 'request';
 
+        const isSubmitting = submittingUserIds.has(result.id);
         return {
           id: result.id,
           image: result.picture,
           name: result.name,
           onPress: onProfilePress ? () => onProfilePress(result.id) : undefined,
-          subtitle: `${result.visitedCount} Stempel • ${result.completionPercent}%`,
+          subtitle:
+            result.progressVisible === false
+              ? 'Fortschritt nur für Freunde sichtbar'
+              : `${result.visitedCount} Stempel • ${result.completionPercent}%`,
           actionLabel:
             status === 'sent'
               ? 'Gesendet'
@@ -286,10 +290,12 @@ export function useFriendSearch(
                   ? 'Verbunden'
                   : status === 'self'
                     ? 'Du'
-                    : 'Anfrage',
+                    : isSubmitting
+                      ? 'Sende…'
+                      : 'Anfrage',
           actionMuted: status !== 'request',
           actionDisabled:
-            status !== 'request' || submittingUserId !== null || !canPerformWrites || !data,
+            status !== 'request' || isSubmitting || !canPerformWrites || !data,
           onActionPress: () => void handleCreateRequest(result.id),
         };
       }),
@@ -301,7 +307,7 @@ export function useFriendSearch(
       receivedRequestIds,
       searchResults,
       sentRequestIds,
-      submittingUserId,
+      submittingUserIds,
       canPerformWrites,
     ]
   );

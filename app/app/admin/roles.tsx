@@ -12,7 +12,7 @@ export default function AdminRolesScreen() {
   const router = useRouter();
   return (
     <AdminGuard>
-      <AdminScreen style={{ flex: 1, backgroundColor: '#f5f3ee' }}>
+      <AdminScreen>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 14 }}>
           <Pressable accessibilityRole="button" onPress={() => router.back()}>
             <Text style={styles.link}>‹ Zurück</Text>

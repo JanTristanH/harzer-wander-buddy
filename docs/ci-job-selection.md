@@ -1,8 +1,17 @@
 # Auswahl der GitHub-Actions-Jobs
 
-Stand: 7. November 2026. Patchbasis: develop `7513b1b90171f7b2706b96fee9e4056f72a92e59`.
+## Schnellere PR-Prüfungen
 
-## Befund und Nachweise
+Für PRs nach `develop` außer Backmerges von `main` gelten folgende Ausnahmen zur Tabelle unten. Die Auswahl berücksichtigt den gesamten PR.
+
+- Bei TypeScript-Änderungen unter `app/app`, `app/components` und `app/__tests__` sucht Jest mit `--findRelatedTests` nach betroffenen Suiten. Der Runner führt die Treffer über ihre exakten Pfade aus. Fehlende Dateien, zu lange Dateilisten oder keine Treffer führen zur vollständigen App-Suite. Fehler bei der Ermittlung lassen den Job fehlschlagen. OTA-Kompatibilität wird bei einer reinen UI-Auswahl ausgelassen.
+- Gemeinsame Bibliotheken, Hooks, Konstanten und Jest-Konfiguration lösen die vollständigen App-Tests aus. Docker und statischer Export entfallen für gewöhnliche UI- und Bibliotheksänderungen. Der statische Adapter und die Abfragepersistenz lösen zusätzlich den statischen Export aus. Web-Komponenten, Router-Layouts, Build-Konfiguration und App-Abhängigkeiten behalten die Build-Prüfungen.
+- Backend-Code behält CAP-Tests und Docker. Für Änderungen allein an den Skripten zur Release-Vorbereitung und Veröffentlichung reichen die Skripttests. Den öffentlichen Katalog prüft sein eigener Workflow.
+- Für einen zusätzlichen statischen Export lässt sich **Static website Expo build** auf dem PR-Branch manuell starten. Änderungen an der CI selbst lösen alle Jobs aus.
+
+Jest erkennt dynamische Abhängigkeiten möglicherweise nicht. Die vollständige Suite des geänderten Bereichs und aufgeschobene Builds laufen auf `develop` über die Push-Workflows. Vor der Veröffentlichung prüft Releases alle Bereiche.
+
+## Historischer Befund und Nachweise
 
 [PR #121](https://github.com/JanTristanH/harzer-wander-buddy/pull/121) ändert acht Markdown-Dateien: `app/xTODO.md`, sechs Dateien unter `docs/todos/premium-gamification/` und `founder/pricing-strategy.md`. Die vollständige Dateiliste ist als Regressionstest in `.github/ci/pr-121-files.json` festgehalten.
 
@@ -18,7 +27,7 @@ Ursachen:
 - `pr-preview.yml`: automatische Deployments nur bei Preview-Label, gleiches Repository und konfiguriertem GCP-Projekt; bisher ohne Inhaltsfilter. Ein Deployment umfasst Docker und Android-APK. Entfernen/Schließen benötigt weiterhin einen Workflow-Lauf.
 - Native Build wird ausschließlich manuell gestartet. PR-Titelprüfung und Public stamp catalogue haben eigene Auslöser; sie bleiben erhalten.
 
-## Umsetzung
+## Grundregeln für Pushes und Release-PRs
 
 `.github/ci/select-jobs.cjs` ist die gemeinsame Auswahlregel. `changes.yml` führt ihre Tests und die Git-Auswertung ohne npm-Installation aus und reicht boolesche String-Outputs weiter. Die teuren Jobs behalten ihre IDs und Anzeigenamen und erhalten ausschließlich `needs`/`if`-Bedingungen. Ihre eigentlichen Test-, Build- und Schutzschritte bleiben erhalten.
 
@@ -27,6 +36,8 @@ Bekannte Dokumentation: Markdown unter `docs/` und `founder/`, `app/xTODO.md` un
 | Änderung | Docker | Backend | App inkl. Fingerprint | Release-Skripte | Statisches Expo | Automatisches Preview* |
 | --- | --- | --- | --- | --- | --- | --- |
 | Nur bekannte Dokumentation, einschließlich #121 | – | – | – | – | – | – |
+| `app/__tests__/**`, `app/jest.config.js`, `app/jest.setup.js` | – | – | ✓ | – | – | – |
+| `backend/hwb/test/**` | – | ✓ | – | – | – | – |
 | `app/app/(tabs)/map.tsx`, App-Lockfile oder App-Skripte | ✓ | – | ✓ | – | ✓ | ✓ |
 | `backend/hwb/srv/service.cds`, Backend-Lockfile oder UI5 im Backend | ✓ | ✓ | – | – | – | ✓ |
 | `scripts/prepare-promotion-pr.cjs` (generell scripts/, außer statischem Builder) | – | – | – | ✓ | – | ✓ |
@@ -48,7 +59,7 @@ Preview nutzt im bestehenden source-Job die paginierte PR-Dateiliste und bei Umb
 
 ## Wiederverwendung, Releases und OTA
 
-`tests.yml` hat bei workflow_call `force-full: true` als sicheren Standard. `releases.yml` nutzt ihn weiterhin unverändert: alle vier Prüfungen müssen vor Veröffentlichung bestehen, auch bei einem Dokumentationsrelease. Manuelle Tests-Starts laufen vollständig. Manuelle Prepare-Release-Starts setzen force-full ebenfalls; auf automatischen develop-Pushes wird hingegen nach Diff ausgewählt. Die vorhandene Prüfung, dass main integriert ist, und die Aktualisierung bestehender Freigabe-PRs laufen weiter. Release-, Backmerge-, Versions-, Tag- und Changelog-Logik bleiben erhalten. Doppelte volle Prüfungen bei main-Push und Release-Aufruf werden nicht pauschal abgeschafft; eine erfolgreiche frühere Pipeline wird nicht als Ersatz für den Release-Gate verwendet.
+`tests.yml` hat bei workflow_call `force-full: true` als sicheren Standard. `releases.yml` nutzt ihn weiterhin unverändert: alle vier Prüfungen müssen vor Veröffentlichung bestehen, auch bei einem Dokumentationsrelease. Manuelle Tests-Starts laufen vollständig. Manuelle Prepare-Release-Starts setzen force-full ebenfalls; auf automatischen develop-Pushes wird hingegen nach Diff ausgewählt. Die vorhandene Prüfung, dass main integriert ist, und die Aktualisierung bestehender Freigabe-PRs laufen weiter. Release-, Backmerge-, Versions-, Tag- und Changelog-Logik bleiben erhalten. Pushes starten die Tests nur über Prepare Release (develop) bzw. Releases (main). Bei einem neuen PR-Stand brechen Tests und statischer Build ihre jeweils ältere Ausführung für denselben PR ab. Jest nutzt im App-Job bis zu zwei Worker.
 
 OTA nutzt dieselbe App-Auswahl statt `app/**`. Dokumentationspushes veröffentlichen kein Update; manuelle OTA-Starts führen weiter App-Tests, Tokenprüfung und EAS-Umgebungsprüfung aus. Native Builds bleiben ausdrücklich manuell und führen ihre Tests aus.
 

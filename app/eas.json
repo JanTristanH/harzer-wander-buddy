@@ -5,6 +5,7 @@
   },
   "build": {
     "development": {
+      "node": "22.20.0",
       "developmentClient": true,
       "distribution": "internal",
       "env": {
@@ -16,12 +17,17 @@
       "channel": "development"
     },
     "preview": {
+      "node": "22.20.0",
       "distribution": "internal",
       "environment": "preview",
+      "env": {
+        "HWB_ANDROID_PREVIEW": "1"
+      },
       "channel": "preview",
       "autoIncrement": true
     },
     "production": {
+      "node": "22.20.0",
       "autoIncrement": true,
       "environment": "production",
       "env": {

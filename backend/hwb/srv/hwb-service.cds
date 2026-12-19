@@ -331,7 +331,10 @@ service api @(requires: 'authenticated-user') {
     action unblockUser(targetUser : String) returns String;
     @restrict: [{ grant: 'READ', where: 'fromUser = $user' }]
     @readonly
-    entity MyBlocks as projection on db.UserBlocks;
+    entity MyBlocks as select from db.UserBlocks as b
+        left join db.ExternalUsers as u on u.ID = b.toUser {
+            key b.fromUser, key b.toUser, b.createdAt, u.name
+        };
     @requires: 'admin'
     entity ContentReports as projection on db.ContentReports;
 
@@ -502,6 +505,8 @@ service api @(requires: 'authenticated-user') {
             } where latitude is not null and longitude is not null;
 
 
+    // READ is narrowed in srv/community-safety.js to the own visits and those of mutual
+    // friends (admins: all). @restrict cannot express the friendship lookup.
     entity Stampings @(restrict: [
         {
             grant: 'READ',

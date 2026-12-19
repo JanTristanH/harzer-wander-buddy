@@ -37,6 +37,9 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import Markdown from 'react-native-markdown-display';
 import { GestureDetector } from 'react-native-gesture-handler';
@@ -44,6 +47,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { SectionCard } from '@/components/section-card';
 import { AppColors } from '@/constants/theme';
+import { BuddyBackdrop } from '@/components/page-shell';
 import { LockedGuestRows } from '@/components/auth-locked-state';
 import { CurrentPositionDistanceSection } from '@/components/current-position-distance-section';
 import { DetailOverflowMenu } from '@/components/detail-overflow-menu';
@@ -292,12 +296,26 @@ function SkeletonRow() {
   );
 }
 
+/** Text-sized placeholder: renders invisible sample text so the block matches the real line height. */
+function SkeletonText({ sample, textStyle, style }: { sample: string; textStyle: StyleProp<TextStyle>; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View
+      accessibilityElementsHidden
+      aria-hidden
+      importantForAccessibility="no-hide-descendants"
+      style={[style, styles.skeletonText]}>
+      <Text style={[textStyle, styles.skeletonTextLabel]}>{sample}</Text>
+    </View>
+  );
+}
+
 function StampDetailLoadingState({ onBack }: { onBack: () => void }) {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
+      <BuddyBackdrop />
       <ScrollView contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         <View style={styles.loadingHero}>
-          <Pressable onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
+          <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
             <Feather color={AppColors.text} name="arrow-left" size={18} />
           </Pressable>
           <View style={styles.heroBadge}>
@@ -364,7 +382,6 @@ function StampDetailContent() {
   const { isAdmin } = useAdminAccess();
   const [isStamping, setIsStamping] = useState(false);
   const [isStampSuccessToastVisible, setIsStampSuccessToastVisible] = useState(false);
-  const [stampSuccessMessage, setStampSuccessMessage] = useState('Stempel erfolgreich gesetzt.');
   const [isGroupStampDialogVisible, setIsGroupStampDialogVisible] = useState(false);
   const [isEditingVisits, setIsEditingVisits] = useState(false);
   const [visitDrafts, setVisitDrafts] = useState<Record<string, string>>({});
@@ -402,18 +419,20 @@ function StampDetailContent() {
     userLocation?.longitude
   );
   const isGuest = !isAuthenticated;
+  const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const handleRefresh = useCallback(() => {
     if (isOffline) {
       Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
       return;
     }
-    void refetch();
+    setIsPullRefreshing(true);
+    void refetch().finally(() => setIsPullRefreshing(false));
   }, [isOffline, refetch]);
   const heroImageUri = detail?.stamp.heroImageUrl?.trim() || detail?.stamp.image?.trim() || '';
   const [heroImageSize, setHeroImageSize] = useState<{ uri: string; width: number; height: number } | null>(null);
   const heroHeight = !heroImageUri ? 144 : getStampHeroHeight(windowWidth, windowHeight,
     heroImageSize?.uri === heroImageUri ? heroImageSize : undefined);
-  const stretchyHeader = useStretchyHeader(heroHeight, handleRefresh, isFetching && !isPending);
+  const stretchyHeader = useStretchyHeader(heroHeight, handleRefresh, isPullRefreshing);
   const promptSignIn = useCallback(
     (message?: string) => {
       requireSignIn(message);
@@ -884,8 +903,7 @@ function StampDetailContent() {
       setIsStamping(true);
       try {
         await offlineVisits.record(localStamp);
-        setStampSuccessMessage('Besuch auf diesem Gerät gespeichert.');
-        setIsStampSuccessToastVisible(true);
+        setIsStampSuccessToastVisible(isOffline);
       } catch (error) {
         Alert.alert('Besuch nicht gespeichert', error instanceof Error ? error.message : 'Bitte erneut versuchen.');
       } finally { setIsStamping(false); }
@@ -1222,6 +1240,7 @@ function StampDetailContent() {
       requireOnlineForWrite(canPerformWrites, 'Besuche können nur online geloescht werden.');
       setBusyVisitId(stampingId);
       await deleteStamping(accessToken, stampingId);
+      offlineVisits.clearConfirmation?.(stampingId);
       removeVisitFromCaches(stampingId);
       await refreshAfterVisitMutation();
     } catch (nextError) {
@@ -1800,6 +1819,7 @@ function StampDetailContent() {
   if (!stampId) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Ungültige Stempelstelle</Text>
         </View>
@@ -1814,6 +1834,7 @@ function StampDetailContent() {
   if (error && !detail) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Details konnten nicht geladen werden</Text>
           <Text style={styles.errorBody}>{error.message}</Text>
@@ -1825,6 +1846,7 @@ function StampDetailContent() {
   if (!detail) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Keine Detaildaten gefunden</Text>
         </View>
@@ -1842,6 +1864,8 @@ function StampDetailContent() {
     (visited ? 1 : 0) +
       selectedMembers.filter((member) => stampedUserIds.has(member.id)).length;
   const showDeferredSkeletons = isFetching && isPlaceholderData;
+  // Placeholder data from the stamp list never carries visits; reserve their space while loading.
+  const showVisitSkeletons = showDeferredSkeletons && !isGuest && visited;
   const activeCarouselItem = carouselImages[activeCarouselIndex] ?? null;
   const isWebCarousel = Platform.OS === 'web';
   const isActiveCarouselImageFailed =
@@ -1849,12 +1873,12 @@ function StampDetailContent() {
   const showNearbyCarouselPill =
     isImageCarouselVisible && activeCarouselItem?.kind === 'nearby';
   const bottomInset = Math.max(insets.bottom, 0);
-  const isPullRefreshing = isFetching && !isPending;
 
   return (
     <SafeAreaView key={fontScale} edges={['top', 'bottom']} style={styles.safeArea}>
+      <BuddyBackdrop />
       <StampingSuccessToast
-        message={stampSuccessMessage}
+        message="Besuch auf diesem Gerät gespeichert."
         onHide={() => setIsStampSuccessToastVisible(false)}
         topOffset={insets.top + 10}
         visible={isStampSuccessToastVisible}
@@ -1902,6 +1926,8 @@ function StampDetailContent() {
               </Animated.View>
               {carouselImages.length > 0 ? (
                 <Pressable
+                  accessibilityLabel="Fotos ansehen"
+                  accessibilityRole="button"
                   onPress={() => {
                     if (!stretchyHeader.didPull.current) openImageCarousel(0);
                   }}
@@ -1975,6 +2001,90 @@ function StampDetailContent() {
 
             <View style={styles.body}>
               <Text textBreakStrategy="balanced" style={styles.title}>{stamp.name}</Text>
+              {isGuest || detail.myVisits.length > 0 || showVisitSkeletons ? (
+                <SectionCard
+                  title="Meine bisherigen Besuche"
+                  action={
+                    showVisitSkeletons ? (
+                      <SkeletonText
+                        sample="Bearbeiten"
+                        style={styles.sectionAction}
+                        textStyle={styles.sectionActionLabel}
+                      />
+                    ) : !isGuest && detail.myVisits.length > 0 ? (
+                      <Pressable
+                        disabled={!!busyVisitId || !canPerformWrites}
+                        onPress={handleToggleVisitEditing}
+                        style={({ pressed }) => [
+                          styles.sectionAction,
+                          (busyVisitId || !canPerformWrites) && styles.visitActionDisabled,
+                          pressed && canPerformWrites && styles.sectionActionPressed,
+                        ]}>
+                        <Text style={styles.sectionActionLabel}>
+                          {isEditingVisits ? 'Fertig' : 'Bearbeiten'}
+                        </Text>
+                      </Pressable>
+                    ) : null
+                  }>
+                  {isGuest ? (
+                    <LockedGuestRows
+                      body="Melde dich an, um deine Besuche zu speichern und zu verwalten."
+                      onSignIn={() => router.push('/login' as never)}
+                    />
+                  ) : showVisitSkeletons ? (
+                    <View style={styles.visitCard}>
+                      <SkeletonText sample="00. September 0000" textStyle={styles.simpleItemTitle} />
+                    </View>
+                  ) : (
+                    detail.myVisits.map((visit) => (
+                      <View key={visit.ID} style={styles.visitCard}>
+                        {isEditingVisits ? (
+                          <View style={styles.visitInlineRow}>
+                            <Pressable
+                              disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
+                              onPress={() => openVisitPicker(visit.ID, visitDrafts[visit.ID])}
+                              style={({ pressed }) => [
+                                styles.visitPickerButton,
+                                (busyVisitId === visit.ID || !canPerformWrites) && styles.visitActionDisabled,
+                                pressed &&
+                                busyVisitId !== visit.ID &&
+                                canPerformWrites &&
+                                styles.sectionActionPressed,
+                              ]}>
+                              <Text style={styles.visitPickerLabel}>
+                                {visitDrafts[visit.ID]
+                                  ? formatEditableVisitDate(visitDrafts[visit.ID])
+                                  : 'Zeit waehlen'}
+                              </Text>
+                              <Feather color="#637062" name="calendar" size={16} />
+                            </Pressable>
+                            <Pressable
+                              disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
+                              onPress={() => confirmDeleteVisit(visit.ID)}
+                              style={({ pressed }) => [
+                                styles.visitActionButton,
+                                styles.visitDeleteButton,
+                                styles.visitInlineAction,
+                                pressed &&
+                                busyVisitId !== visit.ID &&
+                                canPerformWrites &&
+                                styles.sectionActionPressed,
+                                (busyVisitId === visit.ID || !canPerformWrites) && styles.visitActionDisabled,
+                              ]}>
+                              <Text style={styles.visitDeleteLabel}>Löschen</Text>
+                            </Pressable>
+                          </View>
+                        ) : (
+                          <Text style={styles.simpleItemTitle}>
+                            {formatVisitDate(getVisitTimestamp(visit))}
+                          </Text>
+                        )}
+                      </View>
+                    ))
+                  )}
+                </SectionCard>
+              ) : null}
+
               <StampCatalogInfo stamp={stamp} />
               <StampNoticesSection key={stamp.ID} stampId={stamp.ID} value={stamp.activeNotices} />
               {stamp.description?.trim() ? (
@@ -2047,85 +2157,6 @@ function StampDetailContent() {
                     <Text style={styles.emptySectionText}>
                       Wähle Freunde aus, um den gemeinsamen Fortschritt zu sehen.
                     </Text>
-                  )}
-                </SectionCard>
-              ) : null}
-
-              {isGuest || detail.myVisits.length > 0 ? (
-                <SectionCard
-                  title="Meine bisherigen Besuche"
-                  action={
-                    !isGuest && detail.myVisits.length > 0 ? (
-                      <Pressable
-                        disabled={!!busyVisitId || !canPerformWrites}
-                        onPress={handleToggleVisitEditing}
-                        style={({ pressed }) => [
-                          styles.sectionAction,
-                          (busyVisitId || !canPerformWrites) && styles.visitActionDisabled,
-                          pressed && canPerformWrites && styles.sectionActionPressed,
-                        ]}>
-                        <Text style={styles.sectionActionLabel}>
-                          {isEditingVisits ? 'Fertig' : 'Bearbeiten'}
-                        </Text>
-                      </Pressable>
-                    ) : null
-                  }>
-                  {isGuest ? (
-                    <LockedGuestRows
-                      body="Melde dich an, um deine Besuche zu speichern und zu verwalten."
-                      onSignIn={() => router.push('/login' as never)}
-                    />
-                  ) : showDeferredSkeletons ? (
-                    <>
-                      <SkeletonLine width="72%" />
-                      <SkeletonLine width="58%" />
-                    </>
-                  ) : (
-                    detail.myVisits.map((visit) => (
-                      <View key={visit.ID} style={styles.visitCard}>
-                        {isEditingVisits ? (
-                          <View style={styles.visitInlineRow}>
-                            <Pressable
-                              disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
-                              onPress={() => openVisitPicker(visit.ID, visitDrafts[visit.ID])}
-                              style={({ pressed }) => [
-                                styles.visitPickerButton,
-                                (busyVisitId === visit.ID || !canPerformWrites) && styles.visitActionDisabled,
-                                pressed &&
-                                busyVisitId !== visit.ID &&
-                                canPerformWrites &&
-                                styles.sectionActionPressed,
-                              ]}>
-                              <Text style={styles.visitPickerLabel}>
-                                {visitDrafts[visit.ID]
-                                  ? formatEditableVisitDate(visitDrafts[visit.ID])
-                                  : 'Zeit waehlen'}
-                              </Text>
-                              <Feather color="#637062" name="calendar" size={16} />
-                            </Pressable>
-                            <Pressable
-                              disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
-                              onPress={() => confirmDeleteVisit(visit.ID)}
-                              style={({ pressed }) => [
-                                styles.visitActionButton,
-                                styles.visitDeleteButton,
-                                styles.visitInlineAction,
-                                pressed &&
-                                busyVisitId !== visit.ID &&
-                                canPerformWrites &&
-                                styles.sectionActionPressed,
-                                (busyVisitId === visit.ID || !canPerformWrites) && styles.visitActionDisabled,
-                              ]}>
-                              <Text style={styles.visitDeleteLabel}>Löschen</Text>
-                            </Pressable>
-                          </View>
-                        ) : (
-                          <Text style={styles.simpleItemTitle}>
-                            {formatVisitDate(getVisitTimestamp(visit))}
-                          </Text>
-                        )}
-                      </View>
-                    ))
                   )}
                 </SectionCard>
               ) : null}
@@ -2219,6 +2250,8 @@ function StampDetailContent() {
                         </Text>
                       </View>
                       <Pressable
+                        accessibilityLabel="Route zur aktuellen Position aktualisieren"
+                        accessibilityRole="button"
                         disabled={routeToCurrentPositionQuery.isFetching || isOffline}
                         onPress={() => {
                           if (isOffline) {
@@ -2385,9 +2418,6 @@ function StampDetailContent() {
       </View>
 
       <ScrollView style={{ flexGrow: 0, maxHeight: fontScale >= 1.5 ? '45%' : undefined }} contentContainerStyle={[styles.bottomDock, { paddingBottom: Math.max(12, bottomInset) }]} showsVerticalScrollIndicator={fontScale >= 1.5}>
-        {isStampSuccessToastVisible ? (
-          <Text accessible={false} style={styles.stampSavedHint}>{stampSuccessMessage}</Text>
-        ) : null}
         <View style={styles.bottomActions}>
           <View style={[styles.secondaryButtonRow, fontScale >= 1.5 && { flexDirection: 'column' }]}>
             <Pressable
@@ -2600,6 +2630,8 @@ function StampDetailContent() {
               renderItem={({ item }) => (
                 <View style={[styles.carouselSlide, { width: windowWidth }]}>
                   <Pressable
+                    accessibilityLabel="Foto der Stempelstelle"
+                    accessibilityRole="image"
                     onLayout={handleCarouselImageLayout}
                     onPress={(event) => handleCarouselImagePress(item.id, event)}
                     style={styles.carouselImagePressable}>
@@ -2659,6 +2691,8 @@ function StampDetailContent() {
 
           <View style={[styles.carouselTopBar, { top: insets.top + 12 }]}>
             <Pressable
+              accessibilityLabel="Schließen"
+              accessibilityRole="button"
               hitSlop={14}
               onPress={closeImageCarousel}
               style={({ pressed }) => [styles.carouselCloseButton, pressed && styles.topButtonPressed]}>
@@ -2911,6 +2945,14 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     gap: 12,
   },
+  skeletonText: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    backgroundColor: '#E6E0D4',
+  },
+  skeletonTextLabel: {
+    color: 'transparent',
+  },
   descriptionSkeleton: {
     gap: 8,
   },
@@ -3107,13 +3149,6 @@ const styles = StyleSheet.create({
   },
   emptyNearbyStampsText: {
     textAlign: 'center',
-  },
-  stampSavedHint: {
-    color: AppColors.primary,
-    fontSize: 14,
-    fontWeight: '600',
-    textAlign: 'center',
-    paddingBottom: 8,
   },
   bottomDock: {
     paddingHorizontal: 18,

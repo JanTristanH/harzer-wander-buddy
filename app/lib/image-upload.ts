@@ -1,3 +1,4 @@
+import { Asset } from 'expo-asset';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { Image as ReactNativeImage } from 'react-native';
 
@@ -6,6 +7,18 @@ export type UploadableImage = {
   fileName: string;
   mimeType: string;
 };
+
+// Expo treats bare Android drawable names as already downloaded for Image.
+// A fresh Asset bypasses that shortcut without mutating the shared module.
+export async function resolveBundledImageUri(moduleId: number): Promise<string> {
+  const source = Asset.fromModule(moduleId);
+  const asset = source.localUri && !source.localUri.includes(':') ? new Asset(source) : source;
+  await asset.downloadAsync();
+  if (!asset.localUri) {
+    throw new Error('Das Standardbild konnte nicht bereitgestellt werden.');
+  }
+  return asset.localUri;
+}
 
 type ImageUploadPreset = {
   maxDimension: number;

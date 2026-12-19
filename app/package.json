@@ -1,7 +1,7 @@
 {
   "name": "harzer-wander-buddy-app",
   "main": "expo-router/entry",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "scripts": {
     "dev:basic:web": "npm run web:basic",
     "dev:basic:native": "npm run start:basic",
@@ -52,6 +52,7 @@
     "expo-application": "~7.0.8",
     "expo-asset": "~12.0.13",
     "expo-auth-session": "~7.0.11",
+    "expo-build-properties": "~1.0.10",
     "expo-constants": "~18.0.14",
     "expo-crypto": "~15.0.9",
     "expo-dev-client": "~6.0.21",
@@ -61,7 +62,6 @@
     "expo-image": "~3.0.11",
     "expo-image-manipulator": "~14.0.8",
     "expo-image-picker": "~17.0.11",
-    "expo-insights": "~0.10.8",
     "expo-linear-gradient": "~15.0.8",
     "expo-linking": "~8.0.12",
     "expo-location": "~19.0.8",
@@ -90,7 +90,7 @@
     "react-native-safe-area-context": "~5.6.2",
     "react-native-screens": "~4.16.0",
     "react-native-svg": "15.12.1",
-    "react-native-url-polyfill": "3.0.0",
+    "react-native-url-polyfill": "4.0.0",
     "react-native-web": "~0.21.4",
     "react-native-worklets": "0.5.1"
   },

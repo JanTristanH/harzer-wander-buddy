@@ -1,4 +1,5 @@
-import { AppColors, Design } from '@/constants/theme';
+import { AppColors, BuddyColors, Design } from '@/constants/theme';
+import { BuddyBackdrop, GrainOverlay } from '@/components/page-shell';
 import { filterFeedback, StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { matchesStampType, regularStampCounts, stampThemes, matchesStampTheme, SPECIAL_STAMP_COLOR, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
@@ -64,11 +65,13 @@ const FILTERS: { key: FilterKey; label: string }[] = [
 ];
 
 const NEARBY_DISTANCE_KM = 15;
-const LIST_TOP_PADDING = 20;
+// Horizontal page inset of the list controls; filter rows bleed into it so chips are clipped at the screen edge.
+const CONTROLS_INSET = 20;
+const LIST_TOP_PADDING = 8;
 const LIST_BOTTOM_PADDING = 220;
 // 116 px for two description lines, padding and selection border, plus 12 px spacing.
 const KNOWN_STAMP_ROW_HEIGHT = 136;
-const DEFAULT_INTRO_HEIGHT = 220;
+const DEFAULT_INTRO_HEIGHT = 180;
 const DEFAULT_CONTROLS_HEIGHT = 124;
 const STAMP_LIST_START_INDEX = 2;
 const GROUP_STAMP_ROW_HEIGHT = 208;
@@ -168,7 +171,7 @@ export default function StampsScreen() {
   const initiallyReduced = useReducedMotion();
   const reducedMotion = useReduceMotion(initiallyReduced);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, logout } = useAuth();
+  const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, isOffline, logout } = useAuth();
   const visibleFilters = useMemo(() => isAuthenticated ? FILTERS : FILTERS.filter((filter) => filter.key !== 'visited' && filter.key !== 'open'), [isAuthenticated]);
   const goalParams = useLocalSearchParams<{badgeGoal?:string}>();
   const goalAlbum = useBadgeAlbum(undefined,Boolean(goalParams.badgeGoal));
@@ -202,9 +205,8 @@ export default function StampsScreen() {
     }, SCANNER_BUTTON_SCROLL_IDLE_MS);
   }, []);
 
+  const [fixedHeaderHeight, setFixedHeaderHeight] = useState(0);
   const [selectionMode, setSelectionMode] = useState(false);
-  const [heroHeight, setHeroHeight] = useState<number>();
-  const [selectionPinned, setSelectionPinned] = useState(false);
   const [stampProgress, setStampProgress] = useState<number | null>(null);
   const [celebrationCount, setCelebrationCount] = useState(0);
   const finishCelebration = useCallback(() => setCelebrationCount(0), []);
@@ -272,13 +274,12 @@ export default function StampsScreen() {
   const guestQuery = useGuestFilteredStampsOverviewQuery(backendFilter, {
     enabled: !isAuthenticated,
   });
-  const { data, error, isFetching, isPending, isPaused, refetch } = isAuthenticated ? authenticatedQuery : guestQuery;
+  const { data, error, isPending, isPaused, refetch } = isAuthenticated ? authenticatedQuery : guestQuery;
   const listRef = React.useRef<FlatList<ListEntry> | null>(null);
   useScrollToTop(listRef);
   const hideFastScrollerTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const stamps = data?.stamps ?? EMPTY_STAMPS;
   const lastVisited = data?.lastVisited ?? null;
-  const isRefreshing = isFetching && !isPending;
   const blockingError = !data ? error : null;
 
   const cancelSelection = useCallback(() => {
@@ -374,6 +375,7 @@ export default function StampsScreen() {
           if (remove) {
             for (const visitId of plan?.find((place) => place.stampId === stampId)?.visitIds ?? []) {
               await deleteStamping(accessToken, visitId);
+              offlineVisits.clearConfirmation?.(visitId);
               removedVisits++;
             }
           } else {
@@ -403,9 +405,12 @@ export default function StampsScreen() {
       if (confirmedIds.length && currentUserProfile?.id) {
         publishStampingSuccess({ owner: currentUserProfile.id, visitIds: confirmedIds });
       }
-      await invalidateVisitQueries(queryClient);
+      // Local visits already overlay the cache. Sync refreshes it after acknowledgement.
+      if (removedVisits > 0 || (!remove && !offlineVisits.canRecord && completed > 0)) {
+        await invalidateVisitQueries(queryClient);
+      }
       if (!mounted.current) return;
-      if (!remove && !offlineVisits.canRecord && completed > 0 && failedIds.length === 0) {
+      if (!remove && completed > 0 && failedIds.length === 0) {
         if (selectionMode) {
           setCelebrationCount(completed);
           listRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -417,13 +422,13 @@ export default function StampsScreen() {
         setSelectionMode(failedIds.length > 0);
       }
       setRemovalPlan([]);
-      if (!selectionMode || remove || failedIds.length > 0 || offlineVisits.canRecord) showBulkToast(failedIds.length > 0
-        ? `${completed} erledigt. ${failedIds.length} fehlgeschlagen. Bitte erneut versuchen.`
-        : remove
-          ? `${removedVisits} ${removedVisits === 1 ? 'Besuch' : 'Besuche'} entfernt.`
-          : offlineVisits.canRecord
-            ? `${completed} ${completed === 1 ? 'Besuch' : 'Besuche'} auf diesem Gerät gespeichert.`
-            : `${completed} ${completed === 1 ? 'Besuch' : 'Besuche'} gestempelt.`);
+      if (failedIds.length > 0) {
+        showBulkToast(`${completed} erledigt. ${failedIds.length} fehlgeschlagen. Bitte erneut versuchen.`);
+      } else if (remove) {
+        showBulkToast(`${removedVisits} ${removedVisits === 1 ? 'Besuch' : 'Besuche'} entfernt.`);
+      } else if (offlineVisits.canRecord && isOffline) {
+        showBulkToast(`${completed} ${completed === 1 ? 'Besuch' : 'Besuche'} auf diesem Gerät gespeichert.`);
+      }
     } finally {
       bulkBusyRef.current = false;
       if (mounted.current) {
@@ -431,7 +436,7 @@ export default function StampsScreen() {
         setStampProgress(null);
       }
     }
-  }, [accessToken, canRemove, canStamp, pendingStampIds, offlineVisits, stamps, currentUserProfile?.id, logout, queryClient, reducedMotion, selectionMode, showBulkToast]);
+  }, [accessToken, canRemove, canStamp, pendingStampIds, isOffline, offlineVisits, stamps, currentUserProfile?.id, logout, queryClient, reducedMotion, selectionMode, showBulkToast]);
 
   const prepareRemoval = useCallback(async (targetIds: string[]) => {
     if (!accessToken || !currentUserProfile?.id || !canRemove || targetIds.some((id) => pendingStampIds.has(id)) || bulkBusyRef.current) return;
@@ -786,6 +791,8 @@ export default function StampsScreen() {
   const lastProgressRun = React.useRef<number | null>(null);
   const previousVisitedCount = React.useRef(0);
   useEffect(() => {
+    // The progress card is hidden during selection. Animate once it is visible again.
+    if (selectionMode) return;
     let isActive = true;
     const replay = lastProgressRun.current !== progressAnimationRunId;
     lastProgressRun.current = progressAnimationRunId;
@@ -820,16 +827,6 @@ export default function StampsScreen() {
       };
     }
 
-    if (reducedMotion) {
-      progressFillAnimation.setValue(progressRatio);
-      visitedCountAnimation.setValue(visitedCount);
-      setAnimatedVisitedCount(visitedCount);
-      return () => {
-        isActive = false;
-        visitedCountAnimation.removeListener(listenerId);
-      };
-    }
-
     Animated.parallel([
       Animated.timing(progressFillAnimation, {
         toValue: progressRatio,
@@ -846,10 +843,6 @@ export default function StampsScreen() {
     ]).start(({ finished }) => {
       if (finished && isActive) {
         setAnimatedVisitedCount(visitedCount);
-
-        if (hasCompletedAllStamps && celebrationCount > 0 && offlineVisits.entries.length === 0) {
-          playCompletionConfetti();
-        }
       }
     });
 
@@ -860,10 +853,7 @@ export default function StampsScreen() {
       visitedCountAnimation.removeListener(listenerId);
     };
   }, [
-    celebrationCount,
-    offlineVisits.entries.length,
-    hasCompletedAllStamps,
-    playCompletionConfetti,
+    selectionMode,
     progressFillAnimation,
     progressRatio,
     progressAnimationRunId,
@@ -872,6 +862,15 @@ export default function StampsScreen() {
     visitedCount,
     visitedCountAnimation,
   ]);
+
+  // Confirmation can arrive mid-animation. Only confetti depends on the outbox.
+  useEffect(() => {
+    if (!reducedMotion && hasCompletedAllStamps && animatedVisitedCount === visitedCount &&
+        celebrationCount > 0 && offlineVisits.entries.length === 0) {
+      playCompletionConfetti();
+    }
+  }, [animatedVisitedCount, celebrationCount, hasCompletedAllStamps, offlineVisits.entries.length,
+    playCompletionConfetti, reducedMotion, visitedCount]);
 
   const handleStampPress = useCallback(
     (stampId: string) => {
@@ -893,8 +892,8 @@ export default function StampsScreen() {
     [router, selectionMode, selectedIds, cancelSelection]
   );
 
-  const renderSelectionToolbar = useCallback((pinned = false) => (
-        <View style={[styles.selectionToolbar, !pinned && { minHeight: heroHeight }]} testID={pinned ? "stamp-selection-toolbar-pinned" : "stamp-selection-toolbar"}>
+  const renderSelectionToolbar = useCallback(() => (
+        <View style={styles.selectionToolbar} testID="stamp-selection-toolbar">
           <View style={styles.selectionTitleRow}>
             <Text style={styles.selectionCount}>{selectedIds.length} ausgewählt</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Auswahl beenden" disabled={isBulkBusy} onPress={cancelSelection} style={styles.selectionButton}>
@@ -913,26 +912,31 @@ export default function StampsScreen() {
           </View>
 
         </View>
-  ), [heroHeight, selectedIds, cancelSelection, isBulkBusy, canPerformWrites, canStamp, canRemove, hasPendingSelection, offlineVisits.canRecord, stampableCount, removableCount, applyStampAction, prepareRemoval, stampProgress]);
+  ), [selectedIds, cancelSelection, isBulkBusy, canPerformWrites, canStamp, canRemove, hasPendingSelection, offlineVisits.canRecord, stampableCount, removableCount, applyStampAction, prepareRemoval, stampProgress]);
+
+  // The title row and the selection toolbar sit above the list so that
+  // "Auswählen" and the bulk actions stay reachable while scrolling.
+  const renderFixedHeader = () => (
+    <View
+      style={styles.fixedHeader}
+      testID="stamps-fixed-header"
+      onLayout={({ nativeEvent }) => setFixedHeaderHeight(nativeEvent.layout.height)}>
+      {selectionMode ? renderSelectionToolbar() : (
+        <View style={styles.titleRow} testID="stamps-title-row">
+          <View style={styles.headerTitleGroup}>
+            <Text style={styles.title}>Stempelstellen</Text>
+            {isAuthenticated ? <GroupSelector testID="stamps-header-group-selector" /> : null}
+          </View>
+          {renderSelectionButton()}
+        </View>
+      )}
+    </View>
+  );
 
   const renderIntro = useCallback(() => (
     <View style={styles.introContent}>
-      <View style={styles.titleRow} testID="stamps-title-row">
-        <View style={styles.headerTitleGroup}>
-          <Text style={styles.title}>Stempelstellen</Text>
-          {isAuthenticated ? <GroupSelector testID="stamps-header-group-selector" /> : null}
-        </View>
-        {!selectionMode ? renderSelectionButton() : null}
-      </View>
-
-      <View
-        testID="stamp-hero-slot"
-        accessibilityElementsHidden={selectionMode && selectionPinned}
-        importantForAccessibility={selectionMode && selectionPinned ? "no-hide-descendants" : "auto"}
-        pointerEvents={selectionMode && selectionPinned ? "none" : "auto"}
-        onLayout={(event) => { if (!selectionMode) setHeroHeight(event.nativeEvent.layout.height); }}
-        style={selectionMode ? { minHeight: heroHeight } : undefined}>
-      {selectionMode ? renderSelectionToolbar() : <Pressable
+      <View testID="stamp-hero-slot">
+      {selectionMode ? null : <Pressable
         testID="stamp-progress-hero"
         accessibilityRole="button"
         onPress={() => router.push((isAuthenticated ? '/profile/timeline/self' : '/login') as never)}
@@ -966,13 +970,10 @@ export default function StampsScreen() {
       </Pressable>}
       {!selectionMode && celebrationCount > 0 ? <StampSelectionCelebration count={celebrationCount} onFinish={finishCelebration} /> : null}
       </View>
-
-      {isRefreshing ? <Text style={styles.refreshHint}>Aktualisiere Daten im Hintergrund...</Text> : null}
     </View>
   ), [
-    selectionMode, selectionPinned, heroHeight, renderSelectionToolbar, renderSelectionButton, celebrationCount, finishCelebration,
+    selectionMode, celebrationCount, finishCelebration,
     isAuthenticated,
-    isRefreshing,
     lastVisited,
     animatedProgressWidth,
     animatedVisitedCount,
@@ -1009,7 +1010,7 @@ export default function StampsScreen() {
 
       </View>
 
-      <StampFilterScroll>
+      <StampFilterScroll bleed={CONTROLS_INSET}>
         {visibleFilters.map((filter) => {
           const isActive = activeFilter === filter.key;
           return (
@@ -1047,7 +1048,7 @@ export default function StampsScreen() {
           <Text style={[styles.filterPillLabel, stampType === 'regular' && styles.filterPillLabelActive]}>Regulär</Text>
         </Pressable>
       </StampFilterScroll>
-      {stampType === 'special' ? <StampCatalogFilters themeOnly includeBadgeRelevant type={stampType} theme={stampTheme}
+      {stampType === 'special' ? <StampCatalogFilters themeOnly includeBadgeRelevant bleed={CONTROLS_INSET} type={stampType} theme={stampTheme}
         themes={[...new Set(stamps.filter(stamp => matchesStampType(stamp, 'special')).flatMap(stampThemes))].sort()} onTypeChange={setStampType}
         onThemeChange={setStampTheme} /> : null}
 
@@ -1086,6 +1087,8 @@ export default function StampsScreen() {
               );
             }}
             style={styles.controlsWrap}>
+            {/* Sticky over scrolling rows, so it keeps an opaque grain surface. */}
+            <GrainOverlay />
             {renderControls()}
           </View>
         );
@@ -1229,6 +1232,7 @@ export default function StampsScreen() {
   if (isPaused && !data) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Stempelstellen offline nicht verfügbar</Text>
           <Text accessibilityRole="alert" style={styles.errorBody}>
@@ -1247,6 +1251,7 @@ export default function StampsScreen() {
   if (isPending && !data) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.loadingContent}>
           <View style={styles.loadingIntro}>
             <View style={styles.loadingTitleRow} testID="stamps-title-row">
@@ -1338,6 +1343,7 @@ export default function StampsScreen() {
   if (blockingError) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Stempelstellen konnten nicht geladen werden</Text>
           <Text accessibilityRole="alert" selectable style={styles.errorBody}>Prüfe deine Verbindung und versuche es noch einmal.</Text>
@@ -1351,10 +1357,8 @@ export default function StampsScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {selectionMode && selectionPinned ? (
-        <View style={[styles.pinnedSelection, { top: insets.top + 10 }]}>{renderSelectionToolbar(true)}</View>
-      ) : null}
-      <StampingSuccessToast key={toastRunId} message={bulkMessage} visible={toastVisible} onHide={() => setToastVisible(false)} topOffset={insets.top + (selectionMode ? 140 : 10)} />
+      <BuddyBackdrop />
+      <StampingSuccessToast key={toastRunId} message={bulkMessage} visible={toastVisible} onHide={() => setToastVisible(false)} topOffset={insets.top + (selectionMode ? fixedHeaderHeight + 10 : 10)} />
       <Modal visible={removalPlan.length > 0} transparent animationType="fade" onRequestClose={() => setRemovalPlan([])}>
         <View style={styles.confirmOverlay}>
           <View accessibilityViewIsModal style={styles.confirmCard}>
@@ -1374,6 +1378,7 @@ export default function StampsScreen() {
           </View>
         </View>
       </Modal>
+      {renderFixedHeader()}
       <View style={styles.listContainer}>
         <FlatList
           testID="stamp-list"
@@ -1398,8 +1403,6 @@ export default function StampsScreen() {
           }}
           onScroll={({ nativeEvent }) => {
             markListScrolling();
-            const pin = nativeEvent.contentOffset.y > introHeight - 40;
-            setSelectionPinned((current) => current === pin ? current : pin);
             if (!isThumbDragging) {
               updatePreviewFromOffset(nativeEvent.contentOffset.y);
             }
@@ -1441,7 +1444,11 @@ export default function StampsScreen() {
             />
           }
           scrollEventThrottle={16}
-          stickyHeaderIndices={[1]}
+          // On Android, ScrollView disables subview clipping only while sticky headers are set.
+          // Toggling them for the selection mode switched clipping at runtime and crashed the app
+          // when leaving the selection. Keep clipping off in both modes.
+          removeClippedSubviews={false}
+          stickyHeaderIndices={selectionMode ? undefined : [1]}
           updateCellsBatchingPeriod={50}
           windowSize={9}
           scrollIndicatorInsets={{ bottom: 160 }}
@@ -1496,7 +1503,7 @@ const styles = StyleSheet.create({
   headerSelectionLabel: { color: '#5c745f', fontSize: 12, fontWeight: '600' },
   selectionToolbar: { padding: 12, gap: 6, justifyContent: 'center', borderRadius: 22, backgroundColor: '#e2eee6', zIndex: 20 },
   selectionTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  pinnedSelection: { position: 'absolute', top: 0, left: 20, right: 20, zIndex: 30, elevation: 8 },
+  fixedHeader: { width: '100%', maxWidth: Design.contentWidth, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 4 },
   stampPrimary: { backgroundColor: '#2e6b4b', minHeight: 48, overflow: 'hidden', justifyContent: 'center', flexGrow: 1, alignItems: 'center' },
   stampPrimaryText: { color: '#ffffff' },
   selectionCount: { color: '#1e2a1e', fontSize: 18, fontWeight: '700' },
@@ -1591,10 +1598,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   controlsWrap: {
-    paddingHorizontal: 20,
+    paddingHorizontal: CONTROLS_INSET,
     paddingTop: 8,
     paddingBottom: 12,
-    backgroundColor: Design.color.canvas,
+    backgroundColor: BuddyColors.gradient[0],
   },
   controlsContent: {
     gap: 12,
@@ -1681,11 +1688,6 @@ const styles = StyleSheet.create({
     color: Design.color.canvas,
     fontSize: 12,
     lineHeight: 16,
-  },
-  refreshHint: {
-    color: '#4d6d56',
-    fontSize: 13,
-    marginTop: 12,
   },
   searchShell: {
     minHeight: Design.touch,

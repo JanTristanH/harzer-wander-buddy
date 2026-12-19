@@ -69,7 +69,7 @@ export type StampNotice = {
 export type StampNoticeReport = StampNotice & {
   stamp_ID: string;
   stamp?: { number: string; name: string };
-  status: 'pending' | 'approved' | 'rejected' | 'resolved';
+  status: 'pending' | 'approved' | 'rejected' | 'resolved' | 'removed';
   createdAt: string;
 };
 export type NoticeSyncResult = {
@@ -401,6 +401,8 @@ export type SearchUserResult = {
   isFriend: boolean;
   visitedCount: number;
   completionPercent: number;
+  /** False when the backend keeps this user's progress private (not a mutual friend). */
+  progressVisible?: boolean;
 };
 
 export type CurrentUserProfileData = {
@@ -542,6 +544,7 @@ export type Tour = {
   totalElevationLoss: number | null;
   createdBy?: string;
   createdByName?: string;
+  createdByPicture?: string;
   createdAt?: string;
   groupFilterStampings?: string;
   averageGroupStampings: number | null;
@@ -1322,6 +1325,7 @@ function normalizeTourRow(value: TourRow) {
     totalElevationLoss: toFiniteNumber(value.totalElevationLoss),
     createdBy: safeTrim(value.createdBy) || undefined,
     createdByName: safeTrim(value.creator?.name) || undefined,
+    createdByPicture: safeTrim(value.creator?.picture) || undefined,
     createdAt: safeTrim(value.createdAt) || undefined,
     groupFilterStampings: safeTrim(value.groupFilterStampings) || undefined,
     averageGroupStampings: toFiniteNumber(value.AverageGroupStampings),
@@ -1609,16 +1613,22 @@ async function fetchUsersProgress(
   const progressByUserId = new Map<string, { visitedCount: number; completionPercent: number }>();
   let effectiveTotalCount = normalizeOptionalTotalCount(totalCount);
 
+  let actionSucceeded = false;
   try {
     const actionProgress = await fetchUsersProgressFromAction(accessToken, uniqueUserIds, effectiveTotalCount);
     for (const [userId, progress] of actionProgress.entries()) {
       progressByUserId.set(userId, progress);
     }
+    actionSucceeded = true;
   } catch {
     // Backend action is optional; fall back to existing per-user reads.
   }
 
-  const unresolvedUserIds = uniqueUserIds.filter((userId) => !progressByUserId.has(userId));
+  // The backend omits users whose progress is private (no mutual friendship), so only
+  // fall back to per-user reads when the action itself failed.
+  const unresolvedUserIds = actionSucceeded
+    ? []
+    : uniqueUserIds.filter((userId) => !progressByUserId.has(userId));
   if (unresolvedUserIds.length > 0) {
     if (effectiveTotalCount === null) {
       effectiveTotalCount = await fetchTotalStampCount(accessToken);
@@ -1670,7 +1680,7 @@ async function attachUserProgress<T extends { id: string }>(
   users: T[]
 ) {
   if (users.length === 0) {
-    return [] as (T & { visitedCount: number; completionPercent: number })[];
+    return [] as (T & { visitedCount: number; completionPercent: number; progressVisible: boolean })[];
   }
 
   const progressByUserId = await fetchUsersProgress(
@@ -1681,6 +1691,7 @@ async function attachUserProgress<T extends { id: string }>(
   return users.map((user) => ({
     ...user,
     ...(progressByUserId.get(user.id) ?? { visitedCount: 0, completionPercent: 0 }),
+    progressVisible: progressByUserId.has(user.id),
   }));
 }
 
@@ -2737,7 +2748,7 @@ export async function fetchTours(accessToken: string, groupUserIds: string[] = [
     ],
     expand: {
       creator: {
-        select: ['name'],
+        select: ['name', 'picture'],
       },
     },
     orderBy: 'createdAt desc',
@@ -2783,7 +2794,7 @@ export async function fetchTourById(accessToken: string, tourId: string, groupUs
         ],
         expand: {
           creator: {
-            select: ['name'],
+            select: ['name', 'picture'],
           },
         },
         top: 1,
@@ -2801,6 +2812,8 @@ export async function fetchTourById(accessToken: string, tourId: string, groupUs
   throw new HttpStatusError(404, 'Tour not found');
 }
 
+export const NEW_TOUR_DEFAULT_NAME = 'Neue Tour';
+
 export async function createTour(
   accessToken: string,
   payload: {
@@ -2812,7 +2825,7 @@ export async function createTour(
   const response = await mutateOData<unknown>(accessToken, buildUrl('Tours'), {
     method: 'POST',
     body: JSON.stringify({
-      name: safeTrim(payload.name) || 'Neue Tour',
+      name: safeTrim(payload.name) || NEW_TOUR_DEFAULT_NAME,
       idListTravelTimes: safeTrim(payload.idListTravelTimes),
       ...(safeTrim(payload.groupFilterStampings)
         ? { groupFilterStampings: safeTrim(payload.groupFilterStampings) }
@@ -4399,6 +4412,43 @@ export async function createStamping(accessToken: string, stampId: string) {
   });
 }
 
+/**
+ * Saves several visits in one OData $batch; the atomicity group commits all or none.
+ * Callers keep each visit ID across retries, so a repeated batch after a lost response
+ * hits a key conflict instead of creating the visit twice.
+ */
+export async function createStampings(accessToken: string, visits: { id: string; stampId: string }[]) {
+  if (!visits.length) return;
+  const result = await mutateOData<{ responses?: { id?: unknown; status?: unknown; body?: unknown }[] }>(
+    accessToken, buildUrl('$batch'), {
+      method: 'POST',
+      body: JSON.stringify({
+        requests: visits.map((visit, i) => ({
+          id: String(i), atomicityGroup: 'stamps', method: 'POST', url: 'Stampings',
+          headers: { 'content-type': 'application/json' }, body: { ID: visit.id, stamp: { ID: visit.stampId } },
+        })),
+      }),
+    });
+  const responses = Array.isArray(result?.responses) ? result.responses : [];
+  // An inner 401 (e.g. account changed mid-request) must sign out like an outer one.
+  if (responses.some(item => item?.status === 401)) {
+    throw Object.assign(new Error('Unauthorized'), { name: 'UnauthorizedError' });
+  }
+  const failed = responses.find(item => typeof item?.status === 'number' && item.status >= 400);
+  if (failed) {
+    throw new HttpStatusError(failed.status as number, JSON.stringify(failed.body ?? ''));
+  }
+  // Acknowledge only one 2xx answer per request; anything else counts as not saved.
+  const confirmed = visits.every((_, i) => {
+    const matches = responses.filter(item => item?.id === String(i));
+    return matches.length === 1 && typeof matches[0].status === 'number' &&
+      matches[0].status >= 200 && matches[0].status < 300;
+  });
+  if (!confirmed || responses.length !== visits.length) {
+    throw new HttpStatusError(502, 'Der Server hat nicht alle Stempel bestätigt.');
+  }
+}
+
 export async function upsertStampNote(accessToken: string, stampId: string, note: string) {
   return mutateOData<StampNote>(accessToken, buildUrl('StampNotes'), {
     method: 'POST',
@@ -4468,8 +4518,8 @@ export async function fetchNoticeReports(accessToken: string) {
   for (let skip = 0; ; skip += pageSize) {
     const page = await fetchCollection<StampNoticeReport>(accessToken, 'StampNotices', {
       expand: { stamp: { select: ['number', 'name'] } },
-      filter: "source eq 'community' and (status eq 'pending' or status eq 'approved')",
-      orderBy: 'status desc,createdAt desc,ID asc',
+      select: ['ID', 'stamp_ID', 'source', 'status', 'kind', 'message', 'createdAt'],
+      orderBy: 'createdAt desc,ID asc',
       top: pageSize,
       skip,
     });
@@ -4617,8 +4667,16 @@ export async function unblockUser(accessToken: string, targetUser: string) {
     method: 'POST', body: JSON.stringify({ targetUser }),
   }));
 }
+export async function fetchSafetyProfiles(accessToken: string, query: string, byId = false) {
+  const value = escapeODataString(query.trim());
+  return fetchCollection<User>(accessToken, 'Users', {
+    select: ['ID', 'name', 'picture'],
+    filter: byId ? `ID eq '${value}'` : `contains(tolower(name),'${value.toLowerCase()}')`,
+    top: byId ? 1 : 12,
+  });
+}
 export async function fetchMyBlocks(accessToken: string) {
-  return fetchCollection<{ toUser: string }>(accessToken, 'MyBlocks');
+  return fetchCollection<{ toUser: string; name?: string }>(accessToken, 'MyBlocks');
 }
 export async function fetchContentReports(accessToken: string) {
   return fetchCollection<{ ID: string; targetUser: string; reason: string; status: string }>(accessToken, 'ContentReports', { orderBy: ['createdAt desc'], top: 100 });

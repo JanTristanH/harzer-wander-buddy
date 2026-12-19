@@ -120,9 +120,34 @@ describe('Expo backend configuration', () => {
   });
 });
 
-it('requires isolated configured EAS preview authentication', () => {
+it('requires explicitly configured EAS preview authentication', () => {
   expect(() => createExpoConfig({ EAS_BUILD_PROFILE: 'production', EXPO_PUBLIC_AUTH_MODE: 'basic' })).toThrow('cannot use local Basic');
   expect(() => createExpoConfig({ EAS_BUILD_PROFILE: 'preview' })).toThrow('explicit HTTPS');
-  expect(() => createExpoConfig({ EAS_BUILD_PROFILE: 'preview', EXPO_PUBLIC_BACKEND_URL: 'https://app.harzer-wander-buddy.de',
-    EXPO_PUBLIC_SUPABASE_URL: 'https://staging.supabase.co', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test' })).toThrow('isolated staging');
+});
+
+it('optimizes Android preview builds only', () => {
+  const env = { EAS_BUILD_PROFILE: 'preview', EAS_BUILD_PLATFORM: 'android',
+    EXPO_PUBLIC_BACKEND_URL: 'https://app.harzer-wander-buddy.de', EXPO_PUBLIC_SUPABASE_URL: 'https://project.supabase.co',
+    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: 'maps-key' };
+  const plugins = createExpoConfig({}).plugins;
+  const { build } = require('../eas.json');
+  expect(createExpoConfig({ ...env, ...build.preview.env }).plugins).toEqual([
+    ...(plugins ?? []),
+    './plugins/with-android-preview',
+    ['expo-build-properties', {
+      android: {
+        buildArchs: ['arm64-v8a'],
+        enableMinifyInReleaseBuilds: true,
+        enableShrinkResourcesInReleaseBuilds: true,
+      },
+    }],
+  ]);
+  expect(createExpoConfig({ ...env, ...build.production.env, EAS_BUILD_PROFILE: 'production' }).plugins).toEqual(plugins);
+  expect(createExpoConfig(build.development.env).plugins).toEqual(plugins);
+});
+
+it('embeds social providers only from the build environment', () => {
+  // Native builds read this value at build time; changing EAS later needs a new build.
+  expect(createExpoConfig({}).extra?.supabaseOAuthProviders).toBe('');
+  expect(createExpoConfig({ EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS: 'google' }).extra?.supabaseOAuthProviders).toBe('google');
 });

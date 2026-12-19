@@ -40,6 +40,7 @@ import { SkeletonBlock } from '@/components/skeleton';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import {
   HttpStatusError,
+  NEW_TOUR_DEFAULT_NAME,
   type PlaceSearchResult,
   type Tour,
   type TourPathEntry,
@@ -47,6 +48,8 @@ import {
   searchPlacesByName,
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
+import { confirmAction } from '@/lib/confirm-action';
+import { clearNewTourDraft, isNewTourDraft } from '@/lib/new-tour-drafts';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { buildRouteDirectionArrows, buildTourRouteSegments, findSharedRouteSections, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
@@ -66,6 +69,7 @@ import {
   useUpdateTourByPOIListMutation,
   useUpdateTourNameMutation,
 } from '@/lib/queries';
+import { BuddyBackdrop } from '@/components/page-shell';
 
 const HARZ_REGION: Region = {
   latitude: 51.7544,
@@ -948,6 +952,8 @@ function ClassicTourEditor() {
   const tourId = Array.isArray(params.id) ? params.id[0] : params.id;
   const editParam = Array.isArray(params.edit) ? params.edit[0] : params.edit;
   const shouldStartInEditMode = editParam === '1' || editParam === 'true';
+  // A tour created from the list stays a draft until "Fertig"; cancelling deletes it again.
+  const [isUnfinishedNewTour, setIsUnfinishedNewTour] = useState(() => isNewTourDraft(tourId));
   const { data, error, isPending, isFetching, refetch } = useTourDetailQuery(tourId, {
     groupUserIds,
   });
@@ -959,6 +965,7 @@ function ClassicTourEditor() {
   const [draftPoiIds, setDraftPoiIds] = useState<string[]>([]);
   const [lastPersistedPoiIds, setLastPersistedPoiIds] = useState<string[]>([]);
   const [hasInitialized, setHasInitialized] = useState(false);
+  const tapStart = useRef<{ pageX: number; pageY: number } | null>(null);
   const [selectedMapItemId, setSelectedMapItemId] = useState<string | null>(null);
   const [selectedExternalPlace, setSelectedExternalPlace] = useState<ExternalPlaceSearchCandidate | null>(null);
   const [poiSearchQuery, setPoiSearchQuery] = useState('');
@@ -982,6 +989,7 @@ function ClassicTourEditor() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isMapFullscreen, setIsMapFullscreen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [finishRequested, setFinishRequested] = useState(false);
   const [isSaveSuccessToastVisible, setIsSaveSuccessToastVisible] = useState(false);
   const [isViewOverflowOpen, setIsViewOverflowOpen] = useState(false);
   const [isRemoveVisitDialogOpen, setIsRemoveVisitDialogOpen] = useState(false);
@@ -1558,9 +1566,11 @@ function ClassicTourEditor() {
   }, [canEnterEditMode, handleEnterEditMode, hasInitialized, ownershipResolved, shouldStartInEditMode]);
   const exitEditMode = useCallback(() => {
     router.setParams({ edit: '0' });
+    clearNewTourDraft(tourId);
+    setIsUnfinishedNewTour(false);
     setTourNameDraft(data?.tour.name ?? '');
     setIsEditMode(false);
-  }, [data?.tour.name, router]);
+  }, [data?.tour.name, router, tourId]);
   useEffect(() => {
     const wasEditMode = wasEditModeRef.current;
     wasEditModeRef.current = isEditMode;
@@ -1578,7 +1588,109 @@ function ClassicTourEditor() {
 
     router.replace('/(tabs)/tours' as never);
   }, [router]);
+  const isDiscardingNewTourRef = useRef(false);
+  const queuedDiscardLeaveRef = useRef<(() => void) | null>(null);
+  const [isDiscardQueued, setIsDiscardQueued] = useState(false);
+  const isTourSavePending = updateTourMutation.isPending || updateTourNameMutation.isPending;
+  const newTourHasContent =
+    draftPoiIds.length > 0 ||
+    lastPersistedPoiIds.length > 0 ||
+    !['', NEW_TOUR_DEFAULT_NAME].includes(tourNameDraft.trim());
+  const requestDiscardNewTour = useCallback(
+    (leave: () => void) => {
+      // "Fertig" is already queued behind a running save; it wins over a later cancel.
+      if (isDiscardingNewTourRef.current || deleteTourMutation.isPending || finishRequested) {
+        return;
+      }
+
+      // Tapping cancel blurs the name field and starts its autosave; discard once it settles.
+      if (isTourSavePending) {
+        queuedDiscardLeaveRef.current = leave;
+        setIsDiscardQueued(true);
+        return;
+      }
+
+      const leaveWithoutSaving = () => {
+        isDiscardingNewTourRef.current = true;
+        clearNewTourDraft(tourId);
+        resetDraftToPersistedState();
+        if (renameDebounceTimeoutRef.current) {
+          clearTimeout(renameDebounceTimeoutRef.current);
+          renameDebounceTimeoutRef.current = null;
+        }
+        skipNextPreventRemoveRef.current = true;
+        leave();
+      };
+
+      if (!canPerformWrites) {
+        confirmAction({
+          title: 'Offline',
+          message: 'Die neue Tour kann nur online verworfen werden. Sie bleibt in deinen Touren, bis du sie dort löschst.',
+          confirmText: 'Trotzdem verlassen',
+          cancelText: 'Weiter bearbeiten',
+          onConfirm: leaveWithoutSaving,
+        });
+        return;
+      }
+
+      const discard = () => {
+        leaveWithoutSaving();
+
+        void deleteTourMutation.mutateAsync().catch((nextError) => {
+          if (nextError instanceof HttpStatusError && nextError.status === 404) {
+            return;
+          }
+
+          Alert.alert(
+            'Tour konnte nicht verworfen werden',
+            nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
+          );
+        });
+      };
+
+      if (!newTourHasContent) {
+        discard();
+        return;
+      }
+
+      confirmAction({
+        title: 'Neue Tour verwerfen?',
+        message: 'Die Tour ist noch nicht fertig und wird mit allen Orten gelöscht.',
+        confirmText: 'Verwerfen',
+        cancelText: 'Weiter bearbeiten',
+        destructive: true,
+        onConfirm: discard,
+      });
+    },
+    [
+      canPerformWrites,
+      deleteTourMutation,
+      finishRequested,
+      isTourSavePending,
+      newTourHasContent,
+      resetDraftToPersistedState,
+      tourId,
+    ]
+  );
+  useEffect(() => {
+    if (!isDiscardQueued || isTourSavePending) {
+      return;
+    }
+
+    setIsDiscardQueued(false);
+    const leave = queuedDiscardLeaveRef.current;
+    queuedDiscardLeaveRef.current = null;
+    if (leave) {
+      requestDiscardNewTour(leave);
+    }
+  }, [isDiscardQueued, isTourSavePending, requestDiscardNewTour]);
   const handleBackPress = useCallback(() => {
+    // Also while the tour is still loading, before the editor has opened.
+    if (isUnfinishedNewTour) {
+      requestDiscardNewTour(navigateBackToTours);
+      return;
+    }
+
     if (updateTourMutation.isPending || updateTourNameMutation.isPending) {
       return;
     }
@@ -1617,7 +1729,9 @@ function ClassicTourEditor() {
     exitEditMode,
     hasPendingChanges,
     isEditMode,
+    isUnfinishedNewTour,
     navigateBackToTours,
+    requestDiscardNewTour,
     resetDraftToPersistedState,
     updateTourMutation.isPending,
     updateTourNameMutation.isPending,
@@ -1665,9 +1779,15 @@ function ClassicTourEditor() {
   }, [canEnterEditMode, isEditMode, resetDraftToPersistedState]);
   const skipNextPreventRemoveRef = useRef(false);
 
-  usePreventRemove(isEditMode && hasPendingChanges && !updateTourMutation.isPending, (event) => {
+  usePreventRemove(isUnfinishedNewTour || (isEditMode && hasPendingChanges && !updateTourMutation.isPending), (event) => {
     if (skipNextPreventRemoveRef.current) {
       skipNextPreventRemoveRef.current = false;
+      navigation.dispatch(event.data.action);
+      return;
+    }
+
+    if (isUnfinishedNewTour) {
+      requestDiscardNewTour(() => navigation.dispatch(event.data.action));
       return;
     }
 
@@ -2222,7 +2342,6 @@ function ClassicTourEditor() {
 
   // Blurring the name starts its autosave before the finish press arrives.
   // Queue this intent rather than swallowing the first tap during that save.
-  const [finishRequested, setFinishRequested] = useState(false);
   useEffect(() => {
     if (!finishRequested || updateTourMutation.isPending || updateTourNameMutation.isPending) return;
     setFinishRequested(false);
@@ -2584,6 +2703,7 @@ function ClassicTourEditor() {
   if (!tourId) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Tour-ID fehlt</Text>
         </View>
@@ -2596,9 +2716,10 @@ function ClassicTourEditor() {
   if ((isPending && !data) || !tourMetrics) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.loadingContainer}>
           <View style={styles.loadingHeaderRow}>
-            <Pressable onPress={handleBackPress} style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
+            <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={handleBackPress} style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
               <Feather color="#1e2a1e" name="arrow-left" size={16} />
             </Pressable>
             <SkeletonBlock height={34} radius={12} tone="strong" width="56%" />
@@ -2642,6 +2763,7 @@ function ClassicTourEditor() {
   if (!data || error) {
     return (
       <SafeAreaView style={styles.safeArea}>
+        <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Tour konnte nicht geladen werden</Text>
           <Text style={styles.errorBody}>{error?.message || 'Keine Daten verfügbar.'}</Text>
@@ -2650,9 +2772,36 @@ function ClassicTourEditor() {
     );
   }
 
+  function clearMapSelection() {
+    setSelectedMapItemId(null);
+    setSelectedExternalPlace(null);
+  }
+
+  // Observe taps without claiming the responder from inputs, buttons or the scroll view.
+  function beginTap({ nativeEvent }: { nativeEvent: { pageX: number; pageY: number } }) {
+    tapStart.current = { pageX: nativeEvent.pageX, pageY: nativeEvent.pageY };
+  }
+
+  function cancelTap() {
+    tapStart.current = null;
+  }
+
+  function finishTap({ nativeEvent }: { nativeEvent: { pageX: number; pageY: number } }) {
+    const start = tapStart.current;
+    cancelTap();
+    if (start && Math.hypot(nativeEvent.pageX - start.pageX, nativeEvent.pageY - start.pageY) < 10) {
+      clearMapSelection();
+    }
+  }
+
+  const outsideTapHandlers = Platform.OS === 'web'
+    ? { onPointerDown: beginTap, onPointerUp: finishTap, onPointerCancel: cancelTap }
+    : { onTouchStart: beginTap, onTouchEnd: finishTap, onTouchCancel: cancelTap };
+
   const renderTourMap = (isFullscreen: boolean) => (
     <View
       testID="tour-map-card"
+      {...(Platform.OS === 'web' ? { onPointerUp: cancelTap } : { onTouchEnd: cancelTap })}
       role={Platform.OS === 'web' && isFullscreen ? 'dialog' : undefined}
       aria-modal={Platform.OS === 'web' && isFullscreen ? true : undefined}
       accessibilityLabel={isFullscreen ? 'Tourkarte' : undefined}
@@ -2670,8 +2819,7 @@ function ClassicTourEditor() {
             return;
           }
 
-          setSelectedMapItemId(null);
-          setSelectedExternalPlace(null);
+          clearMapSelection();
           setIsSearchFocused(false);
         }}
         onRegionChangeComplete={(nextRegion) => {
@@ -2704,7 +2852,7 @@ function ClassicTourEditor() {
             coordinate={state.coordinate}
             noticeBadge={parseActiveNotices(state.item.activeNotices).length > 0}
             image={state.baseImage}
-            stampType={state.item.stampType}
+            pinType={state.item.kind === 'parking' ? 'parking' : state.item.stampType}
             {...(Platform.OS === 'web' ? {
               selected: normalizedSelectedMapItemId === state.id.toLowerCase(),
               pinColor: geometry.colors[state.baseImageKind],
@@ -2810,8 +2958,7 @@ function ClassicTourEditor() {
                 }
 
                 setIsSearchFocused(true);
-                setSelectedMapItemId(null);
-                setSelectedExternalPlace(null);
+                clearMapSelection();
                 if (!isFullscreen) openMapFullscreen();
               }}
               accessibilityLabel="Tourpunkte suchen"
@@ -3037,7 +3184,9 @@ function ClassicTourEditor() {
   const footerActionsDisabled =
     updateTourMutation.isPending || updateTourNameMutation.isPending || deleteTourMutation.isPending;
   const footerEditActionsDisabled = footerActionsDisabled || !canPerformWrites;
-  const finishDisabled = !canPerformWrites || updateTourMutation.isPending || deleteTourMutation.isPending || finishRequested;
+  const cancelNewTourDisabled = deleteTourMutation.isPending || finishRequested;
+  const finishDisabled =
+    !canPerformWrites || updateTourMutation.isPending || deleteTourMutation.isPending || finishRequested || isDiscardQueued;
   const footerBottomInset = Math.max(insets.bottom, 12);
   const footerReservedHeight = 88 + footerBottomInset;
   const showSearchPopover =
@@ -3049,7 +3198,8 @@ function ClassicTourEditor() {
       (isOffline && normalizedSearchQuery.length > 0));
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} {...(isEditMode && !isRemoveVisitDialogOpen && (selectedMapItem || selectedExternalPlace) ? outsideTapHandlers : {})}>
+      <BuddyBackdrop />
       <StampingSuccessToast
         message="Tour erfolgreich gespeichert."
         onHide={() => setIsSaveSuccessToastVisible(false)}
@@ -3339,6 +3489,9 @@ function ClassicTourEditor() {
                   {isEditMode ? (
                     <View style={styles.pathActions}>
                       <Pressable
+                        accessibilityLabel={`${title} nach oben verschieben`}
+                        accessibilityRole="button"
+                        hitSlop={8}
                         disabled={editingBlocked || index === 0}
                         onPress={() => movePoi(index, -1)}
                         style={({ pressed }) => [
@@ -3354,6 +3507,9 @@ function ClassicTourEditor() {
                       </Pressable>
 
                       <Pressable
+                        accessibilityLabel={`${title} nach unten verschieben`}
+                        accessibilityRole="button"
+                        hitSlop={8}
                         disabled={editingBlocked || index === draftPoiIds.length - 1}
                         onPress={() => movePoi(index, 1)}
                         style={({ pressed }) => [
@@ -3369,6 +3525,9 @@ function ClassicTourEditor() {
                       </Pressable>
 
                       <Pressable
+                        accessibilityLabel={`${title} entfernen`}
+                        accessibilityRole="button"
+                        hitSlop={8}
                         disabled={editingBlocked}
                         onPress={() => removePoiAtIndex(index)}
                         style={({ pressed }) => [
@@ -3382,12 +3541,18 @@ function ClassicTourEditor() {
                   ) : item ? (
                     <View style={styles.pathActions}>
                       <Pressable
+                        accessibilityLabel={`Navigation zu ${title} starten`}
+                        accessibilityRole="button"
+                        hitSlop={8}
                         onPress={() => handleStartNavigation(item)}
                         style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
                         >
                         <Feather color="#2e3a2e" name="navigation" size={22} />
                       </Pressable>
                       <Pressable
+                        accessibilityLabel={`${title} öffnen`}
+                        accessibilityRole="button"
+                        hitSlop={8}
                         onPress={() => openListItemDetailPage(item)}
                         style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
                         <Feather color="#8b957f" name="chevron-right" size={22} />
@@ -3405,7 +3570,21 @@ function ClassicTourEditor() {
 
       <View style={[styles.floatingFooterShell, { paddingBottom: footerBottomInset }]}>
         <View style={styles.floatingFooterBar}>
-          {isEditMode ? (
+          {isEditMode && isUnfinishedNewTour ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Neue Tour abbrechen"
+              disabled={cancelNewTourDisabled}
+              onPress={handleBackPress}
+              style={({ pressed }) => [
+                styles.footerSecondaryButton,
+                cancelNewTourDisabled && styles.footerSecondaryButtonDisabled,
+                pressed && !cancelNewTourDisabled && styles.pressed,
+              ]}>
+              <Feather color="#8a5a3a" name="x" size={14} />
+              <Text style={styles.footerSecondaryButtonLabel}>Abbrechen</Text>
+            </Pressable>
+          ) : isEditMode ? (
             <View style={styles.footerEditHintPlaceholder} />
           ) : (
             <Pressable
@@ -3457,7 +3636,7 @@ function ClassicTourEditor() {
         transparent
         visible={isViewOverflowOpen}>
         <View style={styles.overflowModalBackdrop}>
-          <Pressable onPress={handleCloseViewOverflowMenu} style={StyleSheet.absoluteFill} />
+          <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={handleCloseViewOverflowMenu} style={StyleSheet.absoluteFill} />
           <View style={[styles.overflowPopover, { top: insets.top + 58 }]}>
             <Text style={styles.overflowTitle}>Aktionen</Text>
 
@@ -3499,7 +3678,7 @@ function ClassicTourEditor() {
         transparent
         visible={isRemoveVisitDialogOpen}>
         <View style={styles.removeVisitBackdrop}>
-          <Pressable onPress={closeRemoveVisitDialog} style={StyleSheet.absoluteFill} />
+          <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={closeRemoveVisitDialog} style={StyleSheet.absoluteFill} />
           <View style={styles.removeVisitDialog}>
             <Text style={styles.removeVisitTitle}>Welchen Besuch entfernen?</Text>
             <Text style={styles.removeVisitSubtitle}>Waehle den Besuch aus, der aus der Tour entfernt werden soll.</Text>

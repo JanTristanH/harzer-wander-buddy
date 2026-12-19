@@ -1,3 +1,5 @@
+import { FriendAvatar } from "@/components/friends-list";
+import { BuddyColors } from "@/constants/theme";
 import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -23,6 +25,8 @@ type Props = {
   route: HikingRouteResult;
   points: PointOfInterest[];
   title?: string;
+  creatorLabel?: string;
+  creatorPicture?: string;
   index?: number;
   total?: number;
   onSelect?: (index: number) => void;
@@ -41,6 +45,8 @@ export function TourExperience({
   route,
   points,
   title,
+  creatorLabel,
+  creatorPicture,
   index = 0,
   total = 1,
   onSelect,
@@ -58,18 +64,27 @@ export function TourExperience({
   const router = useRouter();
   const [height, setHeight] = useState(700),
     [visible, setVisible] = useState(350),
+    [handle, setHandle] = useState(52),
     [summary, setSummary] = useState(160),
     [footer, setFooter] = useState(115);
   const maximum = Math.max(240, height - 24),
-    peek = Math.min(Math.max(290, summary + footer + 12), maximum),
-    middle = Math.max(peek, Math.min(390, height * 0.55));
+    peek = Math.min(handle + footer, maximum),
+    minimumSummary = Math.min(Math.max(290, summary + footer + 12), maximum),
+    middle = Math.max(minimumSummary, Math.min(390, height * 0.55));
   const y = useSharedValue(maximum - middle),
     start = useSharedValue(0);
+  const collapsed = visible < middle - 0.5;
+  // Only remeasurements should reposition the sheet without a spring.
+  const selected = React.useRef<"peek" | "middle" | "full">("middle");
   useEffect(() => {
-    setVisible(middle);
-    y.set(maximum - middle);
-  }, [middle, maximum, y]);
-  const settle = (next: number) => setVisible(maximum - next);
+    const target = selected.current === "peek" ? peek : selected.current === "full" ? maximum : middle;
+    setVisible(target);
+    y.set(maximum - target);
+  }, [middle, maximum, peek, y]);
+  const settle = (next: number) => {
+    selected.current = next === 0 ? "full" : next === maximum - peek ? "peek" : "middle";
+    setVisible(maximum - next);
+  };
   const move = (next: number) => {
     y.set(
       withSpring(next, {
@@ -79,7 +94,7 @@ export function TourExperience({
         reduceMotion: ReduceMotion.System,
       }),
     );
-    setVisible(maximum - next);
+    settle(next);
   };
   const gesture = Gesture.Pan()
     .onBegin(() => {
@@ -124,7 +139,15 @@ export function TourExperience({
       style={{ flex: 1, overflow: "hidden" }}
     >
       <View style={StyleSheet.absoluteFill}>
-        <TourRouteMap key={route.id} route={route} points={points} stampsById={stampsById} fullHeight />
+        <TourRouteMap
+          key={route.id}
+          route={route}
+          points={points}
+          stampsById={stampsById}
+          fullHeight
+          sheetHeight={collapsed ? peek : middle}
+          onShowRoute={collapsed || peek === middle ? undefined : () => move(maximum - peek)}
+        />
       </View>
       <Animated.View
         testID="tour-bottom-sheet"
@@ -148,6 +171,7 @@ export function TourExperience({
             <Animated.View>
               <Pressable
                 testID="tour-sheet-handle"
+                onLayout={(event) => setHandle(event.nativeEvent.layout.height)}
                 accessibilityRole="adjustable"
                 accessibilityLabel="Höhe der Touren-Details"
                 accessibilityValue={{
@@ -167,7 +191,7 @@ export function TourExperience({
                   )
                 }
                 onPress={() =>
-                  move(visible < maximum - 30 ? 0 : maximum - middle)
+                  move(collapsed ? maximum - middle : visible < maximum - 30 ? 0 : maximum - peek)
                 }
                 style={{
                   minHeight: 48,
@@ -191,7 +215,11 @@ export function TourExperience({
               </Pressable>
             </Animated.View>
           </GestureDetector>
-          <View style={{ paddingHorizontal: 22 }}>
+          <View
+            accessibilityElementsHidden={collapsed}
+            importantForAccessibility={collapsed ? "no-hide-descendants" : "auto"}
+            style={{ paddingHorizontal: 22 }}
+          >
             <Text
               accessibilityRole="header"
               style={{ fontSize: 22, fontWeight: "700", color: "#1e2a1e" }}
@@ -199,6 +227,21 @@ export function TourExperience({
             >
               {title || routeName(route, points, index)}
             </Text>
+            {creatorLabel && (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+                <FriendAvatar
+                  image={creatorPicture}
+                  name={creatorLabel}
+                  index={0}
+                  size={28}
+                  radius={14}
+                  testID="tour-creator-avatar"
+                />
+                <Text numberOfLines={1} style={{ flexShrink: 1, color: BuddyColors.body }}>
+                  Von: {creatorLabel}
+                </Text>
+              </View>
+            )}
             <Text style={{ fontSize: 16, color: "#42563e", marginVertical: 8 }}>
               {formatTourDuration(route.duration)} ·{" "}
               {formatTourDistance(route.distance)}
@@ -220,24 +263,21 @@ export function TourExperience({
                   accessibilityLabel="Vorheriger Vorschlag"
                   disabled={index === 0}
                   onPress={() => onSelect(index - 1)}
-                  style={{ padding: 12, opacity: index === 0 ? 0.3 : 1 }}
+                  style={[styles.arrow, index === 0 && styles.disabled]}
                 >
-                  <Text>‹</Text>
+                  <Text style={styles.chevron}>‹</Text>
                 </Pressable>
-                <Text accessibilityLiveRegion="polite">
-                  {index + 1} / {total} Vorschläge
+                <Text accessibilityLiveRegion="polite" style={styles.position}>
+                  Vorschlag {index + 1} von {total}
                 </Text>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Nächster Vorschlag"
                   disabled={index === total - 1}
                   onPress={() => onSelect(index + 1)}
-                  style={{
-                    padding: 12,
-                    opacity: index === total - 1 ? 0.3 : 1,
-                  }}
+                  style={[styles.arrow, index === total - 1 && styles.disabled]}
                 >
-                  <Text>›</Text>
+                  <Text style={styles.chevron}>›</Text>
                 </Pressable>
               </View>
             )}
@@ -245,6 +285,8 @@ export function TourExperience({
         </View>
         <ScrollView
           key={route.id}
+          accessibilityElementsHidden={collapsed}
+          importantForAccessibility={collapsed ? "no-hide-descendants" : "auto"}
           style={{
             height: Math.max(0, visible - summary - footer),
             flexGrow: 0,
@@ -324,6 +366,7 @@ export function TourExperience({
         </ScrollView>
       </Animated.View>
       <View
+        testID="tour-sheet-footer"
         onLayout={(event) => setFooter(event.nativeEvent.layout.height)}
         style={{
           position: "absolute",
@@ -387,3 +430,23 @@ export function TourExperience({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  arrow: {
+    width: 56,
+    height: 48,
+    borderRadius: 13,
+    backgroundColor: BuddyColors.secondary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  disabled: { opacity: 0.35 },
+  chevron: { fontSize: 32, lineHeight: 36, color: BuddyColors.onSecondary },
+  position: {
+    flexShrink: 1,
+    textAlign: "center",
+    fontSize: 16,
+    fontWeight: "600",
+    color: BuddyColors.titleText,
+  },
+});

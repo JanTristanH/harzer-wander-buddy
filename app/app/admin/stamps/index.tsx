@@ -55,10 +55,12 @@ export default function AdminStampListScreen() {
 
   return (
     <AdminGuard>
-      <AdminScreen style={styles.safeArea}>
+      <AdminScreen>
         <View style={styles.content}>
           <View style={styles.headerRow}>
             <Pressable
+              accessibilityLabel="Zurück"
+              accessibilityRole="button"
               onPress={() => router.back()}
               style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
               <Feather color="#1e2a1e" name="arrow-left" size={16} />
@@ -193,10 +195,6 @@ export default function AdminStampListScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#f5f3ee',
-  },
   content: {
     flex: 1,
     paddingHorizontal: 20,

@@ -159,7 +159,7 @@ export default function AdminHomeScreen() {
 
   return (
     <AdminGuard>
-      <AdminScreen style={styles.safeArea}>
+      <AdminScreen>
         <Link href={'/admin/moderation' as never} style={{ padding: 20 }}>Inhaltsmeldungen prüfen</Link>
         <ScrollView
           contentContainerStyle={styles.content}
@@ -168,6 +168,8 @@ export default function AdminHomeScreen() {
           showsVerticalScrollIndicator={false}>
           <View style={styles.headerRow}>
             <Pressable
+              accessibilityLabel="Zurück"
+              accessibilityRole="button"
               onPress={() => router.back()}
               style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
               <Feather color="#1e2a1e" name="arrow-left" size={16} />
@@ -310,10 +312,6 @@ export default function AdminHomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#f5f3ee',
-  },
   content: {
     paddingHorizontal: 20,
     paddingTop: 18,

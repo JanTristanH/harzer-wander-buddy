@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BadgeButton } from '@/components/badge-ui';
 import { ProfileErrorState, ProfileLoadingState } from '@/components/profile-view';
+import { BuddyBackdrop } from '@/components/page-shell';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { groupTimelineEntriesByDay, trimTimelineEntries } from '@/lib/profile-timeline';
@@ -443,6 +444,7 @@ export default function ProfileTimelineScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <BuddyBackdrop />
       <View style={styles.timelineContainer}>
         <ScrollView
           ref={scrollRef}
@@ -495,6 +497,8 @@ export default function ProfileTimelineScreen() {
             style={styles.topControlsWrap}>
             <View style={styles.headerCard}>
               <Pressable
+                accessibilityLabel="Zurück"
+                accessibilityRole="button"
                 onPress={() => router.back()}
                 style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
                 <Feather color="#1e2a1e" name="arrow-left" size={16} />

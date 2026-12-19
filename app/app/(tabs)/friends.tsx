@@ -13,14 +13,17 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/empty-state';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
 import { FriendsList } from '@/components/friends-list';
 import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
+import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { FriendSearchModal } from '@/components/friend-search-modal';
 import { useFriendSearch } from '@/lib/use-friend-search';
+import { BuddyBackdrop } from '@/components/page-shell';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
 import { acceptPendingFriendshipRequest } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
@@ -33,14 +36,15 @@ import {
 import { getFloatingActionBottomOffset } from '@/lib/tab-bar-layout';
 import { queryKeys, useFriendsOverviewQuery } from '@/lib/queries';
 
-type FriendFilter = 'friends' | 'requests' | 'sent';
+const FILTERS = ['friends', 'requests', 'sent'] as const;
+type FriendFilter = (typeof FILTERS)[number];
 
 const FILTER_LABELS: Record<FriendFilter, string> = {
   friends: 'Meine Freunde',
   requests: 'Anfragen',
   sent: 'Gesendet',
 };
-const waitlistUrl = 'https://www.harzer-wander-buddy.de/app-waitlist';
+const appInviteUrl = 'https://app.harzer-wander-buddy.de/app/pbc/einladung/';
 
 function FriendFilterChip({
   active,
@@ -78,6 +82,7 @@ export default function FriendsScreen() {
   const queryClient = useQueryClient();
   const [activeFilter, setActiveFilter] = useState<FriendFilter>('friends');
   const [acceptingPendingRequestId, setAcceptingPendingRequestId] = useState<string | null>(null);
+  const [acceptedRequest, setAcceptedRequest] = useState<{ id: string; name: string } | null>(null);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const { data, error, isFetching, isPending, refetch } = useFriendsOverviewQuery();
   const friendSearch = useFriendSearch(data, (userId) => {
@@ -89,11 +94,27 @@ export default function FriendsScreen() {
   const blockingError = !data ? error : null;
   const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom);
 
+  const swipe = Gesture.Pan()
+    .maxPointers(1)
+    .activeOffsetX([-12, 12])
+    .failOffsetY([-10, 10])
+    .runOnJS(true)
+    .onEnd(({ translationX, translationY }, success) => {
+      if (!success || Math.abs(translationX) < 48 || Math.abs(translationX) <= Math.abs(translationY)) {
+        return;
+      }
+      const next = FILTERS[FILTERS.indexOf(activeFilter) + (translationX < 0 ? 1 : -1)];
+      if (next) {
+        setActiveFilter(next);
+        scrollRef.current?.scrollTo({ y: 0, animated: false });
+      }
+    });
+
   const requestsLabel = `Anfragen (${data?.incomingRequestCount ?? 0})`;
   const sentLabel = `Gesendet${data && data.outgoingRequestCount > 0 ? ` (${data.outgoingRequestCount})` : ''}`;
 
   const handleAcceptRequest = useCallback(
-    async (pendingRequestId: string) => {
+    async (pendingRequestId: string, name: string) => {
       if (!isAuthenticated) {
         requireSignIn('Melde dich an, um Freundschaftsanfragen zu verwalten.');
         return;
@@ -107,6 +128,7 @@ export default function FriendsScreen() {
         requireOnlineForWrite(canPerformWrites);
         setAcceptingPendingRequestId(pendingRequestId);
         await acceptPendingFriendshipRequest(accessToken, pendingRequestId);
+        setAcceptedRequest({ id: pendingRequestId, name });
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: queryKeys.friendsOverview(claims?.sub) }),
           queryClient.invalidateQueries({ queryKey: queryKeys.profileOverview(claims?.sub) }),
@@ -136,9 +158,9 @@ export default function FriendsScreen() {
   const handleInviteFriends = useCallback(async () => {
     try {
       await Share.share({
-        message: `Komm mit in die Harzer Wander Buddy App und sammle Stempel zusammen.\n${waitlistUrl}`,
-        title: 'Harzer Wander Buddy',
-        url: waitlistUrl,
+        message: `Komm mit in den Harz! Lass uns gemeinsam Stempel für die Harzer Wandernadel sammeln.\n${appInviteUrl}`,
+        title: 'Komm mit in den Harz! | Harzer Wanderbuddy',
+        url: appInviteUrl,
       });
     } catch (nextError) {
       Alert.alert(
@@ -159,8 +181,9 @@ export default function FriendsScreen() {
   }
 
   return (
-    <SafeAreaView edges={['top']} style={styles.safeArea}>
-      <View style={styles.screen}>
+    <GestureDetector gesture={swipe} touchAction="pan-y">
+      <SafeAreaView edges={['top']} style={styles.safeArea}>
+        <BuddyBackdrop />
         <ScrollView
           ref={scrollRef}
           keyboardShouldPersistTaps="handled"
@@ -276,7 +299,7 @@ export default function FriendsScreen() {
                   actionLabel: acceptingPendingRequestId === request.pendingRequestId ? '...' : 'Annehmen',
                   actionDisabled:
                     acceptingPendingRequestId === request.pendingRequestId || !canPerformWrites,
-                  onActionPress: () => void handleAcceptRequest(request.pendingRequestId),
+                  onActionPress: () => void handleAcceptRequest(request.pendingRequestId, request.name),
                 }))}
               />
             ) : (
@@ -324,18 +347,23 @@ export default function FriendsScreen() {
         </View>
       ) : null}
 
+        {acceptedRequest ? (
+          <StampingSuccessToast
+            key={acceptedRequest.id}
+            message={`Anfrage von ${acceptedRequest.name} angenommen.`}
+            onHide={() => setAcceptedRequest(null)}
+            topOffset={10}
+            visible
+          />
+        ) : null}
         <FriendSearchModal search={friendSearch} />
-      </View>
-    </SafeAreaView>
+      </SafeAreaView>
+    </GestureDetector>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: {
-    flex: 1,
-    backgroundColor: AppColors.background,
-  },
-  screen: {
     flex: 1,
     backgroundColor: AppColors.background,
   },

@@ -1,20 +1,37 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Share } from "react-native";
 import TourScreenView from "@/components/tour-screen";
+// The stock mock returns a new shared value on every render, resetting the sheet.
+jest.mock("react-native-reanimated", () => {
+  const mock = jest.requireActual("react-native-reanimated/mock");
+  const React = jest.requireActual("react");
+  return {
+    ...mock,
+    useSharedValue: (initial: number) => React.useRef(mock.useSharedValue(initial)).current,
+  };
+});
 jest.mock("@/lib/share-gpx", () => ({ shareGpx: jest.fn().mockResolvedValue(undefined) }));
 let mockParams = { id: "tour", edit: "0" };
 let mockUser = "alice";
+let mockPicture: string | undefined;
+let mockCreatorName: string | undefined;
 let mockAuthenticated = true;
 let mockWrites = true;
+let mockLoading = false;
+let mockWithRoute = false;
 const mockSetParams = jest.fn(),
   mockDelete = jest.fn(),
+  mockBack = jest.fn(),
+  mockCanGoBack = jest.fn(),
   mockReplace = jest.fn();
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
   useRouter: () => ({
     setParams: mockSetParams,
     replace: mockReplace,
+    canGoBack: mockCanGoBack,
+    back: mockBack,
     push: jest.fn(),
   }),
 }));
@@ -47,17 +64,21 @@ jest.mock("@/lib/queries", () => ({
   useStampsOverviewQuery: () => ({ data: { stamps: [] } }),
   usePointsOfInterestQuery: () => ({ data: [] }),
   useTourDetailQuery: () => ({
-    data: {
+    data: mockLoading ? undefined : {
       tour: {
         ID: "tour",
         name: "Waldrunde",
         createdBy: "alice",
+        createdByName: mockCreatorName,
+        createdByPicture: mockPicture,
         distance: 1000,
         duration: 1200,
         stampCount: 1,
         newStampCountForUser: 1,
       },
-      path: [],
+      path: mockWithRoute ? [{ rank: 1, travelTime: {
+        fromPoi: "a", toPoi: "b", positionString: "10.6;51.7;0;10.61;51.72;0",
+      } }] : [],
     },
   }),
   useDeleteTourMutation: () => ({ isPending: false, mutateAsync: mockDelete }),
@@ -66,16 +87,100 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockParams = { id: "tour", edit: "0" };
   mockUser = "alice";
+  mockPicture = undefined;
+  mockCreatorName = undefined;
   mockAuthenticated = true;
   mockWrites = true;
+  mockLoading = false;
+  mockWithRoute = false;
   mockDelete.mockResolvedValue(null);
+  mockCanGoBack.mockReturnValue(true);
   jest
     .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
     .mockResolvedValue(true);
 });
-test("other users cannot edit or delete a readable tour", () => {
+test("back returns to the existing tour list without replacing it", () => {
+  render(<TourScreen />);
+  fireEvent.press(screen.getByLabelText("Zurück zu Touren"));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+  expect(mockReplace).not.toHaveBeenCalled();
+});
+test("back also preserves the list while the tour is loading", () => {
+  mockLoading = true;
+  render(<TourScreen />);
+  fireEvent.press(screen.getByText("Zurück zu Touren"));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+  expect(mockReplace).not.toHaveBeenCalled();
+});
+test("a direct link without history falls back to the tours tab", () => {
+  mockCanGoBack.mockReturnValue(false);
+  render(<TourScreen />);
+  fireEvent.press(screen.getByLabelText("Zurück zu Touren"));
+  expect(mockReplace).toHaveBeenCalledWith("/tours");
+  expect(mockBack).not.toHaveBeenCalled();
+});
+test("the return action on a tour without directions also uses history", () => {
   mockUser = "bob";
   render(<TourScreen />);
+  fireEvent.press(screen.getByText("Zurück zu Touren"));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+  expect(mockReplace).not.toHaveBeenCalled();
+});
+test("readers can share the tour directly without opening the menu", () => {
+  mockUser = "bob";
+  const share = jest.spyOn(Share, "share").mockResolvedValue({
+    action: Share.sharedAction,
+  });
+  render(<TourScreen />);
+  fireEvent.press(screen.getByLabelText("Tour teilen"));
+  expect(share).toHaveBeenCalledWith({
+    title: "Waldrunde",
+    message: expect.stringMatching(/^Waldrunde\nhttps:/),
+    url: expect.stringContaining("/share/tour/?id=tour&title=Waldrunde"),
+  });
+  share.mockRestore();
+});
+test("outside taps dismiss the menu and cancel delete confirmation", () => {
+  render(<TourScreen />);
+  const open = () => fireEvent.press(screen.getByLabelText("Touraktionen"));
+  const dismiss = () => fireEvent.press(screen.getByLabelText("Touraktionen schließen"));
+  open();
+  dismiss();
+  expect(screen.queryByText("Tour löschen")).toBeNull();
+  open();
+  fireEvent.press(screen.getByText("Tour löschen"));
+  expect(screen.getByText("Tour endgültig löschen")).toBeTruthy();
+  dismiss();
+  expect(mockDelete).not.toHaveBeenCalled();
+  open();
+  fireEvent.press(screen.getByLabelText("Tour als GPX exportieren"));
+  expect(screen.getByText("Verbundene Route")).toBeTruthy();
+});
+test.each([undefined, "  ", "Alice", "alice@example.org", "123456", "f9be2748-c514-425e-9081-c3324a1fefec"])(
+  "hides missing or technical creator names (%s)",
+  (name) => {
+    mockUser = "bob";
+    mockCreatorName = name;
+    render(<TourScreen />);
+    expect(screen.getByText("Von: Unbekannt")).toBeTruthy();
+  },
+);
+test.each(["alice", "bob"])("shows the creator photo and falls back on error for %s", (user) => {
+  mockUser = user;
+  mockCreatorName = "Anna Berg";
+  mockPicture = "https://example.test/anna.jpg";
+  render(<TourScreen />);
+  expect(screen.queryByText("AB")).toBeNull();
+  fireEvent(screen.getByTestId("tour-creator-avatar"), "error");
+  expect(screen.getByText("AB")).toBeTruthy();
+});
+test.each([true, false])("readers see the creator without edit or delete access (writes: %s)", (writes) => {
+  mockWrites = writes;
+  mockCreatorName = "  Anna Berg  ";
+  mockUser = "bob";
+  render(<TourScreen />);
+  expect(screen.getByText("AB")).toBeTruthy();
+  expect(screen.getByText("Von: Anna Berg")).toBeTruthy();
   fireEvent.press(screen.getByLabelText("Touraktionen"));
   expect(screen.queryByText("Tour bearbeiten")).toBeNull();
   expect(screen.queryByText("Tour löschen")).toBeNull();
@@ -98,13 +203,46 @@ test("delete requires confirmation and cancel keeps the tour", async () => {
 test("offline ownership does not enable writing and signed-out readers request login", () => {
   mockWrites = false;
   const view = render(<TourScreen />);
+  expect(screen.getByText("Von: Du")).toBeTruthy();
   expect(
     screen.getByRole("button", { name: "Tour bearbeiten" }).props
       .accessibilityState.disabled,
   ).toBe(true);
   view.unmount();
   mockAuthenticated = false;
+  mockPicture = "https://example.test/anna.jpg";
   render(<TourScreen />);
+  expect(screen.queryByTestId("tour-creator-avatar")).toBeNull();
   expect(screen.getByText("Anmelden")).toBeTruthy();
   expect(screen.queryByTestId("tour-map-sheet")).toBeNull();
+});
+
+test("the collapsed tour leaves only the measured handle and actions above the map", () => {
+  mockWithRoute = true;
+  render(<TourScreen />);
+  const handle = screen.getByTestId("tour-sheet-handle");
+  fireEvent(handle, "layout", { nativeEvent: { layout: { height: 54 } } });
+  fireEvent.press(screen.getByLabelText("Ganze Route anzeigen"));
+  expect(handle.props.accessibilityValue.now).toBe(54 + 115);
+  expect(screen.queryByText("Waldrunde")).toBeNull();
+  fireEvent.press(handle);
+  expect(screen.getByText("Waldrunde")).toBeTruthy();
+});
+
+test("footer measurements preserve the selected sheet position", () => {
+  mockWithRoute = true;
+  render(<TourScreen />);
+  const handle = screen.getByTestId("tour-sheet-handle");
+  const resize = (height: number) =>
+    fireEvent(screen.getByTestId("tour-sheet-footer"), "layout", { nativeEvent: { layout: { height } } });
+  fireEvent.press(screen.getByLabelText("Ganze Route anzeigen"));
+  for (const height of [145, 190, 115]) {
+    resize(height);
+    expect(handle.props.accessibilityValue.now).toBe(52 + height);
+    expect(screen.queryByText("Waldrunde")).toBeNull();
+  }
+  fireEvent.press(handle);
+  fireEvent.press(handle);
+  resize(170);
+  expect(handle.props.accessibilityValue.now).toBe(handle.props.accessibilityValue.max);
 });
