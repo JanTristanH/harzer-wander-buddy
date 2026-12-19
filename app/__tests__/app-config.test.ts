@@ -125,7 +125,7 @@ it('requires explicitly configured EAS preview authentication', () => {
   expect(() => createExpoConfig({ EAS_BUILD_PROFILE: 'preview' })).toThrow('explicit HTTPS');
 });
 
-it('optimizes Android preview builds only', () => {
+it('minifies Android preview and production while keeping preview-only optimizations separate', () => {
   const env = { EAS_BUILD_PROFILE: 'preview', EAS_BUILD_PLATFORM: 'android',
     EXPO_PUBLIC_BACKEND_URL: 'https://app.harzer-wander-buddy.de', EXPO_PUBLIC_SUPABASE_URL: 'https://project.supabase.co',
     EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: 'maps-key' };
@@ -142,7 +142,19 @@ it('optimizes Android preview builds only', () => {
       },
     }],
   ]);
-  expect(createExpoConfig({ ...env, ...build.production.env, EAS_BUILD_PROFILE: 'production' }).plugins).toEqual(plugins);
+  const productionEnv = { ...env, ...build.production.env, EAS_BUILD_PROFILE: 'production' };
+  const productionAndroidPlugins = [
+    ...(plugins ?? []),
+    ['expo-build-properties', {
+      android: {
+        enableMinifyInReleaseBuilds: true,
+        enableShrinkResourcesInReleaseBuilds: true,
+      },
+    }],
+  ];
+  expect(createExpoConfig({ ...productionEnv, ...build.production.android.env }).plugins).toEqual(productionAndroidPlugins);
+  expect(createExpoConfig(build.production.android.env).plugins).toEqual(productionAndroidPlugins);
+  expect(createExpoConfig({ ...productionEnv, EAS_BUILD_PLATFORM: 'ios' }).plugins).toEqual(plugins);
   expect(createExpoConfig(build.development.env).plugins).toEqual(plugins);
 });
 

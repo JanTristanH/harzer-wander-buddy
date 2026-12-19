@@ -37,6 +37,12 @@ Buildstatus, Logs und Installationslinks stehen im EAS-Schritt. Es erfolgt
 keine automatische Store-Einreichung. Das GitHub-Environment des gewählten
 Profils kann zusätzliche Freigaberegeln enthalten.
 
+Android-Production baut mit R8-Code- und Ressourcenoptimierung. Die zum AAB gehörende `mapping.txt` lässt sich
+in EAS aus den zusätzlichen Artefakten desselben Builds herunterladen. Falls
+Play die eingebettete Zuordnung nicht erkennt, lade dort diese Datei für
+denselben Versionscode hoch. Prüfe vor dem Store-Release Anmeldung, Karten
+und Stempelheft-Scan mit dem über Play installierten Build.
+
 ### Expo einmalig vorbereiten
 
 Das Projekt ist in `app.json` bereits mit EAS verbunden; kein neues Projekt
@@ -209,6 +215,9 @@ und die erste echte Version mit **Prepare Release** vorbereiten.
   Versionsgrenzen hinweg empfangen werden.
 - Build und OTA müssen dieselben EAS-Umgebungswerte verwenden, insbesondere
   für native Konfiguration wie den Google-Maps-Key.
+- Bei einem manuellen Android-OTA-Update für einen minimierten Production-Build
+  `HWB_ANDROID_MINIFY=1` wie im Android-Buildprofil setzen, damit die
+  Expo-Konfiguration für den Fingerprint übereinstimmt.
 
 - Expo-SDK- und SAP-CDS-Abhängigkeiten werden separat aktualisiert.
 
