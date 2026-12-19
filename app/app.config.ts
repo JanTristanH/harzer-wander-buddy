@@ -49,6 +49,8 @@ export function createExpoConfig(
   }
   const androidGoogleMapsApiKey = env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim();
   const isAndroidEasBuild = env.EAS_BUILD_PLATFORM === 'android';
+  const optimizeAndroidPreview = env.HWB_ANDROID_PREVIEW === '1';
+  const minifyAndroid = optimizeAndroidPreview || env.HWB_ANDROID_MINIFY === '1';
   const previewPr = env.HWB_PREVIEW_PR;
   if (previewPr && !/^[1-9]\d*$/.test(previewPr)) {
     throw new Error('HWB_PREVIEW_PR must be a positive PR number.');
@@ -67,15 +69,17 @@ export function createExpoConfig(
     ...baseConfig,
     version,
     // EAS also evaluates the runtime fingerprint before setting EAS_BUILD_PLATFORM.
-    plugins: env.HWB_ANDROID_PREVIEW === '1'
+    plugins: minifyAndroid
       ? [
           ...(baseConfig.plugins ?? []),
-          './plugins/with-android-preview',
+          ...(optimizeAndroidPreview ? ['./plugins/with-android-preview'] : []),
           ['expo-build-properties', {
             android: {
-              buildArchs: ['arm64-v8a'],
               enableMinifyInReleaseBuilds: true,
               enableShrinkResourcesInReleaseBuilds: true,
+              ...(optimizeAndroidPreview ? {
+                buildArchs: ['arm64-v8a'],
+              } : {}),
             },
           }],
         ]
