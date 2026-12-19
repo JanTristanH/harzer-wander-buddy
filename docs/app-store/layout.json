@@ -1,0 +1,39 @@
+[
+  {
+    "headline": ["Sammle Stempel", "im Harz."],
+    "buddy": "welcome.png",
+    "angle": -5,
+    "detail": "01-details.png",
+    "crop": [20, 1491, 1186, 1675],
+    "card": [1130, 2246]
+  },
+  {
+    "headline": ["Hier warst du", "schon."],
+    "buddy": "stamp-success-badge.png",
+    "angle": 4,
+    "crop": [58, 1260, 1149, 1484],
+    "card": [1060, 1748]
+  },
+  {
+    "headline": ["Wer kommt", "diesmal mit?"],
+    "buddy": "telescope.png",
+    "angle": -3,
+    "crop": [70, 1272, 1136, 1542],
+    "card": [1100, 1743]
+  },
+  {
+    "headline": ["Eine Runde in", "zwei Stunden."],
+    "buddy": "map-poster.png",
+    "radius": 290,
+    "angle": 5,
+    "crop": [255, 902, 951, 1560],
+    "card": [625, 1612]
+  },
+  {
+    "headline": ["Dein nächstes", "Abzeichen wartet."],
+    "buddy": "coffee.png",
+    "angle": -4,
+    "crop": [82, 894, 1124, 1544],
+    "card": [914, 1612]
+  }
+]
