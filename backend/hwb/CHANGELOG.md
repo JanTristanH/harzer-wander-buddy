@@ -1,5 +1,25 @@
 # Changelog
 
+## [3.3.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.2.0...cap-v3.3.0) (2026-12-19)
+
+
+### Features
+
+* **app:** Defektmeldungen zentral verwalten und ausgeblendete Meldungen im Archiv behalten ([#278](https://github.com/JanTristanH/harzer-wander-buddy/issues/278)) ([c36be5f](https://github.com/JanTristanH/harzer-wander-buddy/commit/c36be5f5f99207be85633ec0944aa3ae61316043))
+* **app:** Stempelheft-Auswahl als einen OData-$batch speichern ([#288](https://github.com/JanTristanH/harzer-wander-buddy/issues/288)) ([2937e49](https://github.com/JanTristanH/harzer-wander-buddy/commit/2937e4962c34d2cc3d595fef1d65c7260f32f4db))
+
+
+### Bug Fixes
+
+* **app:** Datenschutztext an Kamera-Scan und Community-Funktionen anpassen ([#229](https://github.com/JanTristanH/harzer-wander-buddy/issues/229)) ([29ac7c2](https://github.com/JanTristanH/harzer-wander-buddy/commit/29ac7c224a7e3bd41652171f47375d981745b352))
+* **app:** Einladungen mit Buddy und deutschem Vorschautext teilen ([#269](https://github.com/JanTristanH/harzer-wander-buddy/issues/269)) ([7bacb88](https://github.com/JanTristanH/harzer-wander-buddy/commit/7bacb88eb9d6012c9aa86810b3341bbb866806d8))
+* **app:** Profile beim Melden und Blockieren anhand des Namens auswählen ([#254](https://github.com/JanTristanH/harzer-wander-buddy/issues/254)) ([29258c3](https://github.com/JanTristanH/harzer-wander-buddy/commit/29258c30c9ac61f263d4316e3a01ebd2e0b6871b))
+* **cap:** Anzeigenamen bei der Registrierung aus der E-Mail ableiten ([#217](https://github.com/JanTristanH/harzer-wander-buddy/issues/217)) ([c48545a](https://github.com/JanTristanH/harzer-wander-buddy/commit/c48545a902d56ca4a504e8bd1223256ecf7e5d50))
+* **cap:** Deutsche Vorlagen für Supabase-Kontomails bereitstellen ([#215](https://github.com/JanTristanH/harzer-wander-buddy/issues/215)) ([003697a](https://github.com/JanTristanH/harzer-wander-buddy/commit/003697a6e18c093bf1db472828c5f5b6aeb6e032))
+* **cap:** Lokale Seed-Daten auf den Wanderkatalog begrenzen ([#245](https://github.com/JanTristanH/harzer-wander-buddy/issues/245)) ([147fc7b](https://github.com/JanTristanH/harzer-wander-buddy/commit/147fc7b271c3168a24c1ef35042419d55e0334f0))
+* **cap:** Personenbezogene Daten aus der öffentlichen Seed-Datenbank entfernen ([#226](https://github.com/JanTristanH/harzer-wander-buddy/issues/226)) ([f86fe3f](https://github.com/JanTristanH/harzer-wander-buddy/commit/f86fe3f86fbf862ef6ed91d80abc1faf2a747716))
+* **cap:** Stempelungen nur für Freunde sichtbar machen ([#228](https://github.com/JanTristanH/harzer-wander-buddy/issues/228)) ([dd934ff](https://github.com/JanTristanH/harzer-wander-buddy/commit/dd934ff0c770338a0cdbb618e7a80c817a06ef4d))
+
 ## [3.2.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.1.0...cap-v3.2.0) (2026-12-16)
 
 
