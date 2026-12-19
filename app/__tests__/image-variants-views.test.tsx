@@ -415,6 +415,30 @@ test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel,
   ]);
 });
 
+test('StampDetailScreen reserves space for previous visits while showing placeholder data', () => {
+  const loaded = renderWithSafeArea(<StampDetailScreen />);
+  expect(loaded.queryByText('Meine bisherigen Besuche')).toBeNull();
+  loaded.unmount();
+
+  Object.assign(MOCK_STAMP_QUERY, { isFetching: true, isPlaceholderData: true });
+  try {
+    const placeholder = renderWithSafeArea(<StampDetailScreen />);
+    expect(placeholder.getByText('Meine bisherigen Besuche')).toBeTruthy();
+    // Hidden sample text sizes the skeletons like the real "Bearbeiten" pill and visit date.
+    expect(placeholder.getByText('Bearbeiten', { includeHiddenElements: true })).toBeTruthy();
+    expect(placeholder.queryByText('Bearbeiten')).toBeNull();
+    placeholder.unmount();
+
+    Object.assign(MOCK_STAMP_QUERY.data.stamp, { hasVisited: false });
+    const notVisited = renderWithSafeArea(<StampDetailScreen />);
+    expect(notVisited.queryByText('Meine bisherigen Besuche')).toBeNull();
+    notVisited.unmount();
+  } finally {
+    Object.assign(MOCK_STAMP_QUERY, { isFetching: false, isPlaceholderData: false });
+    Object.assign(MOCK_STAMP_QUERY.data.stamp, { hasVisited: true });
+  }
+});
+
 test('TourDetailScreen requests 128px waypoint artwork thumbnails', () => {
   const tree = renderWithSafeArea(<TourDetailScreen />);
   const sources = getAttachmentImageSources(tree);
