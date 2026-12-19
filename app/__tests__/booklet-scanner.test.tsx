@@ -11,7 +11,7 @@ jest.mock('@/lib/queries', () => ({
   useStampsOverviewQuery: () => ({ data: { stamps: mockStamps }, refetch: mockRefetch }),
   useAuthorizedRequest: () => (callback: (token: string) => unknown) => callback('test'),
 }));
-jest.mock('@/lib/api', () => ({ createStamping: (...args: unknown[]) => mockCreate(...args) }));
+jest.mock('@/lib/api', () => ({ createStampings: (...args: unknown[]) => mockCreate(...args) }));
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: jest.fn() }) }));
 jest.mock('@/components/zoomable-photo', () => ({ ZoomablePhoto: () => null }));
 jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'View' }));
@@ -37,17 +37,15 @@ beforeEach(() => {
   mockCreate.mockReset().mockResolvedValue({});
 });
 
-test('counts confirmed stamps across retries and closes only on request', async () => {
-  mockCreate.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error());
+test('saves the selection in one batch and keeps it after a failed attempt', async () => {
+  mockCreate.mockRejectedValueOnce(new Error());
   const close = await review();
   fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
-  expect(await screen.findByText(/1 gespeichert\. Bitte/)).toBeTruthy();
+  expect(await screen.findByText(/Es wurde nichts gespeichert/)).toBeTruthy();
   expect(screen.queryByText('Zur Stempelliste')).toBeNull();
-  fireEvent.press(screen.getByText('1 mit heutigem Datum speichern'));
-  expect(await screen.findByText(/1 gespeichert\. Bitte/)).toBeTruthy();
-  fireEvent.press(screen.getByText('1 mit heutigem Datum speichern'));
+  fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
   expect(await screen.findByText('2 neue Stempel wurden gespeichert.')).toBeTruthy();
-  expect(mockCreate.mock.calls.map(call => call[1])).toEqual(['1', '2', '2', '2']);
+  expect(mockCreate.mock.calls.map(call => call[1])).toEqual([['1', '2'], ['1', '2']]);
   expect(screen.queryByText('Foto aufnehmen')).toBeNull();
   expect(close).not.toHaveBeenCalled();
   fireEvent.press(screen.getByText('Zur Stempelliste'));
@@ -76,9 +74,10 @@ test('waits for confirmation and counts only newly saved stamps', async () => {
   mockCreate.mockReturnValueOnce(new Promise<void>(resolve => { confirm = resolve; }));
   await review();
   fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
-  expect(await screen.findByText('Stempel 1 von 1 speichern …')).toBeTruthy();
+  expect(await screen.findByText('1 Stempel speichern …')).toBeTruthy();
   expect(screen.queryByText('Zur Stempelliste')).toBeNull();
   await act(async () => { confirm(); });
   expect(await screen.findByText('1 neuer Stempel wurde gespeichert.')).toBeTruthy();
   expect(mockCreate).toHaveBeenCalledTimes(1);
+  expect(mockCreate.mock.calls[0][1]).toEqual(['1']);
 });

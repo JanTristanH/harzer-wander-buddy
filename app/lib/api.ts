@@ -4412,6 +4412,27 @@ export async function createStamping(accessToken: string, stampId: string) {
   });
 }
 
+/** Saves several stamps in one OData $batch; the atomicity group commits all or none. */
+export async function createStampings(accessToken: string, stampIds: string[]) {
+  if (!stampIds.length) return;
+  const result = await mutateOData<{ responses?: { status: number; body?: unknown }[] }>(
+    accessToken, buildUrl('$batch'), {
+      method: 'POST',
+      body: JSON.stringify({
+        requests: stampIds.map((ID, i) => ({
+          id: String(i), atomicityGroup: 'stamps', method: 'POST', url: 'Stampings',
+          headers: { 'content-type': 'application/json' }, body: { stamp: { ID } },
+        })),
+      }),
+    });
+  const responses = result?.responses ?? [];
+  const failed = responses.find(item => item.status >= 400);
+  if (failed || responses.length !== stampIds.length) {
+    const status = failed?.status ?? 500;
+    throw new HttpStatusError(status, failed ? JSON.stringify(failed.body ?? '') : 'Incomplete batch response');
+  }
+}
+
 export async function upsertStampNote(accessToken: string, stampId: string, note: string) {
   return mutateOData<StampNote>(accessToken, buildUrl('StampNotes'), {
     method: 'POST',

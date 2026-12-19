@@ -7,7 +7,7 @@ import { PageButton, PageShell } from '@/components/page-shell';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
 import { loadImagePicker, readPhoto } from '@/lib/booklet-photo';
 import { useAuth } from '@/lib/auth';
-import { createStamping, type Stampbox } from '@/lib/api';
+import { createStampings, type Stampbox } from '@/lib/api';
 import { useAuthorizedRequest, useStampsOverviewQuery } from '@/lib/queries';
 import {
   bookletPage, columns, detectInk, editCapture, nextFirst, pageProjection, rows, scanPages, selectedStamps,
@@ -193,7 +193,6 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
   async function save() {
     setBusy('Stempel prüfen …');
     setMessage('');
-    let completed = 0;
     try {
       const fresh = await refetch({ throwOnError: true });
       if (!fresh.data) throw new Error();
@@ -204,11 +203,11 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
         if (match?.ID !== stamp.ID) throw new Error();
         return true;
       });
-      for (const stamp of remaining) {
-        setBusy(`Stempel ${completed + 1} von ${remaining.length} speichern …`);
-        await request(token => createStamping(token, stamp.ID));
-        setSaved(ids => [...ids, stamp.ID]);
-        completed++;
+      if (remaining.length) {
+        setBusy(`${remaining.length} Stempel speichern …`);
+        const ids = remaining.map(stamp => stamp.ID);
+        await request(token => createStampings(token, ids));
+        setSaved(ids);
         onSaved?.();
       }
       setPages([]);
@@ -217,7 +216,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
       urls.current.forEach(uri => URL.revokeObjectURL(uri));
       urls.current.clear();
     } catch {
-      setMessage(`${saved.length + completed} gespeichert. Bitte prüfe die übrigen Felder und versuche es erneut.`);
+      setMessage('Es wurde nichts gespeichert. Bitte prüfe die Auswahl und versuche es erneut.');
     } finally {
       await client.invalidateQueries();
       setBusy('');
