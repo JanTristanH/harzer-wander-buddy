@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Text } from 'react-native';
+import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { GestureDetector, State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
@@ -11,7 +11,8 @@ jest.mock('react-native-worklets', () => {
   return { ...jest.requireActual('react-native-worklets'), scheduleOnUI: run, scheduleOnRN: run };
 });
 
-// The default mock creates a fresh shared value on every render; keep it like the real hook does.
+// Settle animations finish only when the test says so; a newer animation interrupts older ones.
+const mockAnimations: { toValue: number; callback?: (finished: boolean) => void }[] = [];
 jest.mock('react-native-reanimated', () => {
   const mock = require('react-native-reanimated/mock');
   const { useRef } = require('react');
@@ -22,6 +23,10 @@ jest.mock('react-native-reanimated', () => {
       const value = useRef(null);
       value.current ??= mock.useSharedValue(init);
       return value.current;
+    },
+    withTiming: (toValue: number, _config: unknown, callback?: (finished: boolean) => void) => {
+      mockAnimations.push({ toValue, callback });
+      return toValue;
     },
   };
 });
@@ -54,10 +59,26 @@ function Pager() {
   );
 }
 
+function host(label: string, matches: (props: Record<string, unknown>) => boolean) {
+  let node = screen.getByText(label, { includeHiddenElements: true }).parent;
+  while (node && !(typeof node.type === 'string' && matches(node.props))) node = node.parent;
+  return node!;
+}
+
+const clip = () =>
+  host('Erste', (props) => StyleSheet.flatten(props.style as StyleProp<ViewStyle>)?.overflow === 'hidden');
+const page = (label: string) => host(label, (props) => props.importantForAccessibility !== undefined);
+const hidden = (label: string) => page(label).props.importantForAccessibility === 'no-hide-descendants';
+
 async function renderPager() {
+  mockAnimations.length = 0;
   render(<Pager />);
-  const clip = screen.getByText('Erste').parent!.parent!.parent!.parent!;
-  fireEvent(clip, 'layout', { nativeEvent: { layout: { width: 400, height: 300 } } });
+  fireEvent(clip(), 'layout', { nativeEvent: { layout: { width: 400, height: 300 } } });
+  [100, 300, 200].forEach((height, index) =>
+    fireEvent(page(['Erste', 'Zweite', 'Dritte'][index]), 'layout', {
+      nativeEvent: { layout: { width: 400, height } },
+    }),
+  );
   await act(async () => {});
 }
 
@@ -69,10 +90,11 @@ function swipe(points: number[], velocityX = 0) {
   ]);
 }
 
-function hidden(label: string) {
-  let node = screen.getByText(label, { includeHiddenElements: true }).parent;
-  while (node && node.props.importantForAccessibility === undefined) node = node.parent;
-  return node?.props.importantForAccessibility === 'no-hide-descendants';
+async function finishAnimations() {
+  await act(async () => {
+    const running = mockAnimations.splice(0);
+    running.forEach(({ callback }, index) => callback?.(index === running.length - 1));
+  });
 }
 
 beforeEach(() => onIndexChange.mockClear());
@@ -80,22 +102,36 @@ beforeEach(() => onIndexChange.mockClear());
 it('moves to the next page once the swipe passes the middle', async () => {
   await renderPager();
   await act(async () => swipe([-40, -120, -240]));
+  await finishAnimations();
   expect(onIndexChange).toHaveBeenCalledWith(1);
   expect(hidden('Erste')).toBe(true);
   expect(hidden('Zweite')).toBe(false);
 });
 
+it('treats exactly half a page the same in both directions', async () => {
+  await renderPager();
+  await act(async () => swipe([-100, -200]));
+  await finishAnimations();
+  expect(onIndexChange).toHaveBeenLastCalledWith(1);
+  await act(async () => swipe([100, 200]));
+  await finishAnimations();
+  expect(onIndexChange).toHaveBeenLastCalledWith(0);
+});
+
 it('springs back after a short, slow swipe', async () => {
   await renderPager();
   await act(async () => swipe([-40, -120]));
+  await finishAnimations();
   expect(onIndexChange).not.toHaveBeenCalled();
 });
 
 it('switches on a short flick and moves at most one page', async () => {
   await renderPager();
   await act(async () => swipe([-60], -900));
+  await finishAnimations();
   expect(onIndexChange).toHaveBeenLastCalledWith(1);
   await act(async () => swipe([-200, -500, -900]));
+  await finishAnimations();
   expect(onIndexChange).toHaveBeenLastCalledWith(2);
   expect(onIndexChange).toHaveBeenCalledTimes(2);
 });
@@ -103,6 +139,24 @@ it('switches on a short flick and moves at most one page', async () => {
 it('does not move before the first page', async () => {
   await renderPager();
   await act(async () => swipe([120, 300], 900));
+  await finishAnimations();
   expect(onIndexChange).not.toHaveBeenCalled();
   expect(hidden('Erste')).toBe(false);
 });
+
+it('keeps the chosen page when a vertical scroll starts during the settle animation', async () => {
+  await renderPager();
+  await act(async () => swipe([-120, -240]));
+  // The touch turns into a vertical scroll before the pan activates.
+  await act(async () =>
+    fireGestureHandler(getByGestureTestId('pager'), [
+      { state: State.BEGAN, translationX: 0, translationY: 0 },
+      { state: State.FAILED, translationX: 0, translationY: 40 },
+    ]),
+  );
+  expect(mockAnimations.at(-1)?.toValue).toBe(1);
+  await finishAnimations();
+  expect(onIndexChange).toHaveBeenCalledWith(1);
+  expect(onIndexChange).not.toHaveBeenCalledWith(0);
+});
+

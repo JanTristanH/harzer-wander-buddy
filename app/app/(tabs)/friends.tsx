@@ -401,9 +401,10 @@ const styles = StyleSheet.create({
     // Pages span the full content width including its gutters and are clipped at its edges.
     marginHorizontal: -20,
     marginBottom: -24,
-    paddingBottom: 24,
   },
   pagerPage: {
+    // Room for the card shadows inside the clipped area.
+    paddingBottom: 24,
     paddingHorizontal: 20,
   },
   filterChip: {
