@@ -5,7 +5,7 @@ import {
   isMapViewportEmpty,
   markerWindowRegion,
   markersInWindow,
-  nearestMarkerCoordinates,
+  planNearestMarkerView,
   withMarkerMargin,
 } from '@/lib/map-viewport';
 
@@ -145,12 +145,36 @@ describe('native detail marker window', () => {
     expect(items).toHaveLength(5);
   });
 
-  it('returns the nearest markers first so the map zooms out only a little', () => {
+  describe('planNearestMarkerView', () => {
+    const center = { latitude: region.latitude, longitude: region.longitude };
     const near = { latitude: 51.76, longitude: 10.63 };
     const middle = { latitude: 51.6, longitude: 10.62 };
     const far = { latitude: 51.75, longitude: 11.2 };
-    const markers = [far, middle, near].map(coordinate => ({ coordinate }));
-    expect(nearestMarkerCoordinates(markers, region, 2)).toEqual([near, middle]);
-    expect(nearestMarkerCoordinates(markers, region, 0)).toEqual([]);
+
+    it('fits the center and the nearest always-visible markers', () => {
+      const targets = [far, middle, near].map(coordinate => ({ coordinate, detailOnly: false }));
+      expect(planNearestMarkerView(targets, center, 2)).toEqual([center, near, middle]);
+      expect(planNearestMarkerView(targets, center, 0)).toEqual([]);
+      expect(planNearestMarkerView([], center, 3)).toEqual([]);
+    });
+
+    it('focuses a nearest detail-only marker alone so the fit cannot cross the detail threshold', () => {
+      // Parking spots disappear once the fit zooms out past MAP_DETAIL_LONGITUDE_DELTA.
+      const targets = [
+        { coordinate: near, detailOnly: true },
+        { coordinate: middle, detailOnly: true },
+        { coordinate: far, detailOnly: false },
+      ];
+      expect(planNearestMarkerView(targets, center, 3)).toEqual([near]);
+    });
+
+    it('never fits distant detail-only markers together with always-visible ones', () => {
+      const targets = [
+        { coordinate: near, detailOnly: false },
+        { coordinate: middle, detailOnly: true },
+        { coordinate: far, detailOnly: false },
+      ];
+      expect(planNearestMarkerView(targets, center, 3)).toEqual([center, near, far]);
+    });
   });
 });

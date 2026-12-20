@@ -69,7 +69,7 @@ import { useHikingGroup } from '@/lib/hiking-group';
 import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { selectMapMarker } from '@/lib/map-marker-selection';
 import { geometry, resolveMapMarkerLabelStyle } from '@/lib/map-marker-style';
-import { isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, nearestMarkerCoordinates, withMarkerMargin } from '@/lib/map-viewport';
+import { isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, planNearestMarkerView, withMarkerMargin } from '@/lib/map-viewport';
 import { canCreateMapVisit, getMapPrimaryActionLabel } from '@/lib/map-stamp-action';
 import {
   isNetworkUnavailableError,
@@ -943,27 +943,34 @@ export default function MapScreen() {
     checkViewport(regionRef.current);
   }, [checkViewport]);
 
+  const canResetFilters = activeFilterCount > 0 || searchQuery.trim() !== '';
+
   function resetFilters() {
     setShowStamps(true);
     setShowParking(true);
     setVisitFilter('all');
     setStampTheme('');
+    setStampType('auto');
+    setSearchQuery('');
     chooseBadgeGoal('');
-    // Special stamps can disappear at overview zoom.
-    setStampType(stampItems.some(item => !item.special) ? 'auto' : 'all');
   }
 
   // Zoom out only as far as the nearest matching points; reset filters when none match.
   function showNearestMarkers() {
-    let targets: MarkerItem[] = visibleItems;
+    let targets = visibleItems;
+    // Automatic special stamps only stay visible at detail zoom without an explicit filter.
+    let specialsDetailOnly = !isMapStampVisible({ special: true, type: stampType, longitudeDelta: Infinity,
+      explicitFilter: Boolean(stampTheme || searchQuery.trim() || visitFilter !== 'all' || badgeGoalId) });
     if (!targets.length) {
       resetFilters();
-      setSearchQuery('');
-      targets = stampItems.length ? stampItems : parkingItems;
+      targets = allItems;
+      specialsDetailOnly = true;
     }
     const { latitude, longitude } = regionRef.current;
-    const center = { latitude, longitude };
-    fitCoordinates([center, ...nearestMarkerCoordinates(targets, center, NEAREST_MARKER_COUNT)]);
+    fitCoordinates(planNearestMarkerView(targets.map(item => ({
+      coordinate: item.coordinate,
+      detailOnly: item.kind === 'parking' || (item.special && specialsDetailOnly),
+    })), { latitude, longitude }, NEAREST_MARKER_COUNT));
   }
 
   const handleMarkerPress = useCallback(
@@ -2647,12 +2654,13 @@ export default function MapScreen() {
             </View>
             <Text style={styles.toggleHint}>Nummer: Stempelstelle · P: Parkplatz</Text>
             <View style={styles.filterActions}>
-              <Pressable accessibilityRole="button" accessibilityState={{ disabled: !activeFilterCount }} disabled={!activeFilterCount} onPress={resetFilters}
-                style={({ pressed }) => [styles.resetButton, !activeFilterCount && styles.filterChipDisabled, pressed && styles.pressed]}>
+              <Pressable accessibilityRole="button" accessibilityState={{ disabled: !canResetFilters }} disabled={!canResetFilters} onPress={resetFilters}
+                style={({ pressed }) => [styles.resetButton, !canResetFilters && styles.filterChipDisabled, pressed && styles.pressed]}>
                 <Text style={styles.resetLabel}>Alle Filter entfernen</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Kartenfilter schließen" onPress={() => setIsFilterOpen(false)} style={styles.filterChip}>
-                <Text style={styles.filterChipLabel}>Fertig</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Kartenfilter schließen" onPress={() => setIsFilterOpen(false)}
+                style={({ pressed }) => [styles.filterDoneButton, pressed && styles.pressed]}>
+                <Text style={styles.filterDoneLabel}>Fertig</Text>
               </Pressable>
             </View>
           </View>
@@ -2721,6 +2729,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     backgroundColor: BuddyColors.secondary,
     borderRadius: 999,
+  },
+  filterDoneButton: {
+    minHeight: Design.touch,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    backgroundColor: BuddyColors.primary,
+    borderRadius: 14,
+  },
+  filterDoneLabel: {
+    textAlign: 'center',
+    color: BuddyColors.onPrimary,
+    fontWeight: '600',
   },
   filterActions: {
     flexDirection: 'row',

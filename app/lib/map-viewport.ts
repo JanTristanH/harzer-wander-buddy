@@ -90,18 +90,30 @@ export function markersInWindow<T extends { id: string; coordinate: MapCoordinat
   ) : items;
 }
 
-// Nearest markers to a point, measured on a locally flattened map.
-export function nearestMarkerCoordinates(
-  markers: readonly { coordinate: MapCoordinate }[],
+// Squared distance on a locally flattened map; only used for ordering.
+function flatDistance(center: MapCoordinate, { latitude, longitude }: MapCoordinate) {
+  const longitudeScale = Math.cos(center.latitude * Math.PI / 180);
+  return (latitude - center.latitude) ** 2 +
+    (longitudeDistance(longitude, center.longitude) * longitudeScale) ** 2;
+}
+
+export type NearestMarkerTarget = { coordinate: MapCoordinate; detailOnly: boolean };
+
+// Plan a camera move that shows the nearest markers without zooming out too far.
+// Detail-only markers (parking, automatic special stamps) vanish at overview zoom,
+// so they are never fitted together with distant points: if one is nearest, the
+// map focuses on it alone at detail zoom. Otherwise only always-visible markers
+// are fitted, so they stay visible at whatever zoom the fit picks.
+export function planNearestMarkerView(
+  targets: readonly NearestMarkerTarget[],
   center: MapCoordinate,
   count: number
-) {
-  const longitudeScale = Math.cos(center.latitude * Math.PI / 180);
-  const distance = ({ latitude, longitude }: MapCoordinate) =>
-    (latitude - center.latitude) ** 2 + (longitudeDistance(longitude, center.longitude) * longitudeScale) ** 2;
-  return markers
-    .map(({ coordinate }) => ({ coordinate, distance: distance(coordinate) }))
-    .sort((left, right) => left.distance - right.distance)
-    .slice(0, Math.max(0, count))
-    .map(({ coordinate }) => coordinate);
+): MapCoordinate[] {
+  const sorted = targets
+    .map(target => ({ ...target, distance: flatDistance(center, target.coordinate) }))
+    .sort((left, right) => left.distance - right.distance);
+  const nearest = sorted[0];
+  if (!nearest || count <= 0) return [];
+  if (nearest.detailOnly) return [nearest.coordinate];
+  return [center, ...sorted.filter(target => !target.detailOnly).slice(0, count).map(target => target.coordinate)];
 }
