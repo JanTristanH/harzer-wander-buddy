@@ -8,7 +8,7 @@ import {
   settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, shouldFitInitialViewport, visitFilterForBadgeGoal,
 } from '@/lib/badge-goal';
 import { useBadgeAlbum } from '@/lib/badges';
-import { filtersForRequestedStamp, MAP_DETAIL_LONGITUDE_DELTA, isMapStampVisible } from '@/lib/map-stamp-visibility';
+import { filtersForRequestedStamp, MAP_DETAIL_LONGITUDE_DELTA, isMapStampVisible, matchesMapVisitFilter, type VisitFilter } from '@/lib/map-stamp-visibility';
 import { isSpecialStamp, stampThemes, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
@@ -82,7 +82,6 @@ import { queryKeys, useGuestMapDataQuery, useMapDataQuery } from '@/lib/queries'
 import { cancelStampListQueries, shiftCachedVisitCount } from '@/lib/visit-count-cache';
 import { getMapSheetBottomOffset } from '@/lib/tab-bar-layout';
 
-type VisitFilter = 'all' | 'visited' | 'open';
 type MarkerKind = MapStamp['kind'] | MapParkingSpot['kind'];
 
 type Coordinate = {
@@ -890,15 +889,7 @@ export default function MapScreen() {
         return false;
       }
 
-      if (visitFilter === 'visited') {
-        return item.kind === 'visited-stamp';
-      }
-
-      if (visitFilter === 'open') {
-        return item.kind === 'open-stamp';
-      }
-
-      return true;
+      return matchesMapVisitFilter(item.kind, visitFilter);
     });
   }, [showStamps, stampItems, visitFilter, stampType, stampTheme, badgeGoalId, badgeGoal, goalStampIds]);
   const visibleStampItems = useMemo(() => filterMatchingStampItems.filter(item =>
@@ -1985,7 +1976,7 @@ export default function MapScreen() {
     setStampType(filters.type);
     setStampTheme(filters.theme);
     setShowStamps(true);
-    setVisitFilter('all');
+    setVisitFilter(current => matchesMapVisitFilter(requestedItem.kind, current) ? current : 'all');
     // A badge goal could hide the requested stamp.
     chooseBadgeGoal('');
     focusItemOnMap(requestedItem);
