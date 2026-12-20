@@ -1,5 +1,41 @@
 # Changelog
 
+## [2.4.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.3.0...app-v2.4.0) (2026-12-20)
+
+
+### Features
+
+* **app:** Aus Abzeichen zur Karte mit passendem Filter springen ([#320](https://github.com/JanTristanH/harzer-wander-buddy/issues/320)) ([8e826d3](https://github.com/JanTristanH/harzer-wander-buddy/commit/8e826d3e9f97363ff48586afcd3aadf91d2d739e))
+* **app:** Freunde-Tabs beim Wischen kontinuierlich mitbewegen ([#319](https://github.com/JanTristanH/harzer-wander-buddy/issues/319)) ([08ce5f7](https://github.com/JanTristanH/harzer-wander-buddy/commit/08ce5f767c51036d2afe4fdb2db9ba9770fa516d))
+* **app:** Ladehinweis zeigen, solange die Route nach neuen Tourpunkten neu berechnet wird ([#321](https://github.com/JanTristanH/harzer-wander-buddy/issues/321)) ([cf4b775](https://github.com/JanTristanH/harzer-wander-buddy/commit/cf4b7751eafb136f815eadf6850348c207ee3283))
+* **app:** Stationen der Tour-Ansicht wie im Bearbeitungsmodus anzeigen ([#324](https://github.com/JanTristanH/harzer-wander-buddy/issues/324)) ([579cca4](https://github.com/JanTristanH/harzer-wander-buddy/commit/579cca490779486ec391acaa9f1d7a566d4c1a3f))
+* **app:** Stempelheft-Auswahl in der Prüfansicht als Liste anzeigen ([#299](https://github.com/JanTristanH/harzer-wander-buddy/issues/299)) ([debe049](https://github.com/JanTristanH/harzer-wander-buddy/commit/debe049516665ee994ec1e1517ad8eeca8d218db))
+
+
+### Bug Fixes
+
+* **app:** Abzeichenauswahl beim Profil bearbeiten unter der Statusleiste freihalten ([#325](https://github.com/JanTristanH/harzer-wander-buddy/issues/325)) ([d479a65](https://github.com/JanTristanH/harzer-wander-buddy/commit/d479a6570f71dcc69d01e75327006db9de183f80))
+* **app:** animierten Stempel nicht mehr von der Aktionsleiste abschneiden ([#305](https://github.com/JanTristanH/harzer-wander-buddy/issues/305)) ([eefa7eb](https://github.com/JanTristanH/harzer-wander-buddy/commit/eefa7ebfb6588271dee26a062aaf76545e025b13))
+* **app:** Anmeldung bei Leerzeichen zwischen OAuth-Anbietern ermöglichen ([#322](https://github.com/JanTristanH/harzer-wander-buddy/issues/322)) ([5264d5c](https://github.com/JanTristanH/harzer-wander-buddy/commit/5264d5c593d63a89c64c496fa8bd412321672d5e))
+* **app:** Hinweis bei leerem Kartenausschnitt dezenter und mit kürzerem Zoom ([#323](https://github.com/JanTristanH/harzer-wander-buddy/issues/323)) ([8f6f9b4](https://github.com/JanTristanH/harzer-wander-buddy/commit/8f6f9b4ecd7cd20c7f4a05ade3d756f42232a612))
+* **app:** Installierte Build-Nummer in den technischen Details anzeigen ([#327](https://github.com/JanTristanH/harzer-wander-buddy/issues/327)) ([91e65e7](https://github.com/JanTristanH/harzer-wander-buddy/commit/91e65e7ff5521fab6d437f4a311d0533637b4538))
+* **app:** Platz für alle bisherigen Besuche beim Laden reservieren ([#318](https://github.com/JanTristanH/harzer-wander-buddy/issues/318)) ([b0200c8](https://github.com/JanTristanH/harzer-wander-buddy/commit/b0200c8b86048030a280d85509c61fdbfde77db8))
+* **app:** Schatten der Tourenkarten auf Android abrunden ([#326](https://github.com/JanTristanH/harzer-wander-buddy/issues/326)) ([fe2d41f](https://github.com/JanTristanH/harzer-wander-buddy/commit/fe2d41fd885cdc862793924272f7d9d5662e5727))
+* **app:** Touren-Kopfbereich ohne eigenen Hintergrund und Suche bei Buddy-Empfehlungen ([#306](https://github.com/JanTristanH/harzer-wander-buddy/issues/306)) ([140f1ea](https://github.com/JanTristanH/harzer-wander-buddy/commit/140f1ea3c8e6c053a5a517b904e78b308a5d4d27))
+
+
+### Performance Improvements
+
+* **app:** Android-APK-Größe um 25 % reduzieren ([#307](https://github.com/JanTristanH/harzer-wander-buddy/issues/307)) ([f6f95fe](https://github.com/JanTristanH/harzer-wander-buddy/commit/f6f95fecbe89e2bb34103f7b0d503e11a700a61a))
+* **app:** Android-Store-Builds mit R8 optimieren ([#304](https://github.com/JanTristanH/harzer-wander-buddy/issues/304)) ([10ba6f4](https://github.com/JanTristanH/harzer-wander-buddy/commit/10ba6f41cd4b281a1c297e1a8f55a124d413eb54))
+* **app:** Beim Hineinzoomen in die native Karte weniger Marker laden ([#316](https://github.com/JanTristanH/harzer-wander-buddy/issues/316)) ([e2f391d](https://github.com/JanTristanH/harzer-wander-buddy/commit/e2f391d5080bc6ea09cc49603c24cfa8b184bd3e))
+* **app:** Bestätigung beim Entfernen mehrerer Besuche schneller anzeigen ([#314](https://github.com/JanTristanH/harzer-wander-buddy/issues/314)) ([b623d47](https://github.com/JanTristanH/harzer-wander-buddy/commit/b623d47388555de22a559f680b5d4b008daa7ade))
+* **app:** Gastkarte beim ersten Öffnen schneller laden ([#315](https://github.com/JanTristanH/harzer-wander-buddy/issues/315)) ([d13bc31](https://github.com/JanTristanH/harzer-wander-buddy/commit/d13bc318a69c90c4193bca024e1e526699fa171f))
+* **app:** Sichere Sitzung in weniger Speicherblöcken ablegen ([#317](https://github.com/JanTristanH/harzer-wander-buddy/issues/317)) ([cca5d7e](https://github.com/JanTristanH/harzer-wander-buddy/commit/cca5d7ed25dbe33ca73f90f688c322b34fd1541a))
+* **app:** Stempel beim Heftscan schneller zuordnen und prüfen ([#309](https://github.com/JanTristanH/harzer-wander-buddy/issues/309)) ([0c6937f](https://github.com/JanTristanH/harzer-wander-buddy/commit/0c6937fea8021d79c03a31af068eaf0ce98db187))
+* **app:** Stempelliste während der Fortschrittsanimation entlasten ([#313](https://github.com/JanTristanH/harzer-wander-buddy/issues/313)) ([4473392](https://github.com/JanTristanH/harzer-wander-buddy/commit/4473392b036c9dd56518a88e9a87f761dcceab05))
+* **app:** Stempelstellen in Listen und Gruppenvergleichen schneller sortieren ([#308](https://github.com/JanTristanH/harzer-wander-buddy/issues/308)) ([67b40bf](https://github.com/JanTristanH/harzer-wander-buddy/commit/67b40bf40c3a3140fad5c506b4507bf0f74f9821))
+
 ## [2.3.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.2.0...app-v2.3.0) (2026-12-19)
 
 
