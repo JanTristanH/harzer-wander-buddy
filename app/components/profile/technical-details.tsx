@@ -1,4 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
+import { nativeBuildVersion } from 'expo-application';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import React, { useState } from 'react';
@@ -28,7 +29,7 @@ export function TechnicalDetails() {
       'App-Version',
       (!isWeb && Constants.nativeAppVersion) || Constants.expoConfig?.version || 'Nicht verfügbar',
     ],
-    ['Build-Nummer', (!isWeb && Constants.nativeBuildVersion) || unavailable],
+    ['Build-Nummer', (!isWeb && nativeBuildVersion) || unavailable],
     ['Expo-Runtime-Version', (!isWeb && Updates.runtimeVersion) || unavailable],
     [
       'Update-Channel',
