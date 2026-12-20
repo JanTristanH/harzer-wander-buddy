@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.3.1...cap-v3.4.0) (2026-12-20)
+
+
+### Features
+
+* **app:** Sonderstempel ohne Kartenstandort auflisten ([#338](https://github.com/JanTristanH/harzer-wander-buddy/issues/338)) ([d180c97](https://github.com/JanTristanH/harzer-wander-buddy/commit/d180c9771aa34cc2e003dcae4d4289d425b2fbd0))
+
 ## [3.3.1](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.3.0...cap-v3.3.1) (2026-12-20)
 
 
