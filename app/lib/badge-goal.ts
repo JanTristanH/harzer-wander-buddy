@@ -54,9 +54,20 @@ export function isBadgeGoalFitPending(fit: BadgeGoalFit) {
   return fit.request !== fit.handled;
 }
 
-/** Navigating to a specific stamp wins over a badge goal requested at the same time. */
-export function shouldApplyRequestedBadgeGoal(badgeGoal: string | undefined, stampId: string | undefined) {
-  return Boolean(badgeGoal && !stampId);
+/**
+ * Navigating to a specific stamp wins over a badge goal requested at the same time.
+ * Guests have no badge album, so a goal link does nothing for them.
+ */
+export function shouldApplyRequestedBadgeGoal(badgeGoal: string | undefined, stampId: string | undefined, isAuthenticated: boolean) {
+  return Boolean(isAuthenticated && badgeGoal && !stampId);
+}
+
+/**
+ * A pending zoom waits for the render of its own goal: effects in the same commit as an
+ * earlier effect that requested it still see the previous goal and its stamps.
+ */
+export function isBadgeGoalFitReady(fit: BadgeGoalFit, committedRequest: number) {
+  return isBadgeGoalFitPending(fit) && fit.request === committedRequest;
 }
 
 /** The first fit shows all map points, unless a badge goal zoom is still pending. */

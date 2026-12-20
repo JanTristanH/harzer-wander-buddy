@@ -1,6 +1,6 @@
 import {
   badgeGoalOptions, badgeGoalStampIds, initialBadgeGoalFit, isBadgeGoalFitPending, matchesBadgeGoal, requestBadgeGoalFit,
-  settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, shouldFitInitialViewport, visitFilterForBadgeGoal,
+  settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, shouldFitInitialViewport, visitFilterForBadgeGoal, isBadgeGoalFitReady,
 } from '@/lib/badge-goal';
 import type { BadgeAlbum, BadgeEntry } from '@/lib/badge-types';
 
@@ -90,9 +90,9 @@ describe('badge goal', () => {
   });
 
   it('lets stamp navigation win over a badge goal requested at the same time', () => {
-    expect(shouldApplyRequestedBadgeGoal('goethe', 'stamp-1')).toBe(false);
-    expect(shouldApplyRequestedBadgeGoal('goethe', undefined)).toBe(true);
-    expect(shouldApplyRequestedBadgeGoal(undefined, undefined)).toBe(false);
+    expect(shouldApplyRequestedBadgeGoal('goethe', 'stamp-1', true)).toBe(false);
+    expect(shouldApplyRequestedBadgeGoal('goethe', undefined, true)).toBe(true);
+    expect(shouldApplyRequestedBadgeGoal(undefined, undefined, true)).toBe(false);
 
     // The stamp cancels a goal zoom that is still pending.
     expect(isBadgeGoalFitPending(settleBadgeGoalFit(requestBadgeGoalFit(initialBadgeGoalFit)))).toBe(false);
@@ -112,5 +112,21 @@ describe('badge goal', () => {
     expect(shouldFitInitialViewport({ ready: false, fitted: false, goalFit: cleared })).toBe(false);
     expect(shouldFitInitialViewport({ ready: true, fitted: false, goalFit: cleared })).toBe(true);
     expect(shouldFitInitialViewport({ ready: true, fitted: true, goalFit: cleared })).toBe(false);
+  });
+
+  it('ignores a badge goal link for guests', () => {
+    expect(shouldApplyRequestedBadgeGoal('goethe', undefined, false)).toBe(false);
+  });
+
+  it('waits for the render of a new goal before zooming', () => {
+    // Goethe was zoomed to and its render committed.
+    const goethe = settleBadgeGoalFit(requestBadgeGoalFit(initialBadgeGoalFit));
+    const committed = goethe.request;
+    // A jump to the witch goal requests a zoom; later effects of the same commit still render Goethe.
+    const witch = requestBadgeGoalFit(goethe);
+    expect(isBadgeGoalFitReady(witch, committed)).toBe(false);
+    // The next render shows the witch goal.
+    expect(isBadgeGoalFitReady(witch, witch.request)).toBe(true);
+    expect(isBadgeGoalFitReady(settleBadgeGoalFit(witch), witch.request)).toBe(false);
   });
 });

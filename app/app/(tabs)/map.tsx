@@ -3,7 +3,7 @@ import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { BuddyColors, Design } from '@/constants/theme';
 import { StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
 import {
-  badgeGoalOptions, badgeGoalStampIds, initialBadgeGoalFit, isBadgeGoalFitPending, matchesBadgeGoal, requestBadgeGoalFit,
+  badgeGoalOptions, badgeGoalStampIds, initialBadgeGoalFit, isBadgeGoalFitPending, isBadgeGoalFitReady, matchesBadgeGoal, requestBadgeGoalFit,
   settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, shouldFitInitialViewport, visitFilterForBadgeGoal,
 } from '@/lib/badge-goal';
 import { useBadgeAlbum } from '@/lib/badges';
@@ -699,7 +699,7 @@ export default function MapScreen() {
   const requestedBadgeGoal = Array.isArray(params.badgeGoal) ? params.badgeGoal[0] : params.badgeGoal;
   // Changes with every jump from a badge, so the same goal applies again after it was removed here.
   const badgeGoalRequest = Array.isArray(params.goalRequest) ? params.goalRequest[0] : params.goalRequest;
-  const goalAlbum = useBadgeAlbum(undefined, Boolean(badgeGoalId || requestedBadgeGoal || isFilterOpen));
+  const goalAlbum = useBadgeAlbum(undefined, Boolean(badgeGoalId || isFilterOpen));
   const badgeGoal = goalAlbum.data?.entries.find(entry => entry.id === badgeGoalId);
   const goalStampIds = useMemo(() => badgeGoal ? badgeGoalStampIds(badgeGoal) : null, [badgeGoal]);
   const badgeGoalChoices = badgeGoalOptions(goalAlbum.data);
@@ -707,9 +707,12 @@ export default function MapScreen() {
   const goalFitRef = useRef(initialBadgeGoalFit);
   // Bumped on every request and cancellation so the zoom effects re-run.
   const [goalFitVersion, setGoalFitVersion] = useState(0);
+  // The request whose goal is rendered; the ref runs ahead until that render commits.
+  const [committedGoalFitRequest, setCommittedGoalFitRequest] = useState(0);
   const chooseBadgeGoal = useCallback((id: string) => {
     setBadgeGoalId(id);
     goalFitRef.current = id ? requestBadgeGoalFit(goalFitRef.current) : settleBadgeGoalFit(goalFitRef.current);
+    setCommittedGoalFitRequest(goalFitRef.current.request);
     setGoalFitVersion(version => version + 1);
     setVisitFilter(current => visitFilterForBadgeGoal(current, id));
     setSelectedExternalPlace(null);
@@ -1953,7 +1956,7 @@ export default function MapScreen() {
   }, [chooseBadgeGoal, focusItemOnMap, isMapReady, requestedStampId, stampItems, stampTheme, stampType]);
 
   useEffect(() => {
-    if (!requestedBadgeGoal || !shouldApplyRequestedBadgeGoal(requestedBadgeGoal, requestedStampId)) return;
+    if (!shouldApplyRequestedBadgeGoal(requestedBadgeGoal, requestedStampId, isAuthenticated) || !requestedBadgeGoal) return;
     // Start from a clean filter set so only the badge goal narrows the map, as in the list.
     chooseBadgeGoal(requestedBadgeGoal);
     setStampType('auto');
@@ -1962,15 +1965,20 @@ export default function MapScreen() {
     setShowStamps(true);
     setSearchQuery('');
     setSelectedItemId(null);
-  }, [badgeGoalRequest, chooseBadgeGoal, requestedBadgeGoal, requestedStampId]);
+  }, [badgeGoalRequest, chooseBadgeGoal, isAuthenticated, requestedBadgeGoal, requestedStampId]);
 
   useEffect(() => {
-    if (!isBadgeGoalFitPending(goalFitRef.current) || !isMapReady || !badgeGoal || !stampItems.length) return;
+    // Guests have no badge album, so a goal would hide every stamp.
+    if (!isAuthenticated && (badgeGoalId || isBadgeGoalFitPending(goalFitRef.current))) chooseBadgeGoal('');
+  }, [badgeGoalId, chooseBadgeGoal, isAuthenticated]);
+
+  useEffect(() => {
+    if (!isBadgeGoalFitReady(goalFitRef.current, committedGoalFitRequest) || !isMapReady || !badgeGoal || !stampItems.length) return;
     goalFitRef.current = settleBadgeGoalFit(goalFitRef.current);
     hasFittedInitialRegion.current = true;
     // Bring the goal stamps that the current filters show into view.
     fitCoordinates(visibleStampItems.map(item => item.coordinate));
-  }, [badgeGoal, fitCoordinates, goalFitVersion, isMapReady, stampItems, visibleStampItems]);
+  }, [badgeGoal, committedGoalFitRequest, fitCoordinates, goalFitVersion, isMapReady, stampItems, visibleStampItems]);
 
   useEffect(() => {
     if (!requestedParkingId) {
