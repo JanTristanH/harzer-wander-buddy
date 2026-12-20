@@ -4718,17 +4718,19 @@ export async function moderateReportedUser(accessToken: string, reportId: string
 }
 
 export type PendingProfilePicture = {
-  ID: string; name?: string; picture?: string; pendingPicture: string; pendingPictureSince?: string;
+  ID: string; name?: string; picture?: string; pendingPicture: string; pendingPictureHash: string;
+  pendingPictureSince?: string;
 };
 export async function fetchPendingProfilePictures(accessToken: string) {
   return fetchCollection<PendingProfilePicture>(accessToken, 'PendingProfilePictures', {
     orderBy: ['pendingPictureSince asc'], top: 100,
   });
 }
-/** `picture` must be the reviewed image; the server answers 409 if the owner changed it meanwhile. */
-export async function reviewProfilePicture(accessToken: string, userId: string, picture: string, approve: boolean) {
+/** Identifies the reviewed version; the server answers 409 if the picture changed meanwhile. */
+export async function reviewProfilePicture(accessToken: string, entry: PendingProfilePicture, approve: boolean) {
   return parseActionStringResult(await mutateOData(accessToken, buildUrl('reviewProfilePicture'), {
-    method: 'POST', body: JSON.stringify({ userId, picture, approve }),
+    method: 'POST',
+    body: JSON.stringify({ userId: entry.ID, picture: entry.pendingPicture, hash: entry.pendingPictureHash, approve }),
   }));
 }
 

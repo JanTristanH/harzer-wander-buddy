@@ -345,10 +345,11 @@ service api @(requires: 'authenticated-user') {
     @readonly
     @cds.redirection.target: false
     entity PendingProfilePictures as select from db.ExternalUsers {
-        key ID, name, picture, pendingPicture, pendingPictureSince
+        key ID, name, picture, pendingPicture, pendingPictureHash, pendingPictureSince
     } where pendingPicture is not null;
+    // `picture` and `hash` identify the reviewed version; a changed picture answers 409.
     @requires: 'admin'
-    action reviewProfilePicture(userId : String, picture : String, approve : Boolean) returns String;
+    action reviewProfilePicture(userId : String, picture : String, hash : String, approve : Boolean) returns String;
 
     action exportMyData() returns LargeString;
     action deleteMyAccount(confirmation : String) returns String;
@@ -387,6 +388,8 @@ service api @(requires: 'authenticated-user') {
         serverTime: Timestamp;
     };
 
+    // READ is narrowed in srv/profile-pictures.js to own images and approved profile pictures
+    // (admins: all). Submitted images cannot be changed.
     @restrict: [
         {
             grant: 'READ',

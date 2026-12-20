@@ -98,6 +98,7 @@ async function upsertExternalUser(claims = {}) {
   if (!claims.sub) return false;
   try {
     const db = await cds.connect.to("db");
+    let importPicture = false;
     const entry = await db.tx(async tx => {
       const { ExternalUsers } = db.entities;
       // Serialize profile synchronisation with deletion of an existing account.
@@ -126,27 +127,27 @@ async function upsertExternalUser(claims = {}) {
         name: keepName ? existingUser.name
           : providedName ?? (containsBlockedTerm(emailName) ? null : emailName) ?? 'Wanderbuddy',
         nickname: claims.nickname ?? existingUser?.nickname ?? null,
-        // A provider picture is held for review like an uploaded one (see community-safety.js).
+        // A provider picture is never published directly; it is copied and queued for review.
         picture: existingUser?.contentRestricted ? null : existingUser?.picture ?? null,
-        pendingPicture: existingUser?.contentRestricted ? null : existingUser?.pendingPicture
-          ?? (!existingUser?.picture && claims.picture && claims.picture !== existingUser?.rejectedPicture
-            ? claims.picture : null),
         sid: claims.sid ?? existingUser?.sid ?? null,
         sub: claims.sub,
         onboardingCompleted: existingUser?.onboardingCompleted ?? false,
         updated_at_iso_string: claims.updated_at ?? existingUser?.updated_at_iso_string ?? null,
       };
-      if (entry.pendingPicture && entry.pendingPicture !== existingUser?.pendingPicture) {
-        entry.pendingPictureSince = new Date().toISOString();
-      }
       if (!existingUser) {
         await tx.create(ExternalUsers).entries(entry);
       } else if (Object.keys(entry).some(key => existingUser[key] !== entry[key])) {
         await tx.update(ExternalUsers).set(entry).where({ ID: claims.sub });
       }
+      const { isEligibleForProviderPicture } = require('./profile-pictures');
+      importPicture = typeof claims.picture === 'string' && claims.picture
+        && isEligibleForProviderPicture({ ...existingUser, ...entry }, claims.picture);
       return entry;
     });
     if (!entry) return false;
+    // Not awaited: the copy must not delay the login.
+    if (importPicture) require('./profile-pictures').importProviderPicture(claims.sub, claims.picture)
+      .catch(() => console.error('Provider picture import failed'));
     setCachedExternalUserClaims(claims.sub, pickProfileClaimsFromExternalUser(entry));
     return true;
   } catch {

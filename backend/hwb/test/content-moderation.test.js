@@ -1,26 +1,59 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { test, before } = require('node:test');
 process.env.CDS_ENV = 'dev-basic';
 const cds = require('@sap/cds');
-for (const id of ['owner', 'viewer', 'reporter', 'admin']) {
+const sharp = require('sharp');
+for (const id of ['owner', 'viewer', 'reporter', 'other', 'admin']) {
   cds.env.requires.auth.users[id] = { password: 'pass', roles: ['authenticated-user', ...(id === 'admin' ? ['admin'] : [])] };
 }
 const server = cds.test('serve', 'all', '--in-memory');
-const { SELECT, INSERT } = cds.ql;
+const { SELECT, INSERT, UPDATE } = cds.ql;
 const { containsBlockedTerm } = require('../srv/content-filter');
+const pictures = require('../srv/profile-pictures');
 
-const request = (path, user, options = {}) => fetch(`${server.url}/odata/v4/api/${path}`, {
-  ...options, headers: { authorization: `Basic ${Buffer.from(`${user}:pass`).toString('base64')}`,
-    'content-type': 'application/json', ...options.headers },
+const auth = user => `Basic ${Buffer.from(`${user}:pass`).toString('base64')}`;
+const call = (version, route, user, options = {}) => fetch(`${server.url}/odata/${version}/api/${route}`, {
+  ...options, headers: { authorization: auth(user), 'content-type': 'application/json', ...options.headers },
 });
-const patch = (path, user, body) => request(path, user, { method: 'PATCH', body: JSON.stringify(body) });
-const post = (path, user, body) => request(path, user, { method: 'POST', body: JSON.stringify(body) });
-const pictureUrl = id => `https://hwb.example/odata/v2/api/Attachments/${id}/content`;
+const request = (route, user, options) => call('v4', route, user, options);
+const patch = (route, user, body) => request(route, user, { method: 'PATCH', body: JSON.stringify(body) });
+const post = (route, user, body) => request(route, user, { method: 'POST', body: JSON.stringify(body) });
 const APPROVED = 'https://hwb.example/approved.png';
+const row = id => SELECT.one.from('hwb.db.ExternalUsers').where({ ID: id });
+const fileExists = async id => !!await SELECT.one.from('hwb.db.Attachments_local').columns('ID').where({ ID: id });
+let color = 0;
+const png = () => sharp({ create: { width: 16, height: 16, channels: 3, background: { r: color++ % 255, g: 80, b: 40 } } })
+  .png().toBuffer();
+
+// Same two steps as the app: create the attachment, then upload its bytes.
+async function upload(user) {
+  const created = await post('Attachments', user, { filename: 'me.png', mimeType: 'image/png' });
+  assert.equal(created.status, 201, await created.clone().text());
+  const { ID } = await created.json();
+  const put = await request(`Attachments(${ID})/content`, user, { method: 'PUT', body: await png(),
+    headers: { 'content-type': 'image/png' } });
+  assert.equal(put.status, 204, await put.text());
+  return ID;
+}
+// Media reads through OData V4 and through the V2 adapter the app uses for pictures.
+async function mediaStatus(user, id) {
+  const v4 = (await request(`Attachments(${id})/content`, user)).status;
+  const v2 = (await call('v2', `Attachments/${id}/content`, user)).status;
+  assert.equal(v2, v4, `V2 and V4 agree for ${user}`);
+  return v4;
+}
 async function profileAs(user, id = 'owner') {
   const response = await request(`Users('${id}')?$select=ID,name,picture,pictureInReview`, user);
   return response.status === 200 ? response.json() : { status: response.status };
 }
+async function queueEntry(id) {
+  const queue = (await (await request('PendingProfilePictures', 'admin')).json()).value;
+  return queue.find(entry => entry.ID === id);
+}
+const review = (entry, approve, user = 'admin') => post('reviewProfilePicture', user,
+  { userId: entry.ID, picture: entry.pendingPicture, hash: entry.pendingPictureHash, approve });
 
 before(async () => {
   await server;
@@ -28,22 +61,62 @@ before(async () => {
     { ID: 'owner', name: 'Owner', picture: APPROVED, onboardingCompleted: true },
     { ID: 'viewer', name: 'Viewer', onboardingCompleted: true },
     { ID: 'reporter', name: 'Reporter', onboardingCompleted: true },
+    { ID: 'other', name: 'Other', onboardingCompleted: true },
+    { ID: 'admin', name: 'Admin', onboardingCompleted: true },
   ]);
 });
 
 test('name filter blocks offensive names, also disguised ones, and keeps ordinary names', () => {
-  for (const name of ['Hitler Fan', 'F.i.c.k dich', 'H1tler', 'fuuuuck', 'Nazi Tour', 'Scheiße', 'Arsch'])
+  for (const name of ['Hitler Fan', 'F.i.c.k dich', 'f i c k', 'H1tler', 'fuuuuck', 'Nazi Tour', 'Scheiße', 'Arsch', 'n1gger'])
     assert.equal(containsBlockedTerm(name), true, name);
-  for (const name of ['Hasselfelde Runde', 'Scunthorpe', 'Sascha', 'Torpedo', 'Therapist', 'Hurenberg', 'Tour Sa 12.5.'])
+  for (const name of ['Wernigerode', 'Knut Teichmann', 'Jan Eger', 'Hasselfelde Runde', 'Scunthorpe', 'Sascha',
+    'Torpedo', 'Therapist', 'Hurenberg', 'Tour Sa 12.5.', 'Johnny Depp'])
     assert.equal(containsBlockedTerm(name), false, name);
 });
+
+test('no stamp, parking spot, tour or catalogue name from the seeds is blocked', () => {
+  const root = path.join(__dirname, '..');
+  const names = new Set();
+  for (const file of ['hwb.db.Stampboxes.csv', 'hwb.db.ParkingSpots.csv', 'hwb.db.Tours.csv']) {
+    const rows = parseCsv(fs.readFileSync(path.join(root, 'db/doNotDeploy-data', file), 'utf8'));
+    const column = rows[0].indexOf('name');
+    for (const cells of rows.slice(1)) if (cells[column]) names.add(cells[column]);
+  }
+  const walk = value => {
+    if (Array.isArray(value)) return value.forEach(walk);
+    if (!value || typeof value !== 'object') return;
+    for (const [key, item] of Object.entries(value)) {
+      if (typeof item === 'string' && /name|title|label/i.test(key)) names.add(item);
+      else walk(item);
+    }
+  };
+  for (const file of ['catalogue/special-stamps.json', 'catalog/theme-booklets.json']) {
+    walk(JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')));
+  }
+  assert.ok(names.size > 500, `only ${names.size} names read`);
+  assert.deepEqual([...names].filter(containsBlockedTerm), []);
+});
+
+function parseCsv(text) {
+  const rows = [];
+  let cells = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quoted) {
+      if (char === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (char === '"') quoted = false; else cell += char;
+    } else if (char === '"') quoted = true;
+    else if (char === ',') { cells.push(cell); cell = ''; }
+    else if (char === '\n') { cells.push(cell); rows.push(cells); cells = []; cell = ''; }
+    else cell += char;
+  }
+  return rows;
+}
 
 test('blocked profile and tour names are rejected before they are published', async () => {
   let response = await patch("Users('owner')", 'owner', { name: 'Sieg Heil' });
   assert.equal(response.status, 400);
   assert.match(await response.text(), /nicht zulässigen Begriff/);
-  assert.equal((await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'owner' })).name, 'Owner');
-
+  assert.equal((await row('owner')).name, 'Owner');
   response = await post('Tours', 'owner', { name: 'Fick-Tour' });
   assert.equal(response.status, 400);
   response = await post('Tours', 'owner', { name: 'Brockenrunde' });
@@ -54,97 +127,237 @@ test('blocked profile and tour names are rejected before they are published', as
   assert.equal((await SELECT.one.from('hwb.db.Tours').where({ ID: tour.ID })).name, 'Brockenrunde');
 });
 
-test('a second account sees a new profile picture only after admin approval', async () => {
-  const first = pictureUrl(cds.utils.uuid());
-  let response = await patch("Users('owner')", 'owner', { name: 'Brockenfan', picture: first });
-  assert.equal(response.status, 200);
+test('a submitted picture stays private and unchangeable until an admin approves it', async () => {
+  const id = await upload('owner');
+  // Uploaded but not approved: only the owner (and admins) can read the bytes, also in lists.
+  assert.equal(await mediaStatus('viewer', id), 404);
+  assert.equal(await mediaStatus('owner', id), 200);
+  assert.equal(await mediaStatus('admin', id), 200);
+  const listed = (await (await request('Attachments?$select=ID', 'viewer')).json()).value;
+  assert.equal(listed.some(file => file.ID === id), false);
+
+  let response = await patch("Users('owner')", 'owner', { name: 'Brockenfan',
+    picture: `https://hwb.example/odata/v2/api/Attachments/${id}/content` });
+  assert.equal(response.status, 200, await response.clone().text());
   const saved = await response.json();
-  assert.equal(saved.picture, first);
+  assert.equal(saved.picture, `/odata/v2/api/Attachments/${id}/content`);
   assert.equal(saved.pictureInReview, true);
 
-  // Before approval: the owner sees the new picture, everyone else the approved one.
+  // The submitted bytes and the moderation fields cannot be changed by the owner.
+  response = await request(`Attachments(${id})/content`, 'owner', { method: 'PUT', body: await png(),
+    headers: { 'content-type': 'image/png' } });
+  assert.equal(response.status, 409);
+  assert.ok([400, 409].includes((await patch(`Attachments(${id})`, 'owner', { submittedAt: null })).status));
+  assert.ok((await SELECT.one.from('hwb.db.Attachments_local').columns('submittedAt').where({ ID: id })).submittedAt);
+  await patch("Users('owner')", 'owner', { pictureAttachment: id, pendingPictureHash: 'x', pictureOptOut: true });
+  const stored = await row('owner');
+  assert.equal(stored.pictureAttachment, null);
+  assert.equal(stored.pictureOptOut, false);
+  assert.equal(stored.pendingPictureAttachment, id);
+
+  // Before approval: others keep the approved picture everywhere, the owner sees the new one.
   const seen = await profileAs('viewer');
   assert.deepEqual([seen.name, seen.picture, seen.pictureInReview], ['Brockenfan', APPROVED, false]);
-  assert.equal((await profileAs('owner')).picture, first);
+  assert.equal((await profileAs('owner')).picture, saved.picture);
   const own = await (await request('getCurrentUser()', 'owner')).json();
-  assert.equal(own.picture, first);
-  assert.equal(own.pictureInReview, true);
-  assert.equal(own.pendingPicture, undefined);
-  // Saving the name again with the shown picture keeps the review request unchanged.
-  assert.equal((await patch("Users('owner')", 'owner', { name: 'Brockenfan', picture: first })).status, 200);
+  assert.deepEqual([own.picture, own.pictureInReview, own.pendingPictureHash], [saved.picture, true, undefined]);
+  const tour = await (await post('Tours', 'owner', { name: 'Runde zum Expand' })).json();
+  const expanded = await (await request(`Tours(${tour.ID})?$expand=creator($select=picture)`, 'viewer')).json();
+  assert.equal(expanded.creator.picture, APPROVED);
+  assert.equal(await mediaStatus('viewer', id), 404);
+
+  // Saving again with the shown picture keeps the request unchanged.
+  assert.equal((await patch("Users('owner')", 'owner', { name: 'Brockenfan', picture: saved.picture })).status, 200);
+  assert.equal((await row('owner')).pendingPictureAttachment, id);
 
   assert.equal((await request('PendingProfilePictures', 'viewer')).status, 403);
-  const queue = (await (await request('PendingProfilePictures', 'admin')).json()).value;
-  assert.deepEqual(queue.map(row => [row.ID, row.pendingPicture, row.picture]), [['owner', first, APPROVED]]);
+  const entry = await queueEntry('owner');
+  assert.equal(entry.pendingPicture, saved.picture);
+  assert.equal((await review(entry, true, 'viewer')).status, 403);
+  assert.equal((await review({ ...entry, pendingPictureHash: 'f'.repeat(64) }, true)).status, 409);
+  assert.equal((await review(entry, true)).status, 200);
 
-  response = await post('reviewProfilePicture', 'viewer', { userId: 'owner', picture: first, approve: true });
-  assert.equal(response.status, 403);
-  // An admin approves only the picture they looked at.
-  response = await post('reviewProfilePicture', 'admin', { userId: 'owner', picture: APPROVED, approve: true });
-  assert.equal(response.status, 409);
-  response = await post('reviewProfilePicture', 'admin', { userId: 'owner', picture: first, approve: true });
-  assert.equal(response.status, 200);
-
-  // After approval: the second account sees the new picture.
-  assert.equal((await profileAs('viewer')).picture, first);
+  // After approval: the second account sees and can load the new picture.
+  assert.equal((await profileAs('viewer')).picture, saved.picture);
+  assert.equal(await mediaStatus('viewer', id), 200);
   assert.equal((await profileAs('owner')).pictureInReview, false);
-  assert.equal((await (await request('PendingProfilePictures', 'admin')).json()).value.length, 0);
+  assert.equal(await queueEntry('owner'), undefined);
 });
 
-test('a rejected picture is deleted and never shown to others', async () => {
-  const approved = (await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'owner' })).picture;
-  const attachmentId = cds.utils.uuid();
-  await INSERT.into('hwb.db.Attachments_local').entries({ ID: attachmentId, createdBy: 'owner',
-    content: Buffer.from('image'), mimeType: 'image/png' });
-  const rejected = pictureUrl(attachmentId);
-  assert.equal((await patch("Users('owner')", 'owner', { picture: rejected })).status, 200);
-  assert.equal((await profileAs('viewer')).picture, approved);
+test('only own, unsubmitted uploads can be submitted', async () => {
+  const foreign = await upload('other');
+  const response = await patch("Users('owner')", 'owner', { picture: `/odata/v2/api/Attachments/${foreign}/content` });
+  assert.equal(response.status, 400);
+  // Other URLs (such as the login provider picture the app knows) are never published,
+  // but do not block saving the name.
+  const before = await row('owner');
+  assert.equal((await patch("Users('owner')", 'owner', { name: 'Brockenfan', picture: 'https://evil.example/x.png' })).status, 200);
+  const after = await row('owner');
+  assert.deepEqual([after.picture, after.pendingPicture], [before.picture, before.pendingPicture]);
+});
+const locked = async id => (await SELECT.one.from('hwb.db.Attachments_local').columns('submittedAt').where({ ID: id }))?.submittedAt;
 
-  const response = await post('reviewProfilePicture', 'admin', { userId: 'owner', picture: rejected, approve: false });
-  assert.equal(response.status, 200);
-  assert.ok(!await SELECT.one.from('hwb.db.Attachments_local').where({ ID: attachmentId }));
-  assert.equal((await profileAs('viewer')).picture, approved);
-  assert.equal((await profileAs('owner')).picture, approved);
+test('a rejection deletes only the submitted file and keeps the approved picture', async () => {
+  const approved = (await row('owner')).pictureAttachment;
+  const replaced = await upload('owner');
+  await patch("Users('owner')", 'owner', { picture: `/odata/v4/api/Attachments(${replaced})/content` });
+  const rejected = await upload('owner');
+  await patch("Users('owner')", 'owner', { picture: `/odata/v2/api/Attachments/${rejected}/content` });
+  // Choosing another picture before the review withdraws the first one: it stays private
+  // to the owner and unlocked, so onboarding can offer it again.
+  assert.equal(await fileExists(replaced), true);
+  assert.equal(await locked(replaced), null);
+  assert.equal(await mediaStatus('viewer', replaced), 404);
 
-  // Removing the own picture needs no review.
+  // Submitting the approved picture again only withdraws the pending one; it is not deleted.
+  const entry = await queueEntry('owner');
+  assert.equal(entry.pendingPicture, `/odata/v2/api/Attachments/${rejected}/content`);
+  assert.equal((await review(entry, false)).status, 200);
+  assert.equal(await fileExists(rejected), false);
+  assert.equal(await fileExists(approved), true);
+  assert.equal(await mediaStatus('viewer', approved), 200);
+  assert.equal((await profileAs('owner')).picture, `/odata/v2/api/Attachments/${approved}/content`);
+});
+
+test('changed bytes after submission are not approved', async () => {
+  const id = await upload('owner');
+  await patch("Users('owner')", 'owner', { picture: `/odata/v2/api/Attachments/${id}/content` });
+  const entry = await queueEntry('owner');
+  // Simulates a write that bypasses the service rules.
+  await UPDATE('hwb.db.Attachments_local').set({ content: await png() }).where({ ID: id });
+  assert.equal((await review(entry, true)).status, 409);
+  assert.equal(await mediaStatus('viewer', id), 404);
+  // Withdraw it again for the following tests.
+  await patch("Users('owner')", 'owner', { picture: (await row('owner')).picture });
+  assert.equal((await row('owner')).pendingPicture, null);
+  assert.equal(await locked(id), null);
+});
+
+test('removing the picture is immediate and stops later provider imports', async () => {
+  const approved = (await row('owner')).pictureAttachment;
   assert.equal((await patch("Users('owner')", 'owner', { picture: null })).status, 200);
-  assert.equal((await profileAs('viewer')).picture ?? null, null);
+  const stored = await row('owner');
+  assert.deepEqual([stored.picture, stored.pictureAttachment, stored.pictureOptOut], [null, null, true]);
+  assert.equal(await locked(approved), null);
+  assert.equal(await mediaStatus('viewer', approved), 404);
+  const fetchImpl = () => assert.fail('no import after "no picture"');
+  assert.equal(await pictures.importProviderPicture('owner', 'https://lh3.googleusercontent.com/a/owner', { fetchImpl }), false);
 });
 
-test('names and pictures from the login provider are filtered and held for review', async () => {
+test('names and pictures from the login provider are filtered, copied and held for review', async () => {
   const { upsertExternalUser } = require('../srv/auth-utils');
-  const providerPicture = 'https://provider.example/avatar.png';
   assert.equal(await upsertExternalUser({ sub: 'oauth-user', name: 'Arschloch', nickname: 'Hitler88',
-    email: 'max.muster@example.com', picture: providerPicture }), true);
-  let row = await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'oauth-user' });
-  assert.equal(row.name, 'Max Muster');
-  assert.equal(row.picture, null);
-  assert.equal(row.pendingPicture, providerPicture);
-
+    email: 'max.muster@example.com', picture: 'https://provider.example/avatar.png' }), true);
+  let user = await row('oauth-user');
+  assert.deepEqual([user.name, user.picture, user.pendingPicture], ['Max Muster', null, null]);
   await upsertExternalUser({ sub: 'oauth-rude-mail', email: 'fick.dich@example.com' });
-  assert.equal((await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'oauth-rude-mail' })).name, 'Wanderbuddy');
+  assert.equal((await row('oauth-rude-mail')).name, 'Wanderbuddy');
 
-  const response = await post('reviewProfilePicture', 'admin', { userId: 'oauth-user', picture: providerPicture, approve: false });
-  assert.equal(response.status, 200);
-  // The next login sync must not queue the rejected provider picture again.
-  require('../srv/auth-utils').clearExternalUserCaches('oauth-user');
-  await upsertExternalUser({ sub: 'oauth-user', email: 'max.muster@example.com', picture: providerPicture });
-  row = await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'oauth-user' });
-  assert.equal(row.picture, null);
-  assert.equal(row.pendingPicture, null);
+  // The provider picture is copied once into an own, locked attachment.
+  const url = 'https://lh3.googleusercontent.com/a/oauth-user';
+  const bytes = await png();
+  let fetched = 0;
+  const fetchImpl = async () => {
+    fetched++;
+    return new Response(bytes, { headers: { 'content-type': 'image/png', 'content-length': String(bytes.length) } });
+  };
+  assert.equal(await pictures.importProviderPicture('oauth-user', 'http://lh3.googleusercontent.com/a/x', { fetchImpl }), false);
+  assert.equal(await pictures.importProviderPicture('oauth-user', url, { fetchImpl }), true);
+  user = await row('oauth-user');
+  assert.equal(user.picture, null);
+  const file = await SELECT.one.from('hwb.db.Attachments_local').columns('createdBy', 'submittedAt')
+    .where({ ID: user.pendingPictureAttachment });
+  assert.equal(file.createdBy, 'oauth-user');
+  assert.ok(file.submittedAt);
+  assert.equal(await mediaStatus('viewer', user.pendingPictureAttachment), 404);
+
+  const entry = await queueEntry('oauth-user');
+  assert.equal((await review(entry, false)).status, 200);
+  assert.equal(await fileExists(user.pendingPictureAttachment), false);
+  // The next login does not import the rejected picture again.
+  assert.equal(await pictures.importProviderPicture('oauth-user', url, { fetchImpl }), false);
+  assert.equal(fetched, 1);
+  assert.equal((await row('oauth-user')).pendingPicture, null);
 });
 
-test('reporting and blocking keep working next to the review', async () => {
+test('an account takeover keeps the review state and a restriction removes pending pictures', async () => {
+  const { linkLegacyAccount } = require('../srv/legacy-account-link');
+  const login = id => ({ id, attr: { providerSubject: `supabase-${id}`, email: `${id}@takeover.example`, emailVerified: true } });
+  const fileFor = async owner => {
+    const ID = cds.utils.uuid();
+    await INSERT.into('hwb.db.Attachments_local').entries({ ID, createdBy: owner, content: await png(),
+      mimeType: 'image/png', submittedAt: new Date().toISOString() });
+    return ID;
+  };
+  // Pending picture and a rejected provider picture move to the legacy profile.
+  const pending = await fileFor('new-a');
+  await INSERT.into('hwb.db.ExternalUsers').entries([
+    { ID: 'auth0|legacy-a', email: 'new-a@takeover.example', name: 'Alt A' },
+    { ID: 'new-a', email: 'new-a@takeover.example', name: 'Neu A', pendingPicture: pictures.canonicalPath(pending),
+      pendingPictureAttachment: pending, pendingPictureHash: 'h', pendingPictureSince: new Date().toISOString(),
+      providerPictureSource: 'https://lh3.googleusercontent.com/a/rejected' },
+  ]);
+  await cds.tx(tx => linkLegacyAccount(tx, login('new-a')));
+  let legacy = await row('auth0|legacy-a');
+  assert.equal(legacy.pendingPictureAttachment, pending);
+  assert.equal(legacy.providerPictureSource, 'https://lh3.googleusercontent.com/a/rejected');
+  assert.equal((await SELECT.one.from('hwb.db.Attachments_local').where({ ID: pending })).createdBy, 'auth0|legacy-a');
+
+  // A restriction from the new login clears approved and pending pictures of the merged profile.
+  const shown = await fileFor('auth0|legacy-b');
+  const waiting = await fileFor('auth0|legacy-b');
+  await INSERT.into('hwb.db.ExternalUsers').entries([
+    { ID: 'auth0|legacy-b', email: 'new-b@takeover.example', name: 'Alt B', picture: pictures.canonicalPath(shown),
+      pictureAttachment: shown, pendingPicture: pictures.canonicalPath(waiting), pendingPictureAttachment: waiting,
+      pendingPictureHash: 'h' },
+    { ID: 'new-b', email: 'new-b@takeover.example', name: 'Neu B', contentRestricted: true },
+  ]);
+  await cds.tx(tx => linkLegacyAccount(tx, login('new-b')));
+  legacy = await row('auth0|legacy-b');
+  assert.deepEqual([legacy.contentRestricted, legacy.picture, legacy.pictureAttachment, legacy.pendingPicture],
+    [true, null, null, null]);
+  assert.equal(await mediaStatus('viewer', shown), 404);
+});
+
+test('the own data export contains the own moderation state', async () => {
+  const exported = JSON.parse((await (await post('exportMyData', 'owner', {})).json()).value);
+  for (const key of ['pictureOptOut', 'pendingPicture', 'pictureAttachment', 'providerPictureSource', 'contentRestricted']) {
+    assert.ok(key in exported.profile, key);
+  }
+});
+
+test('reporting, blocking and moderation keep working next to the review', async () => {
+  const id = await upload('owner');
+  await patch("Users('owner')", 'owner', { picture: pictures.canonicalPath(id) });
+  const entry = await queueEntry('owner');
   let response = await post('reportUser', 'reporter', { targetUser: 'owner', reason: 'Anstößiger Name' });
   assert.equal(response.status, 200);
   response = await post('blockUser', 'reporter', { targetUser: 'owner' });
   assert.equal(response.status, 200);
   assert.equal((await profileAs('reporter')).status, 404);
   const report = await SELECT.one.from('hwb.db.ContentReports').where({ targetUser: 'owner' });
-  await patch("Users('owner')", 'owner', { picture: pictureUrl(cds.utils.uuid()) });
   response = await post('moderateReportedUser', 'admin', { reportId: report.ID });
   assert.equal(response.status, 200);
-  const owner = await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'owner' });
-  assert.equal(owner.pendingPicture, null);
-  assert.equal(owner.contentRestricted, true);
+  const owner = await row('owner');
+  assert.deepEqual([owner.pendingPicture, owner.contentRestricted], [null, true]);
+  assert.equal(await fileExists(id), false);
+  // A restricted profile cannot get a picture approved.
+  await UPDATE('hwb.db.ExternalUsers').set({ pendingPicture: entry.pendingPicture, pendingPictureAttachment: id,
+    pendingPictureHash: entry.pendingPictureHash }).where({ ID: 'owner' });
+  assert.equal((await review(entry, true)).status, 409);
+});
+
+test('pictures uploaded before the review stay visible after the deployment', async () => {
+  const ID = cds.utils.uuid();
+  await INSERT.into('hwb.db.Attachments_local').entries({ ID, createdBy: 'other', content: await png(), mimeType: 'image/png' });
+  await UPDATE('hwb.db.ExternalUsers').set({ picture: `https://old-host.example/odata/v2/api/Attachments/${ID}/content` })
+    .where({ ID: 'other' });
+  assert.equal(await mediaStatus('viewer', ID), 404);
+  assert.ok(await pictures.backfillApprovedPictures() >= 1);
+  assert.equal((await row('other')).pictureAttachment, ID);
+  assert.equal(await mediaStatus('viewer', ID), 200);
+  // The backfilled picture is locked like a reviewed one.
+  const response = await request(`Attachments(${ID})/content`, 'other', { method: 'PUT', body: await png(),
+    headers: { 'content-type': 'image/png' } });
+  assert.equal(response.status, 409);
 });

@@ -64,11 +64,18 @@ entity ExternalUsers : cuid {
     name                  : String(255);
     nickname              : String(255);
     picture               : String(255);
-    // A new picture waits here until an admin approves it; others only see `picture`.
-    pendingPicture        : String(255);
-    pendingPictureSince   : Timestamp;
-    // Last rejected picture, so the login sync does not queue the same provider picture again.
-    rejectedPicture       : String(255);
+    // Moderation of profile pictures (srv/profile-pictures.js). Others only see `picture`;
+    // only the attachment in `pictureAttachment` is readable by other users.
+    pictureAttachment        : UUID;
+    pendingPicture           : String(255);
+    pendingPictureAttachment : UUID;
+    // SHA-256 of the submitted bytes; approval fails if they no longer match.
+    pendingPictureHash       : String(64);
+    pendingPictureSince      : Timestamp;
+    // Last provider picture URL that was imported or tried; it is never imported again.
+    providerPictureSource    : String(2048);
+    // The person chose "no picture"; the login sync must not import one.
+    pictureOptOut            : Boolean default false;
     sid                   : String(255);
     sub                   : String(255);
     onboardingCompleted   : Boolean default false;
@@ -79,6 +86,8 @@ entity ExternalUsers : cuid {
 
 entity Attachments_local : Attachments {
     compressionProfile : String(100) @readonly;
+    // Set when the image is submitted as profile picture; its content is immutable afterwards.
+    submittedAt        : Timestamp @readonly;
     
 }
 

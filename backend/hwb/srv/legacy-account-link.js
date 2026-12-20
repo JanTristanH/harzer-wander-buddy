@@ -23,7 +23,7 @@ async function findLegacyAccount(tx, login, { lock = false } = {}) {
   if (!login) return null;
   const ownLink = await tx.run(SELECT.one.from('hwb.db.AuthIdentities').where({ subject: login.subject }));
   if (ownLink) return null;
-  let query = SELECT.from('hwb.db.ExternalUsers').columns('ID', 'name', 'picture', 'pendingPicture', 'onboardingCompleted', 'contentRestricted')
+  let query = SELECT.from('hwb.db.ExternalUsers').columns('ID', 'name', 'picture', 'pendingPicture', 'providerPictureSource', 'onboardingCompleted', 'contentRestricted')
     .where('lower(email) =', login.email);
   if (lock) query = query.forUpdate();
   const matches = (await tx.run(query)).filter(row => row.ID !== login.id && isLegacyId(row.ID));
@@ -144,10 +144,20 @@ async function linkLegacyAccount(tx, user) {
   await mergeAccountData(tx, login.id, legacy.ID);
   const profile = {};
   // A moderation restriction on either profile survives the takeover.
-  if (current?.contentRestricted && !legacy.contentRestricted) Object.assign(profile, { contentRestricted: true, picture: null });
-  else if (!legacy.contentRestricted && !legacy.picture && current?.picture) profile.picture = current.picture;
-  else if (!legacy.contentRestricted && !legacy.picture && !legacy.pendingPicture && current?.pendingPicture) {
-    Object.assign(profile, { pendingPicture: current.pendingPicture, pendingPictureSince: current.pendingPictureSince });
+  const { PENDING_CLEARED } = require('./profile-pictures');
+  if (current?.contentRestricted || legacy.contentRestricted) {
+    // A restriction on either profile removes every picture, also pending ones.
+    Object.assign(profile, { contentRestricted: true, picture: null, pictureAttachment: null, ...PENDING_CLEARED });
+  } else {
+    if (!legacy.picture && current?.picture) {
+      Object.assign(profile, { picture: current.picture, pictureAttachment: current.pictureAttachment ?? null });
+    }
+    if (!legacy.pendingPicture && current?.pendingPicture) {
+      for (const key of Object.keys(PENDING_CLEARED)) profile[key] = current[key] ?? null;
+    }
+    // A rejected or tried provider picture and the choice "no picture" survive the takeover.
+    if (!legacy.providerPictureSource && current?.providerPictureSource) profile.providerPictureSource = current.providerPictureSource;
+    if (current?.pictureOptOut && !legacy.picture && !legacy.pendingPicture) profile.pictureOptOut = true;
   }
   if (!legacy.onboardingCompleted && current?.onboardingCompleted) profile.onboardingCompleted = true;
   if (Object.keys(profile).length) await tx.run(UPDATE('hwb.db.ExternalUsers').set(profile).where({ ID: legacy.ID }));

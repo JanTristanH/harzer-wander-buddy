@@ -133,9 +133,8 @@ module.exports = class api extends cds.ApplicationService {
         // The owner sees a picture that still waits for review; others get the approved one.
         currentUser.pictureInReview = !!currentUser.pendingPicture;
         if (currentUser.pendingPicture) currentUser.picture = currentUser.pendingPicture;
-        delete currentUser.pendingPicture;
-        delete currentUser.pendingPictureSince;
-        delete currentUser.rejectedPicture;
+        for (const key of ['pictureAttachment', 'pendingPicture', 'pendingPictureAttachment', 'pendingPictureHash',
+          'pendingPictureSince', 'providerPictureSource', 'pictureOptOut']) delete currentUser[key];
       }
       return currentUser;
     });
