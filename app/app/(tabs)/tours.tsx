@@ -1312,6 +1312,8 @@ const styles = StyleSheet.create({
     color: '#5d6f5d',
     fontSize: 12,
     lineHeight: 16,
+    // Taller touch target so the name link is easy to hit without opening the tour.
+    paddingVertical: 6,
     flexShrink: 1,
   },
   cardCreatorRow: {
