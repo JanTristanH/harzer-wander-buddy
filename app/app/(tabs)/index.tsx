@@ -447,9 +447,9 @@ export default function StampsScreen() {
     setToastVisible(false);
     const plan: RemovalPlan = [];
     try {
-      for (const stampId of targetIds) {
-        const visits = await fetchOwnStampings(accessToken, stampId, currentUserProfile.id);
-        if (visits.length > 0) plan.push({ stampId, visitIds: visits.map((visit) => visit.ID) });
+      const visits = await fetchOwnStampings(accessToken, targetIds, currentUserProfile.id);
+      for (const [stampId, visitIds] of visits) {
+        if (visitIds.length) plan.push({ stampId, visitIds });
       }
     } catch (nextError) {
       if (nextError instanceof Error && nextError.name === 'UnauthorizedError') {

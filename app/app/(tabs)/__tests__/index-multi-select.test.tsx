@@ -87,7 +87,7 @@ beforeEach(() => {
   mockCreate.mockImplementation(async (_token: string, id: string) => ({ ID: `visit-${id}` }));
   mockDelete.mockResolvedValue(null);
   mockInvalidate.mockResolvedValue(undefined);
-  mockVisits.mockResolvedValue([]);
+  mockVisits.mockResolvedValue(new Map());
 });
 afterEach(() => { jest.useRealTimers(); });
 
@@ -170,7 +170,7 @@ it('closes open swipe actions when tapping another row or switching filters', as
 });
 
 it('allows another visit and confirmed removal on a visited place', async () => {
-  mockVisits.mockResolvedValue([{ ID: 'visit-1' }]);
+  mockVisits.mockResolvedValue(new Map([['visited', ['visit-1']]]));
   await openScreen();
   await act(async () => { swipe('visited', -100); });
   expect(screen.getByRole('button', { name: 'Stempeln' })).toBeEnabled();
@@ -185,7 +185,7 @@ it('allows another visit and confirmed removal on a visited place', async () => 
 
   await act(async () => { swipe('visited', -100); });
   await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Stempel entfernen' })); });
-  expect(mockVisits).toHaveBeenCalledWith('test-token', 'visited', 'self');
+  expect(mockVisits).toHaveBeenCalledWith('test-token', ['visited'], 'self');
   expect(screen.getByText('1 Besuch an dieser Stempelstelle wird entfernt.')).toBeTruthy();
   expect(mockDelete).not.toHaveBeenCalled();
   await act(async () => { fireEvent.press(screen.getByText('Jetzt entfernen')); });
@@ -216,7 +216,7 @@ it('stamps every selected place including existing visits and exits selection', 
 });
 
 it('keeps visits when cancelled and removes all own visits after confirmation', async () => {
-  mockVisits.mockResolvedValue([{ ID: 'visit-1' }, { ID: 'visit-2' }]);
+  mockVisits.mockResolvedValue(new Map([['visited', ['visit-1', 'visit-2']]]));
   await openScreen();
   hold('visited');
   await act(async () => { fireEvent.press(screen.getByText('Entfernen (1)')); });
@@ -225,7 +225,7 @@ it('keeps visits when cancelled and removes all own visits after confirmation', 
   expect(screen.getByText('1 ausgewählt')).toBeTruthy();
   await act(async () => { fireEvent.press(screen.getByText('Entfernen (1)')); });
   await act(async () => { fireEvent.press(screen.getByText('Jetzt entfernen')); });
-  expect(mockVisits).toHaveBeenCalledWith('test-token', 'visited', 'self');
+  expect(mockVisits).toHaveBeenCalledWith('test-token', ['visited'], 'self');
   expect(mockDelete.mock.calls).toEqual([['test-token', 'visit-1'], ['test-token', 'visit-2']]);
   expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
 });
@@ -238,7 +238,6 @@ it('retains failed places for retry and permits an intentional repeated visit', 
   await act(async () => { jest.advanceTimersByTime(1250); });
   expect(screen.getByText('1 ausgewählt')).toBeTruthy();
   expect(screen.getByText('0 erledigt. 1 fehlgeschlagen. Bitte erneut versuchen.')).toBeTruthy();
-  mockVisits.mockResolvedValue([{ ID: 'already-created' }]);
   await act(async () => { fireEvent.press(screen.getByText('Stempeln (1)')); });
   await act(async () => { jest.advanceTimersByTime(1250); });
   expect(mockCreate).toHaveBeenCalledTimes(2);
