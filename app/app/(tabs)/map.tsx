@@ -2,7 +2,10 @@ import Svg, { Path } from 'react-native-svg';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { BuddyColors, Design } from '@/constants/theme';
 import { StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
-import { badgeGoalOptions, badgeGoalStampIds, isBadgeGoalFitPending, matchesBadgeGoal, nextBadgeGoalFitRequest, visitFilterForBadgeGoal } from '@/lib/badge-goal';
+import {
+  badgeGoalOptions, badgeGoalStampIds, initialBadgeGoalFit, isBadgeGoalFitPending, matchesBadgeGoal, requestBadgeGoalFit,
+  settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, visitFilterForBadgeGoal,
+} from '@/lib/badge-goal';
 import { useBadgeAlbum } from '@/lib/badges';
 import { filtersForRequestedStamp, MAP_DETAIL_LONGITUDE_DELTA, isMapStampVisible } from '@/lib/map-stamp-visibility';
 import { isSpecialStamp, stampThemes, type StampTypeFilter } from '@/lib/stamp-catalog';
@@ -700,12 +703,13 @@ export default function MapScreen() {
   const badgeGoal = goalAlbum.data?.entries.find(entry => entry.id === badgeGoalId);
   const goalStampIds = useMemo(() => badgeGoal ? badgeGoalStampIds(badgeGoal) : null, [badgeGoal]);
   const badgeGoalChoices = badgeGoalOptions(goalAlbum.data);
+  // A ref, so stamp navigation can cancel the zoom before later effects of the same commit run.
+  const goalFitRef = useRef(initialBadgeGoalFit);
   const [goalFitRequest, setGoalFitRequest] = useState(0);
-  const handledGoalFitRef = useRef(0);
-  const goalFitPending = isBadgeGoalFitPending(goalFitRequest, handledGoalFitRef.current);
   const chooseBadgeGoal = useCallback((id: string) => {
     setBadgeGoalId(id);
-    setGoalFitRequest(current => nextBadgeGoalFitRequest(current, id));
+    goalFitRef.current = id ? requestBadgeGoalFit(goalFitRef.current) : settleBadgeGoalFit(goalFitRef.current);
+    setGoalFitRequest(goalFitRef.current.request);
     setVisitFilter(current => visitFilterForBadgeGoal(current, id));
     setSelectedExternalPlace(null);
   }, []);
@@ -1113,7 +1117,7 @@ export default function MapScreen() {
 
   useEffect(() => {
     // A pending badge goal fits the map to its stamps instead.
-    if (!isMapReady || !data || hasFittedInitialRegion.current || goalFitPending) {
+    if (!isMapReady || !data || hasFittedInitialRegion.current || isBadgeGoalFitPending(goalFitRef.current)) {
       return;
     }
 
@@ -1122,7 +1126,7 @@ export default function MapScreen() {
       fitCoordinates(coordinates);
       hasFittedInitialRegion.current = true;
     }
-  }, [data, fitCoordinates, goalFitPending, isMapReady, parkingItems, stampItems]);
+  }, [data, fitCoordinates, goalFitRequest, isMapReady, parkingItems, stampItems]);
 
   const localSearchResults = useMemo(() => {
     const normalizedQuery = normalizeSearchValue(searchQuery);
@@ -1948,7 +1952,7 @@ export default function MapScreen() {
   }, [chooseBadgeGoal, focusItemOnMap, isMapReady, requestedStampId, stampItems, stampTheme, stampType]);
 
   useEffect(() => {
-    if (!requestedBadgeGoal) return;
+    if (!requestedBadgeGoal || !shouldApplyRequestedBadgeGoal(requestedBadgeGoal, requestedStampId)) return;
     // Start from a clean filter set so only the badge goal narrows the map, as in the list.
     chooseBadgeGoal(requestedBadgeGoal);
     setStampType('auto');
@@ -1957,15 +1961,15 @@ export default function MapScreen() {
     setShowStamps(true);
     setSearchQuery('');
     setSelectedItemId(null);
-  }, [badgeGoalRequest, chooseBadgeGoal, requestedBadgeGoal]);
+  }, [badgeGoalRequest, chooseBadgeGoal, requestedBadgeGoal, requestedStampId]);
 
   useEffect(() => {
-    if (!goalFitPending || !isMapReady || !badgeGoal || !stampItems.length) return;
-    handledGoalFitRef.current = goalFitRequest;
+    if (!isBadgeGoalFitPending(goalFitRef.current) || !isMapReady || !badgeGoal || !stampItems.length) return;
+    goalFitRef.current = settleBadgeGoalFit(goalFitRef.current);
     hasFittedInitialRegion.current = true;
     // Bring the goal stamps that the current filters show into view.
     fitCoordinates(visibleStampItems.map(item => item.coordinate));
-  }, [badgeGoal, fitCoordinates, goalFitPending, goalFitRequest, isMapReady, stampItems, visibleStampItems]);
+  }, [badgeGoal, fitCoordinates, goalFitRequest, isMapReady, stampItems, visibleStampItems]);
 
   useEffect(() => {
     if (!requestedParkingId) {

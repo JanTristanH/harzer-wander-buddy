@@ -1,5 +1,6 @@
 import {
-  badgeGoalOptions, badgeGoalStampIds, isBadgeGoalFitPending, matchesBadgeGoal, nextBadgeGoalFitRequest, visitFilterForBadgeGoal,
+  badgeGoalOptions, badgeGoalStampIds, initialBadgeGoalFit, isBadgeGoalFitPending, matchesBadgeGoal, requestBadgeGoalFit,
+  settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, visitFilterForBadgeGoal,
 } from '@/lib/badge-goal';
 import type { BadgeAlbum, BadgeEntry } from '@/lib/badge-types';
 
@@ -70,17 +71,31 @@ describe('badge goal', () => {
   });
 
   it('zooms again when the same goal is requested repeatedly and cancels the zoom when cleared', () => {
-    let request = nextBadgeGoalFitRequest(0, 'goethe');
-    expect(isBadgeGoalFitPending(request, 0)).toBe(true);
-    const handled = request;
-    expect(isBadgeGoalFitPending(request, handled)).toBe(false);
+    let fit = requestBadgeGoalFit(initialBadgeGoalFit);
+    expect(isBadgeGoalFitPending(fit)).toBe(true);
+    fit = settleBadgeGoalFit(fit);
+    expect(isBadgeGoalFitPending(fit)).toBe(false);
 
-    request = nextBadgeGoalFitRequest(request, 'goethe');
-    expect(isBadgeGoalFitPending(request, handled)).toBe(true);
+    fit = requestBadgeGoalFit(fit);
+    expect(isBadgeGoalFitPending(fit)).toBe(true);
+    fit = settleBadgeGoalFit(fit); // cleared before the map zoomed
+    expect(isBadgeGoalFitPending(fit)).toBe(false);
+  });
 
-    request = nextBadgeGoalFitRequest(request, '');
-    expect(request).toBe(0);
-    expect(isBadgeGoalFitPending(request, handled)).toBe(false);
+  it('zooms for a goal chosen after a goal was zoomed to and then cleared', () => {
+    let fit = settleBadgeGoalFit(requestBadgeGoalFit(initialBadgeGoalFit)); // chosen and zoomed
+    fit = settleBadgeGoalFit(fit); // "Kein Ziel" or a single stamp
+    fit = requestBadgeGoalFit(fit); // next goal
+    expect(isBadgeGoalFitPending(fit)).toBe(true);
+  });
+
+  it('lets stamp navigation win over a badge goal requested at the same time', () => {
+    expect(shouldApplyRequestedBadgeGoal('goethe', 'stamp-1')).toBe(false);
+    expect(shouldApplyRequestedBadgeGoal('goethe', undefined)).toBe(true);
+    expect(shouldApplyRequestedBadgeGoal(undefined, undefined)).toBe(false);
+
+    // The stamp cancels a goal zoom that is still pending.
+    expect(isBadgeGoalFitPending(settleBadgeGoalFit(requestBadgeGoalFit(initialBadgeGoalFit)))).toBe(false);
   });
 
   it('drops a visited-only filter that would hide every goal stamp', () => {

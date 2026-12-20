@@ -34,11 +34,27 @@ export function visitFilterForBadgeGoal<T extends string>(visitFilter: T | 'visi
   return goalId && visitFilter === 'visited' ? 'all' : visitFilter;
 }
 
-/** Every chosen goal asks for a new zoom, even the one that is already active; clearing cancels it. */
-export function nextBadgeGoalFitRequest(current: number, goalId: string) {
-  return goalId ? current + 1 : 0;
+/**
+ * Zoom requests for badge goals. `request` only grows, so a goal chosen after a cancelled one
+ * always counts as new; `handled` catches up once the map zoomed or the request was cancelled.
+ */
+export type BadgeGoalFit = { request: number; handled: number };
+export const initialBadgeGoalFit: BadgeGoalFit = { request: 0, handled: 0 };
+
+export function requestBadgeGoalFit(fit: BadgeGoalFit): BadgeGoalFit {
+  return { request: fit.request + 1, handled: fit.handled };
 }
 
-export function isBadgeGoalFitPending(request: number, handled: number) {
-  return request > 0 && request !== handled;
+/** The map zoomed to the goal, or the zoom is no longer wanted. */
+export function settleBadgeGoalFit(fit: BadgeGoalFit): BadgeGoalFit {
+  return { request: fit.request, handled: fit.request };
+}
+
+export function isBadgeGoalFitPending(fit: BadgeGoalFit) {
+  return fit.request !== fit.handled;
+}
+
+/** Navigating to a specific stamp wins over a badge goal requested at the same time. */
+export function shouldApplyRequestedBadgeGoal(badgeGoal: string | undefined, stampId: string | undefined) {
+  return Boolean(badgeGoal && !stampId);
 }
