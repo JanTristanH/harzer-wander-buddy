@@ -1,6 +1,7 @@
 import { subscribeStampingSuccess } from '@/lib/stamping-feedback';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import React from 'react';
+import { AppState } from 'react-native';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 
@@ -29,6 +30,8 @@ const mockStamps = [
 
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
+  // Focus = mounted, blur = unmounted; the screens render without a navigator.
+  useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(effect, [effect]),
   useScrollToTop: jest.fn(),
 }));
 
@@ -154,6 +157,41 @@ it('keeps the booklet scanner button hidden while the finger rests mid-drag', as
   act(() => jest.advanceTimersByTime(150));
   expect(button()).toBeNull();
   act(() => jest.advanceTimersByTime(100));
+  expect(button()).toBeTruthy();
+});
+
+it('shows the booklet scanner button again after a cancelled drag without an end event', async () => {
+  // Android sends no onScrollEndDrag when the gesture is cancelled (ACTION_CANCEL).
+  await openScreen();
+  const button = () => screen.queryByLabelText('Stempelheft per Kamera erfassen');
+  const nativeEvent = { contentOffset: { x: 0, y: 100 }, contentSize: { width: 390, height: 900 }, layoutMeasurement: { width: 390, height: 600 } };
+
+  fireEvent(screen.getByTestId('stamp-list'), 'scrollBeginDrag', { nativeEvent });
+  fireEvent.scroll(screen.getByTestId('stamp-list'), { nativeEvent });
+  act(() => jest.advanceTimersByTime(1400));
+  expect(button()).toBeNull();
+  act(() => jest.advanceTimersByTime(100));
+  expect(button()).toBeTruthy();
+});
+
+it('ends a drag when momentum stops or the app is interrupted', async () => {
+  await openScreen();
+  // React Native's Jest preset mocks AppState; replay its registered change listeners.
+  const appStateListeners = jest.mocked(AppState.addEventListener).mock.calls
+    .filter(([type]) => type === 'change')
+    .map(([, listener]) => listener as (state: string) => void);
+  const button = () => screen.queryByLabelText('Stempelheft per Kamera erfassen');
+  const list = () => screen.getByTestId('stamp-list');
+  const nativeEvent = { contentOffset: { x: 0, y: 100 }, contentSize: { width: 390, height: 900 }, layoutMeasurement: { width: 390, height: 600 } };
+
+  fireEvent(list(), 'scrollBeginDrag', { nativeEvent });
+  fireEvent(list(), 'momentumScrollEnd', { nativeEvent });
+  act(() => jest.advanceTimersByTime(200));
+  expect(button()).toBeTruthy();
+
+  fireEvent(list(), 'scrollBeginDrag', { nativeEvent });
+  act(() => appStateListeners.forEach((listener) => listener('background')));
+  act(() => jest.advanceTimersByTime(200));
   expect(button()).toBeTruthy();
 });
 
