@@ -23,7 +23,7 @@ const mockRefreshStart = jest.fn(), mockRefreshStop = jest.fn();
 jest.mock('expo-web-browser', () => ({ maybeCompleteAuthSession: jest.fn() }));
 jest.mock('expo-auth-session', () => ({ makeRedirectUri: () => 'harzerwanderbuddyapp://auth/callback' }));
 jest.mock('expo-linking', () => ({ addEventListener: (_event: string, listener: typeof mockLinkListener) => { mockLinkListener = listener; return { remove: jest.fn() }; }, getInitialURL: async () => null }));
-jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'sso', supabaseUrl: 'https://test.supabase.co', supabaseOAuthProviders: '' }, getMissingConfig: () => [] }));
+jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'sso', supabaseUrl: 'https://test.supabase.co', supabaseOAuthProviders: [] }, getMissingConfig: () => [] }));
 jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOffline: mockOffline }) }));
 jest.mock('@/lib/auth-storage', () => ({ clearLegacyAuthStorage: async () => {}, authStorage: {
   getItem: async (k: string) => mockStorage.get(k) ?? null,

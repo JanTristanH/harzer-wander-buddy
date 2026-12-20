@@ -39,7 +39,8 @@ export const appConfig = {
   authMode: process.env.EXPO_PUBLIC_AUTH_MODE === 'basic' ? 'basic' : 'sso',
   supabaseUrl: readConfig('supabaseUrl', process.env.EXPO_PUBLIC_SUPABASE_URL),
   supabasePublishableKey: readConfig('supabasePublishableKey', process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY),
-  supabaseOAuthProviders: readConfig('supabaseOAuthProviders', process.env.EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS),
+  supabaseOAuthProviders: readConfig('supabaseOAuthProviders', process.env.EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS)
+    .split(',').map(provider => provider.trim()).filter(Boolean),
 } as const;
 
 export function getMissingConfig() {
