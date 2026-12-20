@@ -26,8 +26,14 @@ import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
 import { parseActiveNotices } from '@/lib/stamp-notices';
 import {
+  formatRouteOrder,
+  routeStopEntries,
   routeStops,
 } from '@/lib/tour-automation';
+
+/** Blue route-order badge, shared with the tour editor's map and stations list. */
+export const ROUTE_ORDER_BADGE_COLOR = '#2f7dd7';
+const ORDER_BADGE_TRACKS_VIEW_CHANGES_MS = 250;
 
 export function usePlannerColors() {
   return {
@@ -239,6 +245,7 @@ export function TourRouteMap({
   fullHeight = false,
   sheetHeight,
   onShowRoute,
+  showOrderBadges = false,
 }: {
   route: HikingRouteResult;
   points: PointOfInterest[];
@@ -248,6 +255,8 @@ export function TourRouteMap({
   fullHeight?: boolean;
   sheetHeight?: number;
   onShowRoute?: () => void;
+  /** Show the route order (A, B, …) above each stop like the tour editor. */
+  showOrderBadges?: boolean;
 }) {
   const ref = useRef<MapViewRef | null>(null);
   const { height } = useWindowDimensions();
@@ -274,6 +283,21 @@ export function TourRouteMap({
     ],
     [points, route]
   );
+  const orderLabels = useMemo(() => {
+    const positions = new Map<string, number[]>();
+    for (const { point, position } of routeStopEntries(route, points))
+      positions.set(point.ID, [...(positions.get(point.ID) ?? []), position]);
+    return new Map(
+      [...positions].map(([id, list]) => [id, [...new Set(list.map(formatRouteOrder))].join('/')])
+    );
+  }, [points, route]);
+  // Android snapshots custom marker views; track changes only until they have rendered.
+  const [tracksBadgeChanges, setTracksBadgeChanges] = useState(true);
+  useEffect(() => {
+    setTracksBadgeChanges(true);
+    const timeout = setTimeout(() => setTracksBadgeChanges(false), ORDER_BADGE_TRACKS_VIEW_CHANGES_MS);
+    return () => clearTimeout(timeout);
+  }, [orderLabels]);
   const [ready, setReady] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(true);
   const [fraction, setFraction] = useState(1);
@@ -430,6 +454,27 @@ export function TourRouteMap({
               </Marker>
             );
           })}
+        {showOrderBadges && stops
+          .filter(
+            (point) =>
+              point.latitude !== undefined && point.longitude !== undefined && orderLabels.has(point.ID)
+          )
+          .map((point) => (
+            <Marker
+              key={`order-badge:${point.ID}:${orderLabels.get(point.ID)}`}
+              anchor={{ x: 0.5, y: 1 }}
+              coordinate={{ latitude: point.latitude!, longitude: point.longitude! }}
+              tracksViewChanges={tracksBadgeChanges}
+              selectionOverlay
+              zIndex={30}>
+              <View collapsable={false} pointerEvents="none" style={ui.orderBadgeWrap}>
+                <View testID="tour-map-order-badge" style={ui.orderBadge}>
+                  <Feather color="#f5f3ee" name="map-pin" size={9} />
+                  <Text style={ui.orderBadgeLabel}>{orderLabels.get(point.ID)}</Text>
+                </View>
+              </View>
+            </Marker>
+          ))}
       </MapView>
       {segments.length > 0 && (
         <View pointerEvents="none" style={ui.routeLegend}>
@@ -543,6 +588,33 @@ export const ui = StyleSheet.create({
     paddingHorizontal: 5,
   },
   markerText: { color: '#fff', fontWeight: '700', fontSize: 12 },
+  // Same geometry as the tour editor's in-tour marker badge.
+  orderBadgeWrap: {
+    width: 58,
+    height: 62,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  orderBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 1,
+    minWidth: 22,
+    borderRadius: 999,
+    backgroundColor: ROUTE_ORDER_BADGE_COLOR,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  orderBadgeLabel: {
+    color: '#f5f3ee',
+    fontSize: 8,
+    lineHeight: 10,
+    fontWeight: '700',
+  },
   proposal: { marginTop: -16, borderRadius: 24, padding: 20, gap: 12 },
   grabber: {
     width: 34,

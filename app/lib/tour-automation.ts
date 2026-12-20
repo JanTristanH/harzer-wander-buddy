@@ -1,5 +1,6 @@
 import { parseRoutePositionString } from '@/lib/tour-route';
-import type { HikingRouteResult, PointOfInterest } from '@/lib/api';
+import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
+import { formatRouteLeg } from '@/lib/tour-leg-format';
 
 export type RouteCoordinate = { latitude: number; longitude: number };
 
@@ -11,14 +12,90 @@ export function routeStops(
   route: HikingRouteResult,
   points: PointOfInterest[]
 ) {
-  const ids = [
-    route.path[0]?.travelTime?.fromPoi,
-    ...route.path.map((link) => link.travelTime?.toPoi),
-  ];
+  return routeStopEntries(route, points).map((entry) => entry.point);
+}
+
+export type RouteLeg = NonNullable<HikingRouteResult['path'][number]['travelTime']>;
+
+export type RouteStopEntry = {
+  point: PointOfInterest;
+  /** Position in the route, starting at 1 for the start point. */
+  position: number;
+  /** Leg that arrives at this stop; null for the start point or an unknown leg. */
+  leg: RouteLeg | null;
+  isStart: boolean;
+};
+
+/**
+ * Stops in route order together with the leg that leads to each stop.
+ * Missing legs never drop a known endpoint: a leg whose start is not the
+ * previous stop adds that start as its own stop with an unknown leg.
+ */
+export function routeStopEntries(
+  route: HikingRouteResult,
+  points: PointOfInterest[]
+): RouteStopEntry[] {
+  const path = [...route.path].sort((left, right) => left.rank - right.rank);
   const byId = new Map(points.map((point) => [point.ID, point]));
-  return ids
-    .map((id) => (id ? byId.get(id) : undefined))
-    .filter((point): point is PointOfInterest => Boolean(point));
+  const stops: { id: string; leg: RouteLeg | null }[] = [];
+  for (const { travelTime } of path) {
+    if (!travelTime) continue;
+    const { fromPoi, toPoi } = travelTime;
+    if (fromPoi && stops[stops.length - 1]?.id !== fromPoi) stops.push({ id: fromPoi, leg: null });
+    if (toPoi) stops.push({ id: toPoi, leg: fromPoi ? travelTime : null });
+  }
+  return stops.flatMap(({ id, leg }, index) => {
+    const point = byId.get(id);
+    return point ? [{ point, position: index + 1, leg, isStart: index === 0 }] : [];
+  });
+}
+
+/** Letters used for the route order: A, B, …, Z, AA, AB, … */
+export function formatRouteOrder(position: number) {
+  if (!Number.isFinite(position) || position <= 0) return '?';
+  let value = Math.floor(position);
+  let label = '';
+  while (value > 0) {
+    value -= 1;
+    label = String.fromCharCode(65 + (value % 26)) + label;
+    value = Math.floor(value / 26);
+  }
+  return label;
+}
+
+/** Status label of a stop, matching the stations list in the tour editor. */
+export function routeStopStatus(point: PointOfInterest, stamp?: Pick<Stampbox, 'hasVisited'>) {
+  if (point.poiType === 'parking') return 'Parkplatz';
+  if (!stamp) return null;
+  return stamp.hasVisited ? 'Besucht' : 'Unbesucht';
+}
+
+/** Leg line below a stop: "Startpunkt" or the editor's leg metrics. */
+export function routeStopLegLabel(entry: Pick<RouteStopEntry, 'isStart' | 'leg'>) {
+  return entry.isStart ? 'Startpunkt' : formatRouteLeg(entry.leg);
+}
+
+/** Title of a stop: stamp number and name, as in the tour editor. */
+export function routeStopTitle(point: PointOfInterest) {
+  return `${point.poiType !== 'parking' && point.stampNumber ? `#${point.stampNumber} · ` : ''}${point.name}`;
+}
+
+/** Screen reader label with everything the row shows visually. */
+export function routeStopAccessibilityLabel(
+  entry: RouteStopEntry,
+  index: number,
+  count: number,
+  status: string | null
+) {
+  const role = index === 0 ? 'Start' : index === count - 1 ? 'Ziel' : `Station ${index}`;
+  const leg = entry.isStart
+    ? 'Startpunkt'
+    : entry.leg
+      ? `Etappe ${formatRouteLeg(entry.leg).replace(/ • /g, ', ').replace(/↑/g, 'Aufstieg ').replace(/↓/g, 'Abstieg ')}`
+      : 'Etappe unbekannt';
+  return [`${role} ${formatRouteOrder(entry.position)}: ${routeStopTitle(entry.point)}`, status, leg]
+    .filter(Boolean)
+    .join(', ') + '. Öffnen';
 }
 
 export function routeName(
