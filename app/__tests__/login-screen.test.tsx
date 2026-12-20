@@ -8,7 +8,9 @@ jest.mock('expo-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => children,
   Redirect: () => null,
   useRouter: () => ({ canGoBack: () => false, back: jest.fn(), replace: jest.fn() }),
+  useLocalSearchParams: () => ({ mode: mockRequestedMode }),
 }));
+let mockRequestedMode: string | undefined;
 
 jest.mock('@/lib/onboarding-plan-draft', () => ({ readOnboardingPlanDraft: jest.fn().mockResolvedValue(null) }));
 
@@ -40,7 +42,16 @@ function buildAuth(overrides: Partial<ReturnType<typeof useAuth>> = {}) {
   } as unknown as ReturnType<typeof useAuth>;
 }
 
-beforeEach(() => { mockAuthMode = 'sso'; mockProviders = []; });
+beforeEach(() => { mockAuthMode = 'sso'; mockProviders = []; mockRequestedMode = undefined; });
+
+it('opens the registration first when a guest wants to save a planned round', () => {
+  mockRequestedMode = 'signup';
+  const signup = jest.fn();
+  mockUseAuth.mockReturnValue(buildAuth({ signup }));
+  render(<LoginScreen />);
+  expect(screen.getByRole('tab', { name: 'Registrieren', selected: true })).toBeTruthy();
+  expect(screen.getByText('Dein neues Konto')).toBeTruthy();
+});
 
 describe('LoginScreen user interaction', () => {
 

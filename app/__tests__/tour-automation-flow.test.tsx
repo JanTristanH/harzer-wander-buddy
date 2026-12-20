@@ -149,8 +149,8 @@ function result(id: string) {
 async function chooseStart() {
   expect(screen.getByText("Wo startest du?")).toBeTruthy();
   fireEvent.changeText(screen.getByLabelText("Parkplatz suchen"), "Wald");
+  // Choosing a start moves on by itself.
   fireEvent.press(screen.getByText("Parkplatz am Wald"));
-  fireEvent.press(screen.getByText("Weiter"));
   await waitFor(() =>
     expect(screen.getByText("Wie viel Zeit hast du?")).toBeTruthy(),
   );
@@ -285,9 +285,11 @@ test("guests from the onboarding plan a solo round and sign in to save it", asyn
     allowDriveInRoute: false,
     groupFilterStampings: "",
   }));
-  expect(await screen.findByText(/Melde dich an, um diese Runde/)).toBeTruthy();
-  fireEvent.press(screen.getByText("Anmelden und Tour speichern"));
-  await waitFor(() => expect(useRouter().push).toHaveBeenCalledWith("/login"));
+  fireEvent.press(await screen.findByText("Speichern"));
+  expect(screen.getByText("Zum Speichern ist ein Konto erforderlich")).toBeTruthy();
+  expect(useRouter().push).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByText("Registrieren"));
+  await waitFor(() => expect(useRouter().push).toHaveBeenCalledWith({ pathname: "/login", params: { mode: "signup" } }));
   expect(mockSave).not.toHaveBeenCalled();
 });
 

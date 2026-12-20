@@ -3,7 +3,7 @@ import { INVALID_CREDENTIALS } from '@/lib/login-error';
 import { useMotionPreference } from '@/hooks/motion-preference';
 import { MotionButton } from '@/components/ui/motion';
 import { Image } from 'expo-image';
-import { Link, Redirect } from 'expo-router';
+import { Link, Redirect, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
@@ -54,7 +54,9 @@ function LiveLoginScreen() {
   const goBack = useBuddyBack('/(tabs)');
   const [username, setUsername] = useState('');
   const [passwords, setPasswords] = useState({ login: '', signup: '', recovery: '' });
-  const [tab, setTab] = useState<AccountTab>('login');
+  // Guests who want to save a planned round open the registration first.
+  const { mode: requestedMode } = useLocalSearchParams<{ mode?: string }>();
+  const [tab, setTab] = useState<AccountTab>(requestedMode === 'signup' ? 'signup' : 'login');
   const [feedbackMode, setFeedbackMode] = useState<FormMode>('login');
   const isBasic = appConfig.authMode === 'basic';
   const showTabs = !isBasic && !passwordRecovery;

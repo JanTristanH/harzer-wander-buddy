@@ -151,6 +151,7 @@ export default function AutomaticTourScreen() {
       });
       setStart({ ...position.coords, name: 'Mein Standort' });
       setStartSearch('');
+      setStep(2);
     } catch {
       setLocationError(
         'Dein Standort konnte nicht ermittelt werden. Versuche es erneut oder suche einen Parkplatz.'
@@ -335,6 +336,8 @@ export default function AutomaticTourScreen() {
                           longitude: point.longitude!,
                         });
                         setStartSearch('');
+                        // Choosing a start is the whole step.
+                        setStep(2);
                       }}
                       style={styles.parkingRow}>
                       <Feather name="map-pin" size={18} color={colors.accent} />

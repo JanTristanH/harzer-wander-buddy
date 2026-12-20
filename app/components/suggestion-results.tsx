@@ -12,6 +12,7 @@ import {
   type TourSuggestions,
 } from "@/lib/tour-suggestions";
 import { rememberGuestTourSelection } from "@/lib/guest-tour-suggestions";
+import { AccountRequiredDialog } from "@/components/account-required-dialog";
 import { BuddyBackdrop } from "@/components/page-shell";
 export function SuggestionResults({
   suggestions,
@@ -32,6 +33,7 @@ export function SuggestionResults({
   // A guest's round from the onboarding is saved after signing in; it is kept until then.
   const guest = !isAuthenticated;
   const finish = () => router.replace((guest ? "/onboarding" : "/tours") as never);
+  const [askAccount, setAskAccount] = React.useState(false);
   const { data: points = [] } = usePointsOfInterestQuery();
   const route = suggestions.results[index];
   const savedId = route ? suggestions.savedTourIds[route.id] : undefined;
@@ -95,7 +97,7 @@ export function SuggestionResults({
           description={`${suggestions.searchLimited ? "Die Suche wurde begrenzt. Weitere passende Touren sind möglich. " : ""}Zeit und Strecke sind Schätzwerte. Anreise und Pausen bitte zusätzlich einplanen.`}
           primaryLabel={
             guest
-              ? "Anmelden und Tour speichern"
+              ? "Speichern"
               : savedId
               ? "Fertig"
               : save.isPending
@@ -109,13 +111,7 @@ export function SuggestionResults({
               ? "Die Tour konnte nicht gespeichert werden. Bitte versuche es erneut."
               : undefined
           }
-          notification={
-            guest
-              ? "Melde dich an, um diese Runde in „Meine Touren“ zu speichern."
-              : savedId
-                ? "In „Meine Touren“ gespeichert"
-                : undefined
-          }
+          notification={savedId ? "In „Meine Touren“ gespeichert" : undefined}
           onParameters={savedId ? undefined : onParameters}
           secondaryLabel="Tour bearbeiten"
           onSecondary={
@@ -128,13 +124,7 @@ export function SuggestionResults({
               : undefined
           }
           onPrimary={() => {
-            if (guest) {
-              // Reopens this proposal after signing in; storage errors only lose the selection.
-              void rememberGuestTourSelection(index)
-                .catch(() => {})
-                .finally(() => router.push("/login" as never));
-              return;
-            }
+            if (guest) return setAskAccount(true);
             if (savedId) return finish();
             void save
               .mutateAsync({
@@ -146,6 +136,17 @@ export function SuggestionResults({
           }}
         />
       </View>
+      <AccountRequiredDialog
+        visible={askAccount}
+        onClose={() => setAskAccount(false)}
+        onChoose={(mode) => {
+          setAskAccount(false);
+          // Reopens this proposal after signing in; storage errors only lose the selection.
+          void rememberGuestTourSelection(index)
+            .catch(() => {})
+            .finally(() => router.push({ pathname: "/login", params: { mode } } as never));
+        }}
+      />
     </SafeAreaView>
   );
 }
