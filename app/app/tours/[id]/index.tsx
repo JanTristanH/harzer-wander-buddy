@@ -3,6 +3,7 @@ import { isSpecialStamp } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
 import { AppColors, BuddyColors, Fonts, Layout } from '@/constants/theme';
 import TourScreen from '@/components/tour-screen';
+import { formatDistance, formatDuration, formatElevation, formatRouteLeg } from '@/lib/tour-leg-format';
 import { buildGoogleMapsDirectionsUrl, buildTourShareUrl } from '@/lib/tour-links';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { parseActiveNotices } from '@/lib/stamp-notices';
@@ -177,38 +178,6 @@ type MarkerRenderState = {
   baseKey: string;
   overlayKey: string;
 };
-
-function formatDistance(distanceMeters: number | null) {
-  if (distanceMeters === null || !Number.isFinite(distanceMeters)) {
-    return '-- km';
-  }
-
-  return `${(distanceMeters / 1000).toFixed(1).replace('.', ',')} km`;
-}
-
-function formatDuration(durationSeconds: number | null) {
-  if (durationSeconds === null || !Number.isFinite(durationSeconds)) {
-    return '--:-- h';
-  }
-
-  const totalMinutes = Math.max(1, Math.round(durationSeconds / 60));
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-
-  if (hours === 0) {
-    return `${minutes} min`;
-  }
-
-  return `${hours}:${String(minutes).padStart(2, '0')} h`;
-}
-
-function formatElevation(value: number | null) {
-  if (value === null || !Number.isFinite(value)) {
-    return '-- m';
-  }
-
-  return `${Math.round(value)} m`;
-}
 
 type RollingMetricValueProps = {
   value: string;
@@ -3517,7 +3486,7 @@ function ClassicTourEditor() {
               const legMetrics = routeLegMetricsByArrivalIndex[index] ?? null;
               const legMetaLabel =
                 index > 0
-                  ? `${formatDuration(legMetrics?.durationSeconds ?? null)} • ${formatDistance(legMetrics?.distanceMeters ?? null)} • ↑${formatElevation(legMetrics?.elevationGain ?? null)} • ↓${formatElevation(legMetrics?.elevationLoss ?? null)}`
+                  ? formatRouteLeg(legMetrics)
                   : 'Startpunkt';
               const pathItemImageSource = resolveMapItemImageSource(item?.imageUrl, accessToken);
 

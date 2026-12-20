@@ -340,11 +340,11 @@ test("stations open their existing detail page directly from the sheet", async (
   await openStepTwo();
   await act(async () => fireEvent.press(screen.getByText("Touren finden")));
   fireEvent.press(
-    screen.getByRole("button", { name: "Start: Parkplatz am Wald öffnen" }),
+    screen.getByRole("button", { name: /^Start A: Parkplatz am Wald, Parkplatz, Startpunkt\. Öffnen$/ }),
   );
   expect(useRouter().push).toHaveBeenLastCalledWith("/parking/p");
   expect(screen.getByLabelText("1 aktuelle Sperrungen oder Hinweise")).toBeTruthy();
-  fireEvent.press(screen.getByRole("button", { name: "Ziel: Am Brocken öffnen" }));
+  fireEvent.press(screen.getByRole("button", { name: /^Ziel B: (#\S+ · )?Am Brocken, .*Etappe .*\. Öffnen$/ }));
   expect(useRouter().push).toHaveBeenLastCalledWith("/stamps/stamp");
 });
 
