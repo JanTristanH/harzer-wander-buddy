@@ -64,7 +64,7 @@ import { useHikingGroup } from '@/lib/hiking-group';
 import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { selectMapMarker } from '@/lib/map-marker-selection';
 import { geometry, resolveMapMarkerLabelStyle } from '@/lib/map-marker-style';
-import { isCoordinateInPaddedRegion, isMapViewportEmpty, withMarkerMargin } from '@/lib/map-viewport';
+import { isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, withMarkerMargin } from '@/lib/map-viewport';
 import { canCreateMapVisit, getMapPrimaryActionLabel } from '@/lib/map-stamp-action';
 import {
   isNetworkUnavailableError,
@@ -667,6 +667,7 @@ export default function MapScreen() {
   const { data, error, isPending, isPlaceholderData } = isAuthenticated
     ? authenticatedMapQuery
     : guestMapQuery;
+  const [markerRegion, setMarkerRegion] = useState(initialRegion);
   const [region, setRegion] = useState<Region>(initialRegion);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const selectedItemIdRef = useRef<string | null>(selectedItemId);
@@ -830,6 +831,9 @@ export default function MapScreen() {
       return;
     }
 
+    if (nextRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA) {
+      setMarkerRegion(current => markerWindowRegion(current, nextRegion));
+    }
     setRegion(nextRegion);
   }, [updateWebParkingItems]);
 
@@ -857,19 +861,25 @@ export default function MapScreen() {
     });
   }, [showStamps, stampItems, visitFilter, stampType, stampTheme, specialStampsVisible, revealedSpecialStampId]);
 
-  // Keep all stamp markers mounted, including the 222 regular stamps on web.
-  // A viewport update must not rebuild their elements or mount/unmount pins.
-  const viewportStampItems = visibleStampItems;
-
   const parkingVisibleAtZoom = region.longitudeDelta < PARKING_HIDE_LONGITUDE_DELTA;
+  const nativeDetail = Platform.OS !== 'web' && parkingVisibleAtZoom;
+  const markerWindow = nativeDetail ? markerRegion : null;
+  const viewportStampItems = useMemo(
+    () => markersInWindow(visibleStampItems, markerWindow, selectedItemId),
+    [visibleStampItems, markerWindow, selectedItemId]
+  );
+
   const visibleParkingItems = useMemo(
     () => showParking && parkingVisibleAtZoom ? parkingItems : [],
     [parkingItems, parkingVisibleAtZoom, showParking]
   );
 
-  const viewportParkingItems = Platform.OS === 'web' && parkingVisibleAtZoom && showParking
-    ? webParkingItems
-    : visibleParkingItems;
+  const viewportParkingItems = useMemo(
+    () => Platform.OS === 'web' && parkingVisibleAtZoom && showParking
+      ? webParkingItems
+      : markersInWindow(visibleParkingItems, markerWindow, selectedItemId),
+    [markerWindow, parkingVisibleAtZoom, selectedItemId, showParking, visibleParkingItems, webParkingItems]
+  );
 
   const visibleItems = useMemo<MarkerItem[]>(
     () => [...visibleStampItems, ...visibleParkingItems],
@@ -1929,6 +1939,9 @@ export default function MapScreen() {
   }, [checkViewport, syncMapHeading, updateMapRegion]);
 
   const handleRegionChange = useCallback((nextRegion: Region) => {
+    if (nativeDetail && nextRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA) {
+      setMarkerRegion(current => markerWindowRegion(current, nextRegion));
+    }
     // Keep the last settled camera as the reference for sheet gestures and empty-state checks.
     if (Platform.OS === 'web' && parkingVisibleAtZoom) updateWebParkingItems(nextRegion);
     if (!selectedItem || selectionSheetMode === 'compact') {
@@ -1956,7 +1969,7 @@ export default function MapScreen() {
     }
 
     setSelectionSheetMode('compact');
-  }, [parkingVisibleAtZoom, selectedItem, selectionSheetMode, updateWebParkingItems]);
+  }, [nativeDetail, parkingVisibleAtZoom, selectedItem, selectionSheetMode, updateWebParkingItems]);
 
   const handleSelectionSheetToggleExpand = useCallback(() => {
     setSelectionSheetMode('expanded');
@@ -2136,7 +2149,7 @@ export default function MapScreen() {
           setIsSearchFocused(false);
         }}
         onRegionChangeComplete={handleRegionChangeComplete}
-        onRegionChange={(Platform.OS === 'web' && showParking && parkingVisibleAtZoom) ||
+        onRegionChange={nativeDetail || (Platform.OS === 'web' && showParking && parkingVisibleAtZoom) ||
           (selectedItem && selectionSheetMode === 'expanded') ? handleRegionChange : undefined}
         showsCompass={false}
         showsUserLocation={locationState === 'granted'}

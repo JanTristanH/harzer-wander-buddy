@@ -69,3 +69,23 @@ export function isMapViewportEmpty(
   return region.latitudeDelta > 0 && region.longitudeDelta > 0 &&
     !markers.some(({ coordinate }) => isCoordinateInPaddedRegion(coordinate, region, 0));
 }
+
+// Mount two viewport widths/heights. Keep that window until less than a
+// quarter-screen of preload remains, or zooming in leaves it oversized.
+export function markerWindowRegion(current: MapViewportRegion, next: MapViewportRegion) {
+  if (!(next.latitudeDelta > 0 && next.longitudeDelta > 0)) return current;
+  return next.latitudeDelta >= current.latitudeDelta / 2 &&
+    next.longitudeDelta >= current.longitudeDelta / 2 &&
+    Math.abs(next.latitude - current.latitude) + next.latitudeDelta * 0.75 <= current.latitudeDelta &&
+    longitudeDistance(next.longitude, current.longitude) + next.longitudeDelta * 0.75 <= current.longitudeDelta
+    ? current : next;
+}
+
+export function markersInWindow<T extends { id: string; coordinate: MapCoordinate; special?: boolean }>(
+  items: T[], window: MapViewportRegion | null, selectedId: string | null
+) {
+  // Regular stamps stay mounted across both zoom transitions. Parking has no special flag.
+  return window ? items.filter(item =>
+    item.special === false || item.id === selectedId || isCoordinateInPaddedRegion(item.coordinate, window, 0.5)
+  ) : items;
+}

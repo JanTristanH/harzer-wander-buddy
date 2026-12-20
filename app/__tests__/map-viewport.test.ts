@@ -3,6 +3,8 @@ import {
   areMapCoordinatesEqual,
   isCoordinateInPaddedRegion,
   isMapViewportEmpty,
+  markerWindowRegion,
+  markersInWindow,
   withMarkerMargin,
 } from '@/lib/map-viewport';
 
@@ -116,5 +118,29 @@ describe('map viewport helpers', () => {
         { latitude: 51.751, longitude: 10.62 }
       )
     ).toBe(false);
+  });
+});
+
+describe('native detail marker window', () => {
+  const region = { latitude: 51.8, longitude: 10.6, latitudeDelta: 0.108, longitudeDelta: 0.08 };
+
+  it('reuses the preload window for short pans and refreshes before the edge or after zoom', () => {
+    expect(markerWindowRegion(region, { ...region, longitude: 10.615 })).toBe(region);
+    for (const change of [{ longitude: 10.625 }, { latitudeDelta: 0.16 }, { longitudeDelta: 0.03 }]) {
+      const next = { ...region, ...change };
+      expect(markerWindowRegion(region, next)).toBe(next);
+    }
+  });
+
+  it('keeps buffered and selected pins by identity without pruning the search list', () => {
+    const items = [10.6, 10.675, 10.7, 10.8, 10.9].map(longitude => ({
+      special: longitude === 10.9 ? false : undefined,
+      id: String(longitude), coordinate: { latitude: region.latitude, longitude },
+    }));
+    const pins = markersInWindow(items, region, '10.8');
+    expect(pins).toEqual([items[0], items[1], items[3], items[4]]);
+    expect(pins[1]).toBe(items[1]);
+    expect(markersInWindow(items, null, null)).toBe(items);
+    expect(items).toHaveLength(5);
   });
 });
