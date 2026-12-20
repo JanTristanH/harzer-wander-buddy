@@ -46,8 +46,10 @@ test('shows the found legacy account and takes it over', async () => {
   expect(screen.getByText('Alte Wanderin')).toBeTruthy();
   expect(screen.getByText('12 Stempelstellen')).toBeTruthy();
   expect(screen.getByTestId('legacy-account-picture')).toBeTruthy();
+  expect(screen.queryByText(/alte App/)).toBeNull();
   fireEvent.press(screen.getByLabelText('Ja, das bin ich – Konto weiterführen'));
   await waitFor(() => expect(screen.getByText('Schön, dass du wieder da bist!')).toBeTruthy());
+  expect(screen.getByText(/alte App .*löschen/)).toBeTruthy();
   expect(linkLegacyAccount).toHaveBeenCalledWith('token');
   expect(preloadCurrentUserProfile).toHaveBeenCalled();
   fireEvent.press(screen.getByLabelText('Weiter wandern'));
