@@ -53,6 +53,12 @@ export function StampSwipeRow({ children, enabled, open, onOpenChange, onStamp, 
   const card = useAnimatedStyle(() => ({
     transform: [{ translateX: -offset.get() }],
   }));
+  // Hide the action layer while the card covers it. The card is translucent while
+  // pressed (also at the start of every list scroll) and would otherwise let the
+  // coloured action bubbles shine through.
+  const actionsVisibility = useAnimatedStyle(() => ({
+    opacity: offset.get() > 0 ? 1 : 0,
+  }));
   const fullSwipeBackground = useAnimatedStyle(() => ({
     width: offset.get(),
     opacity: canStamp && offset.get() >= Math.max(ACTIONS_WIDTH + 32, width.get() * 0.72) ? 1 : 0,
@@ -61,15 +67,16 @@ export function StampSwipeRow({ children, enabled, open, onOpenChange, onStamp, 
   return (
     <View style={styles.row} onLayout={({ nativeEvent }) => width.set(nativeEvent.layout.width)} testID={testID}>
       {enabled ? (
-        <View
+        <Animated.View
           pointerEvents={open ? 'box-none' : 'none'}
           accessibilityElementsHidden={!open}
           importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
           aria-hidden={!open}
-          style={styles.actions}>
+          testID={`${testID}-actions`}
+          style={[styles.actions, actionsVisibility]}>
           <SwipeAction label="Stempel entfernen" icon="minus" kind="remove" open={open} onPress={onRemove} />
           <SwipeAction label="Stempeln" icon="check" kind="stamp" open={open} onPress={onStamp} />
-        </View>
+        </Animated.View>
       ) : null}
       {enabled && canStamp ? (
         <Animated.View pointerEvents="none" style={[styles.fullSwipe, fullSwipeBackground]}>
