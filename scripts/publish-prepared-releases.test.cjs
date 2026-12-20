@@ -123,6 +123,29 @@ test('acknowledges published preparation PRs so the next release can be prepared
   await publish([candidate()], deps);
   assert.deepEqual(deps.calls.map(([name]) => name), ['tag', 'release', 'add-label', 'remove-label']);
 });
+test('acknowledges a shared preparation PR only after publishing both components', async () => {
+  const deps = mock({ prs: [pending] });
+  deps.runGit = (...args) => {
+    if (args[0] !== 'show') return '';
+    return JSON.stringify(args[1].includes('^:')
+      ? { app: '1.5.3', 'backend/hwb': '2.6.0' }
+      : { app: '1.6.0', 'backend/hwb': '2.7.0' });
+  };
+  await publish([candidate()], deps);
+  assert.deepEqual(deps.calls.map(([name]) => name), ['tag', 'release']);
+
+  deps.calls.length = 0;
+  const app = { ...candidate(), tagSha: 'main-sha' };
+  const cap = { path: 'backend/hwb', tag: 'cap-v2.7.0', version: '2.7.0', notes: 'CAP changes' };
+  deps.github.rest.repos.getReleaseByTag = async ({ tag }) => {
+    if (tag === app.tag) return { data: { draft: false, prerelease: false } };
+    throw Object.assign(Error('not found'), { status: 404 });
+  };
+  await publish([app, cap], deps);
+  assert.deepEqual(deps.calls.map(([name]) => name), ['tag', 'release', 'add-label', 'remove-label']);
+  assert.equal(deps.calls[1][1].tag_name, cap.tag);
+  assert.equal(deps.calls[2][1].issue_number, pending.number);
+});
 test('does not acknowledge preparation PRs that have not reached main', async () => {
   const deps = mock({ prs: [pending] });
   deps.runGit = () => { throw Object.assign(Error('not an ancestor'), { status: 1 }); };
