@@ -6,6 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import OnboardingScreen from '@/app/onboarding';
 import { clearOnboardingPlanDraft, readOnboardingPlanDraft, saveOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
+import { adoptGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
 import { createFriendRequest, removeFriendship, searchUsers, type FriendsOverviewData, updateCurrentUserProfile, uploadProfileImage } from '@/lib/api';
 
 const mockOverview: FriendsOverviewData = { currentUserId: 'test-user', friends: [], incomingRequests: [], outgoingRequests: [], friendCount: 0, incomingRequestCount: 0, outgoingRequestCount: 0 };
@@ -33,6 +34,7 @@ jest.mock('@/lib/onboarding-plan-draft', () => ({
   readOnboardingPlanDraft: jest.fn(),
   saveOnboardingPlanDraft: jest.fn(),
 }));
+jest.mock('@/lib/guest-tour-suggestions', () => ({ adoptGuestTourSuggestions: jest.fn() }));
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
 // Like the real Asset on Android release builds: `uri` is not readable, only `localUri` is, and only after downloadAsync().
 jest.mock('expo-asset', () => ({
@@ -83,6 +85,7 @@ beforeEach(() => {
   mockAuth.hasCompletedOnboarding = false;
   mockAuth.currentUserProfile = mockProfile;
   jest.mocked(readOnboardingPlanDraft).mockResolvedValue(null);
+  jest.mocked(adoptGuestTourSuggestions).mockResolvedValue(false);
   mockOverview.outgoingRequests = [];
   (Location.getForegroundPermissionsAsync as jest.Mock).mockResolvedValue({ granted: false, status: 'undetermined' });
   (updateCurrentUserProfile as jest.Mock).mockImplementation(async (_token, updates) => updates);
@@ -559,20 +562,19 @@ test('a failed login does not follow guests into the hiking style step or block 
   expect(screen.queryByRole('alert')).toBeNull();
   chooseStyle(/Stempeljagd/);
   expect(screen.queryByRole('alert')).toBeNull();
-  await advance('Anmelden und Tour planen');
-  expect(mockPush).toHaveBeenCalledWith('/login');
+  await advance('Tour planen');
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'collect' } });
 });
 
-test('a configuration error appears only while it blocks sign-in', async () => {
+test('a sign-in configuration error does not block planning a first tour as a guest', async () => {
   mockAuth.isAuthenticated = false;
   mockAuth.configError = 'Anmeldung konfigurieren';
   await renderOnboarding();
   await reachStyles();
   chooseStyle(/Stempeljagd/);
-  expect(screen.getByRole('alert')).toHaveTextContent('Anmeldung konfigurieren');
-  expect(screen.getByRole('button', { name: 'Anmelden und Tour planen' })).toBeDisabled();
-  chooseStyle(/Ohne Vorgaben starten/);
   expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Tour planen' })).toBeEnabled();
+  chooseStyle(/Ohne Vorgaben starten/);
   expect(screen.getByRole('button', { name: 'Zu den Stempelstellen' })).toBeEnabled();
 });
 
@@ -611,10 +613,37 @@ test('guests see their payoff before sign-in and the selection is saved for cont
   await advance('Meine Vorgaben ansehen');
   expect(screen.getByText('Bis zu 1 Std. Wanderzeit · mind. 1 Stempelstelle')).toBeTruthy();
   expect(mockPush).not.toHaveBeenCalled();
-  await advance('Anmelden und Tour planen');
+  expect(screen.getByText(/Planen geht ohne Konto/)).toBeTruthy();
+  await advance('Tour planen');
   expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'b', style: 'break' });
-  expect(mockPush).toHaveBeenCalledWith('/login');
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'break' } });
   expect(mockComplete).not.toHaveBeenCalled();
+});
+
+test('after sign-in a returning account goes straight back to the round planned as a guest', async () => {
+  mockAuth.hasCompletedOnboarding = true;
+  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'a', style: 'collect' });
+  jest.mocked(adoptGuestTourSuggestions).mockResolvedValue(true);
+  await renderOnboarding();
+  await act(async () => {});
+  expect(adoptGuestTourSuggestions).toHaveBeenCalledWith(mockQueryClient, 'test-user');
+  expect(clearOnboardingPlanDraft).toHaveBeenCalled();
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'collect', resume: '1' } });
+  expect(mockComplete).not.toHaveBeenCalled();
+});
+
+test('after sign-in a new account sets up its profile and then returns to its guest round', async () => {
+  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'a', style: 'collect' });
+  jest.mocked(adoptGuestTourSuggestions).mockResolvedValue(true);
+  await renderOnboarding();
+  await advance('Weiter zum Profil');
+  await advance();
+  await advance();
+  await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
+  await advance('Zu deiner Tour');
+  expect(mockComplete).toHaveBeenCalled();
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'collect', resume: '1' } });
 });
 
 test('after sign-in a returning account resumes its plan without rewriting onboarding completion', async () => {

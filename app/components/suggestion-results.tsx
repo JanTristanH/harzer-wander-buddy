@@ -26,9 +26,11 @@ export function SuggestionResults({
   onParameters: () => void;
 }) {
   const router = useRouter();
-  const finish = () => router.replace("/tours" as never);
   const { save } = useTourSuggestions();
-  const { canPerformWrites } = useAuth();
+  const { canPerformWrites, isAuthenticated } = useAuth();
+  // A guest's round from the onboarding is saved after signing in; it is kept until then.
+  const guest = !isAuthenticated;
+  const finish = () => router.replace((guest ? "/onboarding" : "/tours") as never);
   const { data: points = [] } = usePointsOfInterestQuery();
   const route = suggestions.results[index];
   const savedId = route ? suggestions.savedTourIds[route.id] : undefined;
@@ -91,20 +93,28 @@ export function SuggestionResults({
           }}
           description={`${suggestions.searchLimited ? "Die Suche wurde begrenzt. Weitere passende Touren sind möglich. " : ""}Zeit und Strecke sind Schätzwerte. Anreise und Pausen bitte zusätzlich einplanen.`}
           primaryLabel={
-            savedId
+            guest
+              ? "Anmelden und Tour speichern"
+              : savedId
               ? "Fertig"
               : save.isPending
                 ? "Wird gespeichert …"
                 : "Als Tour speichern"
           }
           busy={save.isPending}
-          disabled={!savedId && !canPerformWrites}
+          disabled={!guest && !savedId && !canPerformWrites}
           error={
             save.error
               ? "Die Tour konnte nicht gespeichert werden. Bitte versuche es erneut."
               : undefined
           }
-          notification={savedId ? "In „Meine Touren“ gespeichert" : undefined}
+          notification={
+            guest
+              ? "Melde dich an, um diese Runde in „Meine Touren“ zu speichern."
+              : savedId
+                ? "In „Meine Touren“ gespeichert"
+                : undefined
+          }
           onParameters={savedId ? undefined : onParameters}
           secondaryLabel="Tour bearbeiten"
           onSecondary={
@@ -117,6 +127,7 @@ export function SuggestionResults({
               : undefined
           }
           onPrimary={() => {
+            if (guest) return router.push("/login" as never);
             if (savedId) return finish();
             void save
               .mutateAsync({

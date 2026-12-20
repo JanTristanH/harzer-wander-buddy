@@ -19,16 +19,18 @@ jest.mock("expo-image", () => ({ Image: require("react-native").Image }));
 let mockSelectedFriends: string[] = [];
 let mockSuggestions: TourSuggestions | undefined;
 let mockHikingStyle: string | undefined;
+let mockResume: string | undefined;
+let mockAuthenticated = true;
 const mockGenerate = jest.fn();
 const mockSave = jest.fn();
 jest.mock("expo-router", () => {
   const router = { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true };
-  return { useRouter: () => router, useLocalSearchParams: () => ({ hikingStyle: mockHikingStyle }) };
+  return { useRouter: () => router, useLocalSearchParams: () => ({ hikingStyle: mockHikingStyle, resume: mockResume }) };
 });
 jest.mock("@/lib/auth", () => ({
   useAuth: () => ({
-    isAuthenticated: true,
-    canPerformWrites: true,
+    isAuthenticated: mockAuthenticated,
+    canPerformWrites: mockAuthenticated,
     isOffline: false,
     accessToken: "token",
   }),
@@ -42,6 +44,9 @@ jest.mock("@/lib/hiking-group", () => ({
   }),
 }));
 jest.mock("@/components/group-selector", () => ({ GroupSelector: () => null }));
+jest.mock("@/components/auth-locked-state", () => ({
+  SignInRequiredScreen: ({ title }: { title: string }) => require("react").createElement(require("react-native").Text, null, title),
+}));
 jest.mock("@/lib/queries", () => ({
   useStampsOverviewQuery: () => ({
     data: {
@@ -155,6 +160,8 @@ beforeEach(() => {
   mockSelectedFriends = [];
   mockSuggestions = undefined;
   mockHikingStyle = undefined;
+  mockResume = undefined;
+  mockAuthenticated = true;
   jest
     .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
     .mockResolvedValue(true);
@@ -241,6 +248,44 @@ test("uses the onboarding preset when generating a route", async () => {
     maxDuration: 7200,
     minStampCount: 2,
   }));
+});
+
+test("guests from the onboarding plan a solo round and sign in to save it", async () => {
+  mockAuthenticated = false;
+  mockHikingStyle = "collect";
+  render(<AutomaticTourScreen />);
+  fireEvent.press(screen.getByRole("button", { name: "Weitere Optionen" }));
+  expect(screen.queryByLabelText("Fahrten zwischen Parkplätzen erlauben")).toBeNull();
+  await openStepTwo();
+  expect(screen.queryByText("Mit Gruppe")).toBeNull();
+  expect(screen.getByText("Alle Stempelstellen")).toBeTruthy();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  expect(mockGenerate).toHaveBeenCalledWith(expect.objectContaining({
+    maxDuration: 7200,
+    minStampCount: 2,
+    allowDriveInRoute: false,
+    groupFilterStampings: "",
+  }));
+  expect(await screen.findByText(/Melde dich an, um diese Runde/)).toBeTruthy();
+  fireEvent.press(screen.getByText("Anmelden und Tour speichern"));
+  expect(useRouter().push).toHaveBeenCalledWith("/login");
+  expect(mockSave).not.toHaveBeenCalled();
+});
+
+test("guests outside the onboarding still need to sign in to plan", () => {
+  mockAuthenticated = false;
+  render(<AutomaticTourScreen />);
+  expect(screen.getByText("Deine nächste Stempelrunde")).toBeTruthy();
+  expect(screen.queryByText("Wie viel Zeit hast du?")).toBeNull();
+});
+
+test("after sign-in the round planned as a guest opens directly for saving", async () => {
+  mockHikingStyle = "collect";
+  mockResume = "1";
+  await mockGenerate({});
+  render(<AutomaticTourScreen />);
+  fireEvent.press(await screen.findByText("Als Tour speichern"));
+  await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
 });
 
 test("finishing a saved tour returns to the overview without opening the editor", async () => {

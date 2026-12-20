@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import {
   QueryClient,
   QueryClientProvider,
@@ -6,26 +6,68 @@ import {
   hydrate,
 } from '@tanstack/react-query';
 import React from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  calculateGuestHikingRoute,
   calculateHikingRoute,
   createTour,
   type HikingRouteParameters,
 } from '@/lib/api';
+import { adoptGuestTourSuggestions, readGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 
-let mockUserId = 'alice';
+let mockUserId: string | undefined = 'alice';
+let mockAuthenticated = true;
 jest.mock('@/lib/auth', () => ({
-  useAuth: () => ({ isAuthenticated: true, canPerformWrites: true }),
-  useIdTokenClaims: () => ({ sub: mockUserId }),
+  useAuth: () => ({ isAuthenticated: mockAuthenticated, canPerformWrites: mockAuthenticated, isOffline: false }),
+  useIdTokenClaims: () => (mockUserId ? { sub: mockUserId } : null),
 }));
 jest.mock('@/lib/queries', () => ({
   useAuthorizedRequest: () => (request: (token: string) => unknown) =>
     request('token'),
 }));
 jest.mock('@/lib/api', () => ({
+  calculateGuestHikingRoute: jest.fn(),
   calculateHikingRoute: jest.fn(),
   createTour: jest.fn(),
 }));
+
+beforeEach(async () => {
+  mockUserId = 'alice';
+  mockAuthenticated = true;
+  await AsyncStorage.clear();
+});
+
+test('guests plan through the public service and the next account adopts the round once', async () => {
+  mockUserId = undefined;
+  mockAuthenticated = false;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { gcTime: 0 } } });
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  jest.mocked(calculateGuestHikingRoute).mockResolvedValue({
+    results: [{ id: 'edge-1' }], searchLimited: false,
+  } as Awaited<ReturnType<typeof calculateGuestHikingRoute>>);
+  const { result } = renderHook(() => useTourSuggestions(), { wrapper });
+  await act(async () => {
+    await result.current.generation.mutateAsync({
+      maxDepth: 16, maxDuration: 3600, maxDistance: 20000, minStampCount: 1, allowDriveInRoute: false,
+      latitudeStart: '51.8', longitudeStart: '10.6', groupFilterStampings: '', groupMode: 'missing_any',
+    });
+  });
+  expect(calculateGuestHikingRoute).toHaveBeenCalledWith({
+    maxDuration: 3600, maxDistance: 20000, minStampCount: 1, latitudeStart: '51.8', longitudeStart: '10.6',
+  });
+  expect(calculateHikingRoute).not.toHaveBeenCalled();
+  await waitFor(() => expect(result.current.suggestions?.results).toEqual([{ id: 'edge-1' }]));
+  // Signing in clears the query cache; the round survives in storage.
+  client.clear();
+  expect(await readGuestTourSuggestions()).toMatchObject({ results: [{ id: 'edge-1' }] });
+  expect(await adoptGuestTourSuggestions(client, 'carol')).toBe(true);
+  expect(client.getQueryData(['tour-suggestions', 'carol'])).toMatchObject({ results: [{ id: 'edge-1' }], savedTourIds: {} });
+  expect(await adoptGuestTourSuggestions(client, 'dave')).toBe(false);
+  client.clear();
+});
 
 test('retains all proposals and saved IDs, prevents repeated saves, persists and isolates accounts', async () => {
   mockUserId = 'alice';

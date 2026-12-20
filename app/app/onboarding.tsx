@@ -57,6 +57,7 @@ import {
   readOnboardingPlanDraft,
   saveOnboardingPlanDraft,
 } from '@/lib/onboarding-plan-draft';
+import { adoptGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
 
 const DEFAULT_AVATARS = [
   { id: 'bear', label: 'Bär', source: require('@/assets/images/avatars/bear.webp') },
@@ -155,7 +156,6 @@ export default function OnboardingScreen() {
     accessToken,
     authError,
     canPerformWrites,
-    configError,
     currentUserProfile,
     hasCompletedOnboarding,
     isAuthenticated,
@@ -173,6 +173,8 @@ export default function OnboardingScreen() {
   const [draftReady, setDraftReady] = useState(false);
   const [skipTour, setSkipTour] = useState(false);
   const [wantsProfile, setWantsProfile] = useState(false);
+  // A round planned as a guest and moved to this account after signing in.
+  const [hasGuestTour, setHasGuestTour] = useState(false);
   const actionPending = useRef(false);
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
   const [isAdvancing, setIsAdvancing] = useState(false);
@@ -228,19 +230,30 @@ export default function OnboardingScreen() {
   const isRestoringDraft = isAuthenticated && !draftReady;
   const tourStyle = skipTour ? null : style;
   const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
-  const plannerLabel = tourStyle ? 'Zur Tourenplanung' : 'Zu den Stempelstellen';
-  const signInLabel = style ? 'Anmelden und Tour planen' : plannerLabel;
-  const needsSignIn = isPlanStep && !isAuthenticated && !!style;
+  const plannerLabel = hasGuestTour && tourStyle ? 'Zu deiner Tour' : tourStyle ? 'Zur Tourenplanung' : 'Zu den Stempelstellen';
+  // Guests plan their first round before signing in and sign in to save it.
+  const guestPlans = isPlanStep && !isAuthenticated && !!style;
   // Login failures belong to /login. The profile steps also use authError for local save failures.
-  const errorMessage = needsSignIn ? configError : isProfileStep ? authError : null;
+  const errorMessage = isProfileStep ? authError : null;
   const [advanceError, setAdvanceError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isFocused || !isAuthenticated || isLoading || draftReady) return;
     let active = true;
-    void readOnboardingPlanDraft(accountId).then((draft) => {
+    const userId = claims?.sub;
+    void Promise.all([
+      readOnboardingPlanDraft(accountId),
+      userId ? adoptGuestTourSuggestions(queryClient, userId).catch(() => false) : false,
+    ]).then(([draft, adoptedTour]) => {
       // An explicitly requested variant only resumes drafts made in that variant.
       if (!active || !draft || (explicitVariant && draft.variant !== requestedVariant)) return;
+      if (adoptedTour && draft.style && hasCompletedOnboarding) {
+        // Returning accounts go straight back to the planned round to save it.
+        void clearOnboardingPlanDraft().catch(() => {});
+        router.replace({ pathname: '/tours/automatic', params: { hikingStyle: draft.style, resume: '1' } });
+        return;
+      }
+      setHasGuestTour(adoptedTour);
       // Bind a guest draft to this account so no later account can resume it;
       // without a known account it is consumed instead.
       const stored = accountId ? saveOnboardingPlanDraft(draft, accountId) : clearOnboardingPlanDraft();
@@ -254,7 +267,7 @@ export default function OnboardingScreen() {
       if (active) setDraftReady(true);
     });
     return () => { active = false; };
-  }, [accountId, draftReady, explicitVariant, isAuthenticated, isFocused, isLoading, requestedVariant]);
+  }, [accountId, claims?.sub, draftReady, explicitVariant, hasCompletedOnboarding, isAuthenticated, isFocused, isLoading, queryClient, requestedVariant, router]);
 
   useEffect(() => {
     if (variant === 'a' && step === 'plan') setStep('style');
@@ -548,19 +561,20 @@ export default function OnboardingScreen() {
     if (!hasCompletedOnboarding) await completeOnboarding();
     await clearOnboardingPlanDraft().catch(() => {});
     if (choice) {
-      router.replace({ pathname: '/tours/automatic', params: { hikingStyle: choice } });
+      router.replace({ pathname: '/tours/automatic', params: { hikingStyle: choice, ...(hasGuestTour ? { resume: '1' } : {}) } });
     } else {
       router.replace('/(tabs)');
     }
   };
 
-  const startSignIn = async () => {
+  const planAsGuest = async (choice: HikingStyle) => {
     try {
-      await saveOnboardingPlanDraft({ variant, style });
+      // Resumed after signing in from the planned round.
+      await saveOnboardingPlanDraft({ variant, style: choice });
     } catch {
-      // Sign-in still works if browser storage is unavailable.
+      // Planning still works if browser storage is unavailable.
     }
-    router.push('/login');
+    router.push({ pathname: '/tours/automatic', params: { hikingStyle: choice } });
   };
 
   const handleAdvance = async () => {
@@ -577,7 +591,7 @@ export default function OnboardingScreen() {
       } else if (isPlanStep && includeProfile) {
         await enterProfile();
       } else if (isPlanStep) {
-        if (needsSignIn) await startSignIn();
+        if (guestPlans && style) await planAsGuest(style);
         else if (isAuthenticated) await finish(style);
         else await browseWithoutAccount();
       } else if (step === 'friends') {
@@ -644,7 +658,7 @@ export default function OnboardingScreen() {
     step === 'demo' ? 'Meine Runde vorbereiten' :
     step === 'style' && variant === 'b' ? 'Meine Vorgaben ansehen' :
     isPlanStep && includeProfile ? 'Weiter zum Profil' :
-    isPlanStep ? (isAuthenticated ? plannerLabel : signInLabel) :
+    isPlanStep ? (guestPlans ? 'Tour planen' : plannerLabel) :
     step === 'friends' ? plannerLabel :
     step === 'location' && locationPermission !== 'granted' ? 'Ohne Standort weiter' :
     step === 'booklet' && !hasImportedStamps ? 'Später erfassen' : 'Weiter';
@@ -841,7 +855,6 @@ export default function OnboardingScreen() {
               disabled={busy ||
                 (step === 'style' && selection === null) ||
                 (completesHere && isAuthenticated && !hasCompletedOnboarding && !canPerformWrites) ||
-                (needsSignIn && !!configError) ||
                 (step === 'name' && !profileName.trim()) ||
                 locationPermission === 'checking'}
               label={isAdvancing ? 'Wird vorbereitet…' : actionLabel}
@@ -857,11 +870,11 @@ export default function OnboardingScreen() {
                 disabled={busy || !canPerformWrites}
                 label="Profil zuerst einrichten" onPress={() => void openOptionalProfile()}
               />
-            ) : !isAuthenticated && (step === 'welcome' || needsSignIn) ? (
+            ) : !isAuthenticated && (step === 'welcome' || guestPlans) ? (
               <ActionButton disabled={busy} label="Ohne Konto stöbern" onPress={() => void browseWithoutAccount()} />
             ) : null}
-            {needsSignIn ? (
-              <Text style={styles.footerNote}>Mit einem Konto kannst du Touren berechnen und speichern.</Text>
+            {guestPlans ? (
+              <Text style={styles.footerNote}>Planen geht ohne Konto. Zum Speichern deiner Tour meldest du dich danach an.</Text>
             ) : null}
             {step === 'name' && !canPerformWrites ? (
               <Text style={styles.footerNote}>Deinen Namen kannst du nur mit einer Verbindung ändern.</Text>

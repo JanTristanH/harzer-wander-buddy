@@ -837,6 +837,14 @@ service api @(requires: 'authenticated-user') {
 
 @impl: './public.js'
 service public @(requires: 'any') {
+    // Lets guests plan a first solo round during onboarding. Saving it still
+    // requires an account; the handler limits requests per client.
+    function calculateGuestHikingRoute(maxDuration : Integer,
+                                       maxDistance : Integer,
+                                       minStampCount : Integer,
+                                       latitudeStart : String,
+                                       longitudeStart : String) returns api.HikingRouteCalculationResponse;
+
     @readonly
     entity AppAnnouncements as projection on db.AppAnnouncements;
 

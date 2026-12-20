@@ -31,6 +31,9 @@ const PLACE_SEARCH_CACHE_TTL_HIT_MS = 7 * 24 * 60 * 60 * 1000;
 const PLACE_SEARCH_CACHE_TTL_EMPTY_MS = 24 * 60 * 60 * 1000;
 const STAMP_NOTE_MAX_LENGTH = 500;
 
+// Never a real account ID: route planning for guests ignores all stampings.
+const GUEST_PLANNER_ID = ':guest';
+
 module.exports = class api extends cds.ApplicationService {
   init() {
     require('./attachment-images')(this);
@@ -1129,7 +1132,6 @@ async function calculateHikingRoute(req) {
   } catch (error) {
     return req.reject(400, error.message);
   }
-  const db = this.entities('hwb.db');
   const requestedGroupUserIds = [...new Set([req.user.id,
     ...(params.groupFilterStampings || '').split(',').map(id => id.trim()).filter(Boolean)
   ])];
@@ -1144,19 +1146,26 @@ async function calculateHikingRoute(req) {
       return req.reject(403, 'Only accepted friends can be included in route planning.');
     }
   }
+  return planHikingRoutes.call(this, params, groupUserIds, req.user.id);
+}
+
+// Shared by the signed-in planner and the guest planner in the public service,
+// which passes the api service as `this` and a guest ID without stampings.
+async function planHikingRoutes(params, groupUserIds, currentUserId) {
+  const db = this.entities('hwb.db');
   const { typedTravelTimes } = getApiEntities(this) || {};
-  if (!typedTravelTimes) return req.reject(500, 'Unable to resolve travel time view.');
+  if (!typedTravelTimes) throw new Error('Unable to resolve travel time view.');
   // Load per request: changes to the graph and different users must never share stale results.
   const edges = await SELECT.from(typedTravelTimes);
   const regularKeys = regularStampKeys(await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey'));
-  const stampings = await SELECT.from(db.Stampings).columns('stamp_ID', 'createdBy')
-    .where({ createdBy: { in: groupUserIds } });
+  const stampings = currentUserId === GUEST_PLANNER_ID ? [] : await SELECT.from(db.Stampings)
+    .columns('stamp_ID', 'createdBy').where({ createdBy: { in: groupUserIds } });
   const parking = await determineStartingParking.call(this, params);
   let candidates = [];
   let searchLimited = false;
   for (const start of parking) {
     const result = tourAutomation.findRoutes({ ...params, startId: start.NeighborsID },
-      edges, stampings, groupUserIds, req.user.id, regularKeys);
+      edges, stampings, groupUserIds, currentUserId, regularKeys);
     candidates.push(...result.results);
     searchLimited ||= result.searchLimited;
   }
@@ -2246,3 +2255,6 @@ async function addIsAllowedToStampForFriend(aMyFriends, req) {
     }
     return aMyFriends;
 }
+
+module.exports.planHikingRoutes = planHikingRoutes;
+module.exports.GUEST_PLANNER_ID = GUEST_PLANNER_ID;

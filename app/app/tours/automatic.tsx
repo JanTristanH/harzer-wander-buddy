@@ -44,15 +44,18 @@ type Start = { latitude: number; longitude: number; name: string };
 
 export default function AutomaticTourScreen() {
   const router = useRouter();
-  const { hikingStyle } = useLocalSearchParams<{ hikingStyle?: string }>();
+  const { hikingStyle, resume } = useLocalSearchParams<{ hikingStyle?: string; resume?: string }>();
   const style = parseHikingStyle(hikingStyle);
   const preset = style ? hikingStyles[style] : null;
+  const { isAuthenticated, canPerformWrites, isOffline } = useAuth();
+  // The onboarding lets guests plan a first solo round; saving it needs an account.
+  const guest = !isAuthenticated && !!preset;
   const closePlanner = () => {
-    if (preset || !router.canGoBack()) router.replace('/(tabs)/tours');
+    if (guest) router.replace('/onboarding');
+    else if (preset || !router.canGoBack()) router.replace('/(tabs)/tours');
     else router.back();
   };
   const colors = usePlannerColors();
-  const { isAuthenticated, canPerformWrites, isOffline } = useAuth();
   const group = useHikingGroup();
   const { data: points = [], isPending: pointsPending } =
     usePointsOfInterestQuery();
@@ -60,11 +63,15 @@ export default function AutomaticTourScreen() {
   const focused = useIsFocused();
   const [planning, setPlanning] = useState<'idle' | 'pending' | 'ready'>('idle');
   const busy = generation.isPending || planning !== 'idle';
+  const plannedAs = React.useRef(isAuthenticated);
   useEffect(() => {
-    if (!focused || !isAuthenticated) setPlanning('idle');
+    // A sign-in or sign-out ends a running calculation of the previous session.
+    if (!focused || plannedAs.current !== isAuthenticated) setPlanning('idle');
+    plannedAs.current = isAuthenticated;
   }, [focused, isAuthenticated]);
 
-  const [step, setStep] = useState(1);
+  // Returning from the sign-in shows the round planned as a guest again.
+  const [step, setStep] = useState(() => resume === '1' && suggestions?.results.length ? 3 : 1);
   const scrollRef = React.useRef<ScrollView>(null);
   const contentRef = React.useRef<View>(null);
   const revealInput = () => {
@@ -95,9 +102,9 @@ export default function AutomaticTourScreen() {
   // Read the active group when step 2 is first entered, after friend loading.
   // An explicit solo selection stays solo even if the global group changes.
   useEffect(() => {
-    if (step === 2 && audience === null && !group.isLoading)
-      setAudience(group.selectedFriendIds.length ? 'group' : 'solo');
-  }, [audience, group.isLoading, group.selectedFriendIds.length, step]);
+    if (step === 2 && audience === null && (guest || !group.isLoading))
+      setAudience(!guest && group.selectedFriendIds.length ? 'group' : 'solo');
+  }, [audience, group.isLoading, group.selectedFriendIds.length, guest, step]);
 
   const validBudget = validateTimeBudget(minutes);
   const validDistance =
@@ -157,7 +164,7 @@ export default function AutomaticTourScreen() {
         maxDuration: Number(minutes) * 60,
         maxDistance: Math.round(Number(maxKm.replace(',', '.')) * 1000),
         minStampCount: minStamps,
-        allowDriveInRoute: allowDrive,
+        allowDriveInRoute: !guest && allowDrive,
         latitudeStart: String(start.latitude),
         longitudeStart: String(start.longitude),
         groupFilterStampings:
@@ -173,7 +180,7 @@ export default function AutomaticTourScreen() {
   };
   const bodyStyle = { color: colors.secondary };
   const panel = { backgroundColor: colors.surface, borderColor: colors.border };
-  if (!isAuthenticated)
+  if (!isAuthenticated && !guest)
     return (
       <SignInRequiredScreen
         fallbackHref="/(tabs)/tours"
@@ -445,7 +452,7 @@ export default function AutomaticTourScreen() {
                         <Feather name="plus" size={20} color={colors.accent} />
                       </Pressable>
                     </View>
-                    <View style={styles.row}>
+                    {guest ? null : <View style={styles.row}>
                       <Text
                         style={[styles.body, { color: colors.text, flex: 1 }]}>
                         Fahrten zwischen Parkplätzen erlauben
@@ -456,7 +463,7 @@ export default function AutomaticTourScreen() {
                         onValueChange={setAllowDrive}
                         trackColor={{ true: '#2e6b4b' }}
                       />
-                    </View>
+                    </View>}
                   </View>
                 ) : null}
               </View>
@@ -469,10 +476,10 @@ export default function AutomaticTourScreen() {
                 <Text style={[styles.body, bodyStyle]}>
                   Allein unterwegs oder gemeinsam neue Stempel sammeln.
                 </Text>
-                {group.isLoading && audience === null ? (
+                {!guest && group.isLoading && audience === null ? (
                   <ActivityIndicator color={colors.accent} />
                 ) : null}
-                {(['solo', 'group'] as const).map((value) => (
+                {(guest ? ['solo'] as const : ['solo', 'group'] as const).map((value) => (
                   <Pressable
                     key={value}
                     accessibilityRole="radio"
@@ -515,11 +522,12 @@ export default function AutomaticTourScreen() {
                   <View
                     style={[styles.panel, { backgroundColor: colors.soft }]}>
                     <Text style={[styles.label, { color: colors.text }]}>
-                      Deine fehlenden Stempel
+                      {guest ? 'Alle Stempelstellen' : 'Deine fehlenden Stempel'}
                     </Text>
                     <Text style={[styles.body, bodyStyle]}>
-                      Wir berücksichtigen nur Stempel, die du noch nicht
-                      gesammelt hast.
+                      {guest
+                        ? 'Ohne Konto kennen wir deine Stempel noch nicht. Nach der Anmeldung planst du auch mit deinen fehlenden Stempeln und deiner Gruppe.'
+                        : 'Wir berücksichtigen nur Stempel, die du noch nicht gesammelt hast.'}
                     </Text>
                   </View>
                 ) : null}
@@ -649,7 +657,7 @@ export default function AutomaticTourScreen() {
                       : 'Touren finden'
                 }
                 disabled={
-                  !canPerformWrites ||
+                  (guest ? isOffline : !canPerformWrites) ||
                   busy ||
                   audience === null ||
                   (audience === 'group' && !group.selectedFriendIds.length)

@@ -281,3 +281,54 @@ test('a subsequent graph change is visible without restarting the server', async
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).results, []);
 });
+
+async function guestRequest(overrides = {}) {
+  const values = {
+    maxDuration: 3600,
+    maxDistance: 10000,
+    minStampCount: 1,
+    latitudeStart: '51.8',
+    longitudeStart: '10.6',
+    ...overrides,
+  };
+  const parameters = Object.entries(values)
+    .map(([key, value]) => `${key}=${typeof value === 'string' ? `'${value}'` : value}`)
+    .join(',');
+  return fetch(`${server.url}/odata/v4/public/calculateGuestHikingRoute(${encodeURI(parameters)})`, {
+    headers: { accept: 'application/json' },
+  });
+}
+
+test('guests plan a solo round without an account and without anyone’s stampings', async () => {
+  const response = await guestRequest();
+  const body = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(body));
+  const route = body.results[0];
+  assert.equal(route.stampCount, 2);
+  // Alice already stamped A; a guest still counts it as new.
+  assert.equal(route.newStampCountForUser, 2);
+  assert.equal(route.groupSize, 1);
+  assert.equal((await SELECT.from('hwb.db.RouteCalculationRequest')).length, 0);
+});
+
+test('guest planning rejects parameters beyond the guest limits', async () => {
+  assert.equal((await guestRequest({ maxDuration: 12 * 60 * 60 + 1 })).status, 400);
+  assert.equal((await guestRequest({ minStampCount: 21 })).status, 400);
+  assert.equal((await guestRequest({ maxDistance: 200001 })).status, 400);
+  assert.equal((await guestRequest({ latitudeStart: 'x' })).status, 400);
+});
+
+test('guest route limiter caps parallel and per-minute searches', async () => {
+  const { createGuestRouteLimiter } = require('../srv/guest-route-planning');
+  let time = 0;
+  const run = createGuestRouteLimiter({ maxParallel: 1, maxPerMinute: 2, now: () => time });
+  let release;
+  const pending = run(() => new Promise((resolve) => { release = resolve; }));
+  assert.deepEqual(await run(async () => 'second'), { limited: true });
+  release('first');
+  assert.deepEqual(await pending, { limited: false, value: 'first' });
+  assert.deepEqual(await run(async () => 'third'), { limited: false, value: 'third' });
+  assert.deepEqual(await run(async () => 'fourth'), { limited: true });
+  time = 60000;
+  assert.deepEqual(await run(async () => 'later'), { limited: false, value: 'later' });
+});
