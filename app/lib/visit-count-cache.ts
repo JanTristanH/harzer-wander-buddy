@@ -45,13 +45,32 @@ function nextVisitCount(stamp: Stampbox, delta: number) {
   return !stamp.hasVisited && delta > 0 ? delta : undefined;
 }
 
+type ProgressCounters = { visitedCount: number; totalCount: number; openCount?: number; completionPercent?: number };
+
+function hasProgressCounters(data: object): data is ProgressCounters {
+  const counters = data as Partial<ProgressCounters>;
+  return typeof counters.visitedCount === 'number' && typeof counters.totalCount === 'number';
+}
+
+/** Move profile progress by one stamp when its visited flag flips. */
+function shiftProgress<T extends ProgressCounters>(data: T, visitedDelta: number): T {
+  const visitedCount = Math.min(data.totalCount, Math.max(0, data.visitedCount + visitedDelta));
+  return {
+    ...data,
+    visitedCount,
+    openCount: Math.max(0, data.totalCount - visitedCount),
+    completionPercent: data.totalCount > 0 ? Math.round((visitedCount / data.totalCount) * 100) : 0,
+  };
+}
+
 function applyVisitCountDelta(queryClient: QueryClient, queryKey: QueryKey, stampId: string, delta: number) {
   queryClient.setQueryData<unknown>(queryKey, (data: unknown) => {
     if (!hasStampList(data)) {
       return data;
     }
 
-    return {
+    let visitedDelta = 0;
+    const next = {
       ...data,
       stamps: data.stamps.map((stamp) => {
         if (stamp.ID !== stampId) {
@@ -59,10 +78,20 @@ function applyVisitCountDelta(queryClient: QueryClient, queryKey: QueryKey, stam
         }
 
         const myVisitCount = nextVisitCount(stamp, delta);
+        if (myVisitCount === undefined) {
+          return stamp;
+        }
+
         // Keep the visited flag in step with the count so every list agrees.
-        return myVisitCount === undefined ? stamp : { ...stamp, myVisitCount, hasVisited: myVisitCount > 0 };
+        const hasVisited = myVisitCount > 0;
+        visitedDelta = Number(hasVisited) - Number(Boolean(stamp.hasVisited));
+        return { ...stamp, myVisitCount, hasVisited };
       }),
     };
+
+    // The flag flips here, so later "was it visited?" checks see the new state:
+    // update the profile progress in the same step to count the change exactly once.
+    return visitedDelta !== 0 && hasProgressCounters(next) ? shiftProgress(next, visitedDelta) : next;
   });
 }
 

@@ -124,3 +124,49 @@ test('removing a visit decrements the known total, not the number of loaded visi
     client.getQueryData<{ stamps: Stampbox[] }>(queryKeys.stampsOverview(USER))?.stamps[0].myVisitCount
   ).toBe(249);
 });
+
+describe('profile progress follows the visited flag', () => {
+  function profileClient(stamp: Stampbox, visitedCount: number) {
+    const client = newClient();
+    client.setQueryData(queryKeys.profileOverview(USER), {
+      stamps: [stamp, OTHER],
+      visitedCount,
+      totalCount: 4,
+      openCount: 4 - visitedCount,
+      completionPercent: (visitedCount / 4) * 100,
+    });
+    return client;
+  }
+
+  const profile = (client: QueryClient) =>
+    client.getQueryData<{ visitedCount: number; openCount: number; completionPercent: number }>(
+      queryKeys.profileOverview(USER)
+    );
+
+  test('a first visit counts the stamp as visited', () => {
+    const client = profileClient({ ...OTHER, ID: 'stamp-3', hasVisited: false, myVisitCount: 0 }, 1);
+
+    const rollback = shiftCachedVisitCount(client, USER, 'stamp-3', 1);
+    expect(profile(client)).toMatchObject({ visitedCount: 2, openCount: 2, completionPercent: 50 });
+
+    rollback();
+    expect(profile(client)).toMatchObject({ visitedCount: 1, openCount: 3, completionPercent: 25 });
+  });
+
+  test('removing the last visit counts the stamp as open again', () => {
+    const client = profileClient({ ...STAMP, myVisitCount: 1 }, 2);
+
+    shiftCachedVisitCount(client, USER, STAMP.ID, -1);
+
+    expect(profile(client)).toMatchObject({ visitedCount: 1, openCount: 3, completionPercent: 25 });
+  });
+
+  test('further visits leave the progress unchanged', () => {
+    const client = profileClient(STAMP, 2);
+
+    shiftCachedVisitCount(client, USER, STAMP.ID, 1);
+    shiftCachedVisitCount(client, USER, STAMP.ID, -1);
+
+    expect(profile(client)).toMatchObject({ visitedCount: 2, openCount: 2, completionPercent: 50 });
+  });
+});

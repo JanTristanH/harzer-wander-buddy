@@ -1553,6 +1553,7 @@ export default function MapScreen() {
         queryClient.setQueryData<T>(queryKey, previousValue);
       };
 
+      // Also moves the profile progress, so the profile update below sees the stamp as visited.
       const rollbackVisitCount = shiftCachedVisitCount(queryClient, claims?.sub, stampId, 1);
       rollbackOptimisticUpdates = () => {
         rollbackVisitCount();
