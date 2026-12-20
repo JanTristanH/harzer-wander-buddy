@@ -28,3 +28,17 @@ export function matchesBadgeGoal(
 export function badgeGoalOptions(album: BadgeAlbum | undefined) {
   return album?.entries.filter(entry => !entry.unlocked) ?? [];
 }
+
+/** Shows visited stamps only, so nothing would match a badge goal. */
+export function visitFilterForBadgeGoal<T extends string>(visitFilter: T | 'visited', goalId: string): T | 'visited' | 'all' {
+  return goalId && visitFilter === 'visited' ? 'all' : visitFilter;
+}
+
+/** Every chosen goal asks for a new zoom, even the one that is already active; clearing cancels it. */
+export function nextBadgeGoalFitRequest(current: number, goalId: string) {
+  return goalId ? current + 1 : 0;
+}
+
+export function isBadgeGoalFitPending(request: number, handled: number) {
+  return request > 0 && request !== handled;
+}

@@ -1,4 +1,6 @@
-import { badgeGoalOptions, badgeGoalStampIds, matchesBadgeGoal } from '@/lib/badge-goal';
+import {
+  badgeGoalOptions, badgeGoalStampIds, isBadgeGoalFitPending, matchesBadgeGoal, nextBadgeGoalFitRequest, visitFilterForBadgeGoal,
+} from '@/lib/badge-goal';
 import type { BadgeAlbum, BadgeEntry } from '@/lib/badge-types';
 
 function entry(overrides: Partial<BadgeEntry>): BadgeEntry {
@@ -49,5 +51,41 @@ describe('badge goal', () => {
     const album = { entries: [entry({ id: 'a' }), entry({ id: 'b', unlocked: true })] } as BadgeAlbum;
     expect(badgeGoalOptions(album).map(e => e.id)).toEqual(['a']);
     expect(badgeGoalOptions(undefined)).toEqual([]);
+  });
+
+  it('uses every regular stamp for the Harzer Steiger until its pool is complete', () => {
+    const required = [
+      { id: 'b1', number: '1', name: 'B1', visited: false, mandatory: true },
+      { id: 'b2', number: '2', name: 'B2', visited: true, mandatory: true },
+    ];
+    const open = entry({ id: 'steiger', progress: [{ label: '', current: 50, total: 111 }], required });
+    expect(badgeGoalStampIds(open)).toBeNull();
+    expect(matchesBadgeGoal({ ID: 'x', number: '150' }, open, null)).toBe(true);
+
+    const poolDone = entry({ id: 'steiger', progress: [{ label: '', current: 111, total: 111 }], required });
+    const ids = badgeGoalStampIds(poolDone);
+    expect(matchesBadgeGoal({ ID: 'b1', number: '1' }, poolDone, ids)).toBe(true);
+    expect(matchesBadgeGoal({ ID: 'b2', number: '2' }, poolDone, ids)).toBe(false);
+    expect(matchesBadgeGoal({ ID: 'x', number: '150' }, poolDone, ids)).toBe(false);
+  });
+
+  it('zooms again when the same goal is requested repeatedly and cancels the zoom when cleared', () => {
+    let request = nextBadgeGoalFitRequest(0, 'goethe');
+    expect(isBadgeGoalFitPending(request, 0)).toBe(true);
+    const handled = request;
+    expect(isBadgeGoalFitPending(request, handled)).toBe(false);
+
+    request = nextBadgeGoalFitRequest(request, 'goethe');
+    expect(isBadgeGoalFitPending(request, handled)).toBe(true);
+
+    request = nextBadgeGoalFitRequest(request, '');
+    expect(request).toBe(0);
+    expect(isBadgeGoalFitPending(request, handled)).toBe(false);
+  });
+
+  it('drops a visited-only filter that would hide every goal stamp', () => {
+    expect(visitFilterForBadgeGoal<'all' | 'open'>('visited', 'goethe')).toBe('all');
+    expect(visitFilterForBadgeGoal<'all' | 'open'>('open', 'goethe')).toBe('open');
+    expect(visitFilterForBadgeGoal<'all' | 'open'>('visited', '')).toBe('visited');
   });
 });
