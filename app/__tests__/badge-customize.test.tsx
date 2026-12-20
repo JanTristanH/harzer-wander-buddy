@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 import ProfileEdit from '@/app/profile/edit';
 import ProfileCustomize from '@/app/profile/customize';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -75,6 +75,21 @@ jest.mock('@/lib/api', () => ({
 jest.mock('@/components/auth-guard', () => ({
   AuthGuard: ({ children }: any) => children,
 }));
+const mockNoInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+let mockWindowInsets = mockNoInsets;
+jest.mock('react-native-safe-area-context', () => {
+  const ReactLib = require('react');
+  // Like a nested provider below the offline banner: the screen itself sees no top inset.
+  const Insets = ReactLib.createContext(mockNoInsets);
+  return {
+    SafeAreaProvider: ({ children, initialMetrics }: any) =>
+      ReactLib.createElement(Insets.Provider, { value: initialMetrics?.insets ?? mockNoInsets }, children),
+    get initialWindowMetrics() {
+      return { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: mockWindowInsets };
+    },
+    useSafeAreaInsets: () => ReactLib.useContext(Insets),
+  };
+});
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
 jest.mock('@/components/badge-artwork', () => ({ BadgeArtwork: () => null }));
 jest.mock('@/components/badge-ui', () => {
@@ -102,6 +117,7 @@ jest.mock('@/components/badge-ui', () => {
   };
 });
 beforeEach(() => {
+  mockWindowInsets = mockNoInsets;
   jest.clearAllMocks();
   mockAuth = {
     currentUserProfile: mockProfile,
@@ -167,6 +183,15 @@ test('selects a badge through a plus slot and saves inline name with real profil
     name: 'Bergfreundin',
   });
   expect(mockRouter.replace).toHaveBeenCalledWith('/(tabs)/profile');
+});
+test('keeps the badge picker inside the window safe area even when the screen sees no inset', async () => {
+  mockWindowInsets = { top: 48, right: 0, bottom: 24, left: 0 };
+  render(<Customize />);
+  fireEvent.press(await screen.findByLabelText('Profilabzeichen 2 hinzufügen'));
+  expect(screen.getByText('Abzeichen aussuchen')).toBeTruthy();
+  const style = StyleSheet.flatten(screen.getByTestId('badge-picker-backdrop').props.style);
+  expect(style.paddingTop).toBe(62);
+  expect(style.paddingBottom).toBe(38);
 });
 test('disables offline saving and slot edits', async () => {
   mockAuth = { ...mockAuth, isOffline: true, canPerformWrites: false };
