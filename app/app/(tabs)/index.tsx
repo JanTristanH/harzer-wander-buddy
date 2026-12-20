@@ -1,3 +1,4 @@
+import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { AppColors, BuddyColors, Design } from '@/constants/theme';
 import { BuddyBackdrop, GrainOverlay } from '@/components/page-shell';
 import { filterFeedback, StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
@@ -12,10 +13,11 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useScrollToTop } from '@react-navigation/native';
+import { useFocusEffect, useScrollToTop } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Animated,
+  AppState,
   Easing,
   FlatList,
   Modal,
@@ -79,6 +81,8 @@ const STAMP_LIST_START_INDEX = 2;
 const GROUP_STAMP_ROW_HEIGHT = 208;
 const FAST_SCROLLER_HIDE_DELAY_MS = 850;
 const SCANNER_BUTTON_SCROLL_IDLE_MS = 200;
+// Android sends no onScrollEndDrag for a cancelled gesture; never hide the button longer.
+const SCANNER_BUTTON_DRAG_SAFETY_MS = 1500;
 const FAST_SCROLLER_THUMB_HEIGHT = 44;
 const FAST_SCROLLER_PREVIEW_HEIGHT = 48;
 const FAST_SCROLLER_TRACK_HEIGHT = 580;
@@ -245,6 +249,10 @@ export default function StampsScreen() {
     if (scrollIdleTimeout.current !== null) clearTimeout(scrollIdleTimeout.current);
   }, []);
 
+  // A finger resting mid-drag sends no scroll events; keep the scanner button hidden until
+  // the drag ends. Web does not pair the drag events reliably, so it relies on the timer.
+  // While dragging, a bounded safety timeout shows the button even if no end event arrives.
+  const isListDragging = React.useRef(false);
   const markListScrolling = useCallback(() => {
     if (scrollIdleTimeout.current === null) {
       setIsListScrolling(true);
@@ -253,9 +261,23 @@ export default function StampsScreen() {
     }
     scrollIdleTimeout.current = setTimeout(() => {
       scrollIdleTimeout.current = null;
+      isListDragging.current = false;
       setIsListScrolling(false);
-    }, SCANNER_BUTTON_SCROLL_IDLE_MS);
+    }, isListDragging.current ? SCANNER_BUTTON_DRAG_SAFETY_MS : SCANNER_BUTTON_SCROLL_IDLE_MS);
   }, []);
+  /** Ends a drag from any source (lift, momentum end, blur, app interruption). */
+  const endListDrag = useCallback(() => {
+    isListDragging.current = false;
+    // Only restart the short idle timer while the button is hidden by scrolling.
+    if (scrollIdleTimeout.current !== null) markListScrolling();
+  }, [markListScrolling]);
+  useFocusEffect(useCallback(() => endListDrag, [endListDrag]));
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') endListDrag();
+    });
+    return () => subscription.remove();
+  }, [endListDrag]);
 
   const [fixedHeaderHeight, setFixedHeaderHeight] = useState(0);
   const [selectionMode, setSelectionMode] = useState(false);
@@ -1422,7 +1444,8 @@ export default function StampsScreen() {
       </Modal>
       {renderFixedHeader()}
       <View style={styles.listContainer}>
-        <FlatList
+        <KeyboardViewport>
+          <FlatList automaticallyAdjustKeyboardInsets
           testID="stamp-list"
           keyboardShouldPersistTaps="handled"
           ref={listRef}
@@ -1439,6 +1462,7 @@ export default function StampsScreen() {
             clearFastScrollerHideTimeout();
           }}
           onMomentumScrollEnd={() => {
+            endListDrag();
             if (!isThumbDragging) {
               scheduleFastScrollerHide();
             }
@@ -1450,10 +1474,13 @@ export default function StampsScreen() {
             }
           }}
           onScrollBeginDrag={() => {
+            if (Platform.OS !== 'web') isListDragging.current = true;
+            markListScrolling();
             setSwipedStampId(null);
             showFastScroller();
           }}
           onScrollEndDrag={() => {
+            endListDrag();
             if (!isThumbDragging) {
               scheduleFastScrollerHide();
             }
@@ -1497,6 +1524,7 @@ export default function StampsScreen() {
           showsVerticalScrollIndicator={false}
           style={styles.list}
         />
+        </KeyboardViewport>
         {hasScrollableList && !selectionMode ? (
           <View testID="stamp-fast-scroller" pointerEvents="box-none" style={[styles.fastScrollerOverlay, { top: fastScrollerTopInset }]}>
             <View pointerEvents="box-none" style={styles.fastScrollerRail}>

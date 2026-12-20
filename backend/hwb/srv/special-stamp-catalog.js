@@ -16,17 +16,34 @@ function catalogRows() {
 }
 
 function planInitialization(existing) {
-  const missing = [], conflicts = [];
+  const missing = [], conflicts = [], resolvedIds = new Map();
   let present = 0;
   for (const row of catalogRows()) {
     try {
-      if (resolveSpecialStamp(row, existing)) present++;
+      const match = resolveSpecialStamp(row, existing);
+      if (match) { present++; resolvedIds.set(row.catalogKey, match.ID); }
       else missing.push(row);
     } catch (error) {
       conflicts.push({ catalogKey: row.catalogKey, name: row.name, reason: error.message });
     }
   }
-  return { missing, conflicts, existing: present };
+  return { missing, conflicts, existing: present, resolvedIds };
+}
+
+// Catalogue entries without a verified map position, with the app ID when the entry is in the DB.
+// Describes the versioned catalogue, not current DB coordinates: admin-maintained positions are not reflected.
+function unlocatedStamps(plan, written) {
+  const missingKeys = new Set(plan.missing.map(row => row.catalogKey));
+  return catalogue.stamps.filter(stamp => stamp.locationStatus !== 'verified').map(stamp => ({
+    catalogKey: stamp.catalogKey,
+    number: stamp.number,
+    name: stamp.name,
+    locationStatus: stamp.locationStatus,
+    availability: stamp.availability,
+    sourceUrl: stamp.sourceUrl,
+    stampId: plan.resolvedIds.get(stamp.catalogKey) ??
+      (written && missingKeys.has(stamp.catalogKey) ? stamp.ID : null),
+  }));
 }
 
 function register(service) {
@@ -50,8 +67,9 @@ function register(service) {
       pending: preview ? plan.missing.length : 0,
       conflicts: plan.conflicts,
       withoutCoordinates: catalogue.stamps.filter((stamp) => stamp.locationStatus !== 'verified').length,
+      unlocated: unlocatedStamps(plan, !preview),
     });
   });
 }
 
-module.exports = { catalogue, catalogRows, planInitialization, register };
+module.exports = { catalogue, catalogRows, planInitialization, unlocatedStamps, register };

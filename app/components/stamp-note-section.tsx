@@ -1,14 +1,11 @@
 import React from 'react';
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SectionCard } from '@/components/section-card';
 import { AppColors } from '@/constants/theme';
@@ -39,12 +36,7 @@ export function StampNoteSection({
   onChangeNote,
   onSave,
 }: StampNoteSectionProps) {
-  const insets = useSafeAreaInsets();
-
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 12 : 0}>
       <SectionCard
         title="Meine Notiz"
         action={
@@ -102,7 +94,6 @@ export function StampNoteSection({
           </Text>
         </View>
       </SectionCard>
-    </KeyboardAvoidingView>
   );
 }
 

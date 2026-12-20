@@ -1,3 +1,4 @@
+import { KeyboardScrollView, KeyboardViewport } from '@/components/keyboard-viewport';
 import { geometry } from '@/lib/map-marker-style';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
@@ -24,7 +25,6 @@ import {
   Pressable,
   Animated as RNAnimated,
   Easing as RNEasing,
-  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -3251,7 +3251,7 @@ function ClassicTourEditor() {
         topOffset={insets.top + 10}
         visible={isSaveSuccessToastVisible}
       />
-      <ScrollView
+      <KeyboardScrollView
         scrollEnabled={Platform.OS !== 'web' || !isMapFullscreen}
         style={Platform.OS === 'web' && isMapFullscreen ? { zIndex: 1000 } : undefined}
         keyboardShouldPersistTaps="handled"
@@ -3611,7 +3611,7 @@ function ClassicTourEditor() {
         </View>
 
         {isFetching ? <Text style={styles.refreshHint}>Aktualisiere Tourdaten im Hintergrund...</Text> : null}
-      </ScrollView>
+      </KeyboardScrollView>
 
       <View style={[styles.floatingFooterShell, { paddingBottom: footerBottomInset }]}>
         <View style={styles.floatingFooterBar}>
@@ -3752,11 +3752,11 @@ function ClassicTourEditor() {
         accessibilityLabel="Tourkarte"
         visible={isMapFullscreen}
         onRequestClose={closeMapFullscreen}>
-        <View style={styles.mapFullscreenSafeArea}>
+        <KeyboardViewport scroll={false} style={styles.mapFullscreenSafeArea}>
           <Animated.View style={[styles.mapFullscreenContent, fullscreenAnimatedStyle]}>
             {renderTourMap(true)}
           </Animated.View>
-        </View>
+        </KeyboardViewport>
       </Modal> : null}
     </SafeAreaView>
   );

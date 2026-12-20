@@ -94,17 +94,19 @@ Quellen: [EAS aus CI starten](https://docs.expo.dev/build/building-on-ci/),
    Der Workflow prüft, dass der aktuelle main-Stand enthalten ist.
 3. **Actions → Prepare Release → Run workflow → Branch develop** starten.
    Die Versionsvorbereitung läuft ausschließlich manuell auf `develop`, führt
-   die Tests aus und lässt Release Please getrennte App-/CAP-Versions-PRs nach
-   `develop` erstellen/aktualisieren. Zusätzlich wird der Freigabe-PR
-   `develop` → `main` als Entwurf angelegt bzw. ein vorhandener PR aktualisiert.
-   Er enthält einen Conventional-Commit-Titel, Versionsübersicht, Changelog,
-   Links zu offenen Versions-PRs und den Hinweis auf Merge-Commits.
+   die Tests aus und lässt Release Please einen gemeinsamen Versions-PR nach
+   `develop` erstellen oder aktualisieren. Der PR enthält die Komponenten mit
+   einer neuen Version. App und CAP behalten ihre eigenen Versionen und Changelogs.
+   Zusätzlich legt der Workflow den Freigabe-PR `develop` → `main` als Entwurf an
+   oder aktualisiert den vorhandenen PR. Er enthält einen Conventional-Commit-Titel,
+   eine Versionsübersicht, die Release Notes, den Link zum offenen Versions-PR
+   und den Hinweis auf Merge-Commits.
    Es entstehen noch keine Tags oder GitHub-Releases.
-4. Versions-PRs einschließlich Changelogs und Lockdateien prüfen und nach
-   `develop` mergen. Alle zur Freigabe gehörenden Komponenten berücksichtigen.
+4. Den gemeinsamen Versions-PR einschließlich Changelogs und Lockdateien für
+   alle betroffenen Komponenten prüfen und nach `develop` mergen.
    Danach den Stand testen; bis zur Freigabe keine weiteren Features mergen.
 5. Der vorbereitete Freigabe-PR wird nach develop-Pushes und erfolgreichen Tests
-   automatisch aktualisiert. Sobald die Versions-PRs gemergt sind und neue
+   automatisch aktualisiert. Sobald der Versions-PR gemergt ist und neue
    Versionen vorliegen, wird er zur Prüfung freigegeben. Änderungen an App-/CAP-
    Dateien nach dem Versionsbump setzen ihn bis zur geprüften Aktualisierung
    zurück auf Entwurf. Zusätzliche eigene PR-Notizen bleiben erhalten.
@@ -162,10 +164,10 @@ beim Veröffentlichen aus dem Changelog übernommen.
 
 ### Wiederholungen und Fehler
 
-- **Prepare Release** erneut auf `develop` starten, um offene Versions-PRs zu
-  aktualisieren. Ist ein Versions-PR bereits gemergt, wartet Release Please auf
-  dessen Tag. Für zwischenzeitliche Änderungen siehe „Vorbereitete Version
-  aktualisieren“.
+- **Prepare Release** erneut auf `develop` starten, um den offenen Versions-PR zu
+  aktualisieren. Ist der Versions-PR bereits gemergt, wartet Release Please auf
+  die Veröffentlichung aller enthaltenen Versionen. Für zwischenzeitliche
+  Änderungen siehe „Vorbereitete Version aktualisieren“.
 - **Releases** nur auf `main` starten. Ein erneuter Lauf kann eine unterbrochene
   Veröffentlichung ergänzen. Vorhandene Tags werden nicht verschoben.
 - Ein Wiederholungslauf veröffentlicht fehlende Tags/Releases und aktualisiert

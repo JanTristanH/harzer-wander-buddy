@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.5.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.4.0...app-v2.5.0) (2026-12-20)
+
+
+### Features
+
+* **app:** In Touren per Wischgeste zwischen Filtern wechseln ([#336](https://github.com/JanTristanH/harzer-wander-buddy/issues/336)) ([0340c33](https://github.com/JanTristanH/harzer-wander-buddy/commit/0340c3367a1617cfbfa990c8fd913619ebd1eae7))
+* **app:** Sonderstempel ohne Kartenstandort auflisten ([#338](https://github.com/JanTristanH/harzer-wander-buddy/issues/338)) ([d180c97](https://github.com/JanTristanH/harzer-wander-buddy/commit/d180c9771aa34cc2e003dcae4d4289d425b2fbd0))
+
+
+### Bug Fixes
+
+* **app:** Eingabefelder bei geöffneter Tastatur sichtbar halten ([#332](https://github.com/JanTristanH/harzer-wander-buddy/issues/332)) ([a999b0c](https://github.com/JanTristanH/harzer-wander-buddy/commit/a999b0c82e2f18a6a3496482e6328768d953a889))
+* **app:** Versteckte Aktionen nach dem Stempeln nicht halbtransparent zeigen ([#337](https://github.com/JanTristanH/harzer-wander-buddy/issues/337)) ([1dda895](https://github.com/JanTristanH/harzer-wander-buddy/commit/1dda895c9a47c701b7b40c0cd61b53a67da15cdb))
+
 ## [2.4.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.3.0...app-v2.4.0) (2026-12-20)
 
 
