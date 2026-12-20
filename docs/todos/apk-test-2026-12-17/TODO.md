@@ -84,6 +84,10 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 
 - [ ] **Pfeile vereinheitlichen.** Die Notiz nennt inkonsistente Pfeile. Betroffene Ansichten und Pfeiltypen klären. (16.12., 22:45)
 - [ ] **Darstellung von Umlauten prüfen.** Die Notiz nennt „Ös und äs“. Betroffenen Text oder Suchablauf klären. (17.12., 08:42)
+  - **Klärung vom 20.12.:** Es geht um Umlaute in den Apptexten, etwa in Beschreibungen der Stempelstellen, nicht die vom Nutzer eingegebenen Zeichen. Der frühere Eingabetest auf APK 2.2.0 (E-Mail-/Passwortfeld) lag damit außerhalb des Auftrags; sein Belegbild wurde wieder entfernt.
+  - **Befund und Fix vom 20.12.:** In der Stempelstellendetailansicht (`app/app/stamps/[id].tsx`) standen drei sichtbare Ersatzschreibweisen ohne Umlaute: der Description-Fallback „Keine Beschreibung fuer diese Stempelstelle verfuegbar.", der Leerzustand „Noch keine Freundesbesuche fuer diese Stelle." und der Dialogbutton „Uebernehmen". Korrigiert zu „für" und „verfügbar", „für" und „Übernehmen"; die unmittelbaren Nachbarbereiche nutzen bereits korrekt. Absicherung über einen Komponententest in `image-variants-views.test.tsx` (beide Fallback-Texte; Suite grün, 6 Tests).
+  - **Echte Beschreibungen:** werden aus dem Backend (`stamp.description`) gerendert, nicht aus dem App-Code. Der lokale Seed (`backend/hwb/db.sqlite`) enthält Umlaut-Beispiele, z. B. #189 „Große Teufelsmühle" („…Granit-Felsformation auf der Viktorshöhe (581 m ü. NN)…") und #87 „Volkmarskeller" („…natürliche Karsthöhle…"); eine Stelle ohne Beschreibung gibt es im Seed nicht. Der Fallback ist über die Teststelle #900 zusätzlich auf Android belegt; echte Stammdaten wurden nicht verändert.
+  - **Geräteprüfung mit lokalen Daten (20.12., erledigt):** Auf dem Emulator (HWB87, Android 15) mit einem separaten nativen Testpaket (`…harzerwanderbuddy.dev`, Metro) und einem lokalen CAP-Backend auf einer separaten SQLite-Testdatei (aktuelles CDS-Schema + Seed-Zeilen #189/#87 + eine Teststelle ohne Beschreibung; `db.sqlite`/`db.local.db` unangetastet) geprüft: #189 zeigt „(581 m ü. NN)" und „Wollsackverwitterungen", #87 „natürliche Karsthöhle", der korrigierte Fallback lautet „Keine Beschreibung für diese Stempelstelle verfügbar." ([#189](bilder/189-beschreibung-umlaute.png), [#87](bilder/87-beschreibung-umlaute.png), [Fallback #900](bilder/900-fallback-umlaut.png)). Der Emulator hat keine DNS-Auflösung („No internet"); die NetInfo-Reachability wurde dafür nur in der Testvorrichtung temporär gegen das lokale CAP umgeleitet und nach den Screenshots wieder vollständig aus dem Worktree entfernt (`lib/connectivity.tsx` unverändert gegenüber dem Commit).
 - [x] **Social Preview des App-Einladungslinks verbessern.** Die Vorschau zeigt „Harzer Wanderbuddy App öffnen“. Das Vorschau-Motiv und den Text für geteilte Einladungen prüfen. (17.12., 08:48)
 - [x] **Defektmeldungen für Admins zentral verwaltbar machen.** Alle Meldungen einsehen und eine automatisch erstellte Meldung entfernen können. (17.12., 08:58) Verwaltung und Archiv sind auf `develop`. Die Android-Prüfung steht aus. [PR #278](https://github.com/JanTristanH/harzer-wander-buddy/pull/278)
 
@@ -96,7 +100,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 
 ## Rückfragen
 
-1. Welche Ansichten oder Texte meinst du mit „Pfeile inkonsistent“ und „Ös und äs“? Welches GIF blieb nach welchem Tabwechsel stehen?
+1. Welche Ansichten oder Texte meinst du mit „Pfeile inkonsistent“? (Zu „Ös und äs“: am 20.12. geklärt, siehe oben.) Welches GIF blieb nach welchem Tabwechsel stehen?
 2. Was genau soll beim Stempelheft gespeichert werden, und welcher Schritt soll den Erfolgsbildschirm auslösen?
 3. Meinst du mit „Google Maps komisch unten links“ das vom Sheet teilweise verdeckte Logo?
 4. Welche Gast-Animation ist gemeint, und welche Links sollen aus welchen Screens raus? Ist mobil neben Google ein weiterer SSO-Anbieter gewünscht?
