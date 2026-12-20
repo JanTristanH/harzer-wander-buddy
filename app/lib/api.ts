@@ -2608,11 +2608,11 @@ export async function fetchPublicStampboxes(mode: StampboxFetchMode = 'default')
 }
 
 export async function fetchPublicMapData(
-  prefetchedStamps?: Stampbox[],
+  prefetchedStamps?: Stampbox[] | Promise<Stampbox[]>,
   stampboxFetchMode: StampboxFetchMode = 'default'
 ) {
   const [stamps, parkingSpots] = await Promise.all([
-    prefetchedStamps ? Promise.resolve(prefetchedStamps) : fetchPublicStampboxes(stampboxFetchMode),
+    prefetchedStamps ?? fetchPublicStampboxes(stampboxFetchMode),
     isStaticWebsite ? loadStaticCatalogue().then((data) => data.parkingSpots) : fetchPublicCollection<ParkingSpot>('ParkingSpots', {
       select: ['ID', 'name', 'description', 'image', 'latitude', 'longitude'],
       top: 1000,
