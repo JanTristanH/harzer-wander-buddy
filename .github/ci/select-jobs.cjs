@@ -7,6 +7,7 @@ const all = () => Object.fromEntries(jobs.map(job => [job, true]));
 // be runtime input. Unknown files run everything rather than silently losing CI.
 function documentation(path) {
   return /^(docs|founder)\/.*\.md$/i.test(path) ||
+    /^docs\/(app-store|screenshots|design|pr-tests)\/.*\.(png|jpe?g|webp|svg|gif|pdf|txt|json)$/i.test(path) ||
     /^(?:.*\/)?(?:README|CHANGELOG|AGENTS)\.md$/i.test(path) || path === 'app/xTODO.md';
 }
 // Only feature PRs use the shorter path. Pushes and release PRs keep full coverage.
@@ -77,9 +78,15 @@ async function previewChangesRelevant({ github, context, pr }) {
     return true;
   }
 }
+function requiresLegacyDockerBuild(paths, ref = '') {
+  if (ref === 'refs/heads/main') return true;
+  if (!Array.isArray(paths)) return false;
+  return paths.some(path => path === 'Dockerfile' || path === '.dockerignore');
+}
 if (require.main === module) {
   let selected;
   let files = [];
+  let dockerLegacy = process.env.GITHUB_REF === 'refs/heads/main';
   try {
     const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
     const force = process.env.FORCE_FULL === 'true';
@@ -87,13 +94,15 @@ if (require.main === module) {
     const featurePR = process.env.GITHUB_EVENT_NAME === 'pull_request' && event.pull_request.base.ref === 'develop' &&
       event.pull_request.head.ref !== 'main';
     selected = selectJobs(paths, force, featurePR);
+    dockerLegacy = requiresLegacyDockerBuild(paths, process.env.GITHUB_REF);
     if (featurePR && !force && !selected.docker && !selected.release) files = relatedFiles(paths);
   } catch (error) {
     console.warn(`Cannot safely determine changes; running all jobs: ${error.message}`);
     selected = all();
   }
   for (const [job, value] of Object.entries(selected)) appendFileSync(process.env.GITHUB_OUTPUT, `${job}=${value}\n`);
+  appendFileSync(process.env.GITHUB_OUTPUT, `docker_legacy=${dockerLegacy}\n`);
   appendFileSync(process.env.GITHUB_OUTPUT, `related_files=${JSON.stringify(files)}\n`);
-  console.log(selected);
+  console.log({ ...selected, docker_legacy: dockerLegacy });
 }
-module.exports = { relatedFiles, selectJobs, changedPaths, documentation, previewChangesRelevant };
+module.exports = { relatedFiles, selectJobs, changedPaths, documentation, previewChangesRelevant, requiresLegacyDockerBuild };

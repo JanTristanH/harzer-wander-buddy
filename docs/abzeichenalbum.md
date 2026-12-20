@@ -65,8 +65,8 @@ Schreiben ist offline gesperrt. Ladefehler werden nicht als leeres Album dargest
 
 ## Grafikassets
 
-Die Rahmen liegen als **einzelne transparente PNG-Dateien** unter
-`app/assets/images/badges/<rahmen>.png`; `<rahmen>-locked.png` enthält die
+Die Rahmen liegen als **einzelne transparente WebP-Dateien** unter
+`app/assets/images/badges/<rahmen>.webp`; `<rahmen>-locked.webp` enthält die
 entsprechende graue Variante. `BadgeArtwork` lädt das ausgewählte Bild direkt,
 ohne Atlas-Koordinaten oder benachbarte Zellen. Die acht Metallrahmen wurden
 aus den bestehenden Assets ausgeschnitten und auf eine gemeinsame

@@ -47,5 +47,8 @@ test('batched tour enrichment counts unique regular visits and preserves empty t
   assert.equal(boxes['@odata.count'], 2);
   assert.equal(boxes.value[0].totalGroupStampings, 1);
   assert.equal(boxes.value[0].hasVisited, true);
+  assert.equal(boxes.value[0].myVisitCount, 2);
+  const unvisited = await read(`Stampboxes?$select=ID,myVisitCount&$filter=ID eq ${second}`);
+  assert.equal(unvisited.value[0].myVisitCount, 0);
   assert.deepEqual(boxes.value[0].stampedUserIds, ['alice']);
 });

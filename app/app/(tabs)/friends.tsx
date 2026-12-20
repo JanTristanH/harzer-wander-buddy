@@ -1,4 +1,4 @@
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useScrollToTop } from '@react-navigation/native';
@@ -13,7 +13,8 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/empty-state';
@@ -24,6 +25,7 @@ import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { FriendSearchModal } from '@/components/friend-search-modal';
 import { useFriendSearch } from '@/lib/use-friend-search';
 import { BuddyBackdrop } from '@/components/page-shell';
+import { SwipePagerPages, useSwipePager } from '@/components/swipe-pager';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
 import { acceptPendingFriendshipRequest } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
@@ -48,25 +50,39 @@ const appInviteUrl = 'https://app.harzer-wander-buddy.de/app/pbc/einladung/';
 
 function FriendFilterChip({
   active,
+  index,
   label,
   onPress,
+  position,
 }: {
   active: boolean;
+  index: number;
   label: string;
   onPress: () => void;
+  position: SharedValue<number>;
 }) {
+  // Fade the green fill in with the swipe so the active tab follows the finger.
+  const fill = useAnimatedStyle(() => ({
+    opacity: Math.max(0, 1 - Math.abs(position.get() - index)),
+  }));
+  // Switch the label colour at the midpoint; a blended colour would lose contrast.
+  const text = useAnimatedStyle(() => ({
+    color: Math.abs(position.get() - index) < 0.5 ? AppColors.background : AppColors.textSecondary,
+  }));
+
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.filterChip,
-        active && styles.filterChipActive,
-        pressed && styles.pressed,
-      ]}>
-      <Text style={[styles.filterChipLabel, active && styles.filterChipLabelActive]}>{label}</Text>
+      style={({ pressed }) => pressed && styles.pressed}>
+      <View style={styles.filterChip}>
+        <Animated.View pointerEvents="none" style={[styles.filterChipFill, fill]} />
+        <Animated.Text style={[styles.filterChipLabel, active && styles.filterChipLabelActive, text]}>
+          {label}
+        </Animated.Text>
+      </View>
     </Pressable>
   );
 }
@@ -94,21 +110,16 @@ export default function FriendsScreen() {
   const blockingError = !data ? error : null;
   const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom);
 
-  const swipe = Gesture.Pan()
-    .maxPointers(1)
-    .activeOffsetX([-12, 12])
-    .failOffsetY([-10, 10])
-    .runOnJS(true)
-    .onEnd(({ translationX, translationY }, success) => {
-      if (!success || Math.abs(translationX) < 48 || Math.abs(translationX) <= Math.abs(translationY)) {
-        return;
-      }
-      const next = FILTERS[FILTERS.indexOf(activeFilter) + (translationX < 0 ? 1 : -1)];
-      if (next) {
-        setActiveFilter(next);
-        scrollRef.current?.scrollTo({ y: 0, animated: false });
-      }
-    });
+  const activeIndex = FILTERS.indexOf(activeFilter);
+  const pager = useSwipePager({
+    count: FILTERS.length,
+    index: activeIndex,
+    onIndexChange: (index) => {
+      setActiveFilter(FILTERS[index]);
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    },
+    testID: 'friends-tab-swipe',
+  });
 
   const requestsLabel = `Anfragen (${data?.incomingRequestCount ?? 0})`;
   const sentLabel = `Gesendet${data && data.outgoingRequestCount > 0 ? ` (${data.outgoingRequestCount})` : ''}`;
@@ -181,7 +192,7 @@ export default function FriendsScreen() {
   }
 
   return (
-    <GestureDetector gesture={swipe} touchAction="pan-y">
+    <GestureDetector gesture={pager.gesture} touchAction="pan-y">
       <SafeAreaView edges={['top']} style={styles.safeArea}>
         <BuddyBackdrop />
         <ScrollView
@@ -212,21 +223,16 @@ export default function FriendsScreen() {
           <Text style={styles.title}>Freunde</Text>
 
           <View style={styles.filterRow}>
-            <FriendFilterChip
-              active={activeFilter === 'friends'}
-              label={FILTER_LABELS.friends}
-              onPress={() => setActiveFilter('friends')}
-            />
-            <FriendFilterChip
-              active={activeFilter === 'requests'}
-              label={requestsLabel}
-              onPress={() => setActiveFilter('requests')}
-            />
-            <FriendFilterChip
-              active={activeFilter === 'sent'}
-              label={sentLabel}
-              onPress={() => setActiveFilter('sent')}
-            />
+            {FILTERS.map((filter, index) => (
+              <FriendFilterChip
+                key={filter}
+                active={activeFilter === filter}
+                index={index}
+                label={filter === 'requests' ? requestsLabel : filter === 'sent' ? sentLabel : FILTER_LABELS[filter]}
+                onPress={() => pager.goTo(index)}
+                position={pager.position}
+              />
+            ))}
           </View>
 
           {isRefreshing ? <Text style={styles.refreshHint}>Aktualisiere Daten im Hintergrund...</Text> : null}
@@ -265,67 +271,70 @@ export default function FriendsScreen() {
             <EmptyState title="Freunde konnten nicht geladen werden" body={blockingError.message} />
           ) : null}
 
-          {!isPending && !blockingError && activeFilter === 'friends' ? (
-            data && data.friends.length > 0 ? (
-              <FriendsList
-                items={data.friends.map((friend) => ({
-                  id: friend.id,
-                  image: friend.picture,
-                  name: friend.name,
-                  onPress: () => router.push(`/profile/${encodeURIComponent(friend.id)}` as never),
-                  subtitle: `${friend.visitedCount} Stempel • ${friend.completionPercent}%`,
-                }))}
-              />
-            ) : (
-              <EmptyState
-                title="Noch keine Freunde"
-                body="Sobald du Freunde verbunden hast, erscheinen sie hier mit ihrem Fortschritt."
-                ctaLabel="Freunde hinzufügen"
-                image="waitingOnBench"
-                onCtaPress={() => setIsSearchModalVisible(true)}
-              />
-            )
-          ) : null}
-
-          {!isPending && !blockingError && activeFilter === 'requests' ? (
-            data && data.incomingRequests.length > 0 ? (
-              <FriendsList
-                items={data.incomingRequests.map((request) => ({
-                  id: request.id,
-                  image: request.picture,
-                  name: request.name,
-                  onPress: () => router.push(`/profile/${encodeURIComponent(request.userId)}` as never),
-                  subtitle: 'Moechte mit dir wandern',
-                  actionLabel: acceptingPendingRequestId === request.pendingRequestId ? '...' : 'Annehmen',
-                  actionDisabled:
-                    acceptingPendingRequestId === request.pendingRequestId || !canPerformWrites,
-                  onActionPress: () => void handleAcceptRequest(request.pendingRequestId, request.name),
-                }))}
-              />
-            ) : (
-              <EmptyState
-                title="Keine offenen Anfragen"
-                body="Zurzeit liegen keine eingehenden Freundschaftsanfragen vor. Lade Freunde ein und startet gemeinsam."
-                ctaLabel="Freunde einladen"
-                ctaIconName="share-2"
-                image="checkingEmptyMail"
-                onCtaPress={() => void handleInviteFriends()}
-              />
-            )
-          ) : null}
-
-          {!isPending && !blockingError && activeFilter === 'sent' ? (
-            data && data.outgoingRequests.length > 0 ? (
-              <FriendsList
-                items={friendSearch.sentRequestItems}
-              />
-            ) : (
-              <EmptyState
-                title="Nichts ausstehend"
-                body="Du hast aktuell keine gesendeten Freundschaftsanfragen."
-                image="onBenchWithLetter"
-              />
-            )
+          {!isPending && !blockingError ? (
+            <SwipePagerPages
+              index={activeIndex}
+              pageStyle={styles.pagerPage}
+              position={pager.position}
+              style={styles.pager}
+              width={pager.width}
+              pages={[
+                data && data.friends.length > 0 ? (
+                  <FriendsList
+                    items={data.friends.map((friend) => ({
+                      id: friend.id,
+                      image: friend.picture,
+                      name: friend.name,
+                      onPress: () => router.push(`/profile/${encodeURIComponent(friend.id)}` as never),
+                      subtitle: `${friend.visitedCount} Stempel • ${friend.completionPercent}%`,
+                    }))}
+                  />
+                ) : (
+                  <EmptyState
+                    title="Noch keine Freunde"
+                    body="Sobald du Freunde verbunden hast, erscheinen sie hier mit ihrem Fortschritt."
+                    ctaLabel="Freunde hinzufügen"
+                    image="waitingOnBench"
+                    onCtaPress={() => setIsSearchModalVisible(true)}
+                  />
+                ),
+                data && data.incomingRequests.length > 0 ? (
+                  <FriendsList
+                    items={data.incomingRequests.map((request) => ({
+                      id: request.id,
+                      image: request.picture,
+                      name: request.name,
+                      onPress: () => router.push(`/profile/${encodeURIComponent(request.userId)}` as never),
+                      subtitle: 'Moechte mit dir wandern',
+                      actionLabel: acceptingPendingRequestId === request.pendingRequestId ? '...' : 'Annehmen',
+                      actionDisabled:
+                        acceptingPendingRequestId === request.pendingRequestId || !canPerformWrites,
+                      onActionPress: () => void handleAcceptRequest(request.pendingRequestId, request.name),
+                    }))}
+                  />
+                ) : (
+                  <EmptyState
+                    title="Keine offenen Anfragen"
+                    body="Zurzeit liegen keine eingehenden Freundschaftsanfragen vor. Lade Freunde ein und startet gemeinsam."
+                    ctaLabel="Freunde einladen"
+                    ctaIconName="share-2"
+                    image="checkingEmptyMail"
+                    onCtaPress={() => void handleInviteFriends()}
+                  />
+                ),
+                data && data.outgoingRequests.length > 0 ? (
+                  <FriendsList
+                    items={friendSearch.sentRequestItems}
+                  />
+                ) : (
+                  <EmptyState
+                    title="Nichts ausstehend"
+                    body="Du hast aktuell keine gesendeten Freundschaftsanfragen."
+                    image="onBenchWithLetter"
+                  />
+                ),
+              ]}
+            />
           ) : null}
         </ScrollView>
 
@@ -388,6 +397,16 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 24,
   },
+  pager: {
+    // Pages span the full content width including its gutters and are clipped at its edges.
+    marginHorizontal: -20,
+    marginBottom: -24,
+  },
+  pagerPage: {
+    // Room for the card shadows inside the clipped area.
+    paddingBottom: 24,
+    paddingHorizontal: 20,
+  },
   filterChip: {
     minHeight: Layout.touchTarget,
     justifyContent: 'center',
@@ -395,8 +414,10 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
+    overflow: 'hidden',
   },
-  filterChipActive: {
+  filterChipFill: {
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: AppColors.primary,
   },
   filterChipLabel: {

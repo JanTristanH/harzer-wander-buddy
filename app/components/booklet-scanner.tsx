@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,7 +11,7 @@ import { useAuth } from '@/lib/auth';
 import { createStampings, type Stampbox } from '@/lib/api';
 import { useAuthorizedRequest, useStampsOverviewQuery } from '@/lib/queries';
 import {
-  bookletPage, columns, detectInk, editCapture, nextFirst, pageProjection, rows, scanPages, selectedStamps,
+  bookletPage, columns, detectInk, editCapture, indexBookletStamps, nextFirst, pageProjection, rows, scanPages, selectedStamps,
   validCorners, type Capture, type Point, type ScanPage,
 } from '@/lib/booklet-scan';
 
@@ -25,7 +25,7 @@ function Action({ label, onPress, disabled, secondary }: {
 }
 
 function PageGrid({ page, stamps, saved, onChange }: {
-  page: ScanPage; stamps: Stampbox[]; saved: string[]; onChange: (ink: boolean[]) => void;
+  page: ScanPage; stamps: ReadonlyMap<number, Stampbox>; saved: string[]; onChange: (ink: boolean[]) => void;
 }) {
   const project = pageProjection(page.corners);
   const fields = bookletPage(stamps, page.first);
@@ -88,7 +88,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
     return () => blobs.forEach(uri => URL.revokeObjectURL(uri));
   }, []);
   const page = pages[index];
-  const stamps = data?.stamps ?? [];
+  const stamps = useMemo(() => indexBookletStamps(data?.stamps ?? []), [data?.stamps]);
   const selected = selectedStamps(pages, stamps, saved);
   const ready = batch.length > 0 && batch.every(p => /^\d{1,3}$/.test(p.first) && +p.first >= 1 && +p.first <= 222);
 
@@ -229,9 +229,9 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
     try {
       const fresh = await refetch({ throwOnError: true });
       if (!fresh.data) throw new Error();
-      const available = fresh.data.stamps;
+      const available = indexBookletStamps(fresh.data.stamps);
       pending = selected.filter(stamp => {
-        const match = bookletPage(available, Number(stamp.number))[0];
+        const match = available.get(Number(stamp.number));
         if (match?.hasVisited) return false;
         if (match?.ID !== stamp.ID) throw new Error();
         return true;
@@ -346,7 +346,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
           <Text style={styles.copy}>Prüfe die Zuordnung vor dem Speichern. Doppelte und bereits gesammelte Stempel werden übersprungen.</Text>
           {pages.map((item, i) => <Pressable key={i} accessibilityRole="button" onPress={() => { go(i); setEditing(true); }} style={styles.summary}>
             <Text style={styles.label}>Seite {i + 1} · Nr. {item.first}–{Math.min(222, item.first + 11)}</Text>
-            <Text style={styles.copy}>{selectedStamps([item], stamps, saved).map(s => `${s.number} ${s.name}`).join(', ') || 'Keine neuen Stempel'}</Text>
+            <StampList items={selectedStamps([item], stamps, saved)} />
             <Text style={styles.link}>Auswahl ändern</Text>
           </Pressable>)}
           {!canPerformWrites && <Text style={styles.copy}>Zum Speichern brauchst du eine Internetverbindung.</Text>}
@@ -384,6 +384,16 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
   </Modal>;
 }
 
+function StampList({ items }: { items: Stampbox[] }) {
+  if (!items.length) return <Text style={styles.copy}>Keine neuen Stempel</Text>;
+  return <View>
+    {items.map(s => <View key={s.ID} testID={`stamp-row-${s.ID}`} style={styles.row}>
+      <Text style={styles.number}>{s.number}</Text>
+      <Text style={[styles.copy, styles.grow]}>{s.name}</Text>
+    </View>)}
+  </View>;
+}
+
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   footer: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 14, borderTopWidth: 1, borderColor: '#d9dfd4' },
@@ -402,6 +412,8 @@ const styles = StyleSheet.create({
   link: { color: '#315b43', fontWeight: '700', paddingVertical: 12 },
   copy: { color: '#365444', fontSize: 16, lineHeight: 23 },
   label: { color: '#183d2b', fontWeight: '600', fontSize: 16 },
+  row: { flexDirection: 'row', gap: 10, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#d9dfd4' },
+  number: { minWidth: 32, color: '#183d2b', fontWeight: '700', fontSize: 16, lineHeight: 23, fontVariant: ['tabular-nums'] },
   hint: { color: '#697361', fontSize: 13, lineHeight: 20 },
   input: { borderWidth: 1, borderColor: '#789683', borderRadius: 12, padding: 10, width: 62, backgroundColor: 'white', fontSize: 18 },
   grid: { aspectRatio: columns / rows, width: '100%', flexDirection: 'row', flexWrap: 'wrap' },

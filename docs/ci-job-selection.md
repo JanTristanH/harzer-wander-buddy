@@ -31,7 +31,7 @@ Ursachen:
 
 `.github/ci/select-jobs.cjs` ist die gemeinsame Auswahlregel. `changes.yml` führt ihre Tests und die Git-Auswertung ohne npm-Installation aus und reicht boolesche String-Outputs weiter. Die teuren Jobs behalten ihre IDs und Anzeigenamen und erhalten ausschließlich `needs`/`if`-Bedingungen. Ihre eigentlichen Test-, Build- und Schutzschritte bleiben erhalten.
 
-Bekannte Dokumentation: Markdown unter `docs/` und `founder/`, `app/xTODO.md` und Dateien namens README.md, CHANGELOG.md oder AGENTS.md. Andere Markdown-Dateien, etwa unter `app/assets/`, werden bewusst weiter geprüft. Neue Dateitypen unter docs/founder werden ebenfalls geprüft. Keine Ableitung aus PR-Titel, Label `docs` oder Commit-Text.
+Bekannte Dokumentation: Markdown unter `docs/` und `founder/`, statische Medien/Assets unter `docs/app-store/`, `docs/screenshots/`, `docs/design/` und `docs/pr-tests/`, `app/xTODO.md` sowie Dateien namens README.md, CHANGELOG.md oder AGENTS.md. Andere Dateien, etwa unter `app/assets/` oder `docs/legal-source-register.json`, werden bewusst weiter geprüft. Neue Dateitypen außerhalb dieser Dokumentationsordner werden ebenfalls geprüft. Keine Ableitung aus PR-Titel, Label `docs` oder Commit-Text.
 
 | Änderung | Docker | Backend | App inkl. Fingerprint | Release-Skripte | Statisches Expo | Automatisches Preview* |
 | --- | --- | --- | --- | --- | --- | --- |

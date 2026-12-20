@@ -1,4 +1,4 @@
-import { bookletPage, detectInk, editCapture, nextFirst, pageProjection, scanPages, selectedStamps, validCorners } from '@/lib/booklet-scan';
+import { bookletPage, detectInk, editCapture, indexBookletStamps, nextFirst, pageProjection, scanPages, selectedStamps, validCorners } from '@/lib/booklet-scan';
 
 test('reads ink in row order, ignoring labels and different paper brightness', () => {
   const data = new Uint8Array(300 * 400 * 4);
@@ -16,10 +16,19 @@ test('reads ink in row order, ignoring labels and different paper brightness', (
 
 test('excludes special stamps and prioritizes existing visits on the last page', () => {
   const stamp = { ID: 'a', name: 'Test', number: '222' };
-  const page = bookletPage([stamp, { ...stamp, ID: 'b', hasVisited: true },
-    { ...stamp, number: '221', stampType: 'special' }, { ...stamp, number: '223' }], 217);
+  const page = bookletPage(indexBookletStamps([stamp, { ...stamp, ID: 'b', hasVisited: true },
+    { ...stamp, number: '221', stampType: 'special' }, { ...stamp, number: '223' }]), 217);
   expect(page.filter(Boolean)).toEqual([expect.objectContaining({ ID: 'b' })]);
-  expect(page[5].number).toBe('222');
+  expect(page[5]?.number).toBe('222');
+});
+
+test('keeps the first regular match unless a first visited match exists', () => {
+  const first = { ID: 'a', name: 'Test', number: '001' };
+  const duplicate = { ...first, ID: 'b', number: '1' };
+  const special = { ...duplicate, catalogKey: 'special-1', hasVisited: true };
+  const visited = { ...duplicate, ID: 'c', hasVisited: true };
+  expect(indexBookletStamps([first, duplicate, special]).get(1)).toBe(first);
+  expect(indexBookletStamps([first, special, visited, { ...visited, ID: 'd' }]).get(1)).toBe(visited);
 });
 
 const capture = { first: '1', spread: true, uri: 'photo' };
@@ -45,8 +54,18 @@ test('keeps duplicates, visited stamps and successful partial writes out of a re
   const [page] = scanPages(capture, blank, 'photo');
   page.ink.fill(true);
   const stamps = [1, 2, 3].map(n => ({ number: String(n), ID: String(n), name: 'Test', hasVisited: n === 2 }));
-  expect(selectedStamps([page, page], stamps, ['3'])).toEqual([stamps[0]]);
-  expect(selectedStamps([page], stamps, ['1', '3'])).toEqual([]);
+  const index = indexBookletStamps(stamps);
+  expect(selectedStamps([page, page], index, ['3'])).toEqual([stamps[0]]);
+  expect(selectedStamps([page], index, ['1', '3'])).toEqual([]);
+});
+
+test('selects by number but excludes saved IDs across numbers', () => {
+  const [page] = scanPages(capture, blank, 'photo');
+  page.ink.fill(true);
+  const stamps = ['1', '2'].map(number => ({ ID: 'shared', name: 'Test', number }));
+  const index = indexBookletStamps(stamps);
+  expect(selectedStamps([page], index, [])).toEqual(stamps);
+  expect(selectedStamps([page], index, ['shared'])).toEqual([]);
 });
 
 test('maps all four corners of a tilted page and rejects crossed or collapsed grids', () => {

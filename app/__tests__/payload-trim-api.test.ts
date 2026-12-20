@@ -446,7 +446,7 @@ describe('OData payload trimming', () => {
     const stampboxCalls = requestedUrls.filter((url) => url.pathname.endsWith('/Stampboxes'));
     expect(stampboxCalls).toHaveLength(1);
     expect(stampboxCalls[0]?.searchParams.get('$select')).toBe(
-      'ID,hasVisited,totalGroupStampings,stampedUserIds'
+      'ID,hasVisited,myVisitCount,totalGroupStampings,stampedUserIds'
     );
     expect(requestedUrls.some((url) => url.pathname.endsWith('/MyFriends'))).toBe(false);
     expect(requestedUrls.some((url) => url.pathname.endsWith('/PendingFriendshipRequests'))).toBe(

@@ -2,7 +2,27 @@ import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
 
-// Chunk at 400 Unicode code points: even multibyte values stay below SecureStore's 2 KB limit.
+// SecureStore limits values to 2048 UTF-8 bytes. Existing manifests only
+// record the chunk count, so older sessions keep working until the next write.
+function splitSecureValue(value: string) {
+  const chunks: string[] = [];
+  let start = 0;
+  let bytes = 0;
+  for (let i = 0; i < value.length; i++) {
+    const point = value.codePointAt(i)!;
+    const size = point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+    if (bytes + size > 2048) {
+      chunks.push(value.slice(start, i));
+      start = i;
+      bytes = 0;
+    }
+    bytes += size;
+    if (size === 4) i++;
+  }
+  chunks.push(value.slice(start));
+  return chunks;
+}
+
 // Commit the manifest last so an interrupted write never mixes two sessions.
 export function createChunkedStorage(store: { getItemAsync(k: string): Promise<string | null>; setItemAsync(k: string, v: string): Promise<void>; deleteItemAsync(k: string): Promise<void> }) {
   let pending: Promise<unknown> = Promise.resolve();
@@ -34,11 +54,11 @@ export function createChunkedStorage(store: { getItemAsync(k: string): Promise<s
     setItem: (key: string, value: string) => serialize(async () => {
       const old = await readManifest(key);
       const generation = Crypto.randomUUID();
-      const points = Array.from(value);
-      const count = Math.max(1, Math.ceil(points.length / 400));
+      const chunks = splitSecureValue(value);
+      const count = chunks.length;
       if (count > 128) throw new Error('Session exceeds secure storage capacity');
       try {
-        for (let i = 0; i < count; i++) await store.setItemAsync(`${key}.${generation}.${i}`, points.slice(i * 400, (i + 1) * 400).join(''));
+        for (let i = 0; i < count; i++) await store.setItemAsync(`${key}.${generation}.${i}`, chunks[i]);
         await store.setItemAsync(key, JSON.stringify({ generation, count }));
       } catch (error) {
         for (let i = 0; i < count; i++) await store.deleteItemAsync(`${key}.${generation}.${i}`).catch(() => undefined);

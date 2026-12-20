@@ -16,6 +16,7 @@ import {
 } from '@/lib/odata-etag-cache';
 import buildODataQuery, { type QueryOptions } from 'odata-query';
 import type { BadgeAlbum, BadgeSelection } from '@/lib/badge-types';
+import { MAX_DETAIL_VISITS } from '@/lib/visit-count-cache';
 import type { StampingFeedback } from '@/lib/stamping-feedback';
 
 export async function fetchStampingFeedback(token: string, visitIds: string[]): Promise<StampingFeedback> {
@@ -104,6 +105,8 @@ export type Stampbox = {
   latitude?: number;
   longitude?: number;
   hasVisited?: boolean;
+  /** Number of the current user's own visits; lets the detail skeleton reserve one row per visit. */
+  myVisitCount?: number;
   groupSize?: number;
   totalGroupStampings?: number;
   stampedUsers?: string | (string | StampedUser)[];
@@ -1714,7 +1717,7 @@ async function fetchUserFriends(accessToken: string, userId: string) {
 
 type ComparisonStampVisitRow = Pick<
   Stampbox,
-  'ID' | 'hasVisited' | 'totalGroupStampings' | 'stampedUserIds'
+  'ID' | 'hasVisited' | 'myVisitCount' | 'totalGroupStampings' | 'stampedUserIds'
 >;
 
 async function fetchComparisonStampVisits(accessToken: string, groupUserIds: string[]) {
@@ -1724,7 +1727,7 @@ async function fetchComparisonStampVisits(accessToken: string, groupUserIds: str
   }
 
   return fetchCollection<ComparisonStampVisitRow>(accessToken, 'Stampboxes', {
-    select: ['ID', 'hasVisited', 'totalGroupStampings', 'stampedUserIds'],
+    select: ['ID', 'hasVisited', 'myVisitCount', 'totalGroupStampings', 'stampedUserIds'],
     skip: 0,
     top: 1000,
     filter: buildStringNotEqualsFilter('groupFilterStampings', groupFilter),
@@ -1747,6 +1750,7 @@ function mergeComparisonStampVisits(
     merged.push({
       ...cached,
       hasVisited: visit.hasVisited,
+      myVisitCount: visit.myVisitCount,
       totalGroupStampings: visit.totalGroupStampings,
       stampedUserIds: visit.stampedUserIds,
       stampedUsers: undefined,
@@ -1774,6 +1778,7 @@ async function fetchComparisonStampboxes(accessToken: string, groupUserIds: stri
       'heroImageUrl',
       'image',
       'hasVisited',
+      'myVisitCount',
       'totalGroupStampings',
       'stampedUserIds',
       'groupFilterStampings',
@@ -1784,11 +1789,7 @@ async function fetchComparisonStampboxes(accessToken: string, groupUserIds: stri
     filter: buildStringNotEqualsFilter('groupFilterStampings', groupFilter),
   });
 
-  return rows.slice().sort((left, right) => {
-    const leftKey = left.orderBy || left.number || '';
-    const rightKey = right.orderBy || right.number || '';
-    return leftKey.localeCompare(rightKey, undefined, { numeric: true });
-  });
+  return sortStampboxes(rows);
 }
 
 async function fetchGuidFilteredCollection<T>(
@@ -2366,7 +2367,7 @@ async function fetchStampWithRecentStampings(
       });
       return {
         stamp: stamp as Stampbox,
-        stampings: sortedStampings.slice(0, 200),
+        stampings: sortedStampings.slice(0, MAX_DETAIL_VISITS),
         myNote: pickCurrentUserStampNote(stampNotes, currentUserId),
       };
     }
@@ -2385,7 +2386,7 @@ async function fetchStampWithRecentStampings(
           select: ['ID', 'visitedAt', 'createdAt', 'createdBy', 'stamp_ID'],
           filter: `stamp_ID eq ${stampId} and createdBy eq '${escapeODataString(currentUserId)}'`,
           orderBy: 'visitedAt desc,createdAt desc',
-          top: 200,
+          top: MAX_DETAIL_VISITS,
         })
       : Promise.resolve([] as Stamping[]),
     fetchGuidFilteredCollection<StampNote>(accessToken, 'StampNotes', 'stamp_ID', stampId, {
@@ -2453,10 +2454,22 @@ function buildStampboxModeFilter(mode: StampboxFetchMode) {
             : undefined;
 }
 
+function getStampboxCollator() {
+  try {
+    const collator = new Intl.Collator(undefined, { numeric: true });
+    return collator.resolvedOptions().numeric ? collator : null;
+  } catch {
+    // Some native runtimes lack Intl.Collator or reject numeric collation.
+    return null;
+  }
+}
+
 function sortStampboxes(rows: Stampbox[]) {
+  const collator = getStampboxCollator();
   return rows.slice().sort((left, right) => {
     const leftKey = left.orderBy || left.number || '';
     const rightKey = right.orderBy || right.number || '';
+    if (collator) return collator.compare(leftKey, rightKey);
     return leftKey.localeCompare(rightKey, undefined, { numeric: true });
   });
 }
@@ -2497,6 +2510,7 @@ export async function fetchStampboxes(
       ...STAMPBOX_LIST_SELECT_FIELDS,
       ...(options?.includeDetails ? STAMPBOX_DETAIL_ONLY_SELECT_FIELDS : []),
       'hasVisited',
+      'myVisitCount',
       'groupSize',
       'totalGroupStampings',
       'stampedUserIds',
@@ -2600,11 +2614,11 @@ export async function fetchPublicStampboxes(mode: StampboxFetchMode = 'default')
 }
 
 export async function fetchPublicMapData(
-  prefetchedStamps?: Stampbox[],
+  prefetchedStamps?: Stampbox[] | Promise<Stampbox[]>,
   stampboxFetchMode: StampboxFetchMode = 'default'
 ) {
   const [stamps, parkingSpots] = await Promise.all([
-    prefetchedStamps ? Promise.resolve(prefetchedStamps) : fetchPublicStampboxes(stampboxFetchMode),
+    prefetchedStamps ?? fetchPublicStampboxes(stampboxFetchMode),
     isStaticWebsite ? loadStaticCatalogue().then((data) => data.parkingSpots) : fetchPublicCollection<ParkingSpot>('ParkingSpots', {
       select: ['ID', 'name', 'description', 'image', 'latitude', 'longitude'],
       top: 1000,
@@ -4476,21 +4490,37 @@ export async function deleteStamping(accessToken: string, stampingId: string) {
   });
 }
 
-// Read every visit owned by the signed-in user; a place may have multiple visits.
-export async function fetchOwnStampings(accessToken: string, stampId: string, currentUserId: string) {
-  const stampings: VisitStamping[] = [];
-  const pageSize = 200;
-  for (let skip = 0; ; skip += pageSize) {
-    const page = await fetchCollection<VisitStamping>(accessToken, 'Stampings', {
-      select: ['ID', 'stamp_ID', 'createdBy'],
-      filter: `stamp_ID eq ${stampId} and createdBy eq '${escapeODataString(currentUserId)}'`,
-      orderBy: 'ID asc',
-      top: pageSize,
-      skip,
-    });
-    stampings.push(...page);
-    if (page.length < pageSize) return stampings;
+// Keep the encoded OR filter around 1.3 KB even for large selections.
+export async function fetchOwnStampings(accessToken: string, stampIds: string[], currentUserId: string) {
+  const visitIds = new Map<string, string[]>();
+  for (const id of stampIds) {
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) throw new Error('Invalid stamp ID');
+    visitIds.set(id, []);
   }
+  const ids = [...visitIds.keys()];
+  const chunkSize = 20;
+  const pageSize = 200;
+  for (let start = 0; start < ids.length; start += chunkSize) {
+    const chunk = ids.slice(start, start + chunkSize);
+    const places = chunk.map((id) => `stamp_ID eq ${id}`).join(' or ');
+    const filter = `createdBy eq '${escapeODataString(currentUserId)}' and (${places})`;
+    for (let skip = 0; ; skip += pageSize) {
+      const page = await fetchCollection<VisitStamping>(accessToken, 'Stampings', [
+        ['$select', 'ID,stamp_ID,createdBy'],
+        ['$filter', filter],
+        ['$orderby', 'ID asc'],
+        ['$top', pageSize],
+        ['$skip', skip],
+      ]);
+      for (const visit of page) {
+        if (visit.createdBy === currentUserId && visit.stamp_ID && chunk.includes(visit.stamp_ID)) {
+          visitIds.get(visit.stamp_ID)?.push(visit.ID);
+        }
+      }
+      if (page.length < pageSize) break;
+    }
+  }
+  return visitIds;
 }
 
 export async function fetchStampNoticeReportCooldown(accessToken: string, stampId: string) {

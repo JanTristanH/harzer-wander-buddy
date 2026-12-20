@@ -838,15 +838,12 @@ export function useGuestMapDataQuery(options?: {
     enabled: (options?.enabled ?? true) && !isLoading,
     gcTime: MAP_AND_LIST_QUERY_GC_TIME,
     placeholderData: () => getCachedMapData(queryClient, undefined),
-    queryFn: async () => {
-      const overview = await fetchSharedGuestStampsOverview(
+    queryFn: () => {
+      const stamps = fetchSharedGuestStampsOverview(
         queryClient,
         Boolean(queryClient.getQueryData(queryKeys.mapData(undefined)))
-      );
-      return fetchPublicMapData(
-        overview.stamps,
-        'validToday'
-      );
+      ).then((overview) => overview.stamps);
+      return fetchPublicMapData(stamps, 'validToday');
     },
   });
 }

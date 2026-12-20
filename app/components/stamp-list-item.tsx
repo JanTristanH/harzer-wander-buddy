@@ -1,6 +1,6 @@
 import { Design } from '@/constants/theme';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';

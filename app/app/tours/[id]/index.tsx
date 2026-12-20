@@ -1,12 +1,13 @@
 import { geometry } from '@/lib/map-marker-style';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
-import { AppColors, Fonts, Layout } from '@/constants/theme';
+import { AppColors, BuddyColors, Fonts, Layout } from '@/constants/theme';
 import TourScreen from '@/components/tour-screen';
+import { formatDistance, formatDuration, formatElevation, formatRouteLeg } from '@/lib/tour-leg-format';
 import { buildGoogleMapsDirectionsUrl, buildTourShareUrl } from '@/lib/tour-links';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { parseActiveNotices } from '@/lib/stamp-notices';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -14,6 +15,7 @@ import * as ExpoLinking from 'expo-linking';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   type ImageRequireSource,
   Linking,
@@ -176,38 +178,6 @@ type MarkerRenderState = {
   baseKey: string;
   overlayKey: string;
 };
-
-function formatDistance(distanceMeters: number | null) {
-  if (distanceMeters === null || !Number.isFinite(distanceMeters)) {
-    return '-- km';
-  }
-
-  return `${(distanceMeters / 1000).toFixed(1).replace('.', ',')} km`;
-}
-
-function formatDuration(durationSeconds: number | null) {
-  if (durationSeconds === null || !Number.isFinite(durationSeconds)) {
-    return '--:-- h';
-  }
-
-  const totalMinutes = Math.max(1, Math.round(durationSeconds / 60));
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-
-  if (hours === 0) {
-    return `${minutes} min`;
-  }
-
-  return `${hours}:${String(minutes).padStart(2, '0')} h`;
-}
-
-function formatElevation(value: number | null) {
-  if (value === null || !Number.isFinite(value)) {
-    return '-- m';
-  }
-
-  return `${Math.round(value)} m`;
-}
 
 type RollingMetricValueProps = {
   value: string;
@@ -961,6 +931,9 @@ function ClassicTourEditor() {
   const deleteTourMutation = useDeleteTourMutation(tourId);
   const updateTourNameMutation = useUpdateTourNameMutation(tourId);
   const updateTourMutation = useUpdateTourByPOIListMutation(tourId);
+  // Stable across renders; depending on the whole mutation object re-created the
+  // autosave chain on every status change and retried failed saves endlessly.
+  const updateTourMutateAsync = updateTourMutation.mutateAsync;
 
   const [draftPoiIds, setDraftPoiIds] = useState<string[]>([]);
   const [lastPersistedPoiIds, setLastPersistedPoiIds] = useState<string[]>([]);
@@ -983,10 +956,13 @@ function ClassicTourEditor() {
   });
   const [liveTourMetrics, setLiveTourMetrics] = useState<LiveTourMetrics | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  // POI list whose route save failed, with its message. saveStatus is shared
+  // with the rename autosave, so route errors live here.
+  const [routeSaveError, setRouteSaveError] = useState<{ poiIds: string[]; message: string } | null>(null);
+  const routeSyncStateRef = useRef<'clean' | 'pending' | 'error'>('clean');
   const [livePathEntries, setLivePathEntries] = useState<TourPathEntry[]>([]);
   const [lastSaveErrorCode, setLastSaveErrorCode] = useState<403 | 404 | 422 | null>(null);
   const [blockingErrorCode, setBlockingErrorCode] = useState<403 | 404 | null>(null);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isMapFullscreen, setIsMapFullscreen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [finishRequested, setFinishRequested] = useState(false);
@@ -1005,6 +981,7 @@ function ClassicTourEditor() {
   const activeSaveRequestIdRef = useRef(0);
   const queuedPoiIdsRef = useRef<string[] | null>(null);
   const latestDraftPoiIdsRef = useRef<string[]>([]);
+  const lastPersistedPoiIdsRef = useRef<string[]>([]);
   const poiAutosaveDebounceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchBlurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const didFitEmptyEditorRef = useRef(false);
@@ -1101,8 +1078,8 @@ function ClassicTourEditor() {
     setHasInitialized(false);
     setBlockingErrorCode(null);
     setLastSaveErrorCode(null);
-    setStatusMessage(null);
     setSaveStatus('idle');
+    setRouteSaveError(null);
     setIsSaveSuccessToastVisible(false);
     setIsEditMode(false);
     setSelectedExternalPlace(null);
@@ -1413,6 +1390,10 @@ function ClassicTourEditor() {
   }, [draftPoiIds]);
 
   useEffect(() => {
+    lastPersistedPoiIdsRef.current = lastPersistedPoiIds;
+  }, [lastPersistedPoiIds]);
+
+  useEffect(() => {
     if (!hasInitialized || !data || isEditMode) {
       return;
     }
@@ -1439,6 +1420,28 @@ function ClassicTourEditor() {
     !canPerformWrites ||
     blockingErrorCode === 403 ||
     blockingErrorCode === 404;
+  // The route geometry only arrives with the autosave response, so mark the
+  // drawn route as outdated from the moment the stop list changes.
+  const didRouteSaveFailForDraft =
+    routeSaveError !== null && arraysEqual(routeSaveError.poiIds, draftPoiIds);
+  const isRouteUpdating =
+    !editingBlocked &&
+    draftPoiIds.length >= 2 &&
+    (updateTourMutation.isPending || (hasPendingChanges && !didRouteSaveFailForDraft));
+
+  useEffect(() => {
+    routeSyncStateRef.current = didRouteSaveFailForDraft ? 'error' : hasPendingChanges ? 'pending' : 'clean';
+  }, [didRouteSaveFailForDraft, hasPendingChanges]);
+
+  // An error belongs to the list that failed. Any later change of the stops,
+  // including going back to the saved list, starts fresh, so re-adding the
+  // same stop is saved again instead of being suppressed as "already failed".
+  useEffect(() => {
+    if (routeSaveError && !arraysEqual(routeSaveError.poiIds, draftPoiIds)) {
+      setRouteSaveError(null);
+      setLastSaveErrorCode(null);
+    }
+  }, [draftPoiIds, routeSaveError]);
   const selectedItemInTourCount = selectedMapItem
     ? (draftPoiStats.positionsById.get(selectedMapItem.ID.toLowerCase()) ?? []).length
     : 0;
@@ -1515,8 +1518,8 @@ function ClassicTourEditor() {
     }
     setDraftPoiIds(lastPersistedPoiIds);
     setLastSaveErrorCode(null);
+    setRouteSaveError(null);
     setSaveStatus('idle');
-    setStatusMessage(null);
 
     if (data?.tour) {
       setLivePathEntries(data.path ?? []);
@@ -1536,8 +1539,8 @@ function ClassicTourEditor() {
     setDraftPoiIds(lastPersistedPoiIds);
     setTourNameDraft(data?.tour.name ?? '');
     setLastSaveErrorCode(null);
+    setRouteSaveError(null);
     setSaveStatus('idle');
-    setStatusMessage(null);
     setIsEditMode(true);
   }, [canEnterEditMode, canPerformWrites, data?.tour.name, isEditMode, lastPersistedPoiIds]);
   useEffect(() => {
@@ -1569,6 +1572,8 @@ function ClassicTourEditor() {
     clearNewTourDraft(tourId);
     setIsUnfinishedNewTour(false);
     setTourNameDraft(data?.tour.name ?? '');
+    setRouteSaveError(null);
+    setLastSaveErrorCode(null);
     setIsEditMode(false);
   }, [data?.tour.name, router, tourId]);
   useEffect(() => {
@@ -2131,12 +2136,12 @@ function ClassicTourEditor() {
       }
 
       setSaveStatus('saving');
-      setStatusMessage('Wird gespeichert...');
       setLastSaveErrorCode(null);
 
       try {
         requireOnlineForWrite(canPerformWrites, 'Tour kann nur online gespeichert werden.');
-        const response = await updateTourMutation.mutateAsync({ poiIds });
+        const response = await updateTourMutateAsync({ poiIds });
+        setRouteSaveError(null);
         const draftChangedSinceRequest = !arraysEqual(latestDraftPoiIdsRef.current, poiIds);
         if (!draftChangedSinceRequest) {
           setLivePathEntries(response.path ?? []);
@@ -2150,10 +2155,8 @@ function ClassicTourEditor() {
         setLastPersistedPoiIds(poiIds);
         if (draftChangedSinceRequest) {
           setSaveStatus('pending');
-          setStatusMessage('Änderungen ausstehend...');
         } else {
           setSaveStatus('saved');
-          setStatusMessage('Alle Änderungen gespeichert');
         }
         setLastSaveErrorCode(null);
         const refreshed = await refetch();
@@ -2171,43 +2174,40 @@ function ClassicTourEditor() {
         return true;
       } catch (nextError) {
         setSaveStatus('error');
+        const failRouteSave = (message: string) => {
+          setRouteSaveError({ poiIds, message });
+          return false;
+        };
 
         if (isNetworkUnavailableError(nextError)) {
-          setStatusMessage(nextError.message);
-          return false;
+          return failRouteSave(nextError.message);
         }
 
         if (nextError instanceof HttpStatusError) {
           if (nextError.status === 403) {
             setBlockingErrorCode(403);
             setLastSaveErrorCode(403);
-            setStatusMessage('Bearbeitung gesperrt');
-            return false;
+            return failRouteSave('Bearbeitung gesperrt');
           }
 
           if (nextError.status === 404) {
             setBlockingErrorCode(404);
             setLastSaveErrorCode(404);
-            setStatusMessage('Tour nicht mehr vorhanden');
-            return false;
+            return failRouteSave('Tour nicht mehr vorhanden');
           }
 
           if (nextError.status === 422) {
             setLastSaveErrorCode(422);
-            setStatusMessage('Route unvollstaendig berechenbar');
-            return false;
+            return failRouteSave('Route unvollstaendig berechenbar');
           }
 
-          const message = getReadableHttpErrorMessage(nextError);
-          setStatusMessage(message || 'Speichern fehlgeschlagen');
-          return false;
+          return failRouteSave(getReadableHttpErrorMessage(nextError) || 'Speichern fehlgeschlagen');
         }
 
-        setStatusMessage('Speichern fehlgeschlagen');
-        return false;
+        return failRouteSave('Speichern fehlgeschlagen');
       }
     },
-    [canPerformWrites, editingBlocked, isEditMode, refetch, updateTourMutation]
+    [canPerformWrites, editingBlocked, isEditMode, refetch, updateTourMutateAsync]
   );
 
   const triggerAutoSave = useCallback(
@@ -2215,7 +2215,6 @@ function ClassicTourEditor() {
       if (isAutoSaveRunningRef.current) {
         queuedPoiIdsRef.current = nextPoiIds;
         setSaveStatus((current) => (current === 'saving' ? current : 'pending'));
-        setStatusMessage('Änderungen ausstehend...');
         return;
       }
 
@@ -2228,8 +2227,26 @@ function ClassicTourEditor() {
           activeSaveRequestIdRef.current += 1;
           const requestId = activeSaveRequestIdRef.current;
           const didSave = await performSave(poiIdsToSave);
-          if (!didSave || activeSaveRequestIdRef.current !== requestId) {
+          if (activeSaveRequestIdRef.current !== requestId) {
             saveFailed = !didSave;
+            break;
+          }
+
+          if (!didSave) {
+            // Changes made while the failed request ran would otherwise stay
+            // unsaved, because the debounce already handed them to this loop.
+            const latestPoiIds = latestDraftPoiIdsRef.current;
+            queuedPoiIdsRef.current = null;
+            if (
+              latestPoiIds.length >= 2 &&
+              !arraysEqual(latestPoiIds, poiIdsToSave) &&
+              !arraysEqual(latestPoiIds, lastPersistedPoiIdsRef.current)
+            ) {
+              poiIdsToSave = latestPoiIds;
+              continue;
+            }
+
+            saveFailed = true;
             break;
           }
 
@@ -2242,7 +2259,6 @@ function ClassicTourEditor() {
 
           poiIdsToSave = queuedPoiIds;
           setSaveStatus('pending');
-          setStatusMessage('Änderungen ausstehend...');
         }
       } finally {
         isAutoSaveRunningRef.current = false;
@@ -2287,6 +2303,12 @@ function ClassicTourEditor() {
 
     if (poiAutosaveDebounceTimeoutRef.current) {
       clearTimeout(poiAutosaveDebounceTimeoutRef.current);
+      poiAutosaveDebounceTimeoutRef.current = null;
+    }
+
+    // A failed list is only saved again after a new change or via "Fertig".
+    if (didRouteSaveFailForDraft) {
+      return;
     }
 
     poiAutosaveDebounceTimeoutRef.current = setTimeout(() => {
@@ -2301,6 +2323,7 @@ function ClassicTourEditor() {
       }
     };
   }, [
+    didRouteSaveFailForDraft,
     draftPoiIds,
     isEditMode,
     editingBlocked,
@@ -2345,8 +2368,12 @@ function ClassicTourEditor() {
   useEffect(() => {
     if (!finishRequested || updateTourMutation.isPending || updateTourNameMutation.isPending) return;
     setFinishRequested(false);
-    if (!updateTourNameMutation.isError) handleFinishEditMode();
-  }, [finishRequested, handleFinishEditMode, updateTourMutation.isPending, updateTourNameMutation.isPending, updateTourNameMutation.isError]);
+    // A name error only blocks while that name is still unsaved; after going
+    // back to the saved name the stale mutation error must not swallow "Fertig".
+    const hasUnsavedNameError =
+      updateTourNameMutation.isError && Boolean(data) && tourNameDraft.trim() !== data?.tour.name;
+    if (!hasUnsavedNameError) handleFinishEditMode();
+  }, [data, finishRequested, handleFinishEditMode, tourNameDraft, updateTourMutation.isPending, updateTourNameMutation.isPending, updateTourNameMutation.isError]);
 
   const triggerPoiAddedFeedback = useCallback(() => {
     if (poiAddedFeedbackTimeoutRef.current) {
@@ -2644,8 +2671,11 @@ function ClassicTourEditor() {
       requireOnlineForWrite(canPerformWrites, 'Tourname kann nur online gespeichert werden.');
       setTourNameDraft(normalizedName);
       await updateTourNameMutation.mutateAsync({ name: normalizedName });
-      setStatusMessage('Tourname aktualisiert');
-      setSaveStatus((current) => (current === 'saving' ? current : 'saved'));
+      setSaveStatus((current) => {
+        if (current === 'saving') return current;
+        const routeSyncState = routeSyncStateRef.current;
+        return routeSyncState === 'clean' ? 'saved' : routeSyncState;
+      });
       await refetch();
     } catch (nextError) {
       if (isNetworkUnavailableError(nextError)) {
@@ -2669,11 +2699,15 @@ function ClassicTourEditor() {
       }
 
       if (nextValue.trim() === data.tour.name) {
-        setSaveStatus('idle');
+        setSaveStatus((current) => {
+          if (current !== 'pending') return current;
+          const routeSyncState = routeSyncStateRef.current;
+          return routeSyncState === 'clean' ? 'idle' : routeSyncState;
+        });
         return;
       }
 
-      setSaveStatus((current) => (current === 'saving' ? current : 'pending'));
+      setSaveStatus((current) => (current === 'saving' || current === 'error' ? current : 'pending'));
     },
     [data, isEditMode]
   );
@@ -3028,6 +3062,17 @@ function ClassicTourEditor() {
           <Text testID="tour-map-instruction" style={styles.externalSearchHint}>
             {selectedExternalPlace ? 'Externe Orte dienen zur Orientierung. Füge Stempel oder Parkplätze als Tourpunkte hinzu.' : 'Stempel auswählen und „Zur Tour hinzufügen“ antippen.'}
           </Text>
+        ) : null}
+        {isRouteUpdating && !showSearchPopover ? (
+          <View
+            testID="tour-route-updating"
+            accessibilityLiveRegion="polite"
+            accessibilityRole="progressbar"
+            accessibilityLabel="Route wird aktualisiert"
+            style={styles.routeUpdatingPill}>
+            <ActivityIndicator color={BuddyColors.primary} size="small" />
+            <Text style={styles.routeUpdatingLabel}>Route wird aktualisiert …</Text>
+          </View>
         ) : null}
       </View>
 
@@ -3389,11 +3434,11 @@ function ClassicTourEditor() {
             </Text>
           </View>
         ) : null}
-        {saveStatus === 'error' && !blockingErrorCode && lastSaveErrorCode !== 422 ? (
+        {routeSaveError && !updateTourMutation.isPending && !blockingErrorCode && lastSaveErrorCode !== 422 ? (
           <View style={styles.warningBanner}>
             <Text style={styles.warningTitle}>Speichern fehlgeschlagen</Text>
             <Text style={styles.warningBody}>
-              {statusMessage || 'Die Tour konnte nicht gespeichert werden. Bitte später erneut versuchen.'}
+              {routeSaveError.message || 'Die Tour konnte nicht gespeichert werden. Bitte später erneut versuchen.'}
             </Text>
           </View>
         ) : null}
@@ -3441,7 +3486,7 @@ function ClassicTourEditor() {
               const legMetrics = routeLegMetricsByArrivalIndex[index] ?? null;
               const legMetaLabel =
                 index > 0
-                  ? `${formatDuration(legMetrics?.durationSeconds ?? null)} • ${formatDistance(legMetrics?.distanceMeters ?? null)} • ↑${formatElevation(legMetrics?.elevationGain ?? null)} • ↓${formatElevation(legMetrics?.elevationLoss ?? null)}`
+                  ? formatRouteLeg(legMetrics)
                   : 'Startpunkt';
               const pathItemImageSource = resolveMapItemImageSource(item?.imageUrl, accessToken);
 
@@ -4085,6 +4130,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10, paddingVertical: 7, gap: 4,
   },
   routeLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  routeUpdatingPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+    marginLeft: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: BuddyColors.card,
+    borderWidth: 1,
+    borderColor: BuddyColors.border,
+    shadowColor: BuddyColors.titleText,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  routeUpdatingLabel: { color: BuddyColors.body, fontSize: 12, fontWeight: '600' },
   routeLegendLabel: { color: '#263526', fontSize: 12, fontWeight: '600' },
   emptyMapCard: { height: 460 },
   mapCard: {

@@ -5,7 +5,8 @@ import { matchesStampType, regularStampCounts, stampThemes, matchesStampTheme, S
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
-import { Feather, MaterialIcons } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -48,6 +49,7 @@ import { STAMP_SELECTION_FILL_MS } from '@/lib/stamp-selection-motion';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useHikingGroup } from '@/lib/hiking-group';
 import { useBadgeAlbum } from '@/lib/badges';
+import { badgeGoalStampIds, matchesBadgeGoal } from '@/lib/badge-goal';
 import { useFilteredStampsOverviewQuery, useGuestFilteredStampsOverviewQuery } from '@/lib/queries';
 import { isStaticWebsite, openStaticStampArticle } from '@/lib/static-website';
 import { getFloatingActionBottomOffset } from '@/lib/tab-bar-layout';
@@ -166,6 +168,61 @@ function isRelocatedStamp(validTo?: string) {
   return validToTimestamp < startOfToday;
 }
 
+// Keep the latest frame across virtualized row unmounts without rendering the list on each tick.
+function createAnimatedCount() {
+  let value = 0;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set(next: number) {
+      if (next === value) return;
+      value = next;
+      listeners.forEach((notify) => notify());
+    },
+    subscribe(notify: () => void) {
+      listeners.add(notify);
+      return () => { listeners.delete(notify); };
+    },
+  };
+}
+
+function StampProgress({ count, fill, isAuthenticated, totalCount, visitedCount }: {
+  count: ReturnType<typeof createAnimatedCount>;
+  fill: Animated.Value;
+  isAuthenticated: boolean;
+  totalCount: number;
+  visitedCount: number;
+}) {
+  const animatedVisitedCount = React.useSyncExternalStore(count.subscribe, count.get, count.get);
+  const [progressTrackWidth, setProgressTrackWidth] = useState(0);
+  const progressPercent = totalCount > 0 ? Math.round((animatedVisitedCount / totalCount) * 100) : 0;
+  const animatedProgressWidth = useMemo(() => fill.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, progressTrackWidth],
+  }), [fill, progressTrackWidth]);
+
+  return (
+    <>
+      <Text textBreakStrategy="balanced" style={[styles.progressTitle, balancedTitleWebStyle]}>
+        {isAuthenticated ? `${animatedVisitedCount} von ${totalCount} Stempelstellen` : 'Harz entdecken'}
+      </Text>
+      {isAuthenticated ? <View accessible accessibilityLabel={`${visitedCount} von ${totalCount} besucht`} style={styles.progressRow}>
+        <View
+          onLayout={(event) => {
+            const nextWidth = event.nativeEvent.layout.width;
+            setProgressTrackWidth((current) =>
+              Math.abs(current - nextWidth) < 0.5 ? current : nextWidth
+            );
+          }}
+          style={styles.progressTrack}>
+          <Animated.View style={[styles.progressFill, { width: animatedProgressWidth }]} />
+        </View>
+        <Text style={styles.progressPercent}>{progressPercent}%</Text>
+      </View> : null}
+    </>
+  );
+}
+
 export default function StampsScreen() {
   const router = useRouter();
   const initiallyReduced = useReducedMotion();
@@ -176,12 +233,7 @@ export default function StampsScreen() {
   const goalParams = useLocalSearchParams<{badgeGoal?:string}>();
   const goalAlbum = useBadgeAlbum(undefined,Boolean(goalParams.badgeGoal));
   const badgeGoal = goalAlbum.data?.entries.find(entry => entry.id === goalParams.badgeGoal);
-  const goalStampIds = useMemo(() => {
-    if (!badgeGoal) return null;
-    if (!badgeGoal.required.length || (badgeGoal.id === 'steiger' && badgeGoal.progress[0].current < badgeGoal.progress[0].total)) return null;
-    const poolComplete = badgeGoal.id === 'witch' && badgeGoal.progress[0].current >= badgeGoal.progress[0].total;
-    return new Set(badgeGoal.required.filter(stamp => !stamp.visited && (!poolComplete || stamp.mandatory)).map(stamp => stamp.id));
-  },[badgeGoal]);
+  const goalStampIds = useMemo(() => badgeGoal ? badgeGoalStampIds(badgeGoal) : null,[badgeGoal]);
   const queryClient = useQueryClient();
   const offlineVisits = useOfflineVisits();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
@@ -257,8 +309,7 @@ export default function StampsScreen() {
   const [isThumbDragging, setIsThumbDragging] = useState(false);
   const [thumbRatioOverride, setThumbRatioOverride] = useState<number | null>(null);
   const [previewIndex, setPreviewIndex] = useState(1);
-  const [progressTrackWidth, setProgressTrackWidth] = useState(0);
-  const [animatedVisitedCount, setAnimatedVisitedCount] = useState(0);
+  const [animatedCount] = useState(createAnimatedCount);
   const [progressAnimationRunId, setProgressAnimationRunId] = useState(0);
   const {
     isVisible: isCompletionConfettiVisible,
@@ -446,9 +497,9 @@ export default function StampsScreen() {
     setToastVisible(false);
     const plan: RemovalPlan = [];
     try {
-      for (const stampId of targetIds) {
-        const visits = await fetchOwnStampings(accessToken, stampId, currentUserProfile.id);
-        if (visits.length > 0) plan.push({ stampId, visitIds: visits.map((visit) => visit.ID) });
+      const visits = await fetchOwnStampings(accessToken, targetIds, currentUserProfile.id);
+      for (const [stampId, visitIds] of visits) {
+        if (visitIds.length) plan.push({ stampId, visitIds });
       }
     } catch (nextError) {
       if (nextError instanceof Error && nextError.name === 'UnauthorizedError') {
@@ -526,16 +577,11 @@ export default function StampsScreen() {
   );
 
   const { visited: visitedCount, total: totalCount } = useMemo(() => regularStampCounts(stamps), [stamps]);
-  const progressPercent = totalCount > 0 ? Math.round((animatedVisitedCount / totalCount) * 100) : 0;
   const hasCompletedAllStamps =
     visitedCount >= COMPLETION_STAMP_COUNT && totalCount >= COMPLETION_STAMP_COUNT;
   const progressRatio = totalCount > 0 ? visitedCount / totalCount : 0;
   const progressFillAnimation = React.useRef(new Animated.Value(0)).current;
   const visitedCountAnimation = React.useRef(new Animated.Value(0)).current;
-  const animatedProgressWidth = progressFillAnimation.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, progressTrackWidth],
-  });
 
   const normalizedQuery = useMemo(() => query.trim().toLowerCase(), [query]);
   const filteredStamps = useMemo(
@@ -543,8 +589,7 @@ export default function StampsScreen() {
       stampDistances.filter(({ stamp, distanceKm }) => {
         if (!matchesStampType(stamp, stampType) || !matchesStampTheme(stamp, stampTheme)) return false;
         if (goalParams.badgeGoal) {
-          if (!badgeGoal || stamp.hasVisited) return false;
-          if (goalStampIds ? !goalStampIds.has(stamp.ID) : !/^\d+$/.test(stamp.number) || Number(stamp.number) < 1 || Number(stamp.number) > 222) return false;
+          if (!matchesBadgeGoal(stamp, badgeGoal, goalStampIds)) return false;
         }
         const matchesQuery =
           normalizedQuery.length === 0 ||
@@ -801,7 +846,7 @@ export default function StampsScreen() {
     if (reducedMotion) {
       progressFillAnimation.setValue(progressRatio);
       visitedCountAnimation.setValue(visitedCount);
-      setAnimatedVisitedCount(visitedCount);
+      animatedCount.set(visitedCount);
       return;
     }
 
@@ -811,14 +856,14 @@ export default function StampsScreen() {
       }
 
       const nextCount = Math.max(0, Math.min(visitedCount, Math.floor(value)));
-      setAnimatedVisitedCount(nextCount);
+      animatedCount.set(nextCount);
     });
 
     progressFillAnimation.stopAnimation();
     visitedCountAnimation.stopAnimation();
     progressFillAnimation.setValue(totalCount > 0 ? fromCount / totalCount : 0);
     visitedCountAnimation.setValue(fromCount);
-    setAnimatedVisitedCount(fromCount);
+    animatedCount.set(fromCount);
 
     if (totalCount === 0) {
       return () => {
@@ -842,7 +887,7 @@ export default function StampsScreen() {
       }),
     ]).start(({ finished }) => {
       if (finished && isActive) {
-        setAnimatedVisitedCount(visitedCount);
+        animatedCount.set(visitedCount);
       }
     });
 
@@ -854,6 +899,7 @@ export default function StampsScreen() {
     };
   }, [
     selectionMode,
+    animatedCount,
     progressFillAnimation,
     progressRatio,
     progressAnimationRunId,
@@ -863,14 +909,20 @@ export default function StampsScreen() {
     visitedCountAnimation,
   ]);
 
+  // The screen only needs the transition to completion, even with the card offscreen.
+  const countComplete = React.useSyncExternalStore(
+    animatedCount.subscribe,
+    () => hasCompletedAllStamps && animatedCount.get() === visitedCount,
+    () => false
+  );
   // Confirmation can arrive mid-animation. Only confetti depends on the outbox.
   useEffect(() => {
-    if (!reducedMotion && hasCompletedAllStamps && animatedVisitedCount === visitedCount &&
+    if (!reducedMotion && countComplete &&
         celebrationCount > 0 && offlineVisits.entries.length === 0) {
       playCompletionConfetti();
     }
-  }, [animatedVisitedCount, celebrationCount, hasCompletedAllStamps, offlineVisits.entries.length,
-    playCompletionConfetti, reducedMotion, visitedCount]);
+  }, [countComplete, celebrationCount, offlineVisits.entries.length,
+    playCompletionConfetti, reducedMotion]);
 
   const handleStampPress = useCallback(
     (stampId: string) => {
@@ -945,22 +997,13 @@ export default function StampsScreen() {
           colors={AppColors.progressGradient}
           style={[styles.progressCard, pressed && styles.progressCardPressedEdge]}>
           <Text style={styles.progressEyebrow}>{isAuthenticated ? 'Dein Fortschritt' : 'Dein digitaler Stempelpass'}</Text>
-          <Text textBreakStrategy="balanced" style={[styles.progressTitle, balancedTitleWebStyle]}>
-            {isAuthenticated ? `${animatedVisitedCount} von ${totalCount} Stempelstellen` : 'Harz entdecken'}
-          </Text>
-          {isAuthenticated ? <View accessible accessibilityLabel={`${visitedCount} von ${totalCount} besucht`} style={styles.progressRow}>
-            <View
-              onLayout={(event) => {
-                const nextWidth = event.nativeEvent.layout.width;
-                setProgressTrackWidth((current) =>
-                  Math.abs(current - nextWidth) < 0.5 ? current : nextWidth
-                );
-              }}
-              style={styles.progressTrack}>
-              <Animated.View style={[styles.progressFill, { width: animatedProgressWidth }]} />
-            </View>
-            <Text style={styles.progressPercent}>{progressPercent}%</Text>
-          </View> : null}
+          <StampProgress
+            count={animatedCount}
+            fill={progressFillAnimation}
+            isAuthenticated={isAuthenticated}
+            totalCount={totalCount}
+            visitedCount={visitedCount}
+          />
           <Text style={styles.progressHint}>
             {!isAuthenticated ? 'Anmelden und Stempel sammeln →' : lastVisited
               ? `Letzter Besuch: Stempel ${lastVisited.stampNumber || '--'} • ${lastVisited.stampName} • ${formatVisitDate(lastVisited.visitedAt)}`
@@ -975,9 +1018,8 @@ export default function StampsScreen() {
     selectionMode, celebrationCount, finishCelebration,
     isAuthenticated,
     lastVisited,
-    animatedProgressWidth,
-    animatedVisitedCount,
-    progressPercent,
+    animatedCount,
+    progressFillAnimation,
     reducedMotion,
     router,
     totalCount,

@@ -69,3 +69,76 @@ export function isMapViewportEmpty(
   return region.latitudeDelta > 0 && region.longitudeDelta > 0 &&
     !markers.some(({ coordinate }) => isCoordinateInPaddedRegion(coordinate, region, 0));
 }
+
+// Mount two viewport widths/heights. Keep that window until less than a
+// quarter-screen of preload remains, or zooming in leaves it oversized.
+export function markerWindowRegion(current: MapViewportRegion, next: MapViewportRegion) {
+  if (!(next.latitudeDelta > 0 && next.longitudeDelta > 0)) return current;
+  return next.latitudeDelta >= current.latitudeDelta / 2 &&
+    next.longitudeDelta >= current.longitudeDelta / 2 &&
+    Math.abs(next.latitude - current.latitude) + next.latitudeDelta * 0.75 <= current.latitudeDelta &&
+    longitudeDistance(next.longitude, current.longitude) + next.longitudeDelta * 0.75 <= current.longitudeDelta
+    ? current : next;
+}
+
+export function markersInWindow<T extends { id: string; coordinate: MapCoordinate; special?: boolean }>(
+  items: T[], window: MapViewportRegion | null, selectedId: string | null
+) {
+  // Regular stamps stay mounted across both zoom transitions. Parking has no special flag.
+  return window ? items.filter(item =>
+    item.special === false || item.id === selectedId || isCoordinateInPaddedRegion(item.coordinate, window, 0.5)
+  ) : items;
+}
+
+// Squared distance on a locally flattened map; only used for ordering.
+function flatDistance(center: MapCoordinate, { latitude, longitude }: MapCoordinate) {
+  const longitudeScale = Math.cos(center.latitude * Math.PI / 180);
+  return (latitude - center.latitude) ** 2 +
+    (longitudeDistance(longitude, center.longitude) * longitudeScale) ** 2;
+}
+
+export type NearestMarkerTarget = { coordinate: MapCoordinate; detailOnly: boolean };
+
+// Candidates for "show nearest": every marker that matches the filters at some zoom.
+// Parking only exists at detail zoom; automatic special stamps too unless an
+// explicit filter reveals them.
+export function nearestMarkerTargets(
+  stamps: readonly { coordinate: MapCoordinate; special: boolean }[],
+  parking: readonly { coordinate: MapCoordinate }[],
+  specialsDetailOnly: boolean
+): NearestMarkerTarget[] {
+  return [
+    ...stamps.map(({ coordinate, special }) => ({ coordinate, detailOnly: special && specialsDetailOnly })),
+    ...parking.map(({ coordinate }) => ({ coordinate, detailOnly: true })),
+  ];
+}
+
+// Plan a camera move that shows the nearest markers without zooming out too far.
+// Detail-only markers (parking, automatic special stamps) vanish at overview zoom,
+// so they are never fitted together with distant points: if one is nearest, the
+// map focuses on it alone at detail zoom. Otherwise only always-visible markers
+// are fitted, so they stay visible at whatever zoom the fit picks.
+export function planNearestMarkerView(
+  targets: readonly NearestMarkerTarget[],
+  center: MapCoordinate,
+  count: number
+): MapCoordinate[] {
+  const sorted = targets
+    .map(target => ({ ...target, distance: flatDistance(center, target.coordinate) }))
+    .sort((left, right) => left.distance - right.distance);
+  const nearest = sorted[0];
+  if (!nearest || count <= 0) return [];
+  if (nearest.detailOnly) return [nearest.coordinate];
+  return [center, ...sorted.filter(target => !target.detailOnly).slice(0, count).map(target => target.coordinate)];
+}
+
+// Detail zoom for a single nearest marker; below MAP_DETAIL_LONGITUDE_DELTA (0.18)
+// so parking and automatic special stamps stay visible.
+export const NEAREST_FOCUS_LONGITUDE_DELTA = 0.08;
+
+// Center exactly on the marker. Unlike the selection focus, no southward offset
+// for a bottom sheet: on wide, short web maps that offset can push the marker
+// off-screen.
+export function centeredPointRegion(coordinate: MapCoordinate, longitudeDelta = NEAREST_FOCUS_LONGITUDE_DELTA): MapViewportRegion {
+  return { ...coordinate, latitudeDelta: longitudeDelta, longitudeDelta };
+}

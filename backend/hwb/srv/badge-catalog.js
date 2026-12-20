@@ -157,10 +157,11 @@ const catalog = [
   },
 ];
 
-function evaluate(rule, numbers) {
-  const uniqueCount = [...numbers].filter(
-    (n) => /^\d+$/.test(n) && Number(n) >= 1 && Number(n) <= 222
-  ).length;
+function isRegular(number) {
+  return /^\d+$/.test(number) && Number(number) >= 1 && Number(number) <= 222;
+}
+
+function evaluate(rule, numbers, uniqueCount = [...numbers].filter(isRegular).length) {
   const progress = [];
   if (rule.threshold)
     progress.push({
@@ -187,45 +188,58 @@ function evaluate(rule, numbers) {
   return { progress, unlocked: progress.every((p) => p.current >= p.total) };
 }
 
+// Each condition stays satisfied once reached. The last one determines the date.
+function unlockTime(rule, events, regularTimes, firstVisit) {
+  let time = firstVisit;
+  if (rule.threshold > 0)
+    time = Math.max(time, regularTimes[Math.ceil(rule.threshold) - 1]);
+  for (const n of rule.required ?? [])
+    time = Math.max(time, events.get(String(n)));
+  if (rule.pool && rule.poolCount > 0) {
+    // Count entries just like evaluate, including repeated identities.
+    const times = rule.pool.map((n) => events.get(String(n))).sort((a, b) => a - b);
+    time = Math.max(time, times[Math.ceil(rule.poolCount) - 1]);
+  }
+  return new Date(time).toISOString();
+}
+
 function buildAlbum(stamps, visits, overrides = {}) {
-  const stampsById = new Map(stamps.map((s) => [s.ID, s]));
+  const identityById = new Map();
+  const stampByIdentity = new Map();
+  for (const stamp of stamps) {
+    const number = stampIdentity(stamp);
+    identityById.set(stamp.ID, number);
+    if (!stampByIdentity.has(number)) stampByIdentity.set(number, stamp);
+  }
   const numbers = new Set();
   const events = new Map();
-  let incompleteHistory = false;
+  let firstVisit = Infinity;
   for (const visit of visits) {
-    const stamp = stampsById.get(visit.stamp_ID);
-    if (!stamp) continue;
-    const number = stampIdentity(stamp);
+    const number = identityById.get(visit.stamp_ID);
+    if (number === undefined) continue;
     numbers.add(number);
     // A missing visitedAt is not an acquisition date; createdAt may be an import date.
     const time = Date.parse(visit.visitedAt);
-    if (!Number.isFinite(time)) incompleteHistory = true;
+    // An invalid date makes the entire history unsuitable for dating badges.
+    firstVisit = Math.min(firstVisit, time);
     if (Number.isFinite(time))
       events.set(number, Math.min(events.get(number) ?? Infinity, time));
   }
-  const history = [...events].sort((a, b) => a[1] - b[1]);
+  const regular = [...numbers].filter(isRegular);
+  const dated = Number.isFinite(firstVisit);
+  const regularTimes = dated
+    ? regular.map((n) => events.get(n)).sort((a, b) => a - b)
+    : [];
   return catalog.map((baseRule) => {
     const rule = { ...baseRule, ...(overrides[baseRule.id] || {}) };
-    const result = evaluate(rule, numbers);
-    let acquiredAt = null;
-    if (
-      result.unlocked &&
-      !incompleteHistory &&
-      [...numbers].every((n) => events.has(n))
-    ) {
-      const seen = new Set();
-      for (const [number, time] of history) {
-        seen.add(number);
-        if (evaluate(rule, seen).unlocked) {
-          acquiredAt = new Date(time).toISOString();
-          break;
-        }
-      }
-    }
+    const result = evaluate(rule, numbers, regular.length);
+    const acquiredAt = result.unlocked && dated
+      ? unlockTime(rule, events, regularTimes, firstVisit)
+      : null;
     const required = [...(rule.required ?? []), ...(rule.pool ?? [])].map(
       (n) => {
         const number = String(n);
-        const stamp = stamps.find((s) => stampIdentity(s) === number);
+        const stamp = stampByIdentity.get(number);
         return {
           number,
           id: stamp?.ID ?? null,

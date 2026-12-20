@@ -265,6 +265,7 @@ service api @(requires: 'authenticated-user') {
             '' as groupFilterStampings : String,
             0  as groupSize            : Integer,
             0  as totalGroupStampings  : Integer,
+            0  as myVisitCount         : Integer, // visits of the current user, populated by READ handler
             '' as stampedUserIds       : String, // actually an array
             '' as stampedUsers         : String // actually an array
         };

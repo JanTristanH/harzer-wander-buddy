@@ -6,12 +6,17 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { HikingRouteResult, PointOfInterest } from "@/lib/api";
 import { StampNoticeBadge } from "@/components/stamp-notice-badge";
 import { useStampsOverviewQuery } from "@/lib/queries";
-import { TourRouteMap } from "@/components/tour-planner-ui";
+import { ROUTE_ORDER_BADGE_COLOR, TourRouteMap } from "@/components/tour-planner-ui";
 import {
+  formatRouteOrder,
   formatTourDistance,
   formatTourDuration,
   routeName,
-  routeStops,
+  routeStopAccessibilityLabel,
+  routeStopEntries,
+  routeStopLegLabel,
+  routeStopStatus,
+  routeStopTitle,
 } from "@/lib/tour-automation";
 
 type Props = {
@@ -84,7 +89,7 @@ export function TourExperience({
     observer.observe(root.current);
     return () => observer.disconnect();
   }, []);
-  const stops = routeStops(route, points);
+  const stops = routeStopEntries(route, points);
   const { data: stampsOverview } = useStampsOverviewQuery();
   const stampsById = useMemo(
     () => new Map(stampsOverview?.stamps.map((stamp) => [stamp.ID, stamp])),
@@ -363,20 +368,25 @@ export function TourExperience({
           </div>
           <h3 style={{ fontSize: 17, margin: "18px 0 10px" }}>Stationen</h3>
           <ol style={{ listStyle: "none", padding: 0, margin: 0 }}>
-            {stops.map((point, i) => (
+            {stops.map((entry, i) => {
+            const { point, position } = entry;
+              const stamp = stampsById.get(point.ID);
+              const order = formatRouteOrder(position);
+              const status = routeStopStatus(point, stamp);
+              return (
               <li
-                key={`${point.ID}-${i}`}
+                key={`${point.ID}-${position}`}
                 style={{
                   display: "flex",
                   gap: 12,
                   padding: "11px 0",
                   borderBottom: "1px solid #edf0e9",
-                  alignItems: "center",
+                  alignItems: "flex-start",
                 }}
               >
                 <button
                   type="button"
-                  aria-label={`${i === 0 ? "Start" : i === stops.length - 1 ? "Ziel" : `Station ${i}`}: ${point.name} öffnen`}
+                  aria-label={routeStopAccessibilityLabel(entry, i, stops.length, status)}
                   onClick={() =>
                     router.push(
                       `/${point.poiType === "parking" ? "parking" : "stamps"}/${encodeURIComponent(point.ID)}` as never,
@@ -385,7 +395,7 @@ export function TourExperience({
                   style={{
                     display: "flex",
                     gap: 12,
-                    alignItems: "center",
+                    alignItems: "flex-start",
                     width: "100%",
                     padding: 0,
                     border: 0,
@@ -397,46 +407,48 @@ export function TourExperience({
                   }}
                 >
                   <span
+                    data-testid="tour-stop-order-badge"
                     style={{
-                      background:
-                        point.poiType === "parking" ? "#e5edf5" : "#e6eee4",
-                      color: green,
-                      minWidth: 34,
-                      height: 34,
-                      borderRadius: 12,
+                      background: ROUTE_ORDER_BADGE_COLOR,
+                      color: "#f5f3ee",
+                      minWidth: 32,
+                      boxSizing: "border-box",
+                      padding: "3px 7px",
+                      marginTop: 1,
+                      borderRadius: 999,
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
+                      gap: 3,
                       fontSize: 12,
-                      fontWeight: 750,
+                      lineHeight: "15px",
+                      fontWeight: 700,
                     }}
                   >
-                    {point.poiType === "parking"
-                      ? "P"
-                      : `#${point.stampNumber || "·"}`}
+                    <svg aria-hidden width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                      <circle cx="12" cy="10" r="3" />
+                    </svg>
+                    {order}
                   </span>
-                  <span style={{ fontSize: 14, lineHeight: 1.4 }}>
-                    {point.name}
-                    <StampNoticeBadge value={stampsById.get(point.ID)?.activeNotices} />
-                    <small
-                      style={{
-                        display: "block",
-                        color: "#6b7765",
-                        fontSize: 11,
-                      }}
-                    >
-                      {i === 0
-                        ? "Start"
-                        : i === stops.length - 1
-                          ? point.ID === stops[0]?.ID
-                            ? "Ziel / Rückkehr"
-                            : "Ziel"
-                          : `Stopp ${i}`}
+                  <span style={{ fontSize: 14, lineHeight: 1.4, flex: 1 }}>
+                    <span style={{ fontWeight: 600 }}>
+                      {routeStopTitle(point)}
+                    </span>
+                    <StampNoticeBadge value={stamp?.activeNotices} />
+                    {status && (
+                      <small style={{ display: "block", color: "#596553", fontSize: 12 }}>
+                        {status}
+                      </small>
+                    )}
+                    <small style={{ display: "block", color: "#4d6d56", fontSize: 12 }}>
+                      {routeStopLegLabel(entry)}
                     </small>
                   </span>
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ol>
           {stops.length === 0 && (
             <p style={{ color: "#596553", fontSize: 14 }}>

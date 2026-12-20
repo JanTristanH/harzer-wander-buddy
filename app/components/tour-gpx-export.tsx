@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { TourPathEntry } from '@/lib/api';
 import { buildTourGpx, type TourGpxMode } from '@/lib/tour-gpx';

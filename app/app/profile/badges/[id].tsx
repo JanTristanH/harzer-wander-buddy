@@ -192,12 +192,23 @@ function Detail() {
               <BadgeButton
                 onPress={() =>
                   router.push({
+                    pathname: '/(tabs)/map',
+                    params: { badgeGoal: entry.id, goalRequest: String(Date.now()) },
+                  })
+                }
+              >
+                Fehlende Stempel auf der Karte entdecken
+              </BadgeButton>
+              <BadgeButton
+                secondary
+                onPress={() =>
+                  router.push({
                     pathname: '/(tabs)',
                     params: { badgeGoal: entry.id },
                   })
                 }
               >
-                Fehlende Stempel entdecken
+                Als Liste anzeigen
               </BadgeButton>
               {missing.some((stamp) => !stamp.id) ? (
                 <Text style={[s.text, s.notice]}>

@@ -1,6 +1,6 @@
 # Standard-Avatare
 
-`bear.png`, `fox.png` und `lynx.png` sind eigene, mit dem eingebauten Imagegen-Tool generierte Illustrationen für das Onboarding. Die Ausgaben wurden auf 512 × 512 Pixel verkleinert. Die vierte Auswahl „Kein Avatar“ verwendet das bestehende User-Icon.
+`bear.webp`, `fox.webp` und `lynx.webp` sind eigene, mit dem eingebauten Imagegen-Tool generierte Illustrationen für das Onboarding. Die Ausgaben wurden auf 512 × 512 Pixel verkleinert. Die vierte Auswahl „Kein Avatar“ verwendet das bestehende User-Icon.
 
 ## Generierungs-Prompt
 

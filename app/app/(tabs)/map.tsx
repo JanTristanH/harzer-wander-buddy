@@ -1,7 +1,12 @@
 import Svg, { Path } from 'react-native-svg';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { BuddyColors, Design } from '@/constants/theme';
-import { StampCatalogFilters } from '@/components/stamp-catalog-filters';
+import { StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
+import {
+  badgeGoalOptions, badgeGoalStampIds, initialBadgeGoalFit, isBadgeGoalFitPending, isBadgeGoalFitReady, matchesBadgeGoal, requestBadgeGoalFit,
+  settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, shouldFitInitialViewport, visitFilterForBadgeGoal,
+} from '@/lib/badge-goal';
+import { useBadgeAlbum } from '@/lib/badges';
 import { filtersForRequestedStamp, MAP_DETAIL_LONGITUDE_DELTA, isMapStampVisible } from '@/lib/map-stamp-visibility';
 import { isSpecialStamp, stampThemes, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
@@ -9,7 +14,7 @@ import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { parseActiveNotices } from '@/lib/stamp-notices';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { isStaticWebsite, openStaticStampArticle } from '@/lib/static-website';
 import { useFocusEffect } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
@@ -64,7 +69,7 @@ import { useHikingGroup } from '@/lib/hiking-group';
 import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { selectMapMarker } from '@/lib/map-marker-selection';
 import { geometry, resolveMapMarkerLabelStyle } from '@/lib/map-marker-style';
-import { isCoordinateInPaddedRegion, isMapViewportEmpty, withMarkerMargin } from '@/lib/map-viewport';
+import { centeredPointRegion, isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, nearestMarkerTargets, planNearestMarkerView, withMarkerMargin } from '@/lib/map-viewport';
 import { canCreateMapVisit, getMapPrimaryActionLabel } from '@/lib/map-stamp-action';
 import {
   isNetworkUnavailableError,
@@ -73,6 +78,7 @@ import {
 } from '@/lib/offline-write';
 import { replaceTimelineEntry, upsertTimelineEntry } from '@/lib/profile-timeline';
 import { queryKeys, useGuestMapDataQuery, useMapDataQuery } from '@/lib/queries';
+import { cancelStampListQueries, shiftCachedVisitCount } from '@/lib/visit-count-cache';
 import { getMapSheetBottomOffset } from '@/lib/tab-bar-layout';
 
 type VisitFilter = 'all' | 'visited' | 'open';
@@ -158,6 +164,7 @@ const REMOTE_SEARCH_DEBOUNCE_MS = 350;
 const REMOTE_PLACE_SEARCH_MIN_QUERY_LENGTH = 4;
 const SEARCH_TARGET_DELTA = 0.02;
 const SELECTION_TARGET_DELTA = 0.08;
+const NEAREST_MARKER_COUNT = 3;
 const LOCATE_ME_TARGET_DELTA = 0.05;
 const SELECTION_TARGET_VERTICAL_RATIO = 0.35;
 const SINGLE_POINT_FOCUS_OFFSET_RATIO = 0.15;
@@ -638,6 +645,8 @@ export default function MapScreen() {
   const params = useLocalSearchParams<{
     stampId?: string | string[];
     parkingId?: string | string[];
+    badgeGoal?: string | string[];
+    goalRequest?: string | string[];
   }>();
   const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, isOffline, logout } = useAuth();
   const offlineVisits = useOfflineVisits();
@@ -667,6 +676,8 @@ export default function MapScreen() {
   const { data, error, isPending, isPlaceholderData } = isAuthenticated
     ? authenticatedMapQuery
     : guestMapQuery;
+  const [markerRegion, setMarkerRegion] = useState(initialRegion);
+  const lastZoomDelta = useRef(initialRegion.longitudeDelta);
   const [region, setRegion] = useState<Region>(initialRegion);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const selectedItemIdRef = useRef<string | null>(selectedItemId);
@@ -682,10 +693,32 @@ export default function MapScreen() {
   const [visitFilter, setVisitFilter] = useState<VisitFilter>('all');
   const [showStamps, setShowStamps] = useState(true);
   const [showParking, setShowParking] = useState(true);
+  const [badgeGoalId, setBadgeGoalId] = useState('');
   const activeFilterCount = [
-    stampType !== 'auto', stampTheme !== '', visitFilter !== 'all', !showStamps, !showParking,
+    stampType !== 'auto', stampTheme !== '', visitFilter !== 'all', !showStamps, !showParking, badgeGoalId !== '',
   ].filter(Boolean).length;
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const requestedBadgeGoal = Array.isArray(params.badgeGoal) ? params.badgeGoal[0] : params.badgeGoal;
+  // Changes with every jump from a badge, so the same goal applies again after it was removed here.
+  const badgeGoalRequest = Array.isArray(params.goalRequest) ? params.goalRequest[0] : params.goalRequest;
+  const goalAlbum = useBadgeAlbum(undefined, Boolean(badgeGoalId || isFilterOpen));
+  const badgeGoal = goalAlbum.data?.entries.find(entry => entry.id === badgeGoalId);
+  const goalStampIds = useMemo(() => badgeGoal ? badgeGoalStampIds(badgeGoal) : null, [badgeGoal]);
+  const badgeGoalChoices = badgeGoalOptions(goalAlbum.data);
+  // A ref, so stamp navigation can cancel the zoom before later effects of the same commit run.
+  const goalFitRef = useRef(initialBadgeGoalFit);
+  // Bumped on every request and cancellation so the zoom effects re-run.
+  const [goalFitVersion, setGoalFitVersion] = useState(0);
+  // The request whose goal is rendered; the ref runs ahead until that render commits.
+  const [committedGoalFitRequest, setCommittedGoalFitRequest] = useState(0);
+  const chooseBadgeGoal = useCallback((id: string) => {
+    setBadgeGoalId(id);
+    goalFitRef.current = id ? requestBadgeGoalFit(goalFitRef.current) : settleBadgeGoalFit(goalFitRef.current);
+    setCommittedGoalFitRequest(goalFitRef.current.request);
+    setGoalFitVersion(version => version + 1);
+    setVisitFilter(current => visitFilterForBadgeGoal(current, id));
+    setSelectedExternalPlace(null);
+  }, []);
   const [isMapReady, setIsMapReady] = useState(false);
   const [isStamping, setIsStamping] = useState(false);
   const [isStampSuccessToastVisible, setIsStampSuccessToastVisible] = useState(false);
@@ -818,6 +851,7 @@ export default function MapScreen() {
   const updateMapRegion = useCallback((nextRegion: Region) => {
     const previousRegion = regionRef.current;
     regionRef.current = nextRegion;
+    lastZoomDelta.current = nextRegion.longitudeDelta;
     lastMapRegion = nextRegion;
     if (Platform.OS === 'web') {
       const wasDetailed = previousRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA;
@@ -830,18 +864,28 @@ export default function MapScreen() {
       return;
     }
 
+    if (nextRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA) {
+      setMarkerRegion(current => previousRegion.longitudeDelta >= MAP_DETAIL_LONGITUDE_DELTA
+        ? nextRegion : markerWindowRegion(current, nextRegion));
+    }
     setRegion(nextRegion);
   }, [updateWebParkingItems]);
 
   const specialStampsVisible = isMapStampVisible({ special: true, type: stampType, longitudeDelta: region.longitudeDelta,
-    explicitFilter: Boolean(stampTheme || searchQuery.trim() || visitFilter !== 'all') });
+    explicitFilter: Boolean(stampTheme || searchQuery.trim() || visitFilter !== 'all' || badgeGoalId) });
   const revealedSpecialStampId = stampType === 'auto' && !specialStampsVisible &&
     stampItems.some((item) => item.special && item.id === selectedItemId) ? selectedItemId : null;
-  const visibleStampItems = useMemo(() => {
+  // Stamps that match the active filters at any zoom; automatic special stamps are only
+  // shown at detail zoom and are filtered by zoom below.
+  const filterMatchingStampItems = useMemo(() => {
     return stampItems.filter((item) => {
-      if ((item.special ? !specialStampsVisible && revealedSpecialStampId !== item.id : stampType === 'special') ||
+      if ((item.special ? stampType === 'regular' : stampType === 'special') ||
         (stampTheme && !item.themes.includes(stampTheme))) return false;
       if (!showStamps) {
+        return false;
+      }
+
+      if (badgeGoalId && !matchesBadgeGoal({ ID: item.stampId, number: item.number, hasVisited: item.kind === 'visited-stamp' }, badgeGoal, goalStampIds)) {
         return false;
       }
 
@@ -855,21 +899,39 @@ export default function MapScreen() {
 
       return true;
     });
-  }, [showStamps, stampItems, visitFilter, stampType, stampTheme, specialStampsVisible, revealedSpecialStampId]);
-
-  // Keep all stamp markers mounted, including the 222 regular stamps on web.
-  // A viewport update must not rebuild their elements or mount/unmount pins.
-  const viewportStampItems = visibleStampItems;
+  }, [showStamps, stampItems, visitFilter, stampType, stampTheme, badgeGoalId, badgeGoal, goalStampIds]);
+  const visibleStampItems = useMemo(() => filterMatchingStampItems.filter(item =>
+    !item.special || specialStampsVisible || revealedSpecialStampId === item.id
+  ), [filterMatchingStampItems, specialStampsVisible, revealedSpecialStampId]);
+  // Automatic special stamps only stay visible at detail zoom without an explicit filter.
+  const specialsDetailOnly = !isMapStampVisible({ special: true, type: stampType, longitudeDelta: Infinity,
+    explicitFilter: Boolean(stampTheme || searchQuery.trim() || visitFilter !== 'all' || badgeGoalId) });
+  const nearestTargets = useMemo(() => nearestMarkerTargets(
+    filterMatchingStampItems, showParking ? parkingItems : [], specialsDetailOnly
+  ), [filterMatchingStampItems, parkingItems, showParking, specialsDetailOnly]);
 
   const parkingVisibleAtZoom = region.longitudeDelta < PARKING_HIDE_LONGITUDE_DELTA;
+  const nativeDetail = Platform.OS !== 'web' && parkingVisibleAtZoom;
+  const markerWindow = nativeDetail ? markerRegion : null;
+  const pinnedStampId = markerWindow && selectedItemId && visibleStampItems.some(item =>
+    item.id === selectedItemId && item.special && !isCoordinateInPaddedRegion(item.coordinate, markerWindow, 0.5)
+  ) ? selectedItemId : null;
+  const viewportStampItems = useMemo(
+    () => markersInWindow(visibleStampItems, markerWindow, pinnedStampId),
+    [visibleStampItems, markerWindow, pinnedStampId]
+  );
+
   const visibleParkingItems = useMemo(
     () => showParking && parkingVisibleAtZoom ? parkingItems : [],
     [parkingItems, parkingVisibleAtZoom, showParking]
   );
 
-  const viewportParkingItems = Platform.OS === 'web' && parkingVisibleAtZoom && showParking
-    ? webParkingItems
-    : visibleParkingItems;
+  const viewportParkingItems = useMemo(
+    () => Platform.OS === 'web' && parkingVisibleAtZoom && showParking
+      ? webParkingItems
+      : markersInWindow(visibleParkingItems, markerWindow, selectedItemId),
+    [markerWindow, parkingVisibleAtZoom, selectedItemId, showParking, visibleParkingItems, webParkingItems]
+  );
 
   const visibleItems = useMemo<MarkerItem[]>(
     () => [...visibleStampItems, ...visibleParkingItems],
@@ -892,16 +954,34 @@ export default function MapScreen() {
     checkViewport(regionRef.current);
   }, [checkViewport]);
 
-  function resetMap() {
+  const canResetFilters = activeFilterCount > 0 || searchQuery.trim() !== '';
+
+  function resetFilters() {
     setShowStamps(true);
     setShowParking(true);
     setVisitFilter('all');
     setStampTheme('');
+    setStampType('auto');
     setSearchQuery('');
-    // Special stamps and parking can disappear at overview zoom.
-    setStampType(stampItems.some(item => !item.special) ? 'auto' : 'all');
-    const targets = stampItems.length ? stampItems : parkingItems.slice(0, 1);
-    fitCoordinates(targets.map(item => item.coordinate));
+    chooseBadgeGoal('');
+  }
+
+  // Zoom out only as far as the nearest matching points; reset filters when none match.
+  function showNearestMarkers() {
+    let targets = nearestTargets;
+    // Reset only when no point matches the filters at any zoom.
+    if (!targets.length) {
+      resetFilters();
+      targets = nearestMarkerTargets(stampItems, parkingItems, true);
+    }
+    const { latitude, longitude } = regionRef.current;
+    const plan = planNearestMarkerView(targets, { latitude, longitude }, NEAREST_MARKER_COUNT);
+    if (plan.length === 1) {
+      suppressSelectionSheetCompactionForAutoZoom();
+      mapRef.current?.animateToRegion(centeredPointRegion(plan[0]), 250);
+      return;
+    }
+    fitCoordinates(plan);
   }
 
   const handleMarkerPress = useCallback(
@@ -1070,7 +1150,8 @@ export default function MapScreen() {
   }, [selectedItem]);
 
   useEffect(() => {
-    if (!isMapReady || !data || hasFittedInitialRegion.current) {
+    // A pending badge goal fits the map to its stamps instead.
+    if (!shouldFitInitialViewport({ ready: isMapReady && Boolean(data), fitted: hasFittedInitialRegion.current, goalFit: goalFitRef.current })) {
       return;
     }
 
@@ -1079,7 +1160,7 @@ export default function MapScreen() {
       fitCoordinates(coordinates);
       hasFittedInitialRegion.current = true;
     }
-  }, [data, fitCoordinates, isMapReady, parkingItems, stampItems]);
+  }, [data, fitCoordinates, goalFitVersion, isMapReady, parkingItems, stampItems]);
 
   const localSearchResults = useMemo(() => {
     const normalizedQuery = normalizeSearchValue(searchQuery);
@@ -1480,6 +1561,7 @@ export default function MapScreen() {
         ...filteredStampsOverviewKeys.map(({ queryKey }) => queryClient.cancelQueries({ queryKey })),
         queryClient.cancelQueries({ queryKey: profileOverviewKey }),
         queryClient.cancelQueries({ queryKey: stampDetailKey }),
+        cancelStampListQueries(queryClient, claims?.sub),
       ]);
 
       const previousMapData = queryClient.getQueryData<MapData>(mapDataKey);
@@ -1500,7 +1582,10 @@ export default function MapScreen() {
         queryClient.setQueryData<T>(queryKey, previousValue);
       };
 
+      // Also moves the profile progress, so the profile update below sees the stamp as visited.
+      const rollbackVisitCount = shiftCachedVisitCount(queryClient, claims?.sub, stampId, 1);
       rollbackOptimisticUpdates = () => {
+        rollbackVisitCount();
         rollbackQueryData(mapDataKey, previousMapData);
         rollbackQueryData(stampsOverviewKey, previousStampsOverview);
         previousFilteredStampsOverviews.forEach(({ queryKey, value }) => {
@@ -1508,6 +1593,8 @@ export default function MapScreen() {
         });
         rollbackQueryData(profileOverviewKey, previousProfileOverview);
         rollbackQueryData(stampDetailKey, previousStampDetail);
+        // Snapshots may predate changes that succeeded meanwhile; resync from the server.
+        void invalidateVisitQueries(queryClient);
       };
 
       queryClient.setQueryData<MapData>(mapDataKey, (currentMapData) => {
@@ -1898,9 +1985,36 @@ export default function MapScreen() {
     setStampTheme(filters.theme);
     setShowStamps(true);
     setVisitFilter('all');
+    // A badge goal could hide the requested stamp.
+    chooseBadgeGoal('');
     focusItemOnMap(requestedItem);
     handledRequestedStampIdRef.current = requestedStampId;
-  }, [focusItemOnMap, isMapReady, requestedStampId, stampItems, stampTheme, stampType]);
+  }, [chooseBadgeGoal, focusItemOnMap, isMapReady, requestedStampId, stampItems, stampTheme, stampType]);
+
+  useEffect(() => {
+    if (!shouldApplyRequestedBadgeGoal(requestedBadgeGoal, requestedStampId, isAuthenticated) || !requestedBadgeGoal) return;
+    // Start from a clean filter set so only the badge goal narrows the map, as in the list.
+    chooseBadgeGoal(requestedBadgeGoal);
+    setStampType('auto');
+    setStampTheme('');
+    setVisitFilter('all');
+    setShowStamps(true);
+    setSearchQuery('');
+    setSelectedItemId(null);
+  }, [badgeGoalRequest, chooseBadgeGoal, isAuthenticated, requestedBadgeGoal, requestedStampId]);
+
+  useEffect(() => {
+    // Guests have no badge album, so a goal would hide every stamp.
+    if (!isAuthenticated && (badgeGoalId || isBadgeGoalFitPending(goalFitRef.current))) chooseBadgeGoal('');
+  }, [badgeGoalId, chooseBadgeGoal, isAuthenticated]);
+
+  useEffect(() => {
+    if (!isBadgeGoalFitReady(goalFitRef.current, committedGoalFitRequest) || !isMapReady || !badgeGoal || !stampItems.length) return;
+    goalFitRef.current = settleBadgeGoalFit(goalFitRef.current);
+    hasFittedInitialRegion.current = true;
+    // Bring the goal stamps that the current filters show into view.
+    fitCoordinates(visibleStampItems.map(item => item.coordinate));
+  }, [badgeGoal, committedGoalFitRequest, fitCoordinates, goalFitVersion, isMapReady, stampItems, visibleStampItems]);
 
   useEffect(() => {
     if (!requestedParkingId) {
@@ -1929,6 +2043,15 @@ export default function MapScreen() {
   }, [checkViewport, syncMapHeading, updateMapRegion]);
 
   const handleRegionChange = useCallback((nextRegion: Region) => {
+    if (nativeDetail && nextRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA) {
+      // Skip transient mounts during rapid zoom-out. Slow pinches and pans
+      // still preload, and the settled callback always reconciles the window.
+      const previousDelta = lastZoomDelta.current;
+      lastZoomDelta.current = nextRegion.longitudeDelta;
+      if (nextRegion.longitudeDelta <= previousDelta * 1.03) {
+        setMarkerRegion(current => markerWindowRegion(current, nextRegion));
+      }
+    }
     // Keep the last settled camera as the reference for sheet gestures and empty-state checks.
     if (Platform.OS === 'web' && parkingVisibleAtZoom) updateWebParkingItems(nextRegion);
     if (!selectedItem || selectionSheetMode === 'compact') {
@@ -1956,7 +2079,7 @@ export default function MapScreen() {
     }
 
     setSelectionSheetMode('compact');
-  }, [parkingVisibleAtZoom, selectedItem, selectionSheetMode, updateWebParkingItems]);
+  }, [nativeDetail, parkingVisibleAtZoom, selectedItem, selectionSheetMode, updateWebParkingItems]);
 
   const handleSelectionSheetToggleExpand = useCallback(() => {
     setSelectionSheetMode('expanded');
@@ -2136,7 +2259,7 @@ export default function MapScreen() {
           setIsSearchFocused(false);
         }}
         onRegionChangeComplete={handleRegionChangeComplete}
-        onRegionChange={(Platform.OS === 'web' && showParking && parkingVisibleAtZoom) ||
+        onRegionChange={nativeDetail || (Platform.OS === 'web' && showParking && parkingVisibleAtZoom) ||
           (selectedItem && selectionSheetMode === 'expanded') ? handleRegionChange : undefined}
         showsCompass={false}
         showsUserLocation={locationState === 'granted'}
@@ -2251,6 +2374,20 @@ export default function MapScreen() {
           </View>
 
           <View style={styles.secondaryControlsRow} testID="map-secondary-controls-row">
+            {badgeGoalId ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={badgeGoal ? `Abzeichenziel ${badgeGoal.name} entfernen` : 'Abzeichenziel entfernen'}
+                onPress={() => chooseBadgeGoal('')}
+                style={({ pressed }) => [styles.goalChip, pressed && styles.pressed]}
+                testID="map-badge-goal-chip">
+                <Feather color={Design.color.brand} name="award" size={14} />
+                <Text numberOfLines={1} style={styles.goalChipLabel}>
+                  {badgeGoal ? `Ziel: ${badgeGoal.name}` : goalAlbum.error ? 'Ziel nicht geladen' : 'Ziel wird geladen …'}
+                </Text>
+                <Feather color={Design.color.muted} name="x" size={14} />
+              </Pressable>
+            ) : null}
             <Pressable accessibilityRole="button" accessibilityLabel="Karte aktualisieren" disabled={isManualRefresh} onPress={handleManualRefresh} style={({ pressed }) => [styles.quickRefreshButton, pressed && styles.pressed]}>
               <Feather color={Design.color.ink} name="refresh-cw" size={14} />
             </Pressable>
@@ -2381,15 +2518,17 @@ export default function MapScreen() {
         ) : null}
 
         {showEmptyViewport ? (
-          <View style={[styles.mapBanner, styles.emptyBanner, { bottom: zoomControlsBottomOffset }]}>
-            <Text accessibilityLiveRegion="polite" style={styles.mapBannerTitle}>
+          <View style={[styles.emptyBanner, { bottom: zoomControlsBottomOffset }]}>
+            <Text accessibilityLiveRegion="polite" style={styles.emptyBannerText}>
               Keine Kartenpunkte in diesem Ausschnitt
             </Text>
             <Pressable
               accessibilityRole="button"
-              onPress={resetMap}
-              style={({ pressed }) => [styles.resetButton, pressed && styles.pressed]}>
-              <Text style={styles.resetLabel}>Karte und Filter zurücksetzen</Text>
+              accessibilityLabel={nearestTargets.length ? 'Nächste Kartenpunkte anzeigen' : 'Filter entfernen und nächste Kartenpunkte anzeigen'}
+              hitSlop={8}
+              onPress={showNearestMarkers}
+              style={({ pressed }) => [styles.emptyBannerButton, pressed && styles.pressed]}>
+              <Text style={styles.resetLabel}>{nearestTargets.length ? 'Nächste zeigen' : 'Filter entfernen'}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -2461,6 +2600,38 @@ export default function MapScreen() {
               })}
             </View>
 
+            {isAuthenticated ? (
+              <>
+                <Text style={styles.filterSectionLabel}>Abzeichenziel</Text>
+                {goalAlbum.data ? (
+                  <StampFilterScroll surface={Design.color.surface} bleed={FILTER_POPOVER_INSET}>
+                    {[{ id: '', name: 'Kein Ziel' }, ...badgeGoalChoices].map((entry) => {
+                      const isActive = badgeGoalId === entry.id;
+                      return (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isActive }}
+                          aria-pressed={isActive}
+                          key={entry.id || 'none'}
+                          onPress={() => {
+                            chooseBadgeGoal(entry.id);
+                            if (entry.id) setShowStamps(true);
+                          }}
+                          style={({ pressed }) => [styles.filterChip, isActive && styles.filterChipActive, pressed && styles.pressed]}>
+                          <Text style={[styles.filterChipLabel, isActive && styles.filterChipLabelActive]}>{entry.name}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </StampFilterScroll>
+                ) : (
+                  <Text style={styles.toggleHint}>
+                    {goalAlbum.error ? 'Abzeichen konnten nicht geladen werden.' : 'Abzeichen werden geladen …'}
+                  </Text>
+                )}
+                {badgeGoalId ? <Text style={styles.toggleHint}>Zeigt nur unbesuchte Stempelstellen, die zum Abzeichen fehlen.</Text> : null}
+              </>
+            ) : null}
+
             <Text style={styles.filterSectionLabel}>Inhalt</Text>
             <View style={styles.toggleList}>
               <Pressable
@@ -2493,9 +2664,16 @@ export default function MapScreen() {
 
             </View>
             <Text style={styles.toggleHint}>Nummer: Stempelstelle · P: Parkplatz</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Kartenfilter schließen" onPress={() => setIsFilterOpen(false)} style={styles.filterChip}>
-              <Text style={styles.filterChipLabel}>Fertig</Text>
-            </Pressable>
+            <View style={styles.filterActions}>
+              <Pressable accessibilityRole="button" accessibilityState={{ disabled: !canResetFilters }} disabled={!canResetFilters} onPress={resetFilters}
+                style={({ pressed }) => [styles.resetButton, !canResetFilters && styles.filterChipDisabled, pressed && styles.pressed]}>
+                <Text style={styles.resetLabel}>Alle Filter entfernen</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Kartenfilter schließen" onPress={() => setIsFilterOpen(false)}
+                style={({ pressed }) => [styles.filterDoneButton, pressed && styles.pressed]}>
+                <Text style={styles.filterDoneLabel}>Fertig</Text>
+              </Pressable>
+            </View>
           </View>
         </View>
       </Modal>
@@ -2532,9 +2710,55 @@ const styles = StyleSheet.create({
     elevation: 1000,
   },
   emptyBanner: {
+    position: 'absolute',
+    left: 20,
     right: 76,
-    maxWidth: 320,
-    gap: 10,
+    maxWidth: 360,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 999,
+    paddingLeft: 14,
+    paddingRight: 4,
+    paddingVertical: 4,
+    backgroundColor: 'rgba(255,250,240,0.94)',
+    shadowColor: '#141e14',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  emptyBannerText: {
+    flex: 1,
+    color: Design.color.muted,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  emptyBannerButton: {
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    backgroundColor: BuddyColors.secondary,
+    borderRadius: 999,
+  },
+  filterDoneButton: {
+    minHeight: Design.touch,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    backgroundColor: BuddyColors.primary,
+    borderRadius: 14,
+  },
+  filterDoneLabel: {
+    textAlign: 'center',
+    color: BuddyColors.onPrimary,
+    fontWeight: '600',
+  },
+  filterActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   resetButton: {
     minHeight: Design.touch,
@@ -2946,6 +3170,28 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textTransform: 'uppercase',
     letterSpacing: 0.8,
+  },
+  goalChip: {
+    flexShrink: 1,
+    maxWidth: 220,
+    minHeight: Design.touch,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 999,
+    backgroundColor: Design.color.surface,
+    paddingHorizontal: 12,
+    shadowColor: '#141e14',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    elevation: 4,
+  },
+  goalChipLabel: {
+    flexShrink: 1,
+    color: Design.color.ink,
+    fontSize: 13,
+    fontWeight: '600',
   },
   filterChipRow: {
     flexDirection: 'row',

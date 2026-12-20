@@ -12,6 +12,7 @@ const cases = [
   [['app/jest.config.js', 'backend/hwb/test/service.test.js'], ['backend', 'app']],
   [['app/__tests__/zoomable-photo.test.tsx', 'app/components/zoomable-photo.tsx'], ['docker', 'app', 'static', 'preview']],
   [['app/xTODO.md', 'docs/todos/a.md', 'founder/pricing-strategy.md'], []],
+  [['docs/app-store/de-DE/01.png', 'docs/app-store/layout.json', 'docs/screenshots/map.webp', 'docs/design/hero.svg', 'docs/pr-tests/proof.png'], []],
   [['README.md', 'backend/hwb/README.md'], []],
   [['app/app/(tabs)/map.tsx'], ['docker', 'app', 'static', 'preview']],
   [['app/package-lock.json'], ['docker', 'app', 'static', 'preview']],
@@ -25,7 +26,7 @@ const cases = [
   [['deploy/preview/Dockerfile'], ['docker', 'preview']],
 ];
 for (const [paths, expected] of cases) test(paths.join(', '), () => assert.deepEqual(enabled(paths), expected));
-for (const paths of [[], ['Dockerfile'], ['.dockerignore'], ['new-package/input.json'], ['.github/workflows/tests.yml'], ['.github/ci/select-jobs.cjs'], ['release-please-config.json']]) {
+for (const paths of [[], ['Dockerfile'], ['.dockerignore'], ['docs/legal-source-register.json'], ['new-package/input.json'], ['.github/workflows/tests.yml'], ['.github/ci/select-jobs.cjs'], ['release-please-config.json']]) {
   test(`conservative fallback: ${paths}`, () => assert.equal(enabled(paths).length, 6));
 }
 test('mixed docs and backend still test backend', () => assert.deepEqual(enabled(['app/xTODO.md', 'backend/hwb/package-lock.json']), ['docker', 'backend', 'preview']));
@@ -84,6 +85,15 @@ test('feature PRs defer UI builds but keep shared, static and deployment checks'
   assert.deepEqual(pr('scripts/prepare-promotion-pr.cjs'), ['release']);
   assert.deepEqual(pr('scripts/export-public-stamps.py'), []);
   assert.equal(pr('.github/workflows/tests.yml').length, 6);
+});
+
+test('legacy Docker build runs for Dockerfile/.dockerignore changes and main releases', () => {
+  const { requiresLegacyDockerBuild } = require('./select-jobs.cjs');
+  assert.equal(requiresLegacyDockerBuild(['Dockerfile']), true);
+  assert.equal(requiresLegacyDockerBuild(['.dockerignore']), true);
+  assert.equal(requiresLegacyDockerBuild(['backend/hwb/srv/api.js'], 'refs/heads/main'), true);
+  assert.equal(requiresLegacyDockerBuild(['backend/hwb/srv/api.js'], 'refs/heads/develop'), false);
+  assert.equal(requiresLegacyDockerBuild([], 'refs/heads/develop'), false);
 });
 
 test('related suites only for bounded UI changes with existing files and matching tests', () => {

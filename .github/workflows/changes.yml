@@ -8,6 +8,8 @@ on:
     outputs:
       related_files:
         value: ${{ jobs.changes.outputs.related_files }}
+      docker_legacy:
+        value: ${{ jobs.changes.outputs.docker_legacy }}
       docker:
         value: ${{ jobs.changes.outputs.docker }}
       backend:
@@ -23,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       related_files: ${{ steps.select.outputs.related_files }}
+      docker_legacy: ${{ steps.select.outputs.docker_legacy }}
       docker: ${{ steps.select.outputs.docker }}
       backend: ${{ steps.select.outputs.backend }}
       app: ${{ steps.select.outputs.app }}
@@ -32,6 +35,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: .github/ci
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:

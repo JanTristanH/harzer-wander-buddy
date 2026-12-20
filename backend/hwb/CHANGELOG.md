@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.3.1](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.3.0...cap-v3.3.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **app:** Platz für alle bisherigen Besuche beim Laden reservieren ([#318](https://github.com/JanTristanH/harzer-wander-buddy/issues/318)) ([b0200c8](https://github.com/JanTristanH/harzer-wander-buddy/commit/b0200c8b86048030a280d85509c61fdbfde77db8))
+
+
+### Performance Improvements
+
+* **cap:** Abzeichen beim Stempeln und im Album schneller berechnen ([#310](https://github.com/JanTristanH/harzer-wander-buddy/issues/310)) ([d697fdb](https://github.com/JanTristanH/harzer-wander-buddy/commit/d697fdb759862b38dfe50d5dc29759f819573572))
+
 ## [3.3.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.2.0...cap-v3.3.0) (2026-12-19)
 
 

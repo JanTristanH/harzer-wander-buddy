@@ -6,7 +6,6 @@ import {
   fetchLatestVisitedStamp,
   fetchMapData,
   fetchParkingSpots,
-  fetchPublicMapData,
   fetchPublicStampboxes,
   fetchStampDetail,
   fetchStampboxes,
@@ -20,6 +19,7 @@ import {
 } from '@/lib/api';
 import {
   CORE_QUERY_STALE_TIME,
+  fetchSharedGuestStampsOverview,
   queryKeys,
   useGuestMapDataQuery,
   useMapDataQuery,
@@ -53,7 +53,6 @@ jest.mock('@/lib/api', () => ({
       'fetchLatestVisitedStamp',
       'fetchMapData',
       'fetchParkingSpots',
-      'fetchPublicMapData',
       'fetchPublicStampboxes',
       'fetchStampDetail',
       'fetchStampboxes',
@@ -62,6 +61,7 @@ jest.mock('@/lib/api', () => ({
       'fetchUserProfileOverview',
     ].map((name) => [name, jest.fn()])
   ),
+  fetchPublicMapData: jest.requireActual('@/lib/api').fetchPublicMapData,
   buildPointsOfInterestFromCatalog: jest.requireActual('@/lib/api').buildPointsOfInterestFromCatalog,
 }));
 
@@ -133,10 +133,6 @@ beforeEach(() => {
     parkingSpots: sampleParking.map((spot) => ({ ...spot, kind: 'parking' })),
   });
   (fetchPublicStampboxes as jest.Mock).mockResolvedValue(sampleStamps);
-  (fetchPublicMapData as jest.Mock).mockResolvedValue({
-    stamps: sampleStamps.map((stamp) => ({ ...stamp, kind: 'open-stamp' })),
-    parkingSpots: sampleParking.map((spot) => ({ ...spot, kind: 'parking' })),
-  });
   (fetchTourById as jest.Mock).mockResolvedValue(sampleTour);
   (fetchTourPath as jest.Mock).mockResolvedValue([]);
   (fetchStampDetail as jest.Mock).mockResolvedValue({ stamp: sampleStamps[0] });
@@ -144,6 +140,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.restoreAllMocks();
   client.clear();
 });
 
@@ -224,17 +221,48 @@ test('useMapDataQuery reuses cached ParkingSpots across group switches and non-f
   );
 });
 
+function mockPublicParking() {
+  return jest.spyOn(global, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => ({ value: sampleParking }),
+  } as Response);
+}
+
+test('guest map starts parking while sharing the pending guest list request', async () => {
+  const parking = mockPublicParking();
+  let resolveStamps!: (stamps: Stampbox[]) => void;
+  jest.mocked(fetchPublicStampboxes).mockReturnValueOnce(
+    new Promise((resolve) => { resolveStamps = resolve; })
+  );
+  const list = fetchSharedGuestStampsOverview(client);
+  renderHook(() => useGuestMapDataQuery());
+  const map = mockQuery.mock.calls[0][0].queryFn();
+
+  const firstRequest = parking.mock.calls[0]?.[0];
+  resolveStamps(sampleStamps);
+  await list;
+  await expect(map).resolves.toMatchObject({
+    stamps: [{ ID: 'stamp-1', kind: 'open-stamp', hasVisited: false }],
+    parkingSpots: [{ ID: 'parking-1', kind: 'parking' }],
+  });
+  expect(firstRequest).toContain('/public/ParkingSpots');
+  expect(parking).toHaveBeenCalledTimes(1);
+  expect(fetchPublicStampboxes).toHaveBeenCalledTimes(1);
+});
+
 test('useGuestMapDataQuery reuses cached public stamps from stampsOverviewByFilter', async () => {
   client.setQueryData(queryKeys.stampsOverviewByFilter(undefined, 'validToday'), {
     stamps: sampleStamps,
     lastVisited: null,
   });
 
+  const parking = mockPublicParking();
   renderHook(() => useGuestMapDataQuery());
-  await mockQuery.mock.calls[0][0].queryFn();
+  const map = await mockQuery.mock.calls[0][0].queryFn();
 
   expect(fetchPublicStampboxes).not.toHaveBeenCalled();
-  expect(fetchPublicMapData).toHaveBeenCalledWith(sampleStamps, 'validToday');
+  expect(parking).toHaveBeenCalledTimes(1);
+  expect(map.stamps[0].ID).toBe(sampleStamps[0].ID);
 });
 
 test('useStampDetailQuery passes cached accepted friends from friendsOverview to fetchStampDetail', async () => {

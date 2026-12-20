@@ -1,9 +1,14 @@
-import { Feather } from '@expo/vector-icons';
+import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert, Platform, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import {
+  SafeAreaProvider,
+  initialWindowMetrics,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { AuthGuard } from '@/components/auth-guard';
 import { BadgeArtwork } from '@/components/badge-artwork';
 import { BadgeProfilePreview } from '@/components/badge-profile-preview';
@@ -18,6 +23,37 @@ import { ProfileImageViewer } from '@/components/profile-image-viewer';
 import type { BadgeSelection } from '@/lib/badge-types';
 import { requireOnlineForWrite } from '@/lib/offline-write';
 import { queryKeys, useAuthorizedRequest } from '@/lib/queries';
+
+// The modal is its own full-screen window. Its own provider measures that window,
+// because a parent provider (e.g. below the offline banner) can report a top
+// inset of 0 for this screen while the modal still starts under the status bar.
+function PickerBackdrop({ children }: { children: React.ReactNode }) {
+  return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <PickerBackdropContent>{children}</PickerBackdropContent>
+    </SafeAreaProvider>
+  );
+}
+
+function PickerBackdropContent({ children }: { children: React.ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      testID="badge-picker-backdrop"
+      style={{
+        flex: 1,
+        backgroundColor: '#15231380',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 14,
+        paddingTop: insets.top + 14,
+        paddingBottom: insets.bottom + 14,
+      }}
+    >
+      {children}
+    </View>
+  );
+}
 
 function Customize() {
   const { data, error, refetch } = useBadgeAlbum();
@@ -267,17 +303,10 @@ function Customize() {
             visible={frames || picker !== null}
             transparent
             animationType="fade"
+            statusBarTranslucent
             onRequestClose={closePicker}
           >
-            <View
-              style={{
-                flex: 1,
-                backgroundColor: '#15231380',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: 14,
-              }}
-            >
+            <PickerBackdrop>
               <ScrollView
                 style={{
                   width: '100%',
@@ -392,7 +421,7 @@ function Customize() {
                   </>
                 )}
               </ScrollView>
-            </View>
+            </PickerBackdrop>
           </Modal>
         </>
       )}

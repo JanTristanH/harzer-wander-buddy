@@ -37,10 +37,7 @@ COPY app/package*.json ./
 COPY app/patches ./patches
 RUN npm ci --no-audit --no-fund
 
-FROM node:22-bookworm-slim AS expo-web-exporter
-WORKDIR /usr/src/expo-app
-ARG EXPO_PUBLIC_BACKEND_URL=https://app.harzer-wander-buddy.de
-ENV EXPO_PUBLIC_BACKEND_URL=${EXPO_PUBLIC_BACKEND_URL}
+FROM expo-web-builder AS expo-web-exporter
 # Public client configuration is injected per environment at export time.
 ARG EXPO_PUBLIC_SUPABASE_URL
 ARG EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY
@@ -49,7 +46,6 @@ ENV EXPO_PUBLIC_SUPABASE_URL=${EXPO_PUBLIC_SUPABASE_URL}
 ENV EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
 ENV EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS=${EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS}
 COPY app ./
-COPY --from=expo-web-builder /usr/src/expo-app/node_modules ./node_modules
 RUN npx --no-install expo export --platform web --max-workers 2
 
 FROM debian:bookworm-slim AS static-assets

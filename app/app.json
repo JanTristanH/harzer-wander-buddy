@@ -60,6 +60,7 @@
     "plugins": [
       "./plugins/with-ios-scene-lifecycle",
       "./plugins/with-android-maps-legacy-renderer",
+      "./plugins/with-android-size-optimization",
       "expo-router",
       [
         "expo-location",
@@ -120,7 +121,9 @@
     "updates": {
       "url": "https://u.expo.dev/1511f3e0-0255-4c5b-97a4-43e285483bc2",
       "assetPatternsToBeBundled": [
-        "node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/*.ttf",
+        "node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Feather.ttf",
+        "node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.ttf",
+        "node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/MaterialIcons.ttf",
         "node_modules/expo-router/assets/*.png",
         "node_modules/@react-navigation/elements/lib/module/assets/*.png"
       ]
