@@ -325,7 +325,6 @@ test('detail queries reject stale persisted caches, refresh from network on expl
 
   // 3. Uncached tour deep link fetches tour metadata from network
   jest.clearAllMocks();
-  jest.restoreAllMocks();
   client.clear();
   renderHook(() => useTourDetailQuery('tour-deep'));
   await mockQuery.mock.calls[0][0].queryFn();
@@ -343,7 +342,6 @@ test('detail queries reject stale persisted caches, refresh from network on expl
   await mockQuery.mock.calls[0][0].queryFn();
   expect(fetchStampDetail).toHaveBeenLastCalledWith('token', 'stamp-1', 'alice', ['alice'], undefined);
 
-  jest.restoreAllMocks();
   client.clear();
   renderHook(() => useStampDetailQuery('stamp-deep'));
   await mockQuery.mock.calls[1][0].queryFn();
