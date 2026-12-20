@@ -19,7 +19,12 @@ import {
   View,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import Animated, { type SharedValue } from 'react-native-reanimated';
+import Animated, {
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  type SharedValue,
+} from 'react-native-reanimated';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -47,11 +52,11 @@ import {
   requireOnlineForWrite,
 } from '@/lib/offline-write';
 import { getFloatingActionBottomOffset } from '@/lib/tab-bar-layout';
+import { headerNeedsSurface, pagerHeaderShift } from '@/lib/pager-header';
 import { useCreateTourMutation, useToursOverviewQuery, usePointsOfInterestQuery } from '@/lib/queries';
 
 type FilterKey = 'mine' | 'buddy' | 'all';
 type SortKey = 'newest' | 'oldest' | 'nameAsc' | 'nameDesc';
-type ToursListItem = { type: 'controls'; key: 'controls' } | { type: 'pages'; key: 'pages' };
 type ToursPageItem =
   | { type: 'empty'; key: 'empty' }
   | { type: 'tour'; key: string; tour: Tour }
@@ -65,22 +70,24 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'buddy', label: 'Buddy-Empfehlungen' },
   { key: 'all', label: 'Entdecken' },
 ];
-const LIST_ITEMS: ToursListItem[] = [
-  { type: 'controls', key: 'controls' },
-  { type: 'pages', key: 'pages' },
-];
 
 function TourFilterPill({
   active,
+  filterKey,
   index,
   label,
+  onKeyDown,
   onPress,
+  pillRef,
   position,
 }: {
   active: boolean;
+  filterKey: FilterKey;
   index: number;
   label: string;
+  onKeyDown: (event: KeyboardEvent) => void;
   onPress: () => void;
+  pillRef: (element: View | null) => void;
   position: SharedValue<number>;
 }) {
   // The green fill follows the finger, so the active filter moves with the swipe.
@@ -91,9 +98,16 @@ function TourFilterPill({
 
   return (
     <Pressable
+      ref={pillRef}
+      nativeID={`tours-tab-${filterKey}`}
       accessibilityRole="tab"
-      aria-selected={active}
+      accessibilityLabel={label}
       accessibilityState={{ selected: active }}
+      aria-controls={`tours-panel-${filterKey}`}
+      aria-selected={active}
+      // One tab stop for the whole filter row; the arrow keys move between the filters.
+      {...(Platform.OS === 'web' ? { onKeyDown } : {})}
+      tabIndex={Platform.OS === 'web' ? (active ? 0 : -1) : undefined}
       onPress={onPress}
       style={({ pressed }) => [styles.filterPill, pressed && styles.filterPillPressed]}>
       <Animated.View pointerEvents="none" style={[styles.filterPillFill, fill]} />
@@ -101,6 +115,60 @@ function TourFilterPill({
         {label}
       </Animated.Text>
     </Pressable>
+  );
+}
+
+/** One virtualized list per filter, so every page scrolls on its own and keeps its position. */
+function TourFilterList({
+  contentInset,
+  footer,
+  items,
+  listRef,
+  offset,
+  onRefresh,
+  refreshing,
+  renderItem,
+  testID,
+}: {
+  contentInset: number;
+  footer: React.ReactElement | null;
+  items: ToursPageItem[];
+  listRef: React.RefObject<FlatList<ToursPageItem> | null>;
+  offset: SharedValue<number>;
+  onRefresh: () => void;
+  refreshing: boolean;
+  renderItem: (item: ToursPageItem) => React.ReactElement;
+  testID: string;
+}) {
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      offset.set(event.contentOffset.y);
+    },
+  });
+
+  return (
+    <Animated.FlatList
+      ref={listRef}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={[styles.listContent, { paddingTop: contentInset }]}
+      data={items}
+      keyExtractor={(item) => item.key}
+      ListFooterComponent={footer}
+      onScroll={onScroll}
+      refreshControl={
+        <RefreshControl
+          onRefresh={onRefresh}
+          progressViewOffset={contentInset}
+          refreshing={refreshing}
+          tintColor={AppColors.primary}
+        />
+      }
+      renderItem={({ item }) => renderItem(item)}
+      scrollEventThrottle={16}
+      showsVerticalScrollIndicator={false}
+      testID={testID}
+    />
   );
 }
 
@@ -251,8 +319,25 @@ function BuddySuggestionCard({ route, name, saved, onPress }: { route: HikingRou
 }
 
 export default function ToursTabScreen() {
-  const listRef = useRef<FlatList<ToursListItem>>(null);
-  useScrollToTop(listRef);
+  const mineListRef = useRef<FlatList<ToursPageItem>>(null);
+  const buddyListRef = useRef<FlatList<ToursPageItem>>(null);
+  const allListRef = useRef<FlatList<ToursPageItem>>(null);
+  const listRefs: Record<FilterKey, React.RefObject<FlatList<ToursPageItem> | null>> = {
+    mine: mineListRef,
+    buddy: buddyListRef,
+    all: allListRef,
+  };
+  const activeIndexRef = useRef(0);
+  // Tapping the tab bar icon again scrolls the visible filter page back to the top.
+  const scrollToTopRef = useRef({
+    scrollToTop: () =>
+      [mineListRef, buddyListRef, allListRef][activeIndexRef.current]?.current?.scrollToOffset({
+        offset: 0,
+        animated: true,
+      }),
+  });
+  useScrollToTop(scrollToTopRef);
+  const pillRefs = useRef<(View | null)[]>([]);
   const router = useRouter();
   const requireSignIn = useRequireSignInAction();
   const insets = useSafeAreaInsets();
@@ -269,13 +354,17 @@ export default function ToursTabScreen() {
   const [activeSort, setActiveSort] = useState<SortKey>('newest');
   const [isSortOpen, setIsSortOpen] = useState(false);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
-  // The controls only need an opaque surface while pinned above scrolling rows; at rest they sit on the backdrop.
-  const listScrollRef = useRef({ offset: 0, headerHeight: 0 });
-  const [isControlsPinned, setIsControlsPinned] = useState(false);
-  const updateControlsPinned = useCallback((next: { offset?: number; headerHeight?: number }) => {
-    const state = Object.assign(listScrollRef.current, next);
-    setIsControlsPinned(state.headerHeight > 0 && state.offset > LIST_PADDING_TOP + state.headerHeight);
-  }, []);
+  const [headerHeight, setHeaderHeight] = useState(0);
+  // How far the header scrolls away before the controls pin; measured from the header layout.
+  const collapsible = useSharedValue(0);
+  const mineOffset = useSharedValue(0);
+  const buddyOffset = useSharedValue(0);
+  const allOffset = useSharedValue(0);
+  const scrollOffsets: Record<FilterKey, SharedValue<number>> = {
+    mine: mineOffset,
+    buddy: buddyOffset,
+    all: allOffset,
+  };
   const { data, error, isPending, isFetching, refetch } = useToursOverviewQuery({
     groupUserIds,
   });
@@ -286,7 +375,6 @@ export default function ToursTabScreen() {
   const tours = useMemo(() => data ?? [], [data]);
   const sortPopoverWidth = useMemo(() => Math.min(300, Math.max(windowWidth - 32, 0)), [windowWidth]);
 
-  // Every filter page stays rendered so the neighbouring page is visible while swiping.
   const searchedTours = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     return normalized ? tours.filter((tour) => tour.name.toLowerCase().includes(normalized)) : tours;
@@ -387,17 +475,65 @@ export default function ToursTabScreen() {
   const pager = useSwipePager({
     count: FILTERS.length,
     index: activeIndex,
-    onIndexChange: (index) => {
-      setActiveFilter(FILTERS[index].key);
-      // Start the new page right below the pinned controls instead of somewhere in its middle.
-      const { headerHeight, offset } = listScrollRef.current;
-      const controlsOffset = LIST_PADDING_TOP + headerHeight;
-      if (headerHeight > 0 && offset > controlsOffset) {
-        listRef.current?.scrollToOffset({ offset: controlsOffset, animated: false });
-      }
-    },
+    onIndexChange: (index) => setActiveFilter(FILTERS[index].key),
     testID: 'tours-filter-swipe',
   });
+  activeIndexRef.current = activeIndex;
+  const headerStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY: pagerHeaderShift(
+          [mineOffset.get(), buddyOffset.get(), allOffset.get()],
+          pager.position.get(),
+          collapsible.get()
+        ),
+      },
+    ],
+  }));
+  // At rest the header sits on the backdrop. It only needs its own surface where rows would show through.
+  const surfaceStyle = useAnimatedStyle(() => ({
+    opacity: headerNeedsSurface(
+      [mineOffset.get(), buddyOffset.get(), allOffset.get()],
+      pager.position.get(),
+      collapsible.get()
+    )
+      ? 1
+      : 0,
+  }));
+
+  const handleFilterKey = (event: KeyboardEvent, current: number) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const last = FILTERS.length - 1;
+    const next =
+      event.key === 'ArrowLeft'
+        ? (current + last) % FILTERS.length
+        : event.key === 'ArrowRight'
+          ? (current + 1) % FILTERS.length
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? last
+              : null;
+    if (next === null) return;
+    event.preventDefault();
+    pager.goTo(next);
+    pillRefs.current[next]?.focus();
+  };
+
+  const handleRefresh = () => {
+    void (async () => {
+      setIsPullRefreshing(true);
+      try {
+        if (isOffline) {
+          Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
+          return;
+        }
+        await refetch();
+      } finally {
+        setIsPullRefreshing(false);
+      }
+    })();
+  };
 
   const handleOpenTour = useCallback(
     (tour: Tour) => {
@@ -618,142 +754,135 @@ export default function ToursTabScreen() {
     );
   };
 
+  const mapAttribution = tours.some((tour) => tour.previewImageUrl) ? (
+    <Text
+      accessibilityRole="link"
+      onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}
+      style={styles.mapAttribution}>
+      Kartenvorschau: OpenFreeMap © OpenMapTiles, Daten © OpenStreetMap-Mitwirkende
+    </Text>
+  ) : null;
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <BuddyBackdrop />
-      <GestureDetector gesture={pager.gesture} touchAction="pan-y">
-      <KeyboardViewport>
-        <FlatList automaticallyAdjustKeyboardInsets
-        ref={listRef}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.listContent}
-        data={LIST_ITEMS}
-        keyExtractor={(item) => item.key}
-        onScroll={({ nativeEvent }) => {
-          updateControlsPinned({ offset: nativeEvent.contentOffset.y });
-        }}
-        scrollEventThrottle={16}
-        ListHeaderComponent={
-          <View onLayout={({ nativeEvent }) => updateControlsPinned({ headerHeight: nativeEvent.layout.height })} style={styles.headerWrap}>
-            <View style={styles.titleRow} testID="tours-title-row">
-              <View style={styles.titleCopy}>
-                <Text style={styles.title}>Touren</Text>
-                <Text style={styles.totalLabel}>{`${tours.length} gesamt`}</Text>
-              </View>
-              <GroupSelector testID="tours-header-group-selector" />
-            </View>
-
-            <Pressable
-              accessibilityLabel="Neue Tour planen"
-              accessibilityRole="button"
-              disabled={isCreateDisabled}
-              onPress={() => void handleQuickstart({ startInEditMode: true })}
-              style={({ pressed }) => [
-                isCreateDisabled && styles.quickstartCardDisabled,
-                pressed && styles.pressed,
-              ]}>
-              <LinearGradient colors={[AppColors.primaryStrong, AppColors.primary]} style={styles.quickstartCard}>
-                <Text style={styles.quickstartEyebrow}>Schnellstart</Text>
-                <Text style={styles.quickstartTitle}>Neue Tour planen</Text>
-                <Text style={styles.quickstartBody}>Stempel und Orte auswählen und deine Route planen.</Text>
-              </LinearGradient>
-            </Pressable>
-          </View>
-        }
-        ListFooterComponent={tours.some((tour) => tour.previewImageUrl) ? (
-          <Text
-            accessibilityRole="link"
-            onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}
-            style={styles.mapAttribution}>
-            Kartenvorschau: OpenFreeMap © OpenMapTiles, Daten © OpenStreetMap-Mitwirkende
-          </Text>
-        ) : null}
-        refreshControl={
-          <RefreshControl
-            onRefresh={() => {
-              void (async () => {
-                  setIsPullRefreshing(true);
-                  try {
-                    if (isOffline) {
-                      Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
-                      return;
-                    }
-                    await refetch();
-                  } finally {
-                    setIsPullRefreshing(false);
-                  }
-                })();
-            }}
-            refreshing={isPullRefreshing}
-            tintColor={AppColors.primary}
-          />
-        }
-        renderItem={({ item }) => {
-          if (item.type === 'controls') {
-            return (
-              <View style={[styles.stickyControlsWrap, isControlsPinned && styles.stickyControlsWrapPinned]}>
-                {isControlsPinned ? <GrainOverlay /> : null}
-                <View style={styles.searchRow}>
-                  <View style={styles.searchShell}>
-                    <Feather color="#6d7d6e" name="search" size={14} />
-                    <ClearableSearchInput
-                      onChangeText={setQuery}
-                      placeholder="Suche nach Tourname"
-                      placeholderTextColor="#7b8776"
-                      style={styles.searchInput}
-                      value={query}
-                    />
-                  </View>
-
-                  <Pressable
-                    onPress={() => setIsSortOpen(true)}
-                    style={({ pressed }) => [styles.sortButton, pressed && styles.pressed]}>
-                    <MaterialIcons name="sort" size={24} color="black" />
-                    <Text style={styles.sortButtonLabel}>Sortieren</Text>
-                  </Pressable>
-                </View>
-
-                <View style={styles.controlsRow}>
-                  <View style={styles.filterRow}>
-                    {FILTERS.map((filter, index) => (
-                      <TourFilterPill
-                        key={filter.key}
-                        active={activeFilter === filter.key}
-                        index={index}
-                        label={filter.label}
-                        onPress={() => pager.goTo(index)}
-                        position={pager.position}
-                      />
-                    ))}
-                  </View>
-                </View>
-
-                {isFetching ? <Text style={styles.refreshHint}>Aktualisiere Touren im Hintergrund...</Text> : null}
-              </View>
-            );
-          }
-
-          return (
+      <View style={styles.pagerArea}>
+        <KeyboardViewport>
+          {/* Only the results take the swipe; gestures that start in the header, such as in the search field, stay there. */}
+          <GestureDetector gesture={pager.gesture} touchAction="pan-y">
             <SwipePagerPages
+              fill
               index={activeIndex}
-              pageStyle={styles.pagerPage}
+              pagePanelProps={(pageIndex) => ({
+                nativeID: `tours-panel-${FILTERS[pageIndex].key}`,
+                role: 'tabpanel',
+                'aria-labelledby': `tours-tab-${FILTERS[pageIndex].key}`,
+              })}
               position={pager.position}
               width={pager.width}
               pages={FILTERS.map((filter) => (
-                <View key={filter.key}>
-                  {pageItems[filter.key].map((pageItem) => (
-                    <React.Fragment key={pageItem.key}>{renderPageItem(filter.key, pageItem)}</React.Fragment>
-                  ))}
-                </View>
+                <TourFilterList
+                  key={filter.key}
+                  contentInset={headerHeight}
+                  footer={mapAttribution}
+                  items={pageItems[filter.key]}
+                  listRef={listRefs[filter.key]}
+                  offset={scrollOffsets[filter.key]}
+                  onRefresh={handleRefresh}
+                  refreshing={isPullRefreshing}
+                  renderItem={(item) => renderPageItem(filter.key, item)}
+                  testID={`tours-list-${filter.key}`}
+                />
               ))}
             />
-          );
-        }}
-        showsVerticalScrollIndicator={false}
-        stickyHeaderIndices={[1]}
-      />
-      </KeyboardViewport>
-      </GestureDetector>
+          </GestureDetector>
+        </KeyboardViewport>
+
+        {/* The header floats above the lists: its upper part scrolls away with the visible list, the controls stay pinned. */}
+        <Animated.View
+          onLayout={({ nativeEvent }) => setHeaderHeight(nativeEvent.layout.height)}
+          pointerEvents="box-none"
+          style={[styles.headerOverlay, headerStyle]}
+          testID="tours-header">
+          <Animated.View pointerEvents="none" style={[styles.headerSurface, surfaceStyle]}>
+            <GrainOverlay />
+          </Animated.View>
+          <View pointerEvents="box-none" style={styles.headerColumn}>
+            <View
+              onLayout={({ nativeEvent }) => collapsible.set(LIST_PADDING_TOP + nativeEvent.layout.height)}
+              pointerEvents="box-none"
+              style={styles.headerWrap}>
+              <View style={styles.titleRow} testID="tours-title-row">
+                <View style={styles.titleCopy}>
+                  <Text style={styles.title}>Touren</Text>
+                  <Text style={styles.totalLabel}>{`${tours.length} gesamt`}</Text>
+                </View>
+                <GroupSelector testID="tours-header-group-selector" />
+              </View>
+
+              <Pressable
+                accessibilityLabel="Neue Tour planen"
+                accessibilityRole="button"
+                disabled={isCreateDisabled}
+                onPress={() => void handleQuickstart({ startInEditMode: true })}
+                style={({ pressed }) => [
+                  isCreateDisabled && styles.quickstartCardDisabled,
+                  pressed && styles.pressed,
+                ]}>
+                <LinearGradient colors={[AppColors.primaryStrong, AppColors.primary]} style={styles.quickstartCard}>
+                  <Text style={styles.quickstartEyebrow}>Schnellstart</Text>
+                  <Text style={styles.quickstartTitle}>Neue Tour planen</Text>
+                  <Text style={styles.quickstartBody}>Stempel und Orte auswählen und deine Route planen.</Text>
+                </LinearGradient>
+              </Pressable>
+            </View>
+
+            <View style={styles.stickyControlsWrap}>
+              <View style={styles.searchRow}>
+                <View style={styles.searchShell}>
+                  <Feather color="#6d7d6e" name="search" size={14} />
+                  <ClearableSearchInput
+                    onChangeText={setQuery}
+                    placeholder="Suche nach Tourname"
+                    placeholderTextColor="#7b8776"
+                    style={styles.searchInput}
+                    value={query}
+                  />
+                </View>
+
+                <Pressable
+                  onPress={() => setIsSortOpen(true)}
+                  style={({ pressed }) => [styles.sortButton, pressed && styles.pressed]}>
+                  <MaterialIcons name="sort" size={24} color="black" />
+                  <Text style={styles.sortButtonLabel}>Sortieren</Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.controlsRow}>
+                <View accessibilityLabel="Tourenfilter" accessibilityRole="tablist" style={styles.filterRow}>
+                  {FILTERS.map((filter, index) => (
+                    <TourFilterPill
+                      key={filter.key}
+                      active={activeFilter === filter.key}
+                      filterKey={filter.key}
+                      index={index}
+                      label={filter.label}
+                      onKeyDown={(event) => handleFilterKey(event, index)}
+                      onPress={() => pager.goTo(index)}
+                      pillRef={(element) => {
+                        pillRefs.current[index] = element;
+                      }}
+                      position={pager.position}
+                    />
+                  ))}
+                </View>
+              </View>
+
+              {isFetching ? <Text style={styles.refreshHint}>Aktualisiere Touren im Hintergrund...</Text> : null}
+            </View>
+          </View>
+        </Animated.View>
+      </View>
 
       <View pointerEvents="box-none" style={[styles.floatingActions, { bottom: floatingActionBottom }]}>
         <Pressable
@@ -865,9 +994,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 12,
     gap: 12,
-  },
-  stickyControlsWrapPinned: {
-    backgroundColor: BuddyColors.gradient[0],
   },
   loadingTitleRow: {
     flexDirection: 'row',
@@ -1005,9 +1131,24 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: AppColors.primary,
   },
-  pagerPage: {
-    // Room for the card shadows inside the clipped area.
-    paddingBottom: 12,
+  pagerArea: {
+    flex: 1,
+  },
+  headerOverlay: {
+    left: 0,
+    paddingTop: LIST_PADDING_TOP,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+  },
+  headerColumn: {
+    alignSelf: 'center',
+    maxWidth: 720,
+    width: '100%',
+  },
+  headerSurface: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: BuddyColors.gradient[0],
   },
   filterPillActive: {
     backgroundColor: AppColors.primary,

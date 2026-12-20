@@ -121,11 +121,13 @@ function PagerPage({
   active,
   children,
   onHeight,
+  panelProps,
   style,
 }: {
   active: boolean;
   children: ReactNode;
-  onHeight: (height: number) => void;
+  onHeight?: (height: number) => void;
+  panelProps?: Record<string, unknown>;
   style: StyleProp<ViewStyle>;
 }) {
   const ref = useRef<View>(null);
@@ -143,9 +145,10 @@ function PagerPage({
       accessibilityElementsHidden={!active}
       aria-hidden={!active}
       importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
-      onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
+      onLayout={onHeight ? ({ nativeEvent }) => onHeight(nativeEvent.layout.height) : undefined}
       pointerEvents={active ? 'auto' : 'none'}
-      style={style}>
+      style={style}
+      {...panelProps}>
       {children}
     </View>
   );
@@ -170,17 +173,26 @@ export function usePagerChipStyles(
   return { fill, label };
 }
 
-/** Renders all pages side by side and shifts them with the pager position. */
+/**
+ * Renders all pages side by side and shifts them with the pager position.
+ * By default the pager takes the height of the visible page. With `fill` it fills the height
+ * it is given instead, so every page can be its own scroll container.
+ */
 export function SwipePagerPages({
+  fill = false,
   index,
   pages,
+  pagePanelProps,
   pageStyle,
   position,
   style,
   width,
 }: {
+  fill?: boolean;
   index: number;
   pages: ReactNode[];
+  /** Extra props per page, e.g. the tab panel role and its label for assistive technology. */
+  pagePanelProps?: (pageIndex: number) => Record<string, unknown>;
   pageStyle?: StyleProp<ViewStyle>;
   position: SharedValue<number>;
   style?: StyleProp<ViewStyle>;
@@ -196,6 +208,7 @@ export function SwipePagerPages({
   }));
   // Blend the heights of the two visible pages so neither is cut off during the transition.
   const clip = useAnimatedStyle(() => {
+    if (fill) return {};
     const snapshot = heights.get();
     const at = Math.max(0, Math.min(pageCount - 1, position.get()));
     const lower = Math.floor(at);
@@ -209,18 +222,23 @@ export function SwipePagerPages({
   return (
     <Animated.View
       onLayout={({ nativeEvent }) => width.set(nativeEvent.layout.width)}
-      style={[styles.clip, style, clip]}>
-      <Animated.View style={[styles.row, { width: `${pageCount * 100}%` }, row]}>
+      style={[styles.clip, fill && styles.fill, style, clip]}>
+      <Animated.View style={[styles.row, fill && styles.rowFill, { width: `${pageCount * 100}%` }, row]}>
         {pages.map((page, pageIndex) => (
           <PagerPage
             key={pageIndex}
             active={pageIndex === index}
-            onHeight={(height) => {
-              if (measured.current[pageIndex] === height) return;
-              measured.current[pageIndex] = height;
-              heights.set([...measured.current]);
-            }}
-            style={[{ width: `${100 / pageCount}%` }, pageStyle]}>
+            onHeight={
+              fill
+                ? undefined
+                : (height) => {
+                    if (measured.current[pageIndex] === height) return;
+                    measured.current[pageIndex] = height;
+                    heights.set([...measured.current]);
+                  }
+            }
+            panelProps={pagePanelProps?.(pageIndex)}
+            style={[{ width: `${100 / pageCount}%` }, fill && styles.pageFill, pageStyle]}>
             {page}
           </PagerPage>
         ))}
@@ -233,8 +251,18 @@ const styles = StyleSheet.create({
   clip: {
     overflow: 'hidden',
   },
+  fill: {
+    flex: 1,
+  },
+  pageFill: {
+    height: '100%',
+  },
   row: {
     alignItems: 'flex-start',
     flexDirection: 'row',
+  },
+  rowFill: {
+    alignItems: 'stretch',
+    height: '100%',
   },
 });

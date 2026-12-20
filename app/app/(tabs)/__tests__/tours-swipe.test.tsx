@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import React from 'react';
-import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 
@@ -22,6 +22,11 @@ jest.mock('react-native-reanimated', () => {
       if (!value.current) value.current = mock.useSharedValue(init);
       return value.current;
     },
+    // Deliver scroll events to the worklet handler, as the UI thread would.
+    useAnimatedScrollHandler:
+      (handlers: { onScroll?: (event: unknown) => void }) =>
+      ({ nativeEvent }: { nativeEvent: unknown }) =>
+        handlers.onScroll?.(nativeEvent),
     withTiming: (toValue: number, _config: unknown, callback?: (finished: boolean) => void) => {
       callback?.(true);
       return toValue;
@@ -34,10 +39,8 @@ jest.mock('@react-navigation/native', () => ({
   useScrollToTop: jest.fn(),
 }));
 
-const mockTours: Tour[] = [
-  { ID: 'tour-own', name: 'Eigene Runde', createdBy: 'me', createdAt: '2026-12-01T00:00:00Z' } as Tour,
-  { ID: 'tour-other', name: 'Fremde Runde', createdBy: 'other', createdAt: '2026-11-01T00:00:00Z' } as Tour,
-];
+const mockRefetch = jest.fn().mockResolvedValue(undefined);
+let mockTours: Tour[] = [];
 
 jest.mock('@/lib/auth', () => ({
   useAuth: () => ({ canPerformWrites: true, isAuthenticated: true, isOffline: false }),
@@ -56,7 +59,7 @@ jest.mock('@/lib/queries', () => ({
     error: null,
     isFetching: false,
     isPending: false,
-    refetch: jest.fn(),
+    refetch: mockRefetch,
   }),
 }));
 jest.mock('@/components/group-selector', () => ({ GroupSelector: () => null }));
@@ -66,14 +69,21 @@ jest.mock('@/components/tour-planner-ui', () => ({ TourThumbnail: () => null }))
 // eslint-disable-next-line import/first
 import ToursTabScreen from '@/app/(tabs)/tours';
 
+const tour = (id: string, name: string, createdBy: string): Tour =>
+  ({ ID: id, name, createdBy, createdAt: '2026-12-01T00:00:00Z' }) as Tour;
+
 function host(label: string, matches: (props: Record<string, unknown>) => boolean) {
   let node = screen.getAllByText(label, { includeHiddenElements: true })[0].parent;
   while (node && !(typeof node.type === 'string' && matches(node.props))) node = node.parent;
   return node!;
 }
 
-const page = (label: string) => host(label, (props) => props.importantForAccessibility !== undefined);
-const isVisible = (label: string) => page(label).props.importantForAccessibility === 'auto';
+const list = (key: 'mine' | 'buddy' | 'all') =>
+  within(screen.getByTestId(`tours-list-${key}`, { includeHiddenElements: true }));
+const panel = (key: 'mine' | 'buddy' | 'all') =>
+  host(key === 'buddy' ? 'Empfehlungen von Buddy' : key === 'mine' ? 'Eigene Runde' : 'Fremde Runde', (props) =>
+    props.importantForAccessibility !== undefined);
+const isVisible = (key: 'mine' | 'buddy' | 'all') => panel(key).props.importantForAccessibility === 'auto';
 const isSelected = (label: string) =>
   screen.getByRole('tab', { name: label }).props.accessibilityState?.selected === true;
 
@@ -93,14 +103,20 @@ function swipe(translationX: number) {
   ]);
 }
 
-it('renders every filter page side by side and shows only own tours under "Meine Touren"', () => {
+beforeEach(() => {
+  mockRefetch.mockClear();
+  mockTours = [tour('tour-own', 'Eigene Runde', 'me'), tour('tour-other', 'Fremde Runde', 'other')];
+});
+
+afterEach(() => jest.restoreAllMocks());
+
+it('gives every filter its own list and shows only own tours under "Meine Touren"', () => {
   renderScreen();
   expect(isSelected('Meine Touren')).toBe(true);
-  expect(isVisible('Empfehlungen von Buddy')).toBe(false);
-  // Own tours appear on "Meine Touren" and "Entdecken", the other tour only on "Entdecken".
-  expect(screen.getAllByText('Eigene Runde', { includeHiddenElements: true })).toHaveLength(2);
-  expect(screen.getAllByText('Fremde Runde', { includeHiddenElements: true })).toHaveLength(1);
-  expect(isVisible('Fremde Runde')).toBe(false);
+  expect(list('mine').queryByText('Eigene Runde', { includeHiddenElements: true })).not.toBeNull();
+  expect(list('mine').queryByText('Fremde Runde', { includeHiddenElements: true })).toBeNull();
+  expect(list('all').queryByText('Fremde Runde', { includeHiddenElements: true })).not.toBeNull();
+  expect(isVisible('buddy')).toBe(false);
 });
 
 it('switches to the neighbouring filter with a horizontal swipe', async () => {
@@ -108,25 +124,66 @@ it('switches to the neighbouring filter with a horizontal swipe', async () => {
 
   await act(async () => swipe(-240));
   expect(isSelected('Buddy-Empfehlungen')).toBe(true);
-  expect(isVisible('Empfehlungen von Buddy')).toBe(true);
+  expect(isVisible('buddy')).toBe(true);
 
   await act(async () => swipe(-240));
   expect(isSelected('Entdecken')).toBe(true);
-  expect(isVisible('Fremde Runde')).toBe(true);
+  expect(isVisible('all')).toBe(true);
 
   await act(async () => swipe(240));
   expect(isSelected('Buddy-Empfehlungen')).toBe(true);
 });
 
-it('stays on the current filter when the swipe is too short', async () => {
+it('keeps the filter and every scroll position when a swipe is too short', async () => {
+  const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset');
+  const scrollToIndex = jest.spyOn(FlatList.prototype, 'scrollToIndex');
   renderScreen();
+  fireEvent.scroll(screen.getByTestId('tours-list-mine'), {
+    nativeEvent: { contentOffset: { x: 0, y: 480 }, contentSize: { height: 4000, width: 400 }, layoutMeasurement: { height: 600, width: 400 } },
+  });
+
   await act(async () => swipe(-80));
+
   expect(isSelected('Meine Touren')).toBe(true);
+  expect(scrollToOffset).not.toHaveBeenCalled();
+  expect(scrollToIndex).not.toHaveBeenCalled();
 });
 
 it('still switches filters by tapping a pill', async () => {
   renderScreen();
   await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Entdecken' })));
   expect(isSelected('Entdecken')).toBe(true);
-  expect(isVisible('Fremde Runde')).toBe(true);
+  expect(isVisible('all')).toBe(true);
+});
+
+it('links every filter tab to its panel', () => {
+  renderScreen();
+  const tab = screen.getByRole('tab', { name: 'Entdecken' });
+  expect(tab.props['aria-controls']).toBe('tours-panel-all');
+  expect(panel('all').props.nativeID).toBe('tours-panel-all');
+  expect(panel('all').props['aria-labelledby']).toBe('tours-tab-all');
+  expect(screen.getByLabelText('Tourenfilter').props.accessibilityRole).toBe('tablist');
+});
+
+it('keeps the search field outside the swipe area', () => {
+  renderScreen();
+  const pager = host('Empfehlungen von Buddy', (props) =>
+    StyleSheet.flatten(props.style as StyleProp<ViewStyle>)?.overflow === 'hidden');
+  expect(within(pager).queryByPlaceholderText('Suche nach Tourname', { includeHiddenElements: true })).toBeNull();
+  expect(screen.getByPlaceholderText('Suche nach Tourname')).toBeTruthy();
+});
+
+it('refreshes the tours from the pull-to-refresh control of a list', async () => {
+  renderScreen();
+  const [refresh] = screen.UNSAFE_getAllByType(RefreshControl);
+  await act(async () => refresh.props.onRefresh());
+  expect(mockRefetch).toHaveBeenCalledTimes(1);
+});
+
+it('renders only a window of a long tour list', () => {
+  mockTours = Array.from({ length: 250 }, (_, index) => tour(`tour-${index}`, `Runde ${index}`, 'other'));
+  render(<ToursTabScreen />);
+  const rendered = list('all').queryAllByText(/^Runde \d+$/, { includeHiddenElements: true });
+  expect(rendered.length).toBeGreaterThan(0);
+  expect(rendered.length).toBeLessThan(50);
 });
