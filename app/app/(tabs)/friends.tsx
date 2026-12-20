@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import Animated, { interpolateColor, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/empty-state';
@@ -61,20 +61,13 @@ function FriendFilterChip({
   onPress: () => void;
   position: SharedValue<number>;
 }) {
-  // Fade the chip colours with the swipe so the active tab follows the finger.
-  const chip = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(
-      Math.max(0, 1 - Math.abs(position.get() - index)),
-      [0, 1],
-      [AppColors.surface, AppColors.primary],
-    ),
+  // Fade the green fill in with the swipe so the active tab follows the finger.
+  const fill = useAnimatedStyle(() => ({
+    opacity: Math.max(0, 1 - Math.abs(position.get() - index)),
   }));
+  // Switch the label colour at the midpoint; a blended colour would lose contrast.
   const text = useAnimatedStyle(() => ({
-    color: interpolateColor(
-      Math.max(0, 1 - Math.abs(position.get() - index)),
-      [0, 1],
-      [AppColors.textSecondary, AppColors.background],
-    ),
+    color: Math.abs(position.get() - index) < 0.5 ? AppColors.background : AppColors.textSecondary,
   }));
 
   return (
@@ -84,11 +77,12 @@ function FriendFilterChip({
       accessibilityState={{ selected: active }}
       onPress={onPress}
       style={({ pressed }) => pressed && styles.pressed}>
-      <Animated.View style={[styles.filterChip, chip]}>
+      <View style={styles.filterChip}>
+        <Animated.View pointerEvents="none" style={[styles.filterChipFill, fill]} />
         <Animated.Text style={[styles.filterChipLabel, active && styles.filterChipLabelActive, text]}>
           {label}
         </Animated.Text>
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }
@@ -419,6 +413,11 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
+    overflow: 'hidden',
+  },
+  filterChipFill: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: AppColors.primary,
   },
   filterChipLabel: {
     color: AppColors.textSecondary,
