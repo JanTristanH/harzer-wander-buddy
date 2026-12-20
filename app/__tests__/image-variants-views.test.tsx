@@ -436,6 +436,12 @@ test('StampDetailScreen reserves space for previous visits while showing placeho
     expect(severalVisits.getAllByTestId('visit-skeleton', { includeHiddenElements: true })).toHaveLength(3);
     severalVisits.unmount();
 
+    // The detail loads at most 200 visits, so the skeleton never reserves more rows than it shows.
+    Object.assign(MOCK_STAMP_QUERY.data.stamp, { myVisitCount: 201 });
+    const manyVisits = renderWithSafeArea(<StampDetailScreen />);
+    expect(manyVisits.getAllByTestId('visit-skeleton', { includeHiddenElements: true })).toHaveLength(200);
+    manyVisits.unmount();
+
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { hasVisited: false });
     const notVisited = renderWithSafeArea(<StampDetailScreen />);
     expect(notVisited.queryByText('Meine bisherigen Besuche')).toBeNull();

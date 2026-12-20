@@ -78,6 +78,7 @@ import {
 } from '@/lib/offline-write';
 import { replaceTimelineEntry, upsertTimelineEntry } from '@/lib/profile-timeline';
 import { queryKeys, useGuestMapDataQuery, useMapDataQuery } from '@/lib/queries';
+import { shiftCachedVisitCount } from '@/lib/visit-count-cache';
 import { getMapSheetBottomOffset } from '@/lib/tab-bar-layout';
 
 type VisitFilter = 'all' | 'visited' | 'open';
@@ -1551,7 +1552,9 @@ export default function MapScreen() {
         queryClient.setQueryData<T>(queryKey, previousValue);
       };
 
+      const rollbackVisitCount = shiftCachedVisitCount(queryClient, claims?.sub, stampId, 1);
       rollbackOptimisticUpdates = () => {
+        rollbackVisitCount();
         rollbackQueryData(mapDataKey, previousMapData);
         rollbackQueryData(stampsOverviewKey, previousStampsOverview);
         previousFilteredStampsOverviews.forEach(({ queryKey, value }) => {

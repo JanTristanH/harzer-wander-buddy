@@ -16,6 +16,7 @@ import {
 } from '@/lib/odata-etag-cache';
 import buildODataQuery, { type QueryOptions } from 'odata-query';
 import type { BadgeAlbum, BadgeSelection } from '@/lib/badge-types';
+import { MAX_DETAIL_VISITS } from '@/lib/visit-count-cache';
 import type { StampingFeedback } from '@/lib/stamping-feedback';
 
 export async function fetchStampingFeedback(token: string, visitIds: string[]): Promise<StampingFeedback> {
@@ -2366,7 +2367,7 @@ async function fetchStampWithRecentStampings(
       });
       return {
         stamp: stamp as Stampbox,
-        stampings: sortedStampings.slice(0, 200),
+        stampings: sortedStampings.slice(0, MAX_DETAIL_VISITS),
         myNote: pickCurrentUserStampNote(stampNotes, currentUserId),
       };
     }
@@ -2385,7 +2386,7 @@ async function fetchStampWithRecentStampings(
           select: ['ID', 'visitedAt', 'createdAt', 'createdBy', 'stamp_ID'],
           filter: `stamp_ID eq ${stampId} and createdBy eq '${escapeODataString(currentUserId)}'`,
           orderBy: 'visitedAt desc,createdAt desc',
-          top: 200,
+          top: MAX_DETAIL_VISITS,
         })
       : Promise.resolve([] as Stamping[]),
     fetchGuidFilteredCollection<StampNote>(accessToken, 'StampNotes', 'stamp_ID', stampId, {

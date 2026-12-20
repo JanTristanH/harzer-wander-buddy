@@ -489,11 +489,14 @@ async function onStampboxesRead(req, next) {
   const stampedUserIdSet = new Set();
   const myVisitCountByStamp = new Map();
   if (needsStampings && groupUserIds.length > 0) {
-    // One row per stamp and user; the count lets the app reserve space for every own visit.
-    const aStampings = await SELECT.from(db.Stampings)
-      .columns('stamp_ID', 'createdBy', 'count(1) as visitCount')
-      .where({ createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } })
-      .groupBy('stamp_ID', 'createdBy');
+    const where = { createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } };
+    // One row per stamp and user; only count visits when the app asks for them.
+    const aStampings = wantMyVisitCount
+      ? await SELECT.from(db.Stampings)
+        .columns('stamp_ID', 'createdBy', 'count(1) as visitCount')
+        .where(where)
+        .groupBy('stamp_ID', 'createdBy')
+      : await SELECT.distinct.from(db.Stampings).columns('stamp_ID', 'createdBy').where(where);
     for (const stamping of aStampings) {
       if (!usersByStamp.has(stamping.stamp_ID)) usersByStamp.set(stamping.stamp_ID, new Set());
       usersByStamp.get(stamping.stamp_ID).add(stamping.createdBy);

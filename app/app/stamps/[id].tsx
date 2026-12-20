@@ -6,6 +6,7 @@ import { StampNoticesSection } from '@/components/stamp-notices-section';
 import { useOfflineNotes } from '@/lib/offline-notes';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
+import { getVisitSkeletonCount, shiftCachedVisitCount } from '@/lib/visit-count-cache';
 import Feather from '@expo/vector-icons/Feather';
 import DateTimePicker, {
   type DateTimePickerEvent,
@@ -726,6 +727,11 @@ function StampDetailContent() {
     const hasRemainingVisits = remainingVisits.length > 0;
     const nextVisitedAt = hasRemainingVisits ? getVisitTimestamp(remainingVisits[0]) : undefined;
 
+    if (stampId) {
+      // Decrement the known total; the detail may hold only the newest visits.
+      shiftCachedVisitCount(queryClient, claims?.sub, stampId, -1);
+    }
+
     setVisitDrafts((current) => {
       const { [stampingId]: _removedVisitDraft, ...nextDrafts } = current;
       return nextDrafts;
@@ -741,7 +747,6 @@ function StampDetailContent() {
         stamp: {
           ...cachedDetail.stamp,
           hasVisited: hasRemainingVisits,
-          myVisitCount: remainingVisits.length,
           visitedAt: nextVisitedAt,
         },
         myVisits: remainingVisits,
@@ -760,7 +765,6 @@ function StampDetailContent() {
             ? {
                 ...stamp,
                 hasVisited: hasRemainingVisits,
-                myVisitCount: remainingVisits.length,
                 visitedAt: nextVisitedAt,
                 kind: hasRemainingVisits ? ('visited-stamp' as const) : ('open-stamp' as const),
               }
@@ -785,7 +789,6 @@ function StampDetailContent() {
             ? {
                 ...stamp,
                 hasVisited: hasRemainingVisits,
-                myVisitCount: remainingVisits.length,
               }
             : stamp
         ),
@@ -812,7 +815,6 @@ function StampDetailContent() {
               ? {
                   ...stamp,
                   hasVisited: hasRemainingVisits,
-                  myVisitCount: remainingVisits.length,
                 }
               : stamp
           ),
@@ -854,7 +856,6 @@ function StampDetailContent() {
             ? {
                 ...stamp,
                 hasVisited: hasRemainingVisits,
-                myVisitCount: remainingVisits.length,
               }
             : stamp
         ),
@@ -987,11 +988,13 @@ function StampDetailContent() {
         queryClient.setQueryData<T>(queryKey, previousValue);
       };
 
+      const rollbackVisitCount = shiftCachedVisitCount(queryClient, claims?.sub, stampId, 1);
       rollbackOptimisticUpdates = () => {
         rollbackQueryData(mapDataKey, previousMapData);
         rollbackQueryData(stampsOverviewKey, previousStampsOverview);
         rollbackQueryData(profileOverviewKey, previousProfileOverview);
         rollbackQueryData(stampDetailKey, previousStampDetail);
+        rollbackVisitCount();
       };
 
       queryClient.setQueryData<StampDetailData>(stampDetailKey, (currentDetail) => {
@@ -1041,7 +1044,6 @@ function StampDetailContent() {
             return {
               ...stamp,
               hasVisited: true,
-              myVisitCount: (stamp.myVisitCount ?? 0) + 1,
               visitedAt: nowIsoTimestamp,
               kind: 'visited-stamp' as const,
             };
@@ -1064,7 +1066,6 @@ function StampDetailContent() {
           return {
             ...stamp,
             hasVisited: true,
-            myVisitCount: (stamp.myVisitCount ?? 0) + 1,
           };
         });
 
@@ -1096,7 +1097,6 @@ function StampDetailContent() {
           return {
             ...stamp,
             hasVisited: true,
-            myVisitCount: (stamp.myVisitCount ?? 0) + 1,
           };
         });
 
@@ -1894,7 +1894,7 @@ function StampDetailContent() {
   const showDeferredSkeletons = isFetching && isPlaceholderData;
   // Placeholder data from the stamp list carries only the visit count; reserve one row per visit.
   const showVisitSkeletons = showDeferredSkeletons && !isGuest && visited;
-  const visitSkeletonCount = Math.max(1, stamp.myVisitCount ?? 1);
+  const visitSkeletonCount = getVisitSkeletonCount(stamp.myVisitCount);
   const activeCarouselItem = carouselImages[activeCarouselIndex] ?? null;
   const isWebCarousel = Platform.OS === 'web';
   const isActiveCarouselImageFailed =
