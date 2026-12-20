@@ -69,7 +69,7 @@ import { useHikingGroup } from '@/lib/hiking-group';
 import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { selectMapMarker } from '@/lib/map-marker-selection';
 import { geometry, resolveMapMarkerLabelStyle } from '@/lib/map-marker-style';
-import { isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, planNearestMarkerView, withMarkerMargin } from '@/lib/map-viewport';
+import { centeredPointRegion, isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, planNearestMarkerView, withMarkerMargin } from '@/lib/map-viewport';
 import { canCreateMapVisit, getMapPrimaryActionLabel } from '@/lib/map-stamp-action';
 import {
   isNetworkUnavailableError,
@@ -967,10 +967,16 @@ export default function MapScreen() {
       specialsDetailOnly = true;
     }
     const { latitude, longitude } = regionRef.current;
-    fitCoordinates(planNearestMarkerView(targets.map(item => ({
+    const plan = planNearestMarkerView(targets.map(item => ({
       coordinate: item.coordinate,
       detailOnly: item.kind === 'parking' || (item.special && specialsDetailOnly),
-    })), { latitude, longitude }, NEAREST_MARKER_COUNT));
+    })), { latitude, longitude }, NEAREST_MARKER_COUNT);
+    if (plan.length === 1) {
+      suppressSelectionSheetCompactionForAutoZoom();
+      mapRef.current?.animateToRegion(centeredPointRegion(plan[0]), 250);
+      return;
+    }
+    fitCoordinates(plan);
   }
 
   const handleMarkerPress = useCallback(

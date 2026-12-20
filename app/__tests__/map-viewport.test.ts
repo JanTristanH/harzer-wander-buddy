@@ -1,5 +1,8 @@
+import { MAP_DETAIL_LONGITUDE_DELTA } from '@/lib/map-stamp-visibility';
 import {
   MAP_VIEWPORT_PADDING_RATIO,
+  NEAREST_FOCUS_LONGITUDE_DELTA,
+  centeredPointRegion,
   areMapCoordinatesEqual,
   isCoordinateInPaddedRegion,
   isMapViewportEmpty,
@@ -176,5 +179,16 @@ describe('native detail marker window', () => {
       ];
       expect(planNearestMarkerView(targets, center, 3)).toEqual([center, near, far]);
     });
+  });
+
+  it('centers a single nearest marker without the selection-sheet offset', () => {
+    const marker = { latitude: 51.8, longitude: 10.6 };
+    const focus = centeredPointRegion(marker);
+    expect(focus).toMatchObject(marker);
+    expect(focus.longitudeDelta).toBe(NEAREST_FOCUS_LONGITUDE_DELTA);
+    expect(focus.longitudeDelta).toBeLessThan(MAP_DETAIL_LONGITUDE_DELTA);
+    // A wide 1920×600 web map at this delta shows only about ±0.008° latitude.
+    const wideMap = { ...focus, latitudeDelta: 0.016 };
+    expect(isMapViewportEmpty([{ coordinate: marker }], wideMap)).toBe(false);
   });
 });

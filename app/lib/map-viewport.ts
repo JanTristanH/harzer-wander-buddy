@@ -117,3 +117,14 @@ export function planNearestMarkerView(
   if (nearest.detailOnly) return [nearest.coordinate];
   return [center, ...sorted.filter(target => !target.detailOnly).slice(0, count).map(target => target.coordinate)];
 }
+
+// Detail zoom for a single nearest marker; below MAP_DETAIL_LONGITUDE_DELTA (0.18)
+// so parking and automatic special stamps stay visible.
+export const NEAREST_FOCUS_LONGITUDE_DELTA = 0.08;
+
+// Center exactly on the marker. Unlike the selection focus, no southward offset
+// for a bottom sheet: on wide, short web maps that offset can push the marker
+// off-screen.
+export function centeredPointRegion(coordinate: MapCoordinate, longitudeDelta = NEAREST_FOCUS_LONGITUDE_DELTA): MapViewportRegion {
+  return { ...coordinate, latitudeDelta: longitudeDelta, longitudeDelta };
+}
