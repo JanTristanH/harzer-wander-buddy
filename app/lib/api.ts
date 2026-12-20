@@ -1784,11 +1784,7 @@ async function fetchComparisonStampboxes(accessToken: string, groupUserIds: stri
     filter: buildStringNotEqualsFilter('groupFilterStampings', groupFilter),
   });
 
-  return rows.slice().sort((left, right) => {
-    const leftKey = left.orderBy || left.number || '';
-    const rightKey = right.orderBy || right.number || '';
-    return leftKey.localeCompare(rightKey, undefined, { numeric: true });
-  });
+  return sortStampboxes(rows);
 }
 
 async function fetchGuidFilteredCollection<T>(
@@ -2453,10 +2449,22 @@ function buildStampboxModeFilter(mode: StampboxFetchMode) {
             : undefined;
 }
 
+function getStampboxCollator() {
+  try {
+    const collator = new Intl.Collator(undefined, { numeric: true });
+    return collator.resolvedOptions().numeric ? collator : null;
+  } catch {
+    // Some native runtimes lack Intl.Collator or reject numeric collation.
+    return null;
+  }
+}
+
 function sortStampboxes(rows: Stampbox[]) {
+  const collator = getStampboxCollator();
   return rows.slice().sort((left, right) => {
     const leftKey = left.orderBy || left.number || '';
     const rightKey = right.orderBy || right.number || '';
+    if (collator) return collator.compare(leftKey, rightKey);
     return leftKey.localeCompare(rightKey, undefined, { numeric: true });
   });
 }
