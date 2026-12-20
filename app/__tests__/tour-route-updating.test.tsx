@@ -37,7 +37,7 @@ const mockTourQuery = {
   error: null,
   isPending: false,
   isFetching: false,
-  refetch: jest.fn(),
+  refetch: jest.fn(() => Promise.resolve({ data: undefined })),
 };
 const mockMapQuery = {
   data: {
@@ -103,7 +103,14 @@ jest.mock('@/components/maps/map-primitives', () => {
 });
 jest.mock('@/components/tour-gpx-export', () => ({ TourGpxExport: () => null }));
 jest.mock('@/components/group-selector', () => ({ GroupSelector: () => null }));
-jest.mock('@/components/stamping-success-toast', () => ({ StampingSuccessToast: () => null }));
+jest.mock('@/components/stamping-success-toast', () => {
+  const React = require('react');
+  const { Text } = require('react-native');
+  return {
+    StampingSuccessToast: ({ message, visible }: { message: string; visible: boolean }) =>
+      visible ? React.createElement(Text, null, message) : null,
+  };
+});
 jest.mock('@/lib/connectivity', () => ({
   useConnectivity: () => ({ isOffline: false, isConnected: true }),
 }));
@@ -242,4 +249,101 @@ test('a failed route save is not retried automatically and hides the loading ind
     jest.advanceTimersByTime(1000);
   });
   expect(mockUpdateTour).toHaveBeenCalledTimes(2);
+});
+
+const SAVE_RESPONSE_WITH_STAMP_3 = {
+  ID: 'tour-1',
+  distance: 2000,
+  duration: 1200,
+  path: [
+    ...mockPath,
+    { rank: 2, travelTime: { fromPoi: 'stamp-2', toPoi: 'stamp-3', durationSeconds: 600, distanceMeters: 1000 } },
+  ],
+};
+
+async function advance(ms: number) {
+  await act(async () => {
+    jest.advanceTimersByTime(ms);
+  });
+}
+
+test('a point added while a failing save runs is still saved afterwards', async () => {
+  let rejectFirstSave: (error: Error) => void = () => undefined;
+  mockUpdateTour
+    .mockImplementationOnce(() => new Promise((_, reject) => { rejectFirstSave = reject; }))
+    .mockImplementationOnce(() => Promise.resolve(SAVE_RESPONSE_WITH_STAMP_3));
+  renderScreen();
+  jest.useFakeTimers();
+
+  fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
+  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await advance(400);
+  expect(mockUpdateTour).toHaveBeenCalledTimes(1);
+
+  fireEvent.press(screen.getByLabelText('1 • Brocken'));
+  fireEvent.press(screen.getByLabelText('Nochmals hinzufügen'));
+  await advance(400);
+  expect(mockUpdateTour).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    rejectFirstSave(new Error('Serverfehler'));
+  });
+  await advance(400);
+
+  expect(mockUpdateTour).toHaveBeenCalledTimes(2);
+  expect(mockUpdateTour).toHaveBeenLastCalledWith({ poiIds: ['stamp-1', 'stamp-2', 'stamp-3', 'stamp-1'] });
+  expect(screen.queryByTestId('tour-route-updating')).toBeNull();
+  expect(screen.queryAllByText('Speichern fehlgeschlagen')).toHaveLength(0);
+});
+
+test('renaming after a failed route save keeps the route error and claims no success', async () => {
+  mockUpdateTour.mockImplementation(() => Promise.reject(new Error('Serverfehler')));
+  const nameMutation = { isPending: false, isError: false, mutateAsync: jest.fn(() => Promise.resolve(null)) };
+  mockNameMutation = nameMutation;
+  renderScreen();
+  const nameInput = await screen.findByDisplayValue('Brockenrunde');
+  jest.useFakeTimers();
+
+  fireEvent.press(screen.getByLabelText('3 • Achtermann'));
+  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await advance(1000);
+  expect(screen.getAllByText('Speichern fehlgeschlagen').length).toBeGreaterThan(0);
+
+  fireEvent.changeText(nameInput, 'Harzrunde');
+  expect(screen.getAllByText('Speichern fehlgeschlagen').length).toBeGreaterThan(0);
+
+  await advance(2500);
+  expect(nameMutation.mutateAsync).toHaveBeenCalledWith({ name: 'Harzrunde' });
+  expect(screen.getAllByText('Speichern fehlgeschlagen').length).toBeGreaterThan(0);
+  expect(screen.queryByText('Tour erfolgreich gespeichert.')).toBeNull();
+  expect(mockUpdateTour).toHaveBeenCalledTimes(1);
+});
+
+test('"Fertig" still saves the route after a failed rename was reverted', async () => {
+  const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  mockUpdateTour
+    .mockImplementationOnce(() => Promise.reject(new Error('Serverfehler')))
+    .mockImplementationOnce(() => Promise.resolve(SAVE_RESPONSE_WITH_STAMP_3));
+  // The name mutation reports its last failure until it is reset or retried.
+  mockNameMutation = { isPending: false, isError: true, mutateAsync: jest.fn(() => Promise.reject(new Error('Namensfehler'))) };
+  renderScreen();
+  const nameInput = await screen.findByDisplayValue('Brockenrunde');
+  jest.useFakeTimers();
+
+  fireEvent.press(screen.getByLabelText('3 • Achtermann'));
+  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await advance(1000);
+  expect(mockUpdateTour).toHaveBeenCalledTimes(1);
+
+  fireEvent.changeText(nameInput, 'Harzrunde');
+  await advance(2500);
+  expect(alertSpy).toHaveBeenCalledWith('Name konnte nicht gespeichert werden', 'Namensfehler');
+  fireEvent.changeText(nameInput, 'Brockenrunde');
+
+  fireEvent.press(screen.getByLabelText('Fertig'));
+  await advance(100);
+
+  expect(mockUpdateTour).toHaveBeenCalledTimes(2);
+  expect(mockUpdateTour).toHaveBeenLastCalledWith({ poiIds: ['stamp-1', 'stamp-2', 'stamp-3'] });
+  alertSpy.mockRestore();
 });
