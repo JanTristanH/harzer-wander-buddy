@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert, Platform, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthGuard } from '@/components/auth-guard';
 import { BadgeArtwork } from '@/components/badge-artwork';
 import { BadgeProfilePreview } from '@/components/badge-profile-preview';
@@ -40,6 +41,7 @@ function Customize() {
   const [name, setName] = useState(currentUserProfile?.name || '');
   const sourceName = useRef(currentUserProfile?.name || '');
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const allowLeave = useRef(false);
   const [photoDraft, setPhotoDraft] = useState<UploadableImage | null>(null);
   const [selectedImage, setSelectedImage] = useState<UploadableImage | null>(null);
@@ -267,15 +269,19 @@ function Customize() {
             visible={frames || picker !== null}
             transparent
             animationType="fade"
+            statusBarTranslucent
             onRequestClose={closePicker}
           >
             <View
+              testID="badge-picker-backdrop"
               style={{
                 flex: 1,
                 backgroundColor: '#15231380',
                 alignItems: 'center',
                 justifyContent: 'center',
                 padding: 14,
+                paddingTop: insets.top + 14,
+                paddingBottom: insets.bottom + 14,
               }}
             >
               <ScrollView

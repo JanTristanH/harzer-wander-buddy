@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 import ProfileEdit from '@/app/profile/edit';
 import ProfileCustomize from '@/app/profile/customize';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -75,6 +75,11 @@ jest.mock('@/lib/api', () => ({
 jest.mock('@/components/auth-guard', () => ({
   AuthGuard: ({ children }: any) => children,
 }));
+let mockInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual('react-native-safe-area-context'),
+  useSafeAreaInsets: () => mockInsets,
+}));
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
 jest.mock('@/components/badge-artwork', () => ({ BadgeArtwork: () => null }));
 jest.mock('@/components/badge-ui', () => {
@@ -102,6 +107,7 @@ jest.mock('@/components/badge-ui', () => {
   };
 });
 beforeEach(() => {
+  mockInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   jest.clearAllMocks();
   mockAuth = {
     currentUserProfile: mockProfile,
@@ -167,6 +173,15 @@ test('selects a badge through a plus slot and saves inline name with real profil
     name: 'Bergfreundin',
   });
   expect(mockRouter.replace).toHaveBeenCalledWith('/(tabs)/profile');
+});
+test('keeps the badge picker inside the top and bottom safe area', async () => {
+  mockInsets = { top: 48, right: 0, bottom: 24, left: 0 };
+  render(<Customize />);
+  fireEvent.press(await screen.findByLabelText('Profilabzeichen 2 hinzufügen'));
+  expect(screen.getByText('Abzeichen aussuchen')).toBeTruthy();
+  const style = StyleSheet.flatten(screen.getByTestId('badge-picker-backdrop').props.style);
+  expect(style.paddingTop).toBe(62);
+  expect(style.paddingBottom).toBe(38);
 });
 test('disables offline saving and slot edits', async () => {
   mockAuth = { ...mockAuth, isOffline: true, canPerformWrites: false };
