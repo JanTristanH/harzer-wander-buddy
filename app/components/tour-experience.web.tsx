@@ -294,7 +294,11 @@ export function TourExperience({
           >
             {title || routeName(route, points, index)}
           </h2>
-          {creator && <TourCreatorName creator={creator} style={{ color: BuddyColors.body, marginBottom: 4 }} />}
+          {creator && (
+            <div style={{ marginBottom: 4 }}>
+              <TourCreatorName creator={creator} style={{ color: BuddyColors.body }} />
+            </div>
+          )}
           <div
             style={{
               fontSize: compact ? 14 : 16,

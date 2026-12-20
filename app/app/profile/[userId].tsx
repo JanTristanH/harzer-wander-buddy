@@ -51,7 +51,7 @@ export default function FriendProfileScreen() {
 
   useEffect(() => {
     if (data?.relationship === 'self') {
-      router.replace('/(tabs)/profile' as never);
+      router.replace('/own-profile' as never);
     }
   }, [data?.relationship, router]);
 

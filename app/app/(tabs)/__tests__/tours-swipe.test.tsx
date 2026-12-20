@@ -187,3 +187,17 @@ it('renders only a window of a long tour list', () => {
   expect(rendered.length).toBeGreaterThan(0);
   expect(rendered.length).toBeLessThan(50);
 });
+
+it('shows the creator without "Von" and links only resolvable creators', () => {
+  mockTours = [
+    { ...tour('tour-own', 'Eigene Runde', 'me'), createdByName: 'Lena Harz' },
+    { ...tour('tour-other', 'Fremde Runde', 'other'), createdByName: 'Tom Wald' },
+  ];
+  renderScreen();
+
+  const own = list('mine').getByText('Lena Harz (Du)', { includeHiddenElements: true });
+  expect(own.props.href).toBe('/own-profile');
+  const other = list('all').getByText('Tom Wald', { includeHiddenElements: true });
+  expect(other.props.href).toBe('/profile/other');
+  expect(list('all').queryByText(/^Von:/, { includeHiddenElements: true })).toBeNull();
+});
