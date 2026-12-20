@@ -89,3 +89,19 @@ export function markersInWindow<T extends { id: string; coordinate: MapCoordinat
     item.special === false || item.id === selectedId || isCoordinateInPaddedRegion(item.coordinate, window, 0.5)
   ) : items;
 }
+
+// Nearest markers to a point, measured on a locally flattened map.
+export function nearestMarkerCoordinates(
+  markers: readonly { coordinate: MapCoordinate }[],
+  center: MapCoordinate,
+  count: number
+) {
+  const longitudeScale = Math.cos(center.latitude * Math.PI / 180);
+  const distance = ({ latitude, longitude }: MapCoordinate) =>
+    (latitude - center.latitude) ** 2 + (longitudeDistance(longitude, center.longitude) * longitudeScale) ** 2;
+  return markers
+    .map(({ coordinate }) => ({ coordinate, distance: distance(coordinate) }))
+    .sort((left, right) => left.distance - right.distance)
+    .slice(0, Math.max(0, count))
+    .map(({ coordinate }) => coordinate);
+}

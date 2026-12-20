@@ -5,6 +5,7 @@ import {
   isMapViewportEmpty,
   markerWindowRegion,
   markersInWindow,
+  nearestMarkerCoordinates,
   withMarkerMargin,
 } from '@/lib/map-viewport';
 
@@ -142,5 +143,14 @@ describe('native detail marker window', () => {
     expect(pins[1]).toBe(items[1]);
     expect(markersInWindow(items, null, null)).toBe(items);
     expect(items).toHaveLength(5);
+  });
+
+  it('returns the nearest markers first so the map zooms out only a little', () => {
+    const near = { latitude: 51.76, longitude: 10.63 };
+    const middle = { latitude: 51.6, longitude: 10.62 };
+    const far = { latitude: 51.75, longitude: 11.2 };
+    const markers = [far, middle, near].map(coordinate => ({ coordinate }));
+    expect(nearestMarkerCoordinates(markers, region, 2)).toEqual([near, middle]);
+    expect(nearestMarkerCoordinates(markers, region, 0)).toEqual([]);
   });
 });

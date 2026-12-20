@@ -69,7 +69,7 @@ import { useHikingGroup } from '@/lib/hiking-group';
 import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { selectMapMarker } from '@/lib/map-marker-selection';
 import { geometry, resolveMapMarkerLabelStyle } from '@/lib/map-marker-style';
-import { isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, withMarkerMargin } from '@/lib/map-viewport';
+import { isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, nearestMarkerCoordinates, withMarkerMargin } from '@/lib/map-viewport';
 import { canCreateMapVisit, getMapPrimaryActionLabel } from '@/lib/map-stamp-action';
 import {
   isNetworkUnavailableError,
@@ -164,6 +164,7 @@ const REMOTE_SEARCH_DEBOUNCE_MS = 350;
 const REMOTE_PLACE_SEARCH_MIN_QUERY_LENGTH = 4;
 const SEARCH_TARGET_DELTA = 0.02;
 const SELECTION_TARGET_DELTA = 0.08;
+const NEAREST_MARKER_COUNT = 3;
 const LOCATE_ME_TARGET_DELTA = 0.05;
 const SELECTION_TARGET_VERTICAL_RATIO = 0.35;
 const SINGLE_POINT_FOCUS_OFFSET_RATIO = 0.15;
@@ -942,17 +943,27 @@ export default function MapScreen() {
     checkViewport(regionRef.current);
   }, [checkViewport]);
 
-  function resetMap() {
+  function resetFilters() {
     setShowStamps(true);
     setShowParking(true);
     setVisitFilter('all');
     setStampTheme('');
-    setSearchQuery('');
     chooseBadgeGoal('');
-    // Special stamps and parking can disappear at overview zoom.
+    // Special stamps can disappear at overview zoom.
     setStampType(stampItems.some(item => !item.special) ? 'auto' : 'all');
-    const targets = stampItems.length ? stampItems : parkingItems.slice(0, 1);
-    fitCoordinates(targets.map(item => item.coordinate));
+  }
+
+  // Zoom out only as far as the nearest matching points; reset filters when none match.
+  function showNearestMarkers() {
+    let targets: MarkerItem[] = visibleItems;
+    if (!targets.length) {
+      resetFilters();
+      setSearchQuery('');
+      targets = stampItems.length ? stampItems : parkingItems;
+    }
+    const { latitude, longitude } = regionRef.current;
+    const center = { latitude, longitude };
+    fitCoordinates([center, ...nearestMarkerCoordinates(targets, center, NEAREST_MARKER_COUNT)]);
   }
 
   const handleMarkerPress = useCallback(
@@ -2489,15 +2500,17 @@ export default function MapScreen() {
         ) : null}
 
         {showEmptyViewport ? (
-          <View style={[styles.mapBanner, styles.emptyBanner, { bottom: zoomControlsBottomOffset }]}>
-            <Text accessibilityLiveRegion="polite" style={styles.mapBannerTitle}>
+          <View style={[styles.emptyBanner, { bottom: zoomControlsBottomOffset }]}>
+            <Text accessibilityLiveRegion="polite" style={styles.emptyBannerText}>
               Keine Kartenpunkte in diesem Ausschnitt
             </Text>
             <Pressable
               accessibilityRole="button"
-              onPress={resetMap}
-              style={({ pressed }) => [styles.resetButton, pressed && styles.pressed]}>
-              <Text style={styles.resetLabel}>Karte und Filter zurücksetzen</Text>
+              accessibilityLabel={visibleItems.length ? 'Nächste Kartenpunkte anzeigen' : 'Filter entfernen und nächste Kartenpunkte anzeigen'}
+              hitSlop={8}
+              onPress={showNearestMarkers}
+              style={({ pressed }) => [styles.emptyBannerButton, pressed && styles.pressed]}>
+              <Text style={styles.resetLabel}>{visibleItems.length ? 'Nächste zeigen' : 'Filter entfernen'}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -2633,9 +2646,15 @@ export default function MapScreen() {
 
             </View>
             <Text style={styles.toggleHint}>Nummer: Stempelstelle · P: Parkplatz</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Kartenfilter schließen" onPress={() => setIsFilterOpen(false)} style={styles.filterChip}>
-              <Text style={styles.filterChipLabel}>Fertig</Text>
-            </Pressable>
+            <View style={styles.filterActions}>
+              <Pressable accessibilityRole="button" accessibilityState={{ disabled: !activeFilterCount }} disabled={!activeFilterCount} onPress={resetFilters}
+                style={({ pressed }) => [styles.resetButton, !activeFilterCount && styles.filterChipDisabled, pressed && styles.pressed]}>
+                <Text style={styles.resetLabel}>Alle Filter entfernen</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Kartenfilter schließen" onPress={() => setIsFilterOpen(false)} style={styles.filterChip}>
+                <Text style={styles.filterChipLabel}>Fertig</Text>
+              </Pressable>
+            </View>
           </View>
         </View>
       </Modal>
@@ -2672,9 +2691,42 @@ const styles = StyleSheet.create({
     elevation: 1000,
   },
   emptyBanner: {
+    position: 'absolute',
+    left: 20,
     right: 76,
-    maxWidth: 320,
-    gap: 10,
+    maxWidth: 360,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 999,
+    paddingLeft: 14,
+    paddingRight: 4,
+    paddingVertical: 4,
+    backgroundColor: 'rgba(255,250,240,0.94)',
+    shadowColor: '#141e14',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  emptyBannerText: {
+    flex: 1,
+    color: Design.color.muted,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  emptyBannerButton: {
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    backgroundColor: BuddyColors.secondary,
+    borderRadius: 999,
+  },
+  filterActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   resetButton: {
     minHeight: Design.touch,
