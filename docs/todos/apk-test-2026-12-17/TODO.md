@@ -55,7 +55,23 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 ## Karte und Offline-Nutzung
 
 - [x] **„Filter komisch“ auf den Besuchsstatus der Karte eingegrenzt.** (16.12., 22:28) Angemeldet „Unbesucht“ wählen und aus dem Stempeldetail eine unbesuchte Stelle erstmals auf der Karte öffnen. Der Status springt auf „Alle“, obwohl die Stelle zum Filter passt. Dasselbe passiert bei „Besucht“ und einer besuchten Stelle. Der Direktlink mit `stampId` setzt den Status immer zurück. Typ und Thema bleiben erhalten, wenn sie passen. In der isolierten Kartenlogik geprüft. Ob das die ursprüngliche Beobachtung erklärt, ist ohne erneuten APK-Test offen.
-  - [ ] Beim Öffnen aus dem Stempeldetail einen passenden Besuchsstatus beibehalten. Bei einem Konflikt weiterhin auf „Alle“ wechseln, damit das Ziel sichtbar ist.
+  - [x] Beim Öffnen aus dem Stempeldetail einen passenden Besuchsstatus beibehalten. Bei einem Konflikt weiterhin auf „Alle“ wechseln, damit das Ziel sichtbar ist.
+  - **Diagnostik vor der Korrektur (20.12.).** „Auf Karte anzeigen“ übergibt die Stempel-ID als `stampId`. Sobald die Karte bereit ist und die ID in den Kartenmarkern gefunden wurde, aktiviert sie die Stempelanzeige, setzt den Besuchsstatus auf „Alle“, entfernt ein aktives Abzeichenziel und wählt den Zielmarker für den Kartenausschnitt aus. Ein bereits verarbeitetes, weiterhin gesetztes `stampId` löst den Effekt nicht erneut aus. [Stempeldetail](../../../app/app/stamps/%5Bid%5D.tsx#L658) · [Kartenroute](../../../app/app/%28tabs%29/map.tsx#L1960)
+  - **Isolierte Prüfung der Kartenlogik** mit synthetischen Markerdaten auf Stand `6dd29939`. Vor dem Öffnen erfüllte das Ziel die Kartenfilter in den drei passenden Fällen. Danach wurde es in allen fünf Fällen zum Fokussieren ausgewählt und erfüllte die Kartenfilter.
+
+    | Kartenfilter vor „Auf Karte anzeigen“ | Zielstempel | Ist nach dem Öffnen | Soll nach dem Öffnen |
+    | --- | --- | --- | --- |
+    | Unbesucht | unbesucht | Alle | Unbesucht |
+    | Besucht | besucht | Alle | Besucht |
+    | Besucht | unbesucht | Alle | Alle |
+    | Unbesucht | besucht | Alle | Alle |
+    | Unbesucht, Sonderstempel, Thema Huy | unbesuchter Sonderstempel mit Thema Huy | Alle, Sonderstempel und Huy bleiben aktiv | Unbesucht, Sonderstempel und Huy bleiben aktiv |
+
+  - Die bestehenden Jest-Tests zu Typ- und Themenfiltern bei Direktlinks sowie zur Markerauswahl liefen erfolgreich (2 Tests).
+  - **Empfehlung.** Den aktiven Besuchsfilter mit derselben Regel wie die Markerfilterung gegen `kind` des Zielmarkers prüfen. Bei passendem Status den Wert beibehalten, bei einem Konflikt auf „Alle“ wechseln.
+  - **Cross-Review.** `gpt-6.3-astra` und `gemini-4-neon` haben Befund und Empfehlung bestätigt. Für die spätere Umsetzung empfiehlt das zweite Review ein funktionales Update mit `setVisitFilter(current => …)`, damit die Entscheidung den aktuellen Status verwendet.
+  - **Korrektur geprüft.** In sechs isolierten Fällen wurde der Zielmarker zum Fokussieren ausgewählt und erfüllte die Kartenfilter. „Besucht“ und „Unbesucht“ blieben bei passendem Ziel erhalten und wechselten bei einem Konflikt auf „Alle“. Passende Typ- und Themenfilter blieben aktiv. TypeScript, 18 gezielte Jest-Tests und der Export des Android-JavaScript-Bundles liefen erfolgreich. [Prüfergebnisse](../../screenshots/besuchsfilter-stempelkarte/pruefergebnisse.png)
+  - **Geräteprüfung offen.** Auf HWB87 (Android 15) sind `de.nordpfadsolutions.harzerwanderbuddy` in Version `2.2.0` (Build `5`) und `de.nordpfadsolutions.harzerwanderbuddy.dev` in Version `2.4.0` (Build `1`) installiert. Der Start in der eigenen Gerätesitzung scheiterte auch nach Wartezeit mit `DEVICE_IN_USE`. Die Android-Markeranzeige, Screenshots der Übergänge und der Zusammenhang mit der ursprünglichen Testnotiz bleiben offen.
 - [x] **Leeren Kartenausschnitt verständlich behandeln.** Wenn kein POI sichtbar ist, einen Hinweis mit einer Aktion zum Zurücksetzen anbieten. (16.12., 22:29) [Hinweis](../../screenshots/leerer-kartenausschnitt/hinweis.png) und [Zurücksetzen](../../screenshots/leerer-kartenausschnitt/reset.png) in Expo Web mit Chrome und simulierten Gastdaten geprüft. Kein erneuter APK-Test.
 - [ ] **Google-Maps-Anzeige unten links prüfen.** Klären, ob das Logo vom Touren-Bottom-Sheet abgeschnitten wird, wie es im Screenshot aussieht, oder etwas anderes gemeint ist. (16.12., 22:51) [Kartenansicht](bilder/16_2222_kartenzoom.jpeg) Den Abstand zum Logo auf Android mit dem Stand aus develop prüfen. [PR #277](https://github.com/JanTristanH/harzer-wander-buddy/pull/277)
 - [ ] **Android-Cache in der aktuellen APK nachmessen.** Der Screenshot der älteren Version 2.2.0 zeigt 97,78 MB Cache und 406 MB Gesamtbelegung. (17.12., 07:42) [Bild](bilder/17_0742_cache.jpeg)
@@ -99,7 +115,7 @@ Quelle ist der WhatsApp-Selbstchat, vom geteilten Sonderstempel am 16.12. um 22:
 
 ## Reihenfolge vor dem nächsten APK-Build
 
-1. **Vor dem Build:** Beim Öffnen aus dem Stempeldetail einen passenden Besuchsstatus beibehalten. Bei einem Konflikt weiterhin auf „Alle“ wechseln, damit der Zielstempel sichtbar ist.
+1. **Vor dem Build:** Die Korrektur des Besuchsfilters ist umgesetzt und isoliert geprüft. Den Kartenaufruf aus dem Stempeldetail mit dem aktuellen APK-Build nachtesten.
 2. **Weitere Vorarbeiten:** Betroffene Stellen für Umlaute und Pfeile ermitteln. Für Gast-Animation, GIF und einzeln gespeicherte Stempel zuerst den betroffenen Ablauf und das Sollverhalten klären.
 3. **Touren auf der neuen APK:** „Runde bei Liebesbank“ mit Google Play Services öffnen. Absturz, erste Einpassung, Vollbild, Google-Maps-Logo und Kameraposition beim Einklappen prüfen. Bei einem erneuten Absturz Logcat sichern. „Weitere Optionen“ und das Scrollen zu den Einstellungen auf Android nachprüfen.
 4. **Karte und weitere Nachtests:** Besuchsfilter, Marker beim langsamen Verschieben und Cache-Größe prüfen. Defektverwaltung und Stempelfeedback einschließlich nativer Haptik nachtesten.
