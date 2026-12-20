@@ -59,6 +59,32 @@ describe('group API contracts', () => {
     });
   });
 
+  it('sorts numerically by orderBy then falls back to number, preserving ties and input', async () => {
+    const rows = [
+      { ID: 'ten', number: '1', orderBy: 'S10' },
+      { ID: 'first', number: 'S2', orderBy: '' },
+      { ID: 'missing' },
+      { ID: 'second', number: '8', orderBy: 'S02' },
+    ];
+    global.fetch = jest.fn(async () => jsonResponse({ value: rows }));
+
+    const stamps = await fetchStampboxes('access-token');
+
+    expect(stamps.map(row => row.ID)).toEqual(['missing', 'first', 'second', 'ten']);
+    expect(rows.map(row => row.ID)).toEqual(['ten', 'first', 'missing', 'second']);
+  });
+
+  it('keeps localeCompare sorting when native collator construction fails', async () => {
+    jest.spyOn(Intl, 'Collator').mockImplementation(() => {
+      throw new RangeError('Unsupported collation');
+    });
+    global.fetch = jest.fn(async () => jsonResponse({ value: [{ number: '10' }, { number: '2' }] }));
+
+    const stamps = await fetchStampboxes('access-token');
+
+    expect(stamps.map(row => row.number)).toEqual(['2', '10']);
+  });
+
   it('combines the stamp mode and synthetic group filter without selecting stampedUsers', async () => {
     const fetchMock = jest.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
