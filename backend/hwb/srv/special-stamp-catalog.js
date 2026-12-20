@@ -31,6 +31,7 @@ function planInitialization(existing) {
 }
 
 // Catalogue entries without a verified map position, with the app ID when the entry is in the DB.
+// Describes the versioned catalogue, not current DB coordinates: admin-maintained positions are not reflected.
 function unlocatedStamps(plan, written) {
   const missingKeys = new Set(plan.missing.map(row => row.catalogKey));
   return catalogue.stamps.filter(stamp => stamp.locationStatus !== 'verified').map(stamp => ({

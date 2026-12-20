@@ -5,6 +5,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { initializeSpecialStamps, type SpecialStampInitialization, type UnlocatedSpecialStamp } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { PageButton } from '@/components/page-shell';
+import { BuddyColors } from '@/constants/theme';
 
 const NOTICES_URL = 'https://www.harzer-wandernadel.de/defektmeldungen/';
 
@@ -16,36 +18,65 @@ export function unlocatedReason(stamp: Pick<UnlocatedSpecialStamp, 'locationStat
   return 'Koordinaten nicht bestätigt';
 }
 
-function openUrl(url: string) { void Linking.openURL(url).catch(() => {}); }
+const SOURCE_HOSTS = new Set(['harzer-wandernadel.de', 'www.harzer-wandernadel.de']);
 
-function UnlocatedList({ stamps }: { stamps: UnlocatedSpecialStamp[] }) {
+/** Only official HTTPS source pages of the Harzer Wandernadel may be opened from the catalogue. */
+export function isTrustedSourceUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' && SOURCE_HOSTS.has(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** DB state of an entry when it cannot be opened in the app, otherwise null. */
+export function unlocatedDbStatus(stamp: Pick<UnlocatedSpecialStamp, 'stampId'>, conflict: boolean) {
+  if (conflict) return 'Konflikt mit bestehendem Eintrag';
+  return stamp.stampId ? null : 'Noch nicht in der DB';
+}
+
+function UnlocatedList({ stamps, conflictKeys }: { stamps: UnlocatedSpecialStamp[]; conflictKeys: Set<string> }) {
   const router = useRouter();
+  const [linkError, setLinkError] = useState('');
+  function openSource(url: string) {
+    if (!isTrustedSourceUrl(url)) {
+      setLinkError('Die Quelle ist keine geprüfte Seite der Harzer Wandernadel und wird nicht geöffnet.');
+      return;
+    }
+    setLinkError('');
+    Linking.openURL(url).catch(() => setLinkError('Die Quellseite konnte nicht geöffnet werden.'));
+  }
   return <View style={styles.list}>
     <Text style={styles.hint}>
-      Standorthinweise stehen auf der jeweils verlinkten Quellseite der Harzer Wandernadel, meist bei den dauerhaften Sonderstempeln mit Anschrift oder Öffnungszeiten. Zu entfallenen oder unklaren Stellen informieren die{' '}
-      <Text accessibilityRole="link" onPress={() => openUrl(NOTICES_URL)} style={styles.inlineLink}>Defektmeldungen</Text>.
+      Die Liste beschreibt den versionierten Sonderstempel-Katalog, keine aktuelle Aufgabenliste: Standorte, die du in einer Stempelstelle bereits gepflegt hast, erscheinen hier trotzdem. Standorthinweise stehen auf der jeweils verlinkten Quellseite der Harzer Wandernadel, meist bei den dauerhaften Sonderstempeln mit Anschrift oder Öffnungszeiten. Zu entfallenen oder unklaren Stellen informieren die{' '}
+      <Text accessibilityRole="link" onPress={() => openSource(NOTICES_URL)} style={styles.inlineLink}>Defektmeldungen</Text>.
       Einen bestätigten Standort trägst du in der Stempelstelle ein.
     </Text>
+    {linkError ? <Text accessibilityRole="alert" style={styles.error}>{linkError}</Text> : null}
     {stamps.map(stamp => {
       const label = `${stamp.number === 'S' ? '' : stamp.number + ' · '}${stamp.name}`;
+      const dbStatus = unlocatedDbStatus(stamp, conflictKeys.has(stamp.catalogKey));
+      const openable = Boolean(stamp.stampId) && !dbStatus;
+      const meta = [unlocatedReason(stamp), dbStatus].filter(Boolean).join(' · ');
       return <View key={stamp.catalogKey} style={styles.row}>
         <Pressable
-          accessibilityHint={stamp.stampId ? 'Öffnet die Stempelstelle zum Bearbeiten' : undefined}
-          accessibilityLabel={`${label}, ${unlocatedReason(stamp)}`}
+          accessibilityHint={openable ? 'Öffnet die Stempelstelle zum Bearbeiten' : undefined}
+          accessibilityLabel={`${label}, ${meta}`}
           accessibilityRole="button"
-          accessibilityState={{ disabled: !stamp.stampId }}
-          disabled={!stamp.stampId}
-          onPress={() => stamp.stampId && router.push(`/admin/stamps/${stamp.stampId}` as never)}
+          accessibilityState={{ disabled: !openable }}
+          disabled={!openable}
+          onPress={() => openable && router.push(`/admin/stamps/${stamp.stampId}` as never)}
           style={({ pressed }) => [styles.rowMain, pressed && styles.pressed]}>
           <View style={styles.rowCopy}>
             <Text style={styles.rowTitle}>{label}</Text>
-            <Text style={styles.rowMeta}>{unlocatedReason(stamp)}{stamp.stampId ? '' : ' · noch nicht in der DB'}</Text>
+            <Text style={[styles.rowMeta, dbStatus?.startsWith('Konflikt') && styles.rowConflict]}>{meta}</Text>
           </View>
-          {stamp.stampId ? <Feather color="#68458f" name="chevron-right" size={18} /> : null}
+          {openable ? <Feather color={BuddyColors.icon} name="chevron-right" size={18} /> : null}
         </Pressable>
-        <Pressable accessibilityLabel={`Quelle zu ${stamp.name} öffnen`} accessibilityRole="link" hitSlop={8} onPress={() => openUrl(stamp.sourceUrl)} style={styles.sourceLink}>
-          <Feather color="#68458f" name="external-link" size={14} />
-          <Text style={styles.link}>Quelle</Text>
+        <Pressable accessibilityLabel={`Quelle zu ${stamp.name} öffnen`} accessibilityRole="link" hitSlop={8} onPress={() => openSource(stamp.sourceUrl)} style={styles.sourceLink}>
+          <Feather color={BuddyColors.link} name="external-link" size={14} />
+          <Text style={styles.sourceText}>Quelle</Text>
         </Pressable>
       </View>;
     })}
@@ -79,15 +110,14 @@ export function AdminSpecialStampsPanel() {
       <Text style={styles.body}>{result.total} im Katalog · {result.existing} vorhanden · {result.preview ? result.pending + ' fehlen' : result.created + ' angelegt'}</Text>
       <Text style={styles.body}>{result.withoutCoordinates} ohne festen bestätigten Kartenstandort. Quellenstand: {result.checkedAt}.</Text>
       {result.unlocated?.length ? <>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: showUnlocated }}
+        <PageButton
+          expanded={showUnlocated}
+          icon={showUnlocated ? 'chevron-up' : 'chevron-down'}
+          label={showUnlocated ? 'Liste ausblenden' : `${result.unlocated.length} Sonderstempel ohne Standort anzeigen`}
           onPress={() => setShowUnlocated(value => !value)}
-          style={[styles.button, styles.toggle]}>
-          <Text style={styles.link}>{showUnlocated ? 'Liste ausblenden' : `${result.unlocated.length} Sonderstempel ohne Standort anzeigen`}</Text>
-          <Feather color="#68458f" name={showUnlocated ? 'chevron-up' : 'chevron-down'} size={18} />
-        </Pressable>
-        {showUnlocated ? <UnlocatedList stamps={result.unlocated} /> : null}
+          variant="secondary"
+        />
+        {showUnlocated ? <UnlocatedList conflictKeys={new Set(result.conflicts.map(entry => entry.catalogKey))} stamps={result.unlocated} /> : null}
       </> : null}
       {result.conflicts.map(entry => <Text key={entry.catalogKey} style={styles.error}>Konflikt prüfen: {entry.name}. Bestehender Eintrag wurde nicht verändert.</Text>)}
     </> : null}
@@ -104,15 +134,16 @@ const styles = StyleSheet.create({
   button: { borderRadius: 12, padding: 14, backgroundColor: '#f0eaf7' }, link: { color: '#68458f', fontWeight: '700' },
   primary: { backgroundColor: '#7851a9' }, primaryText: { color: '#fff', fontWeight: '700' },
   disabled: { opacity: 0.5 }, error: { color: '#a13e36' },
-  toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   list: { gap: 8 },
-  hint: { color: '#525c55', fontSize: 13, lineHeight: 20 },
-  inlineLink: { color: '#68458f', fontWeight: '700', textDecorationLine: 'underline' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#e6dff0', paddingRight: 10 },
+  hint: { color: BuddyColors.hint, fontSize: 13, lineHeight: 20 },
+  inlineLink: { color: BuddyColors.link, fontWeight: '700', textDecorationLine: 'underline' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16, borderWidth: 1, borderColor: BuddyColors.border, backgroundColor: BuddyColors.tile, paddingRight: 10 },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingLeft: 12, minHeight: 48 },
   rowCopy: { flex: 1, gap: 2 },
-  rowTitle: { color: '#2f2a3a', fontWeight: '600' },
-  rowMeta: { color: '#5d6755', fontSize: 12, lineHeight: 18 },
+  rowTitle: { color: BuddyColors.titleText, fontWeight: '600' },
+  rowMeta: { color: BuddyColors.hint, fontSize: 12, lineHeight: 18 },
+  rowConflict: { color: BuddyColors.error },
   sourceLink: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 4 },
+  sourceText: { color: BuddyColors.link, fontWeight: '700' },
   pressed: { opacity: 0.88 },
 });

@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { isSpecialStamp, matchesStampType, regularStampCounts, stampThemes } from '@/lib/stamp-catalog';
 import { StampCatalogInfo } from '@/components/stamp-catalog-info';
-import { AdminSpecialStampsPanel, unlocatedReason } from '@/components/admin-special-stamps-panel';
+import { AdminSpecialStampsPanel, isTrustedSourceUrl, unlocatedReason } from '@/components/admin-special-stamps-panel';
 import { Linking } from 'react-native';
 import { initializeSpecialStamps, type Stampbox } from '@/lib/api';
 import { isMapStampVisible, MAP_DETAIL_LONGITUDE_DELTA } from '@/lib/map-stamp-visibility';
@@ -59,24 +59,40 @@ test('admin preview does not initialize; explicit initialize refreshes data; off
 test('admin can expand stamps without confirmed map location, open them and see where to find information', async () => {
   const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
   const source = 'https://www.harzer-wandernadel.de/defektmeldungen/';
-  jest.mocked(initializeSpecialStamps).mockResolvedValue({ preview: true, checkedAt: '2026-11-07', total: 151, existing: 150, created: 0, pending: 1, withoutCoordinates: 2, conflicts: [], unlocated: [
-    { catalogKey: 'special-kartoffelhaus-wernigerode', number: 'S', name: 'Kartoffelhaus Wernigerode', locationStatus: 'unverified', availability: 'active', sourceUrl: source, stampId: 'kartoffel-id' },
-    { catalogKey: 'special-brandberg-unresolved', number: 'S', name: 'Brandberg', locationStatus: 'unverified', availability: 'unknown', sourceUrl: source, stampId: null },
-  ] });
+  jest.mocked(initializeSpecialStamps).mockResolvedValue({ preview: true, checkedAt: '2026-11-07', total: 151, existing: 150, created: 0, pending: 1, withoutCoordinates: 4,
+    conflicts: [{ catalogKey: 'special-9910', name: 'Baumwipfelpfad', existingId: 'legacy' }], unlocated: [
+      { catalogKey: 'special-kartoffelhaus-wernigerode', number: 'S', name: 'Kartoffelhaus Wernigerode', locationStatus: 'unverified', availability: 'active', sourceUrl: source, stampId: 'kartoffel-id' },
+      { catalogKey: 'special-brandberg-unresolved', number: 'S', name: 'Brandberg', locationStatus: 'unverified', availability: 'unknown', sourceUrl: source, stampId: null },
+      { catalogKey: 'special-9910', number: '9910', name: 'Baumwipfelpfad', locationStatus: 'unverified', availability: 'active', sourceUrl: source, stampId: null },
+      { catalogKey: 'special-fake', number: 'S', name: 'Fremde Quelle', locationStatus: 'mobile', availability: 'active', sourceUrl: 'http://example.org/x', stampId: 'fake-id' },
+    ] });
   render(<AdminSpecialStampsPanel />);
   fireEvent.press(screen.getByRole('button', { name: 'Katalog prüfen (Vorschau)' }));
-  fireEvent.press(await screen.findByRole('button', { name: '2 Sonderstempel ohne Standort anzeigen' }));
-  expect(screen.getByText(/Defektmeldungen/)).toBeTruthy();
+  const toggle = await screen.findByRole('button', { name: '4 Sonderstempel ohne Standort anzeigen' });
+  expect(toggle.props.accessibilityState).toMatchObject({ expanded: false });
+  fireEvent.press(toggle);
+  expect(screen.getByRole('button', { name: 'Liste ausblenden' }).props.accessibilityState).toMatchObject({ expanded: true });
+  expect(screen.getByText(/versionierten Sonderstempel-Katalog, keine aktuelle Aufgabenliste/)).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Kartoffelhaus Wernigerode, Koordinaten nicht bestätigt' }));
   expect(mockPush).toHaveBeenCalledWith('/admin/stamps/kartoffel-id');
-  expect(screen.getByRole('button', { name: 'Brandberg, Verfügbarkeit und Standort unklar' })).toBeDisabled();
-  expect(screen.getByText(/noch nicht in der DB/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Brandberg, Verfügbarkeit und Standort unklar · Noch nicht in der DB' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '9910 · Baumwipfelpfad, Koordinaten nicht bestätigt · Konflikt mit bestehendem Eintrag' })).toBeDisabled();
   fireEvent.press(screen.getByRole('link', { name: 'Quelle zu Brandberg öffnen' }));
   expect(openURL).toHaveBeenCalledWith(source);
+  openURL.mockClear();
+  fireEvent.press(screen.getByRole('link', { name: 'Quelle zu Fremde Quelle öffnen' }));
+  expect(openURL).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert')).toHaveTextContent(/keine geprüfte Seite/);
+  openURL.mockRejectedValueOnce(new Error('no handler'));
+  fireEvent.press(screen.getByRole('link', { name: 'Quelle zu Brandberg öffnen' }));
+  expect(await screen.findByText('Die Quellseite konnte nicht geöffnet werden.')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Liste ausblenden' }));
   expect(screen.queryByText('Kartoffelhaus Wernigerode')).toBeNull();
   expect(unlocatedReason({ locationStatus: 'mobile', availability: 'active' })).toBe('Mobiler Stempel ohne festen Ort');
   expect(unlocatedReason({ locationStatus: 'unverified', availability: 'withdrawn' })).toBe('Entfallen');
+  expect(isTrustedSourceUrl('https://harzer-wandernadel.de/stempelstellen/')).toBe(true);
+  expect(isTrustedSourceUrl('https://harzer-wandernadel.de.evil.example/')).toBe(false);
+  expect(isTrustedSourceUrl('javascript:alert(1)')).toBe(false);
   openURL.mockRestore();
 });
 
