@@ -1,3 +1,4 @@
+import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { useCarouselEdge } from '@/hooks/use-carousel-edge';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { StampCatalogInfo } from '@/components/stamp-catalog-info';
@@ -1916,9 +1917,11 @@ function StampDetailContent() {
         topOffset={insets.top + 10}
         visible={isStampSuccessToastVisible}
       />
-      <View style={styles.scrollViewport} {...stretchyHeader.panHandlers}>
+      <KeyboardViewport style={styles.scrollViewport} {...stretchyHeader.panHandlers}>
         <AndroidHeaderGesture gesture={stretchyHeader.androidGesture}>
         <Animated.ScrollView
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
           ref={stretchyHeader.scrollRef}
           alwaysBounceVertical
           bounces
@@ -2450,7 +2453,7 @@ function StampDetailContent() {
         {!stretchyHeader.usesNativeBounce && isPullRefreshing ? (
           <ActivityIndicator color={AppColors.primary} style={styles.refreshIndicator} />
         ) : null}
-      </View>
+      </KeyboardViewport>
 
       {/* Eine ScrollView schneidet den animierten Stempel ab, der über die Leiste hinausragt.
           Scrollen ist nur bei sehr großer Schrift nötig. */}

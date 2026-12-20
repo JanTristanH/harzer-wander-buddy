@@ -1,9 +1,10 @@
+import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import Feather from '@expo/vector-icons/Feather';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ComponentProps, PropsWithChildren, ReactNode } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MotionButton } from '@/components/ui/motion';
@@ -98,11 +99,11 @@ export function PageShell({
           {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
         </View>
         {scroll ? (
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" style={styles.fill}>
+          <KeyboardScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" style={styles.fill}>
             {header}
             {children}
             {footer}
-          </ScrollView>
+          </KeyboardScrollView>
         ) : (
           <View style={styles.fill}>
             <View style={styles.staticHeader}>{header}</View>

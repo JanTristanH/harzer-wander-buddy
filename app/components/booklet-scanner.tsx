@@ -1,3 +1,4 @@
+import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -276,7 +277,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
   return <Modal visible onRequestClose={() => !busy && onClose()} animationType="slide">
     <SafeAreaView style={styles.screen}>
       <BuddyBackdrop />
-      <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Text style={styles.title}>{collecting ? 'Stempelheft erfassen' : page ? `Seite ${index + 1} von ${pages.length}` : 'Auswahl prüfen'}</Text>
           <Pressable accessibilityRole="button" disabled={!!busy} onPress={onClose} hitSlop={8}>
@@ -351,7 +352,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
           </Pressable>)}
           {!canPerformWrites && <Text style={styles.copy}>Zum Speichern brauchst du eine Internetverbindung.</Text>}
         </>}
-      </ScrollView>
+      </KeyboardScrollView>
       {!busy && !points && batch.length > 0 && <View style={styles.footer}>
         {collecting ? <Action disabled={!ready} label={`${batch.length} ${batch.length === 1 ? 'Foto' : 'Fotos'} auswerten`} onPress={analyze} /> :
           <View style={styles.header}>

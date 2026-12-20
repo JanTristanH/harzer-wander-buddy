@@ -1,3 +1,4 @@
+import { KeyboardViewport } from '@/components/keyboard-viewport';
 import Svg, { Path } from 'react-native-svg';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { BuddyColors, Design } from '@/constants/theme';
@@ -2224,7 +2225,7 @@ export default function MapScreen() {
   );
 
   return (
-    <View style={styles.screen} onLayout={Platform.OS === 'web' ? ({ nativeEvent: { layout } }) => {
+    <KeyboardViewport scroll={false} style={styles.screen} onLayout={Platform.OS === 'web' ? ({ nativeEvent: { layout } }) => {
       setMapSize({ width: layout.width, height: layout.height });
     } : undefined}>
       {showStartupLoading || isManualRefresh ? (
@@ -2677,7 +2678,7 @@ export default function MapScreen() {
           </View>
         </View>
       </Modal>
-    </View>
+    </KeyboardViewport>
   );
 }
 

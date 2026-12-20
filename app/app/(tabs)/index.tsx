@@ -1,3 +1,4 @@
+import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { AppColors, BuddyColors, Design } from '@/constants/theme';
 import { BuddyBackdrop, GrainOverlay } from '@/components/page-shell';
 import { filterFeedback, StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
@@ -1422,7 +1423,8 @@ export default function StampsScreen() {
       </Modal>
       {renderFixedHeader()}
       <View style={styles.listContainer}>
-        <FlatList
+        <KeyboardViewport>
+          <FlatList automaticallyAdjustKeyboardInsets
           testID="stamp-list"
           keyboardShouldPersistTaps="handled"
           ref={listRef}
@@ -1497,6 +1499,7 @@ export default function StampsScreen() {
           showsVerticalScrollIndicator={false}
           style={styles.list}
         />
+        </KeyboardViewport>
         {hasScrollableList && !selectionMode ? (
           <View testID="stamp-fast-scroller" pointerEvents="box-none" style={[styles.fastScrollerOverlay, { top: fastScrollerTopInset }]}>
             <View pointerEvents="box-none" style={styles.fastScrollerRail}>
