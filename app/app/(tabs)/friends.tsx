@@ -229,7 +229,7 @@ export default function FriendsScreen() {
                 active={activeFilter === filter}
                 index={index}
                 label={filter === 'requests' ? requestsLabel : filter === 'sent' ? sentLabel : FILTER_LABELS[filter]}
-                onPress={() => setActiveFilter(filter)}
+                onPress={() => pager.goTo(index)}
                 position={pager.position}
               />
             ))}

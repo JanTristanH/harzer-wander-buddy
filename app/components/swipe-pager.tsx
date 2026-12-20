@@ -54,10 +54,11 @@ export function useSwipePager({
   const last = count - 1;
   const settle = (next: number) => {
     'worklet';
-    target.set(next);
+    const page = Math.max(0, Math.min(last, next));
+    target.set(page);
     position.set(
-      withTiming(next, SETTLE, (finished) => {
-        if (finished) scheduleOnRN(commit, next);
+      withTiming(page, SETTLE, (finished) => {
+        if (finished) scheduleOnRN(commit, page);
       }),
     );
   };
@@ -97,7 +98,10 @@ export function useSwipePager({
     });
   if (testID) gesture.withTestId(testID);
 
-  return { gesture, position, width };
+  // Taps go through here so they also retarget a settle animation that has not committed yet.
+  const goTo = (next: number) => settle(next);
+
+  return { gesture, goTo, position, width };
 }
 
 function PagerPage({
@@ -150,18 +154,22 @@ export function SwipePagerPages({
   style?: StyleProp<ViewStyle>;
   width: SharedValue<number>;
 }) {
+  const pageCount = pages.length;
+  // Collect measurements on the JS side and publish a fresh snapshot, so batched layout
+  // events cannot overwrite each other with a stale copy of the shared array.
+  const measured = useRef<number[]>([]);
   const heights = useSharedValue<number[]>([]);
   const row = useAnimatedStyle(() => ({
     transform: [{ translateX: -position.get() * width.get() }],
   }));
   // Blend the heights of the two visible pages so neither is cut off during the transition.
   const clip = useAnimatedStyle(() => {
-    const measured = heights.get();
-    const at = Math.max(0, Math.min(pages.length - 1, position.get()));
+    const snapshot = heights.get();
+    const at = Math.max(0, Math.min(pageCount - 1, position.get()));
     const lower = Math.floor(at);
     const upper = Math.ceil(at);
-    const from = measured[lower];
-    const to = measured[upper];
+    const from = snapshot[lower];
+    const to = snapshot[upper];
     if (!from || !to) return {};
     return { height: from + (to - from) * (at - lower) };
   });
@@ -170,19 +178,17 @@ export function SwipePagerPages({
     <Animated.View
       onLayout={({ nativeEvent }) => width.set(nativeEvent.layout.width)}
       style={[styles.clip, style, clip]}>
-      <Animated.View style={[styles.row, { width: `${pages.length * 100}%` }, row]}>
+      <Animated.View style={[styles.row, { width: `${pageCount * 100}%` }, row]}>
         {pages.map((page, pageIndex) => (
           <PagerPage
             key={pageIndex}
             active={pageIndex === index}
             onHeight={(height) => {
-              const current = heights.get();
-              if (current[pageIndex] === height) return;
-              const next = [...current];
-              next[pageIndex] = height;
-              heights.set(next);
+              if (measured.current[pageIndex] === height) return;
+              measured.current[pageIndex] = height;
+              heights.set([...measured.current]);
             }}
-            style={[{ width: `${100 / pages.length}%` }, pageStyle]}>
+            style={[{ width: `${100 / pageCount}%` }, pageStyle]}>
             {page}
           </PagerPage>
         ))}

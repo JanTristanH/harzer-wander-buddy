@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { GestureDetector, State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
@@ -21,7 +21,13 @@ jest.mock('react-native-reanimated', () => {
     useReducedMotion: () => false,
     useSharedValue: (init: unknown) => {
       const value = useRef(null);
-      value.current ??= mock.useSharedValue(init);
+      if (!value.current) {
+        const shared = mock.useSharedValue(init);
+        // The height list is written from the JS thread; on native that write lands later.
+        value.current = Array.isArray(init)
+          ? { get: () => shared.get(), set: (next: unknown) => queueMicrotask(() => shared.set(next)) }
+          : shared;
+      }
       return value.current;
     },
     withTiming: (toValue: number, _config: unknown, callback?: (finished: boolean) => void) => {
@@ -35,6 +41,7 @@ const onIndexChange = jest.fn();
 
 function Pager() {
   const [index, setIndex] = useState(0);
+  const [tick, setTick] = useState(0);
   const pager = useSwipePager({
     count: 3,
     index,
@@ -45,8 +52,16 @@ function Pager() {
     testID: 'pager',
   });
   return (
-    <GestureDetector gesture={pager.gesture}>
-      <SwipePagerPages
+    <>
+      <Pressable accessibilityRole="button" onPress={() => pager.goTo(0)}>
+        <Text>Zur ersten</Text>
+      </Pressable>
+      {/* Re-render on demand: the mocked animated styles are only evaluated on render. */}
+      <Pressable accessibilityRole="button" onPress={() => setTick(tick + 1)}>
+        <Text>Neu zeichnen</Text>
+      </Pressable>
+      <GestureDetector gesture={pager.gesture}>
+        <SwipePagerPages
         index={index}
         pages={['Erste', 'Zweite', 'Dritte'].map((label) => (
           <Text key={label}>{label}</Text>
@@ -54,8 +69,9 @@ function Pager() {
         position={pager.position}
         style={{ width: 400 }}
         width={pager.width}
-      />
-    </GestureDetector>
+        />
+      </GestureDetector>
+    </>
   );
 }
 
@@ -160,3 +176,36 @@ it('keeps the chosen page when a vertical scroll starts during the settle animat
   expect(onIndexChange).not.toHaveBeenCalledWith(0);
 });
 
+it('lets a tap retarget a swipe that is still settling', async () => {
+  await renderPager();
+  await act(async () => swipe([-120, -240]));
+  fireEvent.press(screen.getByText('Zur ersten'));
+  expect(mockAnimations.at(-1)?.toValue).toBe(0);
+  await finishAnimations();
+  expect(onIndexChange).not.toHaveBeenCalled();
+  expect(hidden('Erste')).toBe(false);
+});
+
+async function clipHeight() {
+  // Let pending height writes land, then re-render to evaluate the animated style.
+  await act(async () => {});
+  fireEvent.press(screen.getByText('Neu zeichnen'));
+  return StyleSheet.flatten(clip().props.style as StyleProp<ViewStyle>)?.height;
+}
+
+it('keeps every page height when layout events arrive in one batch', async () => {
+  await renderPager();
+  expect(await clipHeight()).toBe(100);
+  await act(async () => swipe([-120, -240]));
+  await finishAnimations();
+  expect(await clipHeight()).toBe(300);
+  await act(async () => swipe([-120, -240]));
+  await finishAnimations();
+  expect(await clipHeight()).toBe(200);
+});
+
+it('follows later content height changes', async () => {
+  await renderPager();
+  fireEvent(page('Erste'), 'layout', { nativeEvent: { layout: { width: 400, height: 180 } } });
+  expect(await clipHeight()).toBe(180);
+});
