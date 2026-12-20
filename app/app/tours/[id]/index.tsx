@@ -14,6 +14,7 @@ import * as ExpoLinking from 'expo-linking';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   type ImageRequireSource,
   Linking,
@@ -1439,6 +1440,13 @@ function ClassicTourEditor() {
     !canPerformWrites ||
     blockingErrorCode === 403 ||
     blockingErrorCode === 404;
+  // The route geometry only arrives with the autosave response, so mark the
+  // drawn route as outdated from the moment the stop list changes.
+  const isRouteUpdating =
+    !editingBlocked &&
+    draftPoiIds.length >= 2 &&
+    saveStatus !== 'error' &&
+    (hasPendingChanges || saveStatus === 'saving' || saveStatus === 'pending');
   const selectedItemInTourCount = selectedMapItem
     ? (draftPoiStats.positionsById.get(selectedMapItem.ID.toLowerCase()) ?? []).length
     : 0;
@@ -3029,6 +3037,17 @@ function ClassicTourEditor() {
             {selectedExternalPlace ? 'Externe Orte dienen zur Orientierung. Füge Stempel oder Parkplätze als Tourpunkte hinzu.' : 'Stempel auswählen und „Zur Tour hinzufügen“ antippen.'}
           </Text>
         ) : null}
+        {isRouteUpdating && !showSearchPopover ? (
+          <View
+            testID="tour-route-updating"
+            accessibilityLiveRegion="polite"
+            accessibilityRole="progressbar"
+            accessibilityLabel="Route wird aktualisiert"
+            style={styles.routeUpdatingPill}>
+            <ActivityIndicator color={AppColors.primary} size="small" />
+            <Text style={styles.routeUpdatingLabel}>Route wird aktualisiert …</Text>
+          </View>
+        ) : null}
       </View>
 
       {routeSegments.length > 0 && !selectedMapItem ? (
@@ -4085,6 +4104,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10, paddingVertical: 7, gap: 4,
   },
   routeLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  routeUpdatingPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+    marginLeft: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: AppColors.surface,
+    shadowColor: AppColors.shadow,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  routeUpdatingLabel: { color: AppColors.textSecondary, fontSize: 12, fontWeight: '600' },
   routeLegendLabel: { color: '#263526', fontSize: 12, fontWeight: '600' },
   emptyMapCard: { height: 460 },
   mapCard: {

@@ -1,0 +1,183 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import React from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import TourDetailScreen from '@/app/tours/[id]/index';
+
+const INITIAL_METRICS = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 0, bottom: 0, left: 0, right: 0 },
+};
+
+let mockParams: Record<string, string> = {};
+const mockRouter = {
+  back: jest.fn(),
+  canGoBack: () => true,
+  push: jest.fn(),
+  replace: jest.fn(),
+  setParams: jest.fn(),
+};
+const mockNavigation = {
+  canGoBack: () => true,
+  addListener: () => jest.fn(),
+  dispatch: jest.fn(),
+  setOptions: jest.fn(),
+};
+const mockDeleteTour = jest.fn(() => Promise.resolve(null));
+let mockActiveTourQuery: unknown;
+const mockPath = [
+  { rank: 1, travelTime: { fromPoi: 'stamp-1', toPoi: 'stamp-2', durationSeconds: 600, distanceMeters: 1000 } },
+];
+const mockTourQuery = {
+  data: {
+    tour: { ID: 'tour-1', name: 'Brockenrunde', createdBy: 'user-1', distance: 1000, duration: 600, stampCount: 2 },
+    path: mockPath,
+  },
+  error: null,
+  isPending: false,
+  isFetching: false,
+  refetch: jest.fn(),
+};
+const mockMapQuery = {
+  data: {
+    stamps: [
+      { ID: 'stamp-1', number: '1', name: 'Brocken', kind: 'open-stamp', latitude: 51.8, longitude: 10.6 },
+      { ID: 'stamp-2', number: '2', name: 'Torfhaus', kind: 'open-stamp', latitude: 51.81, longitude: 10.54 },
+      { ID: 'stamp-3', number: '3', name: 'Achtermann', kind: 'open-stamp', latitude: 51.78, longitude: 10.56 },
+    ],
+    parkingSpots: [],
+  },
+};
+const mockDeleteMutation = { isPending: false, mutateAsync: mockDeleteTour };
+const mockAuth = { accessToken: 'test-token', canPerformWrites: true, isOffline: false, logout: jest.fn() };
+const mockClaims = { sub: 'user-1' };
+const mockGroup = { groupUserIds: ['user-1'], selectedFriendIds: [] };
+const mockQueryClient = { getQueriesData: () => [], setQueryData: jest.fn(), invalidateQueries: jest.fn() };
+const mockIdleMutation = { isPending: false, isError: false, mutateAsync: jest.fn() };
+let mockNameMutation: typeof mockIdleMutation = mockIdleMutation;
+const mockUpdateTour = jest.fn();
+const mockUpdateTourMutation = { isPending: false, isError: false, mutateAsync: mockUpdateTour };
+
+jest.mock('@/lib/config', () => ({
+  appConfig: { backendUrl: 'http://localhost:4004', authMode: 'basic' },
+}));
+jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useNavigation: () => mockNavigation,
+  useLocalSearchParams: () => mockParams,
+}));
+jest.mock('@react-navigation/native', () => ({
+  useNavigation: () => mockNavigation,
+  usePreventRemove: () => undefined,
+}));
+jest.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => mockQueryClient,
+}));
+jest.mock('expo-location', () => ({
+  requestForegroundPermissionsAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+}));
+jest.mock('expo-linking', () => ({ createURL: (path: string) => `hwb://${path}` }));
+jest.mock('react-native-reanimated', () => {
+  const React = require('react');
+  const mock = require('react-native-reanimated/mock');
+  return {
+    ...mock,
+    useSharedValue: (initial: unknown) => React.useRef({ value: initial }).current,
+    useReducedMotion: () => false,
+  };
+});
+jest.mock('@/components/maps/map-primitives', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    default: React.forwardRef(function MockMap(props: object, _ref: unknown) {
+      return React.createElement(View, props);
+    }),
+    Marker: View,
+    Polyline: View,
+  };
+});
+jest.mock('@/components/tour-gpx-export', () => ({ TourGpxExport: () => null }));
+jest.mock('@/components/group-selector', () => ({ GroupSelector: () => null }));
+jest.mock('@/components/stamping-success-toast', () => ({ StampingSuccessToast: () => null }));
+jest.mock('@/lib/connectivity', () => ({
+  useConnectivity: () => ({ isOffline: false, isConnected: true }),
+}));
+jest.mock('@/lib/auth', () => ({
+  useAuth: () => mockAuth,
+  useIdTokenClaims: () => mockClaims,
+}));
+jest.mock('@/lib/hiking-group', () => ({
+  useHikingGroup: () => mockGroup,
+}));
+jest.mock('@/lib/map-marker-images.generated', () => ({
+  getPreGeneratedMapMarkerImageSource: () => 1,
+  getPreGeneratedMapMarkerFallbackImageSource: () => 1,
+}));
+jest.mock('@/lib/queries', () => ({
+  useTourDetailQuery: () => mockActiveTourQuery,
+  useMapDataQuery: () => mockMapQuery,
+  useDeleteTourMutation: () => mockDeleteMutation,
+  useUpdateTourNameMutation: () => mockNameMutation,
+  useUpdateTourByPOIListMutation: () => mockUpdateTourMutation,
+}));
+
+function renderScreen() {
+  return render(
+    <SafeAreaProvider initialMetrics={INITIAL_METRICS}>
+      <TourDetailScreen />
+    </SafeAreaProvider>
+  );
+}
+
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockActiveTourQuery = mockTourQuery;
+  mockNameMutation = mockIdleMutation;
+  mockAuth.canPerformWrites = true;
+  mockParams = { id: 'tour-1', edit: '1', created: '1' };
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+test('adding a POI confirms immediately and shows a route loading indicator until the route is saved', async () => {
+  let resolveSave: (value: unknown) => void = () => undefined;
+  mockUpdateTour.mockImplementation(() => new Promise((resolve) => { resolveSave = resolve; }));
+  renderScreen();
+  jest.useFakeTimers();
+
+  fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
+  expect(screen.queryByTestId('tour-route-updating')).toBeNull();
+
+  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+
+  expect(screen.getByText('Hinzugefügt')).toBeTruthy();
+  expect(screen.getByTestId('tour-route-updating')).toBeTruthy();
+  expect(screen.getByText('Route wird aktualisiert …')).toBeTruthy();
+
+  await act(async () => {
+    jest.advanceTimersByTime(400);
+  });
+  expect(mockUpdateTour).toHaveBeenCalledWith({ poiIds: ['stamp-1', 'stamp-2', 'stamp-3'] });
+  expect(screen.getByTestId('tour-route-updating')).toBeTruthy();
+
+  await act(async () => {
+    resolveSave({
+      ID: 'tour-1',
+      distance: 2000,
+      duration: 1200,
+      path: [
+        ...mockPath,
+        { rank: 2, travelTime: { fromPoi: 'stamp-2', toPoi: 'stamp-3', durationSeconds: 600, distanceMeters: 1000 } },
+      ],
+    });
+  });
+
+  expect(screen.queryByTestId('tour-route-updating')).toBeNull();
+});
