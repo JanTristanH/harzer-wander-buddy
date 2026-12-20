@@ -143,6 +143,35 @@ function compactPositionString(positionString, { precision = 5, toleranceMeters 
   return hasTrailingSemicolon ? `${parts.join(';')};` : parts.join(';');
 }
 
+// Only shared TravelTimes reads use this cache. The full input is the key, so
+// edits to an edge take effect immediately, even when its ID stays the same.
+function createTravelTimeCompactor({ maxEntries = 256, maxBytes = 4 * 1024 * 1024 } = {}) {
+  const cache = new Map();
+  let bytes = 0;
+
+  return function compactTravelTimeGeometry(raw) {
+    if (typeof raw !== 'string' || raw.length > 32 * 1024) return compactPositionString(raw);
+    const cached = cache.get(raw);
+    if (cached !== undefined) return cached;
+
+    const result = compactPositionString(raw);
+    // Malformed and already compact inputs pass through without occupying space.
+    if (result === raw) return result;
+
+    // Budget two bytes per UTF-16 code unit for both strings. Evict oldest first.
+    const size = 2 * (raw.length + result.length);
+    if (size > maxBytes || maxEntries < 1) return result;
+    while (cache.size >= maxEntries || bytes + size > maxBytes) {
+      const oldest = cache.keys().next().value;
+      bytes -= 2 * (oldest.length + cache.get(oldest).length);
+      cache.delete(oldest);
+    }
+    cache.set(raw, result);
+    bytes += size;
+    return result;
+  };
+}
+
 const DEFAULT_COORDINATE_PRECISION = 6;
 
 function roundCoordinate(value, precision = DEFAULT_COORDINATE_PRECISION) {
@@ -181,6 +210,8 @@ function compactCoordinatesResult(results, req) {
 
 module.exports = {
   compactPositionString,
+  createTravelTimeCompactor,
+  compactTravelTimeGeometry: createTravelTimeCompactor(),
   roundCoordinate,
   compactCoordinatesResult,
 };
