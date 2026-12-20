@@ -156,3 +156,39 @@ test('theme frames unlock independently and are revoked when their required visi
     });
   }
 });
+
+test('display uses the first identity match while visits resolve the last row for an ID', () => {
+  const key = 'special-lutherweg-kalte-stelle-unterrissdorf';
+  const rows = [
+    { ID: 'first', catalogKey: 'hwn:special:luther-kalte-stelle', name: 'Alias' },
+    { ID: 's1', number: '1' },
+    { ID: 's1', catalogKey: key, name: 'Canonical' },
+  ];
+  const rules = { goethe: { required: [key, 1] } };
+  const entry = badge(buildAlbum(rows, visits([1]), rules), 'goethe');
+  assert.deepEqual(entry.required.map(({ id, name, visited }) => [id, name, visited]), [
+    ['first', 'Alias', true],
+    ['s1', 'Stempelstelle 1', false],
+  ]);
+  assert.equal(entry.unlocked, false);
+});
+
+test('theme dates use the last condition reached, counting duplicate rule entries', () => {
+  const history = visits([1, 2, 3, 4, 5, 2, 1]).reverse();
+  const rule = { required: [1, '1'], pool: [5, 2, '2', 4], poolCount: 2, threshold: 1 };
+  const album = buildAlbum(stamps, history, {
+    witch: rule,
+    goethe: { ...rule, threshold: 3 },
+    border: { ...rule, required: [4] },
+  });
+  assert.equal(badge(album, 'witch').acquiredAt, '2026-01-02T00:00:00.000Z');
+  assert.equal(badge(album, 'goethe').acquiredAt, '2026-01-03T00:00:00.000Z');
+  assert.equal(badge(album, 'border').acquiredAt, '2026-01-04T00:00:00.000Z');
+});
+
+test('empty theme goals acquire a date only with the first known visit', () => {
+  const rules = { witch: { required: [], pool: [1], poolCount: 0 } };
+  const entry = (history) => badge(buildAlbum(stamps, history, rules), 'witch');
+  assert.equal(entry([]).acquiredAt, null);
+  assert.equal(entry([{ stamp_ID: 'unknown' }, ...visits([3])]).acquiredAt, '2026-01-01T00:00:00.000Z');
+});
