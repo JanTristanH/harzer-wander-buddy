@@ -308,6 +308,8 @@ service api @(requires: 'authenticated-user') {
             name,
             picture,
             onboardingCompleted,
+            // Own profile only: a new picture is waiting for review (see community-safety.js).
+            false as pictureInReview : Boolean,
             false as isFriend : Boolean,
             '[]'  as roles    : String
         };
@@ -338,6 +340,15 @@ service api @(requires: 'authenticated-user') {
         };
     @requires: 'admin'
     entity ContentReports as projection on db.ContentReports;
+    // Profile pictures wait for approval before other users see them.
+    @requires: 'admin'
+    @readonly
+    @cds.redirection.target: false
+    entity PendingProfilePictures as select from db.ExternalUsers {
+        key ID, name, picture, pendingPicture, pendingPictureSince
+    } where pendingPicture is not null;
+    @requires: 'admin'
+    action reviewProfilePicture(userId : String, picture : String, approve : Boolean) returns String;
 
     action exportMyData() returns LargeString;
     action deleteMyAccount(confirmation : String) returns String;

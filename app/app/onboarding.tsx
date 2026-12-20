@@ -69,7 +69,7 @@ const STEPS = {
   style: { label: 'Dein Wandertyp', icon: 'compass', title: 'Wie willst du heute wandern?', copy: 'Deine Wahl stellt Wanderzeit und Anzahl der Stempelstellen für die Tourenplanung ein. Du kannst beides später ändern.' },
   plan: { label: 'Dein Start', icon: 'flag', title: 'Dein Start in den Harz', copy: 'Wähle im Tourenplaner deinen Startpunkt und lass dir passende Runden vorschlagen.' },
   name: { label: 'Dein Name', icon: 'edit-3', title: 'Wie dürfen wir dich nennen?', copy: 'Mit diesem Namen finden dich deine Wanderbuddies in der App.' },
-  avatar: { label: 'Dein Avatar', icon: 'image', title: 'Welcher Buddy bist du?', copy: 'Wähle dein Profilbild. Du kannst auch ohne Avatar starten.' },
+  avatar: { label: 'Dein Avatar', icon: 'image', title: 'Welcher Buddy bist du?', copy: 'Wähle dein Profilbild. Andere sehen es nach einer kurzen Prüfung. Du kannst auch ohne Avatar starten.' },
   location: { label: 'Standort', icon: 'map-pin', title: 'Das nächste Ziel ist ganz nah.', copy: 'Mit deinem Standort siehst du Entfernungen, Stempelstellen und Parkplätze in deiner Nähe.' },
   booklet: { label: 'Stempelheft', icon: 'camera', title: 'Schon Stempel gesammelt?', copy: 'Übernimm die Stempel aus deinem Wanderpass einfach per Kamera.' },
   friends: { label: 'Wanderbuddies', icon: 'users', title: 'Zusammen macht’s mehr Spaß.', copy: 'Finde deine Freunde, vergleicht eure Stempel und plant das nächste Abenteuer.' },

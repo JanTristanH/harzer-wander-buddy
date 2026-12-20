@@ -1,4 +1,5 @@
 const cds = require('@sap/cds');
+const { containsBlockedTerm, BLOCKED_NAME_MESSAGE } = require('./content-filter');
 async function blockedUserIds(req) {
   const rows = await cds.tx(req).run(cds.ql.SELECT.from('hwb.db.UserBlocks')
     .where({ fromUser: req.user.id }).or({ toUser: req.user.id }));
@@ -58,7 +59,7 @@ function registerCommunitySafety(service) {
         .where({ ID: report.targetUser }).forUpdate())) return req.reject(409, 'Das gemeldete Profil hat sich geändert. Bitte erneut versuchen.');
     }
     await tx.run(UPDATE('hwb.db.ExternalUsers').set({ name: 'Profil moderiert', picture: null,
-      contentRestricted: true }).where({ ID: report.targetUser }));
+      pendingPicture: null, pendingPictureSince: null, contentRestricted: true }).where({ ID: report.targetUser }));
     await tx.run(UPDATE('hwb.db.Tours').set({ name: 'Tour moderiert' }).where({ createdBy: report.targetUser }));
     await tx.run(DELETE.from('hwb.db.Attachments_local').where({ createdBy: report.targetUser }));
     require('./image-cache').invalidateImageCachesAfterCommit(req);
@@ -66,12 +67,68 @@ function registerCommunitySafety(service) {
     require('./auth-utils').clearExternalUserCaches(report.targetUser);
     return 'Profilbild und Namen entfernt; weitere Veröffentlichungen dieses Kontos sind gesperrt.';
   });
+  // One handler, because CAP runs before handlers in parallel and the steps depend on each other.
   service.before(['CREATE', 'UPDATE'], ['Users', 'Tours', 'Attachments'], async req => {
     if (req.user.is('admin')) return;
-    const user = await cds.tx(req).run(SELECT.one.from('hwb.db.ExternalUsers').columns('contentRestricted').where({ ID: req.user.id }));
-    if (user?.contentRestricted && (req.target.name !== 'api.Users' || 'name' in req.data || 'picture' in req.data)) {
-      req.reject(403, 'Veröffentlichungen wurden nach einer Moderationsprüfung eingeschränkt. Bitte kontaktiere den Support.');
+    const tx = cds.tx(req);
+    const user = await tx.run(SELECT.one.from('hwb.db.ExternalUsers')
+      .columns('contentRestricted', 'picture', 'pendingPicture').where({ ID: req.user.id }));
+    const isUsers = req.target.name === 'api.Users';
+    if (user?.contentRestricted && (!isUsers || 'name' in req.data || 'picture' in req.data)) {
+      return req.reject(403, 'Veröffentlichungen wurden nach einer Moderationsprüfung eingeschränkt. Bitte kontaktiere den Support.');
     }
+    if (req.target.name !== 'api.Attachments' && containsBlockedTerm(req.data.name)) {
+      return req.reject(400, BLOCKED_NAME_MESSAGE);
+    }
+    if (isUsers && 'picture' in req.data) await holdPictureForReview(req, user);
+  });
+  // Other users keep seeing the approved picture until an admin releases the new one.
+  async function holdPictureForReview(req, user) {
+    const next = typeof req.data.picture === 'string' ? req.data.picture.trim() || null : null;
+    delete req.data.picture;
+    if (next && next === user?.pendingPicture) return;
+    const pending = next && next !== user?.picture ? next : null;
+    await cds.tx(req).run(UPDATE('hwb.db.ExternalUsers').set({
+      pendingPicture: pending, pendingPictureSince: pending ? new Date().toISOString() : null,
+      ...(next ? {} : { picture: null }),
+    }).where({ ID: req.user.id }));
+  }
+  // The owner sees the own picture while it waits for review; nobody else does.
+  async function showOwnPendingPicture(result, req) {
+    const rows = (Array.isArray(result) ? result : [result]).filter(row => row?.ID === req.user.id);
+    if (!rows.length) return;
+    const own = await cds.tx(req).run(SELECT.one.from('hwb.db.ExternalUsers').columns('pendingPicture')
+      .where({ ID: req.user.id }));
+    for (const row of rows) {
+      if ('pictureInReview' in row || 'picture' in row) row.pictureInReview = !!own?.pendingPicture;
+      if (own?.pendingPicture && 'picture' in row) row.picture = own.pendingPicture;
+    }
+  }
+  service.after(['READ', 'UPDATE'], 'Users', showOwnPendingPicture);
+  service.on('reviewProfilePicture', async req => {
+    if (!req.user.is('admin')) return req.reject(403, 'Administrator access required');
+    const { userId, picture, approve } = req.data;
+    const tx = cds.tx(req);
+    const user = await tx.run(SELECT.one.from('hwb.db.ExternalUsers').columns('ID', 'pendingPicture')
+      .where({ ID: userId }).forUpdate());
+    if (!user) return req.reject(404, 'Profil nicht gefunden.');
+    // The owner may have chosen another picture since the admin looked at this one.
+    if (!user.pendingPicture || user.pendingPicture !== picture) {
+      return req.reject(409, 'Das Profilbild hat sich geändert. Bitte die Liste aktualisieren.');
+    }
+    const cleared = { pendingPicture: null, pendingPictureSince: null };
+    if (approve) {
+      await tx.run(UPDATE('hwb.db.ExternalUsers').set({ ...cleared, picture }).where({ ID: userId }));
+    } else {
+      await tx.run(UPDATE('hwb.db.ExternalUsers').set({ ...cleared, rejectedPicture: picture }).where({ ID: userId }));
+      const attachmentId = /Attachments[/(]'?([0-9a-f-]{36})/i.exec(picture)?.[1];
+      if (attachmentId) {
+        await tx.run(DELETE.from('hwb.db.Attachments_local').where({ ID: attachmentId, createdBy: userId }));
+        require('./image-cache').invalidateImageCachesAfterCommit(req);
+      }
+    }
+    require('./auth-utils').clearExternalUserCaches(userId);
+    return approve ? 'Profilbild freigegeben.' : 'Profilbild abgelehnt und entfernt.';
   });
   service.on('reportUser' , async req => {
     const targetUser = await validateTarget(req);

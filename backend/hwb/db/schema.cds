@@ -64,6 +64,11 @@ entity ExternalUsers : cuid {
     name                  : String(255);
     nickname              : String(255);
     picture               : String(255);
+    // A new picture waits here until an admin approves it; others only see `picture`.
+    pendingPicture        : String(255);
+    pendingPictureSince   : Timestamp;
+    // Last rejected picture, so the login sync does not queue the same provider picture again.
+    rejectedPicture       : String(255);
     sid                   : String(255);
     sub                   : String(255);
     onboardingCompleted   : Boolean default false;

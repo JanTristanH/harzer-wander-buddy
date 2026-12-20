@@ -276,6 +276,9 @@ function Customize() {
           <ProfileImageViewer uri={selectedImage?.uri || currentUserProfile?.picture}>
             <Text style={s.text}>Profilbild groß ansehen</Text>
           </ProfileImageViewer>
+          {selectedImage ? (
+            <Text style={s.text}>Andere sehen dein neues Profilbild nach einer kurzen Prüfung.</Text>
+          ) : null}
           <View style={s.card}>
             <Text style={s.heading}>Dein Titel</Text>
             <View style={s.row}>

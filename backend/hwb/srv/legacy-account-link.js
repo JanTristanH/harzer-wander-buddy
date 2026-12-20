@@ -23,7 +23,7 @@ async function findLegacyAccount(tx, login, { lock = false } = {}) {
   if (!login) return null;
   const ownLink = await tx.run(SELECT.one.from('hwb.db.AuthIdentities').where({ subject: login.subject }));
   if (ownLink) return null;
-  let query = SELECT.from('hwb.db.ExternalUsers').columns('ID', 'name', 'picture', 'onboardingCompleted', 'contentRestricted')
+  let query = SELECT.from('hwb.db.ExternalUsers').columns('ID', 'name', 'picture', 'pendingPicture', 'onboardingCompleted', 'contentRestricted')
     .where('lower(email) =', login.email);
   if (lock) query = query.forUpdate();
   const matches = (await tx.run(query)).filter(row => row.ID !== login.id && isLegacyId(row.ID));
@@ -146,6 +146,9 @@ async function linkLegacyAccount(tx, user) {
   // A moderation restriction on either profile survives the takeover.
   if (current?.contentRestricted && !legacy.contentRestricted) Object.assign(profile, { contentRestricted: true, picture: null });
   else if (!legacy.contentRestricted && !legacy.picture && current?.picture) profile.picture = current.picture;
+  else if (!legacy.contentRestricted && !legacy.picture && !legacy.pendingPicture && current?.pendingPicture) {
+    Object.assign(profile, { pendingPicture: current.pendingPicture, pendingPictureSince: current.pendingPictureSince });
+  }
   if (!legacy.onboardingCompleted && current?.onboardingCompleted) profile.onboardingCompleted = true;
   if (Object.keys(profile).length) await tx.run(UPDATE('hwb.db.ExternalUsers').set(profile).where({ ID: legacy.ID }));
   await tx.run(DELETE.from('hwb.db.ExternalUsers').where({ ID: login.id }));
