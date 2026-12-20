@@ -48,8 +48,14 @@ export default function AutomaticTourScreen() {
   const style = parseHikingStyle(hikingStyle);
   const preset = style ? hikingStyles[style] : null;
   const { isAuthenticated, canPerformWrites, isOffline } = useAuth();
-  // The onboarding lets guests plan a first solo round; saving it needs an account.
-  const guest = !isAuthenticated && !!preset;
+  // Only the onboarding passes a hiking style. It plans a solo round and skips
+  // the group question; guests may plan there too, saving needs an account.
+  const fromOnboarding = !!preset;
+  const guest = !isAuthenticated && fromOnboarding;
+  const stepLabels = fromOnboarding
+    ? ['Start', 'Zeit', 'Vorschläge']
+    : ['Start', 'Zeit', 'Für wen', 'Vorschläge'];
+  const resultStep = stepLabels.length;
   const closePlanner = () => {
     if (guest) router.replace('/onboarding');
     else if (preset || !router.canGoBack()) router.replace('/(tabs)/tours');
@@ -71,7 +77,7 @@ export default function AutomaticTourScreen() {
   }, [focused, isAuthenticated]);
 
   // Returning from the sign-in shows the round planned as a guest again.
-  const [step, setStep] = useState(() => resume === '1' && suggestions?.results.length ? 3 : 1);
+  const [step, setStep] = useState(() => resume === '1' && suggestions?.results.length ? resultStep : 1);
   const scrollRef = React.useRef<ScrollView>(null);
   const contentRef = React.useRef<View>(null);
   const revealInput = () => {
@@ -84,7 +90,7 @@ export default function AutomaticTourScreen() {
   };
   const stepMotion = useStepMotion(step);
   // A resumed guest round keeps its parameters for going back and planning again.
-  const resumed = step === 3 ? suggestions?.parameters : undefined;
+  const resumed = step === resultStep ? suggestions?.parameters : undefined;
   const [minutes, setMinutes] = useState(() =>
     String(resumed ? Math.round(resumed.maxDuration / 60) : preset?.minutes ?? 60));
   const [customTime, setCustomTime] = useState(false);
@@ -94,7 +100,7 @@ export default function AutomaticTourScreen() {
   const [startSearch, setStartSearch] = useState('');
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
-  const [audience, setAudience] = useState<'solo' | 'group' | null>(null);
+  const [audience, setAudience] = useState<'solo' | 'group' | null>(fromOnboarding ? 'solo' : null);
   const [groupMode, setGroupMode] = useState<'missing_all' | 'missing_any'>(
     'missing_any'
   );
@@ -104,13 +110,13 @@ export default function AutomaticTourScreen() {
     resumed ? String(resumed.maxDistance / 1000).replace('.', ',') : '20');
   const [minStamps, setMinStamps] = useState<number>(resumed?.minStampCount ?? preset?.minStamps ?? 1);
   const [allowDrive, setAllowDrive] = useState(false);
-  const [index, setIndex] = useState(() => (step === 3 && suggestions?.resumeIndex) || 0);
-  // Read the active group when step 2 is first entered, after friend loading.
+  const [index, setIndex] = useState(() => (step === resultStep && suggestions?.resumeIndex) || 0);
+  // Read the active group when the group step is first entered, after friend loading.
   // An explicit solo selection stays solo even if the global group changes.
   useEffect(() => {
-    if (step === 2 && audience === null && (guest || !group.isLoading))
-      setAudience(!guest && group.selectedFriendIds.length ? 'group' : 'solo');
-  }, [audience, group.isLoading, group.selectedFriendIds.length, guest, step]);
+    if (!fromOnboarding && step === 3 && audience === null && !group.isLoading)
+      setAudience(group.selectedFriendIds.length ? 'group' : 'solo');
+  }, [audience, fromOnboarding, group.isLoading, group.selectedFriendIds.length, step]);
 
   const validBudget = validateTimeBudget(minutes);
   const validDistance =
@@ -186,6 +192,22 @@ export default function AutomaticTourScreen() {
   };
   const bodyStyle = { color: colors.secondary };
   const panel = { backgroundColor: colors.surface, borderColor: colors.border };
+  const planStatus = (
+    <>
+      <Text style={[styles.note, bodyStyle]}>{`${minutes} Min. · ${start?.name ?? ''}${audience === 'group' ? ` · ${group.selectedFriendIds.length + 1} Personen` : ' · Nur du'}`}</Text>
+      {generation.error ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          Die Vorschläge konnten nicht berechnet werden. Bitte versuche es erneut. Deine Einstellungen bleiben erhalten.
+        </Text>
+      ) : null}
+      {busy ? (
+        <View style={styles.row} accessibilityLiveRegion="polite">
+          <ActivityIndicator color={colors.accent} />
+          <Text style={[styles.body, bodyStyle]}>Passende Stempel und Rückwege werden geprüft …</Text>
+        </View>
+      ) : null}
+    </>
+  );
   if (!isAuthenticated && !guest)
     return (
       <SignInRequiredScreen
@@ -197,7 +219,7 @@ export default function AutomaticTourScreen() {
       />
     );
 
-  if (step === 3 && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(2)} onParameters={() => setStep(1)} /></Animated.View>;
+  if (step === resultStep && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} /></Animated.View>;
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <BuddyBackdrop />
@@ -208,7 +230,7 @@ export default function AutomaticTourScreen() {
           onFinish={() => {
             setPlanning('idle');
             setIndex(0);
-            setStep(3);
+            setStep(resultStep);
           }}
         />
       )}
@@ -238,8 +260,9 @@ export default function AutomaticTourScreen() {
               <Feather name="x" size={22} color={colors.text} />
             </Pressable>
           </View>
-          {step === 3 && <Animated.View style={[{padding:24,gap:16}, stepMotion]}><Text style={{color:colors.text}}>Für diese Einstellungen wurde keine passende Runde gefunden. Erhöhe das Zeitbudget oder ändere den Startpunkt.</Text><PlannerButton title="Parameter ändern" onPress={() => setStep(1)} /></Animated.View>}
+          {step === resultStep && <Animated.View style={[{padding:24,gap:16}, stepMotion]}><Text style={{color:colors.text}}>Für diese Einstellungen wurde keine passende Runde gefunden. Erhöhe das Zeitbudget oder ändere den Startpunkt.</Text><PlannerButton title="Parameter ändern" onPress={() => setStep(2)} /></Animated.View>}
           <PlannerStepper
+            labels={stepLabels}
             step={step}
             onStepPress={busy ? undefined : setStep}
           />
@@ -257,73 +280,10 @@ export default function AutomaticTourScreen() {
             {step === 1 ? (
               <View ref={contentRef} style={styles.content}>
                 <Text style={[styles.heading, { color: colors.text }]}>
-                  Wie viel Zeit hast du?
+                  Wo startest du?
                 </Text>
                 <Text style={[styles.body, bodyStyle]}>
-                  {preset ? `Startvorgabe: ${preset.title}. Du kannst Zeit und Stempelzahl anpassen.` : 'Wir finden neue Stempel auf deinem Weg.'}
-                </Text>
-                <View style={styles.clockWrap}>
-                  <TimeDial minutes={minutes} onInteract={() => setCustomTime(true)} onChange={setMinutes} />
-                </View>
-                <View style={styles.timeOptions}>
-                  {[60, 120, 180].map((value) => (
-                    <Pressable
-                      key={value}
-                      accessibilityRole="button"
-                      accessibilityState={{
-                        selected: !customTime && minutes === String(value),
-                      }}
-                      onPress={() => {
-                        setMinutes(String(value));
-                        setCustomTime(false);
-                      }}
-                      style={[
-                        styles.timeChip,
-                        {
-                          backgroundColor:
-                            !customTime && minutes === String(value)
-                              ? colors.button
-                              : colors.surface,
-                        },
-                      ]}>
-                      <Text
-                        style={{
-                          fontSize: 15,
-                          color:
-                            !customTime && minutes === String(value)
-                              ? '#ffffff'
-                              : colors.text,
-                        }}>
-                        {value / 60} Std.
-                      </Text>
-                    </Pressable>
-                  ))}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: customTime }}
-                    onPress={() => setCustomTime(true)}
-                    style={[
-                      styles.timeChip,
-                      {
-                        backgroundColor: customTime
-                          ? colors.button
-                          : colors.surface,
-                      },
-                    ]}>
-                    <Text
-                      style={{
-                        fontSize: 15,
-                        color: customTime ? '#ffffff' : colors.text,
-                      }}>
-                      Eigene
-                    </Text>
-                  </Pressable>
-                </View>
-                <Text style={[styles.note, bodyStyle]}>
-                  {allowDrive
-                    ? 'Zeit ab Startpunkt mit Rückweg und Fahrten zwischen Parkplätzen.'
-                    : 'Wanderzeit ab Startpunkt, inklusive Rückweg.'}{' '}
-                  Anreise und Pausen bitte zusätzlich einplanen.
+                  Wähle deinen Standort oder einen Parkplatz. Dort beginnt und endet deine Runde.
                 </Text>
                 <View style={[styles.panel, panel]}>
                   <Text style={[styles.label, { color: colors.text }]}>
@@ -397,6 +357,79 @@ export default function AutomaticTourScreen() {
                     </Text>
                   ) : null}
                 </View>
+              </View>
+            ) : null}
+            {step === 2 ? (
+              <View style={styles.content}>
+                <Text style={[styles.heading, { color: colors.text }]}>
+                  Wie viel Zeit hast du?
+                </Text>
+                <Text style={[styles.body, bodyStyle]}>
+                  {preset ? `Startvorgabe: ${preset.title}. Du kannst Zeit und Stempelzahl anpassen.` : 'Wir finden neue Stempel auf deinem Weg.'}
+                </Text>
+                <View style={styles.clockWrap}>
+                  <TimeDial minutes={minutes} onInteract={() => setCustomTime(true)} onChange={setMinutes} />
+                </View>
+                <View style={styles.timeOptions}>
+                  {[60, 120, 180].map((value) => (
+                    <Pressable
+                      key={value}
+                      accessibilityRole="button"
+                      accessibilityState={{
+                        selected: !customTime && minutes === String(value),
+                      }}
+                      onPress={() => {
+                        setMinutes(String(value));
+                        setCustomTime(false);
+                      }}
+                      style={[
+                        styles.timeChip,
+                        {
+                          backgroundColor:
+                            !customTime && minutes === String(value)
+                              ? colors.button
+                              : colors.surface,
+                        },
+                      ]}>
+                      <Text
+                        style={{
+                          fontSize: 15,
+                          color:
+                            !customTime && minutes === String(value)
+                              ? '#ffffff'
+                              : colors.text,
+                        }}>
+                        {value / 60} Std.
+                      </Text>
+                    </Pressable>
+                  ))}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: customTime }}
+                    onPress={() => setCustomTime(true)}
+                    style={[
+                      styles.timeChip,
+                      {
+                        backgroundColor: customTime
+                          ? colors.button
+                          : colors.surface,
+                      },
+                    ]}>
+                    <Text
+                      style={{
+                        fontSize: 15,
+                        color: customTime ? '#ffffff' : colors.text,
+                      }}>
+                      Eigene
+                    </Text>
+                  </Pressable>
+                </View>
+                <Text style={[styles.note, bodyStyle]}>
+                  {allowDrive
+                    ? 'Zeit ab Startpunkt mit Rückweg und Fahrten zwischen Parkplätzen.'
+                    : 'Wanderzeit ab Startpunkt, inklusive Rückweg.'}{' '}
+                  Anreise und Pausen bitte zusätzlich einplanen.
+                </Text>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Weitere Optionen"
@@ -474,7 +507,10 @@ export default function AutomaticTourScreen() {
                 ) : null}
               </View>
             ) : null}
-            {step === 2 ? (
+            {step === 2 && fromOnboarding ? (
+              <View style={styles.content}>{planStatus}</View>
+            ) : null}
+            {step === 3 && !fromOnboarding ? (
               <View style={styles.content}>
                 <Text style={[styles.heading, { color: colors.text }]}>
                   Für wen planst du?
@@ -482,10 +518,10 @@ export default function AutomaticTourScreen() {
                 <Text style={[styles.body, bodyStyle]}>
                   Allein unterwegs oder gemeinsam neue Stempel sammeln.
                 </Text>
-                {!guest && group.isLoading && audience === null ? (
+                {group.isLoading && audience === null ? (
                   <ActivityIndicator color={colors.accent} />
                 ) : null}
-                {(guest ? ['solo'] as const : ['solo', 'group'] as const).map((value) => (
+                {(['solo', 'group'] as const).map((value) => (
                   <Pressable
                     key={value}
                     accessibilityRole="radio"
@@ -528,12 +564,10 @@ export default function AutomaticTourScreen() {
                   <View
                     style={[styles.panel, { backgroundColor: colors.soft }]}>
                     <Text style={[styles.label, { color: colors.text }]}>
-                      {guest ? 'Alle Stempelstellen' : 'Deine fehlenden Stempel'}
+                      Deine fehlenden Stempel
                     </Text>
                     <Text style={[styles.body, bodyStyle]}>
-                      {guest
-                        ? 'Ohne Konto kennen wir deine Stempel noch nicht. Nach der Anmeldung planst du auch mit deinen fehlenden Stempeln und deiner Gruppe.'
-                        : 'Wir berücksichtigen nur Stempel, die du noch nicht gesammelt hast.'}
+                      Wir berücksichtigen nur Stempel, die du noch nicht gesammelt hast.
                     </Text>
                   </View>
                 ) : null}
@@ -616,25 +650,7 @@ export default function AutomaticTourScreen() {
                     ))}
                   </>
                 ) : null}
-                <Text
-                  style={[
-                    styles.note,
-                    bodyStyle,
-                  ]}>{`${minutes} Min. · ${start?.name ?? ''}${audience === 'group' ? ` · ${group.selectedFriendIds.length + 1} Personen` : ' · Nur du'}`}</Text>
-                {generation.error ? (
-                  <Text accessibilityRole="alert" style={styles.error}>
-                    Die Vorschläge konnten nicht berechnet werden. Bitte
-                    versuche es erneut. Deine Einstellungen bleiben erhalten.
-                  </Text>
-                ) : null}
-                {busy ? (
-                  <View style={styles.row} accessibilityLiveRegion="polite">
-                    <ActivityIndicator color={colors.accent} />
-                    <Text style={[styles.body, bodyStyle]}>
-                      Passende Stempel und Rückwege werden geprüft …
-                    </Text>
-                  </View>
-                ) : null}
+                {planStatus}
               </View>
             ) : null}
           </Animated.ScrollView>
@@ -647,11 +663,18 @@ export default function AutomaticTourScreen() {
             {step === 1 ? (
               <PlannerButton
                 title="Weiter"
-                disabled={!validBudget || !validDistance || !start}
+                disabled={!start}
                 onPress={() => setStep(2)}
               />
             ) : null}
-            {step === 2 ? (
+            {step === 2 && !fromOnboarding ? (
+              <PlannerButton
+                title="Weiter"
+                disabled={!validBudget || !validDistance}
+                onPress={() => setStep(3)}
+              />
+            ) : null}
+            {step === resultStep - 1 ? (
               <PlannerButton
                 sparkle
                 loading={busy}
