@@ -4484,21 +4484,37 @@ export async function deleteStamping(accessToken: string, stampingId: string) {
   });
 }
 
-// Read every visit owned by the signed-in user; a place may have multiple visits.
-export async function fetchOwnStampings(accessToken: string, stampId: string, currentUserId: string) {
-  const stampings: VisitStamping[] = [];
-  const pageSize = 200;
-  for (let skip = 0; ; skip += pageSize) {
-    const page = await fetchCollection<VisitStamping>(accessToken, 'Stampings', {
-      select: ['ID', 'stamp_ID', 'createdBy'],
-      filter: `stamp_ID eq ${stampId} and createdBy eq '${escapeODataString(currentUserId)}'`,
-      orderBy: 'ID asc',
-      top: pageSize,
-      skip,
-    });
-    stampings.push(...page);
-    if (page.length < pageSize) return stampings;
+// Keep the encoded OR filter around 1.3 KB even for large selections.
+export async function fetchOwnStampings(accessToken: string, stampIds: string[], currentUserId: string) {
+  const visitIds = new Map<string, string[]>();
+  for (const id of stampIds) {
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) throw new Error('Invalid stamp ID');
+    visitIds.set(id, []);
   }
+  const ids = [...visitIds.keys()];
+  const chunkSize = 20;
+  const pageSize = 200;
+  for (let start = 0; start < ids.length; start += chunkSize) {
+    const chunk = ids.slice(start, start + chunkSize);
+    const places = chunk.map((id) => `stamp_ID eq ${id}`).join(' or ');
+    const filter = `createdBy eq '${escapeODataString(currentUserId)}' and (${places})`;
+    for (let skip = 0; ; skip += pageSize) {
+      const page = await fetchCollection<VisitStamping>(accessToken, 'Stampings', [
+        ['$select', 'ID,stamp_ID,createdBy'],
+        ['$filter', filter],
+        ['$orderby', 'ID asc'],
+        ['$top', pageSize],
+        ['$skip', skip],
+      ]);
+      for (const visit of page) {
+        if (visit.createdBy === currentUserId && visit.stamp_ID && chunk.includes(visit.stamp_ID)) {
+          visitIds.get(visit.stamp_ID)?.push(visit.ID);
+        }
+      }
+      if (page.length < pageSize) break;
+    }
+  }
+  return visitIds;
 }
 
 export async function fetchStampNoticeReportCooldown(accessToken: string, stampId: string) {
