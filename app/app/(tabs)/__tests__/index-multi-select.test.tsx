@@ -139,6 +139,24 @@ it('hides the booklet scanner button while scrolling and opens the scanner once 
   expect(button()).toBeTruthy();
 });
 
+it('keeps the booklet scanner button hidden while the finger rests mid-drag', async () => {
+  await openScreen();
+  const button = () => screen.queryByLabelText('Stempelheft per Kamera erfassen');
+  const list = () => screen.getByTestId('stamp-list');
+  const nativeEvent = { contentOffset: { x: 0, y: 100 }, contentSize: { width: 390, height: 900 }, layoutMeasurement: { width: 390, height: 600 } };
+
+  fireEvent(list(), 'scrollBeginDrag', { nativeEvent });
+  fireEvent.scroll(list(), { nativeEvent });
+  act(() => jest.advanceTimersByTime(1000));
+  expect(button()).toBeNull();
+
+  fireEvent(list(), 'scrollEndDrag', { nativeEvent });
+  act(() => jest.advanceTimersByTime(150));
+  expect(button()).toBeNull();
+  act(() => jest.advanceTimersByTime(100));
+  expect(button()).toBeTruthy();
+});
+
 it('reveals both actions, disables the unavailable one, and stamps on a full left swipe', async () => {
   await openScreen();
   await act(async () => { swipe('open', -100); });

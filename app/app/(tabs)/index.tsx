@@ -246,6 +246,9 @@ export default function StampsScreen() {
     if (scrollIdleTimeout.current !== null) clearTimeout(scrollIdleTimeout.current);
   }, []);
 
+  // A finger resting mid-drag sends no scroll events; keep the scanner button hidden until
+  // the drag ends. Web does not pair the drag events reliably, so it relies on the timer.
+  const isListDragging = React.useRef(false);
   const markListScrolling = useCallback(() => {
     if (scrollIdleTimeout.current === null) {
       setIsListScrolling(true);
@@ -254,7 +257,7 @@ export default function StampsScreen() {
     }
     scrollIdleTimeout.current = setTimeout(() => {
       scrollIdleTimeout.current = null;
-      setIsListScrolling(false);
+      if (!isListDragging.current) setIsListScrolling(false);
     }, SCANNER_BUTTON_SCROLL_IDLE_MS);
   }, []);
 
@@ -1452,10 +1455,14 @@ export default function StampsScreen() {
             }
           }}
           onScrollBeginDrag={() => {
+            if (Platform.OS !== 'web') isListDragging.current = true;
+            markListScrolling();
             setSwipedStampId(null);
             showFastScroller();
           }}
           onScrollEndDrag={() => {
+            isListDragging.current = false;
+            markListScrolling();
             if (!isThumbDragging) {
               scheduleFastScrollerHide();
             }

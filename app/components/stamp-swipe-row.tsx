@@ -53,11 +53,11 @@ export function StampSwipeRow({ children, enabled, open, onOpenChange, onStamp, 
   const card = useAnimatedStyle(() => ({
     transform: [{ translateX: -offset.get() }],
   }));
-  // Hide the action layer while the card covers it. The card is translucent while
-  // pressed (also at the start of every list scroll) and would otherwise let the
-  // coloured action bubbles shine through.
-  const actionsVisibility = useAnimatedStyle(() => ({
-    opacity: offset.get() > 0 ? 1 : 0,
+  // Reveal only the part of the action layer the card has moved away from. The card is
+  // translucent while pressed (also at the start of every list scroll and during the
+  // closing animation) and would otherwise let the covered action bubbles shine through.
+  const revealedActions = useAnimatedStyle(() => ({
+    width: Math.min(Math.max(offset.get(), 0), ACTIONS_WIDTH),
   }));
   const fullSwipeBackground = useAnimatedStyle(() => ({
     width: offset.get(),
@@ -73,9 +73,11 @@ export function StampSwipeRow({ children, enabled, open, onOpenChange, onStamp, 
           importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
           aria-hidden={!open}
           testID={`${testID}-actions`}
-          style={[styles.actions, actionsVisibility]}>
-          <SwipeAction label="Stempel entfernen" icon="minus" kind="remove" open={open} onPress={onRemove} />
-          <SwipeAction label="Stempeln" icon="check" kind="stamp" open={open} onPress={onStamp} />
+          style={[styles.actionsReveal, revealedActions]}>
+          <View pointerEvents="box-none" style={styles.actions}>
+            <SwipeAction label="Stempel entfernen" icon="minus" kind="remove" open={open} onPress={onRemove} />
+            <SwipeAction label="Stempeln" icon="check" kind="stamp" open={open} onPress={onStamp} />
+          </View>
         </Animated.View>
       ) : null}
       {enabled && canStamp ? (
@@ -97,13 +99,16 @@ function SwipeAction({ label, icon, kind, open, onPress }: {
   open: boolean;
   onPress?: () => void;
 }) {
+  // Closed actions stay out of reach for touch, keyboard (RN Web keeps tabindex) and
+  // screen readers; the card offers the same actions as accessibility actions.
+  const disabled = !open || !onPress;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      disabled={!onPress}
-      focusable={open && Boolean(onPress)}
-      accessibilityState={{ disabled: !onPress }}
+      disabled={disabled}
+      focusable={!disabled}
+      accessibilityState={{ disabled }}
       onPress={onPress}
       style={styles.action}>
       <View style={[styles.bubble, onPress ? styles[kind] : styles.disabledBubble]}>
@@ -117,6 +122,13 @@ function SwipeAction({ label, icon, kind, open, onPress }: {
 const styles = StyleSheet.create({
   row: { flex: 1, overflow: 'hidden', borderRadius: 18 },
   card: { flex: 1 },
+  actionsReveal: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: 0,
+    overflow: 'hidden',
+  },
   actions: {
     position: 'absolute',
     top: 0,
