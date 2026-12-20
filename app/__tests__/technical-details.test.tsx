@@ -14,10 +14,10 @@ jest.mock('expo-constants', () => ({
   __esModule: true,
   default: {
     nativeAppVersion: '1.5.2',
-    nativeBuildVersion: '42',
     expoConfig: { version: '1.5.3' },
   },
 }));
+jest.mock('expo-application', () => ({ nativeBuildVersion: '42' }));
 jest.mock('expo-updates', () => ({
   channel: 'preview',
   runtimeVersion: '1.5.2',
@@ -36,7 +36,6 @@ beforeEach(() => {
   Object.assign(Platform, { OS: 'ios' });
   Object.assign(Constants, {
     nativeAppVersion: '1.5.2',
-    nativeBuildVersion: '42',
   });
   Object.assign(Updates, {
     channel: 'preview',
@@ -78,6 +77,7 @@ it('loads server metadata only while expanded and formats the server timestamp',
 });
 
 it('handles loading and failed server requests without hiding the app metadata', () => {
+  Object.assign(Platform, { OS: 'android' });
   mockServerInfoQuery.mockReturnValue({ isFetching: true });
   const { rerender } = render(<TechnicalDetails />);
   expand();
