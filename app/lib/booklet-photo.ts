@@ -17,7 +17,7 @@ export async function readPhoto(uri: string, turns = 0) {
 export async function readUprightPhoto(uri: string) {
   const photo = await readPhoto(uri);
   const turns = bookletTurns(photo.pixels);
-  if (!turns) return photo;
+  if (!turns) return { ...photo, turns };
   if (photo.uri.startsWith('blob:')) URL.revokeObjectURL(photo.uri);
-  return readPhoto(uri, turns);
+  return { ...await readPhoto(uri, turns), turns };
 }

@@ -47,6 +47,23 @@ test('finds the booklet in part of the photo and turns sideways photos upright',
   expect(left.corners[0].y).toBeCloseTo(100 / 480, 1);
   expect(right.corners[2].x).toBeCloseTo(520 / 640, 1);
   expect(right.corners[2].y).toBeCloseTo(367 / 480, 1);
+  // The last spread keeps its left half when the back cover is skipped.
+  const [last] = scanPages({ uri: 'photo', first: '217', spread: true }, upright, 'photo');
+  expect(last.corners).toEqual(left.corners);
+  expect(found([last])).toEqual([221]);
+});
+
+test('falls back when green ink is no heading above the fields', () => {
+  const photo = bookletPhoto();
+  const { width, data } = photo;
+  for (let y = 78; y < 340; y++) {
+    for (let x = 120; x < 520; x++) {
+      if (y < 100) data.set([60, 50, 80, 255], (y * width + x) * 4);
+      if (y >= 330) data.set([70, 150, 80, 255], (y * width + x) * 4);
+    }
+  }
+  const [page] = scanPages({ uri: 'photo', first: '1', spread: false }, photo, 'photo');
+  expect(page.corners).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]);
 });
 
 test('reads ink in row order, ignoring labels and different paper brightness', () => {

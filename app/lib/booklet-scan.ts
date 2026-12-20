@@ -238,8 +238,10 @@ export function bookletCorners(pixels: PhotoPixels, pages: number) {
     const depth = span * rows / columns;
     const down = { x: -b * depth, y: depth };
     const top = [{ x: x1, y: a + b * x1 }, { x: x2, y: a + b * x2 }];
-    return [top[0], top[1], { x: top[1].x + down.x, y: top[1].y + down.y }, { x: top[0].x + down.x, y: top[0].y + down.y }]
+    const corners = [top[0], top[1], { x: top[1].x + down.x, y: top[1].y + down.y }, { x: top[0].x + down.x, y: top[0].y + down.y }]
       .map(p => ({ x: p.x / w, y: p.y / h }));
+    // A green spot that is no heading can put the fields far outside the photo.
+    return corners.every(p => p.x > -0.05 && p.x < 1.05 && p.y > -0.05 && p.y < 1.08) ? corners : null;
   });
   return result.every(Boolean) ? result as Point[][] : null;
 }
@@ -271,7 +273,8 @@ export function spreadCorners({ data, width, height }: PhotoPixels, side: number
     { x: x2, y: Math.min(1, y2 + h) }, { x: x1, y: Math.min(1, y1 + h) }];
 }
 
-export type Capture = { uri: string; first: string; spread: boolean };
+// `auto` marks a page count still derived from the photo format, not chosen by hand.
+export type Capture = { uri: string; first: string; spread: boolean; auto?: boolean };
 export type ScanPage = { source: Capture; uri: string; aspect: number; first: number; corners: Point[]; ink: boolean[] };
 
 export function nextFirst(batch: Capture[]) {
@@ -284,7 +287,7 @@ export function nextFirst(batch: Capture[]) {
 export function scanPages(photo: Capture, pixels: PhotoPixels, uri: string): ScanPage[] {
   const first = Number(photo.first);
   const sides = photo.spread && first + 12 <= 222 ? [0, 1] : [0];
-  const found = bookletCorners(pixels, sides.length);
+  const found = bookletCorners(pixels, photo.spread ? 2 : 1);
   return sides.map(side => {
     const corners = found?.[side] ?? (photo.spread ? spreadCorners(pixels, side) : defaultCorners(0, 1));
     return { source: photo, uri, aspect: pixels.width / pixels.height, first: first + side * 12, corners, ink: detectInk(pixels, corners) };
