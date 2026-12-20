@@ -465,8 +465,9 @@ async function onStampboxesRead(req, next) {
   const wantTotalGroupStampings = wants('totalGroupStampings');
   const wantStampedUserIds = wants('stampedUserIds');
   const wantStampedUsers = wants('stampedUsers');
+  const wantMyVisitCount = wants('myVisitCount');
   const needsStampings =
-    wantHasVisited || wantTotalGroupStampings || wantStampedUserIds || wantStampedUsers;
+    wantHasVisited || wantTotalGroupStampings || wantStampedUserIds || wantStampedUsers || wantMyVisitCount;
   const needsGroupUsers = needsStampings || wantGroupSize;
 
   const boxIds = stampBoxes.map(box => box.ID).filter(Boolean);
@@ -486,13 +487,20 @@ async function onStampboxesRead(req, next) {
 
   const usersByStamp = new Map();
   const stampedUserIdSet = new Set();
+  const myVisitCountByStamp = new Map();
   if (needsStampings && groupUserIds.length > 0) {
-    const aStampings = await SELECT.distinct.from(db.Stampings).columns('stamp_ID', 'createdBy')
-      .where({ createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } });
+    // One row per stamp and user; the count lets the app reserve space for every own visit.
+    const aStampings = await SELECT.from(db.Stampings)
+      .columns('stamp_ID', 'createdBy', 'count(1) as visitCount')
+      .where({ createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } })
+      .groupBy('stamp_ID', 'createdBy');
     for (const stamping of aStampings) {
       if (!usersByStamp.has(stamping.stamp_ID)) usersByStamp.set(stamping.stamp_ID, new Set());
       usersByStamp.get(stamping.stamp_ID).add(stamping.createdBy);
       stampedUserIdSet.add(stamping.createdBy);
+      if (stamping.createdBy === req.user.id) {
+        myVisitCountByStamp.set(stamping.stamp_ID, Number(stamping.visitCount) || 0);
+      }
     }
   }
 
@@ -511,6 +519,7 @@ async function onStampboxesRead(req, next) {
     if (wantTotalGroupStampings) box.totalGroupStampings = stampedUserIds.length;
     if (wantStampedUserIds) box.stampedUserIds = stampedUserIds;
     if (wantStampedUsers) box.stampedUsers = aUsers.filter(u => stampedUserIds.includes(u.ID));
+    if (wantMyVisitCount) box.myVisitCount = myVisitCountByStamp.get(box.ID) || 0;
 
     if(box.Stampings){
       // XXX path authorization on expands only applies on HANA :(

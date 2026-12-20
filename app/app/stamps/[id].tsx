@@ -741,6 +741,7 @@ function StampDetailContent() {
         stamp: {
           ...cachedDetail.stamp,
           hasVisited: hasRemainingVisits,
+          myVisitCount: remainingVisits.length,
           visitedAt: nextVisitedAt,
         },
         myVisits: remainingVisits,
@@ -759,6 +760,7 @@ function StampDetailContent() {
             ? {
                 ...stamp,
                 hasVisited: hasRemainingVisits,
+                myVisitCount: remainingVisits.length,
                 visitedAt: nextVisitedAt,
                 kind: hasRemainingVisits ? ('visited-stamp' as const) : ('open-stamp' as const),
               }
@@ -783,6 +785,7 @@ function StampDetailContent() {
             ? {
                 ...stamp,
                 hasVisited: hasRemainingVisits,
+                myVisitCount: remainingVisits.length,
               }
             : stamp
         ),
@@ -809,6 +812,7 @@ function StampDetailContent() {
               ? {
                   ...stamp,
                   hasVisited: hasRemainingVisits,
+                  myVisitCount: remainingVisits.length,
                 }
               : stamp
           ),
@@ -850,6 +854,7 @@ function StampDetailContent() {
             ? {
                 ...stamp,
                 hasVisited: hasRemainingVisits,
+                myVisitCount: remainingVisits.length,
               }
             : stamp
         ),
@@ -1036,6 +1041,7 @@ function StampDetailContent() {
             return {
               ...stamp,
               hasVisited: true,
+              myVisitCount: (stamp.myVisitCount ?? 0) + 1,
               visitedAt: nowIsoTimestamp,
               kind: 'visited-stamp' as const,
             };
@@ -1058,6 +1064,7 @@ function StampDetailContent() {
           return {
             ...stamp,
             hasVisited: true,
+            myVisitCount: (stamp.myVisitCount ?? 0) + 1,
           };
         });
 
@@ -1089,6 +1096,7 @@ function StampDetailContent() {
           return {
             ...stamp,
             hasVisited: true,
+            myVisitCount: (stamp.myVisitCount ?? 0) + 1,
           };
         });
 
@@ -1884,8 +1892,9 @@ function StampDetailContent() {
     (visited ? 1 : 0) +
       selectedMembers.filter((member) => stampedUserIds.has(member.id)).length;
   const showDeferredSkeletons = isFetching && isPlaceholderData;
-  // Placeholder data from the stamp list never carries visits; reserve their space while loading.
+  // Placeholder data from the stamp list carries only the visit count; reserve one row per visit.
   const showVisitSkeletons = showDeferredSkeletons && !isGuest && visited;
+  const visitSkeletonCount = Math.max(1, stamp.myVisitCount ?? 1);
   const activeCarouselItem = carouselImages[activeCarouselIndex] ?? null;
   const isWebCarousel = Platform.OS === 'web';
   const isActiveCarouselImageFailed =
@@ -2052,9 +2061,11 @@ function StampDetailContent() {
                       onSignIn={() => router.push('/login' as never)}
                     />
                   ) : showVisitSkeletons ? (
-                    <View style={styles.visitCard}>
-                      <SkeletonText sample="00. September 0000" textStyle={styles.simpleItemTitle} />
-                    </View>
+                    Array.from({ length: visitSkeletonCount }, (_, index) => (
+                      <View key={index} testID="visit-skeleton" style={styles.visitCard}>
+                        <SkeletonText sample="00. September 0000" textStyle={styles.simpleItemTitle} />
+                      </View>
+                    ))
                   ) : (
                     detail.myVisits.map((visit) => (
                       <View key={visit.ID} style={styles.visitCard}>

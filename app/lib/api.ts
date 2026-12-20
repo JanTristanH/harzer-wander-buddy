@@ -104,6 +104,8 @@ export type Stampbox = {
   latitude?: number;
   longitude?: number;
   hasVisited?: boolean;
+  /** Number of the current user's own visits; lets the detail skeleton reserve one row per visit. */
+  myVisitCount?: number;
   groupSize?: number;
   totalGroupStampings?: number;
   stampedUsers?: string | (string | StampedUser)[];
@@ -1714,7 +1716,7 @@ async function fetchUserFriends(accessToken: string, userId: string) {
 
 type ComparisonStampVisitRow = Pick<
   Stampbox,
-  'ID' | 'hasVisited' | 'totalGroupStampings' | 'stampedUserIds'
+  'ID' | 'hasVisited' | 'myVisitCount' | 'totalGroupStampings' | 'stampedUserIds'
 >;
 
 async function fetchComparisonStampVisits(accessToken: string, groupUserIds: string[]) {
@@ -1724,7 +1726,7 @@ async function fetchComparisonStampVisits(accessToken: string, groupUserIds: str
   }
 
   return fetchCollection<ComparisonStampVisitRow>(accessToken, 'Stampboxes', {
-    select: ['ID', 'hasVisited', 'totalGroupStampings', 'stampedUserIds'],
+    select: ['ID', 'hasVisited', 'myVisitCount', 'totalGroupStampings', 'stampedUserIds'],
     skip: 0,
     top: 1000,
     filter: buildStringNotEqualsFilter('groupFilterStampings', groupFilter),
@@ -1747,6 +1749,7 @@ function mergeComparisonStampVisits(
     merged.push({
       ...cached,
       hasVisited: visit.hasVisited,
+      myVisitCount: visit.myVisitCount,
       totalGroupStampings: visit.totalGroupStampings,
       stampedUserIds: visit.stampedUserIds,
       stampedUsers: undefined,
@@ -1774,6 +1777,7 @@ async function fetchComparisonStampboxes(accessToken: string, groupUserIds: stri
       'heroImageUrl',
       'image',
       'hasVisited',
+      'myVisitCount',
       'totalGroupStampings',
       'stampedUserIds',
       'groupFilterStampings',
@@ -2505,6 +2509,7 @@ export async function fetchStampboxes(
       ...STAMPBOX_LIST_SELECT_FIELDS,
       ...(options?.includeDetails ? STAMPBOX_DETAIL_ONLY_SELECT_FIELDS : []),
       'hasVisited',
+      'myVisitCount',
       'groupSize',
       'totalGroupStampings',
       'stampedUserIds',
