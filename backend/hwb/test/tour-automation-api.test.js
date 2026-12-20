@@ -303,6 +303,7 @@ test('guests plan a solo round without an account and without anyone’s stampin
   const response = await guestRequest();
   const body = await response.json();
   assert.equal(response.status, 200, JSON.stringify(body));
+  assert.equal(response.headers.get('cache-control'), 'no-store');
   const route = body.results[0];
   assert.equal(route.stampCount, 2);
   // Alice already stamped A; a guest still counts it as new.

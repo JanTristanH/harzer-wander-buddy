@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import OnboardingScreen from '@/app/onboarding';
 import { clearOnboardingPlanDraft, readOnboardingPlanDraft, saveOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
-import { adoptGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
+import { adoptGuestTourSuggestions, clearGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
 import { createFriendRequest, removeFriendship, searchUsers, type FriendsOverviewData, updateCurrentUserProfile, uploadProfileImage } from '@/lib/api';
 
 const mockOverview: FriendsOverviewData = { currentUserId: 'test-user', friends: [], incomingRequests: [], outgoingRequests: [], friendCount: 0, incomingRequestCount: 0, outgoingRequestCount: 0 };
@@ -34,7 +34,10 @@ jest.mock('@/lib/onboarding-plan-draft', () => ({
   readOnboardingPlanDraft: jest.fn(),
   saveOnboardingPlanDraft: jest.fn(),
 }));
-jest.mock('@/lib/guest-tour-suggestions', () => ({ adoptGuestTourSuggestions: jest.fn() }));
+jest.mock('@/lib/guest-tour-suggestions', () => ({
+  adoptGuestTourSuggestions: jest.fn(),
+  clearGuestTourSuggestions: jest.fn().mockResolvedValue(undefined),
+}));
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
 // Like the real Asset on Android release builds: `uri` is not readable, only `localUri` is, and only after downloadAsync().
 jest.mock('expo-asset', () => ({
@@ -630,6 +633,19 @@ test('after sign-in a returning account goes straight back to the round planned 
   expect(clearOnboardingPlanDraft).toHaveBeenCalled();
   expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'collect', resume: '1' } });
   expect(mockComplete).not.toHaveBeenCalled();
+});
+
+test('a guest round is not adopted without a draft to continue, and browsing discards it', async () => {
+  await renderOnboarding();
+  await act(async () => {});
+  expect(adoptGuestTourSuggestions).not.toHaveBeenCalled();
+  expect(clearGuestTourSuggestions).toHaveBeenCalled();
+  jest.clearAllMocks();
+  mockAuth.isAuthenticated = false;
+  await renderOnboarding();
+  await advance('Ohne Konto stöbern');
+  expect(clearGuestTourSuggestions).toHaveBeenCalled();
+  expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
 });
 
 test('after sign-in a new account sets up its profile and then returns to its guest round', async () => {

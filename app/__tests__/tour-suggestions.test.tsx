@@ -13,7 +13,11 @@ import {
   createTour,
   type HikingRouteParameters,
 } from '@/lib/api';
-import { adoptGuestTourSuggestions, readGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
+import {
+  adoptGuestTourSuggestions,
+  readGuestTourSuggestions,
+  rememberGuestTourSelection,
+} from '@/lib/guest-tour-suggestions';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 
 let mockUserId: string | undefined = 'alice';
@@ -62,9 +66,10 @@ test('guests plan through the public service and the next account adopts the rou
   await waitFor(() => expect(result.current.suggestions?.results).toEqual([{ id: 'edge-1' }]));
   // Signing in clears the query cache; the round survives in storage.
   client.clear();
-  expect(await readGuestTourSuggestions()).toMatchObject({ results: [{ id: 'edge-1' }] });
+  expect(await readGuestTourSuggestions()).toMatchObject({ results: [{ id: 'edge-1' }], resumeIndex: 0 });
+  await rememberGuestTourSelection(0);
   expect(await adoptGuestTourSuggestions(client, 'carol')).toBe(true);
-  expect(client.getQueryData(['tour-suggestions', 'carol'])).toMatchObject({ results: [{ id: 'edge-1' }], savedTourIds: {} });
+  expect(client.getQueryData(['tour-suggestions', 'carol'])).toMatchObject({ results: [{ id: 'edge-1' }], savedTourIds: {}, resumeIndex: 0 });
   expect(await adoptGuestTourSuggestions(client, 'dave')).toBe(false);
   client.clear();
 });

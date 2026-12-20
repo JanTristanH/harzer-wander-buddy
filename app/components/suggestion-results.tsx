@@ -11,6 +11,7 @@ import {
   useTourSuggestions,
   type TourSuggestions,
 } from "@/lib/tour-suggestions";
+import { rememberGuestTourSelection } from "@/lib/guest-tour-suggestions";
 import { BuddyBackdrop } from "@/components/page-shell";
 export function SuggestionResults({
   suggestions,
@@ -127,7 +128,13 @@ export function SuggestionResults({
               : undefined
           }
           onPrimary={() => {
-            if (guest) return router.push("/login" as never);
+            if (guest) {
+              // Reopens this proposal after signing in; storage errors only lose the selection.
+              void rememberGuestTourSelection(index)
+                .catch(() => {})
+                .finally(() => router.push("/login" as never));
+              return;
+            }
             if (savedId) return finish();
             void save
               .mutateAsync({

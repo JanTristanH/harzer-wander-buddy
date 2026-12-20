@@ -268,7 +268,7 @@ test("guests from the onboarding plan a solo round and sign in to save it", asyn
   }));
   expect(await screen.findByText(/Melde dich an, um diese Runde/)).toBeTruthy();
   fireEvent.press(screen.getByText("Anmelden und Tour speichern"));
-  expect(useRouter().push).toHaveBeenCalledWith("/login");
+  await waitFor(() => expect(useRouter().push).toHaveBeenCalledWith("/login"));
   expect(mockSave).not.toHaveBeenCalled();
 });
 
@@ -279,13 +279,24 @@ test("guests outside the onboarding still need to sign in to plan", () => {
   expect(screen.queryByText("Wie viel Zeit hast du?")).toBeNull();
 });
 
-test("after sign-in the round planned as a guest opens directly for saving", async () => {
+test("after sign-in the chosen guest proposal opens for saving and its parameters stay for replanning", async () => {
   mockHikingStyle = "collect";
   mockResume = "1";
-  await mockGenerate({});
+  await mockGenerate({
+    maxDepth: 16, maxDuration: 5400, maxDistance: 12500, minStampCount: 3, allowDriveInRoute: false,
+    latitudeStart: "51.8", longitudeStart: "10.6", groupFilterStampings: "", groupMode: "missing_any",
+  });
+  mockSuggestions!.resumeIndex = 1;
   render(<AutomaticTourScreen />);
   fireEvent.press(await screen.findByText("Als Tour speichern"));
   await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
+  expect(mockSave.mock.calls[0][0].route.id).toBe("second");
+  fireEvent.press(screen.getByRole("button", { name: "Vorheriger Schritt" }));
+  expect(await screen.findByText(/90 Min. · Dein gewählter Startpunkt/)).toBeTruthy();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  expect(mockGenerate).toHaveBeenLastCalledWith(expect.objectContaining({
+    maxDuration: 5400, maxDistance: 12500, minStampCount: 3, latitudeStart: "51.8", longitudeStart: "10.6",
+  }));
 });
 
 test("finishing a saved tour returns to the overview without opening the editor", async () => {

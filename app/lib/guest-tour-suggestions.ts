@@ -26,10 +26,18 @@ export async function readGuestTourSuggestions(): Promise<TourSuggestions | null
     const { data, expiresAt } = JSON.parse(raw);
     if (typeof expiresAt !== 'number' || expiresAt <= Date.now()) return null;
     if (!data || typeof data.sessionId !== 'string' || !Array.isArray(data.results) || !data.results.length) return null;
-    return { ...data, savedTourIds: {} };
+    const resumeIndex = Number.isInteger(data.resumeIndex) && data.resumeIndex >= 0 && data.resumeIndex < data.results.length
+      ? data.resumeIndex : 0;
+    return { ...data, savedTourIds: {}, resumeIndex };
   } catch {
     return null;
   }
+}
+
+/** Remembers which proposal the guest wants to save after signing in. */
+export async function rememberGuestTourSelection(index: number) {
+  const data = await readGuestTourSuggestions();
+  if (data) await saveGuestTourSuggestions({ ...data, resumeIndex: index });
 }
 
 /** Moves a guest's planned round to the signed-in account so it can be saved there. */

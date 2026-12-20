@@ -57,7 +57,7 @@ import {
   readOnboardingPlanDraft,
   saveOnboardingPlanDraft,
 } from '@/lib/onboarding-plan-draft';
-import { adoptGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
+import { adoptGuestTourSuggestions, clearGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
 
 const DEFAULT_AVATARS = [
   { id: 'bear', label: 'Bär', source: require('@/assets/images/avatars/bear.webp') },
@@ -241,12 +241,17 @@ export default function OnboardingScreen() {
     if (!isFocused || !isAuthenticated || isLoading || draftReady) return;
     let active = true;
     const userId = claims?.sub;
-    void Promise.all([
-      readOnboardingPlanDraft(accountId),
-      userId ? adoptGuestTourSuggestions(queryClient, userId).catch(() => false) : false,
-    ]).then(([draft, adoptedTour]) => {
+    void readOnboardingPlanDraft(accountId).then(async (draft) => {
       // An explicitly requested variant only resumes drafts made in that variant.
-      if (!active || !draft || (explicitVariant && draft.variant !== requestedVariant)) return;
+      if (!active || !draft || (explicitVariant && draft.variant !== requestedVariant)) {
+        // A guest round only belongs to the account that continues its draft.
+        if (active && !draft) void clearGuestTourSuggestions().catch(() => {});
+        return;
+      }
+      if (!draft.style) void clearGuestTourSuggestions().catch(() => {});
+      const adoptedTour = !!draft.style && !!userId &&
+        await adoptGuestTourSuggestions(queryClient, userId).catch(() => false);
+      if (!active) return;
       if (adoptedTour && draft.style && hasCompletedOnboarding) {
         // Returning accounts go straight back to the planned round to save it.
         void clearOnboardingPlanDraft().catch(() => {});
@@ -633,6 +638,7 @@ export default function OnboardingScreen() {
 
   const browseWithoutAccount = async () => {
     await clearOnboardingPlanDraft().catch(() => {});
+    await clearGuestTourSuggestions().catch(() => {});
     router.replace('/(tabs)');
   };
 

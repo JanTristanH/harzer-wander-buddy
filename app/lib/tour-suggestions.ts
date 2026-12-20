@@ -18,6 +18,8 @@ export type TourSuggestions = {
   searchLimited: boolean;
   results: HikingRouteResult[];
   savedTourIds: Record<string, string>;
+  // The proposal a guest chose before signing in to save it.
+  resumeIndex?: number;
 };
 
 export function useTourSuggestions() {

@@ -6,6 +6,8 @@ module.exports = class extends cds.ApplicationService {
   init() {
     const limitGuestRoutes = createGuestRouteLimiter();
     this.on("calculateGuestHikingRoute", async req => {
+      // The URL carries the guest's start coordinates: keep it out of shared caches.
+      req.http?.res?.setHeader("Cache-Control", "no-store");
       let params;
       try {
         params = validateGuestParameters(req.data);

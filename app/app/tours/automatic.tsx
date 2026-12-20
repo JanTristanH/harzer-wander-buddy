@@ -83,9 +83,14 @@ export default function AutomaticTourScreen() {
     });
   };
   const stepMotion = useStepMotion(step);
-  const [minutes, setMinutes] = useState(() => String(preset?.minutes ?? 60));
+  // A resumed guest round keeps its parameters for going back and planning again.
+  const resumed = step === 3 ? suggestions?.parameters : undefined;
+  const [minutes, setMinutes] = useState(() =>
+    String(resumed ? Math.round(resumed.maxDuration / 60) : preset?.minutes ?? 60));
   const [customTime, setCustomTime] = useState(false);
-  const [start, setStart] = useState<Start | null>(null);
+  const [start, setStart] = useState<Start | null>(() => resumed
+    ? { latitude: Number(resumed.latitudeStart), longitude: Number(resumed.longitudeStart), name: 'Dein gewählter Startpunkt' }
+    : null);
   const [startSearch, setStartSearch] = useState('');
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
@@ -95,10 +100,11 @@ export default function AutomaticTourScreen() {
   );
   const [advanced, setAdvanced] = useState((preset?.minStamps ?? 1) > 1);
   const revealOptions = React.useRef(false);
-  const [maxKm, setMaxKm] = useState('20');
-  const [minStamps, setMinStamps] = useState<number>(preset?.minStamps ?? 1);
+  const [maxKm, setMaxKm] = useState(() =>
+    resumed ? String(resumed.maxDistance / 1000).replace('.', ',') : '20');
+  const [minStamps, setMinStamps] = useState<number>(resumed?.minStampCount ?? preset?.minStamps ?? 1);
   const [allowDrive, setAllowDrive] = useState(false);
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => (step === 3 && suggestions?.resumeIndex) || 0);
   // Read the active group when step 2 is first entered, after friend loading.
   // An explicit solo selection stays solo even if the global group changes.
   useEffect(() => {
@@ -659,6 +665,9 @@ export default function AutomaticTourScreen() {
                 disabled={
                   (guest ? isOffline : !canPerformWrites) ||
                   busy ||
+                  !start ||
+                  !validBudget ||
+                  !validDistance ||
                   audience === null ||
                   (audience === 'group' && !group.selectedFriendIds.length)
                 }
