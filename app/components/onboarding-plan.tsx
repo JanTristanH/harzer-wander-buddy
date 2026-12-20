@@ -9,14 +9,17 @@ function planDetails(style: HikingStyle) {
   return `Bis zu ${minutes / 60} Std. Wanderzeit · mind. ${minStamps} ${minStamps === 1 ? 'Stempelstelle' : 'Stempelstellen'}`;
 }
 
-const choices: readonly HikingStyleSelection[] = [...hikingStyleIds, 'none'];
+const allChoices: readonly HikingStyleSelection[] = [...hikingStyleIds, 'none'];
 
-export function HikingStyleChoices({ selected, inline, disabled, onSelect }: {
+export function HikingStyleChoices({ selected, inline, disabled, onSelect, allowNone = true }: {
   selected: HikingStyleSelection | null;
   inline: boolean;
   disabled: boolean;
   onSelect: (style: HikingStyleSelection) => void;
+  /** The tour planner needs a time budget, so it hides "Ohne Vorgaben starten". */
+  allowNone?: boolean;
 }) {
+  const choices = allowNone ? allChoices : hikingStyleIds;
   const optionRefs = useRef<Partial<Record<HikingStyleSelection, ComponentRef<typeof Pressable> | null>>>({});
   const keyboardProps = (index: number) => ({
     onKeyDown: (event: KeyboardEvent) => {

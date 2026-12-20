@@ -108,18 +108,12 @@ async function advance(label = 'Weiter') {
   const button = await screen.findByRole('button', { name: label });
   await act(async () => { fireEvent.press(button); });
 }
-function chooseStyle(name: RegExp) {
-  fireEvent.press(screen.getByRole('radio', { name }));
-}
-
-async function reachStyles() {
+async function reachPlanStep() {
   await advance('Beispielrunde ansehen');
-  await advance('Meine Runde vorbereiten');
 }
 
 async function openProfileSetup() {
-  await reachStyles();
-  chooseStyle(/Ohne Vorgaben starten/);
+  await reachPlanStep();
   await advance('Weiter zum Profil');
 }
 
@@ -200,9 +194,9 @@ test('optional steps can be skipped and completion only happens at the end', asy
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
   expect(mockComplete).not.toHaveBeenCalled();
-  await advance('Zu den Stempelstellen');
+  await advance('Zur Tourenplanung');
   expect(mockComplete).toHaveBeenCalledTimes(1);
-  expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1' } });
 });
 
 test('denied location permission still allows completing onboarding', async () => {
@@ -212,7 +206,7 @@ test('denied location permission still allows completing onboarding', async () =
   await advance('Standort aktivieren');
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
-  await advance('Zu den Stempelstellen');
+  await advance('Zur Tourenplanung');
   expect(mockComplete).toHaveBeenCalledTimes(1);
 });
 
@@ -342,16 +336,13 @@ function progressMax() {
   return screen.getByLabelText('Onboarding-Fortschritt').props.accessibilityValue.max;
 }
 
-test('A shows the chosen settings inline and continues into the profile within one progress bar', async () => {
+test('new accounts go from the sample round through the profile into the onboarding planner', async () => {
   await renderOnboarding();
-  expect(progressMax()).toBe(8);
-  await reachStyles();
-  expect(screen.getByRole('button', { name: 'Weiter zum Profil' })).toBeDisabled();
-  chooseStyle(/Stempeljagd/);
-  expect(screen.getByText('Bis zu 2 Std. Wanderzeit · mind. 2 Stempelstellen')).toBeTruthy();
+  expect(progressMax()).toBe(7);
+  await reachPlanStep();
+  expect(screen.queryByRole('radio')).toBeNull();
   await advance('Weiter zum Profil');
   expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
-  expect(progressMax()).toBe(8);
   expect(mockComplete).not.toHaveBeenCalled();
   await advance();
   await advance();
@@ -359,7 +350,7 @@ test('A shows the chosen settings inline and continues into the profile within o
   await advance('Später erfassen');
   await advance('Zur Tourenplanung');
   expect(mockComplete).toHaveBeenCalledTimes(1);
-  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'collect' } });
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1' } });
 });
 
 test('the sample tour can be skipped and the profile steps still follow', async () => {
@@ -368,7 +359,7 @@ test('the sample tour can be skipped and the profile steps still follow', async 
   expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
   expect(progressMax()).toBe(6);
   fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
-  expect(progressMax()).toBe(8);
+  expect(progressMax()).toBe(7);
   await advance('Beispielrunde ansehen');
   await advance('Beispielrunde überspringen');
   await advance();
@@ -378,15 +369,6 @@ test('the sample tour can be skipped and the profile steps still follow', async 
   await advance('Zu den Stempelstellen');
   expect(mockComplete).toHaveBeenCalledTimes(1);
   expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
-});
-
-test('skipping and going back does not preselect a hiking style', async () => {
-  await renderOnboarding();
-  await advance('Beispielrunde überspringen');
-  fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
-  await reachStyles();
-  expect(screen.getByRole('radio', { name: /Ohne Vorgaben starten/ })).not.toBeChecked();
-  expect(screen.getByRole('button', { name: 'Weiter zum Profil' })).toBeDisabled();
 });
 
 test('a lost session during a profile step returns to the start instead of stranding the user', async () => {
@@ -409,38 +391,26 @@ test('offline new accounts see why the name cannot be changed', async () => {
   expect(screen.getByText('Deinen Namen kannst du nur mit einer Verbindung ändern.')).toBeTruthy();
 });
 
-test('returning accounts can still opt into profile setup from the plan step', async () => {
+test('returning accounts can still opt into profile setup from the plan step and keep the draft', async () => {
   mockAuth.hasCompletedOnboarding = true;
   await renderOnboarding();
-  await reachStyles();
-  chooseStyle(/Stempeljagd/);
-  expect(progressMax()).toBe(3);
+  await reachPlanStep();
+  expect(progressMax()).toBe(2);
   await advance('Profil zuerst einrichten');
+  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'a', style: null }, 'test-user');
   expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
-  expect(progressMax()).toBe(8);
+  expect(progressMax()).toBe(7);
   fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
-  expect(progressMax()).toBe(3);
+  expect(progressMax()).toBe(2);
 });
 
-test('a new account resuming a variant B draft walks through the profile and keeps its style', async () => {
-  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'b', style: 'explore' });
+test('returning accounts go from the plan step straight to the planner', async () => {
+  mockAuth.hasCompletedOnboarding = true;
   await renderOnboarding();
-  expect(await screen.findByText(/Bis zu 3 Std./)).toBeTruthy();
-  expect(progressMax()).toBe(9);
-  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'b', style: 'explore' }, 'test-user');
-  jest.mocked(saveOnboardingPlanDraft).mockClear();
-  await advance('Weiter zum Profil');
-  expect(clearOnboardingPlanDraft).not.toHaveBeenCalled();
-  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'b', style: 'explore' }, 'test-user');
-  await advance();
-  await advance();
-  await advance('Ohne Standort weiter');
-  await advance('Später erfassen');
-  expect(mockComplete).not.toHaveBeenCalled();
+  await reachPlanStep();
   await advance('Zur Tourenplanung');
-  expect(mockComplete).toHaveBeenCalledTimes(1);
-  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'explore' } });
-  expect(clearOnboardingPlanDraft).toHaveBeenCalled();
+  expect(mockComplete).not.toHaveBeenCalled();
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1' } });
 });
 
 test('friend search closes when the session is lost', async () => {
@@ -507,40 +477,14 @@ test('the scanner closes when the session is lost', async () => {
   expect(screen.queryByRole('button', { name: 'Scanner schließen' })).toBeNull();
 });
 
-test('an explicit variant B resumes its own draft after a reload', async () => {
-  mockRequestedVariant = 'b';
-  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'b', style: 'break' });
-  await renderOnboarding();
-  expect(await screen.findByText(/Bis zu 1 Std./)).toBeTruthy();
-});
-
-test('an explicit variant ignores drafts from the other variant', async () => {
-  mockRequestedVariant = 'b';
-  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'a', style: 'break' });
-  await renderOnboarding();
-  expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
-});
-
-test('opting into the profile as a returning account saves the current tour', async () => {
-  mockAuth.hasCompletedOnboarding = true;
-  await renderOnboarding();
-  await reachStyles();
-  chooseStyle(/Lange Runde/);
-  await advance('Profil zuerst einrichten');
-  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'a', style: 'explore' }, 'test-user');
-  expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
-});
-
-test('without a known account id the confirmed tour is not stored', async () => {
+test('without a known account id the draft is not stored', async () => {
   const sub = mockClaims.sub;
   const profile = mockAuth.currentUserProfile;
   Object.assign(mockClaims, { sub: undefined });
   Object.assign(mockAuth, { currentUserProfile: null });
   try {
     await renderOnboarding();
-    await reachStyles();
-    chooseStyle(/Stempeljagd/);
-    await advance('Weiter zum Profil');
+    await openProfileSetup();
     expect(saveOnboardingPlanDraft).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
   } finally {
@@ -557,28 +501,21 @@ test('guests are not offered to skip into the profile', async () => {
   expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeTruthy();
 });
 
-test('a failed login does not follow guests into the hiking style step or block another attempt', async () => {
+test('guests open the planner right after the sample round and the draft is saved for continuation', async () => {
   mockAuth.isAuthenticated = false;
+  mockAuth.canPerformWrites = false;
   mockAuth.authError = 'Anmeldung fehlgeschlagen.';
-  await renderOnboarding();
-  await reachStyles();
-  expect(screen.queryByRole('alert')).toBeNull();
-  chooseStyle(/Stempeljagd/);
-  expect(screen.queryByRole('alert')).toBeNull();
-  await advance('Tour planen');
-  expect(mockPush).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'collect' } });
-});
-
-test('a sign-in configuration error does not block planning a first tour as a guest', async () => {
-  mockAuth.isAuthenticated = false;
   mockAuth.configError = 'Anmeldung konfigurieren';
   await renderOnboarding();
-  await reachStyles();
-  chooseStyle(/Stempeljagd/);
+  await reachPlanStep();
+  // Login and configuration errors belong to /login and do not block planning.
   expect(screen.queryByRole('alert')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Tour planen' })).toBeEnabled();
-  chooseStyle(/Ohne Vorgaben starten/);
-  expect(screen.getByRole('button', { name: 'Zu den Stempelstellen' })).toBeEnabled();
+  expect(screen.getByText(/Planen geht ohne Konto/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeTruthy();
+  await advance('Tour planen');
+  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'a', style: null });
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1' } });
+  expect(mockComplete).not.toHaveBeenCalled();
 });
 
 test('local profile storage errors remain visible during profile setup', async () => {
@@ -590,48 +527,15 @@ test('local profile storage errors remain visible during profile setup', async (
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-test('B shows the settings on a separate step, preserves selection on back and lets users clear it', async () => {
-  mockRequestedVariant = 'b';
-  await renderOnboarding();
-  await reachStyles();
-  chooseStyle(/Lange Runde/);
-  expect(screen.queryByText(/Bis zu 3 Std./)).toBeNull();
-  await advance('Meine Vorgaben ansehen');
-  expect(screen.getByText('Bis zu 3 Std. Wanderzeit · mind. 1 Stempelstelle')).toBeTruthy();
-  await advance('Vorheriger Schritt');
-  expect(screen.getByRole('radio', { name: /Lange Runde/ })).toBeChecked();
-  chooseStyle(/Ohne Vorgaben starten/);
-  await advance('Meine Vorgaben ansehen');
-  await advance('Weiter zum Profil');
-  expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
-});
-
-test('guests see their payoff before sign-in and the selection is saved for continuation', async () => {
-  mockAuth.isAuthenticated = false;
-  mockAuth.canPerformWrites = false;
-  mockRequestedVariant = 'b';
-  await renderOnboarding();
-  await reachStyles();
-  chooseStyle(/Kurze Auszeit/);
-  await advance('Meine Vorgaben ansehen');
-  expect(screen.getByText('Bis zu 1 Std. Wanderzeit · mind. 1 Stempelstelle')).toBeTruthy();
-  expect(mockPush).not.toHaveBeenCalled();
-  expect(screen.getByText(/Planen geht ohne Konto/)).toBeTruthy();
-  await advance('Tour planen');
-  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'b', style: 'break' });
-  expect(mockPush).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'break' } });
-  expect(mockComplete).not.toHaveBeenCalled();
-});
-
 test('after sign-in a returning account goes straight back to the round planned as a guest', async () => {
   mockAuth.hasCompletedOnboarding = true;
-  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'a', style: 'collect' });
+  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'a', style: null });
   jest.mocked(adoptGuestTourSuggestions).mockResolvedValue(true);
   await renderOnboarding();
   await act(async () => {});
   expect(adoptGuestTourSuggestions).toHaveBeenCalledWith(mockQueryClient, 'test-user');
   expect(clearOnboardingPlanDraft).toHaveBeenCalled();
-  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'collect', resume: '1' } });
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1', resume: '1' } });
   expect(mockComplete).not.toHaveBeenCalled();
 });
 
@@ -649,9 +553,11 @@ test('a guest round is not adopted without a draft to continue, and browsing dis
 });
 
 test('after sign-in a new account sets up its profile and then returns to its guest round', async () => {
-  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'a', style: 'collect' });
+  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'a', style: null });
   jest.mocked(adoptGuestTourSuggestions).mockResolvedValue(true);
   await renderOnboarding();
+  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'a', style: null }, 'test-user');
+  expect(screen.queryByRole('button', { name: 'Beispielrunde überspringen' })).toBeNull();
   await advance('Weiter zum Profil');
   await advance();
   await advance();
@@ -659,17 +565,14 @@ test('after sign-in a new account sets up its profile and then returns to its gu
   await advance('Später erfassen');
   await advance('Zu deiner Tour');
   expect(mockComplete).toHaveBeenCalled();
-  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'collect', resume: '1' } });
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1', resume: '1' } });
 });
 
-test('after sign-in a returning account resumes its plan without rewriting onboarding completion', async () => {
-  mockAuth.hasCompletedOnboarding = true;
-  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'b', style: 'explore' });
+test('an explicit variant ignores drafts from the other variant', async () => {
+  mockRequestedVariant = 'b';
+  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'a', style: null });
   await renderOnboarding();
-  expect(await screen.findByText(/Bis zu 3 Std./)).toBeTruthy();
-  await advance('Zur Tourenplanung');
-  expect(mockComplete).not.toHaveBeenCalled();
-  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { hikingStyle: 'explore' } });
+  expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
 });
 
 test('legal links only appear on the welcome step and are not repeated on later steps', async () => {
@@ -678,9 +581,6 @@ test('legal links only appear on the welcome step and are not repeated on later 
   expect(screen.getByText('Datenschutz')).toBeTruthy();
   await advance('Beispielrunde ansehen');
   expect(screen.queryByText('Impressum')).toBeNull();
-  await advance('Meine Runde vorbereiten');
-  expect(screen.queryByText('Datenschutz')).toBeNull();
-  chooseStyle(/Ohne Vorgaben starten/);
   await advance('Weiter zum Profil');
   expect(screen.queryByText('Nutzungshinweise')).toBeNull();
   expect(screen.queryByText('Konto und Datenschutz')).toBeNull();

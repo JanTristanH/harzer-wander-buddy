@@ -34,7 +34,8 @@ import {
 } from '@/components/tour-planner-ui';
 import { useAuth } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
-import { hikingStyles, parseHikingStyle } from '@/lib/onboarding-plan';
+import { HikingStyleChoices } from '@/components/onboarding-plan';
+import { hikingStyleIds, hikingStyles, type HikingStyle } from '@/lib/onboarding-plan';
 import { usePointsOfInterestQuery } from '@/lib/queries';
 import { validateTimeBudget } from '@/lib/tour-automation';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
@@ -44,21 +45,19 @@ type Start = { latitude: number; longitude: number; name: string };
 
 export default function AutomaticTourScreen() {
   const router = useRouter();
-  const { hikingStyle, resume } = useLocalSearchParams<{ hikingStyle?: string; resume?: string }>();
-  const style = parseHikingStyle(hikingStyle);
-  const preset = style ? hikingStyles[style] : null;
+  const { onboarding, resume } = useLocalSearchParams<{ onboarding?: string; resume?: string }>();
   const { isAuthenticated, canPerformWrites, isOffline } = useAuth();
-  // Only the onboarding passes a hiking style. It plans a solo round and skips
-  // the group question; guests may plan there too, saving needs an account.
-  const fromOnboarding = !!preset;
+  // The onboarding plans a solo round from a hiking style instead of the time dial
+  // and skips the group question; guests may plan there too, saving needs an account.
+  const fromOnboarding = onboarding === '1';
   const guest = !isAuthenticated && fromOnboarding;
   const stepLabels = fromOnboarding
-    ? ['Start', 'Zeit', 'Vorschläge']
+    ? ['Start', 'Wandertyp', 'Vorschläge']
     : ['Start', 'Zeit', 'Für wen', 'Vorschläge'];
   const resultStep = stepLabels.length;
   const closePlanner = () => {
     if (guest) router.replace('/onboarding');
-    else if (preset || !router.canGoBack()) router.replace('/(tabs)/tours');
+    else if (fromOnboarding || !router.canGoBack()) router.replace('/(tabs)/tours');
     else router.back();
   };
   const colors = usePlannerColors();
@@ -92,7 +91,17 @@ export default function AutomaticTourScreen() {
   // A resumed guest round keeps its parameters for going back and planning again.
   const resumed = step === resultStep ? suggestions?.parameters : undefined;
   const [minutes, setMinutes] = useState(() =>
-    String(resumed ? Math.round(resumed.maxDuration / 60) : preset?.minutes ?? 60));
+    String(resumed ? Math.round(resumed.maxDuration / 60) : 60));
+  // The hiking style of a resumed onboarding round is the one matching its parameters.
+  const [style, setStyle] = useState<HikingStyle | null>(() => resumed
+    ? hikingStyleIds.find((id) => hikingStyles[id].minutes * 60 === resumed.maxDuration
+      && hikingStyles[id].minStamps === resumed.minStampCount) ?? null
+    : null);
+  const chooseStyle = (next: HikingStyle) => {
+    setStyle(next);
+    setMinutes(String(hikingStyles[next].minutes));
+    setMinStamps(hikingStyles[next].minStamps);
+  };
   const [customTime, setCustomTime] = useState(false);
   const [start, setStart] = useState<Start | null>(() => resumed
     ? { latitude: Number(resumed.latitudeStart), longitude: Number(resumed.longitudeStart), name: 'Dein gewählter Startpunkt' }
@@ -104,11 +113,11 @@ export default function AutomaticTourScreen() {
   const [groupMode, setGroupMode] = useState<'missing_all' | 'missing_any'>(
     'missing_any'
   );
-  const [advanced, setAdvanced] = useState((preset?.minStamps ?? 1) > 1);
+  const [advanced, setAdvanced] = useState(false);
   const revealOptions = React.useRef(false);
   const [maxKm, setMaxKm] = useState(() =>
     resumed ? String(resumed.maxDistance / 1000).replace('.', ',') : '20');
-  const [minStamps, setMinStamps] = useState<number>(resumed?.minStampCount ?? preset?.minStamps ?? 1);
+  const [minStamps, setMinStamps] = useState<number>(resumed?.minStampCount ?? 1);
   const [allowDrive, setAllowDrive] = useState(false);
   const [index, setIndex] = useState(() => (step === resultStep && suggestions?.resumeIndex) || 0);
   // Read the active group when the group step is first entered, after friend loading.
@@ -166,6 +175,7 @@ export default function AutomaticTourScreen() {
       !start ||
       !validBudget ||
       !validDistance ||
+      (fromOnboarding && !style) ||
       audience === null ||
       (audience === 'group' && group.selectedFriendIds.length === 0)
     )
@@ -195,7 +205,9 @@ export default function AutomaticTourScreen() {
   const panel = { backgroundColor: colors.surface, borderColor: colors.border };
   const planStatus = (
     <>
-      <Text style={[styles.note, bodyStyle]}>{`${minutes} Min. · ${start?.name ?? ''}${audience === 'group' ? ` · ${group.selectedFriendIds.length + 1} Personen` : ' · Nur du'}`}</Text>
+      {fromOnboarding && !style ? null : (
+        <Text style={[styles.note, bodyStyle]}>{`${fromOnboarding && style ? hikingStyles[style].title : `${minutes} Min.`} · ${start?.name ?? ''}${audience === 'group' ? ` · ${group.selectedFriendIds.length + 1} Personen` : ' · Nur du'}`}</Text>
+      )}
       {generation.error ? (
         <Text accessibilityRole="alert" style={styles.error}>
           Die Vorschläge konnten nicht berechnet werden. Bitte versuche es erneut. Deine Einstellungen bleiben erhalten.
@@ -362,13 +374,13 @@ export default function AutomaticTourScreen() {
                 </View>
               </View>
             ) : null}
-            {step === 2 ? (
+            {step === 2 && !fromOnboarding ? (
               <View style={styles.content}>
                 <Text style={[styles.heading, { color: colors.text }]}>
                   Wie viel Zeit hast du?
                 </Text>
                 <Text style={[styles.body, bodyStyle]}>
-                  {preset ? `Startvorgabe: ${preset.title}. Du kannst Zeit und Stempelzahl anpassen.` : 'Wir finden neue Stempel auf deinem Weg.'}
+                  Wir finden neue Stempel auf deinem Weg.
                 </Text>
                 <View style={styles.clockWrap}>
                   <TimeDial minutes={minutes} onInteract={() => setCustomTime(true)} onChange={setMinutes} />
@@ -511,7 +523,22 @@ export default function AutomaticTourScreen() {
               </View>
             ) : null}
             {step === 2 && fromOnboarding ? (
-              <View style={styles.content}>{planStatus}</View>
+              <View style={styles.content}>
+                <Text style={[styles.heading, { color: colors.text }]}>
+                  Wie willst du heute wandern?
+                </Text>
+                <Text style={[styles.body, bodyStyle]}>
+                  Dein Wandertyp legt Wanderzeit und Anzahl der Stempelstellen fest.
+                </Text>
+                <HikingStyleChoices
+                  selected={style}
+                  inline
+                  allowNone={false}
+                  disabled={busy}
+                  onSelect={(next) => { if (next !== 'none') chooseStyle(next); }}
+                />
+                {planStatus}
+              </View>
             ) : null}
             {step === 3 && !fromOnboarding ? (
               <View style={styles.content}>
@@ -694,6 +721,7 @@ export default function AutomaticTourScreen() {
                   !start ||
                   !validBudget ||
                   !validDistance ||
+                  (fromOnboarding && !style) ||
                   audience === null ||
                   (audience === 'group' && !group.selectedFriendIds.length)
                 }
