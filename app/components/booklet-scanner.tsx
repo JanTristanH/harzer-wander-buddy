@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
 import { BuddyBackdrop, PageButton, PageShell } from '@/components/page-shell';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
-import { loadImagePicker, readPhoto } from '@/lib/booklet-photo';
+import { loadImagePicker, readPhoto, readUprightPhoto } from '@/lib/booklet-photo';
 import { useAuth } from '@/lib/auth';
 import { createStampings, type Stampbox } from '@/lib/api';
 import { useAuthorizedRequest, useStampsOverviewQuery } from '@/lib/queries';
@@ -155,7 +155,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
           continue;
         }
         setBusy(`Foto ${i + 1} von ${batch.length} auswerten …`);
-        const photo = await readPhoto(capture.uri);
+        const photo = await readUprightPhoto(capture.uri);
         if (photo.uri.startsWith('blob:')) urls.current.add(photo.uri);
         results.push(...scanPages(capture, photo.pixels, photo.uri));
       }

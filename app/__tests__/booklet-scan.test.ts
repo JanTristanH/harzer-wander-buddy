@@ -1,4 +1,53 @@
-import { bookletPage, detectInk, editCapture, indexBookletStamps, nextFirst, pageProjection, scanPages, selectedStamps, validCorners } from '@/lib/booklet-scan';
+import {
+  bookletTurns, bookletPage, detectInk, editCapture, indexBookletStamps, nextFirst, pageProjection, scanPages, selectedStamps,
+  validCorners, type PhotoPixels,
+} from '@/lib/booklet-scan';
+
+// An opened booklet on a dark cloth, covering only the middle of the photo:
+// green headings above two pages of 3 × 4 fields, stamps in fields 5 and 24.
+function bookletPhoto(): PhotoPixels {
+  const width = 640;
+  const height = 480;
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const u = x - 120;
+      const v = y - 100;
+      const field = u >= 0 && u < 400 && v >= 0 && v < 267
+        ? Math.floor(u / 200) * 12 + Math.floor(v / 66.7) * 3 + Math.floor(u % 200 / 66.7) : -1;
+      const ring = Math.hypot(u % 200 % 66.7 - 33, v % 66.7 - 38);
+      const color = v >= -22 && v < 0 && u >= 0 && u < 400 ? [70, 150, 80]
+        : field < 0 ? ((x * 7 + y * 3) % 23 < 2 ? [220, 170, 180] : [60, 50, 80])
+          : [4, 23].includes(field) && ring > 18 && ring < 22 ? [40, 60, 170] : [240, 232, 210];
+      data.set([...color, 255], (y * width + x) * 4);
+    }
+  }
+  return { width, height, data };
+}
+
+function turn({ width, height, data }: PhotoPixels, turns: number): PhotoPixels {
+  if (!turns) return { width, height, data };
+  const out = new Uint8Array(data.length);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      out.set(data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4), (x * height + height - 1 - y) * 4);
+    }
+  }
+  return turn({ width: height, height: width, data: out }, turns - 1);
+}
+
+const found = (pages: ReturnType<typeof scanPages>) => pages.flatMap(page => page.ink.flatMap((v, i) => v ? [page.first + i] : []));
+
+test('finds the booklet in part of the photo and turns sideways photos upright', () => {
+  const upright = bookletPhoto();
+  expect([0, 1, 2, 3].map(turns => bookletTurns(turn(upright, turns)))).toEqual([0, 3, 2, 1]);
+  const [left, right] = scanPages({ uri: 'photo', first: '1', spread: true }, upright, 'photo');
+  expect(found([left, right])).toEqual([5, 24]);
+  expect(left.corners[0].x).toBeCloseTo(120 / 640, 1);
+  expect(left.corners[0].y).toBeCloseTo(100 / 480, 1);
+  expect(right.corners[2].x).toBeCloseTo(520 / 640, 1);
+  expect(right.corners[2].y).toBeCloseTo(367 / 480, 1);
+});
 
 test('reads ink in row order, ignoring labels and different paper brightness', () => {
   const data = new Uint8Array(300 * 400 * 4);
