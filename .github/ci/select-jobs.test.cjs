@@ -70,8 +70,15 @@ test('CLI falls back to all jobs when history/event is missing', () => {
   const dir = mkdtempSync(join(tmpdir(), 'hwb-ci-cli-'));
   try {
     const output = join(dir, 'outputs');
-    execFileSync(process.execPath, ['.github/ci/select-jobs.cjs'], { env: { ...process.env, GITHUB_EVENT_PATH: join(dir, 'missing'), GITHUB_OUTPUT: output }, stdio: 'pipe' });
-    assert.equal(readFileSync(output, 'utf8').split('=true\n').length - 1, 6);
+    for (const [ref, dockerLegacy] of [['refs/heads/develop', false], ['refs/heads/main', true]]) {
+      writeFileSync(output, '');
+      const env = { ...process.env, GITHUB_REF: ref, GITHUB_EVENT_PATH: join(dir, 'missing'), GITHUB_OUTPUT: output };
+      execFileSync(process.execPath, ['.github/ci/select-jobs.cjs'], { env, stdio: 'pipe' });
+      assert.deepEqual(readFileSync(output, 'utf8').trimEnd().split('\n'), [
+        'docker=true', 'backend=true', 'app=true', 'release=true', 'static=true', 'preview=true',
+        `docker_legacy=${dockerLegacy}`, 'related_files=[]',
+      ]);
+    }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
