@@ -14,6 +14,7 @@
       },
       "bundleIdentifier": "de.kuestenbit.harzer-wander-buddy",
       "scheme": "com.googleusercontent.apps.896279336322-ab43rojcarv63ps10shukh3svouhrorh",
+      "usesAppleSignIn": true,
       "infoPlist": {
         "GIDClientID": "896279336322-ab43rojcarv63ps10shukh3svouhrorh.apps.googleusercontent.com",
         "UIApplicationSceneManifest": {
@@ -64,6 +65,7 @@
       "./plugins/with-android-maps-legacy-renderer",
       "./plugins/with-android-size-optimization",
       "expo-router",
+      "expo-apple-authentication",
       [
         "expo-location",
         {

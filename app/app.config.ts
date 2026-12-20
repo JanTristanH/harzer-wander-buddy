@@ -33,6 +33,18 @@ export function resolveBackendUrl(envValue?: string) {
   return candidate.replace(/\/+$/, '');
 }
 
+/**
+ * App Review 4.8: Bietet ein iOS-Release einen fremden Social Login an, muss
+ * Sign in with Apple als gleichwertige private Option daneben stehen.
+ */
+export function assertIosAppleSignInOffered(env: BuildEnvironment) {
+  if (env.EAS_BUILD_PLATFORM !== 'ios' || !['preview', 'production'].includes(env.EAS_BUILD_PROFILE || '')) return;
+  const providers = (env.EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS || '').split(',').map(provider => provider.trim()).filter(Boolean);
+  if (providers.some(provider => provider !== 'apple') && !providers.includes('apple')) {
+    throw new Error('iOS builds with social login require "apple" in EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS (App Review 4.8).');
+  }
+}
+
 export function createExpoConfig(
   env: BuildEnvironment = process.env,
   baseConfig: ExpoConfig = config
@@ -47,6 +59,7 @@ export function createExpoConfig(
       throw new Error('EAS SSO builds require explicit HTTPS backend, Supabase project URL and Publishable-Key.');
     }
   }
+  assertIosAppleSignInOffered(env);
   const androidGoogleMapsApiKey = env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim();
   const isAndroidEasBuild = env.EAS_BUILD_PLATFORM === 'android';
   const optimizeAndroidPreview = env.HWB_ANDROID_PREVIEW === '1';

@@ -14,6 +14,20 @@ jest.mock('expo-router', () => ({
 let mockRequestedMode: string | undefined;
 let mockSave: string | undefined;
 
+jest.mock('expo-apple-authentication', () => {
+  const { Pressable, Text } = jest.requireActual('react-native');
+  return {
+    AppleAuthenticationButtonStyle: { WHITE_OUTLINE: 1 },
+    AppleAuthenticationButtonType: { SIGN_IN: 0, SIGN_UP: 2 },
+    // Der Systembutton beschriftet sich nativ; hier reicht ein lesbares Abbild.
+    AppleAuthenticationButton: ({ buttonType, buttonStyle, onPress }: { buttonType: number; buttonStyle: number; onPress: () => void }) => (
+      <Pressable accessibilityRole="button" onPress={onPress}>
+        <Text>{`Apple-Systembutton ${buttonType === 2 ? 'SIGN_UP' : 'SIGN_IN'} ${buttonStyle === 1 ? 'WHITE_OUTLINE' : buttonStyle}`}</Text>
+      </Pressable>
+    ),
+  };
+});
+
 jest.mock('@/lib/onboarding-plan-draft', () => ({ readOnboardingPlanDraft: jest.fn().mockResolvedValue(null) }));
 
 jest.mock('@/lib/auth', () => ({
@@ -237,11 +251,12 @@ it('shows configured social providers below the email form and starts the provid
   mockUseAuth.mockReturnValue(buildAuth({ loginWithProvider }));
   render(<LoginScreen />);
   expect(screen.getByText('Mit Social Account anmelden')).toBeTruthy();
-  expect(screen.getByText('Mit Apple anmelden')).toBeTruthy();
+  expect(screen.getByText('Apple-Systembutton SIGN_IN WHITE_OUTLINE')).toBeTruthy();
+  expect(screen.queryByText('Mit Apple anmelden')).toBeNull();
   fireEvent.press(screen.getByText('Mit Google anmelden'));
   expect(loginWithProvider).toHaveBeenCalledWith('google');
   fireEvent.press(screen.getByRole('tab', { name: 'Registrieren' }));
-  fireEvent.press(screen.getByText('Mit Apple registrieren'));
+  fireEvent.press(screen.getByText('Apple-Systembutton SIGN_UP WHITE_OUTLINE'));
   expect(loginWithProvider).toHaveBeenLastCalledWith('apple');
   fireEvent.press(screen.getByRole('tab', { name: 'Anmelden' }));
   expect(screen.getByText('Mit Google anmelden')).toBeTruthy();

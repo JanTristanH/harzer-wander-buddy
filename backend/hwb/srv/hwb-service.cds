@@ -373,7 +373,7 @@ service api @(requires: 'authenticated-user') {
     action reviewProfilePicture(userId : String, picture : String, hash : String, approve : Boolean) returns String;
 
     action exportMyData() returns LargeString;
-    action deleteMyAccount(confirmation : String) returns String;
+    action deleteMyAccount(confirmation : String, appleAuthorizationCode : String) returns String;
 
     function getCurrentUser()                                          returns Users;
 

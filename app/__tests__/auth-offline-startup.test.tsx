@@ -99,6 +99,22 @@ it('marks password recovery so the login route shows the password update form', 
   await waitFor(() => expect(hook.result.current.passwordRecovery).toBe(true));
 });
 
+it('stays loaded when a new account gets its Apple name, so the onboarding can keep adopting the planned round', async () => {
+  (fetchCurrentUserProfile as jest.Mock).mockResolvedValue({ id: 'internal-alice', name: 'Wanderbuddy', onboardingCompleted: false });
+  const hook = renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+  await act(async () => { mockAuthListener('SIGNED_IN', session('alice')); });
+  await waitFor(() => expect(hook.result.current.currentUserProfile?.id).toBe('internal-alice'));
+  expect(hook.result.current.isLoading).toBe(false);
+  (fetchCurrentUserProfile as jest.Mock).mockReturnValue(new Promise(() => {}));
+  await act(async () => {
+    mockAuthListener('USER_UPDATED', session('alice'));
+    await new Promise(resolve => setTimeout(resolve, 20));
+  });
+  expect(hook.result.current.isLoading).toBe(false);
+  expect(hook.result.current.isAuthenticated).toBe(true);
+});
+
 describe.each(['android', 'ios'])('%s Google login', platform => {
   const originalOS = Platform.OS;
   const originalClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
