@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
 import { BuddyBackdrop, PageButton, PageShell } from '@/components/page-shell';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
-import { loadImagePicker, readPhoto } from '@/lib/booklet-photo';
+import { loadImagePicker, readPhoto, readUprightPhoto } from '@/lib/booklet-photo';
 import { useAuth } from '@/lib/auth';
 import { createStampings, type Stampbox } from '@/lib/api';
 import { useAuthorizedRequest, useStampsOverviewQuery } from '@/lib/queries';
@@ -116,7 +116,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
       if (result.canceled) return;
       const next = [...batch];
       for (const asset of result.assets) {
-        next.push({ uri: asset.uri, spread: asset.width >= asset.height, first: nextFirst(next) });
+        next.push({ uri: asset.uri, spread: asset.width >= asset.height, auto: true, first: nextFirst(next) });
       }
       setBatch(next);
     } catch {
@@ -134,7 +134,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
       const photo = await manipulateAsync(batch[i].uri, [{ rotate: 90 }],
         { format: SaveFormat.JPEG, compress: 0.96 });
       if (photo.uri.startsWith('blob:')) urls.current.add(photo.uri);
-      setBatch(editCapture(batch, i, { uri: photo.uri, spread: photo.width >= photo.height }));
+      setBatch(editCapture(batch, i, { uri: photo.uri, spread: photo.width >= photo.height, auto: true }));
     } catch {
       setMessage('Das Bild konnte nicht gedreht werden.');
     } finally {
@@ -146,19 +146,27 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
     const results: ScanPage[] = [];
     let number = 0;
     setMessage('');
+    let current = batch;
     try {
-      for (const [i, capture] of batch.entries()) {
+      for (let i = 0; i < current.length; i++) {
+        let capture = current[i];
         number = i + 1;
         const previous = pages.filter(item => item.source === capture);
         if (previous.length) {
           results.push(...previous);
           continue;
         }
-        setBusy(`Foto ${i + 1} von ${batch.length} auswerten …`);
-        const photo = await readPhoto(capture.uri);
+        setBusy(`Foto ${i + 1} von ${current.length} auswerten …`);
+        const photo = await readUprightPhoto(capture.uri);
         if (photo.uri.startsWith('blob:')) urls.current.add(photo.uri);
+        // A sideways booklet in a portrait photo is a spread once turned upright.
+        if (capture.auto && photo.turns % 2) {
+          current = editCapture(current, i, { spread: !capture.spread, auto: false });
+          capture = current[i];
+        }
         results.push(...scanPages(capture, photo.pixels, photo.uri));
       }
+      setBatch(current);
       setPages(results);
       go(0);
     } catch {
@@ -303,7 +311,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
               </View>
               <View style={styles.grow}>
                 <Text>Foto {i + 1}</Text>
-                <Pressable accessibilityRole="button" onPress={() => setBatch(editCapture(batch, i, { spread: !item.spread }))}>
+                <Pressable accessibilityRole="button" onPress={() => setBatch(editCapture(batch, i, { spread: !item.spread, auto: false }))}>
                   <Text style={styles.link}>{item.spread ? 'Doppelseite' : 'Einzelseite'}</Text>
                 </Pressable>
               </View>
