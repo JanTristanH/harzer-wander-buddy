@@ -20,6 +20,8 @@ jest.mock('react-native-worklets', () => {
 
 // Settle animations finish only when the test says so; a newer animation interrupts older ones.
 const mockAnimations: { toValue: number; callback?: (finished: boolean) => void }[] = [];
+// When set, a new animation reports this value as its current position, as if it had just started.
+const mockInFlight: { at: number | null } = { at: null };
 jest.mock('react-native-reanimated', () => {
   const mock = require('react-native-reanimated/mock');
   const { useRef } = require('react');
@@ -39,7 +41,7 @@ jest.mock('react-native-reanimated', () => {
     },
     withTiming: (toValue: number, _config: unknown, callback?: (finished: boolean) => void) => {
       mockAnimations.push({ toValue, callback });
-      return toValue;
+      return mockInFlight.at ?? toValue;
     },
   };
 });
@@ -62,6 +64,9 @@ function Pager() {
     <>
       <Pressable accessibilityRole="button" onPress={() => pager.goTo(0)}>
         <Text>Zur ersten</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => pager.goTo(2)}>
+        <Text>Zur dritten</Text>
       </Pressable>
       {/* Re-render on demand: the mocked animated styles are only evaluated on render. */}
       <Pressable accessibilityRole="button" onPress={() => setTick(tick + 1)}>
@@ -122,6 +127,7 @@ async function finishAnimations() {
 
 beforeEach(() => {
   onIndexChange.mockClear();
+  mockInFlight.at = null;
   mockJsThread.hold = false;
   mockJsThread.queue.length = 0;
 });
@@ -231,6 +237,32 @@ it('ignores a queued swipe commit once a tap has chosen another page', async () 
   fireEvent.press(screen.getByText('Zur ersten'));
   mockJsThread.hold = false;
   await act(async () => mockJsThread.queue.splice(0).forEach((run) => run()));
+  expect(mockAnimations.at(-1)?.toValue).toBe(0);
+  await finishAnimations();
+  expect(onIndexChange).not.toHaveBeenCalled();
+  expect(hidden('Erste')).toBe(false);
+});
+
+it('springs back when a flick goes against the drag', async () => {
+  await renderPager();
+  await act(async () => swipe([-120, -240]));
+  await finishAnimations();
+  expect(onIndexChange).toHaveBeenLastCalledWith(1);
+  // Drag towards page 2, change your mind and flick back, releasing short of the middle.
+  await act(async () => swipe([-150, -80], 600));
+  expect(mockAnimations.at(-1)?.toValue).toBe(1);
+  await finishAnimations();
+  expect(onIndexChange).toHaveBeenCalledTimes(1);
+  expect(hidden('Zweite')).toBe(false);
+});
+
+it('measures a swipe from the page it picked up during a tap animation', async () => {
+  await renderPager();
+  // Tap the third tab and catch the animation right after it left the first page.
+  mockInFlight.at = 0.15;
+  fireEvent.press(screen.getByText('Zur dritten'));
+  mockInFlight.at = null;
+  await act(async () => swipe([20, 40]));
   expect(mockAnimations.at(-1)?.toValue).toBe(0);
   await finishAnimations();
   expect(onIndexChange).not.toHaveBeenCalled();

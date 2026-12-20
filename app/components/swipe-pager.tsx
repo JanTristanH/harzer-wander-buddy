@@ -94,15 +94,17 @@ export function useSwipePager({
     .onFinalize(({ translationX, velocityX }, success) => {
       if (!dragging.get()) return;
       dragging.set(false);
-      const from = target.get();
       if (!success) {
-        settle(from);
+        settle(target.get());
         return;
       }
+      // Measure from the page the finger picked up, not from where an interrupted animation was heading.
+      const from = Math.max(0, Math.min(last, Math.round(start.get())));
       const offset = position.get() - from;
       let direction = Math.abs(offset) >= 0.5 ? Math.sign(offset) : 0;
       if (Math.abs(velocityX) > FLICK_VELOCITY && Math.abs(translationX) >= FLICK_DISTANCE) {
-        direction = velocityX < 0 ? 1 : -1;
+        // A flick against the drag direction cancels the swipe.
+        direction = Math.sign(velocityX) === Math.sign(translationX) ? (velocityX < 0 ? 1 : -1) : 0;
       }
       // One page per swipe, never past the first or last tab.
       settle(Math.max(0, Math.min(last, from + direction)));
