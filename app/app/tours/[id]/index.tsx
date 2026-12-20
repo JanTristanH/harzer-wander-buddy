@@ -1,7 +1,7 @@
 import { geometry } from '@/lib/map-marker-style';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
-import { AppColors, Fonts, Layout } from '@/constants/theme';
+import { AppColors, BuddyColors, Fonts, Layout } from '@/constants/theme';
 import TourScreen from '@/components/tour-screen';
 import { buildGoogleMapsDirectionsUrl, buildTourShareUrl } from '@/lib/tour-links';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
@@ -962,6 +962,9 @@ function ClassicTourEditor() {
   const deleteTourMutation = useDeleteTourMutation(tourId);
   const updateTourNameMutation = useUpdateTourNameMutation(tourId);
   const updateTourMutation = useUpdateTourByPOIListMutation(tourId);
+  // Stable across renders; depending on the whole mutation object re-created the
+  // autosave chain on every status change and retried failed saves endlessly.
+  const updateTourMutateAsync = updateTourMutation.mutateAsync;
 
   const [draftPoiIds, setDraftPoiIds] = useState<string[]>([]);
   const [lastPersistedPoiIds, setLastPersistedPoiIds] = useState<string[]>([]);
@@ -984,6 +987,9 @@ function ClassicTourEditor() {
   });
   const [liveTourMetrics, setLiveTourMetrics] = useState<LiveTourMetrics | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  // POI list whose route save failed. saveStatus is shared with the rename
+  // autosave, so route-specific state must not be derived from it alone.
+  const [failedRouteSavePoiIds, setFailedRouteSavePoiIds] = useState<string[] | null>(null);
   const [livePathEntries, setLivePathEntries] = useState<TourPathEntry[]>([]);
   const [lastSaveErrorCode, setLastSaveErrorCode] = useState<403 | 404 | 422 | null>(null);
   const [blockingErrorCode, setBlockingErrorCode] = useState<403 | 404 | null>(null);
@@ -1104,6 +1110,7 @@ function ClassicTourEditor() {
     setLastSaveErrorCode(null);
     setStatusMessage(null);
     setSaveStatus('idle');
+    setFailedRouteSavePoiIds(null);
     setIsSaveSuccessToastVisible(false);
     setIsEditMode(false);
     setSelectedExternalPlace(null);
@@ -1442,11 +1449,12 @@ function ClassicTourEditor() {
     blockingErrorCode === 404;
   // The route geometry only arrives with the autosave response, so mark the
   // drawn route as outdated from the moment the stop list changes.
+  const didRouteSaveFailForDraft =
+    failedRouteSavePoiIds !== null && arraysEqual(failedRouteSavePoiIds, draftPoiIds);
   const isRouteUpdating =
     !editingBlocked &&
     draftPoiIds.length >= 2 &&
-    saveStatus !== 'error' &&
-    (hasPendingChanges || saveStatus === 'saving' || saveStatus === 'pending');
+    (updateTourMutation.isPending || (hasPendingChanges && !didRouteSaveFailForDraft));
   const selectedItemInTourCount = selectedMapItem
     ? (draftPoiStats.positionsById.get(selectedMapItem.ID.toLowerCase()) ?? []).length
     : 0;
@@ -2144,7 +2152,8 @@ function ClassicTourEditor() {
 
       try {
         requireOnlineForWrite(canPerformWrites, 'Tour kann nur online gespeichert werden.');
-        const response = await updateTourMutation.mutateAsync({ poiIds });
+        const response = await updateTourMutateAsync({ poiIds });
+        setFailedRouteSavePoiIds(null);
         const draftChangedSinceRequest = !arraysEqual(latestDraftPoiIdsRef.current, poiIds);
         if (!draftChangedSinceRequest) {
           setLivePathEntries(response.path ?? []);
@@ -2179,6 +2188,7 @@ function ClassicTourEditor() {
         return true;
       } catch (nextError) {
         setSaveStatus('error');
+        setFailedRouteSavePoiIds(poiIds);
 
         if (isNetworkUnavailableError(nextError)) {
           setStatusMessage(nextError.message);
@@ -2215,7 +2225,7 @@ function ClassicTourEditor() {
         return false;
       }
     },
-    [canPerformWrites, editingBlocked, isEditMode, refetch, updateTourMutation]
+    [canPerformWrites, editingBlocked, isEditMode, refetch, updateTourMutateAsync]
   );
 
   const triggerAutoSave = useCallback(
@@ -2295,6 +2305,12 @@ function ClassicTourEditor() {
 
     if (poiAutosaveDebounceTimeoutRef.current) {
       clearTimeout(poiAutosaveDebounceTimeoutRef.current);
+      poiAutosaveDebounceTimeoutRef.current = null;
+    }
+
+    // A failed list is only saved again after a new change or via "Fertig".
+    if (didRouteSaveFailForDraft) {
+      return;
     }
 
     poiAutosaveDebounceTimeoutRef.current = setTimeout(() => {
@@ -2309,6 +2325,7 @@ function ClassicTourEditor() {
       }
     };
   }, [
+    didRouteSaveFailForDraft,
     draftPoiIds,
     isEditMode,
     editingBlocked,
@@ -3044,7 +3061,7 @@ function ClassicTourEditor() {
             accessibilityRole="progressbar"
             accessibilityLabel="Route wird aktualisiert"
             style={styles.routeUpdatingPill}>
-            <ActivityIndicator color={AppColors.primary} size="small" />
+            <ActivityIndicator color={BuddyColors.primary} size="small" />
             <Text style={styles.routeUpdatingLabel}>Route wird aktualisiert …</Text>
           </View>
         ) : null}
@@ -4114,14 +4131,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: AppColors.surface,
-    shadowColor: AppColors.shadow,
+    backgroundColor: BuddyColors.card,
+    borderWidth: 1,
+    borderColor: BuddyColors.border,
+    shadowColor: BuddyColors.titleText,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
     elevation: 3,
   },
-  routeUpdatingLabel: { color: AppColors.textSecondary, fontSize: 12, fontWeight: '600' },
+  routeUpdatingLabel: { color: BuddyColors.body, fontSize: 12, fontWeight: '600' },
   routeLegendLabel: { color: '#263526', fontSize: 12, fontWeight: '600' },
   emptyMapCard: { height: 460 },
   mapCard: {

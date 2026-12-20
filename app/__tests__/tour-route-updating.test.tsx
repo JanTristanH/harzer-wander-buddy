@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
+import { Alert } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import TourDetailScreen from '@/app/tours/[id]/index';
@@ -122,7 +123,8 @@ jest.mock('@/lib/queries', () => ({
   useMapDataQuery: () => mockMapQuery,
   useDeleteTourMutation: () => mockDeleteMutation,
   useUpdateTourNameMutation: () => mockNameMutation,
-  useUpdateTourByPOIListMutation: () => mockUpdateTourMutation,
+  // A fresh object per render, like React Query's useMutation result.
+  useUpdateTourByPOIListMutation: () => ({ ...mockUpdateTourMutation }),
 }));
 
 function renderScreen() {
@@ -180,4 +182,64 @@ test('adding a POI confirms immediately and shows a route loading indicator unti
   });
 
   expect(screen.queryByTestId('tour-route-updating')).toBeNull();
+});
+
+test('editing the tour name alone does not show the route loading indicator', async () => {
+  const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const failingNameMutation = {
+    isPending: false,
+    isError: false,
+    mutateAsync: jest.fn(() => Promise.reject(new Error('Serverfehler'))),
+  };
+  mockNameMutation = failingNameMutation;
+  renderScreen();
+  const nameInput = await screen.findByDisplayValue('Brockenrunde');
+  jest.useFakeTimers();
+
+  fireEvent.changeText(nameInput, '');
+  expect(screen.queryByTestId('tour-route-updating')).toBeNull();
+
+  fireEvent(nameInput, 'blur');
+  await act(async () => {
+    jest.advanceTimersByTime(2500);
+  });
+  expect(screen.queryByTestId('tour-route-updating')).toBeNull();
+
+  fireEvent.changeText(nameInput, 'Harzrunde');
+  await act(async () => {
+    jest.advanceTimersByTime(2500);
+  });
+  expect(failingNameMutation.mutateAsync).toHaveBeenCalledWith({ name: 'Harzrunde' });
+  expect(alertSpy).toHaveBeenCalledWith('Name konnte nicht gespeichert werden', 'Serverfehler');
+  expect(screen.queryByTestId('tour-route-updating')).toBeNull();
+  expect(mockUpdateTour).not.toHaveBeenCalled();
+  alertSpy.mockRestore();
+});
+
+test('a failed route save is not retried automatically and hides the loading indicator', async () => {
+  mockUpdateTour.mockImplementation(() => Promise.reject(new Error('Serverfehler')));
+  renderScreen();
+  jest.useFakeTimers();
+
+  fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
+  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  expect(screen.getByTestId('tour-route-updating')).toBeTruthy();
+
+  for (let tick = 0; tick < 5; tick += 1) {
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+  }
+
+  expect(mockUpdateTour).toHaveBeenCalledTimes(1);
+  expect(screen.getAllByText('Speichern fehlgeschlagen').length).toBeGreaterThan(0);
+  expect(screen.queryByTestId('tour-route-updating')).toBeNull();
+
+  fireEvent.press(screen.getByLabelText('2 • Torfhaus'));
+  fireEvent.press(screen.getByLabelText('Nochmals hinzufügen'));
+  expect(screen.getByTestId('tour-route-updating')).toBeTruthy();
+  await act(async () => {
+    jest.advanceTimersByTime(1000);
+  });
+  expect(mockUpdateTour).toHaveBeenCalledTimes(2);
 });
