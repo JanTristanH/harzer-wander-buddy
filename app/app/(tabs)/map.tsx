@@ -69,7 +69,7 @@ import { useHikingGroup } from '@/lib/hiking-group';
 import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { selectMapMarker } from '@/lib/map-marker-selection';
 import { geometry, resolveMapMarkerLabelStyle } from '@/lib/map-marker-style';
-import { centeredPointRegion, isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, planNearestMarkerView, withMarkerMargin } from '@/lib/map-viewport';
+import { centeredPointRegion, isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, nearestMarkerTargets, planNearestMarkerView, withMarkerMargin } from '@/lib/map-viewport';
 import { canCreateMapVisit, getMapPrimaryActionLabel } from '@/lib/map-stamp-action';
 import {
   isNetworkUnavailableError,
@@ -875,9 +875,11 @@ export default function MapScreen() {
     explicitFilter: Boolean(stampTheme || searchQuery.trim() || visitFilter !== 'all' || badgeGoalId) });
   const revealedSpecialStampId = stampType === 'auto' && !specialStampsVisible &&
     stampItems.some((item) => item.special && item.id === selectedItemId) ? selectedItemId : null;
-  const visibleStampItems = useMemo(() => {
+  // Stamps that match the active filters at any zoom; automatic special stamps are only
+  // shown at detail zoom and are filtered by zoom below.
+  const filterMatchingStampItems = useMemo(() => {
     return stampItems.filter((item) => {
-      if ((item.special ? !specialStampsVisible && revealedSpecialStampId !== item.id : stampType === 'special') ||
+      if ((item.special ? stampType === 'regular' : stampType === 'special') ||
         (stampTheme && !item.themes.includes(stampTheme))) return false;
       if (!showStamps) {
         return false;
@@ -897,7 +899,16 @@ export default function MapScreen() {
 
       return true;
     });
-  }, [showStamps, stampItems, visitFilter, stampType, stampTheme, specialStampsVisible, revealedSpecialStampId, badgeGoalId, badgeGoal, goalStampIds]);
+  }, [showStamps, stampItems, visitFilter, stampType, stampTheme, badgeGoalId, badgeGoal, goalStampIds]);
+  const visibleStampItems = useMemo(() => filterMatchingStampItems.filter(item =>
+    !item.special || specialStampsVisible || revealedSpecialStampId === item.id
+  ), [filterMatchingStampItems, specialStampsVisible, revealedSpecialStampId]);
+  // Automatic special stamps only stay visible at detail zoom without an explicit filter.
+  const specialsDetailOnly = !isMapStampVisible({ special: true, type: stampType, longitudeDelta: Infinity,
+    explicitFilter: Boolean(stampTheme || searchQuery.trim() || visitFilter !== 'all' || badgeGoalId) });
+  const nearestTargets = useMemo(() => nearestMarkerTargets(
+    filterMatchingStampItems, showParking ? parkingItems : [], specialsDetailOnly
+  ), [filterMatchingStampItems, parkingItems, showParking, specialsDetailOnly]);
 
   const parkingVisibleAtZoom = region.longitudeDelta < PARKING_HIDE_LONGITUDE_DELTA;
   const nativeDetail = Platform.OS !== 'web' && parkingVisibleAtZoom;
@@ -957,20 +968,14 @@ export default function MapScreen() {
 
   // Zoom out only as far as the nearest matching points; reset filters when none match.
   function showNearestMarkers() {
-    let targets = visibleItems;
-    // Automatic special stamps only stay visible at detail zoom without an explicit filter.
-    let specialsDetailOnly = !isMapStampVisible({ special: true, type: stampType, longitudeDelta: Infinity,
-      explicitFilter: Boolean(stampTheme || searchQuery.trim() || visitFilter !== 'all' || badgeGoalId) });
+    let targets = nearestTargets;
+    // Reset only when no point matches the filters at any zoom.
     if (!targets.length) {
       resetFilters();
-      targets = allItems;
-      specialsDetailOnly = true;
+      targets = nearestMarkerTargets(stampItems, parkingItems, true);
     }
     const { latitude, longitude } = regionRef.current;
-    const plan = planNearestMarkerView(targets.map(item => ({
-      coordinate: item.coordinate,
-      detailOnly: item.kind === 'parking' || (item.special && specialsDetailOnly),
-    })), { latitude, longitude }, NEAREST_MARKER_COUNT);
+    const plan = planNearestMarkerView(targets, { latitude, longitude }, NEAREST_MARKER_COUNT);
     if (plan.length === 1) {
       suppressSelectionSheetCompactionForAutoZoom();
       mapRef.current?.animateToRegion(centeredPointRegion(plan[0]), 250);
@@ -2519,11 +2524,11 @@ export default function MapScreen() {
             </Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={visibleItems.length ? 'Nächste Kartenpunkte anzeigen' : 'Filter entfernen und nächste Kartenpunkte anzeigen'}
+              accessibilityLabel={nearestTargets.length ? 'Nächste Kartenpunkte anzeigen' : 'Filter entfernen und nächste Kartenpunkte anzeigen'}
               hitSlop={8}
               onPress={showNearestMarkers}
               style={({ pressed }) => [styles.emptyBannerButton, pressed && styles.pressed]}>
-              <Text style={styles.resetLabel}>{visibleItems.length ? 'Nächste zeigen' : 'Filter entfernen'}</Text>
+              <Text style={styles.resetLabel}>{nearestTargets.length ? 'Nächste zeigen' : 'Filter entfernen'}</Text>
             </Pressable>
           </View>
         ) : null}

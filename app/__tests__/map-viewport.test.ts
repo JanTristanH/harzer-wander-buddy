@@ -8,6 +8,7 @@ import {
   isMapViewportEmpty,
   markerWindowRegion,
   markersInWindow,
+  nearestMarkerTargets,
   planNearestMarkerView,
   withMarkerMargin,
 } from '@/lib/map-viewport';
@@ -190,5 +191,23 @@ describe('native detail marker window', () => {
     // A wide 1920×600 web map at this delta shows only about ±0.008° latitude.
     const wideMap = { ...focus, latitudeDelta: 0.016 };
     expect(isMapViewportEmpty([{ coordinate: marker }], wideMap)).toBe(false);
+  });
+
+  it('keeps a parking-only filter at overview zoom and focuses the nearest parking spot', () => {
+    // Stamps off, parking on: no marker is visible at overview zoom, but parking still matches.
+    const center = { latitude: region.latitude, longitude: region.longitude };
+    const parking = { latitude: 51.7, longitude: 10.7 };
+    const targets = nearestMarkerTargets([], [{ coordinate: parking }], true);
+    expect(targets).toEqual([{ coordinate: parking, detailOnly: true }]);
+    expect(planNearestMarkerView(targets, center, 3)).toEqual([parking]);
+  });
+
+  it('marks automatic special stamps as detail-only unless an explicit filter reveals them', () => {
+    const stamps = [
+      { coordinate: { latitude: 51.7, longitude: 10.6 }, special: true },
+      { coordinate: { latitude: 51.8, longitude: 10.6 }, special: false },
+    ];
+    expect(nearestMarkerTargets(stamps, [], true).map(target => target.detailOnly)).toEqual([true, false]);
+    expect(nearestMarkerTargets(stamps, [], false).map(target => target.detailOnly)).toEqual([false, false]);
   });
 });

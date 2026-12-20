@@ -99,6 +99,20 @@ function flatDistance(center: MapCoordinate, { latitude, longitude }: MapCoordin
 
 export type NearestMarkerTarget = { coordinate: MapCoordinate; detailOnly: boolean };
 
+// Candidates for "show nearest": every marker that matches the filters at some zoom.
+// Parking only exists at detail zoom; automatic special stamps too unless an
+// explicit filter reveals them.
+export function nearestMarkerTargets(
+  stamps: readonly { coordinate: MapCoordinate; special: boolean }[],
+  parking: readonly { coordinate: MapCoordinate }[],
+  specialsDetailOnly: boolean
+): NearestMarkerTarget[] {
+  return [
+    ...stamps.map(({ coordinate, special }) => ({ coordinate, detailOnly: special && specialsDetailOnly })),
+    ...parking.map(({ coordinate }) => ({ coordinate, detailOnly: true })),
+  ];
+}
+
 // Plan a camera move that shows the nearest markers without zooming out too far.
 // Detail-only markers (parking, automatic special stamps) vanish at overview zoom,
 // so they are never fitted together with distant points: if one is nearest, the
