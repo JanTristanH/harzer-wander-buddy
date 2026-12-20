@@ -260,7 +260,7 @@ test("stations show the editor's order badges, status and leg metrics without im
   mockStamps = [{ ID: "s", hasVisited: true }];
   mockPath = [
     { rank: 2, travelTime: { fromPoi: "s", toPoi: "p", durationSeconds: 1500, distanceMeters: 2000, elevationGain: 5, elevationLoss: 140, positionString: "10.61;51.8;0;10.6;51.7;0" } },
-    { rank: 1, travelTime: { fromPoi: "p", toPoi: "s", durationSeconds: 1800, distanceMeters: 2100, elevationGain: 150, elevationLoss: 10, positionString: "10.6;51.7;0;10.61;51.8;0" } },
+    { rank: 1, travelTime: { fromPoi: "p", toPoi: "s", durationSeconds: 1801, distanceMeters: 2100, elevationGain: 150, elevationLoss: 10, positionString: "10.6;51.7;0;10.61;51.8;0" } },
   ];
   render(<TourScreen />);
   expect(screen.getAllByTestId("tour-stop-order-badge").map((badge) => badge.props.children[1].props.children))
@@ -269,9 +269,11 @@ test("stations show the editor's order badges, status and leg metrics without im
   expect(screen.getAllByText("Parkplatz")).toHaveLength(2);
   expect(screen.getByText("Besucht")).toBeTruthy();
   expect(screen.getByText("Startpunkt")).toBeTruthy();
-  expect(screen.getByText("30 Min. · 2,1 km · ↑ 150 m · ↓ 10 m")).toBeTruthy();
-  expect(screen.getByText("25 Min. · 2,0 km · ↑ 5 m · ↓ 140 m")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Ziel: Parkplatz am Wald öffnen" })).toBeTruthy();
+  expect(screen.getByText("30 min • 2,1 km • ↑150 m • ↓10 m")).toBeTruthy();
+  expect(screen.getByText("25 min • 2,0 km • ↑5 m • ↓140 m")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Start A: Parkplatz am Wald, Parkplatz, Startpunkt. Öffnen" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Station 1 B: #9 · Brocken, Besucht, Etappe 30 min, 2,1 km, Aufstieg 150 m, Abstieg 10 m. Öffnen" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Ziel C: Parkplatz am Wald, Parkplatz, Etappe 25 min, 2,0 km, Aufstieg 5 m, Abstieg 140 m. Öffnen" })).toBeTruthy();
   // The round trip starts and ends at the parking lot, so its map badge names both positions.
   expect(screen.getAllByTestId("tour-map-order-badge").map((badge) => badge.props.children[1].props.children))
     .toEqual(["A/C", "B"]);

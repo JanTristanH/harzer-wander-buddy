@@ -8,13 +8,15 @@ import { StampNoticeBadge } from "@/components/stamp-notice-badge";
 import { useStampsOverviewQuery } from "@/lib/queries";
 import { ROUTE_ORDER_BADGE_COLOR, TourRouteMap } from "@/components/tour-planner-ui";
 import {
-  formatRouteLeg,
   formatRouteOrder,
   formatTourDistance,
   formatTourDuration,
   routeName,
+  routeStopAccessibilityLabel,
   routeStopEntries,
+  routeStopLegLabel,
   routeStopStatus,
+  routeStopTitle,
 } from "@/lib/tour-automation";
 
 type Props = {
@@ -366,7 +368,8 @@ export function TourExperience({
           </div>
           <h3 style={{ fontSize: 17, margin: "18px 0 10px" }}>Stationen</h3>
           <ol style={{ listStyle: "none", padding: 0, margin: 0 }}>
-            {stops.map(({ point, position, leg }, i) => {
+            {stops.map((entry, i) => {
+            const { point, position } = entry;
               const stamp = stampsById.get(point.ID);
               const order = formatRouteOrder(position);
               const status = routeStopStatus(point, stamp);
@@ -383,7 +386,7 @@ export function TourExperience({
               >
                 <button
                   type="button"
-                  aria-label={`${i === 0 ? "Start" : i === stops.length - 1 ? "Ziel" : `Station ${i}`}: ${point.name} öffnen`}
+                  aria-label={routeStopAccessibilityLabel(entry, i, stops.length, status)}
                   onClick={() =>
                     router.push(
                       `/${point.poiType === "parking" ? "parking" : "stamps"}/${encodeURIComponent(point.ID)}` as never,
@@ -430,10 +433,7 @@ export function TourExperience({
                   </span>
                   <span style={{ fontSize: 14, lineHeight: 1.4, flex: 1 }}>
                     <span style={{ fontWeight: 600 }}>
-                      {point.poiType !== "parking" && point.stampNumber
-                        ? `#${point.stampNumber} · `
-                        : ""}
-                      {point.name}
+                      {routeStopTitle(point)}
                     </span>
                     <StampNoticeBadge value={stamp?.activeNotices} />
                     {status && (
@@ -442,7 +442,7 @@ export function TourExperience({
                       </small>
                     )}
                     <small style={{ display: "block", color: "#4d6d56", fontSize: 12 }}>
-                      {formatRouteLeg(leg)}
+                      {routeStopLegLabel(entry)}
                     </small>
                   </span>
                 </button>

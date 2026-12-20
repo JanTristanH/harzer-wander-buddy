@@ -17,13 +17,15 @@ import { StampNoticeBadge } from "@/components/stamp-notice-badge";
 import { useStampsOverviewQuery } from "@/lib/queries";
 import { TourRouteMap, PlannerButton, ROUTE_ORDER_BADGE_COLOR } from "@/components/tour-planner-ui";
 import {
-  formatRouteLeg,
   formatRouteOrder,
   formatTourDistance,
   formatTourDuration,
   routeName,
+  routeStopAccessibilityLabel,
   routeStopEntries,
+  routeStopLegLabel,
   routeStopStatus,
+  routeStopTitle,
 } from "@/lib/tour-automation";
 type Props = {
   route: HikingRouteResult;
@@ -309,14 +311,15 @@ export function TourExperience({
           >
             Stationen
           </Text>
-          {stops.map(({ point, position, leg }, i) => {
+          {stops.map((entry, i) => {
+            const { point, position } = entry;
             const stamp = stampsById.get(point.ID);
             const order = formatRouteOrder(position);
             const status = routeStopStatus(point, stamp);
             return (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${i === 0 ? "Start" : i === stops.length - 1 ? "Ziel" : `Station ${i}`}: ${point.name} öffnen`}
+                accessibilityLabel={routeStopAccessibilityLabel(entry, i, stops.length, status)}
                 onPress={() =>
                   router.push(
                     `/${point.poiType === "parking" ? "parking" : "stamps"}/${encodeURIComponent(point.ID)}` as never,
@@ -331,14 +334,11 @@ export function TourExperience({
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.stopTitle}>
-                    {point.poiType !== "parking" && point.stampNumber
-                      ? `#${point.stampNumber} · `
-                      : ""}
-                    {point.name}
+                    {routeStopTitle(point)}
                   </Text>
                   <StampNoticeBadge value={stamp?.activeNotices} />
                   {status && <Text style={styles.stopMeta}>{status}</Text>}
-                  <Text style={styles.stopLeg}>{formatRouteLeg(leg)}</Text>
+                  <Text style={styles.stopLeg}>{routeStopLegLabel(entry)}</Text>
                 </View>
               </Pressable>
             );
