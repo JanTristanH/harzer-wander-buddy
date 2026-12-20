@@ -347,3 +347,31 @@ test('"Fertig" still saves the route after a failed rename was reverted', async 
   expect(mockUpdateTour).toHaveBeenLastCalledWith({ poiIds: ['stamp-1', 'stamp-2', 'stamp-3'] });
   alertSpy.mockRestore();
 });
+
+test('after a failed save, removing and re-adding the stop clears the error and saves again', async () => {
+  mockUpdateTour
+    .mockImplementationOnce(() => Promise.reject(new Error('Serverfehler')))
+    .mockImplementationOnce(() => Promise.resolve(SAVE_RESPONSE_WITH_STAMP_3));
+  renderScreen();
+  jest.useFakeTimers();
+
+  fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
+  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await advance(1000);
+  expect(mockUpdateTour).toHaveBeenCalledTimes(1);
+  expect(screen.getAllByText('Speichern fehlgeschlagen').length).toBeGreaterThan(0);
+
+  fireEvent.press(screen.getByLabelText('Aus Tour entfernen'));
+  await advance(1000);
+  expect(screen.queryAllByText('Speichern fehlgeschlagen')).toHaveLength(0);
+  expect(screen.queryByTestId('tour-route-updating')).toBeNull();
+  expect(mockUpdateTour).toHaveBeenCalledTimes(1);
+
+  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  expect(screen.getByTestId('tour-route-updating')).toBeTruthy();
+  await advance(1000);
+
+  expect(mockUpdateTour).toHaveBeenCalledTimes(2);
+  expect(mockUpdateTour).toHaveBeenLastCalledWith({ poiIds: ['stamp-1', 'stamp-2', 'stamp-3'] });
+  expect(screen.queryByTestId('tour-route-updating')).toBeNull();
+});

@@ -1458,6 +1458,15 @@ function ClassicTourEditor() {
   useEffect(() => {
     routeSyncStateRef.current = didRouteSaveFailForDraft ? 'error' : hasPendingChanges ? 'pending' : 'clean';
   }, [didRouteSaveFailForDraft, hasPendingChanges]);
+
+  // An error belongs to the list that failed. Any later change of the stops,
+  // including going back to the saved list, starts fresh, so re-adding the
+  // same stop is saved again instead of being suppressed as "already failed".
+  useEffect(() => {
+    if (routeSaveError && !arraysEqual(routeSaveError.poiIds, draftPoiIds)) {
+      setRouteSaveError(null);
+    }
+  }, [draftPoiIds, routeSaveError]);
   const selectedItemInTourCount = selectedMapItem
     ? (draftPoiStats.positionsById.get(selectedMapItem.ID.toLowerCase()) ?? []).length
     : 0;
