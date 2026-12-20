@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,7 +11,7 @@ import { useAuth } from '@/lib/auth';
 import { createStampings, type Stampbox } from '@/lib/api';
 import { useAuthorizedRequest, useStampsOverviewQuery } from '@/lib/queries';
 import {
-  bookletPage, columns, detectInk, editCapture, nextFirst, pageProjection, rows, scanPages, selectedStamps,
+  bookletPage, columns, detectInk, editCapture, indexBookletStamps, nextFirst, pageProjection, rows, scanPages, selectedStamps,
   validCorners, type Capture, type Point, type ScanPage,
 } from '@/lib/booklet-scan';
 
@@ -25,7 +25,7 @@ function Action({ label, onPress, disabled, secondary }: {
 }
 
 function PageGrid({ page, stamps, saved, onChange }: {
-  page: ScanPage; stamps: Stampbox[]; saved: string[]; onChange: (ink: boolean[]) => void;
+  page: ScanPage; stamps: ReadonlyMap<number, Stampbox>; saved: string[]; onChange: (ink: boolean[]) => void;
 }) {
   const project = pageProjection(page.corners);
   const fields = bookletPage(stamps, page.first);
@@ -88,7 +88,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
     return () => blobs.forEach(uri => URL.revokeObjectURL(uri));
   }, []);
   const page = pages[index];
-  const stamps = data?.stamps ?? [];
+  const stamps = useMemo(() => indexBookletStamps(data?.stamps ?? []), [data?.stamps]);
   const selected = selectedStamps(pages, stamps, saved);
   const ready = batch.length > 0 && batch.every(p => /^\d{1,3}$/.test(p.first) && +p.first >= 1 && +p.first <= 222);
 
@@ -229,9 +229,9 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
     try {
       const fresh = await refetch({ throwOnError: true });
       if (!fresh.data) throw new Error();
-      const available = fresh.data.stamps;
+      const available = indexBookletStamps(fresh.data.stamps);
       pending = selected.filter(stamp => {
-        const match = bookletPage(available, Number(stamp.number))[0];
+        const match = available.get(Number(stamp.number));
         if (match?.hasVisited) return false;
         if (match?.ID !== stamp.ID) throw new Error();
         return true;

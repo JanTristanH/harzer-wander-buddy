@@ -74,6 +74,14 @@ test('closing the review exits without saving or reporting success', async () =>
   expect(screen.queryByText('Zur Stempelliste')).toBeNull();
 });
 
+test('rejects the entire batch if a selected number has a different ID after refetch', async () => {
+  mockRefetch.mockResolvedValue({ data: { stamps: [mockStamps[0], { ...mockStamps[1], ID: 'new' }] } });
+  await review();
+  fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+  expect(await screen.findByText(/Es wurde nichts gespeichert/)).toBeTruthy();
+  expect(mockCreate).not.toHaveBeenCalled();
+});
+
 test('reports already collected stamps without claiming new writes', async () => {
   mockRefetch.mockResolvedValue({ data: { stamps: mockStamps.map(s => ({ ...s, hasVisited: true })) } });
   await review();

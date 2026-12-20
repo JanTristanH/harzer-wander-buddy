@@ -59,12 +59,19 @@ export function detectInk({ data, width, height }: PhotoPixels, corners = defaul
   });
 }
 
-export function bookletPage(stamps: Stampbox[], first: number) {
-  const regular = stamps.filter(s => !isSpecialStamp(s));
-  return Array.from({ length: rows * columns }, (_, i) => {
-    const matches = regular.filter(s => Number(s.number) === first + i);
-    return matches.find(s => s.hasVisited) ?? matches[0];
-  });
+export function indexBookletStamps(stamps: Stampbox[]): ReadonlyMap<number, Stampbox> {
+  const index = new Map<number, Stampbox>();
+  for (const stamp of stamps) {
+    if (isSpecialStamp(stamp)) continue;
+    const number = Number(stamp.number);
+    const current = index.get(number);
+    if (!current || (stamp.hasVisited && !current.hasVisited)) index.set(number, stamp);
+  }
+  return index;
+}
+
+export function bookletPage(index: ReadonlyMap<number, Stampbox>, first: number) {
+  return Array.from({ length: rows * columns }, (_, i) => index.get(first + i));
 }
 
 export function validCorners(points: Point[]) {
@@ -122,14 +129,15 @@ export function scanPages(photo: Capture, pixels: PhotoPixels, uri: string): Sca
   });
 }
 
-export function selectedStamps(pages: ScanPage[], stamps: Stampbox[], saved: string[]) {
+export function selectedStamps(pages: ScanPage[], index: ReadonlyMap<number, Stampbox>, saved: string[]) {
   const selection = new Map<number, Stampbox>();
   for (const page of pages) {
-    bookletPage(stamps, page.first).forEach((stamp, i) => {
-      if (page.ink[i] && stamp && !stamp.hasVisited && !saved.includes(stamp.ID)) {
-        selection.set(Number(stamp.number), stamp);
-      }
-    });
+    for (let i = 0; i < rows * columns; i++) {
+      if (!page.ink[i]) continue;
+      const number = page.first + i;
+      const stamp = index.get(number);
+      if (stamp && !stamp.hasVisited && !saved.includes(stamp.ID)) selection.set(number, stamp);
+    }
   }
   return [...selection.values()];
 }
