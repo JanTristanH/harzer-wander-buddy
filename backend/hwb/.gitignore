@@ -10,7 +10,7 @@ connection.properties
 default-*.json
 .cdsrc-private.json
 gen/
-node_modules/
+node_modules
 target/
 rnweb/
 
