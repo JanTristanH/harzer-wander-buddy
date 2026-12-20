@@ -18,6 +18,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Animated, { type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -26,6 +28,7 @@ import { TourThumbnail } from '@/components/tour-planner-ui';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { formatTourDistance, formatTourDuration, routeName } from '@/lib/tour-automation';
 import { EmptyState } from '@/components/empty-state';
+import { SwipePagerPages, usePagerChipStyles, useSwipePager } from '@/components/swipe-pager';
 import { BuddyBackdrop, GrainOverlay } from '@/components/page-shell';
 import { AppColors, BuddyColors, Layout, Radii } from '@/constants/theme';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
@@ -48,8 +51,8 @@ import { useCreateTourMutation, useToursOverviewQuery, usePointsOfInterestQuery 
 
 type FilterKey = 'mine' | 'buddy' | 'all';
 type SortKey = 'newest' | 'oldest' | 'nameAsc' | 'nameDesc';
-type ToursListItem =
-  | { type: 'controls'; key: 'controls' }
+type ToursListItem = { type: 'controls'; key: 'controls' } | { type: 'pages'; key: 'pages' };
+type ToursPageItem =
   | { type: 'empty'; key: 'empty' }
   | { type: 'tour'; key: string; tour: Tour }
   | { type: 'buddy-intro'; key: string }
@@ -62,6 +65,44 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'buddy', label: 'Buddy-Empfehlungen' },
   { key: 'all', label: 'Entdecken' },
 ];
+const LIST_ITEMS: ToursListItem[] = [
+  { type: 'controls', key: 'controls' },
+  { type: 'pages', key: 'pages' },
+];
+
+function TourFilterPill({
+  active,
+  index,
+  label,
+  onPress,
+  position,
+}: {
+  active: boolean;
+  index: number;
+  label: string;
+  onPress: () => void;
+  position: SharedValue<number>;
+}) {
+  // The green fill follows the finger, so the active filter moves with the swipe.
+  const { fill, label: text } = usePagerChipStyles(position, index, {
+    active: AppColors.background,
+    inactive: '#526452',
+  });
+
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      aria-selected={active}
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.filterPill, pressed && styles.filterPillPressed]}>
+      <Animated.View pointerEvents="none" style={[styles.filterPillFill, fill]} />
+      <Animated.Text style={[styles.filterPillLabel, active && styles.filterPillLabelActive, text]}>
+        {label}
+      </Animated.Text>
+    </Pressable>
+  );
+}
 
 const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'newest', label: 'Neueste' },
@@ -245,24 +286,11 @@ export default function ToursTabScreen() {
   const tours = useMemo(() => data ?? [], [data]);
   const sortPopoverWidth = useMemo(() => Math.min(300, Math.max(windowWidth - 32, 0)), [windowWidth]);
 
-  const filteredTours = useMemo(() => {
+  // Every filter page stays rendered so the neighbouring page is visible while swiping.
+  const searchedTours = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    return tours.filter((tour) => {
-      const matchesFilter =
-        activeFilter === 'all' ||
-        !normalizedCurrentUserId ||
-        normalizeUserId(tour.createdBy) === normalizedCurrentUserId;
-      if (!matchesFilter) {
-        return false;
-      }
-
-      if (!normalized) {
-        return true;
-      }
-
-      return tour.name.toLowerCase().includes(normalized);
-    });
-  }, [activeFilter, normalizedCurrentUserId, query, tours]);
+    return normalized ? tours.filter((tour) => tour.name.toLowerCase().includes(normalized)) : tours;
+  }, [query, tours]);
 
   const sortedTours = useMemo(() => {
     const byCreatedAtDesc = (left: Tour, right: Tour) => {
@@ -288,7 +316,7 @@ export default function ToursTabScreen() {
 
     const byNameAsc = (left: Tour, right: Tour) => left.name.localeCompare(right.name, 'de-DE');
 
-    const sorted = [...filteredTours];
+    const sorted = [...searchedTours];
 
     sorted.sort((left, right) => {
       if (activeSort === 'oldest') {
@@ -307,7 +335,14 @@ export default function ToursTabScreen() {
     });
 
     return sorted;
-  }, [activeSort, filteredTours]);
+  }, [activeSort, searchedTours]);
+  const myTours = useMemo(
+    () =>
+      normalizedCurrentUserId
+        ? sortedTours.filter((tour) => normalizeUserId(tour.createdBy) === normalizedCurrentUserId)
+        : sortedTours,
+    [normalizedCurrentUserId, sortedTours]
+  );
   const visibleSuggestions = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     // Keep the original index: it addresses the proposal in the suggestion session.
@@ -324,41 +359,46 @@ export default function ToursTabScreen() {
     return matching;
   }, [activeSort, pointsOfInterest, query, suggestions]);
 
-  const listItems = useMemo<ToursListItem[]>(() => {
-    const items: ToursListItem[] = [{ type: 'controls', key: 'controls' }];
-    if (activeFilter === 'buddy') {
-      items.push({ type: 'buddy-intro', key: 'buddy-intro' });
-      if (suggestions?.results.length && visibleSuggestions.length === 0) {
-        items.push({ type: 'empty', key: 'empty' });
-        return items;
-      }
-      items.push(...visibleSuggestions.map(({ route, index, name }) => ({ type: 'suggestion' as const, key: route.id, route, index, name })));
-      return items;
+  const pageItems = useMemo<Record<FilterKey, ToursPageItem[]>>(() => {
+    const tourItems = (list: Tour[]): ToursPageItem[] =>
+      list.length === 0
+        ? [{ type: 'empty', key: 'empty' }]
+        : list.map((tour) => ({ type: 'tour' as const, key: tour.ID, tour }));
+    const buddy: ToursPageItem[] = [{ type: 'buddy-intro', key: 'buddy-intro' }];
+    if (suggestions?.results.length && visibleSuggestions.length === 0) {
+      buddy.push({ type: 'empty', key: 'empty' });
+    } else {
+      buddy.push(
+        ...visibleSuggestions.map(({ route, index, name }) => ({
+          type: 'suggestion' as const,
+          key: route.id,
+          route,
+          index,
+          name,
+        }))
+      );
     }
-    if (sortedTours.length === 0) {
-      items.push({ type: 'empty', key: 'empty' });
-      return items;
-    }
-
-    items.push(...sortedTours.map((tour) => ({ type: 'tour' as const, key: tour.ID, tour })));
-    return items;
-  }, [activeFilter, sortedTours, suggestions, visibleSuggestions]);
+    return { mine: tourItems(myTours), buddy, all: tourItems(sortedTours) };
+  }, [myTours, sortedTours, suggestions, visibleSuggestions]);
 
   const blockingError = !data ? error : null;
-  const isMineFilter = activeFilter === 'mine';
-  const isBuddyFilter = activeFilter === 'buddy';
   const isSearching = query.trim().length > 0;
-  const emptyStateTitle = isBuddyFilter
-    ? 'Keine passenden Empfehlungen gefunden'
-    : isMineFilter ? 'Keine eigenen Touren gefunden' : 'Keine Touren gefunden';
-  const emptyStateCopy = isBuddyFilter
-    ? 'Passe die Suche an oder lass dir neue Vorschläge finden.'
-    : isMineFilter
-    ? isSearching
-      ? 'Passe die Suche an oder wechsle zu Entdecken.'
-      : 'Erstelle eine neue Tour oder wechsle zu Entdecken.'
-    : 'Passe die Suche an oder erstelle eine neue Tour.';
-  const emptyStateIllustration = isMineFilter && !isSearching ? 'emptyNotebook' : 'telescope';
+  const activeIndex = FILTERS.findIndex((filter) => filter.key === activeFilter);
+  const pager = useSwipePager({
+    count: FILTERS.length,
+    index: activeIndex,
+    onIndexChange: (index) => {
+      setActiveFilter(FILTERS[index].key);
+      // Start the new page right below the pinned controls instead of somewhere in its middle.
+      const { headerHeight, offset } = listScrollRef.current;
+      const controlsOffset = LIST_PADDING_TOP + headerHeight;
+      if (headerHeight > 0 && offset > controlsOffset) {
+        listRef.current?.scrollToOffset({ offset: controlsOffset, animated: false });
+      }
+    },
+    testID: 'tours-filter-swipe',
+  });
+
   const handleOpenTour = useCallback(
     (tour: Tour) => {
       router.push(`/tours/${encodeURIComponent(tour.ID)}` as never);
@@ -526,15 +566,68 @@ export default function ToursTabScreen() {
     );
   }
 
+  const renderPageItem = (filter: FilterKey, item: ToursPageItem) => {
+    if (item.type === 'buddy-intro') {
+      return <View style={styles.cardRow}><View style={[styles.card, { gap: 12 }]}>
+          <Text style={styles.cardTitle}>Empfehlungen von Buddy</Text>
+          <Text style={[styles.cardMeta, { fontSize: 15, lineHeight: 22 }]}>{suggestions?.results.length
+            ? `Deine ${suggestions.results.length} Vorschläge vom ${new Date(suggestions.generatedAt).toLocaleDateString('de-DE')}. Jeder Vorschlag lässt sich einzeln ansehen und speichern.`
+            : 'Wie viel Zeit hast du? Buddy findet passende Stempelrunden für dich oder deine Wandergruppe.'}</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/tours/automatic' as never)} style={styles.buddyAction}><MaterialIcons name="auto-awesome" size={18} color="#2e6b4b" /><Text style={styles.buddyActionLabel}>Neue Vorschläge finden</Text></Pressable>
+      </View></View>;
+    }
+    if (item.type === 'suggestion') {
+      return <BuddySuggestionCard route={item.route} name={item.name} saved={Boolean(suggestions?.savedTourIds[item.route.id])}
+        onPress={() => router.push({ pathname: '/tours/proposal', params: { session: suggestions?.sessionId, index: String(item.index) } } as never)} />;
+    }
+
+    if (item.type === 'empty') {
+      const isMineFilter = filter === 'mine';
+      const isBuddyFilter = filter === 'buddy';
+      const title = isBuddyFilter
+        ? 'Keine passenden Empfehlungen gefunden'
+        : isMineFilter ? 'Keine eigenen Touren gefunden' : 'Keine Touren gefunden';
+      const body = isBuddyFilter
+        ? 'Passe die Suche an oder lass dir neue Vorschläge finden.'
+        : isMineFilter
+        ? isSearching
+          ? 'Passe die Suche an oder wechsle zu Entdecken.'
+          : 'Erstelle eine neue Tour oder wechsle zu Entdecken.'
+        : 'Passe die Suche an oder erstelle eine neue Tour.';
+      return (
+        <View style={styles.emptyStateWrap}>
+          <EmptyState
+            title={title}
+            body={body}
+            image={isMineFilter && !isSearching ? 'emptyNotebook' : 'telescope'}
+            variant="discovery"
+          />
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.cardRow}>
+        <TourCard
+          groupActive={isGroupActive}
+          item={item.tour}
+          normalizedCurrentUserId={normalizedCurrentUserId}
+          onPress={() => handleOpenTour(item.tour)}
+        />
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <BuddyBackdrop />
+      <GestureDetector gesture={pager.gesture} touchAction="pan-y">
       <KeyboardViewport>
         <FlatList automaticallyAdjustKeyboardInsets
         ref={listRef}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.listContent}
-        data={listItems}
+        data={LIST_ITEMS}
         keyExtractor={(item) => item.key}
         onScroll={({ nativeEvent }) => {
           updateControlsPinned({ offset: nativeEvent.contentOffset.y });
@@ -622,26 +715,16 @@ export default function ToursTabScreen() {
 
                 <View style={styles.controlsRow}>
                   <View style={styles.filterRow}>
-                    {FILTERS.map((filter) => {
-                      const isActive = activeFilter === filter.key;
-                      return (
-                        <Pressable
-                          key={filter.key}
-                          accessibilityRole="tab"
-                          aria-selected={isActive}
-                          accessibilityState={{ selected: isActive }}
-                          onPress={() => setActiveFilter(filter.key)}
-                          style={({ pressed }) => [
-                            styles.filterPill,
-                            isActive && styles.filterPillActive,
-                            pressed && styles.filterPillPressed,
-                          ]}>
-                          <Text style={[styles.filterPillLabel, isActive && styles.filterPillLabelActive]}>
-                            {filter.label}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
+                    {FILTERS.map((filter, index) => (
+                      <TourFilterPill
+                        key={filter.key}
+                        active={activeFilter === filter.key}
+                        index={index}
+                        label={filter.label}
+                        onPress={() => pager.goTo(index)}
+                        position={pager.position}
+                      />
+                    ))}
                   </View>
                 </View>
 
@@ -650,48 +733,27 @@ export default function ToursTabScreen() {
             );
           }
 
-          if (item.type === 'buddy-intro') {
-            return <View style={styles.cardRow}><View style={[styles.card, { gap: 12 }]}>
-                <Text style={styles.cardTitle}>Empfehlungen von Buddy</Text>
-                <Text style={[styles.cardMeta, { fontSize: 15, lineHeight: 22 }]}>{suggestions?.results.length
-                  ? `Deine ${suggestions.results.length} Vorschläge vom ${new Date(suggestions.generatedAt).toLocaleDateString('de-DE')}. Jeder Vorschlag lässt sich einzeln ansehen und speichern.`
-                  : 'Wie viel Zeit hast du? Buddy findet passende Stempelrunden für dich oder deine Wandergruppe.'}</Text>
-                <Pressable accessibilityRole="button" onPress={() => router.push('/tours/automatic' as never)} style={styles.buddyAction}><MaterialIcons name="auto-awesome" size={18} color="#2e6b4b" /><Text style={styles.buddyActionLabel}>Neue Vorschläge finden</Text></Pressable>
-            </View></View>;
-          }
-          if (item.type === 'suggestion') {
-            return <BuddySuggestionCard route={item.route} name={item.name} saved={Boolean(suggestions?.savedTourIds[item.route.id])}
-              onPress={() => router.push({ pathname: '/tours/proposal', params: { session: suggestions?.sessionId, index: String(item.index) } } as never)} />;
-          }
-
-          if (item.type === 'empty') {
-            return (
-              <View style={styles.emptyStateWrap}>
-                <EmptyState
-                  title={emptyStateTitle}
-                  body={emptyStateCopy}
-                  image={emptyStateIllustration}
-                  variant="discovery"
-                />
-              </View>
-            );
-          }
-
           return (
-            <View style={styles.cardRow}>
-              <TourCard
-                groupActive={isGroupActive}
-                item={item.tour}
-                normalizedCurrentUserId={normalizedCurrentUserId}
-                onPress={() => handleOpenTour(item.tour)}
-              />
-            </View>
+            <SwipePagerPages
+              index={activeIndex}
+              pageStyle={styles.pagerPage}
+              position={pager.position}
+              width={pager.width}
+              pages={FILTERS.map((filter) => (
+                <View key={filter.key}>
+                  {pageItems[filter.key].map((pageItem) => (
+                    <React.Fragment key={pageItem.key}>{renderPageItem(filter.key, pageItem)}</React.Fragment>
+                  ))}
+                </View>
+              ))}
+            />
           );
         }}
         showsVerticalScrollIndicator={false}
         stickyHeaderIndices={[1]}
       />
       </KeyboardViewport>
+      </GestureDetector>
 
       <View pointerEvents="box-none" style={[styles.floatingActions, { bottom: floatingActionBottom }]}>
         <Pressable
@@ -937,6 +999,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     backgroundColor: '#ebe5d7',
+    overflow: 'hidden',
+  },
+  filterPillFill: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: AppColors.primary,
+  },
+  pagerPage: {
+    // Room for the card shadows inside the clipped area.
+    paddingBottom: 12,
   },
   filterPillActive: {
     backgroundColor: AppColors.primary,

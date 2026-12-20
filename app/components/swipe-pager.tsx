@@ -151,6 +151,25 @@ function PagerPage({
   );
 }
 
+/**
+ * Animated styles for a filter chip that belongs to a swipe pager: the active fill fades in
+ * with the swipe position, the label colour switches at the midpoint to keep its contrast.
+ */
+export function usePagerChipStyles(
+  position: SharedValue<number>,
+  index: number,
+  colors: { active: string; inactive: string },
+) {
+  const { active, inactive } = colors;
+  const fill = useAnimatedStyle(() => ({
+    opacity: Math.max(0, 1 - Math.abs(position.get() - index)),
+  }));
+  const label = useAnimatedStyle(() => ({
+    color: Math.abs(position.get() - index) < 0.5 ? active : inactive,
+  }));
+  return { fill, label };
+}
+
 /** Renders all pages side by side and shifts them with the pager position. */
 export function SwipePagerPages({
   index,

@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Animated, { type SharedValue } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/empty-state';
@@ -25,7 +25,7 @@ import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { FriendSearchModal } from '@/components/friend-search-modal';
 import { useFriendSearch } from '@/lib/use-friend-search';
 import { BuddyBackdrop } from '@/components/page-shell';
-import { SwipePagerPages, useSwipePager } from '@/components/swipe-pager';
+import { SwipePagerPages, usePagerChipStyles, useSwipePager } from '@/components/swipe-pager';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
 import { acceptPendingFriendshipRequest } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
@@ -61,14 +61,11 @@ function FriendFilterChip({
   onPress: () => void;
   position: SharedValue<number>;
 }) {
-  // Fade the green fill in with the swipe so the active tab follows the finger.
-  const fill = useAnimatedStyle(() => ({
-    opacity: Math.max(0, 1 - Math.abs(position.get() - index)),
-  }));
-  // Switch the label colour at the midpoint; a blended colour would lose contrast.
-  const text = useAnimatedStyle(() => ({
-    color: Math.abs(position.get() - index) < 0.5 ? AppColors.background : AppColors.textSecondary,
-  }));
+  // The green fill follows the finger, so the active tab moves with the swipe.
+  const { fill, label: text } = usePagerChipStyles(position, index, {
+    active: AppColors.background,
+    inactive: AppColors.textSecondary,
+  });
 
   return (
     <Pressable
