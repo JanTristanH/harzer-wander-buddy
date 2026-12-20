@@ -5,10 +5,17 @@ import { GestureDetector, State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 import { SwipePagerPages, useSwipePager } from '@/components/swipe-pager';
 
-// Execute both sides of the worklet bridge before the next gesture or assertion.
+// Execute both sides of the worklet bridge before the next gesture or assertion. Tests can hold
+// calls to the JS thread back, like a busy JS thread on a device.
+const mockJsThread = { hold: false, queue: [] as (() => void)[] };
 jest.mock('react-native-worklets', () => {
   const run = (callback: (...args: unknown[]) => unknown, ...args: unknown[]) => callback(...args);
-  return { ...jest.requireActual('react-native-worklets'), scheduleOnUI: run, scheduleOnRN: run };
+  return {
+    ...jest.requireActual('react-native-worklets'),
+    scheduleOnUI: run,
+    scheduleOnRN: (callback: (...args: unknown[]) => unknown, ...args: unknown[]) =>
+      mockJsThread.hold ? mockJsThread.queue.push(() => callback(...args)) : callback(...args),
+  };
 });
 
 // Settle animations finish only when the test says so; a newer animation interrupts older ones.
@@ -113,7 +120,11 @@ async function finishAnimations() {
   });
 }
 
-beforeEach(() => onIndexChange.mockClear());
+beforeEach(() => {
+  onIndexChange.mockClear();
+  mockJsThread.hold = false;
+  mockJsThread.queue.length = 0;
+});
 
 it('moves to the next page once the swipe passes the middle', async () => {
   await renderPager();
@@ -208,4 +219,20 @@ it('follows later content height changes', async () => {
   await renderPager();
   fireEvent(page('Erste'), 'layout', { nativeEvent: { layout: { width: 400, height: 180 } } });
   expect(await clipHeight()).toBe(180);
+});
+
+it('ignores a queued swipe commit once a tap has chosen another page', async () => {
+  await renderPager();
+  mockJsThread.hold = true;
+  await act(async () => swipe([-120, -240]));
+  // The swipe animation ends on the UI thread; its commit waits for the JS thread.
+  await finishAnimations();
+  expect(mockJsThread.queue).toHaveLength(1);
+  fireEvent.press(screen.getByText('Zur ersten'));
+  mockJsThread.hold = false;
+  await act(async () => mockJsThread.queue.splice(0).forEach((run) => run()));
+  expect(mockAnimations.at(-1)?.toValue).toBe(0);
+  await finishAnimations();
+  expect(onIndexChange).not.toHaveBeenCalled();
+  expect(hidden('Erste')).toBe(false);
 });

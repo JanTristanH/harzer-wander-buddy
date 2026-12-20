@@ -37,31 +37,41 @@ export function useSwipePager({
   // The page the pager is settling on; it can run ahead of `index` until the animation ends.
   const target = useSharedValue(index);
   const dragging = useSharedValue(false);
+  // Every tap, swipe or external index change starts a new transition. A commit queued for
+  // the JS thread only applies while its transition is still the latest one.
+  const generation = useSharedValue(0);
 
   const indexRef = useRef(index);
   indexRef.current = index;
   const onIndexChangeRef = useRef(onIndexChange);
   onIndexChangeRef.current = onIndexChange;
-  const commit = useCallback((next: number) => {
-    if (next !== indexRef.current) onIndexChangeRef.current(next);
-  }, []);
-
-  useEffect(() => {
-    target.set(index);
-    position.set(withTiming(index, SETTLE));
-  }, [index, position, target]);
+  const commit = useCallback(
+    (next: number, transition: number) => {
+      if (transition !== generation.get()) return;
+      if (next !== indexRef.current) onIndexChangeRef.current(next);
+    },
+    [generation],
+  );
 
   const last = count - 1;
   const settle = (next: number) => {
     'worklet';
     const page = Math.max(0, Math.min(last, next));
+    const transition = generation.get() + 1;
+    generation.set(transition);
     target.set(page);
     position.set(
       withTiming(page, SETTLE, (finished) => {
-        if (finished) scheduleOnRN(commit, page);
+        if (finished) scheduleOnRN(commit, page, transition);
       }),
     );
   };
+
+  // Follow index changes made outside the pager, but never undo a newer target.
+  useEffect(() => {
+    if (target.get() !== index) settle(index);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new index starts a transition
+  }, [index]);
 
   const gesture = Gesture.Pan()
     .maxPointers(1)
@@ -69,6 +79,7 @@ export function useSwipePager({
     .failOffsetY([-10, 10])
     // Take over a running settle animation only once the swipe is really horizontal.
     .onStart(() => {
+      generation.set(generation.get() + 1);
       cancelAnimation(position);
       start.set(position.get());
       dragging.set(true);
