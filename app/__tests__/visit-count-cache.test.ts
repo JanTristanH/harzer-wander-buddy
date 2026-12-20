@@ -20,8 +20,13 @@ const listKeys = [
   queryKeys.profileOverview(USER),
 ];
 
+// No garbage-collection timers, so Jest can exit right after the run.
+function newClient() {
+  return new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+}
+
 function createClient() {
-  const client = new QueryClient();
+  const client = newClient();
   for (const key of listKeys) {
     client.setQueryData(key, { stamps: [STAMP, OTHER] });
   }
@@ -53,7 +58,7 @@ test('a successful stamping raises the count in every cached list, including fil
   ).toBe(2);
 });
 
-test('a failed stamping restores only the previous counts', () => {
+test('a failed stamping shifts the counts back without touching other fields', () => {
   const client = createClient();
   const rollback = shiftCachedVisitCount(client, USER, STAMP.ID, 1);
   // A parallel optimistic update to another field must survive the rollback.
@@ -67,8 +72,50 @@ test('a failed stamping restores only the previous counts', () => {
   expect(client.getQueryData<{ stamps: Stampbox[] }>(queryKeys.mapData(USER))?.stamps[0].name).toBe('Eins!');
 });
 
+test('a failed stamping keeps a visit removal that succeeded in the meantime', () => {
+  const client = createClient();
+  const rollbackStamping = shiftCachedVisitCount(client, USER, STAMP.ID, 1); // 2 -> 3
+  shiftCachedVisitCount(client, USER, STAMP.ID, -1); // parallel delete succeeds: 3 -> 2
+
+  rollbackStamping(); // stamping fails
+
+  expect(countsFor(client)).toEqual([1, 1, 1, 1, 1]);
+  expect(
+    client.getQueryData<{ stamps: Stampbox[] }>(queryKeys.mapData(USER))?.stamps[0].hasVisited
+  ).toBe(true);
+});
+
+test('a first visit marks the stamp visited in filtered lists so the detail placeholder reserves space', () => {
+  const client = newClient();
+  const unvisited: Stampbox = { ...OTHER, myVisitCount: undefined };
+  client.setQueryData(queryKeys.stampsOverviewByFilter(USER, 'validToday'), { stamps: [unvisited] });
+
+  const rollback = shiftCachedVisitCount(client, USER, OTHER.ID, 1);
+  const visited = client.getQueryData<{ stamps: Stampbox[] }>(
+    queryKeys.stampsOverviewByFilter(USER, 'validToday')
+  )?.stamps[0];
+  expect(visited).toMatchObject({ hasVisited: true, myVisitCount: 1 });
+
+  rollback();
+  expect(
+    client.getQueryData<{ stamps: Stampbox[] }>(queryKeys.stampsOverviewByFilter(USER, 'validToday'))?.stamps[0]
+  ).toMatchObject({ hasVisited: false, myVisitCount: 0 });
+});
+
+test('an unknown count of a visited stamp stays unknown', () => {
+  const client = newClient();
+  client.setQueryData(queryKeys.mapData(USER), { stamps: [{ ...STAMP, myVisitCount: undefined }] });
+
+  shiftCachedVisitCount(client, USER, STAMP.ID, -1);
+
+  expect(client.getQueryData<{ stamps: Stampbox[] }>(queryKeys.mapData(USER))?.stamps[0]).toMatchObject({
+    hasVisited: true,
+    myVisitCount: undefined,
+  });
+});
+
 test('removing a visit decrements the known total, not the number of loaded visits', () => {
-  const client = new QueryClient();
+  const client = newClient();
   client.setQueryData(queryKeys.stampsOverview(USER), { stamps: [{ ...STAMP, myVisitCount: 250 }] });
 
   shiftCachedVisitCount(client, USER, STAMP.ID, -1);

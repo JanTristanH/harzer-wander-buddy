@@ -6,7 +6,7 @@ import { StampNoticesSection } from '@/components/stamp-notices-section';
 import { useOfflineNotes } from '@/lib/offline-notes';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
-import { getVisitSkeletonCount, shiftCachedVisitCount } from '@/lib/visit-count-cache';
+import { cancelStampListQueries, getVisitSkeletonCount, shiftCachedVisitCount } from '@/lib/visit-count-cache';
 import Feather from '@expo/vector-icons/Feather';
 import DateTimePicker, {
   type DateTimePickerEvent,
@@ -972,6 +972,7 @@ function StampDetailContent() {
         queryClient.cancelQueries({ queryKey: stampsOverviewKey }),
         queryClient.cancelQueries({ queryKey: profileOverviewKey }),
         queryClient.cancelQueries({ queryKey: stampDetailKey }),
+        cancelStampListQueries(queryClient, claims?.sub),
       ]);
 
       const previousMapData = queryClient.getQueryData<MapData>(mapDataKey);
@@ -990,11 +991,13 @@ function StampDetailContent() {
 
       const rollbackVisitCount = shiftCachedVisitCount(queryClient, claims?.sub, stampId, 1);
       rollbackOptimisticUpdates = () => {
+        rollbackVisitCount();
         rollbackQueryData(mapDataKey, previousMapData);
         rollbackQueryData(stampsOverviewKey, previousStampsOverview);
         rollbackQueryData(profileOverviewKey, previousProfileOverview);
         rollbackQueryData(stampDetailKey, previousStampDetail);
-        rollbackVisitCount();
+        // Snapshots may predate changes that succeeded meanwhile; resync from the server.
+        void invalidateVisitQueries(queryClient);
       };
 
       queryClient.setQueryData<StampDetailData>(stampDetailKey, (currentDetail) => {

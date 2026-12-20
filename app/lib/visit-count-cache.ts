@@ -24,12 +24,28 @@ function hasStampList(data: unknown): data is StampListData {
   return Array.isArray((data as Partial<StampListData> | undefined)?.stamps);
 }
 
-function setCachedVisitCount(
-  queryClient: QueryClient,
-  queryKey: QueryKey,
-  stampId: string,
-  nextCount: (stamp: Stampbox) => number | undefined
-) {
+function stampListFilters(userId: string | undefined) {
+  return STAMP_LIST_QUERY_PREFIXES.map((prefix) => ({ queryKey: [prefix, userId ?? 'anonymous'] }));
+}
+
+/** Stop in-flight stamp list fetches so they cannot overwrite an optimistic visit change. */
+export async function cancelStampListQueries(queryClient: QueryClient, userId: string | undefined) {
+  await Promise.all(stampListFilters(userId).map((filters) => queryClient.cancelQueries(filters)));
+}
+
+/**
+ * Next own visit count, or undefined to leave the entry alone.
+ * An unknown count stays unknown, except a first visit of an unvisited stamp.
+ */
+function nextVisitCount(stamp: Stampbox, delta: number) {
+  if (typeof stamp.myVisitCount === 'number') {
+    return Math.max(0, stamp.myVisitCount + delta);
+  }
+
+  return !stamp.hasVisited && delta > 0 ? delta : undefined;
+}
+
+function applyVisitCountDelta(queryClient: QueryClient, queryKey: QueryKey, stampId: string, delta: number) {
   queryClient.setQueryData<unknown>(queryKey, (data: unknown) => {
     if (!hasStampList(data)) {
       return data;
@@ -37,16 +53,23 @@ function setCachedVisitCount(
 
     return {
       ...data,
-      stamps: data.stamps.map((stamp) =>
-        stamp.ID === stampId ? { ...stamp, myVisitCount: nextCount(stamp) } : stamp
-      ),
+      stamps: data.stamps.map((stamp) => {
+        if (stamp.ID !== stampId) {
+          return stamp;
+        }
+
+        const myVisitCount = nextVisitCount(stamp, delta);
+        // Keep the visited flag in step with the count so every list agrees.
+        return myVisitCount === undefined ? stamp : { ...stamp, myVisitCount, hasVisited: myVisitCount > 0 };
+      }),
     };
   });
 }
 
 /**
- * Shift the user's visit count for one stamp in every cached stamp list.
- * Returns a rollback that restores only the previous counts, so it composes with other rollbacks.
+ * Shift the user's visit count (and visited flag) for one stamp in every cached stamp list.
+ * Returns a rollback that shifts back by the same amount, so changes that succeeded in the
+ * meantime (e.g. a removed visit) are kept. Callers should refetch the lists afterwards.
  */
 export function shiftCachedVisitCount(
   queryClient: QueryClient,
@@ -54,26 +77,20 @@ export function shiftCachedVisitCount(
   stampId: string,
   delta: number
 ) {
-  const previousCounts: { queryKey: QueryKey; count: number | undefined }[] = [];
+  const shiftedKeys: QueryKey[] = [];
 
-  for (const prefix of STAMP_LIST_QUERY_PREFIXES) {
-    const entries = queryClient.getQueriesData<unknown>({ queryKey: [prefix, userId ?? 'anonymous'] });
-    for (const [queryKey, data] of entries) {
-      const stamp = hasStampList(data) ? data.stamps.find((entry) => entry.ID === stampId) : undefined;
-      if (!stamp) {
-        continue;
+  for (const filters of stampListFilters(userId)) {
+    for (const [queryKey, data] of queryClient.getQueriesData<unknown>(filters)) {
+      if (hasStampList(data) && data.stamps.some((stamp) => stamp.ID === stampId)) {
+        shiftedKeys.push(queryKey);
+        applyVisitCountDelta(queryClient, queryKey, stampId, delta);
       }
-
-      previousCounts.push({ queryKey, count: stamp.myVisitCount });
-      setCachedVisitCount(queryClient, queryKey, stampId, (entry) =>
-        Math.max(0, (entry.myVisitCount ?? (entry.hasVisited ? 1 : 0)) + delta)
-      );
     }
   }
 
   return () => {
-    for (const { queryKey, count } of previousCounts) {
-      setCachedVisitCount(queryClient, queryKey, stampId, () => count);
+    for (const queryKey of shiftedKeys) {
+      applyVisitCountDelta(queryClient, queryKey, stampId, -delta);
     }
   };
 }
