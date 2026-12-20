@@ -715,7 +715,7 @@ export default function OnboardingScreen() {
       <GrainOverlay />
       <StatusBar style="dark" />
       <SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={styles.safeArea}>
-        <KeyboardAvoidingView style={styles.flow} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={styles.flow} behavior={Platform.select({ ios: 'padding', android: 'height' })}>
           <View style={styles.navigation}>
             <Pressable accessibilityRole="button" accessibilityLabel="Vorheriger Schritt"
               disabled={stepIndex <= 0 || busy} aria-hidden={stepIndex <= 0}

@@ -16,6 +16,9 @@ export function KeyboardViewport({ children, style, scroll = true, ...props }: P
 }
 
 export function KeyboardScrollView(props: ComponentPropsWithRef<typeof ScrollView>) {
+  // Keep the web scroll view in its original stacking context (fullscreen tour map).
+  if (Platform.OS === 'web') return <ScrollView {...props} />;
+
   return (
     <KeyboardViewport>
       <ScrollView {...props} automaticallyAdjustKeyboardInsets />
