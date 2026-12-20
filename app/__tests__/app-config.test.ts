@@ -16,6 +16,17 @@ jest.mock('expo-constants', () => ({
   },
 }));
 
+it('uses trimmed, nonempty provider IDs for display and sign-in', () => {
+  const env = jest.replaceProperty(process, 'env', { ...process.env, EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS: 'google, apple, ' });
+  try {
+    jest.isolateModules(() => {
+      expect(require('@/lib/config').appConfig.supabaseOAuthProviders).toEqual(['google', 'apple']);
+    });
+  } finally {
+    env.restore();
+  }
+});
+
 describe('Expo backend configuration', () => {
   it('uses the package release version and fingerprint runtime compatibility', () => {
     const config = createExpoConfig({});

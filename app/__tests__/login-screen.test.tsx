@@ -17,7 +17,7 @@ jest.mock('@/lib/auth', () => ({
 }));
 
 let mockAuthMode = 'sso';
-let mockProviders = '';
+let mockProviders: string[] = [];
 jest.mock('@/lib/config', () => ({
   appConfig: {
     get authMode() { return mockAuthMode; },
@@ -40,7 +40,7 @@ function buildAuth(overrides: Partial<ReturnType<typeof useAuth>> = {}) {
   } as unknown as ReturnType<typeof useAuth>;
 }
 
-beforeEach(() => { mockAuthMode = 'sso'; mockProviders = ''; });
+beforeEach(() => { mockAuthMode = 'sso'; mockProviders = []; });
 
 describe('LoginScreen user interaction', () => {
 
@@ -160,7 +160,7 @@ it('clears the credential warning on correction and leaves connection errors unm
 });
 
 it('shows configured social providers above the email form and starts the provider login', () => {
-  mockProviders = 'google, apple';
+  mockProviders = ['google', 'apple'];
   const loginWithProvider = jest.fn();
   mockUseAuth.mockReturnValue(buildAuth({ loginWithProvider }));
   render(<LoginScreen />);
@@ -179,7 +179,7 @@ it('hides the social section when no provider is configured and in Basic mode', 
   mockUseAuth.mockReturnValue(buildAuth());
   const view = render(<LoginScreen />);
   expect(screen.queryByText('Mit Social Account anmelden')).toBeNull();
-  mockProviders = 'google';
+  mockProviders = ['google'];
   mockAuthMode = 'basic';
   view.rerender(<LoginScreen />);
   expect(screen.queryByText('Mit Google anmelden')).toBeNull();

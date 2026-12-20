@@ -105,9 +105,7 @@ function LiveLoginScreen() {
   const hideCredentialError = mode === 'login' && edited && authError === INVALID_CREDENTIALS;
   const errorMessage = configError || (showFeedback && !hideCredentialError ? authError : null);
 
-  const providers = showTabs
-    ? (appConfig.supabaseOAuthProviders || '').split(',').map(provider => provider.trim()).filter(Boolean)
-    : [];
+  const providers = showTabs ? appConfig.supabaseOAuthProviders : [];
   const blocked = !!configError || isLoading;
   const usernameLabel = isBasic ? 'Nutzername' : 'E-Mail';
   const actionLabel = passwordRecovery ? 'Neues Passwort speichern' : isSignup ? 'Konto erstellen' : 'Anmelden';

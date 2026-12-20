@@ -49,6 +49,7 @@ import { STAMP_SELECTION_FILL_MS } from '@/lib/stamp-selection-motion';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useHikingGroup } from '@/lib/hiking-group';
 import { useBadgeAlbum } from '@/lib/badges';
+import { badgeGoalStampIds, matchesBadgeGoal } from '@/lib/badge-goal';
 import { useFilteredStampsOverviewQuery, useGuestFilteredStampsOverviewQuery } from '@/lib/queries';
 import { isStaticWebsite, openStaticStampArticle } from '@/lib/static-website';
 import { getFloatingActionBottomOffset } from '@/lib/tab-bar-layout';
@@ -232,12 +233,7 @@ export default function StampsScreen() {
   const goalParams = useLocalSearchParams<{badgeGoal?:string}>();
   const goalAlbum = useBadgeAlbum(undefined,Boolean(goalParams.badgeGoal));
   const badgeGoal = goalAlbum.data?.entries.find(entry => entry.id === goalParams.badgeGoal);
-  const goalStampIds = useMemo(() => {
-    if (!badgeGoal) return null;
-    if (!badgeGoal.required.length || (badgeGoal.id === 'steiger' && badgeGoal.progress[0].current < badgeGoal.progress[0].total)) return null;
-    const poolComplete = badgeGoal.id === 'witch' && badgeGoal.progress[0].current >= badgeGoal.progress[0].total;
-    return new Set(badgeGoal.required.filter(stamp => !stamp.visited && (!poolComplete || stamp.mandatory)).map(stamp => stamp.id));
-  },[badgeGoal]);
+  const goalStampIds = useMemo(() => badgeGoal ? badgeGoalStampIds(badgeGoal) : null,[badgeGoal]);
   const queryClient = useQueryClient();
   const offlineVisits = useOfflineVisits();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
@@ -593,8 +589,7 @@ export default function StampsScreen() {
       stampDistances.filter(({ stamp, distanceKm }) => {
         if (!matchesStampType(stamp, stampType) || !matchesStampTheme(stamp, stampTheme)) return false;
         if (goalParams.badgeGoal) {
-          if (!badgeGoal || stamp.hasVisited) return false;
-          if (goalStampIds ? !goalStampIds.has(stamp.ID) : !/^\d+$/.test(stamp.number) || Number(stamp.number) < 1 || Number(stamp.number) > 222) return false;
+          if (!matchesBadgeGoal(stamp, badgeGoal, goalStampIds)) return false;
         }
         const matchesQuery =
           normalizedQuery.length === 0 ||

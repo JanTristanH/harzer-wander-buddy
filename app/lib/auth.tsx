@@ -522,7 +522,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       setRecovery(false); setNotice('Passwort aktualisiert.');
     }),
     loginWithProvider: provider => run(async () => {
-      if (!appConfig.supabaseOAuthProviders.split(',').includes(provider)) throw new Error('Provider disabled');
+      if (!appConfig.supabaseOAuthProviders.includes(provider)) throw new Error('Provider disabled');
       const { data, error } = await getSupabase().auth.signInWithOAuth({ provider: provider as Provider,
         options: { redirectTo: redirectUri, skipBrowserRedirect: Platform.OS !== 'web' } });
       if (error) throw error;
