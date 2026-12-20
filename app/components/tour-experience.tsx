@@ -1,4 +1,5 @@
 import { FriendAvatar } from "@/components/friends-list";
+import Feather from "@expo/vector-icons/Feather";
 import { BuddyColors } from "@/constants/theme";
 import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
@@ -14,12 +15,15 @@ import { scheduleOnRN } from "react-native-worklets";
 import type { HikingRouteResult, PointOfInterest } from "@/lib/api";
 import { StampNoticeBadge } from "@/components/stamp-notice-badge";
 import { useStampsOverviewQuery } from "@/lib/queries";
-import { TourRouteMap, PlannerButton } from "@/components/tour-planner-ui";
+import { TourRouteMap, PlannerButton, ROUTE_ORDER_BADGE_COLOR } from "@/components/tour-planner-ui";
 import {
+  formatRouteLeg,
+  formatRouteOrder,
   formatTourDistance,
   formatTourDuration,
   routeName,
-  routeStops,
+  routeStopEntries,
+  routeStopStatus,
 } from "@/lib/tour-automation";
 type Props = {
   route: HikingRouteResult;
@@ -126,7 +130,7 @@ export function TourExperience({
   const style = useAnimatedStyle(() => ({
     transform: [{ translateY: y.get() }],
   }));
-  const stops = routeStops(route, points);
+  const stops = routeStopEntries(route, points);
   const { data: stampsOverview } = useStampsOverviewQuery();
   const stampsById = useMemo(
     () => new Map(stampsOverview?.stamps.map((stamp) => [stamp.ID, stamp])),
@@ -145,6 +149,7 @@ export function TourExperience({
           points={points}
           stampsById={stampsById}
           fullHeight
+          showOrderBadges
           sheetHeight={collapsed ? peek : middle}
           onShowRoute={collapsed || peek === middle ? undefined : () => move(maximum - peek)}
         />
@@ -304,48 +309,40 @@ export function TourExperience({
           >
             Stationen
           </Text>
-          {stops.map((point, i) => (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${i === 0 ? "Start" : i === stops.length - 1 ? "Ziel" : `Station ${i}`}: ${point.name} öffnen`}
-              onPress={() =>
-                router.push(
-                  `/${point.poiType === "parking" ? "parking" : "stamps"}/${encodeURIComponent(point.ID)}` as never,
-                )
-              }
-              key={`${point.ID}-${i}`}
-              style={{
-                flexDirection: "row",
-                gap: 12,
-                paddingVertical: 12,
-                borderBottomWidth: StyleSheet.hairlineWidth,
-                borderColor: "#d7dfd3",
-              }}
-            >
-              <Text
-                style={{ color: "#2e6b4b", fontWeight: "700", minWidth: 32 }}
+          {stops.map(({ point, position, leg }, i) => {
+            const stamp = stampsById.get(point.ID);
+            const order = formatRouteOrder(position);
+            const status = routeStopStatus(point, stamp);
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${i === 0 ? "Start" : i === stops.length - 1 ? "Ziel" : `Station ${i}`}: ${point.name} öffnen`}
+                onPress={() =>
+                  router.push(
+                    `/${point.poiType === "parking" ? "parking" : "stamps"}/${encodeURIComponent(point.ID)}` as never,
+                  )
+                }
+                key={`${point.ID}-${position}`}
+                style={styles.stopRow}
               >
-                {point.poiType === "parking"
-                  ? "P"
-                  : `#${point.stampNumber || "·"}`}
-              </Text>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 14, color: "#1e2a1e" }}>
-                  {point.name}
-                </Text>
-                <StampNoticeBadge value={stampsById.get(point.ID)?.activeNotices} />
-                <Text style={{ fontSize: 11, color: "#596553", marginTop: 4 }}>
-                  {i === 0
-                    ? "Start"
-                    : i === stops.length - 1
-                      ? point.ID === stops[0]?.ID
-                        ? "Ziel / Rückkehr"
-                        : "Ziel"
-                      : `Stopp ${i}`}
-                </Text>
-              </View>
-            </Pressable>
-          ))}
+                <View testID="tour-stop-order-badge" style={styles.orderBadge}>
+                  <Feather color="#f5f3ee" name="map-pin" size={10} />
+                  <Text style={styles.orderBadgeLabel}>{order}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.stopTitle}>
+                    {point.poiType !== "parking" && point.stampNumber
+                      ? `#${point.stampNumber} · `
+                      : ""}
+                    {point.name}
+                  </Text>
+                  <StampNoticeBadge value={stamp?.activeNotices} />
+                  {status && <Text style={styles.stopMeta}>{status}</Text>}
+                  <Text style={styles.stopLeg}>{formatRouteLeg(leg)}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
           {!stops.length && (
             <Text>
               Diese Tour hat noch keine Stationen. Im Editor kannst du Start und
@@ -432,6 +429,30 @@ export function TourExperience({
 }
 
 const styles = StyleSheet.create({
+  stopRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: "#d7dfd3",
+  },
+  orderBadge: {
+    minWidth: 32,
+    marginTop: 1,
+    borderRadius: 999,
+    backgroundColor: ROUTE_ORDER_BADGE_COLOR,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 3,
+  },
+  orderBadgeLabel: { color: "#f5f3ee", fontSize: 12, lineHeight: 15, fontWeight: "700" },
+  stopTitle: { fontSize: 14, lineHeight: 19, color: "#1e2a1e", fontWeight: "600" },
+  stopMeta: { fontSize: 12, lineHeight: 16, color: "#596553", marginTop: 2 },
+  stopLeg: { fontSize: 12, lineHeight: 16, color: "#4d6d56", marginTop: 2 },
   arrow: {
     width: 56,
     height: 48,
