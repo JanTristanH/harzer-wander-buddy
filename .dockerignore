@@ -18,5 +18,15 @@ app/ios
 app/dist
 app/build
 app/.eas
+app/__tests__
+backend/hwb/test
+backend/hwb/benchmark
+backend/hwb/util/TravelTime.json
+backend/hwb/util/TravelTime.csv
+docs
+founder
+media
+output
+scripts
 .agents
 .vscode

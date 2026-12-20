@@ -28,10 +28,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      # Anonymous Docker Hub pulls are rate limited per shared runner IP (HTTP 429).
-      # Pull the official base images through Google's Docker Hub cache and tag them
-      # under their Docker Hub names; the legacy builder uses local images as is.
-      - name: Pull base images through mirror.gcr.io
+        with:
+          sparse-checkout: |
+            app
+            backend/hwb
+            deploy
+            .github/ci
+      - name: Pull base images through mirror.gcr.io (legacy builder)
+        if: needs.changes.outputs.docker_legacy == 'true'
         run: |
           for image in node:22-bookworm-slim debian:bookworm-slim postgres:16-alpine; do
             for attempt in 1 2 3; do
@@ -41,9 +45,30 @@ jobs:
             done
             docker tag "mirror.gcr.io/library/$image" "$image"
           done
-      # Match Google's existing main trigger: legacy builder, no build args, no push.
-      - name: Build deployment image with defaults
+      # Match Google's existing main trigger when Dockerfile/.dockerignore changed or on main releases.
+      - name: Build deployment image with legacy builder
+        if: needs.changes.outputs.docker_legacy == 'true'
         run: DOCKER_BUILDKIT=0 docker build --tag harzer-wander-buddy:ci .
+      - name: Set up Docker Buildx with Docker Hub mirror
+        if: needs.changes.outputs.docker_legacy != 'true'
+        uses: docker/setup-buildx-action@v3
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      # Build with BuildKit + GHA layer cache for fast, parallel CI builds.
+      # Legacy-builder compatibility for Google Cloud Build is guarded by
+      # .github/ci/dockerfile-legacy.test.cjs and by the legacy build above.
+      # Only non-PR runs write cache-to so many parallel PRs share develop's cache.
+      - name: Build deployment image with defaults
+        if: needs.changes.outputs.docker_legacy != 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: harzer-wander-buddy:ci
+          cache-from: type=gha,scope=docker-ci
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=docker-ci,ignore-error=true' || '' }}
       - name: Check minimal runtime and native image processing
         run: |
           docker run --rm harzer-wander-buddy:ci node -e '
@@ -64,6 +89,16 @@ jobs:
               .webp().toBuffer().then(buffer => assert.ok(buffer.length > 0))
               .catch(error => { console.error(error); process.exitCode = 1; });
           '
+      # Pull postgres:16-alpine through Google's mirror to avoid Docker Hub 429s under parallel CI runs.
+      - name: Pull PostgreSQL image through mirror.gcr.io
+        if: needs.changes.outputs.docker_legacy != 'true'
+        run: |
+          for attempt in 1 2 3; do
+            docker pull "mirror.gcr.io/library/postgres:16-alpine" && break
+            [ "$attempt" = 3 ] && exit 1
+            sleep $((attempt * 15))
+          done
+          docker tag "mirror.gcr.io/library/postgres:16-alpine" "postgres:16-alpine"
       - name: Verify production startup with PostgreSQL
         run: |
           python3 backend/hwb/benchmark/startup.py harzer-wander-buddy:ci --runs 1
@@ -75,6 +110,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -89,6 +126,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app
+            .github/ci
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -121,6 +162,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: backend/hwb
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
