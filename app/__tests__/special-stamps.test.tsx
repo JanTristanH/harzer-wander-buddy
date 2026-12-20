@@ -2,7 +2,8 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { isSpecialStamp, matchesStampType, regularStampCounts, stampThemes } from '@/lib/stamp-catalog';
 import { StampCatalogInfo } from '@/components/stamp-catalog-info';
-import { AdminSpecialStampsPanel } from '@/components/admin-special-stamps-panel';
+import { AdminSpecialStampsPanel, unlocatedReason } from '@/components/admin-special-stamps-panel';
+import { Linking } from 'react-native';
 import { initializeSpecialStamps, type Stampbox } from '@/lib/api';
 import { isMapStampVisible, MAP_DETAIL_LONGITUDE_DELTA } from '@/lib/map-stamp-visibility';
 
@@ -11,6 +12,8 @@ const mockInvalidate = jest.fn();
 jest.mock('@/lib/auth', () => ({ useAuth: () => mockAuth }));
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: mockInvalidate }) }));
 jest.mock('@/lib/api', () => ({ initializeSpecialStamps: jest.fn() }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 const stamp = (input: Partial<Stampbox>): Stampbox => ({ ID: 'stamp', number: '12', name: 'Stempel', ...input });
 
 test('specials and relocated duplicates cannot inflate regular progress; explicit special type takes priority', () => {
@@ -53,6 +56,29 @@ test('admin preview does not initialize; explicit initialize refreshes data; off
   mockAuth.isOffline = false;
 });
 
+test('admin can expand stamps without confirmed map location, open them and see where to find information', async () => {
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  const source = 'https://www.harzer-wandernadel.de/defektmeldungen/';
+  jest.mocked(initializeSpecialStamps).mockResolvedValue({ preview: true, checkedAt: '2026-11-07', total: 151, existing: 150, created: 0, pending: 1, withoutCoordinates: 2, conflicts: [], unlocated: [
+    { catalogKey: 'special-kartoffelhaus-wernigerode', number: 'S', name: 'Kartoffelhaus Wernigerode', locationStatus: 'unverified', availability: 'active', sourceUrl: source, stampId: 'kartoffel-id' },
+    { catalogKey: 'special-brandberg-unresolved', number: 'S', name: 'Brandberg', locationStatus: 'unverified', availability: 'unknown', sourceUrl: source, stampId: null },
+  ] });
+  render(<AdminSpecialStampsPanel />);
+  fireEvent.press(screen.getByRole('button', { name: 'Katalog prüfen (Vorschau)' }));
+  fireEvent.press(await screen.findByRole('button', { name: '2 Sonderstempel ohne Standort anzeigen' }));
+  expect(screen.getByText(/Defektmeldungen/)).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Kartoffelhaus Wernigerode, Koordinaten nicht bestätigt' }));
+  expect(mockPush).toHaveBeenCalledWith('/admin/stamps/kartoffel-id');
+  expect(screen.getByRole('button', { name: 'Brandberg, Verfügbarkeit und Standort unklar' })).toBeDisabled();
+  expect(screen.getByText(/noch nicht in der DB/)).toBeTruthy();
+  fireEvent.press(screen.getByRole('link', { name: 'Quelle zu Brandberg öffnen' }));
+  expect(openURL).toHaveBeenCalledWith(source);
+  fireEvent.press(screen.getByRole('button', { name: 'Liste ausblenden' }));
+  expect(screen.queryByText('Kartoffelhaus Wernigerode')).toBeNull();
+  expect(unlocatedReason({ locationStatus: 'mobile', availability: 'active' })).toBe('Mobiler Stempel ohne festen Ort');
+  expect(unlocatedReason({ locationStatus: 'unverified', availability: 'withdrawn' })).toBe('Entfallen');
+  openURL.mockRestore();
+});
 
 test('legacy theme keys remain special while canonical regular keys still count', () => {
   const regular = stamp({ catalogKey: 'hwn-12', stampType: 'regular', hasVisited: true });

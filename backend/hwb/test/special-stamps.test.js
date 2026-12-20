@@ -82,6 +82,10 @@ test('admin initialization is explicit, serialized, idempotent and preserves exi
   assert.equal(response.status, 200);
   assert.equal(response.result.preview, true);
   assert.equal(response.result.pending, 150);
+  assert.equal(response.result.unlocated.length, response.result.withoutCoordinates);
+  const previewBrandberg = response.result.unlocated.find(s => s.catalogKey === 'special-brandberg-unresolved');
+  assert.equal(previewBrandberg.stampId, null);
+  assert.match(previewBrandberg.sourceUrl, /defektmeldungen/);
   assert.equal((await SELECT.from(Stampboxes)).length, 2);
   const concurrent = await Promise.all([initialize('admin', false), initialize('admin', false)]);
   concurrent.forEach(result => assert.equal(result.status, 200, JSON.stringify(result.result)));
@@ -100,6 +104,10 @@ test('admin initialization is explicit, serialized, idempotent and preserves exi
   response = await initialize('admin', false);
   assert.equal(response.result.created, 0);
   assert.equal(response.result.existing, 150);
+  const unlocatedById = new Map(response.result.unlocated.map(entry => [entry.catalogKey, entry]));
+  assert.equal(unlocatedById.get('special-kartoffelhaus-wernigerode').stampId, special.find(s => s.catalogKey === 'special-kartoffelhaus-wernigerode').ID);
+  assert.equal(unlocatedById.get('special-9910').stampId, null, 'conflicting legacy rows are not linked');
+  assert.ok([...unlocatedById.values()].every(entry => entry.name && entry.locationStatus !== 'verified'));
   assert.equal((await SELECT.one.from(Stampboxes).where({ ID: jungborn.ID })).name, 'Admin-korrigierter Name');
   assert.equal((await SELECT.one.from(Stampboxes).where({ ID: jungborn.ID })).heroImageUrl, 'https://example.org/custom.webp');
   assert.equal((await SELECT.one.from(Stampboxes).where({ ID: jungborn.ID })).imageCaption, 'Eigener Bildnachweis');

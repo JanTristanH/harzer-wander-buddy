@@ -4721,6 +4721,12 @@ export type SpecialStampInitialization = {
   preview: boolean; checkedAt: string; total: number; existing: number;
   created: number; pending: number; withoutCoordinates: number;
   conflicts: { catalogKey: string; name: string; existingId: string }[];
+  /** Catalogue entries without a verified map position; `stampId` is set once the entry exists in the DB. */
+  unlocated?: UnlocatedSpecialStamp[];
+};
+export type UnlocatedSpecialStamp = {
+  catalogKey: string; number: string; name: string; locationStatus: string;
+  availability: string; sourceUrl: string; stampId: string | null;
 };
 export async function initializeSpecialStamps(token: string, preview = true): Promise<SpecialStampInitialization> {
   const result = await mutateOData<unknown>(token, buildUrl('initializeSpecialStamps'), {
