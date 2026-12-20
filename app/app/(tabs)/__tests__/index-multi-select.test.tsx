@@ -142,6 +142,29 @@ it('hides the booklet scanner button while scrolling and opens the scanner once 
   expect(button()).toBeTruthy();
 });
 
+it('hides the hero while scrolling down and returns it when scrolling up', async () => {
+  await openScreen();
+  const heroState = () => screen.getByTestId('stamp-hero-collapse').props.accessibilityState;
+  const scroll = (y: number) => fireEvent.scroll(screen.getByTestId('stamp-list'), {
+    nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 900 }, layoutMeasurement: { width: 390, height: 600 } },
+  });
+
+  expect(heroState()).toEqual({ expanded: true });
+  scroll(4); // Jitter below the threshold keeps the hero.
+  expect(heroState()).toEqual({ expanded: true });
+  scroll(120);
+  expect(heroState()).toEqual({ expanded: false });
+  scroll(40);
+  expect(heroState()).toEqual({ expanded: true });
+  scroll(0);
+  expect(heroState()).toEqual({ expanded: true });
+  // Slow steps below the per-event threshold still add up to a collapse.
+  scroll(3);
+  scroll(6);
+  scroll(9);
+  expect(heroState()).toEqual({ expanded: false });
+});
+
 it('keeps the booklet scanner button hidden while the finger rests mid-drag', async () => {
   await openScreen();
   const button = () => screen.queryByLabelText('Stempelheft per Kamera erfassen');
@@ -348,7 +371,8 @@ it('keeps the selection header and its actions outside the scrolling list', asyn
     nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 2000 }, layoutMeasurement: { width: 390, height: 600 } },
   });
 
-  expect(list().props.stickyHeaderIndices).toEqual([1]);
+  // The filter controls are the first list item and stick while scrolling.
+  expect(list().props.stickyHeaderIndices).toEqual([0]);
   // Leaving the selection must not switch Android subview clipping at runtime.
   expect(list().props.removeClippedSubviews).toBe(false);
   expect(within(header()).getByLabelText('Stempelstellen auswählen')).toBeTruthy();
@@ -367,7 +391,7 @@ it('keeps the selection header and its actions outside the scrolling list', asyn
   await act(async () => { fireEvent.press(within(header()).getByText('Stempeln (1)')); });
   await act(async () => { jest.advanceTimersByTime(1250); });
   expect(mockCreate).toHaveBeenCalledWith('test-token', 'open');
-  expect(list().props.stickyHeaderIndices).toEqual([1]);
+  expect(list().props.stickyHeaderIndices).toEqual([0]);
   expect(within(header()).getByLabelText('Stempelstellen auswählen')).toBeTruthy();
 });
 

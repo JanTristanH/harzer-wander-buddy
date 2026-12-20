@@ -30,6 +30,7 @@ import {
   Text,
   View,
   useWindowDimensions,
+  type LayoutChangeEvent,
   type TextStyle,
 } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -77,7 +78,9 @@ const LIST_BOTTOM_PADDING = 220;
 const KNOWN_STAMP_ROW_HEIGHT = 136;
 const DEFAULT_INTRO_HEIGHT = 180;
 const DEFAULT_CONTROLS_HEIGHT = 124;
-const STAMP_LIST_START_INDEX = 2;
+// Scroll delta in px that counts as scrolling down/up and toggles the hero.
+const HERO_SCROLL_HIDE_DELTA = 8;
+const STAMP_LIST_START_INDEX = 1;
 const GROUP_STAMP_ROW_HEIGHT = 208;
 const FAST_SCROLLER_HIDE_DELAY_MS = 850;
 const SCANNER_BUTTON_SCROLL_IDLE_MS = 200;
@@ -102,7 +105,6 @@ type StampWithDistance = {
 };
 
 type ListEntry =
-  | { type: 'intro'; key: 'intro' }
   | { type: 'controls'; key: 'controls' }
   | { type: 'empty'; key: 'empty' }
   | {
@@ -325,8 +327,17 @@ export default function StampsScreen() {
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const [contentHeight, setContentHeight] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
-  const [introHeight, setIntroHeight] = useState(DEFAULT_INTRO_HEIGHT);
   const [controlsHeight, setControlsHeight] = useState(DEFAULT_CONTROLS_HEIGHT);
+  const [heroCollapsed, setHeroCollapsed] = useState(false);
+  const [heroContentHidden, setHeroContentHidden] = useState(false);
+  const heroHeightAnim = React.useRef(new Animated.Value(DEFAULT_INTRO_HEIGHT)).current;
+  const heroOpacityAnim = React.useRef(new Animated.Value(1)).current;
+  const heroHeightRef = React.useRef(DEFAULT_INTRO_HEIGHT);
+  const heroContentHiddenRef = React.useRef(false);
+  const heroMountedRef = React.useRef(false);
+  const heroExpandAnimatingRef = React.useRef(false);
+  const heroScrollAccumRef = React.useRef(0);
+  const lastListScrollYRef = React.useRef(0);
   const [isFastScrollerVisible, setIsFastScrollerVisible] = useState(false);
   const [isThumbDragging, setIsThumbDragging] = useState(false);
   const [thumbRatioOverride, setThumbRatioOverride] = useState<number | null>(null);
@@ -661,7 +672,7 @@ export default function StampsScreen() {
   const emptyStateIllustration = isVisitedEmptyState ? emptyVisitedIllustration : emptySearchIllustration;
 
   const listItems = useMemo<ListEntry[]>(() => {
-    const items: ListEntry[] = [{ type: 'intro', key: 'intro' }, { type: 'controls', key: 'controls' }];
+    const items: ListEntry[] = [{ type: 'controls', key: 'controls' }];
 
     if (filteredStamps.length === 0) {
       items.push({ type: 'empty', key: 'empty' });
@@ -679,14 +690,12 @@ export default function StampsScreen() {
 
     return items;
   }, [filteredStamps]);
-  const headerHeight = LIST_TOP_PADDING + introHeight + controlsHeight;
-  const stampStartOffset = LIST_TOP_PADDING + introHeight;
   const estimatedContentHeight =
-    headerHeight + filteredStamps.length * stampRowHeight + LIST_BOTTOM_PADDING;
+    controlsHeight + filteredStamps.length * stampRowHeight + LIST_BOTTOM_PADDING;
   const maxScrollY = Math.max(0, Math.max(contentHeight, estimatedContentHeight) - viewportHeight);
   const hasScrollableList = filteredStamps.length > 0 && maxScrollY > 0;
   const trackHeight = FAST_SCROLLER_TRACK_HEIGHT;
-  const fastScrollerTopInset = LIST_TOP_PADDING + controlsHeight;
+  const fastScrollerTopInset = controlsHeight;
   const previewRatio =
     filteredStamps.length > 1 ? (previewIndex - 1) / (filteredStamps.length - 1) : 0;
   const thumbHeight = FAST_SCROLLER_THUMB_HEIGHT;
@@ -747,12 +756,93 @@ export default function StampsScreen() {
       return;
     }
 
-    const adjustedOffset = Math.max(0, offsetY - stampStartOffset);
+    const adjustedOffset = Math.max(0, offsetY);
     const zeroBasedIndex = Math.floor(adjustedOffset / stampRowHeight);
     const clamped = Math.max(0, Math.min(filteredStamps.length - 1, zeroBasedIndex));
     const nextIndex = clamped + 1;
     setPreviewIndex((current) => (current === nextIndex ? current : nextIndex));
-  }, [filteredStamps.length, stampRowHeight, stampStartOffset]);
+  }, [filteredStamps.length, stampRowHeight]);
+
+  // Hero hides on scroll-down and returns on scroll-up; at the top it is always
+  // visible. Deltas accumulate so slow scrolling in small steps also toggles it.
+  const updateHeroVisibility = React.useCallback((offsetY: number) => {
+    const delta = offsetY - lastListScrollYRef.current;
+    lastListScrollYRef.current = offsetY;
+    if (offsetY <= 0) {
+      heroScrollAccumRef.current = 0;
+      setHeroCollapsed(false);
+      return;
+    }
+    const accumulated = heroScrollAccumRef.current + delta;
+    if (accumulated >= HERO_SCROLL_HIDE_DELTA) {
+      heroScrollAccumRef.current = 0;
+      setHeroCollapsed(true);
+    } else if (accumulated <= -HERO_SCROLL_HIDE_DELTA) {
+      heroScrollAccumRef.current = 0;
+      setHeroCollapsed(false);
+    } else {
+      heroScrollAccumRef.current = accumulated;
+    }
+  }, []);
+
+  const handleHeroLayout = React.useCallback((event: LayoutChangeEvent) => {
+    // While the hero content is unmounted the wrapper only measures its padding.
+    if (heroContentHiddenRef.current) return;
+    const nextHeight = event.nativeEvent.layout.height;
+    heroHeightRef.current = nextHeight;
+    // Setting the value while the expand animation runs would cancel its spring.
+    if (!heroCollapsed && !heroExpandAnimatingRef.current) {
+      heroHeightAnim.setValue(nextHeight);
+    }
+  }, [heroCollapsed, heroHeightAnim]);
+
+  useEffect(() => {
+    if (!heroMountedRef.current) {
+      // First pass: heroWrap reports its height through onLayout; no animation on mount.
+      heroMountedRef.current = true;
+      return;
+    }
+    const toValue = heroCollapsed ? 0 : heroHeightRef.current;
+    if (reducedMotion) {
+      heroExpandAnimatingRef.current = false;
+      heroHeightAnim.setValue(toValue);
+      heroOpacityAnim.setValue(heroCollapsed ? 0 : 1);
+      heroContentHiddenRef.current = heroCollapsed;
+      setHeroContentHidden(heroCollapsed);
+      return;
+    }
+    if (!heroCollapsed) {
+      heroContentHiddenRef.current = false;
+      setHeroContentHidden(false);
+      heroExpandAnimatingRef.current = true;
+    }
+    Animated.spring(heroHeightAnim, {
+      toValue,
+      damping: 26,
+      mass: 1,
+      overshootClamping: true,
+      stiffness: 240,
+      useNativeDriver: false,
+    }).start(({ finished }) => {
+      // An interrupted animation hands the value to a newer one.
+      if (!finished) return;
+      heroExpandAnimatingRef.current = false;
+      if (heroCollapsed) {
+        // A collapsed hero must leave the tab order and the accessibility tree.
+        heroContentHiddenRef.current = true;
+        setHeroContentHidden(true);
+      } else {
+        // The content can be re-measured while the spring runs (e.g. ending
+        // selection mode); adopt the latest height instead of the stale target.
+        heroHeightAnim.setValue(heroHeightRef.current);
+      }
+    });
+    Animated.timing(heroOpacityAnim, {
+      toValue: heroCollapsed ? 0 : 1,
+      duration: heroCollapsed ? 120 : 180,
+      useNativeDriver: false,
+    }).start();
+  }, [heroCollapsed, heroHeightAnim, heroOpacityAnim, reducedMotion]);
 
   const updateScrollFromTouch = React.useCallback(
     (touchY: number) => {
@@ -1010,7 +1100,7 @@ export default function StampsScreen() {
   const renderIntro = useCallback(() => (
     <View style={styles.introContent}>
       <View testID="stamp-hero-slot">
-      {selectionMode ? null : <Pressable
+      {selectionMode || heroContentHidden ? null : <Pressable
         testID="stamp-progress-hero"
         accessibilityRole="button"
         onPress={() => router.push((isAuthenticated ? '/profile/timeline/self' : '/login') as never)}
@@ -1037,7 +1127,7 @@ export default function StampsScreen() {
       </View>
     </View>
   ), [
-    selectionMode, celebrationCount, finishCelebration,
+    selectionMode, heroContentHidden, celebrationCount, finishCelebration,
     isAuthenticated,
     lastVisited,
     animatedCount,
@@ -1126,21 +1216,6 @@ export default function StampsScreen() {
 
   const renderListItem = useCallback(
     ({ item }: { item: ListEntry }) => {
-      if (item.type === 'intro') {
-        return (
-          <View
-            onLayout={(event) => {
-              const nextHeight = event.nativeEvent.layout.height;
-              setIntroHeight((current) =>
-                Math.abs(current - nextHeight) < 0.5 ? current : nextHeight
-              );
-            }}
-            style={styles.introWrap}>
-            {renderIntro()}
-          </View>
-        );
-      }
-
       if (item.type === 'controls') {
         return (
           <View
@@ -1255,7 +1330,6 @@ export default function StampsScreen() {
       groupUserIds.length,
       isGroupActive,
       renderControls,
-      renderIntro,
       selectedMembers,
       stampRowHeight,
     ]
@@ -1264,20 +1338,16 @@ export default function StampsScreen() {
   const getItemLayout = useCallback(
     (_: unknown, index: number) => {
       if (index === 0) {
-        return { index, length: introHeight, offset: 0 };
-      }
-
-      if (index === 1) {
-        return { index, length: controlsHeight, offset: introHeight };
+        return { index, length: controlsHeight, offset: 0 };
       }
 
       return {
         index,
         length: stampRowHeight,
-        offset: headerHeight + (index - STAMP_LIST_START_INDEX) * stampRowHeight,
+        offset: controlsHeight + (index - STAMP_LIST_START_INDEX) * stampRowHeight,
       };
     },
-    [controlsHeight, headerHeight, introHeight, stampRowHeight]
+    [controlsHeight, stampRowHeight]
   );
 
   const handlePullToRefresh = useCallback(() => {
@@ -1443,6 +1513,14 @@ export default function StampsScreen() {
         </View>
       </Modal>
       {renderFixedHeader()}
+      <Animated.View
+        accessibilityState={{ expanded: !heroCollapsed }}
+        style={[styles.heroCollapse, { height: heroHeightAnim, opacity: heroOpacityAnim }]}
+        testID="stamp-hero-collapse">
+        <View onLayout={handleHeroLayout} style={styles.heroWrap}>
+          {renderIntro()}
+        </View>
+      </Animated.View>
       <View style={styles.listContainer}>
         <KeyboardViewport>
           <FlatList automaticallyAdjustKeyboardInsets
@@ -1469,6 +1547,7 @@ export default function StampsScreen() {
           }}
           onScroll={({ nativeEvent }) => {
             markListScrolling();
+            updateHeroVisibility(nativeEvent.contentOffset.y);
             if (!isThumbDragging) {
               updatePreviewFromOffset(nativeEvent.contentOffset.y);
             }
@@ -1489,7 +1568,7 @@ export default function StampsScreen() {
           getItemLayout={getItemLayout}
           onScrollToIndexFailed={(info) => {
             const fallbackOffset =
-              stampStartOffset + Math.max(0, info.index - STAMP_LIST_START_INDEX) * stampRowHeight;
+              Math.max(0, info.index - STAMP_LIST_START_INDEX) * stampRowHeight;
             listRef.current?.scrollToOffset({
               animated: false,
               offset: Math.min(maxScrollY, fallbackOffset),
@@ -1517,7 +1596,7 @@ export default function StampsScreen() {
           // Toggling them for the selection mode switched clipping at runtime and crashed the app
           // when leaving the selection. Keep clipping off in both modes.
           removeClippedSubviews={false}
-          stickyHeaderIndices={selectionMode ? undefined : [1]}
+          stickyHeaderIndices={selectionMode ? undefined : [0]}
           updateCellsBatchingPeriod={50}
           windowSize={9}
           scrollIndicatorInsets={{ bottom: 160 }}
@@ -1612,7 +1691,6 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   listContent: {
-    paddingTop: LIST_TOP_PADDING,
     paddingBottom: LIST_BOTTOM_PADDING,
   },
   loadingContent: {
@@ -1660,8 +1738,15 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 8,
   },
-  introWrap: {
+  heroCollapse: {
+    width: '100%',
+    maxWidth: Design.contentWidth,
+    alignSelf: 'center',
+    overflow: 'hidden',
+  },
+  heroWrap: {
     paddingHorizontal: 20,
+    paddingTop: LIST_TOP_PADDING,
     paddingBottom: 12,
   },
   introContent: {

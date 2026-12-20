@@ -1,0 +1,17 @@
+{
+  "checks": [
+    {
+      "state": "initial",
+      "heroHeight": 134
+    },
+    {
+      "state": "scrolled-down",
+      "heroHeight": 0
+    },
+    {
+      "state": "scrolled-up",
+      "heroHeight": 134
+    }
+  ],
+  "pageErrors": []
+}

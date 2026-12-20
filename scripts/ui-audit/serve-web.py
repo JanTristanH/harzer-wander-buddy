@@ -14,5 +14,9 @@ async def serve(request):
    f=root/parts[0]/('[userId].html' if parts[0]=='profile' else '[id].html')
  if not f.is_file(): f=root/'index.html'
  return web.FileResponse(f)
-app=web.Application();app.router.add_get('/app/rnweb/{path:.*}',serve)
+async def reachability_probe(request):
+ # NetInfo (web) probes HEAD / for internet reachability; answer 200 so the
+ # app does not classify the local preview as offline.
+ return web.Response(status=200)
+app=web.Application();app.router.add_get('/app/rnweb/{path:.*}',serve);app.router.add_route('*','/',reachability_probe)
 web.run_app(app,host='127.0.0.1',port=port,access_log=None)
