@@ -668,6 +668,7 @@ export default function MapScreen() {
     ? authenticatedMapQuery
     : guestMapQuery;
   const [markerRegion, setMarkerRegion] = useState(initialRegion);
+  const lastZoomDelta = useRef(initialRegion.longitudeDelta);
   const [region, setRegion] = useState<Region>(initialRegion);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const selectedItemIdRef = useRef<string | null>(selectedItemId);
@@ -819,6 +820,7 @@ export default function MapScreen() {
   const updateMapRegion = useCallback((nextRegion: Region) => {
     const previousRegion = regionRef.current;
     regionRef.current = nextRegion;
+    lastZoomDelta.current = nextRegion.longitudeDelta;
     lastMapRegion = nextRegion;
     if (Platform.OS === 'web') {
       const wasDetailed = previousRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA;
@@ -832,7 +834,8 @@ export default function MapScreen() {
     }
 
     if (nextRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA) {
-      setMarkerRegion(current => markerWindowRegion(current, nextRegion));
+      setMarkerRegion(current => previousRegion.longitudeDelta >= MAP_DETAIL_LONGITUDE_DELTA
+        ? nextRegion : markerWindowRegion(current, nextRegion));
     }
     setRegion(nextRegion);
   }, [updateWebParkingItems]);
@@ -864,9 +867,12 @@ export default function MapScreen() {
   const parkingVisibleAtZoom = region.longitudeDelta < PARKING_HIDE_LONGITUDE_DELTA;
   const nativeDetail = Platform.OS !== 'web' && parkingVisibleAtZoom;
   const markerWindow = nativeDetail ? markerRegion : null;
+  const pinnedStampId = markerWindow && selectedItemId && visibleStampItems.some(item =>
+    item.id === selectedItemId && item.special && !isCoordinateInPaddedRegion(item.coordinate, markerWindow, 0.5)
+  ) ? selectedItemId : null;
   const viewportStampItems = useMemo(
-    () => markersInWindow(visibleStampItems, markerWindow, selectedItemId),
-    [visibleStampItems, markerWindow, selectedItemId]
+    () => markersInWindow(visibleStampItems, markerWindow, pinnedStampId),
+    [visibleStampItems, markerWindow, pinnedStampId]
   );
 
   const visibleParkingItems = useMemo(
@@ -1940,7 +1946,13 @@ export default function MapScreen() {
 
   const handleRegionChange = useCallback((nextRegion: Region) => {
     if (nativeDetail && nextRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA) {
-      setMarkerRegion(current => markerWindowRegion(current, nextRegion));
+      // Skip transient mounts during rapid zoom-out. Slow pinches and pans
+      // still preload, and the settled callback always reconciles the window.
+      const previousDelta = lastZoomDelta.current;
+      lastZoomDelta.current = nextRegion.longitudeDelta;
+      if (nextRegion.longitudeDelta <= previousDelta * 1.03) {
+        setMarkerRegion(current => markerWindowRegion(current, nextRegion));
+      }
     }
     // Keep the last settled camera as the reference for sheet gestures and empty-state checks.
     if (Platform.OS === 'web' && parkingVisibleAtZoom) updateWebParkingItems(nextRegion);
