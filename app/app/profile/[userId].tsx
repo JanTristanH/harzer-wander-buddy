@@ -31,6 +31,10 @@ type ComparisonFilter = 'visited' | 'shared' | 'friendOnly' | 'meOnly' | 'neithe
 export default function FriendProfileScreen() {
   const { isAdmin, isResolved } = useAdminAccess();
   const router = useRouter();
+  const goBack = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/friends');
+  }, [router]);
   const params = useLocalSearchParams<{ userId?: string | string[] }>();
   const userIdParam = Array.isArray(params.userId) ? params.userId[0] : params.userId;
   const userId = userIdParam ? decodeURIComponent(userIdParam) : '';
@@ -47,7 +51,7 @@ export default function FriendProfileScreen() {
 
   useEffect(() => {
     if (data?.relationship === 'self') {
-      router.replace('/(tabs)/profile' as never);
+      router.replace('/own-profile' as never);
     }
   }, [data?.relationship, router]);
 
@@ -146,7 +150,7 @@ export default function FriendProfileScreen() {
       subtitle: `${subtitleBase} • ${subtitleSuffix}`,
       headerAction: {
         type: 'back',
-        onPress: () => router.back(),
+        onPress: goBack,
       },
       avatarColor: '#dde9df',
       avatarImage: data.picture,
@@ -384,20 +388,21 @@ export default function FriendProfileScreen() {
         isFetching && !isPending ? 'Aktualisiere Profildaten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
     };
-  }, [accessToken, activeFilter, addFriend, canPerformWrites, data, handleMutationError, invalidateRelationshipQueries, isAdmin, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds, userId]);
+  }, [accessToken, activeFilter, addFriend, canPerformWrites, data, goBack, handleMutationError, invalidateRelationshipQueries, isAdmin, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds, userId]);
 
   if (!userId) {
-    return <ProfileErrorState body="Keine Benutzer-ID uebergeben." title="Profil konnte nicht geladen werden" />;
+    return <ProfileErrorState body="Keine Benutzer-ID uebergeben." onBack={goBack} title="Profil konnte nicht geladen werden" />;
   }
 
   if (isPending && !data) {
-    return <ProfileLoadingState label="Freundesprofil wird geladen..." />;
+    return <ProfileLoadingState label="Freundesprofil wird geladen..." onBack={goBack} />;
   }
 
   if (blockingError || !viewModel) {
     return (
       <ProfileErrorState
         body={blockingError?.message || 'Keine Daten verfügbar.'}
+        onBack={goBack}
         title="Freundesprofil konnte nicht geladen werden"
       />
     );
