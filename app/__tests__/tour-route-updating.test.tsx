@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import TourDetailScreen from '@/app/tours/[id]/index';
+import { HttpStatusError } from '@/lib/api';
 
 const INITIAL_METRICS = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -374,4 +375,44 @@ test('after a failed save, removing and re-adding the stop clears the error and 
   expect(mockUpdateTour).toHaveBeenCalledTimes(2);
   expect(mockUpdateTour).toHaveBeenLastCalledWith({ poiIds: ['stamp-1', 'stamp-2', 'stamp-3'] });
   expect(screen.queryByTestId('tour-route-updating')).toBeNull();
+});
+
+test('a failed save is not retried when the draft went back to the saved stops meanwhile', async () => {
+  let rejectSave: (error: Error) => void = () => undefined;
+  mockUpdateTour.mockImplementationOnce(() => new Promise((_, reject) => { rejectSave = reject; }));
+  renderScreen();
+  jest.useFakeTimers();
+
+  fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
+  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await advance(400);
+  expect(mockUpdateTour).toHaveBeenCalledTimes(1);
+
+  fireEvent.press(screen.getByLabelText('Aus Tour entfernen'));
+  await act(async () => {
+    rejectSave(new Error('Serverfehler'));
+  });
+  await advance(1000);
+
+  expect(mockUpdateTour).toHaveBeenCalledTimes(1);
+  expect(screen.queryAllByText('Speichern fehlgeschlagen')).toHaveLength(0);
+  expect(screen.queryByText('Tour erfolgreich gespeichert.')).toBeNull();
+  expect(screen.queryByTestId('tour-route-updating')).toBeNull();
+});
+
+test('the incomplete route warning disappears once the failing stop is removed', async () => {
+  mockUpdateTour.mockImplementationOnce(() => Promise.reject(new HttpStatusError(422, 'Unprocessable')));
+  renderScreen();
+  jest.useFakeTimers();
+
+  fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
+  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await advance(1000);
+  expect(screen.getByText(/nicht vollstaendig berechnet/)).toBeTruthy();
+
+  fireEvent.press(screen.getByLabelText('Aus Tour entfernen'));
+  await advance(1000);
+
+  expect(screen.queryByText(/nicht vollstaendig berechnet/)).toBeNull();
+  expect(mockUpdateTour).toHaveBeenCalledTimes(1);
 });

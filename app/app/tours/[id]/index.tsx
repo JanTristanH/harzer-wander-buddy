@@ -1012,6 +1012,7 @@ function ClassicTourEditor() {
   const activeSaveRequestIdRef = useRef(0);
   const queuedPoiIdsRef = useRef<string[] | null>(null);
   const latestDraftPoiIdsRef = useRef<string[]>([]);
+  const lastPersistedPoiIdsRef = useRef<string[]>([]);
   const poiAutosaveDebounceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchBlurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const didFitEmptyEditorRef = useRef(false);
@@ -1420,6 +1421,10 @@ function ClassicTourEditor() {
   }, [draftPoiIds]);
 
   useEffect(() => {
+    lastPersistedPoiIdsRef.current = lastPersistedPoiIds;
+  }, [lastPersistedPoiIds]);
+
+  useEffect(() => {
     if (!hasInitialized || !data || isEditMode) {
       return;
     }
@@ -1465,6 +1470,7 @@ function ClassicTourEditor() {
   useEffect(() => {
     if (routeSaveError && !arraysEqual(routeSaveError.poiIds, draftPoiIds)) {
       setRouteSaveError(null);
+      setLastSaveErrorCode(null);
     }
   }, [draftPoiIds, routeSaveError]);
   const selectedItemInTourCount = selectedMapItem
@@ -1543,6 +1549,7 @@ function ClassicTourEditor() {
     }
     setDraftPoiIds(lastPersistedPoiIds);
     setLastSaveErrorCode(null);
+    setRouteSaveError(null);
     setSaveStatus('idle');
 
     if (data?.tour) {
@@ -1563,6 +1570,7 @@ function ClassicTourEditor() {
     setDraftPoiIds(lastPersistedPoiIds);
     setTourNameDraft(data?.tour.name ?? '');
     setLastSaveErrorCode(null);
+    setRouteSaveError(null);
     setSaveStatus('idle');
     setIsEditMode(true);
   }, [canEnterEditMode, canPerformWrites, data?.tour.name, isEditMode, lastPersistedPoiIds]);
@@ -1595,6 +1603,8 @@ function ClassicTourEditor() {
     clearNewTourDraft(tourId);
     setIsUnfinishedNewTour(false);
     setTourNameDraft(data?.tour.name ?? '');
+    setRouteSaveError(null);
+    setLastSaveErrorCode(null);
     setIsEditMode(false);
   }, [data?.tour.name, router, tourId]);
   useEffect(() => {
@@ -2258,7 +2268,11 @@ function ClassicTourEditor() {
             // unsaved, because the debounce already handed them to this loop.
             const latestPoiIds = latestDraftPoiIdsRef.current;
             queuedPoiIdsRef.current = null;
-            if (latestPoiIds.length >= 2 && !arraysEqual(latestPoiIds, poiIdsToSave)) {
+            if (
+              latestPoiIds.length >= 2 &&
+              !arraysEqual(latestPoiIds, poiIdsToSave) &&
+              !arraysEqual(latestPoiIds, lastPersistedPoiIdsRef.current)
+            ) {
               poiIdsToSave = latestPoiIds;
               continue;
             }
