@@ -9,6 +9,7 @@ import {
   FlatList,
   Linking,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -754,6 +755,24 @@ export default function ToursTabScreen() {
   );
 }
 
+// Android draws `elevation` from the view outline. In the tour list that outline sometimes
+// stays rectangular, so the cards showed square shadow corners. `boxShadow` is drawn with the
+// card's border radius, so Android and web use it; iOS keeps the classic shadow properties.
+const tourCardShadow = Platform.select({
+  ios: {
+    shadowColor: AppColors.shadow,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 18,
+  },
+  default: { boxShadow: '0 6px 18px rgba(20,30,20,0.08)' },
+});
+
+const tourCardPressedShadow = Platform.select({
+  ios: { shadowOpacity: 0.18 },
+  default: { boxShadow: '0 6px 18px rgba(20,30,20,0.18)' },
+});
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
@@ -812,11 +831,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 12,
-    shadowColor: AppColors.shadow,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    elevation: 2,
+    ...tourCardShadow,
     gap: 6,
   },
   titleRow: {
@@ -1050,19 +1065,14 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 12,
-    shadowColor: AppColors.shadow,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    elevation: 2,
+    ...tourCardShadow,
     gap: 6,
   },
   cardPressed: {
     backgroundColor: '#ecf2ea',
     borderColor: AppColors.primary,
     borderWidth: 1,
-    shadowOpacity: 0.18,
-    elevation: 4,
+    ...tourCardPressedShadow,
     transform: [{ scale: 0.99 }],
   },
   cardHeaderRow: {
