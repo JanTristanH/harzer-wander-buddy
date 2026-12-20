@@ -1,3 +1,4 @@
+import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import { INVALID_CREDENTIALS } from '@/lib/login-error';
 import { useMotionPreference } from '@/hooks/motion-preference';
 import { MotionButton } from '@/components/ui/motion';
@@ -9,7 +10,6 @@ import {
   Animated,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -134,7 +134,7 @@ function LiveLoginScreen() {
 
   return (
     <BuddyBackground>
-      <ScrollView
+      <KeyboardScrollView
         bounces={false}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
@@ -287,7 +287,7 @@ function LiveLoginScreen() {
           ) : null}
           <LegalLinks />
         </View>
-      </ScrollView>
+      </KeyboardScrollView>
     </BuddyBackground>
   );
 }

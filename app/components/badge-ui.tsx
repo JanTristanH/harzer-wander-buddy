@@ -1,7 +1,7 @@
+import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import React from 'react';
 import {
   ActivityIndicator,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -156,7 +156,7 @@ export function BadgePage({
         <BackButton onPress={goBack} />
         <Text style={badgeStyles.eyebrow}>{eyebrow}</Text>
       </View>
-      <ScrollView
+      <KeyboardScrollView
         style={{ flex: 1 }}
         contentContainerStyle={badgeStyles.content}
         keyboardShouldPersistTaps="handled"
@@ -169,7 +169,7 @@ export function BadgePage({
           </Text>
         ) : null}
         {children}
-      </ScrollView>
+      </KeyboardScrollView>
       {footer ? (
         <View style={badgeStyles.footer}>
           <View style={badgeStyles.footerInner}>{footer}</View>

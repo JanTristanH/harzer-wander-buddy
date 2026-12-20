@@ -1,3 +1,4 @@
+import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import { AppColors, Layout, Radii } from '@/constants/theme';
 import { BuddyBackdrop } from '@/components/page-shell';
 import Feather from '@expo/vector-icons/Feather';
@@ -598,7 +599,7 @@ export function ProfileView({
   return (
     <SafeAreaView style={styles.safeArea}>
       <BuddyBackdrop />
-      <ScrollView
+      <KeyboardScrollView
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
@@ -1100,7 +1101,7 @@ export function ProfileView({
             ))}
           </View>
         ) : null}
-      </ScrollView>
+      </KeyboardScrollView>
     </SafeAreaView>
   );
 }

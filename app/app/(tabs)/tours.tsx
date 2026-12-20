@@ -1,3 +1,4 @@
+import { KeyboardViewport } from '@/components/keyboard-viewport';
 import Feather from '@expo/vector-icons/Feather';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -528,7 +529,8 @@ export default function ToursTabScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <BuddyBackdrop />
-      <FlatList
+      <KeyboardViewport>
+        <FlatList automaticallyAdjustKeyboardInsets
         ref={listRef}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.listContent}
@@ -689,6 +691,7 @@ export default function ToursTabScreen() {
         showsVerticalScrollIndicator={false}
         stickyHeaderIndices={[1]}
       />
+      </KeyboardViewport>
 
       <View pointerEvents="box-none" style={[styles.floatingActions, { bottom: floatingActionBottom }]}>
         <Pressable
