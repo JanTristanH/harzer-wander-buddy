@@ -4,7 +4,7 @@ import { BuddyColors, Design } from '@/constants/theme';
 import { StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
 import {
   badgeGoalOptions, badgeGoalStampIds, initialBadgeGoalFit, isBadgeGoalFitPending, matchesBadgeGoal, requestBadgeGoalFit,
-  settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, visitFilterForBadgeGoal,
+  settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, shouldFitInitialViewport, visitFilterForBadgeGoal,
 } from '@/lib/badge-goal';
 import { useBadgeAlbum } from '@/lib/badges';
 import { filtersForRequestedStamp, MAP_DETAIL_LONGITUDE_DELTA, isMapStampVisible } from '@/lib/map-stamp-visibility';
@@ -705,11 +705,12 @@ export default function MapScreen() {
   const badgeGoalChoices = badgeGoalOptions(goalAlbum.data);
   // A ref, so stamp navigation can cancel the zoom before later effects of the same commit run.
   const goalFitRef = useRef(initialBadgeGoalFit);
-  const [goalFitRequest, setGoalFitRequest] = useState(0);
+  // Bumped on every request and cancellation so the zoom effects re-run.
+  const [goalFitVersion, setGoalFitVersion] = useState(0);
   const chooseBadgeGoal = useCallback((id: string) => {
     setBadgeGoalId(id);
     goalFitRef.current = id ? requestBadgeGoalFit(goalFitRef.current) : settleBadgeGoalFit(goalFitRef.current);
-    setGoalFitRequest(goalFitRef.current.request);
+    setGoalFitVersion(version => version + 1);
     setVisitFilter(current => visitFilterForBadgeGoal(current, id));
     setSelectedExternalPlace(null);
   }, []);
@@ -943,7 +944,7 @@ export default function MapScreen() {
     setVisitFilter('all');
     setStampTheme('');
     setSearchQuery('');
-    setBadgeGoalId('');
+    chooseBadgeGoal('');
     // Special stamps and parking can disappear at overview zoom.
     setStampType(stampItems.some(item => !item.special) ? 'auto' : 'all');
     const targets = stampItems.length ? stampItems : parkingItems.slice(0, 1);
@@ -1117,7 +1118,7 @@ export default function MapScreen() {
 
   useEffect(() => {
     // A pending badge goal fits the map to its stamps instead.
-    if (!isMapReady || !data || hasFittedInitialRegion.current || isBadgeGoalFitPending(goalFitRef.current)) {
+    if (!shouldFitInitialViewport({ ready: isMapReady && Boolean(data), fitted: hasFittedInitialRegion.current, goalFit: goalFitRef.current })) {
       return;
     }
 
@@ -1126,7 +1127,7 @@ export default function MapScreen() {
       fitCoordinates(coordinates);
       hasFittedInitialRegion.current = true;
     }
-  }, [data, fitCoordinates, goalFitRequest, isMapReady, parkingItems, stampItems]);
+  }, [data, fitCoordinates, goalFitVersion, isMapReady, parkingItems, stampItems]);
 
   const localSearchResults = useMemo(() => {
     const normalizedQuery = normalizeSearchValue(searchQuery);
@@ -1969,7 +1970,7 @@ export default function MapScreen() {
     hasFittedInitialRegion.current = true;
     // Bring the goal stamps that the current filters show into view.
     fitCoordinates(visibleStampItems.map(item => item.coordinate));
-  }, [badgeGoal, fitCoordinates, goalFitRequest, isMapReady, stampItems, visibleStampItems]);
+  }, [badgeGoal, fitCoordinates, goalFitVersion, isMapReady, stampItems, visibleStampItems]);
 
   useEffect(() => {
     if (!requestedParkingId) {
@@ -2333,7 +2334,7 @@ export default function MapScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={badgeGoal ? `Abzeichenziel ${badgeGoal.name} entfernen` : 'Abzeichenziel entfernen'}
-                onPress={() => setBadgeGoalId('')}
+                onPress={() => chooseBadgeGoal('')}
                 style={({ pressed }) => [styles.goalChip, pressed && styles.pressed]}
                 testID="map-badge-goal-chip">
                 <Feather color={Design.color.brand} name="award" size={14} />

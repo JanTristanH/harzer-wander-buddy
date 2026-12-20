@@ -1,6 +1,6 @@
 import {
   badgeGoalOptions, badgeGoalStampIds, initialBadgeGoalFit, isBadgeGoalFitPending, matchesBadgeGoal, requestBadgeGoalFit,
-  settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, visitFilterForBadgeGoal,
+  settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, shouldFitInitialViewport, visitFilterForBadgeGoal,
 } from '@/lib/badge-goal';
 import type { BadgeAlbum, BadgeEntry } from '@/lib/badge-types';
 
@@ -102,5 +102,15 @@ describe('badge goal', () => {
     expect(visitFilterForBadgeGoal<'all' | 'open'>('visited', 'goethe')).toBe('all');
     expect(visitFilterForBadgeGoal<'all' | 'open'>('open', 'goethe')).toBe('open');
     expect(visitFilterForBadgeGoal<'all' | 'open'>('visited', '')).toBe('visited');
+  });
+
+  it('fits the whole map again when a goal is cleared before data or album loaded', () => {
+    const requested = requestBadgeGoalFit(initialBadgeGoalFit);
+    expect(shouldFitInitialViewport({ ready: true, fitted: false, goalFit: requested })).toBe(false);
+    // Chip or map reset removes the goal while it is still loading.
+    const cleared = settleBadgeGoalFit(requested);
+    expect(shouldFitInitialViewport({ ready: false, fitted: false, goalFit: cleared })).toBe(false);
+    expect(shouldFitInitialViewport({ ready: true, fitted: false, goalFit: cleared })).toBe(true);
+    expect(shouldFitInitialViewport({ ready: true, fitted: true, goalFit: cleared })).toBe(false);
   });
 });

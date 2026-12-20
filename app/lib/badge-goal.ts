@@ -58,3 +58,8 @@ export function isBadgeGoalFitPending(fit: BadgeGoalFit) {
 export function shouldApplyRequestedBadgeGoal(badgeGoal: string | undefined, stampId: string | undefined) {
   return Boolean(badgeGoal && !stampId);
 }
+
+/** The first fit shows all map points, unless a badge goal zoom is still pending. */
+export function shouldFitInitialViewport({ ready, fitted, goalFit }: { ready: boolean; fitted: boolean; goalFit: BadgeGoalFit }) {
+  return ready && !fitted && !isBadgeGoalFitPending(goalFit);
+}
