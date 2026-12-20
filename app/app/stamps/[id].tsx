@@ -2134,7 +2134,7 @@ function StampDetailContent() {
                   <SkeletonLine width="64%" />
                 </View>
               ) : (
-                <Text style={styles.description}>Keine Beschreibung fuer diese Stempelstelle verfuegbar.</Text>
+                <Text style={styles.description}>Keine Beschreibung für diese Stempelstelle verfügbar.</Text>
               )}
 
               {!isGuest ? (
@@ -2442,7 +2442,7 @@ function StampDetailContent() {
                     }))}
                   />
                 ) : (
-                  <Text style={styles.emptySectionText}>Noch keine Freundesbesuche fuer diese Stelle.</Text>
+                  <Text style={styles.emptySectionText}>Noch keine Freundesbesuche für diese Stelle.</Text>
                 )}
               </SectionCard>
 
@@ -2783,7 +2783,7 @@ function StampDetailContent() {
                     styles.modalButtonPrimary,
                     pressed && styles.sectionActionPressed,
                   ]}>
-                  <Text style={styles.modalButtonPrimaryLabel}>Uebernehmen</Text>
+                  <Text style={styles.modalButtonPrimaryLabel}>Übernehmen</Text>
                 </Pressable>
               </View>
             </View>
