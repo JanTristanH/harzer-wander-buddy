@@ -4,6 +4,8 @@ import { useMotionPreference } from "@/hooks/motion-preference";
 import { Animated } from "react-native";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { HikingRouteResult, PointOfInterest } from "@/lib/api";
+import type { TourCreator } from "@/lib/tour-creator";
+import { TourCreatorName } from "@/components/tour-creator-name";
 import { StampNoticeBadge } from "@/components/stamp-notice-badge";
 import { useStampsOverviewQuery } from "@/lib/queries";
 import { ROUTE_ORDER_BADGE_COLOR, TourRouteMap } from "@/components/tour-planner-ui";
@@ -23,6 +25,7 @@ type Props = {
   route: HikingRouteResult;
   points: PointOfInterest[];
   title?: string;
+  creator?: TourCreator;
   index?: number;
   total?: number;
   onSelect?: (index: number) => void;
@@ -43,6 +46,7 @@ export function TourExperience({
   route,
   points,
   title,
+  creator,
   index = 0,
   total = 1,
   onSelect,
@@ -290,6 +294,7 @@ export function TourExperience({
           >
             {title || routeName(route, points, index)}
           </h2>
+          {creator && <TourCreatorName creator={creator} style={{ color: BuddyColors.body, marginBottom: 4 }} />}
           <div
             style={{
               fontSize: compact ? 14 : 16,

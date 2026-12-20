@@ -1,6 +1,6 @@
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import { AppColors, Layout, Radii } from '@/constants/theme';
-import { BuddyBackdrop } from '@/components/page-shell';
+import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -444,11 +444,12 @@ function SkeletonFriendRow() {
   );
 }
 
-export function ProfileLoadingState({ label }: { label: string }) {
+export function ProfileLoadingState({ label, onBack }: { label: string; onBack?: () => void }) {
   return (
     <SafeAreaView style={styles.safeArea}>
       <BuddyBackdrop />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
+        {onBack && <BackButton onPress={onBack} />}
         <View style={styles.loadingHeaderRow}>
           <View style={[styles.avatarBadgeWrap, styles.unframedAvatar]}>
             <SkeletonCircle size={104} tone="muted" />
@@ -508,13 +509,16 @@ export function ProfileLoadingState({ label }: { label: string }) {
 export function ProfileErrorState({
   title,
   body,
+  onBack,
 }: {
   title: string;
   body: string;
+  onBack?: () => void;
 }) {
   return (
     <SafeAreaView style={styles.safeArea}>
       <BuddyBackdrop />
+      {onBack && <View style={styles.errorHeader}><BackButton onPress={onBack} /></View>}
       <View style={styles.centered}>
         <Text style={styles.errorTitle}>{title}</Text>
         <Text style={styles.errorBody}>{body}</Text>
@@ -526,8 +530,9 @@ export function ProfileErrorState({
 export function ProfileView({
   data,
   children,
+  onBack,
   scrollRef,
-}: React.PropsWithChildren<{ data: ProfileViewModel; scrollRef?: React.Ref<ScrollView> }>) {
+}: React.PropsWithChildren<{ data: ProfileViewModel; onBack?: () => void; scrollRef?: React.Ref<ScrollView> }>) {
   const badges = useBadgeAlbum(data.badgeUserId);
   const selectedFrame = badges.data?.entries.find(entry => entry.id === badges.data?.selection.frame)?.frame;
   const selectedTitle = badgeTitle(badges.data);
@@ -619,6 +624,7 @@ export function ProfileView({
         <InstallAppBanner visible={data.installAppBanner?.visible} />
 
         <View style={styles.headerRow}>
+          {onBack && <View style={styles.headerActions}><BackButton onPress={onBack} /></View>}
           {data.headerAction?.type === 'back' ? (
             <View style={styles.headerActions}>
               <Pressable
@@ -1131,6 +1137,7 @@ const styles = StyleSheet.create({
     gap: 12,
     backgroundColor: '#f5f3ee',
   },
+  errorHeader: { paddingHorizontal: 24, paddingTop: 16 },
   helperText: {
     color: '#5f6e5f',
     fontSize: 15,

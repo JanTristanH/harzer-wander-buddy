@@ -28,7 +28,8 @@ import Animated, {
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { tourCreatorLabel } from '@/lib/tour-creator';
+import { getTourCreator, normalizeUserId } from '@/lib/tour-creator';
+import { TourCreatorName } from '@/components/tour-creator-name';
 import { TourThumbnail } from '@/components/tour-planner-ui';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { formatTourDistance, formatTourDuration, routeName } from '@/lib/tour-automation';
@@ -211,11 +212,6 @@ function formatElevation(value: number | null) {
   return `${Math.round(value)} m`;
 }
 
-function normalizeUserId(value?: string | null) {
-  const normalized = value?.trim().toLowerCase();
-  return normalized && normalized.length > 0 ? normalized : null;
-}
-
 export function TourCard({
   groupActive,
   item,
@@ -227,56 +223,46 @@ export function TourCard({
   onPress: () => void;
   normalizedCurrentUserId: string | null;
 }) {
-  const isOwnTour = Boolean(normalizedCurrentUserId && normalizeUserId(item.createdBy) === normalizedCurrentUserId);
-  const creatorLabel = tourCreatorLabel(item, isOwnTour);
-  const showOwnBadge = isOwnTour && creatorLabel !== 'Du';
+  const creator = getTourCreator(item, normalizedCurrentUserId);
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={item.name}
-      onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
-      <View style={{ flexDirection: 'row', gap: 14 }}>
-      <TourThumbnail svg={item.previewSvg} image={item.previewImageUrl} />
-      <View style={{ flex: 1, gap: 5 }}>
-      <View style={styles.cardHeaderRow}>
-        <Text numberOfLines={1} style={styles.cardTitle}>
-          {item.name}
-        </Text>
-        <Feather
-          color="#8b957f"
-          name="chevron-right"
-          size={18}
-          style={styles.cardChevronIcon}
-        />
-      </View>
-
-      <Text style={styles.cardMeta}>
-        {`Stempel gesamt: ${item.stampCount ?? 0} • Neue Stempel für mich: ${item.newStampCountForUser ?? 0}`}
-      </Text>
-
-      {groupActive ? (
-        <Text style={styles.cardGroupProgress}>
-          {`Gruppenfortschritt: ${item.averageGroupStampings ?? 0} / ${item.stampCount ?? 0}`}
-        </Text>
-      ) : null}
-
-      <View style={styles.cardCreatorRow}>
-        <Text numberOfLines={1} style={styles.cardCreatorText}>{`Von: ${creatorLabel}`}</Text>
-        {showOwnBadge ? (
-          <View style={styles.creatorBadge}>
-            <Text style={styles.creatorBadgeLabel}>Du</Text>
+    <View style={styles.card}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={item.name}
+        onPress={onPress}
+        style={({ pressed }) => [styles.cardOpenAction, pressed && styles.cardPressed]}
+      />
+      <View pointerEvents="box-none" style={{ flexDirection: 'row', gap: 14 }}>
+        <View pointerEvents="none">
+          <TourThumbnail svg={item.previewSvg} image={item.previewImageUrl} />
+        </View>
+        <View pointerEvents="box-none" style={{ flex: 1, gap: 5 }}>
+          <View pointerEvents="none" style={styles.cardHeaderRow}>
+            <Text numberOfLines={1} style={styles.cardTitle}>{item.name}</Text>
+            <Feather color="#8b957f" name="chevron-right" size={18} style={styles.cardChevronIcon} />
           </View>
-        ) : null}
+          <View pointerEvents="none" style={{ gap: 5 }}>
+            <Text style={styles.cardMeta}>
+              {`Stempel gesamt: ${item.stampCount ?? 0} • Neue Stempel für mich: ${item.newStampCountForUser ?? 0}`}
+            </Text>
+            {groupActive ? (
+              <Text style={styles.cardGroupProgress}>
+                {`Gruppenfortschritt: ${item.averageGroupStampings ?? 0} / ${item.stampCount ?? 0}`}
+              </Text>
+            ) : null}
+          </View>
+          <View pointerEvents={creator.href ? 'box-none' : 'none'} style={styles.cardCreatorRow}>
+            <TourCreatorName creator={creator} style={styles.cardCreatorText} />
+          </View>
+          <View pointerEvents="none">
+            <Text style={styles.cardMeta}>
+              {`${formatDistance(item.distance)} • ${formatDuration(item.duration)}`}
+            </Text>
+          </View>
+        </View>
       </View>
-
-      <Text style={styles.cardMeta}>
-        {`${formatDistance(item.distance)} • ${formatDuration(item.duration)}`}
-      </Text>
-
-      </View></View>
-      <View style={styles.cardFooterRow}>
+      <View pointerEvents="none" style={styles.cardFooterRow}>
         <Text style={styles.cardFooterText}>
           {`↑${formatElevation(item.totalElevationGain)} • ↓${formatElevation(item.totalElevationLoss)}`}
         </Text>
@@ -284,7 +270,7 @@ export function TourCard({
           {item.createdAt ? new Date(item.createdAt).toLocaleDateString('de-DE') : ''}
         </Text>
       </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -1283,6 +1269,7 @@ const styles = StyleSheet.create({
     ...tourCardShadow,
     gap: 6,
   },
+  cardOpenAction: { ...StyleSheet.absoluteFillObject, borderRadius: 18 },
   cardPressed: {
     backgroundColor: '#ecf2ea',
     borderColor: AppColors.primary,
@@ -1331,18 +1318,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  creatorBadge: {
-    backgroundColor: AppColors.primary,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  creatorBadgeLabel: {
-    color: AppColors.background,
-    fontSize: 10,
-    lineHeight: 12,
-    fontWeight: '700',
   },
   cardFooterRow: {
     flexDirection: 'row',
