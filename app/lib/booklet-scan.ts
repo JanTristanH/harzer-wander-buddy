@@ -93,11 +93,12 @@ function sampler({ data, width, height }: PhotoPixels) {
   const step = Math.max(1, Math.round(Math.max(width, height) / 400));
   const w = Math.floor(width / step);
   const h = Math.floor(height / step);
-  const rgb = (x: number, y: number) => {
-    const i = (Math.floor(y * step) * width + Math.floor(x * step)) * 4;
-    return [data[i], data[i + 1], data[i + 2]] as const;
+  const at = (x: number, y: number) => (Math.floor(y * step) * width + Math.floor(x * step)) * 4;
+  return {
+    w, h,
+    green: (x: number, y: number) => { const i = at(x, y); return isGreen(data[i], data[i + 1], data[i + 2]); },
+    paper: (x: number, y: number) => { const i = at(x, y); return isPaper(data[i], data[i + 1], data[i + 2]); },
   };
-  return { w, h, green: (x: number, y: number) => isGreen(...rgb(x, y)), paper: (x: number, y: number) => isPaper(...rgb(x, y)) };
 }
 
 function hull(points: Point[]) {
@@ -139,33 +140,56 @@ function enclosingRect(points: Point[]) {
 // The booklet is the largest light area; the side with green along it is the top.
 export function bookletTurns(pixels: PhotoPixels) {
   const { w, h, green, paper } = sampler(pixels);
-  const seen = new Uint8Array(w * h);
-  let largest: number[] = [];
-  for (let start = 0; start < w * h; start++) {
-    if (seen[start] || !paper(start % w, Math.floor(start / w))) continue;
-    const area = [start];
-    seen[start] = 1;
-    for (let k = 0; k < area.length; k++) {
-      const p = area[k];
+  const label = new Int32Array(w * h);
+  const queue = new Int32Array(w * h);
+  let best = 0;
+  let bestSize = 0;
+  for (let start = 0, id = 1; start < w * h; start++) {
+    if (label[start] || !paper(start % w, Math.floor(start / w))) continue;
+    let size = 0;
+    let end = 0;
+    queue[end++] = start;
+    label[start] = id;
+    const visit = (qx: number, qy: number) => {
+      const q = qy * w + qx;
+      if (qx < 0 || qy < 0 || qx >= w || qy >= h || label[q]) return;
+      if (!paper(qx, qy)) return;
+      label[q] = id;
+      queue[end++] = q;
+    };
+    while (size < end) {
+      const p = queue[size++];
       const x = p % w;
-      const y = Math.floor(p / w);
-      for (const [qx, qy] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
-        const q = qy * w + qx;
-        if (qx < 0 || qy < 0 || qx >= w || qy >= h || seen[q]) continue;
-        seen[q] = 1;
-        if (paper(qx, qy)) area.push(q);
-      }
+      const y = (p - x) / w;
+      visit(x - 1, y); visit(x + 1, y); visit(x, y - 1); visit(x, y + 1);
     }
-    if (area.length > largest.length) largest = area;
+    if (size > bestSize) {
+      best = id;
+      bestSize = size;
+    }
+    id++;
   }
-  if (largest.length < w * h * 0.04) return 0;
-  const rect = enclosingRect(hull(largest.map(p => ({ x: p % w + 0.5, y: Math.floor(p / w) + 0.5 }))));
+  if (bestSize < w * h * 0.04) return 0;
+  // The topmost and lowest paper point per column span the same outline as the whole area.
+  const outline: Point[] = [];
+  for (let x = 0; x < w; x++) {
+    let first = -1;
+    let last = -1;
+    for (let y = 0; y < h; y++) {
+      if (label[y * w + x] !== best) continue;
+      if (first < 0) first = y;
+      last = y;
+    }
+    if (first >= 0) outline.push({ x: x + 0.5, y: first + 0.5 }, { x: x + 0.5, y: last + 0.5 });
+  }
+  const rect = enclosingRect(hull(outline));
   if (rect.length < 4) return 0;
   const center = { x: rect.reduce((sum, p) => sum + p.x / 4, 0), y: rect.reduce((sum, p) => sum + p.y / 4, 0) };
   const sides = rect.map((a, i) => {
     const b = rect[(i + 1) % 4];
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     const depth = 2 * Math.hypot(mid.x - center.x, mid.y - center.y);
+    if (!depth) return { hits: 0, nx: 0, ny: 0 };
     const nx = (mid.x - center.x) / (depth / 2);
     const ny = (mid.y - center.y) / (depth / 2);
     let hits = 0;
@@ -182,8 +206,9 @@ export function bookletTurns(pixels: PhotoPixels) {
     }
     return { hits, nx, ny };
   });
-  const top = sides.reduce((best, side) => side.hits > best.hits ? side : best);
-  if (top.hits < 16) return 0;
+  const [top, second] = [...sides].sort((a, b) => b.hits - a.hits);
+  // Green all around, such as grass, says nothing about the direction.
+  if (top.hits < 16 || top.hits - second.hits < 8) return 0;
   return Math.abs(top.ny) >= Math.abs(top.nx) ? (top.ny < 0 ? 0 : 2) : (top.nx < 0 ? 1 : 3);
 }
 
@@ -208,10 +233,15 @@ function fitLine(points: Point[]) {
 export function bookletCorners(pixels: PhotoPixels, pages: number) {
   const { w, h, green, paper } = sampler(pixels);
   const run = Math.max(3, Math.round(h * 0.04));
+  // The heading is a solid band; the thin ring of a green stamp is not.
+  const band = Math.max(2, Math.round(h * 0.008));
   const edge: Point[] = [];
   for (let x = 0; x < w; x++) {
-    for (let y = 0; y < h - run; y++) {
+    for (let y = band; y < h - run; y++) {
       if (!green(x, y) || green(x, y + 1)) continue;
+      let solid = true;
+      for (let k = 1; k < band && solid; k++) solid = green(x, y - k);
+      if (!solid) continue;
       let light = 0;
       for (let k = 1; k <= run; k++) if (paper(x, y + k)) light++;
       if (light >= run * 0.8) {
@@ -226,7 +256,7 @@ export function bookletCorners(pixels: PhotoPixels, pages: number) {
   const inside = edge.filter(p => Math.abs(p.y - line.a - line.b * p.x) < h * 0.03);
   const left = inside[Math.floor(inside.length * 0.02)]?.x;
   const right = inside[Math.ceil(inside.length * 0.98) - 1]?.x + 1;
-  if (!(right - left >= w * 0.15)) return null;
+  if (!(right - left >= w * 0.25)) return null;
   const span = (right - left) / pages;
   const result = Array.from({ length: pages }, (_, side) => {
     const x1 = left + side * span;

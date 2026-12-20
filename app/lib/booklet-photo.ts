@@ -8,9 +8,14 @@ export async function readPhoto(uri: string, turns = 0) {
   const { decode } = await import('jpeg-js');
   const photo = await manipulateAsync(uri, [...turns ? [{ rotate: turns * 90 }] : [], { resize: { width: 900 } }],
     { format: SaveFormat.JPEG, compress: 0.94, base64: true });
-  if (!photo.base64 || photo.height > 2400) throw new Error();
-  const pixels = decode(toByteArray(photo.base64), { useTArray: true });
-  return { uri: photo.uri, pixels };
+  try {
+    if (!photo.base64 || photo.height > 2400) throw new Error();
+    const pixels = decode(toByteArray(photo.base64), { useTArray: true });
+    return { uri: photo.uri, pixels };
+  } catch (error) {
+    if (photo.uri.startsWith('blob:')) URL.revokeObjectURL(photo.uri);
+    throw error;
+  }
 }
 
 // Turn sideways or upside-down booklet photos so the green headings are at the top.
