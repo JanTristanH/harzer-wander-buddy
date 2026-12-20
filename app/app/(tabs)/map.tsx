@@ -78,6 +78,7 @@ import {
 } from '@/lib/offline-write';
 import { replaceTimelineEntry, upsertTimelineEntry } from '@/lib/profile-timeline';
 import { queryKeys, useGuestMapDataQuery, useMapDataQuery } from '@/lib/queries';
+import { cancelStampListQueries, shiftCachedVisitCount } from '@/lib/visit-count-cache';
 import { getMapSheetBottomOffset } from '@/lib/tab-bar-layout';
 
 type VisitFilter = 'all' | 'visited' | 'open';
@@ -1531,6 +1532,7 @@ export default function MapScreen() {
         ...filteredStampsOverviewKeys.map(({ queryKey }) => queryClient.cancelQueries({ queryKey })),
         queryClient.cancelQueries({ queryKey: profileOverviewKey }),
         queryClient.cancelQueries({ queryKey: stampDetailKey }),
+        cancelStampListQueries(queryClient, claims?.sub),
       ]);
 
       const previousMapData = queryClient.getQueryData<MapData>(mapDataKey);
@@ -1551,7 +1553,10 @@ export default function MapScreen() {
         queryClient.setQueryData<T>(queryKey, previousValue);
       };
 
+      // Also moves the profile progress, so the profile update below sees the stamp as visited.
+      const rollbackVisitCount = shiftCachedVisitCount(queryClient, claims?.sub, stampId, 1);
       rollbackOptimisticUpdates = () => {
+        rollbackVisitCount();
         rollbackQueryData(mapDataKey, previousMapData);
         rollbackQueryData(stampsOverviewKey, previousStampsOverview);
         previousFilteredStampsOverviews.forEach(({ queryKey, value }) => {
@@ -1559,6 +1564,8 @@ export default function MapScreen() {
         });
         rollbackQueryData(profileOverviewKey, previousProfileOverview);
         rollbackQueryData(stampDetailKey, previousStampDetail);
+        // Snapshots may predate changes that succeeded meanwhile; resync from the server.
+        void invalidateVisitQueries(queryClient);
       };
 
       queryClient.setQueryData<MapData>(mapDataKey, (currentMapData) => {

@@ -6,6 +6,7 @@ import { StampNoticesSection } from '@/components/stamp-notices-section';
 import { useOfflineNotes } from '@/lib/offline-notes';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
+import { cancelStampListQueries, getVisitSkeletonCount, shiftCachedVisitCount } from '@/lib/visit-count-cache';
 import Feather from '@expo/vector-icons/Feather';
 import DateTimePicker, {
   type DateTimePickerEvent,
@@ -726,6 +727,11 @@ function StampDetailContent() {
     const hasRemainingVisits = remainingVisits.length > 0;
     const nextVisitedAt = hasRemainingVisits ? getVisitTimestamp(remainingVisits[0]) : undefined;
 
+    if (stampId) {
+      // Decrement the known total; the detail may hold only the newest visits.
+      shiftCachedVisitCount(queryClient, claims?.sub, stampId, -1);
+    }
+
     setVisitDrafts((current) => {
       const { [stampingId]: _removedVisitDraft, ...nextDrafts } = current;
       return nextDrafts;
@@ -966,6 +972,7 @@ function StampDetailContent() {
         queryClient.cancelQueries({ queryKey: stampsOverviewKey }),
         queryClient.cancelQueries({ queryKey: profileOverviewKey }),
         queryClient.cancelQueries({ queryKey: stampDetailKey }),
+        cancelStampListQueries(queryClient, claims?.sub),
       ]);
 
       const previousMapData = queryClient.getQueryData<MapData>(mapDataKey);
@@ -982,11 +989,16 @@ function StampDetailContent() {
         queryClient.setQueryData<T>(queryKey, previousValue);
       };
 
+      // Also moves the profile progress, so the profile update below sees the stamp as visited.
+      const rollbackVisitCount = shiftCachedVisitCount(queryClient, claims?.sub, stampId, 1);
       rollbackOptimisticUpdates = () => {
+        rollbackVisitCount();
         rollbackQueryData(mapDataKey, previousMapData);
         rollbackQueryData(stampsOverviewKey, previousStampsOverview);
         rollbackQueryData(profileOverviewKey, previousProfileOverview);
         rollbackQueryData(stampDetailKey, previousStampDetail);
+        // Snapshots may predate changes that succeeded meanwhile; resync from the server.
+        void invalidateVisitQueries(queryClient);
       };
 
       queryClient.setQueryData<StampDetailData>(stampDetailKey, (currentDetail) => {
@@ -1884,8 +1896,9 @@ function StampDetailContent() {
     (visited ? 1 : 0) +
       selectedMembers.filter((member) => stampedUserIds.has(member.id)).length;
   const showDeferredSkeletons = isFetching && isPlaceholderData;
-  // Placeholder data from the stamp list never carries visits; reserve their space while loading.
+  // Placeholder data from the stamp list carries only the visit count; reserve one row per visit.
   const showVisitSkeletons = showDeferredSkeletons && !isGuest && visited;
+  const visitSkeletonCount = getVisitSkeletonCount(stamp.myVisitCount);
   const activeCarouselItem = carouselImages[activeCarouselIndex] ?? null;
   const isWebCarousel = Platform.OS === 'web';
   const isActiveCarouselImageFailed =
@@ -2052,9 +2065,11 @@ function StampDetailContent() {
                       onSignIn={() => router.push('/login' as never)}
                     />
                   ) : showVisitSkeletons ? (
-                    <View style={styles.visitCard}>
-                      <SkeletonText sample="00. September 0000" textStyle={styles.simpleItemTitle} />
-                    </View>
+                    Array.from({ length: visitSkeletonCount }, (_, index) => (
+                      <View key={index} testID="visit-skeleton" style={styles.visitCard}>
+                        <SkeletonText sample="00. September 0000" textStyle={styles.simpleItemTitle} />
+                      </View>
+                    ))
                   ) : (
                     detail.myVisits.map((visit) => (
                       <View key={visit.ID} style={styles.visitCard}>

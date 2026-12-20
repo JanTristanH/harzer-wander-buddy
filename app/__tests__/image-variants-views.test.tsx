@@ -427,7 +427,20 @@ test('StampDetailScreen reserves space for previous visits while showing placeho
     // Hidden sample text sizes the skeletons like the real "Bearbeiten" pill and visit date.
     expect(placeholder.getByText('Bearbeiten', { includeHiddenElements: true })).toBeTruthy();
     expect(placeholder.queryByText('Bearbeiten')).toBeNull();
+    // Without a visit count from the list data, reserve one row.
+    expect(placeholder.getAllByTestId('visit-skeleton', { includeHiddenElements: true })).toHaveLength(1);
     placeholder.unmount();
+
+    Object.assign(MOCK_STAMP_QUERY.data.stamp, { myVisitCount: 3 });
+    const severalVisits = renderWithSafeArea(<StampDetailScreen />);
+    expect(severalVisits.getAllByTestId('visit-skeleton', { includeHiddenElements: true })).toHaveLength(3);
+    severalVisits.unmount();
+
+    // The detail loads at most 200 visits, so the skeleton never reserves more rows than it shows.
+    Object.assign(MOCK_STAMP_QUERY.data.stamp, { myVisitCount: 201 });
+    const manyVisits = renderWithSafeArea(<StampDetailScreen />);
+    expect(manyVisits.getAllByTestId('visit-skeleton', { includeHiddenElements: true })).toHaveLength(200);
+    manyVisits.unmount();
 
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { hasVisited: false });
     const notVisited = renderWithSafeArea(<StampDetailScreen />);
@@ -435,7 +448,7 @@ test('StampDetailScreen reserves space for previous visits while showing placeho
     notVisited.unmount();
   } finally {
     Object.assign(MOCK_STAMP_QUERY, { isFetching: false, isPlaceholderData: false });
-    Object.assign(MOCK_STAMP_QUERY.data.stamp, { hasVisited: true });
+    Object.assign(MOCK_STAMP_QUERY.data.stamp, { hasVisited: true, myVisitCount: undefined });
   }
 });
 
