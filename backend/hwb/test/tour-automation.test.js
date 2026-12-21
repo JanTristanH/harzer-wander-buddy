@@ -156,6 +156,22 @@ test('suggestions fill the time budget and prefer more stamps over the minimum',
       .map((item) => item.id),
     ['half', 'mini']
   );
+  // Below the share, a longer round beats a short one with more stamps.
+  assert.deepEqual(
+    selectRoutes([route('short', 600, 2), route('longer', 2100, 1)], { maxDuration: 3600 })
+      .map((item) => item.id),
+    ['longer', 'short']
+  );
+});
+
+test('a final drive without walking does not count as a longer round', () => {
+  const edges = [
+    edge('1', 'p', 'a', 15),
+    edge('2', 'a', 'p', 15),
+    edge('3', 'p', 'q', 30, { travelMode: 'drive', distanceMeters: 5000 }),
+  ];
+  const routes = calculate({ allowDriveInRoute: true, maxDuration: 100 }, edges, []);
+  assert.deepEqual(routes.map((route) => route.id), ['1;2']);
 });
 
 test('the search itself drops short rounds once a round fills the budget', () => {

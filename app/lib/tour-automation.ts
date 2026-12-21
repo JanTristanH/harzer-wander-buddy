@@ -148,7 +148,7 @@ export function suggestionNote({
 }) {
   const farStart =
     startParkingDistance != null && startParkingDistance >= FAR_START_DISTANCE_METERS
-      ? `Dein Start liegt rund ${Math.round(startParkingDistance / 1000)} km vom nächsten Parkplatz im Harz entfernt. Die Runden beginnen dort. `
+      ? `Der nächste Parkplatz im Harz ist rund ${Math.round(startParkingDistance / 1000)} km Luftlinie von deinem Start entfernt. Die Runden starten an Parkplätzen im Harz. `
       : '';
   const limited = searchLimited
     ? 'Die Suche wurde begrenzt. Weitere passende Touren sind möglich. '

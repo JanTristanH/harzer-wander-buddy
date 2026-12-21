@@ -15,12 +15,17 @@ function compareRoutes(a, b) {
   );
 }
 
+// Without a round that fills the budget, the longest rounds come first.
+function compareShortRoutes(a, b) {
+  return b.duration - a.duration || compareRoutes(a, b);
+}
+
 function selectRoutes(routes, { maxDuration, limit = 5 } = {}) {
   const minDuration = maxDuration ? maxDuration * MIN_BUDGET_SHARE : 0;
   const filling = routes.filter((route) => route.duration >= minDuration);
   const seen = new Set();
   return [...(filling.length ? filling : routes)]
-    .sort(compareRoutes)
+    .sort(filling.length ? compareRoutes : compareShortRoutes)
     .filter((route) => {
       const key = route.stampIds.slice().sort().join(';');
       if (seen.has(key)) return false;
@@ -71,7 +76,8 @@ function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regul
       searchLimited = true;
       return;
     }
-    if (path.length && poi === car && stampIds.size) {
+    // A round ends on foot at its car; a final drive alone would only pad the time.
+    if (path.length && poi === car && stampIds.size && path[path.length - 1].travelMode !== 'drive') {
       const ids = [...stampIds];
       const matchingStampCount = ids.filter(isMatching).length;
       if (matchingStampCount >= params.minStampCount) {
