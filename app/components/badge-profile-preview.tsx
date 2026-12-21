@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
-import { BadgeArtwork } from './badge-artwork';
+import { BadgeArtwork, ProfileAvatar } from './badge-artwork';
 import { BadgeTitle } from './badge-title';
 import { badgeTitle, type BadgeAlbum } from '@/lib/badge-types';
 export function BadgeProfilePreview({
@@ -44,9 +44,9 @@ export function BadgeProfilePreview({
         onPress={onAvatar}
         accessibilityRole="button"
         accessibilityLabel="Profilbild ändern"
-        style={{ position: 'relative' }}
       >
-        <BadgeArtwork
+        <ProfileAvatar
+          showEmptyFrame
           image={picture}
           frame={
             album.entries.find((e) => e.id === album.selection.frame)?.frame
@@ -61,20 +61,11 @@ export function BadgeProfilePreview({
           size={126}
         />
         {editable ? (
-          <Text
-            style={{
-              fontSize: 12,
-              color: '#596a4d',
-              textAlign: 'center',
-              marginTop: 8,
-            }}
-          >
-            Profilbild {picture ? 'ändern' : 'wählen'}
-          </Text>
-        ) : null}
-        {editable ? (
-          <View style={[s.pencil, { bottom: 28 }]}>
+          <View style={s.avatarAction}>
             <Feather name="edit-2" size={13} color="#596a4d" />
+            <Text style={s.avatarLabel}>
+              Profilbild {picture ? 'ändern' : 'wählen'}
+            </Text>
           </View>
         ) : null}
       </Pressable>
@@ -209,6 +200,17 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+  },
+  avatarAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 8,
+  },
+  avatarLabel: {
+    fontSize: 12,
+    color: '#596a4d',
   },
   pencil: {
     position: 'absolute',

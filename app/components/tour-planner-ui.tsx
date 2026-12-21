@@ -22,7 +22,7 @@ import MapView, {
 import { buildRouteDirectionArrows, buildTourRouteSegments, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
 import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
 import { geometry } from '@/lib/map-marker-style';
-import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
+import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
 import { parseActiveNotices } from '@/lib/stamp-notices';
 import {
@@ -85,15 +85,17 @@ export function PlannerButton({
 
 export function PlannerStepper({
   step,
+  labels = ['Start', 'Zeit', 'Für wen', 'Vorschläge'],
   onStepPress,
 }: {
   step: number;
+  labels?: readonly string[];
   onStepPress?: (step: number) => void;
 }) {
   const colors = usePlannerColors();
   return (
-    <View style={ui.stepper} accessibilityLabel={`Schritt ${step} von 3`}>
-      {['Zeit & Start', 'Für wen', 'Vorschläge'].map((label, index) => {
+    <View style={ui.stepper} accessibilityLabel={`Schritt ${step} von ${labels.length}`}>
+      {labels.map((label, index) => {
         const number = index + 1,
           complete = number < step,
           active = number === step;
@@ -235,6 +237,8 @@ export function TourThumbnail({
     </View>
   );
 }
+
+const MARKER_ANCHOR = { x: 0.5, y: 1 };
 
 export function TourRouteMap({
   route,
@@ -426,17 +430,21 @@ export function TourRouteMap({
             const stamp = stampsById.get(point.ID);
             const hasNotice = parseActiveNotices(stamp?.activeNotices).length > 0;
             const parking = point.poiType === 'parking';
-            const special = !parking && !!stamp && isSpecialStamp(stamp);
+            // Guests have no stamp overview, so the POI itself must identify stamp stops.
+            const stampStop = !parking && (!!stamp || point.poiType === 'stamp' || !!point.stampNumber);
+            const special = !parking && (stamp ? isSpecialStamp(stamp) : !!point.stampNumber && isSpecialStamp({ number: point.stampNumber }));
             const kind = parking ? 'parking' : stamp?.hasVisited ? 'visited-stamp' : 'open-stamp';
-            const color = !parking && !stamp ? '#647466' : geometry.colors[kind];
+            const color = !parking && !stampStop ? '#647466' : geometry.colors[kind];
             const label = parking ? 'P' : String(point.stampNumber || stamp?.number || (special ? 'S' : index));
-            const image = !parking && !stamp ? undefined : getPreGeneratedMapMarkerImageSource({
+            const image = !parking && !stampStop ? undefined : getPreGeneratedMapMarkerImageSource({
               kind: special ? (stamp?.hasVisited ? 'special-visited-stamp' : 'special-open-stamp') : kind,
               label,
-            });
+            }) ?? getPreGeneratedMapMarkerFallbackImageSource(kind);
             return (
               <Marker
                 key={point.ID}
+                anchor={MARKER_ANCHOR}
+                tracksViewChanges={!image}
                 pinColor={image ? undefined : color}
                 image={image}
                 pinType={parking ? 'parking' : special ? 'special' : 'regular'}

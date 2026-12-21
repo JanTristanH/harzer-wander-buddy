@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { TourRouteMap } from '@/components/tour-planner-ui';
 import type { HikingRouteResult } from '@/lib/api';
+import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 
 const mockFit = jest.fn();
 jest.mock('@/components/maps/map-primitives', () => {
@@ -92,4 +93,18 @@ test('sheet changes preserve a manually moved camera until an explicit fit or ro
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('guest stamp stops use the same pin image and anchor as the main map', () => {
+  const points = [
+    { ID: 'a', name: 'Stempel 205', poiType: 'stamp', stampNumber: '205', latitude: 51.7, longitude: 10.6 },
+    { ID: 'b', name: 'Sonderstempel', poiType: 'stamp', stampNumber: '9900', latitude: 51.72, longitude: 10.61 },
+  ] as React.ComponentProps<typeof TourRouteMap>['points'];
+  render(<TourRouteMap route={route} points={points} stampsById={new Map()} animate={false} />);
+  const stamp = screen.getByLabelText('Stempel 205');
+  expect(stamp.props.image).toBe(getPreGeneratedMapMarkerImageSource({ kind: 'open-stamp', label: '205' }));
+  expect(screen.getByLabelText('Sonderstempel').props.image)
+    .toBe(getPreGeneratedMapMarkerImageSource({ kind: 'special-open-stamp', label: '9900' }));
+  expect(stamp.props.anchor).toEqual({ x: 0.5, y: 1 });
+  expect(screen.queryByText('205')).toBeNull();
 });

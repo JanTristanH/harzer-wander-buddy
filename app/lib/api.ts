@@ -625,6 +625,8 @@ export type HikingRouteParameters = {
 export type HikingRouteCalculationResponse = {
   results: HikingRouteResult[];
   searchLimited: boolean;
+  // Straight-line meters from the start to the nearest parking spot.
+  startParkingDistance: number | null;
 };
 
 export type PointOfInterest = {
@@ -2726,6 +2728,7 @@ function normalizeHikingRouteCalculationResponse(rawValue: unknown) {
   const rawResults = Array.isArray(value.results) ? value.results : [];
   return {
     searchLimited: value.searchLimited === true,
+    startParkingDistance: toRoundedNumberOrNull(value.startParkingDistance),
     results: rawResults.map((rawResult) => {
       const result = rawResult as Record<string, unknown>;
       return {
@@ -3004,6 +3007,27 @@ export async function calculateHikingRoute(accessToken: string, payload: HikingR
       ? `'${escapeODataString(value)}'` : value}`).join(',');
   const response = await fetchOData<unknown>(accessToken, buildUrl(`calculateHikingRoute(${encodeURIComponent(parameters)})`));
   return normalizeHikingRouteCalculationResponse(parseODataFunctionResult(response, 'calculateHikingRoute'));
+}
+
+export type GuestHikingRouteParameters = Pick<HikingRouteParameters,
+  'maxDuration' | 'maxDistance' | 'minStampCount' | 'latitudeStart' | 'longitudeStart'>;
+
+// Guests plan a solo walking round through the public service; saving it needs an account.
+export async function calculateGuestHikingRoute(payload: GuestHikingRouteParameters) {
+  assertLiveBackend();
+  const parameters = Object.entries(payload)
+    .map(([key, value]) => `${key}=${typeof value === 'string' ? `'${escapeODataString(value)}'` : value}`).join(',');
+  const response = await fetch(
+    buildUrl(`calculateGuestHikingRoute(${encodeURIComponent(parameters)})`, undefined, 'public'),
+    { headers: { Accept: 'application/json' } }
+  );
+  if (!response.ok) {
+    const errorBody = await readErrorBody(response);
+    throw new HttpStatusError(response.status, errorBody || `Request failed with status ${response.status}`, errorBody);
+  }
+  return normalizeHikingRouteCalculationResponse(
+    parseODataFunctionResult(await response.json(), 'calculateGuestHikingRoute')
+  );
 }
 
 export async function fetchLatestVisitedStamp(accessToken: string, currentUserId?: string) {
@@ -4738,6 +4762,12 @@ export type SpecialStampInitialization = {
   preview: boolean; checkedAt: string; total: number; existing: number;
   created: number; pending: number; withoutCoordinates: number;
   conflicts: { catalogKey: string; name: string; existingId: string }[];
+  /** Catalogue entries without a verified map position; `stampId` is set once the entry exists in the DB. */
+  unlocated?: UnlocatedSpecialStamp[];
+};
+export type UnlocatedSpecialStamp = {
+  catalogKey: string; number: string; name: string; locationStatus: string;
+  availability: string; sourceUrl: string; stampId: string | null;
 };
 export async function initializeSpecialStamps(token: string, preview = true): Promise<SpecialStampInitialization> {
   const result = await mutateOData<unknown>(token, buildUrl('initializeSpecialStamps'), {

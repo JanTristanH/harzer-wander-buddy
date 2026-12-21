@@ -6,9 +6,10 @@ import type { BadgeEntry } from '@/lib/badge-types';
 import { useAuth } from '@/lib/auth';
 import { BadgeEngraving } from './badge-engraving';
 import { buildAuthenticatedImageSource } from '@/lib/images';
+import { isProfileFrameId, profileAvatarLayout, profileFrameLayout, type ProfileFrameId } from '@/lib/profile-frame-geometry';
 
 // Individual transparent assets avoid atlas coordinates and neighbouring frame bleed.
-const frames: Record<string, { active: number; locked: number }> = {
+const frames: Record<ProfileFrameId, { active: number; locked: number }> = {
   bronze: {
     active: require('@/assets/images/badges/bronze.webp'),
     locked: require('@/assets/images/badges/bronze-locked.webp'),
@@ -67,30 +68,24 @@ const crownedRings: Record<string, { canvas: number; left: number; top: number; 
   prince: { canvas: 420, left: 14, top: 30, width: 402, height: 378 },
 };
 
-export function badgeCrownSpace(size: number) {
+function badgeCrownSpace(size: number) {
   // Reserve the crown's full overhang for every frame, so neighbouring rings
   // share a baseline and callers cannot collide with content above the badge.
   return Math.ceil(size * crownedRings.king.top / crownedRings.king.height) + 4;
 }
 
-export function BadgeArtwork({
-  entry,
-  frame,
-  size = 100,
-  image,
-  initials,
+function BadgeFrame({
+  frameId,
+  size,
   locked = false,
+  children,
 }: {
-  entry?: BadgeEntry;
-  frame?: string;
-  size?: number;
-  image?: string;
-  initials?: string;
+  frameId: string;
+  size: number;
   locked?: boolean;
+  children: React.ReactNode;
 }) {
-  const { accessToken } = useAuth();
-  const frameId = entry?.frame || frame || '';
-  const artwork = frames[frameId];
+  const artwork = isProfileFrameId(frameId) ? frames[frameId] : undefined;
   const ring = crownedRings[frameId];
   const artworkStyle = ring
     ? {
@@ -101,82 +96,149 @@ export function BadgeArtwork({
         top: -size * ring.top / ring.height,
       }
     : StyleSheet.absoluteFill;
-  const centerSize = size * 0.76;
-  const palette = medalColors[frameId];
   return (
     <View style={{ width: size, paddingTop: badgeCrownSpace(size) }}>
-    <View
-      accessible={false}
-      style={{
-        width: size,
-        height: size,
-        alignItems: 'center',
-        justifyContent: 'center',
-        overflow: 'visible',
-      }}
-    >
       <View
-        style={[
-          styles.center,
-          {
-            width: centerSize,
-            height: centerSize,
-            borderRadius: centerSize / 2,
-            backgroundColor: locked ? '#e4e3df' : entry ? medalColors[frameId]?.fill||'#eee8d6' : '#f5f3ee',
-          },
-        ]}
+        accessible={false}
+        style={{
+          width: size,
+          height: size,
+          alignItems: 'center',
+          justifyContent: 'center',
+          overflow: 'visible',
+        }}
       >
-        {image ? (
+        {children}
+        {artwork ? (
           <Image
-            source={buildAuthenticatedImageSource(image, accessToken, { width: size <= 64 ? 128 : 256 })}
-            contentFit="cover"
-            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+            source={locked ? artwork.locked : artwork.active}
+            contentFit={ring ? 'fill' : 'contain'}
+            style={[artworkStyle, { opacity: locked ? 0.65 : 1 }]}
           />
-        ) : initials ? (
-          <Text
-            style={{
-              fontSize: size * 0.2,
-              color: '#203829',
-              fontWeight: '700',
-            }}
-          >
-            {initials}
-          </Text>
         ) : (
-          <BadgeEngraving
-            frame={frameId}
-            icon={entry?.icon}
-            size={size * 0.34}
-            ink={locked ? '#646662' : palette?.ink ?? '#2e6b4b'}
-            fill={locked ? '#e4e3df' : palette?.fill ?? '#eee8d6'}
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              { borderWidth: 2, borderColor: '#d9dfd7', borderRadius: size / 2 },
+            ]}
           />
         )}
+        {locked ? (
+          <View style={[styles.lock, { width: size * 0.28, height: size * 0.28 }]}>
+            <Feather name="lock" size={size * 0.15} color="#fff" />
+          </View>
+        ) : null}
       </View>
-      {artwork ? (
-        <Image
-          pointerEvents="none"
-          source={locked ? artwork.locked : artwork.active}
-          contentFit={ring ? 'fill' : 'contain'}
-          style={[artworkStyle, { opacity: locked ? 0.65 : 1 }]}
-        />
-      ) : (
-        <View
-          style={[
-            StyleSheet.absoluteFill,
-            { borderWidth: 2, borderColor: '#d9dfd7', borderRadius: size / 2 },
-          ]}
-        />
-      )}
-      {locked ? (
-        <View style={[styles.lock, { width: size * 0.28, height: size * 0.28 }]}>
-          <Feather name="lock" size={size * 0.15} color="#fff" />
-        </View>
-      ) : null}
-    </View>
     </View>
   );
 }
+
+export function ProfileAvatar({
+  frame,
+  size,
+  image,
+  initials,
+  color = '#f5f3ee',
+  showEmptyFrame,
+}: {
+  frame?: string;
+  size: number;
+  image?: string;
+  initials?: string;
+  color?: string;
+  showEmptyFrame?: boolean;
+}) {
+  const { accessToken } = useAuth();
+  const { width, height, centerX, centerY, photoDiameter, outlineRadius } = profileAvatarLayout(size);
+  const radius = photoDiameter / 2;
+  return (
+    <View style={{ width, height }}>
+      <View style={[styles.center, {
+        position: 'absolute',
+        left: centerX - radius,
+        top: centerY - radius,
+        width: photoDiameter,
+        height: photoDiameter,
+        borderRadius: radius,
+        backgroundColor: color,
+      }]}>
+        {image ? (
+          <Image
+            cachePolicy="disk"
+            contentFit="cover"
+            source={buildAuthenticatedImageSource(image, accessToken, { width: 256 })}
+            style={StyleSheet.absoluteFill}
+          />
+        ) : initials ? (
+          <Text style={{ fontSize: photoDiameter * 0.4, color: '#203829', fontWeight: '700' }}>
+            {initials}
+          </Text>
+        ) : (
+          <Feather name="user" size={photoDiameter * 0.56} color="#2e6b4b" />
+        )}
+      </View>
+      {isProfileFrameId(frame) ? (
+        <Image
+          pointerEvents="none"
+          source={frames[frame].active}
+          contentFit="contain"
+          style={[styles.frame, profileFrameLayout(frame, size)]}
+        />
+      ) : showEmptyFrame || frame ? (
+        <View pointerEvents="none" style={[styles.frame, styles.emptyFrame, {
+          left: centerX - outlineRadius,
+          top: centerY - outlineRadius,
+          width: outlineRadius * 2,
+          height: outlineRadius * 2,
+          borderRadius: outlineRadius,
+        }]} />
+      ) : null}
+    </View>
+  );
+}
+
+export function BadgeArtwork({
+  entry,
+  frame,
+  size = 100,
+  locked = false,
+}: {
+  entry?: BadgeEntry;
+  frame?: string;
+  size?: number;
+  locked?: boolean;
+}) {
+  const frameId = entry?.frame || frame || '';
+  const diameter = size * 0.76;
+  const palette = medalColors[frameId];
+  return (
+    <BadgeFrame frameId={frameId} size={size} locked={locked}>
+      <View style={[styles.center, {
+        width: diameter,
+        height: diameter,
+        borderRadius: diameter / 2,
+        backgroundColor: locked ? '#e4e3df' : entry ? palette?.fill || '#eee8d6' : '#f5f3ee',
+      }]}>
+        <BadgeEngraving
+          frame={frameId}
+          icon={entry?.icon}
+          size={size * 0.34}
+          ink={locked ? '#646662' : palette?.ink ?? '#2e6b4b'}
+          fill={locked ? '#e4e3df' : palette?.fill ?? '#eee8d6'}
+        />
+      </View>
+    </BadgeFrame>
+  );
+}
 const styles = StyleSheet.create({
+  frame: {
+    position: 'absolute',
+  },
+  emptyFrame: {
+    borderWidth: 2,
+    borderColor: '#d9dfd7',
+  },
   lock: {
     position: 'absolute',
     bottom: 0,

@@ -31,6 +31,9 @@ const PLACE_SEARCH_CACHE_TTL_HIT_MS = 7 * 24 * 60 * 60 * 1000;
 const PLACE_SEARCH_CACHE_TTL_EMPTY_MS = 24 * 60 * 60 * 1000;
 const STAMP_NOTE_MAX_LENGTH = 500;
 
+// Never a real account ID: route planning for guests ignores all stampings.
+const GUEST_PLANNER_ID = ':guest';
+
 module.exports = class api extends cds.ApplicationService {
   init() {
     require('./attachment-images')(this);
@@ -1134,7 +1137,6 @@ async function calculateHikingRoute(req) {
   } catch (error) {
     return req.reject(400, error.message);
   }
-  const db = this.entities('hwb.db');
   const requestedGroupUserIds = [...new Set([req.user.id,
     ...(params.groupFilterStampings || '').split(',').map(id => id.trim()).filter(Boolean)
   ])];
@@ -1149,30 +1151,46 @@ async function calculateHikingRoute(req) {
       return req.reject(403, 'Only accepted friends can be included in route planning.');
     }
   }
+  return planHikingRoutes.call(this, params, groupUserIds, req.user.id);
+}
+
+// Shared by the signed-in planner and the guest planner in the public service,
+// which passes the api service as `this` and a guest ID without stampings.
+async function planHikingRoutes(params, groupUserIds, currentUserId) {
+  const db = this.entities('hwb.db');
   const { typedTravelTimes } = getApiEntities(this) || {};
-  if (!typedTravelTimes) return req.reject(500, 'Unable to resolve travel time view.');
+  if (!typedTravelTimes) throw new Error('Unable to resolve travel time view.');
   // Load per request: changes to the graph and different users must never share stale results.
   const edges = await SELECT.from(typedTravelTimes);
   const regularKeys = regularStampKeys(await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey'));
-  const stampings = await SELECT.from(db.Stampings).columns('stamp_ID', 'createdBy')
-    .where({ createdBy: { in: groupUserIds } });
+  const stampings = currentUserId === GUEST_PLANNER_ID ? [] : await SELECT.from(db.Stampings)
+    .columns('stamp_ID', 'createdBy').where({ createdBy: { in: groupUserIds } });
   const parking = await determineStartingParking.call(this, params);
   let candidates = [];
   let searchLimited = false;
   for (const start of parking) {
     const result = tourAutomation.findRoutes({ ...params, startId: start.NeighborsID },
-      edges, stampings, groupUserIds, req.user.id, regularKeys);
+      edges, stampings, groupUserIds, currentUserId, regularKeys);
     candidates.push(...result.results);
     searchLimited ||= result.searchLimited;
   }
-  candidates = tourAutomation.selectRoutes(candidates);
+  candidates = tourAutomation.selectRoutes(candidates, { maxDuration: params.maxDuration });
   const ids = [...new Set(candidates.flatMap(route => route.path.map(edge => edge.ID)))];
   const geometry = ids.length ? await SELECT.from(db.TravelTimes).columns('ID', 'positionString')
     .where({ ID: { in: ids } }) : [];
   const geometryById = new Map(
     geometry.map(edge => [edge.ID, { ...edge, positionString: compactPositionString(edge.positionString) }])
   );
-  return { results: candidates.map(route => tourAutomation.toTourResult(route, geometryById)), searchLimited };
+  // Rounds start at the nearest parking spot. The trip there is not part of the
+  // walking time, so the app tells far-away starts (e.g. Berlin) how far it is.
+  const startParkingDistance = Math.round(Math.min(...parking.map(spot => distanceInMeters(
+    Number(params.latitudeStart), Number(params.longitudeStart),
+    Number(spot.latitude), Number(spot.longitude)))));
+  return {
+    results: candidates.map(route => tourAutomation.toTourResult(route, geometryById)),
+    searchLimited,
+    startParkingDistance: Number.isFinite(startParkingDistance) ? startParkingDistance : null,
+  };
 }
 
 async function getRouteToStampFromPosition(req) {
@@ -1320,7 +1338,7 @@ async function determineStartingParking(params) {
     ID, latitude: params.latitudeStart, longitude: params.longitudeStart
   });
   try {
-    return await SELECT.from(NeighborsCalculationRequestParking).where({ ID }).limit(2);
+    return await SELECT.from(NeighborsCalculationRequestParking).where({ ID }).limit(5);
   } finally {
     await DELETE.from(RouteCalculationRequest).where({ ID });
   }
@@ -2251,3 +2269,6 @@ async function addIsAllowedToStampForFriend(aMyFriends, req) {
     }
     return aMyFriends;
 }
+
+module.exports.planHikingRoutes = planHikingRoutes;
+module.exports.GUEST_PLANNER_ID = GUEST_PLANNER_ID;

@@ -105,8 +105,10 @@ service api @(requires: 'authenticated-user') {
     };
 
     type HikingRouteCalculationResponse {
-        results             : many HikingRouteResult;
-        searchLimited       : Boolean;
+        results              : many HikingRouteResult;
+        searchLimited        : Boolean;
+        // Straight-line meters from the start to the nearest parking spot.
+        startParkingDistance : Integer;
     };
 
     type PlaceSearchResult {
@@ -851,6 +853,15 @@ service api @(requires: 'authenticated-user') {
 
 @impl: './public.js'
 service public @(requires: 'any') {
+    // Lets guests plan a first solo round during onboarding. Saving it still
+    // requires an account; the handler limits parallel and per-minute searches
+    // for all guests of a server process together.
+    function calculateGuestHikingRoute(maxDuration : Integer,
+                                       maxDistance : Integer,
+                                       minStampCount : Integer,
+                                       latitudeStart : String,
+                                       longitudeStart : String) returns api.HikingRouteCalculationResponse;
+
     @readonly
     entity AppAnnouncements as projection on db.AppAnnouncements;
 

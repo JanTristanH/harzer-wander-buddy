@@ -1,5 +1,7 @@
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
+  // Focus = mounted, blur = unmounted; the screens render without a navigator.
+  useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(effect, [effect]),
   useScrollToTop: jest.fn(),
 }));
 

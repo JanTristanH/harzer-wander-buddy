@@ -120,7 +120,7 @@ export function PageCard({ children, style }: PropsWithChildren<{ style?: StyleP
 }
 
 export function PageButton({
-  label, onPress, variant = 'primary', disabled, icon, accessibilityLabel, style,
+  label, onPress, variant = 'primary', disabled, icon, accessibilityLabel, style, expanded,
 }: {
   label: string;
   onPress: () => void;
@@ -129,6 +129,8 @@ export function PageButton({
   icon?: ComponentProps<typeof Feather>['name'];
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
+  /** Set for disclosure buttons so assistive tech announces the open state. */
+  expanded?: boolean;
 }) {
   const filled = variant !== 'secondary';
   const textColor = variant === 'secondary' ? BuddyColors.onSecondary : BuddyColors.onPrimary;
@@ -136,7 +138,7 @@ export function PageButton({
     <MotionButton
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
+      accessibilityState={expanded === undefined ? { disabled: !!disabled } : { disabled: !!disabled, expanded }}
       disabled={disabled}
       onPress={onPress}
       style={[
