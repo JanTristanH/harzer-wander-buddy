@@ -134,3 +134,24 @@ export function validateTimeBudget(minutes: string) {
     value <= 720
   );
 }
+
+// Starts farther away than this (e.g. Berlin) begin at the nearest parking
+// spot in the Harz. The app says so, because the trip there is not planned.
+export const FAR_START_DISTANCE_METERS = 20000;
+
+export function suggestionNote({
+  searchLimited,
+  startParkingDistance,
+}: {
+  searchLimited: boolean;
+  startParkingDistance?: number | null;
+}) {
+  const farStart =
+    startParkingDistance != null && startParkingDistance >= FAR_START_DISTANCE_METERS
+      ? `Der nächste Parkplatz im Harz ist rund ${Math.round(startParkingDistance / 1000)} km Luftlinie von deinem Start entfernt. Die Runden starten an Parkplätzen im Harz. `
+      : '';
+  const limited = searchLimited
+    ? 'Die Suche wurde begrenzt. Weitere passende Touren sind möglich. '
+    : '';
+  return `${farStart}${limited}Zeit und Strecke sind Schätzwerte. Anreise und Pausen bitte zusätzlich einplanen.`;
+}

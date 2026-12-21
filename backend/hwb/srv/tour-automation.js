@@ -2,19 +2,30 @@
 const MAX_SEARCH_STATES = 100000;
 const { createTourPreview } = require('./tour-preview');
 
+// A suggestion should fill the walking time the user asked for. Routes below
+// this share of the budget only appear when no route reaches it.
+const MIN_BUDGET_SHARE = 0.6;
+
 function compareRoutes(a, b) {
   return (
     b.matchingStampCount - a.matchingStampCount ||
-    a.duration - b.duration ||
+    b.duration - a.duration ||
     a.distance - b.distance ||
     a.id.localeCompare(b.id)
   );
 }
 
-function selectRoutes(routes, limit = 5) {
+// Without a round that fills the budget, the longest rounds come first.
+function compareShortRoutes(a, b) {
+  return b.duration - a.duration || compareRoutes(a, b);
+}
+
+function selectRoutes(routes, { maxDuration, limit = 5 } = {}) {
+  const minDuration = maxDuration ? maxDuration * MIN_BUDGET_SHARE : 0;
+  const filling = routes.filter((route) => route.duration >= minDuration);
   const seen = new Set();
-  return [...routes]
-    .sort(compareRoutes)
+  return [...(filling.length ? filling : routes)]
+    .sort(filling.length ? compareRoutes : compareShortRoutes)
     .filter((route) => {
       const key = route.stampIds.slice().sort().join(';');
       if (seen.has(key)) return false;
@@ -65,7 +76,8 @@ function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regul
       searchLimited = true;
       return;
     }
-    if (path.length && poi === car && stampIds.size) {
+    // A round ends on foot at its car; a final drive alone would only pad the time.
+    if (path.length && poi === car && stampIds.size && path[path.length - 1].travelMode !== 'drive') {
       const ids = [...stampIds];
       const matchingStampCount = ids.filter(isMatching).length;
       if (matchingStampCount >= params.minStampCount) {
@@ -136,7 +148,7 @@ function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regul
     }
   }
   visit(params.startId, params.startId, [], 0, 0, new Set());
-  return { results: selectRoutes(routes), searchLimited };
+  return { results: selectRoutes(routes, { maxDuration: params.maxDuration }), searchLimited };
 }
 
 function validateParameters(data) {
@@ -210,4 +222,4 @@ function toTourResult(route, geometryById) {
   };
 }
 
-module.exports = { findRoutes, selectRoutes, validateParameters, toTourResult };
+module.exports = { findRoutes, selectRoutes, validateParameters, toTourResult, MIN_BUDGET_SHARE };

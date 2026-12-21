@@ -45,6 +45,7 @@ type Props = {
   error?: string;
   notification?: string;
   onParameters?: () => void;
+  parametersLabel?: string;
   description?: string;
   secondaryLabel?: string;
   onSecondary?: () => void;
@@ -65,6 +66,7 @@ export function TourExperience({
   error,
   notification,
   onParameters,
+  parametersLabel = "Parameter ändern",
   secondaryLabel,
   onSecondary,
   description,
@@ -420,7 +422,7 @@ export function TourExperience({
               justifyContent: "center",
             }}
           >
-            <Text style={{ color: "#2e6b4b" }}>Parameter ändern</Text>
+            <Text style={{ color: "#2e6b4b" }}>{parametersLabel}</Text>
           </Pressable>
         )}
       </View>

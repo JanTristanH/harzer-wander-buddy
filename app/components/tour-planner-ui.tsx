@@ -85,15 +85,17 @@ export function PlannerButton({
 
 export function PlannerStepper({
   step,
+  labels = ['Start', 'Zeit', 'Für wen', 'Vorschläge'],
   onStepPress,
 }: {
   step: number;
+  labels?: readonly string[];
   onStepPress?: (step: number) => void;
 }) {
   const colors = usePlannerColors();
   return (
-    <View style={ui.stepper} accessibilityLabel={`Schritt ${step} von 3`}>
-      {['Zeit & Start', 'Für wen', 'Vorschläge'].map((label, index) => {
+    <View style={ui.stepper} accessibilityLabel={`Schritt ${step} von ${labels.length}`}>
+      {labels.map((label, index) => {
         const number = index + 1,
           complete = number < step,
           active = number === step;
