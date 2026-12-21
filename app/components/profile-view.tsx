@@ -217,20 +217,26 @@ function artworkGradient(index: number, visited: boolean) {
 }
 
 const PROFILE_TITLE_HEIGHT = 32;
-function useProfileAvatarLayout() {
+function useProfileAvatarLayout(frame?: string) {
   const { width } = useWindowDimensions();
-  const size = Math.min(150, Math.round(width * 0.38));
-  const layout = profileAvatarLayout(size);
-  return { ...layout, size, minHeight: layout.height + PROFILE_TITLE_HEIGHT };
-}
-
-function profileTitleMargin({ size, centerY, photoDiameter, outlineRadius, height }: ReturnType<typeof useProfileAvatarLayout>, frame?: string) {
-  // Pull the title into the unused space below smaller frames.
+  const size = Math.min(174, Math.round(width * 0.44));
+  const { centerX, centerY, photoDiameter, outlineRadius } = profileAvatarLayout(size);
   const artwork = isProfileFrameId(frame) ? profileFrameLayout(frame, size) : undefined;
-  const bottom = artwork
-    ? artwork.top + artwork.height
-    : centerY + (frame ? outlineRadius : photoDiameter / 2);
-  return bottom + 8 - height;
+  const radius = frame ? outlineRadius : photoDiameter / 2;
+
+  // Keep the full photo and illustration, but give unused canvas space back
+  // to the name and the stats. Tall crowns and wide frames expand as needed.
+  const halfWidth = Math.max(size * 0.54, artwork ? Math.max(centerX - artwork.left, artwork.left + artwork.width - centerX) : radius);
+  const top = Math.min(size * 0.18, artwork?.top ?? centerY - radius);
+  const bottom = artwork ? artwork.top + artwork.height : centerY + radius;
+  return {
+    size,
+    photoDiameter,
+    photoTop: centerY - top - photoDiameter / 2,
+    container: { width: halfWidth * 2, minHeight: size + PROFILE_TITLE_HEIGHT },
+    artwork: { height: bottom - top, alignItems: 'center' as const },
+    offset: { marginTop: -top },
+  };
 }
 
 function stampArtworkUri(stamp?: Stampbox) {
@@ -437,9 +443,8 @@ export function ProfileLoadingState({ label, onBack }: { label: string; onBack?:
         {onBack && <BackButton onPress={onBack} />}
         <View style={styles.heroRow}>
           <View style={{
-            width: avatar.width,
-            height: avatar.minHeight,
-            paddingTop: avatar.centerY - avatar.photoDiameter / 2,
+            ...avatar.container,
+            paddingTop: avatar.photoTop,
             alignItems: 'center',
           }}>
             <SkeletonCircle size={avatar.photoDiameter} tone="muted" />
@@ -524,8 +529,8 @@ export function ProfileView({
   scrollRef,
 }: React.PropsWithChildren<{ data: ProfileViewModel; onBack?: () => void; scrollRef?: React.Ref<ScrollView> }>) {
   const badges = useBadgeAlbum(data.badgeUserId);
-  const avatar = useProfileAvatarLayout();
   const selectedFrame = badges.data?.entries.find(entry => entry.id === badges.data?.selection.frame)?.frame;
+  const avatar = useProfileAvatarLayout(selectedFrame);
   const selectedTitle = badgeTitle(badges.data);
   const actionCard = data.actionCard;
   const [comparisonOpen, setComparisonOpen] = useState(false);
@@ -631,16 +636,20 @@ export function ProfileView({
           ) : null}
           <View style={styles.heroRow}>
             <ProfileImageViewer uri={data.avatarImage}>
-              <View style={{ width: avatar.width, minHeight: avatar.minHeight }}>
-                <ProfileAvatar
-                  frame={selectedFrame}
-                  image={data.avatarImage}
-                  initials={selectedFrame ? data.name.slice(0, 2).toUpperCase() : undefined}
-                  color={data.avatarColor}
-                  size={avatar.size}
-                />
+              <View style={avatar.container}>
+                <View style={avatar.artwork}>
+                  <View style={avatar.offset}>
+                    <ProfileAvatar
+                      frame={selectedFrame}
+                      image={data.avatarImage}
+                      initials={selectedFrame ? data.name.slice(0, 2).toUpperCase() : undefined}
+                      color={data.avatarColor}
+                      size={avatar.size}
+                    />
+                  </View>
+                </View>
                 {selectedTitle ? (
-                  <View style={[styles.profileBadge, { marginTop: profileTitleMargin(avatar, selectedFrame) }]}>
+                  <View style={styles.profileBadge}>
                     <BadgeTitle title={selectedTitle} />
                   </View>
                 ) : null}
@@ -1258,6 +1267,7 @@ const styles = StyleSheet.create({
   },
   profileBadge: {
     // Let larger text grow downwards while keeping the title below the artwork.
+    marginTop: 8,
     minHeight: PROFILE_TITLE_HEIGHT,
     marginHorizontal: -12,
     alignItems: 'center',
