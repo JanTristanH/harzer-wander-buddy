@@ -150,9 +150,8 @@ export function ProfileAvatar({
   showEmptyFrame?: boolean;
 }) {
   const { accessToken } = useAuth();
-  const { width, height, centerX, centerY, photoDiameter } = profileAvatarLayout(size);
+  const { width, height, centerX, centerY, photoDiameter, outlineRadius } = profileAvatarLayout(size);
   const radius = photoDiameter / 2;
-  const outlineRadius = radius + size * 0.06;
   return (
     <View style={{ width, height }}>
       <View style={[styles.center, {

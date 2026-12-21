@@ -24,7 +24,7 @@ import { FriendsList } from '@/components/friends-list';
 import { ProfileImageViewer } from '@/components/profile-image-viewer';
 import { BadgeTitle } from '@/components/badge-title';
 import { ProfileAvatar } from '@/components/badge-artwork';
-import { profileAvatarLayout } from '@/lib/profile-frame-geometry';
+import { isProfileFrameId, profileAvatarLayout, profileFrameLayout } from '@/lib/profile-frame-geometry';
 import { BadgeProfileSection } from '@/components/badge-profile-section';
 import { useBadgeAlbum } from '@/lib/badges';
 import { badgeTitle } from '@/lib/badge-types';
@@ -218,6 +218,18 @@ function artworkGradient(index: number, visited: boolean) {
 const PROFILE_FRAME_SIZE = 118;
 const PROFILE_TITLE_HEIGHT = 32;
 const PROFILE_AVATAR_LAYOUT = profileAvatarLayout(PROFILE_FRAME_SIZE);
+const PROFILE_HEADER_HEIGHT = PROFILE_AVATAR_LAYOUT.height + PROFILE_TITLE_HEIGHT;
+
+function profileTitleMargin(frame?: string) {
+  // Pull the title into the unused space below smaller frames, keeping the
+  // header's minimum height stable while the badge album loads.
+  const { centerY, photoDiameter, outlineRadius, height } = PROFILE_AVATAR_LAYOUT;
+  const artwork = isProfileFrameId(frame) ? profileFrameLayout(frame, PROFILE_FRAME_SIZE) : undefined;
+  const bottom = artwork
+    ? artwork.top + artwork.height
+    : centerY + (frame ? outlineRadius : photoDiameter / 2);
+  return bottom + 8 - height;
+}
 
 function stampArtworkUri(stamp?: Stampbox) {
   return stamp?.heroImageUrl?.trim() || stamp?.image?.trim() || '';
@@ -618,7 +630,11 @@ export function ProfileView({
                   color={data.avatarColor}
                   size={PROFILE_FRAME_SIZE}
                 />
-                <View style={styles.profileBadge}><BadgeTitle title={selectedTitle} /></View>
+                {selectedTitle ? (
+                  <View style={[styles.profileBadge, { marginTop: profileTitleMargin(selectedFrame) }]}>
+                    <BadgeTitle title={selectedTitle} />
+                  </View>
+                ) : null}
               </View>
             </ProfileImageViewer>
             <View style={styles.headerBody}>
@@ -1191,10 +1207,11 @@ const styles = StyleSheet.create({
   },
   avatarBadgeWrap: {
     width: PROFILE_AVATAR_LAYOUT.width,
+    minHeight: PROFILE_HEADER_HEIGHT,
   },
   loadingAvatar: {
     width: PROFILE_AVATAR_LAYOUT.width,
-    height: PROFILE_AVATAR_LAYOUT.height + PROFILE_TITLE_HEIGHT,
+    height: PROFILE_HEADER_HEIGHT,
     paddingTop: PROFILE_AVATAR_LAYOUT.centerY - PROFILE_AVATAR_LAYOUT.photoDiameter / 2,
     alignItems: 'center',
   },

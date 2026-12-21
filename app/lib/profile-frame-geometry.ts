@@ -32,6 +32,7 @@ export function profileAvatarLayout(size: number) {
     centerX: size * 0.65,
     centerY: size * 0.65,
     photoDiameter: size * 0.46,
+    outlineRadius: size * 0.29,
   };
 }
 
