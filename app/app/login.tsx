@@ -63,7 +63,11 @@ function ConfirmationScreen({ email, resendAt, onBack }: { email: string; resend
     <PageShell title="Bestätige deine E-Mail" eyebrow="Registrierung" onBack={onBack} maxWidth={480}>
       <PageCard style={styles.section}>
         <Text style={styles.copy}>Wir haben dir eine E-Mail an <Text style={styles.fieldLabel}>{email}</Text> gesendet.</Text>
-        <Text style={styles.copy}>Öffne den Link auf diesem Gerät im selben Browser, um dein Konto zu aktivieren.</Text>
+        <Text style={styles.copy}>
+          {Platform.OS === 'web'
+            ? 'Öffne den Link auf diesem Gerät im selben Browser, um dein Konto zu aktivieren.'
+            : 'Öffne den Link auf diesem Handy. Danach geht es automatisch in der App weiter.'}
+        </Text>
         <Text style={styles.copy}>Keine E-Mail erhalten? Schau auch im Spam-Ordner nach.</Text>
         {authError ? <Text accessibilityRole="alert" style={styles.errorText}>{authError}</Text> : null}
         {authNotice ? <Text accessibilityLiveRegion="polite" style={styles.copy}>{authNotice}</Text> : null}

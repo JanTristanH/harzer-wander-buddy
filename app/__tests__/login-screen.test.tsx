@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
+import { Platform } from 'react-native';
 
 import LoginScreen from '@/app/login';
 import { useAuth } from '@/lib/auth';
@@ -157,6 +158,23 @@ it('keeps auth feedback with the form that submitted and blocks tab switches whi
   expect(screen.getByRole('alert')).toHaveTextContent('Registrierung fehlgeschlagen');
   fireEvent.press(screen.getByRole('tab', { name: 'Anmelden' }));
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it.each([
+  ['ios', /auf diesem Handy\. Danach geht es automatisch in der App weiter/],
+  ['android', /auf diesem Handy\. Danach geht es automatisch in der App weiter/],
+  ['web', /auf diesem Gerät im selben Browser/],
+] as const)('explains where to open the confirmation link on %s', (os, hint) => {
+  const platform = jest.replaceProperty(Platform, 'OS', os);
+  try {
+    mockUseAuth.mockReturnValue(buildAuth({
+      pendingConfirmation: { email: 'test@example.invalid', resendAt: 0 },
+    }));
+    render(<LoginScreen />);
+    expect(screen.getByText(hint)).toBeTruthy();
+  } finally {
+    platform.restore();
+  }
 });
 
 it('allows resending only after the confirmation countdown and resets it after success', () => {
