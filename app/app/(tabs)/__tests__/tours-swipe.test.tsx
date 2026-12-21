@@ -67,7 +67,7 @@ jest.mock('@/components/tour-planner-ui', () => ({ TourThumbnail: () => null }))
 
 // Imported after the mocks above so the screen picks up the mocked modules.
 // eslint-disable-next-line import/first
-import ToursTabScreen from '@/app/(tabs)/tours';
+import ToursTabScreen, { TourCard } from '@/app/(tabs)/tours';
 
 const tour = (id: string, name: string, createdBy: string): Tour =>
   ({ ID: id, name, createdBy, createdAt: '2026-12-01T00:00:00Z' }) as Tour;
@@ -109,6 +109,38 @@ beforeEach(() => {
 });
 
 afterEach(() => jest.restoreAllMocks());
+
+it('shows the creator photo and retains the linked own-tour label when the image fails', () => {
+  const picture = 'https://example.test/anna.jpg';
+  render(
+    <TourCard
+      item={{ ...tour('tour-own', 'Eigene Runde', 'me'), createdByName: 'Anna Berg', createdByPicture: picture }}
+      normalizedCurrentUserId="me"
+      onPress={jest.fn()}
+    />,
+  );
+
+  const avatar = screen.getByTestId('tour-card-creator-avatar', { includeHiddenElements: true });
+  expect(avatar.props.source).toEqual(expect.objectContaining({ uri: picture }));
+  expect(screen.queryByText('AB', { includeHiddenElements: true })).toBeNull();
+
+  fireEvent(avatar, 'error');
+  expect(screen.getByText('AB', { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.getByText('Anna Berg (Du)').props.href).toBe('/own-profile');
+});
+
+it('shows the fallback and a single Du for an own tour without a display name', () => {
+  render(
+    <TourCard
+      item={tour('tour-own', 'Eigene Runde', 'me')}
+      normalizedCurrentUserId="me"
+      onPress={jest.fn()}
+    />,
+  );
+
+  expect(screen.getByText('D', { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.getAllByText('Du')).toHaveLength(1);
+});
 
 it('gives every filter its own list and shows only own tours under "Meine Touren"', () => {
   renderScreen();

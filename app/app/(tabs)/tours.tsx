@@ -34,6 +34,7 @@ import { TourThumbnail } from '@/components/tour-planner-ui';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { formatTourDistance, formatTourDuration, routeName } from '@/lib/tour-automation';
 import { EmptyState } from '@/components/empty-state';
+import { FriendAvatar } from '@/components/friends-list';
 import { SwipePagerPages, usePagerChipStyles, useSwipePager } from '@/components/swipe-pager';
 import { BuddyBackdrop, GrainOverlay } from '@/components/page-shell';
 import { AppColors, BuddyColors, Layout, Radii } from '@/constants/theme';
@@ -253,6 +254,16 @@ export function TourCard({
             ) : null}
           </View>
           <View pointerEvents={creator.href ? 'box-none' : 'none'} style={styles.cardCreatorRow}>
+            <View pointerEvents="none" aria-hidden>
+              <FriendAvatar
+                image={item.createdByPicture}
+                name={creator.name}
+                index={0}
+                size={20}
+                radius={10}
+                testID="tour-card-creator-avatar"
+              />
+            </View>
             <TourCreatorName creator={creator} style={styles.cardCreatorText} />
           </View>
           <View pointerEvents="none">
