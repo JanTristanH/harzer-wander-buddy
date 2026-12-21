@@ -2,6 +2,8 @@
 
 `bear.webp`, `fox.webp` und `lynx.webp` sind eigene, mit dem eingebauten Imagegen-Tool generierte Illustrationen für das Onboarding. Die Ausgaben wurden auf 512 × 512 Pixel verkleinert. Die vierte Auswahl „Kein Avatar“ verwendet das bestehende User-Icon.
 
+Der Server veröffentlicht dieselben Dateien aus `backend/hwb/catalogue/avatars`. Bei einem Austausch beide Kopien ersetzen und in `backend/hwb/srv/default-avatars.js` und `app/lib/default-avatars.ts` neue IDs vergeben.
+
 ## Generierungs-Prompt
 
 Ein separater Aufruf je Tier; `{animal}` war `bear`, `fox` beziehungsweise `lynx`. Kein Referenzbild, kein transparenter Hintergrund.

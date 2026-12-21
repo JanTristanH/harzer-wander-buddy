@@ -5,13 +5,14 @@ const { test, before } = require('node:test');
 process.env.CDS_ENV = 'dev-basic';
 const cds = require('@sap/cds');
 const sharp = require('sharp');
-for (const id of ['owner', 'viewer', 'reporter', 'other', 'admin']) {
+for (const id of ['owner', 'viewer', 'reporter', 'other', 'avatar-a', 'avatar-b', 'old-app', 'admin']) {
   cds.env.requires.auth.users[id] = { password: 'pass', roles: ['authenticated-user', ...(id === 'admin' ? ['admin'] : [])] };
 }
 const server = cds.test('serve', 'all', '--in-memory');
 const { SELECT, INSERT, UPDATE } = cds.ql;
 const { containsBlockedTerm } = require('../srv/content-filter');
 const pictures = require('../srv/profile-pictures');
+const { AVATARS } = require('../srv/default-avatars');
 
 const auth = user => `Basic ${Buffer.from(`${user}:pass`).toString('base64')}`;
 const call = (version, route, user, options = {}) => fetch(`${server.url}/odata/${version}/api/${route}`, {
@@ -28,11 +29,11 @@ const png = () => sharp({ create: { width: 16, height: 16, channels: 3, backgrou
   .png().toBuffer();
 
 // Same two steps as the app: create the attachment, then upload its bytes.
-async function upload(user) {
-  const created = await post('Attachments', user, { filename: 'me.png', mimeType: 'image/png' });
+async function upload(user, { filename = 'me.png', bytes } = {}) {
+  const created = await post('Attachments', user, { filename, mimeType: 'image/png' });
   assert.equal(created.status, 201, await created.clone().text());
   const { ID } = await created.json();
-  const put = await request(`Attachments(${ID})/content`, user, { method: 'PUT', body: await png(),
+  const put = await request(`Attachments(${ID})/content`, user, { method: 'PUT', body: bytes ?? await png(),
     headers: { 'content-type': 'image/png' } });
   assert.equal(put.status, 204, await put.text());
   return ID;
@@ -67,10 +68,12 @@ before(async () => {
 });
 
 test('name filter blocks offensive names, also disguised ones, and keeps ordinary names', () => {
-  for (const name of ['Hitler Fan', 'F.i.c.k dich', 'f i c k', 'H1tler', 'fuuuuck', 'Nazi Tour', 'Scheiße', 'Arsch', 'n1gger'])
+  for (const name of ['Hitler Fan', 'F.i.c.k dich', 'f i c k', 'H1tler', 'fuuuuck', 'niiigger', 'Fu-cker', 'Sieg Heil', 'Arsch!', 'Nazi88', 'Sex!', 'Nazi Tour', 'Scheiße', 'Arsch', 'n1gger'])
     assert.equal(containsBlockedTerm(name), true, name);
   for (const name of ['Wernigerode', 'Knut Teichmann', 'Jan Eger', 'Hasselfelde Runde', 'Scunthorpe', 'Sascha',
-    'Torpedo', 'Therapist', 'Hurenberg', 'Tour Sa 12.5.', 'Johnny Depp'])
+    'Torpedo', 'Therapist', 'Hurenberg', 'Tour Sa 12.5.', 'Johnny Depp',
+    // A term that only appears across a word boundary is not one.
+    'Ralf Uckermann', 'Rolf Icken', 'Opus Sylt', 'Fisch-Lampe', 'Sieg Heilbronn'])
     assert.equal(containsBlockedTerm(name), false, name);
 });
 
@@ -360,4 +363,85 @@ test('pictures uploaded before the review stay visible after the deployment', as
   const response = await request(`Attachments(${ID})/content`, 'other', { method: 'PUT', body: await png(),
     headers: { 'content-type': 'image/png' } });
   assert.equal(response.status, 409);
+});
+
+const avatarFile = name => path.join(__dirname, '../catalogue/avatars', `${name}.webp`);
+
+test('the server avatars are the images and IDs of the app', { skip: !fs.existsSync(path.join(__dirname, '../../../app/lib')) }, () => {
+  const app = path.join(__dirname, '../../../app');
+  const source = fs.readFileSync(path.join(app, 'lib/default-avatars.ts'), 'utf8');
+  for (const [name, id] of Object.entries(AVATARS)) {
+    assert.ok(source.includes(`${name.toUpperCase()} = '${id}'`), name);
+    assert.ok(fs.readFileSync(avatarFile(name)).equals(fs.readFileSync(path.join(app, `assets/images/avatars/${name}.webp`))), name);
+  }
+});
+
+test('a default avatar is published at once from the server original, not from client bytes', async () => {
+  const users = ['avatar-a', 'avatar-b'];
+  await INSERT.into('hwb.db.ExternalUsers').entries(users.map(ID => ({ ID, name: ID, onboardingCompleted: true })));
+  // Somebody occupies the fixed ID with an own image before the avatar is used for the first time.
+  await INSERT.into('hwb.db.Attachments_local').entries({ ID: AVATARS.fox, createdBy: 'viewer', content: await png(), mimeType: 'image/png' });
+  const waiting = await upload('avatar-a');
+  await patch("Users('avatar-a')", 'avatar-a', { picture: pictures.canonicalPath(waiting) });
+  assert.ok(await queueEntry('avatar-a'));
+
+  for (const user of users) {
+    const response = await patch(`Users('${user}')`, user, { picture: `https://hwb.example${pictures.canonicalPath(AVATARS.fox)}` });
+    assert.equal(response.status, 200, await response.clone().text());
+    const seen = await profileAs('viewer', user);
+    assert.deepEqual([seen.picture, seen.pictureInReview], [pictures.canonicalPath(AVATARS.fox), false]);
+    assert.equal(await queueEntry(user), undefined);
+  }
+  assert.equal(await locked(waiting), null);
+  assert.equal(await mediaStatus('viewer', waiting), 404);
+  const media = await call('v2', `Attachments/${AVATARS.fox}/content`, 'viewer');
+  assert.equal(media.status, 200);
+  assert.ok(Buffer.from(await media.arrayBuffer()).equals(fs.readFileSync(avatarFile('fox'))));
+
+  // The shared image cannot be changed and survives a user switching away or being moderated.
+  const change = { method: 'PUT', body: await png(), headers: { 'content-type': 'image/png' } };
+  for (const user of ['avatar-a', 'viewer', 'admin']) {
+    assert.ok((await request(`Attachments(${AVATARS.fox})/content`, user, change)).status >= 400, user);
+  }
+  assert.equal((await patch("Users('avatar-a')", 'avatar-a', { picture: null })).status, 200);
+  assert.ok(await locked(AVATARS.fox));
+  assert.equal(await mediaStatus('viewer', AVATARS.fox), 200);
+  await INSERT.into('hwb.db.ContentReports').entries({ ID: cds.utils.uuid(), targetUser: 'avatar-b', reason: 'x', status: 'open' });
+  const report = await SELECT.one.from('hwb.db.ContentReports').where({ targetUser: 'avatar-b' });
+  assert.equal((await post('moderateReportedUser', 'admin', { reportId: report.ID })).status, 200);
+  assert.equal((await row('avatar-b')).picture, null);
+  assert.equal(await fileExists(AVATARS.fox), true);
+});
+
+test('older apps upload a re-encoded avatar; look-alike names with other bytes still wait', async () => {
+  await INSERT.into('hwb.db.ExternalUsers').entries({ ID: 'old-app', name: 'Old', onboardingCompleted: true });
+  const submit = async file => {
+    const id = await upload('old-app', file);
+    const response = await patch("Users('old-app')", 'old-app', { name: 'Old', picture: `https://hwb.example/odata/v2/api/Attachments/${id}/content` });
+    assert.equal(response.status, 200, await response.clone().text());
+    return { id, saved: await response.json() };
+  };
+  const encoded = (name, format) => sharp(avatarFile(name)).toFormat(format, { quality: 68 }).toBuffer();
+  for (const [name, format] of [['bear', 'webp'], ['fox', 'jpeg'], ['lynx', 'png']]) {
+    const { id, saved } = await submit({ filename: `avatar-${name}.${format}`, bytes: await encoded(name, format) });
+    assert.equal(saved.picture, pictures.canonicalPath(AVATARS[name]), name);
+    assert.equal((await profileAs('viewer', 'old-app')).picture, saved.picture);
+    assert.equal(await queueEntry('old-app'), undefined);
+    assert.equal(await mediaStatus('viewer', id), 404, 'the uploaded copy itself is not published');
+  }
+  // Neither the file name nor the image alone is enough; the upload waits for the review.
+  for (const file of [{ filename: 'avatar-fox.webp', bytes: await png() },
+    { filename: 'avatar-fox.webp', bytes: await encoded('bear', 'webp') },
+    { filename: 'me.webp', bytes: await encoded('fox', 'webp') }]) {
+    const { id } = await submit(file);
+    assert.equal((await row('old-app')).pendingPictureAttachment, id);
+    assert.equal((await profileAs('viewer', 'old-app')).picture, pictures.canonicalPath(AVATARS.lynx));
+    assert.equal(await mediaStatus('viewer', id), 404);
+  }
+  // Resending a picture that was rejected in the meantime does not block saving the name.
+  const entry = await queueEntry('old-app');
+  assert.equal((await review(entry, false)).status, 200);
+  assert.equal((await patch("Users('old-app')", 'old-app', { name: 'Neuer Name', picture: entry.pendingPicture })).status, 200);
+  const stored = await row('old-app');
+  assert.deepEqual([stored.name, stored.pictureAttachment, stored.pendingPicture], ['Neuer Name', AVATARS.lynx, null]);
 });

@@ -82,6 +82,7 @@ jobs:
             assert.ok(fs.existsSync("util/runAccountDeletionJob.js"));
             assert.equal(require("./catalogue/special-stamps.json").stamps.length, 151);
             require("./srv/special-stamp-identity");
+            for (const name of ["bear", "fox", "lynx"]) assert.ok(fs.existsSync(`catalogue/avatars/${name}.webp`));
             assert.ok(fs.existsSync("app/rnweb/index.html"));
             // Supabase pooler: pg only honours the camelCase option from .cdsrc.json.
             assert.equal(require("@sap/cds").env.requires.db.credentials.ssl.rejectUnauthorized, false);

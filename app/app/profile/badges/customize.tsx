@@ -161,16 +161,17 @@ function Customize() {
       if (selectedImage || name.trim() !== (currentUserProfile?.name || '').trim()) {
         if (!currentUserProfile)
           throw new Error('Profildaten fehlen. Bitte lade das Profil erneut.');
-        const picture = selectedImage
-          ? (await request((token) => uploadProfileImage(token, selectedImage))).url
-          : currentUserProfile.picture;
+        const upload = selectedImage
+          ? await request((token) => uploadProfileImage(token, selectedImage))
+          : null;
+        // Without a new image the picture stays untouched; the known one may be outdated.
         const updated = await request((token) =>
-          updateCurrentUserProfile(token, { name: name.trim(), picture }, currentUserProfile.id)
+          updateCurrentUserProfile(token, { name: name.trim(), ...(upload ? { picture: upload.url } : {}) }, currentUserProfile.id)
         );
         setCurrentUserProfile({
           ...currentUserProfile,
           name: updated.name || name.trim(),
-          picture: updated.picture || picture,
+          picture: updated.picture || upload?.url || currentUserProfile.picture,
         });
         setSelectedImage(null);
         nameSaved = true;

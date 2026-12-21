@@ -70,6 +70,7 @@ COPY --chown=65532:65532 backend/hwb/package.json backend/hwb/.cdsrc.json ./
 COPY --chown=65532:65532 backend/hwb/db/init.js ./db/init.js
 COPY --chown=65532:65532 backend/hwb/srv/*.js ./srv/
 COPY --chown=65532:65532 backend/hwb/catalogue/special-stamps.json backend/hwb/catalogue/special-stamp-key-aliases.json ./catalogue/
+COPY --chown=65532:65532 backend/hwb/catalogue/avatars ./catalogue/avatars
 COPY --chown=65532:65532 --from=model-builder /runtime/csn.json ./srv/csn.json
 COPY --chown=65532:65532 --from=static-assets /assets ./app
 COPY --chown=65532:65532 backend/hwb/util/deployProduction.js backend/hwb/util/startProduction.js backend/hwb/util/runAccountDeletionJob.js ./util/

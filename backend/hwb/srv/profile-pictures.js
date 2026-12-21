@@ -4,11 +4,13 @@
 //   the attachment (`submittedAt`) and stores a SHA-256 of its bytes; approval compares it.
 // - Other users can read an attachment only while it is someone's approved picture
 //   (`ExternalUsers.pictureAttachment`). Owners and admins can read their own/all images.
+// - The bundled default avatars are shared server images and need no review (default-avatars.js).
 // - Pictures from the login provider are copied into an own attachment and queued too.
 const crypto = require('node:crypto');
 const cds = require('@sap/cds');
 const { buffer } = require('node:stream/consumers');
 const { optimizeImage, PROFILE } = require('./image-processing');
+const { isDefaultAvatar, ensureDefaultAvatar, matchDefaultAvatar } = require('./default-avatars');
 
 const USERS = 'hwb.db.ExternalUsers';
 const FILES = 'hwb.db.Attachments_local';
@@ -40,7 +42,7 @@ async function deleteIfUnreferenced(tx, req, id, owner) {
 // A replaced or withdrawn image stays private to its owner and can be submitted again
 // (e.g. reselected in onboarding); only rejected images are deleted.
 async function releaseIfUnreferenced(tx, req, id) {
-  if (!id) return;
+  if (!id || isDefaultAvatar(id)) return;
   const { SELECT, UPDATE } = cds.ql;
   const used = await tx.run(SELECT.one.from(USERS).columns('ID')
     .where({ pictureAttachment: id }).or({ pendingPictureAttachment: id }));
@@ -53,7 +55,8 @@ const PENDING_CLEARED = { pendingPicture: null, pendingPictureAttachment: null, 
 
 /**
  * Handles `picture` in a PATCH of the own profile. Removes it from req.data: the published
- * picture only changes on approval (admins publish their own picture directly).
+ * picture only changes on approval (admins publish their own picture directly, and default
+ * avatars need none).
  */
 async function submitPicture(req) {
   const { SELECT, UPDATE } = cds.ql;
@@ -84,23 +87,36 @@ async function submitPicture(req) {
     return;
   }
   if (raw === user.pendingPicture || (id && id === user.pendingPictureAttachment)) return;
-  const file = id && await tx.run(SELECT.one.from(FILES).columns('ID', 'createdBy', 'mimeType', 'submittedAt')
+  const publish = async pictureId => {
+    await tx.run(UPDATE(USERS).set({ picture: canonicalPath(pictureId), pictureAttachment: pictureId, pictureOptOut: false,
+      ...PENDING_CLEARED }).where({ ID: me }));
+    await releaseIfUnreferenced(tx, req, user.pictureAttachment);
+    await releaseIfUnreferenced(tx, req, user.pendingPictureAttachment);
+  };
+  if (isDefaultAvatar(id)) {
+    await ensureDefaultAvatar(tx, id);
+    return publish(id);
+  }
+  const file = id && await tx.run(SELECT.one.from(FILES).columns('ID', 'createdBy', 'mimeType', 'filename', 'submittedAt')
     .where({ ID: id }).forUpdate());
-  if (!file || file.createdBy !== me || file.submittedAt || !String(file.mimeType).startsWith('image/')) {
+  // An outdated app may resend a picture that was rejected and deleted; keep the current one.
+  if (!file) return;
+  if (file.createdBy !== me || file.submittedAt || !String(file.mimeType).startsWith('image/')) {
     return req.reject(400, 'Bitte lade das Profilbild über die App hoch.');
   }
   const bytes = await contentOf(tx, id);
   if (!bytes?.length) return req.reject(400, 'Bitte lade das Profilbild über die App hoch.');
+  // Older apps upload a re-encoded default avatar; publish the shared original instead.
+  const avatar = await matchDefaultAvatar(file.filename, bytes);
+  if (avatar) {
+    await ensureDefaultAvatar(tx, avatar);
+    return publish(avatar);
+  }
   const now = new Date().toISOString();
   await tx.run(UPDATE(FILES).set({ submittedAt: now }).where({ ID: id }));
-  if (req.user.is('admin')) {
-    await tx.run(UPDATE(USERS).set({ picture: canonicalPath(id), pictureAttachment: id, pictureOptOut: false,
-      ...PENDING_CLEARED }).where({ ID: me }));
-    await releaseIfUnreferenced(tx, req, user.pictureAttachment);
-  } else {
-    await tx.run(UPDATE(USERS).set({ pendingPicture: canonicalPath(id), pendingPictureAttachment: id,
-      pendingPictureHash: sha256(bytes), pendingPictureSince: now, pictureOptOut: false }).where({ ID: me }));
-  }
+  if (req.user.is('admin')) return publish(id);
+  await tx.run(UPDATE(USERS).set({ pendingPicture: canonicalPath(id), pendingPictureAttachment: id,
+    pendingPictureHash: sha256(bytes), pendingPictureSince: now, pictureOptOut: false }).where({ ID: me }));
   await releaseIfUnreferenced(tx, req, user.pendingPictureAttachment);
 }
 
