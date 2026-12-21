@@ -6,9 +6,10 @@ import type { BadgeEntry } from '@/lib/badge-types';
 import { useAuth } from '@/lib/auth';
 import { BadgeEngraving } from './badge-engraving';
 import { buildAuthenticatedImageSource } from '@/lib/images';
+import { isProfileFrameId, profileAvatarLayout, profileFrameLayout, type ProfileFrameId } from '@/lib/profile-frame-geometry';
 
 // Individual transparent assets avoid atlas coordinates and neighbouring frame bleed.
-const frames: Record<string, { active: number; locked: number }> = {
+const frames: Record<ProfileFrameId, { active: number; locked: number }> = {
   bronze: {
     active: require('@/assets/images/badges/bronze.webp'),
     locked: require('@/assets/images/badges/bronze-locked.webp'),
@@ -67,7 +68,7 @@ const crownedRings: Record<string, { canvas: number; left: number; top: number; 
   prince: { canvas: 420, left: 14, top: 30, width: 402, height: 378 },
 };
 
-export function badgeCrownSpace(size: number) {
+function badgeCrownSpace(size: number) {
   // Reserve the crown's full overhang for every frame, so neighbouring rings
   // share a baseline and callers cannot collide with content above the badge.
   return Math.ceil(size * crownedRings.king.top / crownedRings.king.height) + 4;
@@ -77,18 +78,14 @@ function BadgeFrame({
   frameId,
   size,
   locked = false,
-  showEmptyFrame = true,
   children,
-  foreground,
 }: {
   frameId: string;
   size: number;
   locked?: boolean;
-  showEmptyFrame?: boolean;
-  children?: React.ReactNode;
-  foreground?: React.ReactNode;
+  children: React.ReactNode;
 }) {
-  const artwork = frames[frameId];
+  const artwork = isProfileFrameId(frameId) ? frames[frameId] : undefined;
   const ring = crownedRings[frameId];
   const artworkStyle = ring
     ? {
@@ -119,15 +116,14 @@ function BadgeFrame({
             contentFit={ring ? 'fill' : 'contain'}
             style={[artworkStyle, { opacity: locked ? 0.65 : 1 }]}
           />
-        ) : showEmptyFrame ? (
+        ) : (
           <View
             style={[
               StyleSheet.absoluteFill,
               { borderWidth: 2, borderColor: '#d9dfd7', borderRadius: size / 2 },
             ]}
           />
-        ) : null}
-        {foreground}
+        )}
         {locked ? (
           <View style={[styles.lock, { width: size * 0.28, height: size * 0.28 }]}>
             <Feather name="lock" size={size * 0.15} color="#fff" />
@@ -154,39 +150,52 @@ export function ProfileAvatar({
   showEmptyFrame?: boolean;
 }) {
   const { accessToken } = useAuth();
-  const diameter = size * 0.76;
-  // The frame sits behind the opaque photo circle, which keeps its crop and
-  // position even if a different frame is selected or the album loads late.
-  const avatar = (
-    <View style={[styles.center, {
-      width: diameter,
-      height: diameter,
-      borderRadius: diameter / 2,
-      backgroundColor: color,
-    }]}>
-      {image ? (
-        <Image
-          cachePolicy="disk"
-          contentFit="cover"
-          source={buildAuthenticatedImageSource(image, accessToken, { width: 256 })}
-          style={StyleSheet.absoluteFill}
-        />
-      ) : initials ? (
-        <Text style={{ fontSize: size * 0.2, color: '#203829', fontWeight: '700' }}>
-          {initials}
-        </Text>
-      ) : (
-        <Feather name="user" size={size * 0.34} color="#2e6b4b" />
-      )}
-    </View>
-  );
+  const { width, height, centerX, centerY, photoDiameter } = profileAvatarLayout(size);
+  const radius = photoDiameter / 2;
+  const outlineRadius = radius + size * 0.06;
   return (
-    <BadgeFrame
-      frameId={frame ?? ''}
-      size={size}
-      showEmptyFrame={showEmptyFrame || !!frame}
-      foreground={avatar}
-    />
+    <View style={{ width, height }}>
+      <View style={[styles.center, {
+        position: 'absolute',
+        left: centerX - radius,
+        top: centerY - radius,
+        width: photoDiameter,
+        height: photoDiameter,
+        borderRadius: radius,
+        backgroundColor: color,
+      }]}>
+        {image ? (
+          <Image
+            cachePolicy="disk"
+            contentFit="cover"
+            source={buildAuthenticatedImageSource(image, accessToken, { width: 256 })}
+            style={StyleSheet.absoluteFill}
+          />
+        ) : initials ? (
+          <Text style={{ fontSize: photoDiameter * 0.4, color: '#203829', fontWeight: '700' }}>
+            {initials}
+          </Text>
+        ) : (
+          <Feather name="user" size={photoDiameter * 0.56} color="#2e6b4b" />
+        )}
+      </View>
+      {isProfileFrameId(frame) ? (
+        <Image
+          pointerEvents="none"
+          source={frames[frame].active}
+          contentFit="contain"
+          style={[styles.frame, profileFrameLayout(frame, size)]}
+        />
+      ) : showEmptyFrame || frame ? (
+        <View pointerEvents="none" style={[styles.frame, styles.emptyFrame, {
+          left: centerX - outlineRadius,
+          top: centerY - outlineRadius,
+          width: outlineRadius * 2,
+          height: outlineRadius * 2,
+          borderRadius: outlineRadius,
+        }]} />
+      ) : null}
+    </View>
   );
 }
 
@@ -224,6 +233,13 @@ export function BadgeArtwork({
   );
 }
 const styles = StyleSheet.create({
+  frame: {
+    position: 'absolute',
+  },
+  emptyFrame: {
+    borderWidth: 2,
+    borderColor: '#d9dfd7',
+  },
   lock: {
     position: 'absolute',
     bottom: 0,

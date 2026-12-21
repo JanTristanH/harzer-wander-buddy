@@ -23,7 +23,8 @@ import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { FriendsList } from '@/components/friends-list';
 import { ProfileImageViewer } from '@/components/profile-image-viewer';
 import { BadgeTitle } from '@/components/badge-title';
-import { ProfileAvatar, badgeCrownSpace } from '@/components/badge-artwork';
+import { ProfileAvatar } from '@/components/badge-artwork';
+import { profileAvatarLayout } from '@/lib/profile-frame-geometry';
 import { BadgeProfileSection } from '@/components/badge-profile-section';
 import { useBadgeAlbum } from '@/lib/badges';
 import { badgeTitle } from '@/lib/badge-types';
@@ -216,8 +217,7 @@ function artworkGradient(index: number, visited: boolean) {
 
 const PROFILE_FRAME_SIZE = 118;
 const PROFILE_TITLE_HEIGHT = 32;
-const PROFILE_TITLE_OVERLAP = 10;
-const PROFILE_TITLE_SPACE = PROFILE_TITLE_HEIGHT - PROFILE_TITLE_OVERLAP;
+const PROFILE_AVATAR_LAYOUT = profileAvatarLayout(PROFILE_FRAME_SIZE);
 
 function stampArtworkUri(stamp?: Stampbox) {
   return stamp?.heroImageUrl?.trim() || stamp?.image?.trim() || '';
@@ -422,7 +422,7 @@ export function ProfileLoadingState({ label, onBack }: { label: string; onBack?:
         {onBack && <BackButton onPress={onBack} />}
         <View style={styles.loadingHeaderRow}>
           <View style={styles.loadingAvatar}>
-            <SkeletonCircle size={104} tone="muted" />
+            <SkeletonCircle size={PROFILE_AVATAR_LAYOUT.photoDiameter} tone="muted" />
           </View>
           <View style={styles.loadingHeaderCopy}>
             <SkeletonBlock height={20} radius={10} tone="strong" width="64%" />
@@ -1190,14 +1190,13 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   avatarBadgeWrap: {
-    width: PROFILE_FRAME_SIZE,
+    width: PROFILE_AVATAR_LAYOUT.width,
   },
   loadingAvatar: {
-    width: PROFILE_FRAME_SIZE,
-    height: PROFILE_FRAME_SIZE + badgeCrownSpace(PROFILE_FRAME_SIZE) + PROFILE_TITLE_SPACE,
-    paddingTop: badgeCrownSpace(PROFILE_FRAME_SIZE),
+    width: PROFILE_AVATAR_LAYOUT.width,
+    height: PROFILE_AVATAR_LAYOUT.height + PROFILE_TITLE_HEIGHT,
+    paddingTop: PROFILE_AVATAR_LAYOUT.centerY - PROFILE_AVATAR_LAYOUT.photoDiameter / 2,
     alignItems: 'center',
-    justifyContent: 'center',
   },
   backButton: {
     width: Layout.touchTarget,
@@ -1245,9 +1244,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   profileBadge: {
-    // Let larger text grow downwards while keeping the title below the photo.
+    // Let larger text grow downwards while keeping the title below the artwork.
     minHeight: PROFILE_TITLE_HEIGHT,
-    marginTop: -PROFILE_TITLE_OVERLAP,
     marginHorizontal: -12,
     alignItems: 'center',
   },
