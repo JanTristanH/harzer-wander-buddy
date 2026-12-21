@@ -3,7 +3,7 @@ import { suggestionNote } from '@/lib/tour-automation';
 test('a far start explains that the rounds begin at the nearest Harz parking spot', () => {
   const note = suggestionNote({ searchLimited: false, startParkingDistance: 166521 });
   expect(note).toContain('rund 167 km vom nächsten Parkplatz im Harz');
-  expect(note).toContain('die Anreise zählt nicht zur Wanderzeit');
+  expect(note).toContain('Die Runden beginnen dort. Zeit und Strecke sind Schätzwerte. Anreise und Pausen');
 });
 
 test('starts in or near the Harz and older saved suggestions keep the short note', () => {
