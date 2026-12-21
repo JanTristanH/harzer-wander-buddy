@@ -34,7 +34,8 @@ import {
 } from '@/components/tour-planner-ui';
 import { useAuth } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
-import { hikingStyles, parseHikingStyle } from '@/lib/onboarding-plan';
+import { HikingStyleChoices } from '@/components/onboarding-plan';
+import { hikingStyleIds, hikingStyles, type HikingStyle } from '@/lib/onboarding-plan';
 import { usePointsOfInterestQuery } from '@/lib/queries';
 import { validateTimeBudget } from '@/lib/tour-automation';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
@@ -44,15 +45,23 @@ type Start = { latitude: number; longitude: number; name: string };
 
 export default function AutomaticTourScreen() {
   const router = useRouter();
-  const { hikingStyle } = useLocalSearchParams<{ hikingStyle?: string }>();
-  const style = parseHikingStyle(hikingStyle);
-  const preset = style ? hikingStyles[style] : null;
+  const { onboarding, resume, autosave } = useLocalSearchParams<{ onboarding?: string; resume?: string; autosave?: string }>();
+  const { isAuthenticated, canPerformWrites, isOffline, hasCompletedOnboarding } = useAuth();
+  // The onboarding plans a solo round from a hiking style instead of the time dial
+  // and skips the group question; guests may plan there too, saving needs an account.
+  const fromOnboarding = onboarding === '1';
+  const guest = !isAuthenticated && fromOnboarding;
+  const stepLabels = fromOnboarding
+    ? ['Start', 'Wandertyp', 'Vorschläge']
+    : ['Start', 'Zeit', 'Für wen', 'Vorschläge'];
+  const resultStep = stepLabels.length;
   const closePlanner = () => {
-    if (preset || !router.canGoBack()) router.replace('/(tabs)/tours');
+    // Guests return to the sample round they came from.
+    if (guest) { if (router.canGoBack()) router.back(); else router.replace('/onboarding'); }
+    else if (fromOnboarding || !router.canGoBack()) router.replace('/(tabs)/tours');
     else router.back();
   };
   const colors = usePlannerColors();
-  const { isAuthenticated, canPerformWrites, isOffline } = useAuth();
   const group = useHikingGroup();
   const { data: points = [], isPending: pointsPending } =
     usePointsOfInterestQuery();
@@ -60,11 +69,15 @@ export default function AutomaticTourScreen() {
   const focused = useIsFocused();
   const [planning, setPlanning] = useState<'idle' | 'pending' | 'ready'>('idle');
   const busy = generation.isPending || planning !== 'idle';
+  const plannedAs = React.useRef(isAuthenticated);
   useEffect(() => {
-    if (!focused || !isAuthenticated) setPlanning('idle');
+    // A sign-in or sign-out ends a running calculation of the previous session.
+    if (!focused || plannedAs.current !== isAuthenticated) setPlanning('idle');
+    plannedAs.current = isAuthenticated;
   }, [focused, isAuthenticated]);
 
-  const [step, setStep] = useState(1);
+  // Returning from the sign-in shows the round planned as a guest again.
+  const [step, setStep] = useState(() => resume === '1' && suggestions?.results.length ? resultStep : 1);
   const scrollRef = React.useRef<ScrollView>(null);
   const contentRef = React.useRef<View>(null);
   const revealInput = () => {
@@ -76,28 +89,44 @@ export default function AutomaticTourScreen() {
     });
   };
   const stepMotion = useStepMotion(step);
-  const [minutes, setMinutes] = useState(() => String(preset?.minutes ?? 60));
+  // A resumed guest round keeps its parameters for going back and planning again.
+  const resumed = step === resultStep ? suggestions?.parameters : undefined;
+  const [minutes, setMinutes] = useState(() =>
+    String(resumed ? Math.round(resumed.maxDuration / 60) : 60));
+  // The hiking style of a resumed onboarding round is the one matching its parameters.
+  const [style, setStyle] = useState<HikingStyle | null>(() => resumed
+    ? hikingStyleIds.find((id) => hikingStyles[id].minutes * 60 === resumed.maxDuration
+      && hikingStyles[id].minStamps === resumed.minStampCount) ?? null
+    : null);
+  const chooseStyle = (next: HikingStyle) => {
+    setStyle(next);
+    setMinutes(String(hikingStyles[next].minutes));
+    setMinStamps(hikingStyles[next].minStamps);
+  };
   const [customTime, setCustomTime] = useState(false);
-  const [start, setStart] = useState<Start | null>(null);
+  const [start, setStart] = useState<Start | null>(() => resumed
+    ? { latitude: Number(resumed.latitudeStart), longitude: Number(resumed.longitudeStart), name: 'Dein gewählter Startpunkt' }
+    : null);
   const [startSearch, setStartSearch] = useState('');
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
-  const [audience, setAudience] = useState<'solo' | 'group' | null>(null);
+  const [audience, setAudience] = useState<'solo' | 'group' | null>(fromOnboarding ? 'solo' : null);
   const [groupMode, setGroupMode] = useState<'missing_all' | 'missing_any'>(
     'missing_any'
   );
-  const [advanced, setAdvanced] = useState((preset?.minStamps ?? 1) > 1);
+  const [advanced, setAdvanced] = useState(false);
   const revealOptions = React.useRef(false);
-  const [maxKm, setMaxKm] = useState('20');
-  const [minStamps, setMinStamps] = useState<number>(preset?.minStamps ?? 1);
+  const [maxKm, setMaxKm] = useState(() =>
+    resumed ? String(resumed.maxDistance / 1000).replace('.', ',') : '20');
+  const [minStamps, setMinStamps] = useState<number>(resumed?.minStampCount ?? 1);
   const [allowDrive, setAllowDrive] = useState(false);
-  const [index, setIndex] = useState(0);
-  // Read the active group when step 2 is first entered, after friend loading.
+  const [index, setIndex] = useState(() => (step === resultStep && suggestions?.resumeIndex) || 0);
+  // Read the active group when the group step is first entered, after friend loading.
   // An explicit solo selection stays solo even if the global group changes.
   useEffect(() => {
-    if (step === 2 && audience === null && !group.isLoading)
+    if (!fromOnboarding && step === 3 && audience === null && !group.isLoading)
       setAudience(group.selectedFriendIds.length ? 'group' : 'solo');
-  }, [audience, group.isLoading, group.selectedFriendIds.length, step]);
+  }, [audience, fromOnboarding, group.isLoading, group.selectedFriendIds.length, step]);
 
   const validBudget = validateTimeBudget(minutes);
   const validDistance =
@@ -132,6 +161,7 @@ export default function AutomaticTourScreen() {
       });
       setStart({ ...position.coords, name: 'Mein Standort' });
       setStartSearch('');
+      setStep(2);
     } catch {
       setLocationError(
         'Dein Standort konnte nicht ermittelt werden. Versuche es erneut oder suche einen Parkplatz.'
@@ -146,6 +176,7 @@ export default function AutomaticTourScreen() {
       !start ||
       !validBudget ||
       !validDistance ||
+      (fromOnboarding && !style) ||
       audience === null ||
       (audience === 'group' && group.selectedFriendIds.length === 0)
     )
@@ -157,7 +188,7 @@ export default function AutomaticTourScreen() {
         maxDuration: Number(minutes) * 60,
         maxDistance: Math.round(Number(maxKm.replace(',', '.')) * 1000),
         minStampCount: minStamps,
-        allowDriveInRoute: allowDrive,
+        allowDriveInRoute: !guest && allowDrive,
         latitudeStart: String(start.latitude),
         longitudeStart: String(start.longitude),
         groupFilterStampings:
@@ -173,7 +204,25 @@ export default function AutomaticTourScreen() {
   };
   const bodyStyle = { color: colors.secondary };
   const panel = { backgroundColor: colors.surface, borderColor: colors.border };
-  if (!isAuthenticated)
+  const planStatus = (
+    <>
+      {fromOnboarding && !style ? null : (
+        <Text style={[styles.note, bodyStyle]}>{`${fromOnboarding && style ? hikingStyles[style].title : `${minutes} Min.`} · ${start?.name ?? ''}${audience === 'group' ? ` · ${group.selectedFriendIds.length + 1} Personen` : ' · Nur du'}`}</Text>
+      )}
+      {generation.error ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          Die Vorschläge konnten nicht berechnet werden. Bitte versuche es erneut. Deine Einstellungen bleiben erhalten.
+        </Text>
+      ) : null}
+      {busy ? (
+        <View style={styles.row} accessibilityLiveRegion="polite">
+          <ActivityIndicator color={colors.accent} />
+          <Text style={[styles.body, bodyStyle]}>Passende Stempel und Rückwege werden geprüft …</Text>
+        </View>
+      ) : null}
+    </>
+  );
+  if (!isAuthenticated && !guest)
     return (
       <SignInRequiredScreen
         fallbackHref="/(tabs)/tours"
@@ -184,7 +233,7 @@ export default function AutomaticTourScreen() {
       />
     );
 
-  if (step === 3 && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(2)} onParameters={() => setStep(1)} /></Animated.View>;
+  if (step === resultStep && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} fromOnboarding={fromOnboarding} autoSave={autosave === '1' && resume === '1'} onFinish={fromOnboarding && isAuthenticated && !hasCompletedOnboarding ? (saved) => router.replace({ pathname: '/onboarding', params: { profile: saved ? 'saved' : '1' } }) : undefined} /></Animated.View>;
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <BuddyBackdrop />
@@ -195,7 +244,7 @@ export default function AutomaticTourScreen() {
           onFinish={() => {
             setPlanning('idle');
             setIndex(0);
-            setStep(3);
+            setStep(resultStep);
           }}
         />
       )}
@@ -207,7 +256,7 @@ export default function AutomaticTourScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
-                step > 1 ? 'Vorheriger Schritt' : 'Zurück zu Touren'
+                step > 1 ? 'Vorheriger Schritt' : guest ? 'Zurück zur Beispielrunde' : 'Zurück zu Touren'
               }
               disabled={busy}
               onPress={() => (step > 1 ? setStep(step - 1) : closePlanner())}
@@ -225,8 +274,9 @@ export default function AutomaticTourScreen() {
               <Feather name="x" size={22} color={colors.text} />
             </Pressable>
           </View>
-          {step === 3 && <Animated.View style={[{padding:24,gap:16}, stepMotion]}><Text style={{color:colors.text}}>Für diese Einstellungen wurde keine passende Runde gefunden. Erhöhe das Zeitbudget oder ändere den Startpunkt.</Text><PlannerButton title="Parameter ändern" onPress={() => setStep(1)} /></Animated.View>}
+          {step === resultStep && <Animated.View style={[{padding:24,gap:16}, stepMotion]}><Text style={{color:colors.text}}>{fromOnboarding ? 'Für diesen Wandertyp wurde keine passende Runde gefunden. Wähle einen anderen Wandertyp oder Startpunkt.' : 'Für diese Einstellungen wurde keine passende Runde gefunden. Erhöhe das Zeitbudget oder ändere den Startpunkt.'}</Text><PlannerButton title={fromOnboarding ? 'Anderen Wandertyp wählen' : 'Parameter ändern'} onPress={() => setStep(2)} /></Animated.View>}
           <PlannerStepper
+            labels={stepLabels}
             step={step}
             onStepPress={busy ? undefined : setStep}
           />
@@ -244,10 +294,94 @@ export default function AutomaticTourScreen() {
             {step === 1 ? (
               <View ref={contentRef} style={styles.content}>
                 <Text style={[styles.heading, { color: colors.text }]}>
+                  Wo startest du?
+                </Text>
+                <Text style={[styles.body, bodyStyle]}>
+                  Wähle deinen Standort oder einen Parkplatz. Dort beginnt und endet deine Runde.
+                </Text>
+                <View style={[styles.panel, panel]}>
+                  <Text style={[styles.label, { color: colors.text }]}>
+                    Startpunkt
+                  </Text>
+                  {start ? (
+                    <View style={styles.row}>
+                      <Feather name="map-pin" color={colors.accent} size={20} />
+                      <Text
+                        style={[styles.body, { color: colors.text, flex: 1 }]}>
+                        {start.name}
+                      </Text>
+                      <Feather
+                        name="check-circle"
+                        color={colors.accent}
+                        size={20}
+                      />
+                    </View>
+                  ) : null}
+                  <PlannerButton
+                    title={
+                      locating
+                        ? 'Standort wird ermittelt …'
+                        : 'Meinen Standort verwenden'
+                    }
+                    onPress={() => void locate()}
+                    disabled={locating}
+                    secondary
+                  />
+                  <TextInput
+                    accessibilityLabel="Parkplatz suchen"
+                    placeholder="Oder Parkplatz suchen"
+                    placeholderTextColor={colors.secondary}
+                    value={startSearch}
+                    onChangeText={setStartSearch}
+                    style={[
+                      styles.input,
+                      { borderColor: colors.border, color: colors.text },
+                    ]}
+                  />
+                  {parking.map((point) => (
+                    <Pressable
+                      key={point.ID}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setStart({
+                          name: point.name,
+                          latitude: point.latitude!,
+                          longitude: point.longitude!,
+                        });
+                        setStartSearch('');
+                        // Choosing a start is the whole step.
+                        setStep(2);
+                      }}
+                      style={styles.parkingRow}>
+                      <Feather name="map-pin" size={18} color={colors.accent} />
+                      <Text
+                        style={[styles.body, { color: colors.text, flex: 1 }]}>
+                        {point.name}
+                      </Text>
+                    </Pressable>
+                  ))}
+                  {startSearch.trim() && !parking.length ? (
+                    <Text style={[styles.note, bodyStyle]}>
+                      {pointsPending
+                        ? 'Parkplätze werden geladen …'
+                        : 'Kein Parkplatz gefunden. Ändere die Suche oder verwende deinen Standort.'}
+                    </Text>
+                  ) : null}
+                  {locationError ? (
+                    <Text accessibilityRole="alert" style={styles.error}>
+                      {locationError}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
+            {step === 2 && !fromOnboarding ? (
+              <View style={styles.content}>
+                <Text style={[styles.heading, { color: colors.text }]}>
                   Wie viel Zeit hast du?
                 </Text>
                 <Text style={[styles.body, bodyStyle]}>
-                  {preset ? `Startvorgabe: ${preset.title}. Du kannst Zeit und Stempelzahl anpassen.` : 'Wir finden neue Stempel auf deinem Weg.'}
+                  Wir finden neue Stempel auf deinem Weg.
                 </Text>
                 <View style={styles.clockWrap}>
                   <TimeDial minutes={minutes} onInteract={() => setCustomTime(true)} onChange={setMinutes} />
@@ -312,78 +446,6 @@ export default function AutomaticTourScreen() {
                     : 'Wanderzeit ab Startpunkt, inklusive Rückweg.'}{' '}
                   Anreise und Pausen bitte zusätzlich einplanen.
                 </Text>
-                <View style={[styles.panel, panel]}>
-                  <Text style={[styles.label, { color: colors.text }]}>
-                    Startpunkt
-                  </Text>
-                  {start ? (
-                    <View style={styles.row}>
-                      <Feather name="map-pin" color={colors.accent} size={20} />
-                      <Text
-                        style={[styles.body, { color: colors.text, flex: 1 }]}>
-                        {start.name}
-                      </Text>
-                      <Feather
-                        name="check-circle"
-                        color={colors.accent}
-                        size={20}
-                      />
-                    </View>
-                  ) : null}
-                  <PlannerButton
-                    title={
-                      locating
-                        ? 'Standort wird ermittelt …'
-                        : 'Meinen Standort verwenden'
-                    }
-                    onPress={() => void locate()}
-                    disabled={locating}
-                    secondary
-                  />
-                  <TextInput
-                    accessibilityLabel="Parkplatz suchen"
-                    placeholder="Oder Parkplatz suchen"
-                    placeholderTextColor={colors.secondary}
-                    value={startSearch}
-                    onChangeText={setStartSearch}
-                    style={[
-                      styles.input,
-                      { borderColor: colors.border, color: colors.text },
-                    ]}
-                  />
-                  {parking.map((point) => (
-                    <Pressable
-                      key={point.ID}
-                      accessibilityRole="button"
-                      onPress={() => {
-                        setStart({
-                          name: point.name,
-                          latitude: point.latitude!,
-                          longitude: point.longitude!,
-                        });
-                        setStartSearch('');
-                      }}
-                      style={styles.parkingRow}>
-                      <Feather name="map-pin" size={18} color={colors.accent} />
-                      <Text
-                        style={[styles.body, { color: colors.text, flex: 1 }]}>
-                        {point.name}
-                      </Text>
-                    </Pressable>
-                  ))}
-                  {startSearch.trim() && !parking.length ? (
-                    <Text style={[styles.note, bodyStyle]}>
-                      {pointsPending
-                        ? 'Parkplätze werden geladen …'
-                        : 'Kein Parkplatz gefunden. Ändere die Suche oder verwende deinen Standort.'}
-                    </Text>
-                  ) : null}
-                  {locationError ? (
-                    <Text accessibilityRole="alert" style={styles.error}>
-                      {locationError}
-                    </Text>
-                  ) : null}
-                </View>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Weitere Optionen"
@@ -445,7 +507,7 @@ export default function AutomaticTourScreen() {
                         <Feather name="plus" size={20} color={colors.accent} />
                       </Pressable>
                     </View>
-                    <View style={styles.row}>
+                    {guest ? null : <View style={styles.row}>
                       <Text
                         style={[styles.body, { color: colors.text, flex: 1 }]}>
                         Fahrten zwischen Parkplätzen erlauben
@@ -456,12 +518,30 @@ export default function AutomaticTourScreen() {
                         onValueChange={setAllowDrive}
                         trackColor={{ true: '#2e6b4b' }}
                       />
-                    </View>
+                    </View>}
                   </View>
                 ) : null}
               </View>
             ) : null}
-            {step === 2 ? (
+            {step === 2 && fromOnboarding ? (
+              <View style={styles.content}>
+                <Text style={[styles.heading, { color: colors.text }]}>
+                  Wie willst du heute wandern?
+                </Text>
+                <Text style={[styles.body, bodyStyle]}>
+                  Dein Wandertyp legt Wanderzeit und Anzahl der Stempelstellen fest.
+                </Text>
+                <HikingStyleChoices
+                  selected={style}
+                  inline
+                  allowNone={false}
+                  disabled={busy}
+                  onSelect={(next) => { if (next !== 'none') chooseStyle(next); }}
+                />
+                {planStatus}
+              </View>
+            ) : null}
+            {step === 3 && !fromOnboarding ? (
               <View style={styles.content}>
                 <Text style={[styles.heading, { color: colors.text }]}>
                   Für wen planst du?
@@ -518,8 +598,7 @@ export default function AutomaticTourScreen() {
                       Deine fehlenden Stempel
                     </Text>
                     <Text style={[styles.body, bodyStyle]}>
-                      Wir berücksichtigen nur Stempel, die du noch nicht
-                      gesammelt hast.
+                      Wir berücksichtigen nur Stempel, die du noch nicht gesammelt hast.
                     </Text>
                   </View>
                 ) : null}
@@ -602,25 +681,7 @@ export default function AutomaticTourScreen() {
                     ))}
                   </>
                 ) : null}
-                <Text
-                  style={[
-                    styles.note,
-                    bodyStyle,
-                  ]}>{`${minutes} Min. · ${start?.name ?? ''}${audience === 'group' ? ` · ${group.selectedFriendIds.length + 1} Personen` : ' · Nur du'}`}</Text>
-                {generation.error ? (
-                  <Text accessibilityRole="alert" style={styles.error}>
-                    Die Vorschläge konnten nicht berechnet werden. Bitte
-                    versuche es erneut. Deine Einstellungen bleiben erhalten.
-                  </Text>
-                ) : null}
-                {busy ? (
-                  <View style={styles.row} accessibilityLiveRegion="polite">
-                    <ActivityIndicator color={colors.accent} />
-                    <Text style={[styles.body, bodyStyle]}>
-                      Passende Stempel und Rückwege werden geprüft …
-                    </Text>
-                  </View>
-                ) : null}
+                {planStatus}
               </View>
             ) : null}
           </Animated.ScrollView>
@@ -633,11 +694,18 @@ export default function AutomaticTourScreen() {
             {step === 1 ? (
               <PlannerButton
                 title="Weiter"
-                disabled={!validBudget || !validDistance || !start}
+                disabled={!start}
                 onPress={() => setStep(2)}
               />
             ) : null}
-            {step === 2 ? (
+            {step === 2 && !fromOnboarding ? (
+              <PlannerButton
+                title="Weiter"
+                disabled={!validBudget || !validDistance}
+                onPress={() => setStep(3)}
+              />
+            ) : null}
+            {step === resultStep - 1 ? (
               <PlannerButton
                 sparkle
                 loading={busy}
@@ -649,8 +717,12 @@ export default function AutomaticTourScreen() {
                       : 'Touren finden'
                 }
                 disabled={
-                  !canPerformWrites ||
+                  (guest ? isOffline : !canPerformWrites) ||
                   busy ||
+                  !start ||
+                  !validBudget ||
+                  !validDistance ||
+                  (fromOnboarding && !style) ||
                   audience === null ||
                   (audience === 'group' && !group.selectedFriendIds.length)
                 }

@@ -31,6 +31,10 @@ type ComparisonFilter = 'visited' | 'shared' | 'friendOnly' | 'meOnly' | 'neithe
 export default function FriendProfileScreen() {
   const { isAdmin, isResolved } = useAdminAccess();
   const router = useRouter();
+  const goBack = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/friends');
+  }, [router]);
   const params = useLocalSearchParams<{ userId?: string | string[] }>();
   const userIdParam = Array.isArray(params.userId) ? params.userId[0] : params.userId;
   const userId = userIdParam ? decodeURIComponent(userIdParam) : '';
@@ -47,7 +51,7 @@ export default function FriendProfileScreen() {
 
   useEffect(() => {
     if (data?.relationship === 'self') {
-      router.replace('/(tabs)/profile' as never);
+      router.replace('/own-profile' as never);
     }
   }, [data?.relationship, router]);
 
@@ -142,11 +146,12 @@ export default function FriendProfileScreen() {
       mode: 'user',
       footerButtons: [{ key: 'report-block', label: 'Melden oder blockieren', onPress: () => router.push(`/community-safety?userId=${encodeURIComponent(userId)}` as never) }],
       name: data.name,
+      primaryComparisonEntry: data.relationship === 'outgoing_request',
       badgeUserId: data.userId,
       subtitle: `${subtitleBase} • ${subtitleSuffix}`,
       headerAction: {
         type: 'back',
-        onPress: () => router.back(),
+        onPress: goBack,
       },
       avatarColor: '#dde9df',
       avatarImage: data.picture,
@@ -353,7 +358,7 @@ export default function FriendProfileScreen() {
         { key: 'shared', label: `Gemeinsam ${stampBuckets.shared}`, tone: 'success' },
         { key: 'neither', label: `Keiner ${stampBuckets.neither}`, tone: 'subtle' },
         { key: 'friendOnly', label: `Nur ${firstName} ${stampBuckets.friendOnly}`, tone: 'sand' },
-        { key: 'meOnly', label: `Nur ich ${stampBuckets.meOnly}`, tone: 'rose' },
+        { key: 'meOnly', label: `Nur du ${stampBuckets.meOnly}`, tone: 'rose' },
       ],
       activeStampChip: activeFilter,
       onSelectStampChip: (key) => setActiveFilter(key as ComparisonFilter),
@@ -384,20 +389,21 @@ export default function FriendProfileScreen() {
         isFetching && !isPending ? 'Aktualisiere Profildaten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
     };
-  }, [accessToken, activeFilter, addFriend, canPerformWrites, data, handleMutationError, invalidateRelationshipQueries, isAdmin, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds, userId]);
+  }, [accessToken, activeFilter, addFriend, canPerformWrites, data, goBack, handleMutationError, invalidateRelationshipQueries, isAdmin, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds, userId]);
 
   if (!userId) {
-    return <ProfileErrorState body="Keine Benutzer-ID uebergeben." title="Profil konnte nicht geladen werden" />;
+    return <ProfileErrorState body="Keine Benutzer-ID uebergeben." onBack={goBack} title="Profil konnte nicht geladen werden" />;
   }
 
   if (isPending && !data) {
-    return <ProfileLoadingState label="Freundesprofil wird geladen..." />;
+    return <ProfileLoadingState label="Freundesprofil wird geladen..." onBack={goBack} />;
   }
 
   if (blockingError || !viewModel) {
     return (
       <ProfileErrorState
         body={blockingError?.message || 'Keine Daten verfügbar.'}
+        onBack={goBack}
         title="Freundesprofil konnte nicht geladen werden"
       />
     );

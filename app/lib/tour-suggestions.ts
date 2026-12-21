@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  calculateGuestHikingRoute,
   calculateHikingRoute,
   createTour,
   type HikingRouteParameters,
   type HikingRouteResult,
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
+import { saveGuestTourSuggestions, tourSuggestionsKey } from '@/lib/guest-tour-suggestions';
 import { requireOnlineForWrite } from '@/lib/offline-write';
 import { useAuthorizedRequest } from '@/lib/queries';
 
@@ -14,18 +16,22 @@ export type TourSuggestions = {
   generatedAt: string;
   parameters: HikingRouteParameters;
   searchLimited: boolean;
+  startParkingDistance?: number | null;
   results: HikingRouteResult[];
   savedTourIds: Record<string, string>;
+  // The proposal a guest chose before signing in to save it.
+  resumeIndex?: number;
 };
 
 export function useTourSuggestions() {
   const { sub: userId } = useIdTokenClaims<{ sub?: string }>() ?? {};
-  const { canPerformWrites, isAuthenticated } = useAuth();
+  const { canPerformWrites, isAuthenticated, isOffline } = useAuth();
   const client = useQueryClient();
   const authorizedRequest = useAuthorizedRequest();
   // User-scoped, persisted by the existing query persister. Reopening a detail
   // never recalculates, creates a Tour, or consumes another suggestion.
-  const key = ['tour-suggestions', userId ?? 'anonymous'] as const;
+  const key = tourSuggestionsKey(userId);
+  const isGuest = !isAuthenticated;
   const query = useQuery<TourSuggestions | null>({
     queryKey: key,
     queryFn: async () => null,
@@ -35,10 +41,18 @@ export function useTourSuggestions() {
   const generation = useMutation({
     mutationKey: ['generate-tour', userId],
     mutationFn: async (parameters: HikingRouteParameters) => {
-      requireOnlineForWrite(canPerformWrites);
-      const response = await authorizedRequest((token) =>
-        calculateHikingRoute(token, parameters)
-      );
+      requireOnlineForWrite(isGuest ? !isOffline : canPerformWrites);
+      const response = isGuest
+        ? await calculateGuestHikingRoute({
+            maxDuration: parameters.maxDuration,
+            maxDistance: parameters.maxDistance,
+            minStampCount: parameters.minStampCount,
+            latitudeStart: parameters.latitudeStart,
+            longitudeStart: parameters.longitudeStart,
+          })
+        : await authorizedRequest((token) =>
+            calculateHikingRoute(token, parameters)
+          );
       const data: TourSuggestions = {
         ...response,
         sessionId: Date.now().toString(36),
@@ -47,6 +61,8 @@ export function useTourSuggestions() {
         savedTourIds: {},
       };
       client.setQueryData(key, data);
+      // Survives the sign-in that is needed to save the round.
+      if (isGuest) await saveGuestTourSuggestions(data).catch(() => {});
       return data;
     },
   });
@@ -91,7 +107,7 @@ export function useTourSuggestions() {
     },
   });
   return {
-    suggestions: isAuthenticated && userId ? query.data : null,
+    suggestions: isAuthenticated ? (userId ? query.data : null) : query.data,
     generation,
     save,
   };

@@ -13,6 +13,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import type { HikingRouteResult, PointOfInterest } from "@/lib/api";
+import type { TourCreator } from "@/lib/tour-creator";
+import { TourCreatorName } from "@/components/tour-creator-name";
 import { StampNoticeBadge } from "@/components/stamp-notice-badge";
 import { useStampsOverviewQuery } from "@/lib/queries";
 import { TourRouteMap, PlannerButton, ROUTE_ORDER_BADGE_COLOR } from "@/components/tour-planner-ui";
@@ -31,7 +33,7 @@ type Props = {
   route: HikingRouteResult;
   points: PointOfInterest[];
   title?: string;
-  creatorLabel?: string;
+  creator?: TourCreator;
   creatorPicture?: string;
   index?: number;
   total?: number;
@@ -43,6 +45,7 @@ type Props = {
   error?: string;
   notification?: string;
   onParameters?: () => void;
+  parametersLabel?: string;
   description?: string;
   secondaryLabel?: string;
   onSecondary?: () => void;
@@ -51,7 +54,7 @@ export function TourExperience({
   route,
   points,
   title,
-  creatorLabel,
+  creator,
   creatorPicture,
   index = 0,
   total = 1,
@@ -63,6 +66,7 @@ export function TourExperience({
   error,
   notification,
   onParameters,
+  parametersLabel = "Parameter ändern",
   secondaryLabel,
   onSecondary,
   description,
@@ -234,19 +238,17 @@ export function TourExperience({
             >
               {title || routeName(route, points, index)}
             </Text>
-            {creatorLabel && (
+            {creator && (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
                 <FriendAvatar
                   image={creatorPicture}
-                  name={creatorLabel}
+                  name={creator.name}
                   index={0}
                   size={28}
                   radius={14}
                   testID="tour-creator-avatar"
                 />
-                <Text numberOfLines={1} style={{ flexShrink: 1, color: BuddyColors.body }}>
-                  Von: {creatorLabel}
-                </Text>
+                <TourCreatorName creator={creator} style={{ flexShrink: 1, color: BuddyColors.body }} />
               </View>
             )}
             <Text style={{ fontSize: 16, color: "#42563e", marginVertical: 8 }}>
@@ -420,7 +422,7 @@ export function TourExperience({
               justifyContent: "center",
             }}
           >
-            <Text style={{ color: "#2e6b4b" }}>Parameter ändern</Text>
+            <Text style={{ color: "#2e6b4b" }}>{parametersLabel}</Text>
           </Pressable>
         )}
       </View>

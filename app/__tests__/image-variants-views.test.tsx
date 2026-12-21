@@ -452,6 +452,18 @@ test('StampDetailScreen reserves space for previous visits while showing placeho
   }
 });
 
+test('StampDetailScreen shows umlaut-correct fallback texts when the stamp has no description', () => {
+  const originalDescription = MOCK_STAMP_QUERY.data.stamp.description;
+  try {
+    Object.assign(MOCK_STAMP_QUERY.data.stamp, { description: '' });
+    const tree = renderWithSafeArea(<StampDetailScreen />);
+    expect(tree.getByText('Keine Beschreibung für diese Stempelstelle verfügbar.')).toBeTruthy();
+    expect(tree.getByText('Noch keine Freundesbesuche für diese Stelle.')).toBeTruthy();
+  } finally {
+    Object.assign(MOCK_STAMP_QUERY.data.stamp, { description: originalDescription });
+  }
+});
+
 test('TourDetailScreen requests 128px waypoint artwork thumbnails', () => {
   const tree = renderWithSafeArea(<TourDetailScreen />);
   const sources = getAttachmentImageSources(tree);

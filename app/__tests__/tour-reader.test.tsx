@@ -29,6 +29,10 @@ const mockSetParams = jest.fn(),
   mockCanGoBack = jest.fn(),
   mockReplace = jest.fn();
 jest.mock("expo-router", () => ({
+  Link: ({ children, ...props }: { children: React.ReactNode }) => {
+    const { Text } = jest.requireActual("react-native");
+    return <Text {...props}>{children}</Text>;
+  },
   useLocalSearchParams: () => mockParams,
   useRouter: () => ({
     setParams: mockSetParams,
@@ -168,7 +172,8 @@ test.each([undefined, "  ", "Alice", "alice@example.org", "123456", "f9be2748-c5
     mockUser = "bob";
     mockCreatorName = name;
     render(<TourScreen />);
-    expect(screen.getByText("Von: Unbekannt")).toBeTruthy();
+    expect(screen.getByText("Unbekannt")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Unbekannt" })).toBeNull();
   },
 );
 test.each(["alice", "bob"])("shows the creator photo and falls back on error for %s", (user) => {
@@ -186,10 +191,18 @@ test.each([true, false])("readers see the creator without edit or delete access 
   mockUser = "bob";
   render(<TourScreen />);
   expect(screen.getByText("AB")).toBeTruthy();
-  expect(screen.getByText("Von: Anna Berg")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Anna Berg" }).props.href).toBe("/profile/alice");
   fireEvent.press(screen.getByLabelText("Touraktionen"));
   expect(screen.queryByText("Tour bearbeiten")).toBeNull();
   expect(screen.queryByText("Tour löschen")).toBeNull();
+});
+test("the owner name opens the standalone profile on the current stack", () => {
+  mockCreatorName = "Anna Berg";
+  render(<TourScreen />);
+
+  const link = screen.getByRole("link", { name: "Anna Berg (Du)" });
+  expect(link.props.href).toBe("/own-profile");
+  expect(link.props.push).toBe(true);
 });
 test("delete requires confirmation and cancel keeps the tour", async () => {
   render(<TourScreen />);
@@ -209,7 +222,7 @@ test("delete requires confirmation and cancel keeps the tour", async () => {
 test("offline ownership does not enable writing and signed-out readers request login", () => {
   mockWrites = false;
   const view = render(<TourScreen />);
-  expect(screen.getByText("Von: Du")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Du" }).props.href).toBe("/own-profile");
   expect(
     screen.getByRole("button", { name: "Tour bearbeiten" }).props
       .accessibilityState.disabled,

@@ -161,6 +161,9 @@ export default function AccountLinkScreen() {
         <Text style={styles.copy}>
           Dein bisheriges Konto ist jetzt mit deinem neuen Login verbunden. Stempel, Touren und Wanderbuddies sind wieder da.
         </Text>
+        <Text style={styles.copy}>
+          Du kannst die alte App jetzt von deinem Gerät löschen. Dein Konto bleibt erhalten.
+        </Text>
         <Button
           label="Weiter wandern"
           onPress={() => router.replace((linked.onboardingCompleted ? '/(tabs)' : '/onboarding') as never)}

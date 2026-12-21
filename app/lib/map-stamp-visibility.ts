@@ -1,4 +1,11 @@
+import type { StampMarkerKind } from './group-marker';
 import type { StampTypeFilter } from './stamp-catalog';
+
+export type VisitFilter = 'all' | 'visited' | 'open';
+
+export function matchesMapVisitFilter(kind: StampMarkerKind, filter: VisitFilter) {
+  return filter === 'all' || kind === (filter === 'visited' ? 'visited-stamp' : 'open-stamp');
+}
 
 // Match the parking detail level. Explicit choices and searches bypass this limit.
 export const MAP_DETAIL_LONGITUDE_DELTA = 0.18;

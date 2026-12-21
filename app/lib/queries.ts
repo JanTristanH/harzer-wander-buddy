@@ -1194,10 +1194,18 @@ export function usePointsOfInterestQuery() {
   const authorizedRequest = useAuthorizedRequest();
   const queryClient = useQueryClient();
 
+  const { isLoading } = useAuth();
+  // Guests planning their first round in the onboarding use the public catalogue.
+  const guest = !isAuthenticated && !isLoading;
   return useQuery<PointOfInterest[]>({
-    queryKey: queryKeys.pointsOfInterest(claims?.sub),
-    enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
-    queryFn: () =>
+    queryKey: guest ? ['points-of-interest-guest'] : queryKeys.pointsOfInterest(claims?.sub),
+    enabled: guest || Boolean(accessToken && isAuthenticated && claims?.sub),
+    queryFn: guest
+      ? async () => {
+          const { stamps, parkingSpots } = await fetchPublicMapData(undefined, 'validToday');
+          return buildPointsOfInterestFromCatalog(stamps, parkingSpots);
+        }
+      : () =>
       authorizedRequest(async (token) => {
         const [overview, inactiveStamps, parkingSpots] = await Promise.all([
           fetchSharedStampsOverview(queryClient, token, claims?.sub),

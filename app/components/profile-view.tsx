@@ -1,6 +1,6 @@
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
-import { AppColors, Layout, Radii } from '@/constants/theme';
-import { BuddyBackdrop } from '@/components/page-shell';
+import { AppColors, BuddyColors, Layout, Radii } from '@/constants/theme';
+import { BackButton, BuddyBackdrop, PageButton } from '@/components/page-shell';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -23,7 +23,7 @@ import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { FriendsList } from '@/components/friends-list';
 import { ProfileImageViewer } from '@/components/profile-image-viewer';
 import { BadgeTitle } from '@/components/badge-title';
-import { BadgeArtwork, badgeCrownSpace } from '@/components/badge-artwork';
+import { ProfileAvatar, badgeCrownSpace } from '@/components/badge-artwork';
 import { BadgeProfileSection } from '@/components/badge-profile-section';
 import { useBadgeAlbum } from '@/lib/badges';
 import { badgeTitle } from '@/lib/badge-types';
@@ -107,6 +107,7 @@ export type ProfileViewModel = {
     value: string;
   }[];
   actionCard?: ProfileActionCard;
+  primaryComparisonEntry?: boolean;
   achievements?: {
     id: string;
     label: string;
@@ -192,11 +193,6 @@ function formatVisitDate(value?: string) {
   return `${dd}.${mm}.${yyyy} • ${hh}:${min}`;
 }
 
-function avatarColor(index = 0) {
-  const colors = ['#dde9df', '#eadfcb', '#d7e2ec', '#e6d9e9'];
-  return colors[index % colors.length];
-}
-
 function getTrimmedText(value: unknown, fallback: string) {
   if (typeof value !== 'string') {
     return fallback;
@@ -219,43 +215,9 @@ function artworkGradient(index: number, visited: boolean) {
 }
 
 const PROFILE_FRAME_SIZE = 118;
-const PROFILE_TITLE_SPACE = 10;
-
-function HeaderAvatar({
-  image,
-  color,
-  compact,
-}: {
-  image?: string;
-  color: string;
-  compact: boolean;
-}) {
-  const { accessToken } = useAuth();
-
-  if (image) {
-    return (
-      <Image
-        cachePolicy="disk"
-        contentFit="cover"
-        source={buildAuthenticatedImageSource(image, accessToken, { width: compact ? 128 : 256 })}
-        style={[
-          compact ? styles.avatarCompact : styles.avatarPlaceholder,
-          styles.avatarImage,
-        ]}
-      />
-    );
-  }
-
-  return (
-    <View
-      style={[
-        compact ? styles.avatarCompact : styles.avatarPlaceholder,
-        { backgroundColor: color, alignItems: 'center', justifyContent: 'center' },
-      ]}>
-      <Feather name="user" size={compact ? 26 : 40} color={AppColors.primary} />
-    </View>
-  );
-}
+const PROFILE_TITLE_HEIGHT = 32;
+const PROFILE_TITLE_OVERLAP = 10;
+const PROFILE_TITLE_SPACE = PROFILE_TITLE_HEIGHT - PROFILE_TITLE_OVERLAP;
 
 function stampArtworkUri(stamp?: Stampbox) {
   return stamp?.heroImageUrl?.trim() || stamp?.image?.trim() || '';
@@ -348,10 +310,12 @@ function VisitRow({
 function StampComparisonRow({
   item,
   index,
+  profileName,
   onPress,
 }: {
   item: CompareStampItem;
   index: number;
+  profileName: string;
   onPress: () => void;
 }) {
   return (
@@ -371,18 +335,24 @@ function StampComparisonRow({
         </Text>
       </View>
       <View style={styles.stampCompareStatus}>
-        <Text style={[styles.stampCompareLabel, item.meVisited && styles.stampCompareLabelActive]}>
-          Ich {item.meVisited ? '✓' : '·'}
-        </Text>
-        <Text
-          style={[
-            styles.stampCompareLabel,
-            item.otherVisited && styles.stampCompareLabelActive,
-          ]}>
-          Freund {item.otherVisited ? '✓' : '·'}
-        </Text>
+        <StampComparisonStatus name="Du" visited={item.meVisited} />
+        <StampComparisonStatus name={profileName} visited={item.otherVisited} />
       </View>
     </Pressable>
+  );
+}
+
+function StampComparisonStatus({ name, visited }: { name: string; visited: boolean }) {
+  const textStyle = [styles.stampCompareLabel, visited && styles.stampCompareLabelActive];
+
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${name}: ${visited ? 'besucht' : 'nicht besucht'}`}
+      style={styles.stampCompareStatusLine}>
+      <Text numberOfLines={1} style={[textStyle, styles.stampCompareName]}>{name}</Text>
+      <Text style={textStyle}>{visited ? '✓' : '·'}</Text>
+    </View>
   );
 }
 
@@ -444,13 +414,14 @@ function SkeletonFriendRow() {
   );
 }
 
-export function ProfileLoadingState({ label }: { label: string }) {
+export function ProfileLoadingState({ label, onBack }: { label: string; onBack?: () => void }) {
   return (
     <SafeAreaView style={styles.safeArea}>
       <BuddyBackdrop />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
+        {onBack && <BackButton onPress={onBack} />}
         <View style={styles.loadingHeaderRow}>
-          <View style={[styles.avatarBadgeWrap, styles.unframedAvatar]}>
+          <View style={styles.loadingAvatar}>
             <SkeletonCircle size={104} tone="muted" />
           </View>
           <View style={styles.loadingHeaderCopy}>
@@ -508,13 +479,16 @@ export function ProfileLoadingState({ label }: { label: string }) {
 export function ProfileErrorState({
   title,
   body,
+  onBack,
 }: {
   title: string;
   body: string;
+  onBack?: () => void;
 }) {
   return (
     <SafeAreaView style={styles.safeArea}>
       <BuddyBackdrop />
+      {onBack && <View style={styles.errorHeader}><BackButton onPress={onBack} /></View>}
       <View style={styles.centered}>
         <Text style={styles.errorTitle}>{title}</Text>
         <Text style={styles.errorBody}>{body}</Text>
@@ -526,14 +500,16 @@ export function ProfileErrorState({
 export function ProfileView({
   data,
   children,
+  onBack,
   scrollRef,
-}: React.PropsWithChildren<{ data: ProfileViewModel; scrollRef?: React.Ref<ScrollView> }>) {
+}: React.PropsWithChildren<{ data: ProfileViewModel; onBack?: () => void; scrollRef?: React.Ref<ScrollView> }>) {
   const badges = useBadgeAlbum(data.badgeUserId);
   const selectedFrame = badges.data?.entries.find(entry => entry.id === badges.data?.selection.frame)?.frame;
   const selectedTitle = badgeTitle(badges.data);
   const actionCard = data.actionCard;
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const own = data.mode === 'self';
+  const showComparisonEntry = !own && data.primaryComparisonEntry && !comparisonOpen;
   const [showAllVisits, setShowAllVisits] = useState(false);
   const [showAllFriends, setShowAllFriends] = useState(false);
   const [showAllStamps, setShowAllStamps] = useState(false);
@@ -619,6 +595,7 @@ export function ProfileView({
         <InstallAppBanner visible={data.installAppBanner?.visible} />
 
         <View style={styles.headerRow}>
+          {onBack && <View style={styles.headerActions}><BackButton onPress={onBack} /></View>}
           {data.headerAction?.type === 'back' ? (
             <View style={styles.headerActions}>
               <Pressable
@@ -632,14 +609,18 @@ export function ProfileView({
             </View>
           ) : null}
           <View style={styles.heroRow}>
-            <ProfileImageViewer uri={data.avatarImage}><View style={[styles.avatarBadgeWrap, !selectedFrame && styles.unframedAvatar]}>
-              {selectedFrame ? <BadgeArtwork frame={selectedFrame} image={data.avatarImage} initials={data.name.slice(0,2).toUpperCase()} size={PROFILE_FRAME_SIZE} /> : <HeaderAvatar
-                color={data.avatarColor || avatarColor()}
-                compact={false}
-                image={data.avatarImage}
-              />}
-              {selectedTitle ? <View style={styles.profileBadge}><BadgeTitle title={selectedTitle} /></View> : null}
-            </View></ProfileImageViewer>
+            <ProfileImageViewer uri={data.avatarImage}>
+              <View style={styles.avatarBadgeWrap}>
+                <ProfileAvatar
+                  frame={selectedFrame}
+                  image={data.avatarImage}
+                  initials={selectedFrame ? data.name.slice(0, 2).toUpperCase() : undefined}
+                  color={data.avatarColor}
+                  size={PROFILE_FRAME_SIZE}
+                />
+                <View style={styles.profileBadge}><BadgeTitle title={selectedTitle} /></View>
+              </View>
+            </ProfileImageViewer>
             <View style={styles.headerBody}>
               <Text style={styles.headerName}>{data.name}</Text>
               {data.subtitle ? <Text style={styles.headerMeta}>{data.subtitle}</Text> : null}
@@ -748,6 +729,7 @@ export function ProfileView({
               </>
             ) : (
               <Pressable
+                accessibilityRole="button"
                 disabled={actionCard.disabled || actionCard.busy}
                 onPress={actionCard.onPress}
                 style={({ pressed }) => [
@@ -768,17 +750,22 @@ export function ProfileView({
           </View>
         ) : null}
 
-        {!own && (
+        {showComparisonEntry ? (
+          <PageButton label="Stempelvergleich öffnen" variant="primary" onPress={() => setComparisonOpen(true)} />
+        ) : !own && (
           <View accessibilityRole="tablist" style={styles.profileTabs}>
             {['Übersicht', 'Stempelvergleich'].map((label, index) => {
               const selected = comparisonOpen === (index === 1);
               return (
                 <Pressable
                   key={label}
+                  accessibilityLabel={label}
                   accessibilityRole="tab"
                   accessibilityState={{ selected }}
+                  aria-selected={selected}
                   onPress={() => setComparisonOpen(index === 1)}
-                  style={[styles.countChip, styles.profileTab, selected && styles.countChipActive]}>
+                  style={[styles.countChip, styles.profileTab, selected && styles.countChipSelected]}>
+                  {selected ? <Feather accessible={false} name="check" size={14} color={BuddyColors.accent} /> : null}
                   <Text style={[styles.countChipLabel, selected && styles.countChipLabelActive]}>
                     {label}
                   </Text>
@@ -934,6 +921,7 @@ export function ProfileView({
                 const active = data.activeStampChip === chip.key;
                 return (
                   <Pressable
+                    accessibilityLabel={chip.label}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
                     aria-pressed={active}
@@ -941,9 +929,10 @@ export function ProfileView({
                     onPress={() => data.onSelectStampChip(chip.key)}
                     style={({ pressed }) => [
                       styles.countChip,
-                      active && styles.countChipActive,
+                      active && styles.countChipSelected,
                       pressed && styles.pressed,
                     ]}>
+                    {active ? <Feather accessible={false} name="check" size={14} color={BuddyColors.accent} /> : null}
                     <Text
                       numberOfLines={1}
                       style={[
@@ -996,6 +985,7 @@ export function ProfileView({
                     key={item.stamp.ID}
                     index={index}
                     item={item}
+                    profileName={data.name}
                     onPress={() => data.onStampPress(item.stamp.ID)}
                   />
                 ) : (
@@ -1131,6 +1121,7 @@ const styles = StyleSheet.create({
     gap: 12,
     backgroundColor: '#f5f3ee',
   },
+  errorHeader: { paddingHorizontal: 24, paddingTop: 16 },
   helperText: {
     color: '#5f6e5f',
     fontSize: 15,
@@ -1199,10 +1190,9 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   avatarBadgeWrap: {
-    position: 'relative',
-    paddingBottom: PROFILE_TITLE_SPACE,
+    width: PROFILE_FRAME_SIZE,
   },
-  unframedAvatar: {
+  loadingAvatar: {
     width: PROFILE_FRAME_SIZE,
     height: PROFILE_FRAME_SIZE + badgeCrownSpace(PROFILE_FRAME_SIZE) + PROFILE_TITLE_SPACE,
     paddingTop: badgeCrownSpace(PROFILE_FRAME_SIZE),
@@ -1217,19 +1207,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-  },
-  avatarPlaceholder: {
-    width: 112,
-    height: 112,
-    borderRadius: 24,
-  },
-  avatarCompact: {
-    width: 60,
-    height: 60,
-    borderRadius: 20,
-  },
-  avatarImage: {
-    overflow: 'hidden',
   },
   headerBody: {
     flex: 1,
@@ -1268,11 +1245,11 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   profileBadge: {
-    position: 'absolute',
-    bottom: 0,
+    // Let larger text grow downwards while keeping the title below the photo.
+    minHeight: PROFILE_TITLE_HEIGHT,
+    marginTop: -PROFILE_TITLE_OVERLAP,
+    marginHorizontal: -12,
     alignItems: 'center',
-    left: -12,
-    right: -12,
   },
   profileBadgeLabel: {
     color: '#2e3a2e',
@@ -1581,22 +1558,21 @@ const styles = StyleSheet.create({
   profileTab: { flexGrow: 1, alignItems: 'center' },
   countChip: {
     backgroundColor: AppColors.subtle,
+    borderWidth: 1,
+    borderColor: 'transparent',
     minHeight: Layout.touchTarget,
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 5,
     justifyContent: 'center',
     minWidth: 92,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 11,
   },
-  countChipActive: {
-    backgroundColor: AppColors.primary,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: '#2e6b4b',
+  countChipSelected: {
+    backgroundColor: BuddyColors.selected,
+    borderColor: BuddyColors.accent,
   },
   countChipSuccess: {
     backgroundColor: '#e2eee6',
@@ -1619,7 +1595,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   countChipLabelActive: {
-    color: AppColors.onPrimary,
+    color: BuddyColors.titleText,
     fontWeight: '700',
   },
   countChipLabelSuccess: {
@@ -1677,8 +1653,17 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   stampCompareStatus: {
-    alignItems: 'flex-end',
     gap: 4,
+    width: '34%',
+  },
+  stampCompareStatusLine: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 4,
+  },
+  stampCompareName: {
+    flexShrink: 1,
+    minWidth: 0,
   },
   stampCompareLabel: {
     color: '#6b7a6b',

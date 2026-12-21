@@ -17,12 +17,17 @@ let mockUuid = 0;
 jest.mock('expo-crypto', () => ({ randomUUID: () => `visit-${++mockUuid}` }));
 jest.mock('@/components/zoomable-photo', () => ({ ZoomablePhoto: () => null }));
 jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'View' }));
-jest.mock('@/lib/booklet-photo', () => ({
-  loadImagePicker: async () => ({
-    launchImageLibraryAsync: async () => ({ assets: [{ uri: 'photo', width: 3, height: 4 }] }),
-  }),
-  readPhoto: async () => ({ uri: 'photo', pixels: { width: 3, height: 4, data: new Uint8Array(48) } }),
-}));
+let mockTurns = 0;
+jest.mock('@/lib/booklet-photo', () => {
+  const readPhoto = async () => ({ uri: 'photo', pixels: { width: 3, height: 4, data: new Uint8Array(48) } });
+  return {
+    loadImagePicker: async () => ({
+      launchImageLibraryAsync: async () => ({ assets: [{ uri: 'photo', width: 3, height: 4 }] }),
+    }),
+    readPhoto,
+    readUprightPhoto: async () => ({ ...await readPhoto(), turns: mockTurns }),
+  };
+});
 
 async function review() {
   const close = jest.fn();
@@ -38,6 +43,28 @@ beforeEach(() => {
   mockRefetch.mockReset().mockResolvedValue({ data: { stamps: mockStamps } });
   mockCreate.mockReset().mockResolvedValue({});
   mockUuid = 0;
+  mockTurns = 0;
+});
+
+test('reads a sideways spread in a portrait photo as two pages', async () => {
+  mockTurns = 1;
+  render(<BookletScanner onClose={jest.fn()} />);
+  fireEvent.press(screen.getByText('Fotos auswählen'));
+  expect(await screen.findByText('Einzelseite')).toBeTruthy();
+  fireEvent.press(screen.getByText('1 Foto auswerten'));
+  expect(await screen.findByText('Seite 1 von 2')).toBeTruthy();
+  fireEvent.press(screen.getByText('Nächste Seite'));
+  expect(await screen.findByText('Nr. 13–24')).toBeTruthy();
+});
+
+test('keeps a page count chosen by hand for sideways photos', async () => {
+  mockTurns = 1;
+  render(<BookletScanner onClose={jest.fn()} />);
+  fireEvent.press(screen.getByText('Fotos auswählen'));
+  fireEvent.press(await screen.findByText('Einzelseite'));
+  fireEvent.press(screen.getByText('Doppelseite'));
+  fireEvent.press(screen.getByText('1 Foto auswerten'));
+  expect(await screen.findByText('Seite 1 von 1')).toBeTruthy();
 });
 
 test('lists each selected stamp on its own row in the review', async () => {

@@ -1,9 +1,12 @@
+import { FriendAvatar } from "@/components/friends-list";
 import { BuddyColors } from "@/constants/theme";
 import { useRouter } from "expo-router";
 import { useMotionPreference } from "@/hooks/motion-preference";
 import { Animated } from "react-native";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { HikingRouteResult, PointOfInterest } from "@/lib/api";
+import type { TourCreator } from "@/lib/tour-creator";
+import { TourCreatorName } from "@/components/tour-creator-name";
 import { StampNoticeBadge } from "@/components/stamp-notice-badge";
 import { useStampsOverviewQuery } from "@/lib/queries";
 import { ROUTE_ORDER_BADGE_COLOR, TourRouteMap } from "@/components/tour-planner-ui";
@@ -23,6 +26,8 @@ type Props = {
   route: HikingRouteResult;
   points: PointOfInterest[];
   title?: string;
+  creator?: TourCreator;
+  creatorPicture?: string;
   index?: number;
   total?: number;
   onSelect?: (index: number) => void;
@@ -33,6 +38,7 @@ type Props = {
   error?: string;
   notification?: string;
   onParameters?: () => void;
+  parametersLabel?: string;
   description?: string;
   secondaryLabel?: string;
   onSecondary?: () => void;
@@ -43,6 +49,8 @@ export function TourExperience({
   route,
   points,
   title,
+  creator,
+  creatorPicture,
   index = 0,
   total = 1,
   onSelect,
@@ -53,6 +61,7 @@ export function TourExperience({
   error,
   notification,
   onParameters,
+  parametersLabel = "Parameter ändern",
   secondaryLabel,
   onSecondary,
   description,
@@ -261,7 +270,7 @@ export function TourExperience({
             <span style={{ fontSize: 12, fontWeight: 700, color: green }}>
               {title
                 ? "Gespeicherte Tour"
-                : `${route.matchingStampCount} ${(route.groupSize ?? 1) > 1 ? "passende" : "neue"} Stempel`}
+                : `${route.matchingStampCount} ${(route.groupSize ?? 1) > 1 ? "passende" : route.matchingStampCount === 1 ? "neuer" : "neue"} Stempel`}
             </span>
             <span style={{ fontSize: 12, color: "#596553" }}>
               Tour & Stationen {expanded ? "⌄" : "⌃"}
@@ -290,6 +299,21 @@ export function TourExperience({
           >
             {title || routeName(route, points, index)}
           </h2>
+          {creator && (
+            <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+              <div aria-hidden="true" style={{ display: "flex", flexShrink: 0 }}>
+                <FriendAvatar
+                  image={creatorPicture}
+                  name={creator.name}
+                  index={0}
+                  size={28}
+                  radius={14}
+                  testID="tour-creator-avatar"
+                />
+              </div>
+              <TourCreatorName creator={creator} style={{ flexShrink: 1, color: BuddyColors.body }} />
+            </div>
+          )}
           <div
             style={{
               fontSize: compact ? 14 : 16,
@@ -543,7 +567,7 @@ export function TourExperience({
                 marginTop: 3,
               }}
             >
-              Parameter ändern
+              {parametersLabel}
             </button>
           )}
         </footer>
