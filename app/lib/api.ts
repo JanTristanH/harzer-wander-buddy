@@ -620,6 +620,25 @@ export type HikingRouteParameters = {
   longitudeStart: string;
   groupFilterStampings?: string;
   groupMode: 'missing_all' | 'missing_any';
+  // Promises a round: the server relaxes the search step by step until it finds one.
+  ensureResult?: boolean;
+};
+
+export type HikingRouteRelaxationReason =
+  | 'moreParking'
+  | 'fewerStamps'
+  | 'longerDuration'
+  | 'fartherStart'
+  | 'alreadyStamped';
+
+export type HikingRouteRelaxation = {
+  stage: number;
+  reasons: HikingRouteRelaxationReason[];
+  // Values the relaxed search actually used.
+  maxDuration: number;
+  minStampCount: number;
+  // Straight-line meters from the start to the first proposal's start spot.
+  startDistanceMeters: number | null;
 };
 
 export type HikingRouteCalculationResponse = {
@@ -627,6 +646,8 @@ export type HikingRouteCalculationResponse = {
   searchLimited: boolean;
   // Straight-line meters from the start to the nearest parking spot.
   startParkingDistance: number | null;
+  // Null when the unrelaxed search already found rounds.
+  relaxation?: HikingRouteRelaxation | null;
 };
 
 export type PointOfInterest = {
@@ -2723,12 +2744,37 @@ function normalizeTourUpdateResponse(rawValue: unknown) {
   } satisfies TourUpdateResponse;
 }
 
+const HIKING_ROUTE_RELAXATION_REASONS: HikingRouteRelaxationReason[] = [
+  'moreParking',
+  'fewerStamps',
+  'longerDuration',
+  'fartherStart',
+  'alreadyStamped',
+];
+
+function normalizeHikingRouteRelaxation(rawValue: unknown): HikingRouteRelaxation | null {
+  const value = (rawValue && typeof rawValue === 'object' ? rawValue : {}) as Record<string, unknown>;
+  const stage = toRoundedNumberOrNull(value.stage);
+  if (stage === null || stage < 1 || stage > 5) return null;
+  return {
+    stage,
+    reasons: (Array.isArray(value.reasons) ? value.reasons : []).filter(
+      (reason): reason is HikingRouteRelaxationReason =>
+        HIKING_ROUTE_RELAXATION_REASONS.includes(reason as HikingRouteRelaxationReason)
+    ),
+    maxDuration: toRoundedNumberOrNull(value.maxDuration) ?? 0,
+    minStampCount: toRoundedNumberOrNull(value.minStampCount) ?? 0,
+    startDistanceMeters: toRoundedNumberOrNull(value.startDistanceMeters),
+  };
+}
+
 function normalizeHikingRouteCalculationResponse(rawValue: unknown) {
   const value = (rawValue && typeof rawValue === 'object' ? rawValue : {}) as Record<string, unknown>;
   const rawResults = Array.isArray(value.results) ? value.results : [];
   return {
     searchLimited: value.searchLimited === true,
     startParkingDistance: toRoundedNumberOrNull(value.startParkingDistance),
+    relaxation: normalizeHikingRouteRelaxation(value.relaxation),
     results: rawResults.map((rawResult) => {
       const result = rawResult as Record<string, unknown>;
       return {
@@ -3010,7 +3056,7 @@ export async function calculateHikingRoute(accessToken: string, payload: HikingR
 }
 
 export type GuestHikingRouteParameters = Pick<HikingRouteParameters,
-  'maxDuration' | 'maxDistance' | 'minStampCount' | 'latitudeStart' | 'longitudeStart'>;
+  'maxDuration' | 'maxDistance' | 'minStampCount' | 'latitudeStart' | 'longitudeStart' | 'ensureResult'>;
 
 // Guests plan a solo walking round through the public service; saving it needs an account.
 export async function calculateGuestHikingRoute(payload: GuestHikingRouteParameters) {

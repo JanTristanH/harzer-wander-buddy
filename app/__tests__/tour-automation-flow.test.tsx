@@ -244,6 +244,7 @@ test("asks for the start before the time and keeps further options when collapse
     maxDistance: 7500,
     minStampCount: 2,
     allowDriveInRoute: true,
+    ensureResult: false,
   }));
 });
 
@@ -296,6 +297,7 @@ test("the onboarding asks for a hiking style instead of the time dial and skips 
     maxDuration: 7200,
     minStampCount: 2,
     groupFilterStampings: "",
+    ensureResult: true,
   }));
 });
 
@@ -312,6 +314,7 @@ test("guests from the onboarding plan a solo round and sign in to save it", asyn
     minStampCount: 2,
     allowDriveInRoute: false,
     groupFilterStampings: "",
+    ensureResult: true,
   }));
   fireEvent.press(await screen.findByText("Speichern"));
   expect(screen.getByText("Zum Speichern ist ein Konto erforderlich")).toBeTruthy();
@@ -483,7 +486,7 @@ test("dial adjustment selects custom time and presets remain available", async (
   expect(mockGenerate.mock.calls[0][0].maxDuration).toBe(10800);
 });
 
-test("empty production results stay empty and offer a parameter change", async () => {
+test("empty planner results stay empty and offer a relaxed search", async () => {
   mockGenerate.mockImplementation(async (parameters) => {
     mockSuggestions = {
       sessionId: "empty",
@@ -500,6 +503,12 @@ test("empty production results stay empty and offer a parameter change", async (
   await act(async () => fireEvent.press(screen.getByText("Touren finden")));
   expect(screen.getByText(/keine passende Runde gefunden/)).toBeTruthy();
   expect(screen.queryByText("Als Tour speichern")).toBeNull();
+  // Primary: a relaxed second try; secondary: change the parameters.
+  await act(async () => fireEvent.press(screen.getByText("Trotzdem etwas vorschlagen")));
+  await waitFor(() =>
+    expect(mockGenerate.mock.calls.at(-1)?.[0].ensureResult).toBe(true),
+  );
+  expect(screen.getByText(/keine passende Runde gefunden/)).toBeTruthy();
   fireEvent.press(screen.getByText("Parameter ändern"));
   expect(screen.getByTestId("time-dial")).toBeTruthy();
 });

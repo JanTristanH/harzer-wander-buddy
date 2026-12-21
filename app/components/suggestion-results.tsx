@@ -147,7 +147,7 @@ export function SuggestionResults({
             save.reset();
             onSelect(value);
           }}
-          description={suggestionNote(suggestions)}
+          description={suggestionNote(suggestions, points)}
           primaryLabel={
             guest
               ? "Speichern"

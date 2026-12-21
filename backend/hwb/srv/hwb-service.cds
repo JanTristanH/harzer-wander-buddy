@@ -104,11 +104,24 @@ service api @(requires: 'authenticated-user') {
         elevationLossMeters : Integer64;
     };
 
+    // What a relaxed search (ensureResult) had to widen to find rounds at all.
+    type HikingRouteRelaxation {
+        stage              : Integer;
+        reasons            : many String;
+        // Values the relaxed search actually used, in seconds and count.
+        maxDuration        : Integer;
+        minStampCount      : Integer;
+        // Straight-line meters from the start to the first proposal's start spot.
+        startDistanceMeters : Integer;
+    };
+
     type HikingRouteCalculationResponse {
         results              : many HikingRouteResult;
         searchLimited        : Boolean;
         // Straight-line meters from the start to the nearest parking spot.
         startParkingDistance : Integer;
+        // Null when the unrelaxed search already found rounds.
+        relaxation           : HikingRouteRelaxation;
     };
 
     type PlaceSearchResult {
@@ -228,7 +241,8 @@ service api @(requires: 'authenticated-user') {
                                   latitudeStart : String,
                                   longitudeStart : String,
                                   groupMode : String,
-                                  groupFilterStampings : String)       returns HikingRouteCalculationResponse;
+                                  groupFilterStampings : String,
+                                  ensureResult : Boolean)              returns HikingRouteCalculationResponse;
 
     action   getRouteToStampFromPosition(stampId : UUID,
                                          latitude : Double,
@@ -860,7 +874,8 @@ service public @(requires: 'any') {
                                        maxDistance : Integer,
                                        minStampCount : Integer,
                                        latitudeStart : String,
-                                       longitudeStart : String) returns api.HikingRouteCalculationResponse;
+                                       longitudeStart : String,
+                                       ensureResult : Boolean) returns api.HikingRouteCalculationResponse;
 
     @readonly
     entity AppAnnouncements as projection on db.AppAnnouncements;

@@ -5,6 +5,7 @@ const {
   selectRoutes,
   validateParameters,
   toTourResult,
+  relaxationStages,
   MIN_BUDGET_SHARE,
 } = require('../srv/tour-automation');
 
@@ -279,4 +280,65 @@ test('a special stop is traversable but only regular stamp identities satisfy th
   assert.equal(findRoutes({ ...params, minStampCount: 2 }, edges, [], ['alice'], 'alice', regularKeys).results.length, 0);
   const visits = [{ stamp_ID: 'historical-a', createdBy: 'alice' }];
   assert.equal(findRoutes(params, edges, visits, ['alice'], 'alice', regularKeys).results.length, 0);
+});
+
+test('ignoreStampFilter lets an already collected round count (relaxation stage 5)', () => {
+  const edges = [edge('1', 'p', 'a'), edge('2', 'a', 'p')];
+  const regularKeys = new Map([['a', '1']]);
+  const visits = [{ stamp_ID: 'a', createdBy: 'alice' }];
+  assert.equal(findRoutes(params, edges, visits, ['alice'], 'alice', regularKeys).results.length, 0);
+  const relaxed = findRoutes({ ...params, ignoreStampFilter: true }, edges, visits, ['alice'], 'alice', regularKeys).results;
+  assert.equal(relaxed.length, 1);
+  assert.equal(relaxed[0].matchingStampCount, 1);
+});
+
+test('ensureResult defaults to false and must be a boolean', () => {
+  assert.equal(validateParameters({ ...params }).ensureResult, false);
+  assert.equal(validateParameters({ ...params, ensureResult: true }).ensureResult, true);
+  assert.throws(() => validateParameters({ ...params, ensureResult: 'yes' }));
+});
+
+test('relaxationStages widens starts and stamps before duration and keeps the caps', () => {
+  const stages = relaxationStages({ ...params, maxDuration: 3600, maxDistance: 20000 });
+  assert.deepEqual(stages.map((stage) => stage.stage), [1, 3, 4, 4, 5]);
+  assert.deepEqual(stages[0].reasons, ['moreParking']);
+  assert.equal(stages[0].parkingLimit, 10);
+  const farther = stages[1];
+  assert.equal(farther.parkingLimit, 20);
+  assert.ok(farther.reasons.includes('fartherStart'));
+  assert.ok(!farther.reasons.includes('longerDuration'));
+  assert.equal(farther.maxDuration, undefined);
+  assert.equal(stages[2].maxDuration, 5400);
+  assert.equal(stages[3].maxDuration, 7200);
+  assert.ok(stages[2].maxDistance >= 200000);
+  const safety = stages[4];
+  assert.equal(safety.stage, 5);
+  assert.equal(safety.parkingLimit, 1);
+  assert.equal(safety.ignoreStampFilter, true);
+  assert.equal(safety.minStampCount, 1);
+  assert.ok(safety.reasons.includes('alreadyStamped'));
+});
+
+test('relaxationStages lowers the stamp floor first and skips identical duration steps', () => {
+  const stages = relaxationStages({ ...params, maxDuration: 14400, minStampCount: 3 });
+  assert.deepEqual(stages.map((stage) => stage.stage), [1, 2, 3, 4, 5]);
+  assert.equal(stages[1].minStampCount, 1);
+  assert.ok(stages[1].reasons.includes('fewerStamps'));
+  assert.ok(stages[2].reasons.includes('fewerStamps'));
+  // 14400 * 1.5 already reaches the 6 h cap, so doubling adds no further step.
+  assert.equal(stages[3].maxDuration, 21600);
+  assert.ok(stages[3].reasons.includes('longerDuration'));
+  assert.equal(stages[4].maxDuration, 21600);
+});
+
+test('a six hour budget leaves no longer-duration step', () => {
+  const stages = relaxationStages({ ...params, maxDuration: 21600 });
+  assert.deepEqual(stages.map((stage) => stage.stage), [1, 3, 5]);
+  assert.ok(!stages.some((stage) => stage.reasons.includes('longerDuration')));
+  assert.equal(stages[2].maxDuration, 21600);
+});
+
+test('guests never get the already-stamped safety net', () => {
+  const stages = relaxationStages({ ...params }, { guest: true });
+  assert.deepEqual(stages.map((stage) => stage.stage), [1, 3, 4, 4]);
 });

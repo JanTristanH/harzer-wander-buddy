@@ -39,6 +39,7 @@ function validateGuestParameters(data) {
     latitudeStart: data.latitudeStart,
     longitudeStart: data.longitudeStart,
     groupMode: 'missing_any',
+    ensureResult: data.ensureResult,
   });
   for (const [key, max] of Object.entries(GUEST_LIMITS)) {
     if (params[key] > max) throw new Error(`${key} must be at most ${max} when planning as a guest.`);

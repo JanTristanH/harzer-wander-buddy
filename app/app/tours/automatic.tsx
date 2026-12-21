@@ -170,7 +170,7 @@ export default function AutomaticTourScreen() {
       setLocating(false);
     }
   };
-  const generate = async () => {
+  const generate = async (ensure = false) => {
     if (
       busy ||
       !start ||
@@ -194,6 +194,8 @@ export default function AutomaticTourScreen() {
         groupFilterStampings:
           audience === 'group' ? group.selectedFriendIds.join(',') : '',
         groupMode,
+        // Onboarding always promises a round; the planner offers it as a second try.
+        ensureResult: fromOnboarding || ensure,
       });
       // A dismissed planner must not reopen when its request resolves.
       setPlanning(current => current === 'pending' ? 'ready' : current);
@@ -274,7 +276,7 @@ export default function AutomaticTourScreen() {
               <Feather name="x" size={22} color={colors.text} />
             </Pressable>
           </View>
-          {step === resultStep && <Animated.View style={[{padding:24,gap:16}, stepMotion]}><Text style={{color:colors.text}}>{fromOnboarding ? 'Für diesen Wandertyp wurde keine passende Runde gefunden. Wähle einen anderen Wandertyp oder Startpunkt.' : 'Für diese Einstellungen wurde keine passende Runde gefunden. Erhöhe das Zeitbudget oder ändere den Startpunkt.'}</Text><PlannerButton title={fromOnboarding ? 'Anderen Wandertyp wählen' : 'Parameter ändern'} onPress={() => setStep(2)} /></Animated.View>}
+          {step === resultStep && <Animated.View style={[{padding:24,gap:16}, stepMotion]}><Text style={{color:colors.text}}>{fromOnboarding ? 'Für diesen Wandertyp wurde keine passende Runde gefunden. Wähle einen anderen Wandertyp oder Startpunkt.' : 'Für diese Einstellungen wurde keine passende Runde gefunden. Die Suche kann schrittweise gelockert werden, um trotzdem eine Runde vorzuschlagen.'}</Text>{fromOnboarding ? <PlannerButton title="Anderen Wandertyp wählen" onPress={() => setStep(2)} /> : <><PlannerButton title="Trotzdem etwas vorschlagen" loading={busy} disabled={busy} onPress={() => void generate(true)} /><PlannerButton title="Parameter ändern" secondary onPress={() => setStep(2)} /></>}</Animated.View>}
           <PlannerStepper
             labels={stepLabels}
             step={step}

@@ -1,5 +1,11 @@
 import { parseRoutePositionString } from '@/lib/tour-route';
-import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
+import type {
+  HikingRouteParameters,
+  HikingRouteRelaxation,
+  HikingRouteResult,
+  PointOfInterest,
+  Stampbox,
+} from '@/lib/api';
 import { formatRouteLeg } from '@/lib/tour-leg-format';
 
 export type RouteCoordinate = { latitude: number; longitude: number };
@@ -139,19 +145,56 @@ export function validateTimeBudget(minutes: string) {
 // spot in the Harz. The app says so, because the trip there is not planned.
 export const FAR_START_DISTANCE_METERS = 20000;
 
-export function suggestionNote({
-  searchLimited,
-  startParkingDistance,
-}: {
-  searchLimited: boolean;
-  startParkingDistance?: number | null;
-}) {
-  const farStart =
-    startParkingDistance != null && startParkingDistance >= FAR_START_DISTANCE_METERS
+export function suggestionNote(
+  {
+    searchLimited,
+    startParkingDistance,
+    relaxation,
+    parameters,
+    results = [],
+  }: {
+    searchLimited: boolean;
+    startParkingDistance?: number | null;
+    relaxation?: HikingRouteRelaxation | null;
+    parameters?: HikingRouteParameters;
+    results?: HikingRouteResult[];
+  },
+  points: PointOfInterest[] = []
+) {
+  const firstRoute = results[0];
+  // A relaxed search names its real start spot; an unrelaxed far start (e.g.
+  // Berlin) only says that the rounds begin at the nearest Harz parking spot.
+  const farStart = relaxation?.reasons.includes('fartherStart')
+    ? (() => {
+        const startId = firstRoute?.path?.[0]?.travelTime?.fromPoi;
+        const name = points.find((point) => point.ID === startId)?.name;
+        const distance = relaxation.startDistanceMeters;
+        const where = distance != null
+          ? `rund ${Math.round(distance / 1000)} km Luftlinie von deinem Start entfernt`
+          : 'weiter außerhalb des Harzes';
+        return name
+          ? `Die Runde startet am Parkplatz „${name}“, ${where}. Die Anfahrt dorthin ist nicht eingeplant. `
+          : `Die Runde startet ${where}. Die Anfahrt dorthin ist nicht eingeplant. `;
+      })()
+    : startParkingDistance != null && startParkingDistance >= FAR_START_DISTANCE_METERS
       ? `Der nächste Parkplatz im Harz ist rund ${Math.round(startParkingDistance / 1000)} km Luftlinie von deinem Start entfernt. Die Runden starten an Parkplätzen im Harz. `
       : '';
+  // Only mention what the proposal really gives up against the request.
+  const fewerStamps = relaxation?.reasons.includes('fewerStamps') && parameters && firstRoute
+    ? `Gesucht waren ${parameters.minStampCount} Stempel – gefunden wurden ${firstRoute.matchingStampCount}. `
+    : '';
+  const longerDuration = relaxation?.reasons.includes('longerDuration')
+    && parameters && firstRoute && firstRoute.duration != null
+    && firstRoute.duration > parameters.maxDuration
+    ? `Die Runde dauert mit rund ${formatTourDuration(firstRoute.duration)} länger als die gewünschte Zeit. `
+    : '';
+  const alreadyStamped = relaxation?.reasons.includes('alreadyStamped')
+    ? parameters?.groupFilterStampings
+      ? `Diese Runde liegt komplett in eurem schon gesammelten Gebiet. `
+      : `Diese Runde liegt komplett in deinem schon gesammelten Gebiet. `
+    : '';
   const limited = searchLimited
     ? 'Die Suche wurde begrenzt. Weitere passende Touren sind möglich. '
     : '';
-  return `${farStart}${limited}Zeit und Strecke sind Schätzwerte. Anreise und Pausen bitte zusätzlich einplanen.`;
+  return `${farStart}${fewerStamps}${longerDuration}${alreadyStamped}${limited}Zeit und Strecke sind Schätzwerte. Anreise und Pausen bitte zusätzlich einplanen.`;
 }

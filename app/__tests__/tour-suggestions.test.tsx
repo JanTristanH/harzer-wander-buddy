@@ -51,25 +51,39 @@ test('guests plan through the public service and the next account adopts the rou
   );
   jest.mocked(calculateGuestHikingRoute).mockResolvedValue({
     results: [{ id: 'edge-1' }], searchLimited: false,
+    relaxation: {
+      stage: 3, reasons: ['moreParking', 'fartherStart'], maxDuration: 3600,
+      minStampCount: 1, startDistanceMeters: 45000,
+    },
   } as Awaited<ReturnType<typeof calculateGuestHikingRoute>>);
   const { result } = renderHook(() => useTourSuggestions(), { wrapper });
   await act(async () => {
     await result.current.generation.mutateAsync({
       maxDepth: 16, maxDuration: 3600, maxDistance: 20000, minStampCount: 1, allowDriveInRoute: false,
       latitudeStart: '51.8', longitudeStart: '10.6', groupFilterStampings: '', groupMode: 'missing_any',
+      ensureResult: true,
     });
   });
   expect(calculateGuestHikingRoute).toHaveBeenCalledWith({
     maxDuration: 3600, maxDistance: 20000, minStampCount: 1, latitudeStart: '51.8', longitudeStart: '10.6',
+    ensureResult: true,
   });
   expect(calculateHikingRoute).not.toHaveBeenCalled();
   await waitFor(() => expect(result.current.suggestions?.results).toEqual([{ id: 'edge-1' }]));
   // Signing in clears the query cache; the round survives in storage.
   client.clear();
-  expect(await readGuestTourSuggestions()).toMatchObject({ results: [{ id: 'edge-1' }], resumeIndex: 0 });
+  expect(await readGuestTourSuggestions()).toMatchObject({
+    results: [{ id: 'edge-1' }],
+    resumeIndex: 0,
+    // The relaxed search hint survives the sign-in with the round.
+    relaxation: { stage: 3, reasons: ['moreParking', 'fartherStart'] },
+  });
   await rememberGuestTourSelection(0);
   expect(await adoptGuestTourSuggestions(client, 'carol')).toBe(true);
-  expect(client.getQueryData(['tour-suggestions', 'carol'])).toMatchObject({ results: [{ id: 'edge-1' }], savedTourIds: {}, resumeIndex: 0 });
+  expect(client.getQueryData(['tour-suggestions', 'carol'])).toMatchObject({
+    results: [{ id: 'edge-1' }], savedTourIds: {}, resumeIndex: 0,
+    relaxation: { stage: 3 },
+  });
   expect(await adoptGuestTourSuggestions(client, 'dave')).toBe(false);
   client.clear();
 });

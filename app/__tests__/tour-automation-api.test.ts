@@ -13,6 +13,7 @@ const parameters: HikingRouteParameters = {
   longitudeStart: '10.6',
   groupMode: 'missing_all',
   groupFilterStampings: "friend'with#space",
+  ensureResult: true,
 };
 
 test('uses a typed OData function URL and retains ranked geometry and group metrics', async () => {
@@ -22,6 +23,13 @@ test('uses a typed OData function URL and retains ranked geometry and group metr
     json: async () => ({
       searchLimited: true,
       startParkingDistance: '166521.4',
+      relaxation: {
+        stage: 4,
+        reasons: ['moreParking', 'fartherStart', 'longerDuration', 'madeUpReason'],
+        maxDuration: '10800',
+        minStampCount: '1',
+        startDistanceMeters: '45000.6',
+      },
       results: [
         {
           id: 'edge-1;edge-2',
@@ -63,8 +71,17 @@ test('uses a typed OData function URL and retains ranked geometry and group metr
     expect(decodeURIComponent(new URL(url).pathname)).toContain(
       "groupFilterStampings='friend''with#space'"
     );
+    // Booleans travel unquoted, like the CDS parameter expects.
+    expect(decodeURIComponent(new URL(url).pathname)).toContain('ensureResult=true');
     expect(response.searchLimited).toBe(true);
     expect(response.startParkingDistance).toBe(166521);
+    expect(response.relaxation).toEqual({
+      stage: 4,
+      reasons: ['moreParking', 'fartherStart', 'longerDuration'],
+      maxDuration: 10800,
+      minStampCount: 1,
+      startDistanceMeters: 45001,
+    });
     expect(response.results[0]).toMatchObject({
       id: 'edge-1;edge-2',
       matchingStampCount: 2,
@@ -82,6 +99,27 @@ test('uses a typed OData function URL and retains ranked geometry and group metr
         },
       ],
     });
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('a response without a relaxation reports none', async () => {
+  const originalFetch = global.fetch;
+  global.fetch = jest.fn(async () => ({
+    ok: true,
+    json: async () => ({
+      results: [],
+      searchLimited: false,
+      startParkingDistance: null,
+    }),
+  })) as unknown as typeof fetch;
+  try {
+    const response = await calculateHikingRoute('token', {
+      ...parameters,
+      ensureResult: false,
+    });
+    expect(response.relaxation).toBeNull();
   } finally {
     global.fetch = originalFetch;
   }
