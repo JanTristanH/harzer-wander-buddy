@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   type ImageStyle,
+  useWindowDimensions,
   Platform,
   Pressable,
   RefreshControl,
@@ -215,16 +216,17 @@ function artworkGradient(index: number, visited: boolean) {
     : (['#a6b39c', '#d7cfbb'] as const);
 }
 
-const PROFILE_FRAME_SIZE = 118;
 const PROFILE_TITLE_HEIGHT = 32;
-const PROFILE_AVATAR_LAYOUT = profileAvatarLayout(PROFILE_FRAME_SIZE);
-const PROFILE_HEADER_HEIGHT = PROFILE_AVATAR_LAYOUT.height + PROFILE_TITLE_HEIGHT;
+function useProfileAvatarLayout() {
+  const { width } = useWindowDimensions();
+  const size = Math.min(150, Math.round(width * 0.38));
+  const layout = profileAvatarLayout(size);
+  return { ...layout, size, minHeight: layout.height + PROFILE_TITLE_HEIGHT };
+}
 
-function profileTitleMargin(frame?: string) {
-  // Pull the title into the unused space below smaller frames, keeping the
-  // header's minimum height stable while the badge album loads.
-  const { centerY, photoDiameter, outlineRadius, height } = PROFILE_AVATAR_LAYOUT;
-  const artwork = isProfileFrameId(frame) ? profileFrameLayout(frame, PROFILE_FRAME_SIZE) : undefined;
+function profileTitleMargin({ size, centerY, photoDiameter, outlineRadius, height }: ReturnType<typeof useProfileAvatarLayout>, frame?: string) {
+  // Pull the title into the unused space below smaller frames.
+  const artwork = isProfileFrameId(frame) ? profileFrameLayout(frame, size) : undefined;
   const bottom = artwork
     ? artwork.top + artwork.height
     : centerY + (frame ? outlineRadius : photoDiameter / 2);
@@ -427,14 +429,20 @@ function SkeletonFriendRow() {
 }
 
 export function ProfileLoadingState({ label, onBack }: { label: string; onBack?: () => void }) {
+  const avatar = useProfileAvatarLayout();
   return (
     <SafeAreaView style={styles.safeArea}>
       <BuddyBackdrop />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         {onBack && <BackButton onPress={onBack} />}
-        <View style={styles.loadingHeaderRow}>
-          <View style={styles.loadingAvatar}>
-            <SkeletonCircle size={PROFILE_AVATAR_LAYOUT.photoDiameter} tone="muted" />
+        <View style={styles.heroRow}>
+          <View style={{
+            width: avatar.width,
+            height: avatar.minHeight,
+            paddingTop: avatar.centerY - avatar.photoDiameter / 2,
+            alignItems: 'center',
+          }}>
+            <SkeletonCircle size={avatar.photoDiameter} tone="muted" />
           </View>
           <View style={styles.loadingHeaderCopy}>
             <SkeletonBlock height={20} radius={10} tone="strong" width="64%" />
@@ -516,6 +524,7 @@ export function ProfileView({
   scrollRef,
 }: React.PropsWithChildren<{ data: ProfileViewModel; onBack?: () => void; scrollRef?: React.Ref<ScrollView> }>) {
   const badges = useBadgeAlbum(data.badgeUserId);
+  const avatar = useProfileAvatarLayout();
   const selectedFrame = badges.data?.entries.find(entry => entry.id === badges.data?.selection.frame)?.frame;
   const selectedTitle = badgeTitle(badges.data);
   const actionCard = data.actionCard;
@@ -622,16 +631,16 @@ export function ProfileView({
           ) : null}
           <View style={styles.heroRow}>
             <ProfileImageViewer uri={data.avatarImage}>
-              <View style={styles.avatarBadgeWrap}>
+              <View style={{ width: avatar.width, minHeight: avatar.minHeight }}>
                 <ProfileAvatar
                   frame={selectedFrame}
                   image={data.avatarImage}
                   initials={selectedFrame ? data.name.slice(0, 2).toUpperCase() : undefined}
                   color={data.avatarColor}
-                  size={PROFILE_FRAME_SIZE}
+                  size={avatar.size}
                 />
                 {selectedTitle ? (
-                  <View style={[styles.profileBadge, { marginTop: profileTitleMargin(selectedFrame) }]}>
+                  <View style={[styles.profileBadge, { marginTop: profileTitleMargin(avatar, selectedFrame) }]}>
                     <BadgeTitle title={selectedTitle} />
                   </View>
                 ) : null}
@@ -1153,11 +1162,6 @@ const styles = StyleSheet.create({
     paddingBottom: 220,
     gap: 12,
   },
-  loadingHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
   loadingHeaderCopy: {
     flex: 1,
     gap: 8,
@@ -1202,18 +1206,9 @@ const styles = StyleSheet.create({
   },
   heroRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 16,
-  },
-  avatarBadgeWrap: {
-    width: PROFILE_AVATAR_LAYOUT.width,
-    minHeight: PROFILE_HEADER_HEIGHT,
-  },
-  loadingAvatar: {
-    width: PROFILE_AVATAR_LAYOUT.width,
-    height: PROFILE_HEADER_HEIGHT,
-    paddingTop: PROFILE_AVATAR_LAYOUT.centerY - PROFILE_AVATAR_LAYOUT.photoDiameter / 2,
     alignItems: 'center',
+    marginLeft: -10,
+    gap: 8,
   },
   backButton: {
     width: Layout.touchTarget,
@@ -1249,10 +1244,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#2e6b4b',
     borderRadius: 999,
-    paddingHorizontal: 18,
+    paddingHorizontal: 10,
     paddingVertical: 10,
   },
   editButtonLabel: {
+    textAlign: 'center',
     color: '#2e6b4b',
     fontSize: 12,
     lineHeight: 16,
