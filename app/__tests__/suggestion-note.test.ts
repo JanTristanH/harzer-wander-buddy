@@ -112,6 +112,32 @@ test('a longer duration is only mentioned when the proposal really exceeds the w
   expect(within).not.toContain('länger als die gewünschte Zeit');
 });
 
+test('a longer distance is only mentioned when the round really walks farther', () => {
+  const parameters = { minStampCount: 1, maxDuration: 3600, maxDistance: 10000 } as never;
+  const farther = suggestionNote({
+    searchLimited: false,
+    relaxation: relaxation(),
+    parameters,
+    results: [route({ distance: 12000 })],
+  });
+  expect(farther).toContain('Die Runde ist mit rund 12,0 km länger als die gewünschte Strecke.');
+  const within = suggestionNote({
+    searchLimited: false,
+    relaxation: relaxation(),
+    parameters,
+    results: [route({ distance: 9000 })],
+  });
+  expect(within).not.toContain('länger als die gewünschte Strecke');
+});
+test('fewer stamps stays silent when the proposal meets the count', () => {
+  const note = suggestionNote({
+    searchLimited: false,
+    relaxation: relaxation({ stage: 2, reasons: ['moreParking', 'fewerStamps'] }),
+    parameters: { minStampCount: 3, maxDuration: 3600 } as never,
+    results: [route({ matchingStampCount: 3 })],
+  });
+  expect(note).not.toContain('Gesucht waren');
+});
 test('already stamped rounds say so, differently for solo and group searches', () => {
   const solo = suggestionNote({
     searchLimited: false,

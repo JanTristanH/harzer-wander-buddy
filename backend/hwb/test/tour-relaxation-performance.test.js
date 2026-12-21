@@ -40,7 +40,7 @@ before(async () => {
   await INSERT.into('hwb.db.TravelTimes').entries(edges);
 });
 
-test('a relaxed search from Hannover over the full seed graph stays under 5 s', async () => {
+test('a relaxed search from Hannover over the full seed graph stays within the 15 s cap', async () => {
   // maxDistance 1 metre makes every stage up to 4 traverse nothing (the seed
   // graph has no usable edge that short), so the request really walks the
   // ladder until stage 4 lifts the distance and duration.
