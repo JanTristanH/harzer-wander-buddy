@@ -105,8 +105,10 @@ service api @(requires: 'authenticated-user') {
     };
 
     type HikingRouteCalculationResponse {
-        results             : many HikingRouteResult;
-        searchLimited       : Boolean;
+        results              : many HikingRouteResult;
+        searchLimited        : Boolean;
+        // Straight-line meters from the start to the nearest parking spot.
+        startParkingDistance : Integer;
     };
 
     type PlaceSearchResult {
