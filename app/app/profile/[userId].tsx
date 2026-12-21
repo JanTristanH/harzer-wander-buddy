@@ -146,6 +146,7 @@ export default function FriendProfileScreen() {
       mode: 'user',
       footerButtons: [{ key: 'report-block', label: 'Melden oder blockieren', onPress: () => router.push(`/community-safety?userId=${encodeURIComponent(userId)}` as never) }],
       name: data.name,
+      primaryComparisonEntry: data.relationship === 'outgoing_request',
       badgeUserId: data.userId,
       subtitle: `${subtitleBase} • ${subtitleSuffix}`,
       headerAction: {
@@ -357,7 +358,7 @@ export default function FriendProfileScreen() {
         { key: 'shared', label: `Gemeinsam ${stampBuckets.shared}`, tone: 'success' },
         { key: 'neither', label: `Keiner ${stampBuckets.neither}`, tone: 'subtle' },
         { key: 'friendOnly', label: `Nur ${firstName} ${stampBuckets.friendOnly}`, tone: 'sand' },
-        { key: 'meOnly', label: `Nur ich ${stampBuckets.meOnly}`, tone: 'rose' },
+        { key: 'meOnly', label: `Nur du ${stampBuckets.meOnly}`, tone: 'rose' },
       ],
       activeStampChip: activeFilter,
       onSelectStampChip: (key) => setActiveFilter(key as ComparisonFilter),

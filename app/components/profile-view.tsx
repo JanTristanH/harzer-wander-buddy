@@ -1,6 +1,6 @@
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
-import { AppColors, Layout, Radii } from '@/constants/theme';
-import { BackButton, BuddyBackdrop } from '@/components/page-shell';
+import { AppColors, BuddyColors, Layout, Radii } from '@/constants/theme';
+import { BackButton, BuddyBackdrop, PageButton } from '@/components/page-shell';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -107,6 +107,7 @@ export type ProfileViewModel = {
     value: string;
   }[];
   actionCard?: ProfileActionCard;
+  primaryComparisonEntry?: boolean;
   achievements?: {
     id: string;
     label: string;
@@ -348,10 +349,12 @@ function VisitRow({
 function StampComparisonRow({
   item,
   index,
+  profileName,
   onPress,
 }: {
   item: CompareStampItem;
   index: number;
+  profileName: string;
   onPress: () => void;
 }) {
   return (
@@ -371,18 +374,24 @@ function StampComparisonRow({
         </Text>
       </View>
       <View style={styles.stampCompareStatus}>
-        <Text style={[styles.stampCompareLabel, item.meVisited && styles.stampCompareLabelActive]}>
-          Ich {item.meVisited ? '✓' : '·'}
-        </Text>
-        <Text
-          style={[
-            styles.stampCompareLabel,
-            item.otherVisited && styles.stampCompareLabelActive,
-          ]}>
-          Freund {item.otherVisited ? '✓' : '·'}
-        </Text>
+        <StampComparisonStatus name="Du" visited={item.meVisited} />
+        <StampComparisonStatus name={profileName} visited={item.otherVisited} />
       </View>
     </Pressable>
+  );
+}
+
+function StampComparisonStatus({ name, visited }: { name: string; visited: boolean }) {
+  const textStyle = [styles.stampCompareLabel, visited && styles.stampCompareLabelActive];
+
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${name}: ${visited ? 'besucht' : 'nicht besucht'}`}
+      style={styles.stampCompareStatusLine}>
+      <Text numberOfLines={1} style={[textStyle, styles.stampCompareName]}>{name}</Text>
+      <Text style={textStyle}>{visited ? '✓' : '·'}</Text>
+    </View>
   );
 }
 
@@ -539,6 +548,7 @@ export function ProfileView({
   const actionCard = data.actionCard;
   const [comparisonOpen, setComparisonOpen] = useState(false);
   const own = data.mode === 'self';
+  const showComparisonEntry = !own && data.primaryComparisonEntry && !comparisonOpen;
   const [showAllVisits, setShowAllVisits] = useState(false);
   const [showAllFriends, setShowAllFriends] = useState(false);
   const [showAllStamps, setShowAllStamps] = useState(false);
@@ -754,6 +764,7 @@ export function ProfileView({
               </>
             ) : (
               <Pressable
+                accessibilityRole="button"
                 disabled={actionCard.disabled || actionCard.busy}
                 onPress={actionCard.onPress}
                 style={({ pressed }) => [
@@ -774,17 +785,22 @@ export function ProfileView({
           </View>
         ) : null}
 
-        {!own && (
+        {showComparisonEntry ? (
+          <PageButton label="Stempelvergleich öffnen" variant="primary" onPress={() => setComparisonOpen(true)} />
+        ) : !own && (
           <View accessibilityRole="tablist" style={styles.profileTabs}>
             {['Übersicht', 'Stempelvergleich'].map((label, index) => {
               const selected = comparisonOpen === (index === 1);
               return (
                 <Pressable
                   key={label}
+                  accessibilityLabel={label}
                   accessibilityRole="tab"
                   accessibilityState={{ selected }}
+                  aria-selected={selected}
                   onPress={() => setComparisonOpen(index === 1)}
-                  style={[styles.countChip, styles.profileTab, selected && styles.countChipActive]}>
+                  style={[styles.countChip, styles.profileTab, selected && styles.countChipSelected]}>
+                  {selected ? <Feather accessible={false} name="check" size={14} color={BuddyColors.accent} /> : null}
                   <Text style={[styles.countChipLabel, selected && styles.countChipLabelActive]}>
                     {label}
                   </Text>
@@ -940,6 +956,7 @@ export function ProfileView({
                 const active = data.activeStampChip === chip.key;
                 return (
                   <Pressable
+                    accessibilityLabel={chip.label}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
                     aria-pressed={active}
@@ -947,9 +964,10 @@ export function ProfileView({
                     onPress={() => data.onSelectStampChip(chip.key)}
                     style={({ pressed }) => [
                       styles.countChip,
-                      active && styles.countChipActive,
+                      active && styles.countChipSelected,
                       pressed && styles.pressed,
                     ]}>
+                    {active ? <Feather accessible={false} name="check" size={14} color={BuddyColors.accent} /> : null}
                     <Text
                       numberOfLines={1}
                       style={[
@@ -1002,6 +1020,7 @@ export function ProfileView({
                     key={item.stamp.ID}
                     index={index}
                     item={item}
+                    profileName={data.name}
                     onPress={() => data.onStampPress(item.stamp.ID)}
                   />
                 ) : (
@@ -1588,22 +1607,21 @@ const styles = StyleSheet.create({
   profileTab: { flexGrow: 1, alignItems: 'center' },
   countChip: {
     backgroundColor: AppColors.subtle,
+    borderWidth: 1,
+    borderColor: 'transparent',
     minHeight: Layout.touchTarget,
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 5,
     justifyContent: 'center',
     minWidth: 92,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 11,
   },
-  countChipActive: {
-    backgroundColor: AppColors.primary,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: '#2e6b4b',
+  countChipSelected: {
+    backgroundColor: BuddyColors.selected,
+    borderColor: BuddyColors.accent,
   },
   countChipSuccess: {
     backgroundColor: '#e2eee6',
@@ -1626,7 +1644,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   countChipLabelActive: {
-    color: AppColors.onPrimary,
+    color: BuddyColors.titleText,
     fontWeight: '700',
   },
   countChipLabelSuccess: {
@@ -1684,8 +1702,17 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   stampCompareStatus: {
-    alignItems: 'flex-end',
     gap: 4,
+    width: '34%',
+  },
+  stampCompareStatusLine: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 4,
+  },
+  stampCompareName: {
+    flexShrink: 1,
+    minWidth: 0,
   },
   stampCompareLabel: {
     color: '#6b7a6b',
