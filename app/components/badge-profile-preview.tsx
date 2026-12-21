@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
-import { BadgeArtwork } from './badge-artwork';
+import { BadgeArtwork, ProfileAvatar } from './badge-artwork';
 import { BadgeTitle } from './badge-title';
 import { badgeTitle, type BadgeAlbum } from '@/lib/badge-types';
 export function BadgeProfilePreview({
@@ -46,7 +46,8 @@ export function BadgeProfilePreview({
         accessibilityLabel="Profilbild ändern"
         style={{ position: 'relative' }}
       >
-        <BadgeArtwork
+        <ProfileAvatar
+          showEmptyFrame
           image={picture}
           frame={
             album.entries.find((e) => e.id === album.selection.frame)?.frame

@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Link } from 'expo-router';
-import { BadgeArtwork } from './badge-artwork';
+import { BadgeArtwork, ProfileAvatar } from './badge-artwork';
 import { BadgeTitle } from './badge-title';
 import { badgeStyles as s } from './badge-ui';
 import type { BadgeEntry } from '@/lib/badge-types';
@@ -27,7 +27,7 @@ export function RewardPreview({ entry }: { entry: BadgeEntry }) {
         style={r.preview}
       >
         <Text style={r.kicker}>BEISPIEL FÜR DEIN PROFIL</Text>
-        <BadgeArtwork
+        <ProfileAvatar
           image={state.picture}
           frame={entry.frame}
           initials={state.name

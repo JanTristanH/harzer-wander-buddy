@@ -23,7 +23,7 @@ import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { FriendsList } from '@/components/friends-list';
 import { ProfileImageViewer } from '@/components/profile-image-viewer';
 import { BadgeTitle } from '@/components/badge-title';
-import { BadgeArtwork, badgeCrownSpace } from '@/components/badge-artwork';
+import { ProfileAvatar, badgeCrownSpace } from '@/components/badge-artwork';
 import { BadgeProfileSection } from '@/components/badge-profile-section';
 import { useBadgeAlbum } from '@/lib/badges';
 import { badgeTitle } from '@/lib/badge-types';
@@ -192,11 +192,6 @@ function formatVisitDate(value?: string) {
   return `${dd}.${mm}.${yyyy} • ${hh}:${min}`;
 }
 
-function avatarColor(index = 0) {
-  const colors = ['#dde9df', '#eadfcb', '#d7e2ec', '#e6d9e9'];
-  return colors[index % colors.length];
-}
-
 function getTrimmedText(value: unknown, fallback: string) {
   if (typeof value !== 'string') {
     return fallback;
@@ -219,43 +214,9 @@ function artworkGradient(index: number, visited: boolean) {
 }
 
 const PROFILE_FRAME_SIZE = 118;
-const PROFILE_TITLE_SPACE = 10;
-
-function HeaderAvatar({
-  image,
-  color,
-  compact,
-}: {
-  image?: string;
-  color: string;
-  compact: boolean;
-}) {
-  const { accessToken } = useAuth();
-
-  if (image) {
-    return (
-      <Image
-        cachePolicy="disk"
-        contentFit="cover"
-        source={buildAuthenticatedImageSource(image, accessToken, { width: compact ? 128 : 256 })}
-        style={[
-          compact ? styles.avatarCompact : styles.avatarPlaceholder,
-          styles.avatarImage,
-        ]}
-      />
-    );
-  }
-
-  return (
-    <View
-      style={[
-        compact ? styles.avatarCompact : styles.avatarPlaceholder,
-        { backgroundColor: color, alignItems: 'center', justifyContent: 'center' },
-      ]}>
-      <Feather name="user" size={compact ? 26 : 40} color={AppColors.primary} />
-    </View>
-  );
-}
+const PROFILE_TITLE_HEIGHT = 32;
+const PROFILE_TITLE_OVERLAP = 10;
+const PROFILE_TITLE_SPACE = PROFILE_TITLE_HEIGHT - PROFILE_TITLE_OVERLAP;
 
 function stampArtworkUri(stamp?: Stampbox) {
   return stamp?.heroImageUrl?.trim() || stamp?.image?.trim() || '';
@@ -451,7 +412,7 @@ export function ProfileLoadingState({ label, onBack }: { label: string; onBack?:
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         {onBack && <BackButton onPress={onBack} />}
         <View style={styles.loadingHeaderRow}>
-          <View style={[styles.avatarBadgeWrap, styles.unframedAvatar]}>
+          <View style={styles.loadingAvatar}>
             <SkeletonCircle size={104} tone="muted" />
           </View>
           <View style={styles.loadingHeaderCopy}>
@@ -638,14 +599,18 @@ export function ProfileView({
             </View>
           ) : null}
           <View style={styles.heroRow}>
-            <ProfileImageViewer uri={data.avatarImage}><View style={[styles.avatarBadgeWrap, !selectedFrame && styles.unframedAvatar]}>
-              {selectedFrame ? <BadgeArtwork frame={selectedFrame} image={data.avatarImage} initials={data.name.slice(0,2).toUpperCase()} size={PROFILE_FRAME_SIZE} /> : <HeaderAvatar
-                color={data.avatarColor || avatarColor()}
-                compact={false}
-                image={data.avatarImage}
-              />}
-              {selectedTitle ? <View style={styles.profileBadge}><BadgeTitle title={selectedTitle} /></View> : null}
-            </View></ProfileImageViewer>
+            <ProfileImageViewer uri={data.avatarImage}>
+              <View style={styles.avatarBadgeWrap}>
+                <ProfileAvatar
+                  frame={selectedFrame}
+                  image={data.avatarImage}
+                  initials={selectedFrame ? data.name.slice(0, 2).toUpperCase() : undefined}
+                  color={data.avatarColor}
+                  size={PROFILE_FRAME_SIZE}
+                />
+                <View style={styles.profileBadge}><BadgeTitle title={selectedTitle} /></View>
+              </View>
+            </ProfileImageViewer>
             <View style={styles.headerBody}>
               <Text style={styles.headerName}>{data.name}</Text>
               {data.subtitle ? <Text style={styles.headerMeta}>{data.subtitle}</Text> : null}
@@ -1206,10 +1171,9 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   avatarBadgeWrap: {
-    position: 'relative',
-    paddingBottom: PROFILE_TITLE_SPACE,
+    width: PROFILE_FRAME_SIZE,
   },
-  unframedAvatar: {
+  loadingAvatar: {
     width: PROFILE_FRAME_SIZE,
     height: PROFILE_FRAME_SIZE + badgeCrownSpace(PROFILE_FRAME_SIZE) + PROFILE_TITLE_SPACE,
     paddingTop: badgeCrownSpace(PROFILE_FRAME_SIZE),
@@ -1224,19 +1188,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-  },
-  avatarPlaceholder: {
-    width: 112,
-    height: 112,
-    borderRadius: 24,
-  },
-  avatarCompact: {
-    width: 60,
-    height: 60,
-    borderRadius: 20,
-  },
-  avatarImage: {
-    overflow: 'hidden',
   },
   headerBody: {
     flex: 1,
@@ -1275,11 +1226,11 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   profileBadge: {
-    position: 'absolute',
-    bottom: 0,
+    // Let larger text grow downwards while keeping the title below the photo.
+    minHeight: PROFILE_TITLE_HEIGHT,
+    marginTop: -PROFILE_TITLE_OVERLAP,
+    marginHorizontal: -12,
     alignItems: 'center',
-    left: -12,
-    right: -12,
   },
   profileBadgeLabel: {
     color: '#2e3a2e',
