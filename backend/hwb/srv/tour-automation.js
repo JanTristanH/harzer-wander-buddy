@@ -57,8 +57,16 @@ function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regul
       ? groupUserIds.every((userId) => !stampedBy.get(id)?.has(userId))
       : groupUserIds.some((userId) => !stampedBy.get(id)?.has(userId));
 
+  // Stamp keys become bits: one shared mask with undo replaces a Set copy per step.
+  const keyBit = new Map();
+  for (const key of regularKeys.values())
+    if (!keyBit.has(key)) keyBit.set(key, keyBit.size);
+  const keyByBit = [...keyBit.keys()];
+  const matchable = new Uint8Array(keyByBit.length);
+  for (const [key, bit] of keyBit) matchable[bit] = isMatching(key) ? 1 : 0;
   const adjacent = new Map();
-  for (const edge of edges) {
+  for (let index = 0; index < edges.length; index++) {
+    const edge = edges[index];
     const duration = Number(edge.durationSeconds);
     const distance = Number(edge.distanceMeters);
     if (
@@ -70,33 +78,52 @@ function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regul
       continue;
     if (!['walk', 'drive'].includes(edge.travelMode)) continue;
     if (!adjacent.has(edge.fromPoi)) adjacent.set(edge.fromPoi, []);
-    adjacent.get(edge.fromPoi).push(edge);
+    const stampKey = edge.toPoiType === 'stamp' ? regularKeys.get(edge.toPoi) : undefined;
+    adjacent.get(edge.fromPoi).push({
+      index,
+      edge,
+      duration,
+      distance,
+      drive: edge.travelMode === 'drive',
+      toParking: edge.toPoiType === 'parking',
+      stampBit: stampKey ? keyBit.get(stampKey) : -1,
+    });
   }
   // Stable traversal makes ties and the bounded search reproducible.
   for (const neighbors of adjacent.values())
-    neighbors.sort((a, b) => String(a.ID).localeCompare(String(b.ID)));
+    neighbors.sort((a, b) => String(a.edge.ID).localeCompare(String(b.edge.ID)));
 
   let states = 0;
   let searchLimited = false;
   const routes = [];
-  const usedEdges = new Set();
-  function visit(poi, car, path, duration, distance, stampIds) {
+  const usedEdges = new Uint8Array(edges.length);
+  const mask = new Uint32Array(Math.max(1, Math.ceil(keyByBit.length / 32)));
+  function visit(poi, car, path, duration, distance, stampCount, matchCount) {
     if (++states > MAX_SEARCH_STATES) {
       searchLimited = true;
       return;
     }
     // A round ends on foot at its car; a final drive alone would only pad the time.
-    if (path.length && poi === car && stampIds.size && path[path.length - 1].travelMode !== 'drive') {
-      const ids = [...stampIds];
-      const matchingStampCount = ids.filter(isMatching).length;
+    if (path.length && poi === car && stampCount && !path[path.length - 1].drive) {
       // Relaxation stage 5 also accepts collected stamps, so a round remains when
       // everything nearby is stamped; the count still only names missing ones.
-      if (params.ignoreStampFilter || matchingStampCount >= params.minStampCount) {
+      if (params.ignoreStampFilter || matchCount >= params.minStampCount) {
+        // Path order reproduces the original Set insertion order of collected keys.
+        const ids = [];
+        const seen = new Set();
+        for (const step of path) {
+          if (step.stampBit < 0) continue;
+          const key = keyByBit[step.stampBit];
+          if (!seen.has(key)) {
+            seen.add(key);
+            ids.push(key);
+          }
+        }
         routes.push({
-          id: path.map((edge) => edge.ID).join(';'),
+          id: path.map((step) => step.edge.ID).join(';'),
           stampIds: ids,
-          stampCount: ids.length,
-          matchingStampCount,
+          stampCount,
+          matchingStampCount: matchCount,
           newStampCountForUser: ids.filter(
             (id) => !stampedBy.get(id)?.has(currentUserId)
           ).length,
@@ -116,49 +143,58 @@ function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regul
             ) / 100,
           duration,
           distance,
-          path: [...path],
+          path: path.map((step) => step.edge),
         });
       }
       // Each hike ends at its car. Multi-parking tours may drive on from here.
       if (!params.allowDriveInRoute) return;
     }
     if (path.length >= params.maxDepth || searchLimited) return;
-    for (const edge of adjacent.get(poi) || []) {
-      if (usedEdges.has(edge.ID)) continue;
-      const drive = edge.travelMode === 'drive';
-      if (
-        drive &&
-        (!params.allowDriveInRoute ||
-          poi !== car ||
-          edge.toPoiType !== 'parking')
-      )
+    for (const step of adjacent.get(poi) || []) {
+      if (usedEdges[step.index]) continue;
+      if (step.drive && (!params.allowDriveInRoute || poi !== car || !step.toParking))
         continue;
-      const nextDuration = duration + Number(edge.durationSeconds);
-      const nextDistance = distance + (drive ? 0 : Number(edge.distanceMeters));
+      const nextDuration = duration + step.duration;
+      const nextDistance = distance + (step.drive ? 0 : step.distance);
       if (
         nextDuration > params.maxDuration ||
         nextDistance > params.maxDistance
       )
         continue;
-      const nextStamps = new Set(stampIds);
-      const stampKey = edge.toPoiType === 'stamp' ? regularKeys.get(edge.toPoi) : undefined;
-      if (stampKey) nextStamps.add(stampKey);
-      usedEdges.add(edge.ID);
-      path.push(edge);
+      let addedBit = -1;
+      let nextStampCount = stampCount;
+      let nextMatchCount = matchCount;
+      if (step.stampBit >= 0) {
+        const word = step.stampBit >> 5;
+        const bit = 1 << (step.stampBit & 31);
+        if ((mask[word] & bit) === 0) {
+          mask[word] |= bit;
+          addedBit = step.stampBit;
+          nextStampCount = stampCount + 1;
+          if (matchable[step.stampBit]) nextMatchCount = matchCount + 1;
+        }
+      }
+      usedEdges[step.index] = 1;
+      path.push(step);
       visit(
-        edge.toPoi,
-        drive ? edge.toPoi : car,
+        step.edge.toPoi,
+        step.drive ? step.edge.toPoi : car,
         path,
         nextDuration,
         nextDistance,
-        nextStamps
+        nextStampCount,
+        nextMatchCount
       );
       path.pop();
-      usedEdges.delete(edge.ID);
+      usedEdges[step.index] = 0;
+      if (addedBit >= 0) {
+        const word = addedBit >> 5;
+        mask[word] &= ~(1 << (addedBit & 31));
+      }
       if (searchLimited) break;
     }
   }
-  visit(params.startId, params.startId, [], 0, 0, new Set());
+  visit(params.startId, params.startId, [], 0, 0, 0, 0);
   return { results: selectRoutes(routes, { maxDuration: params.maxDuration }), searchLimited };
 }
 
