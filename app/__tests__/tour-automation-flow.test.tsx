@@ -18,6 +18,7 @@ jest.mock("expo-image", () => ({ Image: require("react-native").Image }));
 
 let mockSelectedFriends: string[] = [];
 let mockSuggestions: TourSuggestions | undefined;
+let mockGenerationError: Error | null = null;
 let mockOnboarding: string | undefined;
 let mockResume: string | undefined;
 let mockAutosave: string | undefined;
@@ -105,7 +106,7 @@ jest.mock("@/lib/tour-suggestions", () => ({
     const [, update] = require("react").useReducer((n: number) => n + 1, 0);
     return {
       suggestions: mockSuggestions,
-      generation: { isPending: false, mutateAsync: mockGenerate },
+      generation: { isPending: false, error: mockGenerationError, mutateAsync: mockGenerate },
       save: {
         isPending: false,
         mutateAsync: async (payload: unknown) => {
@@ -195,6 +196,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockSelectedFriends = [];
   mockSuggestions = undefined;
+  mockGenerationError = null;
   mockOnboarding = undefined;
   mockResume = undefined;
   mockAutosave = undefined;
@@ -508,9 +510,67 @@ test("empty planner results stay empty and offer a relaxed search", async () => 
   await waitFor(() =>
     expect(mockGenerate.mock.calls.at(-1)?.[0].ensureResult).toBe(true),
   );
-  expect(screen.getByText(/keine passende Runde gefunden/)).toBeTruthy();
+  // The relaxed search found nothing either: do not offer the same search again.
+  expect(await screen.findByText(/Auch mit gelockerten Kriterien wurde keine Runde gefunden/)).toBeTruthy();
+  expect(screen.queryByText("Trotzdem etwas vorschlagen")).toBeNull();
   fireEvent.press(screen.getByText("Parameter ändern"));
   expect(screen.getByTestId("time-dial")).toBeTruthy();
+});
+
+test("a failed relaxed search says so and can be tried again", async () => {
+  mockGenerate.mockImplementationOnce(async (parameters) => {
+    mockSuggestions = {
+      sessionId: "empty", generatedAt: new Date().toISOString(), parameters,
+      searchLimited: false, savedTourIds: {}, results: [],
+    };
+  });
+  render(<AutomaticTourScreen />);
+  await openStepTwo();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  mockGenerate.mockImplementationOnce(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    mockGenerationError = new Error("offline");
+    throw mockGenerationError;
+  });
+  await act(async () => fireEvent.press(await screen.findByText("Trotzdem etwas vorschlagen")));
+  expect(await screen.findByText(/konnten nicht berechnet werden/)).toBeTruthy();
+  expect(screen.getByText("Trotzdem etwas vorschlagen")).toBeEnabled();
+});
+
+test("an onboarding search without any round leads back to the start and hiking style", async () => {
+  mockAuthenticated = false;
+  mockOnboarding = "1";
+  mockGenerate.mockImplementation(async (parameters) => {
+    mockSuggestions = {
+      sessionId: "empty", generatedAt: new Date().toISOString(), parameters,
+      searchLimited: false, savedTourIds: {}, results: [],
+    };
+  });
+  render(<AutomaticTourScreen />);
+  await openStepTwo();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  expect(await screen.findByText(/keine passende Runde gefunden/)).toBeTruthy();
+  expect(screen.queryByText("Trotzdem etwas vorschlagen")).toBeNull();
+  expect(screen.queryByText("Speichern")).toBeNull();
+  fireEvent.press(screen.getByText("Anderen Wandertyp wählen"));
+  expect(screen.getByText("Wie willst du heute wandern?")).toBeTruthy();
+});
+
+test("the relaxation note follows the shown proposal", async () => {
+  mockGenerate.mockImplementation(async (parameters) => {
+    mockSuggestions = {
+      sessionId: "relaxed", generatedAt: new Date().toISOString(), parameters,
+      searchLimited: false, savedTourIds: {},
+      relaxation: { stage: 4, reasons: ["longerDuration"], maxDuration: 7200, minStampCount: 1, startDistanceMeters: 0 },
+      results: [{ ...result("first"), duration: 5400 }, result("second")],
+    };
+  });
+  render(<AutomaticTourScreen />);
+  await openStepTwo();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  expect(await screen.findByText(/länger als die gewünschte Zeit/)).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Nächster Vorschlag"));
+  expect(screen.queryByText(/länger als die gewünschte Zeit/)).toBeNull();
 });
 
 test("stations open their existing detail page directly from the sheet", async () => {

@@ -210,7 +210,8 @@ test('when everything nearby is already collected the safety net keeps a known r
     const { status, body } = await request({ ensureResult: true });
     assert.equal(status, 200, JSON.stringify(body));
     assert.equal(body.results.length, 1);
-    assert.equal(body.results[0].matchingStampCount, 1);
+    // Collected stamps are allowed, but never reported as new ones.
+    assert.equal(body.results[0].matchingStampCount, 0);
     assert.equal(body.results[0].newStampCountForUser, 0);
     assert.equal(body.relaxation.stage, 5);
     assert.ok(body.relaxation.reasons.includes('alreadyStamped'));
@@ -232,5 +233,30 @@ test('guests relax within one request and never reach the already-stamped stage'
     assert.equal((await SELECT.from('hwb.db.RouteCalculationRequest')).length, 0);
   } finally {
     await removeLoop([stamp]);
+  }
+});
+
+test('strict matches stay untouched when a relaxed search would be allowed', async () => {
+  const stamps = [uid(215), uid(216)];
+  await seedLoop(q.q1, [stamps[0]]);
+  await seedLoop(q.q11, [stamps[1]]);
+  try {
+    const strict = await request();
+    const ensured = await request({ ensureResult: true });
+    assert.equal(ensured.status, 200, JSON.stringify(ensured.body));
+    assert.equal(ensured.body.results.length, 1);
+    assert.ok(!ensured.body.relaxation);
+    assert.deepEqual(ensured.body.results.map((r) => r.id), strict.body.results.map((r) => r.id));
+  } finally {
+    await removeLoop(stamps);
+  }
+});
+
+test('without any usable round even the relaxed search answers empty and without a relaxation', async () => {
+  for (const ask of [request, guestRequest]) {
+    const { status, body } = await ask({ ensureResult: true });
+    assert.equal(status, 200, JSON.stringify(body));
+    assert.deepEqual(body.results, []);
+    assert.ok(!body.relaxation);
   }
 });

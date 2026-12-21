@@ -307,6 +307,11 @@ export function TourExperience({
             {Math.round(route.totalElevationLoss ?? 0)} m ·{" "}
             {route.stampCount ?? 0} Stempel
           </Text>
+          {description && (
+            <Text style={{ color: "#596553" }}>
+              {description}
+            </Text>
+          )}
           <Text
             accessibilityRole="header"
             style={{ fontSize: 17, fontWeight: "700", marginVertical: 12 }}
@@ -349,11 +354,6 @@ export function TourExperience({
             <Text>
               Diese Tour hat noch keine Stationen. Im Editor kannst du Start und
               Ziel hinzufügen.
-            </Text>
-          )}
-          {description && (
-            <Text style={{ marginTop: 12, color: "#596553" }}>
-              {description}
             </Text>
           )}
           {(route.groupSize ?? 1) > 1 && (

@@ -289,7 +289,8 @@ test('ignoreStampFilter lets an already collected round count (relaxation stage 
   assert.equal(findRoutes(params, edges, visits, ['alice'], 'alice', regularKeys).results.length, 0);
   const relaxed = findRoutes({ ...params, ignoreStampFilter: true }, edges, visits, ['alice'], 'alice', regularKeys).results;
   assert.equal(relaxed.length, 1);
-  assert.equal(relaxed[0].matchingStampCount, 1);
+  // Accepted, but not counted as a missing stamp.
+  assert.equal(relaxed[0].matchingStampCount, 0);
 });
 
 test('ensureResult defaults to false and must be a boolean', () => {

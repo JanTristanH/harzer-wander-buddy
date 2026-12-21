@@ -52,14 +52,10 @@ function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regul
     if (!stampedBy.has(key)) stampedBy.set(key, new Set());
     stampedBy.get(key).add(stamping.createdBy);
   }
-  const isMatching = params.ignoreStampFilter
-    ? // Relaxation stage 5: collected stamps count too, so a round remains
-      // even when everything nearby is already stamped.
-      () => true
-    : (id) =>
-        params.groupMode === 'missing_all'
-          ? groupUserIds.every((userId) => !stampedBy.get(id)?.has(userId))
-          : groupUserIds.some((userId) => !stampedBy.get(id)?.has(userId));
+  const isMatching = (id) =>
+    params.groupMode === 'missing_all'
+      ? groupUserIds.every((userId) => !stampedBy.get(id)?.has(userId))
+      : groupUserIds.some((userId) => !stampedBy.get(id)?.has(userId));
 
   const adjacent = new Map();
   for (const edge of edges) {
@@ -93,7 +89,9 @@ function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regul
     if (path.length && poi === car && stampIds.size && path[path.length - 1].travelMode !== 'drive') {
       const ids = [...stampIds];
       const matchingStampCount = ids.filter(isMatching).length;
-      if (matchingStampCount >= params.minStampCount) {
+      // Relaxation stage 5 also accepts collected stamps, so a round remains when
+      // everything nearby is stamped; the count still only names missing ones.
+      if (params.ignoreStampFilter || matchingStampCount >= params.minStampCount) {
         routes.push({
           id: path.map((edge) => edge.ID).join(';'),
           stampIds: ids,
@@ -198,7 +196,7 @@ function relaxationStages(params, { guest } = {}) {
   if (doubled > duration15 && doubled > params.maxDuration)
     stages.push({ stage: 4, reasons: longerReasons, ...farther, maxDuration: doubled });
   if (!guest) {
-    // 5: safety net at the closest start; collected stamps count too, so a
+    // 5: safety net at the closest start; collected stamps are fine too, so a
     // round remains when everything nearby is already stamped.
     const safetyDuration = Math.max(doubled, params.maxDuration);
     stages.push({

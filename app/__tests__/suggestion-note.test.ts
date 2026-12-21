@@ -60,7 +60,7 @@ test('a relaxed farther start names the real start spot instead of the Harz note
   const note = suggestionNote(
     {
       searchLimited: false,
-      startParkingDistance: 166521,
+      startParkingDistance: 30000,
       relaxation: relaxation(),
       parameters: { minStampCount: 1, maxDuration: 3600 } as never,
       results: [route()],
@@ -70,6 +70,42 @@ test('a relaxed farther start names the real start spot instead of the Harz note
   expect(note).toContain('Die Runde startet am Parkplatz „Wasserfallparkplatz“, rund 45 km Luftlinie von deinem Start entfernt.');
   expect(note).not.toContain('Der nächste Parkplatz im Harz');
   expect(note).toContain('Die Anfahrt dorthin ist nicht eingeplant.');
+});
+test('the note describes the shown proposal, not the first one', () => {
+  const near = route({ id: 'r2', matchingStampCount: 2, duration: 3000 });
+  near.path = near.path.map((step) => ({ ...step, travelTime: { ...step.travelTime, fromPoi: 'spot-near' } }));
+  const suggestions = {
+    searchLimited: false,
+    startParkingDistance: 1100,
+    relaxation: relaxation({ reasons: ['moreParking', 'fartherStart', 'longerDuration', 'fewerStamps'] }),
+    parameters: { minStampCount: 2, maxDuration: 3600, maxDistance: 20000, latitudeStart: '51.8', longitudeStart: '10.6' } as never,
+    results: [route({ duration: 5400 }), near],
+  };
+  const points = [
+    { ID: 'spot-far', name: 'Weit weg', poiType: 'parking', latitude: 52.2, longitude: 10.6 } as never,
+    { ID: 'spot-near', name: 'Nebenan', poiType: 'parking', latitude: 51.81, longitude: 10.6 } as never,
+  ];
+  const first = suggestionNote(suggestions, points);
+  expect(first).toContain('„Weit weg“, rund 44 km Luftlinie');
+  expect(first).toContain('Gesucht waren 2 Stempel – gefunden wurde 1.');
+  expect(first).toContain('länger als die gewünschte Zeit');
+  // The second round starts at the nearest spot and meets every wish.
+  expect(suggestionNote(suggestions, points, 1)).toBe(
+    'Zeit und Strecke sind Schätzwerte. Anreise und Pausen bitte zusätzlich einplanen.'
+  );
+});
+test('starting beyond the usual nearby spots is explained in every relaxation stage', () => {
+  const note = suggestionNote(
+    {
+      searchLimited: false,
+      startParkingDistance: 1500,
+      relaxation: relaxation({ stage: 1, reasons: ['moreParking'], startDistanceMeters: 8300 }),
+      parameters: { minStampCount: 1, maxDuration: 3600, maxDistance: 20000 } as never,
+      results: [route()],
+    },
+    [{ ID: 'spot-far', name: 'Wasserfallparkplatz', poiType: 'parking' } as never]
+  );
+  expect(note).toContain('Die Runde startet am Parkplatz „Wasserfallparkplatz“, rund 8 km Luftlinie von deinem Start entfernt.');
 });
 test('a relaxed farther start without a known spot name still explains the distance', () => {
   const note = suggestionNote(
@@ -81,7 +117,7 @@ test('a relaxed farther start without a known spot name still explains the dista
     },
     []
   );
-  expect(note).toContain('Die Runde startet weiter außerhalb des Harzes.');
+  expect(note).toContain('Die Runde startet an einem weiter entfernten Parkplatz.');
 });
 
 test('fewer stamps states what the proposal really offers', () => {
@@ -91,7 +127,7 @@ test('fewer stamps states what the proposal really offers', () => {
     parameters: { minStampCount: 3, maxDuration: 3600 } as never,
     results: [route({ matchingStampCount: 1 })],
   });
-  expect(note).toContain('Gesucht waren 3 Stempel – gefunden wurden 1.');
+  expect(note).toContain('Gesucht waren 3 Stempel – gefunden wurde 1.');
 });
 
 test('a longer duration is only mentioned when the proposal really exceeds the wish', () => {
@@ -136,6 +172,17 @@ test('fewer stamps stays silent when the proposal meets the count', () => {
     parameters: { minStampCount: 3, maxDuration: 3600 } as never,
     results: [route({ matchingStampCount: 3 })],
   });
+  expect(note).not.toContain('Gesucht waren');
+});
+test('a known round for a group with "Fehlt allen" does not claim everyone has every stamp', () => {
+  const note = suggestionNote({
+    searchLimited: false,
+    relaxation: relaxation({ stage: 5, reasons: ['alreadyStamped', 'fewerStamps'] }),
+    parameters: { minStampCount: 2, maxDuration: 3600, groupFilterStampings: 'friend', groupMode: 'missing_all' } as never,
+    results: [route({ matchingStampCount: 0 })],
+  });
+  expect(note).toContain('Auf dieser Runde gibt es keinen Stempel, der euch allen fehlt.');
+  expect(note).not.toContain('komplett');
   expect(note).not.toContain('Gesucht waren');
 });
 test('already stamped rounds say so, differently for solo and group searches', () => {
