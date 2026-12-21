@@ -280,3 +280,16 @@ test('a special stop is traversable but only regular stamp identities satisfy th
   const visits = [{ stamp_ID: 'historical-a', createdBy: 'alice' }];
   assert.equal(findRoutes(params, edges, visits, ['alice'], 'alice', regularKeys).results.length, 0);
 });
+test('collected stamp ids keep path order, not key catalog order', () => {
+  // 'b' carries key '1' and is visited first, while the key map lists 'a' (key '2') first.
+  const edges = [
+    edge('1', 'p', 'b'),
+    edge('2', 'b', 'a'),
+    edge('3', 'a', 'p'),
+  ];
+  const regularKeys = new Map([['a', '2'], ['b', '1']]);
+  const [route] = findRoutes(params, edges, [], ['alice'], 'alice', regularKeys).results;
+  assert.deepEqual(route.stampIds, ['1', '2']);
+  assert.equal(route.stampCount, 2);
+  assert.equal(route.matchingStampCount, 2);
+});
