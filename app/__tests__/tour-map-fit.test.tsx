@@ -26,10 +26,16 @@ const route = {
   } }],
 } as HikingRouteResult;
 
-test.each(['ready', 'layout'])('Android fits once after both events (%s first)', async first => {
+test.each([
+  ['android', 'ready', 45],
+  ['android', 'layout', 45],
+  ['ios', 'ready', 45],
+  // Only the web map ignores its permanent padding during a fit.
+  ['web', 'ready', 375],
+] as const)('%s fits once after both events (%s first)', async (platform, first, bottom) => {
   const os = Platform.OS;
   jest.useFakeTimers();
-  Platform.OS = 'android';
+  Platform.OS = platform;
   try {
     mockFit.mockClear();
     render(<TourRouteMap route={route} points={[]} stampsById={new Map()} fullHeight sheetHeight={330} animate={false} />);
@@ -47,7 +53,7 @@ test.each(['ready', 'layout'])('Android fits once after both events (%s first)',
     await act(async () => jest.advanceTimersByTime(50));
     expect(mockFit).toHaveBeenCalledTimes(1);
     expect(map.props.mapPadding.bottom).toBe(330);
-    expect(mockFit.mock.calls[0][1].edgePadding.bottom).toBe(45);
+    expect(mockFit.mock.calls[0][1].edgePadding.bottom).toBe(bottom);
     fireEvent.press(screen.getByLabelText('Ganze Route anzeigen'));
     expect(mockFit).toHaveBeenCalledTimes(2);
   } finally {

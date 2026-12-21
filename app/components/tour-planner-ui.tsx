@@ -346,7 +346,7 @@ export function TourRouteMap({
   const routeKey = useMemo(() => JSON.stringify([route.id, route.path.map(link =>
     [link.rank, link.travelTime?.positionString])]), [route.id, route.path]);
   const fittedRoute = useRef<string | null>(null);
-  // Android adds edgePadding to the map's permanent padding during a fit.
+  // Native maps add edgePadding to the permanent mapPadding during a fit; web does not.
   const fit = React.useCallback(() => {
     if (!ready || !coordinates.length || !ref.current) return;
     // A hidden map can already report its full height but have no usable width.
@@ -356,7 +356,7 @@ export function TourRouteMap({
     ref.current.fitToCoordinates(coordinates, {
       edgePadding: {
         top: inset, right: inset, left: inset,
-        bottom: Platform.OS === 'android' ? inset : sheetPadding + inset,
+        bottom: Platform.OS === 'web' ? sheetPadding + inset : inset,
       },
       animated: false,
     });
