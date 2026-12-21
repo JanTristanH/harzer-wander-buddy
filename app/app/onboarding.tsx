@@ -4,7 +4,6 @@ import { BookletScanner } from '@/components/booklet-scanner';
 import Feather from '@expo/vector-icons/Feather';
 import { useIsFocused } from '@react-navigation/native';
 import { Image } from 'expo-image';
-import { Asset } from 'expo-asset';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
@@ -42,7 +41,8 @@ import {
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
-import { resolveBundledImageUri, type UploadableImage } from '@/lib/image-upload';
+import { DEFAULT_AVATAR_PICTURES } from '@/lib/default-avatars';
+import type { UploadableImage } from '@/lib/image-upload';
 import {
   isNetworkUnavailableError,
   OFFLINE_REFRESH_MESSAGE,
@@ -66,7 +66,7 @@ const STEPS = {
   welcome: { label: 'Willkommen', icon: 'map', title: 'Deine erste Stempelrunde im Harz', copy: 'Entdecke, wie Buddy aus einem Startpunkt und deinem Wandertyp eine Wanderrunde mit Rückweg plant.' },
   demo: { label: 'Beispielrunde', icon: 'navigation', title: 'So könnte deine Runde aussehen', copy: 'Du wählst Startpunkt und Wandertyp. Buddy sucht eine passende Runde und plant den Rückweg mit ein.' },
   name: { label: 'Dein Name', icon: 'edit-3', title: 'Wie dürfen wir dich nennen?', copy: 'Mit diesem Namen finden dich deine Wanderbuddies in der App.' },
-  avatar: { label: 'Dein Avatar', icon: 'image', title: 'Welcher Buddy bist du?', copy: 'Wähle dein Profilbild. Du kannst auch ohne Avatar starten.' },
+  avatar: { label: 'Dein Avatar', icon: 'image', title: 'Welcher Buddy bist du?', copy: 'Wähle dein Profilbild. Ein eigenes Foto sehen andere nach einer kurzen Prüfung. Du kannst auch ohne Avatar starten.' },
   location: { label: 'Standort', icon: 'map-pin', title: 'Das nächste Ziel ist ganz nah.', copy: 'Mit deinem Standort siehst du Entfernungen, Stempelstellen und Parkplätze in deiner Nähe.' },
   booklet: { label: 'Stempelheft', icon: 'camera', title: 'Schon Stempel gesammelt?', copy: 'Übernimm die Stempel aus deinem Wanderpass einfach per Kamera.' },
   friends: { label: 'Wanderbuddies', icon: 'users', title: 'Zusammen macht’s mehr Spaß.', copy: 'Finde deine Freunde, vergleicht eure Stempel und plant das nächste Abenteuer.' },
@@ -82,10 +82,6 @@ type LoginClaims = {
   nickname?: string;
   picture?: string;
 };
-
-// `bundledAsset` marks a bundled default avatar (`require` module id) whose readable
-// file URI is only resolved when it is uploaded, never while it is being selected.
-type SelectedImage = UploadableImage & { bundledAsset?: number };
 
 type SaveProfileOptions = {
   showValidationAlert?: boolean;
@@ -183,10 +179,10 @@ export default function OnboardingScreen() {
   const { closeSearchModal, setIsSearchModalVisible, sentRequestItems } = friendSearch;
   const [profileName, setProfileName] = useState('');
   const [profilePicture, setProfilePicture] = useState<string | null>(null);
-  const [selectedProfileImage, setSelectedProfileImage] = useState<SelectedImage | null>(null);
+  const [selectedProfileImage, setSelectedProfileImage] = useState<UploadableImage | null>(null);
   // The photo behind the "Eigenes Foto" tile: the picture the account arrived with
   // (e.g. from SSO) or a newly picked one, so it can be reselected without picking again.
-  const [ownPhoto, setOwnPhoto] = useState<{ image: SelectedImage | null; url: string | null }>({ image: null, url: null });
+  const [ownPhoto, setOwnPhoto] = useState<{ image: UploadableImage | null; url: string | null }>({ image: null, url: null });
   // Follows the account's picture until the person makes a choice, since the profile can load late.
   const selectedAvatarRef = useRef<string | null>(null);
   // Bumped on every sign-out so a photo picked in an old session is not adopted by the next one.
@@ -460,18 +456,15 @@ export default function OnboardingScreen() {
 
         let uploadedOwnPhoto = false;
         if (selectedProfileImage) {
-          const { bundledAsset, ...image } = selectedProfileImage;
-          const uploadedImage = await uploadProfileImage(
-            accessToken,
-            bundledAsset === undefined ? image : { ...image, uri: await resolveBundledImageUri(bundledAsset) }
-          );
+          const uploadedImage = await uploadProfileImage(accessToken, selectedProfileImage);
           nextPicture = uploadedImage.url;
           uploadedOwnPhoto = selectedProfileImage === ownPhoto.image;
         }
 
         const updatedProfile = await updateCurrentUserProfile(accessToken, {
           name: nextName,
-          picture: nextPicture,
+          // An empty picture means "no picture" and a stale one may be gone; only send a real choice.
+          ...(hasNewSelectedImage || hasPictureChange || selectedAvatarRef.current === 'none' ? { picture: nextPicture } : {}),
         });
 
         const resolvedProfile = {
@@ -657,28 +650,17 @@ export default function OnboardingScreen() {
     step === 'booklet' && !hasImportedStamps ? 'Später erfassen' : 'Weiter';
 
   const selectAvatar = (id: string) => {
-    const avatar = DEFAULT_AVATARS.find((item) => item.id === id);
     setSelectedAvatar(id);
     setProfileSaveError(null);
-    if (avatar) {
-      setSelectedProfileImage({
-        uri: Asset.fromModule(avatar.source).uri,
-        fileName: `avatar-${id}.webp`,
-        mimeType: 'image/webp',
-        bundledAsset: avatar.source,
-      });
-    } else {
-      setSelectedProfileImage(null);
-      setProfilePicture('');
-    }
+    setSelectedProfileImage(null);
+    setProfilePicture(DEFAULT_AVATAR_PICTURES[id] ?? '');
   };
 
   const currentPictureSource = effectiveProfilePicture
     ? selectedProfileImage ? { uri: selectedProfileImage.uri } : buildAuthenticatedImageSource(effectiveProfilePicture, accessToken, { width: 256 })
     : null;
   const hasOwnPhoto = !!(ownPhoto.image || ownPhoto.url);
-  // Default avatars are shown from the bundled module, like the tiles below. On Android release
-  // builds Asset.uri is a file:///android_res/ URI, which the image view cannot open.
+  // Default avatars are shown from the bundled module, like the tiles below.
   const defaultAvatarSource = DEFAULT_AVATARS.find((item) => item.id === selectedAvatar)?.source;
   const previewSource = defaultAvatarSource ??
     (selectedProfileImage ? { uri: selectedProfileImage.uri } : effectiveProfilePicture ? buildAuthenticatedImageSource(effectiveProfilePicture, accessToken, { width: 256 }) : null);

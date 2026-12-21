@@ -133,6 +133,11 @@ module.exports = class api extends cds.ApplicationService {
       const currentUser = await SELECT.one.from(ExternalUsers).where({ ID: req.user.id });
       if (currentUser && currentUser.ID) {
         currentUser.roles = req.user._roles;
+        // The owner sees a picture that still waits for review; others get the approved one.
+        currentUser.pictureInReview = !!currentUser.pendingPicture;
+        if (currentUser.pendingPicture) currentUser.picture = currentUser.pendingPicture;
+        for (const key of ['pictureAttachment', 'pendingPicture', 'pendingPictureAttachment', 'pendingPictureHash',
+          'pendingPictureSince', 'providerPictureSource', 'pictureOptOut']) delete currentUser[key];
       }
       return currentUser;
     });

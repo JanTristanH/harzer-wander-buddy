@@ -6,7 +6,7 @@ for (const id of ['exporter', 'viewer', 'offender', 'deleting', 'admin']) {
   cds.env.requires.auth.users[id] = { password: 'pass', roles: ['authenticated-user', ...(id === 'admin' ? ['admin'] : [])] };
 }
 const server = cds.test('serve', 'all', '--in-memory');
-const { SELECT, INSERT, DELETE } = cds.ql;
+const { SELECT, INSERT, DELETE, UPDATE } = cds.ql;
 const request = (path, user = 'viewer', options = {}) => fetch(`${server.url}/odata/v4/api/${path}`, {
   ...options, headers: { authorization: `Basic ${Buffer.from(`${user}:pass`).toString('base64')}`,
     'content-type': 'application/json', ...options.headers },
@@ -59,12 +59,18 @@ test('twenty repeatedly failing deletions do not starve a later healthy deletion
   }
 });
 
+// Other users can read an image only while it is the owner's approved profile picture.
 async function imageFixture(owner) {
   assert.equal((await request('getCurrentUser()', owner)).status, 200);
   const ID = cds.utils.uuid();
   await INSERT.into('hwb.db.Attachments_local').entries({ ID, createdBy: owner,
     content: Buffer.from('cached-photo'), mimeType: 'image/png' });
   const path = `Attachments(${ID})/content`;
+  if (owner !== 'viewer') {
+    assert.equal((await request(path)).status, 404);
+    await UPDATE('hwb.db.ExternalUsers').set({ pictureAttachment: ID, picture: `/odata/v2/api/${path}` })
+      .where({ ID: owner });
+  }
   const first = await request(path);
   assert.equal(first.status, 200);
   assert.equal(await first.text(), 'cached-photo');

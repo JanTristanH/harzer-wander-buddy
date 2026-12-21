@@ -48,6 +48,8 @@ function buildCapUserFromClaims(claims = {}) {
   return user;
 }
 
+const { containsBlockedTerm } = require('./content-filter');
+
 function pickProfileClaimsFromExternalUser(externalUser = {}) {
   if (!externalUser || !externalUser.ID) {
     return {};
@@ -96,6 +98,7 @@ async function upsertExternalUser(claims = {}) {
   if (!claims.sub) return false;
   try {
     const db = await cds.connect.to("db");
+    let importPicture = false;
     const entry = await db.tx(async tx => {
       const { ExternalUsers } = db.entities;
       // Serialize profile synchronisation with deletion of an existing account.
@@ -111,8 +114,9 @@ async function upsertExternalUser(claims = {}) {
       }
       const email = claims.email ?? existingUser?.email ?? null;
       const providedName = [claims.name, claims.nickname].find(
-        name => !isPlaceholderName(name, claims.sub, claims.providerSubject)
+        name => !isPlaceholderName(name, claims.sub, claims.providerSubject) && !containsBlockedTerm(name)
       );
+      const emailName = deriveDisplayNameFromEmail(email);
       const keepName = !isPlaceholderName(existingUser?.name, existingUser?.ID, claims.providerSubject);
       const entry = {
         ID: claims.sub,
@@ -121,9 +125,10 @@ async function upsertExternalUser(claims = {}) {
         family_name: claims.family_name ?? existingUser?.family_name ?? null,
         given_name: claims.given_name ?? existingUser?.given_name ?? null,
         name: keepName ? existingUser.name
-          : providedName ?? deriveDisplayNameFromEmail(email) ?? 'Wanderbuddy',
+          : providedName ?? (containsBlockedTerm(emailName) ? null : emailName) ?? 'Wanderbuddy',
         nickname: claims.nickname ?? existingUser?.nickname ?? null,
-        picture: existingUser?.contentRestricted ? null : existingUser?.picture ?? claims.picture ?? null,
+        // A provider picture is never published directly; it is copied and queued for review.
+        picture: existingUser?.contentRestricted ? null : existingUser?.picture ?? null,
         sid: claims.sid ?? existingUser?.sid ?? null,
         sub: claims.sub,
         onboardingCompleted: existingUser?.onboardingCompleted ?? false,
@@ -134,9 +139,15 @@ async function upsertExternalUser(claims = {}) {
       } else if (Object.keys(entry).some(key => existingUser[key] !== entry[key])) {
         await tx.update(ExternalUsers).set(entry).where({ ID: claims.sub });
       }
+      const { isEligibleForProviderPicture } = require('./profile-pictures');
+      importPicture = typeof claims.picture === 'string' && claims.picture
+        && isEligibleForProviderPicture({ ...existingUser, ...entry }, claims.picture);
       return entry;
     });
     if (!entry) return false;
+    // Not awaited: the copy must not delay the login.
+    if (importPicture) require('./profile-pictures').importProviderPicture(claims.sub, claims.picture)
+      .catch(() => console.error('Provider picture import failed'));
     setCachedExternalUserClaims(claims.sub, pickProfileClaimsFromExternalUser(entry));
     return true;
   } catch {

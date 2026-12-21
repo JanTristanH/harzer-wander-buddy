@@ -310,6 +310,8 @@ service api @(requires: 'authenticated-user') {
             name,
             picture,
             onboardingCompleted,
+            // Own profile only: a new picture is waiting for review (see community-safety.js).
+            false as pictureInReview : Boolean,
             false as isFriend : Boolean,
             '[]'  as roles    : String
         };
@@ -340,6 +342,16 @@ service api @(requires: 'authenticated-user') {
         };
     @requires: 'admin'
     entity ContentReports as projection on db.ContentReports;
+    // Profile pictures wait for approval before other users see them.
+    @requires: 'admin'
+    @readonly
+    @cds.redirection.target: false
+    entity PendingProfilePictures as select from db.ExternalUsers {
+        key ID, name, picture, pendingPicture, pendingPictureHash, pendingPictureSince
+    } where pendingPicture is not null;
+    // `picture` and `hash` identify the reviewed version; a changed picture answers 409.
+    @requires: 'admin'
+    action reviewProfilePicture(userId : String, picture : String, hash : String, approve : Boolean) returns String;
 
     action exportMyData() returns LargeString;
     action deleteMyAccount(confirmation : String) returns String;
@@ -378,6 +390,8 @@ service api @(requires: 'authenticated-user') {
         serverTime: Timestamp;
     };
 
+    // READ is narrowed in srv/profile-pictures.js to own images and approved profile pictures
+    // (admins: all). Submitted images cannot be changed.
     @restrict: [
         {
             grant: 'READ',
