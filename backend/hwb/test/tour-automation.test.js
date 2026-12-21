@@ -5,6 +5,7 @@ const {
   selectRoutes,
   validateParameters,
   toTourResult,
+  MIN_BUDGET_SHARE,
 } = require('../srv/tour-automation');
 
 const params = {
@@ -125,11 +126,52 @@ test('global selection deduplicates stamp sets across parking spots and caps at 
   }));
   const selected = selectRoutes([
     ...results,
-    { ...results[7], id: 'faster', duration: 1 },
+    { ...results[7], id: 'detour', duration: 120 },
   ]);
   assert.equal(selected.length, 5);
-  assert.equal(selected[0].id, 'faster');
+  // The same stamps on a round that uses more of the time budget win.
+  assert.equal(selected[0].id, 'detour');
   assert.equal(new Set(selected.map((item) => item.stampIds.join())).size, 5);
+});
+
+test('suggestions fill the time budget and prefer more stamps over the minimum', () => {
+  const route = (id, duration, matchingStampCount) => ({
+    id, stampIds: [id], matchingStampCount, duration, distance: duration * 70,
+  });
+  // Measured from Berlin with three hours: a 3-minute round used to rank first.
+  const routes = [
+    route('mini', 180, 1),
+    route('half', 5520, 1),
+    route('long', 10380, 1),
+    route('full', 10800, 2),
+  ];
+  assert.deepEqual(
+    selectRoutes(routes, { maxDuration: 10800 }).map((item) => item.id),
+    ['full', 'long']
+  );
+  assert.equal(10800 * MIN_BUDGET_SHARE, 6480);
+  // Without any round that reaches the share, the longest rounds come first.
+  assert.deepEqual(
+    selectRoutes([route('mini', 180, 1), route('half', 1260, 1)], { maxDuration: 3600 })
+      .map((item) => item.id),
+    ['half', 'mini']
+  );
+});
+
+test('the search itself drops short rounds once a round fills the budget', () => {
+  const edges = [
+    edge('1', 'p', 'a'),
+    edge('2', 'a', 'p'),
+    edge('3', 'p', 'b', 40),
+    edge('4', 'b', 'c', 20),
+    edge('5', 'c', 'p', 30),
+  ];
+  const routes = calculate({ maxDuration: 100 }, edges, []);
+  assert.deepEqual(routes.map((route) => route.id), ['3;4;5']);
+  assert.deepEqual(
+    calculate({ maxDuration: 60 }, edges, []).map((route) => route.id),
+    ['1;2']
+  );
 });
 
 test('no missing stamps, disconnected graphs and invalid edges yield no routes', () => {

@@ -6,7 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { TourExperience } from "@/components/tour-experience";
 import { useAuth } from "@/lib/auth";
 import { usePointsOfInterestQuery } from "@/lib/queries";
-import { routeName } from "@/lib/tour-automation";
+import { routeName, suggestionNote } from "@/lib/tour-automation";
 import {
   useTourSuggestions,
   type TourSuggestions,
@@ -134,7 +134,7 @@ export function SuggestionResults({
             save.reset();
             onSelect(value);
           }}
-          description={`${suggestions.searchLimited ? "Die Suche wurde begrenzt. Weitere passende Touren sind möglich. " : ""}Zeit und Strecke sind Schätzwerte. Anreise und Pausen bitte zusätzlich einplanen.`}
+          description={suggestionNote(suggestions)}
           primaryLabel={
             guest
               ? "Speichern"

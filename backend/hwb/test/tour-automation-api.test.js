@@ -123,7 +123,18 @@ test('HTTP response preserves nested Tour links, geometry, group counts and glob
     '10.6;51.8;0;10.61;51.81;0;'
   );
   assert.equal(body.searchLimited, false);
+  assert.equal(body.startParkingDistance, 0);
   assert.equal((await SELECT.from('hwb.db.RouteCalculationRequest')).length, 0);
+});
+
+test('a far start reports the distance to the nearest parking spot', async () => {
+  // Berlin: the rounds still start in the Harz, the app explains the trip.
+  const response = await request({ latitudeStart: '52.52', longitudeStart: '13.405' });
+  const body = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(body));
+  assert.ok(body.results.length > 0);
+  assert.ok(body.startParkingDistance > 200000 && body.startParkingDistance < 215000,
+    String(body.startParkingDistance));
 });
 
 test('missing_all selects a different tour and counts no duplicate visits', async () => {

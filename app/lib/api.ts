@@ -625,6 +625,8 @@ export type HikingRouteParameters = {
 export type HikingRouteCalculationResponse = {
   results: HikingRouteResult[];
   searchLimited: boolean;
+  // Straight-line meters from the start to the nearest parking spot.
+  startParkingDistance: number | null;
 };
 
 export type PointOfInterest = {
@@ -2726,6 +2728,7 @@ function normalizeHikingRouteCalculationResponse(rawValue: unknown) {
   const rawResults = Array.isArray(value.results) ? value.results : [];
   return {
     searchLimited: value.searchLimited === true,
+    startParkingDistance: toRoundedNumberOrNull(value.startParkingDistance),
     results: rawResults.map((rawResult) => {
       const result = rawResult as Record<string, unknown>;
       return {

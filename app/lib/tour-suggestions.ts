@@ -16,6 +16,7 @@ export type TourSuggestions = {
   generatedAt: string;
   parameters: HikingRouteParameters;
   searchLimited: boolean;
+  startParkingDistance?: number | null;
   results: HikingRouteResult[];
   savedTourIds: Record<string, string>;
   // The proposal a guest chose before signing in to save it.

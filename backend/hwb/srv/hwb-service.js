@@ -1169,14 +1169,23 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
     candidates.push(...result.results);
     searchLimited ||= result.searchLimited;
   }
-  candidates = tourAutomation.selectRoutes(candidates);
+  candidates = tourAutomation.selectRoutes(candidates, { maxDuration: params.maxDuration });
   const ids = [...new Set(candidates.flatMap(route => route.path.map(edge => edge.ID)))];
   const geometry = ids.length ? await SELECT.from(db.TravelTimes).columns('ID', 'positionString')
     .where({ ID: { in: ids } }) : [];
   const geometryById = new Map(
     geometry.map(edge => [edge.ID, { ...edge, positionString: compactPositionString(edge.positionString) }])
   );
-  return { results: candidates.map(route => tourAutomation.toTourResult(route, geometryById)), searchLimited };
+  // Rounds start at the nearest parking spot. The trip there is not part of the
+  // walking time, so the app tells far-away starts (e.g. Berlin) how far it is.
+  const startParkingDistance = Math.round(Math.min(...parking.map(spot => distanceInMeters(
+    Number(params.latitudeStart), Number(params.longitudeStart),
+    Number(spot.latitude), Number(spot.longitude)))));
+  return {
+    results: candidates.map(route => tourAutomation.toTourResult(route, geometryById)),
+    searchLimited,
+    startParkingDistance: Number.isFinite(startParkingDistance) ? startParkingDistance : null,
+  };
 }
 
 async function getRouteToStampFromPosition(req) {
@@ -1324,7 +1333,7 @@ async function determineStartingParking(params) {
     ID, latitude: params.latitudeStart, longitude: params.longitudeStart
   });
   try {
-    return await SELECT.from(NeighborsCalculationRequestParking).where({ ID }).limit(2);
+    return await SELECT.from(NeighborsCalculationRequestParking).where({ ID }).limit(5);
   } finally {
     await DELETE.from(RouteCalculationRequest).where({ ID });
   }

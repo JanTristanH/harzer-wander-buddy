@@ -21,6 +21,7 @@ test('uses a typed OData function URL and retains ranked geometry and group metr
     ok: true,
     json: async () => ({
       searchLimited: true,
+      startParkingDistance: '166521.4',
       results: [
         {
           id: 'edge-1;edge-2',
@@ -63,6 +64,7 @@ test('uses a typed OData function URL and retains ranked geometry and group metr
       "groupFilterStampings='friend''with#space'"
     );
     expect(response.searchLimited).toBe(true);
+    expect(response.startParkingDistance).toBe(166521);
     expect(response.results[0]).toMatchObject({
       id: 'edge-1;edge-2',
       matchingStampCount: 2,
