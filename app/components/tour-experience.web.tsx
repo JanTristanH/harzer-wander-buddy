@@ -36,6 +36,7 @@ type Props = {
   error?: string;
   notification?: string;
   onParameters?: () => void;
+  parametersLabel?: string;
   description?: string;
   secondaryLabel?: string;
   onSecondary?: () => void;
@@ -57,6 +58,7 @@ export function TourExperience({
   error,
   notification,
   onParameters,
+  parametersLabel = "Parameter ändern",
   secondaryLabel,
   onSecondary,
   description,
@@ -265,7 +267,7 @@ export function TourExperience({
             <span style={{ fontSize: 12, fontWeight: 700, color: green }}>
               {title
                 ? "Gespeicherte Tour"
-                : `${route.matchingStampCount} ${(route.groupSize ?? 1) > 1 ? "passende" : "neue"} Stempel`}
+                : `${route.matchingStampCount} ${(route.groupSize ?? 1) > 1 ? "passende" : route.matchingStampCount === 1 ? "neuer" : "neue"} Stempel`}
             </span>
             <span style={{ fontSize: 12, color: "#596553" }}>
               Tour & Stationen {expanded ? "⌄" : "⌃"}
@@ -552,7 +554,7 @@ export function TourExperience({
                 marginTop: 3,
               }}
             >
-              Parameter ändern
+              {parametersLabel}
             </button>
           )}
         </footer>

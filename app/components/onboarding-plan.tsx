@@ -78,22 +78,6 @@ export function HikingStyleChoices({ selected, inline, disabled, onSelect, allow
   );
 }
 
-export function OnboardingPlanPreview({ style }: { style: HikingStyle | null }) {
-  return (
-    <View style={styles.preview}>
-      <View style={styles.icon}>
-        <Feather name={style ? hikingStyles[style].icon : 'map'} size={22} color="#315B43" />
-      </View>
-      <View style={styles.body}>
-        <Text style={styles.title}>{style ? hikingStyles[style].title : 'Stempelstellen entdecken'}</Text>
-        <Text style={styles.description}>
-          {style ? planDetails(style) : 'Entdecke die Stempelstellen im Harz und such dir ein Ziel aus.'}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   choices: { gap: 8 },
   choice: { backgroundColor: '#FFFEF9', borderColor: '#D6DEC9', borderWidth: 1, borderRadius: 17 },
@@ -113,9 +97,5 @@ const styles = StyleSheet.create({
   inlineDetails: {
     color: '#294D3B', fontSize: 13, fontWeight: '600', lineHeight: 18,
     marginHorizontal: 12, paddingTop: 7, paddingBottom: 9, borderTopWidth: 1, borderColor: '#C4D3B9',
-  },
-  preview: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFEF9', borderRadius: 19,
-    borderWidth: 1, borderColor: '#D6DEC9', padding: 14,
   },
 });

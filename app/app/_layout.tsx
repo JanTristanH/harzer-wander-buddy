@@ -124,9 +124,11 @@ function OnboardingRouteSync() {
       return;
     }
     if (rootSegment === 'onboarding' || rootSegment === 'login') return;
+    // A round planned as a guest is saved there first; it leads on to the onboarding.
+    if (rootSegment === 'tours' && segments[1] === 'automatic') return;
 
     router.replace('/onboarding' as never);
-  }, [legacy.dismissed, legacy.isResolved, legacy.offer, needsOnboarding, rootSegment, router]);
+  }, [legacy.dismissed, legacy.isResolved, legacy.offer, needsOnboarding, rootSegment, router, segments]);
 
   return null;
 }

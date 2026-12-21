@@ -31,7 +31,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { LegalLinks } from '@/components/legal-links';
 import { OnboardingBuddy } from '@/components/onboarding-buddy';
-import { OnboardingPlanPreview } from '@/components/onboarding-plan';
 import { FriendsList } from '@/components/friends-list';
 import { FriendSearchModal } from '@/components/friend-search-modal';
 import { useFriendSearch } from '@/lib/use-friend-search';
@@ -64,7 +63,7 @@ const DEFAULT_AVATARS = [
   { id: 'lynx', label: 'Luchs', source: require('@/assets/images/avatars/lynx.webp') },
 ] as const;
 const STEPS = {
-  welcome: { label: 'Willkommen', icon: 'map', title: 'Deine erste Stempelrunde im Harz', copy: 'Entdecke, wie Buddy aus deinem Zeitbudget und einem Startpunkt eine Wanderrunde mit Rückweg plant.' },
+  welcome: { label: 'Willkommen', icon: 'map', title: 'Deine erste Stempelrunde im Harz', copy: 'Entdecke, wie Buddy aus einem Startpunkt und deinem Wandertyp eine Wanderrunde mit Rückweg plant.' },
   demo: { label: 'Beispielrunde', icon: 'navigation', title: 'So könnte deine Runde aussehen', copy: 'Du wählst Startpunkt und Wandertyp. Buddy sucht eine passende Runde und plant den Rückweg mit ein.' },
   name: { label: 'Dein Name', icon: 'edit-3', title: 'Wie dürfen wir dich nennen?', copy: 'Mit diesem Namen finden dich deine Wanderbuddies in der App.' },
   avatar: { label: 'Dein Avatar', icon: 'image', title: 'Welcher Buddy bist du?', copy: 'Wähle dein Profilbild. Du kannst auch ohne Avatar starten.' },
@@ -146,7 +145,11 @@ export default function OnboardingScreen() {
   const [scanning, setScanning] = useState(false);
   const [hasImportedStamps, setHasImportedStamps] = useState(false);
   const isFocused = useIsFocused();
-  const { variant: requestedVariant } = useLocalSearchParams<{ variant?: string }>();
+  const { variant: requestedVariant, profile } = useLocalSearchParams<{ variant?: string; profile?: string }>();
+  // Coming from the round planned as a guest: the profile steps follow, with a
+  // note when that round was saved.
+  const savedGuestTour = profile === 'saved';
+  const startAtProfile = savedGuestTour || profile === '1';
   const explicitVariant = requestedVariant === 'a' || requestedVariant === 'b';
   const queryClient = useQueryClient();
   const {
@@ -164,12 +167,10 @@ export default function OnboardingScreen() {
   const claims = useIdTokenClaims<LoginClaims>();
   const [restoredVariant, setRestoredVariant] = useState<'a' | 'b'>('a');
   const variant = explicitVariant ? requestedVariant : restoredVariant;
-  const [step, setStep] = useState<Step>('welcome');
+  const [step, setStep] = useState<Step>(startAtProfile ? 'name' : 'welcome');
   const [draftReady, setDraftReady] = useState(false);
-  const [skipTour, setSkipTour] = useState(false);
+  const [skipTour, setSkipTour] = useState(startAtProfile);
   const [wantsProfile, setWantsProfile] = useState(false);
-  // A round planned as a guest and moved to this account after signing in.
-  const [hasGuestTour, setHasGuestTour] = useState(false);
   const actionPending = useRef(false);
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
   const [isAdvancing, setIsAdvancing] = useState(false);
@@ -225,7 +226,7 @@ export default function OnboardingScreen() {
   const completesHere = step === 'friends' || (isPlanStep && !includeProfile);
   const isRestoringDraft = isAuthenticated && !draftReady;
   const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
-  const plannerLabel = skipTour ? 'Zu den Stempelstellen' : hasGuestTour ? 'Zu deiner Tour' : 'Zur Tourenplanung';
+  const plannerLabel = startAtProfile ? 'Zu deinen Touren' : skipTour ? 'Zu den Stempelstellen' : 'Zur Tourenplanung';
   // Guests plan their first round before signing in and sign in to save it.
   const guestPlans = isPlanStep && !isAuthenticated;
   // Login failures belong to /login. The profile steps also use authError for local save failures.
@@ -246,13 +247,13 @@ export default function OnboardingScreen() {
       const adoptedTour = !!userId &&
         await adoptGuestTourSuggestions(queryClient, userId).catch(() => false);
       if (!active) return;
-      if (adoptedTour && hasCompletedOnboarding) {
-        // Returning accounts go straight back to the planned round to save it.
+      if (adoptedTour) {
+        // The guest already chose to save: the round is saved right away,
+        // new accounts set up their profile afterwards.
         void clearOnboardingPlanDraft().catch(() => {});
-        router.replace({ pathname: '/tours/automatic', params: { onboarding: '1', resume: '1' } });
+        router.replace({ pathname: '/tours/automatic', params: { onboarding: '1', resume: '1', autosave: '1' } });
         return;
       }
-      setHasGuestTour(adoptedTour);
       // Bind a guest draft to this account so no later account can resume it;
       // without a known account it is consumed instead.
       const stored = accountId ? saveOnboardingPlanDraft(draft, accountId) : clearOnboardingPlanDraft();
@@ -554,10 +555,12 @@ export default function OnboardingScreen() {
     if (!isAuthenticated) throw new Error('Bitte melde dich erneut an.');
     if (!hasCompletedOnboarding) await completeOnboarding();
     await clearOnboardingPlanDraft().catch(() => {});
-    if (skipTour) {
+    if (startAtProfile) {
+      router.replace('/(tabs)/tours');
+    } else if (skipTour) {
       router.replace('/(tabs)');
     } else {
-      router.replace({ pathname: '/tours/automatic', params: { onboarding: '1', ...(hasGuestTour ? { resume: '1' } : {}) } });
+      router.replace({ pathname: '/tours/automatic', params: { onboarding: '1' } });
     }
   };
 
@@ -763,7 +766,23 @@ export default function OnboardingScreen() {
               {currentStep.copy}
             </Text>
 
-            {step === 'demo' ? <OnboardingPlanPreview style="collect" /> : null}
+            {step === 'demo' ? <View style={styles.inputCard}>
+              {[
+                { icon: 'map-pin', text: 'Startpunkt wählen' },
+                { icon: 'compass', text: 'Wandertyp wählen' },
+                { icon: 'bookmark', text: 'Runde ansehen und speichern' },
+              ].map((item, index) => (
+                <View key={item.text} style={styles.infoRow}>
+                  <Feather name={item.icon as 'map-pin'} size={20} color="#315B43" />
+                  <Text style={styles.cardCopy}>{`${index + 1}. ${item.text}`}</Text>
+                </View>
+              ))}
+            </View> : null}
+            {step === 'name' && savedGuestTour ? (
+              <Text accessibilityLiveRegion="polite" style={styles.savedNote}>
+                Deine Runde ist in „Meine Touren“ gespeichert. Richte jetzt noch kurz dein Profil ein.
+              </Text>
+            ) : null}
             {errorMessage ? <Text accessibilityRole="alert" style={styles.errorText}>{errorMessage}</Text> : null}
             {step === 'name' ? <View style={styles.inputCard}>
               <Text style={styles.inputLabel}>Dein Anzeigename</Text>
@@ -845,8 +864,7 @@ export default function OnboardingScreen() {
               label={isAdvancing ? 'Wird vorbereitet…' : actionLabel}
               onPress={() => void handleAdvance()} variant="primary" style={styles.bottomButton}
             />
-            {/* Skipping would discard a round planned as a guest. */}
-            {includeProfile && !hasGuestTour && (step === 'welcome' || step === 'demo') ? (
+            {includeProfile && (step === 'welcome' || step === 'demo') ? (
               <>
                 <ActionButton disabled={busy} label="Beispielrunde überspringen" onPress={skipSampleTour} />
                 <Text style={styles.footerNote}>Eine Runde planen kannst du jederzeit später unter Touren.</Text>
@@ -925,6 +943,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
+  },
+  savedNote: {
+    color: '#2e6b4b',
+    fontSize: 14,
+    fontWeight: '600',
+    lineHeight: 20,
   },
   cardCopy: {
     color: Design.color.muted,

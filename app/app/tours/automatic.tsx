@@ -45,8 +45,8 @@ type Start = { latitude: number; longitude: number; name: string };
 
 export default function AutomaticTourScreen() {
   const router = useRouter();
-  const { onboarding, resume } = useLocalSearchParams<{ onboarding?: string; resume?: string }>();
-  const { isAuthenticated, canPerformWrites, isOffline } = useAuth();
+  const { onboarding, resume, autosave } = useLocalSearchParams<{ onboarding?: string; resume?: string; autosave?: string }>();
+  const { isAuthenticated, canPerformWrites, isOffline, hasCompletedOnboarding } = useAuth();
   // The onboarding plans a solo round from a hiking style instead of the time dial
   // and skips the group question; guests may plan there too, saving needs an account.
   const fromOnboarding = onboarding === '1';
@@ -56,7 +56,8 @@ export default function AutomaticTourScreen() {
     : ['Start', 'Zeit', 'Für wen', 'Vorschläge'];
   const resultStep = stepLabels.length;
   const closePlanner = () => {
-    if (guest) router.replace('/onboarding');
+    // Guests return to the sample round they came from.
+    if (guest) { if (router.canGoBack()) router.back(); else router.replace('/onboarding'); }
     else if (fromOnboarding || !router.canGoBack()) router.replace('/(tabs)/tours');
     else router.back();
   };
@@ -232,7 +233,7 @@ export default function AutomaticTourScreen() {
       />
     );
 
-  if (step === resultStep && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} /></Animated.View>;
+  if (step === resultStep && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} fromOnboarding={fromOnboarding} autoSave={autosave === '1' && resume === '1'} onFinish={fromOnboarding && isAuthenticated && !hasCompletedOnboarding ? (saved) => router.replace({ pathname: '/onboarding', params: { profile: saved ? 'saved' : '1' } }) : undefined} /></Animated.View>;
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <BuddyBackdrop />
@@ -255,7 +256,7 @@ export default function AutomaticTourScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
-                step > 1 ? 'Vorheriger Schritt' : 'Zurück zu Touren'
+                step > 1 ? 'Vorheriger Schritt' : guest ? 'Zurück zur Beispielrunde' : 'Zurück zu Touren'
               }
               disabled={busy}
               onPress={() => (step > 1 ? setStep(step - 1) : closePlanner())}

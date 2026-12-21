@@ -20,18 +20,21 @@ let mockSelectedFriends: string[] = [];
 let mockSuggestions: TourSuggestions | undefined;
 let mockOnboarding: string | undefined;
 let mockResume: string | undefined;
+let mockAutosave: string | undefined;
+let mockCompletedOnboarding = true;
 let mockAuthenticated = true;
 const mockGenerate = jest.fn();
 const mockSave = jest.fn();
 jest.mock("expo-router", () => {
   const router = { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true };
-  return { useRouter: () => router, useLocalSearchParams: () => ({ onboarding: mockOnboarding, resume: mockResume }) };
+  return { useRouter: () => router, useLocalSearchParams: () => ({ onboarding: mockOnboarding, resume: mockResume, autosave: mockAutosave }) };
 });
 jest.mock("@/lib/auth", () => ({
   useAuth: () => ({
     isAuthenticated: mockAuthenticated,
     canPerformWrites: mockAuthenticated,
     isOffline: false,
+    hasCompletedOnboarding: mockCompletedOnboarding,
     accessToken: "token",
   }),
 }));
@@ -180,6 +183,8 @@ beforeEach(() => {
   mockSuggestions = undefined;
   mockOnboarding = undefined;
   mockResume = undefined;
+  mockAutosave = undefined;
+  mockCompletedOnboarding = true;
   mockAuthenticated = true;
   jest
     .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
@@ -299,6 +304,36 @@ test("guests from the onboarding plan a solo round and sign in to save it", asyn
   fireEvent.press(screen.getByText("Registrieren"));
   await waitFor(() => expect(useRouter().push).toHaveBeenCalledWith({ pathname: "/login", params: { mode: "signup" } }));
   expect(mockSave).not.toHaveBeenCalled();
+});
+
+test("in the onboarding guests can skip saving instead of changing the parameters", async () => {
+  mockAuthenticated = false;
+  mockOnboarding = "1";
+  render(<AutomaticTourScreen />);
+  await openStepTwo();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  expect(await screen.findByText("Keine Tour speichern")).toBeTruthy();
+  expect(screen.queryByText("Parameter ändern")).toBeNull();
+  await act(async () => fireEvent.press(screen.getByText("Keine Tour speichern")));
+  await waitFor(() => expect(useRouter().replace).toHaveBeenCalledWith("/(tabs)"));
+  expect(mockSave).not.toHaveBeenCalled();
+});
+
+test("after signing in to save, a new account's round is saved once and the profile follows", async () => {
+  mockOnboarding = "1";
+  mockResume = "1";
+  mockAutosave = "1";
+  mockCompletedOnboarding = false;
+  await mockGenerate({
+    maxDepth: 12, maxDuration: 7200, maxDistance: 20000, minStampCount: 2, allowDriveInRoute: false,
+    latitudeStart: "51.8", longitudeStart: "10.6", groupFilterStampings: "", groupMode: "missing_any",
+  });
+  render(<AutomaticTourScreen />);
+  expect(await screen.findByText("In „Meine Touren“ gespeichert")).toBeTruthy();
+  expect(mockSave).toHaveBeenCalledTimes(1);
+  fireEvent.press(screen.getByText("Weiter zum Profil"));
+  expect(useRouter().replace).toHaveBeenCalledWith({ pathname: "/onboarding", params: { profile: "saved" } });
+  expect(mockSave).toHaveBeenCalledTimes(1);
 });
 
 test("guests outside the onboarding still need to sign in to plan", () => {

@@ -51,6 +51,8 @@ it('opens the registration first when a guest wants to save a planned round', ()
   render(<LoginScreen />);
   expect(screen.getByRole('tab', { name: 'Registrieren', selected: true })).toBeTruthy();
   expect(screen.getByText('Dein neues Konto')).toBeTruthy();
+  expect(screen.getByText('Deine Runde wartet')).toBeTruthy();
+  expect(screen.queryByText('Neu hier?')).toBeNull();
 });
 
 describe('LoginScreen user interaction', () => {

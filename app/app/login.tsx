@@ -276,7 +276,14 @@ function LiveLoginScreen() {
           ) : null}
 
           <Text style={styles.copy}>Dein Profilname und Profilbild sind für andere angemeldete Nutzer auffindbar. Informationen über Standort, Kontodaten und Löschung findest du unter Datenschutz.</Text>
-          {!hasCompletedOnboarding ? (
+          {requestedMode ? (
+            <View style={styles.noteCard}>
+              <Text style={styles.noteTitle}>Deine Runde wartet</Text>
+              <Text style={styles.noteCopy}>
+                Nach der Anmeldung wird deine geplante Runde in „Meine Touren“ gespeichert.
+              </Text>
+            </View>
+          ) : !hasCompletedOnboarding ? (
             <View style={styles.noteCard}>
               <Text style={styles.noteTitle}>Neu hier?</Text>
               <Text style={styles.noteCopy}>

@@ -11,7 +11,11 @@ import {
   useTourSuggestions,
   type TourSuggestions,
 } from "@/lib/tour-suggestions";
-import { rememberGuestTourSelection } from "@/lib/guest-tour-suggestions";
+import {
+  clearGuestTourSuggestions,
+  rememberGuestTourSelection,
+} from "@/lib/guest-tour-suggestions";
+import { clearOnboardingPlanDraft } from "@/lib/onboarding-plan-draft";
 import { AccountRequiredDialog } from "@/components/account-required-dialog";
 import { BuddyBackdrop } from "@/components/page-shell";
 export function SuggestionResults({
@@ -20,23 +24,57 @@ export function SuggestionResults({
   onSelect,
   onBack,
   onParameters,
+  fromOnboarding = false,
+  autoSave = false,
+  onFinish,
 }: {
   suggestions: TourSuggestions;
   index: number;
   onSelect: (index: number) => void;
   onBack: () => void;
   onParameters: () => void;
+  // The onboarding offers to skip saving instead of changing the parameters.
+  fromOnboarding?: boolean;
+  // Saves the shown round once, e.g. after a guest signed in to save it.
+  autoSave?: boolean;
+  // Where to continue after saving; the tour list by default.
+  onFinish?: (saved: boolean) => void;
 }) {
   const router = useRouter();
   const { save } = useTourSuggestions();
   const { canPerformWrites, isAuthenticated } = useAuth();
   // A guest's round from the onboarding is saved after signing in; it is kept until then.
   const guest = !isAuthenticated;
-  const finish = () => router.replace((guest ? "/onboarding" : "/tours") as never);
+  const finish = () =>
+    guest
+      ? router.replace("/onboarding" as never)
+      : onFinish
+        ? onFinish(!!savedId)
+        : router.replace("/tours" as never);
+  const skipSaving = async () => {
+    if (guest) {
+      await clearGuestTourSuggestions().catch(() => {});
+      await clearOnboardingPlanDraft().catch(() => {});
+    }
+    if (onFinish) onFinish(false);
+    else router.replace("/(tabs)" as never);
+  };
   const [askAccount, setAskAccount] = React.useState(false);
   const { data: points = [] } = usePointsOfInterestQuery();
   const route = suggestions.results[index];
   const savedId = route ? suggestions.savedTourIds[route.id] : undefined;
+  const autoSaved = React.useRef(false);
+  React.useEffect(() => {
+    if (!autoSave || guest || !route || savedId || !canPerformWrites || autoSaved.current) return;
+    autoSaved.current = true;
+    void save
+      .mutateAsync({
+        route,
+        name: routeName(route, points, index),
+        sessionId: suggestions.sessionId,
+      })
+      .catch(() => {});
+  }, [autoSave, canPerformWrites, guest, index, points, route, save, savedId, suggestions.sessionId]);
   if (!route) return null;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
@@ -99,7 +137,9 @@ export function SuggestionResults({
             guest
               ? "Speichern"
               : savedId
-              ? "Fertig"
+              ? onFinish
+                ? "Weiter zum Profil"
+                : "Fertig"
               : save.isPending
                 ? "Wird gespeichert …"
                 : "Als Tour speichern"
@@ -112,7 +152,14 @@ export function SuggestionResults({
               : undefined
           }
           notification={savedId ? "In „Meine Touren“ gespeichert" : undefined}
-          onParameters={savedId ? undefined : onParameters}
+          onParameters={
+            savedId
+              ? undefined
+              : fromOnboarding
+                ? () => void skipSaving()
+                : onParameters
+          }
+          parametersLabel={fromOnboarding ? "Keine Tour speichern" : undefined}
           secondaryLabel="Tour bearbeiten"
           onSecondary={
             savedId

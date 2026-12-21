@@ -13,6 +13,7 @@ const mockOverview: FriendsOverviewData = { currentUserId: 'test-user', friends:
 const mockReplace = jest.fn();
 const mockPush = jest.fn();
 let mockRequestedVariant: string | undefined;
+let mockProfileParam: string | undefined;
 const mockComplete = jest.fn();
 const mockSetProfile = jest.fn();
 const mockQueryClient = { prefetchQuery: jest.fn().mockResolvedValue(undefined), setQueryData: jest.fn(), invalidateQueries: jest.fn() };
@@ -26,7 +27,7 @@ const mockAuth = { accessToken: 'token', isAuthenticated: true, canPerformWrites
 jest.mock('@/assets/images/avatars/lynx.webp', () => 101);
 jest.mock('@/assets/images/avatars/fox.webp', () => 102);
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }), useLocalSearchParams: () => ({ variant: mockRequestedVariant }), Redirect: () => null, Link: ({ children }: { children: React.ReactNode }) => { const { Text } = jest.requireActual('react-native'); return <Text>{children}</Text>; } }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }), useLocalSearchParams: () => ({ variant: mockRequestedVariant, profile: mockProfileParam }), Redirect: () => null, Link: ({ children }: { children: React.ReactNode }) => { const { Text } = jest.requireActual('react-native'); return <Text>{children}</Text>; } }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 jest.mock('@/components/onboarding-buddy', () => ({ OnboardingBuddy: () => null }));
 jest.mock('@/lib/onboarding-plan-draft', () => ({
@@ -81,6 +82,7 @@ jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'basic' } }));
 beforeEach(() => {
   jest.clearAllMocks();
   mockRequestedVariant = undefined;
+  mockProfileParam = undefined;
   mockAuth.authError = null;
   mockAuth.configError = null;
   mockAuth.canPerformWrites = true;
@@ -527,15 +529,15 @@ test('local profile storage errors remain visible during profile setup', async (
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-test('after sign-in a returning account goes straight back to the round planned as a guest', async () => {
-  mockAuth.hasCompletedOnboarding = true;
+test.each([true, false])('after sign-in the round planned as a guest is saved right away (onboarding done: %s)', async (completed) => {
+  mockAuth.hasCompletedOnboarding = completed;
   jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'a', style: null });
   jest.mocked(adoptGuestTourSuggestions).mockResolvedValue(true);
   await renderOnboarding();
   await act(async () => {});
   expect(adoptGuestTourSuggestions).toHaveBeenCalledWith(mockQueryClient, 'test-user');
   expect(clearOnboardingPlanDraft).toHaveBeenCalled();
-  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1', resume: '1' } });
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1', resume: '1', autosave: '1' } });
   expect(mockComplete).not.toHaveBeenCalled();
 });
 
@@ -552,20 +554,18 @@ test('a guest round is not adopted without a draft to continue, and browsing dis
   expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
 });
 
-test('after sign-in a new account sets up its profile and then returns to its guest round', async () => {
-  jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'a', style: null });
-  jest.mocked(adoptGuestTourSuggestions).mockResolvedValue(true);
+test('after saving its guest round a new account continues with the profile and ends at its tours', async () => {
+  mockProfileParam = 'saved';
   await renderOnboarding();
-  expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'a', style: null }, 'test-user');
-  expect(screen.queryByRole('button', { name: 'Beispielrunde überspringen' })).toBeNull();
-  await advance('Weiter zum Profil');
+  expect(await screen.findByText(/Deine Runde ist in „Meine Touren“ gespeichert/)).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Wie dürfen wir dich nennen?' })).toBeTruthy();
   await advance();
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
-  await advance('Zu deiner Tour');
+  await advance('Zu deinen Touren');
   expect(mockComplete).toHaveBeenCalled();
-  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1', resume: '1' } });
+  expect(mockReplace).toHaveBeenCalledWith('/(tabs)/tours');
 });
 
 test('an explicit variant ignores drafts from the other variant', async () => {
