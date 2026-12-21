@@ -276,12 +276,12 @@ export default function AutomaticTourScreen() {
               <Feather name="x" size={22} color={colors.text} />
             </Pressable>
           </View>
-          {step === resultStep && <Animated.View style={[{padding:24,gap:16}, stepMotion]}><Text style={{color:colors.text}}>{fromOnboarding ? 'Für diesen Wandertyp wurde keine passende Runde gefunden. Wähle einen anderen Wandertyp oder Startpunkt.' : 'Für diese Einstellungen wurde keine passende Runde gefunden. Die Suche kann schrittweise gelockert werden, um trotzdem eine Runde vorzuschlagen.'}</Text>{fromOnboarding ? <PlannerButton title="Anderen Wandertyp wählen" onPress={() => setStep(2)} /> : <><PlannerButton title="Trotzdem etwas vorschlagen" loading={busy} disabled={busy} onPress={() => void generate(true)} /><PlannerButton title="Parameter ändern" secondary onPress={() => setStep(2)} /></>}</Animated.View>}
           <PlannerStepper
             labels={stepLabels}
             step={step}
             onStepPress={busy ? undefined : setStep}
           />
+          {step === resultStep && <Animated.View style={[{padding:24,gap:16}, stepMotion]}><Text style={{color:colors.text}}>{fromOnboarding ? 'Für diesen Wandertyp wurde keine passende Runde gefunden. Wähle einen anderen Wandertyp oder Startpunkt.' : 'Für diese Einstellungen wurde keine passende Runde gefunden. Die Suche kann schrittweise gelockert werden, um trotzdem eine Runde vorzuschlagen.'}</Text>{fromOnboarding ? <PlannerButton title="Anderen Wandertyp wählen" onPress={() => setStep(2)} /> : <><PlannerButton title="Trotzdem etwas vorschlagen" loading={busy} disabled={busy} onPress={() => void generate(true)} /><PlannerButton title="Parameter ändern" secondary onPress={() => setStep(2)} /></>}</Animated.View>}
           <Animated.ScrollView style={stepMotion}
             ref={scrollRef}
             onLayout={revealInput}
