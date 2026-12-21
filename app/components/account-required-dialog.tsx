@@ -6,15 +6,22 @@ import { PageButton } from '@/components/page-shell';
 import { DialogCard } from '@/components/ui/motion';
 import { Fonts } from '@/constants/theme';
 
-/** Asks guests for an account before saving; new users are pointed to registering first. */
+/** Asks guests for an account, e.g. before saving; new users are pointed to registering first. */
 export function AccountRequiredDialog({
   visible,
   onClose,
   onChoose,
+  title = 'Zum Speichern ist ein Konto erforderlich',
+  copy = 'Mit einem kostenlosen Konto landet diese Runde in „Meine Touren“. Deine Planung bleibt erhalten.',
+  onContinueWithout,
 }: {
   visible: boolean;
   onClose: () => void;
   onChoose: (mode: 'signup' | 'login') => void;
+  title?: string;
+  copy?: string;
+  // Offers going on without an account as a third, quiet choice.
+  onContinueWithout?: () => void;
 }) {
   return (
     <Modal animationType="none" onRequestClose={onClose} transparent visible={visible}>
@@ -22,16 +29,19 @@ export function AccountRequiredDialog({
         <Pressable accessibilityLabel="Hinweis schließen" onPress={onClose} style={styles.backdrop} />
         <DialogCard accessibilityViewIsModal style={styles.card}>
           <View style={styles.header}>
-            <Text accessibilityRole="header" style={styles.title}>Zum Speichern ist ein Konto erforderlich</Text>
+            <Text accessibilityRole="header" style={styles.title}>{title}</Text>
             <Pressable accessibilityLabel="Hinweis schließen" accessibilityRole="button" onPress={onClose} style={styles.close}>
               <Feather name="x" size={18} color="#1E2A1E" />
             </Pressable>
           </View>
-          <Text style={styles.copy}>
-            Mit einem kostenlosen Konto landet diese Runde in „Meine Touren“. Deine Planung bleibt erhalten.
-          </Text>
+          <Text style={styles.copy}>{copy}</Text>
           <PageButton label="Registrieren" onPress={() => onChoose('signup')} />
           <PageButton label="Ich habe schon ein Konto" variant="secondary" onPress={() => onChoose('login')} />
+          {onContinueWithout ? (
+            <Pressable accessibilityRole="button" onPress={onContinueWithout} style={styles.quiet}>
+              <Text style={styles.quietLabel}>Ohne Konto weiter</Text>
+            </Pressable>
+          ) : null}
         </DialogCard>
       </View>
     </Modal>
@@ -50,4 +60,6 @@ const styles = StyleSheet.create({
   title: { flex: 1, color: '#1E2A1E', fontFamily: Fonts.serif, fontSize: 21, lineHeight: 26 },
   close: { width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F0E9DD' },
   copy: { color: '#667466', fontFamily: Fonts.sans, fontSize: 15, lineHeight: 22 },
+  quiet: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  quietLabel: { color: '#2e6b4b', fontFamily: Fonts.sans, fontSize: 15 },
 });

@@ -274,7 +274,7 @@ export default function AutomaticTourScreen() {
               <Feather name="x" size={22} color={colors.text} />
             </Pressable>
           </View>
-          {step === resultStep && <Animated.View style={[{padding:24,gap:16}, stepMotion]}><Text style={{color:colors.text}}>Für diese Einstellungen wurde keine passende Runde gefunden. Erhöhe das Zeitbudget oder ändere den Startpunkt.</Text><PlannerButton title="Parameter ändern" onPress={() => setStep(2)} /></Animated.View>}
+          {step === resultStep && <Animated.View style={[{padding:24,gap:16}, stepMotion]}><Text style={{color:colors.text}}>{fromOnboarding ? 'Für diesen Wandertyp wurde keine passende Runde gefunden. Wähle einen anderen Wandertyp oder Startpunkt.' : 'Für diese Einstellungen wurde keine passende Runde gefunden. Erhöhe das Zeitbudget oder ändere den Startpunkt.'}</Text><PlannerButton title={fromOnboarding ? 'Anderen Wandertyp wählen' : 'Parameter ändern'} onPress={() => setStep(2)} /></Animated.View>}
           <PlannerStepper
             labels={stepLabels}
             step={step}

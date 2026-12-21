@@ -302,11 +302,11 @@ test("guests from the onboarding plan a solo round and sign in to save it", asyn
   expect(screen.getByText("Zum Speichern ist ein Konto erforderlich")).toBeTruthy();
   expect(useRouter().push).not.toHaveBeenCalled();
   fireEvent.press(screen.getByText("Registrieren"));
-  await waitFor(() => expect(useRouter().push).toHaveBeenCalledWith({ pathname: "/login", params: { mode: "signup" } }));
+  await waitFor(() => expect(useRouter().push).toHaveBeenCalledWith({ pathname: "/login", params: { mode: "signup", save: "1" } }));
   expect(mockSave).not.toHaveBeenCalled();
 });
 
-test("in the onboarding guests can skip saving instead of changing the parameters", async () => {
+test("in the onboarding guests can skip saving and are still asked for an account", async () => {
   mockAuthenticated = false;
   mockOnboarding = "1";
   render(<AutomaticTourScreen />);
@@ -315,8 +315,22 @@ test("in the onboarding guests can skip saving instead of changing the parameter
   expect(await screen.findByText("Keine Tour speichern")).toBeTruthy();
   expect(screen.queryByText("Parameter ändern")).toBeNull();
   await act(async () => fireEvent.press(screen.getByText("Keine Tour speichern")));
+  expect(screen.getByText("Möchtest du ein Konto anlegen?")).toBeTruthy();
+  expect(useRouter().replace).not.toHaveBeenCalled();
+  await act(async () => fireEvent.press(screen.getByText("Ohne Konto weiter")));
   await waitFor(() => expect(useRouter().replace).toHaveBeenCalledWith("/(tabs)"));
   expect(mockSave).not.toHaveBeenCalled();
+});
+
+test("guests who skip saving can still register, without saving the round", async () => {
+  mockAuthenticated = false;
+  mockOnboarding = "1";
+  render(<AutomaticTourScreen />);
+  await openStepTwo();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  await act(async () => fireEvent.press(await screen.findByText("Keine Tour speichern")));
+  fireEvent.press(screen.getByText("Registrieren"));
+  await waitFor(() => expect(useRouter().push).toHaveBeenCalledWith({ pathname: "/login", params: { mode: "signup" } }));
 });
 
 test("after signing in to save, a new account's round is saved once and the profile follows", async () => {

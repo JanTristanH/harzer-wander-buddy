@@ -51,15 +51,17 @@ export function SuggestionResults({
       : onFinish
         ? onFinish(!!savedId)
         : router.replace("/tours" as never);
+  const discardGuestRound = async () => {
+    await clearGuestTourSuggestions().catch(() => {});
+    await clearOnboardingPlanDraft().catch(() => {});
+  };
   const skipSaving = async () => {
-    if (guest) {
-      await clearGuestTourSuggestions().catch(() => {});
-      await clearOnboardingPlanDraft().catch(() => {});
-    }
+    if (guest) return setAskAccount("skip");
     if (onFinish) onFinish(false);
     else router.replace("/(tabs)" as never);
   };
-  const [askAccount, setAskAccount] = React.useState(false);
+  // Why a guest is asked for an account: to save the round, or after skipping it.
+  const [askAccount, setAskAccount] = React.useState<"save" | "skip" | null>(null);
   const { data: points = [] } = usePointsOfInterestQuery();
   const route = suggestions.results[index];
   const savedId = route ? suggestions.savedTourIds[route.id] : undefined;
@@ -171,7 +173,7 @@ export function SuggestionResults({
               : undefined
           }
           onPrimary={() => {
-            if (guest) return setAskAccount(true);
+            if (guest) return setAskAccount("save");
             if (savedId) return finish();
             void save
               .mutateAsync({
@@ -184,14 +186,31 @@ export function SuggestionResults({
         />
       </View>
       <AccountRequiredDialog
-        visible={askAccount}
-        onClose={() => setAskAccount(false)}
+        visible={askAccount !== null}
+        onClose={() => setAskAccount(null)}
+        {...(askAccount === "skip"
+          ? {
+              title: "Möchtest du ein Konto anlegen?",
+              copy: "Mit einem kostenlosen Konto planst und speicherst du Touren und sammelst deine Stempel.",
+              onContinueWithout: () => {
+                setAskAccount(null);
+                void discardGuestRound().finally(() => router.replace("/(tabs)" as never));
+              },
+            }
+          : {})}
         onChoose={(mode) => {
-          setAskAccount(false);
+          const reason = askAccount;
+          setAskAccount(null);
+          if (reason === "skip") {
+            // The skipped round is not saved after signing in.
+            void discardGuestRound().finally(() =>
+              router.push({ pathname: "/login", params: { mode } } as never));
+            return;
+          }
           // Reopens this proposal after signing in; storage errors only lose the selection.
           void rememberGuestTourSelection(index)
             .catch(() => {})
-            .finally(() => router.push({ pathname: "/login", params: { mode } } as never));
+            .finally(() => router.push({ pathname: "/login", params: { mode, save: "1" } } as never));
         }}
       />
     </SafeAreaView>

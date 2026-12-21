@@ -55,7 +55,7 @@ function LiveLoginScreen() {
   const [username, setUsername] = useState('');
   const [passwords, setPasswords] = useState({ login: '', signup: '', recovery: '' });
   // Guests who want to save a planned round open the registration first.
-  const { mode: requestedMode } = useLocalSearchParams<{ mode?: string }>();
+  const { mode: requestedMode, save: savingRound } = useLocalSearchParams<{ mode?: string; save?: string }>();
   const [tab, setTab] = useState<AccountTab>(requestedMode === 'signup' ? 'signup' : 'login');
   const [feedbackMode, setFeedbackMode] = useState<FormMode>('login');
   const isBasic = appConfig.authMode === 'basic';
@@ -276,7 +276,7 @@ function LiveLoginScreen() {
           ) : null}
 
           <Text style={styles.copy}>Dein Profilname und Profilbild sind für andere angemeldete Nutzer auffindbar. Informationen über Standort, Kontodaten und Löschung findest du unter Datenschutz.</Text>
-          {requestedMode ? (
+          {savingRound === '1' ? (
             <View style={styles.noteCard}>
               <Text style={styles.noteTitle}>Deine Runde wartet</Text>
               <Text style={styles.noteCopy}>
