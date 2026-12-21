@@ -30,6 +30,7 @@ import { clearOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { clearGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
 import { getSupabase, supabaseStorageKey } from '@/lib/supabase';
 if (typeof WebBrowser.maybeCompleteAuthSession === 'function') WebBrowser.maybeCompleteAuthSession();
+const CONFIRMATION_COOLDOWN_MS = 90_000;
 type SessionMode = 'online' | 'offline_grace';
 type AuthContextValue = {
   accessToken: string | null;
@@ -48,6 +49,8 @@ type AuthContextValue = {
   configError: string | null;
   login: (username?: string, password?: string) => Promise<void>;
   signup: (email?: string, password?: string) => Promise<void>;
+  pendingConfirmation?: { email: string; resendAt: number } | null;
+  resendConfirmation?: () => Promise<void>;
   resetPassword?: (email: string) => Promise<void>;
   updatePassword?: (password: string) => Promise<void>;
   loginWithProvider?: (provider: string) => Promise<void>;
@@ -231,10 +234,12 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const [busy, setBusy] = useState(false);
   const actionPending = useRef(false);
   const [authError, setError] = useState<string | null>(null);
+  const [pendingConfirmation, setPendingConfirmation] = useState<AuthContextValue['pendingConfirmation']>(null);
   const [authNotice, setNotice] = useState<string | null>(null);
   const clearAuthFeedback = useCallback(() => {
     setError(null);
     setNotice(null);
+    setPendingConfirmation(null);
   }, []);
   const [passwordRecovery, setRecovery] = useState(false);
   const live = useRef<Session | null>(null);
@@ -509,12 +514,27 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       signedOut.current = false;
       const { error } = await getSupabase().auth.signInWithPassword({ email, password });
       if (error?.code === 'invalid_credentials') setError(INVALID_CREDENTIALS);
+      else if (error?.code === 'email_not_confirmed') setError('Bitte bestätige zuerst deine E-Mail-Adresse. Schau auch im Spam-Ordner nach.');
       else if (error) throw error;
     }),
     signup: (email = '', password = '') => run(async () => {
       signedOut.current = false;
-      const { error } = await getSupabase().auth.signUp({ email, password, options: { emailRedirectTo: redirectUri } });
-      if (error) throw error; setNotice('Bitte bestätige deine E-Mail-Adresse über den zugesandten Link auf diesem Gerät.');
+      const { data, error } = await getSupabase().auth.signUp({ email, password, options: { emailRedirectTo: redirectUri } });
+      if (error) throw error;
+      if (!data.session) setPendingConfirmation({ email, resendAt: Date.now() + CONFIRMATION_COOLDOWN_MS });
+    }),
+    pendingConfirmation,
+    resendConfirmation: () => run(async () => {
+      if (!pendingConfirmation || Date.now() < pendingConfirmation.resendAt) return;
+      const { email } = pendingConfirmation;
+      const { error } = await getSupabase().auth.resend({ type: 'signup', email, options: { emailRedirectTo: redirectUri } });
+      if (error) {
+        setError('Die E-Mail konnte nicht erneut gesendet werden. Bitte versuche es später noch einmal.');
+        return;
+      }
+      const resendAt = Date.now() + CONFIRMATION_COOLDOWN_MS;
+      setPendingConfirmation(current => current === pendingConfirmation ? { email, resendAt } : current);
+      setNotice('Wir haben die E-Mail erneut gesendet.');
     }),
     resetPassword: email => run(async () => {
       const { error } = await getSupabase().auth.resetPasswordForEmail(email, { redirectTo: redirectUri });
