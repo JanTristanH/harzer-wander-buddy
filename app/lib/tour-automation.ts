@@ -181,12 +181,19 @@ export function suggestionNote(
       : '';
   // Only mention what the proposal really gives up against the request.
   const fewerStamps = relaxation?.reasons.includes('fewerStamps') && parameters && firstRoute
+    && firstRoute.matchingStampCount < parameters.minStampCount
     ? `Gesucht waren ${parameters.minStampCount} Stempel – gefunden wurden ${firstRoute.matchingStampCount}. `
     : '';
   const longerDuration = relaxation?.reasons.includes('longerDuration')
     && parameters && firstRoute && firstRoute.duration != null
     && firstRoute.duration > parameters.maxDuration
     ? `Die Runde dauert mit rund ${formatTourDuration(firstRoute.duration)} länger als die gewünschte Zeit. `
+    : '';
+  // The distance ladder lifts the walking distance without a separate reason;
+  // the note only mentions it when the round really walks farther.
+  const longerDistance = relaxation && parameters && firstRoute
+    && firstRoute.distance != null && firstRoute.distance > parameters.maxDistance
+    ? `Die Runde ist mit rund ${formatTourDistance(firstRoute.distance)} länger als die gewünschte Strecke. `
     : '';
   const alreadyStamped = relaxation?.reasons.includes('alreadyStamped')
     ? parameters?.groupFilterStampings
@@ -196,5 +203,5 @@ export function suggestionNote(
   const limited = searchLimited
     ? 'Die Suche wurde begrenzt. Weitere passende Touren sind möglich. '
     : '';
-  return `${farStart}${fewerStamps}${longerDuration}${alreadyStamped}${limited}Zeit und Strecke sind Schätzwerte. Anreise und Pausen bitte zusätzlich einplanen.`;
+  return `${farStart}${fewerStamps}${longerDuration}${longerDistance}${alreadyStamped}${limited}Zeit und Strecke sind Schätzwerte. Anreise und Pausen bitte zusätzlich einplanen.`;
 }

@@ -188,7 +188,8 @@ function relaxationStages(params, { guest } = {}) {
     ...(relaxedStamps
       ? [{ stage: 2, reasons: ['moreParking', 'fewerStamps'], parkingLimit: MORE_PARKING_LIMIT, minStampCount: 1 }]
       : []),
-    // 3: search farther away, keeping the desired duration and distance.
+    // 3: search farther away with more start spots and the lifted walking
+    // distance of the decision above, keeping the desired duration.
     { stage: 3, reasons: ['moreParking', 'fartherStart', ...stampReason], ...farther },
   ];
   const longerReasons = ['moreParking', 'fartherStart', 'longerDuration', ...stampReason];

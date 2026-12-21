@@ -1186,6 +1186,9 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
     const attemptParams = { ...params, ...attempt };
     const found = [];
     for (const start of parking.slice(0, attempt.parkingLimit ?? START_PARKING_LIMIT)) {
+      // A fully relaxed ladder runs many searches; yield between them so one
+      // request cannot block the event loop for everyone else.
+      await new Promise(setImmediate);
       const result = tourAutomation.findRoutes({ ...attemptParams, startId: start.NeighborsID },
         edges, stampings, groupUserIds, currentUserId, regularKeys);
       found.push(...result.results);
