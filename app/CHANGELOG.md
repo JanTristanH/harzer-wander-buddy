@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.6.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.5.0...app-v2.6.0) (2026-12-21)
+
+
+### Features
+
+* **app:** Erste Tour im Onboarding schon vor der Anmeldung planen ([#350](https://github.com/JanTristanH/harzer-wander-buddy/issues/350)) ([1eea5f0](https://github.com/JanTristanH/harzer-wander-buddy/commit/1eea5f06e96c4dbf1ae3b66b3063804d237bd5f3))
+* **app:** Nach Kontoübernahme auf das Löschen der alten App hinweisen ([#348](https://github.com/JanTristanH/harzer-wander-buddy/issues/348)) ([ab08318](https://github.com/JanTristanH/harzer-wander-buddy/commit/ab08318d891921222a8f6489c3d340c5cbb76668))
+* **app:** Profilbilder in der Tourenübersicht anzeigen ([#347](https://github.com/JanTristanH/harzer-wander-buddy/issues/347)) ([d602b27](https://github.com/JanTristanH/harzer-wander-buddy/commit/d602b27ec9d1a175b9052d3e009046cb2b675962))
+* **app:** Tour-Ersteller verlinken und eigene Person mit „(Du)“ kennzeichnen ([#352](https://github.com/JanTristanH/harzer-wander-buddy/issues/352)) ([b256279](https://github.com/JanTristanH/harzer-wander-buddy/commit/b2562790f75304748b0f8ae1a88e1c3d28dea04e))
+
+
+### Bug Fixes
+
+* **app:** Aktionen und Besuchsstatus im Stempelvergleich verdeutlichen ([#357](https://github.com/JanTristanH/harzer-wander-buddy/issues/357)) ([f69adca](https://github.com/JanTristanH/harzer-wander-buddy/commit/f69adca08012ed980020115dbae93ec0cb33edc8))
+* **app:** Besuchsfilter beim Öffnen eines Stempels beibehalten ([#349](https://github.com/JanTristanH/harzer-wander-buddy/issues/349)) ([557e463](https://github.com/JanTristanH/harzer-wander-buddy/commit/557e4637ca614afe39c455bc85e775a61b487566))
+* **app:** Gedrehte Heftfotos beim Scan automatisch ausrichten ([#351](https://github.com/JanTristanH/harzer-wander-buddy/issues/351)) ([a7fa556](https://github.com/JanTristanH/harzer-wander-buddy/commit/a7fa55678b16544ec7ca57437193dfe99b6e44a2))
+* **app:** Profilrahmen um das Profilbild legen ([#355](https://github.com/JanTristanH/harzer-wander-buddy/issues/355)) ([1ad0b2a](https://github.com/JanTristanH/harzer-wander-buddy/commit/1ad0b2ae7ba04af153f6170bc29e200d44b192f3))
+* **app:** Tour-Marker in der Tourenautomatik wie auf der Hauptkarte darstellen ([#354](https://github.com/JanTristanH/harzer-wander-buddy/issues/354)) ([8cc6d9e](https://github.com/JanTristanH/harzer-wander-buddy/commit/8cc6d9eaea63ff37d5a2584b60ab013c8a374fa3))
+* **app:** WIP: Umlaut-Ersatzschreibweisen im Stempeldetail korrigieren ([#343](https://github.com/JanTristanH/harzer-wander-buddy/issues/343)) ([6dd2993](https://github.com/JanTristanH/harzer-wander-buddy/commit/6dd29939a1f82a1d83193a6ec967596b4f6c5d07))
+
 ## [2.5.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.4.0...app-v2.5.0) (2026-12-20)
 
 
