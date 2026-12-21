@@ -615,6 +615,26 @@ describe("Buddy playback", () => {
     expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy();
   });
 
+  test("changing the parameters after a relaxed search does not replay the loading screen", async () => {
+    const found = mockGenerate.getMockImplementation()!;
+    mockGenerate.mockImplementationOnce(async (parameters) => {
+      await found(parameters);
+      mockSuggestions = { ...mockSuggestions!, results: [] };
+    });
+    const finishLoading = () => {
+      fireEvent(screen.getByLabelText(/Buddy schaut/), "display");
+      act(() => jest.advanceTimersByTime(4000));
+    };
+    await generate();
+    finishLoading();
+    await act(async () => fireEvent.press(screen.getByText("Trotzdem etwas vorschlagen")));
+    finishLoading();
+    expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy();
+    fireEvent.press(screen.getByText("Parameter ändern"));
+    expect(screen.queryByText(/Buddy plant/)).toBeNull();
+    expect(screen.getByTestId("time-dial")).toBeTruthy();
+  });
+
   test("a slow response needs no additional loop", async () => {
     let finish!: () => void;
     mockGenerate.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
