@@ -18,6 +18,7 @@ import {
 import { clearOnboardingPlanDraft } from "@/lib/onboarding-plan-draft";
 import { AccountRequiredDialog } from "@/components/account-required-dialog";
 import { BuddyBackdrop } from "@/components/page-shell";
+import { appConfig } from "@/lib/config";
 export function SuggestionResults({
   suggestions,
   index,
@@ -42,7 +43,10 @@ export function SuggestionResults({
 }) {
   const router = useRouter();
   const { save } = useTourSuggestions();
-  const { canPerformWrites, isAuthenticated } = useAuth();
+  const { canPerformWrites, isAuthenticated, isLoading, authError, loginWithProvider } = useAuth();
+  const providers = appConfig.authMode === "sso" ? appConfig.supabaseOAuthProviders : [];
+  // Set once a social sign-in starts from the dialog; the sign-in page then routes on.
+  const [providerStarted, setProviderStarted] = React.useState<"save" | "skip" | null>(null);
   // A guest's round from the onboarding is saved after signing in; it is kept until then.
   const guest = !isAuthenticated;
   const finish = () =>
@@ -65,6 +69,15 @@ export function SuggestionResults({
   const { data: points = [] } = usePointsOfInterestQuery();
   const route = suggestions.results[index];
   const savedId = route ? suggestions.savedTourIds[route.id] : undefined;
+  React.useEffect(() => {
+    // The sign-in page continues to the onboarding, which saves a kept round.
+    if (!providerStarted || !isAuthenticated) return;
+    // A skipped round is dropped only once the sign-in worked.
+    const ready = providerStarted === "skip" ? discardGuestRound() : Promise.resolve();
+    void ready.finally(() => router.replace("/login" as never));
+    // discardGuestRound only clears storage.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, providerStarted, router]);
   const autoSaved = React.useRef(false);
   React.useEffect(() => {
     if (!autoSave || guest || !route || savedId || !canPerformWrites || autoSaved.current) return;
@@ -198,6 +211,18 @@ export function SuggestionResults({
               },
             }
           : {})}
+        providers={providers}
+        providerBusy={isLoading}
+        error={providerStarted ? authError : null}
+        onProvider={(provider) => {
+          const reason = askAccount ?? "save";
+          // Reopens the chosen proposal after signing in.
+          const prepare = reason === "save" ? rememberGuestTourSelection(index).catch(() => {}) : Promise.resolve();
+          void prepare.finally(() => {
+            setProviderStarted(reason);
+            void loginWithProvider?.(provider);
+          });
+        }}
         onChoose={(mode) => {
           const reason = askAccount;
           setAskAccount(null);

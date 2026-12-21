@@ -23,6 +23,17 @@ let mockResume: string | undefined;
 let mockAutosave: string | undefined;
 let mockCompletedOnboarding = true;
 let mockAuthenticated = true;
+let mockProviders: string[] = [];
+const mockLoginWithProvider = jest.fn();
+jest.mock("@/lib/config", () => {
+  const actual = jest.requireActual("@/lib/config");
+  return {
+    ...actual,
+    appConfig: new Proxy(actual.appConfig, {
+      get: (target, key) => (key === "supabaseOAuthProviders" ? mockProviders : key === "authMode" ? "sso" : target[key]),
+    }),
+  };
+});
 const mockGenerate = jest.fn();
 const mockSave = jest.fn();
 jest.mock("expo-router", () => {
@@ -35,6 +46,9 @@ jest.mock("@/lib/auth", () => ({
     canPerformWrites: mockAuthenticated,
     isOffline: false,
     hasCompletedOnboarding: mockCompletedOnboarding,
+    isLoading: false,
+    authError: null,
+    loginWithProvider: mockLoginWithProvider,
     accessToken: "token",
   }),
 }));
@@ -184,6 +198,7 @@ beforeEach(() => {
   mockOnboarding = undefined;
   mockResume = undefined;
   mockAutosave = undefined;
+  mockProviders = [];
   mockCompletedOnboarding = true;
   mockAuthenticated = true;
   jest
@@ -348,6 +363,24 @@ test("after signing in to save, a new account's round is saved once and the prof
   fireEvent.press(screen.getByText("Weiter zum Profil"));
   expect(useRouter().replace).toHaveBeenCalledWith({ pathname: "/onboarding", params: { profile: "saved" } });
   expect(mockSave).toHaveBeenCalledTimes(1);
+});
+
+test("guests can sign up with a social account right from the save dialog", async () => {
+  mockAuthenticated = false;
+  mockOnboarding = "1";
+  mockProviders = ["google"];
+  const view = render(<AutomaticTourScreen />);
+  await openStepTwo();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  fireEvent.press(await screen.findByText("Speichern"));
+  expect(screen.getByText("Mit E-Mail registrieren")).toBeTruthy();
+  await act(async () => fireEvent.press(screen.getByText("Mit Google fortfahren")));
+  await waitFor(() => expect(mockLoginWithProvider).toHaveBeenCalledWith("google"));
+  expect(useRouter().push).not.toHaveBeenCalled();
+  // Once signed in, the sign-in page routes on to save the kept round.
+  mockAuthenticated = true;
+  view.rerender(<AutomaticTourScreen />);
+  await waitFor(() => expect(useRouter().replace).toHaveBeenCalledWith("/login"));
 });
 
 test("guests outside the onboarding still need to sign in to plan", () => {
