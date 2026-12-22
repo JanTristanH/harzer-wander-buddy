@@ -1,6 +1,6 @@
 import {
-  bookletTurns, bookletPage, detectInk, editCapture, indexBookletStamps, nextFirst, pageProjection, scanPages, selectedStamps,
-  validCorners, type PhotoPixels,
+  bookletSpread, bookletTurns, bookletPage, cornerBounds, cornerTurns, nearestCorner, passGrids, detectInk, editCapture, indexBookletStamps, nextFirst, pageProjection,
+  passSpread, scanPages, selectedStamps, turnPoints, validCorners, validPass, type PhotoPixels,
 } from '@/lib/booklet-scan';
 
 // An opened booklet on a dark cloth, covering only the middle of the photo:
@@ -173,4 +173,88 @@ test('counts twelve fields per single page and updates the batch after rotation'
   const rotated = editCapture(batch, 0, { uri: 'rotated', spread: true });
   expect(rotated.map(photo => photo.first)).toEqual(['1', '25', '37']);
   expect(scanPages(rotated[2], blank, 'preview').map(page => page.first)).toEqual([37, 49]);
+});
+
+// The spread of bookletPhoto in a portrait photo, as after turning a landscape shot by hand.
+function portrait(photo: PhotoPixels, cloth = [60, 50, 80]): PhotoPixels {
+  const width = 440;
+  const height = 700;
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const from = (y * photo.width + x + 100) * 4;
+      data.set(y < photo.height ? photo.data.subarray(from, from + 4) : [...cloth, 255], (y * width + x) * 4);
+    }
+  }
+  return { width, height, data };
+}
+
+test('reads a spread in a portrait photo as two pages, a single page as one', () => {
+  const photo = portrait(bookletPhoto());
+  expect(bookletSpread(photo)).toBe(true);
+  expect(found(scanPages({ uri: 'photo', first: '1', spread: true }, photo, 'photo'))).toEqual([5, 24]);
+  // The left page alone, on cloth.
+  const spread = bookletPhoto();
+  const single = { width: 300, height: 480, data: new Uint8Array(300 * 480 * 4) };
+  for (let y = 0; y < 480; y++) {
+    for (let x = 0; x < 300; x++) {
+      const from = (y * 640 + x + 70) * 4;
+      single.data.set(x + 70 < 320 ? spread.data.subarray(from, from + 4) : [60, 50, 80, 255], (y * 300 + x) * 4);
+    }
+  }
+  expect(bookletSpread(single)).toBe(false);
+  // Without a hint the photo format decides, as for a landscape spread that a single page would overflow.
+  expect(bookletSpread(spread)).toBeNull();
+  expect(bookletSpread(blank)).toBeNull();
+});
+
+test('finds the fields from four pass corners marked on a sideways photo', () => {
+  // Outer corners of the pass, heading included, on the upright photo.
+  const upright = [[120, 78], [520, 78], [520, 367], [120, 367]].map(([x, y]) => ({ x: x / 640, y: y / 480 }));
+  const sideways = turnPoints(upright, 1);
+  expect(validPass(sideways, 480 / 640)).toBe(true);
+  expect(validPass([...sideways].reverse(), 480 / 640)).toBe(false);
+  const turns = cornerTurns(sideways, 480 / 640);
+  expect(turns).toBe(3);
+  const marked = turnPoints(sideways, turns);
+  marked.forEach((p, i) => {
+    expect(p.x).toBeCloseTo(upright[i].x);
+    expect(p.y).toBeCloseTo(upright[i].y);
+  });
+  expect(passSpread(marked, 640 / 480)).toBe(true);
+  expect(found(scanPages({ uri: 'photo', first: '1', spread: true }, bookletPhoto(), 'photo', marked))).toEqual([5, 24]);
+});
+
+test('turns marked corners upright from every orientation', () => {
+  const upright = [{ x: 0.2, y: 0.1 }, { x: 0.8, y: 0.15 }, { x: 0.78, y: 0.9 }, { x: 0.22, y: 0.88 }];
+  for (const turns of [0, 1, 2, 3]) {
+    const aspect = turns % 2 ? 4 / 3 : 3 / 4;
+    const photo = turnPoints(upright, turns);
+    expect(validPass(photo, aspect)).toBe(true);
+    const back = turnPoints(photo, cornerTurns(photo, aspect));
+    back.forEach((p, i) => {
+      expect(p.x).toBeCloseTo(upright[i].x);
+      expect(p.y).toBeCloseTo(upright[i].y);
+    });
+  }
+  expect(passSpread(upright, 3 / 4)).toBe(false);
+});
+
+test('grabs the nearest corner, lays out the fields of marked corners and crops to them', () => {
+  const corners = [{ x: 0.1, y: 0.2 }, { x: 0.9, y: 0.2 }, { x: 0.9, y: 0.7 }, { x: 0.1, y: 0.7 }];
+  expect(nearestCorner(corners, { x: 0.88, y: 0.69 }, 4 / 3)).toBe(2);
+  expect(nearestCorner(corners, { x: 0.5, y: 0.45 }, 4 / 3)).toBe(-1);
+  // A wide pass holds two pages; marked on a sideways photo the grids turn with it.
+  expect(passGrids(corners, 4 / 3)).toHaveLength(2);
+  const sideways = passGrids(turnPoints(corners, 1), 3 / 4);
+  passGrids(corners, 4 / 3).forEach((quad, i) => turnPoints(quad, 1).forEach((p, j) => {
+    expect(sideways[i][j].x).toBeCloseTo(p.x);
+    expect(sideways[i][j].y).toBeCloseTo(p.y);
+  }));
+  const bounds = cornerBounds(corners, 0);
+  expect(bounds.x).toBeCloseTo(0.1);
+  expect(bounds.y).toBeCloseTo(0.2);
+  expect(bounds.width).toBeCloseTo(0.8);
+  expect(bounds.height).toBeCloseTo(0.5);
+  expect(cornerBounds([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }])).toEqual({ x: 0, y: 0, width: 1, height: 1 });
 });
