@@ -270,3 +270,55 @@ it('shows the creator without "Von" and links only resolvable creators', () => {
   expect(other.props.href).toBe('/profile/other');
   expect(list('all').queryByText(/^Von:/, { includeHiddenElements: true })).toBeNull();
 });
+
+describe('tour filters', () => {
+  const chip = (name: string) => screen.getByRole('button', { name });
+  const shown = (key: 'mine' | 'all') =>
+    list(key).queryAllByText(/^Runde /, { includeHiddenElements: true }).map((node) => node.props.children);
+
+  beforeEach(() => {
+    mockTours = [
+      { ...tour('a', 'Runde A', 'me'), duration: 7_200, newStampCountForUser: 2 },
+      { ...tour('b', 'Runde B', 'other'), duration: 7_260, newStampCountForUser: 0 },
+      { ...tour('c', 'Runde C', 'other'), duration: 14_460, newStampCountForUser: 1 },
+      { ...tour('d', 'Runde D', 'other'), duration: null, newStampCountForUser: null },
+    ];
+    render(<ToursTabScreen />);
+  });
+
+  it('combines new stamps with one duration on every page and toggles both off again', () => {
+    fireEvent.press(chip('Dauer bis 2 Stunden'));
+    expect(shown('all')).toEqual(['Runde A']);
+
+    fireEvent.press(chip('Dauer 2 bis 4 Stunden'));
+    expect(chip('Dauer bis 2 Stunden').props.accessibilityState.selected).toBe(false);
+    expect(shown('all')).toEqual(['Runde B']);
+    expect(shown('mine')).toEqual([]);
+
+    fireEvent.press(chip('Neue Stempel für mich'));
+    expect(shown('all')).toEqual([]);
+
+    fireEvent.press(chip('Dauer 2 bis 4 Stunden'));
+    expect(shown('all')).toEqual(['Runde A', 'Runde C']);
+    fireEvent.press(chip('Neue Stempel für mich'));
+    expect(shown('all')).toHaveLength(4);
+  });
+
+  it('offers to reset search and filters when nothing matches', () => {
+    fireEvent.changeText(screen.getByPlaceholderText('Suche nach Tourname'), 'Runde A');
+    fireEvent.press(chip('Dauer über 4 Stunden'));
+    fireEvent.press(list('mine').getByText('Suche und Filter zurücksetzen'));
+
+    expect(shown('mine')).toEqual(['Runde A']);
+    expect(shown('all')).toHaveLength(4);
+    expect(chip('Dauer über 4 Stunden').props.accessibilityState.selected).toBe(false);
+  });
+});
+
+it('does not offer a reset when there is no own tour to find', () => {
+  mockTours = [{ ...tour('b', 'Runde B', 'other'), duration: 3_600, newStampCountForUser: 1 }];
+  render(<ToursTabScreen />);
+  fireEvent.press(screen.getByRole('button', { name: 'Neue Stempel für mich' }));
+  expect(list('mine').queryByText('Suche und Filter zurücksetzen')).toBeNull();
+  expect(list('mine').getByText('Erstelle eine neue Tour oder wechsle zu Entdecken.')).toBeTruthy();
+});
