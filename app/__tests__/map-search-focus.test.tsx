@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import React from 'react';
 import { StyleSheet } from 'react-native';
 
@@ -8,6 +8,9 @@ const mockPlace = {
   placeId: 'goslar', name: 'Goslar Markt', formattedAddress: 'Markt, Goslar', latitude: 51.9, longitude: 10.4,
 };
 const mockAnimateToRegion = jest.fn();
+const mockAnimateCamera = jest.fn();
+const mockGetCamera = jest.fn();
+let mockCompleteRegionChange: (region: object) => void;
 
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
@@ -19,8 +22,13 @@ jest.mock('@tanstack/react-query', () => ({
 jest.mock('@/components/maps/map-primitives', () => {
   const mockReact = jest.requireActual('react');
   const { View } = jest.requireActual('react-native');
-  const MockMap = mockReact.forwardRef(({ children }: { children?: React.ReactNode }, ref: React.Ref<unknown>) => {
-    mockReact.useImperativeHandle(ref, () => ({ animateToRegion: mockAnimateToRegion }));
+  const MockMap = mockReact.forwardRef(({ children, onRegionChangeComplete }: {
+    children?: React.ReactNode; onRegionChangeComplete: typeof mockCompleteRegionChange;
+  }, ref: React.Ref<unknown>) => {
+    mockCompleteRegionChange = onRegionChangeComplete;
+    mockReact.useImperativeHandle(ref, () => ({
+      animateToRegion: mockAnimateToRegion, animateCamera: mockAnimateCamera, getCamera: mockGetCamera,
+    }));
     return <View>{children}</View>;
   });
   MockMap.displayName = 'MockMap';
@@ -163,5 +171,40 @@ describe('Map search combined with filters', () => {
     expect(searchInput().props.value).toBe('');
     expect(screen.queryByText(/ist noch aktiv/)).toBeNull();
     expect(screen.getByText('Alle Filter entfernen')).toBeTruthy();
+  });
+});
+
+describe('Map orientation reset', () => {
+  const resetButton = () => screen.queryByLabelText('Kartenausrichtung zurücksetzen');
+  const moveCamera = async (camera: { heading: number; pitch: number }) => {
+    mockGetCamera.mockResolvedValue(camera);
+    await act(async () => mockCompleteRegionChange({ latitude: 51.8, longitude: 10.6, latitudeDelta: 0.1, longitudeDelta: 0.1 }));
+  };
+
+  it.each([
+    ['tilted', { heading: 0, pitch: 35 }],
+    ['rotated', { heading: 325, pitch: 0 }],
+    ['tilted and rotated', { heading: 40, pitch: 35 }],
+  ])('offers the reset on a %s map and keeps center and zoom', async (_name, camera) => {
+    render(<MapScreen />);
+    await moveCamera({ heading: 0, pitch: 0 });
+    expect(resetButton()).toBeNull();
+
+    await moveCamera(camera);
+    fireEvent.press(resetButton()!);
+    expect(mockAnimateCamera).toHaveBeenLastCalledWith({ heading: 0, pitch: 0 }, { duration: 220 });
+    expect(resetButton()).toBeNull();
+  });
+
+  it('stays below the top controls when they grow', async () => {
+    render(<MapScreen />);
+    await moveCamera({ heading: 0, pitch: 35 });
+    const controls = screen.getByTestId('map-top-controls');
+    const controlsTop = StyleSheet.flatten(controls.props.style).top;
+    const resetTop = () => StyleSheet.flatten(screen.getByTestId('map-orientation-reset').props.style).top;
+    expect(resetTop()).toBeGreaterThanOrEqual(controlsTop + 48 + 10 + 48);
+
+    fireEvent(controls, 'layout', { nativeEvent: { layout: { height: 140 } } });
+    expect(resetTop()).toBeGreaterThanOrEqual(controlsTop + 140);
   });
 });

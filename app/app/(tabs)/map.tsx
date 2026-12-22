@@ -159,7 +159,8 @@ const CAMERA_MIN_ZOOM = 2;
 const CAMERA_MAX_ZOOM = 19;
 const MAP_EDGE_PADDING = { top: 180, right: 80, bottom: 128, left: 48 };
 const MAP_TOP_CONTROLS_TOP = 12;
-const MAP_TOP_CONTROLS_HEIGHT = 90;
+// Two rows of touch targets and their gap; the measured height replaces it after layout.
+const MAP_TOP_CONTROLS_HEIGHT = 2 * Design.touch + 10;
 const MAP_TOP_CONTROLS_CLEARANCE = 12;
 const ZOOM_CONTROLS_GAP = 16;
 const SEARCH_RESULT_LIMIT = 6;
@@ -172,6 +173,7 @@ const LOCATE_ME_TARGET_DELTA = 0.05;
 const SELECTION_TARGET_VERTICAL_RATIO = 0.35;
 const SINGLE_POINT_FOCUS_OFFSET_RATIO = 0.15;
 const NORTH_HEADING_EPSILON = 2;
+const FLAT_PITCH_EPSILON = 2;
 const PROGRAMMATIC_SELECTION_MOVE_SUPPRESS_MS = 420;
 const PROGRAMMATIC_AUTOZOOM_SUPPRESS_MS = 900;
 const SHEET_COMPACT_CENTER_SHIFT_RATIO = 0.035;
@@ -729,6 +731,8 @@ export default function MapScreen() {
   const [selectedSheetHeight, setSelectedSheetHeight] = useState(0);
   const [selectionSheetMode, setSelectionSheetMode] = useState<SelectionSheetMode>('expanded');
   const [mapHeading, setMapHeading] = useState(0);
+  const [mapPitch, setMapPitch] = useState(0);
+  const [topControlsHeight, setTopControlsHeight] = useState(MAP_TOP_CONTROLS_HEIGHT);
   const [nearestRouteMetrics, setNearestRouteMetrics] = useState<RouteMetrics | null>(null);
   const suppressSheetCompactUntilRef = useRef(0);
   const stampMarkerBuildDurationMsRef = useRef(0);
@@ -736,7 +740,8 @@ export default function MapScreen() {
   const longTaskCountRef = useRef(0);
   const maxLongTaskDurationMsRef = useRef(0);
   const showStartupLoading = (isPending && !data) || isPlaceholderData;
-  const isMapNorthUp = Math.abs(normalizeHeading(mapHeading)) <= NORTH_HEADING_EPSILON;
+  const isMapOrientationDefault =
+    Math.abs(normalizeHeading(mapHeading)) <= NORTH_HEADING_EPSILON && mapPitch <= FLAT_PITCH_EPSILON;
   const localhostPerfEnabled = isLocalhostMapPerfEnabled();
 
   useEffect(() => {
@@ -1450,9 +1455,9 @@ export default function MapScreen() {
         : ZOOM_CONTROLS_GAP);
   const filterPopoverWidth = useMemo(() => Math.min(300, Math.max(windowWidth - 32, 0)), [windowWidth]);
   const topOverlayContentOffset =
-    insets.top + MAP_TOP_CONTROLS_TOP + MAP_TOP_CONTROLS_HEIGHT + MAP_TOP_CONTROLS_CLEARANCE;
+    insets.top + MAP_TOP_CONTROLS_TOP + topControlsHeight + MAP_TOP_CONTROLS_CLEARANCE;
 
-  const syncMapHeading = useCallback(async () => {
+  const syncMapOrientation = useCallback(async () => {
     if (!mapRef.current) {
       return;
     }
@@ -1460,6 +1465,7 @@ export default function MapScreen() {
     try {
       const camera = await mapRef.current.getCamera();
       setMapHeading(camera.heading);
+      setMapPitch(camera.pitch);
     } catch {
       // Ignore native map camera read errors.
     }
@@ -2066,8 +2072,8 @@ export default function MapScreen() {
   const handleRegionChangeComplete = useCallback((nextRegion: Region) => {
     updateMapRegion(nextRegion);
     checkViewport(nextRegion);
-    void syncMapHeading();
-  }, [checkViewport, syncMapHeading, updateMapRegion]);
+    void syncMapOrientation();
+  }, [checkViewport, syncMapOrientation, updateMapRegion]);
 
   const handleRegionChange = useCallback((nextRegion: Region) => {
     if (nativeDetail && nextRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA) {
@@ -2112,7 +2118,7 @@ export default function MapScreen() {
     setSelectionSheetMode('expanded');
   }, []);
 
-  const handleResetNorthPress = useCallback(() => {
+  const handleResetOrientationPress = useCallback(() => {
     suppressSelectionSheetCompactionForAutoZoom();
     mapRef.current?.animateCamera(
       {
@@ -2122,6 +2128,7 @@ export default function MapScreen() {
       { duration: 220 }
     );
     setMapHeading(0);
+    setMapPitch(0);
   }, [suppressSelectionSheetCompactionForAutoZoom]);
 
   const selectionPrimaryActionLabel = useMemo(() => {
@@ -2273,7 +2280,7 @@ export default function MapScreen() {
         initialRegion={initialRegion}
         onMapReady={() => {
           setIsMapReady(true);
-          void syncMapHeading();
+          void syncMapOrientation();
         }}
         onUserLocationChange={handleUserLocationChange}
         onPress={() => {
@@ -2312,6 +2319,7 @@ export default function MapScreen() {
       <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.overlayUiLayer]}>
         <View
           pointerEvents="box-none"
+          onLayout={({ nativeEvent }) => setTopControlsHeight(nativeEvent.layout.height)}
           style={[styles.topControls, { top: insets.top + MAP_TOP_CONTROLS_TOP }]}
           testID="map-top-controls">
           <View style={styles.primaryControlsRow} testID="map-primary-controls-row">
@@ -2436,9 +2444,9 @@ export default function MapScreen() {
           </View>
         </View>
 
-        {!isMapNorthUp ? (
-          <View style={[styles.compassControl, { top: topOverlayContentOffset }]}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Karte nach Norden ausrichten" onPress={handleResetNorthPress} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+        {!isMapOrientationDefault ? (
+          <View style={[styles.compassControl, { top: topOverlayContentOffset }]} testID="map-orientation-reset">
+            <Pressable accessibilityRole="button" accessibilityLabel="Kartenausrichtung zurücksetzen" onPress={handleResetOrientationPress} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
               <Feather color="#2e3a2e" name="compass" size={18} />
             </Pressable>
           </View>
