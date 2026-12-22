@@ -82,6 +82,8 @@ export type NoticeSyncResult = {
   retainedPrevious?: boolean;
 };
 
+export type StampPhoto = { url: string; caption?: string };
+
 export type Stampbox = {
   stampType?: 'regular' | 'special';
   catalogKey?: string;
@@ -100,6 +102,8 @@ export type Stampbox = {
   heroImageUrl?: string;
   image?: string;
   imageCaption?: string;
+  /** Own photos after the title photo, in order. Undefined when they were not loaded. */
+  photos?: StampPhoto[];
   validFrom?: string;
   validTo?: string;
   latitude?: number;
@@ -118,6 +122,8 @@ export type AdminStampboxMutationInput = {
   description?: string;
   heroImageUrl?: string;
   imageCaption?: string;
+  /** Replaces all photos after the title photo; omit to keep the stored ones. */
+  photos?: StampPhoto[];
   validFrom?: string;
   validTo?: string;
   latitude: number;
@@ -2334,6 +2340,24 @@ function pickCurrentUserStampNote(notes: StampNote[], currentUserId?: string) {
   return normalizeStampNote(matchingNote ?? null);
 }
 
+/** Undefined when the server cannot deliver photos (e.g. an older backend); the title photo remains. */
+async function fetchStampPhotos(stampId: string, accessToken?: string): Promise<StampPhoto[] | undefined> {
+  const query = {
+    select: ['url', 'caption', 'position'],
+    filter: `stamp_ID eq ${stampId}`,
+    orderBy: 'position asc',
+  };
+  try {
+    const rows = accessToken
+      ? await fetchCollection<StampPhoto>(accessToken, 'StampPhotos', query)
+      : await fetchPublicCollection<StampPhoto>('StampPhotos', query);
+    return rows.map(({ url, caption }) => ({ url, caption: caption || undefined }));
+  } catch (error) {
+    if (error instanceof HttpStatusError && [400, 404, 501].includes(error.status)) return undefined;
+    throw error;
+  }
+}
+
 async function fetchStampWithRecentStampings(
   accessToken: string,
   stampId: string,
@@ -2676,19 +2700,20 @@ export async function fetchPublicMapData(
 }
 
 export async function fetchPublicStampDetail(stampId: string) {
-  const stamp = isStaticWebsite
-    ? (await staticStampboxes('all')).find((item) => item.ID === stampId)
-    : await fetchPublicEntityById<Stampbox>('Stampboxes', stampId, [
+  const [stamp, photos] = isStaticWebsite
+    ? [(await staticStampboxes('all')).find((item) => item.ID === stampId), undefined]
+    : await Promise.all([fetchPublicEntityById<Stampbox>('Stampboxes', stampId, [
     [
       '$select',
       'ID,number,stampType,catalogKey,themeKeys,sourceUrl,sourceCheckedAt,locationStatus,availability,identityStatus,activeNotices,orderBy,name,description,heroImageUrl,image,imageCaption,validFrom,validTo,latitude,longitude',
     ],
-  ]);
+  ]), fetchStampPhotos(stampId)]);
 
   if (!stamp) throw new Error('Stempelstelle nicht gefunden.');
   return {
     stamp: {
       ...stamp,
+      photos,
       hasVisited: false,
       totalGroupStampings: 0,
       stampedUsers: [],
@@ -3179,6 +3204,7 @@ function normalizeAdminStampboxCreatePayload(payload: AdminStampboxMutationInput
     description: description || undefined,
     heroImageUrl: heroImageUrl || undefined,
     imageCaption: imageCaption || undefined,
+    ...(payload.photos?.length ? { photos: payload.photos } : {}),
     validFrom: validFrom || new Date("2000-01-01T00:00:00.000Z").toISOString(),
     validTo: validTo || new Date("2037-12-31T23:00:01.000Z").toISOString(),
     latitude,
@@ -3210,6 +3236,10 @@ function normalizeAdminStampboxUpdatePayload(payload: Partial<AdminStampboxMutat
 
   if ('imageCaption' in payload) {
     updatePayload.imageCaption = safeTrim(payload.imageCaption);
+  }
+
+  if (payload.photos) {
+    updatePayload.photos = payload.photos;
   }
 
   if ('validFrom' in payload) {
@@ -3340,8 +3370,9 @@ export async function fetchStampDetail(
     ...(currentUserId ? [currentUserId] : []),
     ...(groupUserIds ?? []),
   ]);
-  const [{ stamp, stampings, myNote }, neighborStampRows, neighborParkingRows, friendships] = await Promise.all([
+  const [{ stamp: stampRow, stampings, myNote }, photos, neighborStampRows, neighborParkingRows, friendships] = await Promise.all([
     fetchStampWithRecentStampings(accessToken, stampId, currentUserId, effectiveGroupUserIds),
+    fetchStampPhotos(stampId, accessToken),
     fetchGuidFilteredCollection<NeighborStampRow>(accessToken, 'NeighborsStampStamp', 'ID', stampId, {
       orderBy: 'distanceKm asc',
       top: 3,
@@ -3366,6 +3397,7 @@ export async function fetchStampDetail(
           select: ['ID', 'name', 'picture', 'status'],
         }),
   ]);
+  const stamp: Stampbox = { ...stampRow, photos };
   const friends = friendships.filter((friend) => friend.status === 'accepted');
 
   const expandedStampById = new Map(

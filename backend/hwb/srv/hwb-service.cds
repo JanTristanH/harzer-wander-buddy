@@ -287,6 +287,10 @@ service api @(requires: 'authenticated-user') {
             '' as stampedUsers         : String // actually an array
         };
 
+    // Admins change photos by sending `photos` with a Stampboxes PATCH/POST.
+    @readonly
+    entity StampPhotos                        as projection on db.StampPhotos;
+
     @restrict: [
         {
             grant: 'READ',
@@ -917,6 +921,9 @@ service public @(requires: 'any') {
             ''    as stampedUsers       : String,
             ''    as stampedUserIds     : String
         };
+
+    @readonly
+    entity StampPhotos as projection on db.StampPhotos;
 
     @readonly
     entity ParkingSpots as

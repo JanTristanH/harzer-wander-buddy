@@ -125,6 +125,9 @@ entity Stampboxes : cuid, PointOfInterest {
                                  on Stampings.stamp = $self;
     StampNotes             : Composition of many StampNotes
                                  on StampNotes.stamp = $self;
+    // Additional own photos. The title photo stays in heroImageUrl/imageCaption for older clients.
+    photos                 : Composition of many StampPhotos
+                                 on photos.stamp = $self;
 
     // dummy fields
     groupFilterStampings   : String;
@@ -132,6 +135,15 @@ entity Stampboxes : cuid, PointOfInterest {
     totalGroupStampings    : Integer;
     stampedUserIds         : String;
     stampedUsers           : String;
+}
+
+// Own photos of a stamp location after its title photo, ordered by position (1 = first
+// after the title). Written only through Stampboxes, see srv/stamp-photos.js.
+entity StampPhotos : cuid {
+    stamp    : Association to Stampboxes not null;
+    position : Integer not null;
+    url      : String(2048) not null;
+    caption  : String(2048);
 }
 
 @assert.integrity: false

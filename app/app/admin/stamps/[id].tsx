@@ -19,6 +19,7 @@ import MapView, { Marker, type MapPressEvent, type Region } from 'react-native-m
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { AdminGuard } from '@/components/admin-guard';
 import { AdminScreen } from '@/components/admin-screen';
+import { AdminStampPhotosEditor } from '@/components/admin-stamp-photos-editor';
 import { SkeletonBlock } from '@/components/skeleton';
 import {
   createStampbox,
@@ -26,11 +27,19 @@ import {
   searchPlacesByName,
   type PlaceSearchResult,
   type Stampbox,
+  type StampPhoto,
   updateStampbox,
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { isNetworkUnavailableError, requireOnlineForWrite } from '@/lib/offline-write';
 import { invalidateStampCatalogQueries, useStampDetailQuery } from '@/lib/queries';
+import {
+  areStampPhotosEqual,
+  createStampPhotoDraft,
+  getOwnStampPhotos,
+  parseStampPhotoDrafts,
+  type StampPhotoDraft,
+} from '@/lib/stamp-photos';
 
 type Claims = {
   sub?: string;
@@ -157,17 +166,8 @@ function hasMeaningfulStampChange(current: Stampbox, nextPayload: Parameters<typ
     return true;
   }
 
-  if (
-    'heroImageUrl' in nextPayload &&
-    normalizedText(nextPayload.heroImageUrl) !== normalizedText(current.heroImageUrl)
-  ) {
-    return true;
-  }
-
-  if (
-    'imageCaption' in nextPayload &&
-    normalizedText(nextPayload.imageCaption) !== normalizedText(current.imageCaption)
-  ) {
+  // Photo fields are only part of the payload when the photos were changed.
+  if ('heroImageUrl' in nextPayload) {
     return true;
   }
 
@@ -214,17 +214,14 @@ export default function AdminStampEditorScreen() {
   const claims = useIdTokenClaims<Claims>();
   const queryClient = useQueryClient();
   const { accessToken, canPerformWrites, isOffline, logout } = useAuth();
-  const {
-    data: stampDetailData,
-    error: stampDetailError,
-    isPending: isStampDetailPending,
-    isPlaceholderData: isStampDetailPlaceholderData,
-    refetch: refetchStampDetail,
-  } = useStampDetailQuery(!isCreateMode ? stampIdParam : undefined);
+  const { refetch: refetchStampDetail } = useStampDetailQuery(!isCreateMode ? stampIdParam : undefined);
+  // Saving replaces the whole photo list, so edit the server state and never a cached detail.
+  const [loadedStamp, setLoadedStamp] = useState<Stampbox | null>(null);
+  const [loadError, setLoadError] = useState<Error | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [heroImageUrlText, setHeroImageUrlText] = useState('');
-  const [imageCaptionText, setImageCaptionText] = useState('');
+  const [photoDrafts, setPhotoDrafts] = useState<StampPhotoDraft[]>([]);
+  const initialPhotosRef = useRef<StampPhoto[]>([]);
   const [validFromDate, setValidFromDate] = useState<Date | null>(null);
   const [validToDate, setValidToDate] = useState<Date | null>(null);
   const [activeDateField, setActiveDateField] = useState<DateFieldKey | null>(null);
@@ -241,13 +238,20 @@ export default function AdminStampEditorScreen() {
   const mapRef = useRef<MapView | null>(null);
   const lastMapCoordinateRef = useRef<{ latitude: number; longitude: number } | null>(null);
 
-  const editedStamp = useMemo(() => {
-    if (isCreateMode || !stampIdParam || isStampDetailPlaceholderData) {
-      return null;
-    }
+  const editedStamp = !isCreateMode && loadedStamp?.ID === stampIdParam ? loadedStamp : null;
 
-    return stampDetailData?.stamp?.ID === stampIdParam ? stampDetailData.stamp : null;
-  }, [isCreateMode, isStampDetailPlaceholderData, stampDetailData?.stamp, stampIdParam]);
+  const canLoad = Boolean(accessToken && claims?.sub && stampIdParam) && !isCreateMode;
+  const loadStamp = useCallback(async () => {
+    setLoadError(null);
+    const result = await refetchStampDetail();
+    if (result.isSuccess) setLoadedStamp(result.data.stamp);
+    else setLoadError(result.error ?? new Error('Der aktuelle Stand konnte nicht geladen werden.'));
+  }, [refetchStampDetail]);
+  const loadStampRef = useRef(loadStamp);
+  loadStampRef.current = loadStamp;
+  useEffect(() => {
+    if (canLoad) void loadStampRef.current();
+  }, [canLoad, stampIdParam]);
 
   useEffect(() => {
     if (isCreateMode) {
@@ -258,8 +262,8 @@ export default function AdminStampEditorScreen() {
       initializedStampIdRef.current = 'new';
       setName('');
       setDescription('');
-      setHeroImageUrlText('');
-      setImageCaptionText('');
+      initialPhotosRef.current = [];
+      setPhotoDrafts([]);
       setValidFromDate(null);
       setValidToDate(parseApiDateOnly(MAX_VALID_TO_ISO));
       setActiveDateField(null);
@@ -281,8 +285,8 @@ export default function AdminStampEditorScreen() {
     initializedStampIdRef.current = editedStamp.ID;
     setName(normalizedText(editedStamp.name));
     setDescription(normalizedText(editedStamp.description));
-    setHeroImageUrlText(normalizedText(editedStamp.heroImageUrl));
-    setImageCaptionText(normalizedText(editedStamp.imageCaption));
+    initialPhotosRef.current = getOwnStampPhotos(editedStamp);
+    setPhotoDrafts(initialPhotosRef.current.map(createStampPhotoDraft));
     setValidFromDate(parseApiDateOnly(editedStamp.validFrom));
     setValidToDate(parseApiDateOnly(editedStamp.validTo));
     setActiveDateField(null);
@@ -450,6 +454,8 @@ export default function AdminStampEditorScreen() {
     [activeDateField]
   );
 
+  const supportsGallery = isCreateMode || editedStamp?.photos !== undefined;
+
   const validateInputs = useCallback(() => {
     const trimmedName = name.trim();
     if (!trimmedName) {
@@ -474,11 +480,17 @@ export default function AdminStampEditorScreen() {
       throw new Error('validFrom darf nicht nach validTo liegen.');
     }
 
+    const photos = parseStampPhotoDrafts(photoDrafts);
+    const [titlePhoto, ...morePhotos] = photos;
+
     return {
       name: trimmedName,
       description: description.trim() || undefined,
-      heroImageUrl: heroImageUrlText.trim() || undefined,
-      imageCaption: imageCaptionText.trim() || undefined,
+      ...(areStampPhotosEqual(photos, initialPhotosRef.current) ? {} : {
+        heroImageUrl: titlePhoto?.url,
+        imageCaption: titlePhoto?.caption,
+        ...(supportsGallery ? { photos: morePhotos } : {}),
+      }),
       validFrom: validFromDate ? toApiDateOnly(validFromDate) : undefined,
       validTo: validToDate ? toApiValidTo(validToDate) : undefined,
       latitude,
@@ -488,13 +500,13 @@ export default function AdminStampEditorScreen() {
     };
   }, [
     description,
-    heroImageUrlText,
-    imageCaptionText,
     latitudeText,
     longitudeText,
     name,
     numberText,
     orderByText,
+    photoDrafts,
+    supportsGallery,
     validFromDate,
     validToDate,
   ]);
@@ -550,8 +562,11 @@ export default function AdminStampEditorScreen() {
       const updatePayload: Parameters<typeof updateStampbox>[2] = {
         name: nextPayload.name,
         description: nextPayload.description,
-        heroImageUrl: nextPayload.heroImageUrl,
-        imageCaption: nextPayload.imageCaption,
+        ...('heroImageUrl' in nextPayload ? {
+          heroImageUrl: nextPayload.heroImageUrl,
+          imageCaption: nextPayload.imageCaption,
+          photos: nextPayload.photos,
+        } : {}),
         validFrom: nextPayload.validFrom,
         validTo: nextPayload.validTo,
         ...(hasLatitudeChange ? { latitude: nextPayload.latitude } : {}),
@@ -637,9 +652,7 @@ export default function AdminStampEditorScreen() {
     return null;
   }, [isLocationSearchLoading, locationResults.length, locationSearchError, locationSearchQuery]);
 
-  const isPending = !isCreateMode && (isStampDetailPending || isStampDetailPlaceholderData);
-  const error = stampDetailError;
-  const showNotFound = !isCreateMode && !isPending && !editedStamp;
+  const isPending = !isCreateMode && !editedStamp && !loadError;
 
   return (
     <AdminGuard>
@@ -676,15 +689,15 @@ export default function AdminStampEditorScreen() {
               <SkeletonBlock height={52} radius={14} width="100%" />
               <SkeletonBlock height={52} radius={14} width="100%" />
             </View>
-          ) : showNotFound ? (
+          ) : !isCreateMode && !editedStamp ? (
             <View style={styles.errorCard}>
-              <Text style={styles.errorTitle}>Stempelstelle nicht gefunden</Text>
+              <Text style={styles.errorTitle}>Stempelstelle konnte nicht geladen werden</Text>
               <Text style={styles.errorBody}>
-                Die angeforderte Stempelstelle ist nicht in den geladenen Daten enthalten.
+                Zum Bearbeiten wird der aktuelle Stand vom Server benötigt. Prüfe deine Verbindung und versuche es erneut.
               </Text>
               <Pressable
                 onPress={() => {
-                  void refetchStampDetail();
+                  void loadStamp();
                 }}
                 style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
                 <Text style={styles.secondaryButtonLabel}>Erneut laden</Text>
@@ -714,30 +727,6 @@ export default function AdminStampEditorScreen() {
                   style={[styles.input, styles.textArea]}
                   textAlignVertical="top"
                   value={description}
-                />
-
-                <Text style={styles.fieldLabel}>Hero Image URL</Text>
-                <TextInput
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                  onChangeText={setHeroImageUrlText}
-                  placeholder="https://..."
-                  placeholderTextColor="#6b7a6b"
-                  style={styles.input}
-                  value={heroImageUrlText}
-                />
-
-                <Text style={styles.fieldLabel}>Hero Image Caption</Text>
-                <TextInput
-                  autoCapitalize="sentences"
-                  multiline
-                  onChangeText={setImageCaptionText}
-                  placeholder="Optionaler Bildtext (unterstuetzt Markdown)"
-                  placeholderTextColor="#6b7a6b"
-                  style={[styles.input, styles.textArea]}
-                  textAlignVertical="top"
-                  value={imageCaptionText}
                 />
 
                 <View style={styles.dateRow}>
@@ -798,6 +787,14 @@ export default function AdminStampEditorScreen() {
                   value={orderByText}
                 />
               </View>
+
+              <AdminStampPhotosEditor
+                accessToken={accessToken}
+                disabled={isSaving}
+                drafts={photoDrafts}
+                onChange={setPhotoDrafts}
+                supportsGallery={supportsGallery}
+              />
 
               <View style={styles.fieldCard}>
                 <Text style={styles.fieldCardTitle}>Location</Text>
@@ -899,13 +896,6 @@ export default function AdminStampEditorScreen() {
                   </View>
                 </View>
               </View>
-
-              {error ? (
-                <View style={styles.errorCard}>
-                  <Text style={styles.errorTitle}>Hinweis</Text>
-                  <Text style={styles.errorBody}>{error.message}</Text>
-                </View>
-              ) : null}
 
               <Pressable
                 disabled={isSaving}

@@ -58,11 +58,13 @@ import { GroupMemberStatusAvatar } from '@/components/group-member-status-avatar
 import { GroupSelector } from '@/components/group-selector';
 import { GroupStampDialog } from '@/components/group-stamp-dialog';
 import { SkeletonBlock } from '@/components/skeleton';
+import { StampHeroPager } from '@/components/stamp-hero-pager';
 import { StampPressStage } from '@/components/stamp-press-stage';
 import { StampNoteSection } from '@/components/stamp-note-section';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { useStretchyHeader } from '@/hooks/use-stretchy-header';
 import { getStampHeroHeight } from '@/lib/stamp-hero';
+import { getOwnStampPhotos } from '@/lib/stamp-photos';
 import {
   createStamping,
   deleteStamping,
@@ -450,7 +452,15 @@ function StampDetailContent() {
     setIsPullRefreshing(true);
     void refetch().finally(() => setIsPullRefreshing(false));
   }, [isOffline, refetch]);
-  const heroImageUri = detail?.stamp.heroImageUrl?.trim() || detail?.stamp.image?.trim() || '';
+  const ownPhotos = useMemo(() => getOwnStampPhotos(detail?.stamp), [detail?.stamp]);
+  const heroImageUri = ownPhotos[0]?.url ?? '';
+  const [selectedHeroIndex, setSelectedHeroIndex] = useState(0);
+  // A refresh may shorten the gallery while a later photo is shown.
+  const heroIndex = Math.min(selectedHeroIndex, Math.max(0, ownPhotos.length - 1));
+  useEffect(() => {
+    if (selectedHeroIndex !== heroIndex) setSelectedHeroIndex(heroIndex);
+  }, [heroIndex, selectedHeroIndex]);
+  const heroCaption = ownPhotos[heroIndex]?.caption;
   const [heroImageSize, setHeroImageSize] = useState<{ uri: string; width: number; height: number } | null>(null);
   const heroHeight = !heroImageUri ? 144 : getStampHeroHeight(windowWidth, windowHeight,
     heroImageSize?.uri === heroImageUri ? heroImageSize : undefined);
@@ -1463,14 +1473,15 @@ function StampDetailContent() {
 
     const items: CarouselImageItem[] = [];
 
-    if (heroImageUri) {
+    // Own photos come first, so the index of a hero photo is also its index here.
+    for (const photo of ownPhotos) {
       items.push({
-        id: `stamp-${selectedStamp.ID}`,
-        uri: heroImageUri,
+        id: `stamp-${selectedStamp.ID}-${photo.url}`,
+        uri: photo.url,
         title: `${selectedStamp.number || '--'} • ${selectedStamp.name}`,
         kind: 'current',
         subtitle: 'Aktuelle Stempelstelle',
-        imageCaption: selectedStamp.imageCaption?.trim() || undefined,
+        imageCaption: photo.caption,
       });
     }
 
@@ -1485,7 +1496,7 @@ function StampDetailContent() {
         uri: imageUri,
         title: `${neighbor.number || '--'} • ${neighbor.name}`,
         kind: 'nearby',
-        subtitle: 'Stempel in der Naehe',
+        subtitle: 'Stempel in der Nähe',
         imageCaption: neighbor.imageCaption?.trim() || undefined,
       });
     }
@@ -1499,7 +1510,7 @@ function StampDetailContent() {
       seenUris.add(item.uri);
       return true;
     });
-  }, [detail, heroImageUri, selectedStamp]);
+  }, [detail, ownPhotos, selectedStamp]);
 
   const edge = useCarouselEdge(activeCarouselIndex, carouselImages.length, zoomedImageId !== null);
   const openImageCarousel = useCallback((startIndex = 0) => {
@@ -1906,6 +1917,10 @@ function StampDetailContent() {
     activeCarouselItem ? Boolean(webCarouselFailedImageIds[activeCarouselItem.id]) : false;
   const showNearbyCarouselPill =
     isImageCarouselVisible && activeCarouselItem?.kind === 'nearby';
+  // Count own and nearby photos separately, so neighbours never look like part of the gallery.
+  const carouselCounter = activeCarouselItem?.kind === 'nearby'
+    ? `${activeCarouselIndex - ownPhotos.length + 1} / ${carouselImages.length - ownPhotos.length}`
+    : `${activeCarouselIndex + 1} / ${ownPhotos.length}`;
   const bottomInset = Math.max(insets.bottom, 0);
 
   return (
@@ -1941,28 +1956,28 @@ function StampDetailContent() {
           showsVerticalScrollIndicator={false}>
           <Animated.View style={stretchyHeader.contentStyle}>
             <View style={[styles.hero, { height: heroHeight }]}>
-              <Animated.View pointerEvents="none" style={[styles.heroBackground, stretchyHeader.backgroundStyle]}>
+              <Animated.View style={[styles.heroBackground, stretchyHeader.backgroundStyle]}>
                 <LinearGradient colors={heroGradient(visited)} style={StyleSheet.absoluteFill}>
                   {heroImageUri ? (
-                    <>
-                      <Image
-                        cachePolicy="disk"
-                        contentFit="cover"
-                        onLoad={({ source }) => setHeroImageSize((current) =>
-                          current?.uri === heroImageUri && current.width === source.width && current.height === source.height
-                            ? current
-                            : { uri: heroImageUri, width: source.width, height: source.height })}
-                        source={buildAuthenticatedImageSource(heroImageUri, accessToken, { width: 1024 })}
-                        style={styles.heroImage}
-                      />
-                      <View style={styles.heroImageOverlay} />
-                    </>
+                    <StampHeroPager
+                      accessToken={accessToken}
+                      index={heroIndex}
+                      onIndexChange={setSelectedHeroIndex}
+                      onOpen={(index) => {
+                        if (!stretchyHeader.didPull.current) openImageCarousel(index);
+                      }}
+                      onTitlePhotoLoad={({ width, height }) => setHeroImageSize((current) =>
+                        current?.uri === heroImageUri && current.width === width && current.height === height
+                          ? current
+                          : { uri: heroImageUri, width, height })}
+                      photos={ownPhotos}
+                    />
                   ) : null}
                 </LinearGradient>
               </Animated.View>
-              {carouselImages.length > 0 ? (
+              {!heroImageUri && carouselImages.length > 0 ? (
                 <Pressable
-                  accessibilityLabel="Fotos ansehen"
+                  accessibilityLabel="Fotos aus der Nähe ansehen"
                   accessibilityRole="button"
                   onPress={() => {
                     if (!stretchyHeader.didPull.current) openImageCarousel(0);
@@ -2019,8 +2034,15 @@ function StampDetailContent() {
               <View style={styles.heroBadge}>
                 <Text style={styles.heroBadgeText}>Stempel {stamp.number || '--'}</Text>
               </View>
+              {ownPhotos.length > 1 ? (
+                <View pointerEvents="none" style={[styles.heroBadge, styles.heroPhotoCounter]}>
+                  <Text accessibilityLabel={`Foto ${heroIndex + 1} von ${ownPhotos.length}`} style={styles.heroBadgeText}>
+                    {heroIndex + 1} / {ownPhotos.length}
+                  </Text>
+                </View>
+              ) : null}
             </View>
-            {stamp.imageCaption?.trim() ? (
+            {heroCaption ? (
               <View style={styles.heroCaptionWrap}>
                 <Markdown
                   style={{
@@ -2030,7 +2052,7 @@ function StampDetailContent() {
                     strong: styles.heroCaptionStrong,
                     link: styles.heroCaptionLink,
                   }}>
-                  {stamp.imageCaption.trim()}
+                  {heroCaption}
                 </Markdown>
               </View>
             ) : null}
@@ -2672,7 +2694,7 @@ function StampDetailContent() {
               renderItem={({ item }) => (
                 <View style={[styles.carouselSlide, { width: windowWidth }]}>
                   <Pressable
-                    accessibilityLabel="Foto der Stempelstelle"
+                    accessibilityLabel={item.kind === 'nearby' ? 'Foto einer Stempelstelle in der Nähe' : 'Foto der Stempelstelle'}
                     accessibilityRole="image"
                     onLayout={handleCarouselImageLayout}
                     onPress={(event) => handleCarouselImagePress(item.id, event)}
@@ -2747,7 +2769,7 @@ function StampDetailContent() {
               </View>
             ) : null}
             <Text style={styles.carouselCounterLabel}>
-              {carouselImages.length > 0 ? `${activeCarouselIndex + 1} / ${carouselImages.length}` : '0 / 0'}
+              {activeCarouselItem ? carouselCounter : '0 / 0'}
             </Text>
           </View>
         </View>
@@ -2858,13 +2880,6 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 24,
     overflow: 'hidden',
   },
-  heroImage: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  heroImageOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(22, 28, 22, 0.22)',
-  },
   heroImagePressable: {
     ...StyleSheet.absoluteFillObject,
   },
@@ -2954,6 +2969,10 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 8,
+  },
+  heroPhotoCounter: {
+    left: 'auto',
+    right: 20,
   },
   heroBadgeText: {
     color: AppColors.text,

@@ -44,6 +44,7 @@ module.exports = class api extends cds.ApplicationService {
 
     require('./stamp-notices').register(this);
     require('./special-stamp-catalog').register(this);
+    require('./stamp-photos').register(this);
 
     this.on('READ', `Stampboxes`, onStampboxesRead.bind(this))
     this.after('READ', 'Stampboxes', compactCoordinatesResult);
