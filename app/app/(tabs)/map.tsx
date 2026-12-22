@@ -69,7 +69,7 @@ import {
   type StampMarkerVisualKind,
 } from '@/lib/group-marker';
 import { useHikingGroup } from '@/lib/hiking-group';
-import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
+import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { selectMapMarker } from '@/lib/map-marker-selection';
 import { geometry, resolveMapMarkerLabelStyle } from '@/lib/map-marker-style';
 import { getLastMapRegion, rememberMapRegion } from '@/lib/map-resume';
@@ -585,6 +585,7 @@ const StampMarker = React.memo(function StampMarker({
     <Marker
       accessibilityLabel={accessibilityLabel}
       noticeBadge={hasNotice}
+      offlinePin={{ image: image ?? getPreGeneratedMapMarkerFallbackImageSource(visualKind), label: showLabel ? label : undefined }}
       anchor={MARKER_ANCHOR}
       coordinate={stampItem.coordinate}
       identifier={identifier}
@@ -2502,7 +2503,7 @@ export default function MapScreen() {
           {Platform.OS !== 'web' && !selectedItem && !selectedExternalPlace ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Offline-Wanderkarten öffnen"
+              accessibilityLabel="Offline-Karten öffnen"
               onPress={() => router.push({
                 pathname: '/offline-maps',
                 params: { latitude: String(region.latitude), longitude: String(region.longitude) },

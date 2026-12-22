@@ -2875,8 +2875,8 @@ function ClassicTourEditor() {
         ))}
         {routeDirections.flatMap(({ arrows, color }, segmentIndex) =>
           arrows.flatMap((coordinates, arrowIndex) => [
-            <Polyline key={`direction-${segmentIndex}-${arrowIndex}-outline`} coordinates={coordinates} strokeColor="#ffffff" strokeWidth={7} />,
-            <Polyline key={`direction-${segmentIndex}-${arrowIndex}`} coordinates={coordinates} strokeColor={color} strokeWidth={3} />,
+            <Polyline key={`direction-${segmentIndex}-${arrowIndex}-outline`} coordinates={coordinates} offlineOrder={1} strokeColor="#ffffff" strokeWidth={7} />,
+            <Polyline key={`direction-${segmentIndex}-${arrowIndex}`} coordinates={coordinates} offlineOrder={2} strokeColor={color} strokeWidth={3} />,
           ])
         )}
 

@@ -1,0 +1,241 @@
+import {
+  Camera, GeoJSONSource, Images, Layer, Map as MapLibreMap, Marker, useCurrentPosition, UserLocation,
+  type CameraRef, type MapRef, type ViewStateChangeEvent,
+} from '@maplibre/maplibre-react-native';
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Image, Linking, Pressable, StyleSheet, Text, View, type ImageSourcePropType, type NativeSyntheticEvent } from 'react-native';
+import type MapView from 'react-native-maps';
+import type { Camera as AppCamera, LatLng, Region } from 'react-native-maps';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { OfflineMapContext, OfflineMapRegistry, type OfflineMarker } from '@/components/maps/offline-map-context';
+import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
+import { coordinatesBox, fromAppZoom, regionBox, toAppZoom, visibleRegion } from '@/lib/offline-map-camera';
+import { geometry } from '@/lib/map-marker-style';
+import { offlineMapDirectory } from '@/lib/offline-map-storage';
+import { OFFLINE_MAP_ATTRIBUTION, offlineMapStyle } from '@/lib/offline-map-style';
+import { isCoveredByPacks, OFFLINE_MAP_MIN_ZOOM, type OfflineMapPack } from '@/lib/offline-maps';
+import { getMapSheetBottomOffset } from '@/lib/tab-bar-layout';
+
+const MAX_ZOOM = 18;
+const MAX_PRESS_MS = 1000;
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+const OVERLAY_IMAGES = {
+  'pin-outline': require('@/assets/images/map/offline-pin-outline.png'),
+  'pin-label': require('@/assets/images/map/offline-pin-label.png'),
+  'pin-notice': require('@/assets/images/map/offline-pin-notice.png'),
+};
+const PIN_LAYOUT = { 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-ignore-placement': true } as const;
+const SELECTED_SCALE = geometry.selectedWidth / geometry.outputWidth;
+/** Distance from the pin tip to the middle of its number, in units of the text size. */
+const labelOffset = (size: number) => -(geometry.height - geometry.badgeY) * geometry.outputHeight / geometry.height / size;
+const LABEL_SIZE = geometry.fontSize * geometry.outputWidth / geometry.width;
+
+type SurfaceProps = Omit<React.ComponentProps<typeof MapView>, 'ref'> & {
+  packs: OfflineMapPack[];
+  interactive: boolean;
+  attributionPlacement?: 'bottom-right' | 'below-zoom';
+  attributionBottomOffset?: number;
+};
+
+const imageKey = (image: ImageSourcePropType) => `pin:${typeof image === 'number' ? image : Image.resolveAssetSource(image)?.uri}`;
+
+function MapFeatures({ registry, isOwnTouch }: { registry: OfflineMapRegistry; isOwnTouch: () => boolean }) {
+  const version = useSyncExternalStore(registry.subscribe, registry.getVersion);
+  const { pins, lines, views, images } = useMemo(() => {
+    void version;
+    const images: Record<string, { source: ImageSourcePropType }> = {};
+    const pins: GeoJSON.Feature[] = [];
+    const views: [string, OfflineMarker][] = [];
+    for (const [id, marker] of registry.markers) {
+      if (!marker.image) { views.push([id, marker]); continue; }
+      const key = imageKey(marker.image);
+      images[key] = { source: marker.image };
+      pins.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [marker.coordinate.longitude, marker.coordinate.latitude] },
+        properties: { id, image: key, label: marker.label ?? '', selected: marker.selected, notice: marker.notice,
+          // Southern pins overlap northern ones, as on the online maps.
+          order: marker.zIndex + (90 - marker.coordinate.latitude) / 100 } });
+    }
+    const lines: GeoJSON.Feature[] = [...registry.lines.values()].filter(line => line.coordinates.length > 1)
+      .sort((a, b) => a.order - b.order)
+      .map(line => ({ type: 'Feature', properties: { color: line.color, width: line.width, order: line.order },
+        geometry: { type: 'LineString', coordinates: line.coordinates.map(point => [point.longitude, point.latitude]) } }));
+    return { pins, lines, views, images };
+  }, [registry, version]);
+
+  const pressPin = useCallback((event: NativeSyntheticEvent<{ features?: GeoJSON.Feature[] }>) => {
+    const top = [...event.nativeEvent.features ?? []].sort((a, b) =>
+      Number(b.properties?.selected ?? false) - Number(a.properties?.selected ?? false) ||
+      (b.properties?.order ?? 0) - (a.properties?.order ?? 0))[0];
+    if (!top) return;
+    event.stopPropagation();
+    if (!isOwnTouch()) return;
+    registry.markers.get(top.properties?.id)?.onPress?.();
+  }, [isOwnTouch, registry]);
+
+  return <>
+    <Images images={{ ...OVERLAY_IMAGES, ...images }} />
+    <GeoJSONSource id="hwb-lines" data={{ type: 'FeatureCollection', features: lines }}>
+      <Layer id="hwb-lines" type="line" layout={{ 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': ['get', 'order'] }}
+        paint={{ 'line-color': ['get', 'color'], 'line-width': ['get', 'width'] }} />
+    </GeoJSONSource>
+    <GeoJSONSource id="hwb-pins" data={{ type: 'FeatureCollection', features: pins }} onPress={pressPin}>
+      <Layer id="hwb-pins" type="symbol" filter={['!', ['get', 'selected']]}
+        layout={{ ...PIN_LAYOUT, 'icon-image': ['get', 'image'], 'symbol-sort-key': ['get', 'order'] }} />
+      {/* Numbers hide each other where pins crowd; zooming in shows them. */}
+      <Layer id="hwb-pin-labels" type="symbol" filter={['all', ['!', ['get', 'selected']], ['!=', ['get', 'label'], '']]}
+        layout={{ 'icon-image': 'pin-label', 'icon-anchor': 'bottom', 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Regular'],
+          'text-size': LABEL_SIZE, 'text-offset': [0, labelOffset(LABEL_SIZE)] }}
+        paint={{ 'text-color': geometry.textColor }} />
+      <Layer id="hwb-pin-notices" type="symbol" filter={['all', ['!', ['get', 'selected']], ['get', 'notice']]}
+        layout={{ ...PIN_LAYOUT, 'icon-image': 'pin-notice', 'symbol-sort-key': ['get', 'order'] }} />
+      <Layer id="hwb-selected-outline" type="symbol" filter={['get', 'selected']}
+        layout={{ ...PIN_LAYOUT, 'icon-image': 'pin-outline', 'icon-size': SELECTED_SCALE }} />
+      <Layer id="hwb-selected-pin" type="symbol" filter={['get', 'selected']}
+        layout={{ ...PIN_LAYOUT, 'icon-image': ['get', 'image'], 'icon-size': SELECTED_SCALE }} />
+      <Layer id="hwb-selected-label" type="symbol" filter={['all', ['get', 'selected'], ['!=', ['get', 'label'], '']]}
+        layout={{ ...PIN_LAYOUT, 'icon-image': 'pin-label', 'icon-size': SELECTED_SCALE, 'text-field': ['get', 'label'],
+          'text-font': ['Noto Sans Regular'], 'text-size': LABEL_SIZE * SELECTED_SCALE, 'text-allow-overlap': true,
+          'text-offset': [0, labelOffset(LABEL_SIZE)] }}
+        paint={{ 'text-color': geometry.textColor }} />
+      <Layer id="hwb-selected-notice" type="symbol" filter={['all', ['get', 'selected'], ['get', 'notice']]}
+        layout={{ ...PIN_LAYOUT, 'icon-image': 'pin-notice', 'icon-size': SELECTED_SCALE }} />
+    </GeoJSONSource>
+    {views.map(([id, marker]) => marker.children ? (
+      <Marker key={id} id={id} anchor="bottom" lngLat={[marker.coordinate.longitude, marker.coordinate.latitude]} onPress={marker.onPress}>
+        <View collapsable={false}>{marker.children}</View>
+      </Marker>
+    ) : null)}
+  </>;
+}
+
+/** Reports positions in the shape of the online maps, so the screens need no second code path. */
+function PositionReporter({ onChange }: { onChange: NonNullable<SurfaceProps['onUserLocationChange']> }) {
+  const position = useCurrentPosition();
+  const callback = useRef(onChange);
+  useEffect(() => { callback.current = onChange; });
+  useEffect(() => {
+    if (!position) return;
+    const { latitude, longitude } = position.coords;
+    callback.current({ nativeEvent: { coordinate: { latitude, longitude } } } as Parameters<typeof onChange>[0]);
+  }, [position]);
+  return null;
+}
+
+/**
+ * Draws a map screen from saved tiles while there is no network. It takes the props and
+ * offers the ref methods of the online map that the app uses.
+ */
+export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(function OfflineMapSurface({
+  packs, interactive, attributionPlacement, attributionBottomOffset, children, style, initialRegion, mapPadding,
+  showsUserLocation, onUserLocationChange, onMapReady, onPress, onRegionChange, onRegionChangeComplete,
+}, ref) {
+  const [registry] = useState(() => new OfflineMapRegistry());
+  const map = useRef<MapRef>(null);
+  const camera = useRef<CameraRef>(null);
+  const safeArea = useSafeAreaInsets();
+  const insets = useMemo(() => ({ ...NO_INSETS, ...mapPadding }), [mapPadding]);
+  const size = useRef({ width: 0, height: 0 });
+  const [start] = useState(() => initialRegion ? { bounds: regionBox(initialRegion) } : undefined);
+  const ready = useRef(false);
+  // On Android a tap on controls above the map also reaches MapLibre. React Native knows the
+  // touched view, so only touches that began on the map itself count as map presses.
+  const touchedAt = useRef(0);
+  const isOwnTouch = useCallback(() => Date.now() - touchedAt.current < MAX_PRESS_MS, []);
+  const [failed, setFailed] = useState(false);
+  const [covered, setCovered] = useState(true);
+  const mapStyle = useMemo(() => offlineMapStyle(packs, pack => offlineMapDirectory(pack).uri), [packs]);
+
+  useImperativeHandle(ref, () => ({
+    animateToRegion: (next: Region, duration = 500) =>
+      camera.current?.fitBounds(regionBox(next), { duration, easing: 'ease' }),
+    fitToCoordinates: (coordinates: LatLng[], options) => {
+      if (!coordinates.length) return;
+      camera.current?.fitBounds(coordinatesBox(coordinates), {
+        padding: options?.edgePadding, duration: options?.animated === false ? 0 : 500, easing: 'ease',
+      });
+    },
+    animateCamera: async (next: Partial<AppCamera>, options?: { duration?: number }) => {
+      const current = await map.current?.getViewState();
+      if (!current) return;
+      camera.current?.easeTo({
+        center: next.center ? [next.center.longitude, next.center.latitude] : current.center,
+        zoom: next.zoom === undefined ? current.zoom : fromAppZoom(next.zoom),
+        bearing: next.heading ?? current.bearing, pitch: next.pitch ?? current.pitch, duration: options?.duration ?? 500,
+      });
+    },
+    getCamera: async () => {
+      const current = await map.current?.getViewState();
+      if (!current) throw new Error('Karte ist noch nicht bereit.');
+      return { center: { longitude: current.center[0], latitude: current.center[1] }, zoom: toAppZoom(current.zoom),
+        heading: current.bearing, pitch: current.pitch, altitude: 0 };
+    },
+  } as Partial<MapView> as MapView), []);
+
+  function report({ center, zoom, userInteraction }: ViewStateChangeEvent, complete: boolean) {
+    const next = visibleRegion({ longitude: center[0], latitude: center[1] }, zoom, size.current, insets);
+    const details = { isGesture: userInteraction };
+    if (!complete) { onRegionChange?.(next, details); return; }
+    setCovered(isCoveredByPacks(packs, next.latitude, next.longitude, zoom));
+    onRegionChangeComplete?.(next, details);
+  }
+
+  return (
+    <View style={[style, styles.clip]} onLayout={({ nativeEvent }) => { size.current = nativeEvent.layout; }}
+      onTouchStart={() => { touchedAt.current = Date.now(); }} testID="offline-map-surface">
+      <OfflineMapContext.Provider value={registry}>
+        <MapLibreMap
+          ref={map}
+          mapStyle={mapStyle}
+          style={StyleSheet.absoluteFill}
+          contentInset={insets}
+          attribution={false} logo={false} compass={false}
+          dragPan={interactive} touchZoom={interactive} doubleTapZoom={interactive} touchRotate={interactive} touchPitch={interactive}
+          onDidFinishLoadingStyle={() => {
+            if (ready.current) return;
+            ready.current = true;
+            onMapReady?.();
+          }}
+          onDidFailLoadingMap={() => setFailed(true)}
+          onPress={event => {
+            if (!isOwnTouch()) return;
+            const [longitude, latitude] = event.nativeEvent.lngLat;
+            onPress?.({ nativeEvent: { coordinate: { latitude, longitude } } } as Parameters<NonNullable<typeof onPress>>[0]);
+          }}
+          onRegionIsChanging={onRegionChange ? event => report(event.nativeEvent, false) : undefined}
+          onRegionDidChange={event => report(event.nativeEvent, true)}>
+          <Camera ref={camera} minZoom={OFFLINE_MAP_MIN_ZOOM} maxZoom={MAX_ZOOM}
+            initialViewState={start} />
+          <MapFeatures isOwnTouch={isOwnTouch} registry={registry} />
+          {showsUserLocation ? <UserLocation accuracy /> : null}
+          {showsUserLocation && onUserLocationChange ? <PositionReporter onChange={onUserLocationChange} /> : null}
+        </MapLibreMap>
+        {children}
+      </OfflineMapContext.Provider>
+      {interactive && (failed || !covered) ? (
+        <OfflineMapNotice>{failed
+          ? 'Die gespeicherte Karte lässt sich nicht öffnen. Lade sie mit Internetverbindung neu.'
+          : 'Hier ist keine Karte gespeichert. Ohne Internet siehst du nur deine geladenen Bereiche.'}</OfflineMapNotice>
+      ) : null}
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={`Offline-Karte. ${OFFLINE_MAP_ATTRIBUTION}`}
+        onPress={() => { void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => undefined); }}
+        style={[styles.attribution, attributionPlacement === 'bottom-right' ? styles.right : styles.left, {
+          bottom: attributionPlacement === 'below-zoom'
+            ? attributionBottomOffset ?? getMapSheetBottomOffset(safeArea.bottom)
+            : insets.bottom + 4,
+        }]}>
+        <Text style={styles.attributionText}>{interactive ? 'Offline · ' : ''}{OFFLINE_MAP_ATTRIBUTION}</Text>
+      </Pressable>
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  clip: { overflow: 'hidden' },
+  attribution: { position: 'absolute', maxWidth: '72%', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: 'rgba(250, 249, 244, 0.85)' },
+  attributionText: { color: '#3f503f', fontSize: 9, lineHeight: 12 },
+  left: { left: 12 },
+  right: { right: 8 },
+});

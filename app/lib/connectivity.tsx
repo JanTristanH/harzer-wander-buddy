@@ -1,6 +1,6 @@
 import NetInfo, { type NetInfoState, useNetInfo } from '@react-native-community/netinfo';
 import { onlineManager } from '@tanstack/react-query';
-import React, { createContext, useContext, useMemo } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 type ConnectivityContextValue = {
   isReady: boolean;
@@ -64,4 +64,24 @@ export function useConnectivity() {
   }
 
   return context;
+}
+
+const OFFLINE_AFTER_MS = 1500;
+const ONLINE_AFTER_MS = 6000;
+
+/**
+ * For changes the user sees at once, such as another map. Reports a lost connection only
+ * after it lasted a moment, and a restored one only once it holds, so that a weak signal
+ * does not make the screen jump back and forth. An unknown state counts as online.
+ */
+export function useConfirmedOffline() {
+  const context = useContext(ConnectivityContext);
+  const offline = Boolean(context?.isReady && context.isOffline);
+  const [confirmed, setConfirmed] = useState(offline);
+  useEffect(() => {
+    if (offline === confirmed) return;
+    const timeout = setTimeout(() => setConfirmed(offline), offline ? OFFLINE_AFTER_MS : ONLINE_AFTER_MS);
+    return () => clearTimeout(timeout);
+  }, [confirmed, offline]);
+  return confirmed;
 }

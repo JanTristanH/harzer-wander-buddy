@@ -8,9 +8,13 @@ import MapView, {
 import Svg, { Path } from 'react-native-svg';
 import { appendOnlyMarkerStyle } from '@/lib/append-only-markers';
 import { geometry, type PinType, markerHeight } from '@/lib/map-marker-style';
-import React, { useEffect } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Image, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { OfflineLineEntry, OfflineMarkerEntry, useOfflineMapRegistry } from '@/components/maps/offline-map-context';
+import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
+import { useConfirmedOffline } from '@/lib/connectivity';
 import { SELECTED_MARKER_Z_INDEX } from '@/lib/map-marker-selection';
+import { useOfflineMaps } from '@/lib/offline-map-store';
 import { isPreviewMapBlocked, recordPreviewEvent } from '@/lib/preview-diagnostics';
 
 export type { Camera, LatLng, Region };
@@ -33,6 +37,39 @@ const STILL_MAP_PROPS = {
   pitchEnabled: false,
   showsCompass: false,
 } as const;
+
+/**
+ * Online the map comes from Google or Apple. Without network, and with at least one saved
+ * area, the same screen is drawn from local tiles. The region survives the change.
+ */
+const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMapView(props, ref) {
+  const { packs, loaded } = useOfflineMaps();
+  const noNetwork = useConfirmedOffline();
+  const offline = noNetwork && packs.length > 0;
+  const lastRegion = useRef<Region | null>(null);
+  const [mode, setMode] = useState<{ offline: boolean; region: Region | null }>({ offline, region: null });
+  if (mode.offline !== offline) setMode({ offline, region: lastRegion.current });
+  const mapProps = {
+    ...props,
+    initialRegion: mode.region ?? props.initialRegion,
+    onRegionChangeComplete: ((region, details) => {
+      lastRegion.current = region;
+      props.onRegionChangeComplete?.(region, details);
+    }) as NativeMapViewProps['onRegionChangeComplete'],
+  };
+  if (!offline) {
+    return <>
+      <NativeMapView ref={ref} {...mapProps} />
+      {noNetwork && loaded && props.interactive !== false ? (
+        <OfflineMapNotice>Ohne Internet kann die Karte leer bleiben. Lade vor der nächsten Wanderung unter „Offline-Karten“ den Harz herunter.</OfflineMapNotice>
+      ) : null}
+    </>;
+  }
+  // Loaded on demand: the online map must not pay for the second renderer.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { OfflineMapSurface } = require('./offline-map-surface') as typeof import('./offline-map-surface');
+  return <OfflineMapSurface ref={ref} {...mapProps} interactive={props.interactive ?? true} packs={packs} />;
+});
 
 const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function NativeMapView(
   { attributionPlacement: _attributionPlacement, attributionBottomOffset: _attributionBottomOffset, scrollWheelZoomEnabled: _scrollWheelZoomEnabled, controlsAtTop: _controlsAtTop, interactive = true, ...props },
@@ -64,14 +101,17 @@ type MarkerProps = React.ComponentProps<typeof NativeMarker> & {
   selectionOverlay?: boolean;
   /** Set on every marker of a list ordered by `useAppendOnlyMarkers`; a number is the height of its custom children. */
   appendOnly?: boolean | number;
+  /** Image and number for the offline map, where a pin with child views would be slow. */
+  offlinePin?: { image: ImageSourcePropType; label?: string };
 };
 
 const SELECTED_PIN_IMAGE = require('@/assets/images/map/selected-pin.png');
 
 const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerProps>(function Marker(
-  { pinType, selected: selectedProp, selectionOverlay = false, noticeBadge = false, appendOnly = false, ...props },
+  { pinType, selected: selectedProp, selectionOverlay = false, noticeBadge = false, appendOnly = false, offlinePin, ...props },
   ref
 ) {
+  const offlineMap = useOfflineMapRegistry();
   const selected = selectedProp ?? props.accessibilityState?.selected ?? false;
   const innerRef = React.useRef<React.ComponentRef<typeof NativeMarker>>(null);
   React.useImperativeHandle(ref, () => innerRef.current as React.ComponentRef<typeof NativeMarker>);
@@ -80,6 +120,12 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
   const width = selectedPin ? geometry.selectedWidth : geometry.outputWidth;
   const size = { width, height: markerHeight(width) };
   if (selected && selectionOverlay) return null;
+  if (offlineMap) {
+    const image = offlinePin?.image ?? (props.image as ImageSourcePropType | undefined) ?? (props.children ? undefined : SELECTED_PIN_IMAGE);
+    return <OfflineMarkerEntry registry={offlineMap} coordinate={props.coordinate as LatLng} image={image} label={offlinePin?.label}
+      selected={selected} notice={showNotice} zIndex={props.zIndex ?? 0}
+      onPress={props.onPress as (() => void) | undefined}>{props.children}</OfflineMarkerEntry>;
+  }
   const contentHeight = selectedPin || showNotice ? size.height
     : !selected && props.children ? typeof appendOnly === 'number' ? appendOnly : geometry.outputHeight : 0;
 
@@ -107,13 +153,21 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
   );
 });
 
+type PolylineProps = React.ComponentProps<typeof NativePolyline> & {
+  /** Stacking of the lines on the offline map; online maps stack them in render order. */
+  offlineOrder?: number;
+};
+
 // React Native lists static children before all others. Lines need the same position as append-only
 // markers, or a new marker would still be inserted before them.
-function Polyline(props: React.ComponentProps<typeof NativePolyline>) {
-  return <NativePolyline {...props} style={[props.style, appendOnlyMarkerStyle(0)]} />;
+function Polyline({ offlineOrder = 0, ...props }: PolylineProps) {
+  const offlineMap = useOfflineMapRegistry();
+  if (!offlineMap) return <NativePolyline {...props} style={[props.style, appendOnlyMarkerStyle(0)]} />;
+  return <OfflineLineEntry registry={offlineMap} coordinates={props.coordinates}
+    color={String(props.strokeColor ?? '#000')} width={props.strokeWidth ?? 1} order={offlineOrder} />;
 }
 
-export default NativeMapView;
+export default AppMapView;
 export { Marker, Polyline };
 
 const styles = StyleSheet.create({

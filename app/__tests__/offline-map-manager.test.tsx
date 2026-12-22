@@ -1,36 +1,34 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { OfflineMapManager } from '@/components/offline-map-manager';
-import type { OfflineMapPack } from '@/lib/offline-maps';
+import { HARZ_TARGET, type OfflineMapPack } from '@/lib/offline-maps';
 const pack: OfflineMapPack = { id: 'map-test', name: 'Brocken', bounds: [10, 51, 11, 52], bytes: 12_500_000, tileCount: 100, createdAt: '2026-10-20T00:00:00Z' };
-const props = { packs: [pack], progress: null, busy: false, loading: false, error: null,
-  onDownload: jest.fn(), onOpen: jest.fn(), onDelete: jest.fn(), onCancel: jest.fn() };
+const props = { packs: [pack], download: null, loading: false, offline: false, error: null,
+  onDownload: jest.fn(), onDelete: jest.fn(), onCancel: jest.fn() };
 beforeEach(() => jest.clearAllMocks());
-test('opens and removes the selected pack and starts downloads with the selected area', () => {
+test('updates and removes a saved map and downloads the Harz or a single area', () => {
   const view = render(<OfflineMapManager {...props} />);
-  fireEvent.press(view.getByLabelText('Brocken öffnen'));
+  expect(view.getByText(/12,5 MB/)).toBeTruthy();
+  fireEvent.press(view.getByLabelText('Brocken aktualisieren'));
+  expect(props.onDownload).toHaveBeenLastCalledWith(expect.objectContaining({ bounds: pack.bounds }));
   fireEvent.press(view.getByLabelText('Brocken löschen'));
-  fireEvent.press(view.getByText('Thale & Bodetal herunterladen'));
-  expect(props.onOpen).toHaveBeenCalledWith(pack);
   expect(props.onDelete).toHaveBeenCalledWith(pack);
-  expect(props.onDownload).toHaveBeenCalledWith(expect.objectContaining({ name: 'Thale & Bodetal' }));
+  fireEvent.press(view.getByText('Harz herunterladen'));
+  expect(props.onDownload).toHaveBeenLastCalledWith(HARZ_TARGET);
+  fireEvent.press(view.getByText('Thale & Bodetal herunterladen'));
+  expect(props.onDownload).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Thale & Bodetal' }));
 });
 test('shows progress and cancellation while preventing another download', () => {
-  const view = render(<OfflineMapManager {...props} busy progress={{ completed: 50, total: 100, bytes: 8_000_000 }} />);
-  expect(view.getByText('50 % · 8.0 MB')).toBeTruthy();
+  const view = render(<OfflineMapManager {...props} download={{ name: 'Wernigerode', progress: { completed: 50, total: 100, bytes: 8_000_000 } }} />);
+  expect(view.getByText('50 % · 8,0 MB')).toBeTruthy();
   fireEvent.press(view.getByText('Abbrechen'));
   expect(props.onCancel).toHaveBeenCalledTimes(1);
-  fireEvent.press(view.getByText('Thale & Bodetal herunterladen'));
+  fireEvent.press(view.getByText('Harz herunterladen'));
   expect(props.onDownload).not.toHaveBeenCalled();
 });
-test('failed download is visible and can be retried', () => {
-  const view = render(<OfflineMapManager {...props} error="Die Verbindung wurde unterbrochen." />);
-  expect(view.getByRole('alert')).toBeTruthy();
-  fireEvent.press(view.getByText('Brocken & Schierke herunterladen'));
-  expect(props.onDownload).toHaveBeenCalledTimes(1);
-});
-test('downloads the current map section from the primary action', () => {
-  const view = render(<OfflineMapManager {...props} currentAreaName="Ausschnitt aus meiner Karte herunterladen" />);
-  fireEvent.press(view.getByText('Ausschnitt aus meiner Karte herunterladen'));
-  expect(props.onDownload).toHaveBeenCalledWith();
+test('offers no further downloads once the whole Harz is saved, and explains reduced detail', () => {
+  const view = render(<OfflineMapManager {...props} packs={[{ ...pack, ...HARZ_TARGET, maxZoom: 13 }]} />);
+  expect(view.queryByText('Harz herunterladen')).toBeNull();
+  expect(view.queryByText('Thale & Bodetal herunterladen')).toBeNull();
+  expect(view.getByText(/weniger Details/)).toBeTruthy();
 });

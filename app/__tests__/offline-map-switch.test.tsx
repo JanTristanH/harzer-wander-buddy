@@ -1,0 +1,112 @@
+import { act, fireEvent, render } from '@testing-library/react-native';
+import React from 'react';
+import { View } from 'react-native';
+
+import MapView, { Marker, Polyline } from '@/components/maps/map-primitives.native';
+import { ConnectivityProvider } from '@/lib/connectivity';
+import { boundsAround } from '@/lib/offline-maps';
+
+let mockNet = { isConnected: true, isInternetReachable: true };
+let mockPacks: object[] = [];
+jest.mock('@react-native-community/netinfo', () => ({ __esModule: true, default: { addEventListener: jest.fn(), fetch: jest.fn() }, useNetInfo: () => mockNet }));
+jest.mock('@/lib/offline-map-store', () => ({ useOfflineMaps: () => ({ packs: mockPacks, loaded: true }) }));
+jest.mock('@/lib/offline-map-storage', () => ({ offlineMapDirectory: (pack: { id: string }) => ({ uri: `file:///maps/${pack.id}` }) }));
+jest.mock('@/lib/preview-diagnostics', () => ({ isPreviewMapBlocked: false, recordPreviewEvent: jest.fn() }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+/* eslint-disable @typescript-eslint/no-require-imports */
+jest.mock('react-native-maps', () => {
+  const { View } = require('react-native');
+  const component = (testID: string) => (props: object) => <View {...props} testID={testID} />;
+  return { __esModule: true, default: component('online-map'), Marker: component('online-marker'), Polyline: component('online-line') };
+});
+jest.mock('@maplibre/maplibre-react-native', () => {
+  const { View } = require('react-native');
+  const component = (testID?: string) => (props: { id?: string }) => <View {...props} testID={testID ?? props.id} />;
+  return { Map: component('offline-map'), Camera: component('camera'), GeoJSONSource: component(), Images: () => null, Layer: () => null,
+    Marker: component('offline-view-marker'), UserLocation: () => null, useCurrentPosition: () => undefined };
+}, { virtual: true });
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+const initialRegion = { latitude: 51.79, longitude: 10.63, latitudeDelta: 0.1, longitudeDelta: 0.1 };
+const moved = { latitude: 51.8, longitude: 10.61, latitudeDelta: 0.02, longitudeDelta: 0.02 };
+const onPress = jest.fn();
+const onMapPress = jest.fn();
+const screen = (selected = false) => (
+  <ConnectivityProvider>
+    <MapView initialRegion={initialRegion} onPress={onMapPress}>
+      <Polyline coordinates={[initialRegion, moved]} offlineOrder={1} strokeColor="#ffffff" strokeWidth={7} />
+      <Polyline coordinates={[initialRegion, moved]} strokeColor="#2e6b4b" strokeWidth={5} />
+      <Marker coordinate={moved} image={{ uri: 'pin.png' }} onPress={onPress} selected={selected} pinType="regular" />
+      <Marker coordinate={moved}><View testID="badge" /></Marker>
+    </MapView>
+  </ConnectivityProvider>
+);
+const features = (view: ReturnType<typeof render>, id: string) => view.getByTestId(id).props.data.features;
+async function wait(ms: number) {
+  await act(async () => { jest.advanceTimersByTime(ms); });
+  await act(async () => {}); // Markers register after the new map was mounted.
+}
+
+beforeEach(() => {
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });
+  mockNet = { isConnected: true, isInternetReachable: true };
+  mockPacks = [{ id: 'map-1', name: 'Brocken', bounds: boundsAround(51.789, 10.635), bytes: 1, tileCount: 1, createdAt: '2026-12-01', minZoom: 8 }];
+  jest.clearAllMocks();
+});
+afterEach(() => jest.useRealTimers());
+
+it('keeps the region, markers, selection and route when the network goes away and returns', async () => {
+  const view = render(screen());
+  fireEvent(view.getByTestId('online-map'), 'regionChangeComplete', moved, {});
+  // Wi-Fi without internet access counts as no network.
+  mockNet = { isConnected: true, isInternetReachable: false };
+  view.rerender(screen(true));
+  expect(view.queryByTestId('offline-map')).toBeNull();
+  await wait(1500);
+
+  expect(view.queryByTestId('online-map')).toBeNull();
+  const [west, , east] = view.getByTestId('camera').props.initialViewState.bounds;
+  expect([west, east]).toEqual([expect.closeTo(10.6), expect.closeTo(10.62)]);
+  const [pin] = features(view, 'hwb-pins');
+  expect(pin.properties.selected).toBe(true);
+  expect(features(view, 'hwb-lines').map((line: GeoJSON.Feature) => line.properties!.width)).toEqual([5, 7]);
+  expect(view.getByTestId('badge')).toBeTruthy();
+  const stopPropagation = jest.fn();
+  const pressPin = () => fireEvent(view.getByTestId('hwb-pins'), 'press', { nativeEvent: { features: [pin] }, stopPropagation });
+  // Android also passes taps on the search results or buttons above the map to MapLibre.
+  pressPin();
+  fireEvent(view.getByTestId('offline-map'), 'press', { nativeEvent: { lngLat: [10.6, 51.8] } });
+  expect(onPress).not.toHaveBeenCalled();
+  expect(onMapPress).not.toHaveBeenCalled();
+  fireEvent(view.getByTestId('offline-map-surface'), 'touchStart');
+  pressPin();
+  expect(onPress).toHaveBeenCalledTimes(1);
+  expect(stopPropagation).toHaveBeenCalled();
+
+  mockNet = { isConnected: true, isInternetReachable: true };
+  view.rerender(screen(true));
+  await wait(6000);
+  expect(view.getByTestId('online-map').props.initialRegion).toEqual(moved);
+});
+
+it('does not jump between the maps on a weak signal', async () => {
+  const view = render(screen());
+  for (let i = 0; i < 4; i++) {
+    mockNet = { isConnected: true, isInternetReachable: false };
+    view.rerender(screen());
+    await wait(1000);
+    mockNet = { isConnected: true, isInternetReachable: true };
+    view.rerender(screen());
+    await wait(1000);
+  }
+  expect(view.getByTestId('online-map')).toBeTruthy();
+});
+
+it('explains an empty map without network and without a saved area', async () => {
+  mockPacks = [];
+  mockNet = { isConnected: false, isInternetReachable: false };
+  const view = render(screen());
+  await wait(1500);
+  expect(view.getByTestId('online-map')).toBeTruthy();
+  expect(view.getByTestId('offline-map-notice')).toBeTruthy();
+});
