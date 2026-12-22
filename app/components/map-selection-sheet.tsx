@@ -9,6 +9,7 @@ import { GroupStampStatus, type GroupStampStatusProps } from '@/components/group
 import { StampPressStage } from '@/components/stamp-press-stage';
 import { useAuth } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
+import { webCenteredBar } from '@/lib/tab-bar-layout';
 
 type MarkerKind = 'visited-stamp' | 'open-stamp' | 'parking';
 type MapSelectionSheetMode = 'expanded' | 'compact';
@@ -203,6 +204,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
+    ...webCenteredBar,
     backgroundColor: Design.color.surface,
     borderRadius: 22,
     paddingHorizontal: 14,

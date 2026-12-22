@@ -11,6 +11,13 @@ const APPLE_LOGO_MARGIN = 10;
 const APPLE_LOGO_GAP = 4;
 const APPLE_LOGO_SIDE_PADDING = 16;
 
+export const FLOATING_BAR_MAX_WIDTH = 600;
+
+/** Centers absolutely positioned bars and sheets (with left/right set) on wide web screens. */
+export const webCenteredBar = Platform.OS === 'web'
+  ? { maxWidth: FLOATING_BAR_MAX_WIDTH, marginHorizontal: 'auto' as const }
+  : undefined;
+
 export function getTabBarBottomMargin(bottomInset: number) {
   if (Platform.OS === 'android' && bottomInset > 0) {
     return bottomInset + ANDROID_NAVBAR_CLEARANCE;

@@ -82,7 +82,7 @@ import {
 import { replaceTimelineEntry, upsertTimelineEntry } from '@/lib/profile-timeline';
 import { queryKeys, useGuestMapDataQuery, useMapDataQuery, useStampDetailQuery } from '@/lib/queries';
 import { cancelStampListQueries, shiftCachedVisitCount } from '@/lib/visit-count-cache';
-import { getAppleLogoMapPadding, getMapSheetBottomOffset } from '@/lib/tab-bar-layout';
+import { FLOATING_BAR_MAX_WIDTH, getAppleLogoMapPadding, getMapSheetBottomOffset, webCenteredBar } from '@/lib/tab-bar-layout';
 
 type MarkerKind = MapStamp['kind'] | MapParkingSpot['kind'];
 
@@ -1493,6 +1493,11 @@ export default function MapScreen() {
         ? sheetBottomOffset + errorBannerHeight + ZOOM_CONTROLS_GAP
         : undefined;
   const filterPopoverWidth = useMemo(() => Math.min(300, Math.max(windowWidth - 32, 0)), [windowWidth]);
+  // Keep the popover under the filter button, which sits in the centered column on wide web screens.
+  const filterPopoverRight = Math.max(
+    insets.right + 16,
+    Platform.OS === 'web' ? (windowWidth - FLOATING_BAR_MAX_WIDTH) / 2 : 0
+  );
   const topOverlayContentOffset =
     insets.top + MAP_TOP_CONTROLS_TOP + topControlsHeight + MAP_TOP_CONTROLS_CLEARANCE;
 
@@ -2644,7 +2649,7 @@ export default function MapScreen() {
         <View style={styles.modalBackdrop}>
           <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={() => setIsFilterOpen(false)} style={StyleSheet.absoluteFill} />
           <View testID="map-filter-area" pointerEvents="box-none" style={[styles.filterPopoverArea, {
-            top: topOverlayContentOffset, right: insets.right + 16, bottom: insets.bottom + FILTER_POPOVER_BOTTOM_GAP, width: filterPopoverWidth,
+            top: topOverlayContentOffset, right: filterPopoverRight, bottom: insets.bottom + FILTER_POPOVER_BOTTOM_GAP, width: filterPopoverWidth,
           }]}>
             <View style={styles.filterPopover}>
               <Text accessibilityRole="header" style={styles.filterTitle}>Kartenfilter</Text>
@@ -2869,6 +2874,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 20,
     right: 20,
+    ...webCenteredBar,
     borderRadius: 18,
     paddingHorizontal: 16,
     paddingVertical: 14,
@@ -2892,10 +2898,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   topControls: {
-    maxWidth: 600,
+    maxWidth: FLOATING_BAR_MAX_WIDTH,
     position: 'absolute',
     left: 16,
     right: 16,
+    ...webCenteredBar,
     gap: 10,
   },
   primaryControlsRow: {
@@ -3037,6 +3044,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
+    ...webCenteredBar,
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 12,

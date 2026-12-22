@@ -6,12 +6,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FloatingBarIcon } from '@/components/floating-bar-icon';
 import { HapticTab } from '@/components/haptic-tab';
-import { getMapTabBarBottomMargin, getTabBarBottomMargin } from '@/lib/tab-bar-layout';
+import { FLOATING_BAR_MAX_WIDTH, getMapTabBarBottomMargin, getTabBarBottomMargin, webCenteredBar } from '@/lib/tab-bar-layout';
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const barWidth = Math.min(width - 32, 600);
+  const barWidth = Math.min(width - 32, FLOATING_BAR_MAX_WIDTH);
   const tabBarBottomMargin = getTabBarBottomMargin(insets.bottom);
 
   return (
@@ -29,7 +29,7 @@ export default function TabLayout() {
           paddingTop: 6,
           paddingBottom: 6,
           ...(Platform.OS === 'web'
-            ? { left: 16, right: 16, maxWidth: 600, marginHorizontal: 'auto' as const }
+            ? { left: 16, right: 16, ...webCenteredBar }
             : { width: barWidth, marginHorizontal: (width - barWidth) / 2 }),
           marginBottom: route.name === 'map' ? getMapTabBarBottomMargin(insets.bottom) : tabBarBottomMargin,
           borderRadius: 24,
