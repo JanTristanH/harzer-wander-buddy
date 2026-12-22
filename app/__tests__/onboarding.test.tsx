@@ -30,6 +30,7 @@ jest.mock('@/assets/images/avatars/fox.webp', () => 102);
 
 jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }), useLocalSearchParams: () => ({ variant: mockRequestedVariant, profile: mockProfileParam }), Redirect: () => null, Link: ({ children }: { children: React.ReactNode }) => { const { Text } = jest.requireActual('react-native'); return <Text>{children}</Text>; } }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
+jest.mock('@/components/newsletter-consent-card', () => ({ NewsletterConsentCard: () => null }));
 jest.mock('@/components/onboarding-buddy', () => ({ OnboardingBuddy: () => null }));
 jest.mock('@/lib/onboarding-plan-draft', () => ({
   clearOnboardingPlanDraft: jest.fn().mockResolvedValue(undefined),

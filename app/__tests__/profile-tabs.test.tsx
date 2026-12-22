@@ -6,6 +6,7 @@ jest.mock('@/lib/auth', () => ({ useAuth: () => ({}) }));
 jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => ({}) }));
 jest.mock('@/components/badge-profile-section', () => ({ BadgeProfileSection: () => null }));
 jest.mock('@/components/badge-artwork', () => ({ ProfileAvatar: () => null }));
+jest.mock('@/components/newsletter-consent-card', () => ({ NewsletterConsentCard: () => null }));
 jest.mock('@/components/profile/advanced-settings', () => ({ AdvancedSettings: () => null }));
 jest.mock('@/components/profile/technical-details', () => ({ TechnicalDetails: () => null }));
 jest.mock('@/components/profile/install-app-banner', () => ({ InstallAppBanner: () => null }));

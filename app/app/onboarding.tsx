@@ -30,6 +30,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmperorProfileExample } from '@/components/emperor-profile-example';
 import { LegalLinks } from '@/components/legal-links';
+import { NewsletterConsentCard } from '@/components/newsletter-consent-card';
 import { OnboardingBuddy } from '@/components/onboarding-buddy';
 import { FriendsList } from '@/components/friends-list';
 import { FriendSearchModal } from '@/components/friend-search-modal';
@@ -795,6 +796,7 @@ export default function OnboardingScreen() {
                 placeholder="Zum Beispiel Alex" placeholderTextColor="#8A968A" style={styles.nameInput} value={profileName} />
               <Text style={styles.inputHint}>Ein Vorname oder Spitzname reicht. Dein Profilname ist für andere angemeldete Nutzer auffindbar.</Text>
             </View> : null}
+            {step === 'name' ? <NewsletterConsentCard place="onboarding" /> : null}
 
             {step === 'avatar' ? <>
               <View style={styles.avatarGrid}>

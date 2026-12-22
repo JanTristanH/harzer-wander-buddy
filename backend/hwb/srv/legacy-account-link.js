@@ -128,6 +128,8 @@ async function mergeAccountData(tx, from, to) {
     }
   }
 
+  await tx.run(UPDATE('hwb.db.NewsletterConsents').set({ userId: to }).where({ userId: from }));
+
   const badge = await tx.run(SELECT.one.from('hwb.db.BadgeProfiles').where({ userId: to }));
   if (badge) await tx.run(DELETE.from('hwb.db.BadgeProfiles').where({ userId: from }));
   else await tx.run(UPDATE('hwb.db.BadgeProfiles').set({ userId: to }).where({ userId: from }));
