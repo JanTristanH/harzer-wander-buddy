@@ -338,6 +338,8 @@ export default function AutomaticTourScreen() {
             ref={scrollRef}
             onLayout={revealInput}
             onContentSizeChange={() => {
+              // Suggestions grow below the search field, behind the footer and keyboard.
+              revealInput();
               if (!revealOptions.current) return;
               revealOptions.current = false;
               scrollRef.current?.scrollToEnd({ animated: false });
