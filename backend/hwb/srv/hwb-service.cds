@@ -104,11 +104,25 @@ service api @(requires: 'authenticated-user') {
         elevationLossMeters : Integer64;
     };
 
+    // What the search had to widen: to find rounds at all (ensureResult), or
+    // farther starts because nearby rounds left the requested time unused.
+    type HikingRouteRelaxation {
+        stage              : Integer;
+        reasons            : many String;
+        // Values the relaxed search actually used, in seconds and count.
+        maxDuration        : Integer;
+        minStampCount      : Integer;
+        // Straight-line meters from the start to the first proposal's start spot.
+        startDistanceMeters : Integer;
+    };
+
     type HikingRouteCalculationResponse {
         results              : many HikingRouteResult;
         searchLimited        : Boolean;
         // Straight-line meters from the start to the nearest parking spot.
         startParkingDistance : Integer;
+        // Null when the nearest starts already gave suitable rounds.
+        relaxation           : HikingRouteRelaxation;
     };
 
     type PlaceSearchResult {
@@ -228,7 +242,8 @@ service api @(requires: 'authenticated-user') {
                                   latitudeStart : String,
                                   longitudeStart : String,
                                   groupMode : String,
-                                  groupFilterStampings : String)       returns HikingRouteCalculationResponse;
+                                  groupFilterStampings : String,
+                                  ensureResult : Boolean)              returns HikingRouteCalculationResponse;
 
     action   getRouteToStampFromPosition(stampId : UUID,
                                          latitude : Double,
@@ -310,6 +325,8 @@ service api @(requires: 'authenticated-user') {
             name,
             picture,
             onboardingCompleted,
+            // Own profile only: a new picture is waiting for review (see community-safety.js).
+            false as pictureInReview : Boolean,
             false as isFriend : Boolean,
             '[]'  as roles    : String
         };
@@ -340,6 +357,16 @@ service api @(requires: 'authenticated-user') {
         };
     @requires: 'admin'
     entity ContentReports as projection on db.ContentReports;
+    // Profile pictures wait for approval before other users see them.
+    @requires: 'admin'
+    @readonly
+    @cds.redirection.target: false
+    entity PendingProfilePictures as select from db.ExternalUsers {
+        key ID, name, picture, pendingPicture, pendingPictureHash, pendingPictureSince
+    } where pendingPicture is not null;
+    // `picture` and `hash` identify the reviewed version; a changed picture answers 409.
+    @requires: 'admin'
+    action reviewProfilePicture(userId : String, picture : String, hash : String, approve : Boolean) returns String;
 
     action exportMyData() returns LargeString;
     action deleteMyAccount(confirmation : String) returns String;
@@ -378,6 +405,8 @@ service api @(requires: 'authenticated-user') {
         serverTime: Timestamp;
     };
 
+    // READ is narrowed in srv/profile-pictures.js to own images and approved profile pictures
+    // (admins: all). Submitted images cannot be changed.
     @restrict: [
         {
             grant: 'READ',
@@ -846,7 +875,8 @@ service public @(requires: 'any') {
                                        maxDistance : Integer,
                                        minStampCount : Integer,
                                        latitudeStart : String,
-                                       longitudeStart : String) returns api.HikingRouteCalculationResponse;
+                                       longitudeStart : String,
+                                       ensureResult : Boolean) returns api.HikingRouteCalculationResponse;
 
     @readonly
     entity AppAnnouncements as projection on db.AppAnnouncements;

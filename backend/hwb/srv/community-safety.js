@@ -1,4 +1,5 @@
 const cds = require('@sap/cds');
+const { containsBlockedTerm, BLOCKED_NAME_MESSAGE } = require('./content-filter');
 async function blockedUserIds(req) {
   const rows = await cds.tx(req).run(cds.ql.SELECT.from('hwb.db.UserBlocks')
     .where({ fromUser: req.user.id }).or({ toUser: req.user.id }));
@@ -57,8 +58,8 @@ function registerCommunitySafety(service) {
       if (!report || !await tx.run(SELECT.one.from('hwb.db.ExternalUsers').columns('ID')
         .where({ ID: report.targetUser }).forUpdate())) return req.reject(409, 'Das gemeldete Profil hat sich geändert. Bitte erneut versuchen.');
     }
-    await tx.run(UPDATE('hwb.db.ExternalUsers').set({ name: 'Profil moderiert', picture: null,
-      contentRestricted: true }).where({ ID: report.targetUser }));
+    await tx.run(UPDATE('hwb.db.ExternalUsers').set({ name: 'Profil moderiert', picture: null, pictureAttachment: null,
+      ...require('./profile-pictures').PENDING_CLEARED, contentRestricted: true }).where({ ID: report.targetUser }));
     await tx.run(UPDATE('hwb.db.Tours').set({ name: 'Tour moderiert' }).where({ createdBy: report.targetUser }));
     await tx.run(DELETE.from('hwb.db.Attachments_local').where({ createdBy: report.targetUser }));
     require('./image-cache').invalidateImageCachesAfterCommit(req);
@@ -66,13 +67,22 @@ function registerCommunitySafety(service) {
     require('./auth-utils').clearExternalUserCaches(report.targetUser);
     return 'Profilbild und Namen entfernt; weitere Veröffentlichungen dieses Kontos sind gesperrt.';
   });
+  // One handler, because CAP runs before handlers in parallel and the steps depend on each other.
   service.before(['CREATE', 'UPDATE'], ['Users', 'Tours', 'Attachments'], async req => {
-    if (req.user.is('admin')) return;
-    const user = await cds.tx(req).run(SELECT.one.from('hwb.db.ExternalUsers').columns('contentRestricted').where({ ID: req.user.id }));
-    if (user?.contentRestricted && (req.target.name !== 'api.Users' || 'name' in req.data || 'picture' in req.data)) {
-      req.reject(403, 'Veröffentlichungen wurden nach einer Moderationsprüfung eingeschränkt. Bitte kontaktiere den Support.');
+    const isUsers = req.target.name === 'api.Users';
+    if (!req.user.is('admin')) {
+      const user = await cds.tx(req).run(SELECT.one.from('hwb.db.ExternalUsers').columns('contentRestricted')
+        .where({ ID: req.user.id }));
+      if (user?.contentRestricted && (!isUsers || 'name' in req.data || 'picture' in req.data)) {
+        return req.reject(403, 'Veröffentlichungen wurden nach einer Moderationsprüfung eingeschränkt. Bitte kontaktiere den Support.');
+      }
+      if (req.target.name !== 'api.Attachments' && containsBlockedTerm(req.data.name)) {
+        return req.reject(400, BLOCKED_NAME_MESSAGE);
+      }
     }
+    if (isUsers && 'picture' in req.data) await require('./profile-pictures').submitPicture(req);
   });
+  require('./profile-pictures').registerProfilePictures(service);
   service.on('reportUser' , async req => {
     const targetUser = await validateTarget(req);
     const reason = req.data.reason?.trim();

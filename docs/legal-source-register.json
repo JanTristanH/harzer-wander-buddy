@@ -583,6 +583,50 @@
       "bytes": 2116,
       "document_version": "Öffentliches Registerprofil /participant/9734; nur JavaScript-Shell abrufbar",
       "evidence_status": "link_target_only_no_certification_status_observed"
+    },
+    {
+      "id": "resend-dpa",
+      "url": "https://resend.com/legal/dpa",
+      "final_url": "https://resend.com/legal/dpa",
+      "retrieved_at": "2026-12-22T09:42:18Z",
+      "status": 200,
+      "content_type": "text/html; charset=utf-8",
+      "sha256": "97b45cbdb5eaf723f9f952187443555b3d5941bc7561318976c54e60e854599c",
+      "bytes": 252263,
+      "document_version": "Resend DPA, Stand 2025-12-31"
+    },
+    {
+      "id": "resend-gdpr",
+      "url": "https://resend.com/security/gdpr",
+      "final_url": "https://resend.com/security/gdpr",
+      "retrieved_at": "2026-12-22T09:42:18Z",
+      "status": 200,
+      "content_type": "text/html; charset=utf-8",
+      "sha256": "5e2cf8b6fd231331eac94c70b4d332fe834135fa9de7e9d7f82f44d8c32f85f7",
+      "bytes": 175313,
+      "document_version": "Resend GDPR, Stand 2026-12-09"
+    },
+    {
+      "id": "resend-subprocessors",
+      "url": "https://resend.com/legal/subprocessors",
+      "final_url": "https://resend.com/legal/subprocessors",
+      "retrieved_at": "2026-12-22T09:42:18Z",
+      "status": 200,
+      "content_type": "text/html; charset=utf-8",
+      "sha256": "5924e524e4c83841c65ec719f5743fdcc785d81392805bcf0659c0c413a57771",
+      "bytes": 124583,
+      "document_version": "Resend Subprocessors, Stand 2026-12-09"
+    },
+    {
+      "id": "resend-tracking",
+      "url": "https://resend.com/docs/dashboard/domains/tracking",
+      "final_url": "https://resend.com/docs/dashboard/domains/tracking",
+      "retrieved_at": "2026-12-22T09:42:18Z",
+      "status": 200,
+      "content_type": "text/html; charset=utf-8",
+      "sha256": "474946cab9520a4e4250822ca583b2a8821753871118812d178bd3bf256f14fc",
+      "bytes": 483601,
+      "document_version": "Resend Open and Click Tracking, Abruf 2026-12-22"
     }
   ],
   "follow_up_project_commit": "e8c41498d0c9d38a30ff89c7ae1cf92e58f7b456",

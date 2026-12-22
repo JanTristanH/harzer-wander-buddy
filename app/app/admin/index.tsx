@@ -160,7 +160,7 @@ export default function AdminHomeScreen() {
   return (
     <AdminGuard>
       <AdminScreen>
-        <Link href={'/admin/moderation' as never} style={{ padding: 20 }}>Inhaltsmeldungen prüfen</Link>
+        <Link href={'/admin/moderation' as never} style={{ padding: 20 }}>Profilbilder und Meldungen prüfen</Link>
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardDismissMode="on-drag"

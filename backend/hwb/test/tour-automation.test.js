@@ -2,9 +2,11 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const {
   findRoutes,
+  planRounds,
   selectRoutes,
   validateParameters,
   toTourResult,
+  relaxationStages,
   MIN_BUDGET_SHARE,
 } = require('../srv/tour-automation');
 
@@ -149,7 +151,7 @@ test('suggestions fill the time budget and prefer more stamps over the minimum',
     selectRoutes(routes, { maxDuration: 10800 }).map((item) => item.id),
     ['full', 'long']
   );
-  assert.equal(10800 * MIN_BUDGET_SHARE, 6480);
+  assert.equal(10800 * MIN_BUDGET_SHARE, 9180);
   // Without any round that reaches the share, the longest rounds come first.
   assert.deepEqual(
     selectRoutes([route('mini', 180, 1), route('half', 1260, 1)], { maxDuration: 3600 })
@@ -279,4 +281,129 @@ test('a special stop is traversable but only regular stamp identities satisfy th
   assert.equal(findRoutes({ ...params, minStampCount: 2 }, edges, [], ['alice'], 'alice', regularKeys).results.length, 0);
   const visits = [{ stamp_ID: 'historical-a', createdBy: 'alice' }];
   assert.equal(findRoutes(params, edges, visits, ['alice'], 'alice', regularKeys).results.length, 0);
+});
+
+test('ignoreStampFilter lets an already collected round count (relaxation stage 5)', () => {
+  const edges = [edge('1', 'p', 'a'), edge('2', 'a', 'p')];
+  const regularKeys = new Map([['a', '1']]);
+  const visits = [{ stamp_ID: 'a', createdBy: 'alice' }];
+  assert.equal(findRoutes(params, edges, visits, ['alice'], 'alice', regularKeys).results.length, 0);
+  const relaxed = findRoutes({ ...params, ignoreStampFilter: true }, edges, visits, ['alice'], 'alice', regularKeys).results;
+  assert.equal(relaxed.length, 1);
+  // Accepted, but not counted as a missing stamp.
+  assert.equal(relaxed[0].matchingStampCount, 0);
+});
+
+test('ensureResult defaults to false and must be a boolean', () => {
+  assert.equal(validateParameters({ ...params }).ensureResult, false);
+  assert.equal(validateParameters({ ...params, ensureResult: true }).ensureResult, true);
+  assert.throws(() => validateParameters({ ...params, ensureResult: 'yes' }));
+});
+
+test('relaxationStages widens starts and stamps before duration and keeps the caps', () => {
+  const stages = relaxationStages({ ...params, maxDuration: 3600, maxDistance: 20000 });
+  assert.deepEqual(stages.map((stage) => stage.stage), [1, 3, 4, 4, 5]);
+  assert.deepEqual(stages[0].reasons, ['moreParking']);
+  assert.equal(stages[0].parkingLimit, 10);
+  const farther = stages[1];
+  assert.equal(farther.parkingLimit, 20);
+  assert.ok(farther.reasons.includes('fartherStart'));
+  assert.ok(!farther.reasons.includes('longerDuration'));
+  assert.equal(farther.maxDuration, undefined);
+  assert.equal(stages[2].maxDuration, 5400);
+  assert.equal(stages[3].maxDuration, 7200);
+  assert.ok(stages[2].maxDistance >= 200000);
+  const safety = stages[4];
+  assert.equal(safety.stage, 5);
+  assert.equal(safety.parkingLimit, 1);
+  assert.equal(safety.ignoreStampFilter, true);
+  assert.equal(safety.minStampCount, 1);
+  assert.ok(safety.reasons.includes('alreadyStamped'));
+});
+
+test('relaxationStages lowers the stamp floor first and skips identical duration steps', () => {
+  const stages = relaxationStages({ ...params, maxDuration: 14400, minStampCount: 3 });
+  assert.deepEqual(stages.map((stage) => stage.stage), [1, 2, 3, 4, 5]);
+  assert.equal(stages[1].minStampCount, 1);
+  assert.ok(stages[1].reasons.includes('fewerStamps'));
+  assert.ok(stages[2].reasons.includes('fewerStamps'));
+  // 14400 * 1.5 already reaches the 6 h cap, so doubling adds no further step.
+  assert.equal(stages[3].maxDuration, 21600);
+  assert.ok(stages[3].reasons.includes('longerDuration'));
+  assert.equal(stages[4].maxDuration, 21600);
+});
+
+test('a six hour budget leaves no longer-duration step', () => {
+  const stages = relaxationStages({ ...params, maxDuration: 21600 });
+  assert.deepEqual(stages.map((stage) => stage.stage), [1, 3, 5]);
+  assert.ok(!stages.some((stage) => stage.reasons.includes('longerDuration')));
+  assert.equal(stages[2].maxDuration, 21600);
+});
+
+test('guests never get the already-stamped safety net', () => {
+  const stages = relaxationStages({ ...params }, { guest: true });
+  assert.deepEqual(stages.map((stage) => stage.stage), [1, 3, 4, 4]);
+});
+
+test('collected stamp ids keep path order, not key catalog order', () => {
+  // 'b' carries key '1' and is visited first, while the key map lists 'a' (key '2') first.
+  const edges = [
+    edge('1', 'p', 'b'),
+    edge('2', 'b', 'a'),
+    edge('3', 'a', 'p'),
+  ];
+  const regularKeys = new Map([['a', '2'], ['b', '1']]);
+  const [route] = findRoutes(params, edges, [], ['alice'], 'alice', regularKeys).results;
+  assert.deepEqual(route.stampIds, ['1', '2']);
+  assert.equal(route.stampCount, 2);
+  assert.equal(route.matchingStampCount, 2);
+});
+
+const spots = Array.from({ length: 20 }, (_, index) => index);
+const round = (id, duration, distance = 100) => ({
+  id, stampIds: [id], matchingStampCount: 1, duration, distance,
+});
+// `rounds` maps a parking spot index to the rounds starting there.
+const plan = (rounds, overrides = {}) => {
+  const searched = [];
+  return planRounds({ ...params, ...overrides }, spots, async (_, spot) => {
+    searched.push(spot);
+    return { results: rounds[spot] ?? [], searchLimited: false };
+  }).then((result) => ({ ...result, ids: result.candidates.map((route) => route.id), searched }));
+};
+
+test('a short round nearby makes the search try farther starts for the requested time', async () => {
+  const result = await plan({ 0: [round('near', 30)], 12: [round('far', 95)] });
+  assert.deepEqual(result.ids, ['far', 'near']);
+  assert.equal(result.attempt.stage, 3);
+  assert.deepEqual(result.attempt.reasons, ['moreParking', 'fartherStart']);
+});
+
+test('every farther round must be worth the trip and the best nearby round stays', async () => {
+  const far = ['f1', 'f2', 'f3', 'f4', 'f5'].map((id) => round(id, 99));
+  const littleGain = { ...round('more-stamps', 86), matchingStampCount: 2 };
+  const result = await plan({ 0: [round('near', 80)], 7: [littleGain, ...far] });
+  assert.deepEqual(result.ids, ['f1', 'f2', 'f3', 'f4', 'near']);
+});
+
+test('farther starts are not used when the time is filled, the distance is used up or little is gained', async () => {
+  const far = { 7: [round('far', 99)] };
+  const filled = await plan({ ...far, 0: [round('near', 90)] });
+  assert.deepEqual([filled.ids, filled.searched.length], [['near'], 5]);
+  const distance = await plan({ ...far, 0: [round('near', 50, 900)] });
+  assert.deepEqual([distance.ids, distance.searched.length], [['near'], 5]);
+  const littleGain = await plan({ 0: [round('near', 80)], 7: [round('far', 88)] });
+  assert.deepEqual([littleGain.ids, littleGain.attempt.stage], [['near'], undefined]);
+});
+
+test('steps without a way back in time do not use up the search limit', () => {
+  // A dense cluster behind a one-way step has far more paths than the limit allows.
+  const edges = [edge('z1', 'p', 'a', 40), edge('z2', 'a', 'p', 50), edge('0', 'p', 'c0', 1)];
+  for (let from = 0; from < 10; from++)
+    for (let to = 0; to < 10; to++)
+      if (from !== to) edges.push(edge(`${from}-${to}`, `c${from}`, `c${to}`, 1));
+  const keys = new Map(['a', ...Array.from({ length: 10 }, (_, i) => `c${i}`)].map((id) => [id, id]));
+  const result = findRoutes(params, edges, [], ['alice'], 'alice', keys);
+  assert.equal(result.searchLimited, false);
+  assert.deepEqual(result.results.map((route) => route.id), ['z1;z2']);
 });

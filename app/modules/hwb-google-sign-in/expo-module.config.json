@@ -1,0 +1,10 @@
+{
+  "platforms": ["android", "apple"],
+  "apple": {
+    "modules": ["GoogleSignInModule"],
+    "appDelegateSubscribers": ["GoogleSignInAppDelegateSubscriber"]
+  },
+  "android": {
+    "modules": ["de.nordpfadsolutions.googlesignin.GoogleSignInModule"]
+  }
+}

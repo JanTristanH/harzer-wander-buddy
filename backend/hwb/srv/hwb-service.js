@@ -133,6 +133,11 @@ module.exports = class api extends cds.ApplicationService {
       const currentUser = await SELECT.one.from(ExternalUsers).where({ ID: req.user.id });
       if (currentUser && currentUser.ID) {
         currentUser.roles = req.user._roles;
+        // The owner sees a picture that still waits for review; others get the approved one.
+        currentUser.pictureInReview = !!currentUser.pendingPicture;
+        if (currentUser.pendingPicture) currentUser.picture = currentUser.pendingPicture;
+        for (const key of ['pictureAttachment', 'pendingPicture', 'pendingPictureAttachment', 'pendingPictureHash',
+          'pendingPictureSince', 'providerPictureSource', 'pictureOptOut']) delete currentUser[key];
       }
       return currentUser;
     });
@@ -1160,16 +1165,21 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
   const regularKeys = regularStampKeys(await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey'));
   const stampings = currentUserId === GUEST_PLANNER_ID ? [] : await SELECT.from(db.Stampings)
     .columns('stamp_ID', 'createdBy').where({ createdBy: { in: groupUserIds } });
-  const parking = await determineStartingParking.call(this, params);
-  let candidates = [];
-  let searchLimited = false;
-  for (const start of parking) {
-    const result = tourAutomation.findRoutes({ ...params, startId: start.NeighborsID },
-      edges, stampings, groupUserIds, currentUserId, regularKeys);
-    candidates.push(...result.results);
-    searchLimited ||= result.searchLimited;
+  const parking = await determineStartingParking.call(this, params, tourAutomation.FARTHER_PARKING_LIMIT);
+  const { candidates, attempt, searchLimited } = await tourAutomation.planRounds(params, parking,
+    async (searchParams, start) => {
+      // A fully relaxed ladder runs many searches; yield between them so one
+      // request cannot block the event loop for everyone else.
+      await new Promise(setImmediate);
+      return tourAutomation.findRoutes({ ...searchParams, startId: start.NeighborsID },
+        edges, stampings, groupUserIds, currentUserId, regularKeys);
+    }, { guest: currentUserId === GUEST_PLANNER_ID });
+  let relaxation = null;
+  if (attempt.stage) {
+    relaxation = describeRelaxation(attempt, params, candidates[0], parking);
+    // Info level shows how often the search relaxes; never log coordinates.
+    console.info(`planHikingRoutes relaxed: stage ${attempt.stage} (${attempt.reasons.join(', ')})`);
   }
-  candidates = tourAutomation.selectRoutes(candidates, { maxDuration: params.maxDuration });
   const ids = [...new Set(candidates.flatMap(route => route.path.map(edge => edge.ID)))];
   const geometry = ids.length ? await SELECT.from(db.TravelTimes).columns('ID', 'positionString')
     .where({ ID: { in: ids } }) : [];
@@ -1185,6 +1195,28 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
     results: candidates.map(route => tourAutomation.toTourResult(route, geometryById)),
     searchLimited,
     startParkingDistance: Number.isFinite(startParkingDistance) ? startParkingDistance : null,
+    relaxation,
+  };
+}
+
+// The relaxation a request actually ended with, with the real values the app shows.
+function describeRelaxation(attempt, params, firstRoute, parking) {
+  const startId = firstRoute?.path?.[0]?.fromPoi;
+  const spot = parking.find((entry) => String(entry.NeighborsID) === String(startId));
+  let startDistanceMeters = null;
+  if (spot) {
+    const meters = distanceInMeters(
+      Number(params.latitudeStart), Number(params.longitudeStart),
+      Number(spot.latitude), Number(spot.longitude)
+    );
+    if (Number.isFinite(meters)) startDistanceMeters = Math.round(meters);
+  }
+  return {
+    stage: attempt.stage,
+    reasons: attempt.reasons,
+    maxDuration: attempt.maxDuration ?? params.maxDuration,
+    minStampCount: attempt.minStampCount ?? params.minStampCount,
+    startDistanceMeters,
   };
 }
 
@@ -1324,7 +1356,7 @@ function estimateWalkingDurationSeconds(distanceMeters) {
   return Math.max(60, Math.round(distanceMeters * 0.9));
 }
 
-async function determineStartingParking(params) {
+async function determineStartingParking(params, limit) {
   const { RouteCalculationRequest } = this.entities('hwb.db');
   const { NeighborsCalculationRequestParking } = getApiEntities(this) || {};
   if (!NeighborsCalculationRequestParking) throw new Error('Unable to resolve parking view.');
@@ -1333,7 +1365,8 @@ async function determineStartingParking(params) {
     ID, latitude: params.latitudeStart, longitude: params.longitudeStart
   });
   try {
-    return await SELECT.from(NeighborsCalculationRequestParking).where({ ID }).limit(5);
+    // The view orders spots by distance, so a larger limit only reaches farther starts.
+    return await SELECT.from(NeighborsCalculationRequestParking).where({ ID }).limit(limit);
   } finally {
     await DELETE.from(RouteCalculationRequest).where({ ID });
   }

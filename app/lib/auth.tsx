@@ -24,12 +24,21 @@ import { clearPersistedQueryCache } from '@/lib/query-persistence';
 import { queryClient } from '@/lib/query-client';
 import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
 import { authStorage, clearLegacyAuthStorage } from '@/lib/auth-storage';
+import { requestGoogleCredential } from '@/lib/google-sign-in';
 import { clearOfflineCaches } from '@/lib/offline-cache-registry';
 import { migrateOfflineQueues } from '@/lib/offline-owner-migration';
 import { clearOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { clearGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
 import { getSupabase, supabaseStorageKey } from '@/lib/supabase';
 if (typeof WebBrowser.maybeCompleteAuthSession === 'function') WebBrowser.maybeCompleteAuthSession();
+const CONFIRMATION_COOLDOWN_MS = 90_000;
+function emailRequestError(code: string | undefined, fallback: string) {
+  if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') {
+    return 'Zu viele Anfragen. Bitte warte einen Moment und versuche es dann noch einmal.';
+  }
+  if (code === 'weak_password') return 'Das Passwort ist zu schwach. Bitte wähle ein längeres oder komplexeres Passwort.';
+  return fallback;
+}
 type SessionMode = 'online' | 'offline_grace';
 type AuthContextValue = {
   accessToken: string | null;
@@ -48,6 +57,8 @@ type AuthContextValue = {
   configError: string | null;
   login: (username?: string, password?: string) => Promise<void>;
   signup: (email?: string, password?: string) => Promise<void>;
+  pendingConfirmation?: { email: string; resendAt: number } | null;
+  resendConfirmation?: () => Promise<void>;
   resetPassword?: (email: string) => Promise<void>;
   updatePassword?: (password: string) => Promise<void>;
   loginWithProvider?: (provider: string) => Promise<void>;
@@ -231,10 +242,12 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const [busy, setBusy] = useState(false);
   const actionPending = useRef(false);
   const [authError, setError] = useState<string | null>(null);
+  const [pendingConfirmation, setPendingConfirmation] = useState<AuthContextValue['pendingConfirmation']>(null);
   const [authNotice, setNotice] = useState<string | null>(null);
   const clearAuthFeedback = useCallback(() => {
     setError(null);
     setNotice(null);
+    setPendingConfirmation(null);
   }, []);
   const [passwordRecovery, setRecovery] = useState(false);
   const live = useRef<Session | null>(null);
@@ -509,12 +522,32 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       signedOut.current = false;
       const { error } = await getSupabase().auth.signInWithPassword({ email, password });
       if (error?.code === 'invalid_credentials') setError(INVALID_CREDENTIALS);
+      else if (error?.code === 'email_not_confirmed') setError('Bitte bestätige zuerst deine E-Mail-Adresse. Schau auch im Spam-Ordner nach.');
       else if (error) throw error;
     }),
     signup: (email = '', password = '') => run(async () => {
       signedOut.current = false;
-      const { error } = await getSupabase().auth.signUp({ email, password, options: { emailRedirectTo: redirectUri } });
-      if (error) throw error; setNotice('Bitte bestätige deine E-Mail-Adresse über den zugesandten Link auf diesem Gerät.');
+      const { data, error } = await getSupabase().auth.signUp({ email, password, options: { emailRedirectTo: redirectUri } });
+      if (error) {
+        setError(emailRequestError(error.code, 'Die Registrierung ist fehlgeschlagen. Bitte prüfe deine Verbindung und Eingaben und versuche es noch einmal.'));
+        return;
+      }
+      // Supabase deliberately answers the same way for confirmed accounts, without sending an email.
+      // Never tell the two cases apart here (e.g. via data.user.identities): that would reveal accounts.
+      if (!data.session) setPendingConfirmation({ email, resendAt: Date.now() + CONFIRMATION_COOLDOWN_MS });
+    }),
+    pendingConfirmation,
+    resendConfirmation: () => run(async () => {
+      if (!pendingConfirmation || Date.now() < pendingConfirmation.resendAt) return;
+      const { email } = pendingConfirmation;
+      const { error } = await getSupabase().auth.resend({ type: 'signup', email, options: { emailRedirectTo: redirectUri } });
+      if (error) {
+        setError(emailRequestError(error.code, 'Die E-Mail konnte nicht erneut angefordert werden. Bitte prüfe deine Verbindung oder versuche es später noch einmal.'));
+        return;
+      }
+      const resendAt = Date.now() + CONFIRMATION_COOLDOWN_MS;
+      setPendingConfirmation(current => current === pendingConfirmation ? { email, resendAt } : current);
+      setNotice('Anfrage erhalten. Ist eine Bestätigung nötig, solltest du in Kürze eine E-Mail bekommen.');
     }),
     resetPassword: email => run(async () => {
       const { error } = await getSupabase().auth.resetPasswordForEmail(email, { redirectTo: redirectUri });
@@ -526,6 +559,18 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     }),
     loginWithProvider: provider => run(async () => {
       if (!appConfig.supabaseOAuthProviders.includes(provider)) throw new Error('Provider disabled');
+      if ((Platform.OS === 'android' || Platform.OS === 'ios') && provider === 'google') {
+        const credential = await requestGoogleCredential();
+        if (credential.status === 'cancelled') return;
+        if (credential.status === 'success') {
+          signedOut.current = false;
+          const { error } = await getSupabase().auth.signInWithIdToken({
+            provider, token: credential.token, nonce: credential.nonce,
+          });
+          if (error) throw error;
+          return;
+        }
+      }
       const { data, error } = await getSupabase().auth.signInWithOAuth({ provider: provider as Provider,
         options: { redirectTo: redirectUri, skipBrowserRedirect: Platform.OS !== 'web' } });
       if (error) throw error;

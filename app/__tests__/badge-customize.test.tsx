@@ -175,7 +175,7 @@ test('selects a badge through a plus slot and saves inline name with real profil
   );
   expect(updateCurrentUserProfile).toHaveBeenCalledWith(
     'token',
-    { name: 'Bergfreundin', picture: mockProfile.picture },
+    { name: 'Bergfreundin' },
     'user-1'
   );
   expect(mockSetProfile).toHaveBeenCalledWith({

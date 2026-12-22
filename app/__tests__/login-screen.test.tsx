@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
+import { Platform } from 'react-native';
 
 import LoginScreen from '@/app/login';
 import { useAuth } from '@/lib/auth';
@@ -116,6 +117,13 @@ it('offers signup before form entry and submits only the active tab’s password
   expect(screen.getByLabelText('Passwort')).toHaveProp('autoComplete', 'new-password');
   fireEvent.changeText(screen.getByLabelText('Passwort'), 'test-only-password');
   fireEvent.press(screen.getByRole('button', { name: 'Konto erstellen' }));
+  expect(signup).not.toHaveBeenCalled();
+  fireEvent.changeText(screen.getByLabelText('Passwort wiederholen'), 'different');
+  fireEvent.press(screen.getByRole('button', { name: 'Konto erstellen' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Die Passwörter stimmen nicht überein.');
+  expect(signup).not.toHaveBeenCalled();
+  fireEvent.changeText(screen.getByLabelText('Passwort wiederholen'), 'test-only-password');
+  fireEvent.press(screen.getByRole('button', { name: 'Konto erstellen' }));
   expect(signup).toHaveBeenCalledWith('test@example.invalid', 'test-only-password');
   expect(login).not.toHaveBeenCalled();
 
@@ -136,6 +144,8 @@ it('keeps auth feedback with the form that submitted and blocks tab switches whi
 
   fireEvent.press(screen.getByRole('tab', { name: 'Registrieren' }));
   expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.changeText(screen.getByLabelText('Passwort'), 'signup-password');
+  fireEvent.changeText(screen.getByLabelText('Passwort wiederholen'), 'signup-password');
   fireEvent.press(screen.getByRole('button', { name: 'Konto erstellen' }));
 
   mockUseAuth.mockReturnValue(buildAuth({ isLoading: true }));
@@ -143,12 +153,59 @@ it('keeps auth feedback with the form that submitted and blocks tab switches whi
   fireEvent.press(screen.getByRole('tab', { name: 'Anmelden', disabled: true }));
   expect(screen.getByRole('tab', { name: 'Registrieren', selected: true })).toBeTruthy();
 
-  const signupNotice = 'Bitte bestätige deine E-Mail-Adresse über den zugesandten Link auf diesem Gerät.';
-  mockUseAuth.mockReturnValue(buildAuth({ authNotice: signupNotice }));
+  mockUseAuth.mockReturnValue(buildAuth({ authError: 'Registrierung fehlgeschlagen' }));
   view.rerender(<LoginScreen />);
-  expect(screen.getByText(signupNotice)).toBeTruthy();
+  expect(screen.getByRole('alert')).toHaveTextContent('Registrierung fehlgeschlagen');
   fireEvent.press(screen.getByRole('tab', { name: 'Anmelden' }));
-  expect(screen.queryByText(signupNotice)).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it.each([
+  ['ios', /auf diesem Handy\. Danach geht es automatisch in der App weiter/],
+  ['android', /auf diesem Handy\. Danach geht es automatisch in der App weiter/],
+  ['web', /auf diesem Gerät im selben Browser/],
+] as const)('explains where to open the confirmation link on %s', (os, hint) => {
+  const platform = jest.replaceProperty(Platform, 'OS', os);
+  try {
+    mockUseAuth.mockReturnValue(buildAuth({
+      pendingConfirmation: { email: 'test@example.invalid', resendAt: 0 },
+    }));
+    render(<LoginScreen />);
+    expect(screen.getByText(hint)).toBeTruthy();
+  } finally {
+    platform.restore();
+  }
+});
+
+it('allows resending only after the confirmation countdown and resets it after success', () => {
+  // React Native's StatusBar keeps its last setImmediate handle across tests. A fake one
+  // would reach the real clearImmediate later and hang Jest on Node 22 (CI).
+  jest.useFakeTimers({ doNotFake: ['setImmediate', 'clearImmediate'] });
+  try {
+    const resendConfirmation = jest.fn();
+    const clearAuthFeedback = jest.fn();
+    const showConfirmation = () => mockUseAuth.mockReturnValue(buildAuth({
+      pendingConfirmation: { email: 'test@example.invalid', resendAt: Date.now() + 90_000 },
+      resendConfirmation, clearAuthFeedback,
+    }));
+    showConfirmation();
+    const view = render(<LoginScreen />);
+    expect(screen.getByText(/Spam-Ordner/)).toBeTruthy();
+    expect(screen.queryByLabelText('Passwort')).toBeNull();
+    act(() => jest.advanceTimersByTime(89_000));
+    fireEvent.press(screen.getByText('Erneut anfordern in 1 s'));
+    expect(resendConfirmation).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(1000));
+    fireEvent.press(screen.getByText('E-Mail erneut anfordern'));
+    expect(resendConfirmation).toHaveBeenCalledTimes(1);
+    showConfirmation();
+    view.rerender(<LoginScreen />);
+    expect(screen.getByText('Erneut anfordern in 90 s')).toBeTruthy();
+    fireEvent.press(screen.getByText('Zur Anmeldung'));
+    expect(clearAuthFeedback).toHaveBeenCalled();
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it('allows an authenticated recovery session to submit a new password', () => {
@@ -174,7 +231,7 @@ it('clears the credential warning on correction and leaves connection errors unm
   expect(screen.getByLabelText('Passwort')).not.toHaveStyle({ borderColor: '#b42318' });
 });
 
-it('shows configured social providers above the email form and starts the provider login', () => {
+it('shows configured social providers below the email form and starts the provider login', () => {
   mockProviders = ['google', 'apple'];
   const loginWithProvider = jest.fn();
   mockUseAuth.mockReturnValue(buildAuth({ loginWithProvider }));
