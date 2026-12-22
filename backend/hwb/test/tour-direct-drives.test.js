@@ -194,7 +194,7 @@ test('a manual tour keeps its consecutive drives', async () => {
   assert.equal((await edit.json()).idListTravelTimes, saved.idListTravelTimes);
 });
 
-test('one search sends at most ten requests and stops early during an outage', async () => {
+test('one search respects request, time and failure limits', async (t) => {
   // Twelve more parking spots with one stamp each, all reachable only through q.
   const extra = Array.from({ length: 12 }, (_, n) => ({ spot: uuid(100 + n), stamp: uuid(200 + n), n }));
   const leg = (ID, fromPoi, toPoi, travelMode, durationSeconds) =>
@@ -219,6 +219,23 @@ test('one search sends at most ten requests and stops early during an outage', a
   const tooLong = await plan();
   assert.ok(tooLong.length > 0 && !tooLong.some(hasChain));
   assert.equal(google.requests.length, 10);
+
+  google.requests = [];
+  await DELETE.from('hwb.db.TravelTimes').where({ durationSeconds: 9000 });
+  // Exhaust the wait budget in the first batch without sleeping or failing a request.
+  let now = Date.now();
+  const clock = t.mock.method(Date, 'now', () => now);
+  let firstBatch;
+  google.respond = () => {
+    firstBatch ??= google.requests.length;
+    now += 8001;
+    return { routes: [{ ...directRoute, duration: '9000s' }] };
+  };
+  const timedOut = await plan();
+  clock.mock.restore();
+  assert.ok(timedOut.length > 0 && !timedOut.some(hasChain));
+  assert.ok(firstBatch > 0 && firstBatch < 10);
+  assert.equal(google.requests.length, firstBatch);
 
   google.requests = [];
   await DELETE.from('hwb.db.TravelTimes').where({ durationSeconds: 9000 });

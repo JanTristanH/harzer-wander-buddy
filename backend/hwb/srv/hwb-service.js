@@ -1229,7 +1229,7 @@ function createDirectDrives(db, edges) {
           && Number(edge.durationSeconds) > 0)
         .sort((a, b) => a.durationSeconds - b.durationSeconds)[0];
       if (stored) return stored;
-      if (failures >= MAX_DIRECT_DRIVE_FAILURES) return null;
+      if (failures >= MAX_DIRECT_DRIVE_FAILURES || !hasRouteBudget(budget)) return null;
       const spots = await SELECT.from(db.ParkingSpots).columns('ID', 'latitude', 'longitude')
         .where({ ID: { in: [fromPoi, toPoi] } });
       const [from, to] = [fromPoi, toPoi].map(id => spots.find(spot => spot.ID === id));
@@ -1256,7 +1256,8 @@ function createDirectDrives(db, edges) {
       return { ...edge, elevationGain: null, elevationLoss: null, name, toPoiType };
     },
     async store() {
-      if (rows.size) await UPSERT([...rows.values()]).into(db.TravelTimes);
+      // Concurrent searches must acquire locks in the same order, regardless of response timing.
+      if (rows.size) await UPSERT([...rows.values()].sort((a, b) => a.ID.localeCompare(b.ID))).into(db.TravelTimes);
     },
   };
 }
@@ -1771,18 +1772,13 @@ function createRouteBudget() {
   };
 }
 
+function hasRouteBudget(routeBudget) {
+  return !routeBudget.monthlyLimitReached && routeBudget.requests < routeBudget.limit;
+}
+
 function consumeRouteBudget(routeBudget) {
-  if (!routeBudget) {
-    return true;
-  }
-
-  if (routeBudget.monthlyLimitReached || routeBudget.limit <= 0) {
-    return false;
-  }
-
-  if (routeBudget.requests >= routeBudget.limit) {
-    return false;
-  }
+  if (!routeBudget) return true;
+  if (!hasRouteBudget(routeBudget)) return false;
 
   routeBudget.requests += 1;
   return true;
