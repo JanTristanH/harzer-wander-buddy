@@ -350,6 +350,8 @@ service api @(requires: 'authenticated-user') {
 
     @requires: 'admin'
     action moderateReportedUser(reportId : UUID) returns String;
+    @requires: 'admin'
+    action closeReport(reportId : UUID) returns String;
     action reportUser(targetUser : String, reason : String) returns String;
     action blockUser(targetUser : String) returns String;
     action unblockUser(targetUser : String) returns String;

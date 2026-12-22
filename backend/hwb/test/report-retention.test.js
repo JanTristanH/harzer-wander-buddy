@@ -6,7 +6,7 @@ for (const id of ['reporter', 'offender', 'admin']) {
   cds.env.requires.auth.users[id] = { password: 'pass', roles: ['authenticated-user', ...(id === 'admin' ? ['admin'] : [])] };
 }
 const server = cds.test('serve', 'all', '--in-memory');
-const { SELECT, INSERT, DELETE } = cds.ql;
+const { SELECT, INSERT, UPSERT, DELETE } = cds.ql;
 const { deleteExpiredReports, processAccountDeletions } = require('../srv/account-privacy');
 
 const call = (path, user, method, body) => fetch(`${server.url}/odata/v4/api/${path}`, { method, body: JSON.stringify(body),
@@ -45,8 +45,39 @@ test('one run deletes at most 100 reports', async () => {
   assert.equal(await purge('2028-01-01T00:00:00.000Z'), 1);
 });
 
+test('only closed community notices expire; official ones keep suppressing imports', async () => {
+  const [stamp] = await SELECT.from('hwb.db.Stampboxes').columns('ID').limit(1);
+  const stamp_ID = stamp?.ID ?? cds.utils.uuid();
+  if (!stamp) await INSERT.into('hwb.db.Stampboxes').entries({ ID: stamp_ID, number: '1', name: 'Test' });
+  const rows = [['community', 'pending'], ['community', 'approved'], ['community', 'rejected'], ['community', 'resolved'],
+    ['official', 'removed'], ['official', 'resolved']].map(([source, status]) => ({ ID: cds.utils.uuid(), stamp_ID,
+    kind: 'defect', message: 'Stempel fehlt.', source, status, createdBy: 'reporter', modifiedAt: '2020-01-01T00:00:00.000Z' }));
+  await INSERT.into('hwb.db.StampNotices').entries(rows);
+  assert.equal(await purge('2020-12-31T23:59:59.999Z'), 0);
+  assert.equal(await purge('2021-01-01T00:00:00.001Z'), 2);
+  const left = await SELECT.from('hwb.db.StampNotices').columns('source', 'status').where({ ID: { in: rows.map(row => row.ID) } });
+  assert.deepEqual(left.map(row => `${row.source}:${row.status}`).sort(),
+    ['community:approved', 'community:pending', 'official:removed', 'official:resolved']);
+});
+
+test('an admin closes an unfounded report once, without touching the profile', async () => {
+  const profile = () => SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'offender' });
+  await UPSERT.into('hwb.db.ExternalUsers').entries({ ID: 'offender', name: 'Name' });
+  const before = await profile();
+  const ID = await report('2020-01-01T00:00:00.000Z', 'open');
+  assert.equal((await call('closeReport', 'reporter', 'POST', { reportId: ID })).status, 403);
+  assert.equal((await call('closeReport', 'admin', 'POST', { reportId: ID })).status, 200);
+  const closed = await SELECT.one.from('hwb.db.ContentReports').where({ ID });
+  assert.equal(closed.status, 'resolved');
+  assert.ok(Date.now() - Date.parse(closed.modifiedAt) < 60000);
+  assert.deepEqual(await profile(), before);
+  // A second click must not restart the retention period.
+  assert.equal((await call('closeReport', 'admin', 'POST', { reportId: ID })).status, 409);
+  assert.equal((await SELECT.one.from('hwb.db.ContentReports').where({ ID })).modifiedAt, closed.modifiedAt);
+});
+
 test('moderation and reopening restart the period; the worker keeps blocks, profiles and tours', async () => {
-  await INSERT.into('hwb.db.ExternalUsers').entries(['reporter', 'offender'].map(ID => ({ ID, name: ID })));
+  await UPSERT.into('hwb.db.ExternalUsers').entries(['reporter', 'offender'].map(ID => ({ ID, name: ID })));
   await INSERT.into('hwb.db.Tours').entries({ ID: cds.utils.uuid(), name: 'Tour', createdBy: 'offender' });
   await INSERT.into('hwb.db.UserBlocks').entries({ fromUser: 'reporter', toUser: 'offender', createdAt: '2020-01-01T00:00:00.000Z' });
   const old = '2020-01-01T00:00:00.000Z';

@@ -67,6 +67,13 @@ function registerCommunitySafety(service) {
     require('./auth-utils').clearExternalUserCaches(report.targetUser);
     return 'Profilbild und Namen entfernt; weitere Veröffentlichungen dieses Kontos sind gesperrt.';
   });
+  // Closes an unfounded report without touching the reported profile.
+  service.on('closeReport', async req => {
+    const closed = await cds.tx(req).run(UPDATE('hwb.db.ContentReports').set({ status: 'resolved' })
+      .where({ ID: req.data.reportId, status: 'open' }));
+    if (!closed) return req.reject(409, 'Diese Meldung ist nicht mehr offen. Bitte aktualisieren.');
+    return 'Meldung ohne Maßnahme abgeschlossen.';
+  });
   // One handler, because CAP runs before handlers in parallel and the steps depend on each other.
   service.before(['CREATE', 'UPDATE'], ['Users', 'Tours', 'Attachments'], async req => {
     const isUsers = req.target.name === 'api.Users';

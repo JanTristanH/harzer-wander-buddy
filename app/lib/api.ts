@@ -4867,6 +4867,12 @@ export async function moderateReportedUser(accessToken: string, reportId: string
   }));
 }
 
+export async function closeReport(accessToken: string, reportId: string) {
+  return parseActionStringResult(await mutateOData(accessToken, buildUrl('closeReport'), {
+    method: 'POST', body: JSON.stringify({ reportId }),
+  }));
+}
+
 export type PendingProfilePicture = {
   ID: string; name?: string; picture?: string; pendingPicture: string; pendingPictureHash: string;
   pendingPictureSince?: string;

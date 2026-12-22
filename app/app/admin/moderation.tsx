@@ -7,6 +7,7 @@ import { PageButton, PageCard, PageShell } from '@/components/page-shell';
 import { BuddyColors, Fonts } from '@/constants/theme';
 import { useAuth, useAdminAccess } from '@/lib/auth';
 import {
+  closeReport,
   fetchContentReports,
   fetchPendingProfilePictures,
   moderateReportedUser,
@@ -90,11 +91,18 @@ export default function ModerationScreen() {
               <Text selectable style={styles.body}>{row.reason}</Text>
               <Link href={`/profile/${encodeURIComponent(row.targetUser)}` as never} style={styles.link}>Profil prüfen</Link>
               {row.status === 'open' ? (
-                <PageButton
-                  variant="danger"
-                  disabled={disabled}
-                  label={selected === row.ID ? 'Bestätigen: Bild und Namen entfernen, Veröffentlichungen sperren' : 'Nach Prüfung Inhalte entfernen'}
-                  onPress={() => selected === row.ID ? void run(token => moderateReportedUser(token, row.ID)) : setSelected(row.ID)} />
+                <>
+                  <PageButton
+                    variant="secondary"
+                    disabled={disabled}
+                    label={selected === `close:${row.ID}` ? 'Bestätigen: Meldung abschließen' : 'Ohne Maßnahme abschließen'}
+                    onPress={() => selected === `close:${row.ID}` ? void run(token => closeReport(token, row.ID)) : setSelected(`close:${row.ID}`)} />
+                  <PageButton
+                    variant="danger"
+                    disabled={disabled}
+                    label={selected === row.ID ? 'Bestätigen: Bild und Namen entfernen, Veröffentlichungen sperren' : 'Nach Prüfung Inhalte entfernen'}
+                    onPress={() => selected === row.ID ? void run(token => moderateReportedUser(token, row.ID)) : setSelected(row.ID)} />
+                </>
               ) : null}
             </PageCard>
           ))}

@@ -127,29 +127,36 @@ async function deleteProviderIdentity(id, provider) {
 
 const REPORT_RETENTION_MONTHS = 12;
 const REPORT_BATCH_SIZE = 100;
-// Closed profile reports expire 12 months after they were closed; open reports never do.
-// No closing time is stored. modifiedAt is set on closing and never precedes it, so a
-// later change can only extend the period. Active blocks (UserBlocks) have no expiry.
+// Reports expire 12 months after they were closed; open and published ones never do.
+// Official notices are excluded: a "removed" row keeps suppressing the next import.
+const CLOSED_REPORTS = {
+  'hwb.db.ContentReports': { status: 'resolved' },
+  'hwb.db.StampNotices': { source: 'community', status: { in: ['rejected', 'resolved'] } },
+};
+// No common closing time is stored. modifiedAt is set on closing and never precedes it, so
+// a later change can only extend the period. Active blocks (UserBlocks) have no expiry.
 async function deleteExpiredReports(db, now = new Date()) {
   const { SELECT, DELETE } = cds.ql;
   const cutoff = new Date(now);
   cutoff.setUTCMonth(cutoff.getUTCMonth() - REPORT_RETENTION_MONTHS);
   // 29 February minus 12 months overflows to 1 March, which would delete a day early.
   if (cutoff.getUTCDate() !== now.getUTCDate()) cutoff.setUTCDate(0);
-  const expired = { status: 'resolved', modifiedAt: { '<': cutoff.toISOString() } };
-  const rows = await db.run(SELECT.from('hwb.db.ContentReports').columns('ID')
-    .where(expired).orderBy('modifiedAt', 'ID').limit(REPORT_BATCH_SIZE));
-  if (!rows.length) return 0;
-  // Repeat the condition: a report reopened since the SELECT must survive.
-  const deleted = await db.run(DELETE.from('hwb.db.ContentReports')
-    .where({ ID: { in: rows.map(row => row.ID) }, ...expired }));
+  let deleted = 0;
+  for (const [entity, closed] of Object.entries(CLOSED_REPORTS)) {
+    const expired = { ...closed, modifiedAt: { '<': cutoff.toISOString() } };
+    const rows = await db.run(SELECT.from(entity).columns('ID')
+      .where(expired).orderBy('modifiedAt', 'ID').limit(REPORT_BATCH_SIZE));
+    // Repeat the condition: a report reopened since the SELECT must survive.
+    if (rows.length) deleted += await db.run(DELETE.from(entity)
+      .where({ ID: { in: rows.map(row => row.ID) }, ...expired }));
+  }
   if (deleted) console.info('[report-retention] Deleted expired reports:', deleted);
   return deleted;
 }
 
 let processing = false;
 async function processAccountDeletions(deleteIdentity = deleteProviderIdentity) {
-  if (processing) return { skipped: true, processed: 0, failed: 0, remaining: null };
+  if (processing) return { skipped: true, processed: 0, failed: 0, expiredReports: 0, remaining: null };
   processing = true;
   try {
     const db = await cds.connect.to('db');

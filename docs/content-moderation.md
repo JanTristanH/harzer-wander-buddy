@@ -36,7 +36,7 @@ Die Person selbst sieht ihr neues Bild sofort: `getCurrentUser` und das eigene `
 
 1. In der App **Administration → Profilbilder und Meldungen prüfen** öffnen (`/admin/moderation`). **Liste aktualisieren** lädt Warteschlange und Meldungen neu.
 2. **Profilbilder zur Freigabe:** Die Ansicht zeigt jedes wartende Bild groß. Ein Ladefehler wird angezeigt, und **Freigeben** bleibt deaktiviert, bis das Bild geladen ist. **Ablehnen** verwirft das Bild und löscht die Datei.
-3. **Inhaltsmeldungen:** Nutzer melden ein Profil über „Melden oder blockieren“ auf der Profilseite (`/community-safety`). Nach Prüfung entfernt **Nach Prüfung Inhalte entfernen** Profilbild, Profilname, Tourennamen und alle Bilder des Kontos, auch wartende. Außerdem sperrt die Aktion weitere Veröffentlichungen (`contentRestricted`).
+3. **Inhaltsmeldungen:** Nutzer melden ein Profil über „Melden oder blockieren“ auf der Profilseite (`/community-safety`). Nach Prüfung entfernt **Nach Prüfung Inhalte entfernen** Profilbild, Profilname, Tourennamen und alle Bilder des Kontos, auch wartende. Außerdem sperrt die Aktion weitere Veröffentlichungen (`contentRestricted`). Ist die Meldung unbegründet, schließt **Ohne Maßnahme abschließen** sie ab; das gemeldete Profil bleibt unverändert.
 4. Nutzer können ein Profil jederzeit blockieren. Blockierte Profile und deren Touren sind gegenseitig ausgeblendet; Freundschaften werden entfernt.
 
 **Reaktionszeit:** Die Warteschlange und die Meldungen werden mindestens einmal täglich geprüft. Meldungen über anstößige Inhalte werden innerhalb von 24 Stunden bearbeitet. Den verantwortlichen Admin und eine Vertretung vor dem Release in `docs/app-release-checklist.md` festhalten.
@@ -46,16 +46,17 @@ Die Person selbst sieht ihr neues Bild sofort: `getCurrentUser` und das eigene `
 | Daten | Frist | Umsetzung |
 | --- | --- | --- |
 | Offene Profilmeldung (`ContentReports`, Status nicht `resolved`) | Keine; läuft nicht ab | Bleibt bis zum Abschluss oder bis eines der beiden Konten gelöscht wird |
-| Abgeschlossene Profilmeldung (Status `resolved`) | 12 Monate nach Abschluss | `deleteExpiredReports` in `backend/hwb/srv/account-privacy.js`, höchstens 100 je Durchlauf |
+| Abgeschlossene Profilmeldung (Status `resolved`) | 12 Monate nach Abschluss | `deleteExpiredReports` in `backend/hwb/srv/account-privacy.js` |
+| Nutzerhinweis zu einer Stempelstelle (`StampNotices`), in Prüfung oder veröffentlicht | Keine; läuft nicht ab | Bleibt bis zum Abschluss oder bis das Konto gelöscht wird |
+| Abgelehnter oder erledigter Nutzerhinweis (`rejected`, `resolved`) | 12 Monate nach Abschluss | `deleteExpiredReports` |
+| Offizieller Hinweis (`source = official`) | Keine | Stammt nicht von Nutzern. Ausgeblendete Einträge (`removed`) müssen bleiben, sonst veröffentlicht der nächste Import sie wieder |
 | Aktive Blockierung (`UserBlocks`) | Keine; läuft nicht ab | Bleibt bis zum Aufheben oder bis eines der beiden Konten gelöscht wird |
 | Aufgehobene Blockierung | Sofort | `unblockUser` löscht die Zeile; es bleibt kein Verlauf |
-| Hinweis zu einer Stempelstelle (`StampNotices`) | Noch nicht festgelegt | Bleibt bis zur Löschung des Kontos |
 
-- **Beginn der Frist:** Ein eigenes Abschlussdatum gibt es nicht. Maßgeblich ist `modifiedAt`, das beim Abschluss gesetzt wird. Wird eine abgeschlossene Meldung später geändert, beginnt die Frist neu. Sie kann sich so verlängern, aber nie verkürzen. Das gilt auch für Altbestand.
-- **Wieder geöffnet:** Setzt ein Admin den Status über die API auf `open` zurück, läuft die Meldung nicht mehr ab. Nach erneutem Abschluss zählen wieder volle 12 Monate.
-- **Umfang:** Gelöscht wird nur die Meldung samt Begründung. Sie hat keine abhängigen Datensätze. Profile, Touren, Bilder und die Veröffentlichungssperre (`contentRestricted`) bleiben unverändert.
-- **Ablauf:** Die Löschung läuft im vorhandenen Löschworker mit: im Webprozess jede Minute und im Cloud Run Job `job:account-deletions`. Protokolliert wird nur die Anzahl (`expiredReports`).
-- **Grenze:** Die App schließt eine Meldung nur über **Nach Prüfung Inhalte entfernen** ab. Eine unbegründete Meldung bleibt offen und läuft nicht ab, bis ein Admin sie über die API auf `resolved` setzt.
+- **Beginn der Frist:** Maßgeblich ist `modifiedAt`, das beim Abschluss gesetzt wird. Eine spätere Änderung startet die Frist neu. Sie kann sich so verlängern, aber nie verkürzen. Das gilt auch für Altbestand.
+- **Wieder geöffnet:** Setzt ein Admin eine Profilmeldung über die API auf `open` zurück, läuft sie nicht mehr ab. Nach erneutem Abschluss zählen wieder volle 12 Monate.
+- **Umfang:** Gelöscht wird nur die Meldung oder der Hinweis samt Text. Beide haben keine abhängigen Datensätze. Profile, Touren, Bilder und die Veröffentlichungssperre (`contentRestricted`) bleiben unverändert.
+- **Ablauf:** Die Löschung läuft im Webcontainer und braucht weder Cloud Run Job noch Scheduler: bei jedem Start und danach jede Minute, höchstens 100 Profilmeldungen und 100 Hinweise je Durchlauf. Pausiert Cloud Run die CPU, holt der Container den fälligen Durchlauf bei der nächsten Anfrage nach. Ganz ohne Zugriffe verschiebt sich die Löschung bis dahin. Protokolliert wird nur die Anzahl.
 
 ## Hinweis für App Review
 
@@ -72,6 +73,7 @@ Die Person selbst sieht ihr neues Bild sofort: `getCurrentUser` und das eigene `
 | `PUT Attachments(<ID>)/content` | Eigentümer | 409, sobald das Bild eingereicht ist |
 | `POST reportUser`, `blockUser`, `unblockUser` | angemeldet | unverändert |
 | `POST moderateReportedUser` | Admin | entfernt zusätzlich wartende Bilder |
+| `POST closeReport` | Admin | schließt eine offene Meldung ohne Maßnahme ab; sonst 409 |
 
 Die Moderationsfelder sind über OData nicht schreibbar: `Users` legt nur `ID`, `name`, `picture` und `onboardingCompleted` offen, und `Attachments.submittedAt` ist schreibgeschützt.
 
