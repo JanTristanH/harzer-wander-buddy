@@ -14,7 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect, useScrollToTop } from '@react-navigation/native';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   Animated,
   AppState,
@@ -81,6 +81,7 @@ const STAMP_LIST_START_INDEX = 2;
 const GROUP_STAMP_ROW_HEIGHT = 208;
 const FAST_SCROLLER_HIDE_DELAY_MS = 850;
 const SCANNER_BUTTON_SCROLL_IDLE_MS = 200;
+const SEARCH_CARD_DELAY_MS = 500;
 // Android sends no onScrollEndDrag for a cancelled gesture; never hide the button longer.
 const SCANNER_BUTTON_DRAG_SAFETY_MS = 1500;
 const FAST_SCROLLER_THUMB_HEIGHT = 44;
@@ -303,6 +304,8 @@ export default function StampsScreen() {
   const { fontScale } = useWindowDimensions();
   const stampRowHeight = Math.ceil((isGroupActive ? GROUP_STAMP_ROW_HEIGHT : KNOWN_STAMP_ROW_HEIGHT) * Math.max(1, fontScale));
   const [query, setQuery] = useState('');
+  // Results keep the space of the progress card, even once the keyboard is closed.
+  const isSearchActive = isSearchFocused || query.trim().length > 0;
   const [stampType, setStampType] = useState<StampTypeFilter>('all');
   const [stampTheme, setStampTheme] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
@@ -350,6 +353,32 @@ export default function StampsScreen() {
   const { data, error, isPending, isPaused, refetch } = isAuthenticated ? authenticatedQuery : guestQuery;
   const listRef = React.useRef<FlatList<ListEntry> | null>(null);
   useScrollToTop(listRef);
+  const listScrollY = React.useRef(0);
+  const progressCardHeight = React.useRef(0);
+  const [isCardHiddenBySearch, setIsCardHiddenBySearch] = useState(false);
+  const wasCardHiddenBySearch = React.useRef(false);
+  useEffect(() => {
+    // Hiding a card scrolled out of view waits for the keyboard: iOS would otherwise scroll
+    // the list to the briefly shifted search field. On web, pressing a row blurs the search
+    // first, so the card returns only after the click has reached that row.
+    const wait = isSearchActive ? listScrollY.current > progressCardHeight.current : Platform.OS === 'web';
+    if (!wait) {
+      setIsCardHiddenBySearch(isSearchActive);
+      return;
+    }
+    const timeout = setTimeout(() => setIsCardHiddenBySearch(isSearchActive), SEARCH_CARD_DELAY_MS);
+    return () => clearTimeout(timeout);
+  }, [isSearchActive]);
+  // Keep the visible rows in place when the search toggles the card above them.
+  useLayoutEffect(() => {
+    if (wasCardHiddenBySearch.current === isCardHiddenBySearch) return;
+    wasCardHiddenBySearch.current = isCardHiddenBySearch;
+    if (selectionMode || listScrollY.current <= 0) return;
+    const shift = isCardHiddenBySearch ? -progressCardHeight.current : progressCardHeight.current;
+    const offset = listScrollY.current >= introHeight ? Math.max(0, listScrollY.current + shift) : 0;
+    listScrollY.current = offset;
+    listRef.current?.scrollToOffset({ offset, animated: false });
+  }, [introHeight, isCardHiddenBySearch, selectionMode]);
   const hideFastScrollerTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const stamps = data?.stamps ?? EMPTY_STAMPS;
   const lastVisited = data?.lastVisited ?? null;
@@ -1010,8 +1039,9 @@ export default function StampsScreen() {
   const renderIntro = useCallback(() => (
     <View style={styles.introContent}>
       <View testID="stamp-hero-slot">
-      {selectionMode ? null : <Pressable
+      {selectionMode || isCardHiddenBySearch ? null : <Pressable
         testID="stamp-progress-hero"
+        onLayout={({ nativeEvent }) => { progressCardHeight.current = nativeEvent.layout.height; }}
         accessibilityRole="button"
         onPress={() => router.push((isAuthenticated ? '/profile/timeline/self' : '/login') as never)}
         style={({ pressed }) => [pressed && !reducedMotion && styles.progressCardPressed]}>
@@ -1037,7 +1067,7 @@ export default function StampsScreen() {
       </View>
     </View>
   ), [
-    selectionMode, celebrationCount, finishCelebration,
+    selectionMode, isCardHiddenBySearch, celebrationCount, finishCelebration,
     isAuthenticated,
     lastVisited,
     animatedCount,
@@ -1468,6 +1498,7 @@ export default function StampsScreen() {
             }
           }}
           onScroll={({ nativeEvent }) => {
+            listScrollY.current = nativeEvent.contentOffset.y;
             markListScrolling();
             if (!isThumbDragging) {
               updatePreviewFromOffset(nativeEvent.contentOffset.y);
