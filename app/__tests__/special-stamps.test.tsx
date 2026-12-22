@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { isSpecialStamp, matchesStampType, regularStampCounts, stampThemes } from '@/lib/stamp-catalog';
+import { isSpecialStamp, matchesStampTheme, matchesStampType, regularStampCounts, stampThemeLabels, stampThemes } from '@/lib/stamp-catalog';
 import { StampCatalogInfo } from '@/components/stamp-catalog-info';
 import { AdminSpecialStampsPanel, isTrustedSourceUrl, unlocatedReason } from '@/components/admin-special-stamps-panel';
 import { Linking } from 'react-native';
@@ -26,6 +26,16 @@ test('specials and relocated duplicates cannot inflate regular progress; explici
   expect(matchesStampType(special, 'special')).toBe(true);
   expect(stampThemes(stamp({ number: '59' }))).toEqual([]);
   expect(stampThemes(stamp({ themeKeys: 'invalid' }))).toEqual([]);
+});
+
+test('regular badge trail stamps match their theme without stored theme keys and keep their other themes', () => {
+  // Production rows of regular stamps have no themeKeys, so the bundled mapping decides.
+  const numbersFor = (theme: string) => Array.from({ length: 222 }, (_, i) => i + 1)
+    .filter(number => matchesStampTheme(stamp({ number: String(number), themeKeys: undefined }), theme));
+  expect(numbersFor('hexen-stieg')).toEqual([9, 13, 17, 22, 40, 41, 42, 52, 60, 62, 63, 69, 123, 128, 133, 136, 137, 140, 155, 178]);
+  expect(numbersFor('grenzweg')).toEqual([1, 2, 3, 4, 9, 10, 11, 18, 19, 46, 90, 136, 156, 159, 164, 165, 166, 167, 168, 170]);
+  expect(stampThemes(stamp({ number: '166' }))).toEqual(['grenzweg', 'karstwanderweg']);
+  expect(stampThemeLabels['hexen-stieg']).toBe('Hexen-Stieg');
 });
 
 test('map default hides specials at overview zoom and reveals them only at parking detail level or by explicit choice', () => {
