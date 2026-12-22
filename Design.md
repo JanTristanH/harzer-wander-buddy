@@ -106,7 +106,7 @@ Im angemeldeten Onboarding liegt die Primäraktion durchgehend im unteren Aktion
 | 2 · Name | Weiter | — |
 | 3 · Avatar | Weiter | Eigenes Foto hochladen · sekundär |
 | 4 · Standort | Ohne Standort weiter / Weiter | Standort aktivieren / erneut anfragen · sekundär |
-| 5 · Wanderbuddies | Zu den Stempelstellen | Wanderbuddies finden · sekundär |
+| 5 · Wanderbuddies | Zur Tourenplanung | Wanderbuddies finden, Tour überspringen · sekundär |
 
 Vor der Anmeldung ist „Anmelden“ die aktive Primäraktion; „Los geht’s“ ist gesperrt. Nach der Anmeldung entfällt die Anmeldekarte.
 

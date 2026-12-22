@@ -366,6 +366,22 @@ test('new accounts go from the sample round through the profile into the onboard
   expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1' } });
 });
 
+test('the planner after the friends step can be skipped, also after a failed completion', async () => {
+  mockComplete.mockRejectedValueOnce(new Error('Server nicht erreichbar'));
+  await openAvatarStep();
+  await advance();
+  await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
+  await advance('Tour überspringen');
+  expect(screen.getByText('Server nicht erreichbar')).toBeTruthy();
+  expect(mockReplace).not.toHaveBeenCalled();
+  await advance('Tour überspringen');
+  expect(mockComplete).toHaveBeenCalledTimes(2);
+  expect(clearOnboardingPlanDraft).toHaveBeenCalled();
+  expect(mockReplace).toHaveBeenCalledTimes(1);
+  expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+});
+
 test('the sample tour can be skipped and the profile steps still follow', async () => {
   await renderOnboarding();
   await advance('Beispielrunde überspringen');
@@ -379,6 +395,7 @@ test('the sample tour can be skipped and the profile steps still follow', async 
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  expect(screen.queryByRole('button', { name: 'Tour überspringen' })).toBeNull();
   await advance('Zu den Stempelstellen');
   expect(mockComplete).toHaveBeenCalledTimes(1);
   expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
@@ -574,6 +591,7 @@ test('after saving its guest round a new account continues with the profile and 
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  expect(screen.queryByRole('button', { name: 'Tour überspringen' })).toBeNull();
   await advance('Zu deinen Touren');
   expect(mockComplete).toHaveBeenCalled();
   expect(mockReplace).toHaveBeenCalledWith('/(tabs)/tours');
