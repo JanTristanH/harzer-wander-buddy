@@ -126,6 +126,37 @@ test('guides through separate steps, validates the name and retains edits when g
   expect(screen.getByLabelText('Dein Anzeigename').props.value).toBe('Wanderalex');
 });
 
+test('greets a new account by name and confirms the sign-in', async () => {
+  await renderOnboarding();
+  expect(await screen.findByRole('header', { name: 'Willkommen, Alex!' })).toBeTruthy();
+  expect(screen.getByText('Deine Anmeldung hat geklappt.')).toBeTruthy();
+  await reachPlanStep();
+  expect(screen.queryByText('Deine Anmeldung hat geklappt.')).toBeNull();
+});
+
+test('never greets a new account with its internal id', async () => {
+  const name = mockClaims.name;
+  mockClaims.name = mockClaims.sub;
+  mockAuth.currentUserProfile = { ...mockProfile, name: mockProfile.id };
+  try {
+    await renderOnboarding();
+    expect(await screen.findByRole('header', { name: 'Willkommen!' })).toBeTruthy();
+  } finally {
+    mockClaims.name = name;
+  }
+});
+
+test.each([
+  ['guests', false, false],
+  ['returning accounts', true, true],
+])('keeps the general intro for %s', async (_label, isAuthenticated, hasCompletedOnboarding) => {
+  mockAuth.isAuthenticated = isAuthenticated;
+  mockAuth.hasCompletedOnboarding = hasCompletedOnboarding;
+  await renderOnboarding();
+  expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
+  expect(screen.queryByText('Deine Anmeldung hat geklappt.')).toBeNull();
+});
+
 test('none explicitly removes a provider picture without uploading', async () => {
   await openAvatarStep();
   expect(mockBuildAuthenticatedImageSource).toHaveBeenCalledWith(mockClaims.picture, 'token', { width: 256 });
@@ -552,7 +583,7 @@ test('an explicit variant ignores drafts from the other variant', async () => {
   mockRequestedVariant = 'b';
   jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'a', style: null });
   await renderOnboarding();
-  expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
+  expect(await screen.findByRole('header', { name: 'Willkommen, Alex!' })).toBeTruthy();
 });
 
 test('legal links only appear on the welcome step and are not repeated on later steps', async () => {
