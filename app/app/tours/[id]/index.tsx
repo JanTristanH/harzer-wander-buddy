@@ -2050,21 +2050,20 @@ function ClassicTourEditor() {
       return;
     }
     const coordinates = mapItemsForRendering.map(({ latitude, longitude }) => ({ latitude, longitude }));
-    const signature = `${poiSearchQuery}:${mapTopBarHeight}:${keyboardHeight}:${coordinates.map((point) => `${point.latitude},${point.longitude}`).join('|')}`;
+    // A long result list would leave no room and zoom far out, so it may cover some matches.
+    // Google Maps rejects padding without room.
+    const paddingRoom = Platform.OS === 'web' ? Infinity : Math.max(0, routeMapHeight - 200);
+    const signature = `${poiSearchQuery}:${mapTopBarHeight}:${keyboardHeight}:${paddingRoom}:${coordinates.map((point) => `${point.latitude},${point.longitude}`).join('|')}`;
     if (searchFitSignatureRef.current === signature) return;
 
     const timeout = setTimeout(() => {
       if (!mapRef.current) return;
       searchFitSignatureRef.current = signature;
       // The keyboard covers the map, so keep the matches above it.
-      const bottom = Math.max(insets.bottom, keyboardHeight) + 64;
-      const top = insets.top + 10 + mapTopBarHeight + 56;
+      const bottom = Math.min(Math.max(insets.bottom, keyboardHeight) + 64, paddingRoom);
+      const top = Math.min(insets.top + 10 + mapTopBarHeight + 56, paddingRoom - bottom);
       mapRef.current.fitToCoordinates(coordinates, {
-        edgePadding: {
-          // A long result list would leave no room and zoom far out. Rather let it cover some matches.
-          top: Platform.OS === 'web' ? top : Math.max(0, Math.min(top, routeMapHeight - bottom - 200)),
-          right: 80, bottom, left: 48,
-        },
+        edgePadding: { top, right: 80, bottom, left: 48 },
         animated: true,
       });
     }, 180);
