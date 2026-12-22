@@ -176,6 +176,60 @@ test('a final drive without walking does not count as a longer round', () => {
   assert.deepEqual(routes.map((route) => route.id), ['1;2']);
 });
 
+const drive = (ID, fromPoi, toPoi, durationSeconds = 5) =>
+  edge(ID, fromPoi, toPoi, durationSeconds, { travelMode: 'drive', toPoiType: 'parking' });
+const routeIds = (edges, overrides = {}) =>
+  calculate({ allowDriveInRoute: true, ...overrides }, edges, []).map((route) => route.id);
+
+test('two drives in a row are never suggested, not even at the start', () => {
+  const edges = [
+    drive('1', 'p', 'q'),
+    drive('2', 'q', 'r'),
+    edge('3', 'r', 'c'),
+    edge('4', 'c', 'r', 10, { toPoiType: 'parking' }),
+  ];
+  // r is only reachable through q, so its stamp is left out on purpose.
+  assert.deepEqual(routeIds(edges), []);
+  // The same after a hike.
+  const hike = [edge('5', 'p', 'a'), edge('6', 'a', 'p')];
+  assert.deepEqual(routeIds([...edges, ...hike]), ['5;6']);
+  // A stored direct drive makes the target available again.
+  assert.deepEqual(routeIds([...edges, drive('7', 'p', 'r')]), ['7;3;4']);
+});
+
+test('a further drive is allowed after every hike', () => {
+  const edges = [
+    drive('1', 'p', 'q'),
+    edge('2', 'q', 'a'),
+    edge('3', 'a', 'q'),
+    drive('4', 'q', 'r'),
+    edge('5', 'r', 'b'),
+    edge('6', 'b', 'r', 10, { toPoiType: 'parking' }),
+  ];
+  assert.deepEqual(routeIds(edges, { maxDuration: 50 }), ['1;2;3;4;5;6']);
+});
+
+test('relaxation stages do not bring chained drives back', async () => {
+  const edges = [
+    drive('1', 'p', 'q'),
+    drive('2', 'q', 'r'),
+    edge('3', 'r', 'c'),
+    edge('4', 'c', 'r', 10, { toPoiType: 'parking' }),
+  ];
+  const stages = [];
+  const { candidates } = await planRounds(
+    { ...params, allowDriveInRoute: true, ensureResult: true, minStampCount: 2 },
+    [{ NeighborsID: 'p' }],
+    async (searchParams, spot) => {
+      stages.push(searchParams.stage);
+      return findRoutes({ ...searchParams, startId: spot.NeighborsID }, edges, [],
+        ['alice'], 'alice', stampKeysFor(edges));
+    }
+  );
+  assert.deepEqual(stages, [undefined, 1, 2, 3, 4, 4, 5]);
+  assert.deepEqual(candidates, []);
+});
+
 test('the search itself drops short rounds once a round fills the budget', () => {
   const edges = [
     edge('1', 'p', 'a'),

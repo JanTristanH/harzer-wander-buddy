@@ -268,6 +268,9 @@ npm run download-csv-exports -- \
 `calculateHikingRoute` liefert `{ results, searchLimited }`. `maxDuration` ist das
 Zeitbudget in Sekunden inklusive Rückweg und optionaler Fahrten zwischen
 Parkplätzen; die Anreise zum ersten Parkplatz und Pausen sind nicht enthalten.
+Vorschläge enthalten nie zwei Fahrten direkt hintereinander: Zwischen zwei
+Wanderungen liegt höchstens eine gespeicherte Direktfahrt. Ziele ohne eine solche
+Direktfahrt entfallen.
 `maxDistance` begrenzt die Gehstrecke in Metern. Die Suche beginnt an den zwei
 nächsten Parkplätzen zur angegebenen Position.
 

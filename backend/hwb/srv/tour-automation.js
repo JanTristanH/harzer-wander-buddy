@@ -168,6 +168,9 @@ function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regul
       if (usedEdges[step.index]) continue;
       if (step.drive && (!params.allowDriveInRoute || poi !== car || !step.toParking))
         continue;
+      // One stored direct drive at a time: chained drives would be detours. Targets
+      // without a direct drive are left out on purpose; after a walk driving is fine.
+      if (step.drive && path.length && path[path.length - 1].drive) continue;
       const nextDuration = duration + step.duration;
       const nextDistance = distance + (step.drive ? 0 : step.distance);
       if (
