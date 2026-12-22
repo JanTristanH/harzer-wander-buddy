@@ -23,9 +23,9 @@ beforeEach(async () => {
   mockResumeMapRegion.mockReset().mockResolvedValue(false);
 });
 
-test('first visit offers onboarding', async () => {
+test('first visit offers onboarding from the launch picture', async () => {
   await renderAsync(<IndexScreen />);
-  expect(await screen.findByText('/onboarding')).toBeTruthy();
+  expect(await screen.findByText('/onboarding?intro=1')).toBeTruthy();
 });
 
 test('returning guests go straight to stamps', async () => {
@@ -59,6 +59,6 @@ test.each([true, false])('onboarding wins over a stored map (signed in: %s)', as
   Object.assign(mockAuth, { isAuthenticated, currentUserProfile: isAuthenticated ? { id: 'anna' } : null });
   mockResumeMapRegion.mockResolvedValue(true);
   await renderAsync(<IndexScreen />);
-  expect(await screen.findByText('/onboarding')).toBeTruthy();
+  expect(await screen.findByText(isAuthenticated ? '/onboarding' : '/onboarding?intro=1')).toBeTruthy();
   expect(mockResumeMapRegion).not.toHaveBeenCalled();
 });

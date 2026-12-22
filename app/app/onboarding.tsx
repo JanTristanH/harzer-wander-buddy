@@ -33,7 +33,7 @@ import { OnboardingBuddy } from '@/components/onboarding-buddy';
 import { FriendsList } from '@/components/friends-list';
 import { FriendSearchModal } from '@/components/friend-search-modal';
 import { useFriendSearch } from '@/lib/use-friend-search';
-import { Design, Fonts } from '@/constants/theme';
+import { Design, Fonts, LaunchBackground } from '@/constants/theme';
 import {
   updateCurrentUserProfile,
   uploadProfileImage,
@@ -141,7 +141,9 @@ export default function OnboardingScreen() {
   const [scanning, setScanning] = useState(false);
   const [hasImportedStamps, setHasImportedStamps] = useState(false);
   const isFocused = useIsFocused();
-  const { variant: requestedVariant, profile } = useLocalSearchParams<{ variant?: string; profile?: string }>();
+  const { variant: requestedVariant, profile, intro } = useLocalSearchParams<{ variant?: string; profile?: string; intro?: string }>();
+  // LaunchScreenHost still covers this screen; the welcome step starts once it is dismissed.
+  const launching = intro === '1';
   // Coming from the round planned as a guest: the profile steps follow, with a
   // note when that round was saved.
   const savedGuestTour = profile === 'saved';
@@ -201,10 +203,10 @@ export default function OnboardingScreen() {
   );
   const effectiveProfilePicture = selectedProfileImage?.uri || profilePicture || null;
   useEffect(() => {
-    if (isFocused && !isLoading) {
+    if (isFocused && !isLoading && !launching) {
       void AsyncStorage.setItem('hwb-onboarding-seen', '1').catch(() => {});
     }
-  }, [isFocused, isLoading]);
+  }, [isFocused, isLoading, launching]);
 
   const currentStep = STEPS[step];
   // New accounts land here straight from the sign-in link: confirm that it worked.
@@ -284,12 +286,12 @@ export default function OnboardingScreen() {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
-    if (Platform.OS === 'web' && isFocused && !isRestoringDraft && !isLoading) {
+    if (Platform.OS === 'web' && isFocused && !isRestoringDraft && !isLoading && !launching) {
       // React Native Web renders the heading as a focusable DOM element.
       const frame = requestAnimationFrame(() => headingRef.current?.focus());
       return () => cancelAnimationFrame(frame);
     }
-  }, [step, isFocused, isRestoringDraft, isLoading]);
+  }, [step, isFocused, isRestoringDraft, isLoading, launching]);
 
   useEffect(() => {
     if (isAuthenticated) return;
@@ -701,6 +703,8 @@ export default function OnboardingScreen() {
     }
   }
 
+  if (launching) return <View style={styles.launch} />;
+
   if (isRestoringDraft || isLoading) {
     return (
       <View style={styles.loading}>
@@ -900,6 +904,7 @@ export default function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
+  launch: { flex: 1, backgroundColor: LaunchBackground },
   loading: { flex: 1, justifyContent: 'center', backgroundColor: '#F7F5EF' },
   stepScroll: { flex: 1, minHeight: 0 },
   noAvatarButton: { minHeight: 52, borderWidth: 2, borderColor: '#E1E4D8', borderRadius: 18, backgroundColor: '#e8dfcf', padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },

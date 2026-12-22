@@ -2,12 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { isStaticWebsite } from '@/lib/static-website';
 import { Redirect } from 'expo-router';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { useMapResumeOwner } from '@/hooks/use-map-resume';
 import { useAuth } from '@/lib/auth';
 import { resumeMapRegion } from '@/lib/map-resume';
-import { BuddyBackdrop } from '@/components/page-shell';
+import { LaunchBackground } from '@/constants/theme';
 
 export default function IndexScreen() {
   const { hasCompletedOnboarding, isAuthenticated, isLoading } = useAuth();
@@ -39,56 +39,15 @@ export default function IndexScreen() {
     (!isAuthenticated && !isStaticWebsite && firstVisit === null) ||
     (canResumeMap && resumesMap === null)
   ) {
-    return (
-      <View style={styles.loadingShell}>
-        <BuddyBackdrop />
-        <View style={styles.loadingCard}>
-          <ActivityIndicator color="#397b52" size="small" />
-          <Text style={styles.loadingEyebrow}>Harzer Wander Buddy</Text>
-          <Text style={styles.loadingCopy}>Startet und stellt deine Sitzung wieder her...</Text>
-        </View>
-      </View>
-    );
+    // LaunchScreenHost covers this route and continues the native splash.
+    return <View style={styles.launch} />;
   }
 
-  return <Redirect href={showOnboarding ? '/onboarding' : resumesMap ? '/(tabs)/map' : '/(tabs)'} />;
+  // New guests stay on the launch picture until they tap "Los geht’s".
+  const onboardingHref = isAuthenticated ? '/onboarding' : '/onboarding?intro=1';
+  return <Redirect href={showOnboarding ? onboardingHref : resumesMap ? '/(tabs)/map' : '/(tabs)'} />;
 }
 
 const styles = StyleSheet.create({
-  loadingShell: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    backgroundColor: '#f4efe4',
-  },
-  loadingCard: {
-    width: '100%',
-    maxWidth: 340,
-    borderRadius: 18,
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-    alignItems: 'center',
-    gap: 8,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    elevation: 3,
-  },
-  loadingEyebrow: {
-    color: '#2f6d49',
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 1.8,
-    textTransform: 'uppercase',
-    fontWeight: '700',
-  },
-  loadingCopy: {
-    color: '#4f5f52',
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
-  },
+  launch: { flex: 1, backgroundColor: LaunchBackground },
 });
