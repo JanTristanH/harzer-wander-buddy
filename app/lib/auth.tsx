@@ -32,6 +32,13 @@ import { clearGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
 import { getSupabase, supabaseStorageKey } from '@/lib/supabase';
 if (typeof WebBrowser.maybeCompleteAuthSession === 'function') WebBrowser.maybeCompleteAuthSession();
 const CONFIRMATION_COOLDOWN_MS = 90_000;
+function emailRequestError(code: string | undefined, fallback: string) {
+  if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') {
+    return 'Zu viele Anfragen. Bitte warte einen Moment und versuche es dann noch einmal.';
+  }
+  if (code === 'weak_password') return 'Das Passwort ist zu schwach. Bitte wähle ein längeres oder komplexeres Passwort.';
+  return fallback;
+}
 type SessionMode = 'online' | 'offline_grace';
 type AuthContextValue = {
   accessToken: string | null;
@@ -521,7 +528,12 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     signup: (email = '', password = '') => run(async () => {
       signedOut.current = false;
       const { data, error } = await getSupabase().auth.signUp({ email, password, options: { emailRedirectTo: redirectUri } });
-      if (error) throw error;
+      if (error) {
+        setError(emailRequestError(error.code, 'Die Registrierung ist fehlgeschlagen. Bitte prüfe deine Verbindung und Eingaben und versuche es noch einmal.'));
+        return;
+      }
+      // Supabase deliberately answers the same way for confirmed accounts, without sending an email.
+      // Never tell the two cases apart here (e.g. via data.user.identities): that would reveal accounts.
       if (!data.session) setPendingConfirmation({ email, resendAt: Date.now() + CONFIRMATION_COOLDOWN_MS });
     }),
     pendingConfirmation,
@@ -530,12 +542,12 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       const { email } = pendingConfirmation;
       const { error } = await getSupabase().auth.resend({ type: 'signup', email, options: { emailRedirectTo: redirectUri } });
       if (error) {
-        setError('Die E-Mail konnte nicht erneut gesendet werden. Bitte versuche es später noch einmal.');
+        setError(emailRequestError(error.code, 'Die E-Mail konnte nicht erneut angefordert werden. Bitte prüfe deine Verbindung oder versuche es später noch einmal.'));
         return;
       }
       const resendAt = Date.now() + CONFIRMATION_COOLDOWN_MS;
       setPendingConfirmation(current => current === pendingConfirmation ? { email, resendAt } : current);
-      setNotice('Wir haben die E-Mail erneut gesendet.');
+      setNotice('Anfrage erhalten. Ist eine Bestätigung nötig, solltest du in Kürze eine E-Mail bekommen.');
     }),
     resetPassword: email => run(async () => {
       const { error } = await getSupabase().auth.resetPasswordForEmail(email, { redirectTo: redirectUri });

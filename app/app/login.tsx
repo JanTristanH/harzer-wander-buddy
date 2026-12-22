@@ -52,6 +52,7 @@ function ConfirmationScreen({ email, resendAt, onBack }: { email: string; resend
   const [now, setNow] = useState(Date.now);
   const seconds = Math.max(0, Math.ceil((resendAt - now) / 1000));
   const waiting = seconds > 0;
+  const signInMethods = ['E-Mail und Passwort', ...appConfig.supabaseOAuthProviders.map(providerName)].join(', ');
   useEffect(() => {
     if (!waiting) return;
     setNow(Date.now());
@@ -60,19 +61,19 @@ function ConfirmationScreen({ email, resendAt, onBack }: { email: string; resend
   }, [waiting, resendAt]);
 
   return (
-    <PageShell title="Bestätige deine E-Mail" eyebrow="Registrierung" onBack={onBack} maxWidth={480}>
+    <PageShell title="Prüfe dein Postfach" eyebrow="Registrierung" onBack={onBack} maxWidth={480}>
       <PageCard style={styles.section}>
-        <Text style={styles.copy}>Wir haben dir eine E-Mail an <Text style={styles.fieldLabel}>{email}</Text> gesendet.</Text>
+        <Text style={styles.copy}>Wir haben deine Anfrage für <Text style={styles.fieldLabel}>{email}</Text> erhalten. Ist eine Bestätigung nötig, solltest du in Kürze eine E-Mail mit einem Link bekommen.</Text>
         <Text style={styles.copy}>
           {Platform.OS === 'web'
             ? 'Öffne den Link auf diesem Gerät im selben Browser, um dein Konto zu aktivieren.'
             : 'Öffne den Link auf diesem Handy. Danach geht es automatisch in der App weiter.'}
         </Text>
-        <Text style={styles.copy}>Keine E-Mail erhalten? Schau auch im Spam-Ordner nach.</Text>
+        <Text style={styles.copy}>Keine E-Mail erhalten? Schau auch im Spam-Ordner nach. Falls du schon ein Konto hast, geh zur Anmeldung und nutze die Methode, mit der du es erstellt hast ({signInMethods}).</Text>
         {authError ? <Text accessibilityRole="alert" style={styles.errorText}>{authError}</Text> : null}
         {authNotice ? <Text accessibilityLiveRegion="polite" style={styles.copy}>{authNotice}</Text> : null}
         <PageButton variant="primary" disabled={waiting || isLoading}
-          label={waiting ? `Erneut senden in ${seconds} s` : isLoading ? 'Wird gesendet …' : 'E-Mail erneut senden'}
+          label={waiting ? `Erneut anfordern in ${seconds} s` : isLoading ? 'Wird angefordert …' : 'E-Mail erneut anfordern'}
           onPress={() => void resendConfirmation?.()} />
         <PageButton variant="secondary" label="Zur Anmeldung" disabled={isLoading} onPress={onBack} />
       </PageCard>

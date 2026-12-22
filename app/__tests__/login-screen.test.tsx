@@ -193,14 +193,14 @@ it('allows resending only after the confirmation countdown and resets it after s
     expect(screen.getByText(/Spam-Ordner/)).toBeTruthy();
     expect(screen.queryByLabelText('Passwort')).toBeNull();
     act(() => jest.advanceTimersByTime(89_000));
-    fireEvent.press(screen.getByText('Erneut senden in 1 s'));
+    fireEvent.press(screen.getByText('Erneut anfordern in 1 s'));
     expect(resendConfirmation).not.toHaveBeenCalled();
     act(() => jest.advanceTimersByTime(1000));
-    fireEvent.press(screen.getByText('E-Mail erneut senden'));
+    fireEvent.press(screen.getByText('E-Mail erneut anfordern'));
     expect(resendConfirmation).toHaveBeenCalledTimes(1);
     showConfirmation();
     view.rerender(<LoginScreen />);
-    expect(screen.getByText('Erneut senden in 90 s')).toBeTruthy();
+    expect(screen.getByText('Erneut anfordern in 90 s')).toBeTruthy();
     fireEvent.press(screen.getByText('Zur Anmeldung'));
     expect(clearAuthFeedback).toHaveBeenCalled();
   } finally {
