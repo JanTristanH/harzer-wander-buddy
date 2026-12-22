@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import React from 'react';
-import { FlatList, RefreshControl, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 
@@ -41,6 +41,7 @@ jest.mock('@react-navigation/native', () => ({
 
 const mockRefetch = jest.fn().mockResolvedValue(undefined);
 let mockTours: Tour[] = [];
+let mockIsPending = false;
 
 jest.mock('@/lib/auth', () => ({
   useAuth: () => ({ canPerformWrites: true, isAuthenticated: true, isOffline: false }),
@@ -55,10 +56,10 @@ jest.mock('@/lib/queries', () => ({
   useCreateTourMutation: () => ({ isPending: false, mutateAsync: jest.fn() }),
   usePointsOfInterestQuery: () => ({ data: [] }),
   useToursOverviewQuery: () => ({
-    data: mockTours,
+    data: mockIsPending ? undefined : mockTours,
     error: null,
     isFetching: false,
-    isPending: false,
+    isPending: mockIsPending,
     refetch: mockRefetch,
   }),
 }));
@@ -105,6 +106,7 @@ function swipe(translationX: number) {
 
 beforeEach(() => {
   mockRefetch.mockClear();
+  mockIsPending = false;
   mockTours = [tour('tour-own', 'Eigene Runde', 'me'), tour('tour-other', 'Fremde Runde', 'other')];
 });
 
@@ -186,6 +188,41 @@ it('still switches filters by tapping a pill', async () => {
   await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Entdecken' })));
   expect(isSelected('Entdecken')).toBe(true);
   expect(isVisible('all')).toBe(true);
+});
+
+it.each([
+  ['while loading', true],
+  ['with tours', false],
+])('keeps the filters in one scrollable row %s', (_state, isPending) => {
+  mockIsPending = isPending;
+  render(<ToursTabScreen />);
+  let node = screen.getByText('Entdecken').parent;
+  let scrollsHorizontally = false;
+  while (node) {
+    const style = StyleSheet.flatten([node.props.style, node.props.contentContainerStyle]) as ViewStyle | undefined;
+    expect(style?.flexWrap).not.toBe('wrap');
+    scrollsHorizontally ||= node.props.horizontal === true;
+    node = node.parent;
+  }
+  expect(scrollsHorizontally).toBe(true);
+});
+
+it('scrolls the active filter into view after a swipe', async () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype as unknown as ScrollView, 'scrollTo');
+  const scrollToEnd = jest.spyOn(ScrollView.prototype as unknown as ScrollView, 'scrollToEnd');
+  // React Native's jest setup shares these mocks between tests.
+  scrollTo.mockClear();
+  scrollToEnd.mockClear();
+  renderScreen();
+  fireEvent(screen.getByTestId('tours-filter-scroll'), 'layout', { nativeEvent: { layout: { width: 320, height: 48 } } });
+  fireEvent(screen.getByRole('tab', { name: 'Buddy-Empfehlungen' }), 'layout', {
+    nativeEvent: { layout: { x: 137, y: 0, width: 151, height: 48 } },
+  });
+
+  await act(async () => swipe(-240));
+  expect(scrollTo).toHaveBeenLastCalledWith({ x: 52.5 });
+  await act(async () => swipe(-240));
+  expect(scrollToEnd).toHaveBeenCalledTimes(1);
 });
 
 it('links every filter tab to its panel', () => {

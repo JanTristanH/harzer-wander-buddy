@@ -4,7 +4,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useScrollToTop } from '@react-navigation/native';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -13,10 +13,12 @@ import {
   Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
+  type LayoutChangeEvent,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -79,6 +81,7 @@ function TourFilterPill({
   index,
   label,
   onKeyDown,
+  onLayout,
   onPress,
   pillRef,
   position,
@@ -88,6 +91,7 @@ function TourFilterPill({
   index: number;
   label: string;
   onKeyDown: (event: KeyboardEvent) => void;
+  onLayout: (event: LayoutChangeEvent) => void;
   onPress: () => void;
   pillRef: (element: View | null) => void;
   position: SharedValue<number>;
@@ -110,6 +114,7 @@ function TourFilterPill({
       // One tab stop for the whole filter row; the arrow keys move between the filters.
       {...(Platform.OS === 'web' ? { onKeyDown } : {})}
       tabIndex={Platform.OS === 'web' ? (active ? 0 : -1) : undefined}
+      onLayout={onLayout}
       onPress={onPress}
       style={({ pressed }) => [styles.filterPill, pressed && styles.filterPillPressed]}>
       <Animated.View pointerEvents="none" style={[styles.filterPillFill, fill]} />
@@ -335,6 +340,9 @@ export default function ToursTabScreen() {
   });
   useScrollToTop(scrollToTopRef);
   const pillRefs = useRef<(View | null)[]>([]);
+  const filterScrollRef = useRef<ScrollView>(null);
+  const filterScrollWidth = useRef(0);
+  const buddyPillLayout = useRef({ x: 0, width: 0 });
   const router = useRouter();
   const requireSignIn = useRequireSignInAction();
   const insets = useSafeAreaInsets();
@@ -476,6 +484,16 @@ export default function ToursTabScreen() {
     testID: 'tours-filter-swipe',
   });
   activeIndexRef.current = activeIndex;
+  // On narrow screens the filter row scrolls; keep the active pill in view after a swipe or tap.
+  useEffect(() => {
+    const row = filterScrollRef.current;
+    if (activeFilter === 'mine') row?.scrollTo({ x: 0 });
+    else if (activeFilter === 'all') row?.scrollToEnd();
+    else {
+      const { x, width } = buddyPillLayout.current;
+      row?.scrollTo({ x: Math.max(0, x + width / 2 - filterScrollWidth.current / 2) });
+    }
+  }, [activeFilter]);
   const headerStyle = useAnimatedStyle(() => ({
     transform: [
       {
@@ -647,7 +665,11 @@ export default function ToursTabScreen() {
               </View>
             </View>
 
-            <View style={styles.loadingFilterRow}>
+            <ScrollView
+              contentContainerStyle={styles.filterRow}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.filterScroll}>
               {FILTERS.map((filter) => (
                 <View
                   key={filter.key}
@@ -661,7 +683,7 @@ export default function ToursTabScreen() {
                   </Text>
                 </View>
               ))}
-            </View>
+            </ScrollView>
           </View>
 
           <View style={styles.loadingCards}>
@@ -855,7 +877,16 @@ export default function ToursTabScreen() {
                 </Pressable>
               </View>
 
-              <View style={styles.controlsRow}>
+              <ScrollView
+                ref={filterScrollRef}
+                horizontal
+                keyboardShouldPersistTaps="handled"
+                onLayout={({ nativeEvent }) => {
+                  filterScrollWidth.current = nativeEvent.layout.width;
+                }}
+                showsHorizontalScrollIndicator={false}
+                style={styles.filterScroll}
+                testID="tours-filter-scroll">
                 <View accessibilityLabel="Tourenfilter" accessibilityRole="tablist" style={styles.filterRow}>
                   {FILTERS.map((filter, index) => (
                     <TourFilterPill
@@ -865,6 +896,9 @@ export default function ToursTabScreen() {
                       index={index}
                       label={filter.label}
                       onKeyDown={(event) => handleFilterKey(event, index)}
+                      onLayout={({ nativeEvent }) => {
+                        if (filter.key === 'buddy') buddyPillLayout.current = nativeEvent.layout;
+                      }}
                       onPress={() => pager.goTo(index)}
                       pillRef={(element) => {
                         pillRefs.current[index] = element;
@@ -873,7 +907,7 @@ export default function ToursTabScreen() {
                     />
                   ))}
                 </View>
-              </View>
+              </ScrollView>
 
               {isFetching ? <Text style={styles.refreshHint}>Aktualisiere Touren im Hintergrund...</Text> : null}
             </View>
@@ -1005,11 +1039,6 @@ const styles = StyleSheet.create({
   loadingDisabledControl: {
     opacity: 0.8,
   },
-  loadingFilterRow: {
-    flexDirection: 'row',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
   loadingCards: {
     gap: 12,
     paddingHorizontal: 20,
@@ -1104,16 +1133,15 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     paddingVertical: 0,
   },
+  // Bleeds to the screen edges, so a cut-off pill shows that the row scrolls.
+  filterScroll: {
+    flexGrow: 0,
+    marginHorizontal: -20,
+  },
   filterRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
-    flex: 1,
-  },
-  controlsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+    paddingHorizontal: 20,
   },
   filterPill: {
     minHeight: Layout.touchTarget,
