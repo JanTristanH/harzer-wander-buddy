@@ -92,7 +92,10 @@ beforeEach(() => {
   mockInvalidate.mockResolvedValue(undefined);
   mockVisits.mockResolvedValue(new Map());
 });
-afterEach(() => { jest.useRealTimers(); });
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
 
 it('shows only missing goal stamps and allows resetting the goal filter',async () => {
   mockGoalParams.badgeGoal = 'goethe';
@@ -171,7 +174,6 @@ it('keeps the visible rows in place when the search toggles a card scrolled out 
   fireEvent(search, 'blur');
   expect(card()).toBeTruthy();
   expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 600, animated: false });
-  scrollToOffset.mockRestore();
 });
 
 it('hides the booklet scanner button while scrolling and opens the scanner once idle', async () => {
