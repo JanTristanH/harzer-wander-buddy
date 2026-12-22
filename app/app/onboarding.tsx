@@ -207,6 +207,13 @@ export default function OnboardingScreen() {
   }, [isFocused, isLoading]);
 
   const currentStep = STEPS[step];
+  // New accounts land here straight from the sign-in link: confirm that it worked.
+  const greetsNewAccount = step === 'welcome' && isAuthenticated && !hasCompletedOnboarding;
+  // The profile falls back to the account id when it has no name yet.
+  const greetingName = fallbackProfileName === accountId ? '' : fallbackProfileName;
+  const stepTitle = greetsNewAccount
+    ? greetingName ? `Willkommen, ${greetingName}!` : 'Willkommen!'
+    : currentStep.title;
   // New accounts always walk through the profile steps; the sample tour is optional.
   // Returning accounts can still opt into them from the plan step.
   const includeProfile = isAuthenticated && (!hasCompletedOnboarding || wantsProfile);
@@ -742,8 +749,14 @@ export default function OnboardingScreen() {
               ref={headingRef} accessibilityRole="header"
               {...(Platform.OS === 'web' ? { tabIndex: -1 } : {})}
               style={[styles.flowTitle, step !== 'welcome' && styles.compactTitle]}>
-              {currentStep.title}
+              {stepTitle}
             </Text>
+            {greetsNewAccount ? (
+              <View style={styles.signedInNote}>
+                <Feather name="check-circle" size={18} color="#2e6b4b" />
+                <Text style={styles.savedNote}>Deine Anmeldung hat geklappt.</Text>
+              </View>
+            ) : null}
             <Text style={styles.flowCopy}>
               {currentStep.copy}
             </Text>
@@ -926,6 +939,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontWeight: '700',
   },
+  signedInNote: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   savedNote: {
     color: '#2e6b4b',
     fontSize: 14,
