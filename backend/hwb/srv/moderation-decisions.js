@@ -83,18 +83,29 @@ const render = decision => renderDecisionMail({ ...decision, appealEmail: operat
   appealNote: process.env.MODERATION_APPEAL_NOTE?.trim() });
 
 /** Stores the decision with the measure and triggers the delivery after the commit. */
-async function recordDecision(req, { targetUser, reportId = null, measure, reason, affected }) {
+async function recordDecision(req, { targetUser, reportId = null, measure, reason = null, affected = [] }) {
+  const ID = cds.utils.uuid();
   const now = new Date().toISOString();
-  const deliveryStatus = mailConfig() ? 'pending' : 'not_configured';
-  await cds.tx(req).run(cds.ql.INSERT.into(DECISIONS).entries({ ID: cds.utils.uuid(), targetUser, reportId, measure, reason,
+  const deliveryStatus = measure === 'no_action' ? 'not_required' : mailConfig() ? 'pending' : 'not_configured';
+  await cds.tx(req).run(cds.ql.INSERT.into(DECISIONS).entries({ ID, targetUser, reportId, measure, reason,
     affected: affected.join('\n'), decidedAt: now, deliveryStatus, attempts: 0, nextAttemptAt: now }));
-  if (deliveryStatus === 'pending') deliverAfterCommit(req);
+  if (deliveryStatus === 'pending') deliverAfterCommit(req, ID);
   return deliveryStatus === 'pending' ? 'Die Begründung wird per E-Mail zugestellt.'
     : 'Der E-Mail-Versand ist nicht konfiguriert; die Person wurde nicht benachrichtigt.';
 }
 
-function deliverAfterCommit(req) {
-  req.on('succeeded', () => { void processDeliveries().catch(logWorkerFailure); });
+// Cloud Run may pause the CPU once the response is sent, so the request waits for the first
+// attempt, but not longer than ten seconds. `done` runs after the transaction is released.
+function deliverAfterCommit(req, id) {
+  let committed = false;
+  req.on('succeeded', () => { committed = true; });
+  req.on('done', async () => {
+    if (!committed) return;
+    let timer;
+    await Promise.race([processDeliveries({ id }).catch(logWorkerFailure),
+      new Promise(resolve => { timer = setTimeout(resolve, 10000); })]);
+    clearTimeout(timer);
+  });
 }
 const logWorkerFailure = () => console.error('[moderation-mail] Processing failed; retry scheduled.');
 
@@ -132,16 +143,14 @@ async function sendWithResend({ apiKey, from }, { to, key, mail }) {
 }
 
 /** Sends due mails. Several instances may run this at the same time: every attempt is claimed atomically. */
-async function processDeliveries({ config = mailConfig(), lookup = verifiedAddress, send = sendWithResend, now = new Date() } = {}) {
+async function processDeliveries({ id, config = mailConfig(), lookup = verifiedAddress, send = sendWithResend, now = new Date() } = {}) {
   const { SELECT, UPDATE } = cds.ql;
+  // Leave pending rows alone: another revision with configuration may own them.
+  if (!config) return { sent: 0, failed: 0 };
   const db = await cds.connect.to('db');
-  if (!config) {
-    await db.run(UPDATE(DECISIONS).set({ deliveryStatus: 'not_configured' }).where({ deliveryStatus: 'pending' }));
-    return { sent: 0, failed: 0 };
-  }
   const time = now.getTime();
   const due = await db.run(SELECT.from(DECISIONS)
-    .where({ deliveryStatus: 'pending', nextAttemptAt: { '<=': now.toISOString() } })
+    .where({ deliveryStatus: 'pending', nextAttemptAt: { '<=': now.toISOString() }, ...(id && { ID: id }) })
     .orderBy('nextAttemptAt', 'ID').limit(20));
   const result = { sent: 0, failed: 0 };
   for (const decision of due) {
@@ -202,13 +211,13 @@ function registerModerationDecisions(service) {
       firstAttemptAt: null, nextAttemptAt: new Date().toISOString() })
       .where({ ID: req.data.decisionId, deliveryStatus: { in: ['failed', 'not_configured'] } }));
     if (!updated) return req.reject(409, 'Diese E-Mail wurde bereits gesendet oder wird gerade zugestellt. Bitte aktualisieren.');
-    deliverAfterCommit(req);
+    deliverAfterCommit(req, req.data.decisionId);
     return 'Die E-Mail wird erneut versendet.';
   });
 }
 
 function startModerationMailWorker() {
-  if (!cds.env.profiles.includes('production')) return;
+  if (!mailConfig()) return;
   const run = () => { void processDeliveries().catch(logWorkerFailure); };
   run();
   setInterval(run, 60000).unref();

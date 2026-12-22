@@ -4875,7 +4875,7 @@ export async function previewModerationDecision(accessToken: string, reason: str
   });
 }
 export type ModerationDecision = {
-  ID: string; targetUser: string; measure: string; affected?: string; reason: string; decidedAt: string;
+  ID: string; targetUser: string; measure: string; affected?: string | null; reason?: string | null; decidedAt: string;
   deliveryStatus: string; deliveryError?: string | null; attempts: number; sentAt?: string | null;
 };
 export async function fetchModerationDecisions(accessToken: string) {

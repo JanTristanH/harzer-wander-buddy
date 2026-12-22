@@ -293,13 +293,13 @@ entity ModerationDecisions : cuid {
     // Report behind the decision; empty for rejected profile pictures. No association, because
     // the report disappears with the reporter's account.
     reportId          : UUID;
-    // account_moderated | picture_rejected
+    // account_moderated | picture_rejected | no_action (never mailed, no reason)
     measure           : String(30);
     // Removed content, one entry per line, e.g. "Namen von 3 Touren".
     affected          : String(500);
     reason            : String(2000);
     decidedAt         : Timestamp;
-    // pending | sent | failed | not_configured
+    // pending | sent | failed | not_configured | not_required
     deliveryStatus    : String(20);
     deliveryError     : String(40);
     attempts          : Integer default 0;

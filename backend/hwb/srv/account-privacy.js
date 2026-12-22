@@ -26,8 +26,10 @@ async function collectMyData(tx, id) {
     .where({ fromUser_ID: id }).or({ toUser_ID: id }));
   result.UserBlocks = await tx.run(SELECT.from('hwb.db.UserBlocks').where({ fromUser: id }));
   result.ContentReports = await tx.run(SELECT.from('hwb.db.ContentReports').where({ createdBy: id }));
-  // The report behind a decision belongs to the reporter.
-  result.ModerationDecisions = (await tx.run(SELECT.from('hwb.db.ModerationDecisions').where({ targetUser: id })))
+  // The report behind a decision belongs to the reporter. Like the reports themselves, reports
+  // closed without a measure are not disclosed to the reported person.
+  result.ModerationDecisions = (await tx.run(SELECT.from('hwb.db.ModerationDecisions')
+    .where({ targetUser: id, measure: { '!=': 'no_action' } })))
     .map(({ reportId: _reportId, ...decision }) => decision);
   const tours = result.Tours.map(tour => tour.ID);
   result.Tour2TravelTime = tours.length ? await tx.run(SELECT.from('hwb.db.Tour2TravelTime')

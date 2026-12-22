@@ -196,13 +196,14 @@ test('decisions follow export, account takeover, account deletion and the 12-mon
 test('a retry by an admin starts a new series only for undelivered mails', async () => {
   const decisionId = await pending({ targetUser: 'supabase|22222222-2222-4222-8222-222222222222', deliveryStatus: 'failed', attempts: 5, deliveryError: 'rate_limited', firstAttemptAt: '2026-12-01T00:00:00.000Z' });
   const saved = [...cds.env.profiles];
-  // The commit hook processes the queue; make the provider lookup fail so nothing is sent.
+  // Make the lookup fail so nothing is sent.
   const client = mock.method(supabase, 'adminClient', () => { throw new Error('offline'); });
   Object.assign(process.env, { RESEND_API_KEY: 'k', MODERATION_MAIL_FROM: 'f' });
   cds.env.profiles.splice(0, saved.length, 'production');
   try {
     assert.equal((await call('retryModerationDecision', 'admin', { decisionId })).status, 200);
-    assert.equal((await only()).deliveryStatus, 'pending');
+    // The request already waited for the first attempt.
+    assert.deepEqual([(await only()).deliveryStatus, (await only()).deliveryError, (await only()).attempts], ['pending', 'lookup_failed', 1]);
     assert.equal((await call('retryModerationDecision', 'admin', { decisionId })).status, 409);
   } finally {
     cds.env.profiles.splice(0, cds.env.profiles.length, ...saved);

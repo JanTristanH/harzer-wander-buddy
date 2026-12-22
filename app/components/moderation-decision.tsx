@@ -81,6 +81,7 @@ export function ModerationDecisionForm({ confirmLabel, disabled, onCancel, onPre
 const MEASURES: Record<string, string> = {
   account_moderated: 'Inhalte entfernt und Veröffentlichungen gesperrt',
   picture_rejected: 'Profilbild abgelehnt',
+  no_action: 'Meldung ohne Maßnahme abgeschlossen',
 };
 const UNCLEAR = 'Die E-Mail kann trotzdem angekommen sein.';
 const DELIVERY_ERRORS: Record<string, string> = {
@@ -102,6 +103,7 @@ function deliveryText({ deliveryStatus, deliveryError, sentAt }: ModerationDecis
     case 'sent': return `E-Mail gesendet${sentAt ? ` am ${new Date(sentAt).toLocaleString('de-DE')}` : ''}.`;
     case 'failed': return `E-Mail fehlgeschlagen.${reason}`;
     case 'not_configured': return 'E-Mail nicht gesendet: Der Versand ist nicht konfiguriert.';
+    case 'not_required': return 'Keine E-Mail vorgesehen.';
     default: return '';
   }
 }
@@ -118,7 +120,7 @@ export function ModerationDecisionList({ decisions, disabled, onRetry }: {
       <PageCard key={decision.ID} style={styles.card}>
         <Text style={styles.subject}>{MEASURES[decision.measure] ?? decision.measure}</Text>
         <Text style={styles.hint}>{new Date(decision.decidedAt).toLocaleString('de-DE')} · {decision.targetUser}</Text>
-        <Text selectable style={styles.body}>{decision.reason}</Text>
+        {decision.reason ? <Text selectable style={styles.body}>{decision.reason}</Text> : null}
         <Text style={retryable ? styles.error : styles.hint}>{deliveryText(decision)}</Text>
         {retryable ? (
           <PageButton label="E-Mail erneut senden" variant="secondary" icon="refresh-cw" disabled={disabled}

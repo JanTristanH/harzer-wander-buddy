@@ -77,9 +77,12 @@ function registerCommunitySafety(service) {
   });
   // Closes an unfounded report without touching the reported profile.
   service.on('closeReport', async req => {
-    const closed = await cds.tx(req).run(UPDATE('hwb.db.ContentReports').set({ status: 'resolved' })
+    const tx = cds.tx(req);
+    const closed = await tx.run(UPDATE('hwb.db.ContentReports').set({ status: 'resolved' })
       .where({ ID: req.data.reportId, status: 'open' }));
     if (!closed) return req.reject(409, 'Diese Meldung ist nicht mehr offen. Bitte aktualisieren.');
+    const { targetUser } = await tx.run(SELECT.one.from('hwb.db.ContentReports').columns('targetUser').where({ ID: req.data.reportId }));
+    await require('./moderation-decisions').recordDecision(req, { targetUser, reportId: req.data.reportId, measure: 'no_action' });
     return 'Meldung ohne Maßnahme abgeschlossen.';
   });
   // One handler, because CAP runs before handlers in parallel and the steps depend on each other.

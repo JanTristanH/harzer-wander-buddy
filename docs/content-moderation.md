@@ -57,10 +57,13 @@ Inhaltsentfernung mit Sperre (`account_moderated`) und Ablehnung eines Profilbil
 | `sent` | Von Resend angenommen (keine Zustellbestätigung) |
 | `failed` | Endgültig gescheitert, Grund in `deliveryError` |
 | `not_configured` | Versand ist nicht eingerichtet; später manuell auslösbar |
+| `not_required` | Keine E-Mail vorgesehen (ohne Maßnahme abgeschlossen) |
 
-**Wiederholungen:** Höchstens fünf Versuche, 1, 5, 30 und 120 Minuten nach dem jeweils vorherigen. Dauerhafte Fehler wie ein abgelehnter Schlüssel oder eine fehlende Adresse werden nicht wiederholt. Jeder Versand trägt den Idempotenzschlüssel `moderation-decision/<ID>`. [Resend](https://resend.com/docs/dashboard/emails/idempotency-keys) merkt ihn sich 24 Stunden; deshalb endet die automatische Wiederholung nach 23 Stunden. Löst ein Admin den Versand danach manuell aus, obwohl die erste E-Mail ohne Bestätigung doch ankam, kann sie doppelt eintreffen. Die Ansicht weist darauf hin.
+**Wiederholungen:** Der erste Versuch läuft noch in der Anfrage des Admins (höchstens zehn Sekunden), weitere im Webcontainer jede Minute. Höchstens fünf Versuche, 1, 5, 30 und 120 Minuten nach dem jeweils vorherigen. Dauerhafte Fehler wie ein abgelehnter Schlüssel oder eine fehlende Adresse werden nicht wiederholt. Jeder Versand trägt den Idempotenzschlüssel `moderation-decision/<ID>`. [Resend](https://resend.com/docs/dashboard/emails/idempotency-keys) merkt ihn sich 24 Stunden; deshalb endet die automatische Wiederholung nach 23 Stunden. Löst ein Admin den Versand danach manuell aus, obwohl die erste E-Mail ohne Bestätigung doch ankam, kann sie doppelt eintreffen. Die Ansicht weist darauf hin.
 
 **Löschung und Auskunft:** Es gelten die [Löschfristen](#löschfristen-für-meldungen-und-blockierungen); mit dem betroffenen Konto werden auch seine Entscheidungen gelöscht. `exportMyData` gibt sie der betroffenen Person ohne Verweis auf die Meldung aus. Protokolliert werden nur Anzahlen.
+
+**Ohne Maßnahme abgeschlossen:** Auch dieser Abschluss wird gespeichert (`no_action`, Status `not_required`), aber ohne Begründung und ohne E-Mail. `exportMyData` nennt ihn der gemeldeten Person nicht, ebenso wenig wie Meldungen anderer.
 
 **Einrichtung (Betreiber):** Ohne diese Schritte bleibt der Status `not_configured`. Gesendet wird nur im Profil `production`, nie in Previews, Tests oder lokal.
 
@@ -120,7 +123,7 @@ Die Moderationsfelder sind über OData nicht schreibbar: `Users` legt nur `ID`, 
 - **Erster Start:** Der Server verknüpft bestehende hochgeladene Profilbilder als freigegeben. Erst danach sind sie für andere wieder abrufbar. Kurz nach dem Start können fremde Profilbilder deshalb einmal nicht laden.
 - **Sichtbarkeit:** Hochgeladene Bilder, die kein aktuelles Profilbild sind (z. B. ältere Profilbilder), sind ab jetzt nur noch für ihre Eigentümer sichtbar.
 - **App-Versionen:** Ältere Apps senden weiterhin die volle Upload-URL. Der Server kanonisiert sie, und die Einreichung funktioniert unverändert.
-- **Entscheidungen per E-Mail:** Neue Tabelle `ModerationDecisions`, bestehende Tabellen bleiben unverändert. Ältere App-Versionen senden keine Begründung; Moderation und Ablehnung antworten dort mit HTTP 400 und dem Hinweis, die App zu aktualisieren. Freigaben funktionieren weiter.
+- **Entscheidungen per E-Mail:** Neue Tabelle `ModerationDecisions`, bestehende Tabellen bleiben unverändert. Ältere App-Versionen senden keine Begründung; Moderation und Ablehnung antworten dort mit HTTP 400 und dem Hinweis, die App zu aktualisieren. Freigaben funktionieren weiter. Nach dem Deployment `backend/hwb/util/secureCapDataApi.sql` ausführen und prüfen, damit die neue Tabelle nicht über die Supabase Data API lesbar ist.
 - **Reihenfolge:** Erst das Backend, dann die neue App-Version ausliefern. Ein älteres Backend kennt die festen Avatar-IDs nicht.
 
 ## Offene Punkte
