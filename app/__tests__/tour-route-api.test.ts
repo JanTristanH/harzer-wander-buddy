@@ -66,6 +66,7 @@ describe('list image after saving a tour', () => {
     const urls = respondToSave('leg', () => new Promise(() => {}));
     await expect(save[kind]()).resolves.toMatchObject({ ID: 'tour' });
     expect(urls().filter((url) => url === imageUrl)).toHaveLength(1);
+    expect(global.fetch).toHaveBeenCalledWith(imageUrl, expect.objectContaining({ cache: 'no-store' }));
   });
 
   it('keeps the save successful when the image request fails', async () => {

@@ -1340,7 +1340,11 @@ function buildTourPreviewImageUrl(tourId: string, version: unknown) {
 // save. It is a request of its own because the backend only gets CPU while serving one.
 async function prepareTourPreviewImage(tourId: string) {
   try {
-    await fetch(`${normalizeBaseUrl(appConfig.backendUrl)}/tour-preview/${tourId}.webp`, { mode: 'no-cors' });
+    await fetch(`${normalizeBaseUrl(appConfig.backendUrl)}/tour-preview/${tourId}.webp`, {
+      mode: 'no-cors',
+      // The URL stays the same across route changes, so a cached image must not answer it.
+      cache: 'no-store',
+    });
   } catch {
     // Only a head start: the tour list requests a missing image again.
   }
