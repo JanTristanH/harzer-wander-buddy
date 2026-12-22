@@ -87,7 +87,7 @@ for (const order of ['initialize-first', 'import-first', 'canonical-initialized'
     await action('initializeSpecialStamps', { preview: false });
     await runImport();
     const after = await db.run(SELECT.from('hwb.db.Stampboxes'));
-    assert.equal(after.length, 373);
+    assert.equal(after.length, 374);
     assert.deepEqual(after, first);
     assert.deepEqual(await db.run(SELECT.from('hwb.db.Stampings')), visitSnapshot);
     assert.deepEqual(await db.run(SELECT.from('hwb.db.StampNotes')), noteSnapshot);

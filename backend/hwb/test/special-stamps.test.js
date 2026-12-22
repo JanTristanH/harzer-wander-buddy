@@ -28,7 +28,7 @@ test('the real Grenzweg special identities unlock only their own requirements; o
   assert.equal(album.find(rule => rule.id === 'bronze').progress[0].current, 0);
   const feedback = buildStampingFeedback(all, allVisits, allVisits.map(v => v.ID));
   assert.equal(feedback.afterCount, 0);
-  assert.equal(feedback.newPlaces, 151);
+  assert.equal(feedback.newPlaces, 152);
   assert.equal(normalizeNumber('Not-Jungborn-other-place'), 'Not-Jungborn-other-place');
 });
 
@@ -99,7 +99,7 @@ test('admin initialization is explicit, serialized, idempotent and preserves exi
   let response = await initialize('admin');
   assert.equal(response.status, 200);
   assert.equal(response.result.preview, true);
-  assert.equal(response.result.pending, 150);
+  assert.equal(response.result.pending, 151);
   assert.equal(response.result.unlocated.length, response.result.withoutCoordinates);
   const previewBrandberg = response.result.unlocated.find(s => s.catalogKey === 'special-brandberg-unresolved');
   assert.equal(previewBrandberg.stampId, null);
@@ -107,7 +107,7 @@ test('admin initialization is explicit, serialized, idempotent and preserves exi
   assert.equal((await SELECT.from(Stampboxes)).length, 2);
   const concurrent = await Promise.all([initialize('admin', false), initialize('admin', false)]);
   concurrent.forEach(result => assert.equal(result.status, 200, JSON.stringify(result.result)));
-  assert.equal(concurrent.reduce((sum, result) => sum + result.result.created, 0), 150);
+  assert.equal(concurrent.reduce((sum, result) => sum + result.result.created, 0), 151);
   assert.equal(concurrent[0].result.conflicts.length, 1);
   const expectedImages = special.filter(stamp => stamp.heroImageUrl && stamp.catalogKey !== 'special-9910');
   const persistedImages = await SELECT.from(Stampboxes).columns('ID', 'heroImageUrl', 'imageCaption')
@@ -121,7 +121,7 @@ test('admin initialization is explicit, serialized, idempotent and preserves exi
   await UPDATE(Stampboxes).set({ name: 'Admin-korrigierter Name', latitude: 51.2, heroImageUrl: 'https://example.org/custom.webp', imageCaption: 'Eigener Bildnachweis' }).where({ ID: jungborn.ID });
   response = await initialize('admin', false);
   assert.equal(response.result.created, 0);
-  assert.equal(response.result.existing, 150);
+  assert.equal(response.result.existing, 151);
   const unlocatedById = new Map(response.result.unlocated.map(entry => [entry.catalogKey, entry]));
   assert.equal(unlocatedById.get('special-kartoffelhaus-wernigerode').stampId, special.find(s => s.catalogKey === 'special-kartoffelhaus-wernigerode').ID);
   assert.equal(unlocatedById.get('special-9910').stampId, null, 'conflicting legacy rows are not linked');

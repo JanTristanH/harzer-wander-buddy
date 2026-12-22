@@ -35,7 +35,7 @@ test('live official import after initialization remains idempotent and retains p
   assert.ok(before.matched.length > 0, 'The live source must contain mapped regular notices');
   const sourceEntryCount = before.matched.length + before.unmatched.length;
   const initialized = await action('initializeSpecialStamps', false);
-  assert.equal(initialized.created, 151);
+  assert.equal(initialized.created, 152);
   assert.equal((await SELECT.from(StampNotices)).length, 1);
   const preview = await action('syncOfficialNotices', true);
   assert.ok(preview.matched.length > before.matched.length, 'Initializing specials must resolve more source notices');

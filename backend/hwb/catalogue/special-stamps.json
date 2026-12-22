@@ -935,6 +935,25 @@
       "imageCaption": "📷 [Matthias-Schmidt-Berg.png](https://commons.wikimedia.org/wiki/File:Matthias-Schmidt-Berg.png) · Ogmios · [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.en); verkleinert und als WebP gespeichert."
     },
     {
+      "catalogKey": "special-9975",
+      "number": "9975",
+      "name": "Europa-Rosarium Sangerhausen",
+      "themeKeys": [
+        "sonderstempel"
+      ],
+      "sourceUrl": "https://www.harzer-wandernadel.de/stempelstellen/sonderstempel/",
+      "sourceCheckedAt": "2026-12-22",
+      "sourceName": "9975 Europa-Rosarium Sangerhausen",
+      "latitude": 51.47365,
+      "longitude": 11.31258333,
+      "locationStatus": "verified",
+      "availability": "active",
+      "noticeAliases": [],
+      "ID": "5e312628-ee81-5ca5-9c23-633d886718c8",
+      "identityStatus": "verified",
+      "description": "Sonderstempel der Harzer Wandernadel. Zugehörigkeit: dauerhafte Sonderstempel. Nur während der Saison von Mai bis Oktober und mit gültiger Eintrittskarte zugänglich."
+    },
+    {
       "catalogKey": "special-lutherweg-kalte-stelle-unterrissdorf",
       "number": "S",
       "name": "„Kalte Stelle“ Unterrißdorf",
