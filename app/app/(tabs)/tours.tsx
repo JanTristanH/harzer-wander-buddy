@@ -548,7 +548,7 @@ export default function ToursTabScreen() {
     // Show the new results from their start, but keep the pinned controls where they were tapped.
     for (const { key } of FILTERS) {
       listRefs[key].current?.scrollToOffset({
-        offset: Math.min(scrollOffsets[key].get(), collapsible.get()),
+        offset: Math.max(0, Math.min(scrollOffsets[key].get(), collapsible.get())),
         animated: false,
       });
     }
