@@ -42,6 +42,7 @@ jest.mock('@react-navigation/native', () => ({
 const mockRefetch = jest.fn().mockResolvedValue(undefined);
 let mockTours: Tour[] = [];
 let mockIsPending = false;
+let mockSuggestions: unknown = null;
 
 jest.mock('@/lib/auth', () => ({
   useAuth: () => ({ canPerformWrites: true, isAuthenticated: true, isOffline: false }),
@@ -51,7 +52,7 @@ jest.mock('@/lib/auth-actions', () => ({ useRequireSignInAction: () => jest.fn()
 jest.mock('@/lib/hiking-group', () => ({
   useHikingGroup: () => ({ groupUserIds: [], selectedFriendIds: [] }),
 }));
-jest.mock('@/lib/tour-suggestions', () => ({ useTourSuggestions: () => ({ suggestions: null }) }));
+jest.mock('@/lib/tour-suggestions', () => ({ useTourSuggestions: () => ({ suggestions: mockSuggestions }) }));
 jest.mock('@/lib/queries', () => ({
   useCreateTourMutation: () => ({ isPending: false, mutateAsync: jest.fn() }),
   usePointsOfInterestQuery: () => ({ data: [] }),
@@ -107,6 +108,7 @@ function swipe(translationX: number) {
 beforeEach(() => {
   mockRefetch.mockClear();
   mockIsPending = false;
+  mockSuggestions = null;
   mockTours = [tour('tour-own', 'Eigene Runde', 'me'), tour('tour-other', 'Fremde Runde', 'other')];
 });
 
@@ -269,4 +271,73 @@ it('shows the creator without "Von" and links only resolvable creators', () => {
   const other = list('all').getByText('Tom Wald', { includeHiddenElements: true });
   expect(other.props.href).toBe('/profile/other');
   expect(list('all').queryByText(/^Von:/, { includeHiddenElements: true })).toBeNull();
+});
+
+describe('tour filters', () => {
+  const chip = (name: string) => screen.getByRole('button', { name });
+  const shown = (key: 'mine' | 'all') =>
+    list(key).queryAllByText(/^Runde /, { includeHiddenElements: true }).map((node) => node.props.children);
+
+  beforeEach(() => {
+    mockTours = [
+      { ...tour('a', 'Runde A', 'me'), duration: 7_200, newStampCountForUser: 2 },
+      { ...tour('b', 'Runde B', 'other'), duration: 7_260, newStampCountForUser: 0 },
+      { ...tour('c', 'Runde C', 'other'), duration: 14_460, newStampCountForUser: 1 },
+      { ...tour('d', 'Runde D', 'other'), duration: null, newStampCountForUser: null },
+    ];
+    render(<ToursTabScreen />);
+  });
+
+  it('combines new stamps with one duration on every page and toggles both off again', () => {
+    fireEvent.press(chip('Dauer bis 2 Stunden'));
+    expect(shown('all')).toEqual(['Runde A']);
+
+    fireEvent.press(chip('Dauer 2 bis 4 Stunden'));
+    expect(chip('Dauer bis 2 Stunden').props.accessibilityState.selected).toBe(false);
+    expect(shown('all')).toEqual(['Runde B']);
+    expect(shown('mine')).toEqual([]);
+
+    fireEvent.press(chip('Neue Stempel für mich'));
+    expect(shown('all')).toEqual([]);
+
+    fireEvent.press(chip('Dauer 2 bis 4 Stunden'));
+    expect(shown('all')).toEqual(['Runde A', 'Runde C']);
+    fireEvent.press(chip('Neue Stempel für mich'));
+    expect(shown('all')).toHaveLength(4);
+  });
+
+  it('offers to reset search and filters when nothing matches', () => {
+    fireEvent.changeText(screen.getByPlaceholderText('Suche nach Tourname'), 'Runde A');
+    fireEvent.press(chip('Dauer über 4 Stunden'));
+    fireEvent.press(list('mine').getByText('Suche und Filter zurücksetzen'));
+
+    expect(shown('mine')).toEqual(['Runde A']);
+    expect(shown('all')).toHaveLength(4);
+    expect(chip('Dauer über 4 Stunden').props.accessibilityState.selected).toBe(false);
+  });
+});
+
+it('does not offer a reset when there is no own tour to find', () => {
+  mockTours = [{ ...tour('b', 'Runde B', 'other'), duration: 3_600, newStampCountForUser: 1 }];
+  render(<ToursTabScreen />);
+  fireEvent.press(screen.getByRole('button', { name: 'Neue Stempel für mich' }));
+  expect(list('mine').queryByText('Suche und Filter zurücksetzen')).toBeNull();
+  expect(list('mine').getByText('Erstelle eine neue Tour oder wechsle zu Entdecken.')).toBeTruthy();
+});
+
+it("filters Buddy's suggestions and offers a reset when none match", () => {
+  const route = (id: string, duration: number) =>
+    ({ id, duration, distance: 1_000, newStampCountForUser: 1, matchingStampCount: 1, path: [] });
+  mockSuggestions = { sessionId: 's', generatedAt: '2026-12-01', savedTourIds: {}, results: [route('kurz', 3_600), route('lang', 18_000)] };
+  render(<ToursTabScreen />);
+  const durations = () => list('buddy').queryAllByText(/Std\..*km/, { includeHiddenElements: true }).length;
+  expect(durations()).toBe(2);
+
+  fireEvent.press(screen.getByRole('button', { name: 'Dauer über 4 Stunden' }));
+  expect(durations()).toBe(1);
+  expect(list('buddy').getByText(/^5 Std\./, { includeHiddenElements: true })).toBeTruthy();
+
+  fireEvent.press(screen.getByRole('button', { name: 'Dauer 2 bis 4 Stunden' }));
+  expect(durations()).toBe(0);
+  expect(list('buddy').getByText('Suche und Filter zurücksetzen', { includeHiddenElements: true })).toBeTruthy();
 });

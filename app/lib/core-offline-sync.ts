@@ -12,6 +12,8 @@ import {
 const CORE_SYNC_METADATA_KEY = 'hwb-core-offline-sync-v1';
 const CORE_SYNC_SCHEMA_VERSION = 2;
 const TOUR_PREFETCH_CONCURRENCY = 2;
+// The overview lists every tour; route details are only prepared for the newest ones.
+const TOUR_PREFETCH_LIMIT = 250;
 
 type CoreOfflineSyncMetadata = { schemaVersion: number; userId: string; lastSyncAt: string };
 type CoreOfflineSyncParams = {
@@ -136,10 +138,11 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
     });
     if (!isSyncCurrent()) return;
 
+    const prefetchTours = tours.slice(0, TOUR_PREFETCH_LIMIT);
     let next = 0;
-    await Promise.all(Array.from({ length: Math.min(TOUR_PREFETCH_CONCURRENCY, tours.length) }, async () => {
-      while (next < tours.length && isSyncCurrent()) {
-        const tour = tours[next++];
+    await Promise.all(Array.from({ length: Math.min(TOUR_PREFETCH_CONCURRENCY, prefetchTours.length) }, async () => {
+      while (next < prefetchTours.length && isSyncCurrent()) {
+        const tour = prefetchTours[next++];
         await client.fetchQuery<TourDetailData>({
           queryKey: queryKeys.tourDetail(userId, tour.ID), staleTime,
           // The overview already contains exactly the fields fetched by fetchTourById.

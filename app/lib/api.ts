@@ -2828,9 +2828,12 @@ function normalizeHikingRouteCalculationResponse(rawValue: unknown) {
   } satisfies HikingRouteCalculationResponse;
 }
 
+const TOURS_PAGE_SIZE = 250;
+
+/** Loads every tour, so search and filters on the overview never miss older ones. */
 export async function fetchTours(accessToken: string, groupUserIds: string[] = []) {
   const groupFilter = normalizeIdList(groupUserIds).join(',');
-  const rows = await fetchCollection<TourRow>(accessToken, 'Tours', {
+  const query: ODataQuery = {
     select: [
       'ID',
       'name',
@@ -2853,12 +2856,20 @@ export async function fetchTours(accessToken: string, groupUserIds: string[] = [
         select: ['name', 'picture'],
       },
     },
-    orderBy: 'createdAt desc',
-    top: 250,
+    orderBy: ['createdAt desc', 'ID asc'],
+    top: TOURS_PAGE_SIZE,
     ...(groupFilter ? { filter: buildStringNotEqualsFilter('groupFilterStampings', groupFilter) } : {}),
-  });
+  };
 
-  return rows.map((row) => normalizeTourRow(row));
+  // Keyed by ID: a tour created between two requests shifts the pages and repeats a row.
+  const rows = new Map<string, TourRow>();
+  for (let skip = 0; ; skip += TOURS_PAGE_SIZE) {
+    const page = await fetchCollection<TourRow>(accessToken, 'Tours', skip ? { ...query, skip } : query);
+    for (const row of page) rows.set(row.ID, row);
+    if (page.length < TOURS_PAGE_SIZE) break;
+  }
+
+  return [...rows.values()].map((row) => normalizeTourRow(row));
 }
 
 export async function fetchTourById(accessToken: string, tourId: string, groupUserIds: string[] = []) {

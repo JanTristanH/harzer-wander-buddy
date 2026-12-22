@@ -89,6 +89,24 @@ describe('OData payload trimming', () => {
     }
   });
 
+  it('loads all pages of tours and drops rows repeated by a shifted page', async () => {
+    const rows = Array.from({ length: 260 }, (_, index) => ({ ID: `tour-${index}`, name: `Tour ${index}` }));
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const skip = Number(new URL(String(input)).searchParams.get('$skip') ?? 0);
+      return jsonResponse({ value: skip ? rows.slice(skip - 1) : rows.slice(0, 250) });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const tours = await fetchTours('access-token', ['alice', 'bob']);
+
+    expect(tours.map((tour) => tour.ID)).toEqual(rows.map((row) => row.ID));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const second = new URL(String(fetchMock.mock.calls[1]?.[0])).searchParams;
+    expect(second.get('$skip')).toBe('250');
+    expect(second.get('$orderby')).toBe('createdAt desc,ID asc');
+    expect(second.get('$filter')).toContain('groupFilterStampings');
+  });
+
   it('trims stamp expand in fetchLatestVisitedStamp to ID,number,name', async () => {
     const fetchMock = jest.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>

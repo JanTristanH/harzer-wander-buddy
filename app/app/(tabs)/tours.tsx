@@ -32,13 +32,15 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { getTourCreator, normalizeUserId } from '@/lib/tour-creator';
 import { TourCreatorName } from '@/components/tour-creator-name';
+import { TourFilterChips } from '@/components/tour-filter-chips';
 import { TourThumbnail } from '@/components/tour-planner-ui';
+import { hasTourFilters, matchesTourFilters, NO_TOUR_FILTERS, type TourFilters } from '@/lib/tour-filters';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { formatTourDistance, formatTourDuration, routeName } from '@/lib/tour-automation';
 import { EmptyState } from '@/components/empty-state';
 import { FriendAvatar } from '@/components/friends-list';
 import { SwipePagerPages, usePagerChipStyles, useSwipePager } from '@/components/swipe-pager';
-import { BuddyBackdrop, GrainOverlay } from '@/components/page-shell';
+import { BuddyBackdrop, GrainOverlay, PageButton } from '@/components/page-shell';
 import { AppColors, BuddyColors, Layout, Radii } from '@/constants/theme';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { GroupSelector } from '@/components/group-selector';
@@ -68,6 +70,7 @@ type ToursPageItem =
   | { type: 'suggestion'; key: string; route: HikingRouteResult; index: number; name: string };
 
 const LIST_PADDING_TOP = 20;
+const CONTROLS_INSET = 20;
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'mine', label: 'Meine Touren' },
@@ -356,6 +359,7 @@ export default function ToursTabScreen() {
   const normalizedCurrentUserId = useMemo(() => normalizeUserId(currentUserId), [currentUserId]);
   const [query, setQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterKey>('mine');
+  const [tourFilters, setTourFilters] = useState<TourFilters>(NO_TOUR_FILTERS);
   const [activeSort, setActiveSort] = useState<SortKey>('newest');
   const [isSortOpen, setIsSortOpen] = useState(false);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
@@ -380,10 +384,12 @@ export default function ToursTabScreen() {
   const tours = useMemo(() => data ?? [], [data]);
   const sortPopoverWidth = useMemo(() => Math.min(300, Math.max(windowWidth - 32, 0)), [windowWidth]);
 
-  const searchedTours = useMemo(() => {
+  const matchingTours = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    return normalized ? tours.filter((tour) => tour.name.toLowerCase().includes(normalized)) : tours;
-  }, [query, tours]);
+    return tours.filter(
+      (tour) => matchesTourFilters(tour, tourFilters) && (!normalized || tour.name.toLowerCase().includes(normalized))
+    );
+  }, [query, tourFilters, tours]);
 
   const sortedTours = useMemo(() => {
     const byCreatedAtDesc = (left: Tour, right: Tour) => {
@@ -409,7 +415,7 @@ export default function ToursTabScreen() {
 
     const byNameAsc = (left: Tour, right: Tour) => left.name.localeCompare(right.name, 'de-DE');
 
-    const sorted = [...searchedTours];
+    const sorted = [...matchingTours];
 
     sorted.sort((left, right) => {
       if (activeSort === 'oldest') {
@@ -428,7 +434,7 @@ export default function ToursTabScreen() {
     });
 
     return sorted;
-  }, [activeSort, searchedTours]);
+  }, [activeSort, matchingTours]);
   const myTours = useMemo(
     () =>
       normalizedCurrentUserId
@@ -444,13 +450,15 @@ export default function ToursTabScreen() {
       index,
       name: routeName(route, pointsOfInterest, index),
     }));
-    const matching = normalized ? named.filter((entry) => entry.name.toLowerCase().includes(normalized)) : named;
+    const matching = named.filter(
+      ({ name, route }) => matchesTourFilters(route, tourFilters) && (!normalized || name.toLowerCase().includes(normalized))
+    );
     // Suggestions share one creation time, so "newest" keeps Buddy's order and "oldest" reverses it.
     if (activeSort === 'oldest') return [...matching].reverse();
     if (activeSort === 'nameAsc') return [...matching].sort((left, right) => left.name.localeCompare(right.name, 'de-DE'));
     if (activeSort === 'nameDesc') return [...matching].sort((left, right) => right.name.localeCompare(left.name, 'de-DE'));
     return matching;
-  }, [activeSort, pointsOfInterest, query, suggestions]);
+  }, [activeSort, pointsOfInterest, query, suggestions, tourFilters]);
 
   const pageItems = useMemo<Record<FilterKey, ToursPageItem[]>>(() => {
     const tourItems = (list: Tour[]): ToursPageItem[] =>
@@ -533,6 +541,21 @@ export default function ToursTabScreen() {
     event.preventDefault();
     pager.goTo(next);
     pillRefs.current[next]?.focus();
+  };
+
+  const changeTourFilters = (update: React.SetStateAction<TourFilters>) => {
+    setTourFilters(update);
+    // Show the new results from their start, but keep the pinned controls where they were tapped.
+    for (const { key } of FILTERS) {
+      listRefs[key].current?.scrollToOffset({
+        offset: Math.max(0, Math.min(scrollOffsets[key].get(), collapsible.get())),
+        animated: false,
+      });
+    }
+  };
+  const resetSearchAndFilters = () => {
+    setQuery('');
+    changeTourFilters(NO_TOUR_FILTERS);
   };
 
   const handleRefresh = () => {
@@ -684,6 +707,7 @@ export default function ToursTabScreen() {
                 </View>
               ))}
             </ScrollView>
+            <TourFilterChips bleed={CONTROLS_INSET} filters={tourFilters} onChange={setTourFilters} />
           </View>
 
           <View style={styles.loadingCards}>
@@ -739,10 +763,19 @@ export default function ToursTabScreen() {
     if (item.type === 'empty') {
       const isMineFilter = filter === 'mine';
       const isBuddyFilter = filter === 'buddy';
+      // Resetting only helps if this page has tours without the search and filters.
+      const canReset =
+        (isSearching || hasTourFilters(tourFilters)) &&
+        (isBuddyFilter ||
+          (isMineFilter && normalizedCurrentUserId
+            ? tours.some((tour) => normalizeUserId(tour.createdBy) === normalizedCurrentUserId)
+            : tours.length > 0));
       const title = isBuddyFilter
         ? 'Keine passenden Empfehlungen gefunden'
         : isMineFilter ? 'Keine eigenen Touren gefunden' : 'Keine Touren gefunden';
-      const body = isBuddyFilter
+      const body = canReset && hasTourFilters(tourFilters)
+        ? 'Zu deiner Auswahl passt gerade keine Tour. Wähle andere Filter oder setze sie zurück.'
+        : isBuddyFilter
         ? 'Passe die Suche an oder lass dir neue Vorschläge finden.'
         : isMineFilter
         ? isSearching
@@ -754,9 +787,17 @@ export default function ToursTabScreen() {
           <EmptyState
             title={title}
             body={body}
-            image={isMineFilter && !isSearching ? 'emptyNotebook' : 'telescope'}
+            image={isMineFilter && !isSearching && !canReset ? 'emptyNotebook' : 'telescope'}
             variant="discovery"
           />
+          {canReset ? (
+            <PageButton
+              label="Suche und Filter zurücksetzen"
+              onPress={resetSearchAndFilters}
+              style={styles.resetButton}
+              variant="secondary"
+            />
+          ) : null}
         </View>
       );
     }
@@ -909,6 +950,8 @@ export default function ToursTabScreen() {
                 </View>
               </ScrollView>
 
+              <TourFilterChips bleed={CONTROLS_INSET} filters={tourFilters} onChange={changeTourFilters} />
+
               {isFetching ? <Text style={styles.refreshHint}>Aktualisiere Touren im Hintergrund...</Text> : null}
             </View>
           </View>
@@ -1022,7 +1065,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   stickyControlsWrap: {
-    paddingHorizontal: 20,
+    paddingHorizontal: CONTROLS_INSET,
     paddingBottom: 12,
     gap: 12,
   },
@@ -1420,7 +1463,10 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     textAlign: 'center',
   },
+  // Only as wide as its label, so the floating actions do not cover it.
+  resetButton: { alignSelf: 'center' },
   emptyStateWrap: {
+    gap: 12,
     paddingHorizontal: 20,
     marginTop: 8,
   },
