@@ -4,7 +4,9 @@ const { createTourPreview } = require('./tour-preview');
 
 // A suggestion should fill the walking time the user asked for. Routes below
 // this share of the budget only appear when no route reaches it.
-const MIN_BUDGET_SHARE = 0.6;
+const MIN_BUDGET_SHARE = 0.85;
+// A farther start must gain at least this much to be worth the trip.
+const MIN_WIDER_GAIN_SHARE = 0.1;
 
 // Relaxation ladder for `ensureResult` requests. Farther starts come before
 // longer durations and the start distance has no upper bound (decided
@@ -12,8 +14,15 @@ const MIN_BUDGET_SHARE = 0.6;
 // `alreadyStamped` reason.
 const MAX_RELAXED_DURATION = 6 * 60 * 60;
 const MAX_RELAXED_DISTANCE = 200000;
+// Nearest parking spots a round may start from without relaxation.
+const START_PARKING_LIMIT = 5;
 const MORE_PARKING_LIMIT = 10;
 const FARTHER_PARKING_LIMIT = 20;
+// Farther starts tried when the nearest rounds leave the time budget unused.
+const WIDER_STARTS = [
+  { stage: 1, reasons: ['moreParking'], parkingLimit: MORE_PARKING_LIMIT },
+  { stage: 3, reasons: ['moreParking', 'fartherStart'], parkingLimit: FARTHER_PARKING_LIMIT },
+];
 
 function compareRoutes(a, b) {
   return (
@@ -89,6 +98,11 @@ function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regul
       stampBit: stampKey ? keyBit.get(stampKey) : -1,
     });
   }
+  // Skipping steps that cannot get back in time keeps the state limit for real
+  // rounds. With car legs the car moves, so there is no fixed way back.
+  const returnTimes = params.allowDriveInRoute
+    ? null
+    : shortestReturnTimes(adjacent, params.startId);
   // Stable traversal makes ties and the bounded search reproducible.
   for (const neighbors of adjacent.values())
     neighbors.sort((a, b) => String(a.edge.ID).localeCompare(String(b.edge.ID)));
@@ -157,7 +171,8 @@ function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regul
       const nextDuration = duration + step.duration;
       const nextDistance = distance + (step.drive ? 0 : step.distance);
       if (
-        nextDuration > params.maxDuration ||
+        nextDuration + (returnTimes ? returnTimes.get(step.edge.toPoi) ?? Infinity : 0) >
+          params.maxDuration ||
         nextDistance > params.maxDistance
       )
         continue;
@@ -195,7 +210,81 @@ function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regul
     }
   }
   visit(params.startId, params.startId, [], 0, 0, 0, 0);
-  return { results: selectRoutes(routes, { maxDuration: params.maxDuration }), searchLimited };
+  return {
+    results: selectRoutes(routes, { maxDuration: params.targetDuration ?? params.maxDuration }),
+    searchLimited,
+  };
+}
+
+// Shortest walking time from every point back to the start.
+function shortestReturnTimes(adjacent, startId) {
+  const incoming = new Map();
+  for (const [from, steps] of adjacent)
+    for (const step of steps) {
+      if (step.drive) continue;
+      if (!incoming.has(step.edge.toPoi)) incoming.set(step.edge.toPoi, []);
+      incoming.get(step.edge.toPoi).push({ from, duration: step.duration });
+    }
+  const times = new Map([[startId, 0]]);
+  const queue = [startId];
+  // Points whose time improves are queued again until nothing changes.
+  for (let i = 0; i < queue.length; i++)
+    for (const { from, duration } of incoming.get(queue[i]) || []) {
+      const time = times.get(queue[i]) + duration;
+      if (time < (times.get(from) ?? Infinity)) {
+        times.set(from, time);
+        queue.push(from);
+      }
+    }
+  return times;
+}
+
+// Runs `search(params, parkingSpot)` over the nearest parking spots. If the
+// rounds found leave much of the requested time unused, farther spots get a
+// chance too. With ensureResult, relaxation stages follow while nothing is found.
+async function planRounds(params, parking, search, { guest } = {}) {
+  const attempts = [{}, ...(params.ensureResult ? relaxationStages(params, { guest }) : [])];
+  // Relaxed stages may allow more time; the goal stays the requested one.
+  const targetDuration = params.maxDuration;
+  let searchLimited = false;
+  for (const attempt of attempts) {
+    const found = [];
+    let searched = 0;
+    const searchUpTo = async (limit) => {
+      for (const spot of parking.slice(searched, limit)) {
+        const result = await search({ ...params, ...attempt, targetDuration }, spot);
+        found.push(...result.results);
+        searchLimited ||= result.searchLimited;
+      }
+      searched = limit;
+      return selectRoutes(found, { maxDuration: targetDuration });
+    };
+    let candidates = await searchUpTo(attempt.parkingLimit ?? START_PARKING_LIMIT);
+    if (!candidates.length) continue;
+    let used = attempt;
+    for (const wider of WIDER_STARTS) {
+      if (attempt.ignoreStampFilter || searched >= wider.parkingLimit) continue;
+      // When the walking distance is the limit, other starts cannot help.
+      if (
+        candidates[0].duration >= targetDuration * MIN_BUDGET_SHARE ||
+        candidates[0].distance >= params.maxDistance * MIN_BUDGET_SHARE
+      )
+        break;
+      const more = await searchUpTo(wider.parkingLimit);
+      if (more[0].duration - candidates[0].duration < targetDuration * MIN_WIDER_GAIN_SHARE)
+        continue;
+      // The shorter rounds nearby stay available after the better ones.
+      const ids = new Set(more.map((route) => route.id));
+      candidates = [...more, ...candidates.filter((route) => !ids.has(route.id))].slice(0, 5);
+      used = {
+        ...attempt,
+        stage: Math.max(attempt.stage ?? 0, wider.stage),
+        reasons: [...new Set([...wider.reasons, ...(attempt.reasons ?? [])])],
+      };
+    }
+    return { candidates, attempt: used, searchLimited };
+  }
+  return { candidates: [], attempt: {}, searchLimited };
 }
 
 // Parameter ladder for `ensureResult` requests: each stage runs only when the
@@ -322,4 +411,6 @@ function toTourResult(route, geometryById) {
   };
 }
 
-module.exports = { findRoutes, selectRoutes, validateParameters, toTourResult, relaxationStages, MIN_BUDGET_SHARE };
+module.exports = { findRoutes,
+  planRounds,
+  FARTHER_PARKING_LIMIT, selectRoutes, validateParameters, toTourResult, relaxationStages, MIN_BUDGET_SHARE };

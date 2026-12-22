@@ -104,7 +104,8 @@ service api @(requires: 'authenticated-user') {
         elevationLossMeters : Integer64;
     };
 
-    // What a relaxed search (ensureResult) had to widen to find rounds at all.
+    // What the search had to widen: to find rounds at all (ensureResult), or
+    // farther starts because nearby rounds left the requested time unused.
     type HikingRouteRelaxation {
         stage              : Integer;
         reasons            : many String;
@@ -120,7 +121,7 @@ service api @(requires: 'authenticated-user') {
         searchLimited        : Boolean;
         // Straight-line meters from the start to the nearest parking spot.
         startParkingDistance : Integer;
-        // Null when the unrelaxed search already found rounds.
+        // Null when the nearest starts already gave suitable rounds.
         relaxation           : HikingRouteRelaxation;
     };
 

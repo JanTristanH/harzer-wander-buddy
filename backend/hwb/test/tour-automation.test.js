@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const {
   findRoutes,
+  planRounds,
   selectRoutes,
   validateParameters,
   toTourResult,
@@ -150,7 +151,7 @@ test('suggestions fill the time budget and prefer more stamps over the minimum',
     selectRoutes(routes, { maxDuration: 10800 }).map((item) => item.id),
     ['full', 'long']
   );
-  assert.equal(10800 * MIN_BUDGET_SHARE, 6480);
+  assert.equal(10800 * MIN_BUDGET_SHARE, 9180);
   // Without any round that reaches the share, the longest rounds come first.
   assert.deepEqual(
     selectRoutes([route('mini', 180, 1), route('half', 1260, 1)], { maxDuration: 3600 })
@@ -356,4 +357,46 @@ test('collected stamp ids keep path order, not key catalog order', () => {
   assert.deepEqual(route.stampIds, ['1', '2']);
   assert.equal(route.stampCount, 2);
   assert.equal(route.matchingStampCount, 2);
+});
+
+const spots = Array.from({ length: 20 }, (_, index) => index);
+const round = (id, duration, distance = 100) => ({
+  id, stampIds: [id], matchingStampCount: 1, duration, distance,
+});
+// `rounds` maps a parking spot index to the rounds starting there.
+const plan = (rounds, overrides = {}) => {
+  const searched = [];
+  return planRounds({ ...params, ...overrides }, spots, async (_, spot) => {
+    searched.push(spot);
+    return { results: rounds[spot] ?? [], searchLimited: false };
+  }).then((result) => ({ ...result, ids: result.candidates.map((route) => route.id), searched }));
+};
+
+test('a short round nearby makes the search try farther starts for the requested time', async () => {
+  const result = await plan({ 0: [round('near', 30)], 12: [round('far', 95)] });
+  assert.deepEqual(result.ids, ['far', 'near']);
+  assert.equal(result.attempt.stage, 3);
+  assert.deepEqual(result.attempt.reasons, ['moreParking', 'fartherStart']);
+});
+
+test('farther starts are not used when the time is filled, the distance is used up or little is gained', async () => {
+  const far = { 7: [round('far', 99)] };
+  const filled = await plan({ ...far, 0: [round('near', 90)] });
+  assert.deepEqual([filled.ids, filled.searched.length], [['near'], 5]);
+  const distance = await plan({ ...far, 0: [round('near', 50, 900)] });
+  assert.deepEqual([distance.ids, distance.searched.length], [['near'], 5]);
+  const littleGain = await plan({ 0: [round('near', 80)], 7: [round('far', 88)] });
+  assert.deepEqual([littleGain.ids, littleGain.attempt.stage], [['near'], undefined]);
+});
+
+test('steps without a way back in time do not use up the search limit', () => {
+  // A dense cluster behind a one-way step has far more paths than the limit allows.
+  const edges = [edge('z1', 'p', 'a', 40), edge('z2', 'a', 'p', 50), edge('0', 'p', 'c0', 1)];
+  for (let from = 0; from < 10; from++)
+    for (let to = 0; to < 10; to++)
+      if (from !== to) edges.push(edge(`${from}-${to}`, `c${from}`, `c${to}`, 1));
+  const keys = new Map(['a', ...Array.from({ length: 10 }, (_, i) => `c${i}`)].map((id) => [id, id]));
+  const result = findRoutes(params, edges, [], ['alice'], 'alice', keys);
+  assert.equal(result.searchLimited, false);
+  assert.deepEqual(result.results.map((route) => route.id), ['z1;z2']);
 });
