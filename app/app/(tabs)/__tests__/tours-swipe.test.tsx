@@ -42,6 +42,7 @@ jest.mock('@react-navigation/native', () => ({
 const mockRefetch = jest.fn().mockResolvedValue(undefined);
 let mockTours: Tour[] = [];
 let mockIsPending = false;
+let mockSuggestions: unknown = null;
 
 jest.mock('@/lib/auth', () => ({
   useAuth: () => ({ canPerformWrites: true, isAuthenticated: true, isOffline: false }),
@@ -51,7 +52,7 @@ jest.mock('@/lib/auth-actions', () => ({ useRequireSignInAction: () => jest.fn()
 jest.mock('@/lib/hiking-group', () => ({
   useHikingGroup: () => ({ groupUserIds: [], selectedFriendIds: [] }),
 }));
-jest.mock('@/lib/tour-suggestions', () => ({ useTourSuggestions: () => ({ suggestions: null }) }));
+jest.mock('@/lib/tour-suggestions', () => ({ useTourSuggestions: () => ({ suggestions: mockSuggestions }) }));
 jest.mock('@/lib/queries', () => ({
   useCreateTourMutation: () => ({ isPending: false, mutateAsync: jest.fn() }),
   usePointsOfInterestQuery: () => ({ data: [] }),
@@ -107,6 +108,7 @@ function swipe(translationX: number) {
 beforeEach(() => {
   mockRefetch.mockClear();
   mockIsPending = false;
+  mockSuggestions = null;
   mockTours = [tour('tour-own', 'Eigene Runde', 'me'), tour('tour-other', 'Fremde Runde', 'other')];
 });
 
@@ -321,4 +323,21 @@ it('does not offer a reset when there is no own tour to find', () => {
   fireEvent.press(screen.getByRole('button', { name: 'Neue Stempel für mich' }));
   expect(list('mine').queryByText('Suche und Filter zurücksetzen')).toBeNull();
   expect(list('mine').getByText('Erstelle eine neue Tour oder wechsle zu Entdecken.')).toBeTruthy();
+});
+
+it("filters Buddy's suggestions and offers a reset when none match", () => {
+  const route = (id: string, duration: number) =>
+    ({ id, duration, distance: 1_000, newStampCountForUser: 1, matchingStampCount: 1, path: [] });
+  mockSuggestions = { sessionId: 's', generatedAt: '2026-12-01', savedTourIds: {}, results: [route('kurz', 3_600), route('lang', 18_000)] };
+  render(<ToursTabScreen />);
+  const durations = () => list('buddy').queryAllByText(/Std\..*km/, { includeHiddenElements: true }).length;
+  expect(durations()).toBe(2);
+
+  fireEvent.press(screen.getByRole('button', { name: 'Dauer über 4 Stunden' }));
+  expect(durations()).toBe(1);
+  expect(list('buddy').getByText(/^5 Std\./, { includeHiddenElements: true })).toBeTruthy();
+
+  fireEvent.press(screen.getByRole('button', { name: 'Dauer 2 bis 4 Stunden' }));
+  expect(durations()).toBe(0);
+  expect(list('buddy').getByText('Suche und Filter zurücksetzen', { includeHiddenElements: true })).toBeTruthy();
 });

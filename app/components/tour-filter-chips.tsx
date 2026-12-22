@@ -1,3 +1,4 @@
+import Feather from '@expo/vector-icons/Feather';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { filterFeedback, StampFilterScroll } from '@/components/stamp-catalog-filters';
@@ -5,7 +6,7 @@ import { BuddyColors, Design } from '@/constants/theme';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { TOUR_DURATION_FILTERS, type TourFilters } from '@/lib/tour-filters';
 
-/** Toggle chips below the tour tabs; they look and behave like the filters of the stamp list. */
+/** Toggle chips that refine the tour tabs above them, so they are smaller, outlined and never solid green. */
 export function TourFilterChips({ bleed, filters, onChange }: {
   bleed: number;
   filters: TourFilters;
@@ -23,14 +24,17 @@ export function TourFilterChips({ bleed, filters, onChange }: {
         accessibilityState={{ selected }}
         aria-pressed={selected}
         onPress={() => onChange(toggle)}
-        style={({ pressed }) => [styles.chip, selected && styles.chipActive, filterFeedback(pressed, reducedMotion)]}>
-        <Text style={[styles.label, selected && styles.labelActive]}>{label}</Text>
+        style={({ pressed }) => [styles.touchArea, filterFeedback(pressed, reducedMotion)]}>
+        <View style={[styles.chip, selected && styles.chipActive]}>
+          {selected ? <Feather color={BuddyColors.accent} name="check" size={14} /> : null}
+          <Text style={[styles.label, selected && styles.labelActive]}>{label}</Text>
+        </View>
       </Pressable>
     );
   }
 
   return (
-    <View accessibilityLabel="Touren eingrenzen" role="group">
+    <View accessibilityLabel="Touren eingrenzen" role="group" style={styles.group}>
       <StampFilterScroll bleed={bleed} surface={BuddyColors.gradient[0]}>
         {chip('new-stamps', 'Neue Stempel', 'Neue Stempel für mich', filters.newStampsOnly, (current) => ({
           ...current,
@@ -48,16 +52,20 @@ export function TourFilterChips({ bleed, filters, onChange }: {
 }
 
 const styles = StyleSheet.create({
+  // The chips are lower than their touch area; pull the row closer so the gaps look even.
+  group: { marginVertical: -8 },
+  touchArea: { minHeight: Design.touch, justifyContent: 'center' },
   chip: {
-    minHeight: Design.touch,
-    paddingVertical: 8,
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 12,
     borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Design.color.surface,
+    borderWidth: 1,
+    borderColor: BuddyColors.inputBorderStrong,
   },
-  chipActive: { backgroundColor: Design.color.brand },
-  label: { color: Design.color.ink, fontSize: 14, lineHeight: 16, fontWeight: '600' },
-  labelActive: { color: Design.color.canvas },
+  chipActive: { backgroundColor: BuddyColors.selected, borderColor: BuddyColors.accent },
+  label: { color: BuddyColors.body, fontSize: 12, lineHeight: 16 },
+  labelActive: { color: BuddyColors.titleText, fontWeight: '700' },
 });
