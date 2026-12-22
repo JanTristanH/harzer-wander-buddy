@@ -612,7 +612,8 @@ export function ProfileView({
           ) : null}
           <View style={styles.heroRow}>
             <ProfileImageViewer uri={data.avatarImage}>
-              <View style={{ width: avatar.width, height: avatar.height }}>
+              {/* Clip the transparent canvas so it cannot cover the back button. */}
+              <View style={{ width: avatar.width, height: avatar.height, overflow: 'hidden' }}>
                 <View style={{ position: 'absolute', left: -avatar.left, top: -avatar.top }}>
                   <ProfileAvatar
                     frame={selectedFrame}
