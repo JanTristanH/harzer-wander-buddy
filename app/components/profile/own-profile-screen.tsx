@@ -135,8 +135,6 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
       timeline: {
         thisWeek: timelinePreview.thisWeek,
         thisMonth: timelinePreview.thisMonth,
-        weekEmptyText: 'Diese Woche gab es noch keine Besuche.',
-        monthEmptyText: 'In diesem Monat gab es noch keine Besuche.',
         onOpenAll: () =>
           router.push(`/profile/timeline/${encodeURIComponent(timelineTargetUserId)}` as never),
       },
@@ -181,16 +179,17 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
       refreshHint: isFetching && !isPending ? 'Aktualisiere Daten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
       footerButtons: [
-        ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', icon: 'download-cloud' as const, label: 'Offline-Wanderkarten',
+        ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', tab: 'settings' as const, icon: 'download-cloud' as const, label: 'Offline-Wanderkarten',
           onPress: () => router.push('/offline-maps' as never) }] : []),
-        { key: 'booklet-scan', icon: 'camera' as const, label: 'Stempelheft per Kamera erfassen', onPress: () => setScanning(true) },
-        { key: 'theme-booklets', icon: 'book-open' as const, label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },
-        { key: 'privacy', icon: 'shield' as const, label: 'Konto und Datenschutz', onPress: () => router.push('/account-privacy' as never) },
-        { key: 'legal', icon: 'file-text' as const, label: 'Impressum und Rechtliches', onPress: () => router.push('/legal/imprint' as never) },
+        { key: 'booklet-scan', tab: 'stamps' as const, icon: 'camera' as const, label: 'Stempelheft per Kamera erfassen', onPress: () => setScanning(true) },
+        { key: 'theme-booklets', tab: 'stamps' as const, icon: 'book-open' as const, label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },
+        { key: 'privacy', tab: 'settings' as const, icon: 'shield' as const, label: 'Konto und Datenschutz', onPress: () => router.push('/account-privacy' as never) },
+        { key: 'legal', tab: 'settings' as const, icon: 'file-text' as const, label: 'Impressum und Rechtliches', onPress: () => router.push('/legal/imprint' as never) },
         ...(isAdmin
           ? [
               {
-                key: 'admin', icon: 'settings' as const,
+                // Stays on the first tab so the badge for open notices is visible right away.
+                key: 'admin', tab: 'overview' as const, icon: 'settings' as const,
                 label: 'Admin',
                 badge: pendingNoticeBadge,
                 onPress: () => {
@@ -200,7 +199,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
             ]
           : []),
         {
-          key: 'reset-app', icon: 'refresh-cw' as const,
+          key: 'reset-app', tab: 'settings' as const, icon: 'refresh-cw' as const,
           label: 'Onboarding neu starten',
           onPress: () => {
             void resetApp();
@@ -208,6 +207,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
         },
         {
           key: 'logout',
+          tab: 'settings' as const,
           icon: 'log-out' as const,
           tone: 'danger' as const,
           label: 'Ausloggen',
