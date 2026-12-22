@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 
 import { LegalLinks } from '@/components/legal-links';
-import { BackButton, BuddyBackground, PageButton, useBuddyBack } from '@/components/page-shell';
+import { BackButton, BuddyBackground, PageButton, PageCard, PageShell, useBuddyBack } from '@/components/page-shell';
 import { ProviderLogo, providerName } from '@/components/provider-logo';
 import { BuddyColors, Design, Fonts } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
@@ -47,8 +47,41 @@ function StaticLoginRedirect() {
   );
 }
 
+function ConfirmationScreen({ email, resendAt, onBack }: { email: string; resendAt: number; onBack: () => void }) {
+  const { resendConfirmation, isLoading, authError, authNotice } = useAuth();
+  const [now, setNow] = useState(Date.now);
+  const seconds = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  const waiting = seconds > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [waiting, resendAt]);
+
+  return (
+    <PageShell title="Bestätige deine E-Mail" eyebrow="Registrierung" onBack={onBack} maxWidth={480}>
+      <PageCard style={styles.section}>
+        <Text style={styles.copy}>Wir haben dir eine E-Mail an <Text style={styles.fieldLabel}>{email}</Text> gesendet.</Text>
+        <Text style={styles.copy}>
+          {Platform.OS === 'web'
+            ? 'Öffne den Link auf diesem Gerät im selben Browser, um dein Konto zu aktivieren.'
+            : 'Öffne den Link auf diesem Handy. Danach geht es automatisch in der App weiter.'}
+        </Text>
+        <Text style={styles.copy}>Keine E-Mail erhalten? Schau auch im Spam-Ordner nach.</Text>
+        {authError ? <Text accessibilityRole="alert" style={styles.errorText}>{authError}</Text> : null}
+        {authNotice ? <Text accessibilityLiveRegion="polite" style={styles.copy}>{authNotice}</Text> : null}
+        <PageButton variant="primary" disabled={waiting || isLoading}
+          label={waiting ? `Erneut senden in ${seconds} s` : isLoading ? 'Wird gesendet …' : 'E-Mail erneut senden'}
+          onPress={() => void resendConfirmation?.()} />
+        <PageButton variant="secondary" label="Zur Anmeldung" disabled={isLoading} onPress={onBack} />
+      </PageCard>
+    </PageShell>
+  );
+}
+
 function LiveLoginScreen() {
-  const { clearAuthFeedback, authError, configError, currentUserProfile, hasCompletedOnboarding, isAuthenticated, isLoading, login, signup, resetPassword, updatePassword, passwordRecovery, authNotice, loginWithProvider } =
+  const { pendingConfirmation, clearAuthFeedback, authError, configError, currentUserProfile, hasCompletedOnboarding, isAuthenticated, isLoading, login, signup, resetPassword, updatePassword, passwordRecovery, authNotice, loginWithProvider } =
     useAuth();
 
   const goBack = useBuddyBack('/(tabs)');
@@ -57,6 +90,8 @@ function LiveLoginScreen() {
   // Guests who want to save a planned round open the registration first.
   const { mode: requestedMode, save: savingRound } = useLocalSearchParams<{ mode?: string; save?: string }>();
   const [tab, setTab] = useState<AccountTab>(requestedMode === 'signup' ? 'signup' : 'login');
+  const [confirmation, setConfirmation] = useState('');
+  const [checkPasswords, setCheckPasswords] = useState(false);
   const [feedbackMode, setFeedbackMode] = useState<FormMode>('login');
   const isBasic = appConfig.authMode === 'basic';
   const showTabs = !isBasic && !passwordRecovery;
@@ -102,6 +137,15 @@ function LiveLoginScreen() {
       return <ActivityIndicator accessibilityLabel="Anmeldung wird abgeschlossen" color="#315B43" />;
     }
     return <Redirect href={hasCompletedOnboarding && !resumePlan ? '/(tabs)' : '/onboarding'} />;
+  }
+
+  if (pendingConfirmation && !passwordRecovery) {
+    return <ConfirmationScreen {...pendingConfirmation} onBack={() => {
+      clearAuthFeedback?.();
+      setTab('login');
+      setPasswords(previous => ({ ...previous, signup: '' }));
+      setConfirmation('');
+    }} />;
   }
 
   const hideCredentialError = mode === 'login' && edited && authError === INVALID_CREDENTIALS;
@@ -181,28 +225,6 @@ function LiveLoginScreen() {
             nativeID={showTabs ? `account-panel-${tab}` : undefined}
             aria-labelledby={showTabs ? `account-tab-${tab}` : undefined}
             style={styles.formSection}>
-            {providers.length ? (
-              <View style={styles.section}>
-                <Text accessibilityRole="header" style={styles.heading}>{isSignup ? 'Mit Social Account registrieren' : 'Mit Social Account anmelden'}</Text>
-                {providers.map(provider => (
-                  <MotionButton
-                    key={provider}
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: blocked }}
-                    disabled={blocked}
-                    onPress={() => {
-                      beginAction();
-                      void loginWithProvider?.(provider);
-                    }}
-                    style={[styles.providerButton, blocked && styles.disabled]}>
-                    <View style={styles.providerLogo}><ProviderLogo provider={provider} /></View>
-                    <Text style={styles.providerLabel}>{`Mit ${providerName(provider)} ${isSignup ? 'registrieren' : 'anmelden'}`}</Text>
-                  </MotionButton>
-                ))}
-                <Text style={styles.divider}>ODER</Text>
-              </View>
-            ) : null}
-
             <View style={styles.panel}>
               <Text accessibilityRole="header" style={styles.heading}>
                 {passwordRecovery ? 'Neues Passwort festlegen' : isSignup ? 'Dein neues Konto' : isBasic ? 'Mit Nutzernamen anmelden' : 'Mit deiner E-Mail-Adresse anmelden'}
@@ -233,6 +255,18 @@ function LiveLoginScreen() {
                       style={[styles.input, invalid && { borderColor: '#b42318' }]} />
                   </Animated.View>
                 </View>
+                {isSignup ? (
+                  <View style={styles.field}>
+                    <Text style={styles.fieldLabel}>Passwort wiederholen</Text>
+                    <TextInput accessibilityLabel="Passwort wiederholen" secureTextEntry autoComplete="new-password"
+                      value={confirmation} onChangeText={setConfirmation} style={styles.input} />
+                    {checkPasswords && (!confirmation || confirmation !== passwords.signup) ? (
+                      <Text accessibilityRole="alert" style={styles.errorText}>
+                        {confirmation ? 'Die Passwörter stimmen nicht überein.' : 'Bitte wiederhole dein Passwort.'}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
 
               {showTabs && !isSignup ? (
@@ -253,15 +287,42 @@ function LiveLoginScreen() {
                 disabled={blocked}
                 label={isLoading ? 'Wird vorbereitet...' : actionLabel}
                 onPress={() => {
+                  if (isSignup && (!confirmation || confirmation !== passwords.signup)) {
+                    setCheckPasswords(true);
+                    return;
+                  }
+                  setCheckPasswords(false);
                   setEdited(false);
                   beginAction();
                   if (passwordRecovery) void updatePassword?.(passwords.recovery);
-                  else if (isSignup) void signup(username, passwords.signup);
+                  else if (isSignup) void signup(username.trim(), passwords.signup);
                   else void login(username, passwords.login);
                 }}
                 variant="primary"
               />
             </View>
+
+            {providers.length ? (
+              <View style={styles.section}>
+                <Text style={styles.divider}>ODER</Text>
+                <Text accessibilityRole="header" style={styles.heading}>{isSignup ? 'Mit Social Account registrieren' : 'Mit Social Account anmelden'}</Text>
+                {providers.map(provider => (
+                  <MotionButton
+                    key={provider}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: blocked }}
+                    disabled={blocked}
+                    onPress={() => {
+                      beginAction();
+                      void loginWithProvider?.(provider);
+                    }}
+                    style={[styles.providerButton, blocked && styles.disabled]}>
+                    <View style={styles.providerLogo}><ProviderLogo provider={provider} /></View>
+                    <Text style={styles.providerLabel}>{`Mit ${providerName(provider)} ${isSignup ? 'registrieren' : 'anmelden'}`}</Text>
+                  </MotionButton>
+                ))}
+              </View>
+            ) : null}
 
             {isSignup ? (
               <Text style={styles.copy}>Bestehende Konten: Deine bisherigen App-Daten bleiben erhalten. Nach der erneuten Registrierung muss der Support die Kontozuordnung anhand eines Besitznachweises bestätigen. Gleiche E-Mail-Adressen werden nicht automatisch verknüpft.</Text>
