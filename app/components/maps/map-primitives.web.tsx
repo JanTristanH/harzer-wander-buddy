@@ -86,6 +86,8 @@ type MapViewProps = {
   showsMyLocationButton?: boolean;
   /** Embedded maps leave mouse-wheel scrolling to the surrounding page. */
   scrollWheelZoomEnabled?: boolean;
+  /** `false` turns the map into a still preview: clicks work, gestures scroll the page. */
+  interactive?: boolean;
 };
 
 type MarkerProps = {
@@ -147,6 +149,11 @@ const LEAFLET_RUNTIME_CSS = `
 }
 .leaflet-container * {
   touch-action: none;
+}
+.leaflet-container.hwb-map-still,
+.leaflet-container.hwb-map-still * {
+  cursor: pointer;
+  touch-action: auto;
 }
 .leaflet-pane,
 .leaflet-tile,
@@ -258,6 +265,12 @@ const LEAFLET_RUNTIME_CSS = `
 .hwb-map-attribution-content a:hover {
   text-decoration: underline;
 }
+/* A small preview cannot fit the credits on one line; wrap them inside its frame. */
+.hwb-map-still .hwb-map-attribution {
+  border-radius: 24px;
+  max-width: calc(100vw - 84px);
+}
+.hwb-map-still .hwb-map-attribution-content { white-space: normal; }
 .hwb-leaflet-map.hwb-attribution-below-zoom .leaflet-bottom.leaflet-right {
   display: none;
 }
@@ -791,9 +804,11 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
     onRegionChangeComplete,
     onUserLocationChange,
     showsUserLocation,
-    scrollWheelZoomEnabled = true,
+    interactive = true,
+    scrollWheelZoomEnabled: scrollWheelZoomRequested = true,
     style,
   } = props;
+  const scrollWheelZoomEnabled = interactive && scrollWheelZoomRequested;
   const [map, setMap] = useState<LeafletMap | null>(null);
   const preferredMapStyle = useMapStylePreference();
   const [failedMapStyle, setFailedMapStyle] = useState<WebMapStyleId | null>(null);
@@ -1004,7 +1019,7 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
       <MapContainer
         className={`hwb-leaflet-map ${
           attributionPlacement === 'below-zoom' ? 'hwb-attribution-below-zoom' : 'hwb-attribution-bottom-right'
-        }`}
+        }${interactive ? '' : ' hwb-map-still'}`}
         center={centerTuple}
         attributionControl={false}
         fadeAnimation={false}
@@ -1018,6 +1033,11 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
         zoomAnimation
         zoomSnap={1}
         scrollWheelZoom={scrollWheelZoomEnabled}
+        boxZoom={interactive}
+        doubleClickZoom={interactive}
+        dragging={interactive}
+        keyboard={interactive}
+        touchZoom={interactive}
         zoomControl={false}>
         <MapInstanceBridge
           onMapReady={(nextMap) => {

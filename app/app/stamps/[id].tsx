@@ -59,6 +59,7 @@ import { GroupSelector } from '@/components/group-selector';
 import { GroupStampDialog } from '@/components/group-stamp-dialog';
 import { SkeletonBlock } from '@/components/skeleton';
 import { StampPressStage } from '@/components/stamp-press-stage';
+import { StampMiniMap } from '@/components/stamp-mini-map';
 import { StampNoteSection } from '@/components/stamp-note-section';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { useStretchyHeader } from '@/hooks/use-stretchy-header';
@@ -2136,6 +2137,13 @@ function StampDetailContent() {
               ) : (
                 <Text style={styles.description}>Keine Beschreibung für diese Stempelstelle verfügbar.</Text>
               )}
+
+              <StampMiniMap
+                isLoading={showDeferredSkeletons}
+                isOffline={isOffline}
+                onPress={handleShowOnMap}
+                stamp={stamp}
+              />
 
               {!isGuest ? (
                 <SectionCard action={<GroupSelector />} title="Wandergruppe">
