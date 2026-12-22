@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FloatingBarIcon } from '@/components/floating-bar-icon';
 import { HapticTab } from '@/components/haptic-tab';
-import { getTabBarBottomMargin } from '@/lib/tab-bar-layout';
+import { getMapTabBarBottomMargin, getTabBarBottomMargin } from '@/lib/tab-bar-layout';
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
@@ -16,7 +16,7 @@ export default function TabLayout() {
 
   return (
     <Tabs
-      screenOptions={{
+      screenOptions={({ route }) => ({
         headerShown: false,
         tabBarButton: HapticTab,
         tabBarLabelPosition: 'below-icon',
@@ -31,7 +31,7 @@ export default function TabLayout() {
           ...(Platform.OS === 'web'
             ? { left: 16, right: 16, maxWidth: 600, marginHorizontal: 'auto' as const }
             : { width: barWidth, marginHorizontal: (width - barWidth) / 2 }),
-          marginBottom: tabBarBottomMargin,
+          marginBottom: route.name === 'map' ? getMapTabBarBottomMargin(insets.bottom) : tabBarBottomMargin,
           borderRadius: 24,
           position: 'absolute',
           shadowColor: '#141e14',
@@ -44,7 +44,7 @@ export default function TabLayout() {
           fontWeight: '700',
           fontSize: 11,
         },
-      }}>
+      })}>
       <Tabs.Screen
         name="index"
         options={{

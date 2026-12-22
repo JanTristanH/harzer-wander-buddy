@@ -23,8 +23,16 @@ export function getFloatingActionBottomOffset(bottomInset: number) {
   return getTabBarBottomMargin(bottomInset) + TAB_BAR_HEIGHT + FLOATING_ACTION_GAP;
 }
 
+export function getMapTabBarBottomMargin(bottomInset: number) {
+  const margin = getTabBarBottomMargin(bottomInset);
+  // Even without a home indicator, leave MapKit a nonnegative effective margin.
+  return Platform.OS === 'ios'
+    ? Math.max(margin, APPLE_LOGO_GAP + APPLE_LOGO_HEIGHT + APPLE_LOGO_MARGIN)
+    : margin;
+}
+
 export function getMapSheetBottomOffset(bottomInset: number) {
-  return getTabBarBottomMargin(bottomInset) + TAB_BAR_HEIGHT + MAP_SHEET_GAP;
+  return getMapTabBarBottomMargin(bottomInset) + TAB_BAR_HEIGHT + MAP_SHEET_GAP;
 }
 
 /**
@@ -33,7 +41,7 @@ export function getMapSheetBottomOffset(bottomInset: number) {
  * Equal side padding clears the rounded screen corner and keeps the map centered.
  */
 export function getAppleLogoMapPadding(bottomInset: number) {
-  const bottom = getTabBarBottomMargin(bottomInset) - bottomInset
+  const bottom = getMapTabBarBottomMargin(bottomInset) - bottomInset
     - APPLE_LOGO_GAP - APPLE_LOGO_HEIGHT - APPLE_LOGO_MARGIN;
   return { top: 0, right: APPLE_LOGO_SIDE_PADDING, bottom, left: APPLE_LOGO_SIDE_PADDING };
 }
