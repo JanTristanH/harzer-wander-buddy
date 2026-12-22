@@ -178,7 +178,9 @@ it.each([
 });
 
 it('allows resending only after the confirmation countdown and resets it after success', () => {
-  jest.useFakeTimers();
+  // React Native's StatusBar keeps its last setImmediate handle across tests. A fake one
+  // would reach the real clearImmediate later and hang Jest on Node 22 (CI).
+  jest.useFakeTimers({ doNotFake: ['setImmediate', 'clearImmediate'] });
   try {
     const resendConfirmation = jest.fn();
     const clearAuthFeedback = jest.fn();
