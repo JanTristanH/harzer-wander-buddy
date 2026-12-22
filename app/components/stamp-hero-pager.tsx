@@ -1,9 +1,7 @@
-import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { BuddyColors } from '@/constants/theme';
 import type { StampPhoto } from '@/lib/api';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 
@@ -27,12 +25,6 @@ export function StampHeroPager({ photos, accessToken, index, onIndexChange, onOp
   useEffect(() => {
     if (width > 0) scrollRef.current?.scrollTo({ x: indexRef.current * width, animated: false });
   }, [width, photos.length]);
-
-  const goTo = (next: number) => {
-    onIndexChange(next);
-    // Web arrows jump directly so intermediate scroll events cannot undo a second click.
-    scrollRef.current?.scrollTo({ x: next * width, animated: false });
-  };
 
   return (
     <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)} style={StyleSheet.absoluteFill}>
@@ -78,27 +70,7 @@ export function StampHeroPager({ photos, accessToken, index, onIndexChange, onOp
           </Pressable>
         ))}
       </ScrollView>
-      {Platform.OS === 'web' && photos.length > 1 ? (
-        <>
-          <PagerArrow direction="left" disabled={index === 0} onPress={() => goTo(index - 1)} />
-          <PagerArrow direction="right" disabled={index === photos.length - 1} onPress={() => goTo(index + 1)} />
-        </>
-      ) : null}
     </View>
-  );
-}
-
-/** A mouse cannot swipe, so the web app offers buttons as well. */
-function PagerArrow({ direction, disabled, onPress }: { direction: 'left' | 'right'; disabled: boolean; onPress: () => void }) {
-  if (disabled) return null;
-  return (
-    <Pressable
-      accessibilityLabel={direction === 'left' ? 'Vorheriges Foto' : 'Nächstes Foto'}
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.arrow, direction === 'left' ? styles.arrowLeft : styles.arrowRight, pressed && styles.arrowPressed]}>
-      <Feather color={BuddyColors.titleText} name={direction === 'left' ? 'chevron-left' : 'chevron-right'} size={20} />
-    </Pressable>
   );
 }
 
@@ -107,18 +79,4 @@ const styles = StyleSheet.create({
   unmeasured: { width: '100%' },
   overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(22, 28, 22, 0.22)' },
   overlayPressed: { backgroundColor: 'rgba(22, 28, 22, 0.14)' },
-  arrow: {
-    position: 'absolute',
-    top: '50%',
-    marginTop: -22,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(240,233,221,0.92)',
-  },
-  arrowLeft: { left: 12 },
-  arrowRight: { right: 12 },
-  arrowPressed: { opacity: 0.88 },
 });

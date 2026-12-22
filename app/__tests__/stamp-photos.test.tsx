@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import React, { useState } from 'react';
-import { Platform, ScrollView } from 'react-native';
+import { ScrollView } from 'react-native';
 
 import { AdminStampPhotosEditor } from '@/components/admin-stamp-photos-editor';
 import { StampHeroPager } from '@/components/stamp-hero-pager';
@@ -105,8 +105,7 @@ describe('hero pager', () => {
     expect(onIndexChange).toHaveBeenLastCalledWith(2);
   });
 
-  it('jumps directly on repeated web clicks and realigns after a refresh', () => {
-    const platform = jest.replaceProperty(Platform, 'OS', 'web');
+  it('realigns after a refresh with fewer photos', () => {
     const scroll = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
     function Gallery({ count }: { count: number }) {
       const [index, setIndex] = useState(0);
@@ -116,14 +115,11 @@ describe('hero pager', () => {
     try {
       const view = render(<Gallery count={4} />);
       fireEvent(view.getByTestId('stamp-hero-pager'), 'layout', { nativeEvent: { layout: { width: 400 } } });
-      fireEvent.press(view.getByLabelText('Nächstes Foto'));
-      fireEvent.press(view.getByLabelText('Nächstes Foto'));
-      expect(scroll).toHaveBeenLastCalledWith({ x: 800, animated: false });
+      fireEvent.scroll(view.getByTestId('stamp-hero-pager'), { nativeEvent: { contentOffset: { x: 800, y: 0 } } });
       view.rerender(<Gallery count={2} />);
       expect(scroll).toHaveBeenLastCalledWith({ x: 400, animated: false });
     } finally {
       scroll.mockRestore();
-      platform.restore();
     }
   });
 
