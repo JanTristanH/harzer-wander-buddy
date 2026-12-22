@@ -20,7 +20,9 @@ async function report(modifiedAt, status = 'resolved') {
 }
 const purge = now => deleteExpiredReports(cds.db, new Date(now));
 
-beforeEach(async () => { await DELETE.from('hwb.db.ContentReports'); });
+beforeEach(async () => {
+  for (const name of ['ContentReports', 'StampNotices']) await DELETE.from(`hwb.db.${name}`);
+});
 
 test('closed reports expire after 12 months, open reports never; repeated runs are harmless', async () => {
   const before = await report('2027-03-10T12:00:00.001Z');
