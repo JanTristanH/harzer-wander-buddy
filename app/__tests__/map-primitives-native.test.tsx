@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Platform, StyleSheet, View } from 'react-native';
 
 import MapView, { Marker } from '@/components/maps/map-primitives.native';
 
@@ -101,11 +101,19 @@ it.each([
   ['selected', 66, { image: baseImage, selected: true }],
   ['selected group', 66, { selected: true, children: <View /> }],
   ['group', 56, { children: <View /> }],
+  ['external place', 0, { pinType: undefined, pinColor: '#8d5f34' }],
 ])('takes up no space in an append-only list: %s', (_name, height, props) => {
   const view = render(<Marker coordinate={coordinate} pinType="regular" appendOnly {...props} />);
   const marker = view.getByTestId('native-marker');
   const style = StyleSheet.flatten(marker.props.style);
-  expect(style.position).toBe('static');
+  expect(style).toMatchObject({ position: 'static', alignSelf: 'flex-start' });
   expect(Number(style.height) + Number(style.marginBottom)).toBe(0);
   expect(style.height).toBe(height);
+});
+
+it('keeps the layout of append-only markers on Android', () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  const view = render(<Marker coordinate={coordinate} pinType="regular" appendOnly><View /></Marker>);
+  expect(StyleSheet.flatten(view.getByTestId('native-marker').props.style) ?? {}).toEqual({});
+  jest.restoreAllMocks();
 });

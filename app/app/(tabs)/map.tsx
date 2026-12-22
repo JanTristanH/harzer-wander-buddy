@@ -555,6 +555,26 @@ function rankSearchResult(item: MarkerItem, normalizedQuery: string): SearchResu
   return null;
 }
 
+function stampMarkerAppearance(item: StampMarkerItem, isGroupActive: boolean, groupSize: number) {
+  const baseKind = resolveStampMarkerVisualKind({
+    groupActive: isGroupActive,
+    groupSize: item.groupSize ?? groupSize,
+    personalKind: item.kind,
+    totalGroupStampings: item.totalGroupStampings ?? 0,
+  });
+  return {
+    baseKind,
+    hasNotice: parseActiveNotices(item.activeNotices).length > 0,
+    visualKind: item.special ? specialMarkerVisualKind(baseKind) : baseKind,
+  };
+}
+
+// A new key recreates the native marker, so it belongs on the list element, see useAppendOnlyMarkers.
+function stampMarkerKey(item: StampMarkerItem, isGroupActive: boolean, groupSize: number) {
+  const { hasNotice, visualKind } = stampMarkerAppearance(item, isGroupActive, groupSize);
+  return `${item.id}:${hasNotice}:${visualKind}`;
+}
+
 const StampMarker = React.memo(function StampMarker({
   stampItem, identifier, isGroupActive, groupSize, onSelect, selected,
 }: {
@@ -566,17 +586,10 @@ const StampMarker = React.memo(function StampMarker({
   selected?: boolean;
 }) {
   const label = normalizeStampMarkerToken(stampItem.number) || '--';
-  const baseKind = resolveStampMarkerVisualKind({
-    groupActive: isGroupActive,
-    groupSize: stampItem.groupSize ?? groupSize,
-    personalKind: stampItem.kind,
-    totalGroupStampings: stampItem.totalGroupStampings ?? 0,
-  });
-  const visualKind = stampItem.special ? specialMarkerVisualKind(baseKind) : baseKind;
+  const { baseKind, hasNotice, visualKind } = stampMarkerAppearance(stampItem, isGroupActive, groupSize);
   const image = getPreGeneratedMapMarkerImageSource({ kind: visualKind, label });
   const stampType = stampItem.special ? 'special' : 'regular';
   const fill = geometry.colors[baseKind];
-  const hasNotice = parseActiveNotices(stampItem.activeNotices).length > 0;
   const accessibilityLabel = (hasNotice ? 'Aktuelle Sperrung oder Meldung. ' : '') + stampMarkerAccessibilityLabel(
     stampItem,
     visualKind,
@@ -593,7 +606,6 @@ const StampMarker = React.memo(function StampMarker({
       coordinate={stampItem.coordinate}
       identifier={identifier}
       image={showLabel ? undefined : image}
-      key={`${stampItem.id}:${hasNotice}:${visualKind}`}
       onPress={() => onSelect(stampItem)}
       selected={selected}
       pinType={stampType}
@@ -1034,9 +1046,7 @@ export default function MapScreen() {
     const buildStartMs = getNowMs();
     const elements = viewportStampItems.map((item) => (
       <StampMarker
-        // Covers everything that recreates the native marker, see useAppendOnlyMarkers.
-        key={[item.id, item.kind, item.special, isGroupActive, item.groupSize ?? groupUserIds.length,
-          item.totalGroupStampings, item.activeNotices].join(':')}
+        key={stampMarkerKey(item, isGroupActive, groupUserIds.length)}
         identifier={item.id}
         stampItem={item}
         groupSize={groupUserIds.length}
