@@ -402,7 +402,14 @@ export function TourRouteMap({
           latitudeDelta: Math.max(0.008, (maxLat - minLat) * 1.4),
           longitudeDelta: Math.max(0.008, (maxLng - minLng) * 1.4),
         }}
-        onRegionChangeComplete={region => setLatitudeDelta(region.latitudeDelta)}
+        onRegionChangeComplete={region => {
+          // Native maps report only the region above the sheet; scale it to the full map height.
+          // Doing so here keeps sheet moves from redrawing the arrows on their own.
+          const fullMapHeight = mapHeight || height;
+          const visibleMapHeight = fullMapHeight - sheetPadding;
+          setLatitudeDelta(Platform.OS === 'web' || visibleMapHeight <= 0 ? region.latitudeDelta
+            : region.latitudeDelta * fullMapHeight / visibleMapHeight);
+        }}
         onMapReady={() => setReady(true)}>
         {segments.map((segment, index) => {
           const visibleCount = Math.max(

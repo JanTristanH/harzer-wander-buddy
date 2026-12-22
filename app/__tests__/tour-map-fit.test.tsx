@@ -62,6 +62,30 @@ test.each([
   }
 });
 
+test.each([
+  ['ios', 300, 2],
+  ['web', 300, 1],
+  // Before the first layout the sheet can be taller than the map.
+  ['ios', 700, 1],
+] as const)('%s scales arrows to the map area above a %i px sheet', (platform, sheetHeight, scale) => {
+  const os = Platform.OS;
+  Platform.OS = platform;
+  try {
+    render(<TourRouteMap route={route} points={[]} stampsById={new Map()} fullHeight sheetHeight={sheetHeight} animate={false} />);
+    const map = screen.getByTestId('map');
+    fireEvent(map, 'layout', { nativeEvent: { layout: { height: 600, width: 360 } } });
+    fireEvent(map, 'regionChangeComplete', { latitudeDelta: 0.02 });
+    const arrow = map.findAll((node: { props: Record<string, unknown> }) => node.props.strokeColor === '#ffffff' && node.props.strokeWidth === 7)[0];
+    const [left, , right] = arrow.props.coordinates;
+    const longitudeScale = Math.cos(51.7 * Math.PI / 180);
+    // The open side of a chevron is 12.6 px wide.
+    expect(Math.hypot(left.latitude - right.latitude, (left.longitude - right.longitude) * longitudeScale))
+      .toBeCloseTo(12.6 * scale * 0.02 / 600, 7);
+  } finally {
+    Platform.OS = os;
+  }
+});
+
 test('sheet changes preserve a manually moved camera until an explicit fit or route change', async () => {
   jest.useFakeTimers();
   try {
