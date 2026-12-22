@@ -1336,6 +1336,16 @@ function buildTourPreviewImageUrl(tourId: string, version: unknown) {
   return `${normalizeBaseUrl(appConfig.backendUrl)}/tour-preview/${tourId}.webp?v=${safeVersion}`;
 }
 
+// Starts rendering the list image right after a route was saved, without delaying the
+// save. It is a request of its own because the backend only gets CPU while serving one.
+async function prepareTourPreviewImage(tourId: string) {
+  try {
+    await fetch(`${normalizeBaseUrl(appConfig.backendUrl)}/tour-preview/${tourId}.webp`, { mode: 'no-cors' });
+  } catch {
+    // Only a head start: the tour list requests a missing image again.
+  }
+}
+
 function normalizeTourRow(value: TourRow) {
   return {
     ID: value.ID,
@@ -2901,7 +2911,9 @@ export async function createTour(
     throw new Error('Unexpected create tour response payload');
   }
 
-  return normalizeTourRow(parsed as TourRow);
+  const tour = normalizeTourRow(parsed as TourRow);
+  if (tour.idListTravelTimes) void prepareTourPreviewImage(tour.ID);
+  return tour;
 }
 
 export async function deleteTour(accessToken: string, tourId: string) {
@@ -3023,6 +3035,7 @@ export async function updateTourByPOIList(
   });
 
   const parsed = parseODataFunctionResult<unknown>(response, 'updateTourByPOIList');
+  void prepareTourPreviewImage(safeTrim(payload.TourID));
   return normalizeTourUpdateResponse(parsed);
 }
 
