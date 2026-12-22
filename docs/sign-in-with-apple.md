@@ -25,9 +25,9 @@ können ihre E-Mail-Adresse über Apples private Relay-Adresse verbergen.
   Anmeldedialog der Tourenplanung (`CONTINUE`). Der grüne Primärbutton bleibt die
   einzige Primäraktion. Eine als Gast geplante Runde bleibt wie bei Google erhalten.
 - **Name.** Apple liefert den Namen nur bei der ersten Anmeldung. Die App
-  speichert ihn als `user_metadata.full_name` in Supabase. Relay-Adressen
-  (`@privaterelay.appleid.com`) werden nie zum Anzeigenamen; bis der Name da ist,
-  heißt das Profil „Wanderbuddy“. Selbst gewählte Namen bleiben erhalten.
+  speichert ihn als `user_metadata.full_name` in Supabase und lädt erst danach das
+  Profil. Relay-Adressen (`@privaterelay.appleid.com`) werden nie zum
+  Anzeigenamen; ohne Namen heißt das Profil „Wanderbuddy“. Selbst gewählte Namen bleiben erhalten.
 - **Kontolöschung mit Tokenwiderruf** (`backend/hwb/srv/apple-token-revocation.js`).
   Das Backend ermittelt die Apple-Verknüpfung selbst aus den aktuellen
   Supabase-Identitäten, nie aus Angaben des Clients.

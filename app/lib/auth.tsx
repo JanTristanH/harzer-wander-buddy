@@ -257,6 +257,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
   const pendingMigrationFrom = useRef<string | null>(null);
   const offline = useRef(isOffline); offline.current = isOffline;
   const signedOut = useRef(false);
+  const appleSignIn = useRef(false);
   const exchanges = useRef(new Map<string, Promise<boolean>>());
   const profileRequests = useRef(
     new Map<string, { startedSeq: number; promise: Promise<CurrentUserProfileData> }>()
@@ -300,7 +301,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     profileRequests.current.set(accessToken, entry);
     return { profile: await entry.promise, bindingSeq: entry.startedSeq };
   }, []);
-  const applySession = useCallback(async (next: Session | null, sameSignIn = false) => {
+  const applySession = useCallback(async (next: Session | null, tokenRefresh = false) => {
     if (next && signedOut.current) return;
     const turn = ++revision.current;
     const owner = next ? `${appConfig.supabaseUrl}|${next.user.id}` : '';
@@ -334,10 +335,8 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     await migrateOfflineQueues(null, null).catch(() => undefined);
     if (turn !== revision.current) return;
     // On sign-in, confirm an incomplete cached profile before routing. A token
-    // refresh or user update (Apple's name after the first sign-in) for an already
-    // loaded account keeps its cached status: going back to loading would interrupt
-    // the onboarding while it adopts a guest's planned round.
-    const continuing = sameSignIn && live.current?.user.id === next.user.id && !!liveProfile.current;
+    // refresh for an already loaded account can keep using its cached status.
+    const continuing = tokenRefresh && live.current?.user.id === next.user.id && !!liveProfile.current;
     const canUseCache = cached && (continuing || cached.onboardingCompleted === true);
     setLoading(!offline.current && !canUseCache);
     live.current = next;
@@ -419,10 +418,10 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
 
     const supabase = getSupabase();
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {
-      if (event === 'INITIAL_SESSION') return;
+      if (event === 'INITIAL_SESSION' || appleSignIn.current) return;
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
       // Leave the SDK's auth lock before making async auth calls.
-      setTimeout(() => { if (active) void applySession(next, event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED').catch(failRestore); }, 0);
+      setTimeout(() => { if (active) void applySession(next, event === 'TOKEN_REFRESHED').catch(failRestore); }, 0);
     });
     // Apply the initial session only once. Subsequent events cover sign-ins and refreshes.
     const initialRevision = revision.current;
@@ -565,8 +564,16 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       if (provider === APPLE_PROVIDER) {
         // Apple nur nativ auf iOS: privates Relay und kein Browser-Client-Secret.
         if (!supportsNativeAppleSignIn()) throw new Error('Provider disabled');
+        // Apple's name is stored right after the sign-in. Apply the session only then: the
+        // first profile already has the name, and no second event interrupts the onboarding
+        // while it adopts a guest's planned round.
+        appleSignIn.current = true;
+        const signedIn = await signInWithApple().finally(() => { appleSignIn.current = false; });
+        if (!signedIn) return;
         signedOut.current = false;
-        await signInWithApple();
+        const { data, error } = await getSupabase().auth.getSession();
+        if (error) throw error;
+        await applySession(data.session);
         return;
       }
       if ((Platform.OS === 'android' || Platform.OS === 'ios') && provider === 'google') {
