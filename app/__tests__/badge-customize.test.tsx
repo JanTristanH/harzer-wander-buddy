@@ -19,6 +19,7 @@ const mockProfile = {
   roles: ['User'],
 };
 let mockAuth: any;
+let mockParams: Record<string, string> = {};
 const mockSetProfile = jest.fn();
 const entry = (id: string, name: string, unlocked = true) => ({
   id,
@@ -50,7 +51,7 @@ jest.mock('expo-image-picker', () => ({
 jest.mock('expo-router', () => ({
   useNavigation: () => mockNavigation,
   useRouter: () => mockRouter,
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => mockParams,
   useFocusEffect: (callback: any) => require('react').useEffect(callback, [callback]),
 }));
 jest.mock('@tanstack/react-query', () => ({
@@ -118,6 +119,7 @@ jest.mock('@/components/badge-ui', () => {
 });
 beforeEach(() => {
   mockWindowInsets = mockNoInsets;
+  mockParams = {};
   jest.clearAllMocks();
   mockAuth = {
     currentUserProfile: mockProfile,
@@ -301,4 +303,17 @@ test('keeps frame and swapped badges together when retrying a failed save', asyn
       featured: ['silver', 'gold'], title: 'wanderer', frame: 'silver',
     });
   }
+});
+
+test('the profile shortcut opens the frame picker directly, but not offline', async () => {
+  mockParams = { picker: 'frame' };
+  const view = render(<Customize />);
+  fireEvent.press(await screen.findByLabelText('Rahmen Silber'));
+  expect(screen.queryByLabelText('Rahmen Silber')).toBeNull();
+  view.unmount();
+
+  mockAuth = { ...mockAuth, isOffline: true };
+  render(<Customize />);
+  await screen.findByLabelText('Anzeigename');
+  expect(screen.queryByLabelText('Rahmen Silber')).toBeNull();
 });
