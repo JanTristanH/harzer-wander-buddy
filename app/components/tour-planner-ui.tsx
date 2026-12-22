@@ -19,7 +19,7 @@ import MapView, {
   Polyline,
   type MapViewRef,
 } from '@/components/maps/map-primitives';
-import { buildRouteDirectionArrows, buildTourRouteSegments, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
+import { buildRouteDirectionArrows, buildTourRouteSegments, findSharedRouteSections, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
 import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
 import { geometry } from '@/lib/map-marker-style';
 import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
@@ -271,10 +271,12 @@ export function TourRouteMap({
     const ids = [path[0]?.travelTime?.fromPoi, ...path.map(link => link.travelTime?.toPoi)].filter((id): id is string => Boolean(id));
     return buildTourRouteSegments(path,ids);
   }, [route.path]);
-  const directions = useMemo(() => segments.map(segment => ({
+  const sharedSections = useMemo(() => findSharedRouteSections(segments), [segments]);
+  const directions = useMemo(() => segments.map((segment, segmentIndex) => ({
     color: TOUR_ROUTE_STYLES[segment.mode].color,
-    arrows: buildRouteDirectionArrows(segment.coordinates, latitudeDelta, mapHeight || height),
-  })), [segments, latitudeDelta, mapHeight, height]);
+    arrows: buildRouteDirectionArrows(segment.coordinates, latitudeDelta, mapHeight || height,
+      sharedSections.filter(section => section.segmentIndex === segmentIndex)),
+  })), [segments, sharedSections, latitudeDelta, mapHeight, height]);
   const coordinates = useMemo(
     () => segments.flatMap((segment) => segment.coordinates),
     [segments]
