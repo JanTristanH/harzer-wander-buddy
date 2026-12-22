@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { profileAvatarLayout, profileFrameLayout, profileFrameOpenings } from '@/lib/profile-frame-geometry';
+import { profileAvatarLayout, profileFrameLayout, profileFrameOpenings, profileHeaderAvatarLayout } from '@/lib/profile-frame-geometry';
 
 type Frame = keyof typeof profileFrameOpenings;
 
@@ -18,7 +18,8 @@ test.each(Object.keys(profileFrameOpenings) as Frame[])(
     // Measure the opening independently. A smaller clear circle can still
     // be off-centre, especially above the compass on the border frame.
     const band = Math.floor(info.width / 10);
-    for (const horizontal of [true, false]) {
+    // The emperor's crown and mountains hide the ring above and below the photo.
+    for (const horizontal of frame === 'emperor' ? [true] : [true, false]) {
       let imbalance = 0;
       for (let offset = -band; offset <= band; offset++) {
         const distance = (direction: number) => {
@@ -39,12 +40,12 @@ test.each(Object.keys(profileFrameOpenings) as Frame[])(
     }
 
     // The alpha left by the asset export inside the hole is at most 5/255.
-    // Only the compass and its trim may enter the lower third of the photo.
+    // Only the compass and the mountains may enter the lower third of the photo.
     let maximumAlpha = 0;
     for (let y = opening.y - opening.radius; y < opening.y + opening.radius; y++) {
       for (let x = opening.x - opening.radius; x < opening.x + opening.radius; x++) {
         if (Math.hypot(x + 0.5 - opening.x, y + 0.5 - opening.y) <= opening.radius) {
-          if (frame === 'border' && y >= opening.y + opening.radius / 3) continue;
+          if ((frame === 'border' || frame === 'emperor') && y >= opening.y + opening.radius / 3) continue;
           maximumAlpha = Math.max(maximumAlpha, data[(y * info.width + x) * info.channels + 3]);
         }
       }
@@ -64,3 +65,17 @@ test.each(Object.keys(profileFrameOpenings) as Frame[])(
     expect(artwork.top + artwork.height).toBeLessThanOrEqual(avatar.height);
   },
 );
+
+test.each([320, 390, 430, 1280])('profile header uses only the visible avatar space at width %i', (screenWidth) => {
+  const plain = profileHeaderAvatarLayout(undefined, screenWidth);
+  const { photoDiameter } = profileAvatarLayout(plain.size);
+  expect(plain.width).toBeCloseTo(photoDiameter);
+  expect(plain.height).toBeCloseTo(photoDiameter);
+
+  for (const frame of Object.keys(profileFrameOpenings) as Frame[]) {
+    const framed = profileHeaderAvatarLayout(frame, screenWidth);
+    expect(framed).toMatchObject(profileFrameLayout(frame, framed.size));
+    // Name, title and edit button keep at least a third of the screen.
+    expect(Math.min(screenWidth, 640) - 40 - 16 - framed.width).toBeGreaterThanOrEqual(Math.min(screenWidth, 640) / 3);
+  }
+});
