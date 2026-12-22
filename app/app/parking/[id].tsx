@@ -115,7 +115,7 @@ function SkeletonRow() {
   );
 }
 
-function ParkingDetailLoadingState({ onBack }: { onBack: () => void }) {
+function ParkingDetailLoadingState({ isGuest, onBack }: { isGuest: boolean; onBack: () => void }) {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
       <BuddyBackdrop />
@@ -137,16 +137,20 @@ function ParkingDetailLoadingState({ onBack }: { onBack: () => void }) {
             <SkeletonLine width="56%" />
           </View>
 
-          <SectionCard title="Stempel in der Nähe">
-            <SkeletonRow />
-            <SkeletonRow />
-            <SkeletonRow />
-          </SectionCard>
+          {isGuest ? null : (
+            <>
+              <SectionCard title="Stempel in der Nähe">
+                <SkeletonRow />
+                <SkeletonRow />
+                <SkeletonRow />
+              </SectionCard>
 
-          <SectionCard title="Parkplätze in der Nähe">
-            <SkeletonRow />
-            <SkeletonRow />
-          </SectionCard>
+              <SectionCard title="Parkplätze in der Nähe">
+                <SkeletonRow />
+                <SkeletonRow />
+              </SectionCard>
+            </>
+          )}
         </View>
 
         <Text style={styles.helperText}>Lade Parkplatz-Details...</Text>
@@ -283,7 +287,7 @@ function ParkingDetailContent() {
   }
 
   if (isPending && !detail) {
-    return <ParkingDetailLoadingState onBack={handleBack} />;
+    return <ParkingDetailLoadingState isGuest={isGuest} onBack={handleBack} />;
   }
 
   if (error && !detail) {
@@ -423,180 +427,172 @@ function ParkingDetailContent() {
             <Text style={styles.description}>Keine Beschreibung für diesen Parkplatz verfügbar.</Text>
           )}
 
-          <SectionCard title="Stempel in der Nähe">
-            {isGuest ? (
-              <LockedGuestRows
-                body="Melde dich an, um nahe Stempelstellen und Reisezeiten zu sehen."
-                onSignIn={() => router.push('/login' as never)}
-              />
-            ) : showDeferredSkeletons ? (
-              <>
-                <SkeletonRow />
-                <SkeletonRow />
-                <SkeletonRow />
-              </>
-            ) : detail.nearbyStamps.length > 0 ? (
-              detail.nearbyStamps.map((neighbor) => (
-                <Pressable
-                  key={neighbor.ID}
-                  onPress={() => router.push(`/stamps/${neighbor.ID}` as never)}
-                  style={({ pressed }) => [styles.rowItem, pressed && styles.rowItemPressed]}>
-                  {neighbor.heroImageUrl ? (
-                    <Image
-                      cachePolicy="disk"
-                      contentFit="cover"
-                      source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
-                      style={styles.rowArtwork}
-                    />
-                  ) : (
-                    <View style={[styles.rowBadge, styles.rowBadgeStamp]}>
-                      <Text style={[styles.rowBadgeLabel, styles.rowBadgeLabelStamp]}>
-                        {neighbor.number || '--'}
-                      </Text>
-                    </View>
-                  )}
-                  <View style={styles.rowBody}>
-                    <Text style={styles.rowTitle}>
-                      {neighbor.number || '--'} {'\u2022'} {neighbor.name}
-                    </Text>
-                    <StampNoticeBadge value={neighbor.activeNotices} />
-                    <Text style={styles.rowMeta}>
-                      {formatDistance(neighbor.distanceKm)}
-                      {neighbor.durationMinutes ? ` • ${formatDuration(neighbor.durationMinutes)}` : ''}
-                      {formatElevationSummary(neighbor.elevationGainMeters, neighbor.elevationLossMeters)}
-                    </Text>
-                  </View>
-                  <Feather color="#8b957f" name="chevron-right" size={18} />
-                </Pressable>
-              ))
-            ) : (
-              <View style={styles.emptyNearbyStampsState}>
-                <Image
-                  contentFit="contain"
-                  source={emptyNearbyStampsIllustration}
-                  style={styles.emptyNearbyStampsIllustration}
-                />
-                <Text style={[styles.emptySectionText, styles.emptyNearbyStampsText]}>
-                  Keine Stempel in der Nähe gefunden.
-                </Text>
-              </View>
-            )}
-          </SectionCard>
-
-          <SectionCard title="Parkplätze in der Nähe">
-            {isGuest ? (
-              <LockedGuestRows
-                body="Melde dich an, um nahe Parkplätze und Reisezeiten zu sehen."
-                onSignIn={() => router.push('/login' as never)}
-              />
-            ) : showDeferredSkeletons ? (
-              <>
-                <SkeletonRow />
-                <SkeletonRow />
-                <SkeletonRow />
-              </>
-            ) : detail.nearbyParking.length > 0 ? (
-              detail.nearbyParking.map((nearbyParking) => (
-                <Pressable
-                  key={nearbyParking.ID}
-                  onPress={() => router.push(`/parking/${nearbyParking.ID}` as never)}
-                  style={({ pressed }) => [styles.rowItem, pressed && styles.rowItemPressed]}>
-                  <View style={[styles.rowBadge, styles.rowBadgeParking]}>
-                    <Text style={[styles.rowBadgeLabel, styles.rowBadgeLabelParking]}>P</Text>
-                  </View>
-                  <View style={styles.rowBody}>
-                    <Text style={styles.rowTitle}>{nearbyParking.name}</Text>
-                    <Text style={styles.rowMeta}>
-                      {formatDistance(nearbyParking.distanceKm)}
-                      {nearbyParking.durationMinutes ? ` • ${formatDuration(nearbyParking.durationMinutes)}` : ''}
-                      {formatElevationSummary(
-                        nearbyParking.elevationGainMeters,
-                        nearbyParking.elevationLossMeters
-                      )}
-                    </Text>
-                  </View>
-                  <Feather color="#8b957f" name="chevron-right" size={18} />
-                </Pressable>
-              ))
-            ) : (
-              <Text style={styles.emptySectionText}>Keine Parkplätze in der Nähe gefunden.</Text>
-            )}
-          </SectionCard>
-
           {isGuest ? (
-            <SectionCard title="Von aktueller Position">
+            <SectionCard title="Mehr mit Anmeldung">
               <LockedGuestRows
-                body="Melde dich an, um Distanz, Höhenmeter und Reisezeit von deinem Standort zu berechnen."
+                body="Angemeldet siehst du Stempelstellen und Parkplätze in der Nähe und berechnest Distanz, Höhenmeter und Reisezeit von deinem Standort."
                 onSignIn={() => router.push('/login' as never)}
               />
             </SectionCard>
           ) : (
-            <CurrentPositionDistanceSection
-              actionLabel="Distanz berechnen"
-              errorText={routeToCurrentPositionErrorMessage}
-              loadingLineWidths={['72%', '56%']}
-              noCoordinatesText="Für diesen Parkplatz liegen keine Koordinaten vor."
-              onRequestDistance={() => {
-                void handleRequestRouteToParking();
-              }}
-              promptText="Tippe auf den Button, um die Distanz und Höhenmeter von deinem aktuellen Standort zum Parkplatz zu berechnen."
-              retryLabel="Erneut versuchen"
-              title="Von aktueller Position"
-              status={
-                !hasParkingCoordinates
-                  ? 'no-coordinates'
-                  : locationState === 'idle'
-                    ? 'idle'
-                    : locationState === 'denied'
-                      ? 'denied'
-                      : isRouteToCurrentPositionLoading
-                        ? 'loading'
-                        : routeToCurrentPositionError
-                          ? 'error'
-                          : routeToCurrentPosition
-                            ? 'ready'
-                            : 'error'
-              }>
-              {routeToCurrentPosition ? (
-                <View style={styles.routeSummaryCard}>
-                  <View style={[styles.rowBadge, styles.rowBadgeRoute]}>
-                    <Feather color="#b56928" name="map-pin" size={14} />
-                  </View>
-                  <View style={styles.rowBody}>
-                    <Text style={styles.rowTitle}>Aktuelle Position</Text>
-                    <Text style={styles.rowMeta}>
-                      {formatDistanceMeters(routeToCurrentPosition.distanceMeters)}
-                      {formatElevationSummary(
-                        routeToCurrentPosition.elevationGainMeters,
-                        routeToCurrentPosition.elevationLossMeters
+            <>
+              <SectionCard title="Stempel in der Nähe">
+                {showDeferredSkeletons ? (
+                  <>
+                    <SkeletonRow />
+                    <SkeletonRow />
+                    <SkeletonRow />
+                  </>
+                ) : detail.nearbyStamps.length > 0 ? (
+                  detail.nearbyStamps.map((neighbor) => (
+                    <Pressable
+                      key={neighbor.ID}
+                      onPress={() => router.push(`/stamps/${neighbor.ID}` as never)}
+                      style={({ pressed }) => [styles.rowItem, pressed && styles.rowItemPressed]}>
+                      {neighbor.heroImageUrl ? (
+                        <Image
+                          cachePolicy="disk"
+                          contentFit="cover"
+                          source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
+                          style={styles.rowArtwork}
+                        />
+                      ) : (
+                        <View style={[styles.rowBadge, styles.rowBadgeStamp]}>
+                          <Text style={[styles.rowBadgeLabel, styles.rowBadgeLabelStamp]}>
+                            {neighbor.number || '--'}
+                          </Text>
+                        </View>
                       )}
+                      <View style={styles.rowBody}>
+                        <Text style={styles.rowTitle}>
+                          {neighbor.number || '--'} {'\u2022'} {neighbor.name}
+                        </Text>
+                        <StampNoticeBadge value={neighbor.activeNotices} />
+                        <Text style={styles.rowMeta}>
+                          {formatDistance(neighbor.distanceKm)}
+                          {neighbor.durationMinutes ? ` • ${formatDuration(neighbor.durationMinutes)}` : ''}
+                          {formatElevationSummary(neighbor.elevationGainMeters, neighbor.elevationLossMeters)}
+                        </Text>
+                      </View>
+                      <Feather color="#8b957f" name="chevron-right" size={18} />
+                    </Pressable>
+                  ))
+                ) : (
+                  <View style={styles.emptyNearbyStampsState}>
+                    <Image
+                      contentFit="contain"
+                      source={emptyNearbyStampsIllustration}
+                      style={styles.emptyNearbyStampsIllustration}
+                    />
+                    <Text style={[styles.emptySectionText, styles.emptyNearbyStampsText]}>
+                      Keine Stempel in der Nähe gefunden.
                     </Text>
                   </View>
-                  <Pressable
-                    accessibilityLabel="Route zur aktuellen Position aktualisieren"
-                    accessibilityRole="button"
-                    disabled={routeToCurrentPositionQuery.isFetching || isOffline}
-                    onPress={() => {
-                      if (isOffline) {
-                        return;
-                      }
+                )}
+              </SectionCard>
 
-                      void routeToCurrentPositionQuery.refetch();
-                    }}
-                    style={({ pressed }) => [
-                      styles.routeRefreshButton,
-                      (routeToCurrentPositionQuery.isFetching || isOffline) && styles.routeRefreshButtonDisabled,
-                      pressed && styles.sectionActionPressed,
-                    ]}>
-                    <Feather
-                      color={AppColors.textSecondary}
-                      name={routeToCurrentPositionQuery.isFetching ? 'refresh-cw' : 'rotate-cw'}
-                      size={14}
-                    />
-                  </Pressable>
-                </View>
-              ) : null}
-            </CurrentPositionDistanceSection>
+              <SectionCard title="Parkplätze in der Nähe">
+                {showDeferredSkeletons ? (
+                  <>
+                    <SkeletonRow />
+                    <SkeletonRow />
+                    <SkeletonRow />
+                  </>
+                ) : detail.nearbyParking.length > 0 ? (
+                  detail.nearbyParking.map((nearbyParking) => (
+                    <Pressable
+                      key={nearbyParking.ID}
+                      onPress={() => router.push(`/parking/${nearbyParking.ID}` as never)}
+                      style={({ pressed }) => [styles.rowItem, pressed && styles.rowItemPressed]}>
+                      <View style={[styles.rowBadge, styles.rowBadgeParking]}>
+                        <Text style={[styles.rowBadgeLabel, styles.rowBadgeLabelParking]}>P</Text>
+                      </View>
+                      <View style={styles.rowBody}>
+                        <Text style={styles.rowTitle}>{nearbyParking.name}</Text>
+                        <Text style={styles.rowMeta}>
+                          {formatDistance(nearbyParking.distanceKm)}
+                          {nearbyParking.durationMinutes ? ` • ${formatDuration(nearbyParking.durationMinutes)}` : ''}
+                          {formatElevationSummary(
+                            nearbyParking.elevationGainMeters,
+                            nearbyParking.elevationLossMeters
+                          )}
+                        </Text>
+                      </View>
+                      <Feather color="#8b957f" name="chevron-right" size={18} />
+                    </Pressable>
+                  ))
+                ) : (
+                  <Text style={styles.emptySectionText}>Keine Parkplätze in der Nähe gefunden.</Text>
+                )}
+              </SectionCard>
+
+              <CurrentPositionDistanceSection
+                actionLabel="Distanz berechnen"
+                errorText={routeToCurrentPositionErrorMessage}
+                loadingLineWidths={['72%', '56%']}
+                noCoordinatesText="Für diesen Parkplatz liegen keine Koordinaten vor."
+                onRequestDistance={() => {
+                  void handleRequestRouteToParking();
+                }}
+                promptText="Tippe auf den Button, um die Distanz und Höhenmeter von deinem aktuellen Standort zum Parkplatz zu berechnen."
+                retryLabel="Erneut versuchen"
+                title="Von aktueller Position"
+                status={
+                  !hasParkingCoordinates
+                    ? 'no-coordinates'
+                    : locationState === 'idle'
+                      ? 'idle'
+                      : locationState === 'denied'
+                        ? 'denied'
+                        : isRouteToCurrentPositionLoading
+                          ? 'loading'
+                          : routeToCurrentPositionError
+                            ? 'error'
+                            : routeToCurrentPosition
+                              ? 'ready'
+                              : 'error'
+                }>
+                {routeToCurrentPosition ? (
+                  <View style={styles.routeSummaryCard}>
+                    <View style={[styles.rowBadge, styles.rowBadgeRoute]}>
+                      <Feather color="#b56928" name="map-pin" size={14} />
+                    </View>
+                    <View style={styles.rowBody}>
+                      <Text style={styles.rowTitle}>Aktuelle Position</Text>
+                      <Text style={styles.rowMeta}>
+                        {formatDistanceMeters(routeToCurrentPosition.distanceMeters)}
+                        {formatElevationSummary(
+                          routeToCurrentPosition.elevationGainMeters,
+                          routeToCurrentPosition.elevationLossMeters
+                        )}
+                      </Text>
+                    </View>
+                    <Pressable
+                      accessibilityLabel="Route zur aktuellen Position aktualisieren"
+                      accessibilityRole="button"
+                      disabled={routeToCurrentPositionQuery.isFetching || isOffline}
+                      onPress={() => {
+                        if (isOffline) {
+                          return;
+                        }
+
+                        void routeToCurrentPositionQuery.refetch();
+                      }}
+                      style={({ pressed }) => [
+                        styles.routeRefreshButton,
+                        (routeToCurrentPositionQuery.isFetching || isOffline) && styles.routeRefreshButtonDisabled,
+                        pressed && styles.sectionActionPressed,
+                      ]}>
+                      <Feather
+                        color={AppColors.textSecondary}
+                        name={routeToCurrentPositionQuery.isFetching ? 'refresh-cw' : 'rotate-cw'}
+                        size={14}
+                      />
+                    </Pressable>
+                  </View>
+                ) : null}
+              </CurrentPositionDistanceSection>
+            </>
           )}
         </View>
       </ScrollView>

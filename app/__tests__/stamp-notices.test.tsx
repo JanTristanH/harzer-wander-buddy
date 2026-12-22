@@ -13,14 +13,12 @@ import { parseActiveNotices } from "@/lib/stamp-notices";
 
 let mockToken: string | null = "test-token";
 let mockOffline = false;
-const mockPush = jest.fn();
 jest.mock("@/lib/auth", () => ({
   useAuth: () => ({ accessToken: mockToken }),
 }));
 jest.mock("@/lib/connectivity", () => ({
   useConnectivity: () => ({ isOffline: mockOffline }),
 }));
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("@/lib/api", () => ({ reportStampNotice: jest.fn(), fetchStampNoticeReportCooldown: jest.fn() }));
 const value = JSON.stringify([
   {
@@ -91,11 +89,11 @@ test("offline state keeps cached warnings and blocks report submission", async (
   expect(screen.queryByText("Zur Prüfung senden")).toBeNull();
   expect(reportStampNotice).not.toHaveBeenCalled();
 });
-test("guest can read warnings and is directed to login when reporting", () => {
+test("guest can read warnings without a second sign-in prompt", () => {
   mockToken = null;
   render(<StampNoticesSection stampId="stamp1" value={value} />);
-  fireEvent.press(screen.getByText("Zum Melden anmelden"));
-  expect(mockPush).toHaveBeenCalledWith("/login");
+  expect(screen.getByText(/Sperrung$/)).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
 });
 test("badge and parser handle empty or malformed cached data", () => {
   expect(parseActiveNotices("not-json")).toEqual([]);

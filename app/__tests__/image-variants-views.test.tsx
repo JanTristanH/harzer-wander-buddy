@@ -114,7 +114,6 @@ jest.mock('@/components/group-selector', () => ({ GroupSelector: () => null }));
 jest.mock('@/components/group-stamp-dialog', () => ({ GroupStampDialog: () => null }));
 jest.mock('@/components/detail-overflow-menu', () => ({ DetailOverflowMenu: () => null }));
 jest.mock('@/components/friends-list', () => ({ FriendsList: () => null }));
-jest.mock('@/components/stamp-note-section', () => ({ StampNoteSection: () => null }));
 jest.mock('@/components/stamp-notices-section', () => ({ StampNoticesSection: () => null }));
 jest.mock('@/components/current-position-distance-section', () => ({
   CurrentPositionDistanceSection: () => null,
@@ -441,12 +440,13 @@ test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel,
 
 test('StampDetailScreen reserves space for previous visits while showing placeholder data', () => {
   const loaded = renderWithSafeArea(<StampDetailScreen />);
-  expect(loaded.queryByText('Meine bisherigen Besuche')).toBeNull();
+  expect(loaded.queryByText('Meine bisherigen Besuche', { includeHiddenElements: true })).toBeNull();
   loaded.unmount();
 
   Object.assign(MOCK_STAMP_QUERY, { isFetching: true, isPlaceholderData: true });
   try {
     const placeholder = renderWithSafeArea(<StampDetailScreen />);
+    fireEvent.press(placeholder.getByRole('tab', { name: 'Meine Besuche' }));
     expect(placeholder.getByText('Meine bisherigen Besuche')).toBeTruthy();
     // Hidden sample text sizes the skeletons like the real "Bearbeiten" pill and visit date.
     expect(placeholder.getByText('Bearbeiten', { includeHiddenElements: true })).toBeTruthy();
@@ -468,7 +468,9 @@ test('StampDetailScreen reserves space for previous visits while showing placeho
 
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { hasVisited: false });
     const notVisited = renderWithSafeArea(<StampDetailScreen />);
-    expect(notVisited.queryByText('Meine bisherigen Besuche')).toBeNull();
+    fireEvent.press(notVisited.getByRole('tab', { name: 'Meine Besuche' }));
+    expect(notVisited.getByText('Noch kein Besuch gestempelt.')).toBeTruthy();
+    expect(notVisited.queryByTestId('visit-skeleton', { includeHiddenElements: true })).toBeNull();
     notVisited.unmount();
   } finally {
     Object.assign(MOCK_STAMP_QUERY, { isFetching: false, isPlaceholderData: false });
@@ -482,9 +484,51 @@ test('StampDetailScreen shows umlaut-correct fallback texts when the stamp has n
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { description: '' });
     const tree = renderWithSafeArea(<StampDetailScreen />);
     expect(tree.getByText('Keine Beschreibung für diese Stempelstelle verfügbar.')).toBeTruthy();
+    fireEvent.press(tree.getByRole('tab', { name: 'Meine Besuche' }));
     expect(tree.getByText('Noch keine Freundesbesuche für diese Stelle.')).toBeTruthy();
   } finally {
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { description: originalDescription });
+  }
+});
+
+test('StampDetailScreen keeps an unsaved note draft and visit editing when switching tabs', () => {
+  Object.assign(MOCK_STAMP_QUERY.data, { myVisits: [{ ID: 'visit-1', visitedAt: '2026-04-10T10:00:00Z' }] });
+  try {
+    const tree = renderWithSafeArea(<StampDetailScreen />);
+    fireEvent.press(tree.getByRole('tab', { name: 'Meine Besuche' }));
+    fireEvent.press(tree.getByText('Bearbeiten'));
+    fireEvent.changeText(tree.getByPlaceholderText(/Deine persönliche Notiz/), 'Schöner Ausblick');
+
+    fireEvent.press(tree.getByRole('tab', { name: 'Übersicht' }));
+    expect(tree.getByText('Auf dem Brocken')).toBeTruthy();
+    expect(tree.queryByDisplayValue('Schöner Ausblick')).toBeNull();
+
+    fireEvent.press(tree.getByRole('tab', { name: 'Meine Besuche' }));
+    expect(tree.getByDisplayValue('Schöner Ausblick')).toBeTruthy();
+    expect(tree.getByText('Fertig')).toBeTruthy();
+  } finally {
+    Object.assign(MOCK_STAMP_QUERY.data, { myVisits: [] });
+  }
+});
+
+test('guests get one sign-in hint and no tabs or locked sections', () => {
+  Object.assign(MOCK_AUTH, { isAuthenticated: false, accessToken: null });
+  try {
+    const stamp = renderWithSafeArea(<StampDetailScreen />);
+    expect(stamp.getByText('Auf dem Brocken')).toBeTruthy();
+    expect(stamp.getAllByText(/angemeldet|melde dich an/i)).toHaveLength(1);
+    expect(stamp.queryByRole('tab')).toBeNull();
+    expect(stamp.queryByText('Stempel in der Nähe')).toBeNull();
+    // The bottom bar already offers the sign-in action.
+    expect(stamp.queryByText('Anmelden')).toBeNull();
+    stamp.unmount();
+
+    const parking = renderWithSafeArea(<ParkingDetailScreen />);
+    expect(parking.getAllByText(/angemeldet|melde dich an/i)).toHaveLength(1);
+    expect(parking.getAllByText('Anmelden')).toHaveLength(1);
+    expect(parking.queryByText('Stempel in der Nähe')).toBeNull();
+  } finally {
+    Object.assign(MOCK_AUTH, { isAuthenticated: true, accessToken: 'test-token' });
   }
 });
 
