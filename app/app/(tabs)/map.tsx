@@ -1035,7 +1035,8 @@ export default function MapScreen() {
     const elements = viewportStampItems.map((item) => (
       <StampMarker
         // Covers everything that recreates the native marker, see useAppendOnlyMarkers.
-        key={[item.id, item.kind, isGroupActive, item.groupSize, item.totalGroupStampings, item.activeNotices].join(':')}
+        key={[item.id, item.kind, item.special, isGroupActive, item.groupSize ?? groupUserIds.length,
+          item.totalGroupStampings, item.activeNotices].join(':')}
         identifier={item.id}
         stampItem={item}
         groupSize={groupUserIds.length}
