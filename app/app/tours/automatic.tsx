@@ -46,7 +46,7 @@ type Start = { latitude: number; longitude: number; name: string };
 export default function AutomaticTourScreen() {
   const router = useRouter();
   const { onboarding, resume, autosave } = useLocalSearchParams<{ onboarding?: string; resume?: string; autosave?: string }>();
-  const { isAuthenticated, canPerformWrites, isOffline, hasCompletedOnboarding } = useAuth();
+  const { isAuthenticated, canPerformWrites, isOffline, hasCompletedOnboarding, authError } = useAuth();
   // The onboarding plans a solo round from a hiking style instead of the time dial
   // and skips the group question; guests may plan there too, saving needs an account.
   const fromOnboarding = onboarding === '1';
@@ -76,14 +76,16 @@ export default function AutomaticTourScreen() {
     plannedAs.current = isAuthenticated;
   }, [focused, isAuthenticated]);
   const [providerStarted, setProviderStarted] = useState<GuestSignIn | null>(null);
+  // Failed after the suggestions were cleared: the sign-in page shows the error and allows a retry.
+  const signInFailed = !isAuthenticated && !!authError && !suggestions?.results.length;
   useEffect(() => {
-    if (!providerStarted || !isAuthenticated) return;
+    if (!providerStarted || !(isAuthenticated || signInFailed)) return;
     // A skipped round is dropped only once the sign-in worked.
-    const ready = providerStarted === 'skip' ? discardGuestRound() : Promise.resolve();
+    const ready = isAuthenticated && providerStarted === 'skip' ? discardGuestRound() : Promise.resolve();
     // The sign-in page continues to the onboarding, which saves a kept round.
     // An OAuth callback on top of this screen already leads there.
     void ready.finally(() => { if (focused) router.replace('/login'); });
-  }, [focused, isAuthenticated, providerStarted, router]);
+  }, [focused, isAuthenticated, providerStarted, router, signInFailed]);
 
   // Returning from the sign-in shows the round planned as a guest again.
   const [step, setStep] = useState(() => resume === '1' && suggestions?.results.length ? resultStep : 1);
