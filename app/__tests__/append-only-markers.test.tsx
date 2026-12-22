@@ -1,8 +1,8 @@
-import { renderHook } from '@testing-library/react-native';
+import { render, renderHook } from '@testing-library/react-native';
 import React from 'react';
-import { Platform } from 'react-native';
+import { Platform, Text } from 'react-native';
 
-import { useAppendOnlyMarkers } from '@/lib/append-only-markers';
+import { AppendOnlyMapChildren, useAppendOnlyMarkers } from '@/lib/append-only-markers';
 
 const Pin = (_props: { selected?: boolean }) => null;
 const pins = (ids: string, selected?: string) =>
@@ -37,4 +37,27 @@ it('keeps the given order on Android', () => {
   );
   rerender({ markers: pins('xabc', 'a') });
   expect(result.current).toBe('xabc');
+});
+
+it('keeps one order across routes, arrows and markers of a tour map', () => {
+  const Item = ({ name }: { name: string; accessibilityState?: { selected: boolean } }) => <Text>{name}</Text>;
+  const map = (arrows: string[], selected?: string) => (
+    <AppendOnlyMapChildren>
+      <Item name="route" />
+      {arrows.map((name) => <Item key={name} name={name} />)}
+      {['stop1', 'stop2'].map((name) => <Item key={name} name={name} accessibilityState={{ selected: name === selected }} />)}
+      {selected ? <Item name="place" /> : null}
+    </AppendOnlyMapChildren>
+  );
+  const view = render(map(['arrow1']));
+  const names = () => view.getAllByText(/./).map(({ props }) => props.children).join(' ');
+  expect(names()).toBe('route arrow1 stop1 stop2');
+
+  // Zooming in adds arrows, selecting recreates the stop.
+  view.rerender(map(['arrow1', 'arrow2']));
+  expect(names()).toBe('route arrow1 stop1 stop2 arrow2');
+  view.rerender(map(['arrow1', 'arrow2'], 'stop1'));
+  expect(names()).toBe('route arrow1 stop2 arrow2 stop1 place');
+  view.rerender(map(['arrow1']));
+  expect(names()).toBe('route arrow1 stop2 stop1');
 });
