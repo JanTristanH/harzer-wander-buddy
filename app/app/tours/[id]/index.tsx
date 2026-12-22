@@ -27,6 +27,7 @@ import {
   Pressable,
   Animated as RNAnimated,
   Easing as RNEasing,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -95,6 +96,8 @@ const MAX_ZOOM_DELTA = 1.2;
 const CAMERA_MIN_ZOOM = 2;
 const CAMERA_MAX_ZOOM = 19;
 const FOCUS_TARGET_DELTA = 0.08;
+// Bar offset, search field and gap above the result list in the fullscreen map.
+const SEARCH_RESULTS_TOP = 10 + 48 + 8;
 const SEARCH_RESULT_LIMIT = 5;
 const REMOTE_SEARCH_DEBOUNCE_MS = 350;
 const POI_AUTOSAVE_DEBOUNCE_MS = 300;
@@ -564,8 +567,9 @@ function deriveMarkerRenderState(
   };
 }
 
-function keyboardHeight() {
-  return Platform.OS === 'web' ? 0 : Keyboard.metrics()?.height ?? 0;
+function SearchResultList({ children }: { children: React.ReactNode }) {
+  if (Platform.OS === 'web') return children;
+  return <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView>;
 }
 
 function markerBaseZIndex(kind: TourMapMarkerKind) {
@@ -1031,6 +1035,31 @@ function ClassicTourEditor() {
     [tourMetricsGlowProgress]
   );
 
+  // The keyboard lies over the fullscreen map, so the search has to know how much it covers.
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const isIos = Platform.OS === 'ios';
+    const subscriptions = [
+      Keyboard.addListener(isIos ? 'keyboardWillShow' : 'keyboardDidShow', ({ endCoordinates }) => {
+        // Android does not count the navigation bar below the keyboard.
+        setKeyboardHeight(endCoordinates.height + (isIos ? 0 : insets.bottom));
+      }),
+      Keyboard.addListener(isIos ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardHeight(0)),
+    ];
+    return () => subscriptions.forEach((subscription) => subscription.remove());
+  }, [insets.bottom]);
+
+  // The keyboard would otherwise stay open and cover the details of the selected point.
+  const leaveSearch = useCallback(() => {
+    if (searchBlurTimeoutRef.current) {
+      clearTimeout(searchBlurTimeoutRef.current);
+      searchBlurTimeoutRef.current = null;
+    }
+    setIsSearchFocused(false);
+    if (Platform.OS !== 'web') Keyboard.dismiss();
+  }, []);
+
   const openMapFullscreen = useCallback(() => {
     setIsMapFullscreen(true);
   }, []);
@@ -1043,6 +1072,7 @@ function ClassicTourEditor() {
       tourMapFullscreenButtonRef.current?.focus();
       return;
     }
+    leaveSearch();
     fullscreenProgress.value = withTiming(
       0,
       {
@@ -1055,7 +1085,7 @@ function ClassicTourEditor() {
         }
       }
     );
-  }, [fullscreenProgress]);
+  }, [fullscreenProgress, leaveSearch]);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || !isMapFullscreen) return;
@@ -2020,20 +2050,26 @@ function ClassicTourEditor() {
       return;
     }
     const coordinates = mapItemsForRendering.map(({ latitude, longitude }) => ({ latitude, longitude }));
-    const signature = `${poiSearchQuery}:${mapTopBarHeight}:${coordinates.map((point) => `${point.latitude},${point.longitude}`).join('|')}`;
+    const signature = `${poiSearchQuery}:${mapTopBarHeight}:${keyboardHeight}:${coordinates.map((point) => `${point.latitude},${point.longitude}`).join('|')}`;
     if (searchFitSignatureRef.current === signature) return;
 
     const timeout = setTimeout(() => {
       if (!mapRef.current) return;
       searchFitSignatureRef.current = signature;
+      // The keyboard covers the map, so keep the matches above it.
+      const bottom = Math.max(insets.bottom, keyboardHeight) + 64;
+      const top = insets.top + 10 + mapTopBarHeight + 56;
       mapRef.current.fitToCoordinates(coordinates, {
-        // The keyboard covers the map, so keep the matches above it.
-        edgePadding: { top: insets.top + 10 + mapTopBarHeight + 56, right: 80, bottom: Math.max(insets.bottom, keyboardHeight()) + 64, left: 48 },
+        edgePadding: {
+          // A long result list would leave no room and zoom far out. Rather let it cover some matches.
+          top: Platform.OS === 'web' ? top : Math.max(0, Math.min(top, routeMapHeight - bottom - 200)),
+          right: 80, bottom, left: 48,
+        },
         animated: true,
       });
     }, 180);
     return () => clearTimeout(timeout);
-  }, [insets.bottom, insets.top, isMapFullscreen, isMapReady, isSearchFocused, mapItemsForRendering, mapTopBarHeight, poiSearchQuery]);
+  }, [insets.bottom, insets.top, isMapFullscreen, isMapReady, isSearchFocused, keyboardHeight, mapItemsForRendering, mapTopBarHeight, poiSearchQuery, routeMapHeight]);
 
   const handleZoomBy = useCallback((factor: number) => {
     const map = mapRef.current;
@@ -2070,12 +2106,6 @@ function ClassicTourEditor() {
       setMapCenter({ latitude: nextRegion.latitude, longitude: nextRegion.longitude });
       map.animateToRegion(nextRegion, 180);
     })();
-  }, []);
-
-  // The keyboard would otherwise stay open and cover the details of the selected point.
-  const leaveSearch = useCallback(() => {
-    setIsSearchFocused(false);
-    if (Platform.OS !== 'web') Keyboard.dismiss();
   }, []);
 
   const focusMapItemOnMap = useCallback((item: TourMapItem, options?: { updateSearchQuery?: boolean }) => {
@@ -3042,7 +3072,10 @@ function ClassicTourEditor() {
         </View>
 
         {showSearchPopover ? (
-          <View style={styles.searchResultsPopover}>
+          <View style={[styles.searchResultsPopover, Platform.OS !== 'web' && isFullscreen && {
+            maxHeight: Math.max(120, routeMapHeight - Math.max(insets.bottom, keyboardHeight) - insets.top - SEARCH_RESULTS_TOP - 12),
+          }]}>
+            <SearchResultList>
             {isOffline ? (
               <Text style={styles.searchStatusText}>Offline: nur lokale Treffer werden angezeigt.</Text>
             ) : null}
@@ -3083,6 +3116,7 @@ function ClassicTourEditor() {
             {!isRemoteSearchLoading && remoteSearchError ? (
               <Text style={styles.searchStatusText}>{remoteSearchError}</Text>
             ) : null}
+            </SearchResultList>
           </View>
         ) : null}
         {isEditMode && (selectedExternalPlace || (!selectedMapItem && draftPoiIds.length === 0)) ? (
