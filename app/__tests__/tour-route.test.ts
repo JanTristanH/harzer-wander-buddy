@@ -124,6 +124,14 @@ describe('shared outbound and return sections', () => {
     }
   });
 
+  it('keeps the same screen distance on north-south sections', () => {
+    const north = { latitude: 51.71, longitude: 10.6 };
+    const [outbound, returning] = directions([segment([a, north]), segment([north, a])]);
+    const tenPixels = 10 * 0.02 / 400 / Math.cos(a.latitude * Math.PI / 180);
+    expect(outbound[0][1].longitude - a.longitude).toBeCloseTo(tenPixels, 6);
+    expect(a.longitude - returning[0][1].longitude).toBeCloseTo(tenPixels, 6);
+  });
+
   it('detects partial overlaps with different sampling and keeps arrows centred on the rest', () => {
     const [outbound, returning] = directions([segment([a, c]), segment([c, b])], 0.01);
     const single = outbound.filter(([, tip]) => tip.longitude < b.longitude);
