@@ -1,5 +1,26 @@
 # Changelog
 
+## [3.6.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.5.0...cap-v3.6.0) (2026-12-22)
+
+
+### Features
+
+* **app:** Im Onboarding immer eine Tour vorschlagen ([#362](https://github.com/JanTristanH/harzer-wander-buddy/issues/362)) ([3f6ae1f](https://github.com/JanTristanH/harzer-wander-buddy/commit/3f6ae1fce59235d1fe288e190c7ca3f5b17af284))
+* **cap:** Namen und Profilbilder vor Veröffentlichung prüfen ([#334](https://github.com/JanTristanH/harzer-wander-buddy/issues/334)) ([b238bb0](https://github.com/JanTristanH/harzer-wander-buddy/commit/b238bb06d282428e9dbe9080fdc40226fdb5a578))
+
+
+### Bug Fixes
+
+* **cap:** Datenschutzerklärung nennt Resend für Konto-E-Mails ([#369](https://github.com/JanTristanH/harzer-wander-buddy/issues/369)) ([8453b99](https://github.com/JanTristanH/harzer-wander-buddy/commit/8453b99aaf4287fcda64abbff78468ba32bcb00e))
+* **cap:** Mindestgewinn je entfernter Runde prüfen, nahe Runde behalten ([e5339a0](https://github.com/JanTristanH/harzer-wander-buddy/commit/e5339a078aa19b9bba35ca2312b9829e09b8e256))
+* **cap:** Tourenvorschläge schöpfen das Zeitbudget aus ([a4789a0](https://github.com/JanTristanH/harzer-wander-buddy/commit/a4789a04bd2150039a9baebfacbc7e6c8d86dac4))
+* **cap:** Tourenvorschläge schöpfen das Zeitbudget aus ([d79db2d](https://github.com/JanTristanH/harzer-wander-buddy/commit/d79db2dc3de4234598fa2cd0ef74aaa490c58847))
+
+
+### Performance Improvements
+
+* **cap:** Tourensuche ohne Set-Kopien pro Schritt ~4x schneller ([7ebf498](https://github.com/JanTristanH/harzer-wander-buddy/commit/7ebf498ac2fc6454e2e4dbb480d38a1b4730a96e))
+
 ## [3.5.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.4.0...cap-v3.5.0) (2026-12-21)
 
 

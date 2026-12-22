@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.7.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.6.0...app-v2.7.0) (2026-12-22)
+
+
+### Features
+
+* **app:** Google-Anmeldung auf Android und iOS nativ öffnen ([#366](https://github.com/JanTristanH/harzer-wander-buddy/issues/366)) ([0b79323](https://github.com/JanTristanH/harzer-wander-buddy/commit/0b793232645a691a82bc98165e9be912412458dd))
+* **app:** Im Onboarding immer eine Tour vorschlagen ([#362](https://github.com/JanTristanH/harzer-wander-buddy/issues/362)) ([3f6ae1f](https://github.com/JanTristanH/harzer-wander-buddy/commit/3f6ae1fce59235d1fe288e190c7ca3f5b17af284))
+* **app:** Neue Konten nach der Anmeldung mit Namen begrüßen ([#368](https://github.com/JanTristanH/harzer-wander-buddy/issues/368)) ([42aa9ce](https://github.com/JanTristanH/harzer-wander-buddy/commit/42aa9cef30118a0d1781113cc75f3e97ec0089f4))
+* **app:** Passwortregistrierung mit Bestätigungsseite und erneutem Mailversand vereinfachen ([#358](https://github.com/JanTristanH/harzer-wander-buddy/issues/358)) ([2d66015](https://github.com/JanTristanH/harzer-wander-buddy/commit/2d66015fd3ae0b7383ba9b10f3f1eccfed0566eb))
+* **cap:** Namen und Profilbilder vor Veröffentlichung prüfen ([#334](https://github.com/JanTristanH/harzer-wander-buddy/issues/334)) ([b238bb0](https://github.com/JanTristanH/harzer-wander-buddy/commit/b238bb06d282428e9dbe9080fdc40226fdb5a578))
+
+
+### Bug Fixes
+
+* **app:** Kontolöschung bestätigen und Rückmeldung anzeigen ([#370](https://github.com/JanTristanH/harzer-wander-buddy/issues/370)) ([3d7f2d3](https://github.com/JanTristanH/harzer-wander-buddy/commit/3d7f2d31f55eb48f74a0f81abd6a3ddad2c5b638))
+* **app:** Profilbilder in ihren Rahmen zentrieren und Verzierungen erhalten ([#363](https://github.com/JanTristanH/harzer-wander-buddy/issues/363)) ([eaf6aba](https://github.com/JanTristanH/harzer-wander-buddy/commit/eaf6abad7fdcdab9cf8ba9eb9e222f78828bf6ef))
+* **app:** Registrierung verspricht keinen Mailversand mehr und nennt den nächsten Schritt ([e1d8e05](https://github.com/JanTristanH/harzer-wander-buddy/commit/e1d8e0572a58e70cc8b972531b05b879aacbde95))
+* **app:** Registrierung verspricht keinen Mailversand mehr und nennt den nächsten Schritt ([66138cd](https://github.com/JanTristanH/harzer-wander-buddy/commit/66138cd6ec737a66fcc2a8ab0398f4df7fc19436))
+
 ## [2.6.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.5.0...app-v2.6.0) (2026-12-21)
 
 
