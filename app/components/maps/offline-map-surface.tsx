@@ -143,7 +143,11 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
   // On Android a tap on controls above the map also reaches MapLibre. React Native knows the
   // touched view, so only touches that began on the map itself count as map presses.
   const touchedAt = useRef(0);
-  const isOwnTouch = useCallback(() => Date.now() - touchedAt.current < MAX_PRESS_MS, []);
+  const isOwnTouch = useCallback(() => {
+    const own = Date.now() - touchedAt.current < MAX_PRESS_MS;
+    touchedAt.current = 0; // One touch is at most one press.
+    return own;
+  }, []);
   const [failed, setFailed] = useState(false);
   const [covered, setCovered] = useState(true);
   const mapStyle = useMemo(() => offlineMapStyle(packs, pack => offlineMapDirectory(pack).uri), [packs]);
@@ -185,6 +189,7 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
   function report({ center, zoom, userInteraction }: ViewStateChangeEvent, complete: boolean) {
     const next = visibleRegion(center, zoom, layout.current.size, layout.current.insets);
     const details = { isGesture: userInteraction };
+    if (userInteraction) touchedAt.current = 0; // This touch moved the map.
     if (!complete) { onRegionChange?.(next, details); return; }
     setCovered(isCoveredByPacks(packs, next.latitude, next.longitude, zoom));
     onRegionChangeComplete?.(next, details);

@@ -64,6 +64,17 @@ test('leaves out the most detailed zoom level when only that exceeds the limit',
   const read = storage.read.mock.calls.length * 40_000;
   expect(read).toBeLessThan(OFFLINE_MAP_MAX_BYTES * 1.5);
 });
+test('never leaves out a zoom level while a coarser tile is missing', async () => {
+  const storage = io(url => /\/14\/\d+\/\d+\.pbf$/.test(url) ? 40_000 : 20_000);
+  const read = storage.read.getMockImplementation()!;
+  const last = tilesForTarget({ ...HARZ_TARGET, maxZoom: 13 }).at(-1)!;
+  storage.read.mockImplementation(async url => {
+    if (url.endsWith(`/13/${last.x}/${last.y}.pbf`)) throw new Error('network failed');
+    return read(url);
+  });
+  await expect(run(storage, HARZ_TARGET)).rejects.toThrow('network failed');
+  expect(storage.dropZoom).not.toHaveBeenCalled();
+});
 test('fails when even the coarser zoom levels exceed the limit', async () => {
   await expect(run(io(() => 200_000), HARZ_TARGET)).rejects.toThrow('50 MB');
 });

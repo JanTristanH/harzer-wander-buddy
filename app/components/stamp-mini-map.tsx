@@ -3,6 +3,8 @@ import { useIsFocused } from '@react-navigation/native';
 import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useOfflineMaps } from '@/lib/offline-map-store';
+import { isCoveredByPacks, OFFLINE_MAP_MAX_ZOOM } from '@/lib/offline-maps';
 import MapView, { Marker, type Region } from '@/components/maps/map-primitives';
 import { SectionCard } from '@/components/section-card';
 import { SkeletonBlock } from '@/components/skeleton';
@@ -32,6 +34,7 @@ type StampMiniMapProps = {
 /** Still map section of a stamp's position. Tapping it opens the full map; it never asks for the user's location. */
 export function StampMiniMap({ stamp, isLoading = false, isOffline, onPress }: StampMiniMapProps) {
   const isFocused = useIsFocused();
+  const { packs } = useOfflineMaps();
   const { latitude, longitude } = stamp;
   const hasCoordinates =
     typeof latitude === 'number' && Number.isFinite(latitude) &&
@@ -49,7 +52,8 @@ export function StampMiniMap({ stamp, isLoading = false, isOffline, onPress }: S
     );
   }
 
-  if (isOffline || isPreviewMapBlocked) {
+  const hasSavedMap = isOffline && isCoveredByPacks(packs, latitude, longitude, OFFLINE_MAP_MAX_ZOOM);
+  if (!hasSavedMap && (isOffline || isPreviewMapBlocked)) {
     return (
       <SectionCard title="Lage">
         <View style={styles.unavailable}>

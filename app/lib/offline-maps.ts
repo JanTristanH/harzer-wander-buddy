@@ -207,52 +207,53 @@ export async function downloadOfflineMap(
   providerUrl(template);
   await io.prepare?.(template);
   onProgress({ bytes, completed: ++completed, total });
-  const files = [
-    ...OFFLINE_MAP_GLYPH_RANGES.map(range => ({ z: 0, path: `fonts/Noto Sans Regular/${range}.pbf`,
-      url: `https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/${range}.pbf` })),
-    ...tiles.map(({ z, x, y }) => ({ z, path: `${z}/${x}/${y}.pbf`,
-      url: template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)) })),
-  ];
-  let savedDetailBytes = 0;
-  async function save({ z, path, url }: typeof files[number]) {
+  type MapFile = { path: string; url: string };
+  const tileFile = ({ z, x, y }: MapTile): MapFile => ({ path: `${z}/${x}/${y}.pbf`,
+    url: template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)) });
+  async function save({ path, url }: MapFile) {
     const saved = io.savedBytes?.(path) ?? 0;
-    if (saved) {
-      account(saved);
-      if (z === OFFLINE_MAP_MAX_ZOOM) savedDetailBytes += saved;
-      return;
-    }
+    if (saved) return account(saved);
     for (let attempt = 0; ; attempt++) {
       try {
         const data = await read(url);
         // A cancelled download must not write into a directory that is being removed.
         if (signal.aborted) throw new Error('Download abgebrochen.');
-        await io.write(path, data);
-        if (z === OFFLINE_MAP_MAX_ZOOM) savedDetailBytes += data.byteLength;
-        return;
+        return await io.write(path, data);
       } catch (error) {
         if (signal.aborted || error instanceof OfflineMapLimitError || attempt >= RETRY_DELAYS_MS.length) throw error;
         await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
       }
     }
   }
-  let next = 0, failure: unknown, failedZoom = 0;
-  await Promise.all(Array.from({ length: OFFLINE_MAP_PARALLEL_REQUESTS }, async () => {
-    while (next < files.length && failure === undefined) {
-      const file = files[next++];
-      try {
-        await save(file);
-        onProgress({ bytes, completed: ++completed, total });
-      } catch (error) {
-        if (failure === undefined) { failure = error; failedZoom = file.z; }
+  async function saveAll(files: MapFile[]) {
+    let next = 0, failure: unknown;
+    await Promise.all(Array.from({ length: OFFLINE_MAP_PARALLEL_REQUESTS }, async () => {
+      while (next < files.length && failure === undefined) {
+        try {
+          await save(files[next++]);
+          onProgress({ bytes, completed: ++completed, total });
+        } catch (error) {
+          failure ??= error;
+        }
       }
-    }
-  }));
-  if (signal.aborted) throw new Error('Download abgebrochen.');
-  if (failure instanceof OfflineMapLimitError && failedZoom === OFFLINE_MAP_MAX_ZOOM && io.dropZoom) {
-    const maxZoom = OFFLINE_MAP_MAX_ZOOM - 1;
-    await io.dropZoom(OFFLINE_MAP_MAX_ZOOM);
-    return { bytes: bytes - savedDetailBytes, tileCount: tiles.filter(tile => tile.z <= maxZoom).length, maxZoom };
+    }));
+    if (signal.aborted) throw new Error('Download abgebrochen.');
+    if (failure !== undefined) throw failure;
   }
-  if (failure !== undefined) throw failure;
+  const coarse = tiles.filter(tile => tile.z < OFFLINE_MAP_MAX_ZOOM);
+  await saveAll([
+    ...OFFLINE_MAP_GLYPH_RANGES.map(range => ({ path: `fonts/Noto Sans Regular/${range}.pbf`,
+      url: `https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/${range}.pbf` })),
+    ...coarse.map(tileFile),
+  ]);
+  // Everything up to here is complete, so the pack may do without the last zoom level.
+  const coarseBytes = bytes;
+  try {
+    await saveAll(tiles.filter(tile => tile.z === OFFLINE_MAP_MAX_ZOOM).map(tileFile));
+  } catch (error) {
+    if (!(error instanceof OfflineMapLimitError) || !io.dropZoom) throw error;
+    await io.dropZoom(OFFLINE_MAP_MAX_ZOOM);
+    return { bytes: coarseBytes, tileCount: coarse.length, maxZoom: OFFLINE_MAP_MAX_ZOOM - 1 };
+  }
   return { bytes, tileCount: tiles.length, maxZoom: OFFLINE_MAP_MAX_ZOOM };
 }

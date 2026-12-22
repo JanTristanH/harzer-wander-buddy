@@ -55,7 +55,9 @@ const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMap
   const offline = noNetwork && packs.length > 0;
   const lastRegion = useRef<Region | null>(null);
   const [mode, setMode] = useState<{ offline: boolean; region: Region | null }>({ offline, region: null });
-  if (mode.offline !== offline) setMode({ offline, region: lastRegion.current });
+  useLayoutEffect(() => {
+    if (mode.offline !== offline) setMode({ offline, region: lastRegion.current });
+  }, [mode.offline, offline]);
   // The offline banner and the other map shift the region without the user moving it. Screens
   // read live changes as gestures and would fold an open sheet; settled regions still arrive.
   const quietUntil = useRef(0);
@@ -77,7 +79,7 @@ const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMap
       if (Date.now() >= quietUntil.current) props.onRegionChange?.(region, details);
     }) as NativeMapViewProps['onRegionChange'],
   };
-  if (!offline) {
+  if (!mode.offline || !packs.length) {
     return <>
       <NativeMapView ref={ref} {...mapProps} />
       {noNetwork && loaded && props.interactive !== false ? (
