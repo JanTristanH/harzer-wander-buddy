@@ -14,8 +14,8 @@ const mockGetCamera = jest.fn();
 let mockCompleteRegionChange: (region: object) => void;
 const mockAttributionBottomOffset = jest.fn();
 
-jest.mock('@react-navigation/native', () => ({
-  ...jest.requireActual('@react-navigation/native'),
+jest.mock('expo-router/react-navigation', () => ({
+  ...jest.requireActual('expo-router/react-navigation'),
   useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(effect, [effect]),
 }));
 jest.mock('@tanstack/react-query', () => ({
@@ -78,44 +78,44 @@ jest.mock('react-native-safe-area-context', () => ({
 
 const searchInput = () => screen.getByLabelText('Stempelstellen und Parkplätze suchen');
 
-function search(query: string) {
-  fireEvent(searchInput(), 'focus');
-  fireEvent.changeText(searchInput(), query);
+async function search(query: string) {
+  await fireEvent(searchInput(), 'focus');
+  await fireEvent.changeText(searchInput(), query);
 }
 
 describe('Map search focus', () => {
-  it('closes the open stamp sheet and shows only the newly chosen stamp', () => {
-    render(<MapScreen />);
-    search('Moltkewarte');
-    fireEvent.press(screen.getByText('209 • Moltkewarte'));
+  it('closes the open stamp sheet and shows only the newly chosen stamp', async () => {
+    await render(<MapScreen />);
+    await search('Moltkewarte');
+    await fireEvent.press(screen.getByText('209 • Moltkewarte'));
     expect(screen.getByLabelText(/^209 • Moltkewarte\. .*Details öffnen$/)).toBeTruthy();
 
-    fireEvent(searchInput(), 'focus');
+    await fireEvent(searchInput(), 'focus');
     expect(screen.queryByLabelText(/Moltkewarte\. /)).toBeNull();
 
-    fireEvent.changeText(searchInput(), 'Brockenhaus');
-    fireEvent.press(screen.getByText('9 • Brockenhaus'));
+    await fireEvent.changeText(searchInput(), 'Brockenhaus');
+    await fireEvent.press(screen.getByText('9 • Brockenhaus'));
     expect(screen.getByLabelText(/^9 • Brockenhaus\. .*Details öffnen$/)).toBeTruthy();
     expect(screen.queryByLabelText(/Moltkewarte\. /)).toBeNull();
     expect(mockAnimateToRegion).toHaveBeenLastCalledWith(expect.objectContaining({ longitude: 10.6 }), 260);
   });
 
   it('closes the sheet of an external place but keeps the query', async () => {
-    render(<MapScreen />);
-    search('Goslar');
-    fireEvent.press(await screen.findByText('Goslar Markt'));
+    await render(<MapScreen />);
+    await search('Goslar');
+    await fireEvent.press(await screen.findByText('Goslar Markt'));
     expect(screen.getByText('In Google Maps öffnen')).toBeTruthy();
 
-    fireEvent(searchInput(), 'focus');
+    await fireEvent(searchInput(), 'focus');
     expect(screen.queryByText('In Google Maps öffnen')).toBeNull();
     expect(searchInput().props.value).toBe('Goslar Markt');
   });
 });
 
 describe('Map filter layout', () => {
-  it('ends above the system navigation and keeps the actions outside the scrolling options', () => {
-    render(<MapScreen />);
-    fireEvent.press(screen.getByLabelText('Kartenfilter öffnen'));
+  it('ends above the system navigation and keeps the actions outside the scrolling options', async () => {
+    await render(<MapScreen />);
+    await fireEvent.press(screen.getByLabelText('Kartenfilter öffnen'));
 
     const area = StyleSheet.flatten(screen.getByTestId('map-filter-area').props.style);
     expect(area.position).toBe('absolute');
@@ -133,44 +133,44 @@ describe('Map filter layout', () => {
 describe('Map search combined with filters', () => {
   const filterHint = /Aktive Filter blenden passende Kartenpunkte aus/;
 
-  function toggleStamps() {
-    fireEvent.press(screen.getByLabelText(/^Kartenfilter öffnen/));
-    fireEvent.press(screen.getByLabelText('Stempelstellen anzeigen'));
-    fireEvent.press(screen.getByLabelText('Kartenfilter schließen'));
+  async function toggleStamps() {
+    await fireEvent.press(screen.getByLabelText(/^Kartenfilter öffnen/));
+    await fireEvent.press(screen.getByLabelText('Stempelstellen anzeigen'));
+    await fireEvent.press(screen.getByLabelText('Kartenfilter schließen'));
   }
 
-  it('names the filters only when they hide a matching point', () => {
-    render(<MapScreen />);
-    toggleStamps();
-    search('209');
+  it('names the filters only when they hide a matching point', async () => {
+    await render(<MapScreen />);
+    await toggleStamps();
+    await search('209');
     expect(screen.getByText(filterHint)).toBeTruthy();
     expect(screen.queryByText(/Keine Treffer/)).toBeNull();
 
-    fireEvent.changeText(searchInput(), '999');
+    await fireEvent.changeText(searchInput(), '999');
     expect(screen.queryByText(filterHint)).toBeNull();
     expect(screen.getByText(/Keine Treffer/)).toBeTruthy();
 
-    toggleStamps();
-    fireEvent.changeText(searchInput(), '209');
+    await toggleStamps();
+    await fireEvent.changeText(searchInput(), '209');
     expect(screen.queryByText(filterHint)).toBeNull();
     expect(screen.getByText('209 • Moltkewarte')).toBeTruthy();
   });
 
   it('keeps external places next to the filter hint', async () => {
-    render(<MapScreen />);
-    toggleStamps();
-    search('Moltkewarte');
+    await render(<MapScreen />);
+    await toggleStamps();
+    await search('Moltkewarte');
     expect(await screen.findByText('Goslar Markt')).toBeTruthy();
     expect(screen.getByText(filterHint)).toBeTruthy();
   });
 
-  it('shows the remaining search in the filter dialog until both are reset', () => {
-    render(<MapScreen />);
-    search('209');
-    fireEvent.press(screen.getByLabelText('Kartenfilter öffnen'));
+  it('shows the remaining search in the filter dialog until both are reset', async () => {
+    await render(<MapScreen />);
+    await search('209');
+    await fireEvent.press(screen.getByLabelText('Kartenfilter öffnen'));
     expect(screen.getByText(/Suche „209“ ist noch aktiv/)).toBeTruthy();
 
-    fireEvent.press(screen.getByText('Alles zurücksetzen'));
+    await fireEvent.press(screen.getByText('Alles zurücksetzen'));
     expect(searchInput().props.value).toBe('');
     expect(screen.queryByText(/ist noch aktiv/)).toBeNull();
     expect(screen.getByText('Alle Filter entfernen')).toBeTruthy();
@@ -182,27 +182,27 @@ describe('Map selection when filters change', () => {
 
   const filterOption = (name: string) => within(screen.getByTestId('map-filter-options')).getByRole('button', { name });
 
-  function selectStampAndOpenFilters() {
-    render(<MapScreen />);
-    search('209');
-    fireEvent.press(screen.getByText('209 • Moltkewarte'));
+  async function selectStampAndOpenFilters() {
+    await render(<MapScreen />);
+    await search('209');
+    await fireEvent.press(screen.getByText('209 • Moltkewarte'));
     expect(sheet()).toBeTruthy();
-    fireEvent.press(screen.getByLabelText('Kartenfilter öffnen'));
+    await fireEvent.press(screen.getByLabelText('Kartenfilter öffnen'));
   }
 
-  it('closes the sheet for good when a filter hides the selected stamp', () => {
-    selectStampAndOpenFilters();
-    fireEvent.press(filterOption('Besucht'));
+  it('closes the sheet for good when a filter hides the selected stamp', async () => {
+    await selectStampAndOpenFilters();
+    await fireEvent.press(filterOption('Besucht'));
     expect(sheet()).toBeNull();
 
-    fireEvent.press(screen.getByText(/^(Alle Filter entfernen|Alles zurücksetzen)$/));
+    await fireEvent.press(screen.getByText(/^(Alle Filter entfernen|Alles zurücksetzen)$/));
     expect(sheet()).toBeNull();
   });
 
-  it('keeps the sheet while the selected stamp still matches', () => {
-    selectStampAndOpenFilters();
-    fireEvent.press(filterOption('Unbesucht'));
-    fireEvent.press(screen.getByLabelText('Parkplätze anzeigen'));
+  it('keeps the sheet while the selected stamp still matches', async () => {
+    await selectStampAndOpenFilters();
+    await fireEvent.press(filterOption('Unbesucht'));
+    await fireEvent.press(screen.getByLabelText('Parkplätze anzeigen'));
     expect(sheet()).toBeTruthy();
   });
 });
@@ -219,41 +219,41 @@ describe('Map orientation reset', () => {
     ['rotated', { heading: 325, pitch: 0 }],
     ['tilted and rotated', { heading: 40, pitch: 35 }],
   ])('offers the reset on a %s map and keeps center and zoom', async (_name, camera) => {
-    render(<MapScreen />);
+    await render(<MapScreen />);
     await moveCamera({ heading: 0, pitch: 0 });
     expect(resetButton()).toBeNull();
 
     await moveCamera(camera);
-    fireEvent.press(resetButton()!);
+    await fireEvent.press(resetButton()!);
     expect(mockAnimateCamera).toHaveBeenLastCalledWith({ heading: 0, pitch: 0 }, { duration: 220 });
     expect(resetButton()).toBeNull();
   });
 
   it('stays below the top controls when they grow', async () => {
-    render(<MapScreen />);
+    await render(<MapScreen />);
     await moveCamera({ heading: 0, pitch: 35 });
     const controls = screen.getByTestId('map-top-controls');
     const controlsTop = StyleSheet.flatten(controls.props.style).top;
     const resetTop = () => StyleSheet.flatten(screen.getByTestId('map-orientation-reset').props.style).top;
     expect(resetTop()).toBeGreaterThanOrEqual(controlsTop + 48 + 10 + 48);
 
-    fireEvent(controls, 'layout', { nativeEvent: { layout: { height: 140 } } });
+    await fireEvent(controls, 'layout', { nativeEvent: { layout: { height: 140 } } });
     expect(resetTop()).toBeGreaterThanOrEqual(controlsTop + 140);
   });
 });
 
 describe('Map credits', () => {
-  it('stay above an open stamp sheet and return to their place when it closes', () => {
-    render(<MapScreen />);
+  it('stay above an open stamp sheet and return to their place when it closes', async () => {
+    await render(<MapScreen />);
     expect(mockAttributionBottomOffset).toHaveBeenLastCalledWith(undefined);
 
-    search('Moltkewarte');
-    fireEvent.press(screen.getByText('209 • Moltkewarte'));
-    const sheet = screen.getByLabelText(/^209 • Moltkewarte\. .*Details öffnen$/).parent!.parent!;
-    fireEvent(sheet, 'layout', { nativeEvent: { layout: { height: 170 } } });
+    await search('Moltkewarte');
+    await fireEvent.press(screen.getByText('209 • Moltkewarte'));
+    const sheet = screen.getByLabelText(/^209 • Moltkewarte\. .*Details öffnen$/).parent!;
+    await fireEvent(sheet, 'layout', { nativeEvent: { layout: { height: 170 } } });
     expect(mockAttributionBottomOffset.mock.lastCall[0]).toBeGreaterThanOrEqual(getMapSheetBottomOffset(48) + 170);
 
-    fireEvent(searchInput(), 'focus');
+    await fireEvent(searchInput(), 'focus');
     expect(mockAttributionBottomOffset).toHaveBeenLastCalledWith(undefined);
   });
 });

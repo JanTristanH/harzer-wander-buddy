@@ -19,20 +19,20 @@ const data: ProfileViewModel = {
   stampItems: [], onStampPress: jest.fn(), emptyStampText: 'Keine Stempel',
 };
 
-test('foreign profiles separate visits and comparison and keep the search across switches', () => {
-  render(<ProfileView data={data} />);
+test('foreign profiles separate visits and comparison and keep the search across switches', async () => {
+  await render(<ProfileView data={data} />);
   expect(screen.getByText('Keine Besuche')).toBeTruthy();
   expect(screen.queryByText('Keine Stempel')).toBeNull();
-  fireEvent.press(screen.getByText('Stempelvergleich'));
+  await fireEvent.press(screen.getByText('Stempelvergleich'));
   expect(screen.queryByText('Keine Besuche')).toBeNull();
-  fireEvent.changeText(screen.getByPlaceholderText('Stempelstelle suchen'), 'Höhe');
-  fireEvent.press(screen.getByText('Übersicht'));
-  fireEvent.press(screen.getByText('Stempelvergleich'));
+  await fireEvent.changeText(screen.getByPlaceholderText('Stempelstelle suchen'), 'Höhe');
+  await fireEvent.press(screen.getByText('Übersicht'));
+  await fireEvent.press(screen.getByText('Stempelvergleich'));
   expect(screen.getByDisplayValue('Höhe')).toBeTruthy();
 });
 
-test('own profile keeps its actions in the matching tab and admin notices on the first one', () => {
-  render(<ProfileView data={{ ...data, mode: 'self', footerButtons: [
+test('own profile keeps its actions in the matching tab and admin notices on the first one', async () => {
+  await render(<ProfileView data={{ ...data, mode: 'self', footerButtons: [
     { key: 'admin', tab: 'overview', label: 'Admin', badge: '2 offene Meldungen', onPress: jest.fn() },
     { key: 'logout', tab: 'settings', tone: 'danger', label: 'Ausloggen', onPress: jest.fn() },
   ] }} />);
@@ -40,26 +40,26 @@ test('own profile keeps its actions in the matching tab and admin notices on the
   expect(screen.getByText('2 offene Meldungen')).toBeTruthy();
   expect(screen.queryByText('Keine Stempel')).toBeNull();
   expect(screen.queryByText('Ausloggen')).toBeNull();
-  fireEvent.press(screen.getByRole('tab', { name: 'Stempel' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Stempel' }));
   expect(screen.getByText('Keine Stempel')).toBeTruthy();
-  fireEvent.press(screen.getByRole('tab', { name: 'Einstellungen' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Einstellungen' }));
   expect(screen.getByText('Ausloggen')).toBeTruthy();
   expect(screen.queryByText('Keine Stempel')).toBeNull();
 });
 
-test('hidden visits show one hint instead of stats, visits and comparison, even after the comparison was open', () => {
+test('hidden visits show one hint instead of stats, visits and comparison, even after the comparison was open', async () => {
   const stats = [{ label: 'Besucht', value: '0' }];
-  const { rerender } = render(<ProfileView data={{ ...data, stats }} />);
-  fireEvent.press(screen.getByRole('tab', { name: 'Stempelvergleich' }));
-  rerender(<ProfileView data={{ ...data, stats, visitsHiddenText: 'Nur für Freunde' }} />);
+  const { rerender } = await render(<ProfileView data={{ ...data, stats }} />);
+  await fireEvent.press(screen.getByRole('tab', { name: 'Stempelvergleich' }));
+  await rerender(<ProfileView data={{ ...data, stats, visitsHiddenText: 'Nur für Freunde' }} />);
   expect(screen.getAllByText('Nur für Freunde')).toHaveLength(1);
   expect(screen.queryByRole('tab')).toBeNull();
   for (const text of ['Besucht', 'Keine Besuche', 'Keine Stempel']) expect(screen.queryByText(text)).toBeNull();
 });
 
-test('comparison keeps long names and visit states accessible', () => {
+test('comparison keeps long names and visit states accessible', async () => {
   const name = 'Maximiliane von der Eckertalsperre-Harzgebirge';
-  render(<ProfileView data={{
+  await render(<ProfileView data={{
     ...data,
     name,
     stampChips: [{ key: 'visited', label: 'Besucht 1' }],
@@ -69,7 +69,7 @@ test('comparison keeps long names and visit states accessible', () => {
     }],
   }} />);
 
-  fireEvent.press(screen.getByRole('tab', { name: 'Stempelvergleich' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Stempelvergleich' }));
 
   expect(screen.getByRole('tab', { name: 'Stempelvergleich', selected: true })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Besucht 1', selected: true })).toBeTruthy();

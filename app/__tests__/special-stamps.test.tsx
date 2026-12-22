@@ -52,22 +52,22 @@ test('map default hides specials at overview zoom and reveals them only at parki
 
 test('admin preview does not initialize; explicit initialize refreshes data; offline writes are disabled', async () => {
   jest.mocked(initializeSpecialStamps).mockResolvedValue({ preview: true, checkedAt: '2026-11-07', total: 151, existing: 0, created: 0, pending: 151, withoutCoordinates: 27, conflicts: [] });
-  const view = render(<AdminSpecialStampsPanel />);
-  fireEvent.press(screen.getByRole('button', { name: 'Katalog prüfen (Vorschau)' }));
+  const view = await render(<AdminSpecialStampsPanel />);
+  await fireEvent.press(screen.getByRole('button', { name: 'Katalog prüfen (Vorschau)' }));
   await waitFor(() => expect(initializeSpecialStamps).toHaveBeenCalledWith('test-only', true));
   await screen.findByText(/151 fehlen/);
   expect(mockInvalidate).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByRole('button', { name: 'Fehlende Sonderstempel in der DB anlegen' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Fehlende Sonderstempel in der DB anlegen' }));
   await waitFor(() => expect(initializeSpecialStamps).toHaveBeenCalledWith('test-only', false));
   await waitFor(() => expect(mockInvalidate).toHaveBeenCalled());
   mockAuth.isOffline = true;
-  view.rerender(<AdminSpecialStampsPanel />);
+  await view.rerender(<AdminSpecialStampsPanel />);
   expect(screen.getByRole('button', { name: 'Fehlende Sonderstempel in der DB anlegen' })).toBeDisabled();
   mockAuth.isOffline = false;
 });
 
 test('admin can expand stamps without confirmed map location, open them and see where to find information', async () => {
-  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   const source = 'https://www.harzer-wandernadel.de/defektmeldungen/';
   jest.mocked(initializeSpecialStamps).mockResolvedValue({ preview: true, checkedAt: '2026-11-07', total: 151, existing: 150, created: 0, pending: 1, withoutCoordinates: 4,
     conflicts: [{ catalogKey: 'special-9910', name: 'Baumwipfelpfad', existingId: 'legacy' }], unlocated: [
@@ -76,27 +76,27 @@ test('admin can expand stamps without confirmed map location, open them and see 
       { catalogKey: 'special-9910', number: '9910', name: 'Baumwipfelpfad', locationStatus: 'unverified', availability: 'active', sourceUrl: source, stampId: null },
       { catalogKey: 'special-fake', number: 'S', name: 'Fremde Quelle', locationStatus: 'mobile', availability: 'active', sourceUrl: 'http://example.org/x', stampId: 'fake-id' },
     ] });
-  render(<AdminSpecialStampsPanel />);
-  fireEvent.press(screen.getByRole('button', { name: 'Katalog prüfen (Vorschau)' }));
+  await render(<AdminSpecialStampsPanel />);
+  await fireEvent.press(screen.getByRole('button', { name: 'Katalog prüfen (Vorschau)' }));
   const toggle = await screen.findByRole('button', { name: '4 Sonderstempel ohne Standort anzeigen' });
   expect(toggle.props.accessibilityState).toMatchObject({ expanded: false });
-  fireEvent.press(toggle);
+  await fireEvent.press(toggle);
   expect(screen.getByRole('button', { name: 'Liste ausblenden' }).props.accessibilityState).toMatchObject({ expanded: true });
   expect(screen.getByText(/versionierten Sonderstempel-Katalog, keine aktuelle Aufgabenliste/)).toBeTruthy();
-  fireEvent.press(screen.getByRole('button', { name: 'Kartoffelhaus Wernigerode, Koordinaten nicht bestätigt' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Kartoffelhaus Wernigerode, Koordinaten nicht bestätigt' }));
   expect(mockPush).toHaveBeenCalledWith('/admin/stamps/kartoffel-id');
   expect(screen.getByRole('button', { name: 'Brandberg, Verfügbarkeit und Standort unklar · Noch nicht in der DB' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '9910 · Baumwipfelpfad, Koordinaten nicht bestätigt · Konflikt mit bestehendem Eintrag' })).toBeDisabled();
-  fireEvent.press(screen.getByRole('link', { name: 'Quelle zu Brandberg öffnen' }));
+  await fireEvent.press(screen.getByRole('link', { name: 'Quelle zu Brandberg öffnen' }));
   expect(openURL).toHaveBeenCalledWith(source);
   openURL.mockClear();
-  fireEvent.press(screen.getByRole('link', { name: 'Quelle zu Fremde Quelle öffnen' }));
+  await fireEvent.press(screen.getByRole('link', { name: 'Quelle zu Fremde Quelle öffnen' }));
   expect(openURL).not.toHaveBeenCalled();
   expect(screen.getByRole('alert')).toHaveTextContent(/keine geprüfte Seite/);
   openURL.mockRejectedValueOnce(new Error('no handler'));
-  fireEvent.press(screen.getByRole('link', { name: 'Quelle zu Brandberg öffnen' }));
+  await fireEvent.press(screen.getByRole('link', { name: 'Quelle zu Brandberg öffnen' }));
   expect(await screen.findByText('Die Quellseite konnte nicht geöffnet werden.')).toBeTruthy();
-  fireEvent.press(screen.getByRole('button', { name: 'Liste ausblenden' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Liste ausblenden' }));
   expect(screen.queryByText('Kartoffelhaus Wernigerode')).toBeNull();
   expect(unlocatedReason({ locationStatus: 'mobile', availability: 'active' })).toBe('Mobiler Stempel ohne festen Ort');
   expect(unlocatedReason({ locationStatus: 'unverified', availability: 'withdrawn' })).toBe('Entfallen');
@@ -114,8 +114,8 @@ test('legacy theme keys remain special while canonical regular keys still count'
   expect(regularStampCounts([regular, legacy])).toEqual({ total: 1, visited: 1 });
 });
 
-test('special stamp info shows no source line even when source data exists', () => {
-  render(<StampCatalogInfo stamp={stamp({
+test('special stamp info shows no source line even when source data exists', async () => {
+  await render(<StampCatalogInfo stamp={stamp({
     ID: 'blankenburg', number: '9901', name: 'Kleines Schloss Blankenburg', stampType: 'special', catalogKey: 'special-9901',
     sourceUrl: 'https://www.harzer-wandernadel.de/stempelstellen/sonderstempel/', sourceCheckedAt: '2026-11-07',
   })} />);

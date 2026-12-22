@@ -1,16 +1,16 @@
 import { AppColors, Layout } from '@/constants/theme';
 import Feather from '@expo/vector-icons/Feather';
 import React, { forwardRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, TextInput, type TextInputProps, View, type TextInputInstance } from 'react-native';
 
 type ClearableSearchInputProps = TextInputProps & {
   /** Inputs outside an existing horizontal search shell keep their natural width. */
   standalone?: boolean;
 };
 
-export const ClearableSearchInput = forwardRef<TextInput, ClearableSearchInputProps>(
+export const ClearableSearchInput = forwardRef<TextInputInstance, ClearableSearchInputProps>(
   function ClearableSearchInput({ standalone = false, style, value, onChangeText, editable, onFocus, onBlur, ...props }, ref) {
-    const input = React.useRef<TextInput>(null);
+    const input = React.useRef<TextInputInstance>(null);
     React.useImperativeHandle(ref, () => input.current!);
     const [focused, setFocused] = useState(false);
     const canClear = Boolean(value?.length) && editable !== false && Boolean(onChangeText);

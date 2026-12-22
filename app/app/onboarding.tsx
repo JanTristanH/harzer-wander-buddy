@@ -2,7 +2,7 @@ import { MotionButton, useStepMotion } from '@/components/ui/motion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BookletScanner } from '@/components/booklet-scanner';
 import Feather from '@expo/vector-icons/Feather';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused } from 'expo-router/react-navigation';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
@@ -18,13 +18,14 @@ import {
   Platform,
   Pressable,
   Animated,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
   type PressableProps,
   type ViewProps,
+  type ScrollViewInstance,
+  type TextInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -174,8 +175,8 @@ export default function OnboardingScreen() {
   const actionPending = useRef(false);
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
   const [isAdvancing, setIsAdvancing] = useState(false);
-  const scrollRef = useRef<ScrollView>(null);
-  const headingRef = useRef<Text>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const headingRef = useRef<TextInstance>(null);
   const [locationPermission, setLocationPermission] = useState<LocationPermissionState>('unknown');
   const [locationError, setLocationError] = useState<string | null>(null);
   const { data: friendsOverview } = useFriendsOverviewQuery();
@@ -255,7 +256,7 @@ export default function OnboardingScreen() {
         return;
       }
       const adoptedTour = !!userId &&
-        await adoptGuestTourSuggestions(queryClient, userId).catch(() => false);
+        (await adoptGuestTourSuggestions(queryClient, userId).catch(() => false));
       if (!active) return;
       if (adoptedTour) {
         // The guest already chose to save: the round is saved right away,

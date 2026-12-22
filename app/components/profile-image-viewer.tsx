@@ -96,7 +96,7 @@ export function ProfileImageViewer({ uri, children }: { uri?: string; children: 
                 source={buildAuthenticatedImageSource(uri, accessToken)}
                 contentFit="contain"
                 style={[
-                  StyleSheet.absoluteFillObject,
+                  StyleSheet.absoluteFill,
                   {
                     transform: [
                       { translateX: transform.x },

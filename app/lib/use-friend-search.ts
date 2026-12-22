@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, TextInput } from 'react-native';
+import { Alert, type TextInputInstance } from 'react-native';
 import {
   createFriendRequest,
   removeFriendship,
@@ -29,7 +29,7 @@ export function useFriendSearch(
   const [searchError, setSearchError] = useState<string | null>(null);
   const submittingRef = useRef(new Set<string>());
   const [submittingUserIds, setSubmittingUserIds] = useState<ReadonlySet<string>>(new Set());
-  const searchInputRef = useRef<TextInput | null>(null);
+  const searchInputRef = useRef<TextInputInstance | null>(null);
   useEffect(() => {
     if (!isSearchModalVisible) {
       return;

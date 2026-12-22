@@ -10,11 +10,10 @@ import { buildGoogleMapsDirectionsUrl, buildTourShareUrl } from '@/lib/tour-link
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { parseActiveNotices } from '@/lib/stamp-notices';
 import Feather from '@expo/vector-icons/Feather';
-import { useNavigation, usePreventRemove } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ExpoLinking from 'expo-linking';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -32,6 +31,8 @@ import {
   Text,
   TextInput,
   View,
+  type TextInputInstance,
+  type ViewInstance,
 } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -927,7 +928,6 @@ function resolveMapItemImageSource(
 
 function ClassicTourEditor() {
   const router = useRouter();
-  const navigation = useNavigation();
   const { accessToken, canPerformWrites, isOffline, logout } = useAuth();
   const claims = useIdTokenClaims<{ sub?: string }>();
   const { groupUserIds, selectedFriendIds } = useHikingGroup();
@@ -991,8 +991,8 @@ function ClassicTourEditor() {
   const [showPoiAddedFeedback, setShowPoiAddedFeedback] = useState(false);
 
   const mapRef = useRef<MapViewRef | null>(null);
-  const tourSearchInputRef = useRef<TextInput | null>(null);
-  const tourMapFullscreenButtonRef = useRef<View | null>(null);
+  const tourSearchInputRef = useRef<TextInputInstance | null>(null);
+  const tourMapFullscreenButtonRef = useRef<ViewInstance | null>(null);
   const openedFromSearchRef = useRef(false);
   const hasAppliedAutoStartEditModeRef = useRef(false);
   const regionRef = useRef<Region>(HARZ_REGION);
@@ -1614,6 +1614,21 @@ function ClassicTourEditor() {
 
     void refetch();
   }, [isEditMode, refetch]);
+  const disableLeaveGuard = usePreventRemove(isUnfinishedNewTour || (isEditMode && hasPendingChanges && !updateTourMutation.isPending), ({ repeat }) => {
+    if (isUnfinishedNewTour) {
+      requestDiscardNewTour(repeat);
+      return;
+    }
+
+    Alert.alert(
+      'Ungespeicherte Änderungen',
+      'Du hast ungespeicherte Änderungen an der Tour. Ohne Speichern verwerfen?',
+      [
+        { text: 'Weiter bearbeiten', style: 'cancel' },
+        { text: 'Verwerfen', style: 'destructive', onPress: repeat },
+      ]
+    );
+  });
   const navigateBackToTours = useCallback(() => {
     if (router.canGoBack()) {
       router.back();
@@ -1652,7 +1667,7 @@ function ClassicTourEditor() {
           clearTimeout(renameDebounceTimeoutRef.current);
           renameDebounceTimeoutRef.current = null;
         }
-        skipNextPreventRemoveRef.current = true;
+        disableLeaveGuard();
         leave();
       };
 
@@ -1699,6 +1714,7 @@ function ClassicTourEditor() {
     [
       canPerformWrites,
       deleteTourMutation,
+      disableLeaveGuard,
       finishRequested,
       isTourSavePending,
       newTourHasContent,
@@ -1753,13 +1769,14 @@ function ClassicTourEditor() {
           onPress: () => {
             resetDraftToPersistedState();
             exitEditMode();
-            skipNextPreventRemoveRef.current = true;
+            disableLeaveGuard();
             navigateBackToTours();
           },
         },
       ]
     );
   }, [
+    disableLeaveGuard,
     exitEditMode,
     hasPendingChanges,
     isEditMode,
@@ -1811,40 +1828,6 @@ function ClassicTourEditor() {
     resetDraftToPersistedState();
     setIsEditMode(false);
   }, [canEnterEditMode, isEditMode, resetDraftToPersistedState]);
-  const skipNextPreventRemoveRef = useRef(false);
-
-  usePreventRemove(isUnfinishedNewTour || (isEditMode && hasPendingChanges && !updateTourMutation.isPending), (event) => {
-    if (skipNextPreventRemoveRef.current) {
-      skipNextPreventRemoveRef.current = false;
-      navigation.dispatch(event.data.action);
-      return;
-    }
-
-    if (isUnfinishedNewTour) {
-      requestDiscardNewTour(() => navigation.dispatch(event.data.action));
-      return;
-    }
-
-    Alert.alert(
-      'Ungespeicherte Änderungen',
-      'Du hast ungespeicherte Änderungen an der Tour. Ohne Speichern verwerfen?',
-      [
-        {
-          text: 'Weiter bearbeiten',
-          style: 'cancel',
-        },
-        {
-          text: 'Verwerfen',
-          style: 'destructive',
-          onPress: () => {
-            skipNextPreventRemoveRef.current = true;
-            navigation.dispatch(event.data.action);
-          },
-        },
-      ]
-    );
-  });
-
   const localSearchResults = useMemo<SearchCandidate[]>(() => {
     if (!isSearchFocused || allMapItems.length === 0) {
       return [];

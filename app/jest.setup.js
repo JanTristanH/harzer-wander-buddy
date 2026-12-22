@@ -46,6 +46,11 @@ jest.mock('@expo/vector-icons/Feather', () => ({ __esModule: true, default: mock
 jest.mock('@expo/vector-icons/Ionicons', () => ({ __esModule: true, default: mockVectorIcon() }));
 jest.mock('@expo/vector-icons/MaterialIcons', () => ({ __esModule: true, default: mockVectorIcon() }));
 
+// The root layout provides GestureHandlerRootView; screens rendered in isolation do not have it.
+jest.mock('react-native-gesture-handler/lib/module/v3/detectors/useEnsureGestureHandlerRootView', () => ({
+  useEnsureGestureHandlerRootView: () => {},
+}));
+
 // UI-thread animations have no native runtime in Jest.
 jest.mock('react-native-reanimated', () => ({
   ...require('react-native-reanimated/mock'),

@@ -132,14 +132,14 @@ export function FriendSearchModal({
 
 const styles = StyleSheet.create({
   modalOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'flex-start',
   },
   modalSafeArea: { flex: 1 },
   modalKeyboardArea: { flex: 1 },
   searchResultsScroll: { flexGrow: 0, flexShrink: 1 },
   modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(46,58,46,0.35)',
   },
   modalCard: {

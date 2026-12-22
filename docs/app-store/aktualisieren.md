@@ -61,7 +61,7 @@ plutil -replace EXUpdatesEnabled -bool NO ios/HarzerWanderbuddy/Supporting/Expo.
 xcodebuild -workspace ios/HarzerWanderbuddy.xcworkspace \
   -scheme HarzerWanderbuddy -configuration Release -sdk iphonesimulator \
   -destination "id=$DEVICE_ID" -derivedDataPath "$BUILD_DIR" \
-  IPHONEOS_DEPLOYMENT_TARGET=15.1 build
+  build
 APP="$BUILD_DIR/Build/Products/Release-iphonesimulator/HarzerWanderbuddy.app"
 plutil -extract CFBundleIdentifier raw "$APP/Info.plist"
 ```

@@ -123,7 +123,7 @@ export async function saveOfflineMap(target: OfflineMapTarget, signal: AbortSign
         // Tiles of different editions do not fit together at their edges.
         if (previous && previous.edition !== edition && directory.exists) directory.delete();
         directory.create({ intermediates: true, idempotent: true });
-        new File(directory, 'partial.json').write(JSON.stringify({ ...pack, edition }));
+        await new File(directory, 'partial.json').write(JSON.stringify({ ...pack, edition }));
       },
       savedBytes: relativePath => {
         if (!previous) return 0;
@@ -135,7 +135,7 @@ export async function saveOfflineMap(target: OfflineMapTarget, signal: AbortSign
         const fileName = parts.pop()!;
         const parent = new Directory(directory, ...parts);
         parent.create({ intermediates: true, idempotent: true });
-        new File(parent, fileName).write(data);
+        await new File(parent, fileName).write(data);
       },
       dropZoom: async z => {
         const level = new Directory(directory, String(z));
@@ -148,7 +148,7 @@ export async function saveOfflineMap(target: OfflineMapTarget, signal: AbortSign
     });
     Object.assign(pack, result);
     // Commit marker is written last; partial packs are never listed as offline-ready.
-    new File(directory, 'complete.json').write(JSON.stringify(pack));
+    await new File(directory, 'complete.json').write(JSON.stringify(pack));
     for (const old of await listOfflineMaps()) {
       if (old.id !== pack.id && offlineMapKey(old) === offlineMapKey(pack)) await removeOfflineMap(old);
     }

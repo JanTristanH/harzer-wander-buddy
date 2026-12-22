@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, renderAsync, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -29,8 +29,8 @@ jest.mock('@/assets/images/avatars/lynx.webp', () => 101);
 jest.mock('@/assets/images/avatars/fox.webp', () => 102);
 
 jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }), useLocalSearchParams: () => ({ variant: mockRequestedVariant, profile: mockProfileParam }), Redirect: () => null, Link: ({ children }: { children: React.ReactNode }) => { const { Text } = jest.requireActual('react-native'); return <Text>{children}</Text>; } }));
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 jest.mock('@/components/newsletter-consent-card', () => ({ NewsletterConsentCard: () => null }));
+jest.mock('expo-router/react-navigation', () => ({ useIsFocused: () => true }));
 jest.mock('@/components/onboarding-buddy', () => ({ OnboardingBuddy: () => null }));
 jest.mock('@/lib/onboarding-plan-draft', () => ({
   clearOnboardingPlanDraft: jest.fn().mockResolvedValue(undefined),
@@ -88,7 +88,7 @@ beforeEach(() => {
 });
 
 async function renderOnboarding() {
-  return renderAsync(
+  return render(
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
       <OnboardingScreen />
     </SafeAreaProvider>
@@ -97,7 +97,7 @@ async function renderOnboarding() {
 
 async function advance(label = 'Weiter') {
   const button = await screen.findByRole('button', { name: label });
-  await act(async () => { fireEvent.press(button); });
+  await fireEvent.press(button);
 }
 async function reachPlanStep() {
   await advance('Beispielrunde ansehen');
@@ -118,12 +118,12 @@ test('guides through separate steps, validates the name and retains edits when g
   await renderOnboarding();
   expect(screen.queryByLabelText('Dein Anzeigename')).toBeNull();
   await openProfileSetup();
-  fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), '');
+  await fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), '');
   expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled();
-  fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), 'Wanderalex');
+  await fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), 'Wanderalex');
   await advance();
   expect(updateCurrentUserProfile).toHaveBeenCalledWith('token', { name: 'Wanderalex' });
-  fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
   expect(screen.getByLabelText('Dein Anzeigename').props.value).toBe('Wanderalex');
 });
 
@@ -162,7 +162,7 @@ test('none explicitly removes a provider picture without uploading', async () =>
   await openAvatarStep();
   expect(mockBuildAuthenticatedImageSource).toHaveBeenCalledWith(mockClaims.picture, 'token', { width: 256 });
   expect(screen.getAllByRole('radio')).toHaveLength(5);
-  fireEvent.press(screen.getByRole('radio', { name: 'Kein Avatar' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Kein Avatar' }));
   expect(screen.getByRole('radio', { name: 'Kein Avatar' })).toBeChecked();
   await advance();
   expect(updateCurrentUserProfile).toHaveBeenCalledWith('token', { name: 'Alex', picture: '' });
@@ -171,20 +171,20 @@ test('none explicitly removes a provider picture without uploading', async () =>
 
 test('selects the shared default avatar without an upload and preserves the selection on back navigation', async () => {
   await openAvatarStep();
-  fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
   await advance();
   expect(uploadProfileImage).not.toHaveBeenCalled();
   expect(updateCurrentUserProfile).toHaveBeenCalledWith('token', { name: 'Alex', picture: DEFAULT_AVATAR_PICTURES.fox });
-  fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
   expect(screen.getByRole('radio', { name: 'Fuchs' })).toBeChecked();
 });
 
 test('shows the bundled image in the preview', async () => {
   await openAvatarStep();
-  fireEvent.press(screen.getByRole('radio', { name: 'Luchs' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Luchs' }));
   const preview = screen.getByTestId('avatar-preview-image');
   expect(preview.props.source).toBe(require('@/assets/images/avatars/lynx.webp'));
-  fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
   expect(screen.getByTestId('avatar-preview-image').props.source).toBe(require('@/assets/images/avatars/fox.webp'));
 });
 
@@ -192,7 +192,7 @@ test('failed upload retains the draft and prevents advancing, then allows retry'
   (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({ canceled: false, assets: [{ uri: 'file:/personal.jpg', fileName: 'personal.jpg', mimeType: 'image/jpeg' }] });
   await openAvatarStep();
   (uploadProfileImage as jest.Mock).mockRejectedValueOnce(new Error('Upload fehlgeschlagen'));
-  await act(async () => { fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' })); });
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
   await advance();
   expect(screen.getByRole('header', { name: 'Welcher Buddy bist du?' })).toBeTruthy();
   expect(screen.getByText('Upload fehlgeschlagen')).toBeTruthy();
@@ -229,26 +229,26 @@ test('selects a personal photo and shows it in its tile before and after saving'
   (ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock).mockResolvedValue({ granted: true });
   (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({ canceled: false, assets: [{ uri: 'file:/personal.jpg', fileName: 'personal.jpg', mimeType: 'image/jpeg' }] });
   await openAvatarStep();
-  await act(async () => { fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' })); });
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
   expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
   expect(screen.getByRole('radio', { name: 'Kein Avatar' })).not.toBeChecked();
   expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: 'file:/personal.jpg' });
   await advance();
-  fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
   expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
   expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: 'https://example.com/new.png' });
 });
 
 test('reselects the existing provider photo after switching to another option without picking or uploading again', async () => {
   await openAvatarStep();
-  fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
   expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: mockClaims.picture });
-  fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
   expect(ImagePicker.launchImageLibraryAsync).not.toHaveBeenCalled();
   expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
-  fireEvent.press(screen.getByRole('radio', { name: 'Kein Avatar' }));
-  fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Kein Avatar' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
   expect(ImagePicker.launchImageLibraryAsync).not.toHaveBeenCalled();
   await advance();
   expect(uploadProfileImage).not.toHaveBeenCalled();
@@ -259,11 +259,11 @@ test('reselects the existing provider photo after switching to another option wi
 test('reselects a picked photo after saving without uploading it again', async () => {
   (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({ canceled: false, assets: [{ uri: 'file:/personal.jpg', fileName: 'personal.jpg', mimeType: 'image/jpeg' }] });
   await openAvatarStep();
-  await act(async () => { fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' })); });
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
   await advance();
-  fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
-  fireEvent.press(screen.getByRole('radio', { name: 'Luchs' }));
-  fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Luchs' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
   expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
   expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: 'https://example.com/new.png' });
   await advance();
@@ -277,15 +277,15 @@ test('offers a profile picture that loads late as the existing photo', async () 
   const view = await renderOnboarding();
   await openProfileSetup();
   mockAuth.currentUserProfile = { ...mockProfile, picture: 'https://example.com/late.png' };
-  await view.rerenderAsync(
+  await view.rerender(
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
       <OnboardingScreen />
     </SafeAreaProvider>
   );
   await advance();
-  fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
   expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: 'https://example.com/late.png' });
-  fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
   expect(ImagePicker.launchImageLibraryAsync).not.toHaveBeenCalled();
   expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
 });
@@ -294,9 +294,9 @@ test('canceling the photo picker preserves the selected photo', async () => {
   (ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock).mockResolvedValue({ granted: true });
   (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({ canceled: true });
   await openAvatarStep();
-  fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
-  fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
-  await act(async () => { fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' })); });
+  await fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
   expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
   expect(screen.getByRole('radio', { name: 'Fuchs' })).not.toBeChecked();
@@ -310,9 +310,9 @@ test('refreshes inactive friends and profile caches after sending an onboarding 
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
   await advance('Wanderbuddies finden');
-  fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'buddy');
+  await fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'buddy');
   await screen.findByText('Wanderbuddy');
-  await act(async () => { fireEvent.press(screen.getByText('Anfrage')); });
+  await fireEvent.press(screen.getByText('Anfrage'));
   expect(createFriendRequest).toHaveBeenCalledWith('token', 'buddy');
   expect(mockQueryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['friends', 'test-user'], refetchType: 'all' });
   expect(mockQueryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['profile'], refetchType: 'all' });
@@ -326,9 +326,9 @@ test('onboarding marks the current user as Du and prevents self requests', async
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
   await advance('Wanderbuddies finden');
-  fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'Alex');
+  await fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'Alex');
   await screen.findByText('Du');
-  fireEvent.press(screen.getByText('Du'));
+  await fireEvent.press(screen.getByText('Du'));
   expect(createFriendRequest).not.toHaveBeenCalled();
 });
 
@@ -340,7 +340,7 @@ test('onboarding shows persisted requests with the shared recall action', async 
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
   expect(screen.getByText('Wanderbuddy')).toBeTruthy();
-  fireEvent.press(screen.getByText('Zurueckrufen'));
+  await fireEvent.press(screen.getByText('Zurueckrufen'));
   const confirmation = jest.mocked(Alert.alert).mock.calls.find((call) => call[0] === 'Anfrage zurueckrufen?');
   await act(async () => { confirmation![2]!.find((button) => button.text === 'Zurueckrufen')!.onPress!(); });
   expect(removeFriendship).toHaveBeenCalledWith('token', 'friendship');
@@ -388,7 +388,7 @@ test('the sample tour can be skipped and the profile steps still follow', async 
   await advance('Beispielrunde überspringen');
   expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
   expect(progressMax()).toBe(6);
-  fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
   expect(progressMax()).toBe(7);
   await advance('Beispielrunde ansehen');
   await advance('Beispielrunde überspringen');
@@ -406,11 +406,17 @@ test('a lost session during a profile step returns to the start instead of stran
   const unauthorized = Object.assign(new Error('expired'), { name: 'UnauthorizedError' });
   (updateCurrentUserProfile as jest.Mock).mockRejectedValueOnce(unauthorized);
   mockAuth.logout.mockImplementationOnce(async () => { mockAuth.isAuthenticated = false; mockAuth.canPerformWrites = false; });
-  await renderOnboarding();
+  const view = await renderOnboarding();
   await advance('Beispielrunde überspringen');
-  fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), 'Neu');
+  await fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), 'Neu');
   await advance();
   expect(mockAuth.logout).toHaveBeenCalled();
+  // The real auth context re-renders its consumers after logout.
+  await view.rerender(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
+      <OnboardingScreen />
+    </SafeAreaProvider>
+  );
   expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeTruthy();
 });
@@ -431,7 +437,7 @@ test('returning accounts can still opt into profile setup from the plan step and
   expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'a', style: null }, 'test-user');
   expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
   expect(progressMax()).toBe(7);
-  fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
   expect(progressMax()).toBe(2);
 });
 
@@ -453,7 +459,7 @@ test('friend search closes when the session is lost', async () => {
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
   await advance('Wanderbuddies finden');
-  await act(async () => { fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'buddy'); });
+  await fireEvent.changeText(screen.getByPlaceholderText('Name oder Nutzername suchen'), 'buddy');
   expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
   expect(screen.queryByPlaceholderText('Name oder Nutzername suchen')).toBeNull();
   mockAuth.logout.mockReset();
@@ -499,7 +505,7 @@ test('the scanner closes when the session is lost', async () => {
   await advance('Stempelheft per Kamera erfassen');
   mockAuth.isAuthenticated = false;
   mockAuth.canPerformWrites = false;
-  await view.rerenderAsync(
+  await view.rerender(
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
       <OnboardingScreen />
     </SafeAreaProvider>

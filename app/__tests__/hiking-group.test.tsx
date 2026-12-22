@@ -106,34 +106,34 @@ describe('HikingGroupProvider', () => {
     };
   });
 
-  it('keeps only accepted overview friends selectable and adds self only to groupUserIds', () => {
-    renderGroup();
+  it('keeps only accepted overview friends selectable and adds self only to groupUserIds', async () => {
+    await renderGroup();
 
     expect(readText('selected-friend-ids')).toBe('');
     expect(readText('group-user-ids')).toBe('user-1');
     expect(readText('member-ids')).toBe('friend-1,friend-2');
 
-    fireEvent.press(screen.getByTestId('add-unknown'));
+    await fireEvent.press(screen.getByTestId('add-unknown'));
     expect(readText('selected-friend-ids')).toBe('');
 
-    fireEvent.press(screen.getByTestId('add-friend-1'));
-    fireEvent.press(screen.getByTestId('toggle-friend-2'));
+    await fireEvent.press(screen.getByTestId('add-friend-1'));
+    await fireEvent.press(screen.getByTestId('toggle-friend-2'));
 
     expect(readText('selected-friend-ids')).toBe('friend-1,friend-2');
     expect(readText('selected-member-ids')).toBe('friend-1,friend-2');
     expect(readText('group-user-ids')).toBe('user-1,friend-1,friend-2');
 
-    fireEvent.press(screen.getByTestId('remove-friend-1'));
+    await fireEvent.press(screen.getByTestId('remove-friend-1'));
     expect(readText('selected-friend-ids')).toBe('friend-2');
 
-    fireEvent.press(screen.getByTestId('clear-group'));
+    await fireEvent.press(screen.getByTestId('clear-group'));
     expect(readText('selected-friend-ids')).toBe('');
     expect(readText('group-user-ids')).toBe('user-1');
   });
 
   it('resets the transient selection when the authenticated user changes', async () => {
-    const view = renderGroup();
-    fireEvent.press(screen.getByTestId('add-friend-1'));
+    const view = await renderGroup();
+    await fireEvent.press(screen.getByTestId('add-friend-1'));
     expect(readText('selected-friend-ids')).toBe('friend-1');
 
     mockAuthState = {
@@ -149,7 +149,7 @@ describe('HikingGroupProvider', () => {
       isPending: false,
       isFetching: false,
     };
-    view.rerender(
+    await view.rerender(
       <HikingGroupProvider>
         <GroupHarness />
       </HikingGroupProvider>
@@ -163,8 +163,8 @@ describe('HikingGroupProvider', () => {
   });
 
   it('clears selection and implicit self on logout', async () => {
-    const view = renderGroup();
-    fireEvent.press(screen.getByTestId('toggle-friend-2'));
+    const view = await renderGroup();
+    await fireEvent.press(screen.getByTestId('toggle-friend-2'));
     expect(readText('group-user-ids')).toBe('user-1,friend-2');
 
     mockAuthState = {
@@ -177,7 +177,7 @@ describe('HikingGroupProvider', () => {
       isPending: false,
       isFetching: false,
     };
-    view.rerender(
+    await view.rerender(
       <HikingGroupProvider>
         <GroupHarness />
       </HikingGroupProvider>

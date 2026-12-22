@@ -55,8 +55,8 @@ describe('list image after saving a tour', () => {
   };
 
   function respondToSave(idListTravelTimes: string, image: () => Promise<unknown>) {
-    const fetchMock = jest.fn((url: unknown) => String(url).includes('/tour-preview/')
-      ? image()
+    const fetchMock = jest.fn(async (url: unknown) => String(url).includes('/tour-preview/')
+      ? await image()
       : Promise.resolve({ ok: true, status: 200, json: async () => ({ ID: 'tour', idListTravelTimes, path }) }));
     global.fetch = fetchMock as unknown as typeof fetch;
     return () => fetchMock.mock.calls.map(([url]) => String(url));

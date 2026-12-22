@@ -87,16 +87,16 @@ describe('web map primitives', () => {
     }
   });
 
-  it('keeps one geolocation watch, calls the newest callback, and deduplicates coordinates', () => {
+  it('keeps one geolocation watch, calls the newest callback, and deduplicates coordinates', async () => {
     const firstCallback = jest.fn();
     const newestCallback = jest.fn();
-    const view = render(
+    const view = await render(
       <MapView onUserLocationChange={firstCallback} showsUserLocation />
     );
 
     expect(watchPosition).toHaveBeenCalledTimes(1);
 
-    view.rerender(
+    await view.rerender(
       <MapView onUserLocationChange={newestCallback} showsUserLocation />
     );
 
@@ -110,7 +110,7 @@ describe('web map primitives', () => {
       },
     } as GeolocationPosition;
 
-    act(() => {
+    await act(() => {
       reportPosition(firstPosition);
     });
 
@@ -125,64 +125,64 @@ describe('web map primitives', () => {
       },
     });
 
-    act(() => {
+    await act(() => {
       reportPosition(firstPosition);
     });
 
     expect(newestCallback).toHaveBeenCalledTimes(1);
 
-    view.unmount();
+    await view.unmount();
 
     expect(clearWatch).toHaveBeenCalledTimes(1);
     expect(clearWatch).toHaveBeenCalledWith(73);
   });
 
-  it('turns gestures off for a still preview and leaves other maps unchanged', () => {
+  it('turns gestures off for a still preview and leaves other maps unchanged', async () => {
     const gestures = ['dragging', 'touchZoom', 'doubleClickZoom', 'boxZoom', 'keyboard', 'scrollWheelZoom'];
     const lastProps = () => mockMapContainer.mock.lastCall?.[0] as Record<string, unknown>;
 
-    render(<MapView />);
+    await render(<MapView />);
     gestures.forEach((gesture) => expect(lastProps()[gesture]).toBe(true));
     expect(lastProps().className).not.toContain('hwb-map-still');
 
-    render(<MapView interactive={false} />);
+    await render(<MapView interactive={false} />);
     gestures.forEach((gesture) => expect(lastProps()[gesture]).toBe(false));
     expect(lastProps().className).toContain('hwb-map-still');
   });
 
-  it('adds the warning badge while preserving the marker number and escaping image attributes', () => {
-    render(<Marker noticeBadge coordinate={{ latitude: 51.75, longitude: 10.61 }} pinColor="#2e6b4b">146</Marker>);
+  it('adds the warning badge while preserving the marker number and escaping image attributes', async () => {
+    await render(<Marker noticeBadge coordinate={{ latitude: 51.75, longitude: 10.61 }} pinColor="#2e6b4b">146</Marker>);
     const css = mockDivIcon.mock.calls[0][0] as { html: string };
     expect(css.html).toContain('⚡');
     expect(css.html).toContain('146');
-    render(<Marker noticeBadge coordinate={{ latitude: 51.76, longitude: 10.62 }} image={{ uri: 'https://example.test/pin.png?name="quoted"' }} />);
+    await render(<Marker noticeBadge coordinate={{ latitude: 51.76, longitude: 10.62 }} image={{ uri: 'https://example.test/pin.png?name="quoted"' }} />);
     const image = mockDivIcon.mock.calls[1][0] as { html: string };
     expect(image.html).toContain('<img');
     expect(image.html).toContain('&quot;quoted&quot;');
     expect(image.html).toContain('⚡');
   });
 
-  it('keeps the number, star and notice when selecting a special stamp', () => {
+  it('keeps the number, star and notice when selecting a special stamp', async () => {
     const props = { coordinate: { latitude: 51.7, longitude: 10.6 }, pinColor: '#aa806b' };
-    const view = render(<Marker {...props} pinType="regular">9900</Marker>);
+    const view = await render(<Marker {...props} pinType="regular">9900</Marker>);
     expect((mockDivIcon.mock.calls[0][0] as { html: string }).html).not.toContain('hwb-marker-star');
-    view.rerender(<Marker {...props} pinType="special" selected noticeBadge>9900</Marker>);
+    await view.rerender(<Marker {...props} pinType="special" selected noticeBadge>9900</Marker>);
     const { html } = mockDivIcon.mock.calls.at(-1)![0] as { html: string };
     for (const token of ['9900', 'hwb-marker-star', 'hwb-marker-outline', '⚡']) expect(html).toContain(token);
   });
 
-  it('keeps the blue P inside the selection outline for parking', () => {
-    render(<Marker coordinate={{ latitude: 51.7, longitude: 10.6 }} pinType="parking" pinColor="#2f7dd7" selected>P</Marker>);
+  it('keeps the blue P inside the selection outline for parking', async () => {
+    await render(<Marker coordinate={{ latitude: 51.7, longitude: 10.6 }} pinType="parking" pinColor="#2f7dd7" selected>P</Marker>);
     const { html } = mockDivIcon.mock.calls.at(-1)![0] as { html: string };
     for (const token of ['>P<', '#2f7dd7', 'hwb-marker-outline']) expect(html).toContain(token);
     expect(html).not.toContain('hwb-marker-star');
   });
 
-  it('highlights selection above other pins and restores the normal icon on close', () => {
+  it('highlights selection above other pins and restores the normal icon on close', async () => {
     const props = { coordinate: { latitude: 51.7, longitude: 10.6 }, pinColor: '#123abc', zIndex: 12 };
-    const view = render(<Marker {...props}>SEL</Marker>);
+    const view = await render(<Marker {...props}>SEL</Marker>);
     const normal = mockLeafletMarker.mock.calls.at(-1)![0] as { icon: unknown; zIndexOffset: number };
-    view.rerender(<Marker {...props} selected>SEL</Marker>);
+    await view.rerender(<Marker {...props} selected>SEL</Marker>);
     const selected = mockLeafletMarker.mock.calls.at(-1)![0] as typeof normal;
     expect(selected.zIndexOffset).toBeGreaterThan(10000);
     expect(selected.icon).not.toBe(normal.icon);
@@ -191,13 +191,13 @@ describe('web map primitives', () => {
     expect(icon.html).toContain('fill="#ea4335"');
     expect(icon.html).toContain('<circle fill="#a50e0e"');
     expect(icon.html).not.toContain('SEL');
-    view.rerender(<Marker {...props}>SEL</Marker>);
+    await view.rerender(<Marker {...props}>SEL</Marker>);
     expect(mockLeafletMarker.mock.calls.at(-1)![0]).toEqual(expect.objectContaining(normal));
   });
 
-  it('activates individual keyboard targets once for Enter and Space', () => {
+  it('activates individual keyboard targets once for Enter and Space', async () => {
     const onPress = jest.fn();
-    render(<Marker coordinate={{ latitude: 51.8, longitude: 10.6 }} onPress={onPress}>9</Marker>);
+    await render(<Marker coordinate={{ latitude: 51.8, longitude: 10.6 }} onPress={onPress}>9</Marker>);
     const { eventHandlers } = mockLeafletMarker.mock.calls[0][0] as {
       eventHandlers: { keydown: (event: { originalEvent: Partial<KeyboardEvent> }) => void };
     };
@@ -211,23 +211,23 @@ describe('web map primitives', () => {
   });
 
   it('uses raster tiles without loading GL and cleans up when changing renderer', async () => {
-    render(<MapView />);
+    await render(<MapView />);
     const container = mockMapContainer.mock.calls[0][0] as { children: React.ReactNode };
     const basemap = React.Children.toArray(container.children).find(
       child => React.isValidElement(child) && typeof child.type === 'function' && child.type.name === 'OpenFreeMapLayer'
     ) as React.ReactElement<{ styleId: 'raster' | 'standard' }>;
-    const layer = render(React.cloneElement(basemap, { styleId: 'raster' }));
+    const layer = await render(React.cloneElement(basemap, { styleId: 'raster' }));
     expect(loadWebMaplibre).not.toHaveBeenCalled();
     expect(mockMaplibreGL).not.toHaveBeenCalled();
     expect(mockTileLayer).toHaveBeenCalledWith('https://tile.openstreetmap.org/{z}/{x}/{y}.png', expect.objectContaining({
       detectRetina: false, updateWhenIdle: true, updateWhenZooming: false, keepBuffer: 1,
     }));
     const raster = mockTileLayer.mock.results[0].value.addTo.mock.results[0].value;
-    await act(async () => { layer.rerender(React.cloneElement(basemap, { styleId: 'standard' })); });
+    await layer.rerender(React.cloneElement(basemap, { styleId: 'standard' }));
     expect(raster.remove).toHaveBeenCalledTimes(1);
     expect(mockMaplibreGL).toHaveBeenCalledTimes(1);
     const vector = mockMaplibreGL.mock.results[0].value.addTo.mock.results[0].value;
-    layer.unmount();
+    await layer.unmount();
     expect(vector.remove).toHaveBeenCalledTimes(1);
   });
 
@@ -236,14 +236,14 @@ describe('web map primitives', () => {
     jest.mocked(loadWebMaplibre).mockReturnValueOnce(new Promise<void>((resolve) => {
       finishLoading = resolve;
     }));
-    render(<MapView />);
+    await render(<MapView />);
     const container = mockMapContainer.mock.calls[0][0] as { children: React.ReactNode };
     const basemap = React.Children.toArray(container.children).find(
       child => React.isValidElement(child) && typeof child.type === 'function' && child.type.name === 'OpenFreeMapLayer'
     ) as React.ReactElement<{ styleId: 'raster' | 'standard' }>;
-    const layer = render(React.cloneElement(basemap, { styleId: 'standard' }));
+    const layer = await render(React.cloneElement(basemap, { styleId: 'standard' }));
     expect(loadWebMaplibre).toHaveBeenCalledTimes(1);
-    layer.rerender(React.cloneElement(basemap, { styleId: 'raster' }));
+    await layer.rerender(React.cloneElement(basemap, { styleId: 'raster' }));
     await act(async () => { finishLoading(); });
     expect(mockTileLayer).toHaveBeenCalledTimes(1);
     expect(mockMaplibreGL).not.toHaveBeenCalled();
@@ -253,12 +253,12 @@ describe('web map primitives', () => {
     const originalRatio = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
     Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: devicePixelRatio });
     try {
-      render(<MapView />);
+      await render(<MapView />);
       const container = mockMapContainer.mock.calls[0][0] as { children: React.ReactNode };
       const basemap = React.Children.toArray(container.children).find(
         (child) => React.isValidElement(child) && typeof child.type === 'function' && child.type.name === 'OpenFreeMapLayer'
       );
-      const layer = render(basemap as React.ReactElement);
+      const layer = await render(basemap as React.ReactElement);
       await act(async () => {});
       expect(mockMaplibreGL).toHaveBeenCalledWith(expect.objectContaining({
         pixelRatio: Math.min(devicePixelRatio, 1.5),
@@ -266,7 +266,7 @@ describe('web map primitives', () => {
         style: 'https://tiles.openfreemap.org/styles/liberty',
       }));
       const { remove } = mockMaplibreGL.mock.results[0].value.addTo.mock.results[0].value;
-      layer.unmount();
+      await layer.unmount();
       expect(remove).toHaveBeenCalledTimes(1);
     } finally {
       if (originalRatio) Object.defineProperty(window, 'devicePixelRatio', originalRatio);
@@ -276,7 +276,7 @@ describe('web map primitives', () => {
 
   it('uses the profile preference for the basemap and attribution without an inline selector', async () => {
     await setMapStylePreference('standard');
-    render(<MapView />);
+    await render(<MapView />);
     await act(async () => { await setMapStylePreference('walking'); });
     const props = mockMapContainer.mock.calls[mockMapContainer.mock.calls.length - 1][0] as { children: React.ReactNode };
     const children = React.Children.toArray(props.children).filter(React.isValidElement);
@@ -288,7 +288,7 @@ describe('web map primitives', () => {
     await act(async () => { await setMapStylePreference('standard'); });
   });
 
-  it('moves the credits above whatever covers the map bottom and back', () => {
+  it('moves the credits above whatever covers the map bottom and back', async () => {
     const values = new Map<string, string>();
     const container = { style: {
       setProperty: (name: string, value: string) => values.set(name, value),
@@ -301,22 +301,22 @@ describe('web map primitives', () => {
     };
     const listeners = ['addEventListener', 'removeEventListener'] as const;
     const originals = listeners.map(key => Object.getOwnPropertyDescriptor(window, key));
-    const view = render(<MapView attributionPlacement="below-zoom" />);
+    const view = await render(<MapView attributionPlacement="below-zoom" />);
     try {
       Object.assign(window, { addEventListener: jest.fn(), removeEventListener: jest.fn() });
       const props = mockMapContainer.mock.calls[mockMapContainer.mock.calls.length - 1][0] as { children: React.ReactNode };
       const bridge = React.Children.toArray(props.children).find((child) => React.isValidElement(child) &&
         typeof child.type === 'function' && child.type.name === 'MapInstanceBridge') as React.ReactElement<{ onMapReady: (map: unknown) => void }>;
-      act(() => bridge.props.onMapReady(map));
+      await act(() => bridge.props.onMapReady(map));
       expect(values.has('--hwb-attribution-bottom')).toBe(false);
 
-      view.rerender(<MapView attributionPlacement="below-zoom" attributionBottomOffset={286} />);
+      await view.rerender(<MapView attributionPlacement="below-zoom" attributionBottomOffset={286} />);
       expect(values.get('--hwb-attribution-bottom')).toBe('286px');
 
-      view.rerender(<MapView attributionPlacement="below-zoom" />);
+      await view.rerender(<MapView attributionPlacement="below-zoom" />);
       expect(values.has('--hwb-attribution-bottom')).toBe(false);
     } finally {
-      view.unmount();
+      await view.unmount();
       listeners.forEach((key, index) => {
         const original = originals[index];
         if (original) Object.defineProperty(window, key, original);

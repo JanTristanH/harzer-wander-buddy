@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo, Share } from "react-native";
 import TourScreenView from "@/components/tour-screen";
 // The stock mock returns a new shared value on every render, resetting the sheet.
@@ -109,40 +109,41 @@ beforeEach(() => {
     .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
     .mockResolvedValue(true);
 });
-test("back returns to the existing tour list without replacing it", () => {
-  render(<TourScreen />);
-  fireEvent.press(screen.getByLabelText("Zurück zu Touren"));
+test("back returns to the existing tour list without replacing it", async () => {
+  await render(<TourScreen />);
+  await fireEvent.press(screen.getByLabelText("Zurück zu Touren"));
   expect(mockBack).toHaveBeenCalledTimes(1);
   expect(mockReplace).not.toHaveBeenCalled();
 });
-test("back also preserves the list while the tour is loading", () => {
+test("back also preserves the list while the tour is loading", async () => {
   mockLoading = true;
-  render(<TourScreen />);
-  fireEvent.press(screen.getByText("Zurück zu Touren"));
+  await render(<TourScreen />);
+  await fireEvent.press(screen.getByText("Zurück zu Touren"));
   expect(mockBack).toHaveBeenCalledTimes(1);
   expect(mockReplace).not.toHaveBeenCalled();
 });
-test("a direct link without history falls back to the tours tab", () => {
+test("a direct link without history falls back to the tours tab", async () => {
   mockCanGoBack.mockReturnValue(false);
-  render(<TourScreen />);
-  fireEvent.press(screen.getByLabelText("Zurück zu Touren"));
+  await render(<TourScreen />);
+  await fireEvent.press(screen.getByLabelText("Zurück zu Touren"));
   expect(mockReplace).toHaveBeenCalledWith("/tours");
   expect(mockBack).not.toHaveBeenCalled();
 });
-test("the return action on a tour without directions also uses history", () => {
+test("the return action on a tour without directions also uses history", async () => {
   mockUser = "bob";
-  render(<TourScreen />);
-  fireEvent.press(screen.getByText("Zurück zu Touren"));
+  await render(<TourScreen />);
+  await fireEvent.press(screen.getByText("Zurück zu Touren"));
   expect(mockBack).toHaveBeenCalledTimes(1);
   expect(mockReplace).not.toHaveBeenCalled();
 });
-test("readers can share the tour directly without opening the menu", () => {
+test("readers can share the tour directly without opening the menu", async () => {
   mockUser = "bob";
   const share = jest.spyOn(Share, "share").mockResolvedValue({
     action: Share.sharedAction,
+    activityType: undefined,
   });
-  render(<TourScreen />);
-  fireEvent.press(screen.getByLabelText("Tour teilen"));
+  await render(<TourScreen />);
+  await fireEvent.press(screen.getByLabelText("Tour teilen"));
   expect(share).toHaveBeenCalledWith({
     title: "Waldrunde",
     message: expect.stringMatching(/^Waldrunde\nhttps:/),
@@ -150,122 +151,120 @@ test("readers can share the tour directly without opening the menu", () => {
   });
   share.mockRestore();
 });
-test("outside taps dismiss the menu and cancel delete confirmation", () => {
-  render(<TourScreen />);
-  const open = () => fireEvent.press(screen.getByLabelText("Touraktionen"));
-  const dismiss = () => fireEvent.press(screen.getByLabelText("Touraktionen schließen"));
-  open();
-  dismiss();
+test("outside taps dismiss the menu and cancel delete confirmation", async () => {
+  await render(<TourScreen />);
+  const open = async () => await fireEvent.press(screen.getByLabelText("Touraktionen"));
+  const dismiss = async () => await fireEvent.press(screen.getByLabelText("Touraktionen schließen"));
+  await open();
+  await dismiss();
   expect(screen.queryByText("Tour löschen")).toBeNull();
-  open();
-  fireEvent.press(screen.getByText("Tour löschen"));
+  await open();
+  await fireEvent.press(screen.getByText("Tour löschen"));
   expect(screen.getByText("Tour endgültig löschen")).toBeTruthy();
-  dismiss();
+  await dismiss();
   expect(mockDelete).not.toHaveBeenCalled();
-  open();
-  fireEvent.press(screen.getByLabelText("Tour als GPX exportieren"));
+  await open();
+  await fireEvent.press(screen.getByLabelText("Tour als GPX exportieren"));
   expect(screen.getByText("Verbundene Route")).toBeTruthy();
 });
 test.each([undefined, "  ", "Alice", "alice@example.org", "123456", "f9be2748-c514-425e-9081-c3324a1fefec"])(
   "hides missing or technical creator names (%s)",
-  (name) => {
+  async (name) => {
     mockUser = "bob";
     mockCreatorName = name;
-    render(<TourScreen />);
+    await render(<TourScreen />);
     expect(screen.getByText("Unbekannt")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Unbekannt" })).toBeNull();
   },
 );
-test.each(["alice", "bob"])("shows the creator photo and falls back on error for %s", (user) => {
+test.each(["alice", "bob"])("shows the creator photo and falls back on error for %s", async (user) => {
   mockUser = user;
   mockCreatorName = "Anna Berg";
   mockPicture = "https://example.test/anna.jpg";
-  render(<TourScreen />);
+  await render(<TourScreen />);
   expect(screen.queryByText("AB")).toBeNull();
-  fireEvent(screen.getByTestId("tour-creator-avatar"), "error");
+  await fireEvent(screen.getByTestId("tour-creator-avatar"), "error");
   expect(screen.getByText("AB")).toBeTruthy();
 });
-test.each([true, false])("readers see the creator without edit or delete access (writes: %s)", (writes) => {
+test.each([true, false])("readers see the creator without edit or delete access (writes: %s)", async (writes) => {
   mockWrites = writes;
   mockCreatorName = "  Anna Berg  ";
   mockUser = "bob";
-  render(<TourScreen />);
+  await render(<TourScreen />);
   expect(screen.getByText("AB")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Anna Berg" }).props.href).toBe("/profile/alice");
-  fireEvent.press(screen.getByLabelText("Touraktionen"));
+  await fireEvent.press(screen.getByLabelText("Touraktionen"));
   expect(screen.queryByText("Tour bearbeiten")).toBeNull();
   expect(screen.queryByText("Tour löschen")).toBeNull();
 });
-test("the owner name opens the standalone profile on the current stack", () => {
+test("the owner name opens the standalone profile on the current stack", async () => {
   mockCreatorName = "Anna Berg";
-  render(<TourScreen />);
+  await render(<TourScreen />);
 
   const link = screen.getByRole("link", { name: "Anna Berg (Du)" });
   expect(link.props.href).toBe("/own-profile");
   expect(link.props.push).toBe(true);
 });
 test("delete requires confirmation and cancel keeps the tour", async () => {
-  render(<TourScreen />);
-  fireEvent.press(screen.getByLabelText("Touraktionen"));
-  fireEvent.press(screen.getByText("Tour löschen"));
+  await render(<TourScreen />);
+  await fireEvent.press(screen.getByLabelText("Touraktionen"));
+  await fireEvent.press(screen.getByText("Tour löschen"));
   expect(mockDelete).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByText("Abbrechen"));
+  await fireEvent.press(screen.getByText("Abbrechen"));
   expect(mockDelete).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByLabelText("Touraktionen"));
-  fireEvent.press(screen.getByText("Tour löschen"));
-  await act(async () =>
-    fireEvent.press(screen.getByText("Tour endgültig löschen")),
-  );
+  await fireEvent.press(screen.getByLabelText("Touraktionen"));
+  await fireEvent.press(screen.getByText("Tour löschen"));
+  await fireEvent.press(screen.getByText("Tour endgültig löschen"));
   expect(mockDelete).toHaveBeenCalledTimes(1);
   expect(mockReplace).toHaveBeenCalledWith("/tours");
 });
-test("offline ownership does not enable writing and signed-out readers request login", () => {
+test("offline ownership does not enable writing and signed-out readers request login", async () => {
   mockWrites = false;
-  const view = render(<TourScreen />);
+  const view = await render(<TourScreen />);
   expect(screen.getByRole("link", { name: "Du" }).props.href).toBe("/own-profile");
   expect(
     screen.getByRole("button", { name: "Tour bearbeiten" }).props
       .accessibilityState.disabled,
   ).toBe(true);
-  view.unmount();
+  await view.unmount();
   mockAuthenticated = false;
   mockPicture = "https://example.test/anna.jpg";
-  render(<TourScreen />);
+  await render(<TourScreen />);
   expect(screen.queryByTestId("tour-creator-avatar")).toBeNull();
   expect(screen.getByText("Anmelden")).toBeTruthy();
   expect(screen.queryByTestId("tour-map-sheet")).toBeNull();
 });
 
-test("the collapsed tour leaves only the measured handle and actions above the map", () => {
+test("the collapsed tour leaves only the measured handle and actions above the map", async () => {
   mockWithRoute = true;
-  render(<TourScreen />);
+  await render(<TourScreen />);
   const handle = screen.getByTestId("tour-sheet-handle");
-  fireEvent(handle, "layout", { nativeEvent: { layout: { height: 54 } } });
-  fireEvent.press(screen.getByLabelText("Ganze Route anzeigen"));
+  await fireEvent(handle, "layout", { nativeEvent: { layout: { height: 54 } } });
+  await fireEvent.press(screen.getByLabelText("Ganze Route anzeigen"));
   expect(handle.props.accessibilityValue.now).toBe(54 + 115);
   expect(screen.queryByText("Waldrunde")).toBeNull();
-  fireEvent.press(handle);
+  await fireEvent.press(handle);
   expect(screen.getByText("Waldrunde")).toBeTruthy();
 });
 
-test("footer measurements preserve the selected sheet position", () => {
+test("footer measurements preserve the selected sheet position", async () => {
   mockWithRoute = true;
-  render(<TourScreen />);
+  await render(<TourScreen />);
   const handle = screen.getByTestId("tour-sheet-handle");
-  const resize = (height: number) =>
-    fireEvent(screen.getByTestId("tour-sheet-footer"), "layout", { nativeEvent: { layout: { height } } });
-  fireEvent.press(screen.getByLabelText("Ganze Route anzeigen"));
+  const resize = async (height: number) =>
+    await fireEvent(screen.getByTestId("tour-sheet-footer"), "layout", { nativeEvent: { layout: { height } } });
+  await fireEvent.press(screen.getByLabelText("Ganze Route anzeigen"));
   for (const height of [145, 190, 115]) {
-    resize(height);
+    await resize(height);
     expect(handle.props.accessibilityValue.now).toBe(52 + height);
     expect(screen.queryByText("Waldrunde")).toBeNull();
   }
-  fireEvent.press(handle);
-  fireEvent.press(handle);
-  resize(170);
+  await fireEvent.press(handle);
+  await fireEvent.press(handle);
+  await resize(170);
   expect(handle.props.accessibilityValue.now).toBe(handle.props.accessibilityValue.max);
 });
-test("stations show the editor's order badges, status and leg metrics without images", () => {
+test("stations show the editor's order badges, status and leg metrics without images", async () => {
   mockPoints = [
     { ID: "p", name: "Parkplatz am Wald", poiType: "parking", latitude: 51.7, longitude: 10.6 },
     { ID: "s", name: "Brocken", poiType: "stamp", stampNumber: "9", latitude: 51.8, longitude: 10.61 },
@@ -275,7 +274,7 @@ test("stations show the editor's order badges, status and leg metrics without im
     { rank: 2, travelTime: { fromPoi: "s", toPoi: "p", durationSeconds: 1500, distanceMeters: 2000, elevationGain: 5, elevationLoss: 140, positionString: "10.61;51.8;0;10.6;51.7;0" } },
     { rank: 1, travelTime: { fromPoi: "p", toPoi: "s", durationSeconds: 1801, distanceMeters: 2100, elevationGain: 150, elevationLoss: 10, positionString: "10.6;51.7;0;10.61;51.8;0" } },
   ];
-  render(<TourScreen />);
+  await render(<TourScreen />);
   expect(screen.getAllByTestId("tour-stop-order-badge").map((badge) => badge.props.children[1].props.children))
     .toEqual(["A", "B", "C"]);
   expect(screen.getByText("#9 · Brocken")).toBeTruthy();

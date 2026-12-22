@@ -1,5 +1,5 @@
-jest.mock('@react-navigation/native', () => ({
-  ...jest.requireActual('@react-navigation/native'),
+jest.mock('expo-router/react-navigation', () => ({
+  ...jest.requireActual('expo-router/react-navigation'),
   // Focus = mounted, blur = unmounted; the screens render without a navigator.
   useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(effect, [effect]),
   useScrollToTop: jest.fn(),
@@ -52,26 +52,26 @@ beforeEach(() => {
 afterEach(() => { jest.clearAllTimers(); jest.useRealTimers(); });
 
 it('allows native bulk recording while normal server writes remain disabled', async () => {
-  render(<StampsScreen />);
-  fireEvent(screen.getByTestId('stamp-list-item-stamp'), 'longPress');
+  await render(<StampsScreen />);
+  await fireEvent(screen.getByTestId('stamp-list-item-stamp'), 'longPress');
   const button = screen.getByText('Stempeln (1)'); expect(button).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Entfernen (0)' })).toBeDisabled();
-  fireEvent.press(button);
+  await fireEvent.press(button);
   await waitFor(() => expect(mockRecord).toHaveBeenCalledWith(stamp));
 });
 
-it('replaces a paused empty list with offline guidance and resumes loading on reconnect', () => {
+it('replaces a paused empty list with offline guidance and resumes loading on reconnect', async () => {
   mockOverview.mockReturnValue({ isPending: true, isPaused: true });
-  const view = render(<StampsScreen />);
+  const view = await render(<StampsScreen />);
   expect(screen.getByText('Stempelstellen offline nicht verfügbar')).toBeTruthy();
   expect(screen.queryByText('Stempelstellen werden geladen …')).toBeNull();
 
   mockOverview.mockReturnValue({ isPending: true, isPaused: false });
-  view.rerender(<StampsScreen />);
+  await view.rerender(<StampsScreen />);
   expect(screen.getByText('Stempelstellen werden geladen …')).toBeTruthy();
 
   mockOverview.mockReturnValue({ isPaused: true, data: { stamps: [stamp] } });
-  view.rerender(<StampsScreen />);
+  await view.rerender(<StampsScreen />);
   expect(screen.getByTestId('stamp-list-item-stamp')).toBeTruthy();
 });
 
@@ -82,60 +82,60 @@ function showProgress(visited: number) {
   mockOverview.mockReturnValue({ data: { stamps }, refetch: jest.fn() });
 }
 
-function advance(ms: number) {
-  act(() => { jest.advanceTimersByTime(ms); });
+async function advance(ms: number) {
+  await act(() => { jest.advanceTimersByTime(ms); });
 }
 
 it('counts and replays without rendering stamp rows on each frame', async () => {
   showProgress(150);
-  render(<StampsScreen />);
+  await render(<StampsScreen />);
   expect(screen.getByLabelText('150 von 222 besucht')).toBeTruthy();
   expect(screen.getByText('0 von 222 Stempelstellen')).toBeTruthy();
-  advance(500);
+  await advance(500);
   expect(mockRowRender).toHaveBeenCalled();
   mockRowRender.mockClear();
   const intermediate = screen.getByText(/ von 222 Stempelstellen/).props.children;
-  advance(1000);
+  await advance(1000);
   expect(screen.getByText(/ von 222 Stempelstellen/).props.children).not.toBe(intermediate);
   expect(mockRowRender).not.toHaveBeenCalled();
-  advance(2500);
+  await advance(2500);
   expect(screen.getByText('150 von 222 Stempelstellen')).toBeTruthy();
   expect(screen.getByText('68%')).toBeTruthy();
 
-  await act(async () => { screen.UNSAFE_getByType(RefreshControl).props.onRefresh(); });
+  await act(async () => { screen.container.queryAll((node) => Boolean(node.props.refreshControl))[0].props.refreshControl.props.onRefresh(); });
   expect(screen.getByText('0 von 222 Stempelstellen')).toBeTruthy();
-  advance(4000);
+  await advance(4000);
   expect(screen.getByText('150 von 222 Stempelstellen')).toBeTruthy();
 });
 
-it('shows visit changes immediately with reduced motion', () => {
+it('shows visit changes immediately with reduced motion', async () => {
   mockReducedMotion = true;
   showProgress(150);
-  const view = render(<StampsScreen />);
+  const view = await render(<StampsScreen />);
   expect(screen.getByText('150 von 222 Stempelstellen')).toBeTruthy();
   showProgress(149);
-  view.rerender(<StampsScreen />);
+  await view.rerender(<StampsScreen />);
   expect(screen.getByText('149 von 222 Stempelstellen')).toBeTruthy();
 });
 
 it.each([300, 900])('waits for both the final count and offline confirmation at %i ms', async (delay) => {
   showProgress(221);
-  const view = render(<StampsScreen />);
-  advance(4000);
-  fireEvent(screen.getByTestId('stamp-list-item-1'), 'longPress');
+  const view = await render(<StampsScreen />);
+  await advance(4000);
+  await fireEvent(screen.getByTestId('stamp-list-item-1'), 'longPress');
   expect(screen.queryByTestId('stamp-progress-hero')).toBeNull();
-  await act(async () => { fireEvent.press(screen.getByText('Stempeln (1)')); });
+  await fireEvent.press(screen.getByText('Stempeln (1)'));
   mockEntries = [{ stamp: { ...stamp, ID: '1' } }];
   showProgress(222);
-  view.rerender(<StampsScreen />);
+  await view.rerender(<StampsScreen />);
   await act(async () => { jest.advanceTimersByTime(STAMP_SELECTION_FILL_MS); });
   expect(screen.getByText('221 von 222 Stempelstellen')).toBeTruthy();
-  advance(delay);
+  await advance(delay);
   expect(mockPlay).not.toHaveBeenCalled();
   mockEntries = [];
-  view.rerender(<StampsScreen />);
+  await view.rerender(<StampsScreen />);
   if (delay < 650) expect(mockPlay).not.toHaveBeenCalled();
-  advance(Math.max(0, 700 - delay));
+  await advance(Math.max(0, 700 - delay));
   expect(screen.getByText('222 von 222 Stempelstellen')).toBeTruthy();
   expect(mockPlay).toHaveBeenCalledTimes(1);
 });
