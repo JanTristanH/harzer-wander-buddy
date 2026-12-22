@@ -1,0 +1,101 @@
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import React from 'react';
+
+import MapScreen from '@/app/(tabs)/map';
+
+const mockPlace = {
+  placeId: 'goslar', name: 'Goslar Markt', formattedAddress: 'Markt, Goslar', latitude: 51.9, longitude: 10.4,
+};
+const mockAnimateToRegion = jest.fn();
+
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(effect, [effect]),
+}));
+jest.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ invalidateQueries: jest.fn() }),
+}));
+jest.mock('@/components/maps/map-primitives', () => {
+  const mockReact = jest.requireActual('react');
+  const { View } = jest.requireActual('react-native');
+  const MockMap = mockReact.forwardRef(({ children }: { children?: React.ReactNode }, ref: React.Ref<unknown>) => {
+    mockReact.useImperativeHandle(ref, () => ({ animateToRegion: mockAnimateToRegion }));
+    return <View>{children}</View>;
+  });
+  MockMap.displayName = 'MockMap';
+  return { __esModule: true, default: MockMap, Marker: () => null };
+});
+jest.mock('@/lib/api', () => ({
+  fetchRouteMetrics: jest.fn(() => new Promise(() => undefined)),
+  searchPlacesByName: jest.fn(() => Promise.resolve([mockPlace])),
+}));
+jest.mock('@/lib/auth', () => {
+  const auth = { accessToken: 'token', canPerformWrites: true, isAuthenticated: true, logout: jest.fn() };
+  return { useAuth: () => auth, useIdTokenClaims: () => ({ sub: 'user' }) };
+});
+jest.mock('@/lib/auth-actions', () => ({ useRequireSignInAction: () => jest.fn() }));
+jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => ({ data: undefined }) }));
+jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOnline: true }) }));
+jest.mock('@/lib/hiking-group', () => {
+  const group = { groupUserIds: [], selectedFriendIds: [], selectedMembers: [] };
+  return { useHikingGroup: () => group };
+});
+jest.mock('@/lib/offline-visits', () => ({ useOfflineVisits: () => ({ isNative: false, canRecord: true }) }));
+jest.mock('@/lib/queries', () => {
+  const result = {
+    data: {
+      stamps: [
+        { ID: 'brocken', kind: 'open-stamp', number: '9', name: 'Brockenhaus', latitude: 51.8, longitude: 10.6 },
+        { ID: 'moltke', kind: 'open-stamp', number: '209', name: 'Moltkewarte', latitude: 51.5, longitude: 11.3 },
+      ],
+      parkingSpots: [],
+    },
+  };
+  return { queryKeys: {}, useMapDataQuery: () => result, useGuestMapDataQuery: () => result };
+});
+jest.mock('@/hooks/use-map-location', () => ({
+  useMapLocation: () => ({ locationState: 'denied', handleUserLocationChange: jest.fn(), locateMe: jest.fn() }),
+}));
+jest.mock('@/hooks/use-reduce-motion', () => ({ useReduceMotion: () => true }));
+jest.mock('@/components/group-selector', () => ({ GroupSelector: () => null }));
+jest.mock('@/components/group-stamp-dialog', () => ({ GroupStampDialog: () => null }));
+jest.mock('@/components/stamping-success-toast', () => ({ StampingSuccessToast: () => null }));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+const searchInput = () => screen.getByLabelText('Stempelstellen und Parkplätze suchen');
+
+function search(query: string) {
+  fireEvent(searchInput(), 'focus');
+  fireEvent.changeText(searchInput(), query);
+}
+
+describe('Map search focus', () => {
+  it('closes the open stamp sheet and shows only the newly chosen stamp', () => {
+    render(<MapScreen />);
+    search('Moltkewarte');
+    fireEvent.press(screen.getByText('209 • Moltkewarte'));
+    expect(screen.getByLabelText('209 • Moltkewarte. Details öffnen')).toBeTruthy();
+
+    fireEvent(searchInput(), 'focus');
+    expect(screen.queryByLabelText(/Moltkewarte\. /)).toBeNull();
+
+    fireEvent.changeText(searchInput(), 'Brockenhaus');
+    fireEvent.press(screen.getByText('9 • Brockenhaus'));
+    expect(screen.getByLabelText('9 • Brockenhaus. Details öffnen')).toBeTruthy();
+    expect(screen.queryByLabelText(/Moltkewarte\. /)).toBeNull();
+    expect(mockAnimateToRegion).toHaveBeenLastCalledWith(expect.objectContaining({ longitude: 10.6 }), 260);
+  });
+
+  it('closes the sheet of an external place but keeps the query', async () => {
+    render(<MapScreen />);
+    search('Goslar');
+    fireEvent.press(await screen.findByText('Goslar Markt'));
+    expect(screen.getByText('In Google Maps öffnen')).toBeTruthy();
+
+    fireEvent(searchInput(), 'focus');
+    expect(screen.queryByText('In Google Maps öffnen')).toBeNull();
+    expect(searchInput().props.value).toBe('Goslar Markt');
+  });
+});
