@@ -25,8 +25,6 @@ Im ersten Terminal ab Projektwurzel:
 ```bash
 cd backend/hwb
 npm ci
-# Nur falls npm das Installationsskript für sqlite3 ausgelassen hat
-(cd node_modules/sqlite3 && npm run install)
 export CDS_REQUIRES_DB_CREDENTIALS_URL="$(mktemp -d)/listing.sqlite"
 CDS_ENV=dev-basic NODE_ENV=development npm run deploy:sqlite
 CDS_ENV=dev-basic node util/seedPreviewBadges.js

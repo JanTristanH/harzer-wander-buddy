@@ -8,7 +8,7 @@ COPY backend/hwb/package*.json ./
 RUN npm ci --omit=dev --no-audit --no-fund \
     && rm -rf node_modules/@sap/cds-dk \
     && test ! -d node_modules/@sap/cds-dk \
-    && test ! -d node_modules/sqlite3 \
+    && test ! -d node_modules/@cap-js/sqlite \
     && node -e "require('@sap/cds')" \
     && npm cache clean --force
 
@@ -67,7 +67,8 @@ WORKDIR /usr/src/app
 COPY --chown=65532:65532 --from=backend-deps /usr/src/app/node_modules ./node_modules
 # .cdsrc.json keeps ssl.rejectUnauthorized in camelCase; CDS_* env vars would lowercase it.
 COPY --chown=65532:65532 backend/hwb/package.json backend/hwb/.cdsrc.json ./
-COPY --chown=65532:65532 backend/hwb/db/init.js ./db/init.js
+# CAP looks for init.js next to the model sources; the runtime model is srv/csn.json.
+COPY --chown=65532:65532 backend/hwb/db/init.js ./srv/init.js
 COPY --chown=65532:65532 backend/hwb/srv/*.js ./srv/
 COPY --chown=65532:65532 backend/hwb/catalogue/special-stamps.json backend/hwb/catalogue/special-stamp-key-aliases.json ./catalogue/
 COPY --chown=65532:65532 backend/hwb/catalogue/avatars ./catalogue/avatars

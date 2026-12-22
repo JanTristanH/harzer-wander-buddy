@@ -17,7 +17,7 @@ const server = cds.test('serve', 'all', '--in-memory');
 
 test('Users search returns isFriend without crashing', async () => {
   const db = await cds.connect.to('db');
-  const { ExternalUsers, Friendships } = db.entities('hwb.db');
+  const { ExternalUsers, Friendships } = cds.entities('hwb.db');
   const authorization = `Basic ${Buffer.from('alice:pass').toString('base64')}`;
 
   await INSERT.into(ExternalUsers).entries([
@@ -112,7 +112,7 @@ test('Users search returns isFriend without crashing', async () => {
 
 test('MyBlocks includes only names of profiles blocked by the caller', async () => {
   const db = await cds.connect.to('db');
-  const { ExternalUsers, UserBlocks } = db.entities('hwb.db');
+  const { ExternalUsers, UserBlocks } = cds.entities('hwb.db');
   await INSERT.into(ExternalUsers).entries({ ID: 'blocked', name: 'Lina', picture: 'private.png' });
   await INSERT.into(UserBlocks).entries([
     { fromUser: 'alice', toUser: 'blocked' },

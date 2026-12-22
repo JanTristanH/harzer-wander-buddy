@@ -34,7 +34,7 @@ test('the real Grenzweg special identities unlock only their own requirements; o
 
 test('the Grenzweg and Hexen-Stieg map themes cover every stamp of their badge rules', () => {
   const [columns, ...csv] = cds.parse.csv(readFileSync(path.join(__dirname, '../db/doNotDeploy-data/hwb.db.Stampboxes.csv'), 'utf8'));
-  const stamps = csv.map(row => Object.fromEntries(columns.map((key, i) => [key, row[i]])));
+  const stamps = csv.map(row => Object.fromEntries(columns.map((key, i) => [key, row[i] == null ? row[i] : String(row[i])])));
   // 9900 Grenzturm Rhoden belongs to the trail but, unlike the other three, not to the badge rule.
   const expected = [
     ['grenzweg', 'border', ['special-9900'], 24],
@@ -86,7 +86,7 @@ async function initialize(user, preview) {
 }
 test('admin initialization is explicit, serialized, idempotent and preserves existing catalog, visits and notices', async () => {
   const db = await cds.connect.to('db');
-  const { Stampboxes, Stampings, StampNotices } = db.entities('hwb.db');
+  const { Stampboxes, Stampings, StampNotices } = cds.entities('hwb.db');
   const legacy = '134ca494-5c84-4884-a694-88811fe50001';
   const regularId = '134ca494-5c84-4884-a694-88811fe50002';
   await INSERT.into(Stampboxes).entries([

@@ -59,10 +59,10 @@ async function seed() {
   const cds = require('@sap/cds');
   if (cds.env.profiles.includes('production') || !cds.env.profiles.includes('dev-basic'))
     throw new Error('Demo badges require the explicit dev-basic preview profile');
-  cds.model = await cds.load('db/schema.cds');
+  cds.model = cds.linked(await cds.load('db/schema.cds'));
+  const entities = cds.entities('hwb.db');
   const db = await cds.connect.to('db');
   const { SELECT, INSERT, UPSERT } = cds.ql;
-  const entities = cds.entities('hwb.db');
   const configuredAccounts = Object.keys(
     require('../package.json').cds.requires.auth['[dev-basic]'].users
   ).filter((id) => /@hwb\.de$/.test(id));

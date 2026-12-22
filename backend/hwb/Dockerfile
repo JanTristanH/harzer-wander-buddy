@@ -9,7 +9,7 @@ RUN --mount=type=cache,target=/root/.npm \
     NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-/run/secrets/proxy_ca} npm ci --omit=dev --no-audit --no-fund \
     && rm -rf node_modules/@sap/cds-dk \
     && test ! -d node_modules/@sap/cds-dk \
-    && test ! -d node_modules/sqlite3 \
+    && test ! -d node_modules/@cap-js/sqlite \
     && node -e "require('@sap/cds')"
 
 FROM backend-deps AS model-builder
@@ -47,7 +47,8 @@ ENV NODE_ENV=production
 WORKDIR /usr/src/app
 COPY --chown=65532:65532 --from=backend-deps /usr/src/app/node_modules ./node_modules
 COPY --chown=65532:65532 package.json ./
-COPY --chown=65532:65532 db/init.js ./db/init.js
+# CAP looks for init.js next to the model sources; the runtime model is srv/csn.json.
+COPY --chown=65532:65532 db/init.js ./srv/init.js
 COPY --chown=65532:65532 srv/*.js ./srv/
 COPY --chown=65532:65532 catalogue/special-stamps.json catalogue/special-stamp-key-aliases.json ./catalogue/
 COPY --chown=65532:65532 catalogue/avatars ./catalogue/avatars
