@@ -216,12 +216,12 @@ faire Queue und physische Places-Cache-Bereinigung aus PR 63 bleiben erhalten.
   Secret, verifizierter Absender, SPF/DKIM/DMARC, Bestätigungs-/Recovery-Templates (deutsche Vorlagen und Einspielweg:
   [Kontomails](supabase-auth-mails.md)),
   Redirects, Rate Limits, Bounce-/Zustelltests. Supabase-Standardversand ist auf
-  Teamadressen und derzeit 2 Mails/Stunde beschränkt, ohne Zustell-SLA. STRATO ist
-  ausschließlich für Betreiber-Mail/Domain bestätigt, nicht als Auth-SMTP.
+  Teamadressen und derzeit 2 Mails/Stunde beschränkt, ohne Zustell-SLA. Seit
+  Dezember 2026 versendet laut Betreiber Resend; STRATO bleibt für Domain und Postfach.
 - [ ] Für den gewählten Maildienst Vertragspartei/DPA, Region, Supporttransfers,
   Unterauftragsverarbeiter, Message-/Event-Aufbewahrung und Löschfristen festhalten;
-  Vertragsregister und Rechtstexte **vor** Aktivierung ergänzen. Kein Anbieter wurde
-  hier gebucht oder als eingerichtet behauptet.
+  Vertragsregister und Rechtstexte **vor** Aktivierung ergänzen. Für Resend
+  ergänzt: [Vertragsregister](provider-contracts-free.md).
 - [ ] Free-Betrieb budgetieren/überwachen: veröffentlichter Free-Umfang am
   6. November: 50.000 MAU, 500 MB DB, 5 GB Egress plus 5 GB Cached Egress,
   1 GB File Storage, zwei aktive Projekte, Pause nach einer Woche Inaktivität,

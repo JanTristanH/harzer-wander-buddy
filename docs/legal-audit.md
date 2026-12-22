@@ -88,7 +88,8 @@ Der Betreiber hat am 13. Oktober 2026 Auth0 Free (US-4), Supabase Free (eu-west-
 | Supabase Free | PostgreSQL-Datenbank; eu-west-2 ist London, Vereinigtes Königreich | API-/Datenbanklogs: 1 Tag. Projekt-Backups/PITR sind nicht aktiviert; kein pauschaler 7-Tage-Backup-Zyklus für diesen Free-Tarif behauptet |
 | Google Cloud Run | App-Backend; europe-west1 ist Belgien | Anwendungs-/Dienstlogs im Logging-Standardbucket: 30 Tage; bestimmte administrative Audit-/Systemereignisse im Pflichtbucket: 400 Tage |
 | GitHub Pages | Separate Informationswebsite | Website-Datenschutzerklärung separat an GitHubs Verarbeitung ausrichten |
-| STRATO | Domain und E-Mail, kein Hosting des App-Backends | E-Mail-Kommunikation separat von App-Datenbank und Cloud-Run-Protokollen behandeln |
+| Resend | Versand der Konto-E-Mails für Supabase Auth; Speicherung in den USA | E-Mail- und Logdaten laut Anbieter: 30 Tage |
+| STRATO | Domain und E-Mail-Postfach, kein Hosting des App-Backends | E-Mail-Kommunikation separat von App-Datenbank und Cloud-Run-Protokollen behandeln |
 
 Quellen: [Auth0 Regionen](https://auth0.com/docs/get-started/auth0-overview/create-tenants), [Auth0 Free-Logfrist](https://auth0.com/pricing), [Auth0 Löschung und Offline-Sicherungen](https://support.auth0.com/center/s/article/When-a-user-is-deleted-is-their-data-removed), [Supabase Regionen](https://supabase.com/docs/guides/platform/regions), [Supabase Free-Logfrist](https://supabase.com/pricing), [Supabase Backups](https://supabase.com/docs/guides/platform/backups), [Cloud Run Regionen](https://cloud.google.com/run/docs/locations), [Cloud Logging Fristen](https://docs.cloud.google.com/logging/quotas).
 
