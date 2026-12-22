@@ -6,7 +6,7 @@ root=$(git rev-parse --show-toplevel)
 main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 
 dependencies_current() {
-  node - "$1" "${2:-}" <<'NODE' || return 1
+  node - "$1" <<'NODE' || return 1
 const fs = require('node:fs');
 const path = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
@@ -14,7 +14,6 @@ const root = process.argv[2];
 try {
   const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
   const wanted = read('package-lock.json').packages;
-  if (process.argv[3] === 'shared' && Object.values(wanted).some((entry) => entry.link)) process.exit(1);
   const installed = read('node_modules/.package-lock.json').packages;
   const manifest = read('package.json');
   for (const section of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
@@ -44,9 +43,28 @@ NODE
   done
 }
 
+# Release bumps change only the package's own version, not its dependencies.
+same_manifests() {
+  node - "$1" "$2" <<'NODE'
+const fs = require('node:fs');
+const path = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
+const read = (root) => ['package.json', 'package-lock.json'].map((file) => {
+  const content = JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+  delete content.version;
+  if (content.packages?.['']) delete content.packages[''].version;
+  return content;
+});
+try {
+  process.exit(isDeepStrictEqual(read(process.argv[2]), read(process.argv[3])) ? 0 : 1);
+} catch {
+  process.exit(1);
+}
+NODE
+}
+
 same_inputs() {
-  cmp -s "$1/package.json" "$2/package.json" &&
-  cmp -s "$1/package-lock.json" "$2/package-lock.json" &&
+  same_manifests "$1" "$2" &&
   { { [ ! -e "$1/.npmrc" ] && [ ! -e "$2/.npmrc" ]; } ||
     cmp -s "$1/.npmrc" "$2/.npmrc"; } &&
   { { [ ! -d "$1/patches" ] && [ ! -d "$2/patches" ]; } ||
@@ -115,6 +133,25 @@ refresh_main_dependencies() (
   promoted=true
 )
 
+# Copy-on-write: the clone is independent but shares unchanged disk blocks.
+clone_dependencies() (
+  source=$1
+  unit=$2
+  stage=$(mktemp -d "$unit/.t3-install.XXXXXX") || exit 1
+  trap 'rm -rf "$stage"' EXIT
+  cp "$unit/package.json" "$unit/package-lock.json" "$stage/" || exit 1
+  if [ -d "$unit/patches" ]; then cp -R "$unit/patches" "$stage/" || exit 1; fi
+  mkdir "$stage/node_modules" || exit 1
+  if [ "$(uname -s)" = Darwin ]; then
+    cp -cRp "$source/node_modules/." "$stage/node_modules" || exit 1
+  else
+    cp -a --reflink=auto "$source/node_modules/." "$stage/node_modules" || exit 1
+  fi
+  # The main checkout may have been reinstalled while it was being cloned.
+  dependencies_current "$stage" || exit 1
+  node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "$stage/node_modules" "$unit/node_modules"
+)
+
 prepare_dependencies() {
   local unit="$root/$1" shared="$main/$1" modules target
   modules="$unit/node_modules"
@@ -131,10 +168,6 @@ prepare_dependencies() {
     return
   fi
   if [ -L "$modules" ] && [ "$(readlink "$modules")" = "$target" ]; then
-    if same_inputs "$unit" "$shared" && dependencies_current "$shared" shared; then
-      printf 'Using shared dependencies for %s.\n' "$1"
-      return
-    fi
     unlink "$modules"
   fi
   if [ -d "$modules" ]; then
@@ -145,9 +178,9 @@ prepare_dependencies() {
     printf 'Cannot install over the existing entry at %s.\n' "$modules" >&2
     return 1
   fi
-  if same_inputs "$unit" "$shared" && dependencies_current "$shared" shared; then
-    node -e 'require("node:fs").symlinkSync(process.argv[1], process.argv[2], "dir")' "$target" "$modules"
-    printf 'Linked %s to the main checkout.\n' "$1"
+  if same_inputs "$unit" "$shared" && dependencies_current "$shared" &&
+      clone_dependencies "$shared" "$unit"; then
+    printf 'Cloned %s from the main checkout.\n' "$1"
   else
     printf 'Installing separate dependencies for %s.\n' "$1"
     install_dependencies "$unit"
