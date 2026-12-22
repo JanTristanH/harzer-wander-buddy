@@ -61,3 +61,43 @@ test('an unknown stamp rolls back the whole $batch', async () => {
   assert.ok(responses.some(item => item.status >= 400));
   assert.equal(await count([boxes[2].ID]), 0);
 });
+
+// Same request shape as updateStampingDates in app/lib/api.ts.
+async function patchDates(visitIds, visitedAt) {
+  const response = await fetch(`${server.url}/odata/v4/api/$batch`, {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      authorization: `Basic ${Buffer.from('alice:pass').toString('base64')}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      requests: visitIds.map((ID, i) => ({
+        id: String(i), atomicityGroup: 'stamps', method: 'PATCH', url: `Stampings(${ID})`,
+        headers: { 'content-type': 'application/json' }, body: { visitedAt },
+      })),
+    }),
+  });
+  return (await response.json()).responses;
+}
+
+test('one $batch request redates own visits only as a whole', async () => {
+  const [own, other, foreign] = [cds.utils.uuid(), cds.utils.uuid(), cds.utils.uuid()];
+  const before = '2025-06-10T12:30:00.000Z';
+  const after = '2024-05-03T12:30:00.000Z';
+  await db.run(INSERT.into(Stampings).entries([own, other, foreign].map(ID => (
+    { ID, stamp_ID: boxes[0].ID, visitedAt: before, createdBy: ID === foreign ? 'bob' : 'alice' }))));
+  const dates = async () => (await db.run(SELECT.from(Stampings).columns('ID', 'visitedAt')
+    .where({ ID: { in: [own, other, foreign] } }))).map(row => new Date(row.visitedAt).toISOString());
+
+  // A foreign visit and one deleted elsewhere each leave every date unchanged and create nothing.
+  const missing = cds.utils.uuid();
+  for (const blocked of [foreign, missing]) {
+    assert.ok((await patchDates([own, blocked], after)).some(item => item.status >= 400));
+    assert.deepEqual(await dates(), [before, before, before]);
+  }
+  assert.equal(await db.run(SELECT.one.from(Stampings).where({ ID: missing })), undefined);
+
+  assert.deepEqual((await patchDates([own, other], after)).map(item => item.status), [200, 200]);
+  assert.deepEqual((await dates()).sort(), [after, after, before]);
+});

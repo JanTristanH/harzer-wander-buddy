@@ -4551,14 +4551,29 @@ export async function createStamping(accessToken: string, stampId: string) {
  * hits a key conflict instead of creating the visit twice.
  */
 export async function createStampings(accessToken: string, visits: { id: string; stampId: string }[]) {
-  if (!visits.length) return;
+  await mutateAtomicBatch(accessToken, visits.map((visit) => ({
+    method: 'POST', url: 'Stampings', body: { ID: visit.id, stamp: { ID: visit.stampId } },
+  })), 'Der Server hat nicht alle Stempel bestätigt.');
+}
+
+/** Moves several visits in one OData $batch; either every visit gets its new time or none does. */
+export async function updateStampingDates(accessToken: string, visits: { id: string; visitedAt: string }[]) {
+  await mutateAtomicBatch(accessToken, visits.map((visit) => ({
+    method: 'PATCH', url: `Stampings(${visit.id})`, body: { visitedAt: visit.visitedAt },
+  })), 'Der Server hat nicht alle Änderungen bestätigt.');
+}
+
+async function mutateAtomicBatch(
+  accessToken: string, requests: { method: string; url: string; body: unknown }[], unconfirmedMessage: string,
+) {
+  if (!requests.length) return;
   const result = await mutateOData<{ responses?: { id?: unknown; status?: unknown; body?: unknown }[] }>(
     accessToken, buildUrl('$batch'), {
       method: 'POST',
       body: JSON.stringify({
-        requests: visits.map((visit, i) => ({
-          id: String(i), atomicityGroup: 'stamps', method: 'POST', url: 'Stampings',
-          headers: { 'content-type': 'application/json' }, body: { ID: visit.id, stamp: { ID: visit.stampId } },
+        requests: requests.map(({ method, url, body }, i) => ({
+          id: String(i), atomicityGroup: 'stamps', method, url,
+          headers: { 'content-type': 'application/json' }, body,
         })),
       }),
     });
@@ -4572,13 +4587,13 @@ export async function createStampings(accessToken: string, visits: { id: string;
     throw new HttpStatusError(failed.status as number, JSON.stringify(failed.body ?? ''));
   }
   // Acknowledge only one 2xx answer per request; anything else counts as not saved.
-  const confirmed = visits.every((_, i) => {
+  const confirmed = requests.every((_, i) => {
     const matches = responses.filter(item => item?.id === String(i));
     return matches.length === 1 && typeof matches[0].status === 'number' &&
       matches[0].status >= 200 && matches[0].status < 300;
   });
-  if (!confirmed || responses.length !== visits.length) {
-    throw new HttpStatusError(502, 'Der Server hat nicht alle Stempel bestätigt.');
+  if (!confirmed || responses.length !== requests.length) {
+    throw new HttpStatusError(502, unconfirmedMessage);
   }
 }
 
@@ -4609,14 +4624,19 @@ export async function deleteStamping(accessToken: string, stampingId: string) {
   });
 }
 
-// Keep the encoded OR filter around 1.3 KB even for large selections.
 export async function fetchOwnStampings(accessToken: string, stampIds: string[], currentUserId: string) {
-  const visitIds = new Map<string, string[]>();
+  const visits = await fetchOwnVisits(accessToken, stampIds, currentUserId);
+  return new Map([...visits].map(([stampId, own]) => [stampId, own.map((visit) => visit.ID)]));
+}
+
+// Keep the encoded OR filter around 1.3 KB even for large selections.
+export async function fetchOwnVisits(accessToken: string, stampIds: string[], currentUserId: string) {
+  const visits = new Map<string, VisitStamping[]>();
   for (const id of stampIds) {
     if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) throw new Error('Invalid stamp ID');
-    visitIds.set(id, []);
+    visits.set(id, []);
   }
-  const ids = [...visitIds.keys()];
+  const ids = [...visits.keys()];
   const chunkSize = 20;
   const pageSize = 200;
   for (let start = 0; start < ids.length; start += chunkSize) {
@@ -4625,7 +4645,7 @@ export async function fetchOwnStampings(accessToken: string, stampIds: string[],
     const filter = `createdBy eq '${escapeODataString(currentUserId)}' and (${places})`;
     for (let skip = 0; ; skip += pageSize) {
       const page = await fetchCollection<VisitStamping>(accessToken, 'Stampings', [
-        ['$select', 'ID,stamp_ID,createdBy'],
+        ['$select', 'ID,stamp_ID,createdBy,visitedAt,createdAt'],
         ['$filter', filter],
         ['$orderby', 'ID asc'],
         ['$top', pageSize],
@@ -4633,13 +4653,13 @@ export async function fetchOwnStampings(accessToken: string, stampIds: string[],
       ]);
       for (const visit of page) {
         if (visit.createdBy === currentUserId && visit.stamp_ID && chunk.includes(visit.stamp_ID)) {
-          visitIds.get(visit.stamp_ID)?.push(visit.ID);
+          visits.get(visit.stamp_ID)?.push(visit);
         }
       }
       if (page.length < pageSize) break;
     }
   }
-  return visitIds;
+  return visits;
 }
 
 export async function fetchStampNoticeReportCooldown(accessToken: string, stampId: string) {

@@ -36,6 +36,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookletScanner } from '@/components/booklet-scanner';
+import { RedateVisitsDialog } from '@/components/redate-visits-dialog';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { CompletionConfetti, useCompletionConfetti } from '@/components/completion-confetti';
 import { GroupSelector } from '@/components/group-selector';
@@ -44,12 +45,13 @@ import { StampListItem } from '@/components/stamp-list-item';
 import { StampSwipeRow } from '@/components/stamp-swipe-row';
 import { StampSelectionCelebration, StampSelectionFill } from '@/components/stamp-selection-feedback';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
-import { createStamping, deleteStamping, fetchOwnStampings, type Stampbox } from '@/lib/api';
+import { createStamping, deleteStamping, fetchOwnStampings, fetchOwnVisits, updateStampingDates, type Stampbox } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { STAMP_SELECTION_FILL_MS } from '@/lib/stamp-selection-motion';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useHikingGroup } from '@/lib/hiking-group';
+import { formatVisitDay, planRedate, redateVisits, type RedatePlan } from '@/lib/redate-visits';
 import { useBadgeAlbum } from '@/lib/badges';
 import { badgeGoalStampIds, matchesBadgeGoal } from '@/lib/badge-goal';
 import { useFilteredStampsOverviewQuery, useGuestFilteredStampsOverviewQuery } from '@/lib/queries';
@@ -298,6 +300,10 @@ export default function StampsScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const [toastRunId, setToastRunId] = useState(0);
   const [removalPlan, setRemovalPlan] = useState<RemovalPlan>([]);
+  const [redatePlan, setRedatePlan] = useState<RedatePlan | null>(null);
+  const [isRedating, setIsRedating] = useState(false);
+  const currentUserId = React.useRef(currentUserProfile?.id);
+  currentUserId.current = currentUserProfile?.id;
   const { groupUserIds, selectedFriendIds, selectedMembers } = useHikingGroup();
   const selectedFriendKey = selectedFriendIds.join(',');
   const isGroupActive = isAuthenticated && selectedFriendIds.length > 0;
@@ -389,6 +395,7 @@ export default function StampsScreen() {
     setSelectedIds([]);
     setSwipedStampId(null);
     setRemovalPlan([]);
+    setRedatePlan(null);
   }, []);
 
   useEffect(() => {
@@ -572,6 +579,55 @@ export default function StampsScreen() {
       await invalidateVisitQueries(queryClient);
     }
   }, [accessToken, canRemove, pendingStampIds, currentUserProfile?.id, logout, showBulkToast, queryClient]);
+
+  const prepareRedate = useCallback(async () => {
+    if (!accessToken || !currentUserProfile?.id || !canRemove || hasPendingSelection || isRedating || bulkBusyRef.current) return;
+    bulkBusyRef.current = true;
+    setIsBulkBusy(true);
+    setToastVisible(false);
+    try {
+      const plan = planRedate(await fetchOwnVisits(accessToken, selectedIds, currentUserProfile.id));
+      if (!mounted.current || currentUserId.current !== currentUserProfile.id) return;
+      if (plan.visits.length) setRedatePlan(plan);
+      else showBulkToast(plan.repeatedCount
+        ? 'Stellen mit mehreren Besuchen lassen sich nicht gemeinsam umdatieren.'
+        : 'Keine Besuche zum Umdatieren vorhanden.');
+    } catch (nextError) {
+      if (nextError instanceof Error && nextError.name === 'UnauthorizedError') await logout();
+      else showBulkToast('Besuche konnten nicht geladen werden. Bitte erneut versuchen.');
+    } finally {
+      bulkBusyRef.current = false;
+      setIsBulkBusy(false);
+    }
+  }, [accessToken, canRemove, currentUserProfile?.id, hasPendingSelection, isRedating, logout, selectedIds, showBulkToast]);
+
+  // Reports success at once. The batch is atomic, so a failure leaves every visit unchanged
+  // and brings the selection back for another try.
+  const saveRedate = useCallback(async (day: Date) => {
+    const owner = currentUserProfile?.id;
+    if (!accessToken || !redatePlan || isRedating) return;
+    const changes = redateVisits(redatePlan.visits, day);
+    const targetIds = selectedIds;
+    setIsRedating(true);
+    cancelSelection();
+    showBulkToast(`${changes.length} ${changes.length === 1 ? 'Besuch' : 'Besuche'} auf den ${formatVisitDay(day)} umdatiert.`);
+    try {
+      await updateStampingDates(accessToken, changes);
+    } catch (nextError) {
+      if (!mounted.current || currentUserId.current !== owner) return;
+      showBulkToast('Das Datum konnte nicht gespeichert werden. Bitte erneut versuchen.');
+      if (nextError instanceof Error && nextError.name === 'UnauthorizedError') {
+        await logout();
+        return;
+      }
+      setSelectedIds((ids) => ids.length ? ids : targetIds);
+      setSelectionMode(true);
+    } finally {
+      setIsRedating(false);
+    }
+    // Also after a failure: a lost response may hide a saved change.
+    await invalidateVisitQueries(queryClient);
+  }, [accessToken, cancelSelection, currentUserProfile?.id, isRedating, logout, queryClient, redatePlan, selectedIds, showBulkToast]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1003,11 +1059,14 @@ export default function StampsScreen() {
               <Text style={styles.selectionButtonText}>Abbrechen</Text>
             </Pressable>
           </View>
-          <Text style={styles.totalLabel}>{isBulkBusy ? 'Wird gespeichert…' : !canPerformWrites ? (offlineVisits.canRecord ? 'Besuche werden auf diesem Gerät gespeichert. Entfernen ist nur online möglich.' : 'Stempeln und Entfernen sind nur online möglich.') : 'Weitere Einträge antippen'}</Text>
+          <Text style={styles.totalLabel}>{isBulkBusy ? 'Wird gespeichert…' : !canPerformWrites ? (offlineVisits.canRecord ? 'Besuche werden auf diesem Gerät gespeichert. Datum ändern und Entfernen sind nur online möglich.' : 'Stempeln, Datum ändern und Entfernen sind nur online möglich.') : 'Weitere Einträge antippen'}</Text>
           <View style={styles.selectionActions}>
             <Pressable accessibilityRole="button" disabled={isBulkBusy || !canStamp || stampableCount === 0} onPress={() => { void applyStampAction(selectedIds); }} style={[styles.selectionButton, styles.stampPrimary, (isBulkBusy || !canStamp || stampableCount === 0) && styles.selectionDisabled]}>
               {stampProgress !== null ? <StampSelectionFill progress={stampProgress} /> : null}
               <Text style={[styles.selectionButtonText, styles.stampPrimaryText]}>Stempeln ({stampableCount})</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={isBulkBusy || isRedating || !canRemove || hasPendingSelection || removableCount === 0} onPress={() => { void prepareRedate(); }} style={[styles.selectionButton, (isBulkBusy || isRedating || !canRemove || hasPendingSelection || removableCount === 0) && styles.selectionDisabled]}>
+              <Text style={styles.selectionButtonText}>Datum ändern ({removableCount})</Text>
             </Pressable>
             <Pressable accessibilityRole="button" disabled={isBulkBusy || !canRemove || hasPendingSelection || removableCount === 0} onPress={() => { void prepareRemoval(selectedIds); }} style={[styles.selectionButton, (isBulkBusy || !canRemove || hasPendingSelection || removableCount === 0) && styles.selectionDisabled]}>
               <Text style={styles.selectionButtonText}>Entfernen ({removableCount})</Text>
@@ -1015,7 +1074,7 @@ export default function StampsScreen() {
           </View>
 
         </View>
-  ), [selectedIds, cancelSelection, isBulkBusy, canPerformWrites, canStamp, canRemove, hasPendingSelection, offlineVisits.canRecord, stampableCount, removableCount, applyStampAction, prepareRemoval, stampProgress]);
+  ), [selectedIds, cancelSelection, isBulkBusy, canPerformWrites, canStamp, canRemove, hasPendingSelection, offlineVisits.canRecord, stampableCount, removableCount, applyStampAction, prepareRemoval, prepareRedate, isRedating, stampProgress]);
 
   // The title row and the selection toolbar sit above the list so that
   // "Auswählen" and the bulk actions stay reachable while scrolling.
@@ -1472,6 +1531,7 @@ export default function StampsScreen() {
           </View>
         </View>
       </Modal>
+      {redatePlan ? <RedateVisitsDialog plan={redatePlan} disabled={!canRemove} onCancel={() => setRedatePlan(null)} onSave={(day) => { void saveRedate(day); }} /> : null}
       {renderFixedHeader()}
       <View style={styles.listContainer}>
         <KeyboardViewport>
@@ -1609,7 +1669,7 @@ const styles = StyleSheet.create({
   stampPrimaryText: { color: '#ffffff' },
   selectionCount: { color: '#1e2a1e', fontSize: 18, fontWeight: '700' },
   selectionActions: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
-  selectionButton: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: '#ffffff' },
+  selectionButton: { justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: '#ffffff' },
   selectionButtonText: { color: '#2e6b4b', fontWeight: '600', fontSize: 14 },
   selectionDisabled: { opacity: 0.4 },
   safeArea: {
