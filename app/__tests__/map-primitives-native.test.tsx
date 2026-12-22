@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
-import { Image, View } from 'react-native';
+import { Image, Platform, StyleSheet, View } from 'react-native';
 
 import MapView, { Marker } from '@/components/maps/map-primitives.native';
 
@@ -28,6 +28,8 @@ jest.mock('react-native-maps', () => {
 });
 
 /* eslint-enable @typescript-eslint/no-require-imports */
+
+afterEach(() => jest.restoreAllMocks());
 
 const coordinate = { latitude: 51.8, longitude: 10.6 };
 const baseImage = { uri: 'normal-pin.png' };
@@ -92,4 +94,27 @@ it('enlarges the parking bitmap on selection and restores it on dismissal', () =
   expect(image.props.style).toMatchObject({ width: 54 });
   view.rerender(<Marker {...props} />);
   expect(view.getByTestId('native-marker').props.image).toEqual(baseImage);
+});
+
+// On iOS, a marker that moves its siblings makes React Native reset their native frames.
+it.each([
+  ['image', 0, { image: baseImage }],
+  ['image with notice', 56, { image: baseImage, noticeBadge: true }],
+  ['selected', 66, { image: baseImage, selected: true }],
+  ['selected group', 66, { selected: true, children: <View /> }],
+  ['group', 56, { children: <View /> }],
+  ['external place', 0, { pinType: undefined, pinColor: '#8d5f34' }],
+])('takes up no space in an append-only list: %s', (_name, height, props) => {
+  const view = render(<Marker coordinate={coordinate} pinType="regular" appendOnly {...props} />);
+  const marker = view.getByTestId('native-marker');
+  const style = StyleSheet.flatten(marker.props.style);
+  expect(style).toMatchObject({ position: 'static', alignSelf: 'flex-start' });
+  expect(Number(style.height) + Number(style.marginBottom)).toBe(0);
+  expect(style.height).toBe(height);
+});
+
+it('keeps the layout of append-only markers on Android', () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  const view = render(<Marker coordinate={coordinate} pinType="regular" appendOnly><View /></Marker>);
+  expect(StyleSheet.flatten(view.getByTestId('native-marker').props.style) ?? {}).toEqual({});
 });

@@ -8,6 +8,7 @@ import {
   settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, shouldFitInitialViewport, visitFilterForBadgeGoal,
 } from '@/lib/badge-goal';
 import { useBadgeAlbum } from '@/lib/badges';
+import { useAppendOnlyMarkers } from '@/lib/append-only-markers';
 import { filtersForRequestedStamp, MAP_DETAIL_LONGITUDE_DELTA, isMapStampVisible, matchesMapVisitFilter, type VisitFilter } from '@/lib/map-stamp-visibility';
 import { isSpecialStamp, stampThemes, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
@@ -554,6 +555,26 @@ function rankSearchResult(item: MarkerItem, normalizedQuery: string): SearchResu
   return null;
 }
 
+function stampMarkerAppearance(item: StampMarkerItem, isGroupActive: boolean, groupSize: number) {
+  const baseKind = resolveStampMarkerVisualKind({
+    groupActive: isGroupActive,
+    groupSize: item.groupSize ?? groupSize,
+    personalKind: item.kind,
+    totalGroupStampings: item.totalGroupStampings ?? 0,
+  });
+  return {
+    baseKind,
+    hasNotice: parseActiveNotices(item.activeNotices).length > 0,
+    visualKind: item.special ? specialMarkerVisualKind(baseKind) : baseKind,
+  };
+}
+
+// A new key recreates the native marker, so it belongs on the list element, see useAppendOnlyMarkers.
+function stampMarkerKey(item: StampMarkerItem, isGroupActive: boolean, groupSize: number) {
+  const { hasNotice, visualKind } = stampMarkerAppearance(item, isGroupActive, groupSize);
+  return `${item.id}:${hasNotice}:${visualKind}`;
+}
+
 const StampMarker = React.memo(function StampMarker({
   stampItem, identifier, isGroupActive, groupSize, onSelect, selected,
 }: {
@@ -565,17 +586,10 @@ const StampMarker = React.memo(function StampMarker({
   selected?: boolean;
 }) {
   const label = normalizeStampMarkerToken(stampItem.number) || '--';
-  const baseKind = resolveStampMarkerVisualKind({
-    groupActive: isGroupActive,
-    groupSize: stampItem.groupSize ?? groupSize,
-    personalKind: stampItem.kind,
-    totalGroupStampings: stampItem.totalGroupStampings ?? 0,
-  });
-  const visualKind = stampItem.special ? specialMarkerVisualKind(baseKind) : baseKind;
+  const { baseKind, hasNotice, visualKind } = stampMarkerAppearance(stampItem, isGroupActive, groupSize);
   const image = getPreGeneratedMapMarkerImageSource({ kind: visualKind, label });
   const stampType = stampItem.special ? 'special' : 'regular';
   const fill = geometry.colors[baseKind];
-  const hasNotice = parseActiveNotices(stampItem.activeNotices).length > 0;
   const accessibilityLabel = (hasNotice ? 'Aktuelle Sperrung oder Meldung. ' : '') + stampMarkerAccessibilityLabel(
     stampItem,
     visualKind,
@@ -592,12 +606,12 @@ const StampMarker = React.memo(function StampMarker({
       coordinate={stampItem.coordinate}
       identifier={identifier}
       image={showLabel ? undefined : image}
-      key={`${stampItem.id}:${hasNotice}:${visualKind}`}
       onPress={() => onSelect(stampItem)}
       selected={selected}
       pinType={stampType}
       pinColor={Platform.OS === 'web' ? fill : undefined}
       tracksViewChanges={false}
+      appendOnly
       zIndex={markerZIndex(stampItem.kind)}>
       {showLabel && (
         <View collapsable={false} style={styles.generatedGroupMarker}>
@@ -636,6 +650,7 @@ const ParkingMarker = React.memo(function ParkingMarker({ item, onSelect, select
       onPress={() => onSelect(item)}
       selected={selected}
       tracksViewChanges={false}
+      appendOnly
       zIndex={markerZIndex(item.kind)}>
       {!markerImage && <Text>P</Text>}
     </Marker>
@@ -1031,7 +1046,7 @@ export default function MapScreen() {
     const buildStartMs = getNowMs();
     const elements = viewportStampItems.map((item) => (
       <StampMarker
-        key={item.id}
+        key={stampMarkerKey(item, isGroupActive, groupUserIds.length)}
         identifier={item.id}
         stampItem={item}
         groupSize={groupUserIds.length}
@@ -1060,6 +1075,23 @@ export default function MapScreen() {
     parkingMarkerBuildDurationMsRef.current = getNowMs() - buildStartMs;
     return elements;
   }, [handleMarkerPress, selectedItemId, viewportParkingItems]);
+  const mapMarkers = useAppendOnlyMarkers(useMemo(() => [
+    ...selectedStampMarkerElements,
+    ...selectedParkingMarkerElements,
+    ...(selectedExternalPlace ? [
+      <Marker
+        anchor={MARKER_ANCHOR}
+        coordinate={{
+          latitude: selectedExternalPlace.latitude,
+          longitude: selectedExternalPlace.longitude,
+        }}
+        key={`external-selected:${selectedExternalPlace.placeId}`}
+        pinColor="#8d5f34"
+        appendOnly
+        zIndex={40}
+      />,
+    ] : []),
+  ], [selectedExternalPlace, selectedParkingMarkerElements, selectedStampMarkerElements]));
 
   useEffect(() => {
     if (!localhostPerfEnabled || typeof window === 'undefined' || typeof PerformanceObserver === 'undefined') {
@@ -2346,20 +2378,7 @@ export default function MapScreen() {
         showsMyLocationButton={false}
         style={StyleSheet.absoluteFill}
         toolbarEnabled={false}>
-        {selectedStampMarkerElements}
-        {selectedParkingMarkerElements}
-        {selectedExternalPlace ? (
-          <Marker
-            anchor={MARKER_ANCHOR}
-            coordinate={{
-              latitude: selectedExternalPlace.latitude,
-              longitude: selectedExternalPlace.longitude,
-            }}
-            key={`external-selected:${selectedExternalPlace.placeId}`}
-            pinColor="#8d5f34"
-            zIndex={40}
-          />
-        ) : null}
+        {mapMarkers}
       </MapView>
 
       <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.overlayUiLayer]}>

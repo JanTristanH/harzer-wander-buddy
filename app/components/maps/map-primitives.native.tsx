@@ -6,6 +6,7 @@ import MapView, {
   type Region,
 } from 'react-native-maps';
 import Svg, { Path } from 'react-native-svg';
+import { appendOnlyMarkerStyle } from '@/lib/append-only-markers';
 import { geometry, type PinType, markerHeight } from '@/lib/map-marker-style';
 import React, { useEffect } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
@@ -61,12 +62,14 @@ type MarkerProps = React.ComponentProps<typeof NativeMarker> & {
   pinType?: PinType;
   /** Tour badges/halos must not cover the selected GPS pin. */
   selectionOverlay?: boolean;
+  /** Set on every marker of a list ordered by `useAppendOnlyMarkers`. */
+  appendOnly?: boolean;
 };
 
 const SELECTED_PIN_IMAGE = require('@/assets/images/map/selected-pin.png');
 
 const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerProps>(function Marker(
-  { pinType, selected: selectedProp, selectionOverlay = false, noticeBadge = false, ...props },
+  { pinType, selected: selectedProp, selectionOverlay = false, noticeBadge = false, appendOnly = false, ...props },
   ref
 ) {
   const selected = selectedProp ?? props.accessibilityState?.selected ?? false;
@@ -77,6 +80,8 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
   const width = selectedPin ? geometry.selectedWidth : geometry.outputWidth;
   const size = { width, height: markerHeight(width) };
   if (selected && selectionOverlay) return null;
+  const contentHeight = selectedPin || showNotice ? size.height
+    : !selected && props.children ? geometry.outputHeight : 0;
 
   return (
     <NativeMarker
@@ -85,6 +90,7 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
       // when returning from a bitmap to a custom group marker with tracking off.
       key={selected ? 'selected' : 'normal'}
       ref={innerRef}
+      style={appendOnly ? [props.style, appendOnlyMarkerStyle(contentHeight)] : props.style}
       accessibilityState={{ ...props.accessibilityState, selected }}
       image={selectedPin ? undefined : selected ? SELECTED_PIN_IMAGE : showNotice ? undefined : props.image}
       tracksViewChanges={selected ? false : props.tracksViewChanges}
