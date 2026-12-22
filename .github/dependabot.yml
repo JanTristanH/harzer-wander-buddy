@@ -7,6 +7,10 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "build(app)"
+    ignore:
+      # Expo SDK 58 pins 2.x (bundledNativeModules); v3 also removes APIs we use.
+      - dependency-name: "@react-native-async-storage/async-storage"
+        versions: [">=3.0.0"]
   - package-ecosystem: npm
     directory: /backend/hwb
     schedule:
