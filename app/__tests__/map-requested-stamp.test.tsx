@@ -7,6 +7,7 @@ const mockAnimateToRegion = jest.fn();
 const mockFitToCoordinates = jest.fn();
 const mockRecord = jest.fn();
 const mockStampDetailQuery = jest.fn();
+let mockPlaceholder = false;
 let mockParams: { stampId?: string; parkingId?: string } = {};
 
 jest.mock('expo-router', () => ({
@@ -26,7 +27,8 @@ jest.mock('@/components/maps/map-primitives', () => {
   const { View } = jest.requireActual('react-native');
   const MockMap = mockReact.forwardRef(({ children, onMapReady }: { children?: React.ReactNode; onMapReady?: () => void }, ref: React.Ref<unknown>) => {
     mockReact.useImperativeHandle(ref, () => ({ animateToRegion: mockAnimateToRegion, fitToCoordinates: mockFitToCoordinates }));
-    mockReact.useEffect(() => onMapReady?.(), [onMapReady]);
+    const initialOnReady = mockReact.useRef(onMapReady);
+    mockReact.useEffect(() => initialOnReady.current?.(), []);
     return <View>{children}</View>;
   });
   MockMap.displayName = 'MockMap';
@@ -57,7 +59,11 @@ jest.mock('@/lib/queries', () => {
       parkingSpots: [{ ID: 'mill', kind: 'parking', name: 'Parkplatz Mühlenberg', latitude: 51.804, longitude: 10.449 }],
     },
   };
-  return { queryKeys: {}, useMapDataQuery: () => result, useGuestMapDataQuery: () => result,
+  const placeholder = { isPlaceholderData: true, data: { stamps: [
+    ...result.data.stamps, { ...result.data.stamps[0], ID: 'other', number: '1', longitude: 10.1 },
+  ], parkingSpots: [] } };
+  const query = () => mockPlaceholder ? placeholder : result;
+  return { queryKeys: {}, useMapDataQuery: query, useGuestMapDataQuery: query,
     useStampDetailQuery: (id?: string) => mockStampDetailQuery(id) };
 });
 jest.mock('@/hooks/use-map-location', () => ({
@@ -76,6 +82,7 @@ const relocated = { ID: 'oker', number: '149', name: 'Kleine Oker', latitude: 51
 describe('Map jump to a requested stamp', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPlaceholder = false;
     mockStampDetailQuery.mockImplementation((id?: string) => ({ data: id === 'oker' ? { stamp: relocated } : undefined }));
   });
 
@@ -105,6 +112,22 @@ describe('Map jump to a requested stamp', () => {
     render(<MapScreen />);
     expect(mockFitToCoordinates).not.toHaveBeenCalled();
     expect(mockAnimateToRegion).toHaveBeenCalledTimes(1);
+    expect(mockAnimateToRegion).toHaveBeenCalledWith(expect.objectContaining({ longitude }), 260);
+  });
+
+  it.each([
+    ['relocated stamp', { stampId: 'oker' }, 10.47567],
+    ['parking spot', { parkingId: 'mill' }, 10.449],
+  ])('skips the overview while placeholder data lacks the requested %s', (_label, params, longitude) => {
+    mockParams = params;
+    mockPlaceholder = true;
+    const view = render(<MapScreen />);
+    expect(mockFitToCoordinates).not.toHaveBeenCalled();
+    expect(mockAnimateToRegion).not.toHaveBeenCalled();
+
+    mockPlaceholder = false;
+    view.rerender(<MapScreen />);
+    expect(mockFitToCoordinates).not.toHaveBeenCalled();
     expect(mockAnimateToRegion).toHaveBeenCalledWith(expect.objectContaining({ longitude }), 260);
   });
 

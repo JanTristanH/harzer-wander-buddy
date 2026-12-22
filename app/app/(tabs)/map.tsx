@@ -1163,9 +1163,9 @@ export default function MapScreen() {
     // So does a jump to a requested point: a zoom started during the fit animation gets lost on the web.
     if (
       (requestedStampId && handledRequestedStampIdRef.current !== requestedStampId &&
-        (isMissingStampLoading || stampItems.some((item) => item.stampId === requestedStampId))) ||
+        (isPlaceholderData || isMissingStampLoading || stampItems.some((item) => item.stampId === requestedStampId))) ||
       (requestedParkingId && handledRequestedParkingIdRef.current !== requestedParkingId &&
-        parkingItems.some((item) => item.parkingId === requestedParkingId))
+        (isPlaceholderData || parkingItems.some((item) => item.parkingId === requestedParkingId)))
     ) {
       return;
     }
@@ -1175,7 +1175,7 @@ export default function MapScreen() {
       fitCoordinates(coordinates);
       hasFittedInitialRegion.current = true;
     }
-  }, [data, fitCoordinates, goalFitVersion, isMapReady, isMissingStampLoading, parkingItems, requestedParkingId, requestedStampId, stampItems]);
+  }, [data, fitCoordinates, goalFitVersion, isMapReady, isMissingStampLoading, isPlaceholderData, parkingItems, requestedParkingId, requestedStampId, stampItems]);
 
   const localSearchResults = useMemo(() => {
     const normalizedQuery = normalizeSearchValue(searchQuery);
