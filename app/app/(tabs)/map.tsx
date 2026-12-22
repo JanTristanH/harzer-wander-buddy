@@ -8,6 +8,7 @@ import {
   settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, shouldFitInitialViewport, visitFilterForBadgeGoal,
 } from '@/lib/badge-goal';
 import { useBadgeAlbum } from '@/lib/badges';
+import { appendOnlyMarkerStyle, useAppendOnlyMarkers } from '@/lib/append-only-markers';
 import { filtersForRequestedStamp, MAP_DETAIL_LONGITUDE_DELTA, isMapStampVisible, matchesMapVisitFilter, type VisitFilter } from '@/lib/map-stamp-visibility';
 import { isSpecialStamp, stampThemes, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
@@ -598,6 +599,7 @@ const StampMarker = React.memo(function StampMarker({
       pinType={stampType}
       pinColor={Platform.OS === 'web' ? fill : undefined}
       tracksViewChanges={false}
+      style={appendOnlyMarkerStyle}
       zIndex={markerZIndex(stampItem.kind)}>
       {showLabel && (
         <View collapsable={false} style={styles.generatedGroupMarker}>
@@ -636,6 +638,7 @@ const ParkingMarker = React.memo(function ParkingMarker({ item, onSelect, select
       onPress={() => onSelect(item)}
       selected={selected}
       tracksViewChanges={false}
+      style={appendOnlyMarkerStyle}
       zIndex={markerZIndex(item.kind)}>
       {!markerImage && <Text>P</Text>}
     </Marker>
@@ -1031,7 +1034,8 @@ export default function MapScreen() {
     const buildStartMs = getNowMs();
     const elements = viewportStampItems.map((item) => (
       <StampMarker
-        key={item.id}
+        // Covers everything that recreates the native marker, see useAppendOnlyMarkers.
+        key={[item.id, item.kind, isGroupActive, item.groupSize, item.totalGroupStampings, item.activeNotices].join(':')}
         identifier={item.id}
         stampItem={item}
         groupSize={groupUserIds.length}
@@ -1060,6 +1064,23 @@ export default function MapScreen() {
     parkingMarkerBuildDurationMsRef.current = getNowMs() - buildStartMs;
     return elements;
   }, [handleMarkerPress, selectedItemId, viewportParkingItems]);
+  const mapMarkers = useAppendOnlyMarkers(useMemo(() => [
+    ...selectedStampMarkerElements,
+    ...selectedParkingMarkerElements,
+    ...(selectedExternalPlace ? [
+      <Marker
+        anchor={MARKER_ANCHOR}
+        coordinate={{
+          latitude: selectedExternalPlace.latitude,
+          longitude: selectedExternalPlace.longitude,
+        }}
+        key={`external-selected:${selectedExternalPlace.placeId}`}
+        pinColor="#8d5f34"
+        style={appendOnlyMarkerStyle}
+        zIndex={40}
+      />,
+    ] : []),
+  ], [selectedExternalPlace, selectedParkingMarkerElements, selectedStampMarkerElements]));
 
   useEffect(() => {
     if (!localhostPerfEnabled || typeof window === 'undefined' || typeof PerformanceObserver === 'undefined') {
@@ -2346,20 +2367,7 @@ export default function MapScreen() {
         showsMyLocationButton={false}
         style={StyleSheet.absoluteFill}
         toolbarEnabled={false}>
-        {selectedStampMarkerElements}
-        {selectedParkingMarkerElements}
-        {selectedExternalPlace ? (
-          <Marker
-            anchor={MARKER_ANCHOR}
-            coordinate={{
-              latitude: selectedExternalPlace.latitude,
-              longitude: selectedExternalPlace.longitude,
-            }}
-            key={`external-selected:${selectedExternalPlace.placeId}`}
-            pinColor="#8d5f34"
-            zIndex={40}
-          />
-        ) : null}
+        {mapMarkers}
       </MapView>
 
       <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.overlayUiLayer]}>
