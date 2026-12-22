@@ -257,10 +257,11 @@ async function planRounds(params, parking, search, { guest } = {}) {
         searchLimited ||= result.searchLimited;
       }
       searched = limit;
-      return selectRoutes(found, { maxDuration: targetDuration });
     };
-    let candidates = await searchUpTo(attempt.parkingLimit ?? START_PARKING_LIMIT);
-    if (!candidates.length) continue;
+    await searchUpTo(attempt.parkingLimit ?? START_PARKING_LIMIT);
+    const nearby = selectRoutes(found, { maxDuration: targetDuration });
+    if (!nearby.length) continue;
+    let candidates = nearby;
     let used = attempt;
     for (const wider of WIDER_STARTS) {
       if (attempt.ignoreStampFilter || searched >= wider.parkingLimit) continue;
@@ -270,12 +271,15 @@ async function planRounds(params, parking, search, { guest } = {}) {
         candidates[0].distance >= params.maxDistance * MIN_BUDGET_SHARE
       )
         break;
-      const more = await searchUpTo(wider.parkingLimit);
-      if (more[0].duration - candidates[0].duration < targetDuration * MIN_WIDER_GAIN_SHARE)
-        continue;
-      // The shorter rounds nearby stay available after the better ones.
-      const ids = new Set(more.map((route) => route.id));
-      candidates = [...more, ...candidates.filter((route) => !ids.has(route.id))].slice(0, 5);
+      await searchUpTo(wider.parkingLimit);
+      const minDuration = candidates[0].duration + targetDuration * MIN_WIDER_GAIN_SHARE;
+      const farther = selectRoutes(
+        found.filter((route) => route.duration >= minDuration),
+        { maxDuration: targetDuration, limit: 4 }
+      );
+      if (!farther.length) continue;
+      // The best round nearby always stays available after the longer ones.
+      candidates = [...farther, ...nearby].slice(0, 5);
       used = {
         ...attempt,
         stage: Math.max(attempt.stage ?? 0, wider.stage),
