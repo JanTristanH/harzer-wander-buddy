@@ -1,0 +1,213 @@
+const assert = require('node:assert/strict');
+const { test, before, beforeEach, mock } = require('node:test');
+process.env.CDS_ENV = 'dev-basic';
+const cds = require('@sap/cds');
+for (const id of ['reporter', 'offender', 'admin']) {
+  cds.env.requires.auth.users[id] = { password: 'pass', roles: ['authenticated-user', ...(id === 'admin' ? ['admin'] : [])] };
+}
+const server = cds.test('serve', 'all', '--in-memory');
+const { SELECT, INSERT, UPSERT, DELETE } = cds.ql;
+const decisions = require('../srv/moderation-decisions');
+const { collectMyData, deleteExpiredReports, eraseMyData } = require('../srv/account-privacy');
+const { mergeAccountData } = require('../srv/legacy-account-link');
+const supabase = require('../srv/supabase-auth');
+
+const DECISIONS = 'hwb.db.ModerationDecisions';
+const REASON = 'Der Profilname enthält eine <b>Beleidigung</b> & verstößt gegen die Hinweise.';
+const REPORT = 'Diese Person hat mich gestern am Brocken in ihrem Profilnamen beleidigt.';
+const config = { apiKey: 'test-key', from: 'Test <test@example.org>' };
+const call = (path, user, body) => fetch(`${server.url}/odata/v4/api/${path}`, { method: body ? 'POST' : 'GET',
+  body: body && JSON.stringify(body),
+  headers: { authorization: `Basic ${Buffer.from(`${user}:pass`).toString('base64')}`, 'content-type': 'application/json' } });
+const only = async () => {
+  const rows = await SELECT.from(DECISIONS);
+  assert.equal(rows.length, 1);
+  return rows[0];
+};
+async function report() {
+  const ID = cds.utils.uuid();
+  await INSERT.into('hwb.db.ContentReports').entries({ ID, targetUser: 'offender', createdBy: 'reporter', reason: REPORT, status: 'open' });
+  return ID;
+}
+async function pending(data = {}) {
+  const ID = cds.utils.uuid();
+  await INSERT.into(DECISIONS).entries({ ID, targetUser: 'offender', measure: 'account_moderated', affected: 'Profilname', reason: REASON,
+    decidedAt: '2026-12-22T10:00:00.000Z', nextAttemptAt: '2026-12-22T10:00:00.000Z', deliveryStatus: 'pending', attempts: 0, ...data });
+  return ID;
+}
+const START = Date.parse('2026-12-22T10:00:00.000Z');
+const deliver = (minutes, send, lookup = async () => 'person@example.org') => decisions.processDeliveries({ config, lookup, send,
+  now: new Date(START + minutes * 60000) });
+
+before(async () => { await server; });
+beforeEach(async () => {
+  for (const name of [DECISIONS, 'hwb.db.ContentReports', 'hwb.db.Tours']) await DELETE.from(name);
+  await UPSERT.into('hwb.db.ExternalUsers').entries([
+    { ID: 'offender', name: 'Anstößiger Name', email: 'offender@example.org', contentRestricted: false },
+    { ID: 'reporter', name: 'Rita Melder', email: 'rita@example.org' }, { ID: 'admin', name: 'Admin' }]);
+});
+
+test('moderation needs a reason, stores one decision and works without mail configuration', async () => {
+  const reportId = await report();
+  await INSERT.into('hwb.db.Tours').entries(['A', 'B'].map(name => ({ ID: cds.utils.uuid(), name, createdBy: 'offender' })));
+  assert.equal((await call('moderateReportedUser', 'admin', { reportId })).status, 400);
+  assert.equal((await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'offender' })).contentRestricted, false);
+
+  const preview = await (await call('previewModerationDecision', 'admin', { reportId, reason: REASON })).json();
+  assert.equal(preview.deliveryConfigured, false);
+  assert.match(preview.text, /- Profilname\n- Namen von 2 Touren\n/);
+  assert.ok(preview.text.includes(REASON));
+  assert.deepEqual(await SELECT.from(DECISIONS), []);
+
+  const results = await Promise.all([1, 2].map(() => call('moderateReportedUser', 'admin', { reportId, reason: REASON })));
+  assert.deepEqual(results.map(result => result.status).sort(), [200, 409]);
+  const decision = await only();
+  assert.deepEqual([decision.reportId, decision.measure, decision.reason, decision.affected, decision.deliveryStatus],
+    [reportId, 'account_moderated', REASON, 'Profilname\nNamen von 2 Touren', 'not_configured']);
+  assert.equal((await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'offender' })).contentRestricted, true);
+  assert.equal((await call('retryModerationDecision', 'admin', { decisionId: decision.ID })).status, 409);
+});
+
+test('decisions, previews and retries are admin only', async () => {
+  const decisionId = await pending();
+  assert.equal((await call('ModerationDecisions', 'offender')).status, 403);
+  assert.equal((await call('previewModerationDecision', 'offender', { reason: REASON })).status, 403);
+  assert.equal((await call('retryModerationDecision', 'offender', { decisionId })).status, 403);
+  assert.equal((await call('ModerationDecisions', 'admin', { reason: REASON })).status, 405);
+});
+
+test('a reason cannot name the reporter or repeat the report', async () => {
+  const reportId = await report();
+  for (const reason of ['Rita Melder hat deinen Profilnamen gemeldet.', 'Eine Meldung von RITA@example.org liegt uns vor.',
+    `Uns wurde mitgeteilt: ${REPORT.slice(12).toUpperCase()}`]) {
+    assert.equal((await call('previewModerationDecision', 'admin', { reportId, reason })).status, 400, reason);
+    assert.equal((await call('moderateReportedUser', 'admin', { reportId, reason })).status, 400, reason);
+  }
+  assert.deepEqual(await SELECT.from(DECISIONS), []);
+});
+
+test('Resend gets an escaped mail with a stable key and never the report or reporter', async () => {
+  const ID = await pending({ reportId: await report() });
+  const requests = [];
+  const fetchMock = mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push({ url, ...options, body: JSON.parse(options.body) });
+    return Response.json({ id: 'resend-1' });
+  });
+  try {
+    assert.deepEqual(await deliver(0, undefined), { sent: 1, failed: 0 });
+    assert.deepEqual(await deliver(600, undefined), { sent: 0, failed: 0 });
+  } finally { fetchMock.mock.restore(); }
+  assert.equal(requests.length, 1);
+  const [{ url, headers, body }] = requests;
+  assert.equal(url, 'https://api.resend.com/emails');
+  assert.equal(headers['Idempotency-Key'], `moderation-decision/${ID}`);
+  assert.deepEqual([body.from, body.to, body.reply_to], [config.from, ['person@example.org'], 'info@harzer-wander-buddy.de']);
+  assert.ok(body.html.includes('&lt;b&gt;Beleidigung&lt;/b&gt; &amp; verstößt'));
+  assert.ok(!body.html.includes('<b>'));
+  for (const part of [body.text, body.html]) {
+    assert.match(part, /22\. Dezember 2026/);
+    assert.match(part, /info@harzer-wander-buddy\.de/);
+    assert.doesNotMatch(part, /Rita|Brocken|gestern/);
+  }
+  const sent = await only();
+  assert.deepEqual([sent.deliveryStatus, sent.providerMessageId, sent.attempts], ['sent', 'resend-1', 1]);
+  assert.ok(!JSON.stringify(sent).includes('person@example.org'));
+});
+
+test('temporary failures are retried a limited number of times, permanent ones are not', async () => {
+  await pending();
+  let calls = 0;
+  const unavailable = async () => { calls += 1; return { error: 'provider_unavailable', retry: true }; };
+  await deliver(0, unavailable);
+  await deliver(0.5, unavailable);
+  assert.equal(calls, 1);
+  assert.deepEqual([(await only()).deliveryStatus, (await only()).deliveryError], ['pending', 'provider_unavailable']);
+  for (const minutes of [1, 6, 36, 156, 600, 1200]) await deliver(minutes, unavailable);
+  assert.equal(calls, 5);
+  assert.deepEqual([(await only()).deliveryStatus, (await only()).attempts], ['failed', 5]);
+
+  await DELETE.from(DECISIONS);
+  await pending();
+  await deliver(0, async () => assert.fail('must not send'), async () => null);
+  assert.deepEqual([(await only()).deliveryStatus, (await only()).deliveryError], ['failed', 'no_verified_address']);
+});
+
+test('no automatic attempt runs after the idempotency window, e.g. when the server was paused', async () => {
+  await pending({ attempts: 1, firstAttemptAt: '2026-12-22T10:00:00.000Z' });
+  await deliver(24 * 60, async () => assert.fail('must not send'));
+  assert.deepEqual([(await only()).deliveryStatus, (await only()).deliveryError], ['failed', 'retry_window_expired']);
+});
+
+test('parallel workers send a decision once', async () => {
+  await pending();
+  let calls = 0;
+  const send = async () => { calls += 1; return { id: 'x' }; };
+  await Promise.all([deliver(0, send), deliver(0, send)]);
+  assert.equal(calls, 1);
+});
+
+test('mails need a production server and complete configuration', () => {
+  const env = { RESEND_API_KEY: 'k', MODERATION_MAIL_FROM: 'f' };
+  assert.deepEqual(decisions.mailConfig(env, ['production']), { apiKey: 'k', from: 'f' });
+  assert.equal(decisions.mailConfig(env, ['development']), null);
+  assert.equal(decisions.mailConfig(env, ['production', 'dev-basic']), null);
+  assert.equal(decisions.mailConfig({ RESEND_API_KEY: 'k' }, ['production']), null);
+});
+
+test('only the confirmed address of the linked login is used', async () => {
+  const subject = '11111111-1111-4111-8111-111111111111';
+  let user = { email: 'a@example.org', email_confirmed_at: '2026-01-01' };
+  const requested = [];
+  const client = mock.method(supabase, 'adminClient', () => ({ auth: { admin: { getUserById: async id => {
+    requested.push(id);
+    return { data: { user }, error: null };
+  } } } }));
+  try {
+    assert.equal(await decisions.verifiedAddress(cds.db, 'offender'), null);
+    assert.equal(await decisions.verifiedAddress(cds.db, `supabase|${subject}`), 'a@example.org');
+    await INSERT.into('hwb.db.AuthIdentities').entries({ subject, internalId: 'offender', proofReference: 'test' });
+    assert.equal(await decisions.verifiedAddress(cds.db, 'offender'), 'a@example.org');
+    user = { email: 'a@example.org', email_confirmed_at: null };
+    assert.equal(await decisions.verifiedAddress(cds.db, 'offender'), null);
+    assert.deepEqual(requested, [subject, subject, subject]);
+  } finally {
+    client.mock.restore();
+    await DELETE.from('hwb.db.AuthIdentities').where({ subject });
+  }
+});
+
+test('decisions follow export, account takeover, account deletion and the 12-month retention', async () => {
+  await pending({ reportId: cds.utils.uuid() });
+  const [exported] = (await collectMyData(cds.db, 'offender')).ModerationDecisions;
+  assert.equal(exported.reason, REASON);
+  assert.ok(!('reportId' in exported));
+  assert.deepEqual((await collectMyData(cds.db, 'reporter')).ModerationDecisions, []);
+
+  await cds.db.tx(tx => mergeAccountData(tx, 'offender', 'auth0|old'));
+  assert.equal((await only()).targetUser, 'auth0|old');
+  await cds.db.tx(tx => eraseMyData(tx, 'auth0|old', false));
+  assert.deepEqual(await SELECT.from(DECISIONS), []);
+
+  await pending({ decidedAt: '2027-03-01T00:00:00.000Z' });
+  assert.equal(await deleteExpiredReports(cds.db, new Date('2028-02-29T23:00:00.000Z')), 0);
+  assert.equal(await deleteExpiredReports(cds.db, new Date('2028-03-01T00:00:00.001Z')), 1);
+});
+
+test('a retry by an admin starts a new series only for undelivered mails', async () => {
+  const decisionId = await pending({ targetUser: 'supabase|22222222-2222-4222-8222-222222222222', deliveryStatus: 'failed', attempts: 5, deliveryError: 'rate_limited', firstAttemptAt: '2026-12-01T00:00:00.000Z' });
+  const saved = [...cds.env.profiles];
+  // The commit hook processes the queue; make the provider lookup fail so nothing is sent.
+  const client = mock.method(supabase, 'adminClient', () => { throw new Error('offline'); });
+  Object.assign(process.env, { RESEND_API_KEY: 'k', MODERATION_MAIL_FROM: 'f' });
+  cds.env.profiles.splice(0, saved.length, 'production');
+  try {
+    assert.equal((await call('retryModerationDecision', 'admin', { decisionId })).status, 200);
+    assert.equal((await only()).deliveryStatus, 'pending');
+    assert.equal((await call('retryModerationDecision', 'admin', { decisionId })).status, 409);
+  } finally {
+    cds.env.profiles.splice(0, cds.env.profiles.length, ...saved);
+    delete process.env.RESEND_API_KEY;
+    delete process.env.MODERATION_MAIL_FROM;
+    client.mock.restore();
+  }
+});

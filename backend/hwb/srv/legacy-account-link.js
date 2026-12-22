@@ -99,6 +99,7 @@ async function mergeAccountData(tx, from, to) {
   await tx.run(UPDATE('hwb.db.StampNotices').set({ reviewedBy: to, ...keepAudit }).where({ reviewedBy: from }));
   await tx.run(UPDATE('hwb.db.ContentReports').set({ targetUser: to, ...keepAudit }).where({ targetUser: from }));
   await tx.run(DELETE.from('hwb.db.ContentReports').where({ createdBy: to, targetUser: to }));
+  await tx.run(UPDATE('hwb.db.ModerationDecisions').set({ targetUser: to }).where({ targetUser: from }));
 
   for (const column of ['fromUser_ID', 'toUser_ID', 'createdBy']) {
     await tx.run(UPDATE('hwb.db.Friendships').set({ [column]: to }).where({ [column]: from }));

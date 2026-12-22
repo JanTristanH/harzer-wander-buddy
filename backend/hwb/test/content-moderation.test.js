@@ -54,7 +54,8 @@ async function queueEntry(id) {
   return queue.find(entry => entry.ID === id);
 }
 const review = (entry, approve, user = 'admin') => post('reviewProfilePicture', user,
-  { userId: entry.ID, picture: entry.pendingPicture, hash: entry.pendingPictureHash, approve });
+  { userId: entry.ID, picture: entry.pendingPicture, hash: entry.pendingPictureHash, approve,
+    reason: 'Der Inhalt verstößt gegen die Nutzungshinweise.' });
 
 before(async () => {
   await server;
@@ -339,7 +340,7 @@ test('reporting, blocking and moderation keep working next to the review', async
   assert.equal(response.status, 200);
   assert.equal((await profileAs('reporter')).status, 404);
   const report = await SELECT.one.from('hwb.db.ContentReports').where({ targetUser: 'owner' });
-  response = await post('moderateReportedUser', 'admin', { reportId: report.ID });
+  response = await post('moderateReportedUser', 'admin', { reportId: report.ID, reason: 'Der Inhalt verstößt gegen die Nutzungshinweise.' });
   assert.equal(response.status, 200);
   const owner = await row('owner');
   assert.deepEqual([owner.pendingPicture, owner.contentRestricted], [null, true]);
@@ -408,7 +409,7 @@ test('a default avatar is published at once from the server original, not from c
   assert.equal(await mediaStatus('viewer', AVATARS.fox), 200);
   await INSERT.into('hwb.db.ContentReports').entries({ ID: cds.utils.uuid(), targetUser: 'avatar-b', reason: 'x', status: 'open' });
   const report = await SELECT.one.from('hwb.db.ContentReports').where({ targetUser: 'avatar-b' });
-  assert.equal((await post('moderateReportedUser', 'admin', { reportId: report.ID })).status, 200);
+  assert.equal((await post('moderateReportedUser', 'admin', { reportId: report.ID, reason: 'Der Inhalt verstößt gegen die Nutzungshinweise.' })).status, 200);
   assert.equal((await row('avatar-b')).picture, null);
   assert.equal(await fileExists(AVATARS.fox), true);
 });

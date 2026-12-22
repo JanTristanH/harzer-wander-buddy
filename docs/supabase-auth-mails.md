@@ -12,8 +12,8 @@ Betreiberschritte, die sich nicht im Repository erledigen lassen.
 | Registrierung | `signUp` mit `emailRedirectTo` in `app/lib/auth.tsx` | Supabase Auth, Vorlage „Confirm sign up“ |
 | „Passwort vergessen?“ | `resetPasswordForEmail` mit `redirectTo` in `app/lib/auth.tsx` | Supabase Auth, Vorlage „Reset password“ |
 
-Weder die App noch das CAP-Backend (`backend/hwb/srv`) versenden E-Mails; es gibt
-dort weder SMTP-Code noch eigene Mailtexte. Die Texte stammen deshalb aus den
+Weder die App noch das CAP-Backend (`backend/hwb/srv`) versenden Kontomails. Das
+Backend verschickt ausschließlich [Moderationsentscheidungen](content-moderation.md#entscheidungen-per-e-mail). Die Texte stammen deshalb aus den
 Vorlagen im Supabase-Projekt. Ohne Änderung dort kommen die englischen
 Supabase-Standardtexte an. Die App selbst bietet keine Sprachwahl; sie ist
 durchgehend deutsch. Die Vorlagen sind daher einsprachig deutsch und brauchen

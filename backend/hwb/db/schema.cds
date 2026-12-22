@@ -285,6 +285,31 @@ entity ContentReports : cuid, managed {
     status     : String(20) default 'open';
 }
 
+// Moderation decisions and the delivery of their reason by e-mail (srv/moderation-decisions.js).
+// Never stores the recipient address, the reporter or the text of a report.
+// `measure` and `deliveryStatus` are open lists: only `pending` rows are ever mailed.
+entity ModerationDecisions : cuid {
+    targetUser        : User;
+    // Report behind the decision; empty for rejected profile pictures. No association, because
+    // the report disappears with the reporter's account.
+    reportId          : UUID;
+    // account_moderated | picture_rejected
+    measure           : String(30);
+    // Removed content, one entry per line, e.g. "Namen von 3 Touren".
+    affected          : String(500);
+    reason            : String(2000);
+    decidedAt         : Timestamp;
+    // pending | sent | failed | not_configured
+    deliveryStatus    : String(20);
+    deliveryError     : String(40);
+    attempts          : Integer default 0;
+    firstAttemptAt    : Timestamp;
+    lastAttemptAt     : Timestamp;
+    nextAttemptAt     : Timestamp;
+    sentAt            : Timestamp;
+    providerMessageId : String(100);
+}
+
 // Private CAP-only identity mapping. Never grant Data API access.
 @assert.unique.internalIdentity: [internalId]
 entity AuthIdentities {

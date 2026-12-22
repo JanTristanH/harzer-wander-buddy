@@ -349,7 +349,20 @@ service api @(requires: 'authenticated-user') {
     };
 
     @requires: 'admin'
-    action moderateReportedUser(reportId : UUID) returns String;
+    action moderateReportedUser(reportId : UUID, reason : String) returns String;
+    // The mail exactly as the affected person reads it. Without `reportId`: rejected profile picture.
+    type ModerationMailPreview {
+        subject            : String;
+        text               : LargeString;
+        deliveryConfigured : Boolean;
+    }
+    @requires: 'admin'
+    action previewModerationDecision(reportId : UUID, reason : String) returns ModerationMailPreview;
+    @requires: 'admin'
+    action retryModerationDecision(decisionId : UUID) returns String;
+    @requires: 'admin'
+    @readonly
+    entity ModerationDecisions as projection on db.ModerationDecisions;
     @requires: 'admin'
     action closeReport(reportId : UUID) returns String;
     action reportUser(targetUser : String, reason : String) returns String;
@@ -372,7 +385,7 @@ service api @(requires: 'authenticated-user') {
     } where pendingPicture is not null;
     // `picture` and `hash` identify the reviewed version; a changed picture answers 409.
     @requires: 'admin'
-    action reviewProfilePicture(userId : String, picture : String, hash : String, approve : Boolean) returns String;
+    action reviewProfilePicture(userId : String, picture : String, hash : String, approve : Boolean, reason : String) returns String;
 
     action exportMyData() returns LargeString;
     action deleteMyAccount(confirmation : String) returns String;

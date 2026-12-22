@@ -86,7 +86,7 @@ test('moderation and reopening restart the period; a run keeps blocks, profiles 
   const closedNow = await report(old, 'open');
   const reopened = await report(old);
   await report(old);
-  assert.equal((await call('moderateReportedUser', 'admin', 'POST', { reportId: closedNow })).status, 200);
+  assert.equal((await call('moderateReportedUser', 'admin', 'POST', { reportId: closedNow, reason: 'Der Inhalt verstößt gegen die Nutzungshinweise.' })).status, 200);
   assert.equal((await call(`ContentReports(${reopened})`, 'admin', 'PATCH', { status: 'open' })).status, 200);
 
   assert.equal(await deleteExpiredReports(cds.db), 1);

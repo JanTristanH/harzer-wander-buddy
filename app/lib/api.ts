@@ -4861,9 +4861,29 @@ export async function fetchMyBlocks(accessToken: string) {
 export async function fetchContentReports(accessToken: string) {
   return fetchCollection<{ ID: string; targetUser: string; reason: string; status: string }>(accessToken, 'ContentReports', { orderBy: ['createdAt desc'], top: 100 });
 }
-export async function moderateReportedUser(accessToken: string, reportId: string) {
+export async function moderateReportedUser(accessToken: string, reportId: string, reason: string) {
   return parseActionStringResult(await mutateOData(accessToken, buildUrl('moderateReportedUser'), {
-    method: 'POST', body: JSON.stringify({ reportId }),
+    method: 'POST', body: JSON.stringify({ reportId, reason }),
+  }));
+}
+
+export type ModerationMailPreview = { subject: string; text: string; deliveryConfigured: boolean };
+/** The mail as the affected person reads it. Without `reportId`: rejection of a profile picture. */
+export async function previewModerationDecision(accessToken: string, reason: string, reportId?: string) {
+  return mutateOData<ModerationMailPreview>(accessToken, buildUrl('previewModerationDecision'), {
+    method: 'POST', body: JSON.stringify({ reportId: reportId ?? null, reason }),
+  });
+}
+export type ModerationDecision = {
+  ID: string; targetUser: string; measure: string; affected?: string; reason: string; decidedAt: string;
+  deliveryStatus: string; deliveryError?: string | null; attempts: number; sentAt?: string | null;
+};
+export async function fetchModerationDecisions(accessToken: string) {
+  return fetchCollection<ModerationDecision>(accessToken, 'ModerationDecisions', { orderBy: ['decidedAt desc'], top: 50 });
+}
+export async function retryModerationDecision(accessToken: string, decisionId: string) {
+  return parseActionStringResult(await mutateOData(accessToken, buildUrl('retryModerationDecision'), {
+    method: 'POST', body: JSON.stringify({ decisionId }),
   }));
 }
 
@@ -4883,10 +4903,10 @@ export async function fetchPendingProfilePictures(accessToken: string) {
   });
 }
 /** Identifies the reviewed version; the server answers 409 if the picture changed meanwhile. */
-export async function reviewProfilePicture(accessToken: string, entry: PendingProfilePicture, approve: boolean) {
+export async function reviewProfilePicture(accessToken: string, entry: PendingProfilePicture, approve: boolean, reason?: string) {
   return parseActionStringResult(await mutateOData(accessToken, buildUrl('reviewProfilePicture'), {
     method: 'POST',
-    body: JSON.stringify({ userId: entry.ID, picture: entry.pendingPicture, hash: entry.pendingPictureHash, approve }),
+    body: JSON.stringify({ userId: entry.ID, picture: entry.pendingPicture, hash: entry.pendingPictureHash, approve, reason }),
   }));
 }
 

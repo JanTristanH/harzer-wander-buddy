@@ -1,0 +1,219 @@
+// Moderation decisions and their delivery by e-mail (docs/content-moderation.md).
+//
+// - The decision is stored in the transaction of the measure. Delivery runs after the commit,
+//   so a failing mail never undoes a measure.
+// - The recipient is resolved at sending time from Supabase Auth and is never stored.
+// - Logs contain counts only: no addresses, reasons, IDs or provider responses.
+const cds = require('@sap/cds');
+const { operator } = require('./legal-content');
+const { renderDecisionMail } = require('./moderation-mail');
+
+const DECISIONS = 'hwb.db.ModerationDecisions';
+const REASON_MIN = 20;
+const REASON_MAX = 2000;
+const MODERATED_PROFILE_NAME = 'Profil moderiert';
+const MODERATED_TOUR_NAME = 'Tour moderiert';
+
+// Waiting time after the 1st, 2nd, ... attempt; the last failed attempt ends the delivery.
+const RETRY_MINUTES = [1, 5, 30, 120, 360];
+// Resend remembers an idempotency key for 24 hours. A later automatic attempt could duplicate a
+// mail whose confirmation was lost, so it is left to an admin.
+const RETRY_WINDOW_MS = 23 * 3600000;
+
+/** Sending needs explicit configuration and a production server; previews, tests and local servers never send. */
+function mailConfig(env = process.env, profiles = cds.env.profiles) {
+  const apiKey = env.RESEND_API_KEY?.trim();
+  const from = env.MODERATION_MAIL_FROM?.trim();
+  if (!apiKey || !from || !profiles.includes('production') || profiles.includes('dev-basic')) return null;
+  return { apiKey, from };
+}
+
+const words = value => (String(value ?? '').normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+const containsPhrase = (haystack, needle) => needle.length > 0 && ` ${haystack.join(' ')} `.includes(` ${needle.join(' ')} `);
+
+function validReason(req, value) {
+  const reason = typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : '';
+  if (reason.length < REASON_MIN || reason.length > REASON_MAX) {
+    return req.reject(400, `Bitte begründe die Entscheidung konkret (${REASON_MIN} bis ${REASON_MAX} Zeichen). Fehlt das Eingabefeld, aktualisiere die App.`);
+  }
+  return reason;
+}
+
+// The affected person reads the reason. Catch the obvious ways to reveal the reporter; the
+// admin remains responsible for paraphrases.
+async function rejectReporterDetails(req, tx, report, reason) {
+  const text = words(reason);
+  const reported = words(report.reason);
+  const size = Math.min(8, reported.length);
+  if (size >= 5) for (let i = 0; i + size <= reported.length; i++) {
+    if (containsPhrase(text, reported.slice(i, i + size))) {
+      return req.reject(400, 'Die Begründung übernimmt Text aus der Meldung. Bitte formuliere sie neu, damit die meldende Person geschützt bleibt.');
+    }
+  }
+  if (!report.createdBy) return;
+  const people = await tx.run(cds.ql.SELECT.from('hwb.db.ExternalUsers').columns('ID', 'name', 'email')
+    .where({ ID: { in: [report.createdBy, report.targetUser] } }));
+  const reporter = people.find(row => row.ID === report.createdBy);
+  const target = people.find(row => row.ID === report.targetUser);
+  const name = words(reporter?.name);
+  const lower = reason.toLowerCase();
+  const revealed = [report.createdBy, reporter?.email].some(value => value && lower.includes(value.toLowerCase()))
+    || (name.join('').length >= 3 && name.join(' ') !== 'wanderbuddy' && name.join(' ') !== words(target?.name).join(' ')
+      && containsPhrase(text, name));
+  if (revealed) return req.reject(400, 'Die Begründung nennt die meldende Person. Bitte formuliere sie ohne diese Angabe.');
+}
+
+/** Lists what the measure removes. Must run before the measure. */
+async function affectedContent(tx, userId) {
+  const { SELECT } = cds.ql;
+  const count = async (entity, where) => Number((await tx.run(SELECT.one.from(entity)
+    .columns('count(1) as total').where(where)))?.total || 0);
+  const user = await tx.run(SELECT.one.from('hwb.db.ExternalUsers').columns('name', 'picture', 'pendingPicture').where({ ID: userId }));
+  const tours = await count('hwb.db.Tours', { createdBy: userId, name: { '!=': MODERATED_TOUR_NAME } });
+  const images = await count('hwb.db.Attachments_local', { createdBy: userId });
+  return [
+    user?.name && user.name !== MODERATED_PROFILE_NAME && 'Profilname',
+    (user?.picture || user?.pendingPicture) && 'Profilbild',
+    tours && (tours === 1 ? 'Name von 1 Tour' : `Namen von ${tours} Touren`),
+    images && (images === 1 ? '1 hochgeladenes Bild' : `${images} hochgeladene Bilder`),
+  ].filter(Boolean);
+}
+
+const render = decision => renderDecisionMail({ ...decision, appealEmail: operator.email,
+  appealNote: process.env.MODERATION_APPEAL_NOTE?.trim() });
+
+/** Stores the decision with the measure and triggers the delivery after the commit. */
+async function recordDecision(req, { targetUser, reportId = null, measure, reason, affected }) {
+  const now = new Date().toISOString();
+  const deliveryStatus = mailConfig() ? 'pending' : 'not_configured';
+  await cds.tx(req).run(cds.ql.INSERT.into(DECISIONS).entries({ ID: cds.utils.uuid(), targetUser, reportId, measure, reason,
+    affected: affected.join('\n'), decidedAt: now, deliveryStatus, attempts: 0, nextAttemptAt: now }));
+  if (deliveryStatus === 'pending') deliverAfterCommit(req);
+  return deliveryStatus === 'pending' ? 'Die Begründung wird per E-Mail zugestellt.'
+    : 'Der E-Mail-Versand ist nicht konfiguriert; die Person wurde nicht benachrichtigt.';
+}
+
+function deliverAfterCommit(req) {
+  req.on('succeeded', () => { void processDeliveries().catch(logWorkerFailure); });
+}
+const logWorkerFailure = () => console.error('[moderation-mail] Processing failed; retry scheduled.');
+
+/** The verified address of the login behind a profile, or null. */
+async function verifiedAddress(db, userId) {
+  const auth = require('./supabase-auth');
+  const link = await db.run(cds.ql.SELECT.one.from('hwb.db.AuthIdentities').where({ internalId: userId, revokedAt: null }));
+  const subject = link?.subject || (userId.startsWith('supabase|') ? userId.slice('supabase|'.length) : null);
+  if (!subject || !auth.UUID.test(subject)) return null;
+  const { data, error } = await auth.adminClient().auth.admin.getUserById(subject);
+  if (error?.status === 404) return null;
+  if (error || !data?.user) throw new Error('lookup');
+  return data.user.email_confirmed_at && data.user.email ? data.user.email : null;
+}
+
+/** Returns { id } on success or { error, retry }. Never exposes the provider's response text. */
+async function sendWithResend({ apiKey, from }, { to, key, mail }) {
+  let response;
+  try {
+    response = await fetch('https://api.resend.com/emails', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json',
+        'User-Agent': 'hwb-backend', 'Idempotency-Key': key },
+      body: JSON.stringify({ from, to: [to], reply_to: operator.email, ...mail }),
+    });
+  } catch { return { error: 'no_response', retry: true }; }
+  const body = await response.json().catch(() => ({}));
+  if (response.ok) return { id: typeof body?.id === 'string' ? body.id.slice(0, 100) : null };
+  const { status } = response;
+  if (status === 409 && body?.name === 'invalid_idempotent_request') return { error: 'idempotency_conflict' };
+  if (status === 409 || status === 408 || status >= 500) return { error: 'provider_unavailable', retry: true };
+  if (status === 429) return { error: 'rate_limited', retry: true };
+  if (status === 401 || status === 403) return { error: 'provider_configuration' };
+  return { error: 'provider_rejected' };
+}
+
+/** Sends due mails. Several instances may run this at the same time: every attempt is claimed atomically. */
+async function processDeliveries({ config = mailConfig(), lookup = verifiedAddress, send = sendWithResend, now = new Date() } = {}) {
+  const { SELECT, UPDATE } = cds.ql;
+  const db = await cds.connect.to('db');
+  if (!config) {
+    await db.run(UPDATE(DECISIONS).set({ deliveryStatus: 'not_configured' }).where({ deliveryStatus: 'pending' }));
+    return { sent: 0, failed: 0 };
+  }
+  const time = now.getTime();
+  const due = await db.run(SELECT.from(DECISIONS)
+    .where({ deliveryStatus: 'pending', nextAttemptAt: { '<=': now.toISOString() } })
+    .orderBy('nextAttemptAt', 'ID').limit(20));
+  const result = { sent: 0, failed: 0 };
+  for (const decision of due) {
+    const attempts = decision.attempts + 1;
+    const own = { ID: decision.ID, deliveryStatus: 'pending', attempts };
+    const firstAttemptAt = decision.firstAttemptAt || now.toISOString();
+    const last = attempts >= RETRY_MINUTES.length;
+    const expired = time - Date.parse(firstAttemptAt) > RETRY_WINDOW_MS;
+    // A crash after this claim leaves the row pending; it is retried with the same key.
+    const claimed = await db.run(UPDATE(DECISIONS).set({ attempts, firstAttemptAt, lastAttemptAt: now.toISOString(),
+      nextAttemptAt: new Date(time + RETRY_MINUTES[Math.min(attempts, RETRY_MINUTES.length) - 1] * 60000).toISOString() })
+      .where({ ID: decision.ID, deliveryStatus: 'pending', attempts: decision.attempts }));
+    if (!claimed) continue;
+    let outcome;
+    if (expired || attempts > RETRY_MINUTES.length) outcome = { error: 'retry_window_expired' };
+    else {
+      try {
+        const to = await lookup(db, decision.targetUser);
+        outcome = to ? await send(config, { to, key: `moderation-decision/${decision.ID}`, mail: render(decision) })
+          : { error: 'no_verified_address' };
+      } catch { outcome = { error: 'lookup_failed', retry: true }; }
+    }
+    if (!outcome.error) {
+      result.sent += 1;
+      await db.run(UPDATE(DECISIONS).set({ deliveryStatus: 'sent', deliveryError: null, sentAt: new Date().toISOString(),
+        providerMessageId: outcome.id }).where(own));
+    } else {
+      result.failed += 1;
+      await db.run(UPDATE(DECISIONS).set({ deliveryError: outcome.error,
+        ...(outcome.retry && !last ? {} : { deliveryStatus: 'failed' }) }).where(own));
+    }
+  }
+  if (result.sent || result.failed) console.info('[moderation-mail]', JSON.stringify(result));
+  return result;
+}
+
+function registerModerationDecisions(service) {
+  const { SELECT, UPDATE } = cds.ql;
+  service.on('previewModerationDecision', async req => {
+    if (!req.user.is('admin')) return req.reject(403, 'Administrator access required');
+    const tx = cds.tx(req);
+    const reason = validReason(req, req.data.reason);
+    const decision = { measure: 'picture_rejected', affected: 'Eingereichtes Profilbild' };
+    if (req.data.reportId) {
+      const report = await tx.run(SELECT.one.from('hwb.db.ContentReports').where({ ID: req.data.reportId }));
+      if (!report) return req.reject(404, 'Meldung nicht gefunden.');
+      await rejectReporterDetails(req, tx, report, reason);
+      decision.measure = 'account_moderated';
+      decision.affected = (await affectedContent(tx, report.targetUser)).join('\n');
+    }
+    const { subject, text } = render({ ...decision, reason, decidedAt: new Date().toISOString() });
+    return { subject, text, deliveryConfigured: !!mailConfig() };
+  });
+  service.on('retryModerationDecision', async req => {
+    if (!req.user.is('admin')) return req.reject(403, 'Administrator access required');
+    if (!mailConfig()) return req.reject(409, 'Der E-Mail-Versand ist nicht konfiguriert.');
+    const updated = await cds.tx(req).run(UPDATE(DECISIONS).set({ deliveryStatus: 'pending', deliveryError: null, attempts: 0,
+      firstAttemptAt: null, nextAttemptAt: new Date().toISOString() })
+      .where({ ID: req.data.decisionId, deliveryStatus: { in: ['failed', 'not_configured'] } }));
+    if (!updated) return req.reject(409, 'Diese E-Mail wurde bereits gesendet oder wird gerade zugestellt. Bitte aktualisieren.');
+    deliverAfterCommit(req);
+    return 'Die E-Mail wird erneut versendet.';
+  });
+}
+
+function startModerationMailWorker() {
+  if (!cds.env.profiles.includes('production')) return;
+  const run = () => { void processDeliveries().catch(logWorkerFailure); };
+  run();
+  setInterval(run, 60000).unref();
+}
+
+module.exports = { mailConfig, validReason, rejectReporterDetails, affectedContent, recordDecision, verifiedAddress, sendWithResend,
+  processDeliveries, registerModerationDecisions, startModerationMailWorker,
+  MODERATED_PROFILE_NAME, MODERATED_TOUR_NAME };
