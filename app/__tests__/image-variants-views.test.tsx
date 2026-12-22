@@ -51,6 +51,7 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParams,
 }));
 jest.mock('@react-navigation/native', () => ({
+  useIsFocused: () => true,
   useNavigation: () => mockNavigation,
   usePreventRemove: jest.fn(),
 }));

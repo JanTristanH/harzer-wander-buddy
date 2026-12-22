@@ -137,6 +137,19 @@ describe('web map primitives', () => {
     expect(clearWatch).toHaveBeenCalledWith(73);
   });
 
+  it('turns gestures off for a still preview and leaves other maps unchanged', () => {
+    const gestures = ['dragging', 'touchZoom', 'doubleClickZoom', 'boxZoom', 'keyboard', 'scrollWheelZoom'];
+    const lastProps = () => mockMapContainer.mock.lastCall?.[0] as Record<string, unknown>;
+
+    render(<MapView />);
+    gestures.forEach((gesture) => expect(lastProps()[gesture]).toBe(true));
+    expect(lastProps().className).not.toContain('hwb-map-still');
+
+    render(<MapView interactive={false} />);
+    gestures.forEach((gesture) => expect(lastProps()[gesture]).toBe(false));
+    expect(lastProps().className).toContain('hwb-map-still');
+  });
+
   it('adds the warning badge while preserving the marker number and escaping image attributes', () => {
     render(<Marker noticeBadge coordinate={{ latitude: 51.75, longitude: 10.61 }} pinColor="#2e6b4b">146</Marker>);
     const css = mockDivIcon.mock.calls[0][0] as { html: string };

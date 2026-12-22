@@ -20,10 +20,21 @@ type NativeMapViewProps = React.ComponentProps<typeof MapView> & {
   attributionBottomOffset?: number;
   scrollWheelZoomEnabled?: boolean;
   controlsAtTop?: boolean;
+  /** `false` turns the map into a still preview without gestures. */
+  interactive?: boolean;
 };
 
+const STILL_MAP_PROPS = {
+  liteMode: true,
+  scrollEnabled: false,
+  zoomEnabled: false,
+  rotateEnabled: false,
+  pitchEnabled: false,
+  showsCompass: false,
+} as const;
+
 const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function NativeMapView(
-  { attributionPlacement: _attributionPlacement, attributionBottomOffset: _attributionBottomOffset, scrollWheelZoomEnabled: _scrollWheelZoomEnabled, controlsAtTop: _controlsAtTop, ...props },
+  { attributionPlacement: _attributionPlacement, attributionBottomOffset: _attributionBottomOffset, scrollWheelZoomEnabled: _scrollWheelZoomEnabled, controlsAtTop: _controlsAtTop, interactive = true, ...props },
   ref
 ) {
   useEffect(() => {
@@ -38,7 +49,7 @@ const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function Nat
       </View>
     );
   }
-  return <MapView ref={ref} {...props} onMapReady={(event) => {
+  return <MapView ref={ref} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props} onMapReady={(event) => {
     void recordPreviewEvent('map.ready');
     props.onMapReady?.(event);
   }} />;
