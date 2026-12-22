@@ -14,7 +14,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   (useAuth as jest.Mock).mockReturnValue({ isAuthenticated: true, isOffline: false, logout, getValidAccessToken });
 });
-test('deletion requires explicit confirmation and only logs out after successful server deletion', async () => {
+test('deletion requires typing and final confirmation, then reports success and logs out', async () => {
   (deleteMyAccount as jest.Mock).mockResolvedValue('Deine App-Daten wurden gelöscht.');
   render(<AccountPrivacyScreen />);
   const deleteButton = screen.getAllByText('Konto endgültig löschen').at(-1)!;
@@ -22,6 +22,13 @@ test('deletion requires explicit confirmation and only logs out after successful
   expect(deleteMyAccount).not.toHaveBeenCalled();
   fireEvent.changeText(screen.getByLabelText('Bestätigung der Kontolöschung'), 'LÖSCHEN');
   fireEvent.press(deleteButton);
+  expect(screen.getByText('Konto wirklich endgültig löschen?')).toBeTruthy();
+  expect(deleteMyAccount).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByRole('button', { name: 'Abbrechen' }));
+  expect(screen.queryByText('Konto wirklich endgültig löschen?')).toBeNull();
+  expect(deleteMyAccount).not.toHaveBeenCalled();
+  fireEvent.press(deleteButton);
+  fireEvent.press(screen.getByRole('button', { name: 'Jetzt endgültig löschen' }));
   await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
   expect(deleteMyAccount).toHaveBeenCalledWith('token');
   expect(screen.getByText('Deine App-Daten wurden gelöscht.')).toBeTruthy();
@@ -31,6 +38,8 @@ test('a failed deletion keeps the session and explains the error', async () => {
   render(<AccountPrivacyScreen />);
   fireEvent.changeText(screen.getByLabelText('Bestätigung der Kontolöschung'), 'LÖSCHEN');
   fireEvent.press(screen.getAllByText('Konto endgültig löschen').at(-1)!);
+  fireEvent.press(screen.getByRole('button', { name: 'Jetzt endgültig löschen' }));
+  expect(screen.queryByText('Konto wirklich endgültig löschen?')).toBeNull();
   await waitFor(() => expect(screen.getByText('Vorübergehend nicht verfügbar')).toBeTruthy());
   expect(logout).not.toHaveBeenCalled();
 });
