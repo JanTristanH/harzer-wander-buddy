@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { Image } from 'expo-image';
+import { Dimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import ParkingDetailScreen from '@/app/parking/[id]';
@@ -379,6 +380,28 @@ test('ParkingDetailScreen requests 1024px hero and 128px neighbor thumbnails', (
       headers: { Authorization: 'Basic test-token', Accept: 'image/avif,image/webp,*/*' },
     },
   ]);
+});
+
+test('StampDetailScreen swipes only own photos and counts nearby photos separately', () => {
+  const stamp: Record<string, unknown> = MOCK_STAMP_QUERY.data.stamp;
+  stamp.photos = [{ url: 'https://example.org/own-2.jpg', caption: 'Zweites Foto' }];
+  try {
+    const tree = renderWithSafeArea(<StampDetailScreen />);
+    expect(tree.getAllByLabelText(/^Foto \d von \d ansehen$/)).toHaveLength(2);
+    fireEvent.press(tree.getByLabelText('Foto 2 von 2 ansehen'));
+    expect(tree.getAllByText('2 / 2')).toHaveLength(1);
+    fireEvent.scroll(tree.getByLabelText('Foto der Stempelstelle'), {
+      nativeEvent: {
+        contentOffset: { x: 2 * Dimensions.get('window').width, y: 0 },
+        contentSize: { width: 3 * Dimensions.get('window').width, height: 800 },
+        layoutMeasurement: { width: Dimensions.get('window').width, height: 800 },
+      },
+    });
+    expect(tree.getByText('1 / 1')).toBeTruthy();
+    expect(tree.queryByText('3 / 3')).toBeNull();
+  } finally {
+    delete stamp.photos;
+  }
 });
 
 test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel, and 128px neighbor thumbnails', () => {
