@@ -1,5 +1,11 @@
 import { parseRoutePositionString } from '@/lib/tour-route';
-import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
+import type {
+  HikingRouteParameters,
+  HikingRouteRelaxation,
+  HikingRouteResult,
+  PointOfInterest,
+  Stampbox,
+} from '@/lib/api';
 import { formatRouteLeg } from '@/lib/tour-leg-format';
 
 export type RouteCoordinate = { latitude: number; longitude: number };
@@ -139,19 +145,89 @@ export function validateTimeBudget(minutes: string) {
 // spot in the Harz. The app says so, because the trip there is not planned.
 export const FAR_START_DISTANCE_METERS = 20000;
 
-export function suggestionNote({
-  searchLimited,
-  startParkingDistance,
-}: {
-  searchLimited: boolean;
-  startParkingDistance?: number | null;
-}) {
-  const farStart =
-    startParkingDistance != null && startParkingDistance >= FAR_START_DISTANCE_METERS
+// Relaxed starts closer than this to the nearest parking spot need no hint.
+const NOTABLE_START_DETOUR_METERS = 1000;
+
+function straightLineMeters(from: RouteCoordinate, to: RouteCoordinate) {
+  const rad = Math.PI / 180;
+  const a =
+    Math.sin(((to.latitude - from.latitude) * rad) / 2) ** 2 +
+    Math.cos(from.latitude * rad) * Math.cos(to.latitude * rad) *
+      Math.sin(((to.longitude - from.longitude) * rad) / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(a));
+}
+
+// Describes the proposal at `index`: each one gives up something different.
+export function suggestionNote(
+  {
+    searchLimited,
+    startParkingDistance,
+    relaxation,
+    parameters,
+    results = [],
+  }: {
+    searchLimited: boolean;
+    startParkingDistance?: number | null;
+    relaxation?: HikingRouteRelaxation | null;
+    parameters?: HikingRouteParameters;
+    results?: HikingRouteResult[];
+  },
+  points: PointOfInterest[] = [],
+  index = 0
+) {
+  const route = results[index];
+  const spot = points.find((point) => point.ID === route?.path?.[0]?.travelTime?.fromPoi);
+  const origin = {
+    latitude: Number(parameters?.latitudeStart),
+    longitude: Number(parameters?.longitudeStart),
+  };
+  // The server only measures the first proposal's start.
+  const startDistance =
+    spot?.latitude != null && spot.longitude != null
+      && Number.isFinite(origin.latitude) && Number.isFinite(origin.longitude)
+      ? straightLineMeters(origin, { latitude: spot.latitude, longitude: spot.longitude })
+      : index === 0 ? relaxation?.startDistanceMeters ?? null : null;
+  const relaxedStart = !!relaxation && (startDistance !== null
+    ? startDistance - (startParkingDistance ?? 0) >= NOTABLE_START_DETOUR_METERS
+    : relaxation.reasons.includes('fartherStart'));
+  // A relaxed search names its real start spot; an unrelaxed far start (e.g.
+  // Berlin) only says that the rounds begin at the nearest Harz parking spot.
+  const where = spot ? `am Parkplatz „${spot.name}“` : 'an einem weiter entfernten Parkplatz';
+  const distance = startDistance !== null
+    ? `, rund ${Math.round(startDistance / 1000)} km Luftlinie von deinem Start entfernt`
+    : '';
+  const farStart = relaxedStart
+    ? `Die Runde startet ${where}${distance}. Die Anfahrt dorthin ist nicht eingeplant. `
+    : startParkingDistance != null && startParkingDistance >= FAR_START_DISTANCE_METERS
       ? `Der nächste Parkplatz im Harz ist rund ${Math.round(startParkingDistance / 1000)} km Luftlinie von deinem Start entfernt. Die Runden starten an Parkplätzen im Harz. `
       : '';
+  // Only mention what the proposal really gives up against the request.
+  const known = !!relaxation?.reasons.includes('alreadyStamped');
+  const fewerStamps = !known && relaxation?.reasons.includes('fewerStamps') && parameters && route
+    && route.matchingStampCount < parameters.minStampCount
+    ? `Gesucht waren ${parameters.minStampCount} Stempel – gefunden ${route.matchingStampCount === 1 ? 'wurde' : 'wurden'} ${route.matchingStampCount}. `
+    : '';
+  const longerDuration = relaxation?.reasons.includes('longerDuration')
+    && parameters && route?.duration != null
+    && route.duration > parameters.maxDuration
+    ? `Die Runde dauert mit rund ${formatTourDuration(route.duration)} länger als die gewünschte Zeit. `
+    : '';
+  // The distance ladder lifts the walking distance without a separate reason;
+  // the note only mentions it when the round really walks farther.
+  const longerDistance = relaxation && parameters
+    && route?.distance != null && route.distance > parameters.maxDistance
+    ? `Die Runde ist mit rund ${formatTourDistance(route.distance)} länger als die gewünschte Strecke. `
+    : '';
+  const alreadyStamped = !known
+    ? ''
+    : !parameters?.groupFilterStampings
+      ? 'Diese Runde liegt komplett in deinem schon gesammelten Gebiet. '
+      : parameters.groupMode === 'missing_all'
+        // Some may still miss a stamp here, just not everyone.
+        ? 'Auf dieser Runde gibt es keinen Stempel, der euch allen fehlt. '
+        : 'Diese Runde liegt komplett in eurem schon gesammelten Gebiet. ';
   const limited = searchLimited
     ? 'Die Suche wurde begrenzt. Weitere passende Touren sind möglich. '
     : '';
-  return `${farStart}${limited}Zeit und Strecke sind Schätzwerte. Anreise und Pausen bitte zusätzlich einplanen.`;
+  return `${farStart}${fewerStamps}${longerDuration}${longerDistance}${alreadyStamped}${limited}Zeit und Strecke sind Schätzwerte. Anreise und Pausen bitte zusätzlich einplanen.`;
 }

@@ -170,7 +170,7 @@ export default function AutomaticTourScreen() {
       setLocating(false);
     }
   };
-  const generate = async () => {
+  const generate = async (ensure = false) => {
     if (
       busy ||
       !start ||
@@ -194,6 +194,8 @@ export default function AutomaticTourScreen() {
         groupFilterStampings:
           audience === 'group' ? group.selectedFriendIds.join(',') : '',
         groupMode,
+        // Onboarding always promises a round; the planner offers it as a second try.
+        ensureResult: fromOnboarding || ensure,
       });
       // A dismissed planner must not reopen when its request resolves.
       setPlanning(current => current === 'pending' ? 'ready' : current);
@@ -204,16 +206,24 @@ export default function AutomaticTourScreen() {
   };
   const bodyStyle = { color: colors.secondary };
   const panel = { backgroundColor: colors.surface, borderColor: colors.border };
+  // The relaxed search came back empty too, so repeating it cannot help.
+  const relaxedEmpty = !!suggestions?.parameters.ensureResult && !suggestions.results.length;
+  const emptyText = fromOnboarding
+    ? 'Für diesen Wandertyp wurde keine passende Runde gefunden. Wähle einen anderen Wandertyp oder Startpunkt.'
+    : relaxedEmpty
+      ? 'Auch mit gelockerten Kriterien wurde keine Runde gefunden. Ändere den Startpunkt oder die Zeit.'
+      : 'Für diese Einstellungen wurde keine passende Runde gefunden. Die Suche kann schrittweise gelockert werden, um trotzdem eine Runde vorzuschlagen.';
+  const planError = (
+    <Text accessibilityRole="alert" style={styles.error}>
+      Die Vorschläge konnten nicht berechnet werden. Bitte versuche es erneut. Deine Einstellungen bleiben erhalten.
+    </Text>
+  );
   const planStatus = (
     <>
       {fromOnboarding && !style ? null : (
         <Text style={[styles.note, bodyStyle]}>{`${fromOnboarding && style ? hikingStyles[style].title : `${minutes} Min.`} · ${start?.name ?? ''}${audience === 'group' ? ` · ${group.selectedFriendIds.length + 1} Personen` : ' · Nur du'}`}</Text>
       )}
-      {generation.error ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          Die Vorschläge konnten nicht berechnet werden. Bitte versuche es erneut. Deine Einstellungen bleiben erhalten.
-        </Text>
-      ) : null}
+      {generation.error ? planError : null}
       {busy ? (
         <View style={styles.row} accessibilityLiveRegion="polite">
           <ActivityIndicator color={colors.accent} />
@@ -233,7 +243,8 @@ export default function AutomaticTourScreen() {
       />
     );
 
-  if (step === resultStep && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} fromOnboarding={fromOnboarding} autoSave={autosave === '1' && resume === '1'} onFinish={fromOnboarding && isAuthenticated && !hasCompletedOnboarding ? (saved) => router.replace({ pathname: '/onboarding', params: { profile: saved ? 'saved' : '1' } }) : undefined} /></Animated.View>;
+  // A relaxed retry starts on this step: let the loading screen finish before it unmounts.
+  if (step === resultStep && planning === 'idle' && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} fromOnboarding={fromOnboarding} autoSave={autosave === '1' && resume === '1'} onFinish={fromOnboarding && isAuthenticated && !hasCompletedOnboarding ? (saved) => router.replace({ pathname: '/onboarding', params: { profile: saved ? 'saved' : '1' } }) : undefined} /></Animated.View>;
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <BuddyBackdrop />
@@ -274,12 +285,32 @@ export default function AutomaticTourScreen() {
               <Feather name="x" size={22} color={colors.text} />
             </Pressable>
           </View>
-          {step === resultStep && <Animated.View style={[{padding:24,gap:16}, stepMotion]}><Text style={{color:colors.text}}>{fromOnboarding ? 'Für diesen Wandertyp wurde keine passende Runde gefunden. Wähle einen anderen Wandertyp oder Startpunkt.' : 'Für diese Einstellungen wurde keine passende Runde gefunden. Erhöhe das Zeitbudget oder ändere den Startpunkt.'}</Text><PlannerButton title={fromOnboarding ? 'Anderen Wandertyp wählen' : 'Parameter ändern'} onPress={() => setStep(2)} /></Animated.View>}
           <PlannerStepper
             labels={stepLabels}
             step={step}
             onStepPress={busy ? undefined : setStep}
           />
+          {step === resultStep && (
+            <Animated.View style={[{ padding: 24, gap: 16 }, stepMotion]}>
+              <Text style={{ color: colors.text }}>{emptyText}</Text>
+              {generation.error ? planError : null}
+              {fromOnboarding ? (
+                <PlannerButton title="Anderen Wandertyp wählen" onPress={() => setStep(2)} />
+              ) : (
+                <>
+                  {relaxedEmpty ? null : (
+                    <PlannerButton
+                      title="Trotzdem etwas vorschlagen"
+                      loading={busy}
+                      disabled={busy}
+                      onPress={() => void generate(true)}
+                    />
+                  )}
+                  <PlannerButton title="Parameter ändern" secondary={!relaxedEmpty} onPress={() => setStep(2)} />
+                </>
+              )}
+            </Animated.View>
+          )}
           <Animated.ScrollView style={stepMotion}
             ref={scrollRef}
             onLayout={revealInput}

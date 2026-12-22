@@ -18,6 +18,7 @@ jest.mock("expo-image", () => ({ Image: require("react-native").Image }));
 
 let mockSelectedFriends: string[] = [];
 let mockSuggestions: TourSuggestions | undefined;
+let mockGenerationError: Error | null = null;
 let mockOnboarding: string | undefined;
 let mockResume: string | undefined;
 let mockAutosave: string | undefined;
@@ -105,7 +106,7 @@ jest.mock("@/lib/tour-suggestions", () => ({
     const [, update] = require("react").useReducer((n: number) => n + 1, 0);
     return {
       suggestions: mockSuggestions,
-      generation: { isPending: false, mutateAsync: mockGenerate },
+      generation: { isPending: false, error: mockGenerationError, mutateAsync: mockGenerate },
       save: {
         isPending: false,
         mutateAsync: async (payload: unknown) => {
@@ -195,6 +196,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockSelectedFriends = [];
   mockSuggestions = undefined;
+  mockGenerationError = null;
   mockOnboarding = undefined;
   mockResume = undefined;
   mockAutosave = undefined;
@@ -244,6 +246,7 @@ test("asks for the start before the time and keeps further options when collapse
     maxDistance: 7500,
     minStampCount: 2,
     allowDriveInRoute: true,
+    ensureResult: false,
   }));
 });
 
@@ -296,6 +299,7 @@ test("the onboarding asks for a hiking style instead of the time dial and skips 
     maxDuration: 7200,
     minStampCount: 2,
     groupFilterStampings: "",
+    ensureResult: true,
   }));
 });
 
@@ -312,6 +316,7 @@ test("guests from the onboarding plan a solo round and sign in to save it", asyn
     minStampCount: 2,
     allowDriveInRoute: false,
     groupFilterStampings: "",
+    ensureResult: true,
   }));
   fireEvent.press(await screen.findByText("Speichern"));
   expect(screen.getByText("Zum Speichern ist ein Konto erforderlich")).toBeTruthy();
@@ -483,7 +488,7 @@ test("dial adjustment selects custom time and presets remain available", async (
   expect(mockGenerate.mock.calls[0][0].maxDuration).toBe(10800);
 });
 
-test("empty production results stay empty and offer a parameter change", async () => {
+test("empty planner results stay empty and offer a relaxed search", async () => {
   mockGenerate.mockImplementation(async (parameters) => {
     mockSuggestions = {
       sessionId: "empty",
@@ -500,8 +505,72 @@ test("empty production results stay empty and offer a parameter change", async (
   await act(async () => fireEvent.press(screen.getByText("Touren finden")));
   expect(screen.getByText(/keine passende Runde gefunden/)).toBeTruthy();
   expect(screen.queryByText("Als Tour speichern")).toBeNull();
+  // Primary: a relaxed second try; secondary: change the parameters.
+  await act(async () => fireEvent.press(screen.getByText("Trotzdem etwas vorschlagen")));
+  await waitFor(() =>
+    expect(mockGenerate.mock.calls.at(-1)?.[0].ensureResult).toBe(true),
+  );
+  // The relaxed search found nothing either: do not offer the same search again.
+  expect(await screen.findByText(/Auch mit gelockerten Kriterien wurde keine Runde gefunden/)).toBeTruthy();
+  expect(screen.queryByText("Trotzdem etwas vorschlagen")).toBeNull();
   fireEvent.press(screen.getByText("Parameter ändern"));
   expect(screen.getByTestId("time-dial")).toBeTruthy();
+});
+
+test("a failed relaxed search says so and can be tried again", async () => {
+  mockGenerate.mockImplementationOnce(async (parameters) => {
+    mockSuggestions = {
+      sessionId: "empty", generatedAt: new Date().toISOString(), parameters,
+      searchLimited: false, savedTourIds: {}, results: [],
+    };
+  });
+  render(<AutomaticTourScreen />);
+  await openStepTwo();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  mockGenerate.mockImplementationOnce(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    mockGenerationError = new Error("offline");
+    throw mockGenerationError;
+  });
+  await act(async () => fireEvent.press(await screen.findByText("Trotzdem etwas vorschlagen")));
+  expect(await screen.findByText(/konnten nicht berechnet werden/)).toBeTruthy();
+  expect(screen.getByText("Trotzdem etwas vorschlagen")).toBeEnabled();
+});
+
+test("an onboarding search without any round leads back to the start and hiking style", async () => {
+  mockAuthenticated = false;
+  mockOnboarding = "1";
+  mockGenerate.mockImplementation(async (parameters) => {
+    mockSuggestions = {
+      sessionId: "empty", generatedAt: new Date().toISOString(), parameters,
+      searchLimited: false, savedTourIds: {}, results: [],
+    };
+  });
+  render(<AutomaticTourScreen />);
+  await openStepTwo();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  expect(await screen.findByText(/keine passende Runde gefunden/)).toBeTruthy();
+  expect(screen.queryByText("Trotzdem etwas vorschlagen")).toBeNull();
+  expect(screen.queryByText("Speichern")).toBeNull();
+  fireEvent.press(screen.getByText("Anderen Wandertyp wählen"));
+  expect(screen.getByText("Wie willst du heute wandern?")).toBeTruthy();
+});
+
+test("the relaxation note follows the shown proposal", async () => {
+  mockGenerate.mockImplementation(async (parameters) => {
+    mockSuggestions = {
+      sessionId: "relaxed", generatedAt: new Date().toISOString(), parameters,
+      searchLimited: false, savedTourIds: {},
+      relaxation: { stage: 4, reasons: ["longerDuration"], maxDuration: 7200, minStampCount: 1, startDistanceMeters: 0 },
+      results: [{ ...result("first"), duration: 5400 }, result("second")],
+    };
+  });
+  render(<AutomaticTourScreen />);
+  await openStepTwo();
+  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  expect(await screen.findByText(/länger als die gewünschte Zeit/)).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Nächster Vorschlag"));
+  expect(screen.queryByText(/länger als die gewünschte Zeit/)).toBeNull();
 });
 
 test("stations open their existing detail page directly from the sheet", async () => {
@@ -544,6 +613,26 @@ describe("Buddy playback", () => {
     expect(screen.getByText(/Buddy plant/)).toBeTruthy();
     act(() => jest.advanceTimersByTime(1));
     expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy();
+  });
+
+  test("changing the parameters after a relaxed search does not replay the loading screen", async () => {
+    const found = mockGenerate.getMockImplementation()!;
+    mockGenerate.mockImplementationOnce(async (parameters) => {
+      await found(parameters);
+      mockSuggestions = { ...mockSuggestions!, results: [] };
+    });
+    const finishLoading = () => {
+      fireEvent(screen.getByLabelText(/Buddy schaut/), "display");
+      act(() => jest.advanceTimersByTime(4000));
+    };
+    await generate();
+    finishLoading();
+    await act(async () => fireEvent.press(screen.getByText("Trotzdem etwas vorschlagen")));
+    finishLoading();
+    expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy();
+    fireEvent.press(screen.getByText("Parameter ändern"));
+    expect(screen.queryByText(/Buddy plant/)).toBeNull();
+    expect(screen.getByTestId("time-dial")).toBeTruthy();
   });
 
   test("a slow response needs no additional loop", async () => {

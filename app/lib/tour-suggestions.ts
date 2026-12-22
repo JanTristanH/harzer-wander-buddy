@@ -4,6 +4,7 @@ import {
   calculateHikingRoute,
   createTour,
   type HikingRouteParameters,
+  type HikingRouteRelaxation,
   type HikingRouteResult,
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
@@ -17,6 +18,8 @@ export type TourSuggestions = {
   parameters: HikingRouteParameters;
   searchLimited: boolean;
   startParkingDistance?: number | null;
+  // What the search had to relax, kept so the hint survives the sign-in.
+  relaxation?: HikingRouteRelaxation | null;
   results: HikingRouteResult[];
   savedTourIds: Record<string, string>;
   // The proposal a guest chose before signing in to save it.
@@ -49,6 +52,7 @@ export function useTourSuggestions() {
             minStampCount: parameters.minStampCount,
             latitudeStart: parameters.latitudeStart,
             longitudeStart: parameters.longitudeStart,
+            ensureResult: parameters.ensureResult,
           })
         : await authorizedRequest((token) =>
             calculateHikingRoute(token, parameters)

@@ -6,6 +6,15 @@ const { createTourPreview } = require('./tour-preview');
 // this share of the budget only appear when no route reaches it.
 const MIN_BUDGET_SHARE = 0.6;
 
+// Relaxation ladder for `ensureResult` requests. Farther starts come before
+// longer durations and the start distance has no upper bound (decided
+// 21.12.2026). Guests never count collected stamps, so they get no
+// `alreadyStamped` reason.
+const MAX_RELAXED_DURATION = 6 * 60 * 60;
+const MAX_RELAXED_DISTANCE = 200000;
+const MORE_PARKING_LIMIT = 10;
+const FARTHER_PARKING_LIMIT = 20;
+
 function compareRoutes(a, b) {
   return (
     b.matchingStampCount - a.matchingStampCount ||
@@ -80,7 +89,9 @@ function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regul
     if (path.length && poi === car && stampIds.size && path[path.length - 1].travelMode !== 'drive') {
       const ids = [...stampIds];
       const matchingStampCount = ids.filter(isMatching).length;
-      if (matchingStampCount >= params.minStampCount) {
+      // Relaxation stage 5 also accepts collected stamps, so a round remains when
+      // everything nearby is stamped; the count still only names missing ones.
+      if (params.ignoreStampFilter || matchingStampCount >= params.minStampCount) {
         routes.push({
           id: path.map((edge) => edge.ID).join(';'),
           stampIds: ids,
@@ -151,6 +162,56 @@ function findRoutes(params, edges, stampings, groupUserIds, currentUserId, regul
   return { results: selectRoutes(routes, { maxDuration: params.maxDuration }), searchLimited };
 }
 
+// Parameter ladder for `ensureResult` requests: each stage runs only when the
+// previous one found no rounds, overrides accumulate, and `reasons` lists what
+// changed against the original request. Decided 21.12.2026: farther starts
+// come before longer durations, and the start distance has no upper bound.
+function relaxationStages(params, { guest } = {}) {
+  const relaxedStamps = params.minStampCount > 1;
+  const stampFloor = relaxedStamps ? { minStampCount: 1 } : {};
+  const stampReason = relaxedStamps ? ['fewerStamps'] : [];
+  // Stage 4 grows the time budget by half, then doubles it, capped at 6 h,
+  // and lifts the walking distance with it.
+  const duration15 = Math.min(Math.round(params.maxDuration * 1.5), MAX_RELAXED_DURATION);
+  const doubled = Math.min(params.maxDuration * 2, MAX_RELAXED_DURATION);
+  const farther = {
+    parkingLimit: FARTHER_PARKING_LIMIT,
+    maxDistance: Math.max(params.maxDistance, MAX_RELAXED_DISTANCE),
+    ...stampFloor,
+  };
+  const stages = [
+    // 1: more nearby starts, everything else unchanged.
+    { stage: 1, reasons: ['moreParking'], parkingLimit: MORE_PARKING_LIMIT },
+    // 2: fewer stamps required; a nearby round beats a stamp hunt far away.
+    ...(relaxedStamps
+      ? [{ stage: 2, reasons: ['moreParking', 'fewerStamps'], parkingLimit: MORE_PARKING_LIMIT, minStampCount: 1 }]
+      : []),
+    // 3: search farther away with more start spots and the lifted walking
+    // distance of the decision above, keeping the desired duration.
+    { stage: 3, reasons: ['moreParking', 'fartherStart', ...stampReason], ...farther },
+  ];
+  const longerReasons = ['moreParking', 'fartherStart', 'longerDuration', ...stampReason];
+  if (duration15 > params.maxDuration)
+    stages.push({ stage: 4, reasons: longerReasons, ...farther, maxDuration: duration15 });
+  if (doubled > duration15 && doubled > params.maxDuration)
+    stages.push({ stage: 4, reasons: longerReasons, ...farther, maxDuration: doubled });
+  if (!guest) {
+    // 5: safety net at the closest start; collected stamps are fine too, so a
+    // round remains when everything nearby is already stamped.
+    const safetyDuration = Math.max(doubled, params.maxDuration);
+    stages.push({
+      stage: 5,
+      reasons: ['alreadyStamped', ...(safetyDuration > params.maxDuration ? ['longerDuration'] : []), ...stampReason],
+      parkingLimit: 1,
+      maxDuration: safetyDuration,
+      maxDistance: Math.max(params.maxDistance, MAX_RELAXED_DISTANCE),
+      minStampCount: 1,
+      ignoreStampFilter: true,
+    });
+  }
+  return stages;
+}
+
 function validateParameters(data) {
   const params = {
     ...data,
@@ -159,6 +220,7 @@ function validateParameters(data) {
     minStampCount: data.minStampCount ?? 1,
     allowDriveInRoute: data.allowDriveInRoute ?? false,
     groupMode: data.groupMode ?? 'missing_any',
+    ensureResult: data.ensureResult ?? false,
   };
   const ranges = {
     maxDepth: [2, 24],
@@ -192,6 +254,8 @@ function validateParameters(data) {
     throw new Error('Unknown groupMode.');
   if (typeof params.allowDriveInRoute !== 'boolean')
     throw new Error('allowDriveInRoute must be a boolean.');
+  if (typeof params.ensureResult !== 'boolean')
+    throw new Error('ensureResult must be a boolean.');
   return params;
 }
 
@@ -222,4 +286,4 @@ function toTourResult(route, geometryById) {
   };
 }
 
-module.exports = { findRoutes, selectRoutes, validateParameters, toTourResult, MIN_BUDGET_SHARE };
+module.exports = { findRoutes, selectRoutes, validateParameters, toTourResult, relaxationStages, MIN_BUDGET_SHARE };
