@@ -71,6 +71,7 @@ import { useHikingGroup } from '@/lib/hiking-group';
 import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { selectMapMarker } from '@/lib/map-marker-selection';
 import { geometry, resolveMapMarkerLabelStyle } from '@/lib/map-marker-style';
+import { getLastMapRegion, rememberMapRegion } from '@/lib/map-resume';
 import { centeredPointRegion, isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, nearestMarkerTargets, planNearestMarkerView, withMarkerMargin } from '@/lib/map-viewport';
 import { canCreateMapVisit, getMapPrimaryActionLabel } from '@/lib/map-stamp-action';
 import {
@@ -183,8 +184,6 @@ const MARKER_Z_INDEX_PARKING = 10;
 const MARKER_Z_INDEX_STAMP = 20;
 const DIGITS_ONLY_PATTERN = /^\d+$/;
 const STAMP_MARKER_TOKEN_PATTERN = /\b(?:[A-Za-z]{1,3}\d{1,4}|\d{1,4}[A-Za-z]{1,3}|\d{1,4}|[A-Za-z]{1,3})\b/g;
-
-let lastMapRegion: Region | null = null;
 
 const VISIT_FILTERS: { key: VisitFilter; label: string }[] = [
   { key: 'all', label: 'Alle' },
@@ -666,9 +665,9 @@ export default function MapScreen() {
   const searchInputRef = useRef<TextInput | null>(null);
   const requestedStampId = Array.isArray(params.stampId) ? params.stampId[0] : params.stampId;
   const requestedParkingId = Array.isArray(params.parkingId) ? params.parkingId[0] : params.parkingId;
-  const [initialRegion] = useState(() => lastMapRegion ?? HARZ_REGION);
+  const [initialRegion] = useState(() => getLastMapRegion() ?? HARZ_REGION);
   const regionRef = useRef<Region>(initialRegion);
-  const hasFittedInitialRegion = useRef(lastMapRegion !== null);
+  const hasFittedInitialRegion = useRef(getLastMapRegion() !== null);
   const lastMarkerPressAtRef = useRef(0);
   const handledRequestedStampIdRef = useRef<string | null>(null);
   const handledRequestedParkingIdRef = useRef<string | null>(null);
@@ -871,7 +870,7 @@ export default function MapScreen() {
     const previousRegion = regionRef.current;
     regionRef.current = nextRegion;
     lastZoomDelta.current = nextRegion.longitudeDelta;
-    lastMapRegion = nextRegion;
+    rememberMapRegion(nextRegion);
     if (Platform.OS === 'web') {
       const wasDetailed = previousRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA;
       const isDetailed = nextRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA;
@@ -1159,6 +1158,14 @@ export default function MapScreen() {
       setSelectionSheetMode('expanded');
     }
   }, [selectedItem]);
+
+  useEffect(() => {
+    // The web map only knows its width once mounted, so its initial zoom is a guess.
+    // Runs before the effects below, so a requested stamp, parking spot or badge goal still wins.
+    if (Platform.OS === 'web' && isMapReady && hasFittedInitialRegion.current) {
+      mapRef.current?.animateToRegion(initialRegion, 0);
+    }
+  }, [initialRegion, isMapReady]);
 
   useEffect(() => {
     // A pending badge goal fits the map to its stamps instead.
