@@ -1,4 +1,4 @@
-import { KeyboardScrollView, KeyboardViewport } from '@/components/keyboard-viewport';
+import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
 import { geometry } from '@/lib/map-marker-style';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
@@ -20,6 +20,7 @@ import {
   ActivityIndicator,
   Alert,
   type ImageRequireSource,
+  Keyboard,
   Linking,
   Modal,
   Platform,
@@ -561,6 +562,10 @@ function deriveMarkerRenderState(
     baseKey,
     overlayKey,
   };
+}
+
+function keyboardHeight() {
+  return Platform.OS === 'web' ? 0 : Keyboard.metrics()?.height ?? 0;
 }
 
 function markerBaseZIndex(kind: TourMapMarkerKind) {
@@ -2022,7 +2027,8 @@ function ClassicTourEditor() {
       if (!mapRef.current) return;
       searchFitSignatureRef.current = signature;
       mapRef.current.fitToCoordinates(coordinates, {
-        edgePadding: { top: insets.top + 10 + mapTopBarHeight + 56, right: 80, bottom: insets.bottom + 64, left: 48 },
+        // The keyboard covers the map, so keep the matches above it.
+        edgePadding: { top: insets.top + 10 + mapTopBarHeight + 56, right: 80, bottom: Math.max(insets.bottom, keyboardHeight()) + 64, left: 48 },
         animated: true,
       });
     }, 180);
@@ -2066,6 +2072,12 @@ function ClassicTourEditor() {
     })();
   }, []);
 
+  // The keyboard would otherwise stay open and cover the details of the selected point.
+  const leaveSearch = useCallback(() => {
+    setIsSearchFocused(false);
+    if (Platform.OS !== 'web') Keyboard.dismiss();
+  }, []);
+
   const focusMapItemOnMap = useCallback((item: TourMapItem, options?: { updateSearchQuery?: boolean }) => {
     if (searchBlurTimeoutRef.current) {
       clearTimeout(searchBlurTimeoutRef.current);
@@ -2084,11 +2096,11 @@ function ClassicTourEditor() {
     if (options?.updateSearchQuery) {
       setPoiSearchQuery(item.name);
     }
-    setIsSearchFocused(false);
+    leaveSearch();
     regionRef.current = nextRegion;
     setMapCenter({ latitude: nextRegion.latitude, longitude: nextRegion.longitude });
     mapRef.current?.animateToRegion(nextRegion, 220);
-  }, []);
+  }, [leaveSearch]);
 
   const focusExternalPlaceOnMap = useCallback((place: ExternalPlaceSearchCandidate) => {
     if (searchBlurTimeoutRef.current) {
@@ -2106,11 +2118,11 @@ function ClassicTourEditor() {
     setSelectedMapItemId(null);
     setSelectedExternalPlace(place);
     setPoiSearchQuery(place.name);
-    setIsSearchFocused(false);
+    leaveSearch();
     regionRef.current = nextRegion;
     setMapCenter({ latitude: nextRegion.latitude, longitude: nextRegion.longitude });
     mapRef.current?.animateToRegion(nextRegion, 220);
-  }, []);
+  }, [leaveSearch]);
 
   const openExternalPlaceInGoogleMaps = useCallback(async () => {
     if (!selectedExternalPlace) {
@@ -2866,7 +2878,7 @@ function ClassicTourEditor() {
           }
 
           clearMapSelection();
-          setIsSearchFocused(false);
+          leaveSearch();
         }}
         onRegionChangeComplete={(nextRegion) => {
           regionRef.current = nextRegion;
@@ -3762,11 +3774,11 @@ function ClassicTourEditor() {
         accessibilityLabel="Tourkarte"
         visible={isMapFullscreen}
         onRequestClose={closeMapFullscreen}>
-        <KeyboardViewport scroll={false} style={styles.mapFullscreenSafeArea}>
+        <View style={styles.mapFullscreenSafeArea}>
           <Animated.View style={[styles.mapFullscreenContent, fullscreenAnimatedStyle]}>
             {renderTourMap(true)}
           </Animated.View>
-        </KeyboardViewport>
+        </View>
       </Modal> : null}
     </SafeAreaView>
   );
