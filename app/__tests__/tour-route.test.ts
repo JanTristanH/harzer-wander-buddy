@@ -97,22 +97,53 @@ describe('shared outbound and return sections', () => {
     ));
   };
 
-  it('removes both sets of arrows on a complete return, including within a single leg', () => {
-    expect(directions([segment([a, b, c]), segment([c, b, a])])).toEqual([[], []]);
-    expect(directions([segment([a, b, c, b, a])])).toEqual([[]]);
-    expect(directions([segment([a, a, b, c]), segment([c, a])], 0.01)).toEqual([[], []]);
+  // Eastbound arrows belong south of the line, westbound arrows north of it. The 7 px wide
+  // white outlines stay apart when every point is more than 3.5 px from the shared line.
+  const expectSeparated = (arrows: typeof a[][], delta = 0.02) => {
+    expect(arrows.length).toBeGreaterThan(0);
+    for (const arrow of arrows) {
+      const eastbound = arrow[1].longitude > arrow[0].longitude;
+      for (const { latitude } of arrow) {
+        expect((a.latitude - latitude) * (eastbound ? 1 : -1)).toBeGreaterThan(3.5 * delta / 400);
+      }
+    }
+  };
+
+  it('moves opposite arrows to their own side on a complete return, including within a single leg', () => {
+    const returns: [TourRouteSegment[], number][] = [
+      [[segment([a, b, c]), segment([c, b, a])], 0.02],
+      [[segment([a, b, c, b, a])], 0.02],
+      [[segment([a, a, b, c]), segment([c, a])], 0.01],
+      [[segment([a, c]), { coordinates: [c, a], mode: 'drive' }], 0.02],
+    ];
+    for (const [segments, delta] of returns) {
+      const arrows = directions(segments, delta).flat();
+      expectSeparated(arrows, delta);
+      const eastbound = arrows.filter(([left, tip]) => tip.longitude > left.longitude);
+      expect(eastbound).toHaveLength(arrows.length / 2);
+    }
   });
 
-  it('detects partial overlaps with different sampling and keeps arrows on the rest', () => {
-    const [outbound, returning] = directions([segment([a, c]), segment([c, b])]);
-    expect(outbound.length).toBeGreaterThan(0);
-    expect(outbound.every(([, tip]) => tip.longitude < b.longitude)).toBe(true);
-    expect(returning).toEqual([]);
+  it('keeps the same screen distance on north-south sections', () => {
+    const north = { latitude: 51.71, longitude: 10.6 };
+    const [outbound, returning] = directions([segment([a, north]), segment([north, a])]);
+    const tenPixels = 10 * 0.02 / 400 / Math.cos(a.latitude * Math.PI / 180);
+    expect(outbound[0][1].longitude - a.longitude).toBeCloseTo(tenPixels, 6);
+    expect(a.longitude - returning[0][1].longitude).toBeCloseTo(tenPixels, 6);
+  });
+
+  it('detects partial overlaps with different sampling and keeps arrows centred on the rest', () => {
+    const [outbound, returning] = directions([segment([a, c]), segment([c, b])], 0.01);
+    const single = outbound.filter(([, tip]) => tip.longitude < b.longitude);
+    expect(single.length).toBeGreaterThan(0);
+    expect(single.every(([, tip]) => tip.latitude === a.latitude)).toBe(true);
+    expectSeparated(outbound.filter(([, tip]) => tip.longitude > b.longitude), 0.01);
+    expectSeparated(returning, 0.01);
   });
 
   it('tolerates small geometry differences without treating parallel trails or crossings as returns', () => {
     const shifted = (point: typeof a, metres: number) => ({ ...point, latitude: point.latitude + metres / 111_320 });
-    expect(directions([segment([a, c]), segment([shifted(c, 1), shifted(a, 1)])])).toEqual([[], []]);
+    expect(findSharedRouteSections([segment([a, c]), segment([shifted(c, 1), shifted(a, 1)])])).toHaveLength(2);
     for (const coordinates of [
       [shifted(c, 8), shifted(a, 8)],
       [a, c], // repeated in the same direction
@@ -129,6 +160,5 @@ describe('shared outbound and return sections', () => {
     expect(directions([segment(loop)])[0].length).toBeGreaterThan(0);
     expect(findSharedRouteSections([])).toEqual([]);
     expect(findSharedRouteSections([segment([a, a])])).toEqual([]);
-    expect(directions([segment([a, c]), { coordinates: [c, a], mode: 'drive' }])).toEqual([[], []]);
   });
 });

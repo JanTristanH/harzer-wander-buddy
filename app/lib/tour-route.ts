@@ -114,6 +114,8 @@ export function findSharedRouteSections(segments: TourRouteSegment[]): SharedRou
 
 /** Chevron polylines work on both native maps and Leaflet, without marker rotation.
  * Size and spacing follow the viewport so arrows stay legible when zooming.
+ * On shared outbound and return sections each direction moves to its own right-hand
+ * side of the line, so opposite chevrons never cover each other.
  */
 export function buildRouteDirectionArrows(
   coordinates: RouteCoordinate[],
@@ -127,6 +129,8 @@ export function buildRouteDirectionArrows(
   const unitsPerPixel = latitudeDelta / mapHeight;
   const arm = unitsPerPixel * 9;
   const spacing = unitsPerPixel * 100;
+  // Half the chevron (6.3 px) plus half its white outline (3.5 px) clears the centre line.
+  const sideOffset = unitsPerPixel * 10;
   const edges = coordinates.slice(1).map((end, index) => {
     const start = coordinates[index];
     const dx = (end.longitude - start.longitude) * longitudeScale;
@@ -148,16 +152,17 @@ export function buildRouteDirectionArrows(
     const edge = edges[edgeIndex];
     if (!edge.length) continue;
     const fraction = (distance - edgeStart) / edge.length;
-    // Leave room for the whole chevron at the boundary of a shared section.
-    if (sharedSections.some((section) => section.edgeIndex === edgeIndex &&
+    // Include the whole chevron at the boundary of a shared section.
+    const isShared = sharedSections.some((section) => section.edgeIndex === edgeIndex &&
       fraction >= section.startFraction - arm / edge.length &&
-      fraction <= section.endFraction + arm / edge.length)) continue;
-    const tip = {
-      latitude: edge.start.latitude + edge.dy * fraction,
-      longitude: edge.start.longitude + edge.dx * fraction / longitudeScale,
-    };
+      fraction <= section.endFraction + arm / edge.length);
     const ux = edge.dx / edge.length;
     const uy = edge.dy / edge.length;
+    const side = isShared ? sideOffset : 0;
+    const tip = {
+      latitude: edge.start.latitude + edge.dy * fraction - ux * side,
+      longitude: edge.start.longitude + (edge.dx * fraction + uy * side) / longitudeScale,
+    };
     arrows.push([
       { latitude: tip.latitude - uy * arm + ux * arm * 0.7,
         longitude: tip.longitude + (-ux * arm - uy * arm * 0.7) / longitudeScale },
