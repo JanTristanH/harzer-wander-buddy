@@ -63,7 +63,7 @@ it('shows the same neutral next step for new and already confirmed addresses, al
     const first = view.toJSON();
 
     now.mockReturnValue(1_000_000 + 90_000);
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1100)); });
+    await screen.findByText('E-Mail erneut anfordern', {}, { timeout: 5000 });
     await act(async () => { fireEvent.press(screen.getByText('E-Mail erneut anfordern')); });
     expect(mockResend).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'signup', email: 'test@example.invalid' }));
     expect(screen.getByText(/^Anfrage erhalten/)).toBeTruthy();
@@ -95,7 +95,7 @@ it('reports a failed resend without claiming success and allows a retry', async 
   mockResend.mockResolvedValueOnce({ data: {}, error: { code: undefined } });
   await submitSignup();
   now.mockReturnValue(1_000_000 + 90_000);
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 1100)); });
+  await screen.findByText('E-Mail erneut anfordern', {}, { timeout: 5000 });
   await act(async () => { fireEvent.press(screen.getByText('E-Mail erneut anfordern')); });
   expect(screen.getByRole('alert')).toHaveTextContent(/konnte nicht erneut angefordert werden/);
   expect(screen.queryByText(/^Anfrage erhalten/)).toBeNull();
