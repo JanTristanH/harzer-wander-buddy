@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
-import { Image, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import MapView, { Marker } from '@/components/maps/map-primitives.native';
 
@@ -92,4 +92,20 @@ it('enlarges the parking bitmap on selection and restores it on dismissal', () =
   expect(image.props.style).toMatchObject({ width: 54 });
   view.rerender(<Marker {...props} />);
   expect(view.getByTestId('native-marker').props.image).toEqual(baseImage);
+});
+
+// On iOS, a marker that moves its siblings makes React Native reset their native frames.
+it.each([
+  ['image', 0, { image: baseImage }],
+  ['image with notice', 56, { image: baseImage, noticeBadge: true }],
+  ['selected', 66, { image: baseImage, selected: true }],
+  ['selected group', 66, { selected: true, children: <View /> }],
+  ['group', 56, { children: <View /> }],
+])('takes up no space in an append-only list: %s', (_name, height, props) => {
+  const view = render(<Marker coordinate={coordinate} pinType="regular" appendOnly {...props} />);
+  const marker = view.getByTestId('native-marker');
+  const style = StyleSheet.flatten(marker.props.style);
+  expect(style.position).toBe('static');
+  expect(Number(style.height) + Number(style.marginBottom)).toBe(0);
+  expect(style.height).toBe(height);
 });

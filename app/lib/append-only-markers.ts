@@ -22,16 +22,21 @@ export function markerToken(marker: MarkerElement) {
 /**
  * Fabric sorts positioned children by zIndex, which would put an appended marker before the
  * selected one. Static markers keep the React order; MapKit still stacks them by zIndex.
+ *
+ * Static markers share one column, so the negative margin makes each of them take up no space.
+ * If one moved another, React Native would reset that marker's native frame to its layout size.
+ * Markers drawn from an image have no layout size and would vanish until they are remounted.
  */
-export const appendOnlyMarkerStyle: ViewStyle | undefined = Platform.OS === 'ios'
-  ? { position: 'static', alignSelf: 'flex-start' }
-  : undefined;
+export function appendOnlyMarkerStyle(contentHeight: number): ViewStyle | undefined {
+  if (Platform.OS !== 'ios') return undefined;
+  return { position: 'static', alignSelf: 'flex-start', height: contentHeight, marginBottom: -contentHeight };
+}
 
 /**
  * On iOS, React Native's legacy interop holds back map children that are inserted before others.
  * If such a marker is removed again before the next map update, its recycled view reaches
  * `AIRMap insertReactSubview` as nil and the app crashes. Children added at the end mount at once.
- * Every element needs `appendOnlyMarkerStyle` and a key that changes whenever its native marker is recreated.
+ * Every element needs the `appendOnly` prop and a key that changes whenever its native marker is recreated.
  */
 export function useAppendOnlyMarkers<T extends MarkerElement>(markers: T[]): T[] {
   const mountedTokens = useRef<string[]>([]);

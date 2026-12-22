@@ -8,7 +8,7 @@ import {
   settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, shouldFitInitialViewport, visitFilterForBadgeGoal,
 } from '@/lib/badge-goal';
 import { useBadgeAlbum } from '@/lib/badges';
-import { appendOnlyMarkerStyle, useAppendOnlyMarkers } from '@/lib/append-only-markers';
+import { useAppendOnlyMarkers } from '@/lib/append-only-markers';
 import { filtersForRequestedStamp, MAP_DETAIL_LONGITUDE_DELTA, isMapStampVisible, matchesMapVisitFilter, type VisitFilter } from '@/lib/map-stamp-visibility';
 import { isSpecialStamp, stampThemes, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
@@ -599,7 +599,7 @@ const StampMarker = React.memo(function StampMarker({
       pinType={stampType}
       pinColor={Platform.OS === 'web' ? fill : undefined}
       tracksViewChanges={false}
-      style={appendOnlyMarkerStyle}
+      appendOnly
       zIndex={markerZIndex(stampItem.kind)}>
       {showLabel && (
         <View collapsable={false} style={styles.generatedGroupMarker}>
@@ -638,7 +638,7 @@ const ParkingMarker = React.memo(function ParkingMarker({ item, onSelect, select
       onPress={() => onSelect(item)}
       selected={selected}
       tracksViewChanges={false}
-      style={appendOnlyMarkerStyle}
+      appendOnly
       zIndex={markerZIndex(item.kind)}>
       {!markerImage && <Text>P</Text>}
     </Marker>
@@ -1077,7 +1077,7 @@ export default function MapScreen() {
         }}
         key={`external-selected:${selectedExternalPlace.placeId}`}
         pinColor="#8d5f34"
-        style={appendOnlyMarkerStyle}
+        appendOnly
         zIndex={40}
       />,
     ] : []),
