@@ -8,7 +8,7 @@ const express = require("express");
 const cors = require("cors");
 const path = require("path");
 const { routeHtml } = require('./rnweb-html');
-require("dotenv").config();
+require("dotenv").config({ quiet: true });
 
 
 const isLocalBasic = cds.env.profiles.includes('dev-basic');

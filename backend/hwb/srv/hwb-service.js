@@ -12,7 +12,7 @@ const {
   onBeforeFriendshipDelete,
 } = require('./friendships');
 
-const fetch = require('node-fetch');
+const { default: fetch } = require('node-fetch');
 const routingManager = require('./routingManager');
 const { buildCurrentValidityFilter } = require('./current-validity-filter');
 const tourAutomation = require('./tour-automation');
@@ -1738,7 +1738,7 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
       },
       "body": JSON.stringify(body),
       "method": "POST",
-      timeout
+      signal: timeout ? AbortSignal.timeout(timeout) : undefined
     }).then(r => r.json())
       .then(j => {
         // omit the polyline for logging

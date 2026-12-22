@@ -5,12 +5,12 @@ const cds = require('@sap/cds/lib');
 // Google is always mocked: these tests must never cause real requests.
 const google = { requests: [], respond: null };
 require('node-fetch');
-require.cache[require.resolve('node-fetch')].exports = async (url, options) => {
+require.cache[require.resolve('node-fetch')].exports = { default: async (url, options) => {
   assert.equal(url, 'https://routes.googleapis.com/directions/v2:computeRoutes');
   const body = JSON.parse(options.body);
   google.requests.push({ body, options });
   return { json: async () => google.respond(body) };
-};
+} };
 
 cds.env.requires.auth = {
   kind: 'mocked',
@@ -81,7 +81,8 @@ beforeEach(async () => {
   await DELETE.from('hwb.db.GoogleMapsUsage');
 });
 
-test('a chain is delivered as one direct drive that can be saved and drawn', async () => {
+test('a chain is delivered as one direct drive that can be saved and drawn', async (t) => {
+  const timeouts = t.mock.method(AbortSignal, 'timeout');
   const results = await plan();
   const route = results.find((item) => item.stampCount === 2);
   assert.ok(route);
@@ -92,7 +93,9 @@ test('a chain is delivered as one direct drive that can be saved and drawn', asy
   assert.deepEqual(body.destination.location.latLng, { latitude: 51.85, longitude: 10.7 });
   assert.equal(body.intermediates, undefined);
   assert.equal(body.travelMode, 'drive');
-  assert.ok(options.timeout > 0 && options.timeout <= 8000);
+  const { arguments: [timeout], result: signal } = timeouts.mock.calls[0];
+  assert.equal(options.signal, signal);
+  assert.ok(timeout > 0 && timeout <= 8000);
 
   // Two hikes of 600 s and 1000 s plus the new 420 s drive instead of 1200 s.
   assert.equal(Number(route.duration), 2020);

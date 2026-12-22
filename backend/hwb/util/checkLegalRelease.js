@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const { legalDocuments } = require('../srv/legal-content');
 const { deletionConfigured } = require('../srv/account-privacy');
 const missing = [...legalDocuments().missing];

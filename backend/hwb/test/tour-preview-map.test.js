@@ -9,7 +9,7 @@ const resolveTemplate = async () => TEMPLATE;
 
 // Minimal Mapbox Vector Tile: one "water" layer with a polygon covering the tile.
 async function waterTile() {
-  const Pbf = (await import('pbf')).default;
+  const { PbfWriter } = await import('pbf');
   const zigzag = (n) => (n << 1) ^ (n >> 31);
   const command = (id, count) => (count << 3) | id;
   const ring = [[-64, -64], [4160, -64], [4160, 4160], [-64, 4160]];
@@ -18,7 +18,7 @@ async function waterTile() {
     geometry.push(zigzag(ring[i][0] - ring[i - 1][0]), zigzag(ring[i][1] - ring[i - 1][1]));
   }
   geometry.push(command(7, 1));
-  const pbf = new Pbf();
+  const pbf = new PbfWriter();
   pbf.writeMessage(3, (_, layer) => {
     layer.writeVarintField(15, 2);
     layer.writeStringField(1, 'water');

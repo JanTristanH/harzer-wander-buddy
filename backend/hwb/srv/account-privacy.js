@@ -1,6 +1,6 @@
 const cds = require('@sap/cds');
 const { createHash } = require('node:crypto');
-const fetch = require('node-fetch');
+const { default: fetch } = require('node-fetch');
 const { buffer } = require('node:stream/consumers');
 const subjectHash = id => createHash('sha256').update(id).digest('hex');
 
@@ -90,7 +90,7 @@ async function deleteAuth0Identity(id) {
   if (!legacyDeletionConfigured()) throw new Error('Auth0 account deletion is not configured');
   const issuer = new URL(process.env.ISSUER_BASE_URL).origin;
   const tokenResponse = await fetch(`${issuer}/oauth/token`, {
-    method: 'POST', timeout: 15000, headers: { 'Content-Type': 'application/json' },
+    method: 'POST', signal: AbortSignal.timeout(15000), headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ grant_type: 'client_credentials',
       client_id: process.env.AUTH0_MANAGEMENT_CLIENT_ID,
       client_secret: process.env.AUTH0_MANAGEMENT_CLIENT_SECRET,
@@ -100,7 +100,7 @@ async function deleteAuth0Identity(id) {
   const { access_token } = await tokenResponse.json();
   if (!access_token) throw new Error('Auth0 management token missing');
   const response = await fetch(`${issuer}/api/v2/users/${encodeURIComponent(id)}`, {
-    method: 'DELETE', timeout: 15000, headers: { Authorization: `Bearer ${access_token}` }
+    method: 'DELETE', signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${access_token}` }
   });
   if (!response.ok && response.status !== 404) throw new Error(`Auth0 deletion failed (${response.status})`);
 }

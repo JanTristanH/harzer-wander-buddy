@@ -10,7 +10,7 @@ const page = (entries) =>
 let html = page(["HWN 12 Achtermannshöhe"]);
 let failFetch = false;
 require("node-fetch");
-require.cache[require.resolve("node-fetch")].exports = async (url) => {
+require.cache[require.resolve("node-fetch")].exports = { default: async (url) => {
   assert.equal(url, SOURCE_URL);
   if (failFetch) throw new Error("network failure");
   return {
@@ -18,7 +18,7 @@ require.cache[require.resolve("node-fetch")].exports = async (url) => {
     headers: new Map([["content-type", "text/html"]]),
     text: async () => html,
   };
-};
+} };
 cds.env.requires.auth = {
   kind: "mocked",
   users: {
