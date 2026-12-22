@@ -1,0 +1,121 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import React from 'react';
+
+import MapScreen from '@/app/(tabs)/map';
+
+const mockAnimateToRegion = jest.fn();
+const mockFitToCoordinates = jest.fn();
+const mockRecord = jest.fn();
+const mockStampDetailQuery = jest.fn();
+let mockParams: { stampId?: string; parkingId?: string } = {};
+
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => mockParams,
+  useRouter: () => ({ push: jest.fn() }),
+}));
+
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(effect, [effect]),
+}));
+jest.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ invalidateQueries: jest.fn() }),
+}));
+jest.mock('@/components/maps/map-primitives', () => {
+  const mockReact = jest.requireActual('react');
+  const { View } = jest.requireActual('react-native');
+  const MockMap = mockReact.forwardRef(({ children, onMapReady }: { children?: React.ReactNode; onMapReady?: () => void }, ref: React.Ref<unknown>) => {
+    mockReact.useImperativeHandle(ref, () => ({ animateToRegion: mockAnimateToRegion, fitToCoordinates: mockFitToCoordinates }));
+    mockReact.useEffect(() => onMapReady?.(), [onMapReady]);
+    return <View>{children}</View>;
+  });
+  MockMap.displayName = 'MockMap';
+  return { __esModule: true, default: MockMap, Marker: () => null };
+});
+jest.mock('@/lib/api', () => ({
+  fetchRouteMetrics: jest.fn(() => new Promise(() => undefined)),
+  searchPlacesByName: jest.fn(() => Promise.resolve([])),
+}));
+jest.mock('@/lib/auth', () => {
+  const auth = { accessToken: 'token', canPerformWrites: true, isAuthenticated: true, logout: jest.fn() };
+  return { useAuth: () => auth, useIdTokenClaims: () => ({ sub: 'user' }) };
+});
+jest.mock('@/lib/auth-actions', () => ({ useRequireSignInAction: () => jest.fn() }));
+jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => ({ data: undefined }) }));
+jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOnline: true }) }));
+jest.mock('@/lib/hiking-group', () => {
+  const group = { groupUserIds: [], selectedFriendIds: [], selectedMembers: [] };
+  return { useHikingGroup: () => group };
+});
+jest.mock('@/lib/offline-visits', () => ({ useOfflineVisits: () => ({ isNative: false, canRecord: true, record: mockRecord }) }));
+jest.mock('@/lib/queries', () => {
+  const result = {
+    data: {
+      stamps: [
+        { ID: 'herzweg', kind: 'open-stamp', number: '149', name: 'Altenauer Herzweg', latitude: 51.803294, longitude: 10.450126 },
+      ],
+      parkingSpots: [{ ID: 'mill', kind: 'parking', name: 'Parkplatz Mühlenberg', latitude: 51.804, longitude: 10.449 }],
+    },
+  };
+  return { queryKeys: {}, useMapDataQuery: () => result, useGuestMapDataQuery: () => result,
+    useStampDetailQuery: (id?: string) => mockStampDetailQuery(id) };
+});
+jest.mock('@/hooks/use-map-location', () => ({
+  useMapLocation: () => ({ locationState: 'denied', handleUserLocationChange: jest.fn(), locateMe: jest.fn() }),
+}));
+jest.mock('@/hooks/use-reduce-motion', () => ({ useReduceMotion: () => true }));
+jest.mock('@/components/group-selector', () => ({ GroupSelector: () => null }));
+jest.mock('@/components/group-stamp-dialog', () => ({ GroupStampDialog: () => null }));
+jest.mock('@/components/stamping-success-toast', () => ({ StampingSuccessToast: () => null }));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+const relocated = { ID: 'oker', number: '149', name: 'Kleine Oker', latitude: 51.79513, longitude: 10.47567 };
+
+describe('Map jump to a requested stamp', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockStampDetailQuery.mockImplementation((id?: string) => ({ data: id === 'oker' ? { stamp: relocated } : undefined }));
+  });
+
+  it('shows a relocated stamp that the map data leaves out', async () => {
+    mockParams = { stampId: 'oker' };
+    render(<MapScreen />);
+    expect(await screen.findByLabelText('149 • Kleine Oker. Details öffnen')).toBeTruthy();
+    expect(mockAnimateToRegion).toHaveBeenLastCalledWith(expect.objectContaining({ longitude: 10.47567 }), 260);
+
+    fireEvent.press(screen.getByText('Besuch registrieren'));
+    await waitFor(() => expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ ID: 'oker' })));
+  });
+
+  it('does not load details for a stamp that is already on the map', async () => {
+    mockParams = { stampId: 'herzweg' };
+    render(<MapScreen />);
+    expect(await screen.findByLabelText('149 • Altenauer Herzweg. Details öffnen')).toBeTruthy();
+    expect(mockStampDetailQuery).not.toHaveBeenCalledWith('herzweg');
+  });
+
+  it.each([
+    ['stamp', { stampId: 'herzweg' }, 10.450126],
+    ['relocated stamp', { stampId: 'oker' }, 10.47567],
+    ['parking spot', { parkingId: 'mill' }, 10.449],
+  ])('jumps to a requested %s without fitting all points first', (_label, params, longitude) => {
+    mockParams = params;
+    render(<MapScreen />);
+    expect(mockFitToCoordinates).not.toHaveBeenCalled();
+    expect(mockAnimateToRegion).toHaveBeenCalledTimes(1);
+    expect(mockAnimateToRegion).toHaveBeenCalledWith(expect.objectContaining({ longitude }), 260);
+  });
+
+  it('waits for a relocated stamp that is still loading, but fits all points when it cannot be loaded', () => {
+    mockParams = { stampId: 'oker' };
+    mockStampDetailQuery.mockReturnValue({ isLoading: true });
+    const view = render(<MapScreen />);
+    expect(mockFitToCoordinates).not.toHaveBeenCalled();
+
+    mockStampDetailQuery.mockReturnValue({ isLoading: false });
+    view.rerender(<MapScreen />);
+    expect(mockFitToCoordinates).toHaveBeenCalledTimes(1);
+  });
+});
