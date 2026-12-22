@@ -268,6 +268,26 @@ npm run download-csv-exports -- \
 `calculateHikingRoute` liefert `{ results, searchLimited }`. `maxDuration` ist das
 Zeitbudget in Sekunden inklusive Rückweg und optionaler Fahrten zwischen
 Parkplätzen; die Anreise zum ersten Parkplatz und Pausen sind nicht enthalten.
+Die Suche darf mehrere gespeicherte Fahrten zwischen Parkplätzen verketten. Vor der
+Ausgabe ersetzt das Backend jede Kette durch eine mit der Google Maps Routes API berechnete
+Direktfahrt vom ersten zum letzten Parkplatz, ohne Zwischenparkplätze:
+
+- Google wird nur für ausgewählte Vorschläge gefragt, je gerichtetem Parkplatzpaar
+  höchstens einmal pro Suche, mit höchstens 10 Anfragen und 8 Sekunden Gesamtzeit.
+  Nach drei Fehlern startet die Suche keine weiteren Anfragen.
+  Die Anfragen zählen zum monatlichen Routes-Limit. Gäste planen ohne Fahrten und
+  lösen keine Anfrage aus.
+- Ist für das gerichtete Paar schon eine Direktfahrt gespeichert, wird sie ohne neue
+  Anfrage verwendet.
+- Führt eine Kette zu einem ihrer Parkplätze zurück (A → B → A), entfällt dieser Teil.
+- Danach werden Dauer und Zeitbudget geprüft und die Vorschläge neu sortiert.
+  Während der Suche zählt noch die Dauer der Kette.
+- Fehlt die Direktfahrt (Fehler, Limit, ungültige Antwort) oder ist sie zu lang,
+  entfällt der Vorschlag. Alternativen ohne Kette bleiben erhalten.
+- Gültige neue Direktfahrten werden als eigene `TravelTimes` gespeichert, damit sich
+  der Vorschlag speichern lässt und spätere Suchen sie nicht erneut bezahlen.
+  Bestehende Segmente ändern sich nicht.
+
 `maxDistance` begrenzt die Gehstrecke in Metern. Die Suche beginnt an den zwei
 nächsten Parkplätzen zur angegebenen Position.
 

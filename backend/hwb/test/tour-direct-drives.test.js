@@ -1,0 +1,247 @@
+const assert = require('node:assert/strict');
+const { before, beforeEach, test } = require('node:test');
+const cds = require('@sap/cds/lib');
+
+// Google is always mocked: these tests must never cause real requests.
+const google = { requests: [], respond: null };
+require('node-fetch');
+require.cache[require.resolve('node-fetch')].exports = async (url, options) => {
+  assert.equal(url, 'https://routes.googleapis.com/directions/v2:computeRoutes');
+  const body = JSON.parse(options.body);
+  google.requests.push({ body, options });
+  return { json: async () => google.respond(body) };
+};
+
+cds.env.requires.auth = {
+  kind: 'mocked',
+  users: { alice: { password: 'pass', roles: ['authenticated-user'] } },
+};
+const server = cds.test('serve', 'all', '--in-memory');
+const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const [p, q, r, a, c] = [1, 2, 3, 4, 5].map(uuid);
+const headers = {
+  authorization: `Basic ${Buffer.from('alice:pass').toString('base64')}`,
+  accept: 'application/json',
+  'content-type': 'application/json',
+};
+const directRoute = {
+  duration: '420s',
+  distanceMeters: 5000,
+  polyline: { geoJsonLinestring: { coordinates: [[10.6, 51.8], [10.65, 51.83], [10.7, 51.85]] } },
+};
+
+async function plan(overrides = {}) {
+  const values = {
+    maxDepth: 8, maxDuration: 3600, maxDistance: 10000, minStampCount: 1, allowDriveInRoute: true,
+    latitudeStart: '51.8', longitudeStart: '10.6', groupMode: 'missing_any', groupFilterStampings: '',
+    ...overrides,
+  };
+  const parameters = Object.entries(values)
+    .map(([key, value]) => `${key}=${typeof value === 'string' ? `'${value}'` : value}`).join(',');
+  const response = await fetch(`${server.url}/odata/v4/api/calculateHikingRoute(${encodeURI(parameters)})`, { headers });
+  const body = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(body));
+  return body.results;
+}
+const modes = (route) => route.path.map(({ travelTime }) => travelTime.travelMode);
+const hasChain = (route) => modes(route).some((mode, i, all) => mode === 'drive' && all[i - 1] === 'drive');
+const segments = () => SELECT.from('hwb.db.TravelTimes').orderBy('ID');
+// Without p > r: start at q with its single stored drive, or walk from p.
+const withoutChain = [[11, 12, 13], [14, 15]].map((ids) => ids.map(uuid).join(';'));
+let seeded;
+
+before(async () => {
+  await server;
+  await INSERT.into('hwb.db.ExternalUsers').entries({ ID: 'alice', name: 'Alice' });
+  await INSERT.into('hwb.db.ParkingSpots').entries([
+    { ID: p, name: 'P', latitude: '51.8', longitude: '10.6' },
+    { ID: q, name: 'Q', latitude: '51.9', longitude: '10.65' },
+    { ID: r, name: 'R', latitude: '51.85', longitude: '10.7' },
+  ]);
+  await INSERT.into('hwb.db.Stampboxes').entries([
+    { ID: a, number: '1', name: 'A' },
+    { ID: c, number: '2', name: 'C' },
+  ]);
+  await INSERT.into('hwb.db.TravelTimes').entries([
+    [p, q, 'drive', 600], [q, r, 'drive', 600],
+    [r, c, 'walk', 500], [c, r, 'walk', 500],
+    [p, a, 'walk', 300], [a, p, 'walk', 300],
+  ].map(([fromPoi, toPoi, travelMode, durationSeconds], n) => ({
+    ID: uuid(10 + n), fromPoi, toPoi, travelMode, durationSeconds,
+    distanceMeters: travelMode === 'drive' ? 9000 : 700,
+    positionString: '10.6;51.8;0;10.61;51.81;0;',
+  })));
+  seeded = await segments();
+});
+
+beforeEach(async () => {
+  google.requests = [];
+  google.respond = () => ({ routes: [directRoute] });
+  await DELETE.from('hwb.db.TravelTimes').where({ ID: { 'not in': seeded.map((row) => row.ID) } });
+  await DELETE.from('hwb.db.GoogleMapsUsage');
+});
+
+test('a chain is delivered as one direct drive that can be saved and drawn', async () => {
+  const results = await plan();
+  const route = results.find((item) => item.stampCount === 2);
+  assert.ok(route);
+  assert.ok(!results.some(hasChain));
+  assert.equal(google.requests.length, 1);
+  const { body, options } = google.requests[0];
+  assert.deepEqual(body.origin.location.latLng, { latitude: 51.8, longitude: 10.6 });
+  assert.deepEqual(body.destination.location.latLng, { latitude: 51.85, longitude: 10.7 });
+  assert.equal(body.intermediates, undefined);
+  assert.equal(body.travelMode, 'drive');
+  assert.ok(options.timeout > 0 && options.timeout <= 8000);
+
+  // Two hikes of 600 s and 1000 s plus the new 420 s drive instead of 1200 s.
+  assert.equal(Number(route.duration), 2020);
+  assert.equal(Number(route.distance), 2800);
+  const drive = route.path.find(({ travelTime }) => travelTime.travelMode === 'drive');
+  assert.deepEqual([drive.travelTime.fromPoi, drive.travelTime.toPoi], [p, r]);
+  assert.equal(drive.travelTime.positionString, '10.6;51.8;0;10.65;51.83;0;10.7;51.85;0');
+  assert.ok(route.previewSvg.startsWith('<svg'));
+
+  const response = await fetch(`${server.url}/odata/v4/api/Tours`, {
+    method: 'POST', headers, body: JSON.stringify({ name: 'Direkt', idListTravelTimes: route.idListTravelTimes }),
+  });
+  const tour = await response.json();
+  assert.equal(response.status, 201, JSON.stringify(tour));
+  assert.equal(Number(tour.duration), Number(route.duration));
+  assert.equal(Number(tour.distance), Number(route.distance));
+  assert.equal(tour.previewSvg, route.previewSvg);
+  const links = await SELECT.from('hwb.db.Tour2TravelTime').where({ tour_ID: tour.ID }).orderBy('rank');
+  assert.deepEqual(links.map((link) => link.travelTime_ID), route.path.map((link) => link.travelTime_ID));
+});
+
+test('existing segments stay as they are and a repeated search needs no request', async () => {
+  const first = await plan();
+  const stored = await segments();
+  assert.equal(stored.length, seeded.length + 1);
+  assert.deepEqual(stored.filter((row) => seeded.some((old) => old.ID === row.ID)), seeded);
+  const second = await plan();
+  assert.deepEqual(second.map((item) => item.id), first.map((item) => item.id));
+  assert.equal(google.requests.length, 1);
+  assert.deepEqual(await segments(), stored);
+});
+
+test('errors and invalid answers keep only rounds without a chain and store nothing', async () => {
+  const geometry = (coordinates) => ({ routes: [{ ...directRoute, polyline: { geoJsonLinestring: { coordinates } } }] });
+  const answers = {
+    network: () => { throw new Error('offline'); },
+    denied: () => ({ error: { code: 403 } }),
+    noRoute: () => ({ routes: [] }),
+    noDuration: () => ({ routes: [{ ...directRoute, duration: undefined }] }),
+    noDistance: () => ({ routes: [{ ...directRoute, distanceMeters: undefined }] }),
+    noGeometry: () => ({ routes: [{ ...directRoute, polyline: undefined }] }),
+    brokenGeometry: () => geometry([[10.6, 51.8], [null, 51.9]]),
+  };
+  for (const [name, respond] of Object.entries(answers)) {
+    google.requests = [];
+    google.respond = respond;
+    const results = await plan();
+    assert.deepEqual(results.map((item) => item.id), withoutChain, name);
+    assert.equal(google.requests.length, 1, name);
+    assert.deepEqual(await segments(), seeded, name);
+  }
+});
+
+test('a direct drive beyond the time budget drops the round and is not paid for twice', async () => {
+  google.respond = () => ({ routes: [{ ...directRoute, duration: '3000s' }] });
+  assert.deepEqual((await plan()).map((item) => item.id), withoutChain);
+  assert.deepEqual((await plan()).map((item) => item.id), withoutChain);
+  assert.equal(google.requests.length, 1);
+  assert.equal((await segments()).length, seeded.length + 1);
+});
+
+test('an exhausted monthly budget causes no request and no chained suggestion', async (t) => {
+  const previous = process.env.GOOGLE_MAPS_MONTHLY_ROUTES_LIMIT;
+  t.after(() => {
+    if (previous === undefined) delete process.env.GOOGLE_MAPS_MONTHLY_ROUTES_LIMIT;
+    else process.env.GOOGLE_MAPS_MONTHLY_ROUTES_LIMIT = previous;
+  });
+  process.env.GOOGLE_MAPS_MONTHLY_ROUTES_LIMIT = '0';
+  assert.deepEqual((await plan()).map((item) => item.id), withoutChain);
+  assert.equal(google.requests.length, 0);
+  process.env.GOOGLE_MAPS_MONTHLY_ROUTES_LIMIT = '1';
+  assert.ok((await plan()).some((item) => item.stampCount === 2));
+  const [usage] = await SELECT.from('hwb.db.GoogleMapsUsage');
+  assert.deepEqual([usage.sku, usage.requests], ['computeRoutesEssentials', 1]);
+});
+
+test('planning without drives and guest planning never ask Google', async () => {
+  await plan({ allowDriveInRoute: false });
+  const guest = await fetch(`${server.url}/odata/v4/public/calculateGuestHikingRoute(maxDuration=3600,maxDistance=10000,minStampCount=1,latitudeStart='51.8',longitudeStart='10.6')`);
+  assert.equal(guest.status, 200);
+  assert.equal(google.requests.length, 0);
+});
+
+test('a manual tour keeps its consecutive drives', async () => {
+  const response = await fetch(`${server.url}/odata/v4/api/Tours`, {
+    method: 'POST', headers,
+    body: JSON.stringify({ name: 'Manuell', idListTravelTimes: [10, 11, 12, 13].map(uuid).join(';') }),
+  });
+  const tour = await response.json();
+  assert.equal(response.status, 201, JSON.stringify(tour));
+  assert.equal(Number(tour.duration), 2200);
+  await plan();
+  const saved = await SELECT.one.from('hwb.db.Tours').where({ ID: tour.ID });
+  assert.equal(saved.idListTravelTimes, [10, 11, 12, 13].map(uuid).join(';'));
+  const edit = await fetch(`${server.url}/odata/v4/api/updateTourByPOIList`, {
+    method: 'POST', headers, body: JSON.stringify({ TourID: tour.ID, POIList: [p, q, r, c, r].join(';') }),
+  });
+  assert.equal(edit.status, 200);
+  assert.equal((await edit.json()).idListTravelTimes, saved.idListTravelTimes);
+});
+
+test('one search respects request, time and failure limits', async (t) => {
+  // Twelve more parking spots with one stamp each, all reachable only through q.
+  const extra = Array.from({ length: 12 }, (_, n) => ({ spot: uuid(100 + n), stamp: uuid(200 + n), n }));
+  const leg = (ID, fromPoi, toPoi, travelMode, durationSeconds) =>
+    ({ ID, fromPoi, toPoi, travelMode, durationSeconds, distanceMeters: 700 });
+  await INSERT.into('hwb.db.ParkingSpots').entries(extra.map(({ spot, n }) =>
+    ({ ID: spot, name: `X${n}`, latitude: String(52 + n / 100), longitude: '10.6' })));
+  await INSERT.into('hwb.db.Stampboxes').entries(extra.map(({ stamp, n }) =>
+    ({ ID: stamp, number: String(20 + n), name: `S${n}` })));
+  await INSERT.into('hwb.db.TravelTimes').entries(extra.flatMap(({ spot, stamp, n }) => [
+    leg(uuid(300 + n), q, spot, 'drive', 600),
+    leg(uuid(400 + n), spot, stamp, 'walk', 500),
+    leg(uuid(500 + n), stamp, spot, 'walk', 500),
+  ]));
+
+  const more = [uuid(600), uuid(601)];
+  await INSERT.into('hwb.db.ParkingSpots').entries(more.map((ID) =>
+    ({ ID, name: 'Start', latitude: '51.801', longitude: '10.6' })));
+  await INSERT.into('hwb.db.TravelTimes').entries(more.map((ID, n) => leg(uuid(610 + n), ID, q, 'drive', 600)));
+
+  // Valid drives that are too long are no failures, so only the limit stops them.
+  google.respond = () => ({ routes: [{ ...directRoute, duration: '9000s' }] });
+  const tooLong = await plan();
+  assert.ok(tooLong.length > 0 && !tooLong.some(hasChain));
+  assert.equal(google.requests.length, 10);
+
+  google.requests = [];
+  await DELETE.from('hwb.db.TravelTimes').where({ durationSeconds: 9000 });
+  // Exhaust the wait budget in the first batch without sleeping or failing a request.
+  let now = Date.now();
+  const clock = t.mock.method(Date, 'now', () => now);
+  let firstBatch;
+  google.respond = () => {
+    firstBatch ??= google.requests.length;
+    now += 8001;
+    return { routes: [{ ...directRoute, duration: '9000s' }] };
+  };
+  const timedOut = await plan();
+  clock.mock.restore();
+  assert.ok(timedOut.length > 0 && !timedOut.some(hasChain));
+  assert.ok(firstBatch > 0 && firstBatch < 10);
+  assert.equal(google.requests.length, firstBatch);
+
+  google.requests = [];
+  await DELETE.from('hwb.db.TravelTimes').where({ durationSeconds: 9000 });
+  google.respond = () => { throw new Error('offline'); };
+  const outage = await plan();
+  assert.ok(outage.length > 0 && !outage.some(hasChain));
+  // Requests of the same selection already run when the third one fails.
+  assert.ok(google.requests.length >= 3 && google.requests.length <= 7, String(google.requests.length));
+});
