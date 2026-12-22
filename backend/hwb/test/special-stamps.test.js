@@ -33,7 +33,6 @@ test('the real Grenzweg special identities unlock only their own requirements; o
 });
 
 test('the Grenzweg and Hexen-Stieg map themes cover every stamp of their badge rules', () => {
-  const appThemes = require('../../../app/lib/regular-stamp-themes.json');
   const [columns, ...csv] = cds.parse.csv(readFileSync(path.join(__dirname, '../db/doNotDeploy-data/hwb.db.Stampboxes.csv'), 'utf8'));
   const stamps = csv.map(row => Object.fromEntries(columns.map((key, i) => [key, row[i]])));
   // 9900 Grenzturm Rhoden belongs to the trail but, unlike the other three, not to the badge rule.
@@ -44,10 +43,9 @@ test('the Grenzweg and Hexen-Stieg map themes cover every stamp of their badge r
   for (const [theme, badgeId, trailOnly, total] of expected) {
     const rule = catalog.find(badge => badge.id === badgeId);
     const badgeStamps = [...rule.required, ...(rule.pool || [])].map(String);
-    const numbers = Object.keys(appThemes).filter(number => appThemes[number].includes(theme));
-    const specials = special.filter(stamp => JSON.parse(stamp.themeKeys).includes(theme)).map(stamp => stamp.catalogKey);
-    assert.deepEqual([...numbers, ...specials].sort(), [...badgeStamps, ...trailOnly].sort(), theme);
     const fixture = stamps.filter(stamp => JSON.parse(stamp.themeKeys || '[]').includes(theme));
+    const identities = fixture.map(stamp => stamp.stampType === 'special' ? stamp.catalogKey : stamp.number);
+    assert.deepEqual(identities.sort(), [...badgeStamps, ...trailOnly].sort(), theme);
     assert.equal(fixture.length, total, `${theme} in development data`);
   }
 });
