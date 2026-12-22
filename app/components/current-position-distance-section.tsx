@@ -93,7 +93,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   routeActionButton: {
-    minHeight: 42,
+    minHeight: 48,
     borderRadius: 12,
     backgroundColor: AppColors.actionSurface,
     flexDirection: 'row',

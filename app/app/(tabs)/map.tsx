@@ -2851,7 +2851,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   emptyBannerButton: {
-    minHeight: 36,
+    minHeight: Design.touch,
     justifyContent: 'center',
     paddingHorizontal: 12,
     backgroundColor: BuddyColors.secondary,

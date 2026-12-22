@@ -1,4 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
+import { resistedOffset } from '@/hooks/use-carousel-edge';
 import { useEffect, type PropsWithChildren } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -10,21 +11,28 @@ const ACTIONS_WIDTH = 156;
 type Props = PropsWithChildren<{
   enabled: boolean;
   open: boolean;
+  /** Steps back while another row shows its actions. */
+  dimmed?: boolean;
   onOpenChange: (open: boolean) => void;
   onStamp?: () => void;
   onRemove?: () => void;
   testID: string;
 }>;
 
-export function StampSwipeRow({ children, enabled, open, onOpenChange, onStamp, onRemove, testID }: Props) {
+export function StampSwipeRow({ children, enabled, open, dimmed = false, onOpenChange, onStamp, onRemove, testID }: Props) {
   const width = useSharedValue(0);
   const offset = useSharedValue(0);
+  const focus = useSharedValue(1);
   const canStamp = Boolean(onStamp);
   const restingOffset = open ? ACTIONS_WIDTH : 0;
 
   useEffect(() => {
     offset.set(withTiming(restingOffset));
   }, [offset, restingOffset]);
+
+  useEffect(() => {
+    focus.set(withTiming(dimmed ? 0.6 : 1, { duration: 200 }));
+  }, [dimmed, focus]);
 
   const pan = Gesture.Pan()
     .withTestId(testID)
@@ -34,7 +42,9 @@ export function StampSwipeRow({ children, enabled, open, onOpenChange, onStamp, 
     .failOffsetY([-10, 10])
     .onUpdate(({ translationX }) => {
       const max = canStamp ? width.get() : ACTIONS_WIDTH;
-      offset.set(Math.min(max, Math.max(0, restingOffset - translationX)));
+      const next = restingOffset - translationX;
+      // Past either end the card keeps following the finger, but with growing resistance.
+      offset.set(next < 0 ? resistedOffset(next) : next > max ? max + resistedOffset(next - max) : next);
     })
     .onEnd(({ translationX }, success) => {
       if (!success) return;
@@ -51,6 +61,7 @@ export function StampSwipeRow({ children, enabled, open, onOpenChange, onStamp, 
     });
 
   const card = useAnimatedStyle(() => ({
+    opacity: focus.get(),
     transform: [{ translateX: -offset.get() }],
   }));
   // Reveal only the part of the action layer the card has moved away from. The card is
@@ -60,7 +71,7 @@ export function StampSwipeRow({ children, enabled, open, onOpenChange, onStamp, 
     width: Math.min(Math.max(offset.get(), 0), ACTIONS_WIDTH),
   }));
   const fullSwipeBackground = useAnimatedStyle(() => ({
-    width: offset.get(),
+    width: Math.max(offset.get(), 0),
     opacity: canStamp && offset.get() >= Math.max(ACTIONS_WIDTH + 32, width.get() * 0.72) ? 1 : 0,
   }));
 

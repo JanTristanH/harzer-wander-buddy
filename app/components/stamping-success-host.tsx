@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { fetchStampingFeedback } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { subscribeStampingSuccess, type StampingFeedback } from '@/lib/stamping-feedback';
+import { DialogCard } from './ui/motion';
 import { StampingSuccessCard } from './stamping-success-card';
 
 function isBackground() { return AppState.currentState === 'background'; }
@@ -69,7 +70,7 @@ export function StampingSuccessHost() {
   }, [card]);
   if (!card || !auth.isAuthenticated || card.owner !== owner) return null;
   return <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top + 10, left: 12, right: 12, zIndex: 1000, elevation: 20 }}>
-    <StampingSuccessCard feedback={card.feedback} friendVisitCount={card.friends} savedVisitCount={card.saved}
-      onClose={() => setCard(null)} onAlbum={() => { setCard(null); router.push('/profile/badges' as never); }} />
+    <DialogCard key={card.run}><StampingSuccessCard feedback={card.feedback} friendVisitCount={card.friends} savedVisitCount={card.saved}
+      onClose={() => setCard(null)} onAlbum={() => { setCard(null); router.push('/profile/badges' as never); }} /></DialogCard>
   </View>;
 }

@@ -1291,6 +1291,7 @@ export default function StampsScreen() {
             testID={`stamp-swipe-${stamp.ID}`}
             enabled={swipeEnabled}
             open={swipeOpen}
+            dimmed={swipedStampId !== null && swipedStampId !== stamp.ID}
             onOpenChange={(open) => setSwipedStampId((id) => open ? stamp.ID : id === stamp.ID ? null : id)}
             onStamp={onStamp}
             onRemove={onRemove}>

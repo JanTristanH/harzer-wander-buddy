@@ -1,3 +1,5 @@
+import { IconSwap } from '@/components/ui/feedback';
+import { Expandable } from '@/components/ui/motion';
 import Feather from '@expo/vector-icons/Feather';
 import { nativeBuildVersion } from 'expo-application';
 import Constants from 'expo-constants';
@@ -57,9 +59,9 @@ export function TechnicalDetails() {
         style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}>
         <Feather color="#6b7a6b" name="info" size={18} />
         <Text style={styles.title}>Technische Details</Text>
-        <Feather color="#6b7a6b" name={expanded ? 'chevron-up' : 'chevron-down'} size={20} />
+        <IconSwap color="#6b7a6b" name={expanded ? 'chevron-up' : 'chevron-down'} size={20} />
       </Pressable>
-      {expanded ? (
+      <Expandable open={expanded}>
         <View style={styles.details}>
           {rows.map(([label, value]) => (
             <View key={label} style={styles.row}>
@@ -71,7 +73,7 @@ export function TechnicalDetails() {
           ))}
           <PreviewDiagnostics />
         </View>
-      ) : null}
+      </Expandable>
     </View>
   );
 }

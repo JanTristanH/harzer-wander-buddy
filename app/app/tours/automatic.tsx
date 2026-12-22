@@ -1,5 +1,6 @@
 import { useIsFocused } from '@react-navigation/native';
-import { useStepMotion } from '@/components/ui/motion';
+import { IconSwap } from '@/components/ui/feedback';
+import { Expandable, useStepMotion } from '@/components/ui/motion';
 import Feather from '@expo/vector-icons/Feather';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Location from 'expo-location';
@@ -126,7 +127,8 @@ export default function AutomaticTourScreen() {
     'missing_any'
   );
   const [advanced, setAdvanced] = useState(false);
-  const revealOptions = React.useRef(false);
+  // The options grow over several layouts; keep their end in view until they are open.
+  const revealOptionsUntil = React.useRef(0);
   const [maxKm, setMaxKm] = useState(() =>
     resumed ? String(resumed.maxDistance / 1000).replace('.', ',') : '20');
   const [minStamps, setMinStamps] = useState<number>(resumed?.minStampCount ?? 1);
@@ -340,8 +342,7 @@ export default function AutomaticTourScreen() {
             onContentSizeChange={() => {
               // Suggestions grow below the search field, behind the footer and keyboard.
               revealInput();
-              if (!revealOptions.current) return;
-              revealOptions.current = false;
+              if (Date.now() > revealOptionsUntil.current) return;
               scrollRef.current?.scrollToEnd({ animated: false });
             }}
             contentContainerStyle={styles.scroll}
@@ -508,20 +509,20 @@ export default function AutomaticTourScreen() {
                   accessibilityState={{ expanded: advanced }}
                   onPress={() => {
                     Keyboard.dismiss();
-                    revealOptions.current = !advanced;
+                    revealOptionsUntil.current = advanced ? 0 : Date.now() + 400;
                     setAdvanced(!advanced);
                   }}
                   style={styles.optionsToggle}>
                   <Text style={[styles.body, { color: colors.accent }]}>
                     Weitere Optionen
                   </Text>
-                  <Feather
+                  <IconSwap
                     name={advanced ? 'chevron-up' : 'chevron-down'}
                     size={18}
                     color={colors.accent}
                   />
                 </Pressable>
-                {advanced ? (
+                <Expandable open={advanced}>
                   <View style={[styles.panel, panel]}>
                     <Text style={[styles.label, { color: colors.text }]}>
                       Maximale Gehstrecke in km
@@ -576,7 +577,7 @@ export default function AutomaticTourScreen() {
                       />
                     </View>}
                   </View>
-                ) : null}
+                </Expandable>
               </View>
             ) : null}
             {step === 2 && fromOnboarding ? (
@@ -640,7 +641,7 @@ export default function AutomaticTourScreen() {
                           : 'Gemeinsam mit Freunden sammeln.'}
                       </Text>
                     </View>
-                    <Feather
+                    <IconSwap
                       name={audience === value ? 'check-circle' : 'circle'}
                       size={22}
                       color={colors.accent}
@@ -716,7 +717,7 @@ export default function AutomaticTourScreen() {
                                 : colors.border,
                           },
                         ]}>
-                        <Feather
+                        <IconSwap
                           name={groupMode === mode ? 'check-circle' : 'circle'}
                           size={22}
                           color={colors.accent}

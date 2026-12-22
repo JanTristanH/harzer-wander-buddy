@@ -1,4 +1,4 @@
-import Feather from '@expo/vector-icons/Feather';
+import { IconSwap } from '@/components/ui/feedback';
 import { Expandable } from '@/components/ui/motion';
 import React, { useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -27,7 +27,7 @@ export function ThemeBookletsView({ collections, loading = false, error, onStamp
           <View accessible={false} style={styles.track}><View style={[styles.fill, { width: `${Math.min(100, collection.expectedStampCount ? collection.collectedCount / collection.expectedStampCount * 100 : 0)}%` }]} /></View>
           <Text style={styles.body}>{collection.complete ? 'Sammelziel erreicht' : 'Weiter sammeln'}</Text>
         </View>
-        <Feather color={BuddyColors.icon} name={expanded === collection.ID ? 'chevron-up' : 'chevron-down'} size={22} />
+        <IconSwap color={BuddyColors.icon} name={expanded === collection.ID ? 'chevron-up' : 'chevron-down'} size={22} />
       </Pressable>
       <Expandable open={expanded === collection.ID}><View style={styles.details}>
         {collection.badgeId && onBadgePress ? <Pressable accessibilityRole="button" onPress={() => onBadgePress(collection.badgeId!)}><Text style={styles.link}>Abzeichen im Album ansehen</Text></Pressable> : null}
@@ -36,7 +36,7 @@ export function ThemeBookletsView({ collections, loading = false, error, onStamp
         {collection.minimumOptionalCount > 0 ? <Text style={styles.body}>Wahlstempel: {Math.min(collection.optionalCollected, collection.minimumOptionalCount)} / {collection.minimumOptionalCount}</Text> : null}
         {collection.regularVisitTarget > 0 ? <Text style={styles.body}>Reguläre HWN-Stempel: {collection.regularVisited} / {collection.regularVisitTarget}</Text> : null}
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: missingOnly }} onPress={() => setMissingOnly(value => !value)} style={[styles.filter, missingOnly && styles.filterActive]}>
-          <Feather color={BuddyColors.icon} name={missingOnly ? 'check-square' : 'square'} size={18} />
+          <IconSwap color={BuddyColors.icon} name={missingOnly ? 'check-square' : 'square'} size={18} />
           <Text style={styles.filterLabel}>Nur fehlende Stempel</Text>
         </Pressable>
         {collection.stamps.filter(stamp => !missingOnly || !stamp.visited).map(stamp => <Pressable key={stamp.stampId} accessibilityRole="button" onPress={() => onStampPress(stamp.stampId)} style={styles.stamp}>
@@ -67,6 +67,6 @@ const styles = StyleSheet.create({
   filterLabel: { color: BuddyColors.icon, fontSize: 14, fontWeight: '600' },
   stamp: { borderTopWidth: 1, borderTopColor: BuddyColors.border, paddingVertical: 10, gap: 4 },
   stampName: { fontSize: 14, color: BuddyColors.titleText, fontWeight: '600' },
-  link: { color: BuddyColors.link, textDecorationLine: 'underline', fontSize: 14, paddingVertical: 4 },
+  link: { color: BuddyColors.link, textDecorationLine: 'underline', fontSize: 14, lineHeight: 20, paddingVertical: 14 },
   error: { color: BuddyColors.error, fontSize: 14, lineHeight: 21 },
 });

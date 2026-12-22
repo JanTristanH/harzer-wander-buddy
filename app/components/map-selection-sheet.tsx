@@ -1,9 +1,10 @@
+import { ResizeTransition } from '@/components/ui/motion';
 import { Design } from '@/constants/theme';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
-import { Animated, type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { GroupStampStatus, type GroupStampStatusProps } from '@/components/group-stamp-status';
 import { StampPressStage } from '@/components/stamp-press-stage';
@@ -67,9 +68,8 @@ export function MapSelectionSheet({
   );
 
   return (
-    <View
-      onLayout={(event: LayoutChangeEvent) => onHeightChange?.(event.nativeEvent.layout.height)}
-      style={[styles.bottomSheet, { bottom: bottomOffset }]}>
+    <View style={[styles.bottomSheet, { bottom: bottomOffset }]}>
+      <ResizeTransition onHeightChange={onHeightChange} style={styles.sheetContent} trigger={isCompact}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${item.title}. ${isCompact ? "Auswahl erweitern" : "Details öffnen"}`}
@@ -195,6 +195,7 @@ export function MapSelectionSheet({
           ) : null}
         </View>
       ) : null}
+      </ResizeTransition>
     </View>
   );
 }
@@ -207,15 +208,17 @@ const styles = StyleSheet.create({
     ...webCenteredBar,
     backgroundColor: Design.color.surface,
     borderRadius: 22,
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 14,
-    gap: 10,
     shadowColor: '#141e14',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.2,
     shadowRadius: 24,
     elevation: 6,
+  },
+  sheetContent: {
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 14,
+    gap: 10,
   },
   sheetBody: {
     gap: 10,

@@ -112,3 +112,16 @@ it('disables the covered actions for touch, keyboard and screen readers', () => 
   expect(onStamp).toHaveBeenCalledTimes(1);
   expect(onRemove).toHaveBeenCalledTimes(1);
 });
+
+it('resists a pull past the last action instead of stopping dead', () => {
+  const row = () => <StampSwipeRow enabled open={false} onOpenChange={() => undefined} onRemove={() => undefined} testID="row"><Text>Stempelstelle</Text></StampSwipeRow>;
+  render(row());
+  const cardOffset = () => {
+    const card = screen.getByText('Stempelstelle').parent!.parent!;
+    return StyleSheet.flatten(card.props.style).transform[0].translateX;
+  };
+  act(() => dragTo(-256));
+  screen.rerender(row());
+  expect(cardOffset()).toBeLessThan(-156);
+  expect(cardOffset()).toBeGreaterThan(-156 - 64);
+});

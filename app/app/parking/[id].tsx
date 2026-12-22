@@ -723,8 +723,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(22, 28, 22, 0.22)',
   },
   topButton: {
-    width: 40,
-    height: 40,
+    width: 48,
+    height: 48,
     borderRadius: 12,
     backgroundColor: 'rgba(240,233,221,0.96)',
     alignItems: 'center',
@@ -849,9 +849,9 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   routeRefreshButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#eef2ea',

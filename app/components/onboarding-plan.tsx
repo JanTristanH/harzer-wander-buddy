@@ -1,3 +1,4 @@
+import { IconSwap } from '@/components/ui/feedback';
 import Feather from '@expo/vector-icons/Feather';
 import { useRef, type ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -64,7 +65,7 @@ export function HikingStyleChoices({ selected, inline, disabled, onSelect, allow
                 <Text style={styles.title}>{title}</Text>
                 {id === 'none' ? null : <Text style={styles.description}>{description}</Text>}
               </View>
-              <Feather name={checked ? 'check-circle' : 'circle'} size={20} color="#41664A" />
+              <IconSwap name={checked ? 'check-circle' : 'circle'} size={20} color="#41664A" />
             </Pressable>
             {showDetails ? (
               <Text nativeID={`onboarding-preset-${id}`} aria-live="polite" accessibilityLiveRegion="polite" style={styles.inlineDetails}>

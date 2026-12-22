@@ -38,6 +38,7 @@ import { ClearableSearchInput } from '@/components/clearable-search-input';
 import MapView, { Marker, Polyline, type MapViewRef, type Region } from '@/components/maps/map-primitives';
 import { TourGpxExport } from '@/components/tour-gpx-export';
 import { GroupSelector } from '@/components/group-selector';
+import { IconSwap } from '@/components/ui/feedback';
 import { SkeletonBlock } from '@/components/skeleton';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import {
@@ -3009,7 +3010,7 @@ function ClassicTourEditor() {
             accessibilityLabel={isFullscreen ? 'Tourkarte im Vollbild schließen' : 'Tourkarte im Vollbild öffnen'}
             onPress={isFullscreen ? closeMapFullscreen : openMapFullscreen}
             style={({ pressed }) => [styles.mapFullscreenButton, pressed && styles.pressed]}>
-            <Feather color="#2e3a2e" name={isFullscreen ? 'minimize-2' : 'maximize-2'} size={16} />
+            <IconSwap color="#2e3a2e" name={isFullscreen ? 'minimize-2' : 'maximize-2'} size={16} />
           </Pressable>
         </View>
 
@@ -3536,7 +3537,6 @@ function ClassicTourEditor() {
                       <Pressable
                         accessibilityLabel={`${title} nach oben verschieben`}
                         accessibilityRole="button"
-                        hitSlop={8}
                         disabled={editingBlocked || index === 0}
                         onPress={() => movePoi(index, -1)}
                         style={({ pressed }) => [
@@ -3554,7 +3554,6 @@ function ClassicTourEditor() {
                       <Pressable
                         accessibilityLabel={`${title} nach unten verschieben`}
                         accessibilityRole="button"
-                        hitSlop={8}
                         disabled={editingBlocked || index === draftPoiIds.length - 1}
                         onPress={() => movePoi(index, 1)}
                         style={({ pressed }) => [
@@ -3572,7 +3571,6 @@ function ClassicTourEditor() {
                       <Pressable
                         accessibilityLabel={`${title} entfernen`}
                         accessibilityRole="button"
-                        hitSlop={8}
                         disabled={editingBlocked}
                         onPress={() => removePoiAtIndex(index)}
                         style={({ pressed }) => [
@@ -3588,7 +3586,6 @@ function ClassicTourEditor() {
                       <Pressable
                         accessibilityLabel={`Navigation zu ${title} starten`}
                         accessibilityRole="button"
-                        hitSlop={8}
                         onPress={() => handleStartNavigation(item)}
                         style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
                         >
@@ -3597,7 +3594,6 @@ function ClassicTourEditor() {
                       <Pressable
                         accessibilityLabel={`${title} öffnen`}
                         accessibilityRole="button"
-                        hitSlop={8}
                         onPress={() => openListItemDetailPage(item)}
                         style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
                         <Feather color="#8b957f" name="chevron-right" size={22} />
@@ -3838,7 +3834,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   shareHeaderButton: {
-    minHeight: 32,
+    minHeight: Layout.touchTarget,
     borderRadius: 10,
     backgroundColor: '#edf2fc',
     alignItems: 'center',
@@ -3875,8 +3871,8 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   overflowHeaderButton: {
-    width: 32,
-    height: 32,
+    width: Layout.touchTarget,
+    height: Layout.touchTarget,
     borderRadius: 10,
     backgroundColor: '#eef4ee',
     alignItems: 'center',
@@ -4530,7 +4526,7 @@ const styles = StyleSheet.create({
   pathActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 2,
   },
   pathNavButtonLabel: {
     color: '#2e3a2e',
@@ -4539,8 +4535,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   iconButton: {
-    width: 28,
-    height: 28,
+    width: 40,
+    height: Layout.touchTarget,
     borderRadius: 8,
     backgroundColor: '#ffffff',
     alignItems: 'center',

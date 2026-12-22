@@ -1,4 +1,5 @@
 import { Design } from '@/constants/theme';
+import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
@@ -160,8 +161,8 @@ function StampListItemComponent({
 
           <StampNoticeBadge value={item.activeNotices} />
           <View style={styles.cardMetaRow}>
-            <View style={[styles.statePill, item.hasVisited ? styles.statePillVisited : styles.statePillOpen]}>
-              <Feather
+            <ConfirmPulse value={!!item.hasVisited} style={[styles.statePill, item.hasVisited ? styles.statePillVisited : styles.statePillOpen]}>
+              <IconSwap
                 color={item.hasVisited ? Design.color.brand : Design.color.warning}
                 name={item.hasVisited ? 'check' : 'circle'}
                 size={11}
@@ -174,12 +175,12 @@ function StampListItemComponent({
                 ]}>
                 {isAuthenticated ? item.hasVisited ? 'Besucht' : 'Unbesucht' : 'Entdecken'}
               </Text>
-            </View>
+            </ConfirmPulse>
             {metaLabel ? <Text selectable={false} style={styles.distanceLabel}>{metaLabel}</Text> : null}
           </View>
         </View>
 
-        <Feather color={selected ? '#2e6b4b' : '#8b957f'} name={selectionMode ? selected ? 'check-square' : 'square' : 'chevron-right'} size={selectionMode ? 24 : 18} style={styles.cardChevron} />
+        <IconSwap color={selected ? '#2e6b4b' : '#8b957f'} name={selectionMode ? selected ? 'check-square' : 'square' : 'chevron-right'} size={selectionMode ? 24 : 18} style={styles.cardChevron} />
       </View>
 
       {groupActive ? (
