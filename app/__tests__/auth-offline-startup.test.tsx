@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import React from 'react';
+import { Platform } from 'react-native';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import {
   clearVerifiedAuthScopes,
@@ -18,12 +19,23 @@ let mockLinkListener: (event: { url: string }) => void;
 let mockAuthListener: (event: string, session: any) => void;
 const mockStorage = new Map<string, string>();
 const mockExchange = jest.fn();
+const mockGoogle = jest.fn();
+const mockIdToken = jest.fn();
+const mockOAuth = jest.fn();
+jest.mock('expo', () => ({
+  requireOptionalNativeModule: (name: string) => name === 'HwbGoogleSignIn' ? { signIn: mockGoogle } : null,
+}));
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => 'raw-nonce',
+  CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+  digestStringAsync: async (algorithm: string, value: string) => algorithm + ':' + value,
+}));
 const mockSignOut = jest.fn(async () => ({ error: null }));
 const mockRefreshStart = jest.fn(), mockRefreshStop = jest.fn();
 jest.mock('expo-web-browser', () => ({ maybeCompleteAuthSession: jest.fn() }));
 jest.mock('expo-auth-session', () => ({ makeRedirectUri: () => 'harzerwanderbuddyapp://auth/callback' }));
 jest.mock('expo-linking', () => ({ addEventListener: (_event: string, listener: typeof mockLinkListener) => { mockLinkListener = listener; return { remove: jest.fn() }; }, getInitialURL: async () => null }));
-jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'sso', supabaseUrl: 'https://test.supabase.co', supabaseOAuthProviders: [] }, getMissingConfig: () => [] }));
+jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'sso', supabaseUrl: 'https://test.supabase.co', supabaseOAuthProviders: ['google'] }, getMissingConfig: () => [] }));
 jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOffline: mockOffline }) }));
 jest.mock('@/lib/auth-storage', () => ({ clearLegacyAuthStorage: async () => {}, authStorage: {
   getItem: async (k: string) => mockStorage.get(k) ?? null,
@@ -35,6 +47,8 @@ jest.mock('@/lib/supabase', () => ({ supabaseStorageKey: 'session-key', getSupab
   onAuthStateChange: (listener: typeof mockAuthListener) => { mockAuthListener = listener; return { data: { subscription: { unsubscribe: jest.fn() } } }; },
   startAutoRefresh: mockRefreshStart, stopAutoRefresh: mockRefreshStop, signOut: mockSignOut,
   exchangeCodeForSession: mockExchange,
+  signInWithIdToken: mockIdToken,
+  signInWithOAuth: mockOAuth,
 } }) }));
 jest.mock('@/lib/api', () => ({ fetchCurrentUserProfile: jest.fn() }));
 jest.mock('@/lib/query-client', () => ({ queryClient: { cancelQueries: jest.fn(async () => {}), clear: jest.fn() } }));
@@ -83,6 +97,65 @@ it('marks password recovery so the login route shows the password update form', 
   await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
   await act(async () => { mockAuthListener('PASSWORD_RECOVERY', session('alice')); });
   await waitFor(() => expect(hook.result.current.passwordRecovery).toBe(true));
+});
+
+describe.each(['android', 'ios'])('%s Google login', platform => {
+  const originalOS = Platform.OS;
+  const originalClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+  beforeEach(() => {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: platform });
+    process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = 'web-client';
+    mockOAuth.mockResolvedValue({ data: { url: null }, error: null });
+  });
+  afterEach(() => {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: originalOS });
+    if (originalClientId === undefined) delete process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+    else process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = originalClientId;
+  });
+
+  async function login() {
+    const hook = renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    await act(async () => { await hook.result.current.loginWithProvider?.('google'); });
+    return hook.result;
+  }
+
+  it('passes a hashed nonce to Google and the original to Supabase, then loads the profile', async () => {
+    mockGoogle.mockResolvedValueOnce('google-id-token');
+    mockIdToken.mockImplementationOnce(async () => {
+      mockAuthListener('SIGNED_IN', session('alice'));
+      return { error: null };
+    });
+    const result = await login();
+    expect(mockGoogle).toHaveBeenCalledWith('web-client', 'SHA-256:raw-nonce');
+    expect(mockIdToken).toHaveBeenCalledWith({ provider: 'google', token: 'google-id-token', nonce: 'raw-nonce' });
+    expect(mockOAuth).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.currentUserProfile?.id).toBe('internal-alice'));
+  });
+
+  it('stops on cancellation without launching a second login', async () => {
+    mockGoogle.mockResolvedValueOnce(null);
+    const result = await login();
+    expect(result.current.authError).toBeNull();
+    expect(mockIdToken).not.toHaveBeenCalled();
+    expect(mockOAuth).not.toHaveBeenCalled();
+  });
+
+  it('keeps browser OAuth available without a usable credential provider', async () => {
+    mockGoogle.mockRejectedValueOnce(new Error('No credential provider'));
+    await login();
+    expect(mockOAuth).toHaveBeenCalledWith({
+      provider: 'google', options: { redirectTo: 'harzerwanderbuddyapp://auth/callback', skipBrowserRedirect: true },
+    });
+  });
+
+  it('reports a rejected ID token without retrying in the browser', async () => {
+    mockGoogle.mockResolvedValueOnce('invalid');
+    mockIdToken.mockResolvedValueOnce({ error: new Error('Rejected') });
+    const result = await login();
+    expect(result.current.authError).toContain('Anmeldung fehlgeschlagen');
+    expect(mockOAuth).not.toHaveBeenCalled();
+  });
 });
 
 it('only exchanges exact native callbacks, deduplicates codes and surfaces expired-link errors', async () => {
