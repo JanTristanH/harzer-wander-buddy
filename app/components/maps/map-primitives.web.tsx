@@ -70,6 +70,8 @@ type MapViewProps = {
   controlsAtTop?: boolean;
   mapPadding?: {top:number;right:number;bottom:number;left:number};
   attributionPlacement?: 'bottom-right' | 'below-zoom';
+  /** Distance from the map bottom; keeps the credits above an open sheet. */
+  attributionBottomOffset?: number;
   children?: React.ReactNode;
   initialRegion?: Region;
   onMapReady?: () => void;
@@ -260,8 +262,17 @@ const LEAFLET_RUNTIME_CSS = `
   display: none;
 }
 .hwb-leaflet-map.hwb-attribution-below-zoom .leaflet-bottom.leaflet-left .hwb-map-attribution {
-  margin-bottom: 100px;
+  margin-bottom: var(--hwb-attribution-bottom, 100px);
   margin-left: 10px;
+}
+/* Wrap the credits left of the zoom buttons instead of running behind them. */
+.hwb-leaflet-map.hwb-attribution-below-zoom .hwb-map-attribution.is-expanded {
+  border-radius: 24px;
+}
+.hwb-leaflet-map.hwb-attribution-below-zoom .is-expanded .hwb-map-attribution-content {
+  max-width: min(680px, calc(100vw - 144px));
+  transition: none;
+  white-space: normal;
 }
 .leaflet-map-pane canvas { z-index: 100; }
 .leaflet-map-pane svg { z-index: 200; }
@@ -770,6 +781,7 @@ function OpenFreeMapAttribution({ attributionPlacement, styleId, controlsAtTop }
 const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref) {
   const {
     attributionPlacement = 'bottom-right',
+    attributionBottomOffset,
     controlsAtTop = false,
     children,
     initialRegion,
@@ -797,6 +809,13 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
     if (scrollWheelZoomEnabled) map.scrollWheelZoom.enable();
     else map.scrollWheelZoom.disable();
   }, [map, scrollWheelZoomEnabled]);
+
+  useEffect(() => {
+    if (!map) return;
+    const { style: containerStyle } = map.getContainer();
+    if (attributionBottomOffset == null) containerStyle.removeProperty('--hwb-attribution-bottom');
+    else containerStyle.setProperty('--hwb-attribution-bottom', `${attributionBottomOffset}px`);
+  }, [map, attributionBottomOffset]);
 
   const effectiveRegion = initialRegion ?? DEFAULT_REGION;
   const centerTuple = useMemo(
