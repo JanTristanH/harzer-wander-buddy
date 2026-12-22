@@ -1,7 +1,8 @@
+import { Image } from 'expo-image';
 import { useGlobalSearchParams, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Image, Platform, StyleSheet, Text, useWindowDimensions, type ViewProps } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Platform, StyleSheet, Text, useWindowDimensions, type ViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PageButton } from '@/components/page-shell';
@@ -10,11 +11,15 @@ import { useMotionPreference } from '@/hooks/motion-preference';
 
 const native = Platform.OS !== 'web';
 const FADE_MS = 240;
-// Below this the greeting would run into the button; the picture must not move for it.
 const MIN_GREETING_HEIGHT = 560;
 
-// Blend the native splash into the identical JS copy, so decoding the image cannot flash.
-if (native) SplashScreen.setOptions({ fade: true, duration: 200 });
+// Keep the native splash until its identical JS copy is on screen (or another route is),
+// so decoding the picture cannot flash. The timeout guarantees that it always goes away.
+if (native) {
+  SplashScreen.setOptions({ fade: true, duration: 200 });
+  void SplashScreen.preventAutoHideAsync().catch(() => {});
+  setTimeout(SplashScreen.hide, 1500);
+}
 
 function FadeIn({ style, children }: Pick<ViewProps, 'style' | 'children'>) {
   const reduced = useMotionPreference();
@@ -57,32 +62,45 @@ export function LaunchScreenHost() {
   const loading = !rootSegment;
   const welcoming = rootSegment === 'onboarding' && intro === '1';
 
+  const covering = loading || welcoming;
   useEffect(() => {
-    if (!leaving) return;
+    if (!covering) SplashScreen.hide();
+  }, [covering]);
+
+  useEffect(() => {
+    if (!leaving) {
+      // Reset only once the faded picture is gone, or it would flash back.
+      opacity.setValue(1);
+      return;
+    }
     const animation = Animated.timing(opacity, {
       toValue: 0, duration: FADE_MS, easing: Easing.out(Easing.quad), useNativeDriver: native,
     });
-    animation.start(() => {
-      setLeaving(false);
-      opacity.setValue(1);
-    });
+    animation.start(() => setLeaving(false));
     return () => animation.stop();
   }, [leaving, opacity]);
 
-  if (!loading && !welcoming && !leaving) return null;
+  if (!covering && !leaving) return null;
+  // On short screens the greeting would run into the button; the picture must not move for it.
+  const showGreeting = (welcoming || leaving) && height >= MIN_GREETING_HEIGHT;
 
   return (
-    <Animated.View pointerEvents={leaving ? 'none' : 'auto'} aria-hidden={leaving} style={[styles.screen, { opacity }]}>
+    <Animated.View accessibilityViewIsModal={!leaving} pointerEvents={leaving ? 'none' : 'auto'} aria-hidden={leaving} style={[styles.screen, { opacity }]}>
+      {/* expo-image on purpose: iOS recycles React Native image views, so a late load of this
+          picture could end up in the paper grain of the next screen. */}
       <Image
         // The greeting names the app itself.
-        accessibilityLabel={loading ? 'Harzer Wander Buddy' : ''}
-        accessible={loading}
-        fadeDuration={0}
+        accessibilityLabel={showGreeting ? '' : 'Harzer Wander Buddy'}
+        accessible={!showGreeting}
+        contentFit="contain"
+        onDisplay={SplashScreen.hide}
+        onError={SplashScreen.hide}
+        priority="high"
         source={require('@/assets/images/splash-icon.png')}
         style={styles.image}
       />
       {loading ? <DelayedSpinner /> : null}
-      {(welcoming || leaving) && height >= MIN_GREETING_HEIGHT ? (
+      {showGreeting ? (
         <FadeIn style={styles.greeting}>
           <Text maxFontSizeMultiplier={1.3} style={styles.greetingLead}>Willkommen beim</Text>
           <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={styles.greetingName}>Harzer Wander Buddy</Text>
