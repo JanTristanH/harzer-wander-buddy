@@ -1,9 +1,10 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Platform, Share, StyleSheet, Text, TextInput } from 'react-native';
+import { Keyboard, Modal, Platform, ScrollView, Share, StyleSheet, Text, TextInput } from 'react-native';
 import { LegalLinks } from '@/components/legal-links';
 import { PageButton, PageCard, PageShell } from '@/components/page-shell';
-import { BuddyColors } from '@/constants/theme';
+import { DialogCard } from '@/components/ui/motion';
+import { BuddyColors, Fonts } from '@/constants/theme';
 import { deleteMyAccount, exportMyData } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useLegacyAccountOffer } from '@/lib/legacy-account';
@@ -14,18 +15,27 @@ export default function AccountPrivacyScreen() {
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [confirmingDeletion, setConfirmingDeletion] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [deleteResult, setDeleteResult] = useState('');
   const { offer: legacyAccount } = useLegacyAccountOffer({ active: isAuthenticated });
   async function run(action: 'export' | 'delete') {
     if (busy || isOffline) return;
-    setBusy(true); setMessage('');
+    setBusy(true);
+    if (action === 'delete') setDeleteError('');
+    else setMessage('');
     try {
       const token = await getValidAccessToken();
       if (!token) throw new Error('Bitte melde dich erneut an.');
       if (action === 'delete') {
         const result = await deleteMyAccount(token);
-        // Local logout also clears tokens and persisted personal query data.
-        await logout();
-        setConfirmation(''); setMessage(result);
+        setConfirmation('');
+        try {
+          await logout();
+          setDeleteResult(result);
+        } catch {
+          setDeleteResult(`${result}\n\nBeim Entfernen lokaler Sitzungsdaten ist ein Fehler aufgetreten.`);
+        }
       } else {
         const json = await exportMyData(token);
         if (Platform.OS === 'web') {
@@ -40,11 +50,17 @@ export default function AccountPrivacyScreen() {
         setMessage('Deine Kontodaten wurden exportiert. Der Export kann persönliche Daten enthalten.');
       }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Die Aktion ist fehlgeschlagen. Bitte versuche es erneut.');
+      const errorMessage = error instanceof Error ? error.message : 'Die Aktion ist fehlgeschlagen. Bitte versuche es erneut.';
+      if (action === 'delete') setDeleteError(errorMessage);
+      else setMessage(errorMessage);
     } finally { setBusy(false); }
   }
   const disabled = busy || isOffline;
   const deleteDisabled = disabled || confirmation !== 'LÖSCHEN';
+  function closeDeletionDialog() {
+    setConfirmingDeletion(false);
+    setDeleteResult('');
+  }
   return <PageShell
     eyebrow="Profil"
     footer={<LegalLinks />}
@@ -68,10 +84,14 @@ export default function AccountPrivacyScreen() {
       </PageCard> : null}
       <PageCard>
         <Text accessibilityRole="header" style={styles.cardTitle}>Konto endgültig löschen</Text>
-        <Text style={styles.text}>Dabei werden dein Profil, hochgeladene Bilder, Stempelbesuche, Notizen, Touren, Freundschaften und Anfragen gelöscht. Die Löschung des Anmeldekontos wird automatisch verarbeitet und bei einem Dienstausfall erneut versucht. Das lässt sich nicht rückgängig machen. Exportiere deine Daten vorher, wenn du sie behalten möchtest.</Text>
+        <Text style={styles.text}>Die Löschung ist endgültig. Exportiere deine Daten vorher, wenn du sie behalten möchtest.</Text>
         <Text style={styles.hint}>Gib zur Bestätigung LÖSCHEN ein. Weitere Informationen zu Sicherungskopien und Löschfristen findest du in der Datenschutzerklärung.</Text>
         <TextInput accessibilityLabel="Bestätigung der Kontolöschung" autoCapitalize="characters" autoCorrect={false} value={confirmation} onChangeText={setConfirmation} editable={!busy} placeholder="LÖSCHEN" placeholderTextColor={BuddyColors.placeholder} style={styles.input} />
-        <PageButton disabled={deleteDisabled} label={busy ? 'Wird verarbeitet…' : 'Konto endgültig löschen'} onPress={() => void run('delete')} variant="danger" />
+        <PageButton disabled={deleteDisabled} label={busy ? 'Wird verarbeitet…' : 'Konto endgültig löschen'} onPress={() => {
+          Keyboard.dismiss();
+          setConfirmingDeletion(true);
+        }} variant="danger" />
+        {deleteError ? <Text accessibilityRole="alert" style={styles.error}>{deleteError}</Text> : null}
         {isOffline ? <Text style={styles.hint}>Für Export und Löschung brauchst du eine Internetverbindung.</Text> : null}
       </PageCard>
     </>}
@@ -80,11 +100,35 @@ export default function AccountPrivacyScreen() {
       <Text style={styles.text}>Für Auskunft, Berichtigung weiterer Daten, Einschränkung, Widerspruch, Widerruf oder bei verlorenem Kontozugang: info@harzer-wander-buddy.de. Bitte sende niemals dein Passwort.</Text>
       <PageButton icon="flag" label="Melden und Blockierungen verwalten" onPress={() => router.push('/community-safety' as never)} variant="secondary" />
     </PageCard>
+    <Modal onRequestClose={closeDeletionDialog} transparent visible={(isAuthenticated && confirmingDeletion) || !!deleteResult}>
+      <ScrollView accessibilityViewIsModal contentContainerStyle={styles.dialogCenter} style={styles.dialogBackdrop}>
+        <DialogCard style={styles.dialogCard}>
+          <Text accessibilityRole="header" style={styles.dialogTitle}>{deleteResult ? 'Kontolöschung bestätigt' : 'Konto wirklich endgültig löschen?'}</Text>
+          {deleteResult ? <>
+            <Text accessibilityRole="alert" style={styles.text}>{deleteResult}</Text>
+            <PageButton label="Schließen" onPress={closeDeletionDialog} />
+          </> : <>
+            <Text style={styles.text}>Dein Profil, deine Bilder, Stempelbesuche, Notizen, Touren, Freundschaften und offene Anfragen werden dauerhaft gelöscht. Das lässt sich nicht rückgängig machen.</Text>
+            <Text style={styles.text}>Du wirst abgemeldet. Die Löschung deines Anmeldekontos wird automatisch verarbeitet und bei einem Dienstausfall erneut versucht.</Text>
+            <PageButton label="Abbrechen" onPress={closeDeletionDialog} variant="secondary" />
+            <PageButton disabled={deleteDisabled} label="Jetzt endgültig löschen" onPress={() => {
+              closeDeletionDialog();
+              void run('delete');
+            }} variant="danger" />
+          </>}
+        </DialogCard>
+      </ScrollView>
+    </Modal>
   </PageShell>;
 }
 const styles = StyleSheet.create({
   cardTitle: { fontSize: 16, lineHeight: 20, fontWeight: '700', color: '#263127' },
   text: { fontSize: 15, lineHeight: 23, color: BuddyColors.body },
   hint: { fontSize: 13, lineHeight: 20, color: BuddyColors.hint },
+  error: { fontSize: 15, lineHeight: 23, color: BuddyColors.error },
+  dialogBackdrop: { flex: 1, backgroundColor: 'rgba(20, 30, 20, 0.58)' },
+  dialogCenter: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  dialogCard: { width: '100%', maxWidth: 420, backgroundColor: '#fff', borderRadius: 22, padding: 24, gap: 12 },
+  dialogTitle: { color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 22, lineHeight: 28 },
   input: { color: BuddyColors.titleText, backgroundColor: BuddyColors.input, borderWidth: 1, borderColor: BuddyColors.inputBorderStrong, borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
 });
