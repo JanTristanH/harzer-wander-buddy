@@ -52,7 +52,7 @@ jest.mock('@/lib/queries', () => {
       parkingSpots: [],
     },
   };
-  return { queryKeys: {}, useMapDataQuery: () => result, useGuestMapDataQuery: () => result };
+  return { queryKeys: {}, useMapDataQuery: () => result, useGuestMapDataQuery: () => result, useStampDetailQuery: () => ({}) };
 });
 jest.mock('@/hooks/use-map-location', () => ({
   useMapLocation: () => ({ locationState: 'denied', handleUserLocationChange: jest.fn(), locateMe: jest.fn() }),

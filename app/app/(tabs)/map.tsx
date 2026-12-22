@@ -79,7 +79,7 @@ import {
   requireOnlineForWrite,
 } from '@/lib/offline-write';
 import { replaceTimelineEntry, upsertTimelineEntry } from '@/lib/profile-timeline';
-import { queryKeys, useGuestMapDataQuery, useMapDataQuery } from '@/lib/queries';
+import { queryKeys, useGuestMapDataQuery, useMapDataQuery, useStampDetailQuery } from '@/lib/queries';
 import { cancelStampListQueries, shiftCachedVisitCount } from '@/lib/visit-count-cache';
 import { getMapSheetBottomOffset } from '@/lib/tab-bar-layout';
 
@@ -776,7 +776,17 @@ export default function MapScreen() {
     });
   }, [suppressSelectionSheetCompactionForAutoZoom]);
 
-  const stamps = data?.stamps;
+  const catalogStamps = data?.stamps;
+  // The map data only holds currently valid stamps, but relocated ones can be opened from the list.
+  const missingStampId = requestedStampId && catalogStamps && !isPlaceholderData &&
+    !catalogStamps.some((stamp) => stamp.ID === requestedStampId) ? requestedStampId : undefined;
+  const missingStampQuery = useStampDetailQuery(missingStampId, { groupUserIds });
+  const missingStamp = missingStampQuery.data?.stamp;
+  const isMissingStampLoading = Boolean(missingStampId) && missingStampQuery.isLoading;
+  const stamps = useMemo<MapStamp[] | undefined>(() => {
+    if (!catalogStamps || !missingStampId || missingStamp?.ID !== missingStampId) return catalogStamps;
+    return [...catalogStamps, { ...missingStamp, kind: missingStamp.hasVisited ? 'visited-stamp' : 'open-stamp' }];
+  }, [catalogStamps, missingStamp, missingStampId]);
   const stampItems = useMemo<StampMarkerItem[]>(() => {
     if (!stamps) {
       return [];
@@ -1150,12 +1160,22 @@ export default function MapScreen() {
       return;
     }
 
+    // So does a jump to a requested point: a zoom started during the fit animation gets lost on the web.
+    if (
+      (requestedStampId && handledRequestedStampIdRef.current !== requestedStampId &&
+        (isPlaceholderData || isMissingStampLoading || stampItems.some((item) => item.stampId === requestedStampId))) ||
+      (requestedParkingId && handledRequestedParkingIdRef.current !== requestedParkingId &&
+        (isPlaceholderData || parkingItems.some((item) => item.parkingId === requestedParkingId)))
+    ) {
+      return;
+    }
+
     const coordinates = [...stampItems, ...parkingItems].map((item) => item.coordinate);
     if (coordinates.length > 0) {
       fitCoordinates(coordinates);
       hasFittedInitialRegion.current = true;
     }
-  }, [data, fitCoordinates, goalFitVersion, isMapReady, parkingItems, stampItems]);
+  }, [data, fitCoordinates, goalFitVersion, isMapReady, isMissingStampLoading, isPlaceholderData, parkingItems, requestedParkingId, requestedStampId, stampItems]);
 
   const localSearchResults = useMemo(() => {
     const normalizedQuery = normalizeSearchValue(searchQuery);
@@ -1277,6 +1297,7 @@ export default function MapScreen() {
       let nearestDistance = Number.POSITIVE_INFINITY;
 
       for (const stampItem of stampItems) {
+        if (stampItem.stampId === missingStampId) continue;
         const distanceKm = haversineDistanceKm(selectedItem.coordinate, stampItem.coordinate);
         if (distanceKm < nearestDistance) {
           nearestDistance = distanceKm;
@@ -1323,7 +1344,7 @@ export default function MapScreen() {
       toPoiId: nearestParking.parkingId,
       distanceKm: nearestDistance,
     };
-  }, [parkingItems, selectedItem, stampItems]);
+  }, [missingStampId, parkingItems, selectedItem, stampItems]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1502,7 +1523,7 @@ export default function MapScreen() {
     }
 
     if (offlineVisits.canRecord) {
-      const localStamp = data?.stamps.find((stamp) => stamp.ID === selectedItem.stampId);
+      const localStamp = stamps?.find((stamp) => stamp.ID === selectedItem.stampId);
       if (!localStamp) return;
       setIsStamping(true);
       try {
@@ -1518,7 +1539,7 @@ export default function MapScreen() {
     const nowIsoTimestamp = new Date().toISOString();
     const optimisticVisitId = `optimistic-${stampId}-${Date.now()}`;
     const stampSnapshot =
-      data?.stamps.find((stamp) => stamp.ID === stampId) ?? null;
+      stamps?.find((stamp) => stamp.ID === stampId) ?? null;
     const optimisticVisit: VisitStamping = {
       ID: optimisticVisitId,
       stamp_ID: stampId,
@@ -1865,7 +1886,6 @@ export default function MapScreen() {
     offlineVisits,
     isOffline,
     claims?.sub,
-    data?.stamps,
     groupUserIds,
     isAuthenticated,
     isStamping,
@@ -1873,6 +1893,7 @@ export default function MapScreen() {
     queryClient,
     requireSignIn,
     selectedItem,
+    stamps,
   ]);
 
   const focusItemOnMap = useCallback((item: MarkerItem) => {
@@ -1982,6 +2003,7 @@ export default function MapScreen() {
     setVisitFilter(current => matchesMapVisitFilter(requestedItem.kind, current) ? current : 'all');
     // A badge goal could hide the requested stamp.
     chooseBadgeGoal('');
+    hasFittedInitialRegion.current = true;
     focusItemOnMap(requestedItem);
     handledRequestedStampIdRef.current = requestedStampId;
   }, [chooseBadgeGoal, focusItemOnMap, isMapReady, requestedStampId, stampItems, stampTheme, stampType]);
@@ -2027,6 +2049,7 @@ export default function MapScreen() {
     }
 
     setShowParking(true);
+    hasFittedInitialRegion.current = true;
     focusItemOnMap(requestedItem);
     handledRequestedParkingIdRef.current = requestedParkingId;
   }, [focusItemOnMap, isMapReady, parkingItems, requestedParkingId]);
