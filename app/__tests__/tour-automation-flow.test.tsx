@@ -615,6 +615,12 @@ describe("Buddy playback", () => {
     expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy();
   });
 
+  test("the onboarding shows a fast response without waiting for the loop", async () => {
+    mockOnboarding = "1";
+    await generate();
+    expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy();
+  });
+
   test("changing the parameters after a relaxed search does not replay the loading screen", async () => {
     const found = mockGenerate.getMockImplementation()!;
     mockGenerate.mockImplementationOnce(async (parameters) => {

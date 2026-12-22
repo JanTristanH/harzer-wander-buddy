@@ -251,6 +251,8 @@ export default function AutomaticTourScreen() {
       {focused && planning !== 'idle' && (
         <BuddyLoading
           ready={planning === 'ready'}
+          // New hikers get their first round as soon as it is found.
+          waitForLoop={!fromOnboarding}
           onCancel={() => setPlanning('idle')}
           onFinish={() => {
             setPlanning('idle');
