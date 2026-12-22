@@ -54,14 +54,14 @@ jobs:
       service: ${{ steps.source.outputs.service }}
       action: ${{ steps.source.outputs.action }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.workflow_sha }}
           sparse-checkout: |
             scripts
             .github/ci
           persist-credentials: false
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@v9
         id: source
         env:
           REQUESTED_PR: ${{ github.event.pull_request.number || inputs.pr }}
@@ -123,7 +123,7 @@ jobs:
               exit 1
             fi
           done
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
@@ -137,7 +137,7 @@ jobs:
       - run: gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
       - id: image
         run: echo "name=$REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY/pr-$PREVIEW_PR" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         id: build
         with:
@@ -197,11 +197,11 @@ jobs:
       EXPO_PUBLIC_BACKEND_URL: ${{ needs.deploy.outputs.url }}
       EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.PREVIEW_GOOGLE_MAPS_API_KEY || vars.PREVIEW_GOOGLE_MAPS_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -214,9 +214,13 @@ jobs:
         with:
           # The legacy "tools" package in the action's default is no longer available.
           packages: platform-tools
-      - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
         working-directory: app
+      # After npm ci: the basic cache key hashes the Gradle files in node_modules.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          # "enhanced" (default) loads a proprietary component with its own terms of use.
+          cache-provider: basic
       - name: Build standalone APK (no EAS, no Metro server)
         env:
           PREVIEW_ANDROID_KEYSTORE_BASE64: ${{ secrets.PREVIEW_ANDROID_KEYSTORE_BASE64 }}
@@ -228,7 +232,7 @@ jobs:
           PREVIEW_IMAGE: ${{ needs.deploy.outputs.image }}
         run: |
           node -e 'const fs=require("fs"),crypto=require("crypto"); fs.writeFileSync("preview-artifacts/preview.json",JSON.stringify({pr:process.env.HWB_PREVIEW_PR,sha:process.env.PREVIEW_SHA,url:process.env.EXPO_PUBLIC_BACKEND_URL,image:process.env.PREVIEW_IMAGE,apkSha256:crypto.createHash("sha256").update(fs.readFileSync("preview-artifacts/preview.apk")).digest("hex")},null,2))'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         id: apk
         with:
           name: hwb-pr-${{ needs.source.outputs.pr }}-${{ needs.source.outputs.sha }}-android
@@ -256,7 +260,7 @@ jobs:
       PREVIEW_SHA: ${{ needs.source.outputs.sha }}
       PREVIEW_URL: ${{ needs.deploy.outputs.url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
@@ -296,12 +300,12 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
       - name: Update preview section in PR description
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           PREVIEW_PR: ${{ needs.source.outputs.pr }}
           PREVIEW_SHA: ${{ needs.source.outputs.sha }}
@@ -328,12 +332,12 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
       - name: Update preview section in PR description
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           PREVIEW_PR: ${{ needs.source.outputs.pr }}
           PREVIEW_SHA: ${{ needs.source.outputs.sha }}
@@ -364,7 +368,7 @@ jobs:
     env:
       PREVIEW_PR: ${{ needs.source.outputs.pr }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false

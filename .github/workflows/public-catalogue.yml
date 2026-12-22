@@ -25,13 +25,13 @@ jobs:
   public-catalogue:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: python3 -m unittest discover -s scripts/tests -v
       - run: python3 scripts/export-public-stamps.py --as-of 2026-10-20 --output /tmp/guest_stamps.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: public-stamp-catalogue
           path: /tmp/guest_stamps.json
