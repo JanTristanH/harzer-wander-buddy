@@ -173,7 +173,7 @@ function registerProfilePictures(service) {
     const file = id && await cds.tx(req).run(SELECT.one.from(FILES).columns('submittedAt').where({ ID: id }));
     if (file?.submittedAt) return req.reject(409, 'Ein eingereichtes Profilbild kann nicht mehr geändert werden. Bitte lade ein neues Bild hoch.');
   });
-  service.after(['READ', 'UPDATE'], 'Users', showOwnPendingPicture);
+  service.after('READ', 'Users', showOwnPendingPicture);
   service.on('reviewProfilePicture', reviewProfilePicture);
   cds.once('served', () => backfillApprovedPictures()
     .catch(() => console.error('Profile picture backfill failed')));

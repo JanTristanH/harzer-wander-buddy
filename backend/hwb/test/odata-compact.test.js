@@ -518,10 +518,10 @@ test("CAP OData mutations honor Prefer: return=minimal and leave 4xx errors inta
         Accept: "application/json",
         Prefer: "return=minimal",
       },
-      body: JSON.stringify({ note: "Should fail 400" }),
+      body: JSON.stringify({ note: "Should fail" }),
     }
   );
-  assert.equal(badMutation.status, 400);
+  assert.equal(badMutation.status, 404);
   const errBody = await badMutation.json();
   assert.ok(errBody.error);
 });

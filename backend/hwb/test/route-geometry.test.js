@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
-const sqlite3 = require('sqlite3');
+const { DatabaseSync } = require('node:sqlite');
 const {
   compactCoordinatesResult,
   compactPositionString,
@@ -84,19 +84,11 @@ test('significantly shrinks real TravelTimes.positionString rows from db.sqlite 
     return;
   }
 
-  const rows = await new Promise((resolve, reject) => {
-    const db = new sqlite3.Database(dbPath, sqlite3.OPEN_READONLY, (err) => {
-      if (err) return reject(err);
-    });
-    db.all(
-      'SELECT ID, positionString FROM hwb_db_TravelTimes WHERE positionString IS NOT NULL LIMIT 200',
-      (err, result) => {
-        db.close();
-        if (err) return reject(err);
-        resolve(result);
-      }
-    );
-  });
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  const rows = db.prepare(
+    'SELECT ID, positionString FROM hwb_db_TravelTimes WHERE positionString IS NOT NULL LIMIT 200'
+  ).all();
+  db.close();
 
   assert.ok(rows.length > 0, 'expected TravelTimes rows in db.sqlite');
 

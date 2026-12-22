@@ -54,6 +54,14 @@ module.exports = class api extends cds.ApplicationService {
     require('./special-stamp-catalog').register(this);
     require('./stamp-photos').register(this);
 
+    // CAP no longer maps database constraint errors. The app recognizes a replayed offline
+    // visit by status 400, so a duplicate must not surface as a server error.
+    this.on('error', error => {
+      if (error.code === '23505' || /^UNIQUE constraint failed/.test(error.message)) {
+        Object.assign(error, { status: 400, code: 'ENTITY_ALREADY_EXISTS', message: 'ENTITY_ALREADY_EXISTS' });
+      }
+    });
+
     this.on('READ', `Stampboxes`, onStampboxesRead.bind(this))
     this.after('READ', 'Stampboxes', compactCoordinatesResult);
     this.after('READ', 'ParkingSpots', compactCoordinatesResult);
@@ -66,9 +74,7 @@ module.exports = class api extends cds.ApplicationService {
 
     this.before('CREATE', 'Tours', prepareCreatedTour);
 
-    this.after('CREATE', 'Tours', async (req) => {
-      return upsertTourDetailsById(req, this.entities('hwb.db'));
-    });
+    this.after('CREATE', 'Tours', (_, req) => upsertTourDetailsById(req.data, cds.entities('hwb.db')));
     // A route change via PATCH gets the same validation, stats and previews as a new tour.
     this.before('UPDATE', 'Tours', async (req) => {
       if (req.data.idListTravelTimes === undefined) return;
@@ -78,7 +84,7 @@ module.exports = class api extends cds.ApplicationService {
       await prepareCreatedTour.call(this, req);
       if (req.errors?.length || !req.data.ID) return;
       // Links first, then the tour row: the same lock order as updateTourByPOIList.
-      const entities = this.entities('hwb.db');
+      const entities = cds.entities('hwb.db');
       await DELETE.from(entities.Tour2TravelTime).where({ tour_ID: req.data.ID });
       await upsertTourDetailsById(req.data, entities);
     });
@@ -86,7 +92,7 @@ module.exports = class api extends cds.ApplicationService {
     this.on('calculateTravelTimesNNearestNeighbors', calculateTravelTimesNNearestNeighbors.bind(this))
 
     this.on('updateOrderBy', async (req) => {
-      const { Stampboxes } = this.entities('hwb.db');
+      const { Stampboxes } = cds.entities('hwb.db');
 
       let aStampBoxes = await SELECT.from(Stampboxes);
 
@@ -133,12 +139,12 @@ module.exports = class api extends cds.ApplicationService {
 
     this.before('CREATE', 'Friendships', onBeforeFriendshipCreate);
 
-    this.after('CREATE', 'Friendships', onAfterFriendshipCreate);
+    this.after('CREATE', 'Friendships', (_, req) => onAfterFriendshipCreate(req.data));
 
     this.before('DELETE', 'Friendships', onBeforeFriendshipDelete);
 
     this.on('getCurrentUser', async (req) => {
-      const ExternalUsers = this.entities('hwb.db').ExternalUsers;
+      const ExternalUsers = cds.entities('hwb.db').ExternalUsers;
       const currentUser = await SELECT.one.from(ExternalUsers).where({ ID: req.user.id });
       if (currentUser && currentUser.ID) {
         currentUser.roles = req.user._roles;
@@ -188,7 +194,7 @@ module.exports = class api extends cds.ApplicationService {
 
 async function verifyStampingIsForBox(req) {
   const { stamp } = req.data;
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
 
   if (!stamp) {
       req.error(400, 'Stampbox is required for the stamping.');
@@ -214,7 +220,7 @@ function extractStampIdFromPayload(data = {}) {
 }
 
 async function assertStampExists(req, stampId) {
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   const existingStampbox = await SELECT.one.from(db.Stampboxes).where({ ID: stampId });
   if (!existingStampbox) {
     req.error(404, `Stampbox with ID ${stampId} does not exist.`);
@@ -279,7 +285,7 @@ async function syncStampNote(req) {
   const { stampId, note, expectedId, expectedModifiedAt, expectedNote } = req.data;
   if (!stampId || !await assertStampExists.call(this, req, stampId)) return req.reject(404, 'Stamp not found.');
   const tx = cds.transaction(req);
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   // A parent row exists even for the first note. Lock it before reading, so two
   // devices cannot both pass a check against an absent note (Postgres included).
   await tx.run(SELECT.one.from(db.Stampboxes).where({ ID: stampId }).forUpdate());
@@ -302,7 +308,7 @@ async function syncStampNote(req) {
 
 async function upsertStampNote(req) {
   const tx = cds.transaction(req);
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   const { StampNotes } = db;
 
   const stampId = extractStampIdFromPayload(req.data);
@@ -340,7 +346,7 @@ async function onTourRead(req, next) {
     tours = [tours];
   }
 
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   const whereConditions = req.query.SELECT.where || [];
   const groupFilterStampings = extractFilters(whereConditions, "!=").groupFilterStampings;
 
@@ -459,7 +465,7 @@ function getRequestedSelectColumns(req) {
 }
 
 async function onStampboxesRead(req, next) {
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   applyDefaultCurrentValidityFilter(req);
   // Capture requested columns before the generic DB handler can rewrite SELECT.columns.
   const requestedColumns = getRequestedSelectColumns(req);
@@ -695,7 +701,7 @@ async function addIsFriend(users, req) {
 }
 
 async function prepareCreatedTour(req) {
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   const ids = (req.data.idListTravelTimes || '').split(';').filter(Boolean);
   if (!ids.length) return;
   // Tour2TravelTime.rank is Int16 and ranks advance in steps of 512.
@@ -762,7 +768,7 @@ function upsertTourDetailsById(req, entities) {
 
 async function deleteSpotWithRoutes(req) {
   let poiIdToDelete = req.data.SpotId
-  const full = this.entities('hwb.db');
+  const full = cds.entities('hwb.db');
   const { Stampboxes, ParkingSpots, TravelTimes } = full;
 
   let result = 0;
@@ -797,7 +803,7 @@ async function handleTourByPOIList(req, options = { persist: true }) {
   let poiList = req.data.POIList;
 
   const { typedTravelTimes } = getApiEntities(this) || {};
-  const { Stampboxes, ParkingSpots, TravelTimes, Tour2TravelTime, Tours, Stampings } = this.entities('hwb.db');
+  const { Stampboxes, ParkingSpots, TravelTimes, Tour2TravelTime, Tours, Stampings } = cds.entities('hwb.db');
   if (!typedTravelTimes) {
     req.error(500, "Unable to resolve travel time view.");
     return;
@@ -1061,7 +1067,7 @@ async function getTourByIdListTravelTimes(req) {
   if (!id) {
     return {};
   }
-  const { TravelTimes, Stampboxes, Stampings } = this.entities('hwb.db');
+  const { TravelTimes, Stampboxes, Stampings } = cds.entities('hwb.db');
   const { typedTravelTimes } = getApiEntities(this) || {};
   if (!typedTravelTimes) {
     req.error(500, "Unable to resolve travel time view.");
@@ -1135,7 +1141,7 @@ async function getTourByIdListTravelTimes(req) {
     id,
     path
   }]);
-  result = await addGroupDetailsToTours(this.entities('hwb.db'), result, [req.user.id], req.user.id);
+  result = await addGroupDetailsToTours(cds.entities('hwb.db'), result, [req.user.id], req.user.id);
   return result[0];
 }
 
@@ -1166,7 +1172,7 @@ async function calculateHikingRoute(req) {
 // Shared by the signed-in planner and the guest planner in the public service,
 // which passes the api service as `this` and a guest ID without stampings.
 async function planHikingRoutes(params, groupUserIds, currentUserId) {
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   const { typedTravelTimes } = getApiEntities(this) || {};
   if (!typedTravelTimes) throw new Error('Unable to resolve travel time view.');
   // Load per request: changes to the graph and different users must never share stale results.
@@ -1304,7 +1310,7 @@ function describeRelaxation(attempt, params, firstRoute, parking) {
 }
 
 async function getRouteToStampFromPosition(req) {
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   const targetPoiId = typeof req.data?.stampId === 'string' ? req.data.stampId.trim() : '';
   const latitude = Number(req.data?.latitude);
   const longitude = Number(req.data?.longitude);
@@ -1440,7 +1446,7 @@ function estimateWalkingDurationSeconds(distanceMeters) {
 }
 
 async function determineStartingParking(params, limit) {
-  const { RouteCalculationRequest } = this.entities('hwb.db');
+  const { RouteCalculationRequest } = cds.entities('hwb.db');
   const { NeighborsCalculationRequestParking } = getApiEntities(this) || {};
   if (!NeighborsCalculationRequestParking) throw new Error('Unable to resolve parking view.');
   const ID = uuidv4();
@@ -1474,7 +1480,7 @@ async function calculateTravelTimesNNearestNeighbors(req) {
 }
 
 async function processTravelTimes(nearestNeighborsCount, processor, routeBudget) {
-  const { Stampboxes, TravelTimes, ParkingSpots } = this.entities('hwb.db')
+  const { Stampboxes, TravelTimes, ParkingSpots } = cds.entities('hwb.db')
   const { NeighborsStampStamp, NeighborsStampParking, NeighborsParkingStamp, NeighborsParkingParking } = getApiEntities(this) || {};
   if (!NeighborsStampStamp || !NeighborsStampParking || !NeighborsParkingStamp || !NeighborsParkingParking) {
     throw new Error("Unable to resolve neighbors views.");
@@ -1786,7 +1792,7 @@ function consumeRouteBudget(routeBudget) {
 }
 
 async function addElevationToAllTravelTimes(req) {
-  const { TravelTimes } = this.entities('hwb.db');
+  const { TravelTimes } = cds.entities('hwb.db');
   let aTravelTimes = await SELECT.from(TravelTimes).limit(250)
     .where({ elevationProfile: null, travelMode: "walk" });
   if (aTravelTimes.length == 0) {
@@ -2019,7 +2025,7 @@ async function fetchPlacesFromGoogle({ query, latitude, longitude, limit }) {
 }
 
 async function searchPlacesByName(req) {
-  const { PlaceSearchCache } = this.entities('hwb.db');
+  const { PlaceSearchCache } = cds.entities('hwb.db');
   const queryInput = typeof req.data?.query === 'string' ? req.data.query : '';
   const normalizedQuery = normalizePlaceSearchQuery(queryInput);
 
@@ -2117,7 +2123,7 @@ function isInsideHarzRadius(place) {
 }
 
 async function stampForGroup(req) {
-  const { Stampboxes, Stampings, Friendships } = this.entities('hwb.db');
+  const { Stampboxes, Stampings, Friendships } = cds.entities('hwb.db');
   const { sStampId, sGroupUserIds, bStampForUser } = req.data;
   const tx = cds.tx(req);
   const nowIso = new Date().toISOString();
@@ -2201,7 +2207,7 @@ async function stampForGroup(req) {
 }
 
 async function backfillMissingVisitedAt(req) {
-  const { Stampings } = this.entities('hwb.db');
+  const { Stampings } = cds.entities('hwb.db');
   const stampingsMissingVisitedAt = await SELECT
     .from(Stampings)
     .columns('ID', 'createdAt')
@@ -2224,7 +2230,7 @@ async function backfillMissingVisitedAt(req) {
 }
 
 async function getStampFriendVisits(req) {
-  const { Stampings, ExternalUsers } = this.entities('hwb.db');
+  const { Stampings, ExternalUsers } = cds.entities('hwb.db');
   const { MyFriends } = getApiEntities(this) || {};
   if (!MyFriends) {
     req.error(500, 'Unable to resolve friends view.');
@@ -2321,7 +2327,7 @@ async function getStampFriendVisits(req) {
 }
 
 async function getUsersProgress(req) {
-  const { Stampings, Stampboxes } = this.entities('hwb.db');
+  const { Stampings, Stampboxes } = cds.entities('hwb.db');
   const data = req.data || {};
   const csvIds = typeof data.sGroupUserIds === 'string'
     ? data.sGroupUserIds.split(',').map(id => id.trim()).filter(Boolean)
@@ -2360,7 +2366,7 @@ async function addIsAllowedToStampForFriend(aMyFriends, req) {
   if( !(aMyFriends.length && aMyFriends[0].ID)){
     return aMyFriends;
   }
-  const { Friendships } = this.entities('hwb.db');
+  const { Friendships } = cds.entities('hwb.db');
 
   const aCanCurrentUserStampFor = await SELECT
     .from(Friendships)

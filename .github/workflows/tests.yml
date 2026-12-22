@@ -75,7 +75,7 @@ jobs:
             const assert = require("node:assert/strict");
             const fs = require("node:fs");
             assert.equal(process.getuid(), 65532);
-            for (const path of ["/bin/sh", "node_modules/@sap/cds-dk", "node_modules/sqlite3"]) {
+            for (const path of ["/bin/sh", "node_modules/@sap/cds-dk", "node_modules/@cap-js/sqlite"]) {
               assert.equal(fs.existsSync(path), false, path);
             }
             assert.ok(fs.existsSync("srv/csn.json"));

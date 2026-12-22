@@ -14,10 +14,10 @@ const billingMonthFormatter = new Intl.DateTimeFormat('en-US', {
 
 const reserveSql = `
   INSERT INTO hwb_db_GoogleMapsUsage (billingMonth, sku, requests)
-  VALUES (?, ?, 1)
+  VALUES ($1, $2, 1)
   ON CONFLICT (billingMonth, sku) DO UPDATE
     SET requests = hwb_db_GoogleMapsUsage.requests + 1
-    WHERE hwb_db_GoogleMapsUsage.requests < ?
+    WHERE hwb_db_GoogleMapsUsage.requests < $3
 `;
 
 let budgetDatabase;
@@ -62,8 +62,8 @@ async function reserveGoogleMapsRequest(sku) {
     if (result.changes === 1) return;
   } else {
     // Local SQLite shares a single connection per database with the CAP request.
-    const [result] = await cds.db.run(reserveSql, values);
-    if (result.affectedRows === 1) return;
+    const result = await cds.db.run(reserveSql.replace(/\$\d/g, '?'), values);
+    if (result.changes === 1) return;
   }
   throw new GoogleMapsBudgetExceeded(sku);
 }

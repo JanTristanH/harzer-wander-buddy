@@ -10,7 +10,8 @@ BEGIN
   FOR t IN SELECT n.nspname AS schemaname, c.relname AS tablename, c.relkind
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm')
-      AND (c.relname LIKE 'hwb\_db\_%' ESCAPE '\' OR c.relname = 'cds_model')
+      AND (c.relname LIKE 'hwb\_db\_%' ESCAPE '\' OR c.relname LIKE 'sap\_attachments\_%' ESCAPE '\'
+        OR c.relname = 'cds_model')
   LOOP
     EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE %I.%I FROM PUBLIC, anon, authenticated', t.schemaname, t.tablename);
     IF t.relkind IN ('r', 'p') THEN

@@ -87,7 +87,7 @@ test("parser distinguishes defects, closures and relocations; rejects unexpected
 
 test("moderation, privacy, authorization and official reconciliation", async () => {
   const db = await cds.connect.to("db");
-  await INSERT.into(db.entities("hwb.db").Stampboxes).entries([
+  await INSERT.into(cds.entities("hwb.db").Stampboxes).entries([
     ...stamps,
     {
       ID: secondId,
@@ -222,7 +222,7 @@ test("moderation, privacy, authorization and official reconciliation", async () 
   );
   assert.deepEqual(await readPublic(), []);
   assert.equal((await repeat()).status, 429, "moderation does not remove the cooldown");
-  await UPDATE(db.entities("hwb.db").StampNotices).set({ createdAt: new Date(Date.now() - 86400001).toISOString() }).where({ ID });
+  await UPDATE(cds.entities("hwb.db").StampNotices).set({ createdAt: new Date(Date.now() - 86400001).toISOString() }).where({ ID });
   assert.equal((await request(cooldownPath)).body.until, null);
   assert.equal((await repeat()).status, 200, "reporting is allowed after 24 hours");
   let result = await request("api/syncOfficialNotices", "admin", {

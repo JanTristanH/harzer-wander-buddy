@@ -12,7 +12,7 @@ const server = cds.test('serve', 'all', '--in-memory');
 test('successive planning requests see inserted, updated and deleted travel times', async () => {
   await server;
   const db = await cds.connect.to('db');
-  const { ParkingSpots, Stampboxes, TravelTimes, ExternalUsers } = db.entities('hwb.db');
+  const { ParkingSpots, Stampboxes, TravelTimes, ExternalUsers } = cds.entities('hwb.db');
   const parking = randomUUID();
   const stamp1 = randomUUID();
   const stamp2 = randomUUID();

@@ -23,7 +23,7 @@ function authHeader(user) {
 
 test('friendship lifecycle enforces spoofing/duplicate guards, recipient-only acceptance, and delete cleanup', async () => {
   const db = await cds.connect.to('db');
-  const { ExternalUsers, Friendships, PendingFriendshipRequests } = db.entities('hwb.db');
+  const { ExternalUsers, Friendships, PendingFriendshipRequests } = cds.entities('hwb.db');
 
   await INSERT.into(ExternalUsers).entries([
     { ID: 'alice', name: 'Alice' },

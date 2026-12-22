@@ -12,7 +12,7 @@ const server = cds.test('serve', 'all', '--in-memory');
 
 test('live official import after initialization remains idempotent and retains previous warnings', async () => {
   const db = await cds.connect.to('db');
-  const { Stampboxes, StampNotices } = db.entities('hwb.db');
+  const { Stampboxes, StampNotices } = cds.entities('hwb.db');
   const [columns, ...rows] = cds.parse.csv(readFileSync(path.join(__dirname, '../../db/doNotDeploy-data/hwb.db.Stampboxes.csv'), 'utf8'));
   const regular = rows.map(row => Object.fromEntries(columns.map((key, i) => [key, row[i]])))
     .filter(s => s.stampType === 'regular')

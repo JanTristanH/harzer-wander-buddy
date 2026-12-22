@@ -29,12 +29,11 @@ and container startup remain unchanged.
 
 ## Running this project
 
-The `napi-build-utils` override keeps SQLite's prebuilt-binary installer compatible
-with Node versions exposing N-API 10 or later. Version 1 compares N-API versions as
-strings, fails to select a supported binary, and unnecessarily falls back to a
-source build (which can fail with `No module named 'distutils'` on modern Python).
-After pulling this fix, run `npm i`; if SQLite was previously installed with
-`--ignore-scripts`, also run `npm rebuild sqlite3`.
+SQLite uses Node's built-in `node:sqlite` driver (Node 22.12 or later); no native
+module has to be built.
+
+After pulling a schema change (such as the CAP 10 upgrade), an existing `db.local.db`
+keeps its old schema. Delete it to start again from the updated `db.sqlite` seed.
 
 - run `cds watch` to start the backend
 - the frontend is also served via the cds server
