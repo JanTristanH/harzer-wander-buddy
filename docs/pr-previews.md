@@ -394,9 +394,10 @@ vorhandenen lokalen Datenbanken wurden dabei nicht verändert.
 ### Abzeichen der Demo-Nutzer
 
 Beim Bau der Preview-Datenbank ergänzt `util/seedPreviewBadges.js` für die
-lokalen Testkonten und die vorhandenen `userN@hwb.de`-Demoidentitäten passende
+lokalen Testkonten passende
 Stempelbesuche und gültige Auswahlen von Abzeichen, Titel und Rahmen. Die Nutzer
 zeigen unterschiedliche Fortschritte (mindestens 8, 16, 24 oder 50 Stempel).
-Vorhandene Besuche bleiben erhalten; wiederholtes Seeding dupliziert sie nicht.
+Die CSVs enthalten keine Nutzer- oder Besuchsdaten, da das Repository
+öffentlich ist. Wiederholtes Seeding dupliziert sie nicht.
 Die Auswahl durchläuft dieselbe Freischaltungsprüfung wie die App. Das Skript
 wird ausschließlich beim Preview-Bau unter `dev-basic` ausgeführt.
