@@ -11,8 +11,8 @@ const SWITCH_LABEL = 'Newsletter per E-Mail erlauben';
 /** Voluntary newsletter consent. The switch only ever shows the state confirmed by the server. */
 export function NewsletterConsentCard({ place }: { place: NewsletterConsentPlace }) {
   const { consent, isOffline, loadFailed, reload, isSaving, change, saveError, justWithdrawn } = useNewsletterConsent(place);
-  // Onboarding stays free of errors about something optional; the profile offers it any time.
-  if (place === 'onboarding' && !consent?.text) return null;
+  // Onboarding stays free of load errors about something optional; a failed change must stay visible.
+  if (place === 'onboarding' && !consent?.text && !saveError) return null;
 
   const status = saveError
     ? null
@@ -54,7 +54,9 @@ export function NewsletterConsentCard({ place }: { place: NewsletterConsentPlace
         <Text accessibilityRole="alert" style={styles.error}>
           {saveError instanceof HttpStatusError && saveError.status === 409
             ? saveError.message
-            : 'Deine Änderung wurde nicht gespeichert. Bitte versuche es noch einmal.'}
+            : consent
+              ? 'Deine Änderung wurde nicht gespeichert. Bitte versuche es noch einmal.'
+              : 'Deine Änderung wurde nicht bestätigt. Bitte prüfe die Einstellung noch einmal.'}
         </Text>
       ) : null}
     </PageCard>

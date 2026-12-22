@@ -50,6 +50,6 @@ export function useNewsletterConsent(place: NewsletterConsentPlace) {
     isSaving: save.isPending,
     change: (granted: boolean) => { if (consent) save.mutate({ granted, shown: consent }); },
     saveError: save.isError && consent?.granted !== save.variables.granted ? save.error : null,
-    justWithdrawn: save.isSuccess && !save.variables.granted,
+    justWithdrawn: !!consent && save.isSuccess && !save.variables.granted,
   };
 }

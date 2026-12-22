@@ -63,6 +63,16 @@ test('a failed withdrawal keeps showing the consent; a lost response shows what 
   expect(screen.queryByText(/nicht gespeichert/)).toBeNull();
 });
 
+test('onboarding keeps a failed withdrawal visible when the state cannot be reloaded', async () => {
+  jest.mocked(fetchNewsletterConsent).mockResolvedValueOnce(on).mockRejectedValue(new TypeError('Failed to fetch'));
+  jest.mocked(withdrawNewsletterConsent).mockRejectedValue(new TypeError('Failed to fetch'));
+  show('onboarding');
+  fireEvent(await toggle(), 'valueChange', false);
+  await screen.findByText('Erneut laden');
+  expect(screen.getByText(/Änderung wurde nicht bestätigt/)).toBeTruthy();
+  expect(screen.queryByRole('switch')).toBeNull();
+});
+
 test('without a confirmed state there is no switch, and onboarding stays quiet', async () => {
   jest.mocked(fetchNewsletterConsent).mockRejectedValue(new Error('500'));
   const failed = show();
