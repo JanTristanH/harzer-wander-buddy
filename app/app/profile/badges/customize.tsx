@@ -57,8 +57,9 @@ function PickerBackdropContent({ children }: { children: React.ReactNode }) {
 
 function Customize() {
   const { data, error, refetch } = useBadgeAlbum();
-  const { badge, slot } = useLocalSearchParams<{
+  const { badge, picker: initialPicker, slot } = useLocalSearchParams<{
     badge?: string;
+    picker?: string;
     slot?: string;
   }>();
   const {
@@ -101,7 +102,7 @@ function Customize() {
       setMessage(error instanceof Error ? error.message : 'Bild konnte nicht ausgewählt werden.');
     }
   }
-  const [frames, setFrames] = useState(false);
+  const [frames, setFrames] = useState(initialPicker === 'frame' && !isOffline);
   const [picker, setPicker] = useState<number | null>(
     slot !== undefined ? Math.max(0, Math.min(2, Number(slot) || 0)) : null
   );
@@ -332,6 +333,9 @@ function Customize() {
                     <Feather name="x" size={22} />
                   </Pressable>
                 </View>
+                {frames ? (
+                  <Text style={s.text}>Mit jedem Abzeichen schaltest du seinen Rahmen frei.</Text>
+                ) : null}
                 {frames ? (
                   <View style={s.row}>
                     {[{ id: '', name: 'Kein Rahmen', frame: '', unlocked: true }, ...data.entries].map(
