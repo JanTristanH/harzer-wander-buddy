@@ -28,6 +28,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -150,6 +151,8 @@ const WEB_MARKER_BUILD_WARN_MS = 14;
 const WEB_LONG_TASK_WARN_MS = 100;
 /** Horizontal padding of the map filter popover; the chip rows bleed into it so they scroll to the dialog edge. */
 const FILTER_POPOVER_INSET = 16;
+/** Gap between the map filter popover and the system navigation. */
+const FILTER_POPOVER_BOTTOM_GAP = 12;
 const MIN_ZOOM_DELTA = 0.0018;
 const MAX_ZOOM_DELTA = 1.2;
 const CAMERA_MIN_ZOOM = 2;
@@ -2555,119 +2558,123 @@ export default function MapScreen() {
       <Modal accessibilityLabel="Kartenfilter" animationType="fade" onRequestClose={() => setIsFilterOpen(false)} transparent visible={isFilterOpen}>
         <View style={styles.modalBackdrop}>
           <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={() => setIsFilterOpen(false)} style={StyleSheet.absoluteFill} />
-          <View style={[styles.filterPopover, { top: topOverlayContentOffset, width: filterPopoverWidth }]}>
-            <Text accessibilityRole="header" style={styles.filterTitle}>Kartenfilter</Text>
+          <View testID="map-filter-area" pointerEvents="box-none" style={[styles.filterPopoverArea, {
+            top: topOverlayContentOffset, right: insets.right + 16, bottom: insets.bottom + FILTER_POPOVER_BOTTOM_GAP, width: filterPopoverWidth,
+          }]}>
+            <View style={styles.filterPopover}>
+              <Text accessibilityRole="header" style={styles.filterTitle}>Kartenfilter</Text>
+              <ScrollView testID="map-filter-options" persistentScrollbar style={styles.filterBody} contentContainerStyle={styles.filterBodyContent}>
+                <StampCatalogFilters automatic bleed={FILTER_POPOVER_INSET} type={stampType} theme={stampTheme}
+                  themes={[...new Set(stampItems.flatMap(item => item.themes))].sort()}
+                  onTypeChange={setStampType} onThemeChange={setStampTheme} />
+                <Text style={styles.filterSectionLabel}>Status</Text>
+                <View style={styles.filterChipRow}>
+                  {(isAuthenticated ? VISIT_FILTERS : VISIT_FILTERS.filter((filter) => filter.key === 'all')).map((filter) => {
+                    const disabled = !showStamps;
+                    const isActive = visitFilter === filter.key;
 
+                    return (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isActive, disabled }}
+                        aria-pressed={isActive}
+                        disabled={disabled}
+                        key={filter.key}
+                        onPress={() => setVisitFilter(filter.key)}
+                        style={({ pressed }) => [
+                          styles.filterChip,
+                          isActive && styles.filterChipActive,
+                          disabled && styles.filterChipDisabled,
+                          pressed && !disabled && styles.pressed,
+                        ]}>
+                        <Text
+                          style={[
+                            styles.filterChipLabel,
+                            isActive && styles.filterChipLabelActive,
+                            disabled && styles.filterChipLabelDisabled,
+                          ]}>
+                          {filter.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
 
-            <StampCatalogFilters automatic bleed={FILTER_POPOVER_INSET} type={stampType} theme={stampTheme}
-              themes={[...new Set(stampItems.flatMap(item => item.themes))].sort()}
-              onTypeChange={setStampType} onThemeChange={setStampTheme} />
-            <Text style={styles.filterSectionLabel}>Status</Text>
-            <View style={styles.filterChipRow}>
-              {(isAuthenticated ? VISIT_FILTERS : VISIT_FILTERS.filter((filter) => filter.key === 'all')).map((filter) => {
-                const disabled = !showStamps;
-                const isActive = visitFilter === filter.key;
+                {isAuthenticated ? (
+                  <>
+                    <Text style={styles.filterSectionLabel}>Abzeichenziel</Text>
+                    {goalAlbum.data ? (
+                      <StampFilterScroll surface={Design.color.surface} bleed={FILTER_POPOVER_INSET}>
+                        {[{ id: '', name: 'Kein Ziel' }, ...badgeGoalChoices].map((entry) => {
+                          const isActive = badgeGoalId === entry.id;
+                          return (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: isActive }}
+                              aria-pressed={isActive}
+                              key={entry.id || 'none'}
+                              onPress={() => {
+                                chooseBadgeGoal(entry.id);
+                                if (entry.id) setShowStamps(true);
+                              }}
+                              style={({ pressed }) => [styles.filterChip, isActive && styles.filterChipActive, pressed && styles.pressed]}>
+                              <Text style={[styles.filterChipLabel, isActive && styles.filterChipLabelActive]}>{entry.name}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </StampFilterScroll>
+                    ) : (
+                      <Text style={styles.toggleHint}>
+                        {goalAlbum.error ? 'Abzeichen konnten nicht geladen werden.' : 'Abzeichen werden geladen …'}
+                      </Text>
+                    )}
+                    {badgeGoalId ? <Text style={styles.toggleHint}>Zeigt nur unbesuchte Stempelstellen, die zum Abzeichen fehlen.</Text> : null}
+                  </>
+                ) : null}
 
-                return (
+                <Text style={styles.filterSectionLabel}>Inhalt</Text>
+                <View style={styles.toggleList}>
                   <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isActive, disabled }}
-                    aria-pressed={isActive}
-                    disabled={disabled}
-                    key={filter.key}
-                    onPress={() => setVisitFilter(filter.key)}
-                    style={({ pressed }) => [
-                      styles.filterChip,
-                      isActive && styles.filterChipActive,
-                      disabled && styles.filterChipDisabled,
-                      pressed && !disabled && styles.pressed,
-                    ]}>
-                    <Text
-                      style={[
-                        styles.filterChipLabel,
-                        isActive && styles.filterChipLabelActive,
-                        disabled && styles.filterChipLabelDisabled,
-                      ]}>
-                      {filter.label}
-                    </Text>
+                    accessibilityRole="switch"
+                    accessibilityLabel="Stempelstellen anzeigen"
+                    accessibilityState={{ checked: showStamps }}
+                    aria-checked={showStamps}
+                    {...checkableKeyboardProps(() => setShowStamps((current) => !current))}
+                    onPress={() => setShowStamps((current) => !current)}
+                    style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>
+                    <Text style={styles.toggleLabel}>Stempel</Text>
+                    <View style={[styles.togglePill, showStamps && styles.togglePillActive]}>
+                      <View style={[styles.toggleThumb, showStamps && styles.toggleThumbActive]} />
+                    </View>
                   </Pressable>
-                );
-              })}
-            </View>
 
-            {isAuthenticated ? (
-              <>
-                <Text style={styles.filterSectionLabel}>Abzeichenziel</Text>
-                {goalAlbum.data ? (
-                  <StampFilterScroll surface={Design.color.surface} bleed={FILTER_POPOVER_INSET}>
-                    {[{ id: '', name: 'Kein Ziel' }, ...badgeGoalChoices].map((entry) => {
-                      const isActive = badgeGoalId === entry.id;
-                      return (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: isActive }}
-                          aria-pressed={isActive}
-                          key={entry.id || 'none'}
-                          onPress={() => {
-                            chooseBadgeGoal(entry.id);
-                            if (entry.id) setShowStamps(true);
-                          }}
-                          style={({ pressed }) => [styles.filterChip, isActive && styles.filterChipActive, pressed && styles.pressed]}>
-                          <Text style={[styles.filterChipLabel, isActive && styles.filterChipLabelActive]}>{entry.name}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </StampFilterScroll>
-                ) : (
-                  <Text style={styles.toggleHint}>
-                    {goalAlbum.error ? 'Abzeichen konnten nicht geladen werden.' : 'Abzeichen werden geladen …'}
-                  </Text>
-                )}
-                {badgeGoalId ? <Text style={styles.toggleHint}>Zeigt nur unbesuchte Stempelstellen, die zum Abzeichen fehlen.</Text> : null}
-              </>
-            ) : null}
+                  <Pressable
+                    accessibilityRole="switch"
+                    accessibilityLabel="Parkplätze anzeigen"
+                    accessibilityState={{ checked: showParking }}
+                    aria-checked={showParking}
+                    {...checkableKeyboardProps(() => setShowParking((current) => !current))}
+                    onPress={() => setShowParking((current) => !current)}
+                    style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>
+                    <Text style={styles.toggleLabel}>Parkplätze</Text>
+                    <View style={[styles.togglePill, showParking && styles.togglePillActive]}>
+                      <View style={[styles.toggleThumb, showParking && styles.toggleThumbActive]} />
+                    </View>
+                  </Pressable>
 
-            <Text style={styles.filterSectionLabel}>Inhalt</Text>
-            <View style={styles.toggleList}>
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityLabel="Stempelstellen anzeigen"
-                accessibilityState={{ checked: showStamps }}
-                aria-checked={showStamps}
-                {...checkableKeyboardProps(() => setShowStamps((current) => !current))}
-                onPress={() => setShowStamps((current) => !current)}
-                style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>
-                <Text style={styles.toggleLabel}>Stempel</Text>
-                <View style={[styles.togglePill, showStamps && styles.togglePillActive]}>
-                  <View style={[styles.toggleThumb, showStamps && styles.toggleThumbActive]} />
                 </View>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityLabel="Parkplätze anzeigen"
-                accessibilityState={{ checked: showParking }}
-                aria-checked={showParking}
-                {...checkableKeyboardProps(() => setShowParking((current) => !current))}
-                onPress={() => setShowParking((current) => !current)}
-                style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>
-                <Text style={styles.toggleLabel}>Parkplätze</Text>
-                <View style={[styles.togglePill, showParking && styles.togglePillActive]}>
-                  <View style={[styles.toggleThumb, showParking && styles.toggleThumbActive]} />
-                </View>
-              </Pressable>
-
-            </View>
-            <Text style={styles.toggleHint}>Nummer: Stempelstelle · P: Parkplatz</Text>
-            <View style={styles.filterActions}>
-              <Pressable accessibilityRole="button" accessibilityState={{ disabled: !canResetFilters }} disabled={!canResetFilters} onPress={resetFilters}
-                style={({ pressed }) => [styles.resetButton, !canResetFilters && styles.filterChipDisabled, pressed && styles.pressed]}>
-                <Text style={styles.resetLabel}>Alle Filter entfernen</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Kartenfilter schließen" onPress={() => setIsFilterOpen(false)}
-                style={({ pressed }) => [styles.filterDoneButton, pressed && styles.pressed]}>
-                <Text style={styles.filterDoneLabel}>Fertig</Text>
-              </Pressable>
+                <Text style={styles.toggleHint}>Nummer: Stempelstelle · P: Parkplatz</Text>
+              </ScrollView>
+              <View style={styles.filterActions}>
+                <Pressable accessibilityRole="button" accessibilityState={{ disabled: !canResetFilters }} disabled={!canResetFilters} onPress={resetFilters}
+                  style={({ pressed }) => [styles.resetButton, !canResetFilters && styles.filterChipDisabled, pressed && styles.pressed]}>
+                  <Text style={styles.resetLabel}>Alle Filter entfernen</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Kartenfilter schließen" onPress={() => setIsFilterOpen(false)}
+                  style={({ pressed }) => [styles.filterDoneButton, pressed && styles.pressed]}>
+                  <Text style={styles.filterDoneLabel}>Fertig</Text>
+                </Pressable>
+              </View>
             </View>
           </View>
         </View>
@@ -3137,10 +3144,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(20,30,20,0.16)',
   },
-  filterPopover: {
+  filterPopoverArea: {
     position: 'absolute',
-    right: 16,
-    width: 300,
+  },
+  filterPopover: {
+    maxHeight: '100%',
     backgroundColor: Design.color.surface,
     borderRadius: 22,
     paddingHorizontal: FILTER_POPOVER_INSET,
@@ -3151,6 +3159,15 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.16,
     shadowRadius: 28,
     elevation: 6,
+  },
+  filterBody: {
+    flexGrow: 0,
+    flexShrink: 1,
+    marginHorizontal: -FILTER_POPOVER_INSET,
+  },
+  filterBodyContent: {
+    paddingHorizontal: FILTER_POPOVER_INSET,
+    gap: 12,
   },
   filterTitle: {
     color: Design.color.ink,

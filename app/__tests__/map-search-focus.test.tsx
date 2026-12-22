@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import React from 'react';
+import { StyleSheet } from 'react-native';
 
 import MapScreen from '@/app/(tabs)/map';
 
@@ -61,7 +62,7 @@ jest.mock('@/components/group-selector', () => ({ GroupSelector: () => null }));
 jest.mock('@/components/group-stamp-dialog', () => ({ GroupStampDialog: () => null }));
 jest.mock('@/components/stamping-success-toast', () => ({ StampingSuccessToast: () => null }));
 jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  useSafeAreaInsets: () => ({ top: 24, bottom: 48, left: 0, right: 0 }),
 }));
 
 const searchInput = () => screen.getByLabelText('Stempelstellen und Parkplätze suchen');
@@ -97,5 +98,23 @@ describe('Map search focus', () => {
     fireEvent(searchInput(), 'focus');
     expect(screen.queryByText('In Google Maps öffnen')).toBeNull();
     expect(searchInput().props.value).toBe('Goslar Markt');
+  });
+});
+
+describe('Map filter layout', () => {
+  it('ends above the system navigation and keeps the actions outside the scrolling options', () => {
+    render(<MapScreen />);
+    fireEvent.press(screen.getByLabelText('Kartenfilter öffnen'));
+
+    const area = StyleSheet.flatten(screen.getByTestId('map-filter-area').props.style);
+    expect(area.position).toBe('absolute');
+    expect(area.bottom).toBeGreaterThan(48);
+
+    const options = within(screen.getByTestId('map-filter-options'));
+    expect(options.getByLabelText('Parkplätze anzeigen')).toBeTruthy();
+    for (const action of ['Alle Filter entfernen', 'Fertig']) {
+      expect(options.queryByText(action)).toBeNull();
+      expect(screen.getByText(action)).toBeTruthy();
+    }
   });
 });
