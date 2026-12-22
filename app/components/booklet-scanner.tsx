@@ -91,7 +91,8 @@ function CornerCanvas({ uri, aspect, points, grids, label, onChange, onDrag }: {
     onResponderRelease={release}
     onResponderTerminate={release}>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}><Image source={{ uri }} style={StyleSheet.absoluteFill} /></View>
-    {points.length > 1 && <Svg pointerEvents="none" style={StyleSheet.absoluteFill} viewBox="0 0 1 1" preserveAspectRatio="none">
+    {points.length > 1 && <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox="0 0 1 1"
+      preserveAspectRatio="none">
       <Polygon points={polygon} fill={points.length === 4 ? '#2d855d40' : 'none'} stroke="#ffffff" strokeWidth={3}
         vectorEffect="non-scaling-stroke" />
       <Polygon points={polygon} fill="none" stroke="#165735" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
