@@ -178,56 +178,124 @@ test('a final drive without walking does not count as a longer round', () => {
 
 const drive = (ID, fromPoi, toPoi, durationSeconds = 5) =>
   edge(ID, fromPoi, toPoi, durationSeconds, { travelMode: 'drive', toPoiType: 'parking' });
-const routeIds = (edges, overrides = {}) =>
-  calculate({ allowDriveInRoute: true, ...overrides }, edges, []).map((route) => route.id);
 
-test('two drives in a row are never suggested, not even at the start', () => {
-  const edges = [
-    drive('1', 'p', 'q'),
-    drive('2', 'q', 'r'),
-    edge('3', 'r', 'c'),
-    edge('4', 'c', 'r', 10, { toPoiType: 'parking' }),
-  ];
-  // r is only reachable through q, so its stamp is left out on purpose.
-  assert.deepEqual(routeIds(edges), []);
-  // The same after a hike.
-  const hike = [edge('5', 'p', 'a'), edge('6', 'a', 'p')];
-  assert.deepEqual(routeIds([...edges, ...hike]), ['5;6']);
-  // A stored direct drive makes the target available again.
-  assert.deepEqual(routeIds([...edges, drive('7', 'p', 'r')]), ['7;3;4']);
-});
-
-test('a further drive is allowed after every hike', () => {
-  const edges = [
-    drive('1', 'p', 'q'),
-    edge('2', 'q', 'a'),
-    edge('3', 'a', 'q'),
-    drive('4', 'q', 'r'),
-    edge('5', 'r', 'b'),
-    edge('6', 'b', 'r', 10, { toPoiType: 'parking' }),
-  ];
-  assert.deepEqual(routeIds(edges, { maxDuration: 50 }), ['1;2;3;4;5;6']);
-});
-
-test('relaxation stages do not bring chained drives back', async () => {
-  const edges = [
-    drive('1', 'p', 'q'),
-    drive('2', 'q', 'r'),
-    edge('3', 'r', 'c'),
-    edge('4', 'c', 'r', 10, { toPoiType: 'parking' }),
-  ];
-  const stages = [];
-  const { candidates } = await planRounds(
-    { ...params, allowDriveInRoute: true, ensureResult: true, minStampCount: 2 },
+const chained = [
+  drive('1', 'p', 'q'),
+  drive('2', 'q', 'r'),
+  edge('3', 'r', 'c'),
+  edge('4', 'c', 'r', 10, { toPoiType: 'parking' }),
+];
+// Plans from parking spot p; `google` maps "from>to" to seconds, missing pairs fail.
+async function planDrives(edges, google = {}, overrides = {}) {
+  const calls = [];
+  const result = await planRounds(
+    { ...params, allowDriveInRoute: true, ...overrides },
     [{ NeighborsID: 'p' }],
     async (searchParams, spot) => {
-      stages.push(searchParams.stage);
       return findRoutes({ ...searchParams, startId: spot.NeighborsID }, edges, [],
         ['alice'], 'alice', stampKeysFor(edges));
-    }
+    },
+    { directDrive: async (leg) => {
+      const pair = `${leg.fromPoi}>${leg.toPoi}`;
+      calls.push(pair);
+      return google[pair] ? drive(`new:${pair}`, leg.fromPoi, leg.toPoi, google[pair]) : null;
+    } }
   );
-  assert.deepEqual(stages, [undefined, 1, 2, 3, 4, 4, 5]);
-  assert.deepEqual(candidates, []);
+  for (const route of result.candidates) {
+    assert.ok(route.path.every((leg, i) => !leg.open && !(leg.travelMode === 'drive' && route.path[i - 1]?.travelMode === 'drive')));
+    assert.ok(route.path.every((leg, i) => i === 0 || route.path[i - 1].toPoi === leg.fromPoi));
+    assert.equal(route.duration, route.path.reduce((sum, leg) => sum + leg.durationSeconds, 0));
+  }
+  return { ...result, calls, ids: result.candidates.map((route) => route.id) };
+}
+
+test('the search keeps chained drives as one open drive without intermediate parking', () => {
+  const [route] = calculate({ allowDriveInRoute: true }, chained, []);
+  assert.equal(route.openDrives, true);
+  assert.deepEqual(route.path.map((leg) => `${leg.fromPoi}>${leg.toPoi}`), ['p>r', 'r>c', 'c>r']);
+  assert.equal(route.duration, 30);
+});
+
+test('a chain of any length becomes one direct drive with its own duration', async () => {
+  const result = await planDrives(chained, { 'p>r': 7 });
+  assert.deepEqual(result.calls, ['p>r']);
+  assert.deepEqual(result.ids, ['new:p>r;3;4']);
+  assert.equal(result.candidates[0].duration, 27);
+  assert.equal(result.candidates[0].distance, 200);
+  const longer = [drive('1', 'p', 'q'), drive('2', 'q', 's'), drive('2b', 's', 'r'), ...chained.slice(2)];
+  assert.deepEqual((await planDrives(longer, { 'p>r': 7 })).ids, ['new:p>r;3;4']);
+});
+
+test('a stored direct drive needs no request and single drives stay untouched', async () => {
+  const result = await planDrives([...chained, drive('7', 'p', 'r')]);
+  assert.deepEqual([result.ids, result.calls], [['7;3;4'], []]);
+});
+
+test('driving in a circle is no drive', async () => {
+  const edges = [drive('1', 'p', 'q'), drive('2', 'q', 'p'), edge('3', 'p', 'a'), edge('4', 'a', 'p'),
+    drive('0', 'p', 'p')];
+  const result = await planDrives(edges);
+  assert.deepEqual([result.ids, result.calls], [['3;4'], []]);
+  // p > q > p > r is the drive p > r.
+  const detour = await planDrives([...edges.slice(0, 2), drive('5', 'p', 'r'), ...chained.slice(2)]);
+  assert.deepEqual([detour.ids, detour.calls], [['5;3;4'], []]);
+});
+
+test('a missing or too long direct drive drops the round and keeps alternatives', async () => {
+  const edges = [...chained, edge('5', 'p', 'a'), edge('6', 'a', 'p')];
+  // Without a direct drive neither c alone nor c together with a is reachable.
+  assert.deepEqual((await planDrives(edges)).ids, ['5;6']);
+  assert.deepEqual((await planDrives(edges, { 'p>r': 90 })).ids, ['5;6']);
+  assert.deepEqual((await planDrives(chained)).ids, []);
+  // The same stamps with a stored drive, hidden behind the longer chained round.
+  const hidden = [...edges, drive('7', 'p', 't'), edge('8', 't', 'c'),
+    edge('9', 'c', 't', 1, { toPoiType: 'parking' })];
+  const result = await planDrives(hidden);
+  assert.ok(result.ids[0].startsWith('5;6;7;8;'), result.ids[0]);
+  assert.deepEqual(result.calls, ['p>r']);
+});
+
+test('the direct drive may exactly fill the time budget', async () => {
+  assert.equal((await planDrives(chained, { 'p>r': 80 })).ids.length, 1);
+  assert.equal((await planDrives(chained, { 'p>r': 81 })).ids.length, 0);
+});
+
+test('real durations decide the ranking', async () => {
+  // Estimated 60 s against 50 s; the direct drive shortens the chained round to 21 s.
+  const edges = [
+    drive('1', 'p', 'q', 20), drive('2', 'q', 'r', 20), ...chained.slice(2),
+    edge('5', 'p', 'a', 25), edge('6', 'a', 'p', 25),
+  ];
+  const result = await planDrives(edges, { 'p>r': 1 }, { maxDuration: 70 });
+  assert.deepEqual(result.ids, ['5;6', 'new:p>r;3;4']);
+});
+
+test('each directed pair is requested once, both directions separately', async () => {
+  const back = [
+    drive('1', 'p', 'q'), drive('2', 'q', 'r'), drive('3', 'r', 'q'), drive('4', 'q', 'p'),
+    edge('5', 'r', 'c'), edge('6', 'c', 'r', 10, { toPoiType: 'parking' }),
+    edge('7', 'r', 'd'), edge('8', 'd', 'r', 10, { toPoiType: 'parking' }),
+    edge('9', 'p', 'a'), edge('10', 'a', 'p'),
+  ];
+  const result = await planDrives(back, { 'p>r': 6, 'r>p': 8 });
+  assert.deepEqual([...result.calls].sort(), ['p>r', 'r>p']);
+  assert.ok(result.ids.length > 1);
+});
+
+test('a round that needs the same direct drive twice is not suggested', () => {
+  const edges = [
+    ...chained, drive('5', 'r', 'p'), drive('6', 'p', 's'), drive('7', 's', 'r'),
+    edge('8', 'r', 'd'), edge('9', 'd', 'r', 10, { toPoiType: 'parking' }),
+  ];
+  for (const route of calculate({ allowDriveInRoute: true, maxDuration: 1000 }, edges, [])) {
+    const pairs = route.path.filter((leg) => leg.travelMode === 'drive').map((leg) => `${leg.fromPoi}>${leg.toPoi}`);
+    assert.equal(new Set(pairs).size, pairs.length);
+  }
+});
+
+test('later relaxation stages do not ask again for a failed direct drive', async () => {
+  const result = await planDrives(chained, {}, { ensureResult: true });
+  assert.deepEqual([result.ids, result.calls], [[], ['p>r']]);
 });
 
 test('the search itself drops short rounds once a round fills the budget', () => {

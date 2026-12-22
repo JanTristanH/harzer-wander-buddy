@@ -1,7 +1,8 @@
 const { regularStampKeys, indexTourStampProgress, summarizeTourStamps } = require('./tour-stamp-counts');
 const cds = require('@sap/cds/lib')
 const {
-  v4: uuidv4
+  v4: uuidv4,
+  v5: uuidv5
 } = require('uuid');
 
 const {
@@ -21,6 +22,13 @@ const { compactPositionString, compactCoordinatesResult } = require('./route-geo
 const { GoogleMapsBudgetExceeded, reserveGoogleMapsRequest } = require('./google-maps-budget');
 
 const MAX_REQUESTS_PER_CALL = process.env.MAX_REQUESTS_PER_CALL ? process.env.MAX_REQUESTS_PER_CALL : 1000;
+// Automatic suggestions replace chained drives by direct ones. Bounds the Google
+// requests and the waiting time of a single search.
+const MAX_DIRECT_DRIVES_PER_SEARCH = 10;
+const DIRECT_DRIVES_TIMEOUT_MS = 8000;
+// An outage must not use up the monthly limit shared with manual tours.
+const MAX_DIRECT_DRIVE_FAILURES = 3;
+const DIRECT_DRIVE_NAMESPACE = 'b0a4a0f6-0f0b-4c53-9d0c-6f1f6f0f7f52';
 const PLACE_SEARCH_MIN_QUERY_LENGTH = 3;
 const PLACE_SEARCH_MAX_RESULTS = 8;
 const PLACE_SEARCH_DEFAULT_LIMIT = 6;
@@ -1166,6 +1174,7 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
   const stampings = currentUserId === GUEST_PLANNER_ID ? [] : await SELECT.from(db.Stampings)
     .columns('stamp_ID', 'createdBy').where({ createdBy: { in: groupUserIds } });
   const parking = await determineStartingParking.call(this, params, tourAutomation.FARTHER_PARKING_LIMIT);
+  const directDrives = createDirectDrives(db, edges);
   const { candidates, attempt, searchLimited } = await tourAutomation.planRounds(params, parking,
     async (searchParams, start) => {
       // A fully relaxed ladder runs many searches; yield between them so one
@@ -1173,7 +1182,7 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
       await new Promise(setImmediate);
       return tourAutomation.findRoutes({ ...searchParams, startId: start.NeighborsID },
         edges, stampings, groupUserIds, currentUserId, regularKeys);
-    }, { guest: currentUserId === GUEST_PLANNER_ID });
+    }, { guest: currentUserId === GUEST_PLANNER_ID, directDrive: directDrives.calculate });
   let relaxation = null;
   if (attempt.stage) {
     relaxation = describeRelaxation(attempt, params, candidates[0], parking);
@@ -1181,6 +1190,9 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
     console.info(`planHikingRoutes relaxed: stage ${attempt.stage} (${attempt.reasons.join(', ')})`);
   }
   const ids = [...new Set(candidates.flatMap(route => route.path.map(edge => edge.ID)))];
+  // Saving a suggestion refers to its segments by ID, so new drives are stored first.
+  // Unused ones are kept as well: the next search must not pay for them again.
+  await directDrives.store();
   const geometry = ids.length ? await SELECT.from(db.TravelTimes).columns('ID', 'positionString')
     .where({ ID: { in: ids } }) : [];
   const geometryById = new Map(
@@ -1197,6 +1209,75 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
     startParkingDistance: Number.isFinite(startParkingDistance) ? startParkingDistance : null,
     relaxation,
   };
+}
+
+// Direct drives between two parking spots for one search: stored ones, or
+// calculated by Google.
+function createDirectDrives(db, edges) {
+  const budget = createRouteBudget();
+  budget.limit = Math.min(budget.limit, MAX_DIRECT_DRIVES_PER_SEARCH);
+  const rows = new Map();
+  // Only waiting for Google counts, not the route search between the requests.
+  let waited = 0;
+  let waiting = 0;
+  let waitingSince = 0;
+  let failures = 0;
+  return {
+    async calculate({ fromPoi, toPoi, toPoiType, name }) {
+      const stored = edges
+        .filter(edge => edge.fromPoi === fromPoi && edge.toPoi === toPoi && edge.travelMode === 'drive'
+          && Number(edge.durationSeconds) > 0)
+        .sort((a, b) => a.durationSeconds - b.durationSeconds)[0];
+      if (stored) return stored;
+      if (failures >= MAX_DIRECT_DRIVE_FAILURES) return null;
+      const spots = await SELECT.from(db.ParkingSpots).columns('ID', 'latitude', 'longitude')
+        .where({ ID: { in: [fromPoi, toPoi] } });
+      const [from, to] = [fromPoi, toPoi].map(id => spots.find(spot => spot.ID === id));
+      if (![from, to].every(hasCoordinates)) return null;
+      if (waiting === 0) waitingSince = Date.now();
+      const timeout = DIRECT_DRIVES_TIMEOUT_MS - waited - (Date.now() - waitingSince);
+      if (timeout <= 0) return null;
+      waiting += 1;
+      let row;
+      try {
+        row = toDirectDriveRow(fromPoi, toPoi, await calculateRoute(from, to, 'drive', budget, { timeout }));
+      } catch (error) {
+        console.error('Direct drive for a tour suggestion failed:', error);
+      } finally {
+        waiting -= 1;
+        if (waiting === 0) waited += Date.now() - waitingSince;
+      }
+      if (!row) {
+        failures += 1;
+        return null;
+      }
+      rows.set(row.ID, row);
+      const { positionString, ...edge } = row;
+      return { ...edge, elevationGain: null, elevationLoss: null, name, toPoiType };
+    },
+    async store() {
+      if (rows.size) await UPSERT([...rows.values()]).into(db.TravelTimes);
+    },
+  };
+}
+
+function hasCoordinates(spot) {
+  return [spot?.latitude, spot?.longitude].every(value =>
+    value != null && String(value).trim() !== '' && Number.isFinite(Number(value)));
+}
+
+function toDirectDriveRow(fromPoi, toPoi, response) {
+  const route = response?.routes?.[0];
+  const durationSeconds = Math.round(Number.parseFloat(route?.duration));
+  const distanceMeters = Math.round(Number(route?.distanceMeters));
+  const coordinates = route?.polyline?.geoJsonLinestring?.coordinates;
+  if (!(durationSeconds > 0) || !(distanceMeters > 0) || !Array.isArray(coordinates) || coordinates.length < 2
+    || !coordinates.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite))) return null;
+  const positionString = mapPolyLineToPositionString(coordinates);
+  // The ID follows from the content: the same answer never adds a second row, and
+  // a changed one never alters a segment that saved tours use.
+  const ID = uuidv5([fromPoi, toPoi, durationSeconds, distanceMeters, positionString].join('|'), DIRECT_DRIVE_NAMESPACE);
+  return { ID, fromPoi, toPoi, durationSeconds, distanceMeters, travelMode: 'drive', positionString };
 }
 
 // The relaxation a request actually ended with, with the real values the app shows.
@@ -1578,7 +1659,7 @@ function mapPolyLineToPositionString(aCoordinates) {
   return compactPositionString(raw);
 }
 
-async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRouteBudget()) {
+async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRouteBudget(), { timeout = 0 } = {}) {
   if (!pointA || !pointB) {
     console.error("Point A or B is missing");
     return Promise.reject("Point A or B is missing");
@@ -1654,7 +1735,8 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
         "x-goog-fieldmask": "routes.duration,routes.distanceMeters,routes.polyline"
       },
       "body": JSON.stringify(body),
-      "method": "POST"
+      "method": "POST",
+      timeout
     }).then(r => r.json())
       .then(j => {
         // omit the polyline for logging
