@@ -125,6 +125,28 @@ async function deleteProviderIdentity(id, provider) {
   throw new Error('Unknown deletion provider');
 }
 
+const REPORT_RETENTION_MONTHS = 12;
+const REPORT_BATCH_SIZE = 100;
+// Closed profile reports expire 12 months after they were closed; open reports never do.
+// No closing time is stored. modifiedAt is set on closing and never precedes it, so a
+// later change can only extend the period. Active blocks (UserBlocks) have no expiry.
+async function deleteExpiredReports(db, now = new Date()) {
+  const { SELECT, DELETE } = cds.ql;
+  const cutoff = new Date(now);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - REPORT_RETENTION_MONTHS);
+  // 29 February minus 12 months overflows to 1 March, which would delete a day early.
+  if (cutoff.getUTCDate() !== now.getUTCDate()) cutoff.setUTCDate(0);
+  const expired = { status: 'resolved', modifiedAt: { '<': cutoff.toISOString() } };
+  const rows = await db.run(SELECT.from('hwb.db.ContentReports').columns('ID')
+    .where(expired).orderBy('modifiedAt', 'ID').limit(REPORT_BATCH_SIZE));
+  if (!rows.length) return 0;
+  // Repeat the condition: a report reopened since the SELECT must survive.
+  const deleted = await db.run(DELETE.from('hwb.db.ContentReports')
+    .where({ ID: { in: rows.map(row => row.ID) }, ...expired }));
+  if (deleted) console.info('[report-retention] Deleted expired reports:', deleted);
+  return deleted;
+}
+
 let processing = false;
 async function processAccountDeletions(deleteIdentity = deleteProviderIdentity) {
   if (processing) return { skipped: true, processed: 0, failed: 0, remaining: null };
@@ -166,9 +188,10 @@ async function processAccountDeletions(deleteIdentity = deleteProviderIdentity) 
     for (const link of revoked) {
       if (!await isAccountDeleted(link.internalId)) await db.run(DELETE.from('hwb.db.AuthIdentities').where({ subject: link.subject }));
     }
+    const expiredReports = await deleteExpiredReports(db);
     const remaining = await db.run(SELECT.one.from('hwb.db.AccountDeletions')
       .columns('count(*) as total').where('pendingSubject is not null'));
-    return { processed: pending.length - failed, failed, remaining: Number(remaining?.total || 0) };
+    return { processed: pending.length - failed, failed, expiredReports, remaining: Number(remaining?.total || 0) };
   } finally { processing = false; }
 }
 
@@ -211,4 +234,4 @@ function startAccountDeletionWorker() {
   interval.unref();
 }
 module.exports = { subjectHash, isAccountDeleted, collectMyData, eraseMyData,
-  deletionConfigured, legacyDeletionConfigured, deleteAuth0Identity, deleteSupabaseIdentity, deleteProviderIdentity, processAccountDeletions, registerAccountPrivacy, startAccountDeletionWorker };
+  deletionConfigured, legacyDeletionConfigured, deleteAuth0Identity, deleteSupabaseIdentity, deleteProviderIdentity, deleteExpiredReports, processAccountDeletions, registerAccountPrivacy, startAccountDeletionWorker };

@@ -1,0 +1,74 @@
+const assert = require('node:assert/strict');
+const { test, beforeEach } = require('node:test');
+process.env.CDS_ENV = 'dev-basic';
+const cds = require('@sap/cds');
+for (const id of ['reporter', 'offender', 'admin']) {
+  cds.env.requires.auth.users[id] = { password: 'pass', roles: ['authenticated-user', ...(id === 'admin' ? ['admin'] : [])] };
+}
+const server = cds.test('serve', 'all', '--in-memory');
+const { SELECT, INSERT, DELETE } = cds.ql;
+const { deleteExpiredReports, processAccountDeletions } = require('../srv/account-privacy');
+
+const call = (path, user, method, body) => fetch(`${server.url}/odata/v4/api/${path}`, { method, body: JSON.stringify(body),
+  headers: { authorization: `Basic ${Buffer.from(`${user}:pass`).toString('base64')}`, 'content-type': 'application/json' } });
+const ids = async () => (await SELECT.from('hwb.db.ContentReports').columns('ID')).map(row => row.ID).sort();
+async function report(modifiedAt, status = 'resolved') {
+  const ID = cds.utils.uuid();
+  await INSERT.into('hwb.db.ContentReports').entries({ ID, targetUser: 'offender', createdBy: 'reporter',
+    reason: 'Grund', status, createdAt: '2020-01-01T00:00:00.000Z', modifiedAt });
+  return ID;
+}
+const purge = now => deleteExpiredReports(cds.db, new Date(now));
+
+beforeEach(async () => { await DELETE.from('hwb.db.ContentReports'); });
+
+test('closed reports expire after 12 months, open reports never; repeated runs are harmless', async () => {
+  const before = await report('2027-03-10T12:00:00.001Z');
+  const open = await report('2020-01-01T00:00:00.000Z', 'open');
+  await report('2027-03-10T11:59:59.999Z');
+  assert.equal(await purge('2028-03-10T12:00:00.000Z'), 1);
+  assert.deepEqual(await ids(), [before, open].sort());
+  assert.equal(await purge('2028-03-10T12:00:00.000Z'), 0);
+  assert.deepEqual(await ids(), [before, open].sort());
+});
+
+test('a leap day does not shorten the period', async () => {
+  await report('2027-03-01T00:00:00.000Z');
+  assert.equal(await purge('2028-02-29T23:00:00.000Z'), 0);
+  assert.equal(await purge('2028-03-01T00:00:00.001Z'), 1);
+});
+
+test('one run deletes at most 100 reports', async () => {
+  await INSERT.into('hwb.db.ContentReports').entries(Array.from({ length: 101 }, () => ({ ID: cds.utils.uuid(),
+    targetUser: 'offender', reason: 'Grund', status: 'resolved', modifiedAt: '2020-01-01T00:00:00.000Z' })));
+  assert.equal(await purge('2028-01-01T00:00:00.000Z'), 100);
+  assert.equal(await purge('2028-01-01T00:00:00.000Z'), 1);
+});
+
+test('moderation and reopening restart the period; the worker keeps blocks, profiles and tours', async () => {
+  await INSERT.into('hwb.db.ExternalUsers').entries(['reporter', 'offender'].map(ID => ({ ID, name: ID })));
+  await INSERT.into('hwb.db.Tours').entries({ ID: cds.utils.uuid(), name: 'Tour', createdBy: 'offender' });
+  await INSERT.into('hwb.db.UserBlocks').entries({ fromUser: 'reporter', toUser: 'offender', createdAt: '2020-01-01T00:00:00.000Z' });
+  const old = '2020-01-01T00:00:00.000Z';
+  const closedNow = await report(old, 'open');
+  const reopened = await report(old);
+  await report(old);
+  assert.equal((await call('moderateReportedUser', 'admin', 'POST', { reportId: closedNow })).status, 200);
+  assert.equal((await call(`ContentReports(${reopened})`, 'admin', 'PATCH', { status: 'open' })).status, 200);
+
+  const result = await processAccountDeletions(async () => {});
+  assert.deepEqual([result.expiredReports, result.remaining], [1, 0]);
+  assert.deepEqual(await ids(), [closedNow, reopened].sort());
+
+  // Closing again counts from now, not from the first closing.
+  assert.equal((await call(`ContentReports(${reopened})`, 'admin', 'PATCH', { status: 'resolved' })).status, 200);
+  assert.equal((await processAccountDeletions(async () => {})).expiredReports, 0);
+
+  for (const [entity, where] of [['UserBlocks', { fromUser: 'reporter' }], ['ExternalUsers', { ID: 'offender' }],
+    ['ExternalUsers', { ID: 'reporter' }], ['Tours', { createdBy: 'offender' }]]) {
+    assert.equal((await SELECT.from(`hwb.db.${entity}`).where(where)).length, 1, entity);
+  }
+  // Lifting a block deletes the row at once.
+  assert.equal((await call('unblockUser', 'reporter', 'POST', { targetUser: 'offender' })).status, 200);
+  assert.equal((await SELECT.from('hwb.db.UserBlocks')).length, 0);
+});

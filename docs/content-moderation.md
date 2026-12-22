@@ -41,6 +41,22 @@ Die Person selbst sieht ihr neues Bild sofort: `getCurrentUser` und das eigene `
 
 **Reaktionszeit:** Die Warteschlange und die Meldungen werden mindestens einmal täglich geprüft. Meldungen über anstößige Inhalte werden innerhalb von 24 Stunden bearbeitet. Den verantwortlichen Admin und eine Vertretung vor dem Release in `docs/app-release-checklist.md` festhalten.
 
+### Löschfristen für Meldungen und Blockierungen
+
+| Daten | Frist | Umsetzung |
+| --- | --- | --- |
+| Offene Profilmeldung (`ContentReports`, Status nicht `resolved`) | Keine; läuft nicht ab | Bleibt bis zum Abschluss oder bis eines der beiden Konten gelöscht wird |
+| Abgeschlossene Profilmeldung (Status `resolved`) | 12 Monate nach Abschluss | `deleteExpiredReports` in `backend/hwb/srv/account-privacy.js`, höchstens 100 je Durchlauf |
+| Aktive Blockierung (`UserBlocks`) | Keine; läuft nicht ab | Bleibt bis zum Aufheben oder bis eines der beiden Konten gelöscht wird |
+| Aufgehobene Blockierung | Sofort | `unblockUser` löscht die Zeile; es bleibt kein Verlauf |
+| Hinweis zu einer Stempelstelle (`StampNotices`) | Noch nicht festgelegt | Bleibt bis zur Löschung des Kontos |
+
+- **Beginn der Frist:** Ein eigenes Abschlussdatum gibt es nicht. Maßgeblich ist `modifiedAt`, das beim Abschluss gesetzt wird. Wird eine abgeschlossene Meldung später geändert, beginnt die Frist neu. Sie kann sich so verlängern, aber nie verkürzen. Das gilt auch für Altbestand.
+- **Wieder geöffnet:** Setzt ein Admin den Status über die API auf `open` zurück, läuft die Meldung nicht mehr ab. Nach erneutem Abschluss zählen wieder volle 12 Monate.
+- **Umfang:** Gelöscht wird nur die Meldung samt Begründung. Sie hat keine abhängigen Datensätze. Profile, Touren, Bilder und die Veröffentlichungssperre (`contentRestricted`) bleiben unverändert.
+- **Ablauf:** Die Löschung läuft im vorhandenen Löschworker mit: im Webprozess jede Minute und im Cloud Run Job `job:account-deletions`. Protokolliert wird nur die Anzahl (`expiredReports`).
+- **Grenze:** Die App schließt eine Meldung nur über **Nach Prüfung Inhalte entfernen** ab. Eine unbegründete Meldung bleibt offen und läuft nicht ab, bis ein Admin sie über die API auf `resolved` setzt.
+
 ## Hinweis für App Review
 
 > User-generated content is limited to profile names, profile pictures and tour names. Names are checked by a server-side word filter before they are saved. Users can pick one of three built-in avatars, which are served from our own files. All other new profile pictures, including pictures imported from Sign in with Apple/Google, are only visible to other users after an administrator has approved them; until then the image file itself is not accessible to other users. Users can report and block other profiles from the profile page ("Melden oder blockieren"). Reports and pending pictures are reviewed at least daily in the in-app admin moderation screen; offending content is removed and the account is restricted within 24 hours.
