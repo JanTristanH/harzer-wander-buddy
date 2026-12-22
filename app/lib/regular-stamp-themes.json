@@ -1,12 +1,60 @@
 {
   "1": [
+    "grenzweg",
     "talsperren"
+  ],
+  "2": [
+    "grenzweg"
+  ],
+  "3": [
+    "grenzweg"
+  ],
+  "4": [
+    "grenzweg"
+  ],
+  "9": [
+    "grenzweg",
+    "hexen-stieg"
+  ],
+  "10": [
+    "grenzweg"
+  ],
+  "11": [
+    "grenzweg"
+  ],
+  "13": [
+    "hexen-stieg"
+  ],
+  "17": [
+    "hexen-stieg"
+  ],
+  "18": [
+    "grenzweg"
+  ],
+  "19": [
+    "grenzweg"
+  ],
+  "22": [
+    "hexen-stieg"
   ],
   "36": [
     "talsperren"
   ],
+  "40": [
+    "hexen-stieg"
+  ],
+  "41": [
+    "hexen-stieg"
+  ],
   "42": [
+    "hexen-stieg",
     "talsperren"
+  ],
+  "46": [
+    "grenzweg"
+  ],
+  "52": [
+    "hexen-stieg"
   ],
   "53": [
     "talsperren"
@@ -14,14 +62,27 @@
   "56": [
     "talsperren"
   ],
+  "60": [
+    "hexen-stieg"
+  ],
   "62": [
+    "hexen-stieg",
     "talsperren"
+  ],
+  "63": [
+    "hexen-stieg"
+  ],
+  "69": [
+    "hexen-stieg"
   ],
   "80": [
     "geschichtsorte"
   ],
   "84": [
     "geschichtsorte"
+  ],
+  "90": [
+    "grenzweg"
   ],
   "99": [
     "karstwanderweg"
@@ -41,20 +102,65 @@
   "116": [
     "talsperren"
   ],
+  "123": [
+    "hexen-stieg"
+  ],
+  "128": [
+    "hexen-stieg"
+  ],
   "129": [
     "karstwanderweg"
   ],
   "130": [
     "karstwanderweg"
   ],
+  "133": [
+    "hexen-stieg"
+  ],
+  "136": [
+    "grenzweg",
+    "hexen-stieg"
+  ],
+  "137": [
+    "hexen-stieg"
+  ],
+  "140": [
+    "hexen-stieg"
+  ],
   "151": [
     "karstwanderweg"
   ],
+  "155": [
+    "hexen-stieg"
+  ],
+  "156": [
+    "grenzweg"
+  ],
+  "159": [
+    "grenzweg"
+  ],
+  "164": [
+    "grenzweg"
+  ],
+  "165": [
+    "grenzweg"
+  ],
   "166": [
+    "grenzweg",
     "karstwanderweg"
   ],
   "167": [
+    "grenzweg",
     "karstwanderweg"
+  ],
+  "168": [
+    "grenzweg"
+  ],
+  "170": [
+    "grenzweg"
+  ],
+  "178": [
+    "hexen-stieg"
   ],
   "187": [
     "geschichtsorte"

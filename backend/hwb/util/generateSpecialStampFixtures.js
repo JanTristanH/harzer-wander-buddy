@@ -3,6 +3,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const cds = require('@sap/cds');
 const { catalogRows, catalogue } = require('../srv/special-stamp-catalog');
+const { catalog } = require('../srv/badge-catalog');
+
+// Regular stamps of a badge trail come from the badge rule itself, so filter and badge cannot drift apart.
+// The special stamps of a trail keep their reviewed themeKeys in the catalogue.
+const badgeThemes = { border: 'grenzweg', witch: 'hexen-stieg' };
+const regularMemberships = [...catalogue.regularMemberships, ...catalog
+  .filter(badge => badgeThemes[badge.id])
+  .flatMap(badge => [...badge.required, ...(badge.pool || [])]
+    .filter(number => typeof number === 'number')
+    .map(number => ({ number, themeKey: badgeThemes[badge.id] })))];
 const target = path.join(__dirname, '../db/doNotDeploy-data/hwb.db.Stampboxes.csv');
 const [oldColumns, ...data] = cds.parse.csv(fs.readFileSync(target, 'utf8'));
 const special = catalogRows();
@@ -14,7 +24,7 @@ for (const row of regular) {
   if (!/^\d+$/.test(row.number) || Number(row.number) < 1 || Number(row.number) > 222) continue;
   row.stampType = 'regular';
   row.catalogKey = `hwn-${Number(row.number)}`;
-  row.themeKeys = JSON.stringify([...new Set(catalogue.regularMemberships
+  row.themeKeys = JSON.stringify([...new Set(regularMemberships
     .filter(m => m.number === Number(row.number)).map(m => m.themeKey))].sort());
 }
 const escape = value => /[",\r\n]/.test(String(value ?? ''))
@@ -24,7 +34,7 @@ fs.writeFileSync(target, [columns, ...[...regular, ...special].map(row => column
 console.log(`${regular.length} existing rows + ${special.length} special stamps`);
 
 const regularThemes = {};
-for (const item of catalogue.regularMemberships) {
+for (const item of regularMemberships) {
   const key = String(item.number);
   regularThemes[key] = [...new Set([...(regularThemes[key] || []), item.themeKey])].sort();
 }
@@ -32,7 +42,6 @@ const appThemes = path.join(__dirname, '../../..', 'app/lib/regular-stamp-themes
 fs.writeFileSync(appThemes, JSON.stringify(regularThemes, null, 2) + '\n');
 
 // The UI's badge filter follows the actual required special identities, not themes or proximity.
-const { catalog } = require('../srv/badge-catalog');
 const badgeSpecialKeys = [...new Set(catalog.flatMap(badge => badge.required || [])
   .filter(key => typeof key === 'string' && key.startsWith('special-')))].sort();
 const { borderAliases } = require('../srv/special-stamp-identity');

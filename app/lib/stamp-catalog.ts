@@ -24,7 +24,7 @@ export function stampThemes(stamp: Pick<Stampbox, 'themeKeys' | 'number' | 'stam
   } catch { return []; }
 }
 export const stampThemeLabels: Record<string, string> = {
-  sonderstempel: 'Dauerhafte Sonderstempel', grenzweg: 'Grenzweg', lutherweg: 'Lutherweg',
+  sonderstempel: 'Dauerhafte Sonderstempel', grenzweg: 'Grenzweg', 'hexen-stieg': 'Hexen-Stieg', lutherweg: 'Lutherweg',
   karstwanderweg: 'Karstwanderweg', geschichtsorte: 'Burgen & Schlösser',
   'huy-fallstein': 'Huy-Fallstein', talsperren: 'Talsperren',
   'jubilaeum-2026': 'Jubiläum 2026', jubilaeum: 'Jubiläumsheft',

@@ -56,6 +56,8 @@ Die Entwicklungs-CSV `backend/hwb/db/doNotDeploy-data/hwb.db.Stampboxes.csv` ent
 node backend/hwb/util/generateSpecialStampFixtures.js
 ```
 
+Die regulären Stellen der Themen **Grenzweg** (20) und **Hexen-Stieg** (20: HWN 69 und 140 sowie 18 Wahlstellen) leitet der Generator aus den Abzeichenregeln in `srv/badge-catalog.js` ab. Mit den vier Sonderstempeln 9900–9903 umfasst das Thema Grenzweg 24 Stellen; 9900 Grenzturm Rhoden gehört zum Weg, aber nicht zur Abzeichenregel 20 + 3.
+
 Der Generator aktualisiert ausschließlich diese Entwicklungsdaten sowie die abgeleiteten regulären Themenzugehörigkeiten und abzeichenrelevanten Sonderidentitäten der App. Er greift nicht auf eine Datenbank zu. Wiederholung erzeugt byteidentische Ergebnisse. Die bestehenden regulären UUIDs, Standorte und Beschreibungen bleiben erhalten.
 
 Der öffentliche Website-Export überspringt explizite Sonderstempel-Identitäten vor der Prüfung von Anzeigenummer und Koordinaten. Sein öffentliches Schema bleibt auf die 222 regulären Stellen begrenzt; neue interne Katalogmetadaten werden nicht veröffentlicht. Auch ein Sonderstempel mit einer regulär aussehenden Anzeigenummer wird dort nicht mitgezählt.
