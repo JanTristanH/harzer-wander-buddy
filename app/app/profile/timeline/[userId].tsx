@@ -1,3 +1,4 @@
+import { IconSwap } from '@/components/ui/feedback';
 import Feather from '@expo/vector-icons/Feather';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Image } from 'expo-image';
@@ -526,7 +527,7 @@ export default function ProfileTimelineScreen() {
                   <Feather color="#2e6b4b" name="calendar" size={15} />
                   <Text style={styles.jumpButtonLabel}>{formatJumpDate(selectedDate)}</Text>
                 </View>
-                <Feather color="#2e6b4b" name={showDatePicker ? 'chevron-up' : 'chevron-down'} size={16} />
+                <IconSwap color="#2e6b4b" name={showDatePicker ? 'chevron-up' : 'chevron-down'} size={16} />
               </Pressable>
               {showDatePicker ? (
                 <DateTimePicker
@@ -655,8 +656,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   backButton: {
-    width: 34,
-    height: 34,
+    width: 48,
+    height: 48,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -696,7 +697,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   jumpButton: {
-    minHeight: 42,
+    minHeight: 48,
     borderRadius: 12,
     backgroundColor: '#f0e9dd',
     flexDirection: 'row',

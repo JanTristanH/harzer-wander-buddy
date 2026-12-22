@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Animated, Text, View } from 'react-native';
 import { MotionButton, useStepMotion } from '@/components/ui/motion';
+import { ConfirmPulse } from '@/components/ui/feedback';
 import { MotionPreference } from '@/hooks/motion-preference';
 import { resistedOffset } from '@/hooks/use-carousel-edge';
 
@@ -38,4 +39,19 @@ it('starts forward and backward steps on opposite sides', () => {
   expect(position).toHaveBeenCalledWith(28);
   view.rerender(step(1));
   expect(position).toHaveBeenCalledWith(-28);
+});
+
+it('pulses only when a state becomes confirmed, never on mount or when it is taken back', () => {
+  const sequence = jest.spyOn(Animated, 'sequence');
+  const pulse = (value: boolean | number, reduced = false) => (
+    <MotionPreference.Provider value={reduced}><ConfirmPulse value={value}><Text>Besucht</Text></ConfirmPulse></MotionPreference.Provider>
+  );
+  const view = render(pulse(true));
+  view.rerender(pulse(false));
+  expect(sequence).not.toHaveBeenCalled();
+  view.rerender(pulse(true));
+  expect(sequence).toHaveBeenCalledTimes(1);
+  view.rerender(pulse(false, true));
+  view.rerender(pulse(true, true));
+  expect(sequence).toHaveBeenCalledTimes(1);
 });

@@ -117,7 +117,7 @@ function FriendsListRow({
           </Text>
         </Pressable>
       ) : item.onPress ? (
-        <Pressable accessibilityLabel={`${item.name} öffnen`} accessibilityRole="button" hitSlop={8} onPress={item.onPress} style={({ pressed }) => [styles.chevronButton, pressed && styles.pressed]}>
+        <Pressable accessibilityLabel={`${item.name} öffnen`} accessibilityRole="button" onPress={item.onPress} style={({ pressed }) => [styles.chevronButton, pressed && styles.pressed]}>
           <Feather color={AppColors.primary} name="chevron-right" size={18} />
         </Pressable>
       ) : null}
@@ -216,8 +216,8 @@ const styles = StyleSheet.create({
   chevronButton: {
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 32,
-    minWidth: 32,
+    minHeight: 48,
+    minWidth: 48,
   },
   pressed: {
     opacity: 0.88,

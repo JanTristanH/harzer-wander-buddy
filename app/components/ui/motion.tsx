@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
-import { Animated, Easing, Platform, Pressable, type PressableProps, type ViewProps } from 'react-native';
+import { Animated, Easing, Platform, Pressable, View, type PressableProps, type ViewProps } from 'react-native';
 import { useMotionPreference } from '@/hooks/motion-preference';
 
 const native = Platform.OS !== 'web';
@@ -94,5 +94,51 @@ export function Expandable({ open, children }: React.PropsWithChildren<{ open: b
     <Animated.View style={{ flexShrink: 0 }} onLayout={event => setHeight(event.nativeEvent.layout.height)}>
       {children}
     </Animated.View>
+  </Animated.View>;
+}
+
+/**
+ * Grows or shrinks the same surface when `trigger` changes, masking its content meanwhile.
+ * Other content changes resize immediately. At rest nothing is clipped, so children may overflow.
+ */
+export function ResizeTransition({ trigger, onHeightChange, style, children }: React.PropsWithChildren<{
+  trigger: unknown; onHeightChange?: (height: number) => void; style?: ViewProps['style'];
+}>) {
+  const reduced = useMotionPreference();
+  const height = useRef(new Animated.Value(0)).current;
+  const measured = useRef(0);
+  const previous = useRef(trigger);
+  const [resizing, setResizing] = React.useState(false);
+
+  useLayoutEffect(() => {
+    if (previous.current === trigger) return;
+    previous.current = trigger;
+    if (reduced || !measured.current) return setResizing(false);
+    if (!resizing) height.setValue(measured.current);
+    setResizing(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the trigger starts a transition
+  }, [trigger, reduced, height]);
+
+  // The new height is only known after layout; an unchanged height never reports one.
+  useEffect(() => {
+    if (!resizing) return;
+    const timer = setTimeout(() => setResizing(false), 400);
+    return () => clearTimeout(timer);
+  }, [resizing, trigger]);
+  useEffect(() => () => height.stopAnimation(), [height]);
+
+  function handleHeight(next: number) {
+    if (next === measured.current) return;
+    measured.current = next;
+    onHeightChange?.(next);
+    if (resizing) Animated.timing(height, {
+      toValue: next, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: false,
+    }).start();
+  }
+
+  return <Animated.View style={resizing ? { height, overflow: 'hidden' } : undefined}>
+    <View style={[{ flexShrink: 0 }, style]} onLayout={event => handleHeight(event.nativeEvent.layout.height)}>
+      {children}
+    </View>
   </Animated.View>;
 }

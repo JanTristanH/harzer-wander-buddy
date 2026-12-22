@@ -59,6 +59,7 @@ import { FriendsList } from '@/components/friends-list';
 import { GroupMemberStatusAvatar } from '@/components/group-member-status-avatar';
 import { GroupSelector } from '@/components/group-selector';
 import { GroupStampDialog } from '@/components/group-stamp-dialog';
+import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { SkeletonBlock } from '@/components/skeleton';
 import { StampHeroPager } from '@/components/stamp-hero-pager';
 import { StampPressStage } from '@/components/stamp-press-stage';
@@ -2011,8 +2012,8 @@ function StampDetailContent() {
 
               <View style={[styles.topRightActions, fontScale >= 1.5 && styles.topRightActionsLargeText]}>
                 {isGuest ? null : (
-                  <View style={[styles.statusPill, visited ? styles.statusPillVisited : styles.statusPillOpen]}>
-                    <Feather
+                  <ConfirmPulse value={visited} style={[styles.statusPill, visited ? styles.statusPillVisited : styles.statusPillOpen]}>
+                    <IconSwap
                       color={visited ? AppColors.primary : '#7a6a4a'}
                       name={visited ? 'check' : 'x'}
                       size={11}
@@ -2024,7 +2025,7 @@ function StampDetailContent() {
                       ]}>
                       {visited ? 'Besucht' : 'Unbesucht'}
                     </Text>
-                  </View>
+                  </ConfirmPulse>
                 )}
                 <Pressable
                   accessibilityLabel="Stempelstelle teilen"
@@ -2553,7 +2554,7 @@ function StampDetailContent() {
                     (isStamping || (!isGuest && !canRecordVisit)) && styles.primaryButtonDisabled,
                     pressed && !isStamping && (isGuest || canRecordVisit) && styles.primaryButtonPressed,
                   ]}>
-                  <Feather color={AppColors.background} name={visited ? 'refresh-cw' : 'check-circle'} size={16} />
+                  <IconSwap color={AppColors.background} name={visited ? 'refresh-cw' : 'check-circle'} size={16} />
                   <Text style={styles.primaryButtonLabel}>
                     {isGuest
                       ? 'Anmelden zum Stempeln'
@@ -3067,8 +3068,9 @@ const styles = StyleSheet.create({
   sectionAction: {
     borderRadius: 999,
     backgroundColor: AppColors.actionSurface,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    minHeight: 48,
+    justifyContent: 'center',
   },
   sectionActionPressed: {
     opacity: 0.82,
@@ -3126,8 +3128,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   routeRefreshButton: {
-    width: 32,
-    height: 32,
+    width: 48,
+    height: 48,
     borderRadius: 10,
     backgroundColor: AppColors.actionSurface,
     alignItems: 'center',
@@ -3172,7 +3174,7 @@ const styles = StyleSheet.create({
   },
   visitPickerButton: {
     flex: 1,
-    minHeight: 42,
+    minHeight: 48,
     borderRadius: 12,
     backgroundColor: AppColors.background,
     paddingHorizontal: 12,
@@ -3185,7 +3187,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   visitActionButton: {
-    minHeight: 38,
+    minHeight: 48,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -3392,7 +3394,7 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   webCarouselNavButton: {
-    minHeight: 38,
+    minHeight: 48,
     borderRadius: 10,
     backgroundColor: 'rgba(29, 38, 31, 0.88)',
     flexDirection: 'row',
@@ -3421,8 +3423,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   carouselCloseButton: {
-    width: 40,
-    height: 40,
+    width: 48,
+    height: 48,
     borderRadius: 12,
     backgroundColor: 'rgba(29, 38, 31, 0.88)',
     alignItems: 'center',
