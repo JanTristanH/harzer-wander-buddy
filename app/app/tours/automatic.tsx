@@ -21,7 +21,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TimeDial } from '@/components/time-dial';
-import { SuggestionResults } from '@/components/suggestion-results';
+import { discardGuestRound, SuggestionResults, type GuestSignIn } from '@/components/suggestion-results';
 import { BuddyLoading } from '@/components/buddy-loading';
 import { GroupSelector } from '@/components/group-selector';
 import { FriendAvatar } from '@/components/friends-list';
@@ -46,7 +46,7 @@ type Start = { latitude: number; longitude: number; name: string };
 export default function AutomaticTourScreen() {
   const router = useRouter();
   const { onboarding, resume, autosave } = useLocalSearchParams<{ onboarding?: string; resume?: string; autosave?: string }>();
-  const { isAuthenticated, canPerformWrites, isOffline, hasCompletedOnboarding } = useAuth();
+  const { isAuthenticated, canPerformWrites, isOffline, hasCompletedOnboarding, authError } = useAuth();
   // The onboarding plans a solo round from a hiking style instead of the time dial
   // and skips the group question; guests may plan there too, saving needs an account.
   const fromOnboarding = onboarding === '1';
@@ -75,6 +75,17 @@ export default function AutomaticTourScreen() {
     if (!focused || plannedAs.current !== isAuthenticated) setPlanning('idle');
     plannedAs.current = isAuthenticated;
   }, [focused, isAuthenticated]);
+  const [providerStarted, setProviderStarted] = useState<GuestSignIn | null>(null);
+  // Failed after the suggestions were cleared: the sign-in page shows the error and allows a retry.
+  const signInFailed = !isAuthenticated && !!authError && !suggestions?.results.length;
+  useEffect(() => {
+    if (!providerStarted || !(isAuthenticated || signInFailed)) return;
+    // A skipped round is dropped only once the sign-in worked.
+    const ready = isAuthenticated && providerStarted === 'skip' ? discardGuestRound() : Promise.resolve();
+    // The sign-in page continues to the onboarding, which saves a kept round.
+    // An OAuth callback on top of this screen already leads there.
+    void ready.finally(() => { if (focused) router.replace('/login'); });
+  }, [focused, isAuthenticated, providerStarted, router, signInFailed]);
 
   // Returning from the sign-in shows the round planned as a guest again.
   const [step, setStep] = useState(() => resume === '1' && suggestions?.results.length ? resultStep : 1);
@@ -182,6 +193,7 @@ export default function AutomaticTourScreen() {
     )
       return;
     try {
+      setProviderStarted(null);
       setPlanning('pending');
       await generation.mutateAsync({
         maxDepth: 16,
@@ -243,8 +255,17 @@ export default function AutomaticTourScreen() {
       />
     );
 
+  // Signing in clears the guest's suggestions before the kept round is adopted.
+  if (providerStarted && (isAuthenticated || !suggestions?.results.length))
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background, justifyContent: 'center' }]}>
+        <BuddyBackdrop />
+        <ActivityIndicator accessibilityLabel="Anmeldung wird abgeschlossen" color={colors.accent} />
+      </SafeAreaView>
+    );
+
   // A relaxed retry starts on this step: let the loading screen finish before it unmounts.
-  if (step === resultStep && planning === 'idle' && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} fromOnboarding={fromOnboarding} autoSave={autosave === '1' && resume === '1'} onFinish={fromOnboarding && isAuthenticated && !hasCompletedOnboarding ? (saved) => router.replace({ pathname: '/onboarding', params: { profile: saved ? 'saved' : '1' } }) : undefined} /></Animated.View>;
+  if (step === resultStep && planning === 'idle' && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} fromOnboarding={fromOnboarding} providerStarted={providerStarted} onProviderStarted={setProviderStarted} autoSave={autosave === '1' && resume === '1'} onFinish={fromOnboarding && isAuthenticated && !hasCompletedOnboarding ? (saved) => router.replace({ pathname: '/onboarding', params: { profile: saved ? 'saved' : '1' } }) : undefined} /></Animated.View>;
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <BuddyBackdrop />
