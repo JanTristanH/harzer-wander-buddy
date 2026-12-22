@@ -382,9 +382,14 @@ test("guests can sign up with a social account right from the save dialog", asyn
   await act(async () => fireEvent.press(screen.getByText("Mit Google fortfahren")));
   await waitFor(() => expect(mockLoginWithProvider).toHaveBeenCalledWith("google"));
   expect(useRouter().push).not.toHaveBeenCalled();
-  // Once signed in, the sign-in page routes on to save the kept round.
+  // Signing in clears the query cache first, then switches to the account's empty suggestions.
+  mockSuggestions = undefined;
+  view.rerender(<AutomaticTourScreen />);
+  expect(screen.queryByText(/keine passende Runde/)).toBeNull();
   mockAuthenticated = true;
   view.rerender(<AutomaticTourScreen />);
+  expect(screen.queryByText(/keine passende Runde/)).toBeNull();
+  // The sign-in page routes on to save the kept round.
   await waitFor(() => expect(useRouter().replace).toHaveBeenCalledWith("/login"));
 });
 
