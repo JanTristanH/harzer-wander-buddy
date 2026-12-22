@@ -8,6 +8,8 @@ const Pin = (_props: { selected?: boolean }) => null;
 const pins = (ids: string, selected?: string) =>
   [...ids].map((id) => <Pin key={id} selected={id === selected} />);
 
+afterEach(() => jest.restoreAllMocks());
+
 // iOS crashes when a marker mounted before others is removed again.
 it('adds new and reselected markers behind the mounted ones', () => {
   const { result, rerender } = renderHook(
@@ -35,5 +37,4 @@ it('keeps the given order on Android', () => {
   );
   rerender({ markers: pins('xabc', 'a') });
   expect(result.current).toBe('xabc');
-  jest.restoreAllMocks();
 });

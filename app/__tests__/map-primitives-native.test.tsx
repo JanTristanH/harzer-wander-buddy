@@ -29,6 +29,8 @@ jest.mock('react-native-maps', () => {
 
 /* eslint-enable @typescript-eslint/no-require-imports */
 
+afterEach(() => jest.restoreAllMocks());
+
 const coordinate = { latitude: 51.8, longitude: 10.6 };
 const baseImage = { uri: 'normal-pin.png' };
 
@@ -115,5 +117,4 @@ it('keeps the layout of append-only markers on Android', () => {
   jest.replaceProperty(Platform, 'OS', 'android');
   const view = render(<Marker coordinate={coordinate} pinType="regular" appendOnly><View /></Marker>);
   expect(StyleSheet.flatten(view.getByTestId('native-marker').props.style) ?? {}).toEqual({});
-  jest.restoreAllMocks();
 });
