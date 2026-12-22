@@ -7,7 +7,7 @@ for (const id of ['reporter', 'offender', 'admin']) {
 }
 const server = cds.test('serve', 'all', '--in-memory');
 const { SELECT, INSERT, UPSERT, DELETE } = cds.ql;
-const { deleteExpiredReports, processAccountDeletions } = require('../srv/account-privacy');
+const { deleteExpiredReports } = require('../srv/account-privacy');
 
 const call = (path, user, method, body) => fetch(`${server.url}/odata/v4/api/${path}`, { method, body: JSON.stringify(body),
   headers: { authorization: `Basic ${Buffer.from(`${user}:pass`).toString('base64')}`, 'content-type': 'application/json' } });
@@ -78,7 +78,7 @@ test('an admin closes an unfounded report once, without touching the profile', a
   assert.equal((await SELECT.one.from('hwb.db.ContentReports').where({ ID })).modifiedAt, closed.modifiedAt);
 });
 
-test('moderation and reopening restart the period; the worker keeps blocks, profiles and tours', async () => {
+test('moderation and reopening restart the period; a run keeps blocks, profiles and tours', async () => {
   await UPSERT.into('hwb.db.ExternalUsers').entries(['reporter', 'offender'].map(ID => ({ ID, name: ID })));
   await INSERT.into('hwb.db.Tours').entries({ ID: cds.utils.uuid(), name: 'Tour', createdBy: 'offender' });
   await INSERT.into('hwb.db.UserBlocks').entries({ fromUser: 'reporter', toUser: 'offender', createdAt: '2020-01-01T00:00:00.000Z' });
@@ -89,13 +89,12 @@ test('moderation and reopening restart the period; the worker keeps blocks, prof
   assert.equal((await call('moderateReportedUser', 'admin', 'POST', { reportId: closedNow })).status, 200);
   assert.equal((await call(`ContentReports(${reopened})`, 'admin', 'PATCH', { status: 'open' })).status, 200);
 
-  const result = await processAccountDeletions(async () => {});
-  assert.deepEqual([result.expiredReports, result.remaining], [1, 0]);
+  assert.equal(await deleteExpiredReports(cds.db), 1);
   assert.deepEqual(await ids(), [closedNow, reopened].sort());
 
   // Closing again counts from now, not from the first closing.
   assert.equal((await call(`ContentReports(${reopened})`, 'admin', 'PATCH', { status: 'resolved' })).status, 200);
-  assert.equal((await processAccountDeletions(async () => {})).expiredReports, 0);
+  assert.equal(await deleteExpiredReports(cds.db), 0);
 
   for (const [entity, where] of [['UserBlocks', { fromUser: 'reporter' }], ['ExternalUsers', { ID: 'offender' }],
     ['ExternalUsers', { ID: 'reporter' }], ['Tours', { createdBy: 'offender' }]]) {

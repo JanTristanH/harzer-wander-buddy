@@ -56,7 +56,7 @@ Die Person selbst sieht ihr neues Bild sofort: `getCurrentUser` und das eigene `
 - **Beginn der Frist:** Maßgeblich ist `modifiedAt`, das beim Abschluss gesetzt wird. Eine spätere Änderung startet die Frist neu. Sie kann sich so verlängern, aber nie verkürzen. Das gilt auch für Altbestand.
 - **Wieder geöffnet:** Setzt ein Admin eine Profilmeldung über die API auf `open` zurück, läuft sie nicht mehr ab. Nach erneutem Abschluss zählen wieder volle 12 Monate.
 - **Umfang:** Gelöscht wird nur die Meldung oder der Hinweis samt Text. Beide haben keine abhängigen Datensätze. Profile, Touren, Bilder und die Veröffentlichungssperre (`contentRestricted`) bleiben unverändert.
-- **Ablauf:** Die Löschung läuft im Webcontainer und braucht weder Cloud Run Job noch Scheduler: bei jedem Start und danach jede Minute, höchstens 100 Profilmeldungen und 100 Hinweise je Durchlauf. Pausiert Cloud Run die CPU, holt der Container den fälligen Durchlauf bei der nächsten Anfrage nach. Ganz ohne Zugriffe verschiebt sich die Löschung bis dahin. Protokolliert wird nur die Anzahl.
+- **Ablauf:** Die Löschung läuft im Webcontainer und braucht weder Cloud Run Job noch Scheduler: bei jedem Start und danach jede Stunde, höchstens 100 Profilmeldungen und 100 Hinweise je Durchlauf. Pausiert Cloud Run die CPU, holt der Container den fälligen Durchlauf bei der nächsten Anfrage nach. Ganz ohne Zugriffe verschiebt sich die Löschung bis dahin. Protokolliert wird nur die Anzahl.
 
 ## Hinweis für App Review
 

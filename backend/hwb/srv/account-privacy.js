@@ -156,7 +156,7 @@ async function deleteExpiredReports(db, now = new Date()) {
 
 let processing = false;
 async function processAccountDeletions(deleteIdentity = deleteProviderIdentity) {
-  if (processing) return { skipped: true, processed: 0, failed: 0, expiredReports: 0, remaining: null };
+  if (processing) return { skipped: true, processed: 0, failed: 0, remaining: null };
   processing = true;
   try {
     const db = await cds.connect.to('db');
@@ -195,10 +195,9 @@ async function processAccountDeletions(deleteIdentity = deleteProviderIdentity) 
     for (const link of revoked) {
       if (!await isAccountDeleted(link.internalId)) await db.run(DELETE.from('hwb.db.AuthIdentities').where({ subject: link.subject }));
     }
-    const expiredReports = await deleteExpiredReports(db);
     const remaining = await db.run(SELECT.one.from('hwb.db.AccountDeletions')
       .columns('count(*) as total').where('pendingSubject is not null'));
-    return { processed: pending.length - failed, failed, expiredReports, remaining: Number(remaining?.total || 0) };
+    return { processed: pending.length - failed, failed, remaining: Number(remaining?.total || 0) };
   } finally { processing = false; }
 }
 
@@ -239,6 +238,11 @@ function startAccountDeletionWorker() {
   run();
   const interval = setInterval(run, 60000);
   interval.unref();
+  const purgeReports = () => { void cds.connect.to('db').then(db => deleteExpiredReports(db)).catch(() => {
+    console.error('[report-retention] Deletion failed; retry scheduled.');
+  }); };
+  purgeReports();
+  setInterval(purgeReports, 3600000).unref();
 }
 module.exports = { subjectHash, isAccountDeleted, collectMyData, eraseMyData,
   deletionConfigured, legacyDeletionConfigured, deleteAuth0Identity, deleteSupabaseIdentity, deleteProviderIdentity, deleteExpiredReports, processAccountDeletions, registerAccountPrivacy, startAccountDeletionWorker };
