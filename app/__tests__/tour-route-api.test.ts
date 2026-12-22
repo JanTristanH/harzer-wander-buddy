@@ -1,4 +1,4 @@
-import { fetchTourPath, fetchTransientTourByIdListTravelTimes, updateTourByPOIList } from '@/lib/api';
+import { createTour, fetchTourPath, fetchTransientTourByIdListTravelTimes, updateTourByPOIList } from '@/lib/api';
 jest.mock('@/lib/config', () => ({ appConfig: { backendUrl: 'https://example.test' } }));
 
 const positionString = '10.6;51.7;0;10.61;51.72;0;10.62;51.71;0';
@@ -45,4 +45,38 @@ it('rejects a failed path read instead of replacing an offline route with an emp
 it('allows a successful empty path response', async () => {
   respond({ value: [] });
   await expect(fetchTourPath('token', 'tour')).resolves.toEqual([]);
+});
+
+describe('list image after saving a tour', () => {
+  const imageUrl = 'https://example.test/tour-preview/tour.webp';
+  const save = {
+    create: () => createTour('token', { name: 'Tour', idListTravelTimes: 'leg' }),
+    update: () => updateTourByPOIList('token', { TourID: 'tour', POIList: 'a;b' }),
+  };
+
+  function respondToSave(idListTravelTimes: string, image: () => Promise<unknown>) {
+    const fetchMock = jest.fn((url: unknown) => String(url).includes('/tour-preview/')
+      ? image()
+      : Promise.resolve({ ok: true, status: 200, json: async () => ({ ID: 'tour', idListTravelTimes, path }) }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    return () => fetchMock.mock.calls.map(([url]) => String(url));
+  }
+
+  it.each(['create', 'update'] as const)('starts rendering on %s without waiting for it', async (kind) => {
+    const urls = respondToSave('leg', () => new Promise(() => {}));
+    await expect(save[kind]()).resolves.toMatchObject({ ID: 'tour' });
+    expect(urls().filter((url) => url === imageUrl)).toHaveLength(1);
+    expect(global.fetch).toHaveBeenCalledWith(imageUrl, expect.objectContaining({ cache: 'no-store' }));
+  });
+
+  it('keeps the save successful when the image request fails', async () => {
+    respondToSave('leg', () => Promise.reject(new TypeError('Network request failed')));
+    await expect(save.update()).resolves.toMatchObject({ ID: 'tour' });
+  });
+
+  it('requests no image for a new tour without a route', async () => {
+    const urls = respondToSave('', () => Promise.resolve({ ok: false, status: 404 }));
+    await save.create();
+    expect(urls()).not.toContain(imageUrl);
+  });
 });
