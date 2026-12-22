@@ -26,11 +26,12 @@ export function StampHeroPager({ photos, accessToken, index, onIndexChange, onOp
   // Rotation or a resized window changes the page width; stay on the same photo.
   useEffect(() => {
     if (width > 0) scrollRef.current?.scrollTo({ x: indexRef.current * width, animated: false });
-  }, [width]);
+  }, [width, photos.length]);
 
   const goTo = (next: number) => {
     onIndexChange(next);
-    scrollRef.current?.scrollTo({ x: next * width, animated: true });
+    // Web arrows jump directly so intermediate scroll events cannot undo a second click.
+    scrollRef.current?.scrollTo({ x: next * width, animated: false });
   };
 
   return (

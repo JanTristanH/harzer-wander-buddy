@@ -28,6 +28,8 @@ async function prepareStampPhotos(req) {
   // Runs in parallel with CAP's own role check, so do not look up or validate for others.
   if (!req.user.is('admin')) return req.reject(403, 'Administrator access required');
 
+  if (!Array.isArray(photos)) return req.reject(400, 'Ungültige Fotoliste.');
+
   const { SELECT } = cds.ql;
   const { Stampboxes, StampPhotos } = cds.entities('hwb.db');
   const stampId = req.data.ID ?? req.params?.at(-1)?.ID ?? req.params?.at(-1);
@@ -43,7 +45,7 @@ async function prepareStampPhotos(req) {
   const title = req.data.heroImageUrl === undefined
     ? text(stored?.heroImageUrl) || text(stored?.image)
     : text(req.data.heroImageUrl);
-  const rows = (photos ?? []).map(photo => ({ url: text(photo?.url), caption: text(photo?.caption) }));
+  const rows = photos.map(photo => ({ url: text(photo?.url), caption: text(photo?.caption) }));
 
   if (rows.length && !title) return req.reject(400, 'Bitte ein Titelbild festlegen.');
   if (rows.length + (title ? 1 : 0) > MAX_PHOTOS) {

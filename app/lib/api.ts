@@ -2353,7 +2353,7 @@ async function fetchStampPhotos(stampId: string, accessToken?: string): Promise<
       : await fetchPublicCollection<StampPhoto>('StampPhotos', query);
     return rows.map(({ url, caption }) => ({ url, caption: caption || undefined }));
   } catch (error) {
-    if (error instanceof HttpStatusError) return undefined;
+    if (error instanceof HttpStatusError && [400, 404, 501].includes(error.status)) return undefined;
     throw error;
   }
 }

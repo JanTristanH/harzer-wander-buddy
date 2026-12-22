@@ -113,6 +113,8 @@ test('removing every photo also clears the legacy image fallback', async () => {
 test('invalid photo lists are rejected as a whole', async () => {
   await patch({ photos: [{ url: url('keep') }] });
   const invalid = [
+    { photos: null },
+    { photos: {} },
     { photos: [{ url: '' }] },
     { photos: [{ caption: 'ohne URL' }] },
     { photos: [{ url: 'http://example.org/a.jpg' }] },

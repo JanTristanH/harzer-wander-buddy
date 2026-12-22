@@ -1,5 +1,6 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import React, { useState } from 'react';
+import { Platform, ScrollView } from 'react-native';
 
 import { AdminStampPhotosEditor } from '@/components/admin-stamp-photos-editor';
 import { StampHeroPager } from '@/components/stamp-hero-pager';
@@ -65,6 +66,12 @@ describe('photo requests', () => {
     }
   });
 
+  it.each([403, 429, 500])('propagates gallery error %i instead of caching an incomplete stamp', async (status) => {
+    mockBackend(() => json({ error: { message: 'Unavailable' } }, status));
+    await expect(fetchPublicStampDetail('stamp')).rejects.toMatchObject({ status });
+    await expect(fetchStampDetail('token', 'stamp', 'me')).rejects.toMatchObject({ status });
+  });
+
   it('writes photos only when they are part of the change', async () => {
     const fetchMock = mockBackend(() => json({ value: [] }));
     await updateStampbox('token', 'stamp', { name: 'Neu' });
@@ -96,6 +103,28 @@ describe('hero pager', () => {
     expect(onOpen).toHaveBeenCalledWith(2);
     fireEvent.scroll(pager, { nativeEvent: { contentOffset: { x: 790, y: 0 } } });
     expect(onIndexChange).toHaveBeenLastCalledWith(2);
+  });
+
+  it('jumps directly on repeated web clicks and realigns after a refresh', () => {
+    const platform = jest.replaceProperty(Platform, 'OS', 'web');
+    const scroll = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    function Gallery({ count }: { count: number }) {
+      const [index, setIndex] = useState(0);
+      return <StampHeroPager index={Math.min(index, count - 1)} onIndexChange={setIndex}
+        onOpen={jest.fn()} onTitlePhotoLoad={jest.fn()} photos={photos.slice(0, count)} />;
+    }
+    try {
+      const view = render(<Gallery count={4} />);
+      fireEvent(view.getByTestId('stamp-hero-pager'), 'layout', { nativeEvent: { layout: { width: 400 } } });
+      fireEvent.press(view.getByLabelText('Nächstes Foto'));
+      fireEvent.press(view.getByLabelText('Nächstes Foto'));
+      expect(scroll).toHaveBeenLastCalledWith({ x: 800, animated: false });
+      view.rerender(<Gallery count={2} />);
+      expect(scroll).toHaveBeenLastCalledWith({ x: 400, animated: false });
+    } finally {
+      scroll.mockRestore();
+      platform.restore();
+    }
   });
 
   it('keeps a single photo tappable without swiping', () => {

@@ -457,6 +457,9 @@ function StampDetailContent() {
   const [selectedHeroIndex, setSelectedHeroIndex] = useState(0);
   // A refresh may shorten the gallery while a later photo is shown.
   const heroIndex = Math.min(selectedHeroIndex, Math.max(0, ownPhotos.length - 1));
+  useEffect(() => {
+    if (selectedHeroIndex !== heroIndex) setSelectedHeroIndex(heroIndex);
+  }, [heroIndex, selectedHeroIndex]);
   const heroCaption = ownPhotos[heroIndex]?.caption;
   const [heroImageSize, setHeroImageSize] = useState<{ uri: string; width: number; height: number } | null>(null);
   const heroHeight = !heroImageUri ? 144 : getStampHeroHeight(windowWidth, windowHeight,
