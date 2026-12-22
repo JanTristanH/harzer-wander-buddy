@@ -227,7 +227,10 @@ export default function OnboardingScreen() {
   const isPlanStep = step === 'demo';
   const isProfileStep = (PROFILE_STEPS as readonly Step[]).includes(step);
   const completesHere = step === 'friends' || (isPlanStep && !includeProfile);
+  const completionNeedsConnection = completesHere && isAuthenticated && !hasCompletedOnboarding && !canPerformWrites;
   const isRestoringDraft = isAuthenticated && !draftReady;
+  // The last step leads into the planner unless the tour was skipped or already planned.
+  const canSkipPlanning = step === 'friends' && !skipTour && !startAtProfile;
   const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
   const plannerLabel = startAtProfile ? 'Zu deinen Touren' : skipTour ? 'Zu den Stempelstellen' : 'Zur Tourenplanung';
   // Guests plan their first round before signing in and sign in to save it.
@@ -551,13 +554,13 @@ export default function OnboardingScreen() {
     setCurrentUserProfile,
   ]);
 
-  const finish = async () => {
+  const finish = async (withoutPlanning = false) => {
     if (!isAuthenticated) throw new Error('Bitte melde dich erneut an.');
     if (!hasCompletedOnboarding) await completeOnboarding();
     await clearOnboardingPlanDraft().catch(() => {});
     if (startAtProfile) {
       router.replace('/(tabs)/tours');
-    } else if (skipTour) {
+    } else if (skipTour || withoutPlanning) {
       router.replace('/(tabs)');
     } else {
       router.replace({ pathname: '/tours/automatic', params: { onboarding: '1' } });
@@ -574,7 +577,7 @@ export default function OnboardingScreen() {
     router.push({ pathname: '/tours/automatic', params: { onboarding: '1' } });
   };
 
-  const handleAdvance = async () => {
+  const handleAdvance = async (withoutPlanning = false) => {
     if (busy || actionPending.current) return;
     actionPending.current = true;
     setAdvanceError(null);
@@ -589,7 +592,7 @@ export default function OnboardingScreen() {
         if (guestPlans) await planAsGuest();
         else await finish();
       } else if (step === 'friends') {
-        await finish();
+        await finish(withoutPlanning);
       } else {
         if ((step === 'name' || step === 'avatar') && !(await handleSaveProfile())) return;
         const nextStep = steps[stepIndex + 1];
@@ -852,8 +855,7 @@ export default function OnboardingScreen() {
           </Animated.ScrollView>
           <View style={styles.flowDock}>
             <ActionButton
-              disabled={busy ||
-                (completesHere && isAuthenticated && !hasCompletedOnboarding && !canPerformWrites) ||
+              disabled={busy || completionNeedsConnection ||
                 (step === 'name' && !profileName.trim()) ||
                 locationPermission === 'checking'}
               label={isAdvancing ? 'Wird vorbereitet…' : actionLabel}
@@ -862,6 +864,11 @@ export default function OnboardingScreen() {
             {includeProfile && (step === 'welcome' || step === 'demo') ? (
               <>
                 <ActionButton disabled={busy} label="Beispielrunde überspringen" onPress={skipSampleTour} />
+                <Text style={styles.footerNote}>Eine Runde planen kannst du jederzeit später unter Touren.</Text>
+              </>
+            ) : canSkipPlanning ? (
+              <>
+                <ActionButton disabled={busy || completionNeedsConnection} label="Tour überspringen" onPress={() => void handleAdvance(true)} />
                 <Text style={styles.footerNote}>Eine Runde planen kannst du jederzeit später unter Touren.</Text>
               </>
             ) : isPlanStep && isAuthenticated && !includeProfile ? (
@@ -879,7 +886,7 @@ export default function OnboardingScreen() {
               <Text style={styles.footerNote}>Deinen Namen kannst du nur mit einer Verbindung ändern.</Text>
             ) : null}
             {advanceError ? <Text accessibilityRole="alert" style={styles.errorText}>{advanceError}</Text> : null}
-            {isAuthenticated && !hasCompletedOnboarding && !canPerformWrites && completesHere ? (
+            {completionNeedsConnection ? (
               <Text style={styles.footerNote}>Zum Abschließen brauchst du eine Verbindung.</Text>
             ) : null}
           </View>
