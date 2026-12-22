@@ -125,6 +125,35 @@ async function deleteProviderIdentity(id, provider) {
   throw new Error('Unknown deletion provider');
 }
 
+const REPORT_RETENTION_MONTHS = 12;
+const REPORT_BATCH_SIZE = 100;
+// Reports expire 12 months after they were closed; open and published ones never do.
+// Official notices are excluded: a "removed" row keeps suppressing the next import.
+const CLOSED_REPORTS = {
+  'hwb.db.ContentReports': { status: 'resolved' },
+  'hwb.db.StampNotices': { source: 'community', status: { in: ['rejected', 'resolved'] } },
+};
+// No common closing time is stored. modifiedAt is set on closing and never precedes it, so
+// a later change can only extend the period. Active blocks (UserBlocks) have no expiry.
+async function deleteExpiredReports(db, now = new Date()) {
+  const { SELECT, DELETE } = cds.ql;
+  const cutoff = new Date(now);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - REPORT_RETENTION_MONTHS);
+  // 29 February minus 12 months overflows to 1 March, which would delete a day early.
+  if (cutoff.getUTCDate() !== now.getUTCDate()) cutoff.setUTCDate(0);
+  let deleted = 0;
+  for (const [entity, closed] of Object.entries(CLOSED_REPORTS)) {
+    const expired = { ...closed, modifiedAt: { '<': cutoff.toISOString() } };
+    const rows = await db.run(SELECT.from(entity).columns('ID')
+      .where(expired).orderBy('modifiedAt', 'ID').limit(REPORT_BATCH_SIZE));
+    // Repeat the condition: a report reopened since the SELECT must survive.
+    if (rows.length) deleted += await db.run(DELETE.from(entity)
+      .where({ ID: { in: rows.map(row => row.ID) }, ...expired }));
+  }
+  if (deleted) console.info('[report-retention] Deleted expired reports:', deleted);
+  return deleted;
+}
+
 let processing = false;
 async function processAccountDeletions(deleteIdentity = deleteProviderIdentity) {
   if (processing) return { skipped: true, processed: 0, failed: 0, remaining: null };
@@ -209,6 +238,11 @@ function startAccountDeletionWorker() {
   run();
   const interval = setInterval(run, 60000);
   interval.unref();
+  const purgeReports = () => { void cds.connect.to('db').then(db => deleteExpiredReports(db)).catch(() => {
+    console.error('[report-retention] Deletion failed; retry scheduled.');
+  }); };
+  purgeReports();
+  setInterval(purgeReports, 3600000).unref();
 }
 module.exports = { subjectHash, isAccountDeleted, collectMyData, eraseMyData,
-  deletionConfigured, legacyDeletionConfigured, deleteAuth0Identity, deleteSupabaseIdentity, deleteProviderIdentity, processAccountDeletions, registerAccountPrivacy, startAccountDeletionWorker };
+  deletionConfigured, legacyDeletionConfigured, deleteAuth0Identity, deleteSupabaseIdentity, deleteProviderIdentity, deleteExpiredReports, processAccountDeletions, registerAccountPrivacy, startAccountDeletionWorker };
