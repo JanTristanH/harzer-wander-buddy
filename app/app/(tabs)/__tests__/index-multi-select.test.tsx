@@ -1,7 +1,7 @@
 import { subscribeStampingSuccess } from '@/lib/stamping-feedback';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import React from 'react';
-import { AppState } from 'react-native';
+import { AppState, FlatList } from 'react-native';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 
@@ -92,7 +92,10 @@ beforeEach(() => {
   mockInvalidate.mockResolvedValue(undefined);
   mockVisits.mockResolvedValue(new Map());
 });
-afterEach(() => { jest.useRealTimers(); });
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
 
 it('shows only missing goal stamps and allows resetting the goal filter',async () => {
   mockGoalParams.badgeGoal = 'goethe';
@@ -119,6 +122,58 @@ it('opens details normally, then toggles rows without navigation after holding',
   expect(mockPush).not.toHaveBeenCalled();
   fireEvent.press(screen.getByLabelText('Auswahl beenden'));
   expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
+});
+
+it('hides the progress card during an active search and restores it afterwards', async () => {
+  await openScreen();
+  const card = () => screen.queryByTestId('stamp-progress-hero');
+  const search = screen.getByLabelText('Stempelstellen nach Nummer oder Ort suchen');
+
+  expect(card()).toBeTruthy();
+  fireEvent(search, 'focus');
+  expect(card()).toBeNull();
+  fireEvent(search, 'blur');
+  expect(card()).toBeTruthy();
+
+  // Results stay in focus after the keyboard closes.
+  fireEvent(search, 'focus');
+  fireEvent.changeText(search, 'Scharfenstein');
+  fireEvent(search, 'blur');
+  expect(card()).toBeNull();
+
+  // Selecting a result keeps the search and leaves the card hidden on cancel.
+  hold('open');
+  expect(screen.getByText('1 ausgewählt')).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Auswahl beenden'));
+  expect(search.props.value).toBe('Scharfenstein');
+  expect(card()).toBeNull();
+
+  // The input must survive the layout change, otherwise the keyboard would close.
+  expect(screen.getByLabelText('Stempelstellen nach Nummer oder Ort suchen')).toBe(search);
+  fireEvent.changeText(search, '');
+  expect(card()).toBeTruthy();
+});
+
+it('keeps the visible rows in place when the search toggles a card scrolled out of view', async () => {
+  const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+  await openScreen();
+  const card = () => screen.queryByTestId('stamp-progress-hero');
+  const search = screen.getByLabelText('Stempelstellen nach Nummer oder Ort suchen');
+  fireEvent(card()!, 'layout', { nativeEvent: { layout: { height: 170 } } });
+  fireEvent.scroll(screen.getByTestId('stamp-list'), {
+    nativeEvent: { contentOffset: { x: 0, y: 600 }, contentSize: { width: 390, height: 2000 }, layoutMeasurement: { width: 390, height: 600 } },
+  });
+
+  // Removing the card during the keyboard animation makes iOS scroll the list.
+  fireEvent(search, 'focus');
+  expect(card()).toBeTruthy();
+  act(() => jest.advanceTimersByTime(500));
+  expect(card()).toBeNull();
+  expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 430, animated: false });
+
+  fireEvent(search, 'blur');
+  expect(card()).toBeTruthy();
+  expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 600, animated: false });
 });
 
 it('hides the booklet scanner button while scrolling and opens the scanner once idle', async () => {
