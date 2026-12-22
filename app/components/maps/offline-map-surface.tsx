@@ -2,7 +2,7 @@ import {
   Camera, GeoJSONSource, Images, Layer, Map as MapLibreMap, Marker, useCurrentPosition, UserLocation,
   type CameraRef, type MapRef, type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
-import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View, type ImageSourcePropType, type NativeSyntheticEvent } from 'react-native';
 import type MapView from 'react-native-maps';
 import type { Camera as AppCamera, LatLng, Region } from 'react-native-maps';
@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OfflineMapContext, OfflineMapRegistry, type OfflineMarker } from '@/components/maps/offline-map-context';
 import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
-import { coordinatesBox, fromAppZoom, regionBox, toAppZoom, visibleRegion } from '@/lib/offline-map-camera';
+import { cameraForBox, coordinatesBox, fromAppZoom, regionBox, toAppZoom, visibleRegion, type MapInsets, type MapSize } from '@/lib/offline-map-camera';
 import { geometry } from '@/lib/map-marker-style';
 import { offlineMapDirectory } from '@/lib/offline-map-storage';
 import { OFFLINE_MAP_ATTRIBUTION, offlineMapStyle } from '@/lib/offline-map-style';
@@ -19,6 +19,7 @@ import { getMapSheetBottomOffset } from '@/lib/tab-bar-layout';
 
 const MAX_ZOOM = 18;
 const MAX_PRESS_MS = 1000;
+const HARZ_REGION: Region = { latitude: 51.75, longitude: 10.65, latitudeDelta: 0.45, longitudeDelta: 0.45 };
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 const OVERLAY_IMAGES = {
   'pin-outline': require('@/assets/images/map/offline-pin-outline.png'),
@@ -134,9 +135,10 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
   const map = useRef<MapRef>(null);
   const camera = useRef<CameraRef>(null);
   const safeArea = useSafeAreaInsets();
-  const insets = useMemo(() => ({ ...NO_INSETS, ...mapPadding }), [mapPadding]);
-  const size = useRef({ width: 0, height: 0 });
-  const [start] = useState(() => initialRegion ? { bounds: regionBox(initialRegion) } : undefined);
+  const insets: MapInsets = { ...NO_INSETS, ...mapPadding };
+  const layout = useRef<{ size: MapSize; insets: MapInsets }>({ size: { width: 0, height: 0 }, insets });
+  useLayoutEffect(() => { layout.current.insets = insets; });
+  const [start, setStart] = useState<{ center: [number, number]; zoom: number } | null>(null);
   const ready = useRef(false);
   // On Android a tap on controls above the map also reaches MapLibre. React Native knows the
   // touched view, so only touches that began on the map itself count as map presses.
@@ -146,34 +148,42 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
   const [covered, setCovered] = useState(true);
   const mapStyle = useMemo(() => offlineMapStyle(packs, pack => offlineMapDirectory(pack).uri), [packs]);
 
-  useImperativeHandle(ref, () => ({
-    animateToRegion: (next: Region, duration = 500) =>
-      camera.current?.fitBounds(regionBox(next), { duration, easing: 'ease' }),
-    fitToCoordinates: (coordinates: LatLng[], options) => {
-      if (!coordinates.length) return;
-      camera.current?.fitBounds(coordinatesBox(coordinates), {
-        padding: options?.edgePadding, duration: options?.animated === false ? 0 : 500, easing: 'ease',
-      });
-    },
-    animateCamera: async (next: Partial<AppCamera>, options?: { duration?: number }) => {
-      const current = await map.current?.getViewState();
-      if (!current) return;
+  useImperativeHandle(ref, () => {
+    const show = (box: ReturnType<typeof regionBox>, padding: MapInsets, duration: number) => {
+      const { size, insets } = layout.current;
+      if (!size.width || !size.height) return;
+      // Like the online maps, showing a region also turns the map back to north.
       camera.current?.easeTo({
-        center: next.center ? [next.center.longitude, next.center.latitude] : current.center,
-        zoom: next.zoom === undefined ? current.zoom : fromAppZoom(next.zoom),
-        bearing: next.heading ?? current.bearing, pitch: next.pitch ?? current.pitch, duration: options?.duration ?? 500,
+        ...cameraForBox(box, size, { top: insets.top + padding.top, right: insets.right + padding.right,
+          bottom: insets.bottom + padding.bottom, left: insets.left + padding.left }, OFFLINE_MAP_MIN_ZOOM, MAX_ZOOM),
+        bearing: 0, pitch: 0, duration, easing: 'ease',
       });
-    },
-    getCamera: async () => {
-      const current = await map.current?.getViewState();
-      if (!current) throw new Error('Karte ist noch nicht bereit.');
-      return { center: { longitude: current.center[0], latitude: current.center[1] }, zoom: toAppZoom(current.zoom),
-        heading: current.bearing, pitch: current.pitch, altitude: 0 };
-    },
-  } as Partial<MapView> as MapView), []);
+    };
+    return {
+      animateToRegion: (next: Region, duration = 500) => show(regionBox(next), NO_INSETS, duration),
+      fitToCoordinates: (coordinates: LatLng[], options) => {
+        if (coordinates.length) show(coordinatesBox(coordinates), { ...NO_INSETS, ...options?.edgePadding }, options?.animated === false ? 0 : 500);
+      },
+      animateCamera: async (next: Partial<AppCamera>, options?: { duration?: number }) => {
+        const current = await map.current?.getViewState();
+        if (!current) return;
+        camera.current?.easeTo({
+          center: next.center ? [next.center.longitude, next.center.latitude] : current.center,
+          zoom: next.zoom === undefined ? current.zoom : fromAppZoom(next.zoom),
+          bearing: next.heading ?? current.bearing, pitch: next.pitch ?? current.pitch, duration: options?.duration ?? 500,
+        });
+      },
+      getCamera: async () => {
+        const current = await map.current?.getViewState();
+        if (!current) throw new Error('Karte ist noch nicht bereit.');
+        return { center: { longitude: current.center[0], latitude: current.center[1] }, zoom: toAppZoom(current.zoom),
+          heading: current.bearing, pitch: current.pitch, altitude: 0 };
+      },
+    } as Partial<MapView> as MapView;
+  }, []);
 
   function report({ center, zoom, userInteraction }: ViewStateChangeEvent, complete: boolean) {
-    const next = visibleRegion({ longitude: center[0], latitude: center[1] }, zoom, size.current, insets);
+    const next = visibleRegion(center, zoom, layout.current.size, layout.current.insets);
     const details = { isGesture: userInteraction };
     if (!complete) { onRegionChange?.(next, details); return; }
     setCovered(isCoveredByPacks(packs, next.latitude, next.longitude, zoom));
@@ -181,14 +191,17 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
   }
 
   return (
-    <View style={[style, styles.clip]} onLayout={({ nativeEvent }) => { size.current = nativeEvent.layout; }}
-      onTouchStart={() => { touchedAt.current = Date.now(); }} testID="offline-map-surface">
+    <View style={[style, styles.clip]} onLayout={({ nativeEvent: { layout: { width, height } } }) => {
+      layout.current.size = { width, height };
+      if (!start && width && height) {
+        setStart(cameraForBox(regionBox(initialRegion ?? HARZ_REGION), { width, height }, insets, OFFLINE_MAP_MIN_ZOOM, MAX_ZOOM));
+      }
+    }} onTouchStart={() => { touchedAt.current = Date.now(); }} testID="offline-map-surface">
       <OfflineMapContext.Provider value={registry}>
-        <MapLibreMap
+        {start ? <MapLibreMap
           ref={map}
           mapStyle={mapStyle}
           style={StyleSheet.absoluteFill}
-          contentInset={insets}
           attribution={false} logo={false} compass={false}
           dragPan={interactive} touchZoom={interactive} doubleTapZoom={interactive} touchRotate={interactive} touchPitch={interactive}
           onDidFinishLoadingStyle={() => {
@@ -209,7 +222,7 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
           <MapFeatures isOwnTouch={isOwnTouch} registry={registry} />
           {showsUserLocation ? <UserLocation accuracy /> : null}
           {showsUserLocation && onUserLocationChange ? <PositionReporter onChange={onUserLocationChange} /> : null}
-        </MapLibreMap>
+        </MapLibreMap> : null}
         {children}
       </OfflineMapContext.Provider>
       {interactive && (failed || !covered) ? (

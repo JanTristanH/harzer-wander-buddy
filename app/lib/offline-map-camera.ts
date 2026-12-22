@@ -25,16 +25,42 @@ export function coordinatesBox(coordinates: LatLng[]): LngLatBox {
   return box;
 }
 
+const TILE_SIZE = 512;
+const mercatorX = (longitude: number) => (longitude + 180) / 360;
+const mercatorY = (latitude: number) => (1 - Math.asinh(Math.tan(latitude * Math.PI / 180)) / Math.PI) / 2;
+const longitudeAt = (x: number) => x * 360 - 180;
+const latitudeAt = (y: number) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
+const visibleSize = (size: MapSize, insets: MapInsets) => ({
+  width: Math.max(1, size.width - insets.left - insets.right),
+  height: Math.max(1, size.height - insets.top - insets.bottom),
+});
+
+/**
+ * Camera that shows a box between the insets. Computed here instead of passing the insets to
+ * MapLibre, because a changed inset reaches the native map later than a camera command.
+ */
+export function cameraForBox([west, south, east, north]: LngLatBox, size: MapSize, insets: MapInsets, minZoom: number, maxZoom: number) {
+  const visible = visibleSize(size, insets);
+  const left = mercatorX(west), right = mercatorX(east), top = mercatorY(north), bottom = mercatorY(south);
+  const zoom = Math.max(minZoom, Math.min(maxZoom,
+    Math.log2(Math.min(visible.width / (right - left), visible.height / (bottom - top)) / TILE_SIZE)));
+  const world = TILE_SIZE * 2 ** zoom;
+  const center: [longitude: number, latitude: number] = [
+    longitudeAt((left + right) / 2 + (insets.right - insets.left) / 2 / world),
+    latitudeAt((top + bottom) / 2 + (insets.bottom - insets.top) / 2 / world),
+  ];
+  return { center, zoom };
+}
+
 /** The visible region between the insets, as Google and Apple Maps report it. */
-export function visibleRegion(center: LatLng, zoom: number, size: MapSize, insets: MapInsets): Region {
-  const world = 512 * 2 ** zoom;
-  const width = Math.max(1, size.width - insets.left - insets.right);
-  const height = Math.max(1, size.height - insets.top - insets.bottom);
-  const y = (1 - Math.asinh(Math.tan(center.latitude * Math.PI / 180)) / Math.PI) / 2;
-  const latitudeAt = (value: number) => Math.atan(Math.sinh(Math.PI * (1 - 2 * value))) * 180 / Math.PI;
+export function visibleRegion([longitude, latitude]: [number, number], zoom: number, size: MapSize, insets: MapInsets): Region {
+  const world = TILE_SIZE * 2 ** zoom;
+  const { width, height } = visibleSize(size, insets);
+  const x = mercatorX(longitude) - (insets.right - insets.left) / 2 / world;
+  const y = mercatorY(latitude) - (insets.bottom - insets.top) / 2 / world;
   return {
-    latitude: center.latitude,
-    longitude: center.longitude,
+    latitude: latitudeAt(y),
+    longitude: longitudeAt(x),
     latitudeDelta: latitudeAt(y - height / 2 / world) - latitudeAt(y + height / 2 / world),
     longitudeDelta: width / world * 360,
   };

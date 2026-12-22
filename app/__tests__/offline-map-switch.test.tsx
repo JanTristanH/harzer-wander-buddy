@@ -13,7 +13,7 @@ jest.mock('@/lib/offline-map-store', () => ({ useOfflineMaps: () => ({ packs: mo
 jest.mock('@/lib/offline-map-storage', () => ({ offlineMapDirectory: (pack: { id: string }) => ({ uri: `file:///maps/${pack.id}` }) }));
 jest.mock('@/lib/preview-diagnostics', () => ({ isPreviewMapBlocked: false, recordPreviewEvent: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
-/* eslint-disable @typescript-eslint/no-require-imports */
+/* eslint-disable @typescript-eslint/no-require-imports, react/display-name */
 jest.mock('react-native-maps', () => {
   const { View } = require('react-native');
   const component = (testID: string) => (props: object) => <View {...props} testID={testID} />;
@@ -25,7 +25,7 @@ jest.mock('@maplibre/maplibre-react-native', () => {
   return { Map: component('offline-map'), Camera: component('camera'), GeoJSONSource: component(), Images: () => null, Layer: () => null,
     Marker: component('offline-view-marker'), UserLocation: () => null, useCurrentPosition: () => undefined };
 }, { virtual: true });
-/* eslint-enable @typescript-eslint/no-require-imports */
+/* eslint-enable @typescript-eslint/no-require-imports, react/display-name */
 
 const initialRegion = { latitude: 51.79, longitude: 10.63, latitudeDelta: 0.1, longitudeDelta: 0.1 };
 const moved = { latitude: 51.8, longitude: 10.61, latitudeDelta: 0.02, longitudeDelta: 0.02 };
@@ -65,8 +65,10 @@ it('keeps the region, markers, selection and route when the network goes away an
   await wait(1500);
 
   expect(view.queryByTestId('online-map')).toBeNull();
-  const [west, , east] = view.getByTestId('camera').props.initialViewState.bounds;
-  expect([west, east]).toEqual([expect.closeTo(10.6), expect.closeTo(10.62)]);
+  fireEvent(view.getByTestId('offline-map-surface'), 'layout', { nativeEvent: { layout: { width: 400, height: 800 } } });
+  await wait(0);
+  const { center } = view.getByTestId('camera').props.initialViewState;
+  expect(center).toEqual([expect.closeTo(moved.longitude), expect.closeTo(moved.latitude)]);
   const [pin] = features(view, 'hwb-pins');
   expect(pin.properties.selected).toBe(true);
   expect(features(view, 'hwb-lines').map((line: GeoJSON.Feature) => line.properties!.width)).toEqual([5, 7]);
