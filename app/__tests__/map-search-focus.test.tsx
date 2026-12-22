@@ -177,6 +177,36 @@ describe('Map search combined with filters', () => {
   });
 });
 
+describe('Map selection when filters change', () => {
+  const sheet = () => screen.queryByLabelText('209 • Moltkewarte. Details öffnen');
+
+  const filterOption = (name: string) => within(screen.getByTestId('map-filter-options')).getByRole('button', { name });
+
+  function selectStampAndOpenFilters() {
+    render(<MapScreen />);
+    search('209');
+    fireEvent.press(screen.getByText('209 • Moltkewarte'));
+    expect(sheet()).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Kartenfilter öffnen'));
+  }
+
+  it('closes the sheet for good when a filter hides the selected stamp', () => {
+    selectStampAndOpenFilters();
+    fireEvent.press(filterOption('Besucht'));
+    expect(sheet()).toBeNull();
+
+    fireEvent.press(screen.getByText(/^(Alle Filter entfernen|Alles zurücksetzen)$/));
+    expect(sheet()).toBeNull();
+  });
+
+  it('keeps the sheet while the selected stamp still matches', () => {
+    selectStampAndOpenFilters();
+    fireEvent.press(filterOption('Unbesucht'));
+    fireEvent.press(screen.getByLabelText('Parkplätze anzeigen'));
+    expect(sheet()).toBeTruthy();
+  });
+});
+
 describe('Map orientation reset', () => {
   const resetButton = () => screen.queryByLabelText('Kartenausrichtung zurücksetzen');
   const moveCamera = async (camera: { heading: number; pitch: number }) => {
