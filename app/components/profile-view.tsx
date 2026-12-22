@@ -1,6 +1,6 @@
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import { AppColors, BuddyColors, Layout, Radii } from '@/constants/theme';
-import { BackButton, BuddyBackdrop, PageButton } from '@/components/page-shell';
+import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -21,6 +21,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
+import { DetailTabs, type DetailTab } from '@/components/detail-tabs';
 import { FriendsList } from '@/components/friends-list';
 import { ProfileImageViewer } from '@/components/profile-image-viewer';
 import { BadgeTitle } from '@/components/badge-title';
@@ -32,7 +33,6 @@ import { badgeTitle } from '@/lib/badge-types';
 import { AdvancedSettings } from '@/components/profile/advanced-settings';
 import { InstallAppBanner } from '@/components/profile/install-app-banner';
 import { TechnicalDetails } from '@/components/profile/technical-details';
-import { ProfileTimelineSummarySection } from '@/components/profile-timeline-summary-section';
 import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
 import { StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { useAuth } from '@/lib/auth';
@@ -54,7 +54,6 @@ type HeaderAction =
 type ProfileActionCard =
   | {
       type: 'friendship';
-      statusLabel: string;
       toggleLabel: string;
       value: boolean;
       busy?: boolean;
@@ -74,6 +73,19 @@ type ProfileActionCard =
       muted?: boolean;
       busy?: boolean;
     };
+
+type ProfileTab = 'overview' | 'stamps' | 'settings';
+
+const OWN_TABS: readonly DetailTab<ProfileTab>[] = [
+  { key: 'overview', label: 'Übersicht' },
+  { key: 'stamps', label: 'Stempel' },
+  { key: 'settings', label: 'Einstellungen' },
+];
+
+const FRIEND_TABS: readonly DetailTab<ProfileTab>[] = [
+  { key: 'overview', label: 'Übersicht' },
+  { key: 'stamps', label: 'Stempelvergleich' },
+];
 
 type StampChip = {
   key: string;
@@ -109,7 +121,8 @@ export type ProfileViewModel = {
     value: string;
   }[];
   actionCard?: ProfileActionCard;
-  primaryComparisonEntry?: boolean;
+  /** Set when visits are not shared; replaces every visit-based section with this one hint. */
+  visitsHiddenText?: string;
   achievements?: {
     id: string;
     label: string;
@@ -121,8 +134,6 @@ export type ProfileViewModel = {
   timeline?: {
     thisWeek: ProfileVisitEntry[];
     thisMonth: ProfileVisitEntry[];
-    weekEmptyText?: string;
-    monthEmptyText?: string;
     onOpenAll?: () => void;
   };
   friendSummary?: {
@@ -157,6 +168,8 @@ export type ProfileViewModel = {
     key: string;
     label: string;
     onPress: () => void;
+    /** Tab that lists the action; without it the action stays below every tab. */
+    tab?: ProfileTab;
   }[];
   hapticSettings?: {
     value: HapticStrength;
@@ -460,17 +473,6 @@ export function ProfileLoadingState({ label, onBack }: { label: string; onBack?:
           <SkeletonFriendRow />
         </View>
 
-        <View style={styles.section}>
-          <SkeletonBlock height={18} radius={9} tone="strong" width="44%" />
-          <View style={styles.skeletonChipRow}>
-            <SkeletonBlock height={34} radius={999} width={120} />
-            <SkeletonBlock height={34} radius={999} width={116} />
-            <SkeletonBlock height={34} radius={999} width={84} />
-          </View>
-          <SkeletonVisitRow />
-          <SkeletonVisitRow />
-        </View>
-
         <Text style={styles.helperText}>{label}</Text>
       </ScrollView>
     </SafeAreaView>
@@ -509,9 +511,11 @@ export function ProfileView({
   const avatar = useProfileAvatarLayout(selectedFrame);
   const selectedTitle = badgeTitle(badges.data);
   const actionCard = data.actionCard;
-  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [selectedTab, setSelectedTab] = useState<ProfileTab>('overview');
   const own = data.mode === 'self';
-  const showComparisonEntry = !own && data.primaryComparisonEntry && !comparisonOpen;
+  const visitsHidden = Boolean(data.visitsHiddenText);
+  const activeTab = visitsHidden ? 'overview' : selectedTab;
+  const footerButtons = data.footerButtons?.filter((button) => !button.tab || button.tab === activeTab) ?? [];
   const [showAllVisits, setShowAllVisits] = useState(false);
   const [showAllFriends, setShowAllFriends] = useState(false);
   const [showAllStamps, setShowAllStamps] = useState(false);
@@ -648,7 +652,11 @@ export function ProfileView({
 
         {data.refreshHint ? <Text style={styles.refreshHint}>{data.refreshHint}</Text> : null}
 
-        <View style={styles.statsCard}>
+        {visitsHidden ? (
+          <View style={styles.section}>
+            <Text style={styles.visitsHiddenText}>{data.visitsHiddenText}</Text>
+          </View>
+        ) : <View style={styles.statsCard}>
           {data.showDeferredSkeletons
             ? Array.from({ length: 3 }).map((_, index) => (
                 <View key={`stat-skeleton-${index}`} style={styles.statBlock}>
@@ -663,7 +671,7 @@ export function ProfileView({
                   <Text style={styles.statValue}>{stat.value}</Text>
                 </View>
               ))}
-        </View>
+        </View>}
 
         {data.showDeferredSkeletons ? (
           <View style={styles.actionCard}>
@@ -678,9 +686,6 @@ export function ProfileView({
             {actionCard.type === 'friendship' ? (
               <>
                 <View style={styles.actionCardStack}>
-                  <View style={styles.statusTile}>
-                    <Text style={styles.statusTileLabel}>{actionCard.statusLabel}</Text>
-                  </View>
                   {actionCard.groupLabel && actionCard.onGroupToggle ? (
                     <Pressable
                       accessibilityRole="button"
@@ -689,19 +694,19 @@ export function ProfileView({
                       onPress={actionCard.onGroupToggle}
                       style={({ pressed }) => [
                         styles.groupButton,
-                        actionCard.groupSelected && styles.groupButtonSelected,
+                        !actionCard.groupSelected && styles.groupButtonPrimary,
                         actionCard.groupDisabled && styles.actionPrimaryButtonDisabled,
                         pressed && styles.pressed,
                       ]}>
                       <Feather
-                        color={actionCard.groupSelected ? '#f5f3ee' : '#2e6b4b'}
+                        color={actionCard.groupSelected ? '#2e6b4b' : '#f5f3ee'}
                         name={actionCard.groupSelected ? 'user-minus' : 'user-plus'}
                         size={18}
                       />
                       <Text
                         style={[
                           styles.groupButtonLabel,
-                          actionCard.groupSelected && styles.groupButtonLabelSelected,
+                          !actionCard.groupSelected && styles.groupButtonLabelPrimary,
                         ]}>
                         {actionCard.groupLabel}
                       </Text>
@@ -759,32 +764,11 @@ export function ProfileView({
           </View>
         ) : null}
 
-        {showComparisonEntry ? (
-          <PageButton label="Stempelvergleich öffnen" variant="primary" onPress={() => setComparisonOpen(true)} />
-        ) : !own && (
-          <View accessibilityRole="tablist" style={styles.profileTabs}>
-            {['Übersicht', 'Stempelvergleich'].map((label, index) => {
-              const selected = comparisonOpen === (index === 1);
-              return (
-                <Pressable
-                  key={label}
-                  accessibilityLabel={label}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected }}
-                  aria-selected={selected}
-                  onPress={() => setComparisonOpen(index === 1)}
-                  style={[styles.countChip, styles.profileTab, selected && styles.countChipSelected]}>
-                  {selected ? <Feather accessible={false} name="check" size={14} color={BuddyColors.accent} /> : null}
-                  <Text style={[styles.countChipLabel, selected && styles.countChipLabelActive]}>
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+        {visitsHidden ? null : (
+          <DetailTabs active={activeTab} onSelect={setSelectedTab} tabs={own ? OWN_TABS : FRIEND_TABS} />
         )}
 
-        {(own || !comparisonOpen) && <>
+        {activeTab === 'overview' && <>
         <BadgeProfileSection album={badges.data} error={badges.error} own={data.mode === 'self'} />
         {data.achievements && data.achievements.length > 0 ? (
           <ProfileSection title="Erfolge & Meilensteine">
@@ -799,7 +783,12 @@ export function ProfileView({
           </ProfileSection>
         ) : null}
 
-        <ProfileSection title="Letzte Besuche">
+        {visitsHidden ? null : <ProfileSection title="Letzte Besuche">
+          {data.timeline && data.latestVisits.length > 0 ? (
+            <Text style={styles.emptyText}>
+              Diese Woche: {data.timeline.thisWeek.length} {'\u2022'} Dieser Monat: {data.timeline.thisMonth.length}
+            </Text>
+          ) : null}
           {data.showDeferredSkeletons ? (
             <>
               <SkeletonVisitRow />
@@ -836,15 +825,15 @@ export function ProfileView({
           ) : (
             <Text style={styles.emptyText}>{data.latestVisitsEmptyText}</Text>
           )}
-        </ProfileSection>
-
-        {data.timeline ? (
-          <ProfileTimelineSummarySection
-            onOpenAll={data.timeline.onOpenAll}
-            thisMonthCount={data.timeline.thisMonth.length}
-            thisWeekCount={data.timeline.thisWeek.length}
-          />
-        ) : null}
+          {data.timeline?.onOpenAll && data.latestVisits.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={data.timeline.onOpenAll}
+              style={({ pressed }) => [styles.expandListButton, pressed && styles.pressed]}>
+              <Text style={styles.expandListLabel}>Alle Besuche</Text>
+            </Pressable>
+          ) : null}
+        </ProfileSection>}
 
         {data.friendSummary ? (
           <ProfileSection title="Freunde">
@@ -912,7 +901,7 @@ export function ProfileView({
 
         </>}
 
-        {(own || comparisonOpen) && <ProfileSection title={data.stampsTitle || 'Stempelstellen'}>
+        {activeTab === 'stamps' && <ProfileSection title={data.stampsTitle || 'Stempelstellen'}>
           {data.showDeferredSkeletons ? (
             <>
               <View style={styles.skeletonChipRow}>
@@ -1036,7 +1025,7 @@ export function ProfileView({
           ) : null}
         </ProfileSection>}
 
-        {hapticSettings ? (
+        {activeTab === 'settings' && hapticSettings ? (
           <ProfileSection title="Vibration">
             <View style={styles.hapticChipRow}>
               {hapticSettings.options.map((option) => {
@@ -1064,14 +1053,14 @@ export function ProfileView({
           </ProfileSection>
         ) : null}
 
-        {data.mode === 'self' && Platform.OS === 'web' ? <AdvancedSettings /> : null}
+        {activeTab === 'settings' && Platform.OS === 'web' ? <AdvancedSettings /> : null}
 
-        {data.mode === 'self' ? <TechnicalDetails /> : null}
+        {activeTab === 'settings' ? <TechnicalDetails /> : null}
 
-        {data.footerButtons?.length ? (
+        {footerButtons.length ? (
           <View style={styles.footerButtonStack}>
             <View style={styles.footerList}>
-              {data.footerButtons.filter((button) => button.tone !== 'danger').map((button, index) => (
+              {footerButtons.filter((button) => button.tone !== 'danger').map((button, index) => (
                 <Pressable
                   key={button.key}
                   accessibilityRole="button"
@@ -1087,7 +1076,7 @@ export function ProfileView({
                 </Pressable>
               ))}
             </View>
-            {data.footerButtons.filter((button) => button.tone === 'danger').map((button) => (
+            {footerButtons.filter((button) => button.tone === 'danger').map((button) => (
               <Pressable
                 key={button.key}
                 accessibilityRole="button"
@@ -1301,21 +1290,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
   },
-  statusTile: {
-    minHeight: 52,
-    borderRadius: 14,
-    backgroundColor: '#2e6b4b',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  statusTileLabel: {
-    color: '#f5f3ee',
-    fontSize: 13,
-    lineHeight: 16,
-    textAlign: 'center',
-  },
   groupButton: {
     minHeight: 52,
     borderRadius: 14,
@@ -1329,7 +1303,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 12,
   },
-  groupButtonSelected: {
+  groupButtonPrimary: {
     backgroundColor: '#2e6b4b',
   },
   groupButtonLabel: {
@@ -1339,7 +1313,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontWeight: '600',
   },
-  groupButtonLabelSelected: {
+  groupButtonLabelPrimary: {
     color: '#f5f3ee',
   },
   toggleTile: {
@@ -1538,8 +1512,6 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     padding: 0,
   },
-  profileTabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  profileTab: { flexGrow: 1, alignItems: 'center' },
   countChip: {
     backgroundColor: AppColors.subtle,
     borderWidth: 1,
@@ -1662,6 +1634,11 @@ const styles = StyleSheet.create({
     color: '#6b7a6b',
     fontSize: 12,
     lineHeight: 16,
+  },
+  visitsHiddenText: {
+    color: BuddyColors.body,
+    fontSize: 15,
+    lineHeight: 23,
   },
   emptyStampState: {
     alignItems: 'center',

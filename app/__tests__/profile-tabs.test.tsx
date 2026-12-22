@@ -30,20 +30,37 @@ test('foreign profiles separate visits and comparison and keep the search across
   expect(screen.getByDisplayValue('Höhe')).toBeTruthy();
 });
 
-test('own profile still shows both sections together', () => {
-  render(<ProfileView data={{ ...data, mode: 'self' }} />);
-  expect(screen.queryByText('Stempelvergleich')).toBeNull();
+test('own profile keeps its actions in the matching tab and admin notices on the first one', () => {
+  render(<ProfileView data={{ ...data, mode: 'self', footerButtons: [
+    { key: 'admin', tab: 'overview', label: 'Admin', badge: '2 offene Meldungen', onPress: jest.fn() },
+    { key: 'logout', tab: 'settings', tone: 'danger', label: 'Ausloggen', onPress: jest.fn() },
+  ] }} />);
   expect(screen.getByText('Keine Besuche')).toBeTruthy();
+  expect(screen.getByText('2 offene Meldungen')).toBeTruthy();
+  expect(screen.queryByText('Keine Stempel')).toBeNull();
+  expect(screen.queryByText('Ausloggen')).toBeNull();
+  fireEvent.press(screen.getByRole('tab', { name: 'Stempel' }));
   expect(screen.getByText('Keine Stempel')).toBeTruthy();
+  fireEvent.press(screen.getByRole('tab', { name: 'Einstellungen' }));
+  expect(screen.getByText('Ausloggen')).toBeTruthy();
+  expect(screen.queryByText('Keine Stempel')).toBeNull();
 });
 
-test('sent requests offer a primary comparison entry and keep long names and visit states accessible', () => {
+test('hidden visits show one hint instead of stats, visits and comparison, even after the comparison was open', () => {
+  const stats = [{ label: 'Besucht', value: '0' }];
+  const { rerender } = render(<ProfileView data={{ ...data, stats }} />);
+  fireEvent.press(screen.getByRole('tab', { name: 'Stempelvergleich' }));
+  rerender(<ProfileView data={{ ...data, stats, visitsHiddenText: 'Nur für Freunde' }} />);
+  expect(screen.getAllByText('Nur für Freunde')).toHaveLength(1);
+  expect(screen.queryByRole('tab')).toBeNull();
+  for (const text of ['Besucht', 'Keine Besuche', 'Keine Stempel']) expect(screen.queryByText(text)).toBeNull();
+});
+
+test('comparison keeps long names and visit states accessible', () => {
   const name = 'Maximiliane von der Eckertalsperre-Harzgebirge';
   render(<ProfileView data={{
     ...data,
     name,
-    primaryComparisonEntry: true,
-    actionCard: { type: 'button', label: 'Zurückrufen', muted: true, onPress: jest.fn() },
     stampChips: [{ key: 'visited', label: 'Besucht 1' }],
     stampItems: [{
       kind: 'compare', stamp: { ID: '1', number: '1', name: 'Eckertalsperre' },
@@ -51,14 +68,10 @@ test('sent requests offer a primary comparison entry and keep long names and vis
     }],
   }} />);
 
-  fireEvent.press(screen.getByRole('button', { name: 'Stempelvergleich öffnen' }));
+  fireEvent.press(screen.getByRole('tab', { name: 'Stempelvergleich' }));
 
-  expect(screen.queryByRole('button', { name: 'Stempelvergleich öffnen' })).toBeNull();
   expect(screen.getByRole('tab', { name: 'Stempelvergleich', selected: true })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Besucht 1', selected: true })).toBeTruthy();
   expect(screen.getByLabelText('Du: nicht besucht')).toBeTruthy();
   expect(screen.getByLabelText(`${name}: besucht`)).toBeTruthy();
-
-  fireEvent.press(screen.getByRole('tab', { name: 'Übersicht' }));
-  expect(screen.getByRole('button', { name: 'Stempelvergleich öffnen' })).toBeTruthy();
 });
