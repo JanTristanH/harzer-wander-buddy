@@ -15,6 +15,8 @@ jest.mock('@/lib/haptics-preferences', () => ({ triggerHaptic: (kind: string) =>
 const mockCreate = jest.fn();
 const mockDelete = jest.fn();
 const mockVisits = jest.fn();
+const mockOwnVisits = jest.fn();
+const mockUpdateDates = jest.fn();
 const mockInvalidate = jest.fn();
 const mockPush = jest.fn();
 const mockGoalParams: { badgeGoal?: string } = {};
@@ -47,10 +49,18 @@ jest.mock('@/components/booklet-scanner', () => ({
     return <Pressable onPress={onClose}><Text>Scanner schließen</Text></Pressable>;
   },
 }));
+jest.mock('@/components/visit-day-field', () => ({
+  VisitDayField: ({ onChange }: { onChange: (day: Date) => void }) => {
+    const { Pressable, Text } = jest.requireActual('react-native');
+    return <Pressable onPress={() => onChange(new Date(2024, 4, 3))}><Text>3. Mai wählen</Text></Pressable>;
+  },
+}));
 jest.mock('@/lib/api', () => ({
   createStamping: (...args: unknown[]) => mockCreate(...args),
   deleteStamping: (...args: unknown[]) => mockDelete(...args),
   fetchOwnStampings: (...args: unknown[]) => mockVisits(...args),
+  fetchOwnVisits: (...args: unknown[]) => mockOwnVisits(...args),
+  updateStampingDates: (...args: unknown[]) => mockUpdateDates(...args),
 }));
 jest.mock('@/lib/queries', () => ({
   useFilteredStampsOverviewQuery: () => ({ data: { stamps: mockStamps, lastVisited: null } }),
@@ -359,7 +369,7 @@ it('disables mutations while offline', async () => {
   mockAuth.mockReturnValue({ isAuthenticated: true, canPerformWrites: false });
   await openScreen();
   hold('open');
-  expect(screen.getByText('Stempeln und Entfernen sind nur online möglich.')).toBeTruthy();
+  expect(screen.getByText('Stempeln, Datum ändern und Entfernen sind nur online möglich.')).toBeTruthy();
   fireEvent.press(screen.getByText('Stempeln (1)'));
   expect(mockCreate).not.toHaveBeenCalled();
 });
@@ -471,4 +481,59 @@ it('reports a local write failure without celebrating or refetching', async () =
   expect(screen.getByText(/1 fehlgeschlagen/)).toBeTruthy();
   expect(mockHaptic).not.toHaveBeenCalledWith('poiAdded');
   expect(mockInvalidate).not.toHaveBeenCalled();
+});
+
+describe('redating selected visits', () => {
+  const visitedAt = new Date(2025, 5, 10, 14, 30).toISOString();
+  const moved = [{ id: 'visit-1', visitedAt: new Date(2024, 4, 3, 14, 30).toISOString() }];
+
+  async function redate() {
+    await openScreen();
+    hold('open');
+    fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
+    await act(async () => { fireEvent.press(screen.getByText('Datum ändern (1)')); });
+    expect(screen.getByText('1 Stelle ohne Besuch bleibt ungestempelt.')).toBeTruthy();
+    expect(mockUpdateDates).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText('3. Mai wählen'));
+    await act(async () => { fireEvent.press(screen.getByText('Übernehmen')); });
+    expect(mockUpdateDates.mock.calls).toEqual([['test-token', moved]]);
+    // Success is reported before the server answers.
+    expect(screen.getByText('1 Besuch auf den 3. Mai 2024 umdatiert.')).toBeTruthy();
+    expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
+  }
+
+  beforeEach(() => {
+    mockOwnVisits.mockResolvedValue(new Map([['open', []], ['visited', [{ ID: 'visit-1', visitedAt }]]]));
+  });
+
+  it('reports success at once and refreshes after the server confirmed', async () => {
+    let confirm!: () => void;
+    mockUpdateDates.mockReturnValue(new Promise<void>((resolve) => { confirm = resolve; }));
+    await redate();
+    expect(mockInvalidate).not.toHaveBeenCalled();
+    await act(async () => { confirm(); });
+    expect(mockInvalidate).toHaveBeenCalled();
+    expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
+  });
+
+  it('withdraws the success and restores the selection when the server refuses', async () => {
+    let refuse!: (error: Error) => void;
+    mockUpdateDates.mockReturnValue(new Promise<void>((_, reject) => { refuse = reject; }));
+    await redate();
+    await act(async () => { refuse(new Error('500')); });
+    expect(screen.getByText('Das Datum konnte nicht gespeichert werden. Bitte erneut versuchen.')).toBeTruthy();
+    expect(screen.queryByText('1 Besuch auf den 3. Mai 2024 umdatiert.')).toBeNull();
+    expect(screen.getByText('2 ausgewählt')).toBeTruthy();
+    expect(mockInvalidate).toHaveBeenCalled();
+  });
+
+  it('leaves places with several visits alone', async () => {
+    mockOwnVisits.mockResolvedValue(new Map([['visited', [{ ID: 'visit-1', visitedAt }, { ID: 'visit-2', visitedAt }]]]));
+    await openScreen();
+    hold('visited');
+    await act(async () => { fireEvent.press(screen.getByText('Datum ändern (1)')); });
+    expect(screen.getByText('Stellen mit mehreren Besuchen lassen sich nicht gemeinsam umdatieren.')).toBeTruthy();
+    expect(screen.queryByText('Übernehmen')).toBeNull();
+    expect(mockUpdateDates).not.toHaveBeenCalled();
+  });
 });
