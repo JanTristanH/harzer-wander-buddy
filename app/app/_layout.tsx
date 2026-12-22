@@ -1,4 +1,5 @@
 import { MotionPreference } from '@/hooks/motion-preference';
+import { MapResumeTracker } from '@/hooks/use-map-resume';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { NativeOfflineNotesProvider } from '@/lib/offline-notes';
 import { StampingSuccessHost } from '@/components/stamping-success-host';
@@ -203,6 +204,7 @@ export default function RootLayout() {
                     <QueryFocusBridge />
                     <CoreOfflineSyncBridge />
                     <OnboardingRouteSync />
+                    <MapResumeTracker />
                   </OfflineVisitStatus>
                 </HikingGroupProvider>
               </NativeOfflineNotesProvider>

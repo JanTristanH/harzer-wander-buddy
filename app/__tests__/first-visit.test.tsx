@@ -2,7 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { renderAsync, screen } from '@testing-library/react-native';
 import IndexScreen from '@/app/index';
 
-const mockAuth = { isAuthenticated: false, isLoading: false, hasCompletedOnboarding: false };
+const mockAuth = {
+  isAuthenticated: false, isLoading: false, hasCompletedOnboarding: false,
+  currentUserProfile: null as { id: string } | null,
+};
+const mockResumeMapRegion = jest.fn((_owner: string) => Promise.resolve(false));
+jest.mock('@/lib/map-resume', () => ({ resumeMapRegion: (owner: string) => mockResumeMapRegion(owner) }));
 jest.mock('@/lib/auth', () => ({ useAuth: () => mockAuth }));
 jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
 jest.mock('expo-router', () => ({
@@ -14,7 +19,8 @@ jest.mock('expo-router', () => ({
 
 beforeEach(async () => {
   await AsyncStorage.clear();
-  mockAuth.isAuthenticated = false;
+  Object.assign(mockAuth, { isAuthenticated: false, hasCompletedOnboarding: false, currentUserProfile: null });
+  mockResumeMapRegion.mockReset().mockResolvedValue(false);
 });
 
 test('first visit offers onboarding', async () => {
@@ -39,4 +45,20 @@ test('storage failure keeps browsing available', async () => {
   jest.spyOn(AsyncStorage, 'getItem').mockRejectedValueOnce(new Error('unavailable'));
   await renderAsync(<IndexScreen />);
   expect(await screen.findByText('/(tabs)')).toBeTruthy();
+});
+
+test('a returning account continues on the map it left', async () => {
+  Object.assign(mockAuth, { isAuthenticated: true, hasCompletedOnboarding: true, currentUserProfile: { id: 'anna' } });
+  mockResumeMapRegion.mockResolvedValue(true);
+  await renderAsync(<IndexScreen />);
+  expect(await screen.findByText('/(tabs)/map')).toBeTruthy();
+  expect(mockResumeMapRegion).toHaveBeenCalledWith('anna');
+});
+
+test.each([true, false])('onboarding wins over a stored map (signed in: %s)', async (isAuthenticated) => {
+  Object.assign(mockAuth, { isAuthenticated, currentUserProfile: isAuthenticated ? { id: 'anna' } : null });
+  mockResumeMapRegion.mockResolvedValue(true);
+  await renderAsync(<IndexScreen />);
+  expect(await screen.findByText('/onboarding')).toBeTruthy();
+  expect(mockResumeMapRegion).not.toHaveBeenCalled();
 });

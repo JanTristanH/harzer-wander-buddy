@@ -4,7 +4,9 @@ import { isStaticWebsite } from '@/lib/static-website';
 import { Redirect } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import { useMapResumeOwner } from '@/hooks/use-map-resume';
 import { useAuth } from '@/lib/auth';
+import { resumeMapRegion } from '@/lib/map-resume';
 import { BuddyBackdrop } from '@/components/page-shell';
 
 export default function IndexScreen() {
@@ -20,7 +22,23 @@ export default function IndexScreen() {
     return () => { active = false; };
   }, [isLoading, isAuthenticated]);
 
-  if (isLoading || (!isAuthenticated && !isStaticWebsite && firstVisit === null)) {
+  const showOnboarding = isAuthenticated ? !hasCompletedOnboarding : firstVisit;
+  const owner = useMapResumeOwner();
+  // Only a start that would open the list may continue on the map instead.
+  const canResumeMap = owner !== null && showOnboarding === false;
+  const [resumesMap, setResumesMap] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!canResumeMap || !owner) return;
+    let active = true;
+    void resumeMapRegion(owner).then((resumes) => { if (active) setResumesMap(resumes); });
+    return () => { active = false; };
+  }, [canResumeMap, owner]);
+
+  if (
+    isLoading ||
+    (!isAuthenticated && !isStaticWebsite && firstVisit === null) ||
+    (canResumeMap && resumesMap === null)
+  ) {
     return (
       <View style={styles.loadingShell}>
         <BuddyBackdrop />
@@ -33,8 +51,7 @@ export default function IndexScreen() {
     );
   }
 
-  const showOnboarding = isAuthenticated ? !hasCompletedOnboarding : firstVisit;
-  return <Redirect href={showOnboarding ? '/onboarding' : '/(tabs)'} />;
+  return <Redirect href={showOnboarding ? '/onboarding' : resumesMap ? '/(tabs)/map' : '/(tabs)'} />;
 }
 
 const styles = StyleSheet.create({
