@@ -1163,6 +1163,20 @@ export default function MapScreen() {
     }
   }, [allItems, selectedItemId]);
 
+  // Close the sheet when a changed filter hides the selected point. Only filter changes count: a stamp
+  // visited while "Unbesucht" is active keeps its sheet, and so does parking hidden by the zoom level.
+  const filterKey = JSON.stringify([stampType, stampTheme, visitFilter, showStamps, showParking, badgeGoalId]);
+  const checkedFilterKeyRef = useRef(filterKey);
+  useEffect(() => {
+    if (checkedFilterKeyRef.current === filterKey) return;
+    checkedFilterKeyRef.current = filterKey;
+    if (!selectedItem) return;
+    const matchesFilters = selectedItem.kind === 'parking'
+      ? showParking
+      : filterMatchingStampItems.some((item) => item.id === selectedItem.id);
+    if (!matchesFilters) setSelectedItemId(null);
+  }, [filterKey, filterMatchingStampItems, selectedItem, showParking]);
+
   useEffect(() => {
     if (!selectedItem) {
       setSelectionSheetMode('expanded');
