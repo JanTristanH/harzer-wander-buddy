@@ -28,6 +28,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { EmperorProfileExample } from '@/components/emperor-profile-example';
 import { LegalLinks } from '@/components/legal-links';
 import { OnboardingBuddy } from '@/components/onboarding-buddy';
 import { FriendsList } from '@/components/friends-list';
@@ -845,6 +846,7 @@ export default function OnboardingScreen() {
                 onPress={() => setScanning(true)} variant="secondary" />
               <Text style={styles.inputHint}>Kein Problem, wenn nicht: Den Import kannst du jederzeit später im Profil oder in der Stempelliste nachholen.</Text>
             </View> : null}
+            {step === 'booklet' ? <EmperorProfileExample /> : null}
             {isAuthenticated && isPlanStep && !includeProfile ? <View style={styles.inputCard}>
               <Text style={styles.cardTitle}>Schon Stempel gesammelt?</Text>
               <Text style={styles.cardCopy}>Übernimm sie aus deinem Wanderpass. Das geht auch später im Profil.</Text>

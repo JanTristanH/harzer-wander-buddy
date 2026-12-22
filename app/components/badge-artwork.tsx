@@ -1,5 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
-import { Image } from 'expo-image';
+import { Image, type ImageSource } from 'expo-image';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { BadgeEntry } from '@/lib/badge-types';
@@ -144,7 +144,8 @@ export function ProfileAvatar({
 }: {
   frame?: string;
   size: number;
-  image?: string;
+  /** Stored picture of a profile, or a bundled image. */
+  image?: string | ImageSource | number;
   initials?: string;
   color?: string;
   showEmptyFrame?: boolean;
@@ -167,7 +168,7 @@ export function ProfileAvatar({
           <Image
             cachePolicy="disk"
             contentFit="cover"
-            source={buildAuthenticatedImageSource(image, accessToken, { width: 256 })}
+            source={typeof image === 'string' ? buildAuthenticatedImageSource(image, accessToken, { width: 256 }) : image}
             style={StyleSheet.absoluteFill}
           />
         ) : initials ? (
