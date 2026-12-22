@@ -52,6 +52,9 @@ export const BuddyColors = {
   link: '#2F6B49',
 } as const;
 
+/** Matches the native splash background in app.json. */
+export const LaunchBackground = '#e8e7de';
+
 export const Spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24 } as const;
 export const Radii = { small: 8, sm: 12, card: 16, discovery: 22, sheet: 24, pill: 999 } as const;
 export const Layout = { touchTarget: 48, contentWidth: 720 } as const;

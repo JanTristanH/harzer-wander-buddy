@@ -2,6 +2,7 @@ import { MotionPreference } from '@/hooks/motion-preference';
 import { MapResumeTracker } from '@/hooks/use-map-resume';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { NativeOfflineNotesProvider } from '@/lib/offline-notes';
+import { LaunchScreenHost } from '@/components/launch-screen';
 import { StampingSuccessHost } from '@/components/stamping-success-host';
 import {
   focusManager,
@@ -209,6 +210,7 @@ export default function RootLayout() {
                 </HikingGroupProvider>
               </NativeOfflineNotesProvider>
             </NativeOfflineVisitsProvider>
+            <LaunchScreenHost />
             <StampingSuccessHost />
             <AppAnnouncementSession />
           </AuthProvider>
