@@ -275,4 +275,40 @@ describe('web map primitives', () => {
     await act(async () => { await setMapStylePreference('standard'); });
   });
 
+  it('moves the credits above whatever covers the map bottom and back', () => {
+    const values = new Map<string, string>();
+    const container = { style: {
+      setProperty: (name: string, value: string) => values.set(name, value),
+      removeProperty: (name: string) => values.delete(name),
+    } };
+    const map = {
+      getContainer: () => container, invalidateSize: jest.fn(), scrollWheelZoom: { enable: jest.fn() },
+      getBounds: () => ({ getNorth: () => 52, getSouth: () => 51, getEast: () => 11, getWest: () => 10 }),
+      getCenter: () => ({ lat: 51.5, lng: 10.5 }), getZoom: () => 10,
+    };
+    const listeners = ['addEventListener', 'removeEventListener'] as const;
+    const originals = listeners.map(key => Object.getOwnPropertyDescriptor(window, key));
+    const view = render(<MapView attributionPlacement="below-zoom" />);
+    try {
+      Object.assign(window, { addEventListener: jest.fn(), removeEventListener: jest.fn() });
+      const props = mockMapContainer.mock.calls[mockMapContainer.mock.calls.length - 1][0] as { children: React.ReactNode };
+      const bridge = React.Children.toArray(props.children).find((child) => React.isValidElement(child) &&
+        typeof child.type === 'function' && child.type.name === 'MapInstanceBridge') as React.ReactElement<{ onMapReady: (map: unknown) => void }>;
+      act(() => bridge.props.onMapReady(map));
+      expect(values.has('--hwb-attribution-bottom')).toBe(false);
+
+      view.rerender(<MapView attributionPlacement="below-zoom" attributionBottomOffset={286} />);
+      expect(values.get('--hwb-attribution-bottom')).toBe('286px');
+
+      view.rerender(<MapView attributionPlacement="below-zoom" />);
+      expect(values.has('--hwb-attribution-bottom')).toBe(false);
+    } finally {
+      view.unmount();
+      listeners.forEach((key, index) => {
+        const original = originals[index];
+        if (original) Object.defineProperty(window, key, original);
+        else Reflect.deleteProperty(window, key);
+      });
+    }
+  });
 });

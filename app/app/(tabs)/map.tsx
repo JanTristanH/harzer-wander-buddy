@@ -729,6 +729,7 @@ export default function MapScreen() {
   const [isStampSuccessToastVisible, setIsStampSuccessToastVisible] = useState(false);
   const [isGroupStampDialogVisible, setIsGroupStampDialogVisible] = useState(false);
   const [selectedSheetHeight, setSelectedSheetHeight] = useState(0);
+  const [errorBannerHeight, setErrorBannerHeight] = useState(0);
   const [selectionSheetMode, setSelectionSheetMode] = useState<SelectionSheetMode>('expanded');
   const [mapHeading, setMapHeading] = useState(0);
   const [mapPitch, setMapPitch] = useState(0);
@@ -1453,6 +1454,13 @@ export default function MapScreen() {
       : externalSheetHeight > 0
         ? externalSheetHeight + ZOOM_CONTROLS_GAP
         : ZOOM_CONTROLS_GAP);
+  // Keep the web map credits visible above whatever covers the map bottom.
+  const attributionBottomOffset =
+    selectedItem || selectedExternalPlace
+      ? zoomControlsBottomOffset
+      : error && !data
+        ? sheetBottomOffset + errorBannerHeight + ZOOM_CONTROLS_GAP
+        : undefined;
   const filterPopoverWidth = useMemo(() => Math.min(300, Math.max(windowWidth - 32, 0)), [windowWidth]);
   const topOverlayContentOffset =
     insets.top + MAP_TOP_CONTROLS_TOP + topControlsHeight + MAP_TOP_CONTROLS_CLEARANCE;
@@ -2276,6 +2284,7 @@ export default function MapScreen() {
       />
       <MapView
         attributionPlacement="below-zoom"
+        attributionBottomOffset={attributionBottomOffset}
         ref={mapRef}
         initialRegion={initialRegion}
         onMapReady={() => {
@@ -2574,7 +2583,9 @@ export default function MapScreen() {
         ) : null}
 
         {error && !data ? (
-          <View style={[styles.mapBanner, { bottom: sheetBottomOffset }]}>
+          <View
+            onLayout={(event) => setErrorBannerHeight(event.nativeEvent.layout.height)}
+            style={[styles.mapBanner, { bottom: sheetBottomOffset }]}>
             <Text style={styles.mapBannerTitle}>Karte konnte nicht geladen werden</Text>
             <Text style={styles.errorBannerBody}>{error.message}</Text>
           </View>

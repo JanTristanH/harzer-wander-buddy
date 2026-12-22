@@ -3,6 +3,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 
 import MapScreen from '@/app/(tabs)/map';
+import { getMapSheetBottomOffset } from '@/lib/tab-bar-layout';
 
 const mockPlace = {
   placeId: 'goslar', name: 'Goslar Markt', formattedAddress: 'Markt, Goslar', latitude: 51.9, longitude: 10.4,
@@ -11,6 +12,7 @@ const mockAnimateToRegion = jest.fn();
 const mockAnimateCamera = jest.fn();
 const mockGetCamera = jest.fn();
 let mockCompleteRegionChange: (region: object) => void;
+const mockAttributionBottomOffset = jest.fn();
 
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
@@ -22,9 +24,10 @@ jest.mock('@tanstack/react-query', () => ({
 jest.mock('@/components/maps/map-primitives', () => {
   const mockReact = jest.requireActual('react');
   const { View } = jest.requireActual('react-native');
-  const MockMap = mockReact.forwardRef(({ children, onRegionChangeComplete }: {
-    children?: React.ReactNode; onRegionChangeComplete: typeof mockCompleteRegionChange;
+  const MockMap = mockReact.forwardRef(({ children, attributionBottomOffset, onRegionChangeComplete }: {
+    children?: React.ReactNode; attributionBottomOffset?: number; onRegionChangeComplete: typeof mockCompleteRegionChange;
   }, ref: React.Ref<unknown>) => {
+    mockAttributionBottomOffset(attributionBottomOffset);
     mockCompleteRegionChange = onRegionChangeComplete;
     mockReact.useImperativeHandle(ref, () => ({
       animateToRegion: mockAnimateToRegion, animateCamera: mockAnimateCamera, getCamera: mockGetCamera,
@@ -206,5 +209,21 @@ describe('Map orientation reset', () => {
 
     fireEvent(controls, 'layout', { nativeEvent: { layout: { height: 140 } } });
     expect(resetTop()).toBeGreaterThanOrEqual(controlsTop + 140);
+  });
+});
+
+describe('Map credits', () => {
+  it('stay above an open stamp sheet and return to their place when it closes', () => {
+    render(<MapScreen />);
+    expect(mockAttributionBottomOffset).toHaveBeenLastCalledWith(undefined);
+
+    search('Moltkewarte');
+    fireEvent.press(screen.getByText('209 • Moltkewarte'));
+    const sheet = screen.getByLabelText('209 • Moltkewarte. Details öffnen').parent!.parent!;
+    fireEvent(sheet, 'layout', { nativeEvent: { layout: { height: 170 } } });
+    expect(mockAttributionBottomOffset.mock.lastCall[0]).toBeGreaterThanOrEqual(getMapSheetBottomOffset(48) + 170);
+
+    fireEvent(searchInput(), 'focus');
+    expect(mockAttributionBottomOffset).toHaveBeenLastCalledWith(undefined);
   });
 });
