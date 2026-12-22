@@ -5,6 +5,11 @@ const ANDROID_NAVBAR_CLEARANCE = 12;
 const TAB_BAR_HEIGHT = 72;
 const MAP_SHEET_GAP = 8;
 const FLOATING_ACTION_GAP = 16;
+// Apple's logo is 16 points tall and rests 10 points above the map's bottom margin.
+const APPLE_LOGO_HEIGHT = 16;
+const APPLE_LOGO_MARGIN = 10;
+const APPLE_LOGO_GAP = 4;
+const APPLE_LOGO_SIDE_PADDING = 16;
 
 export function getTabBarBottomMargin(bottomInset: number) {
   if (Platform.OS === 'android' && bottomInset > 0) {
@@ -20,4 +25,15 @@ export function getFloatingActionBottomOffset(bottomInset: number) {
 
 export function getMapSheetBottomOffset(bottomInset: number) {
   return getTabBarBottomMargin(bottomInset) + TAB_BAR_HEIGHT + MAP_SHEET_GAP;
+}
+
+/**
+ * Map padding (added to the safe area) that places Apple's logo and legal link in
+ * the strip below the tab bar, where neither the bar nor a sheet covers them.
+ * Equal side padding clears the rounded screen corner and keeps the map centered.
+ */
+export function getAppleLogoMapPadding(bottomInset: number) {
+  const bottom = getTabBarBottomMargin(bottomInset) - bottomInset
+    - APPLE_LOGO_GAP - APPLE_LOGO_HEIGHT - APPLE_LOGO_MARGIN;
+  return { top: 0, right: APPLE_LOGO_SIDE_PADDING, bottom, left: APPLE_LOGO_SIDE_PADDING };
 }

@@ -8,6 +8,7 @@ const mockFitToCoordinates = jest.fn();
 const mockRecord = jest.fn();
 const mockStampDetailQuery = jest.fn();
 let mockPlaceholder = false;
+let mockMapPadding: object | undefined;
 let mockParams: { stampId?: string; parkingId?: string } = {};
 
 jest.mock('expo-router', () => ({
@@ -25,8 +26,9 @@ jest.mock('@tanstack/react-query', () => ({
 jest.mock('@/components/maps/map-primitives', () => {
   const mockReact = jest.requireActual('react');
   const { View } = jest.requireActual('react-native');
-  const MockMap = mockReact.forwardRef(({ children, onMapReady }: { children?: React.ReactNode; onMapReady?: () => void }, ref: React.Ref<unknown>) => {
+  const MockMap = mockReact.forwardRef(({ children, mapPadding, onMapReady }: { children?: React.ReactNode; mapPadding?: object; onMapReady?: () => void }, ref: React.Ref<unknown>) => {
     mockReact.useImperativeHandle(ref, () => ({ animateToRegion: mockAnimateToRegion, fitToCoordinates: mockFitToCoordinates }));
+    mockMapPadding = mapPadding;
     const initialOnReady = mockReact.useRef(onMapReady);
     mockReact.useEffect(() => initialOnReady.current?.(), []);
     return <View>{children}</View>;
@@ -140,5 +142,8 @@ describe('Map jump to a requested stamp', () => {
     mockStampDetailQuery.mockReturnValue({ isLoading: false });
     view.rerender(<MapScreen />);
     expect(mockFitToCoordinates).toHaveBeenCalledTimes(1);
+    // MapKit adds both paddings, so the overview must keep the same total inset.
+    expect(mockMapPadding).toEqual({ top: 0, right: 16, bottom: -10, left: 16 });
+    expect(mockFitToCoordinates.mock.calls[0][1].edgePadding).toEqual({ top: 180, right: 64, bottom: 138, left: 32 });
   });
 });
