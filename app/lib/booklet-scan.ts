@@ -303,8 +303,129 @@ export function spreadCorners({ data, width, height }: PhotoPixels, side: number
     { x: x2, y: Math.min(1, y2 + h) }, { x: x1, y: Math.min(1, y1 + h) }];
 }
 
-// `auto` marks a page count still derived from the photo format, not chosen by hand.
-export type Capture = { uri: string; first: string; spread: boolean; auto?: boolean };
+// Share of light paper inside a quad, sampled on a coarse grid.
+function paperShare(pixels: PhotoPixels, corners: Point[]) {
+  const { w, h, paper } = sampler(pixels);
+  const project = pageProjection(corners);
+  let hits = 0;
+  let total = 0;
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 24; x++) {
+      const p = project((x + 0.5) / 24, (y + 0.5) / 32);
+      total++;
+      if (p.x >= 0 && p.y >= 0 && p.x < 1 && p.y < 1 && paper(p.x * w, p.y * h)) hits++;
+    }
+  }
+  return hits / total;
+}
+
+// Whether the upright booklet is a spread, judged by the paper below its heading
+// instead of the photo format: a spread turned into a portrait photo is still a spread.
+// Returns null when the photo does not tell.
+export function bookletSpread(pixels: PhotoPixels) {
+  const single = bookletCorners(pixels, 1)?.[0];
+  const double = bookletCorners(pixels, 2);
+  if (!single || !double) return null;
+  // One page as tall as the whole heading is wide reaches past the paper of a spread.
+  if (paperShare(pixels, single) >= 0.6) return false;
+  return Math.min(...double.map(corners => paperShare(pixels, corners))) >= 0.75 ? true : null;
+}
+
+// Clockwise quarter turns that bring the top edge (first to second corner) of marked
+// pass corners to the top. `aspect` is the photo's width divided by its height.
+export function cornerTurns([a, b]: Point[], aspect: number) {
+  const angle = Math.atan2(b.y - a.y, (b.x - a.x) * aspect) * 180 / Math.PI;
+  return ((-Math.round(angle / 90)) % 4 + 4) % 4;
+}
+
+// Normalized points after turning the photo clockwise by quarter turns.
+export function turnPoints(points: Point[], turns: number) {
+  return points.map(point => {
+    let p = point;
+    for (let i = 0; i < turns % 4; i++) p = { x: 1 - p.y, y: p.x };
+    return p;
+  });
+}
+
+// Four pass corners, tapped clockwise from the top left of the green heading.
+export function validPass(points: Point[], aspect: number) {
+  return points.length === 4 && validCorners(turnPoints(points, cornerTurns(points, aspect)));
+}
+
+function passSize([a, b, c, d]: Point[], aspect: number) {
+  const length = (p: Point, q: Point) => Math.hypot((q.x - p.x) * aspect, q.y - p.y);
+  return { width: (length(a, b) + length(d, c)) / 2, height: (length(a, d) + length(b, c)) / 2 };
+}
+
+// A wider than tall pass is opened to a spread.
+export function passSpread(corners: Point[], aspect: number) {
+  const { width, height } = passSize(corners, aspect);
+  return width > height * 1.05;
+}
+
+// Fields of an upright pass from its outer corners. The fields fill each page down to
+// its lower edge and are 4:3 tall, so the heading and pages stacked below it, both above
+// the fields, do not matter.
+export function passPages(corners: Point[], aspect: number, pages: number) {
+  const { width, height } = passSize(corners, aspect);
+  const project = pageProjection(corners);
+  const inset = 0.012;
+  const bottom = 0.99;
+  return Array.from({ length: pages }, (_, side) => {
+    const left = (side + inset) / pages;
+    const right = (side + 1 - inset) / pages;
+    const top = Math.max(0, bottom - (right - left) * width * rows / columns / height);
+    return [project(left, top), project(right, top), project(right, bottom), project(left, bottom)];
+  });
+}
+
+// Index of the corner within `radius` (in photo heights) of a touch, the closest one first; -1 if none.
+export function nearestCorner(points: Point[], touch: Point, aspect: number, radius = 0.09) {
+  let best = -1;
+  let distance = radius;
+  points.forEach((p, i) => {
+    const d = Math.hypot((p.x - touch.x) * aspect, p.y - touch.y);
+    if (d <= distance) {
+      best = i;
+      distance = d;
+    }
+  });
+  return best;
+}
+
+// Field grids of marked pass corners, drawn on the photo as marked: turned upright,
+// laid out and turned back.
+export function passGrids(corners: Point[], aspect: number) {
+  const turns = cornerTurns(corners, aspect);
+  const upright = turnPoints(corners, turns);
+  const uprightAspect = turns % 2 ? 1 / aspect : aspect;
+  const pages = passSpread(upright, uprightAspect) ? 2 : 1;
+  return passPages(upright, uprightAspect, pages).map(quad => turnPoints(quad, (4 - turns) % 4));
+}
+
+// Lines of a 3 × 4 grid inside a quad; a projective map keeps them straight.
+export function gridLines(corners: Point[]) {
+  const project = pageProjection(corners);
+  return [
+    ...Array.from({ length: columns + 1 }, (_, i) => [project(i / columns, 0), project(i / columns, 1)]),
+    ...Array.from({ length: rows + 1 }, (_, i) => [project(0, i / rows), project(1, i / rows)]),
+  ];
+}
+
+// Crop of marked pass corners on the upright photo, as fractions, with a small margin.
+export function cornerBounds(points: Point[], margin = 0.015) {
+  const xs = points.map(p => p.x);
+  const ys = points.map(p => p.y);
+  const x = Math.max(0, Math.min(...xs) - margin);
+  const y = Math.max(0, Math.min(...ys) - margin);
+  return { x, y, width: Math.min(1, Math.max(...xs) + margin) - x, height: Math.min(1, Math.max(...ys) + margin) - y };
+}
+
+// `auto` marks a page count still derived from the photo, not chosen by hand.
+// `upright` marks a photo turned by hand, `corners` the pass corners marked by hand.
+export type Capture = {
+  uri: string; first: string; spread: boolean; auto?: boolean; upright?: boolean; aspect?: number; corners?: Point[];
+};
 export type ScanPage = { source: Capture; uri: string; aspect: number; first: number; corners: Point[]; ink: boolean[] };
 
 export function nextFirst(batch: Capture[]) {
@@ -314,10 +435,12 @@ export function nextFirst(batch: Capture[]) {
   return /^\d{1,3}$/.test(last.first) && Number(last.first) > 0 && next <= 222 ? String(next) : '';
 }
 
-export function scanPages(photo: Capture, pixels: PhotoPixels, uri: string): ScanPage[] {
+// `marked` are the pass corners on the upright photo, when marked by hand.
+export function scanPages(photo: Capture, pixels: PhotoPixels, uri: string, marked?: Point[]): ScanPage[] {
   const first = Number(photo.first);
   const sides = photo.spread && first + 12 <= 222 ? [0, 1] : [0];
-  const found = bookletCorners(pixels, photo.spread ? 2 : 1);
+  const found = marked ? passPages(marked, pixels.width / pixels.height, photo.spread ? 2 : 1)
+    : bookletCorners(pixels, photo.spread ? 2 : 1);
   return sides.map(side => {
     const corners = found?.[side] ?? (photo.spread ? spreadCorners(pixels, side) : defaultCorners(0, 1));
     return { source: photo, uri, aspect: pixels.width / pixels.height, first: first + side * 12, corners, ink: detectInk(pixels, corners) };
