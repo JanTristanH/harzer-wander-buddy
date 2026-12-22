@@ -31,9 +31,10 @@ const initialRegion = { latitude: 51.79, longitude: 10.63, latitudeDelta: 0.1, l
 const moved = { latitude: 51.8, longitude: 10.61, latitudeDelta: 0.02, longitudeDelta: 0.02 };
 const onPress = jest.fn();
 const onMapPress = jest.fn();
+const onRegionChange = jest.fn();
 const screen = (selected = false) => (
   <ConnectivityProvider>
-    <MapView initialRegion={initialRegion} onPress={onMapPress}>
+    <MapView initialRegion={initialRegion} onPress={onMapPress} onRegionChange={onRegionChange}>
       <Polyline coordinates={[initialRegion, moved]} offlineOrder={1} strokeColor="#ffffff" strokeWidth={7} />
       <Polyline coordinates={[initialRegion, moved]} strokeColor="#2e6b4b" strokeWidth={5} />
       <Marker coordinate={moved} image={{ uri: 'pin.png' }} onPress={onPress} selected={selected} pinType="regular" />
@@ -67,8 +68,17 @@ it('keeps the region, markers, selection and route when the network goes away an
   expect(view.queryByTestId('online-map')).toBeNull();
   fireEvent(view.getByTestId('offline-map-surface'), 'layout', { nativeEvent: { layout: { width: 400, height: 800 } } });
   await wait(0);
-  const { center } = view.getByTestId('camera').props.initialViewState;
+  const { center, zoom } = view.getByTestId('camera').props.initialViewState;
   expect(center).toEqual([expect.closeTo(moved.longitude), expect.closeTo(moved.latitude)]);
+  // A live change folds an open sheet, so the new map must not report its own start as one.
+  const pan = () => fireEvent(view.getByTestId('offline-map'), 'regionIsChanging', { nativeEvent: { center, zoom, userInteraction: true } });
+  pan();
+  expect(onRegionChange).not.toHaveBeenCalled();
+  // The slightly different region it settles on must not move the map with every switch.
+  fireEvent(view.getByTestId('offline-map'), 'regionDidChange', { nativeEvent: { center: [center[0], center[1] - 0.001], zoom, userInteraction: false } });
+  await wait(2500);
+  pan();
+  expect(onRegionChange).toHaveBeenCalledTimes(1);
   const [pin] = features(view, 'hwb-pins');
   expect(pin.properties.selected).toBe(true);
   expect(features(view, 'hwb-lines').map((line: GeoJSON.Feature) => line.properties!.width)).toEqual([5, 7]);

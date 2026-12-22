@@ -250,5 +250,5 @@ const styles = StyleSheet.create({
   attribution: { position: 'absolute', maxWidth: '72%', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: 'rgba(250, 249, 244, 0.85)' },
   attributionText: { color: '#3f503f', fontSize: 9, lineHeight: 12 },
   left: { left: 12 },
-  right: { right: 8 },
+  right: { right: 8, maxWidth: '94%' },
 });

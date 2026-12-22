@@ -4,7 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { OfflineMapManager } from '@/components/offline-map-manager';
 import { PageCard, PageShell } from '@/components/page-shell';
 import { BuddyColors } from '@/constants/theme';
-import { useConfirmedOffline } from '@/lib/connectivity';
+import { useSteadyConnectivity } from '@/lib/connectivity';
 import { cancelOfflineMapDownload, deleteOfflineMap, startOfflineMapDownload, useOfflineMaps } from '@/lib/offline-map-store';
 import { boundsAround, type OfflineMapPack, type OfflineMapTarget } from '@/lib/offline-maps';
 
@@ -13,7 +13,7 @@ const title = 'Offline-Karten';
 export default function OfflineMapsScreen() {
   const { latitude, longitude } = useLocalSearchParams<{ latitude?: string; longitude?: string }>();
   const { packs, loaded, download, error } = useOfflineMaps();
-  const offline = useConfirmedOffline();
+  const { confirmedOffline: offline } = useSteadyConnectivity();
   const currentArea = useMemo<OfflineMapTarget | undefined>(() => {
     if (!latitude || !longitude) return undefined;
     try {

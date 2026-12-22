@@ -73,8 +73,9 @@ const ONLINE_AFTER_MS = 6000;
  * For changes the user sees at once, such as another map. Reports a lost connection only
  * after it lasted a moment, and a restored one only once it holds, so that a weak signal
  * does not make the screen jump back and forth. An unknown state counts as online.
+ * `offline` is the current state, which already moves the layout by showing the offline banner.
  */
-export function useConfirmedOffline() {
+export function useSteadyConnectivity() {
   const context = useContext(ConnectivityContext);
   const offline = Boolean(context?.isReady && context.isOffline);
   const [confirmed, setConfirmed] = useState(offline);
@@ -83,5 +84,5 @@ export function useConfirmedOffline() {
     const timeout = setTimeout(() => setConfirmed(offline), offline ? OFFLINE_AFTER_MS : ONLINE_AFTER_MS);
     return () => clearTimeout(timeout);
   }, [confirmed, offline]);
-  return confirmed;
+  return { offline, confirmedOffline: confirmed };
 }

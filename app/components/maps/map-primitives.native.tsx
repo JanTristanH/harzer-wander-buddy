@@ -8,11 +8,11 @@ import MapView, {
 import Svg, { Path } from 'react-native-svg';
 import { appendOnlyMarkerStyle } from '@/lib/append-only-markers';
 import { geometry, type PinType, markerHeight } from '@/lib/map-marker-style';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { OfflineLineEntry, OfflineMarkerEntry, useOfflineMapRegistry } from '@/components/maps/offline-map-context';
 import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
-import { useConfirmedOffline } from '@/lib/connectivity';
+import { useSteadyConnectivity } from '@/lib/connectivity';
 import { SELECTED_MARKER_Z_INDEX } from '@/lib/map-marker-selection';
 import { useOfflineMaps } from '@/lib/offline-map-store';
 import { isPreviewMapBlocked, recordPreviewEvent } from '@/lib/preview-diagnostics';
@@ -29,6 +29,13 @@ type NativeMapViewProps = React.ComponentProps<typeof MapView> & {
   interactive?: boolean;
 };
 
+const SWITCH_QUIET_MS = 2500;
+
+const isSameView = (a: Region, b: Region) =>
+  Math.abs(a.latitude - b.latitude) < a.latitudeDelta * 0.1 &&
+  Math.abs(a.longitude - b.longitude) < a.longitudeDelta * 0.1 &&
+  Math.abs(a.longitudeDelta - b.longitudeDelta) < a.longitudeDelta * 0.2;
+
 const STILL_MAP_PROPS = {
   liteMode: true,
   scrollEnabled: false,
@@ -44,18 +51,31 @@ const STILL_MAP_PROPS = {
  */
 const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMapView(props, ref) {
   const { packs, loaded } = useOfflineMaps();
-  const noNetwork = useConfirmedOffline();
+  const { offline: disconnected, confirmedOffline: noNetwork } = useSteadyConnectivity();
   const offline = noNetwork && packs.length > 0;
   const lastRegion = useRef<Region | null>(null);
   const [mode, setMode] = useState<{ offline: boolean; region: Region | null }>({ offline, region: null });
   if (mode.offline !== offline) setMode({ offline, region: lastRegion.current });
+  // The offline banner and the other map shift the region without the user moving it. Screens
+  // read live changes as gestures and would fold an open sheet; settled regions still arrive.
+  const quietUntil = useRef(0);
+  const isFirstRender = useRef(true);
+  useLayoutEffect(() => {
+    if (!isFirstRender.current) quietUntil.current = Date.now() + SWITCH_QUIET_MS;
+    isFirstRender.current = false;
+  }, [disconnected, offline]);
   const mapProps = {
     ...props,
     initialRegion: mode.region ?? props.initialRegion,
     onRegionChangeComplete: ((region, details) => {
-      lastRegion.current = region;
+      // Each renderer reports a slightly different region for the same start. Adopting it would
+      // move the map a little further with every change of the network.
+      if (Date.now() >= quietUntil.current || !lastRegion.current || !isSameView(lastRegion.current, region)) lastRegion.current = region;
       props.onRegionChangeComplete?.(region, details);
     }) as NativeMapViewProps['onRegionChangeComplete'],
+    onRegionChange: props.onRegionChange && ((region, details) => {
+      if (Date.now() >= quietUntil.current) props.onRegionChange?.(region, details);
+    }) as NativeMapViewProps['onRegionChange'],
   };
   if (!offline) {
     return <>
