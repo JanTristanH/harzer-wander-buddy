@@ -81,7 +81,7 @@ import {
 import { replaceTimelineEntry, upsertTimelineEntry } from '@/lib/profile-timeline';
 import { queryKeys, useGuestMapDataQuery, useMapDataQuery, useStampDetailQuery } from '@/lib/queries';
 import { cancelStampListQueries, shiftCachedVisitCount } from '@/lib/visit-count-cache';
-import { getMapSheetBottomOffset } from '@/lib/tab-bar-layout';
+import { getAppleLogoMapPadding, getMapSheetBottomOffset } from '@/lib/tab-bar-layout';
 
 type MarkerKind = MapStamp['kind'] | MapParkingSpot['kind'];
 
@@ -661,6 +661,10 @@ export default function MapScreen() {
   const { isOnline } = useConnectivity();
   const claims = useIdTokenClaims<AuthClaims>();
   const insets = useSafeAreaInsets();
+  const appleLogoPadding = useMemo(
+    () => Platform.OS === 'ios' ? getAppleLogoMapPadding(insets.bottom) : undefined,
+    [insets.bottom]
+  );
   const { width: windowWidth } = useWindowDimensions();
   const mapRef = useRef<MapViewRef | null>(null);
   const searchInputRef = useRef<TextInput | null>(null);
@@ -777,10 +781,16 @@ export default function MapScreen() {
 
     suppressSelectionSheetCompactionForAutoZoom();
     mapRef.current.fitToCoordinates(coordinates, {
-      edgePadding: MAP_EDGE_PADDING,
+      // MapKit adds the logo padding on top; subtract it to keep the overview zoom.
+      edgePadding: appleLogoPadding ? {
+        top: MAP_EDGE_PADDING.top - appleLogoPadding.top,
+        right: MAP_EDGE_PADDING.right - appleLogoPadding.right,
+        bottom: MAP_EDGE_PADDING.bottom - appleLogoPadding.bottom,
+        left: MAP_EDGE_PADDING.left - appleLogoPadding.left,
+      } : MAP_EDGE_PADDING,
       animated: true,
     });
-  }, [suppressSelectionSheetCompactionForAutoZoom]);
+  }, [appleLogoPadding, suppressSelectionSheetCompactionForAutoZoom]);
 
   const catalogStamps = data?.stamps;
   // The map data only holds currently valid stamps, but relocated ones can be opened from the list.
@@ -2287,6 +2297,7 @@ export default function MapScreen() {
         attributionBottomOffset={attributionBottomOffset}
         ref={mapRef}
         initialRegion={initialRegion}
+        mapPadding={appleLogoPadding}
         onMapReady={() => {
           setIsMapReady(true);
           void syncMapOrientation();
