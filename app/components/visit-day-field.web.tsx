@@ -3,24 +3,21 @@ import React, { useState } from 'react';
 import type { VisitDayFieldProps } from '@/components/visit-day-field';
 import { BuddyColors } from '@/constants/theme';
 
-const MIN_DAY = '1900-01-01';
-
 function toInputValue(date: Date) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
 }
 
 export function VisitDayField({ value, onChange }: VisitDayFieldProps) {
   const [text, setText] = useState(value ? toInputValue(value) : '');
-  const today = toInputValue(new Date());
   return (
     <input
       aria-label="Neues Datum"
-      max={today}
-      min={MIN_DAY}
+      max={toInputValue(new Date())}
+      min="1900-01-01"
       onChange={({ target }) => {
         setText(target.value);
         const [year, month, day] = target.value.split('-').map(Number);
-        onChange(target.value >= MIN_DAY && target.value <= today ? new Date(year, month - 1, day) : null);
+        onChange(target.value && target.validity.valid ? new Date(year, month - 1, day) : null);
       }}
       style={{
         backgroundColor: BuddyColors.input, border: `1px solid ${BuddyColors.inputBorderStrong}`, borderRadius: 16,

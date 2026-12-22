@@ -1,5 +1,5 @@
-import DateTimePicker from '@react-native-community/datetimepicker';
-import React, { useState } from 'react';
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import React from 'react';
 import { Platform } from 'react-native';
 
 import { PageButton } from '@/components/page-shell';
@@ -13,7 +13,6 @@ export type VisitDayFieldProps = {
 };
 
 export function VisitDayField({ value, onChange }: VisitDayFieldProps) {
-  const [isOpen, setIsOpen] = useState(false);
   const day = value ?? new Date();
   if (Platform.OS === 'ios') {
     return (
@@ -22,17 +21,12 @@ export function VisitDayField({ value, onChange }: VisitDayFieldProps) {
         textColor={BuddyColors.titleText} themeVariant="light" value={day} />
     );
   }
+  // The dialog is opened imperatively: the component would reopen it with the old day on every re-render.
   return (
-    <>
-      <PageButton accessibilityLabel={`Neues Datum: ${formatVisitDay(day)}`} icon="calendar" label={formatVisitDay(day)}
-        onPress={() => setIsOpen(true)} variant="secondary" />
-      {isOpen ? (
-        <DateTimePicker display="default" maximumDate={new Date()} mode="date" value={day}
-          onChange={(event, date) => {
-            setIsOpen(false);
-            if (event.type === 'set' && date) onChange(date);
-          }} />
-      ) : null}
-    </>
+    <PageButton accessibilityLabel={`Neues Datum: ${formatVisitDay(day)}`} icon="calendar" label={formatVisitDay(day)}
+      onPress={() => DateTimePickerAndroid.open({
+        maximumDate: new Date(), mode: 'date', value: day,
+        onChange: (event, date) => { if (event.type === 'set' && date) onChange(date); },
+      })} variant="secondary" />
   );
 }
