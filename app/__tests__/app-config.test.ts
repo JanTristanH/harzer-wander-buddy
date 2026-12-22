@@ -140,12 +140,21 @@ it('minifies Android preview and production while keeping preview-only optimizat
   const env = { EAS_BUILD_PROFILE: 'preview', EAS_BUILD_PLATFORM: 'android',
     EXPO_PUBLIC_BACKEND_URL: 'https://app.harzer-wander-buddy.de', EXPO_PUBLIC_SUPABASE_URL: 'https://project.supabase.co',
     EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: 'maps-key' };
-  const plugins = createExpoConfig({}).plugins;
+  const basePlugins = require('../app.json').expo.plugins;
+  const ios = {
+    extraPods: [
+      { name: 'GoogleUtilities', modular_headers: true },
+      { name: 'RecaptchaInterop', modular_headers: true },
+    ],
+  };
+  const plugins = [...basePlugins, ['expo-build-properties', { ios }]];
+  expect(createExpoConfig({}).plugins).toEqual(plugins);
   const { build } = require('../eas.json');
   expect(createExpoConfig({ ...env, ...build.preview.env }).plugins).toEqual([
-    ...(plugins ?? []),
+    ...basePlugins,
     './plugins/with-android-preview',
     ['expo-build-properties', {
+      ios,
       android: {
         buildArchs: ['arm64-v8a'],
         enableMinifyInReleaseBuilds: true,
@@ -155,8 +164,9 @@ it('minifies Android preview and production while keeping preview-only optimizat
   ]);
   const productionEnv = { ...env, ...build.production.env, EAS_BUILD_PROFILE: 'production' };
   const productionAndroidPlugins = [
-    ...(plugins ?? []),
+    ...basePlugins,
     ['expo-build-properties', {
+      ios,
       android: {
         enableMinifyInReleaseBuilds: true,
         enableShrinkResourcesInReleaseBuilds: true,

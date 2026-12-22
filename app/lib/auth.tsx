@@ -24,6 +24,7 @@ import { clearPersistedQueryCache } from '@/lib/query-persistence';
 import { queryClient } from '@/lib/query-client';
 import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
 import { authStorage, clearLegacyAuthStorage } from '@/lib/auth-storage';
+import { requestGoogleCredential } from '@/lib/google-sign-in';
 import { clearOfflineCaches } from '@/lib/offline-cache-registry';
 import { migrateOfflineQueues } from '@/lib/offline-owner-migration';
 import { clearOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
@@ -546,6 +547,18 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     }),
     loginWithProvider: provider => run(async () => {
       if (!appConfig.supabaseOAuthProviders.includes(provider)) throw new Error('Provider disabled');
+      if ((Platform.OS === 'android' || Platform.OS === 'ios') && provider === 'google') {
+        const credential = await requestGoogleCredential();
+        if (credential.status === 'cancelled') return;
+        if (credential.status === 'success') {
+          signedOut.current = false;
+          const { error } = await getSupabase().auth.signInWithIdToken({
+            provider, token: credential.token, nonce: credential.nonce,
+          });
+          if (error) throw error;
+          return;
+        }
+      }
       const { data, error } = await getSupabase().auth.signInWithOAuth({ provider: provider as Provider,
         options: { redirectTo: redirectUri, skipBrowserRedirect: Platform.OS !== 'web' } });
       if (error) throw error;

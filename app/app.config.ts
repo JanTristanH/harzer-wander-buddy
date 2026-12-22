@@ -69,21 +69,26 @@ export function createExpoConfig(
     ...baseConfig,
     version,
     // EAS also evaluates the runtime fingerprint before setting EAS_BUILD_PLATFORM.
-    plugins: minifyAndroid
-      ? [
-          ...(baseConfig.plugins ?? []),
-          ...(optimizeAndroidPreview ? ['./plugins/with-android-preview'] : []),
-          ['expo-build-properties', {
-            android: {
-              enableMinifyInReleaseBuilds: true,
-              enableShrinkResourcesInReleaseBuilds: true,
-              ...(optimizeAndroidPreview ? {
-                buildArchs: ['arm64-v8a'],
-              } : {}),
-            },
-          }],
-        ]
-      : baseConfig.plugins,
+    plugins: [
+      ...(baseConfig.plugins ?? []),
+      ...(optimizeAndroidPreview ? ['./plugins/with-android-preview'] : []),
+      ['expo-build-properties', {
+        ios: {
+          // GoogleSignIn's AppCheckCore imports these Objective-C pods from Swift.
+          extraPods: [
+            { name: 'GoogleUtilities', modular_headers: true },
+            { name: 'RecaptchaInterop', modular_headers: true },
+          ],
+        },
+        ...(minifyAndroid ? {
+          android: {
+            enableMinifyInReleaseBuilds: true,
+            enableShrinkResourcesInReleaseBuilds: true,
+            ...(optimizeAndroidPreview ? { buildArchs: ['arm64-v8a'] } : {}),
+          },
+        } : {}),
+      }],
+    ],
     ...(previewPr ? {
       name: `HWB PR ${previewPr}`,
       scheme: `hwb-preview-${previewPr}`,
