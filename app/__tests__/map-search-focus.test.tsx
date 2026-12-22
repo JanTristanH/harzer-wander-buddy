@@ -118,3 +118,50 @@ describe('Map filter layout', () => {
     }
   });
 });
+
+describe('Map search combined with filters', () => {
+  const filterHint = /Aktive Filter blenden passende Kartenpunkte aus/;
+
+  function toggleStamps() {
+    fireEvent.press(screen.getByLabelText(/^Kartenfilter öffnen/));
+    fireEvent.press(screen.getByLabelText('Stempelstellen anzeigen'));
+    fireEvent.press(screen.getByLabelText('Kartenfilter schließen'));
+  }
+
+  it('names the filters only when they hide a matching point', () => {
+    render(<MapScreen />);
+    toggleStamps();
+    search('209');
+    expect(screen.getByText(filterHint)).toBeTruthy();
+    expect(screen.queryByText(/Keine Treffer/)).toBeNull();
+
+    fireEvent.changeText(searchInput(), '999');
+    expect(screen.queryByText(filterHint)).toBeNull();
+    expect(screen.getByText(/Keine Treffer/)).toBeTruthy();
+
+    toggleStamps();
+    fireEvent.changeText(searchInput(), '209');
+    expect(screen.queryByText(filterHint)).toBeNull();
+    expect(screen.getByText('209 • Moltkewarte')).toBeTruthy();
+  });
+
+  it('keeps external places next to the filter hint', async () => {
+    render(<MapScreen />);
+    toggleStamps();
+    search('Moltkewarte');
+    expect(await screen.findByText('Goslar Markt')).toBeTruthy();
+    expect(screen.getByText(filterHint)).toBeTruthy();
+  });
+
+  it('shows the remaining search in the filter dialog until both are reset', () => {
+    render(<MapScreen />);
+    search('209');
+    fireEvent.press(screen.getByLabelText('Kartenfilter öffnen'));
+    expect(screen.getByText(/Suche „209“ ist noch aktiv/)).toBeTruthy();
+
+    fireEvent.press(screen.getByText('Alles zurücksetzen'));
+    expect(searchInput().props.value).toBe('');
+    expect(screen.queryByText(/ist noch aktiv/)).toBeNull();
+    expect(screen.getByText('Alle Filter entfernen')).toBeTruthy();
+  });
+});

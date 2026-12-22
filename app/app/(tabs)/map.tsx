@@ -1216,6 +1216,15 @@ export default function MapScreen() {
       .map((entry) => entry.item);
   }, [searchQuery, visibleItems]);
 
+  // Points hidden by the zoom level alone do not count, so the hint only blames filters that cause the empty result.
+  const filtersHideSearchMatches = useMemo(() => {
+    const normalizedQuery = normalizeSearchValue(searchQuery);
+    if (!normalizedQuery || localSearchResults.length > 0) return false;
+    const matchingStampIds = new Set(filterMatchingStampItems.map((item) => item.id));
+    return stampItems.some((item) => !matchingStampIds.has(item.id) && rankSearchResult(item, normalizedQuery)) ||
+      (!showParking && parkingVisibleAtZoom && parkingItems.some((item) => rankSearchResult(item, normalizedQuery)));
+  }, [filterMatchingStampItems, localSearchResults, parkingItems, parkingVisibleAtZoom, searchQuery, showParking, stampItems]);
+
   useEffect(() => {
     if (!isSearchFocused) {
       setRemoteSearchResults([]);
@@ -2348,7 +2357,9 @@ export default function MapScreen() {
                 remoteSearchError ||
                 showOfflineSearchHint || searchQuery.trim().length > 0) ? (
                 <View style={styles.searchResultsPopover}>
-                  {searchQuery.trim().length > 0 && localSearchResults.length === 0 && remoteSearchResults.length === 0 && !isRemoteSearchLoading && !remoteSearchError && !showOfflineSearchHint ? (
+                  {filtersHideSearchMatches ? (
+                    <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Aktive Filter blenden passende Kartenpunkte aus. Ändere die Filter, um sie zu finden.</Text>
+                  ) : searchQuery.trim().length > 0 && localSearchResults.length === 0 && remoteSearchResults.length === 0 && !isRemoteSearchLoading && !remoteSearchError && !showOfflineSearchHint ? (
                     <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Keine Treffer. Versuche eine andere Nummer oder einen Ortsnamen.</Text>
                   ) : null}
                   {localSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Kartenpunkte</Text> : null}
@@ -2587,6 +2598,11 @@ export default function MapScreen() {
             <View style={styles.filterPopover}>
               <Text accessibilityRole="header" style={styles.filterTitle}>Kartenfilter</Text>
               <ScrollView testID="map-filter-options" persistentScrollbar style={styles.filterBody} contentContainerStyle={styles.filterBodyContent}>
+                {searchQuery.trim() ? (
+                  <Text style={styles.toggleHint}>
+                    Suche „{searchQuery.trim()}“ ist noch aktiv. Die Filter gelten auch für Kartenpunkte in der Suche, nicht für Orte.
+                  </Text>
+                ) : null}
                 <StampCatalogFilters automatic bleed={FILTER_POPOVER_INSET} type={stampType} theme={stampTheme}
                   themes={[...new Set(stampItems.flatMap(item => item.themes))].sort()}
                   onTypeChange={setStampType} onThemeChange={setStampTheme} />
@@ -2691,7 +2707,7 @@ export default function MapScreen() {
               <View style={styles.filterActions}>
                 <Pressable accessibilityRole="button" accessibilityState={{ disabled: !canResetFilters }} disabled={!canResetFilters} onPress={resetFilters}
                   style={({ pressed }) => [styles.resetButton, !canResetFilters && styles.filterChipDisabled, pressed && styles.pressed]}>
-                  <Text style={styles.resetLabel}>Alle Filter entfernen</Text>
+                  <Text style={styles.resetLabel}>{searchQuery.trim() ? 'Alles zurücksetzen' : 'Alle Filter entfernen'}</Text>
                 </Pressable>
                 <Pressable accessibilityRole="button" accessibilityLabel="Kartenfilter schließen" onPress={() => setIsFilterOpen(false)}
                   style={({ pressed }) => [styles.filterDoneButton, pressed && styles.pressed]}>
@@ -2832,6 +2848,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   primaryControlsRow: {
+    // Search results open over the refresh and filter buttons below.
+    zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
