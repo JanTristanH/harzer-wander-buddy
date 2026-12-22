@@ -851,7 +851,7 @@ const styles = StyleSheet.create({
   routeRefreshButton: {
     width: 48,
     height: 48,
-    borderRadius: 15,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#eef2ea',

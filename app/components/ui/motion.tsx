@@ -108,32 +108,43 @@ export function ResizeTransition({ trigger, onHeightChange, style, children }: R
   const height = useRef(new Animated.Value(0)).current;
   const measured = useRef(0);
   const previous = useRef(trigger);
+  // Layout events can arrive before the state update renders, so they read this ref.
+  const active = useRef(false);
+  const fallback = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [resizing, setResizing] = React.useState(false);
+
+  const settle = React.useCallback(() => {
+    clearTimeout(fallback.current);
+    active.current = false;
+    setResizing(false);
+  }, []);
 
   useLayoutEffect(() => {
     if (previous.current === trigger) return;
     previous.current = trigger;
-    if (reduced || !measured.current) return setResizing(false);
-    if (!resizing) height.setValue(measured.current);
+    height.stopAnimation();
+    if (reduced || !measured.current) return settle();
+    if (!active.current) height.setValue(measured.current);
+    active.current = true;
     setResizing(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the trigger starts a transition
-  }, [trigger, reduced, height]);
-
-  // The new height is only known after layout; an unchanged height never reports one.
-  useEffect(() => {
-    if (!resizing) return;
-    const timer = setTimeout(() => setResizing(false), 400);
-    return () => clearTimeout(timer);
-  }, [resizing, trigger]);
-  useEffect(() => () => height.stopAnimation(), [height]);
+    // An unchanged height never reports a new layout.
+    clearTimeout(fallback.current);
+    fallback.current = setTimeout(settle, 400);
+  }, [trigger, reduced, height, settle]);
+  useEffect(() => () => {
+    clearTimeout(fallback.current);
+    height.stopAnimation();
+  }, [height]);
 
   function handleHeight(next: number) {
     if (next === measured.current) return;
     measured.current = next;
     onHeightChange?.(next);
-    if (resizing) Animated.timing(height, {
+    if (!active.current) return;
+    clearTimeout(fallback.current);
+    Animated.timing(height, {
       toValue: next, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: false,
-    }).start();
+    }).start(({ finished }) => { if (finished) settle(); });
   }
 
   return <Animated.View style={resizing ? { height, overflow: 'hidden' } : undefined}>
