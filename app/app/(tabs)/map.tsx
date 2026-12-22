@@ -2301,6 +2301,9 @@ export default function MapScreen() {
                       searchBlurTimeoutRef.current = null;
                     }
 
+                    // A new search starts without the previous selection and its sheet.
+                    setSelectedItemId(null);
+                    setSelectedExternalPlace(null);
                     setIsSearchFocused(true);
                   }}
                   accessibilityLabel="Stempelstellen und Parkplätze suchen"
