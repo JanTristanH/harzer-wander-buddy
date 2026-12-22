@@ -25,6 +25,7 @@ type NativeMapViewProps = React.ComponentProps<typeof MapView> & {
 };
 
 const STILL_MAP_PROPS = {
+  liteMode: true,
   scrollEnabled: false,
   zoomEnabled: false,
   rotateEnabled: false,

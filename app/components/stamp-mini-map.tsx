@@ -1,4 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
+import { useIsFocused } from '@react-navigation/native';
 import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -14,6 +15,7 @@ import {
 } from '@/lib/map-marker-images';
 import { geometry } from '@/lib/map-marker-style';
 import { isPreviewMapBlocked } from '@/lib/preview-diagnostics';
+import { isSpecialStamp } from '@/lib/stamp-catalog';
 
 const MAP_HEIGHT = 168;
 const MARKER_ANCHOR = { x: 0.5, y: 1 };
@@ -21,7 +23,7 @@ const MARKER_ANCHOR = { x: 0.5, y: 1 };
 const REGION_DELTA = 0.02;
 
 type StampMiniMapProps = {
-  stamp: Pick<Stampbox, 'ID' | 'number' | 'name' | 'latitude' | 'longitude' | 'hasVisited' | 'stampType'>;
+  stamp: Pick<Stampbox, 'ID' | 'number' | 'name' | 'latitude' | 'longitude' | 'hasVisited' | 'stampType' | 'catalogKey'>;
   isLoading?: boolean;
   isOffline: boolean;
   onPress: () => void;
@@ -29,6 +31,7 @@ type StampMiniMapProps = {
 
 /** Still map section of a stamp's position. Tapping it opens the full map; it never asks for the user's location. */
 export function StampMiniMap({ stamp, isLoading = false, isOffline, onPress }: StampMiniMapProps) {
+  const isFocused = useIsFocused();
   const { latitude, longitude } = stamp;
   const hasCoordinates =
     typeof latitude === 'number' && Number.isFinite(latitude) &&
@@ -61,6 +64,15 @@ export function StampMiniMap({ stamp, isLoading = false, isOffline, onPress }: S
     );
   }
 
+  // Keep the scroll position without retaining a map on every stacked detail screen.
+  if (!isFocused) {
+    return (
+      <SectionCard title="Lage">
+        <View style={styles.frame} />
+      </SectionCard>
+    );
+  }
+
   const region: Region = {
     latitude,
     longitude,
@@ -68,7 +80,7 @@ export function StampMiniMap({ stamp, isLoading = false, isOffline, onPress }: S
     longitudeDelta: REGION_DELTA,
   };
   const label = stamp.number?.trim() || '--';
-  const special = stamp.stampType === 'special';
+  const special = isSpecialStamp(stamp);
   const baseKind = stamp.hasVisited ? 'visited-stamp' : 'open-stamp';
   const visualKind = special ? specialMarkerVisualKind(baseKind) : baseKind;
   const image =
@@ -96,9 +108,8 @@ export function StampMiniMap({ stamp, isLoading = false, isOffline, onPress }: S
         onPress={isWeb ? onPress : undefined}
         pinColor={isWeb ? geometry.colors[baseKind] : undefined}
         pinType={special ? 'special' : 'regular'}
-        tracksViewChanges={false}>
-        {image ? null : <Text>{label}</Text>}
-      </Marker>
+        tracksViewChanges={false}
+      />
     </MapView>
   );
 

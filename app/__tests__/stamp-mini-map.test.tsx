@@ -4,6 +4,9 @@ import React from 'react';
 
 import { StampMiniMap } from '@/components/stamp-mini-map';
 
+let mockFocused = true;
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockFocused }));
+
 let mockMapsBlocked = false;
 jest.mock('@/lib/preview-diagnostics', () => ({
   get isPreviewMapBlocked() { return mockMapsBlocked; },
@@ -35,7 +38,7 @@ jest.mock('react-native-maps', () => {
 const stamp = { ID: 's1', number: '9', name: 'Brockenhaus', latitude: 51.799, longitude: 10.616, hasVisited: false };
 const hidden = { includeHiddenElements: true };
 
-beforeEach(() => { mockMapsBlocked = false; });
+beforeEach(() => { mockMapsBlocked = false; mockFocused = true; });
 
 it('shows the stamp on a still map, opens the full map on tap and never asks for the location', () => {
   const onPress = jest.fn();
@@ -44,7 +47,7 @@ it('shows the stamp on a still map, opens the full map on tap and never asks for
   const map = view.getByTestId('native-map', hidden);
   expect(map.props).toMatchObject({
     initialRegion: { latitude: 51.799, longitude: 10.616 },
-    scrollEnabled: false, zoomEnabled: false, rotateEnabled: false, pitchEnabled: false,
+    liteMode: true, scrollEnabled: false, zoomEnabled: false, rotateEnabled: false, pitchEnabled: false,
   });
   expect(map.props.showsUserLocation).toBeFalsy();
   expect(view.getByTestId('native-marker', hidden).props.coordinate).toEqual({ latitude: 51.799, longitude: 10.616 });
@@ -76,4 +79,16 @@ it('keeps a compact hint when the preview build has no Maps key', () => {
   const view = render(<StampMiniMap isOffline={false} onPress={jest.fn()} stamp={stamp} />);
   expect(view.getByText('Die Kartenvorschau ist in dieser App-Version nicht verfügbar.')).toBeTruthy();
   expect(view.queryByTestId('native-map', hidden)).toBeNull();
+});
+
+it('releases the map while another screen covers the detail and restores it on return', () => {
+  const props = { isOffline: false, onPress: jest.fn(), stamp };
+  const view = render(<StampMiniMap {...props} />);
+  expect(view.getByTestId('native-map', hidden)).toBeTruthy();
+  mockFocused = false;
+  view.rerender(<StampMiniMap {...props} />);
+  expect(view.queryByTestId('native-map', hidden)).toBeNull();
+  mockFocused = true;
+  view.rerender(<StampMiniMap {...props} />);
+  expect(view.getByTestId('native-map', hidden)).toBeTruthy();
 });
