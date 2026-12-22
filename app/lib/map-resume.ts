@@ -11,6 +11,8 @@ let lastRegion: MapViewportRegion | null = null;
 let owner: string | null = null;
 let isMapOpen = false;
 let hasReadStartRegion = false;
+// A redirect, deep link or account switch also invalidates a read already in flight.
+let startCancelled = false;
 let pendingWrite: Promise<void> = Promise.resolve();
 
 // Serialized, so a late save cannot bring back a region that was just cleared.
@@ -61,12 +63,14 @@ export function setMapResumeOwner(nextOwner: string | null) {
   const isSwitch = owner !== null;
   owner = nextOwner;
   if (!isSwitch) return;
+  startCancelled = true;
   lastRegion = null;
   void clearMapResume();
 }
 
 /** Opening any other screen makes the next start a normal one. */
 export function setMapOpen(open: boolean) {
+  startCancelled = true;
   isMapOpen = open;
   void (open ? saveMapResume() : clearMapResume());
 }
@@ -76,11 +80,12 @@ export function setMapOpen(open: boolean) {
  * consumes the record; the opened map stores its region again.
  */
 export async function resumeMapRegion(currentOwner: string): Promise<boolean> {
-  if (hasReadStartRegion) return false;
+  if (hasReadStartRegion || startCancelled) return false;
   hasReadStartRegion = true;
   try {
+    await pendingWrite;
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    if (!raw) return false;
+    if (!raw || startCancelled || (owner && owner !== currentOwner)) return false;
     void clearMapResume();
     const record = JSON.parse(raw);
     const age = Date.now() - record?.savedAt;

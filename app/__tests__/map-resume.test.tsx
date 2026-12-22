@@ -131,3 +131,32 @@ test('ignores damaged records', async () => {
     expect(await mockResume.resumeMapRegion('anna')).toBe(false);
   }
 });
+
+test('redirecting to the start route after logout cannot restore the previous map', async () => {
+  await leaveOnMap();
+  const app = startApp();
+  app.open('auth', 'logout');
+  app.open();
+  expect(await mockResume.resumeMapRegion('anna')).toBe(false);
+  expect(mockResume.getLastMapRegion()).toBeNull();
+});
+
+test.each(['account switch', 'navigation'])('discards a delayed map read after %s', async (change) => {
+  await leaveOnMap();
+  const app = startApp();
+  const stored = await AsyncStorage.getItem('@hwb:map-resume');
+  let finishRead!: (value: string | null) => void;
+  const delayed = new Promise<string | null>(resolve => { finishRead = resolve; });
+  jest.spyOn(AsyncStorage, 'getItem').mockReturnValueOnce(delayed);
+  const resume = mockResume.resumeMapRegion('anna');
+  await Promise.resolve();
+  if (change === 'account switch') {
+    signIn('ben');
+    app.open();
+  } else {
+    app.open('stamps', '[id]');
+  }
+  finishRead(stored);
+  expect(await resume).toBe(false);
+  expect(mockResume.getLastMapRegion()).toBeNull();
+});
