@@ -1,4 +1,4 @@
-import { KeyboardViewport } from '@/components/keyboard-viewport';
+import { MapSearchResults, useKeyboardHeight } from '@/components/keyboard-viewport';
 import Svg, { Path } from 'react-native-svg';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { BuddyColors, Design } from '@/constants/theme';
@@ -25,6 +25,7 @@ import React, { startTransition, useCallback, useEffect, useMemo, useRef, useSta
 import {
   Alert,
   Image,
+  Keyboard,
   Linking,
   Modal,
   Platform,
@@ -161,6 +162,7 @@ const CAMERA_MIN_ZOOM = 2;
 const CAMERA_MAX_ZOOM = 19;
 const MAP_EDGE_PADDING = { top: 180, right: 80, bottom: 128, left: 48 };
 const MAP_TOP_CONTROLS_TOP = 12;
+const SEARCH_RESULTS_TOP = 52;
 // Two rows of touch targets and their gap; the measured height replaces it after layout.
 const MAP_TOP_CONTROLS_HEIGHT = 2 * Design.touch + 10;
 const MAP_TOP_CONTROLS_CLEARANCE = 12;
@@ -663,7 +665,7 @@ export default function MapScreen() {
     () => Platform.OS === 'ios' ? getAppleLogoMapPadding(insets.bottom) : undefined,
     [insets.bottom]
   );
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const mapRef = useRef<MapViewRef | null>(null);
   const searchInputRef = useRef<TextInput | null>(null);
   const requestedStampId = Array.isArray(params.stampId) ? params.stampId[0] : params.stampId;
@@ -691,6 +693,7 @@ export default function MapScreen() {
   const [selectedExternalPlace, setSelectedExternalPlace] = useState<PlaceSearchResult | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const keyboardHeight = useKeyboardHeight();
   const [remoteSearchResults, setRemoteSearchResults] = useState<PlaceSearchResult[]>([]);
   const [isRemoteSearchLoading, setIsRemoteSearchLoading] = useState(false);
   const [remoteSearchError, setRemoteSearchError] = useState<string | null>(null);
@@ -2316,7 +2319,7 @@ export default function MapScreen() {
   );
 
   return (
-    <KeyboardViewport scroll={false} style={styles.screen} onLayout={Platform.OS === 'web' ? ({ nativeEvent: { layout } }) => {
+    <View style={styles.screen} onLayout={Platform.OS === 'web' ? ({ nativeEvent: { layout } }) => {
       setMapSize({ width: layout.width, height: layout.height });
     } : undefined}>
       {showStartupLoading || isManualRefresh ? (
@@ -2351,6 +2354,7 @@ export default function MapScreen() {
           setSelectedItemId(null);
           setSelectedExternalPlace(null);
           setIsSearchFocused(false);
+          if (Platform.OS !== 'web') Keyboard.dismiss();
         }}
         onRegionChangeComplete={handleRegionChangeComplete}
         onRegionChange={nativeDetail || (Platform.OS === 'web' && showParking && parkingVisibleAtZoom) ||
@@ -2411,7 +2415,10 @@ export default function MapScreen() {
                 isRemoteSearchLoading ||
                 remoteSearchError ||
                 showOfflineSearchHint || searchQuery.trim().length > 0) ? (
-                <View style={styles.searchResultsPopover}>
+                <View style={[styles.searchResultsPopover, Platform.OS !== 'web' && {
+                  maxHeight: Math.max(120, windowHeight - Math.max(sheetBottomOffset, keyboardHeight + 12) - insets.top - MAP_TOP_CONTROLS_TOP - SEARCH_RESULTS_TOP),
+                }]}>
+                  <MapSearchResults>
                   {filtersHideSearchMatches ? (
                     <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Aktive Filter blenden passende Kartenpunkte aus. Ändere die Filter, um sie zu finden.</Text>
                   ) : searchQuery.trim().length > 0 && localSearchResults.length === 0 && remoteSearchResults.length === 0 && !isRemoteSearchLoading && !remoteSearchError && !showOfflineSearchHint ? (
@@ -2454,6 +2461,7 @@ export default function MapScreen() {
                   {!isRemoteSearchLoading && remoteSearchError ? (
                     <Text style={styles.searchStatusText}>{remoteSearchError}</Text>
                   ) : null}
+                  </MapSearchResults>
                 </View>
               ) : null}
             </View>
@@ -2775,7 +2783,7 @@ export default function MapScreen() {
           </View>
         </View>
       </Modal>
-    </KeyboardViewport>
+    </View>
   );
 }
 
@@ -2995,7 +3003,7 @@ const styles = StyleSheet.create({
   },
   searchResultsPopover: {
     position: 'absolute',
-    top: 52,
+    top: SEARCH_RESULTS_TOP,
     left: 0,
     right: 0,
     backgroundColor: Design.color.surface,
