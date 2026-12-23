@@ -12,6 +12,7 @@ import type { OfflineNote } from '@/lib/offline-note-queue';
 import { useOfflineNotes } from '@/lib/offline-notes';
 import type { OfflineVisit } from '@/lib/offline-visit-queue';
 import { useOfflineVisits } from '@/lib/offline-visits';
+import { WindowInsetsContext } from '@/lib/window-insets';
 
 type Props = React.PropsWithChildren<{
   entries: readonly OfflineVisit[];
@@ -151,7 +152,7 @@ export function OfflineVisitStatus({ children }: React.PropsWithChildren) {
       { text: 'Abbrechen', style: 'cancel' },
       { text: 'Verwerfen', style: 'destructive', onPress: () => { void visits.discard(id); } },
     ])}>
-    {children}
+    <WindowInsetsContext.Provider value={insets}>{children}</WindowInsetsContext.Provider>
   </OfflineVisitStatusContent>;
 }
 
