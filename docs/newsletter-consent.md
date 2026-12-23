@@ -1,10 +1,10 @@
 # Newsletter-Einwilligung
 
-Stand: 22. Dezember 2026. Die App speichert nur die Einwilligung. Es gibt keinen Versand, keinen Dienst und keine Weitergabe von Adressen.
+Stand: 23. Dezember 2026. Die App speichert nur die Einwilligung. Es gibt keinen Versand, keinen Dienst und keine Weitergabe von Adressen.
 
 ## Verhalten
 
-- Onboarding im Schritt „Dein Name“ und Profil unter „Einstellungen“: derselbe Text, derselbe Schalter, nie vorausgewählt. „Weiter“ funktioniert unabhängig davon.
+- Onboarding im Schritt „Dein Name“ und Profil unter „Einstellungen“: derselbe Text, derselbe Schalter, nie vorausgewählt. Der Schalter steht über dem Text, im Onboarding direkt unter dem Namensfeld und im Profil als erste Einstellung. „Weiter“ funktioniert unabhängig davon.
 - Zustimmung und Widerruf werden sofort gespeichert. Der Schalter zeigt nur den vom Server bestätigten Stand; er wird nicht offline zwischengespeichert. Offline oder nach einem Ladefehler erscheint im Profil ein Hinweis statt des Schalters, im Onboarding nichts.
 - Gäste sehen die Einwilligung nicht, der Server lehnt sie ab. Ohne E-Mail-Adresse im Konto ist keine Zustimmung möglich.
 
@@ -32,5 +32,5 @@ Eine Zustimmung gilt bisher nur als **erteilt, nicht als bestätigt**. Niemand h
 2. **Versanddienst:** auswählen, Auftragsverarbeitung, Region und Drittlandübermittlung klären, Datenschutzerklärung und Store-Angaben ergänzen.
 3. **Empfänger:** ausschließlich Zeilen ohne `withdrawnAt` und mit Bestätigung, an die Adresse der Zeile. Direkt vor jedem Versand prüfen. Widerruf und Kontolöschung müssen auch beim Dienst wirken.
 4. **Abmeldung in jeder E-Mail:** ohne Anmeldung nutzbar und als Widerruf gespeichert. Der Ort braucht dafür einen neuen Wert. Bis dahin per E-Mail eingehende Widerrufe manuell eintragen.
-5. **Text:** Inhalte und Häufigkeit festlegen. Geht der Newsletter über Informationen und Werbung zu Harzer Wanderbuddy hinaus, ist eine neue Zustimmung nötig.
+5. **Text:** Inhalte und Häufigkeit festlegen. Geht der Newsletter über Informationen und Werbung zur App hinaus, ist eine neue Zustimmung nötig.
 6. **Aufbewahrung nach Widerruf:** derzeit bis zur Kontolöschung. Eine kürzere Frist prüfen; nach der Kontolöschung gibt es keinen Nachweis mehr.

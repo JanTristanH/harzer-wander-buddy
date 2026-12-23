@@ -20,7 +20,7 @@ const rows = userId => cds.ql.SELECT.from('hwb.db.NewsletterConsents').where({ u
 test('consent is off by default and each grant and withdrawal is recorded by the server', async () => {
   const initial = await read('anna@hwb.de');
   assert.equal(initial.granted, false);
-  assert.match(initial.text, /Nordpfad Solutions.*anna@hwb\.de.*jederzeit/);
+  assert.match(initial.text, /^Ja, Harzer Wanderbuddy darf.*anna@hwb\.de.*jederzeit/);
   assert.deepEqual(await rows('anna@hwb.de'), []);
 
   const before = new Date().toISOString();

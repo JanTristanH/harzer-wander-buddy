@@ -1026,6 +1026,8 @@ export function ProfileView({
           ) : null}
         </ProfileSection>}
 
+        {activeTab === 'settings' ? <NewsletterConsentCard place="profile" /> : null}
+
         {activeTab === 'settings' && hapticSettings ? (
           <ProfileSection title="Vibration">
             <View style={styles.hapticChipRow}>
@@ -1053,8 +1055,6 @@ export function ProfileView({
             </View>
           </ProfileSection>
         ) : null}
-
-        {activeTab === 'settings' ? <NewsletterConsentCard place="profile" /> : null}
 
         {activeTab === 'settings' && Platform.OS === 'web' ? <AdvancedSettings /> : null}
 

@@ -4,9 +4,9 @@ const { operator } = require('./legal-content');
 // Every wording people may have agreed to. Never edit or remove a published version, it is part
 // of the proof: add a new one and point CURRENT_VERSION to it.
 const TEXTS = {
-  '2026-12-22': email => `Ja, ${operator.name} darf mir den Newsletter mit Informationen und Werbung zu Harzer Wanderbuddy per E-Mail an ${email} schicken. Meine Einwilligung ist freiwillig und keine Voraussetzung für die Nutzung der App. Ich kann sie jederzeit in meinem Profil unter „Einstellungen“ oder per E-Mail an ${operator.email} widerrufen.`,
+  '2026-12-23': email => `Ja, Harzer Wanderbuddy darf mir den Newsletter mit Informationen und Werbung zur App per E-Mail an ${email} schicken. Meine Einwilligung ist freiwillig und keine Voraussetzung für die Nutzung der App. Ich kann sie jederzeit in meinem Profil unter „Einstellungen“ oder per E-Mail an ${operator.email} widerrufen.`,
 };
-const CURRENT_VERSION = '2026-12-22';
+const CURRENT_VERSION = '2026-12-23';
 const PLACES = ['onboarding', 'profile'];
 
 async function readConsent(tx, userId) {

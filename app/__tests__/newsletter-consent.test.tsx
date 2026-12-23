@@ -19,7 +19,7 @@ let client: QueryClient;
 const show = (place: 'onboarding' | 'profile' = 'profile') => render(
   <QueryClientProvider client={client}><NewsletterConsentCard place={place} /></QueryClientProvider>
 );
-const toggle = () => screen.findByRole('switch', { name: 'Newsletter per E-Mail erlauben' });
+const toggle = () => screen.findByRole('switch', { name: 'Newsletter per E-Mail' });
 
 beforeEach(() => {
   jest.clearAllMocks();
