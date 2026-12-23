@@ -4,7 +4,7 @@ import { Alert } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import TourDetailScreen from '@/app/tours/[id]/index';
-import { HttpStatusError } from '@/lib/api';
+import * as api from '@/lib/api';
 
 const INITIAL_METRICS = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -190,6 +190,20 @@ test('adding a POI confirms immediately and shows a route loading indicator unti
   });
 
   expect(screen.queryByTestId('tour-route-updating')).toBeNull();
+});
+
+test('search results name their distance as straight line, separate from a long address', async () => {
+  const searchSpy = jest.spyOn(api, 'searchPlacesByName').mockResolvedValue([
+    { placeId: 'p1', name: 'Achtermannshof', formattedAddress: 'Lange Straße 1, 38700 Braunlage', latitude: 51.9, longitude: 10.56 },
+  ] as Awaited<ReturnType<typeof api.searchPlacesByName>>);
+  renderScreen();
+  const input = await screen.findByLabelText('Tourpunkte suchen');
+  fireEvent(input, 'focus');
+  fireEvent.changeText(screen.getByLabelText('Tourpunkte suchen'), 'Achtermann');
+
+  expect(await screen.findByText('Lange Straße 1, 38700 Braunlage')).toBeTruthy();
+  expect(screen.getAllByText(/^• \d+(,\d)? k?m Luftlinie$/)).toHaveLength(2);
+  searchSpy.mockRestore();
 });
 
 test('editing the tour name alone does not show the route loading indicator', async () => {
@@ -401,7 +415,7 @@ test('a failed save is not retried when the draft went back to the saved stops m
 });
 
 test('the incomplete route warning disappears once the failing stop is removed', async () => {
-  mockUpdateTour.mockImplementationOnce(() => Promise.reject(new HttpStatusError(422, 'Unprocessable')));
+  mockUpdateTour.mockImplementationOnce(() => Promise.reject(new api.HttpStatusError(422, 'Unprocessable')));
   renderScreen();
   jest.useFakeTimers();
 

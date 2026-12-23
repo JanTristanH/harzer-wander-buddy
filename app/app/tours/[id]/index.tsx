@@ -365,16 +365,26 @@ function PopMetricValue({ value, numericValue, textStyle }: PopMetricValueProps)
   );
 }
 
-function formatDistanceKm(distanceKm: number) {
+function formatStraightLineDistance(distanceKm: number) {
   if (!Number.isFinite(distanceKm)) {
     return '-- km';
   }
 
   if (distanceKm < 1) {
-    return `${Math.round(distanceKm * 1000)} m`;
+    return `${Math.round(distanceKm * 1000)} m Luftlinie`;
   }
 
-  return `${distanceKm.toFixed(1).replace('.', ',')} km`;
+  return `${distanceKm.toFixed(1).replace('.', ',')} km Luftlinie`;
+}
+
+// Long addresses are shortened, the distance always stays readable.
+function SearchResultMeta({ label, distanceKm }: { label: string; distanceKm: number }) {
+  return (
+    <View style={styles.searchResultMetaRow}>
+      <Text numberOfLines={1} style={[styles.searchResultMeta, styles.searchResultMetaLabel]}>{label}</Text>
+      <Text numberOfLines={1} style={[styles.searchResultMeta, styles.searchResultMetaDistance]}>{` • ${formatStraightLineDistance(distanceKm)}`}</Text>
+    </View>
+  );
 }
 
 function getReadableHttpErrorMessage(error: HttpStatusError) {
@@ -3036,9 +3046,10 @@ function ClassicTourEditor() {
                     {stampNumber ? `#${stampNumber} · ${item.name}` : item.name}
                   </Text>
                   <StampNoticeBadge value={item.activeNotices} />
-                  <Text numberOfLines={1} style={styles.searchResultMeta}>
-                    {`${stampNumber ? `Stempel ${stampNumber} • ` : ''}${item.typeLabel} • ${formatDistanceKm(item.distanceKm)}`}
-                  </Text>
+                  <SearchResultMeta
+                    label={`${stampNumber ? `Stempel ${stampNumber} • ` : ''}${item.typeLabel}`}
+                    distanceKm={item.distanceKm}
+                  />
                 </Pressable>
               );
             })}
@@ -3051,9 +3062,7 @@ function ClassicTourEditor() {
                 <Text numberOfLines={1} style={styles.searchResultTitle}>
                   {place.name}
                 </Text>
-                <Text numberOfLines={1} style={styles.searchResultMeta}>
-                  {`${place.formattedAddress || 'Ort'} • ${formatDistanceKm(place.distanceKm)}`}
-                </Text>
+                <SearchResultMeta label={place.formattedAddress || 'Ort'} distanceKm={place.distanceKm} />
               </Pressable>
             ))}
             {isRemoteSearchLoading ? (
@@ -4269,6 +4278,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
+  },
+  searchResultMetaRow: {
+    flexDirection: 'row',
+  },
+  searchResultMetaLabel: {
+    flexShrink: 1,
+  },
+  searchResultMetaDistance: {
+    flexShrink: 0,
   },
   searchResultMeta: {
     color: AppColors.textMuted,

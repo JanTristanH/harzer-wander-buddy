@@ -35,6 +35,8 @@ type StampListItemProps = {
   selected?: boolean;
   disabled?: boolean;
   metaLabel?: string | null;
+  // Second line below metaLabel, so both fit next to the visit state on narrow screens.
+  metaCaption?: string;
   groupActive?: boolean;
   groupMembers?: readonly {
     id: string;
@@ -71,6 +73,7 @@ function StampListItemComponent({
   selected = false,
   disabled = false,
   metaLabel,
+  metaCaption,
   groupActive = false,
   groupMembers = [],
   currentUser,
@@ -94,11 +97,13 @@ function StampListItemComponent({
         .map((member) => `${member.name} ${member.visited ? 'besucht' : 'unbesucht'}`)
         .join(', ')}`
     : undefined;
+  const accessibilityLabel = groupAccessibilityLabel ?? `Stempel ${item.number || '--'}: ${item.name}. ${isAuthenticated ? item.hasVisited ? 'Besucht' : 'Unbesucht' : 'Entdecken'}`;
 
   return (
     <Pressable
       {...webCardInteractionProps}
-      accessibilityLabel={groupAccessibilityLabel ?? `Stempel ${item.number || '--'}: ${item.name}. ${isAuthenticated ? item.hasVisited ? 'Besucht' : 'Unbesucht' : 'Entdecken'}`}
+      // The label replaces the visible texts for screen readers, so it has to carry the distance too.
+      accessibilityLabel={metaLabel ? `${accessibilityLabel}. ${[metaLabel, metaCaption].filter(Boolean).join(' ')}` : accessibilityLabel}
       accessibilityRole={selectionMode ? 'checkbox' : 'button'}
       accessibilityState={{ disabled, ...(selectionMode ? { checked: selected } : {}) }}
       aria-checked={selectionMode ? selected : undefined}
@@ -176,7 +181,12 @@ function StampListItemComponent({
                 {isAuthenticated ? item.hasVisited ? 'Besucht' : 'Unbesucht' : 'Entdecken'}
               </Text>
             </ConfirmPulse>
-            {metaLabel ? <Text selectable={false} style={styles.distanceLabel}>{metaLabel}</Text> : null}
+            {metaLabel && metaCaption ? (
+              <View style={styles.distanceStack}>
+                <Text selectable={false} numberOfLines={1} style={styles.distanceLabel}>{metaLabel}</Text>
+                <Text selectable={false} numberOfLines={1} style={styles.distanceCaption}>{metaCaption}</Text>
+              </View>
+            ) : metaLabel ? <Text selectable={false} style={styles.distanceLabel}>{metaLabel}</Text> : null}
           </View>
         </View>
 
@@ -291,6 +301,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     fontVariant: ['tabular-nums'],
+  },
+  distanceStack: {
+    alignItems: 'flex-end',
+  },
+  distanceCaption: {
+    color: Design.color.muted,
+    fontSize: 11,
+    lineHeight: 13,
   },
   cardChevron: {
     flexShrink: 0,

@@ -225,6 +225,7 @@ function createOfflineRouteToStampMetrics(distanceKm: number) {
     distanceMeters: Math.round(safeDistanceKm * 1000),
     elevationGainMeters: null,
     elevationLossMeters: null,
+    isStraightLine: true,
   };
 }
 
@@ -2138,7 +2139,7 @@ function StampDetailContent() {
                           <View style={styles.rowBody}>
                             <Text style={styles.rowTitle}>Aktuelle Position</Text>
                             <Text style={styles.rowMeta}>
-                              {formatDistanceMeters(routeToCurrentPosition.distanceMeters, hasOfflineRouteFallback)}
+                              {formatDistanceMeters(routeToCurrentPosition.distanceMeters, routeToCurrentPosition.isStraightLine)}
                               {formatElevationSummary(
                                 routeToCurrentPosition.elevationGainMeters,
                                 routeToCurrentPosition.elevationLossMeters

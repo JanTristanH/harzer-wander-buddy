@@ -41,6 +41,19 @@ describe('StampListItem user interaction', () => {
     expect(screen.getByText('1 von 2 in der Gruppe')).toBeTruthy();
   });
 
+  it('names the straight line visibly and for screen readers', () => {
+    render(<StampListItem index={0} item={makeStamp()} metaLabel="3,9 km" metaCaption="Luftlinie" onPress={jest.fn()} />);
+    expect(screen.getByText('3,9 km')).toBeTruthy();
+    expect(screen.getByText('Luftlinie')).toBeTruthy();
+    expect(screen.getByLabelText('Stempel 12: Brocken. Entdecken. 3,9 km Luftlinie')).toBeTruthy();
+  });
+
+  it('does not mention a straight line without a known distance', () => {
+    render(<StampListItem index={0} item={makeStamp()} metaLabel="" metaCaption="Luftlinie" onPress={jest.fn()} />);
+    expect(screen.queryByText('Luftlinie')).toBeNull();
+    expect(screen.getByLabelText('Stempel 12: Brocken. Entdecken')).toBeTruthy();
+  });
+
   it('does not claim a personal visit state for guests', () => {
     mockUseAuth.mockReturnValue({ accessToken: null, isAuthenticated: false });
     render(<StampListItem index={0} item={makeStamp()} onPress={jest.fn()} />);

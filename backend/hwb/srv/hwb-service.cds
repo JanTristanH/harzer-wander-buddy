@@ -102,6 +102,8 @@ service api @(requires: 'authenticated-user') {
         durationSeconds     : Integer64;
         elevationGainMeters : Integer64;
         elevationLossMeters : Integer64;
+        // No walking route found: all values describe the straight line.
+        isStraightLine      : Boolean;
     };
 
     // What the search had to widen: to find rounds at all (ensureResult), or

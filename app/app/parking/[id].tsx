@@ -342,6 +342,7 @@ function ParkingDetailContent() {
             distanceMeters,
             elevationGainMeters: null,
             elevationLossMeters: null,
+            isStraightLine: true,
           };
         })();
   const routeToCurrentPosition = routeToCurrentPositionQuery.data ?? offlineRouteToCurrentPosition;
@@ -559,7 +560,7 @@ function ParkingDetailContent() {
                     <View style={styles.rowBody}>
                       <Text style={styles.rowTitle}>Aktuelle Position</Text>
                       <Text style={styles.rowMeta}>
-                        {formatDistanceMeters(routeToCurrentPosition.distanceMeters, hasOfflineRouteFallback)}
+                        {formatDistanceMeters(routeToCurrentPosition.distanceMeters, routeToCurrentPosition.isStraightLine)}
                         {formatElevationSummary(
                           routeToCurrentPosition.elevationGainMeters,
                           routeToCurrentPosition.elevationLossMeters
