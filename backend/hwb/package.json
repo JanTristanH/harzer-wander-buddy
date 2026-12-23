@@ -73,7 +73,7 @@
           }
         },
         "[production]": {
-          "impl": "@cap-js/postgres",
+          "impl": "srv/production-db.js",
           "kind": "postgres",
           "pool": {
             "acquireTimeoutMillis": 5000,

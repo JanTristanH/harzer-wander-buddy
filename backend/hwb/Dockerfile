@@ -46,7 +46,7 @@ ENTRYPOINT []
 ENV NODE_ENV=production
 WORKDIR /usr/src/app
 COPY --chown=65532:65532 --from=backend-deps /usr/src/app/node_modules ./node_modules
-COPY --chown=65532:65532 package.json ./
+COPY --chown=65532:65532 package.json .cdsrc.json ./
 # CAP looks for init.js next to the model sources; the runtime model is srv/csn.json.
 COPY --chown=65532:65532 db/init.js ./srv/init.js
 COPY --chown=65532:65532 srv/*.js ./srv/

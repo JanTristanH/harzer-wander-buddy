@@ -16,7 +16,9 @@ async function run() {
     await db.disconnect();
   }
 }
-run().catch(() => {
+run().catch(error => {
+  // This message names missing variables only, never configured values.
+  if (error.code === 'DB_CONFIG_MISSING') console.error('[account-deletion-job]', error.message);
   console.error('[account-deletion-job] Execution failed; check configuration and queue monitoring.');
   process.exitCode = 1;
 });

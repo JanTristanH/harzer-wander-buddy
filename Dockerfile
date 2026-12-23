@@ -66,6 +66,7 @@ ENV NODE_ENV=production
 WORKDIR /usr/src/app
 COPY --chown=65532:65532 --from=backend-deps /usr/src/app/node_modules ./node_modules
 # .cdsrc.json keeps ssl.rejectUnauthorized in camelCase; CDS_* env vars would lowercase it.
+# Host, user and password come from the deployment environment (backend/hwb/README.md, "Database").
 COPY --chown=65532:65532 backend/hwb/package.json backend/hwb/.cdsrc.json ./
 # CAP looks for init.js next to the model sources; the runtime model is srv/csn.json.
 COPY --chown=65532:65532 backend/hwb/db/init.js ./srv/init.js
