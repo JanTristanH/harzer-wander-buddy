@@ -105,7 +105,7 @@ function MapFeatures({ registry, isOwnTouch }: { registry: OfflineMapRegistry; i
     {/* The map below a view reports the same tap as well; using up the touch keeps it from deselecting. */}
     {views.map(([id, marker]) => marker.children ? (
       <Marker key={id} id={id} anchor="bottom" lngLat={[marker.coordinate.longitude, marker.coordinate.latitude]}
-        onPress={() => { isOwnTouch(); marker.onPress?.(); }}>
+        onPress={() => { if (isOwnTouch()) marker.onPress?.(); }}>
         <View collapsable={false}>{marker.children}</View>
       </Marker>
     ) : null)}

@@ -87,6 +87,7 @@ it('keeps the region, markers, selection and route when the network goes away an
   const pressPin = () => fireEvent(view.getByTestId('hwb-pins'), 'press', { nativeEvent: { features: [pin] }, stopPropagation });
   // Android also passes taps on the search results or buttons above the map to MapLibre.
   pressPin();
+  fireEvent.press(view.getByTestId('offline-view-marker'));
   fireEvent(view.getByTestId('offline-map'), 'press', { nativeEvent: { lngLat: [10.6, 51.8] } });
   expect(onPress).not.toHaveBeenCalled();
   expect(onMapPress).not.toHaveBeenCalled();
