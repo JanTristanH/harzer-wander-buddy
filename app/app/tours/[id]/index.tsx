@@ -1063,6 +1063,7 @@ function ClassicTourEditor() {
     if (Platform.OS !== 'android' || !isMapFullscreen || !openedFromSearchRef.current) return;
     openedFromSearchRef.current = false;
     let checksLeft = 6;
+    let asked = false;
     let timeout: ReturnType<typeof setTimeout>;
     const checkAgain = () => {
       timeout = setTimeout(() => {
@@ -1071,7 +1072,8 @@ function ClassicTourEditor() {
         if (!Keyboard.isVisible()) {
           input.blur(); // Focusing a focused field does nothing.
           input.focus();
-        }
+          asked = true;
+        } else if (asked) return; // Before that, it is the closing keyboard of the window below.
         if (--checksLeft > 0) checkAgain();
       }, 250);
     };
