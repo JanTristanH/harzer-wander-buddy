@@ -55,20 +55,20 @@ function haversineDistanceKm(
   return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function formatDistance(distanceKm: number | null) {
+function formatDistance(distanceKm: number | null, isStraightLine = false) {
   if (distanceKm === null) {
     return '';
   }
 
-  return `${distanceKm.toFixed(1).replace('.', ',')} km`;
+  return `${distanceKm.toFixed(1).replace('.', ',')} km${isStraightLine ? ' Luftlinie' : ''}`;
 }
 
-function formatDistanceMeters(distanceMeters: number | null) {
+function formatDistanceMeters(distanceMeters: number | null, isStraightLine = false) {
   if (distanceMeters === null) {
     return '';
   }
 
-  return formatDistance(distanceMeters / 1000);
+  return formatDistance(distanceMeters / 1000, isStraightLine);
 }
 
 function formatDuration(durationMinutes: number | null) {
@@ -340,9 +340,8 @@ function ParkingDetailContent() {
 
           return {
             distanceMeters,
-            durationSeconds: 0,
-            elevationGainMeters: 0,
-            elevationLossMeters: 0,
+            elevationGainMeters: null,
+            elevationLossMeters: null,
           };
         })();
   const routeToCurrentPosition = routeToCurrentPositionQuery.data ?? offlineRouteToCurrentPosition;
@@ -469,7 +468,7 @@ function ParkingDetailContent() {
                         </Text>
                         <StampNoticeBadge value={neighbor.activeNotices} />
                         <Text style={styles.rowMeta}>
-                          {formatDistance(neighbor.distanceKm)}
+                          {formatDistance(neighbor.distanceKm, neighbor.isStraightLine)}
                           {neighbor.durationMinutes ? ` • ${formatDuration(neighbor.durationMinutes)}` : ''}
                           {formatElevationSummary(neighbor.elevationGainMeters, neighbor.elevationLossMeters)}
                         </Text>
@@ -510,7 +509,7 @@ function ParkingDetailContent() {
                       <View style={styles.rowBody}>
                         <Text style={styles.rowTitle}>{nearbyParking.name}</Text>
                         <Text style={styles.rowMeta}>
-                          {formatDistance(nearbyParking.distanceKm)}
+                          {formatDistance(nearbyParking.distanceKm, nearbyParking.isStraightLine)}
                           {nearbyParking.durationMinutes ? ` • ${formatDuration(nearbyParking.durationMinutes)}` : ''}
                           {formatElevationSummary(
                             nearbyParking.elevationGainMeters,
@@ -560,7 +559,7 @@ function ParkingDetailContent() {
                     <View style={styles.rowBody}>
                       <Text style={styles.rowTitle}>Aktuelle Position</Text>
                       <Text style={styles.rowMeta}>
-                        {formatDistanceMeters(routeToCurrentPosition.distanceMeters)}
+                        {formatDistanceMeters(routeToCurrentPosition.distanceMeters, hasOfflineRouteFallback)}
                         {formatElevationSummary(
                           routeToCurrentPosition.elevationGainMeters,
                           routeToCurrentPosition.elevationLossMeters

@@ -169,6 +169,32 @@ describe('OData payload trimming', () => {
     expect(neighborParkingStampUrl?.searchParams.get('$expand')).toBe(expectedExpand);
   });
 
+  it('marks neighbors without a walking route as straight line and derives no walking time for them', async () => {
+    global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const { pathname } = new URL(String(input));
+      if (pathname.endsWith('/Stampboxes')) return jsonResponse({ value: [{ ID: 'stamp-1', name: 'Brocken' }] });
+      if (pathname.endsWith('/ParkingSpots')) return jsonResponse({ value: [{ ID: 'parking-1', name: 'Torfhaus' }] });
+      if (/\/Neighbors(Stamp|Parking)Parking$/.test(pathname)) {
+        return jsonResponse({ value: ['routed', 'unrouted'].map((id) => (
+          { ID: 'origin', NeighborsID: id, distanceKm: 3.9, neighborParking: { ID: id, name: id } }
+        )) });
+      }
+      if (pathname.endsWith('/TravelTimes')) {
+        return jsonResponse({ value: [{ toPoi: 'routed', distanceMeters: 5400, durationSeconds: 4860, travelMode: 'walk' }] });
+      }
+      return jsonResponse({ value: [] });
+    }) as typeof fetch;
+
+    for (const { nearbyParking } of [
+      await fetchStampDetail('access-token', 'stamp-1', 'alice'),
+      await fetchParkingDetail('access-token', 'parking-1'),
+    ]) {
+      expect(nearbyParking[0]).toMatchObject({ distanceKm: 5.4, durationMinutes: 81 });
+      expect(nearbyParking[0].isStraightLine).toBeFalsy();
+      expect(nearbyParking[1]).toMatchObject({ distanceKm: 3.9, durationMinutes: null, isStraightLine: true });
+    }
+  });
+
   it('derives PointsOfInterest matching OData orderBy asc parity (historical/future stamps, string order, ties)', () => {
     const validTodayStamps: Stampbox[] = [
       {

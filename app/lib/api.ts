@@ -481,6 +481,7 @@ export type StampDetailData = {
     durationMinutes: number | null;
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
+    isStraightLine?: boolean;
   }[];
   nearbyParking: {
     ID: string;
@@ -489,6 +490,7 @@ export type StampDetailData = {
     durationMinutes: number | null;
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
+    isStraightLine?: boolean;
   }[];
   friendVisits: {
     id: string;
@@ -513,6 +515,7 @@ export type ParkingDetailData = {
     durationMinutes: number | null;
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
+    isStraightLine?: boolean;
   }[];
   nearbyParking: {
     ID: string;
@@ -521,6 +524,7 @@ export type ParkingDetailData = {
     durationMinutes: number | null;
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
+    isStraightLine?: boolean;
   }[];
 };
 
@@ -674,6 +678,8 @@ export type RouteMetrics = {
   durationMinutes: number | null;
   elevationGainMeters: number | null;
   elevationLossMeters: number | null;
+  // No walking route known: distanceKm is the straight line, so no walking time is derived from it.
+  isStraightLine?: boolean;
 };
 
 export type PlaceSearchResult = {
@@ -2018,20 +2024,17 @@ async function enrichLatestVisitsWithFriendVisitDates(
     );
 }
 
-function estimateMinutes(distanceKm: number | null) {
-  if (distanceKm === null) {
-    return null;
-  }
-
+function estimateMinutes(distanceKm: number) {
   return Math.max(1, Math.round((distanceKm / 4) * 60));
 }
 
 function createFallbackRouteMetrics(distanceKm: number | null) {
   return {
     distanceKm,
-    durationMinutes: estimateMinutes(distanceKm),
+    durationMinutes: null,
     elevationGainMeters: null,
     elevationLossMeters: null,
+    isStraightLine: distanceKm !== null,
   } satisfies RouteMetrics;
 }
 
@@ -2055,10 +2058,11 @@ function resolveRouteMetrics(routeRows: TravelTimeRow[], fallbackDistanceKm: num
   }
 
   const preferredRoute = selectPreferredRoute(routeRows);
-  const distanceKm =
-    typeof preferredRoute.distanceMeters === 'number' && Number.isFinite(preferredRoute.distanceMeters)
-      ? preferredRoute.distanceMeters / 1000
-      : fallbackDistanceKm;
+  if (typeof preferredRoute.distanceMeters !== 'number' || !Number.isFinite(preferredRoute.distanceMeters)) {
+    return createFallbackRouteMetrics(fallbackDistanceKm);
+  }
+
+  const distanceKm = preferredRoute.distanceMeters / 1000;
   const durationMinutes =
     typeof preferredRoute.durationSeconds === 'number' && Number.isFinite(preferredRoute.durationSeconds)
       ? Math.max(1, Math.round(preferredRoute.durationSeconds / 60))
@@ -3497,6 +3501,7 @@ export async function fetchStampDetail(
         durationMinutes: routeMetrics.durationMinutes,
         elevationGainMeters: routeMetrics.elevationGainMeters,
         elevationLossMeters: routeMetrics.elevationLossMeters,
+        isStraightLine: routeMetrics.isStraightLine,
       };
     })
     .filter((item) => item.ID !== stamp.ID);
@@ -3519,6 +3524,7 @@ export async function fetchStampDetail(
       durationMinutes: routeMetrics.durationMinutes,
       elevationGainMeters: routeMetrics.elevationGainMeters,
       elevationLossMeters: routeMetrics.elevationLossMeters,
+      isStraightLine: routeMetrics.isStraightLine,
     };
   });
 
@@ -3727,6 +3733,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
       durationMinutes: routeMetrics.durationMinutes,
       elevationGainMeters: routeMetrics.elevationGainMeters,
       elevationLossMeters: routeMetrics.elevationLossMeters,
+      isStraightLine: routeMetrics.isStraightLine,
     };
   });
 
@@ -3749,6 +3756,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
         durationMinutes: routeMetrics.durationMinutes,
         elevationGainMeters: routeMetrics.elevationGainMeters,
         elevationLossMeters: routeMetrics.elevationLossMeters,
+        isStraightLine: routeMetrics.isStraightLine,
       };
     })
     .filter((item) => item.ID !== parking.ID);
