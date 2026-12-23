@@ -1,4 +1,4 @@
-import { KeyboardViewport } from '@/components/keyboard-viewport';
+import { MapSearchResults, useKeyboardHeight } from '@/components/keyboard-viewport';
 import Svg, { Path } from 'react-native-svg';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { BuddyColors, Design } from '@/constants/theme';
@@ -25,6 +25,7 @@ import React, { startTransition, useCallback, useEffect, useMemo, useRef, useSta
 import {
   Alert,
   Image,
+  Keyboard,
   Linking,
   Modal,
   Platform,
@@ -161,6 +162,7 @@ const CAMERA_MIN_ZOOM = 2;
 const CAMERA_MAX_ZOOM = 19;
 const MAP_EDGE_PADDING = { top: 180, right: 80, bottom: 128, left: 48 };
 const MAP_TOP_CONTROLS_TOP = 12;
+const SEARCH_RESULTS_TOP = 52;
 // Two rows of touch targets and their gap; the measured height replaces it after layout.
 const MAP_TOP_CONTROLS_HEIGHT = 2 * Design.touch + 10;
 const MAP_TOP_CONTROLS_CLEARANCE = 12;
@@ -663,7 +665,10 @@ export default function MapScreen() {
     () => Platform.OS === 'ios' ? getAppleLogoMapPadding(insets.bottom) : undefined,
     [insets.bottom]
   );
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // On Android the window height leaves out system bars that the map covers.
+  const [screenHeight, setScreenHeight] = useState(windowHeight);
+  const [searchBarWidth, setSearchBarWidth] = useState(0);
   const mapRef = useRef<MapViewRef | null>(null);
   const searchInputRef = useRef<TextInput | null>(null);
   const requestedStampId = Array.isArray(params.stampId) ? params.stampId[0] : params.stampId;
@@ -691,6 +696,7 @@ export default function MapScreen() {
   const [selectedExternalPlace, setSelectedExternalPlace] = useState<PlaceSearchResult | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const keyboardHeight = useKeyboardHeight();
   const [remoteSearchResults, setRemoteSearchResults] = useState<PlaceSearchResult[]>([]);
   const [isRemoteSearchLoading, setIsRemoteSearchLoading] = useState(false);
   const [remoteSearchError, setRemoteSearchError] = useState<string | null>(null);
@@ -1006,6 +1012,11 @@ export default function MapScreen() {
   const handleMarkerPress = useCallback(
     (item: MarkerItem) => {
       lastMarkerPressAtRef.current = Date.now();
+      // The keyboard would cover the sheet of the pressed marker.
+      if (Platform.OS !== 'web') {
+        setIsSearchFocused(false);
+        Keyboard.dismiss();
+      }
       setSelectedExternalPlace(null);
       const isSameSelectedItem = selectedItemIdRef.current === item.id;
       if (!isSameSelectedItem) {
@@ -2315,10 +2326,69 @@ export default function MapScreen() {
     }, [])
   );
 
+  const searchResults = isSearchFocused &&
+  (localSearchResults.length > 0 ||
+    remoteSearchResults.length > 0 ||
+    isRemoteSearchLoading ||
+    remoteSearchError ||
+    showOfflineSearchHint || searchQuery.trim().length > 0) ? (
+    <View style={[styles.searchResultsPopover, Platform.OS !== 'web' && {
+      // Android only scrolls inside the parent's bounds, so the list sits on the full-size overlay.
+      top: insets.top + MAP_TOP_CONTROLS_TOP + SEARCH_RESULTS_TOP, left: 16, right: undefined, width: searchBarWidth, zIndex: 1,
+      maxHeight: Math.max(120, screenHeight - Math.max(sheetBottomOffset, keyboardHeight + 12) - insets.top - MAP_TOP_CONTROLS_TOP - SEARCH_RESULTS_TOP),
+    }]}>
+      <MapSearchResults>
+      {filtersHideSearchMatches ? (
+        <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Aktive Filter blenden passende Kartenpunkte aus. Ändere die Filter, um sie zu finden.</Text>
+      ) : searchQuery.trim().length > 0 && localSearchResults.length === 0 && remoteSearchResults.length === 0 && !isRemoteSearchLoading && !remoteSearchError && !showOfflineSearchHint ? (
+        <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Keine Treffer. Versuche eine andere Nummer oder einen Ortsnamen.</Text>
+      ) : null}
+      {localSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Kartenpunkte</Text> : null}
+      {localSearchResults.map((item) => (
+        <Pressable
+          key={item.id}
+          onPress={() => focusItemOnMap(item)}
+          style={({ pressed }) => [styles.searchResultRow, pressed && styles.pressed]}>
+          <Text numberOfLines={1} style={styles.searchResultTitle}>
+            {item.title}
+          </Text>
+          <Text numberOfLines={1} style={styles.searchResultMeta}>
+            {item.kind === 'parking' ? 'Parkplatz' : item.kind === 'visited-stamp' ? 'Besucht' : 'Unbesucht'}
+          </Text>
+        </Pressable>
+      ))}
+      {remoteSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Orte</Text> : null}
+      {remoteSearchResults.map((place) => (
+        <Pressable
+          key={`external:${place.placeId}`}
+          onPress={() => focusExternalPlaceOnMap(place)}
+          style={({ pressed }) => [styles.searchResultRow, pressed && styles.pressed]}>
+          <Text numberOfLines={1} style={styles.searchResultTitle}>
+            {place.name}
+          </Text>
+          <Text numberOfLines={1} style={styles.searchResultMeta}>
+            {place.formattedAddress || 'Ort'}
+          </Text>
+        </Pressable>
+      ))}
+      {isRemoteSearchLoading ? (
+        <Text style={styles.searchStatusText}>Suche Orte...</Text>
+      ) : null}
+      {showOfflineSearchHint ? (
+        <Text style={styles.searchStatusText}>Offline: nur lokale Treffer werden angezeigt.</Text>
+      ) : null}
+      {!isRemoteSearchLoading && remoteSearchError ? (
+        <Text style={styles.searchStatusText}>{remoteSearchError}</Text>
+      ) : null}
+      </MapSearchResults>
+    </View>
+  ) : null;
+
   return (
-    <KeyboardViewport scroll={false} style={styles.screen} onLayout={Platform.OS === 'web' ? ({ nativeEvent: { layout } }) => {
-      setMapSize({ width: layout.width, height: layout.height });
-    } : undefined}>
+    <View style={styles.screen} onLayout={({ nativeEvent: { layout } }) => {
+      if (Platform.OS === 'web') setMapSize({ width: layout.width, height: layout.height });
+      else setScreenHeight(layout.height);
+    }}>
       {showStartupLoading || isManualRefresh ? (
         <View style={[styles.refreshBadge, { top: topOverlayContentOffset }]}>
           <Text style={styles.refreshBadgeText}>
@@ -2351,6 +2421,7 @@ export default function MapScreen() {
           setSelectedItemId(null);
           setSelectedExternalPlace(null);
           setIsSearchFocused(false);
+          if (Platform.OS !== 'web') Keyboard.dismiss();
         }}
         onRegionChangeComplete={handleRegionChangeComplete}
         onRegionChange={nativeDetail || (Platform.OS === 'web' && showParking && parkingVisibleAtZoom) ||
@@ -2370,7 +2441,7 @@ export default function MapScreen() {
           style={[styles.topControls, { top: insets.top + MAP_TOP_CONTROLS_TOP }]}
           testID="map-top-controls">
           <View style={styles.primaryControlsRow} testID="map-primary-controls-row">
-            <View style={styles.searchBarWrap}>
+            <View style={styles.searchBarWrap} onLayout={({ nativeEvent }) => setSearchBarWidth(nativeEvent.layout.width)}>
               <View style={styles.searchBar}>
                 <ClearableSearchInput standalone
                   ref={searchInputRef}
@@ -2405,57 +2476,7 @@ export default function MapScreen() {
                 />
               </View>
 
-              {isSearchFocused &&
-              (localSearchResults.length > 0 ||
-                remoteSearchResults.length > 0 ||
-                isRemoteSearchLoading ||
-                remoteSearchError ||
-                showOfflineSearchHint || searchQuery.trim().length > 0) ? (
-                <View style={styles.searchResultsPopover}>
-                  {filtersHideSearchMatches ? (
-                    <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Aktive Filter blenden passende Kartenpunkte aus. Ändere die Filter, um sie zu finden.</Text>
-                  ) : searchQuery.trim().length > 0 && localSearchResults.length === 0 && remoteSearchResults.length === 0 && !isRemoteSearchLoading && !remoteSearchError && !showOfflineSearchHint ? (
-                    <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Keine Treffer. Versuche eine andere Nummer oder einen Ortsnamen.</Text>
-                  ) : null}
-                  {localSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Kartenpunkte</Text> : null}
-                  {localSearchResults.map((item) => (
-                    <Pressable
-                      key={item.id}
-                      onPress={() => focusItemOnMap(item)}
-                      style={({ pressed }) => [styles.searchResultRow, pressed && styles.pressed]}>
-                      <Text numberOfLines={1} style={styles.searchResultTitle}>
-                        {item.title}
-                      </Text>
-                      <Text numberOfLines={1} style={styles.searchResultMeta}>
-                        {item.kind === 'parking' ? 'Parkplatz' : item.kind === 'visited-stamp' ? 'Besucht' : 'Unbesucht'}
-                      </Text>
-                    </Pressable>
-                  ))}
-                  {remoteSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Orte</Text> : null}
-                  {remoteSearchResults.map((place) => (
-                    <Pressable
-                      key={`external:${place.placeId}`}
-                      onPress={() => focusExternalPlaceOnMap(place)}
-                      style={({ pressed }) => [styles.searchResultRow, pressed && styles.pressed]}>
-                      <Text numberOfLines={1} style={styles.searchResultTitle}>
-                        {place.name}
-                      </Text>
-                      <Text numberOfLines={1} style={styles.searchResultMeta}>
-                        {place.formattedAddress || 'Ort'}
-                      </Text>
-                    </Pressable>
-                  ))}
-                  {isRemoteSearchLoading ? (
-                    <Text style={styles.searchStatusText}>Suche Orte...</Text>
-                  ) : null}
-                  {showOfflineSearchHint ? (
-                    <Text style={styles.searchStatusText}>Offline: nur lokale Treffer werden angezeigt.</Text>
-                  ) : null}
-                  {!isRemoteSearchLoading && remoteSearchError ? (
-                    <Text style={styles.searchStatusText}>{remoteSearchError}</Text>
-                  ) : null}
-                </View>
-              ) : null}
+              {Platform.OS === 'web' ? searchResults : null}
             </View>
             {isAuthenticated ? <GroupSelector testID="map-header-group-selector" /> : null}
           </View>
@@ -2490,6 +2511,8 @@ export default function MapScreen() {
             </Pressable>
           </View>
         </View>
+
+        {Platform.OS !== 'web' ? searchResults : null}
 
         {!isMapOrientationDefault ? (
           <View style={[styles.compassControl, { top: topOverlayContentOffset }]} testID="map-orientation-reset">
@@ -2775,7 +2798,7 @@ export default function MapScreen() {
           </View>
         </View>
       </Modal>
-    </KeyboardViewport>
+    </View>
   );
 }
 
@@ -2995,7 +3018,7 @@ const styles = StyleSheet.create({
   },
   searchResultsPopover: {
     position: 'absolute',
-    top: 52,
+    top: SEARCH_RESULTS_TOP,
     left: 0,
     right: 0,
     backgroundColor: Design.color.surface,

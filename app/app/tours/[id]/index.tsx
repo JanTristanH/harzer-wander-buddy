@@ -1,4 +1,4 @@
-import { KeyboardScrollView, KeyboardViewport } from '@/components/keyboard-viewport';
+import { KeyboardScrollView, MapSearchResults, useKeyboardHeight } from '@/components/keyboard-viewport';
 import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
 import { geometry } from '@/lib/map-marker-style';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
@@ -20,6 +20,7 @@ import {
   ActivityIndicator,
   Alert,
   type ImageRequireSource,
+  Keyboard,
   Linking,
   Modal,
   Platform,
@@ -32,7 +33,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
@@ -94,6 +95,8 @@ const MAX_ZOOM_DELTA = 1.2;
 const CAMERA_MIN_ZOOM = 2;
 const CAMERA_MAX_ZOOM = 19;
 const FOCUS_TARGET_DELTA = 0.08;
+// Bar offset, search field and gap above the result list in the fullscreen map.
+const SEARCH_RESULTS_TOP = 10 + 48 + 8;
 const SEARCH_RESULT_LIMIT = 5;
 const REMOTE_SEARCH_DEBOUNCE_MS = 350;
 const POI_AUTOSAVE_DEBOUNCE_MS = 300;
@@ -1008,11 +1011,7 @@ function ClassicTourEditor() {
   const tourMetricsGlowProgress = useRef(new RNAnimated.Value(0)).current;
   const saveToastResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previousSaveStatusRef = useRef<SaveStatus>('idle');
-  const fullscreenProgress = useSharedValue(0);
   const addPoiButtonScale = useSharedValue(1);
-  const fullscreenAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 0.94 + fullscreenProgress.value * 0.06 }],
-  }));
   const addPoiButtonAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: addPoiButtonScale.value }],
   }));
@@ -1026,6 +1025,19 @@ function ClassicTourEditor() {
     [tourMetricsGlowProgress]
   );
 
+  // The keyboard lies over the fullscreen map, so the search has to know how much it covers.
+  const keyboardHeight = useKeyboardHeight();
+
+  // The keyboard would otherwise stay open and cover the details of the selected point.
+  const leaveSearch = useCallback(() => {
+    if (searchBlurTimeoutRef.current) {
+      clearTimeout(searchBlurTimeoutRef.current);
+      searchBlurTimeoutRef.current = null;
+    }
+    setIsSearchFocused(false);
+    if (Platform.OS !== 'web') Keyboard.dismiss();
+  }, []);
+
   const openMapFullscreen = useCallback(() => {
     setIsMapFullscreen(true);
   }, []);
@@ -1038,19 +1050,9 @@ function ClassicTourEditor() {
       tourMapFullscreenButtonRef.current?.focus();
       return;
     }
-    fullscreenProgress.value = withTiming(
-      0,
-      {
-        duration: 220,
-        easing: Easing.inOut(Easing.cubic),
-      },
-      (finished) => {
-        if (finished) {
-          runOnJS(setIsMapFullscreen)(false);
-        }
-      }
-    );
-  }, [fullscreenProgress]);
+    leaveSearch();
+    setIsMapFullscreen(false);
+  }, [leaveSearch]);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || !isMapFullscreen) return;
@@ -1204,18 +1206,6 @@ function ClassicTourEditor() {
       tourMetricsGlowProgress.stopAnimation();
     };
   }, [shouldShowTourMetricsGlow, tourMetricsGlowProgress]);
-
-  useEffect(() => {
-    if (!isMapFullscreen) {
-      return;
-    }
-
-    fullscreenProgress.value = 0;
-    fullscreenProgress.value = withTiming(1, {
-      duration: 260,
-      easing: Easing.out(Easing.cubic),
-    });
-  }, [fullscreenProgress, isMapFullscreen]);
 
   const originalPoiIds = useMemo(() => derivePoiSequence(data?.path ?? []), [data?.path]);
 
@@ -2015,19 +2005,25 @@ function ClassicTourEditor() {
       return;
     }
     const coordinates = mapItemsForRendering.map(({ latitude, longitude }) => ({ latitude, longitude }));
-    const signature = `${poiSearchQuery}:${mapTopBarHeight}:${coordinates.map((point) => `${point.latitude},${point.longitude}`).join('|')}`;
+    // A long result list would leave no room and zoom far out, so it may cover some matches.
+    // Google Maps rejects padding without room.
+    const paddingRoom = Platform.OS === 'web' ? Infinity : Math.max(0, routeMapHeight - 200);
+    const signature = `${poiSearchQuery}:${mapTopBarHeight}:${keyboardHeight}:${paddingRoom}:${coordinates.map((point) => `${point.latitude},${point.longitude}`).join('|')}`;
     if (searchFitSignatureRef.current === signature) return;
 
     const timeout = setTimeout(() => {
       if (!mapRef.current) return;
       searchFitSignatureRef.current = signature;
+      // The keyboard covers the map, so keep the matches above it.
+      const bottom = Math.min(Math.max(insets.bottom, keyboardHeight) + 64, paddingRoom);
+      const top = Math.min(insets.top + 10 + mapTopBarHeight + 56, paddingRoom - bottom);
       mapRef.current.fitToCoordinates(coordinates, {
-        edgePadding: { top: insets.top + 10 + mapTopBarHeight + 56, right: 80, bottom: insets.bottom + 64, left: 48 },
+        edgePadding: { top, right: 80, bottom, left: 48 },
         animated: true,
       });
     }, 180);
     return () => clearTimeout(timeout);
-  }, [insets.bottom, insets.top, isMapFullscreen, isMapReady, isSearchFocused, mapItemsForRendering, mapTopBarHeight, poiSearchQuery]);
+  }, [insets.bottom, insets.top, isMapFullscreen, isMapReady, isSearchFocused, keyboardHeight, mapItemsForRendering, mapTopBarHeight, poiSearchQuery, routeMapHeight]);
 
   const handleZoomBy = useCallback((factor: number) => {
     const map = mapRef.current;
@@ -2084,11 +2080,11 @@ function ClassicTourEditor() {
     if (options?.updateSearchQuery) {
       setPoiSearchQuery(item.name);
     }
-    setIsSearchFocused(false);
+    leaveSearch();
     regionRef.current = nextRegion;
     setMapCenter({ latitude: nextRegion.latitude, longitude: nextRegion.longitude });
     mapRef.current?.animateToRegion(nextRegion, 220);
-  }, []);
+  }, [leaveSearch]);
 
   const focusExternalPlaceOnMap = useCallback((place: ExternalPlaceSearchCandidate) => {
     if (searchBlurTimeoutRef.current) {
@@ -2106,11 +2102,11 @@ function ClassicTourEditor() {
     setSelectedMapItemId(null);
     setSelectedExternalPlace(place);
     setPoiSearchQuery(place.name);
-    setIsSearchFocused(false);
+    leaveSearch();
     regionRef.current = nextRegion;
     setMapCenter({ latitude: nextRegion.latitude, longitude: nextRegion.longitude });
     mapRef.current?.animateToRegion(nextRegion, 220);
-  }, []);
+  }, [leaveSearch]);
 
   const openExternalPlaceInGoogleMaps = useCallback(async () => {
     if (!selectedExternalPlace) {
@@ -2866,7 +2862,7 @@ function ClassicTourEditor() {
           }
 
           clearMapSelection();
-          setIsSearchFocused(false);
+          leaveSearch();
         }}
         onRegionChangeComplete={(nextRegion) => {
           regionRef.current = nextRegion;
@@ -3030,7 +3026,10 @@ function ClassicTourEditor() {
         </View>
 
         {showSearchPopover ? (
-          <View style={styles.searchResultsPopover}>
+          <View style={[styles.searchResultsPopover, Platform.OS !== 'web' && isFullscreen && {
+            maxHeight: Math.max(120, routeMapHeight - Math.max(insets.bottom, keyboardHeight) - insets.top - SEARCH_RESULTS_TOP - 12),
+          }]}>
+            <MapSearchResults>
             {isOffline ? (
               <Text style={styles.searchStatusText}>Offline: nur lokale Treffer werden angezeigt.</Text>
             ) : null}
@@ -3071,6 +3070,7 @@ function ClassicTourEditor() {
             {!isRemoteSearchLoading && remoteSearchError ? (
               <Text style={styles.searchStatusText}>{remoteSearchError}</Text>
             ) : null}
+            </MapSearchResults>
           </View>
         ) : null}
         {isEditMode && (selectedExternalPlace || (!selectedMapItem && draftPoiIds.length === 0)) ? (
@@ -3758,15 +3758,13 @@ function ClassicTourEditor() {
       </Modal>
 
       {Platform.OS !== 'web' ? <Modal
-        animationType="none"
+        animationType="fade"
         accessibilityLabel="Tourkarte"
         visible={isMapFullscreen}
         onRequestClose={closeMapFullscreen}>
-        <KeyboardViewport scroll={false} style={styles.mapFullscreenSafeArea}>
-          <Animated.View style={[styles.mapFullscreenContent, fullscreenAnimatedStyle]}>
-            {renderTourMap(true)}
-          </Animated.View>
-        </KeyboardViewport>
+        <View style={styles.mapFullscreenSafeArea}>
+          {renderTourMap(true)}
+        </View>
       </Modal> : null}
     </SafeAreaView>
   );
@@ -4194,10 +4192,7 @@ const styles = StyleSheet.create({
   },
   mapFullscreenSafeArea: {
     flex: 1,
-    backgroundColor: '#1e2a1e',
-  },
-  mapFullscreenContent: {
-    flex: 1,
+    backgroundColor: '#e7ebde',
   },
   mapTopBar: {
     position: 'absolute',
