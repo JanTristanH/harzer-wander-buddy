@@ -68,10 +68,11 @@ const styles = StyleSheet.create({
     paddingRight: Layout.touchTarget,
   },
   clearButton: {
-    position: 'absolute',
-    right: 0,
-    top: '50%',
-    marginTop: -Layout.touchTarget / 2,
+    // Centered by the row and without taking up space: `top: '50%'` landed too low in short fields.
+    alignSelf: 'center',
+    flexShrink: 0,
+    marginLeft: -Layout.touchTarget,
+    marginVertical: -Layout.touchTarget / 2,
     height: Layout.touchTarget,
     width: Layout.touchTarget,
     minHeight: Layout.touchTarget,
