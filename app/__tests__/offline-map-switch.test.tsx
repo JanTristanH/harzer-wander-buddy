@@ -23,7 +23,7 @@ jest.mock('@maplibre/maplibre-react-native', () => {
   const { View } = require('react-native');
   const component = (testID?: string) => (props: { id?: string }) => <View {...props} testID={testID ?? props.id} />;
   return { Map: component('offline-map'), Camera: component('camera'), GeoJSONSource: component(), Images: () => null, Layer: () => null,
-    Marker: component('offline-view-marker'), UserLocation: () => null, useCurrentPosition: () => undefined };
+    Marker: (props: object) => <View {...props} testID="offline-view-marker" />, UserLocation: () => null, useCurrentPosition: () => undefined };
 }, { virtual: true });
 /* eslint-enable @typescript-eslint/no-require-imports, react/display-name */
 
@@ -32,13 +32,13 @@ const moved = { latitude: 51.8, longitude: 10.61, latitudeDelta: 0.02, longitude
 const onPress = jest.fn();
 const onMapPress = jest.fn();
 const onRegionChange = jest.fn();
-const screen = (selected = false) => (
+const screen = (selected = false, region = initialRegion) => (
   <ConnectivityProvider>
-    <MapView initialRegion={initialRegion} onPress={onMapPress} onRegionChange={onRegionChange}>
+    <MapView initialRegion={region} onPress={onMapPress} onRegionChange={onRegionChange}>
       <Polyline coordinates={[initialRegion, moved]} offlineOrder={1} strokeColor="#ffffff" strokeWidth={7} />
       <Polyline coordinates={[initialRegion, moved]} strokeColor="#2e6b4b" strokeWidth={5} />
       <Marker coordinate={moved} image={{ uri: 'pin.png' }} onPress={onPress} selected={selected} pinType="regular" />
-      <Marker coordinate={moved}><View testID="badge" /></Marker>
+      <Marker coordinate={moved} onPress={onPress}><View testID="badge" /></Marker>
     </MapView>
   </ConnectivityProvider>
 );
@@ -94,11 +94,28 @@ it('keeps the region, markers, selection and route when the network goes away an
   pressPin();
   expect(onPress).toHaveBeenCalledTimes(1);
   expect(stopPropagation).toHaveBeenCalled();
+  // MapLibre reports a tap on an order badge for the map below it as well, which would deselect the stop.
+  fireEvent(view.getByTestId('offline-map-surface'), 'touchStart');
+  fireEvent.press(view.getByTestId('offline-view-marker'));
+  fireEvent(view.getByTestId('offline-map'), 'press', { nativeEvent: { lngLat: [10.6, 51.8] } });
+  expect(onPress).toHaveBeenCalledTimes(2);
+  expect(onMapPress).not.toHaveBeenCalled();
 
   mockNet = { isConnected: true, isInternetReachable: true };
   view.rerender(screen(true));
   await wait(6000);
   expect(view.getByTestId('online-map').props.initialRegion).toEqual(moved);
+});
+
+it('keeps the shown region when the map has not reported one and the screen has another by now', async () => {
+  const view = render(screen());
+  // The tour editor's full screen map settles once more while it closes, after this map appeared.
+  mockNet = { isConnected: true, isInternetReachable: false };
+  view.rerender(screen(false, { ...initialRegion, latitudeDelta: 0.4 }));
+  await wait(1500);
+  fireEvent(view.getByTestId('offline-map-surface'), 'layout', { nativeEvent: { layout: { width: 400, height: 400 } } });
+  await wait(0);
+  expect(view.getByTestId('camera').props.initialViewState.zoom).toBeGreaterThan(10);
 });
 
 it('does not jump between the maps on a weak signal', async () => {

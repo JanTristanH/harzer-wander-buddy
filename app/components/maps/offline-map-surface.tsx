@@ -102,8 +102,10 @@ function MapFeatures({ registry, isOwnTouch }: { registry: OfflineMapRegistry; i
       <Layer id="hwb-selected-notice" type="symbol" filter={['all', ['get', 'selected'], ['get', 'notice']]}
         layout={{ ...PIN_LAYOUT, 'icon-image': 'pin-notice', 'icon-size': SELECTED_SCALE }} />
     </GeoJSONSource>
+    {/* The map below a view reports the same tap as well; using up the touch keeps it from deselecting. */}
     {views.map(([id, marker]) => marker.children ? (
-      <Marker key={id} id={id} anchor="bottom" lngLat={[marker.coordinate.longitude, marker.coordinate.latitude]} onPress={marker.onPress}>
+      <Marker key={id} id={id} anchor="bottom" lngLat={[marker.coordinate.longitude, marker.coordinate.latitude]}
+        onPress={() => { isOwnTouch(); marker.onPress?.(); }}>
         <View collapsable={false}>{marker.children}</View>
       </Marker>
     ) : null)}

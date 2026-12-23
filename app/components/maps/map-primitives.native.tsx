@@ -53,7 +53,8 @@ const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMap
   const { packs, loaded } = useOfflineMaps();
   const { offline: disconnected, confirmedOffline: noNetwork } = useSteadyConnectivity();
   const offline = noNetwork && packs.length > 0;
-  const lastRegion = useRef<Region | null>(null);
+  // Apple Maps does not report the region it starts with.
+  const lastRegion = useRef<Region | null>(props.initialRegion ?? null);
   const [mode, setMode] = useState<{ offline: boolean; region: Region | null }>({ offline, region: null });
   useLayoutEffect(() => {
     if (mode.offline !== offline) setMode({ offline, region: lastRegion.current });
