@@ -88,14 +88,14 @@ describe('Map search focus', () => {
     render(<MapScreen />);
     search('Moltkewarte');
     fireEvent.press(screen.getByText('209 • Moltkewarte'));
-    expect(screen.getByLabelText('209 • Moltkewarte. Details öffnen')).toBeTruthy();
+    expect(screen.getByLabelText(/^209 • Moltkewarte\. .*Details öffnen$/)).toBeTruthy();
 
     fireEvent(searchInput(), 'focus');
     expect(screen.queryByLabelText(/Moltkewarte\. /)).toBeNull();
 
     fireEvent.changeText(searchInput(), 'Brockenhaus');
     fireEvent.press(screen.getByText('9 • Brockenhaus'));
-    expect(screen.getByLabelText('9 • Brockenhaus. Details öffnen')).toBeTruthy();
+    expect(screen.getByLabelText(/^9 • Brockenhaus\. .*Details öffnen$/)).toBeTruthy();
     expect(screen.queryByLabelText(/Moltkewarte\. /)).toBeNull();
     expect(mockAnimateToRegion).toHaveBeenLastCalledWith(expect.objectContaining({ longitude: 10.6 }), 260);
   });
@@ -178,7 +178,7 @@ describe('Map search combined with filters', () => {
 });
 
 describe('Map selection when filters change', () => {
-  const sheet = () => screen.queryByLabelText('209 • Moltkewarte. Details öffnen');
+  const sheet = () => screen.queryByLabelText(/^209 • Moltkewarte\. .*Details öffnen$/);
 
   const filterOption = (name: string) => within(screen.getByTestId('map-filter-options')).getByRole('button', { name });
 
@@ -249,7 +249,7 @@ describe('Map credits', () => {
 
     search('Moltkewarte');
     fireEvent.press(screen.getByText('209 • Moltkewarte'));
-    const sheet = screen.getByLabelText('209 • Moltkewarte. Details öffnen').parent!.parent!;
+    const sheet = screen.getByLabelText(/^209 • Moltkewarte\. .*Details öffnen$/).parent!.parent!;
     fireEvent(sheet, 'layout', { nativeEvent: { layout: { height: 170 } } });
     expect(mockAttributionBottomOffset.mock.lastCall[0]).toBeGreaterThanOrEqual(getMapSheetBottomOffset(48) + 170);
 
