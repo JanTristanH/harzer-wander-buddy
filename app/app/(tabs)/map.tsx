@@ -69,7 +69,7 @@ import {
   type StampMarkerVisualKind,
 } from '@/lib/group-marker';
 import { useHikingGroup } from '@/lib/hiking-group';
-import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
+import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { selectMapMarker } from '@/lib/map-marker-selection';
 import { geometry, resolveMapMarkerLabelStyle } from '@/lib/map-marker-style';
 import { getLastMapRegion, rememberMapRegion } from '@/lib/map-resume';
@@ -322,8 +322,8 @@ function haversineDistanceKm(from: Coordinate, to: Coordinate) {
   return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function formatDistance(distanceKm: number) {
-  return `${distanceKm.toFixed(1).replace('.', ',')} km`;
+function formatDistance(distanceKm: number, isStraightLine = false) {
+  return `${distanceKm.toFixed(1).replace('.', ',')} km${isStraightLine ? ' Luftlinie' : ''}`;
 }
 
 function formatDuration(durationMinutes: number | null) {
@@ -346,23 +346,6 @@ function formatElevationSummary(elevationGainMeters: number | null, elevationLos
   }
 
   return parts.length > 0 ? ` • ${parts.join(' ')}` : '';
-}
-
-function estimateDurationMinutes(distanceKm: number | null) {
-  if (distanceKm === null || !Number.isFinite(distanceKm)) {
-    return null;
-  }
-
-  return Math.max(1, Math.round((distanceKm / 4) * 60));
-}
-
-function createOfflineRouteMetrics(distanceKm: number | null) {
-  return {
-    distanceKm,
-    durationMinutes: estimateDurationMinutes(distanceKm),
-    elevationGainMeters: null,
-    elevationLossMeters: null,
-  } satisfies RouteMetrics;
 }
 
 function markStampVisitedInStampsOverview(
@@ -602,6 +585,7 @@ const StampMarker = React.memo(function StampMarker({
     <Marker
       accessibilityLabel={accessibilityLabel}
       noticeBadge={hasNotice}
+      offlinePin={{ image: image ?? getPreGeneratedMapMarkerFallbackImageSource(visualKind), label: showLabel ? label : undefined }}
       anchor={MARKER_ANCHOR}
       coordinate={stampItem.coordinate}
       identifier={identifier}
@@ -1435,7 +1419,6 @@ export default function MapScreen() {
     }
 
     if (!isOnline || !accessToken) {
-      setNearestRouteMetrics(createOfflineRouteMetrics(nearestCounterpart.distanceKm));
       return () => {
         isMounted = false;
       };
@@ -1459,11 +1442,7 @@ export default function MapScreen() {
 
         setNearestRouteMetrics(metrics);
       } catch {
-        if (!isMounted) {
-          return;
-        }
-
-        setNearestRouteMetrics(createOfflineRouteMetrics(counterpart.distanceKm));
+        // Without route metrics the straight-line distance stays visible.
       }
     }
 
@@ -1479,7 +1458,10 @@ export default function MapScreen() {
       return null;
     }
 
-    const distanceKm = nearestRouteMetrics?.distanceKm ?? nearestCounterpart.distanceKm;
+    const distanceText = formatDistance(
+      nearestRouteMetrics?.distanceKm ?? nearestCounterpart.distanceKm,
+      !nearestRouteMetrics || nearestRouteMetrics.isStraightLine
+    );
     const elevationGainMeters = nearestRouteMetrics?.elevationGainMeters ?? null;
     const elevationLossMeters = nearestRouteMetrics?.elevationLossMeters ?? null;
     const durationText =
@@ -1497,11 +1479,11 @@ export default function MapScreen() {
       }
 
       const distanceAndHm =
-        hmParts.length > 0 ? `${formatDistance(distanceKm)} • ${hmParts.join(' ')}` : formatDistance(distanceKm);
+        hmParts.length > 0 ? `${distanceText} • ${hmParts.join(' ')}` : distanceText;
       return `Parken: ${distanceAndHm} • ${nearestCounterpart.title}`;
     }
 
-    const infoText = `${formatDistance(distanceKm)}${durationText}${formatElevationSummary(
+    const infoText = `${distanceText}${durationText}${formatElevationSummary(
       elevationGainMeters,
       elevationLossMeters
     )}`;
@@ -2521,7 +2503,7 @@ export default function MapScreen() {
           {Platform.OS !== 'web' && !selectedItem && !selectedExternalPlace ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Offline-Wanderkarten öffnen"
+              accessibilityLabel="Offline-Karten öffnen"
               onPress={() => router.push({
                 pathname: '/offline-maps',
                 params: { latitude: String(region.latitude), longitude: String(region.longitude) },

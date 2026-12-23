@@ -6,6 +6,7 @@ import MapView, { Marker, Polyline } from '@/components/maps/map-primitives.nati
 
 let mockMapsBlocked = false;
 const mockRecord = jest.fn();
+jest.mock('@/lib/offline-map-storage', () => ({ listOfflineMaps: async () => [] }));
 jest.mock('@/lib/preview-diagnostics', () => ({
   get isPreviewMapBlocked() { return mockMapsBlocked; },
   recordPreviewEvent: (...args: unknown[]) => mockRecord(...args),

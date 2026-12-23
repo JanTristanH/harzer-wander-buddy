@@ -5,6 +5,7 @@ import React from 'react';
 import { StampMiniMap } from '@/components/stamp-mini-map';
 
 let mockFocused = true;
+jest.mock('@/lib/offline-map-storage', () => ({ listOfflineMaps: async () => [] }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockFocused }));
 
 let mockMapsBlocked = false;

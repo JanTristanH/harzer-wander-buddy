@@ -53,6 +53,7 @@ export const queryPersistOptions = {
       && query.queryKey[0] !== 'admin-notices'
       && query.queryKey[0] !== 'legacy-account-candidate'
       && query.queryKey[0] !== 'legacy-account-dismissed'
+      && query.queryKey[0] !== 'newsletter-consent'
       && query.queryKey[0] !== appAnnouncementKey[0]
       && query.queryKey[0] !== appUpdatePromptsKey[0]
       && defaultShouldDehydrateQuery(query),

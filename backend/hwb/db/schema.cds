@@ -310,6 +310,19 @@ entity ModerationDecisions : cuid {
     providerMessageId : String(100);
 }
 
+// Proof of newsletter consent, see docs/newsletter-consent.md. One row per consent for one
+// address; a withdrawal closes the row and a new consent adds another. Not exposed via OData:
+// only the owner reads or changes it, through srv/newsletter-consent.js.
+entity NewsletterConsents : cuid {
+    userId      : User not null;
+    email       : String(255) not null;
+    textVersion : String(20) not null;
+    grantedAt   : Timestamp not null;
+    grantedIn   : String(20) not null; // onboarding | profile
+    withdrawnAt : Timestamp;
+    withdrawnIn : String(20);
+}
+
 // Private CAP-only identity mapping. Never grant Data API access.
 @assert.unique.internalIdentity: [internalId]
 entity AuthIdentities {

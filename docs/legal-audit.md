@@ -163,3 +163,7 @@ Die historische Nachprüfung oben beschreibt den damaligen Stand. Aktuell offen 
 ## Validierung der Supabase-Auth-Textvorbereitung am 6. November 2026
 
 Historischer Teststand vor der Umstellung der Freigabeprüfung — 44 Backend-Tests erfolgreich mit den Lockfile-Abhängigkeiten (CAP 8.9.10), einschließlich drei Rechtstexttests für Zielanbieter/Fristen, nicht per Environment übersteuerbare Migrationssperre und sichtbaren Hinweis auf Datenschutz- und Löschseite. Der Releasechecker wurde mit ausschließlich synthetischen, sonst vollständigen Konfigurationswerten ausgeführt und blockiert erwartungsgemäß mit Exit 1 ausschließlich auf `SUPABASE_AUTH_MIGRATION`. Diese Werte sind kein Betriebsnachweis und wurden nicht als Deployment-Konfiguration gespeichert. Auth-Implementierung und bestehende lokale App-Änderungen wurden nicht verändert; echte Supabase-Auth-Abnahme folgt im separaten PR.
+
+## Newsletter-Einwilligung vom 22. Dezember 2026
+
+Onboarding und Profil bieten eine freiwillige, nie vorausgewählte Einwilligung an. Versand und Versanddienst gibt es nicht. Datenschutzerklärung (Abschnitt „Newsletter“) und Löschhinweise sind ergänzt. Speicherung, Nachweis und die Punkte, die **vor dem ersten Versand** zu klären sind, stehen in [newsletter-consent.md](newsletter-consent.md). Einwilligungstext und Aufbewahrung nach einem Widerruf brauchen die Freigabe des Betreibers; das ersetzt keine rechtliche Prüfung.

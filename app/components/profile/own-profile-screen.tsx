@@ -179,7 +179,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
       refreshHint: isFetching && !isPending ? 'Aktualisiere Daten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
       footerButtons: [
-        ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', tab: 'settings' as const, icon: 'download-cloud' as const, label: 'Offline-Wanderkarten',
+        ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', tab: 'settings' as const, icon: 'download-cloud' as const, label: 'Offline-Karten',
           onPress: () => router.push('/offline-maps' as never) }] : []),
         { key: 'booklet-scan', tab: 'stamps' as const, icon: 'camera' as const, label: 'Stempelheft per Kamera erfassen', onPress: () => setScanning(true) },
         { key: 'theme-booklets', tab: 'stamps' as const, icon: 'book-open' as const, label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },
