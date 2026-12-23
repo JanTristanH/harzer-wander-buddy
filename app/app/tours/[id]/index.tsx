@@ -67,6 +67,7 @@ import {
   isNetworkUnavailableError,
   requireOnlineForWrite,
 } from '@/lib/offline-write';
+import { useWindowInsets } from '@/lib/window-insets';
 import {
   useDeleteTourMutation,
   useMapDataQuery,
@@ -933,6 +934,7 @@ function ClassicTourEditor() {
   const currentUserId = claims?.sub;
   const normalizedCurrentUserId = normalizeUserId(currentUserId);
   const insets = useSafeAreaInsets();
+  const windowInsets = useWindowInsets();
   const params = useLocalSearchParams<{ id?: string | string[]; edit?: string | string[] }>();
   const tourId = Array.isArray(params.id) ? params.id[0] : params.id;
   const editParam = Array.isArray(params.edit) ? params.edit[0] : params.edit;
@@ -991,6 +993,7 @@ function ClassicTourEditor() {
   const mapRef = useRef<MapViewRef | null>(null);
   const tourSearchInputRef = useRef<TextInput | null>(null);
   const tourMapFullscreenButtonRef = useRef<View | null>(null);
+  const openedFromSearchRef = useRef(false);
   const hasAppliedAutoStartEditModeRef = useRef(false);
   const regionRef = useRef<Region>(HARZ_REGION);
   const activeSaveRequestIdRef = useRef(0);
@@ -1053,6 +1056,28 @@ function ClassicTourEditor() {
     leaveSearch();
     setIsMapFullscreen(false);
   }, [leaveSearch]);
+
+  // Android ignores the keyboard request of `autoFocus`: the modal's window cannot take input yet,
+  // and nothing reports when it can (`onShow` is too early). So ask again until the keyboard is there.
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !isMapFullscreen || !openedFromSearchRef.current) return;
+    openedFromSearchRef.current = false;
+    let checksLeft = 6;
+    let timeout: ReturnType<typeof setTimeout>;
+    const checkAgain = () => {
+      timeout = setTimeout(() => {
+        const input = tourSearchInputRef.current;
+        if (!input?.isFocused()) return; // The user already left the search.
+        if (!Keyboard.isVisible()) {
+          input.blur(); // Focusing a focused field does nothing.
+          input.focus();
+        }
+        if (--checksLeft > 0) checkAgain();
+      }, 250);
+    };
+    checkAgain();
+    return () => clearTimeout(timeout);
+  }, [isMapFullscreen]);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || !isMapFullscreen) return;
@@ -2015,15 +2040,15 @@ function ClassicTourEditor() {
       if (!mapRef.current) return;
       searchFitSignatureRef.current = signature;
       // The keyboard covers the map, so keep the matches above it.
-      const bottom = Math.min(Math.max(insets.bottom, keyboardHeight) + 64, paddingRoom);
-      const top = Math.min(insets.top + 10 + mapTopBarHeight + 56, paddingRoom - bottom);
+      const bottom = Math.min(Math.max(windowInsets.bottom, keyboardHeight) + 64, paddingRoom);
+      const top = Math.min(windowInsets.top + 10 + mapTopBarHeight + 56, paddingRoom - bottom);
       mapRef.current.fitToCoordinates(coordinates, {
         edgePadding: { top, right: 80, bottom, left: 48 },
         animated: true,
       });
     }, 180);
     return () => clearTimeout(timeout);
-  }, [insets.bottom, insets.top, isMapFullscreen, isMapReady, isSearchFocused, keyboardHeight, mapItemsForRendering, mapTopBarHeight, poiSearchQuery, routeMapHeight]);
+  }, [isMapFullscreen, isMapReady, isSearchFocused, keyboardHeight, mapItemsForRendering, mapTopBarHeight, poiSearchQuery, routeMapHeight, windowInsets.bottom, windowInsets.top]);
 
   const handleZoomBy = useCallback((factor: number) => {
     const map = mapRef.current;
@@ -2979,7 +3004,7 @@ function ClassicTourEditor() {
           const height = Math.ceil(nativeEvent.layout.height);
           setMapTopBarHeight((current) => current === height ? current : height);
         }}
-        style={[styles.mapTopBar, isFullscreen && { top: insets.top + 10 }]}>
+        style={[styles.mapTopBar, isFullscreen && { top: windowInsets.top + 10 }]}>
         <View style={styles.mapTopControlsRow}>
           <View style={styles.mapSearchWrap}>
             <Feather color="#6d7d6e" name="search" size={14} />
@@ -3005,7 +3030,10 @@ function ClassicTourEditor() {
 
                 setIsSearchFocused(true);
                 clearMapSelection();
-                if (!isFullscreen) openMapFullscreen();
+                if (!isFullscreen) {
+                  openedFromSearchRef.current = true;
+                  openMapFullscreen();
+                }
               }}
               accessibilityLabel="Tourpunkte suchen"
               placeholder="Punkte auf der Karte suchen"
@@ -3027,7 +3055,7 @@ function ClassicTourEditor() {
 
         {showSearchPopover ? (
           <View style={[styles.searchResultsPopover, Platform.OS !== 'web' && isFullscreen && {
-            maxHeight: Math.max(120, routeMapHeight - Math.max(insets.bottom, keyboardHeight) - insets.top - SEARCH_RESULTS_TOP - 12),
+            maxHeight: Math.max(120, routeMapHeight - Math.max(windowInsets.bottom, keyboardHeight) - windowInsets.top - SEARCH_RESULTS_TOP - 12),
           }]}>
             <MapSearchResults>
             {isOffline ? (
@@ -3092,7 +3120,7 @@ function ClassicTourEditor() {
       </View>
 
       {routeSegments.length > 0 && !selectedMapItem ? (
-        <View pointerEvents="none" style={[styles.routeLegend, isFullscreen && { bottom: insets.bottom + 24 }]}>
+        <View pointerEvents="none" style={[styles.routeLegend, isFullscreen && { bottom: windowInsets.bottom + 24 }]}>
           {(['walk', 'drive'] as const).filter((mode) => routeSegments.some((segment) => segment.mode === mode)).map((mode) => (
             <View key={mode} style={styles.routeLegendItem}>
               <Feather name="arrow-right" color={TOUR_ROUTE_STYLES[mode].color} size={18} />
@@ -3108,7 +3136,7 @@ function ClassicTourEditor() {
         </View>
       ) : null}
 
-      <View style={[styles.mapZoomControls, { top: (isFullscreen ? insets.top + 10 : 12) + mapTopBarHeight + 12 }]}>
+      <View style={[styles.mapZoomControls, { top: (isFullscreen ? windowInsets.top + 10 : 12) + mapTopBarHeight + 12 }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Tourkarte vergrößern" onPress={() => handleZoomBy(0.65)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
           <Text style={styles.zoomButtonLabel}>+</Text>
         </Pressable>
@@ -3118,7 +3146,7 @@ function ClassicTourEditor() {
       </View>
 
       {selectedMapItem ? (
-        <View style={[styles.mapBottomSheet, isFullscreen && { bottom: insets.bottom + 12 }]}>
+        <View style={[styles.mapBottomSheet, isFullscreen && { bottom: windowInsets.bottom + 12 }]}>
           <Pressable
             onPress={openSelectedItemDetailPage}
             style={({ pressed }) => [styles.mapBottomInfoTap, pressed && styles.pressed]}>
@@ -3215,7 +3243,7 @@ function ClassicTourEditor() {
         </View>
       ) : null}
       {!selectedMapItem && selectedExternalPlace ? (
-        <View style={[styles.mapBottomSheet, isFullscreen && { bottom: insets.bottom + 12 }]}>
+        <View style={[styles.mapBottomSheet, isFullscreen && { bottom: windowInsets.bottom + 12 }]}>
           <View style={styles.mapBottomInfoRow}>
             <LinearGradient
               colors={['#9d7657', '#d5b18f']}
