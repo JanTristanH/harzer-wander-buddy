@@ -2,10 +2,12 @@ import Feather from '@expo/vector-icons/Feather';
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { AppleSignInButton } from '@/components/apple-sign-in-button';
 import { PageButton } from '@/components/page-shell';
 import { ProviderLogo, providerName } from '@/components/provider-logo';
 import { DialogCard, MotionButton } from '@/components/ui/motion';
 import { BuddyColors, Fonts } from '@/constants/theme';
+import { APPLE_PROVIDER } from '@/lib/apple-auth';
 
 /** Asks guests for an account, e.g. before saving; new users are pointed to registering first. */
 export function AccountRequiredDialog({
@@ -46,7 +48,9 @@ export function AccountRequiredDialog({
             </Pressable>
           </View>
           <Text style={styles.copy}>{copy}</Text>
-          {social ? providers.map((provider) => (
+          {social ? providers.map((provider) => provider === APPLE_PROVIDER ? (
+            <AppleSignInButton key={provider} disabled={providerBusy} onPress={() => onProvider?.(provider)} type="CONTINUE" />
+          ) : (
             <MotionButton
               key={provider}
               accessibilityRole="button"

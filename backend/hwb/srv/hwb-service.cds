@@ -375,7 +375,7 @@ service api @(requires: 'authenticated-user') {
     action reviewProfilePicture(userId : String, picture : String, hash : String, approve : Boolean) returns String;
 
     action exportMyData() returns LargeString;
-    action deleteMyAccount(confirmation : String) returns String;
+    action deleteMyAccount(confirmation : String, appleAuthorizationCode : String) returns String;
 
     // Own newsletter consent only. `text` is the wording the person agreed to, or the current
     // one while there is no consent. Granted does not mean that the address is confirmed.

@@ -1,4 +1,5 @@
 import expoConfig, {
+  assertIosAppleSignInOffered,
   createExpoConfig,
   LOCAL_BACKEND_URL,
   resolveBackendUrl,
@@ -183,4 +184,19 @@ it('embeds social providers only from the build environment', () => {
   // Native builds read this value at build time; changing EAS later needs a new build.
   expect(createExpoConfig({}).extra?.supabaseOAuthProviders).toBe('');
   expect(createExpoConfig({ EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS: 'google' }).extra?.supabaseOAuthProviders).toBe('google');
+});
+
+it('requires Sign in with Apple next to other social providers in iOS release builds', () => {
+  const ios = { EAS_BUILD_PLATFORM: 'ios', EAS_BUILD_PROFILE: 'production' };
+  expect(() => assertIosAppleSignInOffered({ ...ios, EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS: 'google' })).toThrow(/apple/);
+  expect(() => assertIosAppleSignInOffered({ ...ios, EAS_BUILD_PROFILE: 'preview', EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS: 'google' })).toThrow(/apple/);
+  expect(() => assertIosAppleSignInOffered({ ...ios, EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS: 'google, apple' })).not.toThrow();
+  expect(() => assertIosAppleSignInOffered(ios)).not.toThrow();
+  expect(() => assertIosAppleSignInOffered({ ...ios, EAS_BUILD_PLATFORM: 'android', EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS: 'google' })).not.toThrow();
+});
+
+it('enables the Sign in with Apple entitlement for iOS', () => {
+  const config = createExpoConfig({});
+  expect(config.ios?.usesAppleSignIn).toBe(true);
+  expect(config.plugins).toContain('expo-apple-authentication');
 });

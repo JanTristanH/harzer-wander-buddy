@@ -18,6 +18,7 @@ import {
 import { clearOnboardingPlanDraft } from "@/lib/onboarding-plan-draft";
 import { AccountRequiredDialog } from "@/components/account-required-dialog";
 import { BuddyBackdrop } from "@/components/page-shell";
+import { providersForPlatform } from "@/lib/apple-auth";
 import { appConfig } from "@/lib/config";
 
 // Why a guest signs in: to save the round, or after skipping it.
@@ -59,7 +60,7 @@ export function SuggestionResults({
   const router = useRouter();
   const { save } = useTourSuggestions();
   const { canPerformWrites, isAuthenticated, isLoading, authError, loginWithProvider } = useAuth();
-  const providers = appConfig.authMode === "sso" ? appConfig.supabaseOAuthProviders : [];
+  const providers = appConfig.authMode === "sso" ? providersForPlatform(appConfig.supabaseOAuthProviders) : [];
   // A guest's round from the onboarding is saved after signing in; it is kept until then.
   const guest = !isAuthenticated;
   const finish = () =>

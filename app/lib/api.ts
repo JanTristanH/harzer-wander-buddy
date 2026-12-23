@@ -4800,9 +4800,9 @@ export async function exportMyData(accessToken: string): Promise<string> {
   });
   return result.value;
 }
-export async function deleteMyAccount(accessToken: string): Promise<string> {
+export async function deleteMyAccount(accessToken: string, appleAuthorizationCode?: string | null): Promise<string> {
   const result = await mutateOData<{ value: string }>(accessToken, buildUrl('deleteMyAccount'), {
-    method: 'POST', body: JSON.stringify({ confirmation: 'DELETE' }),
+    method: 'POST', body: JSON.stringify({ confirmation: 'DELETE', ...(appleAuthorizationCode ? { appleAuthorizationCode } : {}) }),
   });
   return result.value;
 }

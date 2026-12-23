@@ -35,6 +35,9 @@ eingebettet und geht in den Runtime-Fingerprint ein. Nach einer Änderung ist ei
 neuer nativer Build nötig, ein OTA-Update erreicht bestehende Installationen
 nicht. Diagnose und Prüfbefehle: [Fehlendes SSO in der Android-Preview-APK](todos/apk-test-2026-12-17/mobiles-sso.md).
 
+Auf iOS ist neben Google auch `apple` nötig (App Review 4.8). Einrichtung,
+Tokenwiderruf bei der Kontolöschung und Abnahme: [Anmeldung mit Apple](sign-in-with-apple.md).
+
 Backend akzeptiert ausschließlich ES256/RS256-Projekt-JWTs mit Issuer
 `SUPABASE_URL/auth/v1`, Audience `authenticated`, exp/iat/sub/session_id,
 maximalem Tokenalter einer Stunde und nichtanonymen Nutzern. JWKS kommt nur vom

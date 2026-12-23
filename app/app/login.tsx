@@ -16,10 +16,12 @@ import {
   View,
 } from 'react-native';
 
+import { AppleSignInButton } from '@/components/apple-sign-in-button';
 import { LegalLinks } from '@/components/legal-links';
 import { BackButton, BuddyBackground, PageButton, PageCard, PageShell, useBuddyBack } from '@/components/page-shell';
 import { ProviderLogo, providerName } from '@/components/provider-logo';
 import { BuddyColors, Design, Fonts } from '@/constants/theme';
+import { APPLE_PROVIDER, providersForPlatform } from '@/lib/apple-auth';
 import { useAuth } from '@/lib/auth';
 import { appConfig } from '@/lib/config';
 import { readOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
@@ -52,7 +54,7 @@ function ConfirmationScreen({ email, resendAt, onBack }: { email: string; resend
   const [now, setNow] = useState(Date.now);
   const seconds = Math.max(0, Math.ceil((resendAt - now) / 1000));
   const waiting = seconds > 0;
-  const signInMethods = ['E-Mail und Passwort', ...appConfig.supabaseOAuthProviders.map(providerName)].join(', ');
+  const signInMethods = ['E-Mail und Passwort', ...providersForPlatform(appConfig.supabaseOAuthProviders).map(providerName)].join(', ');
   useEffect(() => {
     if (!waiting) return;
     setNow(Date.now());
@@ -152,7 +154,7 @@ function LiveLoginScreen() {
   const hideCredentialError = mode === 'login' && edited && authError === INVALID_CREDENTIALS;
   const errorMessage = configError || (showFeedback && !hideCredentialError ? authError : null);
 
-  const providers = showTabs ? appConfig.supabaseOAuthProviders : [];
+  const providers = showTabs ? providersForPlatform(appConfig.supabaseOAuthProviders) : [];
   const blocked = !!configError || isLoading;
   const usernameLabel = isBasic ? 'Nutzername' : 'E-Mail';
   const actionLabel = passwordRecovery ? 'Neues Passwort speichern' : isSignup ? 'Konto erstellen' : 'Anmelden';
@@ -307,7 +309,17 @@ function LiveLoginScreen() {
               <View style={styles.section}>
                 <Text style={styles.divider}>ODER</Text>
                 <Text accessibilityRole="header" style={styles.heading}>{isSignup ? 'Mit Social Account registrieren' : 'Mit Social Account anmelden'}</Text>
-                {providers.map(provider => (
+                {providers.map(provider => provider === APPLE_PROVIDER ? (
+                  <AppleSignInButton
+                    key={provider}
+                    disabled={blocked}
+                    onPress={() => {
+                      beginAction();
+                      void loginWithProvider?.(provider);
+                    }}
+                    type={isSignup ? 'SIGN_UP' : 'SIGN_IN'}
+                  />
+                ) : (
                   <MotionButton
                     key={provider}
                     accessibilityRole="button"

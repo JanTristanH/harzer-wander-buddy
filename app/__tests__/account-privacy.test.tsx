@@ -6,12 +6,24 @@ import { useAuth } from '@/lib/auth';
 
 jest.mock('@/lib/api', () => ({ deleteMyAccount: jest.fn(), exportMyData: jest.fn() }));
 jest.mock('@/lib/auth', () => ({ useAuth: jest.fn() }));
+const mockHasAppleIdentity = jest.fn(async () => false);
+const mockRequestAppleCode = jest.fn(async (): Promise<string | null> => 'apple-code');
+let mockNativeApple = true;
+jest.mock('@/lib/apple-auth', () => ({
+  MANUAL_APPLE_REVOCATION_HINT: 'Manueller Apple-Widerruf: account.apple.com',
+  hasAppleIdentity: () => mockHasAppleIdentity(),
+  requestAppleAuthorizationCode: () => mockRequestAppleCode(),
+  supportsNativeAppleSignIn: () => mockNativeApple,
+}));
 const mockLegacyOffer = jest.fn((_options: { active: boolean }) => ({ offer: null as object | null, dismissed: false, isResolved: true, dismiss: jest.fn() }));
 jest.mock('@/lib/legacy-account', () => ({ useLegacyAccountOffer: (options: { active: boolean }) => mockLegacyOffer(options) }));
 const logout = jest.fn();
 const getValidAccessToken = jest.fn(async () => 'token');
 beforeEach(() => {
   jest.clearAllMocks();
+  mockNativeApple = true;
+  mockHasAppleIdentity.mockResolvedValue(false);
+  mockRequestAppleCode.mockResolvedValue('apple-code');
   (useAuth as jest.Mock).mockReturnValue({ isAuthenticated: true, isOffline: false, logout, getValidAccessToken });
 });
 test('deletion requires typing and final confirmation, then reports success and logs out', async () => {
@@ -30,7 +42,8 @@ test('deletion requires typing and final confirmation, then reports success and 
   fireEvent.press(deleteButton);
   fireEvent.press(screen.getByRole('button', { name: 'Jetzt endgültig löschen' }));
   await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
-  expect(deleteMyAccount).toHaveBeenCalledWith('token');
+  expect(deleteMyAccount).toHaveBeenCalledWith('token', null);
+  expect(mockRequestAppleCode).not.toHaveBeenCalled();
   expect(screen.getByText('Deine App-Daten wurden gelöscht.')).toBeTruthy();
 });
 test('a failed deletion keeps the session and explains the error', async () => {
@@ -58,4 +71,41 @@ test('offline keeps deletion disabled even with the confirmation typed', async (
   fireEvent.press(screen.getAllByText('Konto endgültig löschen').at(-1)!);
   expect(deleteMyAccount).not.toHaveBeenCalled();
   expect(screen.getByText('Für Export und Löschung brauchst du eine Internetverbindung.')).toBeTruthy();
+});
+test('Apple accounts confirm their Apple ID so the backend can revoke the Apple token', async () => {
+  mockHasAppleIdentity.mockResolvedValue(true);
+  (deleteMyAccount as jest.Mock).mockResolvedValue('Deine App-Daten wurden gelöscht.');
+  render(<AccountPrivacyScreen />);
+  fireEvent.changeText(screen.getByLabelText('Bestätigung der Kontolöschung'), 'LÖSCHEN');
+  fireEvent.press(screen.getAllByText('Konto endgültig löschen').at(-1)!);
+  // Erst die Bestätigung im Dialog öffnet Apples Abfrage.
+  expect(mockRequestAppleCode).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByRole('button', { name: 'Jetzt endgültig löschen' }));
+  await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
+  expect(deleteMyAccount).toHaveBeenCalledWith('token', 'apple-code');
+  expect(screen.getByText('Kontolöschung bestätigt')).toBeTruthy();
+});
+test('canceling the Apple confirmation keeps the account and the session', async () => {
+  mockHasAppleIdentity.mockResolvedValue(true);
+  mockRequestAppleCode.mockResolvedValue(null);
+  render(<AccountPrivacyScreen />);
+  fireEvent.changeText(screen.getByLabelText('Bestätigung der Kontolöschung'), 'LÖSCHEN');
+  fireEvent.press(screen.getAllByText('Konto endgültig löschen').at(-1)!);
+  fireEvent.press(screen.getByRole('button', { name: 'Jetzt endgültig löschen' }));
+  await waitFor(() => expect(screen.getByText(/Kontolöschung abgebrochen/)).toBeTruthy());
+  expect(deleteMyAccount).not.toHaveBeenCalled();
+  expect(logout).not.toHaveBeenCalled();
+});
+test('without native Apple sign-in the manual revocation hint is shown and deletion proceeds without a code', async () => {
+  mockNativeApple = false;
+  mockHasAppleIdentity.mockResolvedValue(true);
+  (deleteMyAccount as jest.Mock).mockResolvedValue('Deine App-Daten wurden gelöscht.');
+  render(<AccountPrivacyScreen />);
+  await waitFor(() => expect(screen.getByText('Manueller Apple-Widerruf: account.apple.com')).toBeTruthy());
+  fireEvent.changeText(screen.getByLabelText('Bestätigung der Kontolöschung'), 'LÖSCHEN');
+  fireEvent.press(screen.getAllByText('Konto endgültig löschen').at(-1)!);
+  fireEvent.press(screen.getByRole('button', { name: 'Jetzt endgültig löschen' }));
+  await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
+  expect(mockRequestAppleCode).not.toHaveBeenCalled();
+  expect(deleteMyAccount).toHaveBeenCalledWith('token', null);
 });

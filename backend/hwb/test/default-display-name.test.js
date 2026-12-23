@@ -65,3 +65,17 @@ test('unsafe metadata and empty local names never expose an email or internal ID
     assert.equal((await stored(sub)).name, expected);
   }
 });
+
+test('Apple relay addresses never become the display name; the later Apple name replaces the placeholder', async () => {
+  await server;
+  const { upsertExternalUser, deriveDisplayNameFromEmail } = require('../srv/auth-utils');
+  assert.equal(deriveDisplayNameFromEmail('x7k2abcd9q@privaterelay.appleid.com'), null);
+  const sub = `supabase|${randomUUID()}`;
+  await upsertExternalUser({ sub, email: 'x7k2abcd9q@privaterelay.appleid.com' });
+  assert.equal((await stored(sub)).name, 'Wanderbuddy');
+  await upsertExternalUser({ sub, email: 'x7k2abcd9q@privaterelay.appleid.com', full_name: 'Erika Muster' });
+  assert.equal((await stored(sub)).name, 'Erika Muster');
+  await UPDATE('hwb.db.ExternalUsers').set({ name: 'Mein Name' }).where({ ID: sub });
+  await upsertExternalUser({ sub, email: 'x7k2abcd9q@privaterelay.appleid.com', full_name: 'Erika Muster' });
+  assert.equal((await stored(sub)).name, 'Mein Name');
+});
