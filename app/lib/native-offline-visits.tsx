@@ -5,12 +5,13 @@ import { randomUUID } from 'expo-crypto';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { HttpStatusError, syncOfflineStamping, type Stampbox } from '@/lib/api';
+import { HttpStatusError, syncOfflineStamping, type StampBooklet, type Stampbox } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { appConfig } from '@/lib/config';
 import { useConnectivity } from '@/lib/connectivity';
 import { OfflineVisitQueue, type OfflineVisit } from '@/lib/offline-visit-queue';
 import { OfflineVisitsContext } from '@/lib/offline-visits';
+import { queryKeys } from '@/lib/queries';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
 
 type Confirmation = OfflineVisit & { staleStamp?: Stampbox };
@@ -93,10 +94,11 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
         const token = await live.current.auth.getValidAccessToken();
         if (!token || !isCurrent() || !live.current.isOnline) return false;
         await syncOfflineStamping(token, owner, entry);
-        confirmedIds.push(entry.id);
+        if (!entry.otherBooklet) confirmedIds.push(entry.id);
         // Keep the overlay until server queries have had a chance to refetch.
         if (isCurrent()) await invalidateVisitQueries(queryClient);
         if (!isCurrent()) return false;
+        if (entry.otherBooklet) return true;
         // A failed or skipped refetch leaves the old snapshot invalidated. Keep
         // only its display override, never a second upload or synthetic cache data.
         const stale = queryClient.getQueryCache().findAll({ predicate: (query) =>
@@ -133,16 +135,20 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
     return () => { clearInterval(interval); subscription.remove(); };
   }, [flush, isOnline, ready, snapshot.entries]);
 
-  const record = useCallback(async (stamp: Stampbox) => {
+  const record = useCallback(async (stamp: Stampbox, otherBookletId?: string) => {
     if (!queue || !ready || !nativeUserId || queue.userId !== nativeUserId || storageError) {
       throw new Error(storageError || 'Lokaler Besuchsspeicher ist noch nicht bereit.');
     }
     if (activeQueue.current !== queue) throw new Error('Der Besuchsspeicher ist nicht mehr aktiv.');
     // Capture once, before persistence; retries retain the actual visit time.
-    const entry: OfflineVisit = { id: randomUUID(), stamp, visitedAt: new Date().toISOString(), status: 'pending' };
+    // The booklet is fixed now as well: another primary booklet later must not move the visit.
+    const bookletId = otherBookletId ??
+      queryClient.getQueryData<StampBooklet[]>(queryKeys.stampBooklets(nativeUserId))?.find((booklet) => booklet.isPrimary)?.ID;
+    const entry: OfflineVisit = { id: randomUUID(), stamp, visitedAt: new Date().toISOString(), status: 'pending',
+      ...(bookletId ? { bookletId } : {}), ...(otherBookletId ? { otherBooklet: true } : {}) };
     try { await queue.add(entry); }
     catch { if (activeQueue.current === queue) setStorageError(STORE_ERROR); throw new Error(STORE_ERROR); }
-  }, [nativeUserId, queue, ready, storageError]);
+  }, [nativeUserId, queryClient, queue, ready, storageError]);
 
   const retry = useCallback(async () => {
     if (!queue || activeQueue.current !== queue) return;

@@ -1,4 +1,5 @@
 const { regularStampKeys, indexTourStampProgress, summarizeTourStamps } = require('./tour-stamp-counts');
+const { primaryVisits, primaryBookletIds, otherBookletVisitIds } = require('./stamp-booklets');
 const cds = require('@sap/cds/lib')
 const {
   v4: uuidv4,
@@ -47,6 +48,7 @@ module.exports = class api extends cds.ApplicationService {
     require('./attachment-images')(this);
     require('./badge-service')(this);
     require('./theme-collections')(this);
+    require('./stamp-booklets').register(this);
     require('./app-announcements')(this);
     require('./app-update-prompts')(this);
 
@@ -402,7 +404,7 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
   const stampBoxes = await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
   const visits = users.length
     ? await SELECT.distinct.from(db.Stampings).columns('createdBy', 'stamp_ID')
-      .where({ createdBy: { in: users }, stamp_ID: { '!=': null } })
+      .where(primaryVisits({ createdBy: { in: users }, stamp_ID: { '!=': null } }))
     : [];
   const stampProgress = indexTourStampProgress(stampBoxes, visits);
 
@@ -513,7 +515,7 @@ async function onStampboxesRead(req, next) {
   const stampedUserIdSet = new Set();
   const myVisitCountByStamp = new Map();
   if (needsStampings && groupUserIds.length > 0) {
-    const where = { createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } };
+    const where = primaryVisits({ createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } });
     // One row per stamp and user; only count visits when the app asks for them.
     const aStampings = wantMyVisitCount
       ? await SELECT.from(db.Stampings)
@@ -537,6 +539,10 @@ async function onStampboxesRead(req, next) {
       .where({ ID: { in: [...stampedUserIdSet] } })
     : [];
 
+  // Expanded visits count like myVisitCount: only those of the primary booklet.
+  const otherBookletVisits = stampBoxes.some(box => box.Stampings)
+    ? await otherBookletVisitIds(req.user.id, boxIds) : new Set();
+
   const result = stampBoxes.map(box => {
     const stampedUserIds = needsStampings ? [...(usersByStamp.get(box.ID) || [])] : [];
 
@@ -552,7 +558,7 @@ async function onStampboxesRead(req, next) {
       // XXX path authorization on expands only applies on HANA :(
       // All Stampings are loaded!
       // TODO: rewrite to ensure only needed are loaded
-      box.Stampings = box.Stampings.filter( s => s.createdBy == req.user.id);
+      box.Stampings = box.Stampings.filter(s => s.createdBy == req.user.id && !otherBookletVisits.has(s.ID));
     }
     if (box.StampNotes) {
       // Keep notes private even when loaded through Stampboxes expansions.
@@ -848,7 +854,7 @@ async function handleTourByPOIList(req, options = { persist: true }) {
   const aUserStampings = await SELECT
     .from(Stampings)
     .columns('stamp_ID')
-    .where({ createdBy: req.user.id });
+    .where(primaryVisits({ createdBy: req.user.id }));
 
   // Loop through all POI pairs and create the list of required pairs
   for (let i = 0; i < aPois.length - 1; i++) {
@@ -1086,7 +1092,7 @@ async function getTourByIdListTravelTimes(req) {
   const aStampBoxes = await SELECT.from(Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
   const currentUser = req.user.id; // Get the current user ID
   const aStampingForUser = await SELECT.distinct.from(Stampings).columns('createdBy', 'stamp_ID')
-    .where({ createdBy: currentUser });
+    .where(primaryVisits({ createdBy: currentUser }));
 
 
   let distance = 0, duration = 0, stampCount = 0, newStampCountForUser = 0;
@@ -1180,7 +1186,7 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
   const edges = await SELECT.from(typedTravelTimes);
   const regularKeys = regularStampKeys(await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey'));
   const stampings = currentUserId === GUEST_PLANNER_ID ? [] : await SELECT.from(db.Stampings)
-    .columns('stamp_ID', 'createdBy').where({ createdBy: { in: groupUserIds } });
+    .columns('stamp_ID', 'createdBy').where(primaryVisits({ createdBy: { in: groupUserIds } }));
   const parking = await determineStartingParking.call(this, params, tourAutomation.FARTHER_PARKING_LIMIT);
   const directDrives = createDirectDrives(db, edges);
   const { candidates, attempt, searchLimited } = await tourAutomation.planRounds(params, parking,
@@ -2192,9 +2198,12 @@ async function stampForGroup(req) {
     }
   }
 
+  // Everyone's stamp lands in their own primary booklet.
+  const primaryIds = await primaryBookletIds(tx, [...targetUserIds]);
   const stampings = Array.from(targetUserIds, createdBy => ({
     ID: uuidv4(),
     stamp_ID: sStampId,
+    booklet_ID: primaryIds.get(createdBy) ?? null,
     createdBy,
     visitedAt: nowIso
   }));
@@ -2272,10 +2281,10 @@ async function getStampFriendVisits(req) {
 
   const allStampings = await SELECT
     .from(Stampings)
-    .where({
+    .where(primaryVisits({
       stamp_ID: sStampId,
       createdBy: { in: allowedRequestedIds }
-    });
+    }));
 
   const latestByFriendId = new Map();
   for (const stamping of allStampings) {
@@ -2347,7 +2356,7 @@ async function getUsersProgress(req) {
 
   const stamps = await SELECT.from(Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
   const visits = await SELECT.distinct.from(Stampings).columns('createdBy', 'stamp_ID')
-    .where({ createdBy: { in: userIds }, stamp_ID: { '!=': null } });
+    .where(primaryVisits({ createdBy: { in: userIds }, stamp_ID: { '!=': null } }));
   const { keys, visitedByUser } = indexTourStampProgress(stamps, visits);
   const totalCount = new Set(keys.values()).size;
 

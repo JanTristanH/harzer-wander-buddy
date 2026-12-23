@@ -5,6 +5,10 @@ export type OfflineVisit = {
   id: string;
   stamp: Stampbox;
   visitedAt: string;
+  /** The booklet chosen when stamping; without it the server uses the primary booklet. */
+  bookletId?: string;
+  /** Set for a stamp outside the primary booklet, which does not count for progress. */
+  otherBooklet?: boolean;
   status: 'pending' | 'failed';
 };
 

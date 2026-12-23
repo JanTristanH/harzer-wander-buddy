@@ -36,11 +36,12 @@ import { AdvancedSettings } from '@/components/profile/advanced-settings';
 import { InstallAppBanner } from '@/components/profile/install-app-banner';
 import { TechnicalDetails } from '@/components/profile/technical-details';
 import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
+import { StampBookletCard } from '@/components/stamp-booklet-card';
 import { StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { useAuth } from '@/lib/auth';
 import type { HapticStrength } from '@/lib/haptics-preferences';
 import { buildAuthenticatedImageSource } from '@/lib/images';
-import type { ProfileVisitEntry, Stampbox } from '@/lib/api';
+import type { ProfileVisitEntry, StampBooklet, Stampbox } from '@/lib/api';
 
 type HeaderAction =
   | {
@@ -138,6 +139,8 @@ export type ProfileViewModel = {
     thisMonth: ProfileVisitEntry[];
     onOpenAll?: () => void;
   };
+  /** Booklets of a friend; shown when there is more than one. */
+  booklets?: StampBooklet[];
   friendSummary?: {
     name: string;
     subtitle: string;
@@ -169,6 +172,8 @@ export type ProfileViewModel = {
     tone?: 'default' | 'danger';
     key: string;
     label: string;
+    /** Second line below the label. */
+    hint?: string;
     onPress: () => void;
     /** Tab that lists the action; without it the action stays below every tab. */
     tab?: ProfileTab;
@@ -837,6 +842,12 @@ export function ProfileView({
           ) : null}
         </ProfileSection>}
 
+        {!visitsHidden && data.booklets && data.booklets.length > 1 ? (
+          <ProfileSection title="Hefte">
+            {data.booklets.map((booklet) => <StampBookletCard key={booklet.ID} booklet={booklet} />)}
+          </ProfileSection>
+        ) : null}
+
         {data.friendSummary ? (
           <ProfileSection title="Freunde">
             <FriendsList
@@ -1068,13 +1079,16 @@ export function ProfileView({
                 <Pressable
                   key={button.key}
                   accessibilityRole="button"
-                  accessibilityLabel={[button.label, button.badge].filter(Boolean).join(', ')}
+                  accessibilityLabel={[button.label, button.hint, button.badge].filter(Boolean).join(', ')}
                   onPress={button.onPress}
                   style={({ pressed }) => [styles.footerRow, index > 0 && styles.footerRowDivider, pressed && styles.pressed]}>
                   <View style={styles.footerIcon}>
                     <Feather color="#315B43" name={button.icon ?? 'chevron-right'} size={18} />
                   </View>
-                  <Text style={styles.footerLabel}>{button.label}</Text>
+                  <View style={styles.footerText}>
+                    <Text style={styles.footerLabel}>{button.label}</Text>
+                    {button.hint ? <Text style={styles.footerHint}>{button.hint}</Text> : null}
+                  </View>
                   {button.badge ? <Text style={styles.noticeBadge}>{button.badge}</Text> : null}
                   <Feather color="#8A968A" name="chevron-right" size={20} />
                 </Pressable>
@@ -1712,8 +1726,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#DFE7D4',
   },
-  footerLabel: {
+  footerText: {
     flex: 1,
+  },
+  footerHint: {
+    color: BuddyColors.hint,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  footerLabel: {
     color: '#21382B',
     fontSize: 15,
     lineHeight: 20,

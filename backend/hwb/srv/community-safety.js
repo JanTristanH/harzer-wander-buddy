@@ -1,5 +1,5 @@
 const cds = require('@sap/cds');
-const { containsBlockedTerm, BLOCKED_NAME_MESSAGE } = require('./content-filter');
+const { containsBlockedTerm, BLOCKED_NAME_MESSAGE, CONTENT_RESTRICTED_MESSAGE } = require('./content-filter');
 async function blockedUserIds(req) {
   const rows = await cds.tx(req).run(cds.ql.SELECT.from('hwb.db.UserBlocks')
     .where({ fromUser: req.user.id }).or({ toUser: req.user.id }));
@@ -61,6 +61,7 @@ function registerCommunitySafety(service) {
     await tx.run(UPDATE('hwb.db.ExternalUsers').set({ name: 'Profil moderiert', picture: null, pictureAttachment: null,
       ...require('./profile-pictures').PENDING_CLEARED, contentRestricted: true }).where({ ID: report.targetUser }));
     await tx.run(UPDATE('hwb.db.Tours').set({ name: 'Tour moderiert' }).where({ createdBy: report.targetUser }));
+    await tx.run(UPDATE('hwb.db.StampBooklets').set({ name: 'Heft moderiert' }).where({ createdBy: report.targetUser }));
     await tx.run(DELETE.from('hwb.db.Attachments_local').where({ createdBy: report.targetUser }));
     require('./image-cache').invalidateImageCachesAfterCommit(req);
     await tx.run(UPDATE('hwb.db.ContentReports').set({ status: 'resolved' }).where({ ID: report.ID }));
@@ -81,7 +82,7 @@ function registerCommunitySafety(service) {
       const user = await cds.tx(req).run(SELECT.one.from('hwb.db.ExternalUsers').columns('contentRestricted')
         .where({ ID: req.user.id }));
       if (user?.contentRestricted && (!isUsers || 'name' in req.data || 'picture' in req.data)) {
-        return req.reject(403, 'Veröffentlichungen wurden nach einer Moderationsprüfung eingeschränkt. Bitte kontaktiere den Support.');
+        return req.reject(403, CONTENT_RESTRICTED_MESSAGE);
       }
       if (req.target.name !== 'api.Attachments' && containsBlockedTerm(req.data.name)) {
         return req.reject(400, BLOCKED_NAME_MESSAGE);
@@ -129,9 +130,18 @@ function registerCommunitySafety(service) {
     if (ids.length) req.query.where({ [field]: { 'not in': ids } });
   });
   // Visits reveal where and when someone hiked: only the owner and mutual friends may read them.
+  // Visits outside the primary booklet do not count for progress. They are returned only to
+  // their owner, and only when asked for by key or booklet, so older apps keep their numbers.
   service.before('READ', 'Stampings', async req => {
-    if (req.user.is('admin')) return;
-    req.query.where({ createdBy: { in: [req.user.id, ...await mutualFriendIds(req)] } });
+    const { from, where } = req.query.SELECT;
+    const explicit = from.ref?.at(-1).where || JSON.stringify(where ?? []).includes('"booklet_ID"');
+    const admin = req.user.is('admin');
+    const friends = admin ? [] : await mutualFriendIds(req);
+    const primary = { 'booklet_ID': null, or: { 'booklet.primaryOf': { '!=': null } } };
+    if (!admin) req.query.where({ createdBy: { in: [req.user.id, ...friends] } });
+    if (explicit) req.query.where({ createdBy: req.user.id, or: primary });
+    else if (admin) req.query.where({ createdBy: { '!=': req.user.id }, or: primary });
+    else req.query.where(primary);
   });
   service.before('CREATE', ['Stampings', 'StampNotes', 'Tours', 'Attachments'], req => {
     req.data.createdBy = req.user.id;

@@ -5,6 +5,7 @@ import { StampCatalogInfo } from '@/components/stamp-catalog-info';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { StampNoticesSection } from '@/components/stamp-notices-section';
 import { useOfflineNotes } from '@/lib/offline-notes';
+import { useBookletChoice } from '@/lib/booklet-choice';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
 import { cancelStampListQueries, getVisitSkeletonCount, shiftCachedVisitCount } from '@/lib/visit-count-cache';
@@ -58,6 +59,7 @@ import { DetailOverflowMenu } from '@/components/detail-overflow-menu';
 import { FriendsList } from '@/components/friends-list';
 import { GroupMemberStatusAvatar } from '@/components/group-member-status-avatar';
 import { GroupSelector } from '@/components/group-selector';
+import { OtherBookletsCard } from '@/components/other-booklets-card';
 import { GroupStampDialog } from '@/components/group-stamp-dialog';
 import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { SkeletonBlock } from '@/components/skeleton';
@@ -388,6 +390,7 @@ function StampDetailContent() {
   } = useAuth();
   const requireSignIn = useRequireSignInAction();
   const offlineVisits = useOfflineVisits();
+  const bookletChoice = useBookletChoice();
   const offlineNotes = useOfflineNotes();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
   const claims = useIdTokenClaims<IdClaims>();
@@ -928,6 +931,8 @@ function StampDetailContent() {
     if (!accessToken || !stampId || isStamping) {
       return;
     }
+
+    if (bookletChoice.hasChoice && detail && await bookletChoice.chooseBooklets([detail.stamp]) !== 'primary') return;
 
     if (offlineVisits.canRecord) {
       const localStamp = detail?.stamp;
@@ -2409,6 +2414,8 @@ function StampDetailContent() {
                         </Text>
                       )}
                     </SectionCard>
+
+                    <OtherBookletsCard stampId={stamp.ID} />
 
                     <SectionCard title="Freunde hier gewesen">
                       {showDeferredSkeletons ? (
