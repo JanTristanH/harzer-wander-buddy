@@ -1306,6 +1306,7 @@ export default function StampsScreen() {
               index={item.stampIndex}
               item={stamp}
               metaLabel={formatDistance(item.stampItem.distanceKm)}
+              metaCaption="Luftlinie"
               selectionMode={selectionMode}
               selected={selectedIds.includes(stamp.ID)}
               disabled={isBulkBusy}

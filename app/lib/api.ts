@@ -584,9 +584,11 @@ export type TourPathEntry = {
 
 export type RouteToStampFromPositionData = {
   distanceMeters: number;
-  durationSeconds: number;
-  elevationGainMeters: number;
-  elevationLossMeters: number;
+  durationSeconds: number | null;
+  elevationGainMeters: number | null;
+  elevationLossMeters: number | null;
+  // Missing in responses of older backends, which do not tell routes and straight lines apart.
+  isStraightLine?: boolean;
 };
 
 export type TourDetailResponse = {
@@ -3787,6 +3789,17 @@ export async function fetchRouteToStampFromPosition(
 
   const parsed = parseODataFunctionResult<unknown>(response, 'getRouteToStampFromPosition');
   const result = parsed as Partial<RouteToStampFromPositionData> | null;
+
+  if (result?.isStraightLine === true) {
+    // The backend estimates walking time and elevation along the straight line; neither is a real walk.
+    return {
+      distanceMeters: Number(result.distanceMeters) || 0,
+      durationSeconds: null,
+      elevationGainMeters: null,
+      elevationLossMeters: null,
+      isStraightLine: true,
+    } satisfies RouteToStampFromPositionData;
+  }
 
   return {
     distanceMeters: Number(result?.distanceMeters) || 0,
