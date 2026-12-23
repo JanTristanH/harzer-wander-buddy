@@ -1,4 +1,5 @@
 import { KeyboardScrollView, KeyboardViewport } from '@/components/keyboard-viewport';
+import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
 import { geometry } from '@/lib/map-marker-style';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
@@ -2867,17 +2868,16 @@ function ClassicTourEditor() {
         }}
         style={StyleSheet.absoluteFill}
         toolbarEnabled={false}>
+        <AppendOnlyMapChildren>
         {routeSegments.map((segment, index) => (
           <Polyline key={`route-${index}`} coordinates={segment.coordinates}
             strokeColor={TOUR_ROUTE_STYLES[segment.mode].color} strokeWidth={5} />
         ))}
         {routeDirections.flatMap(({ arrows, color }, segmentIndex) =>
-          arrows.map((coordinates, arrowIndex) => (
-            <React.Fragment key={`direction-${segmentIndex}-${arrowIndex}`}>
-              <Polyline coordinates={coordinates} strokeColor="#ffffff" strokeWidth={7} />
-              <Polyline coordinates={coordinates} strokeColor={color} strokeWidth={3} />
-            </React.Fragment>
-          ))
+          arrows.flatMap((coordinates, arrowIndex) => [
+            <Polyline key={`direction-${segmentIndex}-${arrowIndex}-outline`} coordinates={coordinates} strokeColor="#ffffff" strokeWidth={7} />,
+            <Polyline key={`direction-${segmentIndex}-${arrowIndex}`} coordinates={coordinates} strokeColor={color} strokeWidth={3} />,
+          ])
         )}
 
         {markerRenderStates.map((state) => (
@@ -2897,6 +2897,7 @@ function ClassicTourEditor() {
             key={state.baseKey}
             onPress={() => focusMapItemOnMap(state.item)}
             tracksViewChanges={false}
+            appendOnly
             zIndex={markerBaseZIndex(state.kind)}
           />
         ))}
@@ -2914,6 +2915,7 @@ function ClassicTourEditor() {
               key={`${state.overlayKey}:halo`}
               accessibilityState={{ selected: true }}
               selectionOverlay
+              appendOnly={styles.markerOverlayWrap.height}
               tracksViewChanges={tracksOverlayViewChanges}
               zIndex={markerHaloZIndex(state.kind)}>
               <View collapsable={false} pointerEvents="none" style={styles.markerOverlayWrap}>
@@ -2942,6 +2944,7 @@ function ClassicTourEditor() {
               tracksViewChanges={tracksOverlayViewChanges}
               accessibilityState={{ selected: isSelected }}
               selectionOverlay
+              appendOnly={styles.markerOverlayWrap.height}
               zIndex={markerBadgeZIndex(state.kind, isSelected)}>
               <View collapsable={false} pointerEvents="none" style={styles.markerOverlayWrap}>
                 <View style={styles.poiInTourMarkerBadge}>
@@ -2958,9 +2961,11 @@ function ClassicTourEditor() {
             coordinate={{ latitude: selectedExternalPlace.latitude, longitude: selectedExternalPlace.longitude }}
             key={`external:${selectedExternalPlace.placeId}`}
             pinColor="#8d5f34"
+            appendOnly
             zIndex={70}
           />
         ) : null}
+        </AppendOnlyMapChildren>
       </MapView>
 
       <View

@@ -1,6 +1,6 @@
 import MapView, {
   Marker as NativeMarker,
-  Polyline,
+  Polyline as NativePolyline,
   type Camera,
   type LatLng,
   type Region,
@@ -62,8 +62,8 @@ type MarkerProps = React.ComponentProps<typeof NativeMarker> & {
   pinType?: PinType;
   /** Tour badges/halos must not cover the selected GPS pin. */
   selectionOverlay?: boolean;
-  /** Set on every marker of a list ordered by `useAppendOnlyMarkers`. */
-  appendOnly?: boolean;
+  /** Set on every marker of a list ordered by `useAppendOnlyMarkers`; a number is the height of its custom children. */
+  appendOnly?: boolean | number;
 };
 
 const SELECTED_PIN_IMAGE = require('@/assets/images/map/selected-pin.png');
@@ -81,7 +81,7 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
   const size = { width, height: markerHeight(width) };
   if (selected && selectionOverlay) return null;
   const contentHeight = selectedPin || showNotice ? size.height
-    : !selected && props.children ? geometry.outputHeight : 0;
+    : !selected && props.children ? typeof appendOnly === 'number' ? appendOnly : geometry.outputHeight : 0;
 
   return (
     <NativeMarker
@@ -106,6 +106,12 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
     </NativeMarker>
   );
 });
+
+// React Native lists static children before all others. Lines need the same position as append-only
+// markers, or a new marker would still be inserted before them.
+function Polyline(props: React.ComponentProps<typeof NativePolyline>) {
+  return <NativePolyline {...props} style={[props.style, appendOnlyMarkerStyle(0)]} />;
+}
 
 export default NativeMapView;
 export { Marker, Polyline };

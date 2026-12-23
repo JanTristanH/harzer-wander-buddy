@@ -19,6 +19,7 @@ import MapView, {
   Polyline,
   type MapViewRef,
 } from '@/components/maps/map-primitives';
+import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
 import { buildRouteDirectionArrows, buildTourRouteSegments, findSharedRouteSections, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
 import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
 import { geometry } from '@/lib/map-marker-style';
@@ -411,6 +412,7 @@ export function TourRouteMap({
             : region.latitudeDelta * fullMapHeight / visibleMapHeight);
         }}
         onMapReady={() => setReady(true)}>
+        <AppendOnlyMapChildren>
         {segments.map((segment, index) => {
           const visibleCount = Math.max(
             0,
@@ -426,10 +428,10 @@ export function TourRouteMap({
             />
           );
         })}
-        {fraction >= .95 && directions.flatMap(({arrows,color},segmentIndex) => arrows.map((coordinates,arrowIndex) => <React.Fragment key={`direction-${segmentIndex}-${arrowIndex}`}>
-          <Polyline coordinates={coordinates} strokeColor="#ffffff" strokeWidth={7}/>
-          <Polyline coordinates={coordinates} strokeColor={color} strokeWidth={3}/>
-        </React.Fragment>))}
+        {fraction >= .95 && directions.flatMap(({arrows,color},segmentIndex) => arrows.flatMap((coordinates,arrowIndex) => [
+          <Polyline key={`direction-${segmentIndex}-${arrowIndex}-outline`} coordinates={coordinates} strokeColor="#ffffff" strokeWidth={7}/>,
+          <Polyline key={`direction-${segmentIndex}-${arrowIndex}`} coordinates={coordinates} strokeColor={color} strokeWidth={3}/>,
+        ]))}
         {stops
           .filter(
             (point) =>
@@ -458,6 +460,7 @@ export function TourRouteMap({
                 image={image}
                 pinType={parking ? 'parking' : special ? 'special' : 'regular'}
                 noticeBadge={hasNotice}
+                appendOnly={image ? true : ui.marker.height}
                 coordinate={{
                   latitude: point.latitude!,
                   longitude: point.longitude!,
@@ -483,6 +486,7 @@ export function TourRouteMap({
               coordinate={{ latitude: point.latitude!, longitude: point.longitude! }}
               tracksViewChanges={tracksBadgeChanges}
               selectionOverlay
+              appendOnly={ui.orderBadgeWrap.height}
               zIndex={30}>
               <View collapsable={false} pointerEvents="none" style={ui.orderBadgeWrap}>
                 <View testID="tour-map-order-badge" style={ui.orderBadge}>
@@ -492,6 +496,7 @@ export function TourRouteMap({
               </View>
             </Marker>
           ))}
+        </AppendOnlyMapChildren>
       </MapView>
       {segments.length > 0 && (
         <View pointerEvents="none" style={ui.routeLegend}>
