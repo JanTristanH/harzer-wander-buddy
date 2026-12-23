@@ -21,6 +21,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
+import { NewsletterConsentCard } from '@/components/newsletter-consent-card';
 import { DetailTabs, type DetailTab } from '@/components/detail-tabs';
 import { FriendsList } from '@/components/friends-list';
 import { ProfileImageViewer } from '@/components/profile-image-viewer';
@@ -1024,6 +1025,8 @@ export function ProfileView({
             )
           ) : null}
         </ProfileSection>}
+
+        {activeTab === 'settings' ? <NewsletterConsentCard place="profile" /> : null}
 
         {activeTab === 'settings' && hapticSettings ? (
           <ProfileSection title="Vibration">

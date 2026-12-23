@@ -377,6 +377,20 @@ service api @(requires: 'authenticated-user') {
     action exportMyData() returns LargeString;
     action deleteMyAccount(confirmation : String) returns String;
 
+    // Own newsletter consent only. `text` is the wording the person agreed to, or the current
+    // one while there is no consent. Granted does not mean that the address is confirmed.
+    type NewsletterConsent {
+        granted     : Boolean;
+        grantedAt   : Timestamp;
+        email       : String(255);
+        textVersion : String(20);
+        text        : String(1000);
+    };
+    function getNewsletterConsent() returns NewsletterConsent;
+    // `email` and `textVersion` name what was on screen; a stale one answers 409.
+    action grantNewsletterConsent(textVersion : String(20), email : String(255), place : String(20)) returns NewsletterConsent;
+    action withdrawNewsletterConsent(place : String(20)) returns NewsletterConsent;
+
     function getCurrentUser()                                          returns Users;
 
     // Offer a pre-Supabase profile with the same verified e-mail address to a new login.

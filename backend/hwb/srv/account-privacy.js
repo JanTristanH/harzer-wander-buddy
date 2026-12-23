@@ -26,6 +26,7 @@ async function collectMyData(tx, id) {
     .where({ fromUser_ID: id }).or({ toUser_ID: id }));
   result.UserBlocks = await tx.run(SELECT.from('hwb.db.UserBlocks').where({ fromUser: id }));
   result.ContentReports = await tx.run(SELECT.from('hwb.db.ContentReports').where({ createdBy: id }));
+  result.NewsletterConsents = await tx.run(SELECT.from('hwb.db.NewsletterConsents').where({ userId: id }));
   const tours = result.Tours.map(tour => tour.ID);
   result.Tour2TravelTime = tours.length ? await tx.run(SELECT.from('hwb.db.Tour2TravelTime')
     .where({ tour_ID: { in: tours } })) : [];
@@ -77,6 +78,7 @@ async function eraseMyData(tx, id, externalIdentity = true) {
   await tx.run(DELETE.from('hwb.db.ContentReports').where({ createdBy: id }).or({ targetUser: id }));
   await tx.run(DELETE.from('hwb.db.PlaceSearchCache').where({ createdBy: id }));
   await tx.run(DELETE.from('hwb.db.BadgeProfiles').where({ userId: id }));
+  await tx.run(DELETE.from('hwb.db.NewsletterConsents').where({ userId: id }));
   await tx.run(DELETE.from('hwb.db.ExternalUsers').where({ ID: id }));
 }
 

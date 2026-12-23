@@ -4840,6 +4840,44 @@ export async function linkLegacyAccount(accessToken: string) {
   }));
 }
 
+export type NewsletterConsentPlace = 'onboarding' | 'profile';
+export type NewsletterConsent = {
+  granted: boolean;
+  grantedAt: string | null;
+  email: string | null;
+  textVersion: string;
+  /** Wording to show, or the one agreed to; null without an e-mail address. */
+  text: string | null;
+};
+function toNewsletterConsent(payload: unknown, name: string): NewsletterConsent {
+  const result = parseODataFunctionResult<Partial<NewsletterConsent> | null>(payload, name);
+  if (typeof result?.granted !== 'boolean' || typeof result.textVersion !== 'string') {
+    throw new Error('Unerwartete Antwort zur Newsletter-Einwilligung.');
+  }
+  return {
+    granted: result.granted,
+    grantedAt: result.grantedAt ?? null,
+    email: result.email ?? null,
+    textVersion: result.textVersion,
+    text: result.text ?? null,
+  };
+}
+export async function fetchNewsletterConsent(accessToken: string) {
+  return toNewsletterConsent(await fetchOData(accessToken, buildUrl('getNewsletterConsent()')), 'getNewsletterConsent');
+}
+export async function grantNewsletterConsent(
+  accessToken: string, shown: Pick<NewsletterConsent, 'textVersion' | 'email'>, place: NewsletterConsentPlace
+) {
+  return toNewsletterConsent(await mutateOData(accessToken, buildUrl('grantNewsletterConsent'), {
+    method: 'POST', body: JSON.stringify({ textVersion: shown.textVersion, email: shown.email, place }),
+  }), 'grantNewsletterConsent');
+}
+export async function withdrawNewsletterConsent(accessToken: string, place: NewsletterConsentPlace) {
+  return toNewsletterConsent(await mutateOData(accessToken, buildUrl('withdrawNewsletterConsent'), {
+    method: 'POST', body: JSON.stringify({ place }),
+  }), 'withdrawNewsletterConsent');
+}
+
 export async function reportUser(accessToken: string, targetUser: string, reason: string) {
   return parseActionStringResult(await mutateOData(accessToken, buildUrl('reportUser'), {
     method: 'POST', body: JSON.stringify({ targetUser, reason }),
