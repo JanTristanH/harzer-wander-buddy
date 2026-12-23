@@ -17,6 +17,6 @@ android {
 dependencies {
   implementation 'androidx.credentials:credentials:1.6.0'
   implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'
-  // googleid 1.2.1 requires newer Kotlin metadata than Expo SDK 54 supports.
+  // googleid 1.2.1 requires newer Kotlin metadata than Expo SDK 54 supported; upgrade only with a sign-in test.
   implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
 }

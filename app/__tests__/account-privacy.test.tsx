@@ -16,46 +16,46 @@ beforeEach(() => {
 });
 test('deletion requires typing and final confirmation, then reports success and logs out', async () => {
   (deleteMyAccount as jest.Mock).mockResolvedValue('Deine App-Daten wurden gelöscht.');
-  render(<AccountPrivacyScreen />);
+  await render(<AccountPrivacyScreen />);
   const deleteButton = screen.getAllByText('Konto endgültig löschen').at(-1)!;
-  fireEvent.press(deleteButton);
+  await fireEvent.press(deleteButton);
   expect(deleteMyAccount).not.toHaveBeenCalled();
-  fireEvent.changeText(screen.getByLabelText('Bestätigung der Kontolöschung'), 'LÖSCHEN');
-  fireEvent.press(deleteButton);
+  await fireEvent.changeText(screen.getByLabelText('Bestätigung der Kontolöschung'), 'LÖSCHEN');
+  await fireEvent.press(deleteButton);
   expect(screen.getByText('Konto wirklich endgültig löschen?')).toBeTruthy();
   expect(deleteMyAccount).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByRole('button', { name: 'Abbrechen' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Abbrechen' }));
   expect(screen.queryByText('Konto wirklich endgültig löschen?')).toBeNull();
   expect(deleteMyAccount).not.toHaveBeenCalled();
-  fireEvent.press(deleteButton);
-  fireEvent.press(screen.getByRole('button', { name: 'Jetzt endgültig löschen' }));
+  await fireEvent.press(deleteButton);
+  await fireEvent.press(screen.getByRole('button', { name: 'Jetzt endgültig löschen' }));
   await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
   expect(deleteMyAccount).toHaveBeenCalledWith('token');
   expect(screen.getByText('Deine App-Daten wurden gelöscht.')).toBeTruthy();
 });
 test('a failed deletion keeps the session and explains the error', async () => {
   (deleteMyAccount as jest.Mock).mockRejectedValue(new Error('Vorübergehend nicht verfügbar'));
-  render(<AccountPrivacyScreen />);
-  fireEvent.changeText(screen.getByLabelText('Bestätigung der Kontolöschung'), 'LÖSCHEN');
-  fireEvent.press(screen.getAllByText('Konto endgültig löschen').at(-1)!);
-  fireEvent.press(screen.getByRole('button', { name: 'Jetzt endgültig löschen' }));
+  await render(<AccountPrivacyScreen />);
+  await fireEvent.changeText(screen.getByLabelText('Bestätigung der Kontolöschung'), 'LÖSCHEN');
+  await fireEvent.press(screen.getAllByText('Konto endgültig löschen').at(-1)!);
+  await fireEvent.press(screen.getByRole('button', { name: 'Jetzt endgültig löschen' }));
   expect(screen.queryByText('Konto wirklich endgültig löschen?')).toBeNull();
   await waitFor(() => expect(screen.getByText('Vorübergehend nicht verfügbar')).toBeTruthy());
   expect(logout).not.toHaveBeenCalled();
 });
-test('offers the takeover of a legacy account with the same e-mail address', () => {
-  render(<AccountPrivacyScreen />);
+test('offers the takeover of a legacy account with the same e-mail address', async () => {
+  await render(<AccountPrivacyScreen />);
   expect(screen.queryByText('Bisheriges Konto übernehmen')).toBeNull();
   mockLegacyOffer.mockReturnValue({ offer: { found: true }, dismissed: true, isResolved: true, dismiss: jest.fn() });
-  render(<AccountPrivacyScreen />);
+  await render(<AccountPrivacyScreen />);
   expect(screen.getByText('Bisheriges Konto übernehmen')).toBeTruthy();
   expect(screen.getByText('Bisheriges Konto ansehen')).toBeTruthy();
 });
 test('offline keeps deletion disabled even with the confirmation typed', async () => {
   (useAuth as jest.Mock).mockReturnValue({ isAuthenticated: true, isOffline: true, logout, getValidAccessToken });
-  render(<AccountPrivacyScreen />);
-  fireEvent.changeText(screen.getByLabelText('Bestätigung der Kontolöschung'), 'LÖSCHEN');
-  fireEvent.press(screen.getAllByText('Konto endgültig löschen').at(-1)!);
+  await render(<AccountPrivacyScreen />);
+  await fireEvent.changeText(screen.getByLabelText('Bestätigung der Kontolöschung'), 'LÖSCHEN');
+  await fireEvent.press(screen.getAllByText('Konto endgültig löschen').at(-1)!);
   expect(deleteMyAccount).not.toHaveBeenCalled();
   expect(screen.getByText('Für Export und Löschung brauchst du eine Internetverbindung.')).toBeTruthy();
 });

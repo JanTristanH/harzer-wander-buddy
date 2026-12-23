@@ -19,7 +19,7 @@ export function OfflineMapNotice({ children }: { children: string }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', paddingLeft: 20, paddingRight: 84 },
+  wrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', paddingLeft: 20, paddingRight: 84 },
   notice: { flexDirection: 'row', gap: 12, maxWidth: 340, padding: 16, borderRadius: 18, backgroundColor: '#faf9f4' },
   text: { flexShrink: 1, color: '#1e2a1e', fontSize: 14, lineHeight: 20 },
 });

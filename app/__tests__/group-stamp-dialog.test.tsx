@@ -64,7 +64,7 @@ function buildGroupState(
   };
 }
 
-function renderDialog(overrides: Partial<GroupStampDialogProps> = {}) {
+async function renderDialog(overrides: Partial<GroupStampDialogProps> = {}) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -85,7 +85,7 @@ function renderDialog(overrides: Partial<GroupStampDialogProps> = {}) {
     ...overrides,
   };
 
-  const view = render(
+  const view = await render(
     <QueryClientProvider client={queryClient}>
       <GroupStampDialog {...props} />
     </QueryClientProvider>
@@ -116,7 +116,7 @@ describe('GroupStampDialog', () => {
   });
 
   it('preselects only permitted global members and allows further permitted friends', async () => {
-    const { invalidateQueries, props } = renderDialog();
+    const { invalidateQueries, props } = await renderDialog();
 
     await waitFor(() => {
       expect(
@@ -137,8 +137,8 @@ describe('GroupStampDialog', () => {
         .accessibilityState
     ).toEqual({ checked: true, disabled: false });
 
-    fireEvent.press(screen.getByTestId('group-stamp-friend-allowed-extra'));
-    fireEvent.press(screen.getByTestId('group-stamp-confirm'));
+    await fireEvent.press(screen.getByTestId('group-stamp-friend-allowed-extra'));
+    await fireEvent.press(screen.getByTestId('group-stamp-confirm'));
 
     await waitFor(() => {
       expect(mockStampForGroup).toHaveBeenCalledWith('access-token', {
@@ -160,7 +160,7 @@ describe('GroupStampDialog', () => {
       ],
       ['denied-selected']
     );
-    renderDialog();
+    await renderDialog();
 
     await waitFor(() => {
       expect(
@@ -172,7 +172,7 @@ describe('GroupStampDialog', () => {
         .accessibilityState
     ).toEqual({ checked: true, disabled: false });
 
-    fireEvent.press(screen.getByTestId('group-stamp-confirm'));
+    await fireEvent.press(screen.getByTestId('group-stamp-confirm'));
 
     await waitFor(() => {
       expect(mockStampForGroup).toHaveBeenCalledWith('access-token', {
@@ -184,7 +184,7 @@ describe('GroupStampDialog', () => {
   });
 
   it('allows another self visit when the current user already stamped', async () => {
-    renderDialog({ currentUserAlreadyStamped: true });
+    await renderDialog({ currentUserAlreadyStamped: true });
 
     await waitFor(() => {
       expect(
@@ -193,8 +193,8 @@ describe('GroupStampDialog', () => {
       ).toEqual({ checked: false, disabled: false });
     });
 
-    fireEvent.press(screen.getByTestId('group-stamp-include-current-user'));
-    fireEvent.press(screen.getByTestId('group-stamp-confirm'));
+    await fireEvent.press(screen.getByTestId('group-stamp-include-current-user'));
+    await fireEvent.press(screen.getByTestId('group-stamp-confirm'));
 
     await waitFor(() => {
       expect(mockStampForGroup).toHaveBeenCalledWith('access-token', {
@@ -211,14 +211,14 @@ describe('GroupStampDialog', () => {
       canPerformWrites: false,
       isOffline: true,
     };
-    renderDialog();
+    await renderDialog();
 
     await waitFor(() => {
       expect(
         screen.getByTestId('group-stamp-confirm').props.accessibilityState
       ).toEqual({ disabled: false });
     });
-    fireEvent.press(screen.getByTestId('group-stamp-confirm'));
+    await fireEvent.press(screen.getByTestId('group-stamp-confirm'));
 
     await waitFor(() => {
       expect(screen.getByTestId('group-stamp-error').props.children).toContain(
@@ -232,14 +232,14 @@ describe('GroupStampDialog', () => {
     const unauthorizedError = new Error('Unauthorized');
     unauthorizedError.name = 'UnauthorizedError';
     mockStampForGroup.mockRejectedValueOnce(unauthorizedError);
-    const { props } = renderDialog();
+    const { props } = await renderDialog();
 
     await waitFor(() => {
       expect(
         screen.getByTestId('group-stamp-confirm').props.accessibilityState
       ).toEqual({ disabled: false });
     });
-    fireEvent.press(screen.getByTestId('group-stamp-confirm'));
+    await fireEvent.press(screen.getByTestId('group-stamp-confirm'));
 
     await waitFor(() => {
       expect(mockAuthState.logout).toHaveBeenCalledTimes(1);

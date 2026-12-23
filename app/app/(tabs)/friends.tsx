@@ -1,7 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useScrollToTop } from '@react-navigation/native';
+import { useScrollToTop } from 'expo-router/react-navigation';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   Alert,
@@ -12,6 +12,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { type SharedValue } from 'react-native-reanimated';
@@ -85,7 +86,7 @@ function FriendFilterChip({
 }
 
 export default function FriendsScreen() {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   useScrollToTop(scrollRef);
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -414,7 +415,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   filterChipFill: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: AppColors.primary,
   },
   filterChipLabel: {

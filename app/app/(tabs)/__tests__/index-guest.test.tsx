@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
 
 import type { Stampbox } from '@/lib/api';
-jest.mock('@react-navigation/native', () => ({
-  ...jest.requireActual('@react-navigation/native'),
+jest.mock('expo-router/react-navigation', () => ({
+  ...jest.requireActual('expo-router/react-navigation'),
   // Focus = mounted, blur = unmounted; the screens render without a navigator.
   useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(effect, [effect]),
   useScrollToTop: jest.fn(),
@@ -122,7 +122,7 @@ describe('StampsScreen', () => {
   // Renders the screen and flushes mount effects: the async location-permission
   // check (a Promise) and the progress-bar animations (timer driven).
   async function renderScreen() {
-    render(<StampsScreen />);
+    await render(<StampsScreen />);
     await act(async () => {
       jest.runAllTimers();
     });
@@ -138,20 +138,20 @@ describe('StampsScreen', () => {
     expect(screen.queryByRole('button', { name: 'Unbesucht' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Besucht' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Abzeichenrelevant' })).toBeNull();
-    fireEvent.press(screen.getByRole('button', { name: 'Sonderstempel' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sonderstempel' }));
     expect(screen.queryByTestId('stamp-list-item-regular')).toBeNull();
     expect(screen.getByTestId('stamp-list-item-special')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Abzeichenrelevant' })).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Abzeichenrelevant' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Abzeichenrelevant' }));
     expect(screen.getByTestId('stamp-list-item-special')).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Grenzweg' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Grenzweg' }));
     expect(screen.getByRole('button', { name: 'Grenzweg', selected: true })).toBeOnTheScreen();
     expect(screen.getByTestId('stamp-list-item-special')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Alle Themen' })).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Regulär' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Regulär' }));
     expect(screen.queryByRole('button', { name: 'Grenzweg' })).toBeNull();
     expect(screen.getByTestId('stamp-list-item-regular')).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Sonderstempel' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Sonderstempel' }));
     expect(screen.getByRole('button', { name: 'Alle Themen', selected: true })).toBeOnTheScreen();
   });
 

@@ -716,10 +716,10 @@ const styles = StyleSheet.create({
     paddingTop: 16,
   },
   heroImage: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   heroImageOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(22, 28, 22, 0.22)',
   },
   topButton: {

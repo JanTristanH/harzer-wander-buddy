@@ -18,8 +18,8 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn() }),
 }));
 
-jest.mock('@react-navigation/native', () => ({
-  ...jest.requireActual('@react-navigation/native'),
+jest.mock('expo-router/react-navigation', () => ({
+  ...jest.requireActual('expo-router/react-navigation'),
   useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(effect, [effect]),
 }));
 jest.mock('@tanstack/react-query', () => ({
@@ -93,17 +93,17 @@ describe('Map jump to a requested stamp', () => {
 
   it('shows a relocated stamp that the map data leaves out', async () => {
     mockParams = { stampId: 'oker' };
-    render(<MapScreen />);
+    await render(<MapScreen />);
     expect(await screen.findByLabelText(/^149 • Kleine Oker\. .*Details öffnen$/)).toBeTruthy();
     expect(mockAnimateToRegion).toHaveBeenLastCalledWith(expect.objectContaining({ longitude: 10.47567 }), 260);
 
-    fireEvent.press(screen.getByText('Besuch registrieren'));
+    await fireEvent.press(screen.getByText('Besuch registrieren'));
     await waitFor(() => expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ ID: 'oker' })));
   });
 
   it('does not load details for a stamp that is already on the map', async () => {
     mockParams = { stampId: 'herzweg' };
-    render(<MapScreen />);
+    await render(<MapScreen />);
     expect(await screen.findByLabelText(/^149 • Altenauer Herzweg\. .*Details öffnen$/)).toBeTruthy();
     expect(mockStampDetailQuery).not.toHaveBeenCalledWith('herzweg');
   });
@@ -114,7 +114,7 @@ describe('Map jump to a requested stamp', () => {
   ])('marks the offline distance as straight line without a walking time', async (params, text) => {
     mockIsOnline = false;
     mockParams = params;
-    render(<MapScreen />);
+    await render(<MapScreen />);
     expect(await screen.findByText(text)).toBeTruthy();
     expect(screen.getByLabelText(`. ${text}. Details öffnen`, { exact: false })).toBeTruthy();
   });
@@ -124,7 +124,7 @@ describe('Map jump to a requested stamp', () => {
       distanceKm: 5.4, durationMinutes: 81, elevationGainMeters: 120, elevationLossMeters: 80,
     });
     mockParams = { stampId: 'herzweg' };
-    render(<MapScreen />);
+    await render(<MapScreen />);
     expect(await screen.findByText('Parken: 5,4 km • ↑120 m ↓80 m • Parkplatz Mühlenberg')).toBeTruthy();
   });
 
@@ -132,9 +132,9 @@ describe('Map jump to a requested stamp', () => {
     ['stamp', { stampId: 'herzweg' }, 10.450126],
     ['relocated stamp', { stampId: 'oker' }, 10.47567],
     ['parking spot', { parkingId: 'mill' }, 10.449],
-  ])('jumps to a requested %s without fitting all points first', (_label, params, longitude) => {
+  ])('jumps to a requested %s without fitting all points first', async (_label, params, longitude) => {
     mockParams = params;
-    render(<MapScreen />);
+    await render(<MapScreen />);
     expect(mockFitToCoordinates).not.toHaveBeenCalled();
     expect(mockAnimateToRegion).toHaveBeenCalledTimes(1);
     expect(mockAnimateToRegion).toHaveBeenCalledWith(expect.objectContaining({ longitude }), 260);
@@ -143,27 +143,27 @@ describe('Map jump to a requested stamp', () => {
   it.each([
     ['relocated stamp', { stampId: 'oker' }, 10.47567],
     ['parking spot', { parkingId: 'mill' }, 10.449],
-  ])('skips the overview while placeholder data lacks the requested %s', (_label, params, longitude) => {
+  ])('skips the overview while placeholder data lacks the requested %s', async (_label, params, longitude) => {
     mockParams = params;
     mockPlaceholder = true;
-    const view = render(<MapScreen />);
+    const view = await render(<MapScreen />);
     expect(mockFitToCoordinates).not.toHaveBeenCalled();
     expect(mockAnimateToRegion).not.toHaveBeenCalled();
 
     mockPlaceholder = false;
-    view.rerender(<MapScreen />);
+    await view.rerender(<MapScreen />);
     expect(mockFitToCoordinates).not.toHaveBeenCalled();
     expect(mockAnimateToRegion).toHaveBeenCalledWith(expect.objectContaining({ longitude }), 260);
   });
 
-  it('waits for a relocated stamp that is still loading, but fits all points when it cannot be loaded', () => {
+  it('waits for a relocated stamp that is still loading, but fits all points when it cannot be loaded', async () => {
     mockParams = { stampId: 'oker' };
     mockStampDetailQuery.mockReturnValue({ isLoading: true });
-    const view = render(<MapScreen />);
+    const view = await render(<MapScreen />);
     expect(mockFitToCoordinates).not.toHaveBeenCalled();
 
     mockStampDetailQuery.mockReturnValue({ isLoading: false });
-    view.rerender(<MapScreen />);
+    await view.rerender(<MapScreen />);
     expect(mockFitToCoordinates).toHaveBeenCalledTimes(1);
     // MapKit adds both paddings, so the overview must keep the same total inset.
     expect(mockMapPadding).toEqual({ top: 0, right: 16, bottom: 0, left: 16 });

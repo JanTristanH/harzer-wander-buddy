@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import type { ColorValue } from 'react-native';
 
 type FloatingBarIconName = 'index' | 'map' | 'tours' | 'friends' | 'profile';
 
@@ -33,10 +34,10 @@ export function FloatingBarIcon({
 }: {
   name: FloatingBarIconName;
   focused: boolean;
-  color: string;
+  color: ColorValue;
   size?: number;
 }) {
   const iconName = focused ? ICONS[name].active : ICONS[name].inactive;
 
-  return <Ionicons color={color} name={iconName} size={size} />;
+  return <Ionicons color={color as string} name={iconName} size={size} />;
 }

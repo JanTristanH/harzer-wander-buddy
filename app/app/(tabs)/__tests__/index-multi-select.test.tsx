@@ -30,8 +30,8 @@ const mockStamps = [
   { ID: 'visited', number: '3', name: 'Kruzifix', hasVisited: true },
 ];
 
-jest.mock('@react-navigation/native', () => ({
-  ...jest.requireActual('@react-navigation/native'),
+jest.mock('expo-router/react-navigation', () => ({
+  ...jest.requireActual('expo-router/react-navigation'),
   // Focus = mounted, blur = unmounted; the screens render without a navigator.
   useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(effect, [effect]),
   useScrollToTop: jest.fn(),
@@ -71,16 +71,16 @@ jest.mock('expo-location', () => ({
 }));
 
 async function openScreen() {
-  render(<StampsScreen />);
+  await render(<StampsScreen />);
   await act(async () => { jest.runAllTimers(); });
 }
-function hold(id: string) {
-  fireEvent(screen.getByTestId(`stamp-list-item-${id}`), 'longPress');
+async function hold(id: string) {
+  await fireEvent(screen.getByTestId(`stamp-list-item-${id}`), 'longPress');
 }
 
-function swipe(id: string, translationX: number) {
+async function swipe(id: string, translationX: number) {
   const testID = `stamp-swipe-${id}`;
-  fireEvent(screen.getByTestId(testID), 'layout', { nativeEvent: { layout: { width: 350 } } });
+  await fireEvent(screen.getByTestId(testID), 'layout', { nativeEvent: { layout: { width: 350 } } });
   fireGestureHandler(getByGestureTestId(testID), [
     { state: State.BEGAN, translationX: 0 },
     { state: State.ACTIVE, translationX },
@@ -113,24 +113,24 @@ it('shows only missing goal stamps and allows resetting the goal filter',async (
   await openScreen();
   expect(screen.getByTestId('stamp-list-item-open')).toBeTruthy();
   expect(screen.queryByTestId('stamp-list-item-visited')).toBeNull();
-  fireEvent.press(screen.getByLabelText('Zielfilter entfernen'));
+  await fireEvent.press(screen.getByLabelText('Zielfilter entfernen'));
   expect(mockSetParams).toHaveBeenCalledWith({badgeGoal:''});
 });
 
 it('opens details normally, then toggles rows without navigation after holding', async () => {
   await openScreen();
-  fireEvent.press(screen.getByTestId('stamp-list-item-open'));
+  await fireEvent.press(screen.getByTestId('stamp-list-item-open'));
   expect(mockPush).toHaveBeenCalledWith('/stamps/open');
   mockPush.mockClear();
-  hold('open');
+  await hold('open');
   expect(screen.getByText('1 ausgewählt')).toBeTruthy();
-  fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
+  await fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
   expect(screen.getByText('2 ausgewählt')).toBeTruthy();
-  fireEvent(screen.getByTestId('stamp-list-item-open'), 'pressIn');
-  fireEvent.press(screen.getByTestId('stamp-list-item-open'));
+  await fireEvent(screen.getByTestId('stamp-list-item-open'), 'pressIn');
+  await fireEvent.press(screen.getByTestId('stamp-list-item-open'));
   expect(screen.getByText('1 ausgewählt')).toBeTruthy();
   expect(mockPush).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByLabelText('Auswahl beenden'));
+  await fireEvent.press(screen.getByLabelText('Auswahl beenden'));
   expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
 });
 
@@ -140,27 +140,27 @@ it('hides the progress card during an active search and restores it afterwards',
   const search = screen.getByLabelText('Stempelstellen nach Nummer oder Ort suchen');
 
   expect(card()).toBeTruthy();
-  fireEvent(search, 'focus');
+  await fireEvent(search, 'focus');
   expect(card()).toBeNull();
-  fireEvent(search, 'blur');
+  await fireEvent(search, 'blur');
   expect(card()).toBeTruthy();
 
   // Results stay in focus after the keyboard closes.
-  fireEvent(search, 'focus');
-  fireEvent.changeText(search, 'Scharfenstein');
-  fireEvent(search, 'blur');
+  await fireEvent(search, 'focus');
+  await fireEvent.changeText(search, 'Scharfenstein');
+  await fireEvent(search, 'blur');
   expect(card()).toBeNull();
 
   // Selecting a result keeps the search and leaves the card hidden on cancel.
-  hold('open');
+  await hold('open');
   expect(screen.getByText('1 ausgewählt')).toBeTruthy();
-  fireEvent.press(screen.getByLabelText('Auswahl beenden'));
+  await fireEvent.press(screen.getByLabelText('Auswahl beenden'));
   expect(search.props.value).toBe('Scharfenstein');
   expect(card()).toBeNull();
 
   // The input must survive the layout change, otherwise the keyboard would close.
   expect(screen.getByLabelText('Stempelstellen nach Nummer oder Ort suchen')).toBe(search);
-  fireEvent.changeText(search, '');
+  await fireEvent.changeText(search, '');
   expect(card()).toBeTruthy();
 });
 
@@ -169,19 +169,19 @@ it('keeps the visible rows in place when the search toggles a card scrolled out 
   await openScreen();
   const card = () => screen.queryByTestId('stamp-progress-hero');
   const search = screen.getByLabelText('Stempelstellen nach Nummer oder Ort suchen');
-  fireEvent(card()!, 'layout', { nativeEvent: { layout: { height: 170 } } });
-  fireEvent.scroll(screen.getByTestId('stamp-list'), {
+  await fireEvent(card()!, 'layout', { nativeEvent: { layout: { height: 170 } } });
+  await fireEvent.scroll(screen.getByTestId('stamp-list'), {
     nativeEvent: { contentOffset: { x: 0, y: 600 }, contentSize: { width: 390, height: 2000 }, layoutMeasurement: { width: 390, height: 600 } },
   });
 
   // Removing the card during the keyboard animation makes iOS scroll the list.
-  fireEvent(search, 'focus');
+  await fireEvent(search, 'focus');
   expect(card()).toBeTruthy();
-  act(() => jest.advanceTimersByTime(500));
+  await act(() => jest.advanceTimersByTime(500));
   expect(card()).toBeNull();
   expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 430, animated: false });
 
-  fireEvent(search, 'blur');
+  await fireEvent(search, 'blur');
   expect(card()).toBeTruthy();
   expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 600, animated: false });
 });
@@ -189,21 +189,21 @@ it('keeps the visible rows in place when the search toggles a card scrolled out 
 it('hides the booklet scanner button while scrolling and opens the scanner once idle', async () => {
   await openScreen();
   const button = () => screen.queryByLabelText('Stempelheft per Kamera erfassen');
-  const scroll = (y: number) => fireEvent.scroll(screen.getByTestId('stamp-list'), {
+  const scroll = async (y: number) => await fireEvent.scroll(screen.getByTestId('stamp-list'), {
     nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 900 }, layoutMeasurement: { width: 390, height: 600 } },
   });
 
   expect(button()).toBeTruthy();
-  scroll(100);
+  await scroll(100);
   expect(button()).toBeNull();
-  act(() => jest.advanceTimersByTime(150));
-  scroll(200);
-  act(() => jest.advanceTimersByTime(150));
+  await act(() => jest.advanceTimersByTime(150));
+  await scroll(200);
+  await act(() => jest.advanceTimersByTime(150));
   expect(button()).toBeNull();
-  act(() => jest.advanceTimersByTime(100));
-  fireEvent.press(screen.getByLabelText('Stempelheft per Kamera erfassen'));
+  await act(() => jest.advanceTimersByTime(100));
+  await fireEvent.press(screen.getByLabelText('Stempelheft per Kamera erfassen'));
   expect(button()).toBeNull();
-  fireEvent.press(screen.getByText('Scanner schließen'));
+  await fireEvent.press(screen.getByText('Scanner schließen'));
   expect(button()).toBeTruthy();
 });
 
@@ -213,15 +213,15 @@ it('keeps the booklet scanner button hidden while the finger rests mid-drag', as
   const list = () => screen.getByTestId('stamp-list');
   const nativeEvent = { contentOffset: { x: 0, y: 100 }, contentSize: { width: 390, height: 900 }, layoutMeasurement: { width: 390, height: 600 } };
 
-  fireEvent(list(), 'scrollBeginDrag', { nativeEvent });
-  fireEvent.scroll(list(), { nativeEvent });
-  act(() => jest.advanceTimersByTime(1000));
+  await fireEvent(list(), 'scrollBeginDrag', { nativeEvent });
+  await fireEvent.scroll(list(), { nativeEvent });
+  await act(() => jest.advanceTimersByTime(1000));
   expect(button()).toBeNull();
 
-  fireEvent(list(), 'scrollEndDrag', { nativeEvent });
-  act(() => jest.advanceTimersByTime(150));
+  await fireEvent(list(), 'scrollEndDrag', { nativeEvent });
+  await act(() => jest.advanceTimersByTime(150));
   expect(button()).toBeNull();
-  act(() => jest.advanceTimersByTime(100));
+  await act(() => jest.advanceTimersByTime(100));
   expect(button()).toBeTruthy();
 });
 
@@ -231,11 +231,11 @@ it('shows the booklet scanner button again after a cancelled drag without an end
   const button = () => screen.queryByLabelText('Stempelheft per Kamera erfassen');
   const nativeEvent = { contentOffset: { x: 0, y: 100 }, contentSize: { width: 390, height: 900 }, layoutMeasurement: { width: 390, height: 600 } };
 
-  fireEvent(screen.getByTestId('stamp-list'), 'scrollBeginDrag', { nativeEvent });
-  fireEvent.scroll(screen.getByTestId('stamp-list'), { nativeEvent });
-  act(() => jest.advanceTimersByTime(1400));
+  await fireEvent(screen.getByTestId('stamp-list'), 'scrollBeginDrag', { nativeEvent });
+  await fireEvent.scroll(screen.getByTestId('stamp-list'), { nativeEvent });
+  await act(() => jest.advanceTimersByTime(1400));
   expect(button()).toBeNull();
-  act(() => jest.advanceTimersByTime(100));
+  await act(() => jest.advanceTimersByTime(100));
   expect(button()).toBeTruthy();
 });
 
@@ -249,25 +249,25 @@ it('ends a drag when momentum stops or the app is interrupted', async () => {
   const list = () => screen.getByTestId('stamp-list');
   const nativeEvent = { contentOffset: { x: 0, y: 100 }, contentSize: { width: 390, height: 900 }, layoutMeasurement: { width: 390, height: 600 } };
 
-  fireEvent(list(), 'scrollBeginDrag', { nativeEvent });
-  fireEvent(list(), 'momentumScrollEnd', { nativeEvent });
-  act(() => jest.advanceTimersByTime(200));
+  await fireEvent(list(), 'scrollBeginDrag', { nativeEvent });
+  await fireEvent(list(), 'momentumScrollEnd', { nativeEvent });
+  await act(() => jest.advanceTimersByTime(200));
   expect(button()).toBeTruthy();
 
-  fireEvent(list(), 'scrollBeginDrag', { nativeEvent });
-  act(() => appStateListeners.forEach((listener) => listener('background')));
-  act(() => jest.advanceTimersByTime(200));
+  await fireEvent(list(), 'scrollBeginDrag', { nativeEvent });
+  await act(() => appStateListeners.forEach((listener) => listener('background')));
+  await act(() => jest.advanceTimersByTime(200));
   expect(button()).toBeTruthy();
 });
 
 it('reveals both actions, disables the unavailable one, and stamps on a full left swipe', async () => {
   await openScreen();
-  await act(async () => { swipe('open', -100); });
+  await act(async () => { await swipe('open', -100); });
   expect(screen.getByRole('button', { name: 'Stempeln' })).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Stempel entfernen' })).toBeDisabled();
   expect(mockCreate).not.toHaveBeenCalled();
 
-  await act(async () => { swipe('open', -200); });
+  await act(async () => { await swipe('open', -200); });
   expect(mockCreate.mock.calls).toEqual([['test-token', 'open']]);
   expect(screen.queryByText('1 Besuch gestempelt.')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Stempeln' })).toBeNull();
@@ -277,15 +277,15 @@ it('reveals both actions, disables the unavailable one, and stamps on a full lef
 
 it('closes open swipe actions when tapping another row or switching filters', async () => {
   await openScreen();
-  await act(async () => { swipe('open', -100); });
-  fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
+  await act(async () => { await swipe('open', -100); });
+  await fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
   expect(screen.queryByRole('button', { name: 'Stempeln' })).toBeNull();
   expect(mockPush).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
+  await fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
   expect(mockPush).toHaveBeenCalledWith('/stamps/visited');
 
-  await act(async () => { swipe('visited', -100); });
-  fireEvent.press(screen.getByRole('button', { name: 'Regulär' }));
+  await act(async () => { await swipe('visited', -100); });
+  await fireEvent.press(screen.getByRole('button', { name: 'Regulär' }));
   expect(screen.getByTestId('stamp-list-item-visited')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Stempel entfernen' })).toBeNull();
 });
@@ -293,23 +293,23 @@ it('closes open swipe actions when tapping another row or switching filters', as
 it('allows another visit and confirmed removal on a visited place', async () => {
   mockVisits.mockResolvedValue(new Map([['visited', ['visit-1']]]));
   await openScreen();
-  await act(async () => { swipe('visited', -100); });
+  await act(async () => { await swipe('visited', -100); });
   expect(screen.getByRole('button', { name: 'Stempeln' })).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Stempel entfernen' })).toBeEnabled();
   expect(mockCreate).not.toHaveBeenCalled();
 
-  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Stempeln' })); });
+  await fireEvent.press(screen.getByRole('button', { name: 'Stempeln' }));
   expect(mockCreate.mock.calls).toEqual([['test-token', 'visited']]);
-  await act(async () => { swipe('visited', -300); });
+  await act(async () => { await swipe('visited', -300); });
   expect(mockCreate.mock.calls).toEqual([['test-token', 'visited'], ['test-token', 'visited']]);
   expect(mockVisits).not.toHaveBeenCalled();
 
-  await act(async () => { swipe('visited', -100); });
-  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Stempel entfernen' })); });
+  await act(async () => { await swipe('visited', -100); });
+  await fireEvent.press(screen.getByRole('button', { name: 'Stempel entfernen' }));
   expect(mockVisits).toHaveBeenCalledWith('test-token', ['visited'], 'self');
   expect(screen.getByText('1 Besuch an dieser Stempelstelle wird entfernt.')).toBeTruthy();
   expect(mockDelete).not.toHaveBeenCalled();
-  await act(async () => { fireEvent.press(screen.getByText('Jetzt entfernen')); });
+  await fireEvent.press(screen.getByText('Jetzt entfernen'));
   expect(mockDelete).toHaveBeenCalledWith('test-token', 'visit-1');
   expect(screen.getByText('1 Besuch entfernt.')).toBeTruthy();
 });
@@ -318,9 +318,9 @@ it('stamps every selected place including existing visits and exits selection', 
   const confirmed = jest.fn();
   const unsubscribe = subscribeStampingSuccess(confirmed);
   await openScreen();
-  hold('open');
-  fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
-  await act(async () => { fireEvent.press(screen.getByText('Stempeln (2)')); });
+  await hold('open');
+  await fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
+  await fireEvent.press(screen.getByText('Stempeln (2)'));
   await act(async () => { jest.advanceTimersByTime(1250); });
   expect(mockCreate).toHaveBeenCalledTimes(2);
   expect(mockCreate).toHaveBeenCalledWith('test-token', 'open');
@@ -339,13 +339,13 @@ it('stamps every selected place including existing visits and exits selection', 
 it('keeps visits when cancelled and removes all own visits after confirmation', async () => {
   mockVisits.mockResolvedValue(new Map([['visited', ['visit-1', 'visit-2']]]));
   await openScreen();
-  hold('visited');
-  await act(async () => { fireEvent.press(screen.getByText('Entfernen (1)')); });
-  fireEvent.press(screen.getByText('Behalten'));
+  await hold('visited');
+  await fireEvent.press(screen.getByText('Entfernen (1)'));
+  await fireEvent.press(screen.getByText('Behalten'));
   expect(mockDelete).not.toHaveBeenCalled();
   expect(screen.getByText('1 ausgewählt')).toBeTruthy();
-  await act(async () => { fireEvent.press(screen.getByText('Entfernen (1)')); });
-  await act(async () => { fireEvent.press(screen.getByText('Jetzt entfernen')); });
+  await fireEvent.press(screen.getByText('Entfernen (1)'));
+  await fireEvent.press(screen.getByText('Jetzt entfernen'));
   expect(mockVisits).toHaveBeenCalledWith('test-token', ['visited'], 'self');
   expect(mockDelete.mock.calls).toEqual([['test-token', 'visit-1'], ['test-token', 'visit-2']]);
   expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
@@ -354,12 +354,12 @@ it('keeps visits when cancelled and removes all own visits after confirmation', 
 it('retains failed places for retry and permits an intentional repeated visit', async () => {
   mockCreate.mockRejectedValueOnce(new Error('Network failure'));
   await openScreen();
-  hold('open');
-  await act(async () => { fireEvent.press(screen.getByText('Stempeln (1)')); });
+  await hold('open');
+  await fireEvent.press(screen.getByText('Stempeln (1)'));
   await act(async () => { jest.advanceTimersByTime(1250); });
   expect(screen.getByText('1 ausgewählt')).toBeTruthy();
   expect(screen.getByText('0 erledigt. 1 fehlgeschlagen. Bitte erneut versuchen.')).toBeTruthy();
-  await act(async () => { fireEvent.press(screen.getByText('Stempeln (1)')); });
+  await fireEvent.press(screen.getByText('Stempeln (1)'));
   await act(async () => { jest.advanceTimersByTime(1250); });
   expect(mockCreate).toHaveBeenCalledTimes(2);
   expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
@@ -368,30 +368,30 @@ it('retains failed places for retry and permits an intentional repeated visit', 
 it('disables mutations while offline', async () => {
   mockAuth.mockReturnValue({ isAuthenticated: true, canPerformWrites: false });
   await openScreen();
-  hold('open');
+  await hold('open');
   expect(screen.getByText('Stempeln, Datum ändern und Entfernen sind nur online möglich.')).toBeTruthy();
-  fireEvent.press(screen.getByText('Stempeln (1)'));
+  await fireEvent.press(screen.getByText('Stempeln (1)'));
   expect(mockCreate).not.toHaveBeenCalled();
 });
 
 it('does not delete any visits if preparation fails', async () => {
   mockVisits.mockRejectedValueOnce(new Error('Offline'));
   await openScreen();
-  hold('visited');
-  await act(async () => { fireEvent.press(screen.getByText('Entfernen (1)')); });
+  await hold('visited');
+  await fireEvent.press(screen.getByText('Entfernen (1)'));
   expect(mockDelete).not.toHaveBeenCalled();
   expect(screen.getByText('Besuche konnten nicht geladen werden. Bitte erneut versuchen.')).toBeTruthy();
 });
 
 it('starts empty selection from the header button without a long press', async () => {
   await openScreen();
-  fireEvent.press(screen.getByLabelText('Stempelstellen auswählen'));
+  await fireEvent.press(screen.getByLabelText('Stempelstellen auswählen'));
   expect(screen.getByText('0 ausgewählt')).toBeTruthy();
   expect(screen.queryByTestId('stamp-progress-hero')).toBeNull();
-  fireEvent.press(screen.getByTestId('stamp-list-item-open'));
+  await fireEvent.press(screen.getByTestId('stamp-list-item-open'));
   expect(screen.getByText('1 ausgewählt')).toBeTruthy();
   expect(mockPush).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByLabelText('Auswahl beenden'));
+  await fireEvent.press(screen.getByLabelText('Auswahl beenden'));
   expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
 });
 
@@ -399,7 +399,7 @@ it('takes guests to login instead of enabling unauthenticated selection', async 
   mockAuth.mockReturnValue({ isAuthenticated: false, canPerformWrites: false });
   await openScreen();
   expect(screen.queryByText('2 gesamt')).toBeNull();
-  fireEvent.press(screen.getByLabelText('Stempelstellen auswählen'));
+  await fireEvent.press(screen.getByLabelText('Stempelstellen auswählen'));
   expect(mockPush).toHaveBeenCalledWith('/login');
   expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
   expect(mockCreate).not.toHaveBeenCalled();
@@ -409,7 +409,7 @@ it('keeps the selection header and its actions outside the scrolling list', asyn
   await openScreen();
   const list = () => screen.getByTestId('stamp-list');
   const header = () => screen.getByTestId('stamps-fixed-header');
-  const scroll = (y: number) => fireEvent.scroll(list(), {
+  const scroll = async (y: number) => await fireEvent.scroll(list(), {
     nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 2000 }, layoutMeasurement: { width: 390, height: 600 } },
   });
 
@@ -418,18 +418,18 @@ it('keeps the selection header and its actions outside the scrolling list', asyn
   expect(list().props.removeClippedSubviews).toBe(false);
   expect(within(header()).getByLabelText('Stempelstellen auswählen')).toBeTruthy();
   expect(within(list()).queryByLabelText('Stempelstellen auswählen')).toBeNull();
-  scroll(800);
-  fireEvent.press(within(header()).getByLabelText('Stempelstellen auswählen'));
+  await scroll(800);
+  await fireEvent.press(within(header()).getByLabelText('Stempelstellen auswählen'));
 
   expect(list().props.stickyHeaderIndices ?? []).toEqual([]);
   expect(within(header()).getByTestId('stamp-selection-toolbar')).toBeTruthy();
   expect(within(list()).queryByTestId('stamp-selection-toolbar')).toBeNull();
   expect(screen.getAllByTestId('stamp-selection-toolbar')).toHaveLength(1);
   expect(screen.getByTestId('stamp-list-item-open')).toBeTruthy();
-  fireEvent.press(screen.getByTestId('stamp-list-item-open'));
-  scroll(1200);
+  await fireEvent.press(screen.getByTestId('stamp-list-item-open'));
+  await scroll(1200);
   expect(within(header()).getByText('1 ausgewählt')).toBeTruthy();
-  await act(async () => { fireEvent.press(within(header()).getByText('Stempeln (1)')); });
+  await fireEvent.press(within(header()).getByText('Stempeln (1)'));
   await act(async () => { jest.advanceTimersByTime(1250); });
   expect(mockCreate).toHaveBeenCalledWith('test-token', 'open');
   expect(list().props.stickyHeaderIndices).toEqual([1]);
@@ -444,8 +444,8 @@ it.each([true, false])('celebrates a locally saved selection without refetching 
   const unsubscribe = subscribeStampingSuccess(confirmed);
   try {
     await openScreen();
-    hold('open');
-    await act(async () => { fireEvent.press(screen.getByText('Stempeln (1)')); });
+    await hold('open');
+    await fireEvent.press(screen.getByText('Stempeln (1)'));
     await act(async () => { jest.advanceTimersByTime(1250); });
     expect(record).toHaveBeenCalledWith(mockStamps[0]);
     expect(mockCreate).not.toHaveBeenCalled();
@@ -461,11 +461,11 @@ it.each([true, false])('celebrates a locally saved selection without refetching 
 
 it('keeps the rolling count in flight when sync clears a pending visit', async () => {
   mockOfflineVisits.mockReturnValue({ entries: [{ stamp: mockStamps[1] }], canRecord: true });
-  const view = render(<StampsScreen />);
+  const view = await render(<StampsScreen />);
   await act(async () => { jest.advanceTimersByTime(150); });
   expect(screen.getByText('0 von 2 Stempelstellen')).toBeTruthy();
   mockOfflineVisits.mockReturnValue({ entries: [], canRecord: true });
-  view.rerender(<StampsScreen />);
+  await view.rerender(<StampsScreen />);
   expect(screen.getByText('0 von 2 Stempelstellen')).toBeTruthy();
   await act(async () => { jest.advanceTimersByTime(4000); });
   expect(screen.getByText('1 von 2 Stempelstellen')).toBeTruthy();
@@ -475,8 +475,8 @@ it('reports a local write failure without celebrating or refetching', async () =
   const record = jest.fn().mockRejectedValue(new Error('storage full'));
   mockOfflineVisits.mockReturnValue({ isNative: true, entries: [], canRecord: true, record });
   await openScreen();
-  await act(async () => { swipe('open', -100); });
-  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Stempeln' })); });
+  await act(async () => { await swipe('open', -100); });
+  await fireEvent.press(screen.getByRole('button', { name: 'Stempeln' }));
   expect(record).toHaveBeenCalled();
   expect(screen.getByText(/1 fehlgeschlagen/)).toBeTruthy();
   expect(mockHaptic).not.toHaveBeenCalledWith('poiAdded');
@@ -489,13 +489,13 @@ describe('redating selected visits', () => {
 
   async function redate() {
     await openScreen();
-    hold('open');
-    fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
-    await act(async () => { fireEvent.press(screen.getByText('Datum ändern (1)')); });
+    await hold('open');
+    await fireEvent.press(screen.getByTestId('stamp-list-item-visited'));
+    await fireEvent.press(screen.getByText('Datum ändern (1)'));
     expect(screen.getByText('1 Stelle ohne Besuch bleibt ungestempelt.')).toBeTruthy();
     expect(mockUpdateDates).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByText('3. Mai wählen'));
-    await act(async () => { fireEvent.press(screen.getByText('Übernehmen')); });
+    await fireEvent.press(screen.getByText('3. Mai wählen'));
+    await fireEvent.press(screen.getByText('Übernehmen'));
     expect(mockUpdateDates.mock.calls).toEqual([['test-token', moved]]);
     // Success is reported before the server answers.
     expect(screen.getByText('1 Besuch auf den 3. Mai 2024 umdatiert.')).toBeTruthy();
@@ -530,8 +530,8 @@ describe('redating selected visits', () => {
   it('leaves places with several visits alone', async () => {
     mockOwnVisits.mockResolvedValue(new Map([['visited', [{ ID: 'visit-1', visitedAt }, { ID: 'visit-2', visitedAt }]]]));
     await openScreen();
-    hold('visited');
-    await act(async () => { fireEvent.press(screen.getByText('Datum ändern (1)')); });
+    await hold('visited');
+    await fireEvent.press(screen.getByText('Datum ändern (1)'));
     expect(screen.getByText('Stellen mit mehreren Besuchen lassen sich nicht gemeinsam umdatieren.')).toBeTruthy();
     expect(screen.queryByText('Übernehmen')).toBeNull();
     expect(mockUpdateDates).not.toHaveBeenCalled();

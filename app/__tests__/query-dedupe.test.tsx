@@ -161,7 +161,7 @@ test('usePointsOfInterestQuery derives POIs from cached stamps, inactive stamps,
   ]);
   client.setQueryData(queryKeys.parkingSpots('alice'), sampleParking);
 
-  renderHook(() => usePointsOfInterestQuery());
+  await renderHook(() => usePointsOfInterestQuery());
   const points = await mockQuery.mock.calls[0][0].queryFn();
 
   expect(fetchAllPointsOfInterest).not.toHaveBeenCalled();
@@ -178,7 +178,7 @@ test('usePointsOfInterestQuery derives POIs from cached stamps, inactive stamps,
 test('useTourDetailQuery reuses cached tour metadata from toursOverview and falls back when invalidated', async () => {
   client.setQueryData(queryKeys.toursOverview('alice'), [sampleTour]);
 
-  renderHook(() => useTourDetailQuery('tour-1'));
+  await renderHook(() => useTourDetailQuery('tour-1'));
   const cachedResult = await mockQuery.mock.calls[0][0].queryFn();
 
   expect(fetchTourById).not.toHaveBeenCalled();
@@ -191,7 +191,7 @@ test('useTourDetailQuery reuses cached tour metadata from toursOverview and fall
 });
 
 test('useMapDataQuery reuses cached ParkingSpots across group switches and non-forced refetches', async () => {
-  renderHook(() => useMapDataQuery());
+  await renderHook(() => useMapDataQuery());
   await mockQuery.mock.calls[0][0].queryFn();
   expect(fetchParkingSpots).toHaveBeenCalledTimes(1);
   expect(fetchMapData).toHaveBeenLastCalledWith(
@@ -206,7 +206,7 @@ test('useMapDataQuery reuses cached ParkingSpots across group switches and non-f
 
   // Simulate stamp visit global invalidation followed by map refetch + hiking group switch
   await client.invalidateQueries({ refetchType: 'none' });
-  renderHook(() => useMapDataQuery({ groupUserIds: ['bob'] }));
+  await renderHook(() => useMapDataQuery({ groupUserIds: ['bob'] }));
   await mockQuery.mock.calls[1][0].queryFn();
 
   expect(fetchParkingSpots).toHaveBeenCalledTimes(1);
@@ -235,7 +235,7 @@ test('guest map starts parking while sharing the pending guest list request', as
     new Promise((resolve) => { resolveStamps = resolve; })
   );
   const list = fetchSharedGuestStampsOverview(client);
-  renderHook(() => useGuestMapDataQuery());
+  await renderHook(() => useGuestMapDataQuery());
   const map = mockQuery.mock.calls[0][0].queryFn();
 
   const firstRequest = parking.mock.calls[0]?.[0];
@@ -257,7 +257,7 @@ test('useGuestMapDataQuery reuses cached public stamps from stampsOverviewByFilt
   });
 
   const parking = mockPublicParking();
-  renderHook(() => useGuestMapDataQuery());
+  await renderHook(() => useGuestMapDataQuery());
   const map = await mockQuery.mock.calls[0][0].queryFn();
 
   expect(fetchPublicStampboxes).not.toHaveBeenCalled();
@@ -268,7 +268,7 @@ test('useGuestMapDataQuery reuses cached public stamps from stampsOverviewByFilt
 test('useStampDetailQuery passes cached accepted friends from friendsOverview to fetchStampDetail', async () => {
   client.setQueryData(queryKeys.friendsOverview('alice'), sampleFriends);
 
-  renderHook(() => useStampDetailQuery('stamp-1'));
+  await renderHook(() => useStampDetailQuery('stamp-1'));
   await mockQuery.mock.calls[0][0].queryFn();
 
   expect(fetchStampDetail).toHaveBeenCalledWith(
@@ -294,7 +294,7 @@ test('useUserProfileOverviewQuery passes cached stamps and friends to fetchUserP
   });
   client.setQueryData(queryKeys.friendsOverview('alice'), sampleFriends);
 
-  renderHook(() => useUserProfileOverviewQuery('bob'));
+  await renderHook(() => useUserProfileOverviewQuery('bob'));
   await mockQuery.mock.calls[0][0].queryFn();
 
   expect(fetchUserProfileOverview).toHaveBeenCalledWith(
@@ -311,7 +311,7 @@ test('detail queries reject stale persisted caches, refresh from network on expl
 
   // 1. Stale toursOverview (> 15 min) must NOT be reused by useTourDetailQuery
   client.setQueryData(queryKeys.toursOverview('alice'), [sampleTour], { updatedAt: staleAt });
-  renderHook(() => useTourDetailQuery('tour-1'));
+  await renderHook(() => useTourDetailQuery('tour-1'));
   await mockQuery.mock.calls[0][0].queryFn();
   expect(fetchTourById).toHaveBeenCalledTimes(1);
 
@@ -319,21 +319,21 @@ test('detail queries reject stale persisted caches, refresh from network on expl
   jest.clearAllMocks();
   client.setQueryData(queryKeys.toursOverview('alice'), [sampleTour]);
   client.setQueryData(queryKeys.tourDetail('alice', 'tour-1'), { tour: sampleTour, path: [] });
-  renderHook(() => useTourDetailQuery('tour-1'));
+  await renderHook(() => useTourDetailQuery('tour-1'));
   await mockQuery.mock.calls[0][0].queryFn();
   expect(fetchTourById).toHaveBeenCalledTimes(1);
 
   // 3. Uncached tour deep link fetches tour metadata from network
   jest.clearAllMocks();
   client.clear();
-  renderHook(() => useTourDetailQuery('tour-deep'));
+  await renderHook(() => useTourDetailQuery('tour-deep'));
   await mockQuery.mock.calls[0][0].queryFn();
   expect(fetchTourById).toHaveBeenCalledWith('token', 'tour-deep', ['alice']);
 
   // 4. Stale friendsOverview (> 15 min), explicit refresh, and uncached deep link on useStampDetailQuery
   jest.clearAllMocks();
   client.setQueryData(queryKeys.friendsOverview('alice'), sampleFriends, { updatedAt: staleAt });
-  renderHook(() => useStampDetailQuery('stamp-1'));
+  await renderHook(() => useStampDetailQuery('stamp-1'));
   await mockQuery.mock.calls[0][0].queryFn();
   expect(fetchStampDetail).toHaveBeenLastCalledWith('token', 'stamp-1', 'alice', ['alice'], undefined);
 
@@ -343,7 +343,7 @@ test('detail queries reject stale persisted caches, refresh from network on expl
   expect(fetchStampDetail).toHaveBeenLastCalledWith('token', 'stamp-1', 'alice', ['alice'], undefined);
 
   client.clear();
-  renderHook(() => useStampDetailQuery('stamp-deep'));
+  await renderHook(() => useStampDetailQuery('stamp-deep'));
   await mockQuery.mock.calls[1][0].queryFn();
   expect(fetchStampDetail).toHaveBeenLastCalledWith('token', 'stamp-deep', 'alice', ['alice'], undefined);
 
@@ -355,7 +355,7 @@ test('detail queries reject stale persisted caches, refresh from network on expl
     { updatedAt: staleAt }
   );
   client.setQueryData(queryKeys.friendsOverview('alice'), sampleFriends, { updatedAt: staleAt });
-  renderHook(() => useUserProfileOverviewQuery('bob'));
+  await renderHook(() => useUserProfileOverviewQuery('bob'));
   await mockQuery.mock.calls[0][0].queryFn();
   expect(fetchUserProfileOverview).toHaveBeenLastCalledWith('token', 'bob', 'alice', undefined, undefined);
 

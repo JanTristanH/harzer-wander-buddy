@@ -7,9 +7,9 @@ jest.mock('@/lib/share-gpx', () => ({ shareGpx: jest.fn().mockResolvedValue(unde
 beforeEach(() => jest.clearAllMocks());
 test('reports missing geometry and never shares a misleading file', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-  const view = render(<TourGpxExport name="Harz" path={[]} />);
-  fireEvent.press(view.getByLabelText('Tour als GPX exportieren'));
-  fireEvent.press(view.getByLabelText('Verbundene Route'));
+  const view = await render(<TourGpxExport name="Harz" path={[]} />);
+  await fireEvent.press(view.getByLabelText('Tour als GPX exportieren'));
+  await fireEvent.press(view.getByLabelText('Verbundene Route'));
   await waitFor(() => expect(alert).toHaveBeenCalledWith('GPX-Export nicht möglich', expect.any(String)));
   expect(shareGpx).not.toHaveBeenCalled();
   alert.mockRestore();
@@ -20,9 +20,9 @@ test.each([['Verbundene Route', 1], ['Einzelne Etappen', 2]])('exports the chose
     distanceMeters: null, elevationGain: null, elevationLoss: null,
   } }));
   const onExported = jest.fn();
-  const view = render(<TourGpxExport name="Harz" path={path} onExported={onExported} />);
-  fireEvent.press(view.getByLabelText('Tour als GPX exportieren'));
-  fireEvent.press(view.getByLabelText(String(label)));
+  const view = await render(<TourGpxExport name="Harz" path={path} onExported={onExported} />);
+  await fireEvent.press(view.getByLabelText('Tour als GPX exportieren'));
+  await fireEvent.press(view.getByLabelText(String(label)));
   await waitFor(() => expect(onExported).toHaveBeenCalledTimes(1));
   expect((shareGpx as jest.Mock).mock.calls[0][1].match(/<trk>/g)).toHaveLength(Number(tracks));
 });

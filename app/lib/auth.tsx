@@ -427,7 +427,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       if (active && revision.current === initialRevision && !error) return applySession(data.session);
       if (error) failRestore();
     }).catch(failRestore);
-    const refresh = (state: string) => {
+    const refresh = (state: string | null | undefined) => {
       if (state === 'active' && !offline.current) void supabase.auth.startAutoRefresh();
       else void supabase.auth.stopAutoRefresh();
     };

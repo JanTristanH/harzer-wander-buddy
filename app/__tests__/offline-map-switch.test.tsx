@@ -42,7 +42,7 @@ const screen = (selected = false, region = initialRegion) => (
     </MapView>
   </ConnectivityProvider>
 );
-const features = (view: ReturnType<typeof render>, id: string) => view.getByTestId(id).props.data.features;
+const features = (view: Awaited<ReturnType<typeof render>>, id: string) => view.getByTestId(id).props.data.features;
 async function wait(ms: number) {
   await act(async () => { jest.advanceTimersByTime(ms); });
   await act(async () => {}); // Markers register after the new map was mounted.
@@ -57,27 +57,27 @@ beforeEach(() => {
 afterEach(() => jest.useRealTimers());
 
 it('keeps the region, markers, selection and route when the network goes away and returns', async () => {
-  const view = render(screen());
-  fireEvent(view.getByTestId('online-map'), 'regionChangeComplete', moved, {});
+  const view = await render(screen());
+  await fireEvent(view.getByTestId('online-map'), 'regionChangeComplete', moved, {});
   // Wi-Fi without internet access counts as no network.
   mockNet = { isConnected: true, isInternetReachable: false };
-  view.rerender(screen(true));
+  await view.rerender(screen(true));
   expect(view.queryByTestId('offline-map')).toBeNull();
   await wait(1500);
 
   expect(view.queryByTestId('online-map')).toBeNull();
-  fireEvent(view.getByTestId('offline-map-surface'), 'layout', { nativeEvent: { layout: { width: 400, height: 800 } } });
+  await fireEvent(view.getByTestId('offline-map-surface'), 'layout', { nativeEvent: { layout: { width: 400, height: 800 } } });
   await wait(0);
   const { center, zoom } = view.getByTestId('camera').props.initialViewState;
   expect(center).toEqual([expect.closeTo(moved.longitude), expect.closeTo(moved.latitude)]);
   // A live change folds an open sheet, so the new map must not report its own start as one.
   const pan = () => fireEvent(view.getByTestId('offline-map'), 'regionIsChanging', { nativeEvent: { center, zoom, userInteraction: true } });
-  pan();
+  await pan();
   expect(onRegionChange).not.toHaveBeenCalled();
   // The slightly different region it settles on must not move the map with every switch.
-  fireEvent(view.getByTestId('offline-map'), 'regionDidChange', { nativeEvent: { center: [center[0], center[1] - 0.001], zoom, userInteraction: false } });
+  await fireEvent(view.getByTestId('offline-map'), 'regionDidChange', { nativeEvent: { center: [center[0], center[1] - 0.001], zoom, userInteraction: false } });
   await wait(2500);
-  pan();
+  await pan();
   expect(onRegionChange).toHaveBeenCalledTimes(1);
   const [pin] = features(view, 'hwb-pins');
   expect(pin.properties.selected).toBe(true);
@@ -86,47 +86,47 @@ it('keeps the region, markers, selection and route when the network goes away an
   const stopPropagation = jest.fn();
   const pressPin = () => fireEvent(view.getByTestId('hwb-pins'), 'press', { nativeEvent: { features: [pin] }, stopPropagation });
   // Android also passes taps on the search results or buttons above the map to MapLibre.
-  pressPin();
-  fireEvent.press(view.getByTestId('offline-view-marker'));
-  fireEvent(view.getByTestId('offline-map'), 'press', { nativeEvent: { lngLat: [10.6, 51.8] } });
+  await pressPin();
+  await fireEvent.press(view.getByTestId('offline-view-marker'));
+  await fireEvent(view.getByTestId('offline-map'), 'press', { nativeEvent: { lngLat: [10.6, 51.8] } });
   expect(onPress).not.toHaveBeenCalled();
   expect(onMapPress).not.toHaveBeenCalled();
-  fireEvent(view.getByTestId('offline-map-surface'), 'touchStart');
-  pressPin();
+  await fireEvent(view.getByTestId('offline-map-surface'), 'touchStart');
+  await pressPin();
   expect(onPress).toHaveBeenCalledTimes(1);
   expect(stopPropagation).toHaveBeenCalled();
   // MapLibre reports a tap on an order badge for the map below it as well, which would deselect the stop.
-  fireEvent(view.getByTestId('offline-map-surface'), 'touchStart');
-  fireEvent.press(view.getByTestId('offline-view-marker'));
-  fireEvent(view.getByTestId('offline-map'), 'press', { nativeEvent: { lngLat: [10.6, 51.8] } });
+  await fireEvent(view.getByTestId('offline-map-surface'), 'touchStart');
+  await fireEvent.press(view.getByTestId('offline-view-marker'));
+  await fireEvent(view.getByTestId('offline-map'), 'press', { nativeEvent: { lngLat: [10.6, 51.8] } });
   expect(onPress).toHaveBeenCalledTimes(2);
   expect(onMapPress).not.toHaveBeenCalled();
 
   mockNet = { isConnected: true, isInternetReachable: true };
-  view.rerender(screen(true));
+  await view.rerender(screen(true));
   await wait(6000);
   expect(view.getByTestId('online-map').props.initialRegion).toEqual(moved);
 });
 
 it('keeps the shown region when the map has not reported one and the screen has another by now', async () => {
-  const view = render(screen());
+  const view = await render(screen());
   // The tour editor's full screen map settles once more while it closes, after this map appeared.
   mockNet = { isConnected: true, isInternetReachable: false };
-  view.rerender(screen(false, { ...initialRegion, latitudeDelta: 0.4 }));
+  await view.rerender(screen(false, { ...initialRegion, latitudeDelta: 0.4 }));
   await wait(1500);
-  fireEvent(view.getByTestId('offline-map-surface'), 'layout', { nativeEvent: { layout: { width: 400, height: 400 } } });
+  await fireEvent(view.getByTestId('offline-map-surface'), 'layout', { nativeEvent: { layout: { width: 400, height: 400 } } });
   await wait(0);
   expect(view.getByTestId('camera').props.initialViewState.zoom).toBeGreaterThan(10);
 });
 
 it('does not jump between the maps on a weak signal', async () => {
-  const view = render(screen());
+  const view = await render(screen());
   for (let i = 0; i < 4; i++) {
     mockNet = { isConnected: true, isInternetReachable: false };
-    view.rerender(screen());
+    await view.rerender(screen());
     await wait(1000);
     mockNet = { isConnected: true, isInternetReachable: true };
-    view.rerender(screen());
+    await view.rerender(screen());
     await wait(1000);
   }
   expect(view.getByTestId('online-map')).toBeTruthy();
@@ -135,7 +135,7 @@ it('does not jump between the maps on a weak signal', async () => {
 it('explains an empty map without network and without a saved area', async () => {
   mockPacks = [];
   mockNet = { isConnected: false, isInternetReachable: false };
-  const view = render(screen());
+  const view = await render(screen());
   await wait(1500);
   expect(view.getByTestId('online-map')).toBeTruthy();
   expect(view.getByTestId('offline-map-notice')).toBeTruthy();

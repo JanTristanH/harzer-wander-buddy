@@ -1,6 +1,6 @@
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent } from 'react-native';
+import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import Svg, { Line, Polygon } from 'react-native-svg';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -35,7 +35,7 @@ function CornerCanvas({ uri, aspect, points, grids, label, onChange, onDrag }: {
   uri: string; aspect: number; points: Point[]; grids: Point[][]; label: string;
   onChange: (points: Point[]) => void; onDrag: (active: boolean) => void;
 }) {
-  const canvas = useRef<View>(null);
+  const canvas = useRef<ViewInstance>(null);
   const frame = useRef({ width: 0, height: 0 });
   const dragged = useRef(-1);
   // Moves can arrive before the next render, so they build on the latest corners.
@@ -162,7 +162,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
   const [message, setMessage] = useState('');
   const [finished, setFinished] = useState(false);
   const [saved, setSaved] = useState<string[]>([]);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const urls = useRef(new Set<string>());
   // Upright crops of marked passes, by the corner list they belong to. Kept apart from the
   // captures, so a late crop neither replaces a capture (and its scanned pages) nor gets lost.
@@ -427,7 +427,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
     </Modal>;
   }
 
-  return <Modal visible onRequestClose={() => !busy && onClose()} animationType="slide">
+  return <Modal visible onRequestClose={() => { if (!busy) onClose(); }} animationType="slide">
     <SafeAreaView style={styles.screen}>
       <BuddyBackdrop />
       <KeyboardScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" scrollEnabled={!dragging}>
@@ -506,11 +506,11 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
             <Pressable accessibilityRole="button" onPress={() => { setEditing(false); go(index - 1); }}><Text style={styles.link}>{index === 0 ? 'Fotos' : 'Zurück'}</Text></Pressable>
             <View style={styles.grow}>
               {page ? <Action label={editing || index + 1 === pages.length ? 'Zur Übersicht' : 'Nächste Seite'} onPress={() => go(editing ? pages.length : index + 1)} /> :
-                <Action label={`${selected.length} mit heutigem Datum speichern`} disabled={!canPerformWrites || !selected.length} onPress={save} />}
+                <Action label={`${selected.length} mit heutigem Datum speichern`} disabled={!canPerformWrites || !selected.length} onPress={() => { void save(); }} />}
             </View>
           </View>}
       </View>}
-      {preview !== null && <Modal visible onRequestClose={() => !busy && setPreview(null)} animationType="fade">
+      {preview !== null && <Modal visible onRequestClose={() => { if (!busy) setPreview(null); }} animationType="fade">
         <GestureHandlerRootView style={styles.grow}><SafeAreaView style={styles.screen}>
           <BuddyBackdrop />
           <View style={styles.preview}>

@@ -1,4 +1,4 @@
-import { NavigationContext } from '@react-navigation/native';
+import { NavigationContext } from 'expo-router/react-navigation';
 import { act, render } from '@testing-library/react-native';
 import type { ComponentProps, ReactNode } from 'react';
 
@@ -47,9 +47,9 @@ describe('BuddyIllustration', () => {
     mockImageMounts.length = 0;
   });
 
-  it('replays the animation every time the tab is shown again', () => {
+  it('replays the animation every time the tab is shown again', async () => {
     const tab = createNavigation();
-    render(
+    await render(
       <Screen navigation={tab.navigation}>
         <BuddyIllustration pose="waitingOnBench" style={{}} />
       </Screen>
@@ -57,31 +57,31 @@ describe('BuddyIllustration', () => {
     expect(mockImageMounts).toHaveLength(1);
 
     // An initial focus event without a preceding blur must not restart it.
-    act(() => tab.emit('focus'));
+    await act(() => tab.emit('focus'));
     expect(mockImageMounts).toHaveLength(1);
 
     // Freunde → Touren → Freunde, twice.
-    act(() => tab.emit('blur'));
-    act(() => tab.emit('focus'));
+    await act(() => tab.emit('blur'));
+    await act(() => tab.emit('focus'));
     expect(mockImageMounts).toHaveLength(2);
-    act(() => tab.emit('blur'));
-    act(() => tab.emit('focus'));
+    await act(() => tab.emit('blur'));
+    await act(() => tab.emit('focus'));
     expect(mockImageMounts).toHaveLength(3);
   });
 
-  it('plays on the first focus of a screen mounted in the background', () => {
+  it('plays on the first focus of a screen mounted in the background', async () => {
     const tab = createNavigation(false);
-    render(
+    await render(
       <Screen navigation={tab.navigation}>
         <BuddyIllustration pose="checkingEmptyMail" style={{}} />
       </Screen>
     );
-    act(() => tab.emit('focus'));
+    await act(() => tab.emit('focus'));
     expect(mockImageMounts).toHaveLength(2);
   });
 
-  it('renders once outside a navigator', () => {
-    render(<BuddyIllustration pose="telescope" style={{}} />);
+  it('renders once outside a navigator', async () => {
+    await render(<BuddyIllustration pose="telescope" style={{}} />);
     expect(mockImageMounts).toHaveLength(1);
   });
 });

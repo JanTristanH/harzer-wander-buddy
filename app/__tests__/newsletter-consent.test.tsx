@@ -33,18 +33,18 @@ test('is off by default, shows only the confirmed state and withdraws with the s
   let confirm!: (value: typeof on) => void;
   jest.mocked(grantNewsletterConsent).mockReturnValue(new Promise((resolve) => { confirm = resolve; }));
   jest.mocked(withdrawNewsletterConsent).mockResolvedValue(off);
-  show();
+  await show();
   expect((await toggle()).props.value).toBe(false);
   expect(screen.getByText(off.text)).toBeTruthy();
 
-  fireEvent(await toggle(), 'valueChange', true);
+  await fireEvent(await toggle(), 'valueChange', true);
   await screen.findByText('Wird gespeichert…');
   expect((await toggle()).props.value).toBe(false);
   await act(async () => confirm(on));
   await waitFor(async () => expect((await toggle()).props.value).toBe(true));
   expect(grantNewsletterConsent).toHaveBeenCalledWith('token', off, 'profile');
 
-  fireEvent(await toggle(), 'valueChange', false);
+  await fireEvent(await toggle(), 'valueChange', false);
   await screen.findByText('Deine Einwilligung ist widerrufen.');
   expect((await toggle()).props.value).toBe(false);
 });
@@ -52,13 +52,13 @@ test('is off by default, shows only the confirmed state and withdraws with the s
 test('a failed withdrawal keeps showing the consent; a lost response shows what the server saved', async () => {
   jest.mocked(fetchNewsletterConsent).mockResolvedValue(on);
   jest.mocked(withdrawNewsletterConsent).mockRejectedValue(new TypeError('Failed to fetch'));
-  show();
-  fireEvent(await toggle(), 'valueChange', false);
+  await show();
+  await fireEvent(await toggle(), 'valueChange', false);
   await screen.findByText('Deine Änderung wurde nicht gespeichert. Bitte versuche es noch einmal.');
   expect((await toggle()).props.value).toBe(true);
 
   jest.mocked(fetchNewsletterConsent).mockResolvedValue(off);
-  fireEvent(await toggle(), 'valueChange', false);
+  await fireEvent(await toggle(), 'valueChange', false);
   await waitFor(async () => expect((await toggle()).props.value).toBe(false));
   expect(screen.queryByText(/nicht gespeichert/)).toBeNull();
 });
@@ -66,8 +66,8 @@ test('a failed withdrawal keeps showing the consent; a lost response shows what 
 test('onboarding keeps a failed withdrawal visible when the state cannot be reloaded', async () => {
   jest.mocked(fetchNewsletterConsent).mockResolvedValueOnce(on).mockRejectedValue(new TypeError('Failed to fetch'));
   jest.mocked(withdrawNewsletterConsent).mockRejectedValue(new TypeError('Failed to fetch'));
-  show('onboarding');
-  fireEvent(await toggle(), 'valueChange', false);
+  await show('onboarding');
+  await fireEvent(await toggle(), 'valueChange', false);
   await screen.findByText('Erneut laden');
   expect(screen.getByText(/Änderung wurde nicht bestätigt/)).toBeTruthy();
   expect(screen.queryByRole('switch')).toBeNull();
@@ -75,23 +75,23 @@ test('onboarding keeps a failed withdrawal visible when the state cannot be relo
 
 test('without a confirmed state there is no switch, and onboarding stays quiet', async () => {
   jest.mocked(fetchNewsletterConsent).mockRejectedValue(new Error('500'));
-  const failed = show();
+  const failed = await show();
   await screen.findByText('Erneut laden');
   expect(screen.queryByRole('switch')).toBeNull();
-  failed.unmount();
+  await failed.unmount();
 
   mockAuth.isOffline = true;
-  const offline = show();
+  const offline = await show();
   expect(screen.getByText(/mit einer Internetverbindung/)).toBeTruthy();
   expect(screen.queryByRole('switch')).toBeNull();
-  offline.unmount();
+  await offline.unmount();
 
-  show('onboarding');
+  await show('onboarding');
   expect(screen.queryByText('Newsletter (freiwillig)')).toBeNull();
 });
 
 test('the consent is never written to the offline cache', async () => {
-  show();
+  await show();
   await toggle();
   const query = client.getQueryCache().find({ queryKey: ['newsletter-consent', 'user'] })!;
   expect(query.state.status).toBe('success');

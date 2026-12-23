@@ -1,7 +1,7 @@
 import { Design } from '@/constants/theme';
 import Feather from '@expo/vector-icons/Feather';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewInstance } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,7 +20,7 @@ type DetailOverflowMenuProps = {
 const MENU_MARGIN = 12;
 
 export function DetailOverflowMenu({ actions }: DetailOverflowMenuProps) {
-  const trigger = useRef<View>(null);
+  const trigger = useRef<ViewInstance>(null);
   const [anchor, setAnchor] = useState<{ bottom: number; right: number } | null>(null);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();

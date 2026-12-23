@@ -22,7 +22,7 @@ test('guests planning in the onboarding get stamps and parking from the public c
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  const { result } = renderHook(() => usePointsOfInterestQuery(), { wrapper });
+  const { result } = await renderHook(() => usePointsOfInterestQuery(), { wrapper });
   await waitFor(() => expect(result.current.data).toBeDefined());
   expect(fetchPublicMapData).toHaveBeenCalledWith(undefined, 'validToday');
   expect(result.current.data?.map((point) => [point.name, point.poiType])).toEqual(

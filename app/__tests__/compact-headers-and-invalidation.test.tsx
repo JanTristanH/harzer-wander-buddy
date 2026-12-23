@@ -420,7 +420,7 @@ describe('useBadgeAlbum mount/focus deduplication', () => {
       return null;
     }
 
-    const screen = render(
+    const screen = await render(
       <QueryClientProvider client={queryClient}>
         <Probe />
       </QueryClientProvider>
@@ -462,7 +462,7 @@ describe('useBadgeAlbum mount/focus deduplication', () => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
-    screen.unmount();
+    await await screen.unmount();
     queryClient.clear();
   });
 
@@ -491,7 +491,7 @@ describe('useBadgeAlbum mount/focus deduplication', () => {
       return null;
     }
 
-    const screen = render(
+    const screen = await render(
       <QueryClientProvider client={queryClient}>
         <Probe />
       </QueryClientProvider>
@@ -519,7 +519,7 @@ describe('useBadgeAlbum mount/focus deduplication', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    screen.unmount();
+    await await screen.unmount();
     queryClient.clear();
   });
 });

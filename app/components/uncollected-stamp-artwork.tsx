@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import React, { useEffect, useState } from 'react';
+import React, { type ComponentProps, useEffect, useState } from 'react';
 import { Platform, type ImageStyle, type StyleProp, View } from 'react-native';
 import { FilterImage } from 'react-native-svg/filter-image';
 
@@ -52,7 +52,8 @@ export function UncollectedStampArtwork({
       filters={[{ name: 'feColorMatrix', type: 'saturate', values: [0] }]}
       resizeMode="cover"
       source={filteredSource}
-      style={style}
+      // react-native-svg declares a mutable `filter`; React Native's style type is readonly.
+      style={style as ComponentProps<typeof FilterImage>['style']}
       testID="stamp-artwork-uncollected"
     />
   ) : <View style={[style, { backgroundColor: '#e1e1e1' }]} />;

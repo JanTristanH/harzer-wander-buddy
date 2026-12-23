@@ -1,4 +1,4 @@
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused } from 'expo-router/react-navigation';
 import { IconSwap } from '@/components/ui/feedback';
 import { Expandable, useStepMotion } from '@/components/ui/motion';
 import Feather from '@expo/vector-icons/Feather';
@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
-  type ScrollView,
   Platform,
   Pressable,
   Animated,
@@ -19,6 +18,8 @@ import {
   Text,
   TextInput,
   View,
+  type ScrollViewInstance,
+  type ViewInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TimeDial } from '@/components/time-dial';
@@ -90,8 +91,8 @@ export default function AutomaticTourScreen() {
 
   // Returning from the sign-in shows the round planned as a guest again.
   const [step, setStep] = useState(() => resume === '1' && suggestions?.results.length ? resultStep : 1);
-  const scrollRef = React.useRef<ScrollView>(null);
-  const contentRef = React.useRef<View>(null);
+  const scrollRef = React.useRef<ScrollViewInstance>(null);
+  const contentRef = React.useRef<ViewInstance>(null);
   const revealInput = () => {
     if (Platform.OS !== 'android' || !Keyboard.isVisible() || !contentRef.current) return;
     const input = TextInput.State.currentlyFocusedInput();
