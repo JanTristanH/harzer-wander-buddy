@@ -181,12 +181,12 @@ function StampListItemComponent({
                 {isAuthenticated ? item.hasVisited ? 'Besucht' : 'Unbesucht' : 'Entdecken'}
               </Text>
             </ConfirmPulse>
-            {metaLabel ? (
-              <View>
-                <Text selectable={false} style={styles.distanceLabel}>{metaLabel}</Text>
-                {metaCaption ? <Text selectable={false} style={styles.distanceCaption}>{metaCaption}</Text> : null}
+            {metaLabel && metaCaption ? (
+              <View style={styles.distanceStack}>
+                <Text selectable={false} numberOfLines={1} style={styles.distanceLabel}>{metaLabel}</Text>
+                <Text selectable={false} numberOfLines={1} style={styles.distanceCaption}>{metaCaption}</Text>
               </View>
-            ) : null}
+            ) : metaLabel ? <Text selectable={false} style={styles.distanceLabel}>{metaLabel}</Text> : null}
           </View>
         </View>
 
@@ -301,13 +301,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     fontVariant: ['tabular-nums'],
-    textAlign: 'right',
+  },
+  distanceStack: {
+    alignItems: 'flex-end',
   },
   distanceCaption: {
     color: Design.color.muted,
     fontSize: 11,
-    lineHeight: 12,
-    textAlign: 'right',
+    lineHeight: 13,
   },
   cardChevron: {
     flexShrink: 0,

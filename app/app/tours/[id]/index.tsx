@@ -382,7 +382,7 @@ function SearchResultMeta({ label, distanceKm }: { label: string; distanceKm: nu
   return (
     <View style={styles.searchResultMetaRow}>
       <Text numberOfLines={1} style={[styles.searchResultMeta, styles.searchResultMetaLabel]}>{label}</Text>
-      <Text style={[styles.searchResultMeta, styles.searchResultMetaDistance]}>{` • ${formatStraightLineDistance(distanceKm)}`}</Text>
+      <Text numberOfLines={1} style={[styles.searchResultMeta, styles.searchResultMetaDistance]}>{` • ${formatStraightLineDistance(distanceKm)}`}</Text>
     </View>
   );
 }
