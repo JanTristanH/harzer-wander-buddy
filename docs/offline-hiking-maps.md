@@ -1,49 +1,56 @@
-# Native Offline-Wanderkarten
+# Offline-Karten
 
-Dieser Feature-PR ist unabhängig von Offline-Stempelerfassung (#85) und GPX-Export (#86). Er ergänzt native Android-/iOS-Apps um einen eigenen Kartenbildschirm. Einstieg: „Offline-Karten“ in der Kartenansicht oder „Offline-Wanderkarten“ im Profil. Die bisherigen Online-Karten bleiben die Standardansicht.
+Die Apps für Android und iOS zeigen heruntergeladene Karten direkt in der Hauptkarte, auf Tourkarten und in der kleinen Karte einer Stempelstelle. Eine eigene Offline-Ansicht gibt es nicht. Verwaltet werden die Karten unter „Offline-Karten“ (Kartenansicht oder Profil): laden, Fortschritt, abbrechen, aktualisieren, löschen.
 
-## Verhalten und Umfang
+## Wann die Offline-Karte erscheint
 
-- Etwa 10 × 10 km um den Mittelpunkt der gerade geöffneten Karte herunterladen oder einen der fünf Harzbereiche auswählen.
-- OpenFreeMap-Vektorkacheln für Zoom 10–14 dauerhaft im Dokumentenverzeichnis speichern, nicht nur im flüchtigen Karten-Cache. Bis Zoom 18 vergrößerbar, dann ohne zusätzliche Details.
-- Ein mitgelieferter OpenMapTiles-Kartenstil zeigt Wege/Pfade, Straßen, Wälder, Parks, Gebäude, Gewässer, Orte und benannte Gipfel. Schriftdateien für die verwendete Schrift werden mitgeladen; der Stil braucht keine Sprites oder externen Style-Dateien.
-- Die Offline-Ansicht referenziert ausschließlich lokale `file://`-Ressourcen. Kein HTTP-Kartenfallback. Der Bildschirm begrenzt den Kartenmittelpunkt auf den gespeicherten Bereich; außerhalb der abgedeckten Kacheln gibt es keine Karte.
-- App-Stempel aus verfügbaren Abfragedaten einblenden (grün besucht, orange offen), Detailansicht per Antippen. Die Kartenpakete selbst enthalten keine personenbezogenen Besuchsdaten. Ohne verfügbare App-Daten kann die Basiskarte trotzdem geöffnet werden.
-- „Mein Standort“ nutzt die vorhandene Standortberechtigungslogik und GPS; außerhalb des gespeicherten Bereichs erscheint ein Hinweis.
-- Fortschritt, Abbruch, erneuter Versuch nach Fehlern, lokale Paketliste mit Größe/Datum und Löschen. Ein Paket gilt erst nach dem letzten erfolgreichen Schreibvorgang als vollständig. Fehler/Abbruch löschen das Teilpaket; nach Prozessabbruch werden unvollständige Ordner beim nächsten Öffnen entfernt.
+| Zustand | Karte |
+| --- | --- |
+| Internet erreichbar | Google Maps (Android) oder Apple Maps (iOS), unverändert |
+| Kein Internet, mindestens eine Karte gespeichert | Gespeicherte Kacheln, gezeichnet mit MapLibre |
+| Kein Internet, Ausschnitt nicht gespeichert | Graue Fläche, Marker und Hinweis |
+| Kein Internet, keine Karte gespeichert | Google/Apple mit Hinweis |
 
-Dies ist eine lokale Basiskarte mit Wanderwegen. Höhenlinien, Offline-Routenberechnung, gesprochene Navigation, automatische Kartenaktualisierung und eine vollständige Harzregion sind nicht enthalten. Der OpenStreetMap-Datenstand und die Wegklassifizierung bestimmen, welche Pfade enthalten sind.
+- WLAN ohne Internetzugang zählt als „kein Internet“.
+- Die App wechselt erst nach 1,5 Sekunden ohne Verbindung und erst nach 6 Sekunden stabiler Verbindung zurück (`useSteadyConnectivity`). So springt die Karte bei schwachem Empfang nicht.
+- Ausschnitt, Auswahl, Detailblatt und Filter bleiben beim Wechsel erhalten.
 
-## Quelle und Downloadgrenzen
+## Aufbau
 
-OpenFreeMap ist ohne API-Schlüssel nutzbar. Grundlage sind die [Terms of Service](https://openfreemap.org/tos/), Abschnitt „Offline Downloads“, geprüft am 20.10.2026: höchstens 3.000 Kacheln oder 50 MB, höchstens vier parallele Requests, eindeutiger User-Agent. Die Implementierung begrenzt konservativ **sowohl 3.000 Kacheln als auch 50.000.000 Bytes**, einschließlich TileJSON und Schriften. Sie lädt **seriell** und sendet `HarzerWanderBuddy/OfflineMaps (+https://www.harzer-wander-buddy.de)`. Nur HTTPS-Ressourcen von `tiles.openfreemap.org` werden akzeptiert. Große Antworten werden anhand Content-Length bzw. während des Stream-Lesens abgebrochen. Ein laufender Download pro App-Prozess.
+- `components/maps/map-primitives.native.tsx` entscheidet, welche Karte gezeichnet wird. Die Bildschirme verwenden weiter `MapView`, `Marker` und `Polyline`.
+- `components/maps/offline-map-surface.tsx` wird erst bei Bedarf geladen. Es bietet dieselben Ref-Methoden, die die App nutzt.
+- `offline-map-context.tsx` sammelt Marker und Linien ein. Sie werden als Kartenebenen gezeichnet, nicht als einzelne native Views. Nur Marker ohne Bild, etwa die Reihenfolge-Badges einer Tour, bleiben Views.
+- `lib/offline-map-store.ts` hält Pakete und Download. Ein Download läuft weiter, wenn der Bildschirm verlassen wird.
 
-TileJSON `https://tiles.openfreemap.org/planet` liefert die aktuellen XYZ-Kachelpfade. Schriften: `https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/{range}.pbf` für lateinische und erweiterte lateinische Namen sowie allgemeine Interpunktion. Keine großflächigen Testdownloads gegen den öffentlichen Dienst ausführen. Attribution bleibt im lokalen Stil und sichtbar unter der Karte erhalten; Quellen: OpenStreetMap, OpenMapTiles und OpenFreeMap.
+## Quelle und Grenzen
 
-## Native Builds
+Quelle ist OpenFreeMap. Die [Terms of Service](https://openfreemap.org/tos/) (Stand 19.12.2026, geprüft am 22.12.2026) erlauben je Download höchstens 3.000 Kacheln und 50 MB, höchstens vier parallele Abrufe und verlangen einen eindeutigen User-Agent. Ob übertragene oder entpackte Bytes gemeint sind, steht dort nicht. Die App zählt entpackte Bytes und hält damit beide Lesarten ein.
 
-`@maplibre/maplibre-react-native` 11.5.0, Expo-Konfigurationsplugin und `expo-file-system` sind eingetragen. Expo 54 verwendet bereits die benötigte neue Architektur. Android/iOS benötigen einen **neuen nativen Build**; ein OTA-Update auf alte Builds oder Expo Go genügt nicht. Web lädt die native Kartenbibliothek nicht und weist bei direktem Aufruf auf die nativen Apps hin. Der bestehende Fingerprint-Mechanismus berücksichtigt die neue native Abhängigkeit.
+| Download | Kacheln | Übertragen | Gespeichert |
+| --- | ---: | ---: | ---: |
+| Gesamter Harz | 2.323 | etwa 33 MB (berechnet) | 46,7 MB (gemessen am 22.12.2026) |
+| Brocken & Schierke | 81 | etwa 1,5 MB (berechnet) | 2,1 MB (gemessen am 22.12.2026) |
 
-## Native Prüfung am 12. Dezember 2026
+- **Umfang Harz:** Zoom 7 bis 14 im Umkreis von 2 km um alle Stempelstellen und Parkplätze, kleine Lücken geschlossen. Die Kachelliste erzeugt `app/scripts/generate-offline-map-assets.mjs` aus den CSV-Daten im Backend. Nach größeren Änderungen am Bestand neu ausführen.
+- **Wächst der Harz über 50 MB:** Der Download bricht nicht ab. Er wird ohne die feinste Zoomstufe abgeschlossen (Zoom 13, vergrößerbar) und in der Verwaltung entsprechend gekennzeichnet.
+- **Abbruch der Verbindung:** Geladene Kacheln bleiben bis zu sieben Tage erhalten. Der nächste Versuch setzt dort fort, solange OpenFreeMap denselben Kartenstand ausliefert.
+- **Ältere Pakete** (Zoom 10 bis 14) bleiben nutzbar und werden beim Aktualisieren ersetzt.
+- Keine großflächigen Testdownloads gegen den öffentlichen Dienst ausführen.
 
-Beide lokalen Release-Builds luden über den Expo-Adapter den Bereich Brocken & Schierke (1,6 MB) von OpenFreeMap. Das Paket ließ sich nach einem Neustart über Karte → Offline → Karte öffnen anzeigen. Wege, Gipfel, Wälder und Umlaute waren sichtbar.
+Die Quellenangabe (OpenStreetMap, OpenMapTiles, OpenFreeMap) steht sichtbar auf jeder Offline-Karte.
 
-- Android 15 (API 35, AOSP, arm64): vor dem ersten Öffnen Flugmodus aktiviert, WLAN und mobile Daten ausgeschaltet, App beendet und neu gestartet. [Gespeicherte Karte](screenshots/offline-maps/android-airplane.png). Ein zweiter Download für Wernigerode scheiterte ohne Netz. [Fehler und weiterhin verfügbares Paket](screenshots/offline-maps/android-error.png). Der Emulator ohne Google Play Services lieferte keine Position. Die App zeigte den Standortfehler an.
-- iPhone 18 Pro (iOS 27.2, Simulator): [Karte nach Neustart](screenshots/offline-maps/ios-map.png) und [Zoom mit simuliertem Standort](screenshots/offline-maps/ios-location.png). Xcode-Build mit IPHONEOS_DEPLOYMENT_TARGET=15.1. Die Netzverbindung blieb verfügbar, da der Simulator den Flugmodus nur in der Statusleiste darstellt.
+## Was offline fehlt
 
-Für die Geräteprüfung vor Veröffentlichung bleiben ein iPhone im echten Flugmodus, Android mit Standortdienst, Stempel mit geladenen Kontodaten, Speichermangel und die empfangsseitige Prüfung des User-Agents offen. Tests prüfen die gesetzten Header, Abbruch, Wiederholung, Löschen, unvollständige und beschädigte Pakete sowie die Größenlimits.
+- Ortssuche, neue Routen und das Bearbeiten von Touren brauchen Internet.
+- Eine Tour ist nur verfügbar, wenn sie in den letzten 14 Tagen geladen wurde.
+- Höhenlinien und Satellitenbilder sind nicht enthalten.
+- VoiceOver und TalkBack erreichen einzelne Marker auf der Offline-Karte nicht. Die Punkte lassen sich über die Kartensuche auswählen.
+- Tragen in einer Gruppe viele Marker eigene Nummern, erscheinen sie bei dichter Lage erst beim Hineinzoomen.
 
-## Erneuter Live-Nachweis am 7. November 2026
+## Prüfung am 22. Dezember 2026
 
-Aktuelles develop `7513b1b` integriert. TileJSON und Schriften sind erreichbar (HTTP 200). Der unveränderte gemeinsame Downloader wurde seriell mit echten OpenFreeMap-Antworten über einen lokalen Curl-Dateisystemadapter ausgeführt: Ausschnitt Brocken/Schierke, 78 Kacheln, fünf Glyphdateien, 1.586.626 Bytes inklusive TileJSON; sämtliche 83 Binärressourcen gespeichert, Fortschritt vollständig und Manifest erst nach Abschluss geschrieben. Dieser Test ersetzt nicht den Expo-HTTP-/Dateisystemadapter auf einem Gerät.
+- **Android 15 (Emulator, Entwicklungs-Build):** Harz und Brocken geladen. Flugmodus und WLAN ohne Internetzugang geprüft, auch nach App-Neustart. Der Emulator hat keine Google-Play-Dienste, die Google-Karte war deshalb nicht sichtbar.
+- **iPhone 17 (Simulator, iOS 27.2, Release-Bundle):** Wechsel zwischen Apple Maps und Offline-Karte mehrfach auf Hauptkarte, Tour und Tour-Editor. Der Simulator hat keinen Flugmodus; der Netzzustand wurde im Test-Bundle vorgegeben.
+- **Offen:** echte Geräte, eigener Standort auf der Offline-Karte und Tempo auf älteren Android-Geräten.
 
-Dieselben Kacheln und derselbe lokale Stil wurden in MapLibre WebGL gerendert: 33 sichtbare Wege/Pfade und vier Gipfelfeatures, lesbare Umlaute, keine Kartenfehler. Sämtliche externen Browserrequests waren blockiert; es gab keinen Remote-Fallback. Nur der Browser-Prüfaufbau ersetzt die nativen file-URLs durch lokale Loopback-URLs. [Aufnahme](screenshots/offline-maps/live-map-web-validation.png) ist ausdrücklich eine Webvalidierung echter Offline-Daten, keine native Kartenaufnahme.
-
-Reproduktion (ein begrenzter Download, nicht in regulärer CI):
-
-```sh
-node scripts/check-offline-map-download.cjs --confirm-provider-download
-python scripts/check-offline-map-render.py /tmp/<ausgegebener-ordner>/pack --screenshot /tmp/offline-map-check.png
-```
-
-Der native Ressourcenabruf lehnt Redirects sowie HTML-Fehlerseiten ab, damit solche Antworten nicht als vollständiges Kartenpaket erscheinen. Regressionstest ergänzt.
+![Offline-Karte des Harzes](screenshots/offline-karten/android_harz.png)

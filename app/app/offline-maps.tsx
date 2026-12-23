@@ -1,77 +1,37 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Platform, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useMemo } from 'react';
+import { Alert, Platform, Text } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { OfflineMapManager } from '@/components/offline-map-manager';
 import { PageCard, PageShell } from '@/components/page-shell';
 import { BuddyColors } from '@/constants/theme';
-import { OfflineMapView } from '@/components/maps/offline-map-view';
-import { listOfflineMaps, removeOfflineMap, saveOfflineMap } from '@/lib/offline-map-storage';
-import { boundsAround, type OfflineMapPack, type OfflineMapProgress, type OFFLINE_MAP_AREAS } from '@/lib/offline-maps';
-import { useGuestMapDataQuery, useMapDataQuery } from '@/lib/queries';
-import { useAuth } from '@/lib/auth';
+import { useSteadyConnectivity } from '@/lib/connectivity';
+import { cancelOfflineMapDownload, deleteOfflineMap, startOfflineMapDownload, useOfflineMaps } from '@/lib/offline-map-store';
+import { boundsAround, type OfflineMapPack, type OfflineMapTarget } from '@/lib/offline-maps';
+
+const title = 'Offline-Karten';
 
 export default function OfflineMapsScreen() {
-  const router = useRouter();
-  const params = useLocalSearchParams<{ latitude?: string; longitude?: string }>();
-  const { isAuthenticated } = useAuth();
-  const authenticated = useMapDataQuery({ enabled: isAuthenticated });
-  const guest = useGuestMapDataQuery({ enabled: !isAuthenticated });
-  const stamps = (isAuthenticated ? authenticated : guest).data?.stamps ?? [];
-  const [packs, setPacks] = useState<OfflineMapPack[]>([]);
-  const [activePack, setActivePack] = useState<OfflineMapPack | null>(null);
-  const [progress, setProgress] = useState<OfflineMapProgress | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const controller = useRef<AbortController | null>(null);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    void listOfflineMaps().then(value => { if (mounted.current) setPacks(value); })
-      .catch(() => { if (mounted.current) setError('Gespeicherte Karten konnten nicht gelesen werden.'); })
-      .finally(() => { if (mounted.current) setLoading(false); });
-    return () => { mounted.current = false; controller.current?.abort(); };
-  }, []);
-  async function download(area?: typeof OFFLINE_MAP_AREAS[number]) {
-    if (controller.current) return;
-    const nextController = new AbortController();
-    controller.current = nextController;
-    setBusy(true); setError(null); setProgress(null);
+  const { latitude, longitude } = useLocalSearchParams<{ latitude?: string; longitude?: string }>();
+  const { packs, loaded, download, error } = useOfflineMaps();
+  const { confirmedOffline: offline } = useSteadyConnectivity();
+  const currentArea = useMemo<OfflineMapTarget | undefined>(() => {
+    if (!latitude || !longitude) return undefined;
     try {
-      const latitude = area?.latitude ?? Number(params.latitude);
-      const longitude = area?.longitude ?? Number(params.longitude);
-      const pack = await saveOfflineMap(area?.name ?? 'Mein Kartenausschnitt', boundsAround(latitude, longitude),
-        nextController.signal, value => { if (mounted.current) setProgress(value); });
-      if (mounted.current) setPacks(current => [pack, ...current]);
-    } catch (cause) {
-      if (mounted.current) setError(cause instanceof Error ? cause.message : 'Der Download ist fehlgeschlagen. Bitte erneut versuchen.');
-    } finally {
-      controller.current = null;
-      if (mounted.current) { setBusy(false); setProgress(null); }
-    }
-  }
+      return { name: 'Mein Kartenausschnitt', bounds: boundsAround(Number(latitude), Number(longitude)) };
+    } catch { return undefined; } // The map was opened outside the Harz.
+  }, [latitude, longitude]);
   function confirmDelete(pack: OfflineMapPack) {
     Alert.alert('Offline-Karte löschen?', `${pack.name} wird von diesem Gerät entfernt.`, [
       { text: 'Abbrechen', style: 'cancel' },
-      { text: 'Löschen', style: 'destructive', onPress: () => { void removeOfflineMap(pack).then(() => {
-        setPacks(current => current.filter(item => item.id !== pack.id));
-      }).catch(() => setError('Die Karte konnte nicht gelöscht werden.')); } },
+      { text: 'Löschen', style: 'destructive', onPress: () => { void deleteOfflineMap(pack); } },
     ]);
   }
-  const title = activePack?.name ?? 'Offline-Wanderkarten';
   if (Platform.OS === 'web') return <PageShell eyebrow="Profil" title={title}>
-    <PageCard><Text style={{ fontSize: 15, lineHeight: 23, color: BuddyColors.body }}>Offline-Wanderkarten sind in den Android- und iOS-Apps verfügbar.</Text></PageCard>
-  </PageShell>;
-  if (activePack) return <PageShell eyebrow="Offline-Karte" onBack={() => setActivePack(null)} scroll={false} title={title}>
-    <View style={{ flex: 1 }}>
-      <OfflineMapView pack={activePack} stamps={stamps} onStampPress={id => router.push(`/stamps/${id}` as never)} />
-    </View>
+    <PageCard><Text style={{ fontSize: 15, lineHeight: 23, color: BuddyColors.body }}>Offline-Karten gibt es in den Apps für Android und iOS.</Text></PageCard>
   </PageShell>;
   return <PageShell eyebrow="Profil" title={title}
-    subtitle="Lade vor deiner Wanderung einen Ausschnitt von etwa 10 × 10 km herunter. Wege, Wälder und Ortsnamen bleiben dann ohne Netz verfügbar.">
-    <OfflineMapManager packs={packs} progress={progress} busy={busy} loading={loading} error={error}
-      currentAreaName={params.latitude && params.longitude ? 'Ausschnitt aus meiner Karte herunterladen' : undefined}
-      onDownload={area => void download(area)} onOpen={setActivePack} onDelete={confirmDelete}
-      onCancel={() => controller.current?.abort()} />
+    subtitle="Lade die Karte vor deiner Wanderung. Ohne Internet erscheint sie automatisch in der Karte und bei deinen Touren.">
+    <OfflineMapManager packs={packs} download={download} loading={!loaded} offline={offline} error={error} currentArea={currentArea}
+      onDownload={target => { void startOfflineMapDownload(target); }} onDelete={confirmDelete} onCancel={cancelOfflineMapDownload} />
   </PageShell>;
 }

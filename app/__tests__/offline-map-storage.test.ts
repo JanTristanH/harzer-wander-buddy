@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { fetch } from 'expo/fetch';
 import { listOfflineMaps, offlineMapDirectory, removeOfflineMap, saveOfflineMap } from '@/lib/offline-map-storage';
-import { boundsAround, OFFLINE_MAP_USER_AGENT } from '@/lib/offline-maps';
+import { boundsAround, OFFLINE_MAP_USER_AGENT, tilesForBounds } from '@/lib/offline-maps';
 
 jest.mock('expo-file-system', () => {
   const nodes = new Map();
@@ -25,6 +25,7 @@ jest.mock('expo-file-system', () => {
     constructor(...parts: any[]) { this.uri = uri(parts); }
     get exists() { return nodes.has(this.uri); }
     write(data: string | Uint8Array) { nodes.set(this.uri, { data }); }
+    get size() { return nodes.get(this.uri)?.data.length ?? 0; }
     async text() { return nodes.get(this.uri).data; }
   }
   return { Directory, File, Paths: { document: 'file:///documents' }, __reset: () => nodes.clear() };
@@ -46,7 +47,7 @@ beforeEach(() => {
     : new Uint8Array([1, 2, 3])));
 });
 test('persists a completed pack across fresh listing and deletes all of its resources', async () => {
-  const pack = await saveOfflineMap('Brocken', bounds, new AbortController().signal, jest.fn());
+  const pack = await saveOfflineMap({ name: 'Brocken', bounds }, new AbortController().signal, jest.fn());
   expect(await listOfflineMaps()).toEqual([pack]);
   expect(new File(offlineMapDirectory(pack), 'fonts', 'Noto Sans Regular', '0-255.pbf').exists).toBe(true);
   expect(mockFetch.mock.calls.every(([, options]) => options.headers['User-Agent'] === OFFLINE_MAP_USER_AGENT)).toBe(true);
@@ -56,7 +57,7 @@ test('persists a completed pack across fresh listing and deletes all of its reso
 });
 test('interrupted downloads never appear ready and are removed after network errors', async () => {
   mockFetch.mockRejectedValueOnce(new Error('network disconnected'));
-  await expect(saveOfflineMap('Brocken', bounds, new AbortController().signal, jest.fn())).rejects.toThrow('Prüfe deine Internetverbindung');
+  await expect(saveOfflineMap({ name: 'Brocken', bounds }, new AbortController().signal, jest.fn())).rejects.toThrow('Prüfe deine Internetverbindung');
   expect(await listOfflineMaps()).toEqual([]);
   const abandoned = new Directory(Paths.document, 'offline-hiking-maps-v1', 'map-abandoned');
   abandoned.create();
@@ -64,28 +65,63 @@ test('interrupted downloads never appear ready and are removed after network err
   expect(await listOfflineMaps()).toEqual([]);
   expect(abandoned.exists).toBe(false);
 });
+test('continues an interrupted download and starts over when the map edition changed', async () => {
+  const area = { name: 'Brocken', bounds };
+  const usual = mockFetch.getMockImplementation()!;
+  let requests = 0;
+  mockFetch.mockImplementation(async (url: string) => {
+    if (++requests > 40) throw new Error('network disconnected');
+    return usual(url);
+  });
+  await expect(saveOfflineMap(area, new AbortController().signal, jest.fn())).rejects.toThrow('Prüfe deine Internetverbindung');
+  expect(await listOfflineMaps()).toEqual([]);
+  mockFetch.mockReset().mockImplementation(usual);
+  const pack = await saveOfflineMap(area, new AbortController().signal, jest.fn());
+  expect(mockFetch.mock.calls.length).toBeLessThan(pack.tileCount - 20);
+
+  requests = 0;
+  mockFetch.mockImplementation(async (url: string) => {
+    if (++requests > 40) throw new Error('network disconnected');
+    return usual(url);
+  });
+  await expect(saveOfflineMap(area, new AbortController().signal, jest.fn())).rejects.toThrow();
+  // The finished map stays available while its update is incomplete.
+  expect(await listOfflineMaps()).toEqual([pack]);
+  mockFetch.mockReset().mockImplementation(async (url: string) => url.endsWith('/planet')
+    ? response(encoder.encode(JSON.stringify({ tiles: ['https://tiles.openfreemap.org/planet/next/{z}/{x}/{y}.pbf'] }))) : usual(url));
+  const updated = await saveOfflineMap(area, new AbortController().signal, jest.fn());
+  expect(mockFetch).toHaveBeenCalledTimes(1 + updated.tileCount + 5);
+  expect(await listOfflineMaps()).toEqual([updated]);
+});
+test('keeps maps saved by earlier app versions', async () => {
+  const legacy = { id: 'map-legacy', name: 'Brocken', bounds, bytes: 100, createdAt: '2026-11-01T00:00:00Z', tileCount: tilesForBounds(bounds, 10).length };
+  const directory = new Directory(Paths.document, 'offline-hiking-maps-v1', legacy.id);
+  directory.create();
+  new File(directory, 'complete.json').write(JSON.stringify(legacy));
+  expect(await listOfflineMaps()).toEqual([legacy]);
+});
 test('cancellation never writes a completion manifest and permits a later retry', async () => {
   const controller = new AbortController();
-  await expect(saveOfflineMap('Brocken', bounds, controller.signal, () => controller.abort())).rejects.toThrow('abgebrochen');
+  await expect(saveOfflineMap({ name: 'Brocken', bounds }, controller.signal, () => controller.abort())).rejects.toThrow('abgebrochen');
   expect(await listOfflineMaps()).toEqual([]);
-  const retry = await saveOfflineMap('Retry', bounds, new AbortController().signal, jest.fn());
+  const retry = await saveOfflineMap({ name: 'Retry', bounds }, new AbortController().signal, jest.fn());
   expect(await listOfflineMaps()).toEqual([retry]);
 });
 test('rejects declared oversized responses before consuming body data', async () => {
   mockFetch.mockResolvedValueOnce({ ok: true, headers: { get: () => '50000001' }, body: { getReader: jest.fn() } });
-  await expect(saveOfflineMap('Brocken', bounds, new AbortController().signal, jest.fn())).rejects.toThrow('50 MB');
+  await expect(saveOfflineMap({ name: 'Brocken', bounds }, new AbortController().signal, jest.fn())).rejects.toThrow('50 MB');
   expect(await listOfflineMaps()).toEqual([]);
 });
 
 test('rejects HTML error pages and disallows redirects before marking a pack ready', async () => {
   mockFetch.mockResolvedValueOnce({ ok: true, headers: { get: (name: string) => name === 'content-type' ? 'text/html' : null } });
-  await expect(saveOfflineMap('Brocken', bounds, new AbortController().signal, jest.fn())).rejects.toThrow('keine Kartendaten');
+  await expect(saveOfflineMap({ name: 'Brocken', bounds }, new AbortController().signal, jest.fn())).rejects.toThrow('keine Kartendaten');
   expect(mockFetch.mock.calls[0][1].redirect).toBe('error');
   expect(await listOfflineMaps()).toEqual([]);
 });
 
 test('ignores malformed manifests while keeping valid maps available', async () => {
-  const pack = await saveOfflineMap('Brocken', bounds, new AbortController().signal, jest.fn());
+  const pack = await saveOfflineMap({ name: 'Brocken', bounds }, new AbortController().signal, jest.fn());
   for (const [index, invalid] of [{ createdAt: null }, { bounds: [0, 0, 0, 0] }, { tileCount: 0 }].entries()) {
     const corrupt = { ...pack, id: `map-invalid-${index}`, ...invalid };
     const directory = new Directory(Paths.document, 'offline-hiking-maps-v1', corrupt.id);

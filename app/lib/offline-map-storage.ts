@@ -1,20 +1,37 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { fetch } from 'expo/fetch';
-import { downloadOfflineMap, tilesForBounds, OFFLINE_MAP_MAX_BYTES, OFFLINE_MAP_USER_AGENT, type MapBounds, type OfflineMapPack, type OfflineMapProgress } from './offline-maps';
+import { downloadOfflineMap, offlineMapKey, OfflineMapLimitError, OFFLINE_MAP_MAX_BYTES, OFFLINE_MAP_MIN_ZOOM,
+  OFFLINE_MAP_USER_AGENT, packMinZoom, tilesForTarget, type OfflineMapPack, type OfflineMapProgress,
+  type OfflineMapTarget } from './offline-maps';
 
 const root = () => new Directory(Paths.document, 'offline-hiking-maps-v1');
 let downloading = false;
 export const offlineMapDirectory = (pack: OfflineMapPack) => new Directory(root(), pack.id);
 
+const PARTIAL_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+type PartialPack = OfflineMapPack & { edition: string };
+
+function packDirectories() {
+  return root().exists ? root().list().filter((entry): entry is Directory => entry instanceof Directory) : [];
+}
+
+/** An interrupted download that can be continued while the provider still serves the same edition. */
+async function readPartial(directory: Directory): Promise<PartialPack | null> {
+  const manifest = new File(directory, 'partial.json');
+  if (!manifest.exists || new File(directory, 'complete.json').exists) return null;
+  try {
+    const partial = JSON.parse(await manifest.text()) as PartialPack;
+    const age = Date.now() - Date.parse(partial.createdAt);
+    return partial.id === directory.name && Array.isArray(partial.bounds) && age < PARTIAL_MAX_AGE_MS ? partial : null;
+  } catch { return null; }
+}
+
 export async function listOfflineMaps(): Promise<OfflineMapPack[]> {
-  const directory = root();
-  if (!directory.exists) return [];
   const packs: OfflineMapPack[] = [];
-  for (const entry of directory.list()) {
-    if (!(entry instanceof Directory)) continue;
+  for (const entry of packDirectories()) {
     const manifest = new File(entry, 'complete.json');
     if (!manifest.exists) {
-      if (!downloading) entry.delete(); // Remove interrupted, unusable downloads on next launch.
+      if (!downloading && !await readPartial(entry)) entry.delete();
       continue;
     }
     try {
@@ -24,7 +41,9 @@ export async function listOfflineMaps(): Promise<OfflineMapPack[]> {
           typeof pack.createdAt === 'string' && Number.isFinite(Date.parse(pack.createdAt)) &&
           Number.isInteger(pack.bytes) && pack.bytes > 0 && pack.bytes <= OFFLINE_MAP_MAX_BYTES &&
           Array.isArray(pack.bounds) && pack.bounds.length === 4 &&
-          tilesForBounds(pack.bounds).length === pack.tileCount) {
+          // The Harz outline may change with the app; its saved tiles stay usable.
+          (pack.area === 'harz' ? pack.tileCount > 0
+            : tilesForTarget({ ...pack, minZoom: packMinZoom(pack) }).length === pack.tileCount)) {
         packs.push(pack);
       }
     } catch { /* A corrupt pack is never exposed as ready. */ }
@@ -53,7 +72,7 @@ async function readResource(url: string, remainingBytes: number, parentSignal: A
     if (response.headers.get('content-type')?.toLowerCase().includes('text/html')) {
       throw new Error('Die Kartenquelle hat keine Kartendaten geliefert. Bitte erneut versuchen.');
     }
-    if (Number(response.headers.get('content-length') ?? 0) > remainingBytes) throw new Error('Der Download überschreitet 50 MB.');
+    if (Number(response.headers.get('content-length') ?? 0) > remainingBytes) throw new OfflineMapLimitError('Der Download überschreitet 50 MB.');
     if (!response.body) throw new Error('Kartendaten konnten nicht gelesen werden.');
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
@@ -65,7 +84,7 @@ async function readResource(url: string, remainingBytes: number, parentSignal: A
         length += value.byteLength;
         if (length > remainingBytes) {
           controller.abort();
-          throw new Error('Der Download überschreitet 50 MB.');
+          throw new OfflineMapLimitError('Der Download überschreitet 50 MB.');
         }
         chunks.push(value);
       }
@@ -81,17 +100,36 @@ async function readResource(url: string, remainingBytes: number, parentSignal: A
   }
 }
 
-export async function saveOfflineMap(name: string, bounds: MapBounds, signal: AbortSignal,
+export async function saveOfflineMap(target: OfflineMapTarget, signal: AbortSignal,
   onProgress: (progress: OfflineMapProgress) => void): Promise<OfflineMapPack> {
   if (downloading) throw new Error('Es wird bereits eine Karte heruntergeladen.');
   downloading = true;
-  const pack: OfflineMapPack = { id: `map-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    name: name.trim() || 'Mein Harzausschnitt', bounds, bytes: 0, tileCount: 0, createdAt: new Date().toISOString() };
-  const directory = offlineMapDirectory(pack);
   try {
-    directory.create({ intermediates: true });
-    const result = await downloadOfflineMap(bounds, {
+    let previous: PartialPack | null = null;
+    for (const entry of packDirectories()) {
+      const partial = await readPartial(entry);
+      if (partial && !previous && offlineMapKey(partial) === offlineMapKey(target)) previous = partial;
+      else if (!new File(entry, 'complete.json').exists) entry.delete();
+    }
+    const pack: OfflineMapPack = {
+      id: previous?.id ?? `map-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name: target.name.trim() || 'Mein Harzausschnitt', bounds: target.bounds, ...(target.area && { area: target.area }),
+      minZoom: OFFLINE_MAP_MIN_ZOOM, bytes: 0, tileCount: 0, createdAt: new Date().toISOString(),
+    };
+    const directory = offlineMapDirectory(pack);
+    const result = await downloadOfflineMap(target, {
       read: readResource,
+      prepare: async edition => {
+        // Tiles of different editions do not fit together at their edges.
+        if (previous && previous.edition !== edition && directory.exists) directory.delete();
+        directory.create({ intermediates: true, idempotent: true });
+        new File(directory, 'partial.json').write(JSON.stringify({ ...pack, edition }));
+      },
+      savedBytes: relativePath => {
+        if (!previous) return 0;
+        const file = new File(directory, ...relativePath.split('/'));
+        return file.exists ? file.size : 0;
+      },
       write: async (relativePath, data) => {
         const parts = relativePath.split('/');
         const fileName = parts.pop()!;
@@ -99,14 +137,21 @@ export async function saveOfflineMap(name: string, bounds: MapBounds, signal: Ab
         parent.create({ intermediates: true, idempotent: true });
         new File(parent, fileName).write(data);
       },
-    }, signal, onProgress);
+      dropZoom: async z => {
+        const level = new Directory(directory, String(z));
+        if (level.exists) level.delete();
+      },
+    }, signal, onProgress).catch(error => {
+      // Keep the tiles of a failed download so that the next attempt continues there.
+      if (signal.aborted && directory.exists) directory.delete();
+      throw error;
+    });
     Object.assign(pack, result);
     // Commit marker is written last; partial packs are never listed as offline-ready.
     new File(directory, 'complete.json').write(JSON.stringify(pack));
+    for (const old of await listOfflineMaps()) {
+      if (old.id !== pack.id && offlineMapKey(old) === offlineMapKey(pack)) await removeOfflineMap(old);
+    }
     return pack;
-  } catch (error) {
-    if (directory.exists) directory.delete();
-    if (signal.aborted) throw new Error('Download abgebrochen.');
-    throw error;
   } finally { downloading = false; }
 }

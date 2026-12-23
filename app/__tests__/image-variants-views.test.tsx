@@ -41,6 +41,7 @@ const mockStretchyHeader = {
   onScrollEndDrag: jest.fn(),
 };
 
+jest.mock('@/lib/offline-map-storage', () => ({ listOfflineMaps: async () => [] }));
 jest.mock('@/lib/config', () => ({
   appConfig: { backendUrl: 'http://localhost:4004', authMode: 'basic' },
 }));
