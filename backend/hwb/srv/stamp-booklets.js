@@ -56,6 +56,8 @@ async function mergeBooklets(tx, from, to) {
   const { UPDATE, DELETE } = cds.ql;
   const primaries = await primaryBookletIds(tx, [from, to]);
   const source = primaries.get(from), target = primaries.get(to);
+  if (!source && !target) return;
+  await tx.run(UPDATE(STAMPINGS).set({ booklet_ID: target ?? source }).where({ createdBy: { in: [from, to] }, booklet_ID: null }));
   if (!source) return;
   if (!target) {
     await tx.run(UPDATE(BOOKLETS).set({ primaryOf: to }).where({ ID: source }));
@@ -156,13 +158,16 @@ function register(service) {
     await tx.run(DELETE.from(BOOKLETS).where({ ID }));
   });
 
-  service.before('CREATE', 'Stampings', async req => {
+  // Not a before handler: those run in parallel with the row lock that keeps the booklet from
+  // being deleted or replaced as primary in the meantime.
+  service.on('CREATE', 'Stampings', async (req, next) => {
     const requested = req.data.booklet_ID ?? req.data.booklet?.ID;
     delete req.data.booklet;
     // Older apps name no booklet: their stamps land in the primary one.
     req.data.booklet_ID = requested
       ? (await ownBooklet(req, requested)).ID
       : (await primaryBookletIds(cds.tx(req), [req.user.id])).get(req.user.id) ?? null;
+    return next();
   });
   service.before('UPDATE', 'Stampings', req => {
     if ('booklet_ID' in req.data || 'booklet' in req.data) return req.reject(400, 'Ein Stempel kann nicht in ein anderes Heft verschoben werden.');

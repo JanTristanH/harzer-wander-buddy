@@ -35,7 +35,7 @@ before(async () => {
   db = await cds.connect.to('db');
   await db.run(INSERT.into('hwb.db.ExternalUsers').entries(users.map(ID => ({ ID, name: ID }))));
   await db.run(INSERT.into('hwb.db.Stampboxes').entries(Array.from({ length: 20 }, (_, index) => ({
-    ID: uuid(index + 1), number: String(index + 1), name: `Stelle ${index + 1}` }))));
+    ID: uuid(index + 1), number: String(index + 1), latitude: 51.7 + index / 100, longitude: 10.6, name: `Stelle ${index + 1}` }))));
   const friendship = (fromUser_ID, toUser_ID) => ({ ID: cds.utils.uuid(), fromUser_ID, toUser_ID, status: 'accepted',
     isAllowedToStampForFriend: true, createdBy: fromUser_ID });
   await db.run(INSERT.into('hwb.db.Friendships').entries([friendship('alice', 'friend'), friendship('friend', 'alice')]));
@@ -139,9 +139,26 @@ test('an account takeover merges primary booklets and keeps the others', async (
     { ID: uuid(603), name: 'Zweites', createdBy: 'supabase|new' }]));
   await db.run(INSERT.into('hwb.db.Stampings').entries([601, 602, 603].map(booklet => ({
     ID: uuid(booklet), stamp_ID: uuid(1), booklet_ID: uuid(booklet), createdBy: booklet === 601 ? legacy : 'supabase|new' }))));
+  await db.run(INSERT.into('hwb.db.Stampings').entries({ ID: uuid(604), stamp_ID: uuid(1), createdBy: 'supabase|new' }));
   await db.tx(tx => require('../srv/legacy-account-link').mergeAccountData(tx, 'supabase|new', legacy));
   const rows = await db.run(SELECT.from('hwb.db.StampBooklets').where({ createdBy: legacy }).orderBy('ID'));
   assert.deepEqual(rows.map(row => [row.ID, row.primaryOf]), [[uuid(601), legacy], [uuid(603), null]]);
   const visits = await db.run(SELECT.from('hwb.db.Stampings').where({ createdBy: legacy }).orderBy('ID'));
-  assert.deepEqual(visits.map(row => row.booklet_ID), [uuid(601), uuid(601), uuid(603)]);
+  assert.deepEqual(visits.map(row => row.booklet_ID), [uuid(601), uuid(601), uuid(603), uuid(601)]);
+});
+
+test('visits and notes of others cannot be probed through filters, sorting or nested expansions', async () => {
+  const other = "s/createdBy eq 'friend'";
+  for (const path of [
+    `Stampboxes?$filter=Stampings/any(s:${other})`,
+    `Stampboxes?$filter=Stampings/any(s:s/booklet_ID eq ${uuid(501)})`,
+    `Stampboxes?$filter=StampNotes/any(s:${other})`,
+    'Stampboxes?$orderby=Stampings/createdBy',
+    `ParkingSpots?$filter=neighborStamps/any(n:n/neighborStamp/Stampings/any(s:${other}))`,
+    'NeighborsStampStamp?$top=1&$expand=neighborStamp($expand=Stampings)',
+    'Stampings?$expand=stamp($expand=Stampings)',
+    `Stampboxes(${uuid(1)})/Stampings?$filter=stamp/Stampings/any(s:${other})`,
+  ]) assert.equal((await call(path)).status, 400, path);
+  await ok('Stampboxes?$top=1&$expand=Stampings($select=ID,createdBy),StampNotes');
+  await ok(`Stampboxes(${uuid(1)})/Stampings`);
 });

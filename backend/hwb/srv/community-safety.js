@@ -36,6 +36,22 @@ async function visibleStampingOwnerIds(req, ids) {
   const friends = new Set(await mutualFriendIds(req, visible.filter(id => id !== req.user.id)));
   return visible.filter(id => id === req.user.id || friends.has(id));
 }
+// Read handlers narrow direct reads of these entities and their expansion on Stampboxes.
+// Any other path through them (filters, sorting, nested expansions) would run unchecked.
+const PRIVATE_PATHS = ['Stampings', 'StampNotes'];
+function usesPrivatePath(node) {
+  if (!node || typeof node !== 'object') return false;
+  if (Array.isArray(node.ref) && node.ref.some(step => PRIVATE_PATHS.includes(step?.id ?? step))) return true;
+  return Object.values(node).some(usesPrivatePath);
+}
+function hasUncheckedPrivatePath({ query, target }) {
+  const { from, columns = [], ...rest } = query.SELECT;
+  // The path to the target itself is checked by the target's own read handler.
+  const source = from.ref ? from.ref.map(step => step.where) : from;
+  const remaining = columns.map(column => target?.name === 'api.Stampboxes' && column.expand &&
+    column.ref?.length === 1 && PRIVATE_PATHS.includes(column.ref[0]) ? { ...column, ref: undefined } : column);
+  return [source, remaining, rest].some(usesPrivatePath);
+}
 function registerCommunitySafety(service) {
   const { SELECT, INSERT, DELETE, UPDATE } = cds.ql;
   async function validateTarget(req) {
@@ -129,6 +145,11 @@ function registerCommunitySafety(service) {
     const ids = await blockedUserIds(req);
     if (ids.length) req.query.where({ [field]: { 'not in': ids } });
   });
+  service.before('READ', '*', req => {
+    if (!req.user.is('admin') && req.query?.SELECT && hasUncheckedPrivatePath(req)) {
+      return req.reject(400, 'Besuche und Notizen können nur direkt abgefragt werden.');
+    }
+  });
   // Visits reveal where and when someone hiked: only the owner and mutual friends may read them.
   // Visits outside the primary booklet do not count for progress. They are returned only to
   // their owner, and only when asked for by key or booklet, so older apps keep their numbers.
@@ -139,8 +160,9 @@ function registerCommunitySafety(service) {
     const friends = admin ? [] : await mutualFriendIds(req);
     const primary = { 'booklet_ID': null, or: { 'booklet.primaryOf': { '!=': null } } };
     if (!admin) req.query.where({ createdBy: { in: [req.user.id, ...friends] } });
-    if (explicit) req.query.where({ createdBy: req.user.id, or: primary });
-    else if (admin) req.query.where({ createdBy: { '!=': req.user.id }, or: primary });
+    if (explicit) {
+      if (!admin) req.query.where({ createdBy: req.user.id, or: primary });
+    } else if (admin) req.query.where({ createdBy: { '!=': req.user.id }, or: primary });
     else req.query.where(primary);
   });
   service.before('CREATE', ['Stampings', 'StampNotes', 'Tours', 'Attachments'], req => {

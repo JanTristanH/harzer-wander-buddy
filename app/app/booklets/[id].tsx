@@ -35,7 +35,9 @@ export default function StampBookletScreen() {
   const insets = useSafeAreaInsets();
   const offlineVisits = useOfflineVisits();
   const bookletsQuery = useStampBookletsQuery();
-  const visitsQuery = useBookletVisitsQuery(params.id);
+  const booklet = bookletsQuery.data?.find((item) => item.ID === params.id);
+  // Only once the booklets are known: loading them moves older visits into the first one.
+  const visitsQuery = useBookletVisitsQuery(booklet?.ID);
   const overview = useStampsOverviewQuery();
   const [tab, setTab] = useState<'list' | 'map'>('list');
   const [busy, setBusy] = useState(false);
@@ -44,7 +46,6 @@ export default function StampBookletScreen() {
   const [redating, setRedating] = useState<VisitStamping | null>(null);
   const [toast, setToast] = useState({ message: '', run: 0, visible: false });
   const showToast = (message: string) => setToast(({ run }) => ({ message, run: run + 1, visible: true }));
-  const booklet = bookletsQuery.data?.find((item) => item.ID === params.id);
   const visits = visitsQuery.data;
   const stamps = overview.data?.stamps;
 
