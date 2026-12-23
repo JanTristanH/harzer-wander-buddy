@@ -13,7 +13,10 @@ const MAILS = {
     // Nothing left to remove, e.g. after an earlier decision.
     nothingLeft: 'Weitere Veröffentlichungen deines Kontos',
     consequences: [
-      'Du kannst deinen Profilnamen und dein Profilbild nicht mehr ändern, keine Touren anlegen oder ändern und keine Bilder hochladen.',
+      // Says "umbenennen", not "ändern": updateTourByPOIList still changes the route of existing tours.
+      'Du kannst deinen Profilnamen nicht mehr ändern und dein Profilbild weder ändern noch neu einreichen. Außerdem kannst du keine neuen Touren anlegen, eigene Touren nicht mehr umbenennen und keine Bilder hochladen.',
+      'Die Sperre gilt nur für dieses Konto und in der ganzen App. Sie hat kein Enddatum und ist damit derzeit unbefristet.',
+      'In der App gibt es derzeit keine Funktion, mit der Administratoren diese Sperre aufheben können.',
       'Du kannst dich weiterhin anmelden. Deine Stempelbesuche und privaten Notizen bleiben erhalten.',
     ],
   },
@@ -31,7 +34,7 @@ const MAILS = {
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
-function renderDecisionMail({ measure, affected, reason, decidedAt, appealEmail, appealNote }) {
+function renderDecisionMail({ measure, affected, reason, decidedAt, appealEmail }) {
   const mail = MAILS[measure];
   if (!mail) throw new Error('No mail for this measure');
   const date = new Intl.DateTimeFormat('de-DE', { dateStyle: 'long', timeZone: 'Europe/Berlin' }).format(new Date(decidedAt));
@@ -44,7 +47,7 @@ function renderDecisionMail({ measure, affected, reason, decidedAt, appealEmail,
     { heading: 'Grundlage und Prüfung', paragraphs: ['Diese Entscheidung hat ein Administrator getroffen, kein automatisches System.', RULES] },
     { heading: 'Wenn du die Entscheidung für falsch hältst', paragraphs: [
       `Du kannst direkt auf diese E-Mail antworten oder an ${appealEmail} schreiben. Schildere bitte kurz, warum du die Entscheidung für falsch hältst.`,
-      ...(appealNote ? [appealNote] : []),
+      'Unabhängig von einer Beschwerde bei uns kannst du die Entscheidung gerichtlich überprüfen lassen.',
     ] },
   ];
   const sender = ['Harzer Wanderbuddy', operator.name, operator.address, `E-Mail: ${operator.email}`];

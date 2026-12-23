@@ -8,6 +8,7 @@ for (const id of ['reporter', 'offender', 'admin']) {
 const server = cds.test('serve', 'all', '--in-memory');
 const { SELECT, INSERT, UPSERT, DELETE } = cds.ql;
 const decisions = require('../srv/moderation-decisions');
+const { renderDecisionMail } = require('../srv/moderation-mail');
 const { collectMyData, deleteExpiredReports, eraseMyData } = require('../srv/account-privacy');
 const { mergeAccountData } = require('../srv/legacy-account-link');
 const supabase = require('../srv/supabase-auth');
@@ -16,7 +17,7 @@ const DECISIONS = 'hwb.db.ModerationDecisions';
 const REASON = 'Der Profilname enthält eine <b>Beleidigung</b> & verstößt gegen die Hinweise.';
 const REPORT = 'Diese Person hat mich gestern am Brocken in ihrem Profilnamen beleidigt.';
 const config = { apiKey: 'test-key', from: 'Test <test@example.org>' };
-const call = (path, user, body) => fetch(`${server.url}/odata/v4/api/${path}`, { method: body ? 'POST' : 'GET',
+const call = (path, user, body, method = body ? 'POST' : 'GET') => fetch(`${server.url}/odata/v4/api/${path}`, { method,
   body: body && JSON.stringify(body),
   headers: { authorization: `Basic ${Buffer.from(`${user}:pass`).toString('base64')}`, 'content-type': 'application/json' } });
 const only = async () => {
@@ -66,6 +67,31 @@ test('moderation needs a reason, stores one decision and works without mail conf
     [reportId, 'account_moderated', REASON, 'Profilname\nNamen von 2 Touren', 'not_configured']);
   assert.equal((await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'offender' })).contentRestricted, true);
   assert.equal((await call('retryModerationDecision', 'admin', { decisionId: decision.ID })).status, 409);
+});
+
+test('the mail names what the restriction blocks, its duration and the legal remedy', async () => {
+  await UPSERT.into('hwb.db.ExternalUsers').entries({ ID: 'offender', name: 'Profil moderiert', contentRestricted: true });
+  const tourId = cds.utils.uuid();
+  await INSERT.into('hwb.db.Tours').entries({ ID: tourId, name: 'Tour moderiert', createdBy: 'offender' });
+  for (const [method, path, body] of [['PATCH', "Users('offender')", { name: 'Neu' }], ['PATCH', "Users('offender')", { picture: null }],
+    ['POST', 'Tours', { ID: cds.utils.uuid(), name: 'Neu' }], ['PATCH', `Tours(${tourId})`, { name: 'Neu' }],
+    ['POST', 'Attachments', { ID: cds.utils.uuid(), filename: 'a.png', mimeType: 'image/png' }]]) {
+    assert.equal((await call(path, 'offender', body, method)).status, 403, `${method} ${path}`);
+  }
+  // The mail promises that private notes keep working.
+  const stampId = cds.utils.uuid();
+  await INSERT.into('hwb.db.Stampboxes').entries({ ID: stampId, number: '9001', name: 'Test', latitude: 51.8, longitude: 10.6 });
+  assert.equal((await call('StampNotes', 'offender', { ID: cds.utils.uuid(), stamp_ID: stampId, note: 'privat' })).status, 201);
+
+  const mail = measure => renderDecisionMail({ measure, affected: 'Profilname', reason: REASON, decidedAt: START, appealEmail: 'info@example.org' });
+  for (const measure of ['account_moderated', 'picture_rejected']) {
+    for (const part of [mail(measure).text, mail(measure).html]) {
+      assert.ok(part.includes('Unabhängig von einer Beschwerde bei uns kannst du die Entscheidung gerichtlich überprüfen lassen.'));
+      const restricted = measure === 'account_moderated';
+      assert.equal(part.includes('derzeit unbefristet'), restricted);
+      assert.equal(part.includes('keine Funktion, mit der Administratoren diese Sperre aufheben können'), restricted);
+    }
+  }
 });
 
 test('decisions, previews and retries are admin only', async () => {

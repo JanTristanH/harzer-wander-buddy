@@ -49,6 +49,7 @@ Inhaltsentfernung mit Sperre (`account_moderated`) und Ablehnung eines Profilbil
 - **Vor dem Absenden:** Der Admin gibt eine Begründung ein (20 bis 2000 Zeichen) und sieht danach die vollständige E-Mail, wie der Server sie erzeugt. Erst dann kann er entscheiden.
 - **Schutz der meldenden Person:** Die E-Mail enthält weder Namen noch Meldungstext. Der Server weist Begründungen ab, die Name, E-Mail-Adresse oder Kennung der meldenden Person oder eine längere Passage der Meldung enthalten. Umschreibungen erkennt er nicht; darauf muss der Admin achten.
 - **Empfänger:** Nur die bestätigte Adresse des Supabase-Anmeldekontos. Der Server ermittelt sie beim Versand und speichert sie nicht. Fehlt sie, steht das als Fehlergrund an der Entscheidung.
+- **Umfang und Dauer der Sperre:** `contentRestricted` gilt je Konto ohne Enddatum. Gesperrt sind das Ändern von Profilname und Profilbild, das Anlegen und Umbenennen von Touren und das Hochladen von Bildern. Eine Funktion zum Aufheben gibt es nicht, auch nicht für Admins; gelöschte Bilder und ersetzte Namen lassen sich in der App nicht wiederherstellen. Nicht erfasst sind Routenänderungen an bestehenden Touren über `updateTourByPOIList` und Konten mit Adminrolle. Ändert sich das Verhalten, muss auch der Mailtext angepasst werden.
 - **Maßnahme und Versand sind getrennt:** Die Maßnahme gilt sofort, auch wenn die E-Mail scheitert.
 
 | Status | Bedeutung |
@@ -71,7 +72,6 @@ Inhaltsentfernung mit Sperre (`account_moderated`) und Ablehnung eines Profilbil
 | --- | --- |
 | `RESEND_API_KEY` | Resend-Schlüssel mit reinem Senderecht, als Secret in Cloud Run |
 | `MODERATION_MAIL_FROM` | Absender auf einer in Resend verifizierten Domain, z. B. `Harzer Wanderbuddy <name@domain>` |
-| `MODERATION_APPEAL_NOTE` | Optionaler Absatz zum Beschwerdeweg, z. B. Frist oder Rechtsbehelfe. Nur geprüfte Angaben eintragen |
 
 Antworten und Beschwerden gehen an die Betreiberadresse aus `legal-content.js`. Das Tageslimit von Resend gilt gemeinsam mit den Kontomails, wenn beide dasselbe Resend-Konto nutzen.
 

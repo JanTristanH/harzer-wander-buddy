@@ -79,8 +79,7 @@ async function affectedContent(tx, userId) {
   ].filter(Boolean);
 }
 
-const render = decision => renderDecisionMail({ ...decision, appealEmail: operator.email,
-  appealNote: process.env.MODERATION_APPEAL_NOTE?.trim() });
+const render = decision => renderDecisionMail({ ...decision, appealEmail: operator.email });
 
 /** Stores the decision with the measure and triggers the delivery after the commit. */
 async function recordDecision(req, { targetUser, reportId = null, measure, reason = null, affected = [] }) {
