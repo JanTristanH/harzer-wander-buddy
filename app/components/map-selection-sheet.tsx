@@ -72,7 +72,12 @@ export function MapSelectionSheet({
       <ResizeTransition onHeightChange={onHeightChange} style={styles.sheetContent} trigger={isCompact}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${item.title}. ${isCompact ? "Auswahl erweitern" : "Details öffnen"}`}
+        accessibilityLabel={[
+          item.title,
+          // The label replaces the visible texts for screen readers, so it has to carry the distance too.
+          !isCompact && metadata?.trim(),
+          isCompact ? 'Auswahl erweitern' : 'Details öffnen',
+        ].filter(Boolean).join('. ')}
         accessibilityState={{ disabled: !handleSheetPress, expanded: !isCompact }}
         disabled={!handleSheetPress}
         onPress={handleSheetPress}

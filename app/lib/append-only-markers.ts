@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { Platform, type ViewStyle } from 'react-native';
 
-type MarkerElement = React.ReactElement<{ selected?: boolean }>;
+type MarkerElement = React.ReactElement<{ selected?: boolean; accessibilityState?: { selected?: boolean } }>;
 
 /** Keeps mounted markers in their order and moves new or remounted ones to the end. */
 export function appendNewMarkers<T extends MarkerElement>(markers: T[], mountedTokens: string[]): T[] {
@@ -16,7 +16,8 @@ export function appendNewMarkers<T extends MarkerElement>(markers: T[], mountedT
 
 // Selecting a marker replaces its native view, so it counts as a new one.
 export function markerToken(marker: MarkerElement) {
-  return `${marker.key}:${marker.props.selected ? 'selected' : 'normal'}`;
+  const { selected, accessibilityState } = marker.props;
+  return `${marker.key}:${selected ?? accessibilityState?.selected ? 'selected' : 'normal'}`;
 }
 
 /**
@@ -48,4 +49,17 @@ export function useAppendOnlyMarkers<T extends MarkerElement>(markers: T[]): T[]
     mountedTokens.current = ordered.map(markerToken);
   }, [ordered]);
   return ordered;
+}
+
+/**
+ * Applies `useAppendOnlyMarkers` to everything drawn on one map. The order has to hold across all
+ * children, so routes and arrows belong in here as well. Fragments are not looked into.
+ */
+export function AppendOnlyMapChildren({ children }: { children: React.ReactNode }) {
+  const elements = useMemo(
+    () => Platform.OS === 'ios' ? React.Children.toArray(children) as MarkerElement[] : [],
+    [children]
+  );
+  const ordered = useAppendOnlyMarkers(elements);
+  return Platform.OS === 'ios' ? ordered : children;
 }

@@ -2,7 +2,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 import { Image, Platform, StyleSheet, View } from 'react-native';
 
-import MapView, { Marker } from '@/components/maps/map-primitives.native';
+import MapView, { Marker, Polyline } from '@/components/maps/map-primitives.native';
 
 let mockMapsBlocked = false;
 const mockRecord = jest.fn();
@@ -103,6 +103,7 @@ it.each([
   ['selected', 66, { image: baseImage, selected: true }],
   ['selected group', 66, { selected: true, children: <View /> }],
   ['group', 56, { children: <View /> }],
+  ['tour badge', 62, { appendOnly: 62, children: <View /> }],
   ['external place', 0, { pinType: undefined, pinColor: '#8d5f34' }],
 ])('takes up no space in an append-only list: %s', (_name, height, props) => {
   const view = render(<Marker coordinate={coordinate} pinType="regular" appendOnly {...props} />);
@@ -117,4 +118,14 @@ it('keeps the layout of append-only markers on Android', () => {
   jest.replaceProperty(Platform, 'OS', 'android');
   const view = render(<Marker coordinate={coordinate} pinType="regular" appendOnly><View /></Marker>);
   expect(StyleSheet.flatten(view.getByTestId('native-marker').props.style) ?? {}).toEqual({});
+});
+
+// React Native lists static children first, so a mixed list would insert new markers before the lines.
+it('positions lines like append-only markers on iOS only', () => {
+  const line = <Polyline testID="line" coordinates={[coordinate]} />;
+  const view = render(line);
+  expect(StyleSheet.flatten(view.getByTestId('line').props.style)).toMatchObject({ position: 'static', height: 0 });
+  view.unmount();
+  jest.replaceProperty(Platform, 'OS', 'android');
+  expect(StyleSheet.flatten(render(line).getByTestId('line').props.style) ?? {}).toEqual({});
 });

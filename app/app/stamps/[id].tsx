@@ -144,20 +144,20 @@ const STAMP_OVERVIEW_FILTERS_TO_SYNC_AFTER_VISIT: StampOverviewFilter[] = [
 
 const emptyNearbyStampsIllustration = require('@/assets/images/buddy/telescope.png');
 
-function formatDistance(distanceKm: number | null) {
+function formatDistance(distanceKm: number | null, isStraightLine = false) {
   if (distanceKm === null) {
     return '';
   }
 
-  return `${distanceKm.toFixed(1).replace('.', ',')} km`;
+  return `${distanceKm.toFixed(1).replace('.', ',')} km${isStraightLine ? ' Luftlinie' : ''}`;
 }
 
-function formatDistanceMeters(distanceMeters: number | null) {
+function formatDistanceMeters(distanceMeters: number | null, isStraightLine = false) {
   if (distanceMeters === null) {
     return '';
   }
 
-  return formatDistance(distanceMeters / 1000);
+  return formatDistance(distanceMeters / 1000, isStraightLine);
 }
 
 function formatDuration(durationMinutes: number | null) {
@@ -219,23 +219,12 @@ function haversineDistanceKm(
   return EARTH_RADIUS_KM * centralAngle;
 }
 
-function estimateDurationMinutes(distanceKm: number) {
-  const WALKING_SPEED_KMH = 4.6;
-  if (!Number.isFinite(distanceKm) || distanceKm <= 0) {
-    return 1;
-  }
-
-  return Math.max(1, Math.round((distanceKm / WALKING_SPEED_KMH) * 60));
-}
-
 function createOfflineRouteToStampMetrics(distanceKm: number) {
   const safeDistanceKm = Number.isFinite(distanceKm) ? Math.max(distanceKm, 0) : 0;
-  const durationMinutes = estimateDurationMinutes(safeDistanceKm);
   return {
     distanceMeters: Math.round(safeDistanceKm * 1000),
-    durationSeconds: Math.max(60, durationMinutes * 60),
-    elevationGainMeters: 0,
-    elevationLossMeters: 0,
+    elevationGainMeters: null,
+    elevationLossMeters: null,
   };
 }
 
@@ -2149,7 +2138,7 @@ function StampDetailContent() {
                           <View style={styles.rowBody}>
                             <Text style={styles.rowTitle}>Aktuelle Position</Text>
                             <Text style={styles.rowMeta}>
-                              {formatDistanceMeters(routeToCurrentPosition.distanceMeters)}
+                              {formatDistanceMeters(routeToCurrentPosition.distanceMeters, hasOfflineRouteFallback)}
                               {formatElevationSummary(
                                 routeToCurrentPosition.elevationGainMeters,
                                 routeToCurrentPosition.elevationLossMeters
@@ -2209,7 +2198,7 @@ function StampDetailContent() {
                             <View style={styles.rowBody}>
                               <Text style={styles.rowTitle}>{parking.name}</Text>
                               <Text style={styles.rowMeta}>
-                                {formatDistance(parking.distanceKm)}
+                                {formatDistance(parking.distanceKm, parking.isStraightLine)}
                                 {parking.durationMinutes ? ` • ${formatDuration(parking.durationMinutes)}` : ''}
                                 {formatElevationSummary(parking.elevationGainMeters, parking.elevationLossMeters)}
                               </Text>
@@ -2257,7 +2246,7 @@ function StampDetailContent() {
                               </Text>
                               <StampNoticeBadge value={neighbor.activeNotices} />
                               <Text style={styles.rowMeta}>
-                                {formatDistance(neighbor.distanceKm)}
+                                {formatDistance(neighbor.distanceKm, neighbor.isStraightLine)}
                                 {neighbor.durationMinutes ? ` • ${formatDuration(neighbor.durationMinutes)}` : ''}
                                 {formatElevationSummary(neighbor.elevationGainMeters, neighbor.elevationLossMeters)}
                               </Text>
