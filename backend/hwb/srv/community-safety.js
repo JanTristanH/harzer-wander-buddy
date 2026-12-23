@@ -41,14 +41,17 @@ async function visibleStampingOwnerIds(req, ids) {
 const PRIVATE_PATHS = ['Stampings', 'StampNotes'];
 function usesPrivatePath(node) {
   if (!node || typeof node !== 'object') return false;
-  if (Array.isArray(node.ref) && node.ref.some(step => PRIVATE_PATHS.includes(step?.id ?? step))) return true;
+  if (Array.isArray(node.ref) && node.ref.some(step => PRIVATE_PATHS.includes(String(step?.id ?? step).split('.').at(-1)))) return true;
   return Object.values(node).some(usesPrivatePath);
 }
 function hasUncheckedPrivatePath({ query, target }) {
   const { from, columns = [], ...rest } = query.SELECT;
-  // The path to the target itself is checked by the target's own read handler.
-  const source = from.ref ? from.ref.map(step => step.where) : from;
-  const remaining = columns.map(column => target?.name === 'api.Stampboxes' && column.expand &&
+  // Only the target itself, the last step, is checked by its own read handler.
+  const source = from.ref ? [{ ref: from.ref.slice(0, -1) }, from.ref.map(step => step.where)] : from;
+  // The Stampboxes handler removes foreign rows after the query. Options such as $filter or
+  // $count would already have used them, so only a plain expansion with $select is allowed.
+  const isPlainExpand = column => column.expand && Object.keys(column).every(key => key === 'ref' || key === 'expand');
+  const remaining = columns.map(column => target?.name === 'api.Stampboxes' && isPlainExpand(column) &&
     column.ref?.length === 1 && PRIVATE_PATHS.includes(column.ref[0]) ? { ...column, ref: undefined } : column);
   return [source, remaining, rest].some(usesPrivatePath);
 }

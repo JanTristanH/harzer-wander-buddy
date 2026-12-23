@@ -149,6 +149,8 @@ test('an account takeover merges primary booklets and keeps the others', async (
 
 test('visits and notes of others cannot be probed through filters, sorting or nested expansions', async () => {
   const other = "s/createdBy eq 'friend'";
+  const leaks = [];
+  const [foreign] = await db.run(SELECT.from('hwb.db.Stampings').where({ createdBy: 'friend', booklet_ID: uuid(501) }));
   for (const path of [
     `Stampboxes?$filter=Stampings/any(s:${other})`,
     `Stampboxes?$filter=Stampings/any(s:s/booklet_ID eq ${uuid(501)})`,
@@ -158,7 +160,14 @@ test('visits and notes of others cannot be probed through filters, sorting or ne
     'NeighborsStampStamp?$top=1&$expand=neighborStamp($expand=Stampings)',
     'Stampings?$expand=stamp($expand=Stampings)',
     `Stampboxes(${uuid(1)})/Stampings?$filter=stamp/Stampings/any(s:${other})`,
-  ]) assert.equal((await call(path)).status, 400, path);
+    `Stampboxes(${uuid(14)})?$expand=Stampings($filter=createdBy eq 'friend';$count=true)`,
+    `Stampboxes(${uuid(14)})?$expand=Stampings($count=true)`,
+    `Stampboxes(${uuid(14)})?$expand=Stampings($orderby=createdBy;$top=1)`,
+    `Stampings(${foreign.ID})/stamp`,
+    `Stampboxes(${uuid(14)})/Stampings(${foreign.ID})/stamp`,
+    `Stampings(${foreign.ID})/stamp/Stampings`,
+  ]) leaks.push(...((await call(path)).status === 400 ? [] : [path]));
+  assert.deepEqual(leaks, []);
   await ok('Stampboxes?$top=1&$expand=Stampings($select=ID,createdBy),StampNotes');
   await ok(`Stampboxes(${uuid(1)})/Stampings`);
 });
