@@ -68,6 +68,8 @@ it('keeps the region, markers, selection and route when the network goes away an
   expect(view.queryByTestId('online-map')).toBeNull();
   await fireEvent(view.getByTestId('offline-map-surface'), 'layout', { nativeEvent: { layout: { width: 400, height: 800 } } });
   await wait(0);
+  // A SurfaceView leaves black or gray edges on Android once the online map is back.
+  expect(view.getByTestId('offline-map').props.androidView).toBe('texture');
   const { center, zoom } = view.getByTestId('camera').props.initialViewState;
   expect(center).toEqual([expect.closeTo(moved.longitude), expect.closeTo(moved.latitude)]);
   // A live change folds an open sheet, so the new map must not report its own start as one.
