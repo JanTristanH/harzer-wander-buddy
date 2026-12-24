@@ -1,5 +1,42 @@
 # Changelog
 
+## [3.7.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.6.0...cap-v3.7.0) (2026-12-24)
+
+
+### Features
+
+* abgeschlossene Meldungen nach 12 Monaten löschen und unbegründete ohne Maßnahme abschließen ([#416](https://github.com/JanTristanH/harzer-wander-buddy/issues/416)) ([b04a756](https://github.com/JanTristanH/harzer-wander-buddy/commit/b04a7565d25c4841e661cc8cbc02ff6b7244e581))
+* **app:** Besuchsdatum mehrerer Stempelstellen gemeinsam ändern ([#400](https://github.com/JanTristanH/harzer-wander-buddy/issues/400)) ([f072243](https://github.com/JanTristanH/harzer-wander-buddy/commit/f0722430df9bdf2237ad373b103dd45ccaa907ab))
+* **app:** Mehrere eigene Fotos je Stempelstelle zeigen und pflegen ([#391](https://github.com/JanTristanH/harzer-wander-buddy/issues/391)) ([763c8f9](https://github.com/JanTristanH/harzer-wander-buddy/commit/763c8f945af8b671b7094777fbdeb96a7d466151))
+* **app:** Unabhängigkeit von der Harzer Wandernadel klarstellen ([#452](https://github.com/JanTristanH/harzer-wander-buddy/issues/452)) ([ebfa331](https://github.com/JanTristanH/harzer-wander-buddy/commit/ebfa331d04a4f64d7b679ed2dcf2185eb4601544))
+* Freiwillige Newsletter-Einwilligung in Onboarding und Profil anbieten ([#419](https://github.com/JanTristanH/harzer-wander-buddy/issues/419)) ([8104e52](https://github.com/JanTristanH/harzer-wander-buddy/commit/8104e52df3a3e31af45f25a76a557ec0622e6590))
+* Mehrere Stempelhefte mit Primärheft verwalten ([#430](https://github.com/JanTristanH/harzer-wander-buddy/issues/430)) ([d6fbd56](https://github.com/JanTristanH/harzer-wander-buddy/commit/d6fbd56151f86f70cf2c88e280248ef52a44e7fe))
+* Moderationsentscheidungen begründen und per E-Mail zustellen ([#421](https://github.com/JanTristanH/harzer-wander-buddy/issues/421)) ([e74a0a9](https://github.com/JanTristanH/harzer-wander-buddy/commit/e74a0a9b35000b6de350486ad9392a9d3fc4809a))
+
+
+### Bug Fixes
+
+* **app:** Luftlinien auch in Stempelliste, Toursuche und Routenabfrage kennzeichnen ([#428](https://github.com/JanTristanH/harzer-wander-buddy/issues/428)) ([948fd10](https://github.com/JanTristanH/harzer-wander-buddy/commit/948fd10f4097c24ae7e76b09b94fa3239d20e5f3))
+* **app:** Neue Tour nach einem Funkloch wieder ohne Neustart anlegen ([#455](https://github.com/JanTristanH/harzer-wander-buddy/issues/455)) ([296e1bd](https://github.com/JanTristanH/harzer-wander-buddy/commit/296e1bd300da0f644362b603f8be57458c7cdf29))
+* **app:** Themenfilter für Grenzweg und Hexen-Stieg vollständig anzeigen ([#377](https://github.com/JanTristanH/harzer-wander-buddy/issues/377)) ([22b9b50](https://github.com/JanTristanH/harzer-wander-buddy/commit/22b9b50fa6c7c118282fc4e28c911b0ea390dad8))
+* **cap:** Alte Abzeichenfotos aus der abgelösten Oberfläche entfernen ([#453](https://github.com/JanTristanH/harzer-wander-buddy/issues/453)) ([025e593](https://github.com/JanTristanH/harzer-wander-buddy/commit/025e593a463ec38820a8c92fd324c986c0ce0b79))
+* **cap:** Backend bleibt bei fehlerhaften Einzelanfragen erreichbar ([#438](https://github.com/JanTristanH/harzer-wander-buddy/issues/438)) ([5ccdb04](https://github.com/JanTristanH/harzer-wander-buddy/commit/5ccdb04ac2feec3fc1f30d44355a6b96a13262fb))
+* **cap:** Entfernung auch ohne Höhendaten liefern und unbekannte Höhenmeter weglassen ([#442](https://github.com/JanTristanH/harzer-wander-buddy/issues/442)) ([36ea72a](https://github.com/JanTristanH/harzer-wander-buddy/commit/36ea72a4bddb8d38aba5c98476c3eef88a49361a))
+* **cap:** Fahrtketten vor Ausgabe automatischer Touren durch Google-Direktfahrten ersetzen ([#385](https://github.com/JanTristanH/harzer-wander-buddy/issues/385)) ([6aa2f14](https://github.com/JanTristanH/harzer-wander-buddy/commit/6aa2f146f3d77c372c7e1454b1de595af4d4c075))
+* **cap:** Fehlende Bildnachweise der Stempelstellen ergänzen ([#454](https://github.com/JanTristanH/harzer-wander-buddy/issues/454)) ([94ee782](https://github.com/JanTristanH/harzer-wander-buddy/commit/94ee7825a31178962f767553ffb44193fc83cafd))
+* **cap:** Google-Maps-Kontingent vor Verbrauch durch einzelne Konten schützen ([#440](https://github.com/JanTristanH/harzer-wander-buddy/issues/440)) ([8286cf4](https://github.com/JanTristanH/harzer-wander-buddy/commit/8286cf4e1c3d647971bffb0428acbfed204b3725))
+* **cap:** Sonderstempel Europa-Rosarium Sangerhausen ergänzen ([#396](https://github.com/JanTristanH/harzer-wander-buddy/issues/396)) ([224c65a](https://github.com/JanTristanH/harzer-wander-buddy/commit/224c65ab13e5f48f9f0545f7263f9678227ef310))
+* **cap:** Update-Kennung von Expo in der Datenschutzerklärung nennen ([#435](https://github.com/JanTristanH/harzer-wander-buddy/issues/435)) ([cbc10e5](https://github.com/JanTristanH/harzer-wander-buddy/commit/cbc10e5fb4cb44901e60854b1676204360598f07))
+* Unvollständige Höhenmeter von Touren als Mindestwert anzeigen ([#451](https://github.com/JanTristanH/harzer-wander-buddy/issues/451)) ([36b317c](https://github.com/JanTristanH/harzer-wander-buddy/commit/36b317c64198698e5b1b8fb76fd66ebd63e6e3ac))
+
+
+### Performance Improvements
+
+* **cap:** Anmeldeprüfung jeder Anfrage in einer Transaktion bündeln ([#459](https://github.com/JanTristanH/harzer-wander-buddy/issues/459)) ([7371b2f](https://github.com/JanTristanH/harzer-wander-buddy/commit/7371b2f3ca133f6d14eaf7b786758bf8939f0f8f))
+* **cap:** Tourenvorschläge mit mehr neuen Stempeln schneller berechnen ([#461](https://github.com/JanTristanH/harzer-wander-buddy/issues/461)) ([e5def78](https://github.com/JanTristanH/harzer-wander-buddy/commit/e5def78e050e0a20010841278d5d83875a331e74))
+* **cap:** Umgerechnete Bilder für alle Betrachter wiederverwenden ([#458](https://github.com/JanTristanH/harzer-wander-buddy/issues/458)) ([e44091c](https://github.com/JanTristanH/harzer-wander-buddy/commit/e44091c35164b01f12227e800720e19f1ebbeec8))
+* **cap:** Unveränderliche Web-Assets vorkomprimiert ausliefern ([2dc7a24](https://github.com/JanTristanH/harzer-wander-buddy/commit/2dc7a246e6698c69a7b2691112e8479fa0bbd51a))
+
 ## [3.6.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.5.0...cap-v3.6.0) (2026-12-22)
 
 
