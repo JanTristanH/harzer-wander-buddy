@@ -17,6 +17,7 @@ import { useOfflineMaps } from '@/lib/offline-map-store';
 import { isCoveredByPacks, OFFLINE_MAP_MAX_ZOOM } from '@/lib/offline-maps';
 import {
   describeParkingLocation,
+  parkingLabel,
   regularStampPoints,
   type LocatedPoint,
   type ParkingSuggestion,
@@ -131,7 +132,7 @@ export function ParkingMap({ suggestions, points, isOffline, onChoose }: Parking
         return (
           <Marker
             key={`${point.ID}:${asPin ? 'pin' : 'dot'}`}
-            accessibilityLabel={`${point.name}, ${describeParkingLocation(suggestion)}`}
+            accessibilityLabel={parkingLabel(suggestion)}
             pinType="parking"
             {...(asPin ? pinProps('parking', 'P') : dotProps())}
             appendOnly
@@ -182,11 +183,10 @@ export function ParkingMap({ suggestions, points, isOffline, onChoose }: Parking
           </View>
         </Pressable>
       </View>
-      <Modal animationType="fade" onRequestClose={close} visible={expanded}>
+      <Modal accessibilityLabel="Parkplatzkarte" animationType="fade" onRequestClose={close} visible={expanded}>
         <View style={styles.full}>
           <MapView
             attributionPlacement="below-zoom"
-            controlsAtTop
             initialRegion={region}
             mapPadding={{ top: insets.top, right: 0, bottom: 0, left: 0 }}
             onRegionChangeComplete={(next) => setDetailed(next.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA)}
@@ -251,6 +251,8 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#c7d2c3',
     backgroundColor: '#ffffff',
   },
   full: { flex: 1, backgroundColor: BuddyColors.illustration },
@@ -264,6 +266,8 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#c7d2c3',
     backgroundColor: '#ffffff',
   },
   panel: { paddingHorizontal: 24, paddingTop: 16, gap: 10, backgroundColor: '#ffffff' },

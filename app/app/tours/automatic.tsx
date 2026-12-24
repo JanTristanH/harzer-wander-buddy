@@ -43,7 +43,7 @@ import { useAuth } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
 import { HikingStyleChoices } from '@/components/onboarding-plan';
 import { hikingStyleIds, hikingStyles, type HikingStyle } from '@/lib/onboarding-plan';
-import { buildParkingSuggestions, describeParkingLocation, filterParkingSuggestions } from '@/lib/parking-suggestions';
+import { buildParkingSuggestions, describeParkingLocation, filterParkingSuggestions, parkingLabel } from '@/lib/parking-suggestions';
 import { usePointsOfInterestQuery } from '@/lib/queries';
 import { validateTimeBudget } from '@/lib/tour-automation';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
@@ -119,16 +119,12 @@ export default function AutomaticTourScreen() {
   const searchRef = React.useRef<TextInputInstance>(null);
   const keyboardOpen = useKeyboardHeight() > 0;
   const { height: windowHeight } = useWindowDimensions();
-  const revealInput = () => {
-    // iOS and the web reveal the focused field themselves, but not the suggestions below it.
-    const searching = step === 1;
-    if (!contentRef.current || (Platform.OS !== 'android' && !searching)) return;
+  // The platforms reveal the focused search themselves at best, but not the suggestions below it.
+  const revealSearch = () => {
     if (Platform.OS !== 'web' && !keyboardOpen && !Keyboard.isVisible()) return;
-    const input = !searching ? TextInput.State.currentlyFocusedInput()
-      : searchRef.current?.isFocused() ? searchRef.current : null;
-    input?.measureLayout(contentRef.current, (_, y) => {
-      // Leave space for the label above the focused field; the search needs it for its results.
-      scrollRef.current?.scrollTo({ y: Math.max(0, y - (searching ? 12 : 48)), animated: true });
+    if (!contentRef.current || !searchRef.current?.isFocused()) return;
+    searchRef.current.measureLayout(contentRef.current, (_, y) => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
     });
   };
   const stepMotion = useStepMotion(step);
@@ -155,6 +151,7 @@ export default function AutomaticTourScreen() {
   const [parkingMapOpen, setParkingMapOpen] = useState(false);
   const [knownPosition, setKnownPosition] = useState<Coordinate | null>(null);
   const [readingPosition, setReadingPosition] = useState(false);
+  const positionRequested = React.useRef(false);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [audience, setAudience] = useState<'solo' | 'group' | null>(fromOnboarding ? 'solo' : null);
@@ -191,15 +188,19 @@ export default function AutomaticTourScreen() {
   const parkingLoading = (pointsPending && !isOffline) || readingPosition;
   const parking = parkingLoading ? [] : matchingParking.slice(0, PARKING_SUGGESTION_COUNT);
   const findKnownPosition = () => {
-    // Asked once per visit of this step, whether the list or the map opens first.
-    if (knownPosition || needsParking) return;
-    // A late position is dropped: the list must not reorder under the finger.
+    // Asked once, whether the list or the map opens first.
+    if (positionRequested.current) return;
+    positionRequested.current = true;
     setReadingPosition(true);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A late position is dropped: the list must not reorder under the finger.
     void Promise.race([
       readKnownPosition(),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), KNOWN_POSITION_TIMEOUT_MS)),
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), KNOWN_POSITION_TIMEOUT_MS); }),
     ]).then((position) => {
-      setKnownPosition((current) => position ?? current);
+      clearTimeout(timer);
+      // "Meinen Standort verwenden" may have found a fresher one meanwhile.
+      setKnownPosition((current) => current ?? position);
       setReadingPosition(false);
     });
   };
@@ -399,10 +400,10 @@ export default function AutomaticTourScreen() {
           )}
           <Animated.ScrollView style={stepMotion}
             ref={scrollRef}
-            onLayout={revealInput}
+            onLayout={revealSearch}
             onContentSizeChange={() => {
               // Suggestions grow below the search field, behind the footer and keyboard.
-              revealInput();
+              revealSearch();
               if (Date.now() > revealOptionsUntil.current) return;
               scrollRef.current?.scrollToEnd({ animated: false });
             }}
@@ -487,7 +488,7 @@ export default function AutomaticTourScreen() {
                     <Pressable
                       key={suggestion.point.ID}
                       accessibilityRole="button"
-                      accessibilityLabel={`${suggestion.point.name}, ${describeParkingLocation(suggestion)}`}
+                      accessibilityLabel={parkingLabel(suggestion)}
                       onPress={() => chooseStart({
                         name: suggestion.point.name,
                         latitude: suggestion.point.latitude,

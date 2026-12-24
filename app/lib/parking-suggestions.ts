@@ -75,3 +75,8 @@ export function describeParkingLocation({ nearestStamp, stampKm, distanceKm }: P
   if (distanceKm !== null) return [formatStraightLine(distanceKm), stamp].filter(Boolean).join(' · ');
   return stamp ? `${stamp}, ${formatStraightLine(stampKm)}` : '';
 }
+
+/** Screen reader label of a parking spot in the list and on the map. */
+export function parkingLabel(suggestion: ParkingSuggestion) {
+  return [suggestion.point.name, describeParkingLocation(suggestion)].filter(Boolean).join(', ');
+}
