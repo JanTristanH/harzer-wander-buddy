@@ -346,12 +346,6 @@ export default function StampsScreen() {
   useEffect(() => {
     if (!widensType) setKeepRegularOnly(false);
   }, [widensType]);
-  const chooseStampType = useCallback((type: StampTypeFilter) => {
-    setStampType(type);
-    setKeepRegularOnly(type === 'regular' && widensType);
-    setStampTheme('');
-    setSwipedStampId(null);
-  }, [widensType]);
   const [locationState, setLocationState] = useState<LocationState>('idle');
   const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
@@ -420,6 +414,16 @@ export default function StampsScreen() {
     setRemovalPlan([]);
     setRedatePlan(null);
   }, []);
+
+  const chooseStampType = useCallback((type: StampTypeFilter) => {
+    setSwipedStampId(null);
+    if (type === shownType) return;
+    setStampType(type);
+    setKeepRegularOnly(type === 'regular' && widensType);
+    setStampTheme('');
+    // stampType stays 'regular' when a search is narrowed, so the filter effect below would miss it.
+    cancelSelection();
+  }, [cancelSelection, shownType, widensType]);
 
   useEffect(() => {
     if (!isAuthenticated) cancelSelection();
@@ -1212,7 +1216,7 @@ export default function StampsScreen() {
               accessibilityRole="button"
               accessibilityState={{ selected: isActive }}
               aria-pressed={isActive}
-              onPress={() => chooseStampType(isSpecial && isActive ? DEFAULT_STAMP_TYPE : key)}
+              onPress={() => chooseStampType(key)}
               style={({ pressed }) => [
                 styles.filterPill,
                 isSpecial && styles.specialFilterPill,

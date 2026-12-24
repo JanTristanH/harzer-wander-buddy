@@ -130,6 +130,21 @@ it('shows missing special stamps of a badge goal', async () => {
   }
 });
 
+it('keeps a selection when search shows all types and ends it when narrowed to regular stamps', async () => {
+  mockStamps.push({ ID: 'special', number: '9901', name: 'Jungborn', stampType: 'special', hasVisited: false });
+  try {
+    await openScreen();
+    await fireEvent.changeText(screen.getByLabelText('Stempelstellen nach Nummer oder Ort suchen'), 'jungborn');
+    await hold('special');
+    await fireEvent.press(screen.getByRole('button', { name: 'Alle Arten', selected: true }));
+    expect(screen.getByText('1 ausgewählt')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Regulär', selected: false }));
+    expect(screen.queryByText('1 ausgewählt')).toBeNull();
+  } finally {
+    mockStamps.pop();
+  }
+});
+
 it('opens details normally, then toggles rows without navigation after holding', async () => {
   await openScreen();
   await fireEvent.press(screen.getByTestId('stamp-list-item-open'));

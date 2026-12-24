@@ -181,7 +181,9 @@ describe('StampsScreen', () => {
       await fireEvent.press(chip('Regulär', false));
       expect(screen.queryByTestId('stamp-list-item-special')).toBeNull();
       expect(screen.getByText('Nur Sonderstempel gefunden')).toBeOnTheScreen();
-      expect(screen.getByRole('button', { name: 'Alle Arten anzeigen' })).toBeOnTheScreen();
+      await fireEvent.press(screen.getByRole('button', { name: 'Alle Arten anzeigen' }));
+      expect(screen.getByTestId('stamp-list-item-special')).toBeOnTheScreen();
+      await fireEvent.press(chip('Regulär', false));
       await search('');
       expect(chip('Regulär', true)).toBeOnTheScreen();
       await search('jungborn');
@@ -192,6 +194,8 @@ describe('StampsScreen', () => {
       mockGuestData([regular, special]);
       await renderScreen();
       await fireEvent.press(chip('Sonderstempel', false));
+      await fireEvent.press(chip('Verlegt', false));
+      await fireEvent.press(chip('Verlegt', true));
       await fireEvent.press(chip('Verlegt', false));
       await search('nichts');
       await fireEvent.press(screen.getByRole('button', { name: 'Suche und Filter zurücksetzen' }));
