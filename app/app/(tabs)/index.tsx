@@ -4,6 +4,7 @@ import { BuddyBackdrop, GrainOverlay } from '@/components/page-shell';
 import { filterFeedback, StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { matchesStampType, regularStampCounts, stampThemes, matchesStampTheme, SPECIAL_STAMP_COLOR, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
+import { useBookletChoice } from '@/lib/booklet-choice';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
 import Feather from '@expo/vector-icons/Feather';
@@ -243,6 +244,7 @@ export default function StampsScreen() {
   const goalStampIds = useMemo(() => badgeGoal ? badgeGoalStampIds(badgeGoal) : null,[badgeGoal]);
   const queryClient = useQueryClient();
   const offlineVisits = useOfflineVisits();
+  const bookletChoice = useBookletChoice();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
   const insets = useSafeAreaInsets();
   const [isBookletScannerOpen, setIsBookletScannerOpen] = useState(false);
@@ -448,7 +450,7 @@ export default function StampsScreen() {
 
   const selectedStamps = stamps.filter((stamp) => selectedIds.includes(stamp.ID));
   const stampableCount = selectedStamps.length;
-  const pendingStampIds = useMemo(() => new Set(offlineVisits.entries.map((entry) => entry.stamp.ID)), [offlineVisits.entries]);
+  const pendingStampIds = useMemo(() => new Set(offlineVisits.entries.filter((entry) => !entry.otherBooklet).map((entry) => entry.stamp.ID)), [offlineVisits.entries]);
   const hasPendingSelection = selectedIds.some((id) => pendingStampIds.has(id));
   const canStamp = Boolean(accessToken && canRecordVisit && (offlineVisits.canRecord || currentUserProfile?.id));
   const canRemove = Boolean(accessToken && currentUserProfile?.id && canPerformWrites);
@@ -468,6 +470,13 @@ export default function StampsScreen() {
     const remove = Boolean(plan);
     if (!accessToken || targetIds.length === 0 || bulkBusyRef.current) return;
     if (remove ? (!canRemove || targetIds.some((id) => pendingStampIds.has(id))) : !canStamp) return;
+    if (!remove && bookletChoice.hasChoice) {
+      setSwipedStampId(null);
+      const chosen = stamps.filter((stamp) => targetIds.includes(stamp.ID));
+      const choice = await bookletChoice.chooseBooklets(chosen);
+      if (choice === 'others') cancelSelection();
+      if (choice !== 'primary' || bulkBusyRef.current) return;
+    }
     bulkBusyRef.current = true;
     setIsBulkBusy(true);
     setSwipedStampId(null);
@@ -545,7 +554,7 @@ export default function StampsScreen() {
         setStampProgress(null);
       }
     }
-  }, [accessToken, canRemove, canStamp, pendingStampIds, isOffline, offlineVisits, stamps, currentUserProfile?.id, logout, queryClient, reducedMotion, selectionMode, showBulkToast]);
+  }, [accessToken, bookletChoice, cancelSelection, canRemove, canStamp, pendingStampIds, isOffline, offlineVisits, stamps, currentUserProfile?.id, logout, queryClient, reducedMotion, selectionMode, showBulkToast]);
 
   const prepareRemoval = useCallback(async (targetIds: string[]) => {
     if (!accessToken || !currentUserProfile?.id || !canRemove || targetIds.some((id) => pendingStampIds.has(id)) || bulkBusyRef.current) return;

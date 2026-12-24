@@ -20,6 +20,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NativeOfflineVisitsProvider } from '@/lib/native-offline-visits';
 import { AppAnnouncementHost } from '@/components/app-announcement-host';
 import { AppUpdatePromptHost } from '@/components/app-update-prompt-host';
+import { BookletChoiceProvider } from '@/components/booklet-choice-provider';
 import { OfflineVisitStatus } from '@/components/offline-visit-status';
 import { PreviewDiagnosticsBridge } from '@/components/preview-diagnostics-bridge';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -186,6 +187,7 @@ export default function RootLayout() {
               <NativeOfflineNotesProvider>
                 <HikingGroupProvider>
                   <OfflineVisitStatus>
+                    <BookletChoiceProvider>
                     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
                       <Stack screenOptions={{ headerShown: false }}>
                         <Stack.Screen name="index" />
@@ -201,6 +203,8 @@ export default function RootLayout() {
                         <Stack.Screen name="tours/[id]/index" />
                         <Stack.Screen name="tours/[id]/edit" />
                         <Stack.Screen name="stamps/[id]" />
+                        <Stack.Screen name="booklets/index" />
+                        <Stack.Screen name="booklets/[id]" />
                         <Stack.Screen name="parking/[id]" />
                         <Stack.Screen name="admin/index" />
                         <Stack.Screen name="admin/announcements" />
@@ -212,6 +216,7 @@ export default function RootLayout() {
                       </Stack>
                       <StatusBar style="dark" />
                     </ThemeProvider>
+                    </BookletChoiceProvider>
                     <WebDocumentBehavior />
                     <PreviewDiagnosticsBridge />
                     <QueryFocusBridge />

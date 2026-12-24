@@ -1,5 +1,5 @@
 const cds = require('@sap/cds');
-const { containsBlockedTerm, BLOCKED_NAME_MESSAGE } = require('./content-filter');
+const { containsBlockedTerm, BLOCKED_NAME_MESSAGE, CONTENT_RESTRICTED_MESSAGE } = require('./content-filter');
 async function blockedUserIds(req) {
   const rows = await cds.tx(req).run(cds.ql.SELECT.from('hwb.db.UserBlocks')
     .where({ fromUser: req.user.id }).or({ toUser: req.user.id }));
@@ -36,6 +36,25 @@ async function visibleStampingOwnerIds(req, ids) {
   const friends = new Set(await mutualFriendIds(req, visible.filter(id => id !== req.user.id)));
   return visible.filter(id => id === req.user.id || friends.has(id));
 }
+// Read handlers narrow direct reads of these entities and their expansion on Stampboxes.
+// Any other path through them (filters, sorting, nested expansions) would run unchecked.
+const PRIVATE_PATHS = ['Stampings', 'StampNotes'];
+function usesPrivatePath(node) {
+  if (!node || typeof node !== 'object') return false;
+  if (Array.isArray(node.ref) && node.ref.some(step => PRIVATE_PATHS.includes(String(step?.id ?? step).split('.').at(-1)))) return true;
+  return Object.values(node).some(usesPrivatePath);
+}
+function hasUncheckedPrivatePath({ query, target }) {
+  const { from, columns = [], ...rest } = query.SELECT;
+  // Only the target itself, the last step, is checked by its own read handler.
+  const source = from.ref ? [{ ref: from.ref.slice(0, -1) }, from.ref.map(step => step.where)] : from;
+  // The Stampboxes handler removes foreign rows after the query. Options such as $filter or
+  // $count would already have used them, so only a plain expansion with $select is allowed.
+  const isPlainExpand = column => column.expand && Object.keys(column).every(key => key === 'ref' || key === 'expand');
+  const remaining = columns.map(column => target?.name === 'api.Stampboxes' && isPlainExpand(column) &&
+    column.ref?.length === 1 && PRIVATE_PATHS.includes(column.ref[0]) ? { ...column, ref: undefined } : column);
+  return [source, remaining, rest].some(usesPrivatePath);
+}
 function registerCommunitySafety(service) {
   const { SELECT, INSERT, DELETE, UPDATE } = cds.ql;
   async function validateTarget(req) {
@@ -68,6 +87,7 @@ function registerCommunitySafety(service) {
     await tx.run(UPDATE('hwb.db.ExternalUsers').set({ name: decisions.MODERATED_PROFILE_NAME, picture: null, pictureAttachment: null,
       ...require('./profile-pictures').PENDING_CLEARED, contentRestricted: true }).where({ ID: report.targetUser }));
     await tx.run(UPDATE('hwb.db.Tours').set({ name: decisions.MODERATED_TOUR_NAME }).where({ createdBy: report.targetUser }));
+    await tx.run(UPDATE('hwb.db.StampBooklets').set({ name: decisions.MODERATED_BOOKLET_NAME }).where({ createdBy: report.targetUser }));
     await tx.run(DELETE.from('hwb.db.Attachments_local').where({ createdBy: report.targetUser }));
     require('./image-cache').invalidateImageCachesAfterCommit(req);
     await tx.run(UPDATE('hwb.db.ContentReports').set({ status: 'resolved' }).where({ ID: report.ID }));
@@ -111,7 +131,7 @@ function registerCommunitySafety(service) {
     const user = await cds.tx(req).run(SELECT.one.from('hwb.db.ExternalUsers').columns('contentRestricted')
       .where({ ID: req.user.id }));
     if (user?.contentRestricted) {
-      return req.reject(403, 'Veröffentlichungen wurden nach einer Moderationsprüfung eingeschränkt. Bitte kontaktiere den Support.');
+      return req.reject(403, CONTENT_RESTRICTED_MESSAGE);
     }
   }
   // Changes the route of a published tour without an UPDATE event on Tours.
@@ -169,10 +189,25 @@ function registerCommunitySafety(service) {
     const ids = await blockedUserIds(req);
     if (ids.length) req.query.where({ [field]: { 'not in': ids } });
   });
+  service.before('READ', '*', req => {
+    if (!req.user.is('admin') && req.query?.SELECT && hasUncheckedPrivatePath(req)) {
+      return req.reject(400, 'Besuche und Notizen können nur direkt abgefragt werden.');
+    }
+  });
   // Visits reveal where and when someone hiked: only the owner and mutual friends may read them.
+  // Visits outside the primary booklet do not count for progress. They are returned only to
+  // their owner, and only when asked for by key or booklet, so older apps keep their numbers.
   service.before('READ', 'Stampings', async req => {
-    if (req.user.is('admin')) return;
-    req.query.where({ createdBy: { in: [req.user.id, ...await mutualFriendIds(req)] } });
+    const { from, where } = req.query.SELECT;
+    const explicit = from.ref?.at(-1).where || JSON.stringify(where ?? []).includes('"booklet_ID"');
+    const admin = req.user.is('admin');
+    const friends = admin ? [] : await mutualFriendIds(req);
+    const primary = { 'booklet_ID': null, or: { 'booklet.primaryOf': { '!=': null } } };
+    if (!admin) req.query.where({ createdBy: { in: [req.user.id, ...friends] } });
+    if (explicit) {
+      if (!admin) req.query.where({ createdBy: req.user.id, or: primary });
+    } else if (admin) req.query.where({ createdBy: { '!=': req.user.id }, or: primary });
+    else req.query.where(primary);
   });
   service.before('CREATE', ['Stampings', 'StampNotes', 'Tours', 'Attachments'], req => {
     req.data.createdBy = req.user.id;

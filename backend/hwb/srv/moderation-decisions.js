@@ -13,6 +13,7 @@ const REASON_MIN = 20;
 const REASON_MAX = 2000;
 const MODERATED_PROFILE_NAME = 'Profil moderiert';
 const MODERATED_TOUR_NAME = 'Tour moderiert';
+const MODERATED_BOOKLET_NAME = 'Heft moderiert';
 
 // Waiting time after the 1st, 2nd, ... attempt; the last failed attempt ends the delivery.
 const RETRY_MINUTES = [1, 5, 30, 120, 360];
@@ -71,11 +72,13 @@ async function moderationEffect(tx, userId) {
   const user = await tx.run(SELECT.one.from('hwb.db.ExternalUsers').columns('name', 'picture', 'pendingPicture', 'contentRestricted')
     .where({ ID: userId }));
   const tours = await count('hwb.db.Tours', { createdBy: userId, name: { '!=': MODERATED_TOUR_NAME } });
+  const booklets = await count('hwb.db.StampBooklets', { createdBy: userId, name: { '!=': MODERATED_BOOKLET_NAME } });
   const images = await count('hwb.db.Attachments_local', { createdBy: userId });
   const affected = [
     user?.name && user.name !== MODERATED_PROFILE_NAME && 'Profilname',
     (user?.picture || user?.pendingPicture) && 'Profilbild',
     tours && (tours === 1 ? 'Name von 1 Tour' : `Namen von ${tours} Touren`),
+    booklets && (booklets === 1 ? 'Name von 1 Stempelheft' : `Namen von ${booklets} Stempelheften`),
     images && (images === 1 ? '1 hochgeladenes Bild' : `${images} hochgeladene Bilder`),
   ].filter(Boolean);
   return { affected, restrictionExisted: !!user?.contentRestricted };
@@ -236,4 +239,4 @@ function startModerationMailWorker() {
 
 module.exports = { mailConfig, validReason, rejectReporterDetails, moderationEffect, recordDecision, recordLift, verifiedAddress, sendWithResend,
   processDeliveries, registerModerationDecisions, startModerationMailWorker,
-  MODERATED_PROFILE_NAME, MODERATED_TOUR_NAME };
+  MODERATED_PROFILE_NAME, MODERATED_TOUR_NAME, MODERATED_BOOKLET_NAME };

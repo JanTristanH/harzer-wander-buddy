@@ -153,6 +153,9 @@ describe('Scoped query invalidation helpers', () => {
       ['badgeAlbum', 'alice', 'alice'],
       ['badge-stamps', 'alice', 's1,s2'],
       ['themeCatalog', 'alice'],
+      ['stamp-booklets', 'alice', 'alice'],
+      ['booklet-visits', 'alice', 'booklet-1'],
+      ['stamp-visits-by-booklet', 'alice', 'stamp-1'],
     ];
 
     const preservedKeys: readonly (readonly unknown[])[] = [

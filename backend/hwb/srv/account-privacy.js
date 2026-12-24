@@ -17,7 +17,7 @@ async function collectMyData(tx, id) {
   result.profile = await tx.run(SELECT.one.from('hwb.db.ExternalUsers').where({ ID: id }));
   result.badgeProfile = await tx.run(SELECT.one.from('hwb.db.BadgeProfiles').where({ userId: id })) ?? null;
   result.AuthIdentities = await tx.run(SELECT.from('hwb.db.AuthIdentities').where({ internalId: id }));
-  for (const name of ['Stampings', 'StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'RouteCalculationRequest', 'PlaceSearchCache']) {
+  for (const name of ['Stampings', 'StampBooklets', 'StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'RouteCalculationRequest', 'PlaceSearchCache']) {
     result[name] = await tx.run(SELECT.from(`hwb.db.${name}`).where({ createdBy: id }));
   }
   result.Friendships = await tx.run(SELECT.from('hwb.db.Friendships')
@@ -67,7 +67,7 @@ async function eraseMyData(tx, id, externalIdentity = true) {
     .where({ tour_ID: { in: tours.map(tour => tour.ID) } }));
   await tx.run(DELETE.from('hwb.db.PendingFriendshipRequests').where({ fromUser_ID: id }).or({ toUser_ID: id }));
   await tx.run(DELETE.from('hwb.db.Friendships').where({ fromUser_ID: id }).or({ toUser_ID: id }).or({ createdBy: id }));
-  for (const name of ['Stampings', 'StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'RouteCalculationRequest']) {
+  for (const name of ['Stampings', 'StampBooklets', 'StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'RouteCalculationRequest']) {
     await tx.run(DELETE.from(`hwb.db.${name}`).where({ createdBy: id }));
   }
   // Scrub audit fields in shared/admin records changed by the deleted user.

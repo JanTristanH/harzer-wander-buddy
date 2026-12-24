@@ -42,7 +42,7 @@ const deliver = (minutes, send, lookup = async () => 'person@example.org') => de
 
 before(async () => { await server; });
 beforeEach(async () => {
-  for (const name of [DECISIONS, 'hwb.db.ContentReports', 'hwb.db.Tours']) await DELETE.from(name);
+  for (const name of [DECISIONS, 'hwb.db.ContentReports', 'hwb.db.Tours', 'hwb.db.StampBooklets']) await DELETE.from(name);
   await UPSERT.into('hwb.db.ExternalUsers').entries([
     { ID: 'offender', name: 'Anstößiger Name', email: 'offender@example.org', contentRestricted: false },
     { ID: 'reporter', name: 'Rita Melder', email: 'rita@example.org' }, { ID: 'admin', name: 'Admin' }]);
@@ -101,8 +101,9 @@ test('a repeated moderation claims only what it did', async () => {
   }
   // Content from before an account takeover, on an account that is already restricted.
   await INSERT.into('hwb.db.Tours').entries({ ID: cds.utils.uuid(), name: 'A', createdBy: 'offender' });
+  await INSERT.into('hwb.db.StampBooklets').entries(['B', 'C'].map(name => ({ ID: cds.utils.uuid(), name, createdBy: 'offender' })));
   const leftover = await moderate();
-  assert.deepEqual([leftover.affected, leftover.existed], ['Name von 1 Tour', true]);
+  assert.deepEqual([leftover.affected, leftover.existed], ['Name von 1 Tour\nNamen von 2 Stempelheften', true]);
   assert.match(leftover.mail.text, removed);
   assert.match(leftover.mail.text, kept);
   // Nothing to remove, but newly restricted.
@@ -175,9 +176,12 @@ test('the mail names what the restriction blocks, its duration and the legal rem
   await UPSERT.into('hwb.db.ExternalUsers').entries({ ID: 'offender', name: 'Profil moderiert', contentRestricted: true });
   const tourId = cds.utils.uuid();
   await INSERT.into('hwb.db.Tours').entries({ ID: tourId, name: 'Tour moderiert', createdBy: 'offender' });
+  const bookletId = cds.utils.uuid();
+  await INSERT.into('hwb.db.StampBooklets').entries({ ID: bookletId, name: 'Heft moderiert', createdBy: 'offender' });
   for (const [method, path, body] of [['PATCH', "Users('offender')", { name: 'Neu' }], ['PATCH', "Users('offender')", { picture: null }],
     ['POST', 'Tours', { ID: cds.utils.uuid(), name: 'Neu' }], ['PATCH', `Tours(${tourId})`, { name: 'Neu' }],
     ['POST', 'updateTourByPOIList', { TourID: tourId, POIList: 'a;b' }],
+    ['POST', 'createStampBooklet', { name: 'Neu' }], ['POST', 'renameStampBooklet', { ID: bookletId, name: 'Neu' }],
     ['POST', 'Attachments', { ID: cds.utils.uuid(), filename: 'a.png', mimeType: 'image/png' }]]) {
     assert.equal((await call(path, 'offender', body, method)).status, 403, `${method} ${path}`);
   }

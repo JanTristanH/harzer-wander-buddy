@@ -603,6 +603,33 @@ service api @(requires: 'authenticated-user') {
         }
     ])                                        as projection on db.Stampings;
 
+    // Written only through the actions below.
+    @readonly
+    @restrict: [{
+        grant: 'READ',
+        where: 'createdBy = $user'
+    }]
+    entity StampBooklets                      as projection on db.StampBooklets;
+
+    type StampBookletSummary {
+        ID           : UUID;
+        name         : String(60);
+        isPrimary    : Boolean;
+        visitedCount : Integer; // different regular stamps, as in getUsersProgress
+        totalCount   : Integer;
+        firstVisitAt : Timestamp;
+        lastVisitAt  : Timestamp;
+    }
+
+    // Own booklets, or those of a mutual friend. The primary booklet comes first.
+    function getStampBooklets(userId : String)                         returns many StampBookletSummary;
+    // The client chooses the ID, so a retry after a lost response creates no second booklet.
+    action   createStampBooklet(ID : UUID, name : String, isPrimary : Boolean) returns UUID;
+    action   renameStampBooklet(ID : UUID, name : String);
+    action   setPrimaryStampBooklet(ID : UUID);
+    // Deletes the stamps in the booklet as well. The primary booklet cannot be deleted.
+    action   deleteStampBooklet(ID : UUID);
+
     entity StampNotes @(restrict: [
         {
             grant: 'READ',

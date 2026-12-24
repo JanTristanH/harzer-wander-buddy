@@ -17,6 +17,9 @@ import {
   deleteTour,
   fetchInactiveStampPointsOfInterest,
   fetchPendingNoticeCount,
+  fetchBookletVisits,
+  fetchStampBooklets,
+  fetchStampVisitsByBooklet,
   fetchThemeCatalog,
   fetchParkingDetail,
   fetchParkingSpots,
@@ -49,6 +52,7 @@ import {
   type RouteToStampFromPositionData,
   type StampboxFetchMode,
   type StampDetailData,
+  type StampBooklet,
   type Stampbox,
   type Tour,
   type TourPathEntry,
@@ -430,6 +434,12 @@ export const queryKeys = {
       stampId ?? 'unknown',
       canonicalGroupSignature(userId, groupUserIds),
     ] as const,
+  stampBooklets: (userId?: string, ownerId?: string) =>
+    ['stamp-booklets', userId ?? 'anonymous', ownerId ?? userId ?? 'anonymous'] as const,
+  bookletVisits: (userId?: string, bookletId?: string) =>
+    ['booklet-visits', userId ?? 'anonymous', bookletId ?? 'unknown'] as const,
+  stampVisitsByBooklet: (userId?: string, stampId?: string) =>
+    ['stamp-visits-by-booklet', userId ?? 'anonymous', stampId ?? 'unknown'] as const,
   parkingDetail: (userId: string | undefined, parkingId: string | undefined) =>
     ['parking-detail', userId ?? 'anonymous', parkingId ?? 'unknown'] as const,
   routeToStampFromPosition: (
@@ -1352,5 +1362,45 @@ export function useThemeCatalogQuery() {
     queryKey: ['themeCatalog', claims?.sub],
     enabled: Boolean(accessToken && isAuthenticated),
     queryFn: () => authorizedRequest(fetchThemeCatalog),
+  });
+}
+
+const BOOKLET_REFETCH_OPTIONS = { ...REMOTE_VISIT_REFETCH_OPTIONS, staleTime: 5 * 60 * 1000 } as const;
+
+/** Own booklets, or those of a friend when an ID is given. */
+export function useStampBookletsQuery(friendId?: string, enabled = true) {
+  const claims = useIdTokenClaims<AuthClaims>();
+  const { accessToken, isAuthenticated } = useAuth();
+  const authorizedRequest = useAuthorizedRequest();
+  return useQuery<StampBooklet[]>({
+    ...BOOKLET_REFETCH_OPTIONS,
+    queryKey: queryKeys.stampBooklets(claims?.sub, friendId),
+    enabled: enabled && Boolean(accessToken && isAuthenticated && claims?.sub),
+    queryFn: () => authorizedRequest((token) => fetchStampBooklets(token, friendId)),
+  });
+}
+
+export function useBookletVisitsQuery(bookletId?: string) {
+  const claims = useIdTokenClaims<AuthClaims>();
+  const { accessToken, isAuthenticated } = useAuth();
+  const authorizedRequest = useAuthorizedRequest();
+  return useQuery({
+    ...BOOKLET_REFETCH_OPTIONS,
+    queryKey: queryKeys.bookletVisits(claims?.sub, bookletId),
+    enabled: Boolean(bookletId && accessToken && isAuthenticated && claims?.sub),
+    queryFn: () => authorizedRequest((token) => fetchBookletVisits(token, bookletId!)),
+  });
+}
+
+/** Latest visit to a stamp per booklet ID. Only needed by people with several booklets. */
+export function useStampVisitsByBookletQuery(stampId?: string, enabled = true) {
+  const claims = useIdTokenClaims<AuthClaims>();
+  const { accessToken, isAuthenticated } = useAuth();
+  const authorizedRequest = useAuthorizedRequest();
+  return useQuery({
+    ...BOOKLET_REFETCH_OPTIONS,
+    queryKey: queryKeys.stampVisitsByBooklet(claims?.sub, stampId),
+    enabled: enabled && Boolean(stampId && accessToken && isAuthenticated && claims?.sub),
+    queryFn: () => authorizedRequest((token) => fetchStampVisitsByBooklet(token, stampId!, claims!.sub!)),
   });
 }

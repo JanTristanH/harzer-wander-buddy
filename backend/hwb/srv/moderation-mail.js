@@ -19,7 +19,7 @@ const MAILS = {
         : `Am ${date} hat ein Administrator dein Konto nach einer Meldung für weitere Veröffentlichungen gesperrt. Dabei wurden keine Inhalte entfernt oder ersetzt.`;
     },
     consequences: [
-      'Du kannst deinen Profilnamen nicht mehr ändern und dein Profilbild weder ändern noch neu einreichen. Außerdem kannst du keine neuen Touren anlegen, eigene Touren nicht mehr ändern und keine Bilder hochladen.',
+      'Du kannst deinen Profilnamen nicht mehr ändern und dein Profilbild weder ändern noch neu einreichen. Außerdem kannst du keine neuen Touren oder Stempelhefte anlegen, eigene Touren nicht mehr ändern, eigene Stempelhefte nicht mehr umbenennen und keine Bilder hochladen.',
       'Die Sperre gilt nur für dieses Konto und in der ganzen App. Sie hat kein Enddatum und gilt, bis ein Administrator sie aufhebt.',
       'Ist deine Beschwerde berechtigt, kann ein Administrator die Sperre aufheben. Entfernte Bilder und ersetzte Namen werden dadurch nicht wiederhergestellt.',
       'Du kannst dich weiterhin anmelden. Deine Stempelbesuche und privaten Notizen bleiben erhalten.',

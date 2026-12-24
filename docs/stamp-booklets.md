@@ -1,0 +1,34 @@
+# Mehrere Stempelhefte
+
+Wer mehr als ein Stempelheft führt, legt im Profil unter „Stempel“ → „Meine Hefte“ weitere an. Genau eines ist das **Primärheft**. Nicht zu verwechseln mit den Themenheften (`ThemeCollections`), einem gemeinsamen Katalog.
+
+Mehrere Hefte sind **optional**: Mit nur einem Heft fragt die App beim Stempeln nichts, zeigt keine Heftrollen und bietet weitere Hefte nur als letzten, als optional markierten Eintrag im Profil an. Das Onboarding erwähnt sie nicht.
+
+## Was welches Heft bestimmt
+
+| Bereich | Quelle |
+| --- | --- |
+| Karte, Stempelliste, Profil, Besuchszähler, Touren, Themenhefte | eigenes Primärheft |
+| Stempelvergleich, Freundesliste, Gruppenfortschritt | Primärheft jeder Person |
+| Gruppenstempel | landen im Primärheft jeder Person |
+| Abzeichen | jedes Heft für sich; einmal verdient bleibt verdient, solange das Heft existiert |
+| Heftansicht | das geöffnete Heft |
+
+Freunde sehen Name und Fortschritt aller Hefte, einzelne Stempel aber nur aus dem Primärheft. Heftnamen werden wie Tournamen moderiert.
+
+## Datenmodell
+
+- `StampBooklets.primaryOf` enthält beim Primärheft die Nutzer-ID, sonst `null`. Ein eindeutiger Index verhindert zwei Primärhefte.
+- `Stampings.booklet` ohne Wert bedeutet Primärheft. So bleiben Besuche aus der Zeit vor den Heften und von älteren App-Versionen ohne Migration gültig. Beim ersten Öffnen der Hefte entsteht „Mein Stempelheft“ und übernimmt sie.
+- Auswertungen nutzen `primaryVisits` aus `backend/hwb/srv/stamp-booklets.js`. **Jede neue Abfrage auf `Stampings` muss entscheiden, ob sie nur das Primärheft meint.**
+- `GET Stampings` liefert Besuche aus anderen Heften nur der eigenen Person und nur bei Abfrage per ID oder mit Filter auf `booklet_ID`.
+- Offline erfasste Stempel merken sich das Heft beim Stempeln. Ist es beim Übertragen gelöscht, erscheint der Besuch im Synchronisierungsstatus als nicht übertragen.
+
+Grenzen: höchstens 10 Hefte je Person, Namen bis 60 Zeichen. Das Primärheft ist nicht löschbar. Das Löschen eines anderen Hefts löscht seine Stempel.
+
+## Deployment
+
+- Eine neue Tabelle und eine neue Spalte an `Stampings`, bestehende Daten bleiben unverändert. Backend vor der App ausliefern.
+- **Supabase:** danach `backend/hwb/util/secureCapDataApi.sql` erneut anwenden, siehe [Rechteprüfung](data-api-access-review.md).
+- **Rollback:** Ein älteres Backend startet danach nur mit `DEPLOY_ON_START=false` und zählt dann die Stempel aller Hefte zusammen.
+- **Lokal:** `db.sqlite` ist aktualisiert. Eine vorhandene `db.local.db` löschen, damit sie neu angelegt wird.
