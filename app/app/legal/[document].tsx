@@ -25,7 +25,7 @@ export default function LegalScreen() {
   const doc = content?.documents[document];
   return <PageShell
     eyebrow="Rechtliches"
-    footer={<LegalLinks />}
+    footer={<LegalLinks showAccount={false} />}
     title={doc?.title ?? 'Rechtliches'}>
     {error ? <PageCard><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text></PageCard> : !content ? <ActivityIndicator accessibilityLabel="Rechtstext wird geladen" color={BuddyColors.icon} /> : null}
     {content && !doc ? <PageCard><Text style={styles.text}>Dieser Rechtstext ist nicht verfügbar.</Text></PageCard> : null}
