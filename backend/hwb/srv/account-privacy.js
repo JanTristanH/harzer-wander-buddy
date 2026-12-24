@@ -26,6 +26,11 @@ async function collectMyData(tx, id) {
     .where({ fromUser_ID: id }).or({ toUser_ID: id }));
   result.UserBlocks = await tx.run(SELECT.from('hwb.db.UserBlocks').where({ fromUser: id }));
   result.ContentReports = await tx.run(SELECT.from('hwb.db.ContentReports').where({ createdBy: id }));
+  // The report behind a decision belongs to the reporter, `decidedBy` to the admin. Like the reports themselves, reports
+  // closed without a measure are not disclosed to the reported person.
+  result.ModerationDecisions = (await tx.run(SELECT.from('hwb.db.ModerationDecisions')
+    .where({ targetUser: id, measure: { '!=': 'no_action' } })))
+    .map(({ reportId: _reportId, decidedBy: _decidedBy, ...decision }) => decision);
   result.NewsletterConsents = await tx.run(SELECT.from('hwb.db.NewsletterConsents').where({ userId: id }));
   const tours = result.Tours.map(tour => tour.ID);
   result.Tour2TravelTime = tours.length ? await tx.run(SELECT.from('hwb.db.Tour2TravelTime')
@@ -76,6 +81,8 @@ async function eraseMyData(tx, id, externalIdentity = true) {
     modifiedBy: { ref: ['modifiedBy'] }, modifiedAt: { ref: ['modifiedAt'] } }).where({ createdBy: id }));
   await tx.run(DELETE.from('hwb.db.UserBlocks').where({ fromUser: id }).or({ toUser: id }));
   await tx.run(DELETE.from('hwb.db.ContentReports').where({ createdBy: id }).or({ targetUser: id }));
+  await tx.run(DELETE.from('hwb.db.ModerationDecisions').where({ targetUser: id }));
+  await tx.run(UPDATE('hwb.db.ModerationDecisions').set({ decidedBy: null }).where({ decidedBy: id }));
   await tx.run(DELETE.from('hwb.db.PlaceSearchCache').where({ createdBy: id }));
   await tx.run(DELETE.from('hwb.db.BadgeProfiles').where({ userId: id }));
   await tx.run(DELETE.from('hwb.db.NewsletterConsents').where({ userId: id }));
@@ -134,9 +141,11 @@ const REPORT_BATCH_SIZE = 100;
 const CLOSED_REPORTS = {
   'hwb.db.ContentReports': { status: 'resolved' },
   'hwb.db.StampNotices': { source: 'community', status: { in: ['rejected', 'resolved'] } },
+  'hwb.db.ModerationDecisions': {},
 };
 // No common closing time is stored. modifiedAt is set on closing and never precedes it, so
-// a later change can only extend the period. Active blocks (UserBlocks) have no expiry.
+// a later change can only extend the period. Decisions are final and count from decidedAt,
+// so attempts to deliver their mail do not extend it. Active blocks (UserBlocks) have no expiry.
 async function deleteExpiredReports(db, now = new Date()) {
   const { SELECT, DELETE } = cds.ql;
   const cutoff = new Date(now);
@@ -145,9 +154,10 @@ async function deleteExpiredReports(db, now = new Date()) {
   if (cutoff.getUTCDate() !== now.getUTCDate()) cutoff.setUTCDate(0);
   let deleted = 0;
   for (const [entity, closed] of Object.entries(CLOSED_REPORTS)) {
-    const expired = { ...closed, modifiedAt: { '<': cutoff.toISOString() } };
+    const since = entity === 'hwb.db.ModerationDecisions' ? 'decidedAt' : 'modifiedAt';
+    const expired = { ...closed, [since]: { '<': cutoff.toISOString() } };
     const rows = await db.run(SELECT.from(entity).columns('ID')
-      .where(expired).orderBy('modifiedAt', 'ID').limit(REPORT_BATCH_SIZE));
+      .where(expired).orderBy(since, 'ID').limit(REPORT_BATCH_SIZE));
     // Repeat the condition: a report reopened since the SELECT must survive.
     if (rows.length) deleted += await db.run(DELETE.from(entity)
       .where({ ID: { in: rows.map(row => row.ID) }, ...expired }));

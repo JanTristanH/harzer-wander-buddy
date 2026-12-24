@@ -1,18 +1,26 @@
 import { Image } from 'expo-image';
 import { Link } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, type PropsWithChildren } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import { ModerationDecisionForm, ModerationDecisionList, RestrictedProfileList } from '@/components/moderation-decision';
 import { PageButton, PageCard, PageShell } from '@/components/page-shell';
 import { BuddyColors, Fonts } from '@/constants/theme';
 import { useAuth, useAdminAccess } from '@/lib/auth';
 import {
   closeReport,
   fetchContentReports,
+  fetchModerationDecisions,
   fetchPendingProfilePictures,
+  fetchRestrictedProfiles,
+  liftContentRestriction,
   moderateReportedUser,
+  previewModerationDecision,
+  retryModerationDecision,
   reviewProfilePicture,
+  type ModerationDecision,
   type PendingProfilePicture,
+  type RestrictedProfile,
 } from '@/lib/api';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 
@@ -24,6 +32,8 @@ export default function ModerationScreen() {
   const { isAdmin } = useAdminAccess();
   const [pictures, setPictures] = useState<PendingProfilePicture[]>([]);
   const [rows, setRows] = useState<Report[]>([]);
+  const [decisions, setDecisions] = useState<ModerationDecision[]>([]);
+  const [restricted, setRestricted] = useState<RestrictedProfile[]>([]);
   const [message, setMessage] = useState('');
   const [selected, setSelected] = useState('');
   const [busy, setBusy] = useState(false);
@@ -34,11 +44,14 @@ export default function ModerationScreen() {
     try {
       const token = await getValidAccessToken();
       if (!token) throw new Error('Bitte erneut anmelden.');
-      const [nextPictures, nextRows] = await Promise.all([
-        fetchPendingProfilePictures(token), fetchContentReports(token),
+      const [nextPictures, nextRows, nextDecisions, nextRestricted] = await Promise.all([
+        fetchPendingProfilePictures(token), fetchContentReports(token), fetchModerationDecisions(token),
+        fetchRestrictedProfiles(token),
       ]);
       setPictures(nextPictures);
       setRows(nextRows);
+      setDecisions(nextDecisions);
+      setRestricted(nextRestricted);
     } finally {
       setLoading(false);
     }
@@ -49,20 +62,24 @@ export default function ModerationScreen() {
     void reload().catch(error => setMessage(String(error)));
   }, [isAdmin, isOffline, reload]);
 
-  async function run(action: (token: string) => Promise<string>) {
+  async function requireToken() {
+    const token = await getValidAccessToken();
+    if (!token) throw new Error('Bitte erneut anmelden.');
+    return token;
+  }
+
+  // Rejects only if the action itself failed, so a decision form keeps its text.
+  async function perform(action: (token: string) => Promise<string>) {
     setBusy(true);
     try {
-      const token = await getValidAccessToken();
-      if (!token) throw new Error('Bitte erneut anmelden.');
-      setMessage(await action(token));
+      setMessage(await action(await requireToken()));
       setSelected('');
-      await reload();
-    } catch (error) {
-      setMessage(String(error));
+      await reload().catch(error => setMessage(String(error)));
     } finally {
       setBusy(false);
     }
   }
+  const run = (action: (token: string) => Promise<string>) => perform(action).catch(error => setMessage(String(error)));
 
   const disabled = busy || isOffline;
   return (
@@ -80,7 +97,16 @@ export default function ModerationScreen() {
           {pictures.length === 0 ? <Text style={styles.body}>Keine Profilbilder warten auf eine Prüfung.</Text> : null}
           {pictures.map(entry => (
             <PicturePreview key={`${entry.ID}:${entry.pendingPictureHash}`} entry={entry} disabled={disabled}
-              onReview={approve => void run(token => reviewProfilePicture(token, entry, approve))} />
+              rejecting={selected === entry.ID}
+              onApprove={() => void run(token => reviewProfilePicture(token, entry, true))}
+              onReject={() => setSelected(entry.ID)}>
+              <ModerationDecisionForm
+                confirmLabel="Bild ablehnen und löschen"
+                disabled={disabled}
+                onCancel={() => setSelected('')}
+                onPreview={async reason => previewModerationDecision(await requireToken(), reason)}
+                onSubmit={reason => perform(token => reviewProfilePicture(token, entry, false, reason))} />
+            </PicturePreview>
           ))}
 
           <Text accessibilityRole="header" style={styles.section}>Inhaltsmeldungen</Text>
@@ -90,7 +116,7 @@ export default function ModerationScreen() {
               <Text style={styles.hint}>{row.status} · {row.targetUser}</Text>
               <Text selectable style={styles.body}>{row.reason}</Text>
               <Link href={`/profile/${encodeURIComponent(row.targetUser)}` as never} style={styles.link}>Profil prüfen</Link>
-              {row.status === 'open' ? (
+              {row.status === 'open' && selected !== row.ID ? (
                 <>
                   <PageButton
                     variant="secondary"
@@ -100,12 +126,28 @@ export default function ModerationScreen() {
                   <PageButton
                     variant="danger"
                     disabled={disabled}
-                    label={selected === row.ID ? 'Bestätigen: Bild und Namen entfernen, Veröffentlichungen sperren' : 'Nach Prüfung Inhalte entfernen'}
-                    onPress={() => selected === row.ID ? void run(token => moderateReportedUser(token, row.ID)) : setSelected(row.ID)} />
+                    label="Nach Prüfung Inhalte entfernen"
+                    onPress={() => setSelected(row.ID)} />
                 </>
+              ) : null}
+              {row.status === 'open' && selected === row.ID ? (
+                <ModerationDecisionForm
+                  confirmLabel="Bild und Namen entfernen, Veröffentlichungen sperren"
+                  disabled={disabled}
+                  onCancel={() => setSelected('')}
+                  onPreview={async reason => previewModerationDecision(await requireToken(), reason, row.ID)}
+                  onSubmit={reason => perform(token => moderateReportedUser(token, row.ID, reason))} />
               ) : null}
             </PageCard>
           ))}
+
+          <Text accessibilityRole="header" style={styles.section}>Gesperrte Konten</Text>
+          <RestrictedProfileList profiles={restricted} disabled={disabled}
+            onLift={(profile, reason) => perform(token => liftContentRestriction(token, profile.ID, reason))} />
+
+          <Text accessibilityRole="header" style={styles.section}>Entscheidungen und Benachrichtigungen</Text>
+          <ModerationDecisionList decisions={decisions} disabled={disabled}
+            onRetry={decision => void run(token => retryModerationDecision(token, decision.ID))} />
         </>
       )}
     </PageShell>
@@ -113,11 +155,13 @@ export default function ModerationScreen() {
 }
 
 // Large preview of exactly the submitted image. Approval is possible only after it loaded.
-function PicturePreview({ entry, disabled, onReview }: {
+function PicturePreview({ entry, disabled, rejecting, onApprove, onReject, children }: PropsWithChildren<{
   entry: PendingProfilePicture;
   disabled: boolean;
-  onReview: (approve: boolean) => void;
-}) {
+  rejecting: boolean;
+  onApprove: () => void;
+  onReject: () => void;
+}>) {
   const { accessToken } = useAuth();
   const [state, setState] = useState<LoadState>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -153,12 +197,12 @@ function PicturePreview({ entry, disabled, onReview }: {
         <PageButton label="Erneut laden" variant="secondary" icon="refresh-cw"
           onPress={() => { setState('loading'); setAttempt(value => value + 1); }} />
       ) : null}
-      <View style={styles.actions}>
+      {rejecting ? children : <View style={styles.actions}>
         <PageButton label="Freigeben" variant="secondary" icon="check" disabled={disabled || state !== 'loaded'}
-          accessibilityLabel={`Profilbild von ${name} freigeben`} onPress={() => onReview(true)} style={styles.action} />
+          accessibilityLabel={`Profilbild von ${name} freigeben`} onPress={onApprove} style={styles.action} />
         <PageButton label="Ablehnen" variant="danger" icon="x" disabled={disabled}
-          accessibilityLabel={`Profilbild von ${name} ablehnen und löschen`} onPress={() => onReview(false)} style={styles.action} />
-      </View>
+          accessibilityLabel={`Profilbild von ${name} ablehnen und löschen`} onPress={onReject} style={styles.action} />
+      </View>}
     </PageCard>
   );
 }

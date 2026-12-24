@@ -8,6 +8,7 @@ Profile (Name, Profilbild) und Touren (Name) sind für andere angemeldete Nutzer
 | --- | --- | --- |
 | Profilname | Serverseitiger Wortfilter (`backend/hwb/srv/content-filter.js`) bei jedem Speichern. Ein Name mit unzulässigem Begriff wird mit HTTP 400 abgewiesen. | Den bisherigen Namen |
 | Tourname | Derselbe Wortfilter beim Anlegen und Ändern einer Tour | Nichts; die Tour wird nicht gespeichert |
+| Heftname (Stempelheft) | Derselbe Wortfilter beim Anlegen und Umbenennen eines Hefts | Nichts; das Heft wird nicht angelegt bzw. behält seinen Namen |
 | Name aus der Anmeldung (OAuth) | Filter bei der Kontosynchronisierung. Bei einem Treffer wird der Name aus der E-Mail-Adresse abgeleitet, sonst „Wanderbuddy“ verwendet. | Den Ersatznamen |
 | Standard-Avatar (Bär, Fuchs, Luchs) | Sofort sichtbar. Der Server veröffentlicht immer sein eigenes Original (`backend/hwb/srv/default-avatars.js`). | Den Avatar |
 | Eigenes Profilbild (Upload) | Freigabe durch einen Admin (`backend/hwb/srv/profile-pictures.js`) | Das zuletzt freigegebene Bild oder kein Bild |
@@ -35,11 +36,59 @@ Die Person selbst sieht ihr neues Bild sofort: `getCurrentUser` und das eigene `
 ## Moderationsweg für Admins
 
 1. In der App **Administration → Profilbilder und Meldungen prüfen** öffnen (`/admin/moderation`). **Liste aktualisieren** lädt Warteschlange und Meldungen neu.
-2. **Profilbilder zur Freigabe:** Die Ansicht zeigt jedes wartende Bild groß. Ein Ladefehler wird angezeigt, und **Freigeben** bleibt deaktiviert, bis das Bild geladen ist. **Ablehnen** verwirft das Bild und löscht die Datei.
-3. **Inhaltsmeldungen:** Nutzer melden ein Profil über „Melden oder blockieren“ auf der Profilseite (`/community-safety`). Nach Prüfung entfernt **Nach Prüfung Inhalte entfernen** Profilbild, Profilname, Tourennamen und alle Bilder des Kontos, auch wartende. Außerdem sperrt die Aktion weitere Veröffentlichungen (`contentRestricted`). Ist die Meldung unbegründet, schließt **Ohne Maßnahme abschließen** sie ab; das gemeldete Profil bleibt unverändert.
-4. Nutzer können ein Profil jederzeit blockieren. Blockierte Profile und deren Touren sind gegenseitig ausgeblendet; Freundschaften werden entfernt.
+2. **Profilbilder zur Freigabe:** Die Ansicht zeigt jedes wartende Bild groß. Ein Ladefehler wird angezeigt, und **Freigeben** bleibt deaktiviert, bis das Bild geladen ist. **Ablehnen** verlangt eine Begründung, verwirft das Bild und löscht die Datei.
+3. **Inhaltsmeldungen:** Nutzer melden ein Profil über „Melden oder blockieren“ auf der Profilseite (`/community-safety`). Nach Prüfung entfernt **Nach Prüfung Inhalte entfernen** Profilbild, Profilname, die Namen von Touren und Stempelheften und alle Bilder des Kontos, auch wartende. Außerdem sperrt die Aktion weitere Veröffentlichungen (`contentRestricted`). Auch hier ist eine Begründung Pflicht. Ist die Meldung unbegründet, schließt **Ohne Maßnahme abschließen** sie ab; das gemeldete Profil bleibt unverändert.
+4. **Entscheidungen und Benachrichtigungen:** Die Liste zeigt die letzten 50 Entscheidungen mit Versandstatus. Fehlgeschlagene oder nicht konfigurierte E-Mails lassen sich mit **E-Mail erneut senden** auslösen.
+5. **Gesperrte Konten:** Die Liste zeigt alle Konten mit Veröffentlichungssperre samt E-Mail-Adresse, damit sich eine Beschwerde zuordnen lässt. **Sperre aufheben** verlangt eine Begründung (siehe [Sperre aufheben](#sperre-aufheben)).
+6. Nutzer können ein Profil jederzeit blockieren. Blockierte Profile und deren Touren sind gegenseitig ausgeblendet; Freundschaften werden entfernt.
 
 **Reaktionszeit:** Die Warteschlange und die Meldungen werden mindestens einmal täglich geprüft. Meldungen über anstößige Inhalte werden innerhalb von 24 Stunden bearbeitet. Den verantwortlichen Admin und eine Vertretung vor dem Release in `docs/app-release-checklist.md` festhalten.
+
+### Entscheidungen per E-Mail
+
+Inhaltsentfernung mit Sperre (`account_moderated`) und Ablehnung eines Profilbilds (`picture_rejected`) werden mit Begründung gespeichert (`ModerationDecisions`) und der betroffenen Person per E-Mail zugestellt (`backend/hwb/srv/moderation-decisions.js`, Text in `moderation-mail.js`).
+
+- **Vor dem Absenden:** Der Admin gibt eine Begründung ein (20 bis 2000 Zeichen) und sieht danach die vollständige E-Mail, wie der Server sie erzeugt. Erst dann kann er entscheiden.
+- **Schutz der meldenden Person:** Die E-Mail enthält weder Namen noch Meldungstext. Der Server weist Begründungen ab, die Name, E-Mail-Adresse oder Kennung der meldenden Person oder eine längere Passage der Meldung enthalten. Umschreibungen erkennt er nicht; darauf muss der Admin achten.
+- **Empfänger:** Nur die bestätigte Adresse des Supabase-Anmeldekontos. Der Server ermittelt sie beim Versand und speichert sie nicht. Fehlt sie, steht das als Fehlergrund an der Entscheidung.
+- **Umfang und Dauer der Sperre:** `contentRestricted` gilt je Konto ohne Enddatum. Gesperrt sind das Ändern von Profilname und Profilbild, das Anlegen und Ändern von Touren einschließlich der Route (`updateTourByPOIList`), das Anlegen und Umbenennen von Stempelheften und das Hochladen von Bildern. Erlaubt bleiben eigene Stempelbesuche und Notizen, das Löschen eigener Touren und Hefte, die Wahl des Primärhefts sowie Hinweise und Meldungen, die ein Admin vor einer Veröffentlichung prüft. Für Konten mit Adminrolle gilt die Sperre nicht. Ändert sich das Verhalten, muss auch der Mailtext angepasst werden.
+- **Erneute Moderation:** Die Entscheidung speichert, was wirklich entfernt oder ersetzt wurde (`affected`) und ob die Sperre schon bestand (`restrictionExisted`). Der Mailtext richtet sich danach.
+- **Maßnahme und Versand sind getrennt:** Die Maßnahme gilt sofort, auch wenn die E-Mail scheitert.
+
+| Status | Bedeutung |
+| --- | --- |
+| `pending` | Wartet auf Versand oder den nächsten Versuch |
+| `sent` | Von Resend angenommen (keine Zustellbestätigung) |
+| `failed` | Endgültig gescheitert, Grund in `deliveryError` |
+| `not_configured` | Versand ist nicht eingerichtet; später manuell auslösbar |
+| `not_required` | Keine E-Mail vorgesehen (ohne Maßnahme abgeschlossen, Sperre aufgehoben) |
+| `superseded` | Nicht mehr gesendet, weil die Sperre vorher aufgehoben wurde |
+
+**Wiederholungen:** Der erste Versuch läuft noch in der Anfrage des Admins (höchstens zehn Sekunden), weitere im Webcontainer jede Minute. Höchstens fünf Versuche, 1, 5, 30 und 120 Minuten nach dem jeweils vorherigen. Dauerhafte Fehler wie ein abgelehnter Schlüssel oder eine fehlende Adresse werden nicht wiederholt. Jeder Versand trägt den Idempotenzschlüssel `moderation-decision/<ID>`. [Resend](https://resend.com/docs/dashboard/emails/idempotency-keys) merkt ihn sich 24 Stunden; deshalb endet die automatische Wiederholung nach 23 Stunden. Löst ein Admin den Versand danach manuell aus, obwohl die erste E-Mail ohne Bestätigung doch ankam, kann sie doppelt eintreffen. Die Ansicht weist darauf hin.
+
+**Löschung und Auskunft:** Es gelten die [Löschfristen](#löschfristen-für-meldungen-und-blockierungen); mit dem betroffenen Konto werden auch seine Entscheidungen gelöscht. `exportMyData` gibt sie der betroffenen Person ohne Verweis auf die Meldung und ohne den entscheidenden Admin (`decidedBy`) aus. Protokolliert werden nur Anzahlen.
+
+**Ohne Maßnahme abgeschlossen:** Auch dieser Abschluss wird gespeichert (`no_action`, Status `not_required`), aber ohne Begründung und ohne E-Mail. `exportMyData` nennt ihn der gemeldeten Person nicht, ebenso wenig wie Meldungen anderer.
+
+### Sperre aufheben
+
+`liftContentRestriction` hebt `contentRestricted` auf, zum Beispiel nach einer berechtigten Beschwerde. Danach kann die Person wieder veröffentlichen. Gelöschte Bilder und ersetzte Namen werden nicht wiederhergestellt.
+
+- **Protokoll:** Die Aufhebung wird als eigene Entscheidung (`restriction_lifted`) mit Begründung, Zeitpunkt und Admin gespeichert. Die ursprüngliche Entscheidung bleibt erhalten. Es gelten dieselben Löschfristen.
+- **Begründung:** Sie steht im Datenexport der betroffenen Person. Der Server prüft sie wie andere Begründungen gegen alle noch gespeicherten Meldungen zum Konto.
+- **Bereits aufgehoben:** Ist das Konto nicht gesperrt, antwortet der Server mit 409 und speichert nichts.
+- **E-Mail:** Die Person wird nicht automatisch benachrichtigt. Noch nicht zugestellte E-Mails, die die Sperre ankündigen, werden gestoppt (`superseded`), weil ihr Inhalt nicht mehr stimmt.
+
+### Versand einrichten
+
+**Einrichtung (Betreiber):** Ohne diese Schritte bleibt der Status `not_configured`. Gesendet wird nur im Profil `production`, nie in Previews, Tests oder lokal.
+
+| Variable | Inhalt |
+| --- | --- |
+| `RESEND_API_KEY` | Resend-Schlüssel mit reinem Senderecht, als Secret in Cloud Run |
+| `MODERATION_MAIL_FROM` | Absender auf einer in Resend verifizierten Domain, z. B. `Harzer Wanderbuddy <name@domain>` |
+
+Antworten und Beschwerden gehen an die Betreiberadresse aus `legal-content.js`. Das Tageslimit von Resend gilt gemeinsam mit den Kontomails, wenn beide dasselbe Resend-Konto nutzen.
 
 ### Löschfristen für Meldungen und Blockierungen
 
@@ -47,6 +96,7 @@ Die Person selbst sieht ihr neues Bild sofort: `getCurrentUser` und das eigene `
 | --- | --- | --- |
 | Offene Profilmeldung (`ContentReports`, Status nicht `resolved`) | Keine; läuft nicht ab | Bleibt bis zum Abschluss oder bis eines der beiden Konten gelöscht wird |
 | Abgeschlossene Profilmeldung (Status `resolved`) | 12 Monate nach Abschluss | `deleteExpiredReports` in `backend/hwb/srv/account-privacy.js` |
+| Moderationsentscheidung mit Begründung (`ModerationDecisions`) | 12 Monate nach der Entscheidung (`decidedAt`) | `deleteExpiredReports`; Versandversuche verlängern die Frist nicht |
 | Nutzerhinweis zu einer Stempelstelle (`StampNotices`), in Prüfung oder veröffentlicht | Keine; läuft nicht ab | Bleibt bis zum Abschluss oder bis das Konto gelöscht wird |
 | Abgelehnter oder erledigter Nutzerhinweis (`rejected`, `resolved`) | 12 Monate nach Abschluss | `deleteExpiredReports` |
 | Offizieller Hinweis (`source = official`) | Keine | Stammt nicht von Nutzern. Ausgeblendete Einträge (`removed`) müssen bleiben, sonst veröffentlicht der nächste Import sie wieder |
@@ -56,7 +106,7 @@ Die Person selbst sieht ihr neues Bild sofort: `getCurrentUser` und das eigene `
 - **Beginn der Frist:** Maßgeblich ist `modifiedAt`, das beim Abschluss gesetzt wird. Eine spätere Änderung startet die Frist neu. Sie kann sich so verlängern, aber nie verkürzen. Das gilt auch für Altbestand.
 - **Wieder geöffnet:** Setzt ein Admin eine Profilmeldung über die API auf `open` zurück, läuft sie nicht mehr ab. Nach erneutem Abschluss zählen wieder volle 12 Monate.
 - **Umfang:** Gelöscht wird nur die Meldung oder der Hinweis samt Text. Beide haben keine abhängigen Datensätze. Profile, Touren, Bilder und die Veröffentlichungssperre (`contentRestricted`) bleiben unverändert.
-- **Ablauf:** Die Löschung läuft im Webcontainer und braucht weder Cloud Run Job noch Scheduler: bei jedem Start und danach jede Stunde, höchstens 100 Profilmeldungen und 100 Hinweise je Durchlauf. Pausiert Cloud Run die CPU, holt der Container den fälligen Durchlauf bei der nächsten Anfrage nach. Ganz ohne Zugriffe verschiebt sich die Löschung bis dahin. Protokolliert wird nur die Anzahl.
+- **Ablauf:** Die Löschung läuft im Webcontainer und braucht weder Cloud Run Job noch Scheduler: bei jedem Start und danach jede Stunde, höchstens je 100 Profilmeldungen, Hinweise und Entscheidungen je Durchlauf. Pausiert Cloud Run die CPU, holt der Container den fälligen Durchlauf bei der nächsten Anfrage nach. Ganz ohne Zugriffe verschiebt sich die Löschung bis dahin. Protokolliert wird nur die Anzahl.
 
 ## Hinweis für App Review
 
@@ -67,12 +117,17 @@ Die Person selbst sieht ihr neues Bild sofort: `getCurrentUser` und das eigene `
 | Aktion / Entität | Berechtigung | Verhalten |
 | --- | --- | --- |
 | `GET PendingProfilePictures` | Admin | Wartende Bilder: `ID`, `name`, `picture` (freigegeben), `pendingPicture`, `pendingPictureHash`, `pendingPictureSince` |
-| `POST reviewProfilePicture` | Admin | `{ "userId": "…", "picture": "<pendingPicture>", "hash": "<pendingPictureHash>", "approve": true }`; `false` lehnt ab und löscht die Datei |
+| `POST reviewProfilePicture` | Admin | `{ "userId": "…", "picture": "<pendingPicture>", "hash": "<pendingPictureHash>", "approve": true }`; `false` lehnt ab, löscht die Datei und braucht `reason` |
 | `PATCH Users('<eigene ID>')` | Besitzer | `name` wird gefiltert. Ein Standard-Avatar in `picture` gilt sofort, ein eigenes Attachment wird eingereicht, `picture: null` entfernt das Bild sofort. Admins veröffentlichen ihr eigenes Bild direkt. |
 | `GET Attachments…` | angemeldet | Nur eigene Bilder und freigegebene Profilbilder; Admins alle |
 | `PUT Attachments(<ID>)/content` | Eigentümer | 409, sobald das Bild eingereicht ist |
 | `POST reportUser`, `blockUser`, `unblockUser` | angemeldet | unverändert |
-| `POST moderateReportedUser` | Admin | entfernt zusätzlich wartende Bilder |
+| `POST moderateReportedUser` | Admin | `{ "reportId": "…", "reason": "…" }`; entfernt zusätzlich wartende Bilder; 409, wenn die Meldung nicht mehr offen ist |
+| `POST previewModerationDecision` | Admin | `{ "reportId": "…", "reason": "…" }` liefert Betreff und Text; ohne `reportId` für ein abgelehntes Profilbild |
+| `GET ModerationDecisions` | Admin | Entscheidungen mit Versandstatus, nur lesend |
+| `POST retryModerationDecision` | Admin | `{ "decisionId": "…" }`; nur bei `failed` und `not_configured` |
+| `GET RestrictedProfiles` | Admin | Gesperrte Konten: `ID`, `name`, `email`, nur lesend |
+| `POST liftContentRestriction` | Admin | `{ "targetUser": "…", "reason": "…" }`; 404 bei unbekanntem Konto, 409, wenn es nicht gesperrt ist |
 | `POST closeReport` | Admin | schließt eine offene Meldung ohne Maßnahme ab; sonst 409 |
 
 Die Moderationsfelder sind über OData nicht schreibbar: `Users` legt nur `ID`, `name`, `picture` und `onboardingCompleted` offen, und `Attachments.submittedAt` ist schreibgeschützt.
@@ -85,6 +140,7 @@ Die Moderationsfelder sind über OData nicht schreibbar: `Users` legt nur `ID`, 
 - **Erster Start:** Der Server verknüpft bestehende hochgeladene Profilbilder als freigegeben. Erst danach sind sie für andere wieder abrufbar. Kurz nach dem Start können fremde Profilbilder deshalb einmal nicht laden.
 - **Sichtbarkeit:** Hochgeladene Bilder, die kein aktuelles Profilbild sind (z. B. ältere Profilbilder), sind ab jetzt nur noch für ihre Eigentümer sichtbar.
 - **App-Versionen:** Ältere Apps senden weiterhin die volle Upload-URL. Der Server kanonisiert sie, und die Einreichung funktioniert unverändert.
+- **Entscheidungen per E-Mail:** Neue Tabelle `ModerationDecisions`, bestehende Tabellen bleiben unverändert. Ältere App-Versionen senden keine Begründung; Moderation und Ablehnung antworten dort mit HTTP 400 und dem Hinweis, die App zu aktualisieren. Freigaben funktionieren weiter. Nach dem Deployment `backend/hwb/util/secureCapDataApi.sql` ausführen und prüfen, damit die neue Tabelle nicht über die Supabase Data API lesbar ist.
 - **Reihenfolge:** Erst das Backend, dann die neue App-Version ausliefern. Ein älteres Backend kennt die festen Avatar-IDs nicht.
 
 ## Offene Punkte

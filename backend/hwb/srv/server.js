@@ -285,4 +285,5 @@ cds.on("bootstrap", (app) => {
 });
 
 cds.on('served', () => require('./account-privacy').startAccountDeletionWorker());
+cds.on('served', () => require('./moderation-decisions').startModerationMailWorker());
 module.exports = cds.server;

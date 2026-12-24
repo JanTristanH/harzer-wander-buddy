@@ -298,6 +298,37 @@ entity ContentReports : cuid, managed {
     status     : String(20) default 'open';
 }
 
+// Moderation decisions and the delivery of their reason by e-mail (srv/moderation-decisions.js).
+// Never stores the recipient address, the reporter or the text of a report.
+// `measure` and `deliveryStatus` are open lists: only `pending` rows are ever mailed.
+entity ModerationDecisions : cuid {
+    targetUser        : User;
+    // Report behind the decision; empty for rejected profile pictures. No association, because
+    // the report disappears with the reporter's account.
+    reportId          : UUID;
+    // account_moderated | picture_rejected | restriction_lifted (never mailed)
+    // | no_action (never mailed, no reason)
+    measure           : String(30);
+    // Removed content, one entry per line, e.g. "Namen von 3 Touren".
+    affected          : String(500);
+    // account_moderated only: the account was already restricted, so this decision only kept it.
+    restrictionExisted : Boolean default false;
+    reason            : String(2000);
+    decidedAt         : Timestamp;
+    // Admin who decided; internal, never mailed or exported.
+    decidedBy         : User;
+    // pending | sent | failed | not_configured | not_required
+    // | superseded (the restriction was lifted before the mail was delivered)
+    deliveryStatus    : String(20);
+    deliveryError     : String(40);
+    attempts          : Integer default 0;
+    firstAttemptAt    : Timestamp;
+    lastAttemptAt     : Timestamp;
+    nextAttemptAt     : Timestamp;
+    sentAt            : Timestamp;
+    providerMessageId : String(100);
+}
+
 // Proof of newsletter consent, see docs/newsletter-consent.md. One row per consent for one
 // address; a withdrawal closes the row and a new consent adds another. Not exposed via OData:
 // only the owner reads or changes it, through srv/newsletter-consent.js.

@@ -7,7 +7,7 @@ for (const id of ['reporter', 'offender', 'admin']) {
 }
 const server = cds.test('serve', 'all', '--in-memory');
 const { SELECT, INSERT, UPSERT, DELETE } = cds.ql;
-const { deleteExpiredReports } = require('../srv/account-privacy');
+const { collectMyData, deleteExpiredReports } = require('../srv/account-privacy');
 
 const call = (path, user, method, body) => fetch(`${server.url}/odata/v4/api/${path}`, { method, body: JSON.stringify(body),
   headers: { authorization: `Basic ${Buffer.from(`${user}:pass`).toString('base64')}`, 'content-type': 'application/json' } });
@@ -73,6 +73,10 @@ test('an admin closes an unfounded report once, without touching the profile', a
   assert.equal(closed.status, 'resolved');
   assert.ok(Date.now() - Date.parse(closed.modifiedAt) < 60000);
   assert.deepEqual(await profile(), before);
+  // Recorded without a mail and not disclosed to the reported person.
+  const [decision] = await SELECT.from('hwb.db.ModerationDecisions').where({ reportId: ID });
+  assert.deepEqual([decision.targetUser, decision.measure, decision.deliveryStatus], ['offender', 'no_action', 'not_required']);
+  assert.deepEqual((await collectMyData(cds.db, 'offender')).ModerationDecisions, []);
   // A second click must not restart the retention period.
   assert.equal((await call('closeReport', 'admin', 'POST', { reportId: ID })).status, 409);
   assert.equal((await SELECT.one.from('hwb.db.ContentReports').where({ ID })).modifiedAt, closed.modifiedAt);
@@ -86,7 +90,7 @@ test('moderation and reopening restart the period; a run keeps blocks, profiles 
   const closedNow = await report(old, 'open');
   const reopened = await report(old);
   await report(old);
-  assert.equal((await call('moderateReportedUser', 'admin', 'POST', { reportId: closedNow })).status, 200);
+  assert.equal((await call('moderateReportedUser', 'admin', 'POST', { reportId: closedNow, reason: 'Der Inhalt verstößt gegen die Nutzungshinweise.' })).status, 200);
   assert.equal((await call(`ContentReports(${reopened})`, 'admin', 'PATCH', { status: 'open' })).status, 200);
 
   assert.equal(await deleteExpiredReports(cds.db), 1);
