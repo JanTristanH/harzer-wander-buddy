@@ -32,6 +32,7 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
   const hasScreenReader = useScreenReader();
   // Set while the carousel moves itself, so the positions in between do not count as a swipe.
   const ownMove = useRef<{ index: number; until: number } | null>(null);
+  const offset = useRef(0);
   const touch = useRef({ isDown: false, at: 0 });
   const count = slides.length;
   const current = Math.min(index, count - 1);
@@ -41,7 +42,9 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
     setIndex(next);
   }, [memory]);
   const moveTo = useCallback((next: number, animated: boolean) => {
-    ownMove.current = { index: next, until: Date.now() + OWN_MOVE_MS };
+    // Without a distance to cover no scroll event would end the move, and the next swipe would be ignored.
+    const isThere = Math.abs(offset.current - next * width) <= 1;
+    ownMove.current = isThere ? null : { index: next, until: Date.now() + OWN_MOVE_MS };
     scrollRef.current?.scrollTo({ x: next * width, animated });
   }, [width]);
   const stopAutomatic = () => {
@@ -62,7 +65,11 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
       select(next);
       moveTo(next, true);
     }, HERO_AUTO_ADVANCE_MS);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      // Leaving the screen can swallow the end of a touch, which would stop the cards for good.
+      touch.current.isDown = false;
+    };
   }, [count, current, hasScreenReader, isVisible, memory, moveTo, reducedMotion, select, width]));
 
   const handleTouch = (isDown: boolean) => () => {
@@ -78,16 +85,16 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
         nestedScrollEnabled
         onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
         onScroll={({ nativeEvent }) => {
+          offset.current = nativeEvent.contentOffset.x;
           // A single card has nothing to choose; the remembered one returns with the others.
           // While the window is resized the browser moves the cards itself; the effect above restores them.
           if (count < 2 || width <= 0 || Math.abs(nativeEvent.layoutMeasurement.width - width) > 1) return;
-          const x = nativeEvent.contentOffset.x;
           const move = ownMove.current;
           if (move && Date.now() < move.until) {
-            if (Math.abs(x - move.index * width) <= 1) ownMove.current = null;
+            if (Math.abs(offset.current - move.index * width) <= 1) ownMove.current = null;
             return;
           }
-          const next = Math.min(count - 1, Math.max(0, Math.round(x / width)));
+          const next = Math.min(count - 1, Math.max(0, Math.round(offset.current / width)));
           if (next === memory.current.index) return;
           // The web reports no drag, but only a swipe gets here.
           stopAutomatic();

@@ -4,8 +4,9 @@ import { AccessibilityInfo, AppState, ScrollView, Text } from 'react-native';
 
 import { HERO_AUTO_ADVANCE_MS, HeroCarousel, type HeroCarouselMemory } from '@/components/hero-carousel';
 
+let mockFocused = true;
 jest.mock('expo-router/react-navigation', () => ({
-  useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(effect, [effect]),
+  useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(() => mockFocused ? effect() : undefined, [effect, mockFocused]),
 }));
 
 const slides = ['Fortschritt', 'Sammelziel'].map(label => ({ key: label, label, content: <Text>{label}</Text> }));
@@ -26,6 +27,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   memory = { current: { index: 0, isAutomatic: true } };
   visible = true;
+  mockFocused = true;
   AppState.currentState = 'active';
   jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(false);
   scroll = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
@@ -48,9 +50,11 @@ it('changes the card on its own and returns to the first one', async () => {
 
 it.each([
   ['a drag', () => fireEvent(screen.getByTestId('hero-carousel'), 'scrollBeginDrag')],
-  ['a web swipe without drag events', async () => {
-    await act(async () => { jest.advanceTimersByTime(1000); });
+  ['a web swipe without drag events right after opening', () => scrollTo(390)],
+  ['a web swipe right after a tap on the current dot', async () => {
+    await fireEvent.press(dot(1));
     await scrollTo(390);
+    expect(dot(2)).toBeSelected();
   }],
   ['a dot', () => fireEvent.press(dot(2))],
 ])('stays on the chosen card after %s, even when shown again', async (_, choose) => {
@@ -142,4 +146,17 @@ it('returns to the chosen card after a while with a single card', async () => {
   await screen.rerender(carousel(slides));
   expect(scroll).toHaveBeenLastCalledWith({ x: 390, animated: false });
   expect(dot(2)).toBeSelected();
+});
+
+it('continues after leaving the screen swallowed the end of a touch', async () => {
+  const carousel = () => <HeroCarousel bleed={20} isVisible={isVisible} memory={memory} reducedMotion={false} slides={slides} />;
+  await open();
+  await fireEvent(screen.getByTestId('hero-carousel'), 'touchStart');
+  mockFocused = false;
+  await screen.rerender(carousel());
+  await wait();
+  mockFocused = true;
+  await screen.rerender(carousel());
+  await wait();
+  expect(scroll).toHaveBeenLastCalledWith({ x: 390, animated: true });
 });
