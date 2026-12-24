@@ -260,7 +260,7 @@ export default function AutomaticTourScreen() {
       setProviderStarted(null);
       setPlanning('pending');
       await generation.mutateAsync({
-        maxDepth: 16,
+        maxDepth: 24,
         maxDuration: Number(minutes) * 60,
         maxDistance: Math.round(Number(maxKm.replace(',', '.')) * 1000),
         minStampCount: minStamps,

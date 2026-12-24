@@ -1183,22 +1183,20 @@ async function calculateHikingRoute(req) {
 // which passes the api service as `this` and a guest ID without stampings.
 async function planHikingRoutes(params, groupUserIds, currentUserId) {
   const db = cds.entities('hwb.db');
-  const { typedTravelTimes } = getApiEntities(this) || {};
-  if (!typedTravelTimes) throw new Error('Unable to resolve travel time view.');
   // Load per request: changes to the graph and different users must never share stale results.
-  const edges = await SELECT.from(typedTravelTimes);
-  const regularKeys = regularStampKeys(await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey'));
+  const { edges, stamps } = await loadRouteGraph(db);
+  const regularKeys = regularStampKeys(stamps);
   const stampings = currentUserId === GUEST_PLANNER_ID ? [] : await SELECT.from(db.Stampings)
     .columns('stamp_ID', 'createdBy').where(primaryVisits({ createdBy: { in: groupUserIds } }));
   const parking = await determineStartingParking.call(this, params, tourAutomation.FARTHER_PARKING_LIMIT);
   const directDrives = createDirectDrives(db, edges);
+  const search = tourAutomation.createRouteSearch(edges, stampings, groupUserIds, currentUserId, regularKeys);
   const { candidates, attempt, searchLimited } = await tourAutomation.planRounds(params, parking,
     async (searchParams, start) => {
       // A fully relaxed ladder runs many searches; yield between them so one
       // request cannot block the event loop for everyone else.
       await new Promise(setImmediate);
-      return tourAutomation.findRoutes({ ...searchParams, startId: start.NeighborsID },
-        edges, stampings, groupUserIds, currentUserId, regularKeys);
+      return search({ ...searchParams, startId: start.NeighborsID });
     }, { guest: currentUserId === GUEST_PLANNER_ID, directDrive: directDrives.calculate });
   let relaxation = null;
   if (attempt.stage) {
@@ -1210,7 +1208,8 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
   // Saving a suggestion refers to its segments by ID, so new drives are stored first.
   // Unused ones are kept as well: the next search must not pay for them again.
   await directDrives.store();
-  const geometry = ids.length ? await SELECT.from(db.TravelTimes).columns('ID', 'positionString')
+  const geometry = ids.length ? await SELECT.from(db.TravelTimes)
+    .columns('ID', 'positionString', 'elevationGain', 'elevationLoss')
     .where({ ID: { in: ids } }) : [];
   const geometryById = new Map(
     geometry.map(edge => [edge.ID, { ...edge, positionString: compactPositionString(edge.positionString) }])
@@ -1221,11 +1220,37 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
     Number(params.latitudeStart), Number(params.longitudeStart),
     Number(spot.latitude), Number(spot.longitude)))));
   return {
-    results: candidates.map(route => tourAutomation.toTourResult(route, geometryById)),
+    results: candidates.map(route => tourAutomation.toTourResult({
+      ...route,
+      path: route.path.map(edge => ({
+        ...edge,
+        elevationGain: geometryById.get(edge.ID)?.elevationGain ?? null,
+        elevationLoss: geometryById.get(edge.ID)?.elevationLoss ?? null,
+      })),
+    }, geometryById)),
     searchLimited,
     startParkingDistance: Number.isFinite(startParkingDistance) ? startParkingDistance : null,
     relaxation,
   };
+}
+
+// All segments that end at a parking spot or stamp. Plain reads without joins and
+// without the elevation, which only the chosen rounds need, take half the time.
+async function loadRouteGraph(db) {
+  const segments = await SELECT.from(db.TravelTimes)
+    .columns('ID', 'fromPoi', 'toPoi', 'durationSeconds', 'distanceMeters', 'travelMode');
+  const stamps = await SELECT.from(db.Stampboxes).columns('ID', 'name', 'number', 'stampType', 'catalogKey');
+  const spots = await SELECT.from(db.ParkingSpots).columns('ID', 'name');
+  const targets = new Map([
+    ...stamps.map(({ ID, name }) => [ID, { name, toPoiType: 'stamp' }]),
+    ...spots.map(({ ID, name }) => [ID, { name, toPoiType: 'parking' }]),
+  ]);
+  const edges = [];
+  for (const segment of segments) {
+    const target = targets.get(segment.toPoi);
+    if (target) edges.push({ ...segment, ...target });
+  }
+  return { edges, stamps };
 }
 
 // Direct drives between two parking spots for one search: stored ones, or

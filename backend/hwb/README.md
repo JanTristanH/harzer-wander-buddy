@@ -355,11 +355,13 @@ legt der Produktionscontainer beim Start an (`util/startProduction.js` führt
 bleiben erhalten). Mit `DEPLOY_ON_START=false` vorher `npm run deploy:postgres`
 ausführen. Das Seed-/SQLite-Deployment ist nur für lokale Testdaten.
 
-Die Suche ist durch `maxDepth` (2–24 Segmente, Standard 12) und 100.000 Suchzustände
-pro Startparkplatz begrenzt. Bei `searchLimited: true` sind die Ergebnisse gültige
+Die Suche ist durch `maxDepth` (2–24 Segmente, Standard 12; eine Kette von Autofahrten zählt
+als ein Segment) und 2.000 Teilrunden je Etappe und Startparkplatz begrenzt (100 mit
+Autofahrten). Gesucht wird ab den fünf nächsten Parkplätzen. Die nächsten fünf kommen
+dazu, wenn eine Runde dort mehr neue Stempel bringt oder die Zeit besser ausfüllt. Bei `searchLimited: true` sind die Ergebnisse gültige
 Vorschläge innerhalb des Budgets, aber die Suche wurde vorzeitig begrenzt. Auch
 ansonsten gilt die Optimierung nur innerhalb des vorhandenen Wegegraphen, der
-beiden Startparkplätze und der gewählten Segmenttiefe. Die App darf deshalb keine
+geprüften Startparkplätze und der gewählten Segmenttiefe. Die App darf deshalb keine
 global optimale Route versprechen. Fehlerhafte Parameter werden mit 400 und
 nicht akzeptierte Gruppenmitglieder mit 403 abgelehnt.
 
