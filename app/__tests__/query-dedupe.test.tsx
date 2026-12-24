@@ -183,11 +183,20 @@ test('useTourDetailQuery reuses cached tour metadata from toursOverview and fall
 
   expect(fetchTourById).not.toHaveBeenCalled();
   expect(fetchTourPath).toHaveBeenCalledWith('token', 'tour-1');
-  expect(cachedResult).toEqual({ tour: { ...sampleTour, elevationIncomplete: false }, path: [] });
+  expect(cachedResult).toEqual({ tour: sampleTour, path: [] });
 
   await client.invalidateQueries({ queryKey: queryKeys.toursOverview('alice'), refetchType: 'none' });
   await mockQuery.mock.calls[0][0].queryFn();
   expect(fetchTourById).toHaveBeenCalledWith('token', 'tour-1', ['alice']);
+});
+
+test('useTourDetailQuery derives incomplete elevation from the path, whoever filled the cache', async () => {
+  await renderHook(() => useTourDetailQuery('tour-1'));
+  const { select } = mockQuery.mock.calls[0][0];
+  const path = [{ travelTime: { travelMode: 'walk', elevationGain: null, elevationLoss: null } }];
+
+  expect(select({ tour: sampleTour, path }).tour.elevationIncomplete).toBe(true);
+  expect(select({ tour: { ...sampleTour, elevationIncomplete: false }, path }).tour.elevationIncomplete).toBe(false);
 });
 
 test('useMapDataQuery reuses cached ParkingSpots across group switches and non-forced refetches', async () => {
