@@ -468,11 +468,13 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       try {
         // Only needed for caching. A profile request lost in a dead zone must not hold back
         // every later request, so stop sharing it and continue without the cache scope.
+        const request = fetchVerifiedProfile(token);
+        const shared = profileRequests.current.get(token);
         const { profile, bindingSeq } = await Promise.race([
-          fetchVerifiedProfile(token),
+          request,
           new Promise<never>((_, reject) => {
             timer = setTimeout(() => {
-              profileRequests.current.delete(token);
+              if (profileRequests.current.get(token) === shared) profileRequests.current.delete(token);
               reject(new Error('Profile request timed out'));
             }, SCOPE_PROFILE_WAIT_MS);
           }),

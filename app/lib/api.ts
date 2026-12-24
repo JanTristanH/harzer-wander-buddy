@@ -3024,6 +3024,7 @@ export async function createTourOnce(
         Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
       },
     });
+    if (response.status === 401) throw Object.assign(new Error('Unauthorized'), { name: 'UnauthorizedError' });
     if (response.status === 404) throw error;
     if (!response.ok) throw new HttpStatusError(response.status, 'Die Tour konnte nicht überprüft werden.');
     const existing = normalizeTourRow((await response.json()) as TourRow);
