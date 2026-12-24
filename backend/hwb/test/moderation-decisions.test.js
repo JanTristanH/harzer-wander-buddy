@@ -158,6 +158,19 @@ test('lifting keeps delivered mails and those of other measures', async () => {
   assert.equal(calls, 1);
 });
 
+test('a lift during the delivery keeps the true outcome', async () => {
+  for (const [outcome, status] of [[{ id: 'x' }, 'sent'], [{ error: 'provider_rejected' }, 'superseded']]) {
+    await UPDATE('hwb.db.ExternalUsers').set({ contentRestricted: true }).where({ ID: 'offender' });
+    const ID = await pending();
+    await deliver(0, async () => {
+      assert.equal((await call('liftContentRestriction', 'admin', { targetUser: 'offender', reason: 'Die Beschwerde war berechtigt.' })).status, 200);
+      return outcome;
+    });
+    const row = await SELECT.one.from(DECISIONS).where({ ID });
+    assert.deepEqual([row.deliveryStatus, !!row.sentAt], [status, status === 'sent']);
+  }
+});
+
 test('the mail names what the restriction blocks, its duration and the legal remedy', async () => {
   await UPSERT.into('hwb.db.ExternalUsers').entries({ ID: 'offender', name: 'Profil moderiert', contentRestricted: true });
   const tourId = cds.utils.uuid();

@@ -184,7 +184,9 @@ async function processDeliveries({ id, config = mailConfig(), lookup = verifiedA
     if (!outcome.error) {
       result.sent += 1;
       await db.run(UPDATE(DECISIONS).set({ deliveryStatus: 'sent', deliveryError: null, sentAt: new Date().toISOString(),
-        providerMessageId: outcome.id }).where(own));
+        providerMessageId: outcome.id })
+        // Also when the restriction was lifted meanwhile: the mail is out.
+        .where({ ...own, deliveryStatus: { in: ['pending', 'superseded'] } }));
     } else {
       result.failed += 1;
       await db.run(UPDATE(DECISIONS).set({ deliveryError: outcome.error,

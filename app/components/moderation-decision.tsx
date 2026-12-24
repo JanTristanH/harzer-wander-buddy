@@ -157,7 +157,7 @@ function deliveryText({ deliveryStatus, deliveryError, sentAt }: ModerationDecis
     case 'failed': return `E-Mail fehlgeschlagen.${reason}`;
     case 'not_configured': return 'E-Mail nicht gesendet: Der Versand ist nicht konfiguriert.';
     case 'not_required': return 'Keine E-Mail vorgesehen.';
-    case 'superseded': return 'E-Mail nicht mehr gesendet: Die Sperre wurde vorher aufgehoben.';
+    case 'superseded': return `E-Mail nicht mehr gesendet: Die Sperre wurde vorher aufgehoben.${reason}`;
     default: return '';
   }
 }
