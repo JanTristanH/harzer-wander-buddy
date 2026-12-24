@@ -11,6 +11,7 @@ import {
   fetchSharedInactiveStampPois, fetchSharedParkingSpots, fetchSharedStampsOverview,
   invalidateStampCatalogQueries, queryKeys,
 } from '@/lib/queries';
+import { invalidateVisitQueries } from '@/lib/query-invalidation';
 
 jest.mock('@/lib/auth', () => ({ useAuth: jest.fn(), useIdTokenClaims: jest.fn() }));
 jest.mock('@/lib/api', () => ({
@@ -129,6 +130,38 @@ test('data older than fifteen minutes is refreshed despite the global infinite s
   await runCoreOfflineSync(params());
   expect(fetchStampboxes).toHaveBeenCalledTimes(2);
   expect(fetchTourPath).toHaveBeenCalledTimes(tours.length * 2);
+});
+
+test('a visit refreshes tours but only reloads changed or day-old paths', async () => {
+  const path = [{ rank: 1, travelTime: { positionString: '10;51;0;11;52;0;' } }];
+  const routed = tours.map((tour, index) => ({ ...tour, idListTravelTimes: `edge-${index}`, newStampCountForUser: 2 }));
+  (fetchTours as jest.Mock).mockResolvedValue(routed);
+  (fetchTourPath as jest.Mock).mockResolvedValue(path);
+  await runCoreOfflineSync(params());
+  expect(fetchTourPath).toHaveBeenCalledTimes(tours.length);
+
+  (fetchTourPath as jest.Mock).mockClear();
+  const visited = routed.map((tour, index) => ({
+    ...tour, newStampCountForUser: 1, ...(index === 0 ? { idListTravelTimes: 'edge-new' } : {}),
+  }));
+  (fetchTours as jest.Mock).mockResolvedValue(visited);
+  await invalidateVisitQueries(client);
+  await runCoreOfflineSync(params());
+  expect((fetchTourPath as jest.Mock).mock.calls).toEqual([['token', 'tour-0']]);
+  expect(client.getQueryData(queryKeys.tourDetail('alice', 'tour-1'))).toEqual({ tour: visited[1], path });
+
+  (fetchTourPath as jest.Mock).mockClear();
+  const dayOldKey = queryKeys.tourDetail('alice', 'tour-2');
+  client.setQueryData(dayOldKey, client.getQueryData(dayOldKey), { updatedAt: Date.now() - 23.9 * 60 * 60 * 1000 });
+  await invalidateVisitQueries(client);
+  await runCoreOfflineSync(params());
+  expect(fetchTourPath).not.toHaveBeenCalled();
+
+  // Reuse must not renew the age of the path.
+  const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 20 * 60 * 1000);
+  await runCoreOfflineSync(params());
+  now.mockRestore();
+  expect((fetchTourPath as jest.Mock).mock.calls).toEqual([['token', 'tour-2']]);
 });
 
 test('tour geometry preload has bounded concurrency', async () => {
