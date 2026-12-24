@@ -1,6 +1,13 @@
 # TODO 01: Fortschrittskarte auf das nächste Sammelziel ausrichten
 
-Status: teilweise in PR #65; Startkarten-Abgleich offen · Priorität: P1 · Aufwand: M
+Status: Startkarte umgesetzt, native Abnahme offen · Priorität: P1 · Aufwand: M
+
+Umsetzung 24.12.2026: Unter der Fortschrittskarte steht das offene Abzeichen, dem die
+wenigsten Stempel fehlen (`app/lib/next-goal.ts`, `app/components/next-goal-card.tsx`).
+Bei Gleichstand gilt die Reihenfolge des Albums. Aktionen führen zur gefilterten Liste,
+zur Karte und mit Standortfreigabe zur nächstgelegenen passenden Stelle.
+Die Fortschrittskarte führt weiterhin zur Timeline und zeigt Gästen die Anmeldung.
+[Screenshots](../../screenshots/naechstes-sammelziel/)
 
 
 Abgleich 06.11.2026: Zielmodell, Album-Zielkomponente und Zielfilter sind in #65 vorhanden; #118 erhält diese bei der UX-Integration. Daraus folgt keine vollständige Umsetzung der hier beschriebenen Startkarte. Den verbleibenden Startkarten-Flow gegen die folgenden Kriterien prüfen.

@@ -55,6 +55,8 @@ import { useHikingGroup } from '@/lib/hiking-group';
 import { formatVisitDay, planRedate, redateVisits, type RedatePlan } from '@/lib/redate-visits';
 import { useBadgeAlbum } from '@/lib/badges';
 import { badgeGoalStampIds, matchesBadgeGoal } from '@/lib/badge-goal';
+import { hasReachedAllBadges, nextBadgeGoal } from '@/lib/next-goal';
+import { NextGoalCard } from '@/components/next-goal-card';
 import { useFilteredStampsOverviewQuery, useGuestFilteredStampsOverviewQuery } from '@/lib/queries';
 import { isStaticWebsite, openStaticStampArticle } from '@/lib/static-website';
 import { getFloatingActionBottomOffset } from '@/lib/tab-bar-layout';
@@ -239,7 +241,7 @@ export default function StampsScreen() {
   const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, isOffline, logout } = useAuth();
   const visibleFilters = useMemo(() => isAuthenticated ? FILTERS : FILTERS.filter((filter) => filter.key !== 'visited' && filter.key !== 'open'), [isAuthenticated]);
   const goalParams = useLocalSearchParams<{badgeGoal?:string}>();
-  const goalAlbum = useBadgeAlbum(undefined,Boolean(goalParams.badgeGoal));
+  const goalAlbum = useBadgeAlbum();
   const badgeGoal = goalAlbum.data?.entries.find(entry => entry.id === goalParams.badgeGoal);
   const goalStampIds = useMemo(() => badgeGoal ? badgeGoalStampIds(badgeGoal) : null,[badgeGoal]);
   const queryClient = useQueryClient();
@@ -692,6 +694,8 @@ export default function StampsScreen() {
     [stamps, userLocation]
   );
 
+  const nextGoal = useMemo(() => nextBadgeGoal(goalAlbum.data, stampDistances), [goalAlbum.data, stampDistances]);
+
   const { visited: visitedCount, total: totalCount } = useMemo(() => regularStampCounts(stamps), [stamps]);
   const hasCompletedAllStamps =
     visitedCount >= COMPLETION_STAMP_COUNT && totalCount >= COMPLETION_STAMP_COUNT;
@@ -1107,9 +1111,11 @@ export default function StampsScreen() {
   const renderIntro = useCallback(() => (
     <View style={styles.introContent}>
       <View testID="stamp-hero-slot">
-      {selectionMode || isCardHiddenBySearch ? null : <Pressable
-        testID="stamp-progress-hero"
+      {selectionMode || isCardHiddenBySearch ? null : <View
         onLayout={({ nativeEvent }) => { progressCardHeight.current = nativeEvent.layout.height; }}
+        style={styles.introContent}>
+      <Pressable
+        testID="stamp-progress-hero"
         accessibilityRole="button"
         onPress={() => router.push((isAuthenticated ? '/profile/timeline/self' : '/login') as never)}
         style={({ pressed }) => [pressed && !reducedMotion && styles.progressCardPressed]}>
@@ -1130,13 +1136,28 @@ export default function StampsScreen() {
               : 'Noch keine besuchten Stempelstellen'}
           </Text>
         </LinearGradient>}
-      </Pressable>}
+      </Pressable>
+      {isAuthenticated && !goalParams.badgeGoal ? <NextGoalCard
+        next={nextGoal}
+        isLoading={goalAlbum.isLoading}
+        isComplete={hasReachedAllBadges(goalAlbum.data)}
+        onShowList={(badgeGoal) => router.setParams({ badgeGoal })}
+        onShowMap={(badgeGoal) => router.push({ pathname: '/(tabs)/map', params: { badgeGoal, goalRequest: String(Date.now()) } })}
+        onOpenStamp={handleStampPress}
+        onOpenAlbum={() => router.push('/profile/badges')}
+      /> : null}
+      </View>}
       {!selectionMode && celebrationCount > 0 ? <StampSelectionCelebration count={celebrationCount} onFinish={finishCelebration} /> : null}
       </View>
     </View>
   ), [
     selectionMode, isCardHiddenBySearch, celebrationCount, finishCelebration,
+    goalAlbum.data,
+    goalAlbum.isLoading,
+    goalParams.badgeGoal,
+    handleStampPress,
     isAuthenticated,
+    nextGoal,
     lastVisited,
     animatedCount,
     progressFillAnimation,
