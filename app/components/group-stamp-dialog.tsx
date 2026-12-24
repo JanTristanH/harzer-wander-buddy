@@ -72,7 +72,8 @@ export function GroupStampDialog({
     isOffline,
     logout,
   } = useAuth();
-  const { isLoading, loadBooklets, members, selectedFriendIds } = useHikingGroup();
+  const { isLoading: isLoadingFriends, isLoadingBooklets, loadBooklets, members, selectedFriendIds } = useHikingGroup();
+  const isLoading = isLoadingFriends || isLoadingBooklets;
   const [selectedStampFriendIds, setSelectedStampFriendIds] = useState<string[]>([]);
   const [shouldIncludeCurrentUser, setShouldIncludeCurrentUser] = useState(false);
   const [isInitializedForOpen, setIsInitializedForOpen] = useState(false);
