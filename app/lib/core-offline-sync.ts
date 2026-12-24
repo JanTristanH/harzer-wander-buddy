@@ -14,6 +14,8 @@ const CORE_SYNC_SCHEMA_VERSION = 2;
 const TOUR_PREFETCH_CONCURRENCY = 2;
 // The overview lists every tour; route details are only prepared for the newest ones.
 const TOUR_PREFETCH_LIMIT = 250;
+// A single lost request is skipped; several in a row mean the connection is gone.
+const TOUR_PREFETCH_MAX_FAILURES_IN_A_ROW = 3;
 // Geometry can change without affecting a tour's totals, so reload each path once a day.
 const TOUR_PATH_REUSE_MS = 24 * 60 * 60 * 1000;
 
@@ -95,12 +97,19 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
   let forceParking = Boolean(params.force);
   const overviewKey = queryKeys.toursOverview(userId);
   let overviewLoadedAt: number | undefined;
+  // On a weak signal single requests fail. Save whatever arrives, and report the
+  // first failure at the end so that the caller tries the missing rest again.
+  const failures: unknown[] = [];
+  const attempt = <T>(work: Promise<T>) => work.catch((error: unknown) => {
+    failures.push(error);
+    return undefined;
+  });
   try {
     const overview = await fetchSharedStampsOverview(client, params.accessToken, userId, undefined, params.force);
     if (!isSyncCurrent()) return;
-    const [, mapData, inactiveStamps, tours] = await Promise.all([
-      fetchSharedFriendsOverview(client, params.accessToken, userId, params.force),
-      client.fetchQuery({
+    const [friends, mapData, inactiveStamps, tours] = await Promise.all([
+      attempt(fetchSharedFriendsOverview(client, params.accessToken, userId, params.force)),
+      attempt(client.fetchQuery({
         queryKey: queryKeys.mapData(userId), staleTime,
         queryFn: async () => {
           // Read the current shared catalog instead of closing over pre-save sync state so a
@@ -123,22 +132,22 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
             parkingSpots
           );
         },
-      }),
-      fetchSharedInactiveStampPois(client, params.accessToken, userId, params.force),
-      client.fetchQuery({
+      })),
+      attempt(fetchSharedInactiveStampPois(client, params.accessToken, userId, params.force)),
+      attempt(client.fetchQuery({
         queryKey: overviewKey, staleTime,
         queryFn: () => fetchTours(params.accessToken, [userId]),
       }).then(loadedTours => {
         overviewLoadedAt = client.getQueryState(overviewKey)?.dataUpdatedAt;
         return loadedTours;
-      }),
+      })),
     ]);
     if (!isSyncCurrent()) return;
-    client.setQueryData(
+    if (mapData && inactiveStamps) client.setQueryData(
       queryKeys.pointsOfInterest(userId),
       buildPointsOfInterestFromCatalog(overview.stamps, mapData.parkingSpots, inactiveStamps)
     );
-    await client.fetchQuery({
+    if (friends) await attempt(client.fetchQuery({
       queryKey: queryKeys.profileOverview(userId), staleTime,
       queryFn: async () => {
         const [currentOverview, currentFriends, profile] = await Promise.all([
@@ -153,13 +162,14 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
         ]);
         return fetchProfileOverview(params.accessToken, userId, profile, currentOverview.stamps, currentFriends);
       },
-    });
+    }));
     if (!isSyncCurrent()) return;
 
-    const prefetchTours = tours.slice(0, TOUR_PREFETCH_LIMIT);
+    const prefetchTours = (tours ?? []).slice(0, TOUR_PREFETCH_LIMIT);
     let next = 0;
+    let failuresInARow = 0;
     await Promise.all(Array.from({ length: Math.min(TOUR_PREFETCH_CONCURRENCY, prefetchTours.length) }, async () => {
-      while (next < prefetchTours.length && isSyncCurrent()) {
+      while (next < prefetchTours.length && failuresInARow < TOUR_PREFETCH_MAX_FAILURES_IN_A_ROW && isSyncCurrent()) {
         const tour = prefetchTours[next++];
         const queryKey = queryKeys.tourDetail(userId, tour.ID);
         const cached = client.getQueryState<TourDetailData>(queryKey);
@@ -174,14 +184,16 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
           }
           continue;
         }
-        await client.fetchQuery<TourDetailData>({
+        const loaded = await attempt(client.fetchQuery<TourDetailData>({
           queryKey, staleTime,
           // The overview already contains exactly the fields fetched by fetchTourById.
           queryFn: async () => ({ tour, path: await fetchTourPath(params.accessToken, tour.ID) }),
-        });
+        }));
+        failuresInARow = loaded ? 0 : failuresInARow + 1;
       }
     }));
     if (!isSyncCurrent()) return;
+    if (failures.length) throw failures[0];
     await AsyncStorage.setItem(CORE_SYNC_METADATA_KEY, JSON.stringify({
       schemaVersion: CORE_SYNC_SCHEMA_VERSION, userId, lastSyncAt: new Date().toISOString(),
     } satisfies CoreOfflineSyncMetadata));

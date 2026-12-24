@@ -224,15 +224,19 @@ function createNativeFilePersister(epoch: number): Persister {
     const entryIds = index.queries
       .map(entry => entry.entryId)
       .filter((id): id is string => Boolean(id));
-    const rawDataByEntryId = new Map<string, string>();
+    const dataByEntryId = new Map<string, unknown>();
     if (entryIds.length > 0) {
       const entries = await runInBatches(entryIds, FILE_IO_CONCURRENCY, async entryId => {
-        const raw = await new File(cacheDir, entryFileName(entryId)).text();
-        return [entryId, raw] as const;
+        try {
+          return [entryId, JSON.parse(await new File(cacheDir, entryFileName(entryId)).text())] as const;
+        } catch {
+          // One unreadable file must not cost the whole offline copy; the next sync reloads it.
+          return undefined;
+        }
       });
       if (epoch !== cacheEpoch) return undefined;
-      for (const [entryId, raw] of entries) {
-        rawDataByEntryId.set(entryId, raw);
+      for (const entry of entries) {
+        if (entry) dataByEntryId.set(entry[0], entry[1]);
       }
     }
 
@@ -240,7 +244,8 @@ function createNativeFilePersister(epoch: number): Persister {
     const restoredEntries = new Map<string, PersistedEntryRecord>();
     for (const entry of index.queries) {
       const { entryId, state: stateMeta, ...queryMeta } = entry;
-      const data = entryId ? JSON.parse(rawDataByEntryId.get(entryId)!) : undefined;
+      if (entryId && !dataByEntryId.has(entryId)) continue;
+      const data = entryId ? dataByEntryId.get(entryId) : undefined;
       queries.push({
         ...queryMeta,
         state: {

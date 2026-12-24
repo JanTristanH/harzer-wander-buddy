@@ -50,6 +50,20 @@ describe('OData payload trimming', () => {
     jest.restoreAllMocks();
   });
 
+  it('gives up on a read that never answers', async () => {
+    jest.useFakeTimers();
+    try {
+      global.fetch = jest.fn((_url, init) => new Promise((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('Aborted')));
+      })) as typeof fetch;
+      const result = expect(fetchParkingSpots('access-token')).rejects.toThrow('Verbindung ist zu langsam');
+      await jest.advanceTimersByTimeAsync(45_000);
+      await result;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('derives no walking time or elevation from a straight line the backend reports', async () => {
     const known = { distanceMeters: 3892, durationSeconds: 3503, elevationGainMeters: 120, elevationLossMeters: 40 };
     const target = { stampId: 'torfhaus', latitude: 51.8, longitude: 10.5 };
