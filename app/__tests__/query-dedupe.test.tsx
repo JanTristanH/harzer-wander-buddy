@@ -183,7 +183,7 @@ test('useTourDetailQuery reuses cached tour metadata from toursOverview and fall
 
   expect(fetchTourById).not.toHaveBeenCalled();
   expect(fetchTourPath).toHaveBeenCalledWith('token', 'tour-1');
-  expect(cachedResult).toEqual({ tour: sampleTour, path: [] });
+  expect(cachedResult).toEqual({ tour: { ...sampleTour, elevationIncomplete: false }, path: [] });
 
   await client.invalidateQueries({ queryKey: queryKeys.toursOverview('alice'), refetchType: 'none' });
   await mockQuery.mock.calls[0][0].queryFn();

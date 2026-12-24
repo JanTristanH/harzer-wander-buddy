@@ -1,6 +1,7 @@
 // Pure route search: the service loads data and enriches the selected routes.
 const MAX_SEARCH_STATES = 100000;
 const { createTourPreview } = require('./tour-preview');
+const { sumTourElevation } = require('./tour-elevation');
 
 // A suggestion should fill the walking time the user asked for. Routes below
 // this share of the budget only appear when no route reaches it.
@@ -483,14 +484,8 @@ function toTourResult(route, geometryById) {
     previewSvg: createTourPreview(
       route.path.map((edge) => geometryById.get(edge.ID) || {})
     ),
-    totalElevationGain: route.path.reduce(
-      (sum, edge) => sum + (Number(edge.elevationGain) || 0),
-      0
-    ),
-    totalElevationLoss: route.path.reduce(
-      (sum, edge) => sum + (Number(edge.elevationLoss) || 0),
-      0
-    ),
+    totalElevationGain: sumTourElevation(route.path, 'elevationGain'),
+    totalElevationLoss: sumTourElevation(route.path, 'elevationLoss'),
     path: route.path.map((edge, rank) => ({
       travelTime_ID: edge.ID,
       rank: (rank + 1) * 512,

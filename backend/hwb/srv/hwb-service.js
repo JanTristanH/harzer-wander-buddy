@@ -18,6 +18,7 @@ const routingManager = require('./routingManager');
 const { buildCurrentValidityFilter } = require('./current-validity-filter');
 const tourAutomation = require('./tour-automation');
 const { createTourPreview } = require('./tour-preview');
+const { isDriveTravelMode, sumTourElevation, isTourElevationIncomplete } = require('./tour-elevation');
 const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
 const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
 const { GoogleMapsBudgetExceeded, reserveGoogleMapsRequest } = require('./google-maps-budget');
@@ -417,7 +418,8 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
     : [];
   const edgeIds = [...new Set(links.map(link => link.travelTime_ID))];
   const edges = edgeIds.length
-    ? await SELECT.from(db.TravelTimes).columns('ID', 'fromPoi', 'toPoi').where({ ID: { in: edgeIds } })
+    ? await SELECT.from(db.TravelTimes).columns('ID', 'fromPoi', 'toPoi', 'travelMode', 'elevationGain', 'elevationLoss')
+      .where({ ID: { in: edgeIds } })
     : [];
   const edgeById = new Map(edges.map(edge => [edge.ID, edge]));
   const linksByTour = new Map();
@@ -437,6 +439,7 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
       toPois = tourEdges.map(edge => edge.toPoi);
       const firstEdge = edgeById.get(tourLinks[0]?.travelTime_ID);
       if (firstEdge) toPois.push(firstEdge.fromPoi);
+      tour.elevationIncomplete = isTourElevationIncomplete(tour, tourEdges);
     }
     Object.assign(tour, summarizeTourStamps(stampProgress, toPois || [], currentUserId, groupUserIds));
   }
@@ -724,8 +727,8 @@ async function prepareCreatedTour(req) {
     stampCount: stamps.length,
     distance: ordered.reduce((sum, edge) => sum + (isDriveTravelMode(edge.travelMode) ? 0 : Number(edge.distanceMeters) || 0), 0),
     duration: ordered.reduce((sum, edge) => sum + (Number(edge.durationSeconds) || 0), 0),
-    totalElevationGain: ordered.reduce((sum, edge) => sum + (Number(edge.elevationGain) || 0), 0),
-    totalElevationLoss: ordered.reduce((sum, edge) => sum + (Number(edge.elevationLoss) || 0), 0),
+    totalElevationGain: sumTourElevation(ordered, 'elevationGain'),
+    totalElevationLoss: sumTourElevation(ordered, 'elevationLoss'),
     previewSvg: createTourPreview(ordered),
   });
 }
@@ -791,11 +794,6 @@ function getApiEntities(service) {
 
   const entities = service.entities || service.api?.entities;
   return typeof entities === "function" ? entities(service.name) : entities || {};
-}
-
-function isDriveTravelMode(travelMode) {
-  const normalized = String(travelMode || "").trim().toLowerCase();
-  return normalized.includes("drive");
 }
 
 async function handleTourByPOIList(req, options = { persist: true }) {
@@ -973,7 +971,7 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     return;
   }
 
-  let distance = 0, duration = 0, stampCount = 0, newStampCountForUser = 0, idListTravelTimes = "", totalElevationGain = 0, totalElevationLoss = 0;
+  let distance = 0, duration = 0, stampCount = 0, newStampCountForUser = 0, idListTravelTimes = "";
   const summary = summarizeTourStamps(indexTourStampProgress(aStampBoxes,
     aUserStampings.map(visit => ({ ...visit, createdBy: req.user.id }))), aPois, req.user.id);
   stampCount = summary.stampCount;
@@ -987,8 +985,6 @@ async function handleTourByPOIList(req, options = { persist: true }) {
 
     if (!isDriveSegment) {
       distance += distanceMeters;
-      totalElevationGain += parseInt(oTravelTime.elevationGain, 10) || 0;
-      totalElevationLoss += parseInt(oTravelTime.elevationLoss, 10) || 0;
     }
     duration += durationSeconds;
 
@@ -1001,8 +997,8 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     duration,
     stampCount,
     idListTravelTimes,
-    totalElevationGain,
-    totalElevationLoss
+    totalElevationGain: sumTourElevation(orderedTravelTimes, 'elevationGain', Math.trunc),
+    totalElevationLoss: sumTourElevation(orderedTravelTimes, 'elevationLoss', Math.trunc)
   }
   if (persist) {
     await UPSERT(oTour).into(Tours);

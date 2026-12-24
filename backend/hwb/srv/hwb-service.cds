@@ -526,7 +526,11 @@ service api @(requires: 'authenticated-user') {
                           on creator.ID = $self.createdBy,
             '' as groupFilterStampings  : String,
             0  as AverageGroupStampings : Integer,
-            0  as newStampCountForUser  : Integer
+            0  as newStampCountForUser  : Integer,
+            // Some walking segments have no elevation data: the totals are lower bounds.
+            // Computed on read, not part of the database view.
+            @readonly
+            virtual null as elevationIncomplete : Boolean
         } excluding {
             // Served as a cacheable image by GET /tour-preview/:ID.webp instead.
             previewImage

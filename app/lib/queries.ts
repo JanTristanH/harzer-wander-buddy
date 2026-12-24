@@ -60,6 +60,7 @@ import {
   type UserProfileOverviewData,
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
+import { isTourElevationIncomplete } from '@/lib/tour-elevation';
 
 type AuthClaims = {
   sub?: string;
@@ -1193,7 +1194,11 @@ export function useTourDetailQuery(
           fetchTourPath(token, tourId!),
         ]);
 
-        return { tour, path } satisfies TourDetailData;
+        return {
+          // Older backends do not report incomplete elevation, but the path shows it.
+          tour: { ...tour, elevationIncomplete: tour.elevationIncomplete ?? isTourElevationIncomplete(tour, path) },
+          path,
+        } satisfies TourDetailData;
       }),
   });
 }
