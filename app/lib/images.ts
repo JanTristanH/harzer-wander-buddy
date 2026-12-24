@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query';
 import { Platform } from 'react-native';
 
 import { appConfig } from '@/lib/config';
@@ -122,7 +123,7 @@ const WEBSITE_STAMPBOX_IMAGE_EXT = /\.(?:jpe?g|png|webp|avif|gif)$/i;
 const failedImageVariants = new Set<string>();
 
 export function markImageVariantFailed(uri: string) {
-  if (uri) {
+  if (onlineManager.isOnline()) {
     failedImageVariants.add(uri);
   }
 }
@@ -143,99 +144,62 @@ function isSafeStampboxRelativePath(relPath: string) {
   return !relPath.split('/').some((segment) => !segment || segment === '.' || segment === '..');
 }
 
+function parseWebsiteStampboxUri(uri: string, pathPrefix: string, allowRelative: boolean) {
+  const isRelative = allowRelative && uri.startsWith(pathPrefix);
+  try {
+    const parsed = isRelative ? new URL(uri, WEBSITE_STAMPBOX_ORIGIN) : new URL(uri);
+    if (
+      !isRelative &&
+      (parsed.protocol !== 'https:' ||
+        parsed.hostname.toLowerCase() !== WEBSITE_STAMPBOX_HOSTNAME ||
+        parsed.port ||
+        parsed.username ||
+        parsed.password)
+    ) {
+      return null;
+    }
+
+    if (!parsed.pathname.startsWith(pathPrefix)) {
+      return null;
+    }
+
+    return {
+      prefix: isRelative ? '' : WEBSITE_STAMPBOX_ORIGIN,
+      tail: parsed.pathname.slice(pathPrefix.length),
+      suffix: `${parsed.search}${parsed.hash}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function buildWebsiteStampboxVariantUri(uri: string, width?: number) {
   if (!width || !Number.isFinite(width) || width <= 0 || width > WEBSITE_STAMPBOX_VARIANT_MAX_WIDTH) {
     return uri;
   }
 
-  if (isStaticWebsite && uri.startsWith(WEBSITE_STAMPBOX_PATH_PREFIX)) {
-    try {
-      const parsed = new URL(uri, WEBSITE_STAMPBOX_ORIGIN);
-      if (!parsed.pathname.startsWith(WEBSITE_STAMPBOX_PATH_PREFIX)) {
-        return uri;
-      }
-
-      const relPath = parsed.pathname.slice(WEBSITE_STAMPBOX_PATH_PREFIX.length);
-      if (!isSafeStampboxRelativePath(relPath)) {
-        return uri;
-      }
-
-      const variantUri = `${WEBSITE_STAMPBOX_PATH_PREFIX}${WEBSITE_STAMPBOX_VARIANT_SEGMENT}${relPath}.webp${parsed.search}${parsed.hash}`;
-      return failedImageVariants.has(variantUri) ? uri : variantUri;
-    } catch {
-      return uri;
-    }
-  }
-
-  try {
-    const parsed = new URL(uri);
-    if (
-      parsed.protocol !== 'https:' ||
-      parsed.hostname.toLowerCase() !== WEBSITE_STAMPBOX_HOSTNAME ||
-      parsed.port ||
-      parsed.username ||
-      parsed.password ||
-      !parsed.pathname.startsWith(WEBSITE_STAMPBOX_PATH_PREFIX)
-    ) {
-      return uri;
-    }
-
-    const relPath = parsed.pathname.slice(WEBSITE_STAMPBOX_PATH_PREFIX.length);
-    if (!isSafeStampboxRelativePath(relPath)) {
-      return uri;
-    }
-
-    const variantUri = `${WEBSITE_STAMPBOX_ORIGIN}${WEBSITE_STAMPBOX_PATH_PREFIX}${WEBSITE_STAMPBOX_VARIANT_SEGMENT}${relPath}.webp${parsed.search}${parsed.hash}`;
-    return failedImageVariants.has(variantUri) ? uri : variantUri;
-  } catch {
+  const parsed = parseWebsiteStampboxUri(uri, WEBSITE_STAMPBOX_PATH_PREFIX, isStaticWebsite);
+  if (!parsed || !isSafeStampboxRelativePath(parsed.tail)) {
     return uri;
   }
+
+  const variantUri = `${parsed.prefix}${WEBSITE_STAMPBOX_PATH_PREFIX}${WEBSITE_STAMPBOX_VARIANT_SEGMENT}${parsed.tail}.webp${parsed.suffix}`;
+  return failedImageVariants.has(variantUri) ? uri : variantUri;
 }
 
-export function getWebsiteStampboxOriginalUri(uri: string): string | null {
+function getWebsiteStampboxOriginalUri(uri: string): string | null {
   const variantPrefix = `${WEBSITE_STAMPBOX_PATH_PREFIX}${WEBSITE_STAMPBOX_VARIANT_SEGMENT}`;
-
-  if (uri.startsWith(variantPrefix)) {
-    try {
-      const parsed = new URL(uri, WEBSITE_STAMPBOX_ORIGIN);
-      if (!parsed.pathname.startsWith(variantPrefix) || !parsed.pathname.toLowerCase().endsWith('.webp')) {
-        return null;
-      }
-
-      const relPath = parsed.pathname.slice(variantPrefix.length, -'.webp'.length);
-      if (!isSafeStampboxRelativePath(relPath)) {
-        return null;
-      }
-
-      return `${WEBSITE_STAMPBOX_PATH_PREFIX}${relPath}${parsed.search}${parsed.hash}`;
-    } catch {
-      return null;
-    }
-  }
-
-  try {
-    const parsed = new URL(uri);
-    if (
-      parsed.protocol !== 'https:' ||
-      parsed.hostname.toLowerCase() !== WEBSITE_STAMPBOX_HOSTNAME ||
-      parsed.port ||
-      parsed.username ||
-      parsed.password ||
-      !parsed.pathname.startsWith(variantPrefix) ||
-      !parsed.pathname.toLowerCase().endsWith('.webp')
-    ) {
-      return null;
-    }
-
-    const relPath = parsed.pathname.slice(variantPrefix.length, -'.webp'.length);
-    if (!isSafeStampboxRelativePath(relPath)) {
-      return null;
-    }
-
-    return `${WEBSITE_STAMPBOX_ORIGIN}${WEBSITE_STAMPBOX_PATH_PREFIX}${relPath}${parsed.search}${parsed.hash}`;
-  } catch {
+  const parsed = parseWebsiteStampboxUri(uri, variantPrefix, true);
+  if (!parsed || !parsed.tail.toLowerCase().endsWith('.webp')) {
     return null;
   }
+
+  const relPath = parsed.tail.slice(0, -'.webp'.length);
+  if (!isSafeStampboxRelativePath(relPath)) {
+    return null;
+  }
+
+  return `${parsed.prefix}${WEBSITE_STAMPBOX_PATH_PREFIX}${relPath}${parsed.suffix}`;
 }
 
 export function getFallbackImageSource(

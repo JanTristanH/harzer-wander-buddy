@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Platform } from 'react-native';
@@ -102,22 +103,33 @@ test('UncollectedStampArtwork falls back to original on native when variant pref
   expect(mockPrefetch).not.toHaveBeenCalled();
 });
 
-test('UncollectedStampArtwork keeps showing a disk-cached original offline when the variant is missing from cache', async () => {
-  mockGetCachePathAsync.mockImplementation(async (cacheKey) =>
-    cacheKey === ORIGINAL_URI ? '/disk-cache/87-volkmarskeller.jpg' : null
-  );
-  mockPrefetch.mockRejectedValue(new Error('Offline'));
+test('UncollectedStampArtwork keeps showing a disk-cached original offline and retries the variant once back online', async () => {
+  onlineManager.setOnline(false);
+  try {
+    mockGetCachePathAsync.mockImplementation(async (cacheKey) =>
+      cacheKey === ORIGINAL_URI ? '/disk-cache/87-volkmarskeller.jpg' : null
+    );
+    mockPrefetch.mockRejectedValue(new Error('Offline'));
 
-  const source = buildAuthenticatedImageSource(ORIGINAL_URI, null, { width: 128 });
-  if (typeof source === 'string') throw new Error('Expected object source');
+    const source = buildAuthenticatedImageSource(ORIGINAL_URI, null, { width: 128 });
+    if (typeof source === 'string') throw new Error('Expected object source');
 
-  const tree = await render(<UncollectedStampArtwork source={source} style={{ width: 64, height: 64 }} />);
-  await waitFor(() => {
-    expect(tree.getByTestId('stamp-artwork-uncollected').props.source).toEqual({
-      uri: 'file:///disk-cache/87-volkmarskeller.jpg',
+    const tree = await render(<UncollectedStampArtwork source={source} style={{ width: 64, height: 64 }} />);
+    await waitFor(() => {
+      expect(tree.getByTestId('stamp-artwork-uncollected').props.source).toEqual({
+        uri: 'file:///disk-cache/87-volkmarskeller.jpg',
+      });
     });
+    expect(mockPrefetch).toHaveBeenCalledTimes(1);
+  } finally {
+    onlineManager.setOnline(true);
+  }
+
+  // Offline failures must not poison the session cache once connectivity returns.
+  expect(buildAuthenticatedImageSource(ORIGINAL_URI, null, { width: 128 })).toEqual({
+    uri: VARIANT_URI,
+    cacheKey: VARIANT_URI,
   });
-  expect(mockPrefetch).toHaveBeenCalledTimes(1);
 });
 
 test('UncollectedStampArtwork falls back to original on web error', async () => {
