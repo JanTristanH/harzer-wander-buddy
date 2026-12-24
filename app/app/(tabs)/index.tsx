@@ -56,6 +56,7 @@ import { formatVisitDay, planRedate, redateVisits, type RedatePlan } from '@/lib
 import { useBadgeAlbum } from '@/lib/badges';
 import { badgeGoalStampIds, matchesBadgeGoal } from '@/lib/badge-goal';
 import { hasReachedAllBadges, nextBadgeGoal } from '@/lib/next-goal';
+import { HeroCarousel, type HeroCarouselMemory, type HeroSlide } from '@/components/hero-carousel';
 import { NextGoalCard } from '@/components/next-goal-card';
 import { useFilteredStampsOverviewQuery, useGuestFilteredStampsOverviewQuery } from '@/lib/queries';
 import { isStaticWebsite, openStaticStampArticle } from '@/lib/static-website';
@@ -371,6 +372,8 @@ export default function StampsScreen() {
   useScrollToTop(listRef);
   const listScrollY = React.useRef(0);
   const progressCardHeight = React.useRef(0);
+  const heroMemory = React.useRef<HeroCarouselMemory>({ index: 0, isAutomatic: true });
+  const isHeroVisible = useCallback(() => listScrollY.current < progressCardHeight.current / 2, []);
   const [isCardHiddenBySearch, setIsCardHiddenBySearch] = useState(false);
   const wasCardHiddenBySearch = React.useRef(false);
   useEffect(() => {
@@ -701,10 +704,7 @@ export default function StampsScreen() {
   );
 
   const currentStamps = currentStampsQuery.data?.stamps;
-  const nextGoal = useMemo(() => nextBadgeGoal(goalAlbum.data, (currentStamps ?? EMPTY_STAMPS).map((stamp) => ({
-    stamp,
-    distanceKm: userLocation ? haversineDistanceKm(userLocation, stamp) : null,
-  }))), [currentStamps, goalAlbum.data, userLocation]);
+  const nextGoal = useMemo(() => nextBadgeGoal(goalAlbum.data, currentStamps ?? EMPTY_STAMPS), [currentStamps, goalAlbum.data]);
 
   const { visited: visitedCount, total: totalCount } = useMemo(() => regularStampCounts(stamps), [stamps]);
   const hasCompletedAllStamps =
@@ -1118,55 +1118,69 @@ export default function StampsScreen() {
     </View>
   );
 
-  const renderIntro = useCallback(() => (
+  const renderIntro = useCallback(() => {
+    const isAlbumComplete = hasReachedAllBadges(goalAlbum.data);
+    const slides: HeroSlide[] = [{
+      key: 'progress',
+      label: 'Dein Fortschritt',
+      content: (
+        <Pressable
+          testID="stamp-progress-hero"
+          accessibilityRole="button"
+          onPress={() => router.push((isAuthenticated ? '/profile/timeline/self' : '/login') as never)}
+          style={({ pressed }) => [styles.progressSlide, pressed && !reducedMotion && styles.progressCardPressed]}>
+          {({ pressed }) => <LinearGradient
+            colors={AppColors.progressGradient}
+            style={[styles.progressCard, pressed && styles.progressCardPressedEdge]}>
+            <Text style={styles.progressEyebrow}>{isAuthenticated ? 'Dein Fortschritt' : 'Dein digitaler Stempelpass'}</Text>
+            <StampProgress
+              count={animatedCount}
+              fill={progressFillAnimation}
+              isAuthenticated={isAuthenticated}
+              totalCount={totalCount}
+              visitedCount={visitedCount}
+            />
+            <Text style={styles.progressHint}>
+              {!isAuthenticated ? 'Anmelden und Stempel sammeln →' : lastVisited
+                ? `Letzter Besuch: Stempel ${lastVisited.stampNumber || '--'} • ${lastVisited.stampName} • ${formatVisitDate(lastVisited.visitedAt)}`
+                : 'Noch keine besuchten Stempelstellen'}
+            </Text>
+          </LinearGradient>}
+        </Pressable>
+      ),
+    }];
+    if (isAuthenticated && !goalParams.badgeGoal && (nextGoal || isAlbumComplete || goalAlbum.isLoading)) slides.push({
+      key: 'goal',
+      label: 'Nächstes Sammelziel',
+      content: (
+        <NextGoalCard
+          next={nextGoal}
+          isComplete={isAlbumComplete}
+          onShowList={(badgeGoal) => router.setParams({ badgeGoal })}
+          onShowMap={(badgeGoal) => router.push({ pathname: '/(tabs)/map', params: { badgeGoal, goalRequest: String(Date.now()) } })}
+          onOpenAlbum={() => router.push('/profile/badges')}
+        />
+      ),
+    });
+    return (
     <View style={styles.introContent}>
       <View testID="stamp-hero-slot">
       {selectionMode || isCardHiddenBySearch ? null : <View
-        onLayout={({ nativeEvent }) => { progressCardHeight.current = nativeEvent.layout.height; }}
-        style={styles.introContent}>
-      <Pressable
-        testID="stamp-progress-hero"
-        accessibilityRole="button"
-        onPress={() => router.push((isAuthenticated ? '/profile/timeline/self' : '/login') as never)}
-        style={({ pressed }) => [pressed && !reducedMotion && styles.progressCardPressed]}>
-        {({ pressed }) => <LinearGradient
-          colors={AppColors.progressGradient}
-          style={[styles.progressCard, pressed && styles.progressCardPressedEdge]}>
-          <Text style={styles.progressEyebrow}>{isAuthenticated ? 'Dein Fortschritt' : 'Dein digitaler Stempelpass'}</Text>
-          <StampProgress
-            count={animatedCount}
-            fill={progressFillAnimation}
-            isAuthenticated={isAuthenticated}
-            totalCount={totalCount}
-            visitedCount={visitedCount}
-          />
-          <Text style={styles.progressHint}>
-            {!isAuthenticated ? 'Anmelden und Stempel sammeln →' : lastVisited
-              ? `Letzter Besuch: Stempel ${lastVisited.stampNumber || '--'} • ${lastVisited.stampName} • ${formatVisitDate(lastVisited.visitedAt)}`
-              : 'Noch keine besuchten Stempelstellen'}
-          </Text>
-        </LinearGradient>}
-      </Pressable>
-      {isAuthenticated && !goalParams.badgeGoal ? <NextGoalCard
-        next={nextGoal}
-        isLoading={goalAlbum.isLoading}
-        isComplete={hasReachedAllBadges(goalAlbum.data)}
-        onShowList={(badgeGoal) => router.setParams({ badgeGoal })}
-        onShowMap={(badgeGoal) => router.push({ pathname: '/(tabs)/map', params: { badgeGoal, goalRequest: String(Date.now()) } })}
-        onOpenStamp={handleStampPress}
-        onOpenAlbum={() => router.push('/profile/badges')}
-      /> : null}
+        testID="stamp-hero"
+        onLayout={({ nativeEvent }) => { progressCardHeight.current = nativeEvent.layout.height; }}>
+        <HeroCarousel bleed={CONTROLS_INSET} isVisible={isHeroVisible} memory={heroMemory} reducedMotion={reducedMotion} slides={slides} />
       </View>}
       {!selectionMode && celebrationCount > 0 ? <StampSelectionCelebration count={celebrationCount} onFinish={finishCelebration} /> : null}
       </View>
     </View>
-  ), [
+    );
+  }, [
     selectionMode, isCardHiddenBySearch, celebrationCount, finishCelebration,
     goalAlbum.data,
     goalAlbum.isLoading,
     goalParams.badgeGoal,
-    handleStampPress,
     isAuthenticated,
+    isHeroVisible,
     nextGoal,
     lastVisited,
     animatedCount,
@@ -1829,7 +1843,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
   },
+  progressSlide: {
+    flexGrow: 1,
+  },
   progressCard: {
+    flexGrow: 1,
+    justifyContent: 'center',
     borderRadius: Design.radius.card,
     paddingHorizontal: 16,
     paddingVertical: 16,

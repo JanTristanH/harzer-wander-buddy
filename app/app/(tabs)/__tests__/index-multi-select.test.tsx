@@ -126,9 +126,9 @@ it('leads from the next badge goal to its missing stamps and the map', async () 
   await fireEvent.press(screen.getByText('Verlegt'));
   expect(screen.queryByTestId('stamp-list-item-open')).toBeNull();
   expect(goal.getByText('Noch 1 Stempel')).toBeTruthy();
-  await fireEvent.press(goal.getByText('Karte'));
+  await fireEvent.press(goal.getByLabelText('Fehlende Stempel auf der Karte zeigen'));
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/(tabs)/map', params: { badgeGoal: 'goethe', goalRequest: expect.any(String) } });
-  await fireEvent.press(goal.getByText('Fehlende zeigen'));
+  await fireEvent.press(goal.getByText('Fehlende Stempel zeigen →'));
   expect(mockSetParams).toHaveBeenCalledWith({ badgeGoal: 'goethe' });
 });
 
@@ -184,7 +184,7 @@ it('keeps the visible rows in place when the search toggles a card scrolled out 
   await openScreen();
   const card = () => screen.queryByTestId('stamp-progress-hero');
   const search = screen.getByLabelText('Stempelstellen nach Nummer oder Ort suchen');
-  await fireEvent(card()!, 'layout', { nativeEvent: { layout: { height: 170 } } });
+  await fireEvent(screen.getByTestId('stamp-hero'), 'layout', { nativeEvent: { layout: { height: 170 } } });
   await fireEvent.scroll(screen.getByTestId('stamp-list'), {
     nativeEvent: { contentOffset: { x: 0, y: 600 }, contentSize: { width: 390, height: 2000 }, layoutMeasurement: { width: 390, height: 600 } },
   });

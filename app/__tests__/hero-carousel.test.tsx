@@ -1,0 +1,104 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import React from 'react';
+import { AccessibilityInfo, AppState, ScrollView, Text } from 'react-native';
+
+import { HERO_AUTO_ADVANCE_MS, HeroCarousel, type HeroCarouselMemory } from '@/components/hero-carousel';
+
+jest.mock('expo-router/react-navigation', () => ({
+  useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(effect, [effect]),
+}));
+
+const slides = ['Fortschritt', 'Sammelziel'].map(label => ({ key: label, label, content: <Text>{label}</Text> }));
+let memory: { current: HeroCarouselMemory };
+let visible = true;
+const isVisible = () => visible;
+
+async function open(props: Partial<React.ComponentProps<typeof HeroCarousel>> = {}) {
+  await render(<HeroCarousel bleed={20} isVisible={isVisible} memory={memory} reducedMotion={false} slides={slides} {...props} />);
+  await fireEvent(screen.getByTestId('hero-carousel'), 'layout', { nativeEvent: { layout: { width: 390 } } });
+}
+const scrollTo = (x: number, width = 390) => fireEvent.scroll(screen.getByTestId('hero-carousel'), { nativeEvent: { contentOffset: { x }, layoutMeasurement: { width } } });
+const wait = () => act(async () => { jest.advanceTimersByTime(HERO_AUTO_ADVANCE_MS); });
+const dot = (position: number) => screen.getByLabelText(new RegExp(`Karte ${position} von 2`));
+
+let scroll: jest.SpyInstance;
+beforeEach(() => {
+  jest.useFakeTimers();
+  memory = { current: { index: 0, isAutomatic: true } };
+  visible = true;
+  AppState.currentState = 'active';
+  jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(false);
+  scroll = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+});
+afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
+
+it('changes the card on its own and returns to the first one', async () => {
+  await open();
+  await wait();
+  expect(scroll).toHaveBeenLastCalledWith({ x: 390, animated: true });
+  await scrollTo(390);
+  expect(dot(2)).toBeSelected();
+  await wait();
+  expect(scroll).toHaveBeenLastCalledWith({ x: 0, animated: true });
+});
+
+it.each([
+  ['a drag', () => fireEvent(screen.getByTestId('hero-carousel'), 'scrollBeginDrag')],
+  ['a web swipe without drag events', () => scrollTo(390)],
+  ['a dot', () => fireEvent.press(dot(2))],
+])('stays on the chosen card after %s, even when shown again', async (_, choose) => {
+  await open();
+  await choose();
+  scroll.mockClear();
+  await wait();
+  expect(scroll).not.toHaveBeenCalled();
+  await screen.unmount();
+  await open();
+  scroll.mockClear();
+  await wait();
+  expect(scroll).not.toHaveBeenCalled();
+});
+
+it('waits again after a touch', async () => {
+  await open();
+  scroll.mockClear();
+  await act(async () => { jest.advanceTimersByTime(HERO_AUTO_ADVANCE_MS - 100); });
+  await fireEvent(screen.getByTestId('hero-carousel'), 'touchStart');
+  await act(async () => { jest.advanceTimersByTime(HERO_AUTO_ADVANCE_MS - 100); });
+  expect(scroll).not.toHaveBeenCalled();
+});
+
+it('does not move with reduced motion, a screen reader, out of view, in the background or with one card', async () => {
+  const expectStill = async (props?: Parameters<typeof open>[0]) => {
+    await open(props);
+    scroll.mockClear();
+    await wait();
+    expect(scroll).not.toHaveBeenCalled();
+    await screen.unmount();
+  };
+  await expectStill({ reducedMotion: true });
+  await expectStill({ slides: slides.slice(0, 1) });
+  visible = false;
+  await expectStill();
+  visible = true;
+  AppState.currentState = 'background';
+  await expectStill();
+  AppState.currentState = 'active';
+  jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(true);
+  await expectStill();
+});
+
+it('shows no dots for a single card', async () => {
+  await open({ slides: slides.slice(0, 1) });
+  expect(screen.queryByLabelText(/Karte 1/)).toBeNull();
+});
+
+it('keeps the card when the window becomes wider', async () => {
+  await open();
+  await scrollTo(390);
+  // Browsers reset the offset before the new width is known.
+  await scrollTo(0, 844);
+  await fireEvent(screen.getByTestId('hero-carousel'), 'layout', { nativeEvent: { layout: { width: 844 } } });
+  expect(scroll).toHaveBeenLastCalledWith({ x: 844, animated: false });
+  expect(dot(2)).toBeSelected();
+});
