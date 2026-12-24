@@ -357,7 +357,7 @@ function LiveLoginScreen() {
               </Link>
             </View>
           ) : null}
-          <LegalLinks />
+          <LegalLinks showAccount={false} />
         </View>
       </KeyboardScrollView>
     </BuddyBackground>

@@ -1,3 +1,4 @@
+import * as Location from "expo-location";
 import {
   act,
   fireEvent,
@@ -14,6 +15,13 @@ import type { TourSuggestions } from "@/lib/tour-suggestions";
 
 let mockFocused = true;
 jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => mockFocused }));
+jest.mock("expo-location", () => ({
+  Accuracy: { Balanced: 3 },
+  getForegroundPermissionsAsync: jest.fn(),
+  requestForegroundPermissionsAsync: jest.fn(),
+  getLastKnownPositionAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+}));
 jest.mock("expo-image", () => ({ Image: require("react-native").Image }));
 
 let mockSelectedFriends: string[] = [];
@@ -585,6 +593,47 @@ test("stations open their existing detail page directly from the sheet", async (
   expect(screen.getByLabelText("1 aktuelle Sperrungen oder Hinweise")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: /^Ziel B: (#\S+ · )?Am Brocken, .*Etappe .*\. Öffnen$/ }));
   expect(useRouter().push).toHaveBeenLastCalledWith("/stamps/stamp");
+});
+
+describe("parking suggestions", () => {
+  const permission = jest.mocked(Location.getForegroundPermissionsAsync);
+  const prompt = jest.mocked(Location.requestForegroundPermissionsAsync);
+  const lastKnown = jest.mocked(Location.getLastKnownPositionAsync);
+
+  it("lists parking spots as soon as the empty search is focused, without asking for the location", async () => {
+    permission.mockResolvedValue({ granted: false, status: "undetermined" } as Location.LocationPermissionResponse);
+    await render(<AutomaticTourScreen />);
+    expect(screen.queryByText("Parkplatz am Wald")).toBeNull();
+    await fireEvent(screen.getByLabelText("Parkplatz suchen"), "focus");
+    expect(await screen.findByText("Parkplätze nach Stempelnummer")).toBeTruthy();
+    expect(prompt).not.toHaveBeenCalled();
+    // On the web a tap blurs the field first; the list has to survive that.
+    await fireEvent(screen.getByLabelText("Parkplatz suchen"), "blur");
+    await fireEvent.press(screen.getByText("Parkplatz am Wald"));
+    expect(await screen.findByText("Wie viel Zeit hast du?")).toBeTruthy();
+  });
+
+  it("starts at a parking spot chosen on the enlarged map", async () => {
+    permission.mockResolvedValue({ granted: false, status: "undetermined" } as Location.LocationPermissionResponse);
+    await render(<AutomaticTourScreen />);
+    await fireEvent.press(screen.getByRole("button", { name: "Parkplätze auf der Karte zeigen" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Parkplatzkarte vergrößern" }));
+    expect(screen.queryByText("Hier starten")).toBeNull();
+    await fireEvent.press(screen.getByLabelText(/^Parkplatz am Wald, Nächster Stempel: 17 /));
+    await fireEvent.press(screen.getByText("Hier starten"));
+    expect(await screen.findByText("Wie viel Zeit hast du?")).toBeTruthy();
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it("sorts by distance when the location was already granted", async () => {
+    permission.mockResolvedValue({ granted: true, status: "granted" } as Location.LocationPermissionResponse);
+    lastKnown.mockResolvedValue({ coords: { latitude: 51.81, longitude: 10.6 } } as Location.LocationObject);
+    await render(<AutomaticTourScreen />);
+    await fireEvent(screen.getByLabelText("Parkplatz suchen"), "focus");
+    expect(await screen.findByText("Parkplätze nach Entfernung")).toBeTruthy();
+    expect(screen.getByText(/^1,1 km Luftlinie/)).toBeTruthy();
+    expect(prompt).not.toHaveBeenCalled();
+  });
 });
 
 describe("Buddy playback", () => {
