@@ -2057,59 +2057,67 @@ function TourEditor() {
     triggerAutoSave,
   ]);
 
-  const handleFinishEditMode = useCallback(() => {
-    if (!isEditMode || updateTourMutation.isPending || updateTourNameMutation.isPending) {
-      return;
+  const handleFinishEditMode = useCallback(async () => {
+    if (!isEditMode || !data) return;
+
+    if (hasPendingChanges) {
+      if (!canPerformWrites) {
+        Alert.alert('Offline', 'Tour kann nur online gespeichert werden.');
+        return;
+      }
+
+      const didSave = await performSave(draftPoiIds, { manual: true });
+      if (!didSave) return;
     }
 
-    void (async () => {
-      if (hasPendingChanges) {
-        if (!canPerformWrites) {
-          Alert.alert('Offline', 'Tour kann nur online gespeichert werden.');
-          return;
-        }
-
-        const didSave = await performSave(draftPoiIds, { manual: true });
-        if (!didSave) {
+    // Finishing does not blur the name field, so its autosave may still be waiting.
+    if (renameDebounceTimeoutRef.current) {
+      clearTimeout(renameDebounceTimeoutRef.current);
+      renameDebounceTimeoutRef.current = null;
+    }
+    const typedName = tourNameDraft.trim();
+    const isUnnamed = isUnfinishedNewTour && ['', NEW_TOUR_DEFAULT_NAME].includes(typedName);
+    const name = isUnnamed
+      ? suggestTourName(draftPoiIds, draftCoordinates.flatMap((item) => item && item.kind !== 'parking' ? [item.name] : []))
+      : typedName;
+    if (name && name !== data.tour.name) {
+      try {
+        await updateTourNameMutateAsync({ name });
+      } catch (nextError) {
+        // The route is saved; a failed suggestion only keeps the default name.
+        if (!isUnnamed) {
+          Alert.alert('Name konnte nicht gespeichert werden', nextError instanceof Error ? nextError.message : 'Unbekannter Fehler');
           return;
         }
       }
+    }
 
-      const suggestedName = suggestTourName(draftPoiIds, draftCoordinates.flatMap((item) =>
-        item && item.kind !== 'parking' ? [item.name] : []));
-      if (isUnfinishedNewTour && suggestedName && ['', NEW_TOUR_DEFAULT_NAME].includes(tourNameDraft.trim())) {
-        // The route is already saved; a failed rename only keeps the default name.
-        await updateTourNameMutateAsync({ name: suggestedName }).catch(() => undefined);
-      }
-
-      exitEditMode();
-    })();
+    exitEditMode();
   }, [
+    canPerformWrites,
+    data,
     draftCoordinates,
     draftPoiIds,
     exitEditMode,
     hasPendingChanges,
     isEditMode,
     isUnfinishedNewTour,
-    canPerformWrites,
     performSave,
     tourNameDraft,
     updateTourNameMutateAsync,
-    updateTourMutation.isPending,
-    updateTourNameMutation.isPending,
   ]);
 
-  // Blurring the name starts its autosave before the finish press arrives.
-  // Queue this intent rather than swallowing the first tap during that save.
+  // Wait for a running save, then finish. The request stays set until everything is stored,
+  // so the tour cannot be cancelled, and with it deleted, halfway.
+  const isFinishingRef = useRef(false);
   useEffect(() => {
-    if (!finishRequested || updateTourMutation.isPending || updateTourNameMutation.isPending) return;
-    setFinishRequested(false);
-    // A name error only blocks while that name is still unsaved; after going
-    // back to the saved name the stale mutation error must not swallow "Fertig".
-    const hasUnsavedNameError =
-      updateTourNameMutation.isError && Boolean(data) && tourNameDraft.trim() !== data?.tour.name;
-    if (!hasUnsavedNameError) handleFinishEditMode();
-  }, [data, finishRequested, handleFinishEditMode, tourNameDraft, updateTourMutation.isPending, updateTourNameMutation.isPending, updateTourNameMutation.isError]);
+    if (!finishRequested || isFinishingRef.current || updateTourMutation.isPending || updateTourNameMutation.isPending) return;
+    isFinishingRef.current = true;
+    void handleFinishEditMode().finally(() => {
+      isFinishingRef.current = false;
+      setFinishRequested(false);
+    });
+  }, [finishRequested, handleFinishEditMode, updateTourMutation.isPending, updateTourNameMutation.isPending]);
 
   const changeStops = useCallback((nextPoiIds: string[], label: string) => {
     if (editingBlocked) return;
@@ -2699,7 +2707,8 @@ function TourEditor() {
           ref={sheetRef}
           hidden={isSearchFocused || Boolean(selectedMapItem || selectedExternalPlace)}
           label={Platform.OS === 'web' ? saveLabel : ['Tour & Stationen', saveLabel].filter(Boolean).join(' · ')}
-          map={({ sheetHeight }) => renderMap(sheetHeight)}
+          // The search uses the whole map, its own padding already keeps matches above the keyboard.
+          map={({ sheetHeight }) => renderMap(isSearchFocused ? 0 : sheetHeight)}
           summary={() => (
             <View style={styles.summary}>
               <View style={styles.nameField}>
@@ -2820,7 +2829,7 @@ function TourEditor() {
         </TourSheet>
 
         {selectedMapItem && !isSearchFocused ? (
-          <View style={[styles.selectionCard, { bottom: insets.bottom + 12 }]}>
+          <View style={styles.selectionCard}>
             <View style={styles.selectionHeader}>
               <Pressable
                 accessibilityRole="button"
@@ -2892,7 +2901,7 @@ function TourEditor() {
         ) : null}
 
         {!selectedMapItem && selectedExternalPlace && !isSearchFocused ? (
-          <View style={[styles.selectionCard, { bottom: insets.bottom + 12 }]}>
+          <View style={styles.selectionCard}>
             <View style={styles.selectionHeader}>
               <View style={styles.selectionCopy}>
                 <Text numberOfLines={2} style={styles.selectionTitle}>{selectedExternalPlace.name}</Text>
@@ -3008,7 +3017,7 @@ const styles = StyleSheet.create({
   searchResultRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   searchResultCopy: { flex: 1, minWidth: 0, flexDirection: 'column', alignItems: 'flex-start', gap: 2, paddingVertical: 10 },
   searchResultTitle: { color: BuddyColors.titleText, fontSize: 14, lineHeight: 19, fontWeight: '600' },
-  searchResultMetaRow: { flexDirection: 'row' },
+  searchResultMetaRow: { flexDirection: 'row', gap: 4 },
   searchResultMetaLabel: { flexShrink: 1 },
   searchResultMetaDistance: { flexShrink: 0 },
   searchResultMeta: { color: BuddyColors.body, fontSize: 12, lineHeight: 17 },
@@ -3069,7 +3078,7 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', gap: 10 },
   footerButton: { flex: 1 },
 
-  selectionCard: { ...floating, position: 'absolute', left: 12, right: 12, borderRadius: 24, padding: 14, gap: 10, elevation: 12 },
+  selectionCard: { ...floating, position: 'absolute', left: 12, right: 12, bottom: 12, borderRadius: 24, padding: 14, gap: 10, elevation: 12 },
   selectionHeader: { flexDirection: 'row', alignItems: 'center' },
   selectionInfo: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
   selectionArtwork: { width: 56, height: 56, borderRadius: 16 },

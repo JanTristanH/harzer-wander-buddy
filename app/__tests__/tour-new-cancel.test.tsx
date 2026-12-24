@@ -248,3 +248,34 @@ test('a queued "Fertig" wins over a later cancel while the name is still saving'
   expect(mockDeleteTour).not.toHaveBeenCalled();
   expect(screen.getByLabelText('Neue Tour abbrechen')).toBeDisabled();
 });
+
+test('"Fertig" saves a name whose autosave is still waiting', async () => {
+  const saveName = jest.fn(() => Promise.resolve(null));
+  mockNameMutation = { ...mockIdleMutation, mutateAsync: saveName };
+  mockParams = { id: 'tour-1', edit: '1' };
+  markNewTourDraft('tour-1');
+  await renderScreen();
+
+  await fireEvent.changeText(await screen.findByDisplayValue('Neue Tour'), 'Brockenrunde');
+  await fireEvent.press(screen.getByLabelText('Fertig'));
+
+  expect(saveName).toHaveBeenCalledWith({ name: 'Brockenrunde' });
+  expect(mockRouter.setParams).toHaveBeenCalledWith({ edit: '0' });
+});
+
+test('a new tour cannot be cancelled while "Fertig" is still saving', async () => {
+  let finishSave: (value: null) => void = () => undefined;
+  mockNameMutation = { ...mockIdleMutation, mutateAsync: jest.fn(() => new Promise((resolve) => { finishSave = resolve; })) };
+  mockParams = { id: 'tour-1', edit: '1' };
+  markNewTourDraft('tour-1');
+  await renderScreen();
+
+  await fireEvent.changeText(await screen.findByDisplayValue('Neue Tour'), 'Brockenrunde');
+  await fireEvent.press(screen.getByLabelText('Fertig'));
+  expect(screen.getByLabelText('Neue Tour abbrechen')).toBeDisabled();
+  await fireEvent.press(screen.getByLabelText('Zurück zu den Touren'));
+
+  await act(async () => finishSave(null));
+  expect(mockDeleteTour).not.toHaveBeenCalled();
+  expect(mockRouter.setParams).toHaveBeenCalledWith({ edit: '0' });
+});
