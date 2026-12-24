@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const {
+  createRouteSearch,
   findRoutes,
   planRounds,
   selectRoutes,
@@ -508,14 +509,27 @@ test('every farther round must be worth the trip and the best nearby round stays
   assert.deepEqual(result.ids, ['f1', 'f2', 'f3', 'f4', 'near']);
 });
 
-test('farther starts are not used when the time is filled, the distance is used up or little is gained', async () => {
+test('farther starts are not used when the budget is filled without more stamps or little is gained', async () => {
   const far = { 7: [round('far', 99)] };
   const filled = await plan({ ...far, 0: [round('near', 90)] });
-  assert.deepEqual([filled.ids, filled.searched.length], [['near'], 5]);
+  assert.deepEqual([filled.ids, filled.searched.length], [['near'], 10]);
   const distance = await plan({ ...far, 0: [round('near', 50, 900)] });
-  assert.deepEqual([distance.ids, distance.searched.length], [['near'], 5]);
+  assert.deepEqual([distance.ids, distance.searched.length], [['near'], 10]);
   const littleGain = await plan({ 0: [round('near', 80)], 7: [round('far', 88)] });
   assert.deepEqual([littleGain.ids, littleGain.attempt.stage], [['near'], undefined]);
+});
+
+test('with a filled budget a farther start needs more new stamps, and most suggestions stay nearby', async () => {
+  const richer = (id, duration = 95) => ({ ...round(id, duration), matchingStampCount: 2 });
+  const near = ['n1', 'n2', 'n3', 'n4'].map((id) => round(id, 95));
+  const result = await plan({ 0: near, 7: [richer('r1'), richer('r2'), richer('r3'), richer('short', 40)] });
+  assert.deepEqual(result.ids, ['r1', 'r2', 'n1', 'n2', 'n3']);
+  assert.deepEqual(result.attempt.reasons, ['moreParking']);
+});
+
+test('a chain of drives counts as one step, like the direct drive that replaces it', () => {
+  const [route] = calculate({ allowDriveInRoute: true, maxDepth: 3 }, chained, []);
+  assert.deepEqual(route.path.map((leg) => `${leg.fromPoi}>${leg.toPoi}`), ['p>r', 'r>c', 'c>r']);
 });
 
 test('steps without a way back in time do not use up the search limit', () => {
@@ -528,4 +542,55 @@ test('steps without a way back in time do not use up the search limit', () => {
   const result = findRoutes(params, edges, [], ['alice'], 'alice', keys);
   assert.equal(result.searchLimited, false);
   assert.deepEqual(result.results.map((route) => route.id), ['z1;z2']);
+});
+
+test('a longer time budget never yields fewer stamps, even when the search is bounded', () => {
+  // A 5 x 5 grid of stamps: far more rounds than can be searched completely. The
+  // edge IDs lead the first branches into short detours.
+  const name = (x, y) => (x === 0 && y === 0 ? 'p' : `s${x}${y}`);
+  const edges = [];
+  for (let x = 0; x < 5; x++)
+    for (let y = 0; y < 5; y++)
+      for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]])
+        if (x + dx >= 0 && x + dx < 5 && y + dy >= 0 && y + dy < 5)
+          edges.push(edge(`${dx + dy < 0 ? 0 : 1}-${x}${y}${dx}${dy}`, name(x, y), name(x + dx, y + dy)));
+  const best = [40, 80, 120, 160].map((maxDuration) => {
+    const { results } = findRoutes({ ...params, maxDuration, maxDistance: 10000, maxDepth: 16 },
+      edges, [], ['alice'], 'alice', stampKeysFor(edges));
+    return results[0].matchingStampCount;
+  });
+  // A round of n steps on the grid collects at most n - 1 stamps.
+  assert.deepEqual(best, [3, 7, 11, 15]);
+});
+
+test('further suggestions prefer other stamps over variants of the best round', () => {
+  const route = (id, stampIds) => ({
+    id, stampIds, matchingStampCount: stampIds.length, duration: 100, distance: 100,
+  });
+  const routes = [
+    route('best', ['a', 'b', 'c', 'd', 'e']),
+    route('variant', ['a', 'b', 'c', 'd']),
+    route('other', ['x', 'y', 'z']),
+  ];
+  const ids = (options) => selectRoutes(routes, { maxDuration: 100, ...options }).map((item) => item.id);
+  assert.deepEqual(ids(), ['best', 'other', 'variant']);
+  // Rounds already on offer count as well and are not repeated.
+  assert.deepEqual(ids({ shown: [routes[0]] }), ['other', 'variant']);
+});
+
+test('a round over the full distance fills the budget, so its stamps decide', () => {
+  const routes = [
+    { id: 'slow', stampIds: ['a'], matchingStampCount: 1, duration: 60, distance: 900 },
+    { id: 'rich', stampIds: ['b', 'c'], matchingStampCount: 2, duration: 55, distance: 1000 },
+  ];
+  const ids = (maxDistance) => selectRoutes(routes, { maxDuration: 100, maxDistance }).map((item) => item.id);
+  assert.deepEqual(ids(1000), ['rich', 'slow']);
+  assert.deepEqual(ids(5000), ['slow', 'rich']);
+});
+
+test('one prepared search serves several starts without mixing them', () => {
+  const edges = [edge('1', 'p', 'a'), edge('2', 'a', 'p'), edge('3', 'q', 'b'), edge('4', 'b', 'q')];
+  const search = createRouteSearch(edges, [], ['alice'], 'alice', stampKeysFor(edges));
+  const ids = (startId) => search({ ...params, startId }).results.map((route) => route.id);
+  assert.deepEqual([ids('p'), ids('q'), ids('p'), ids('unknown')], [['1;2'], ['3;4'], ['1;2'], []]);
 });
