@@ -1725,7 +1725,7 @@ function TourEditor() {
       if (!mapRef.current) return;
       searchFitSignatureRef.current = signature;
       // The keyboard covers the map, so keep the matches above it.
-      const bottom = Math.min(Math.max(0, keyboardHeight - insets.bottom) + 64, paddingRoom);
+      const bottom = Math.min(keyboardHeight + 64, paddingRoom);
       const top = Math.min(SEARCH_RESULTS_TOP + 56, paddingRoom - bottom);
       mapRef.current.fitToCoordinates(coordinates, {
         edgePadding: { top, right: 80, bottom, left: 48 },
@@ -1733,7 +1733,7 @@ function TourEditor() {
       });
     }, 180);
     return () => clearTimeout(timeout);
-  }, [insets.bottom, isMapReady, isSearchFocused, keyboardHeight, mapItemsForRendering, poiSearchQuery, routeMapHeight]);
+  }, [isMapReady, isSearchFocused, keyboardHeight, mapItemsForRendering, poiSearchQuery, routeMapHeight]);
 
   const showWholeRoute = useCallback(() => {
     const coordinates = [...routeCoordinates, ...stopCoordinates];
@@ -2602,7 +2602,7 @@ function TourEditor() {
 
         {showSearchPopover ? (
           <View style={[styles.searchResults, {
-            maxHeight: Math.max(120, routeMapHeight - Math.max(0, keyboardHeight - insets.bottom) - SEARCH_RESULTS_TOP - 12),
+            maxHeight: Math.max(120, routeMapHeight - Math.max(keyboardHeight, insets.bottom) - SEARCH_RESULTS_TOP - 12),
           }]}>
             <MapSearchResults>
             {isOffline ? (
@@ -2694,7 +2694,7 @@ function TourEditor() {
   );
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
       <BuddyBackdrop />
       <View style={styles.column}>
         <TourHeader
@@ -2829,7 +2829,7 @@ function TourEditor() {
         </TourSheet>
 
         {selectedMapItem && !isSearchFocused ? (
-          <View style={styles.selectionCard}>
+          <View style={[styles.selectionCard, { bottom: Math.max(12, insets.bottom) }]}>
             <View style={styles.selectionHeader}>
               <Pressable
                 accessibilityRole="button"
@@ -2901,7 +2901,7 @@ function TourEditor() {
         ) : null}
 
         {!selectedMapItem && selectedExternalPlace && !isSearchFocused ? (
-          <View style={styles.selectionCard}>
+          <View style={[styles.selectionCard, { bottom: Math.max(12, insets.bottom) }]}>
             <View style={styles.selectionHeader}>
               <View style={styles.selectionCopy}>
                 <Text numberOfLines={2} style={styles.selectionTitle}>{selectedExternalPlace.name}</Text>
@@ -3078,7 +3078,7 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', gap: 10 },
   footerButton: { flex: 1 },
 
-  selectionCard: { ...floating, position: 'absolute', left: 12, right: 12, bottom: 12, borderRadius: 24, padding: 14, gap: 10, elevation: 12 },
+  selectionCard: { ...floating, position: 'absolute', left: 12, right: 12, borderRadius: 24, padding: 14, gap: 10, elevation: 12 },
   selectionHeader: { flexDirection: 'row', alignItems: 'center' },
   selectionInfo: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
   selectionArtwork: { width: 56, height: 56, borderRadius: 16 },

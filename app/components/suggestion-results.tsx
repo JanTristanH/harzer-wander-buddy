@@ -94,7 +94,7 @@ export function SuggestionResults({
   }, [autoSave, canPerformWrites, guest, index, points, route, save, savedId, suggestions.sessionId]);
   if (!route) return null;
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
+    <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
       <BuddyBackdrop />
       <View
         style={{ flex: 1, maxWidth: 720, width: "100%", alignSelf: "center" }}

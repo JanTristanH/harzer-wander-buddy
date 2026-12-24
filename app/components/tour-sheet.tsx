@@ -2,6 +2,7 @@ import React, { useEffect, useImperativeHandle, useState, type ReactNode, type R
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { BuddyColors } from '@/constants/theme';
@@ -28,8 +29,12 @@ export type TourSheetProps = {
   hidden?: boolean;
 };
 
-/** Map with a draggable sheet, shared by the tour view, the suggestions and the tour editor. */
+/**
+ * Map with a draggable sheet, shared by the tour view, the suggestions and the tour editor.
+ * It reaches the bottom edge of the screen and keeps its actions above the safe area.
+ */
 export function TourSheet({ ref, map, label, summary, children, footer, contentKey, hidden = false }: TourSheetProps) {
+  const insets = useSafeAreaInsets();
   const [height, setHeight] = useState(700);
   const [visible, setVisible] = useState(350);
   const [handleHeight, setHandleHeight] = useState(52);
@@ -156,7 +161,7 @@ export function TourSheet({ ref, map, label, summary, children, footer, contentK
         {...hiddenProps}
         testID="tour-sheet-footer"
         onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
-        style={[styles.footer, hidden && styles.hidden]}>
+        style={[styles.footer, { paddingBottom: Math.max(12, insets.bottom) }, hidden && styles.hidden]}>
         {footer(false)}
       </View>
     </View>
@@ -180,7 +185,7 @@ const styles = StyleSheet.create({
   // Above the sheet (elevation 10 on Android), so the actions stay in place while it moves.
   footer: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
-    paddingHorizontal: 22, paddingVertical: 12, gap: 6,
+    paddingHorizontal: 22, paddingTop: 12, gap: 6,
     borderTopWidth: StyleSheet.hairlineWidth, borderColor: BuddyColors.border,
     backgroundColor: '#fff', elevation: 11,
   },
