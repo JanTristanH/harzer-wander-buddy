@@ -780,7 +780,7 @@ export default function StampsScreen() {
         ? `Im Umkreis von ${NEARBY_DISTANCE_KM} km wurden keine Stempelstellen gefunden.`
         : `Aktiviere deinen Standort, dann suchen wir im Umkreis von ${NEARBY_DISTANCE_KM} km.`
       : onlySpecialsMatch
-        ? 'Tippe auf „Alle Arten“, um sie zu sehen.'
+        ? 'Unter den regulären Stempelstellen passt keine zu deiner Auswahl.'
         : 'Probier eine andere Suche oder wähle einen anderen Filter.';
   const emptyStateIllustration = isVisitedEmptyState ? emptyVisitedIllustration : emptySearchIllustration;
 
@@ -1303,15 +1303,15 @@ export default function StampsScreen() {
                 source={emptyStateIllustration}
                 style={styles.emptyIllustration}
               />
-              {canReset ? (
+              {canReset || onlySpecialsMatch ? (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={resetFilters}
+                  onPress={onlySpecialsMatch ? () => chooseStampType('all') : resetFilters}
                   style={({ pressed }) => [
                     styles.resetButton,
                     filterFeedback(pressed, reducedMotion),
                   ]}>
-                  <Text style={styles.resetLabel}>Suche und Filter zurücksetzen</Text>
+                  <Text style={styles.resetLabel}>{onlySpecialsMatch ? 'Alle Arten anzeigen' : 'Suche und Filter zurücksetzen'}</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -1368,6 +1368,8 @@ export default function StampsScreen() {
     },
     [
       canReset,
+      chooseStampType,
+      onlySpecialsMatch,
       resetFilters,
       reducedMotion,
       emptyStateCopy,

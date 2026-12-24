@@ -181,6 +181,7 @@ describe('StampsScreen', () => {
       await fireEvent.press(chip('Regulär', false));
       expect(screen.queryByTestId('stamp-list-item-special')).toBeNull();
       expect(screen.getByText('Nur Sonderstempel gefunden')).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Alle Arten anzeigen' })).toBeOnTheScreen();
       await search('');
       expect(chip('Regulär', true)).toBeOnTheScreen();
       await search('jungborn');
