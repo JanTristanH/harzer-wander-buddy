@@ -258,6 +258,7 @@ service api @(requires: 'authenticated-user') {
                                 longitude : Double,
                                 limit : Integer)                        returns many PlaceSearchResult;
 
+    @requires: 'admin'
     function backfillMissingVisitedAt()                                returns Integer;
 
     @requires: 'admin'
@@ -799,6 +800,8 @@ service api @(requires: 'authenticated-user') {
                 $projection.distanceKm as Double
             ) asc;
 
+    // Joins start positions of route searches; only read internally.
+    @requires: 'admin'
     entity NeighborsCalculationRequestParking as
         select from db.RouteCalculationRequest as CalculationRequest
         join db.ParkingSpots as Neighbors
@@ -845,6 +848,7 @@ service api @(requires: 'authenticated-user') {
             ) asc;
 
 
+    @requires: 'admin'
     entity tree                               as
             select from db.TravelTimes as TravelTimes {
                     fromPoi,
@@ -864,6 +868,7 @@ service api @(requires: 'authenticated-user') {
 
             };
 
+    @requires: 'admin'
     entity treeFilter                         as projection on api.tree;
 
     @readonly

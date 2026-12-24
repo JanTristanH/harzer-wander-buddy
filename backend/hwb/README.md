@@ -456,6 +456,11 @@ CAP-Rollback erhalten. Cache-Treffer der Ortssuche verbrauchen kein Budget.
 | Elevation | 5.000 | 4.500 | `GOOGLE_MAPS_MONTHLY_ELEVATION_LIMIT` |
 | Places Text Search Pro | 5.000 | 4.500 | `GOOGLE_MAPS_MONTHLY_PLACES_LIMIT` |
 
+Zusätzlich darf ein Konto je SKU höchstens `GOOGLE_MAPS_DAILY_LIMIT_PER_USER`
+Anfragen pro UTC-Tag auslösen (Standard 100, Admins ausgenommen). Gezählt wird im
+Speicher je CAP-Instanz. Danach verhält sich CAP für dieses Konto wie bei
+ausgeschöpftem Monatsbudget, z. B. mit Luftlinie statt Gehstrecke.
+
 Ein Wert von `0` sperrt die zugehörigen Provideraufrufe. Das separate Limit
 `MAX_REQUESTS_PER_CALL` (Standard 1.000) begrenzt die Routenaufrufe je
 CAP-Anfrage. Ein weiterer Admin-Lauf kann verbleibende Verbindungen ergänzen,
