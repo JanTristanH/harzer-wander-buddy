@@ -49,6 +49,9 @@
     "job:account-deletions": "node util/runAccountDeletionJob.js"
   },
   "cds": {
+    "server": {
+      "shutdown_on_uncaught_errors": false
+    },
     "features": {
       "ieee754compatible": false
     },

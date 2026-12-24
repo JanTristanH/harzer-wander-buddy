@@ -341,13 +341,11 @@ async function upsertStampNote(req) {
 }
 
 async function onTourRead(req, next) {
-  let bReturnOnlyFirst = false;
   let tours = await next();
-
-  if (tours?.ID) {
-    bReturnOnlyFirst = true;
-    tours = [tours];
-  }
+  // CAP also reads a single parent without its ID to check an empty Tours(...)/path.
+  if (!tours) return tours;
+  const bReturnOnlyFirst = !Array.isArray(tours);
+  if (bReturnOnlyFirst) tours = [tours];
 
   const db = cds.entities('hwb.db');
   const whereConditions = req.query.SELECT.where || [];
@@ -474,17 +472,11 @@ async function onStampboxesRead(req, next) {
   const requestedColumns = getRequestedSelectColumns(req);
   const wants = (field) => requestedColumns === null || requestedColumns.has(field);
 
-  let bReturnOnlyFirst = false;
   let stampBoxes = await next();
-
-  if (stampBoxes?.ID) {
-    bReturnOnlyFirst = true;
-    stampBoxes = [stampBoxes];
-  }
-
-  if (!stampBoxes || stampBoxes.length === 0) {
-    return bReturnOnlyFirst ? null : [];
-  }
+  // CAP also reads a single parent without its ID to check an empty Stampboxes(...)/StampNotes.
+  if (!stampBoxes) return stampBoxes;
+  const bReturnOnlyFirst = !Array.isArray(stampBoxes);
+  if (bReturnOnlyFirst) stampBoxes = [stampBoxes];
 
   const wantHasVisited = wants('hasVisited');
   const wantGroupSize = wants('groupSize');
@@ -1612,61 +1604,49 @@ async function processTravelTimes(nearestNeighborsCount, processor, routeBudget)
   }
 }
 
-function getTravelTimes(box, neighborPois, travelMode, routeBudget = createRouteBudget()) {
-  return new Promise(async (resolve, reject) => {
-
-    let result = [];
-    for (let i = 0; i < neighborPois.length; i++) {
-      const neighbor = neighborPois[i];
-
-      if (!neighbor) {
-        console.error("Neighbor is missing");
-        continue;
-      }
-      if (neighbor.distanceKm == 0) {
-        continue;
-      }
-      console.info(`Calculating Route from ${box.name}(${box.ID}) to ${neighbor.name}(${neighbor.ID})`);
-      let oRoute;
-      try {
-        oRoute = await calculateRoute(box, neighbor, travelMode, routeBudget);
-      } catch (error) {
-        console.error("Error calculating route:", error);
-        continue;
-      }
-
-      if (oRoute && oRoute.routes && oRoute.routes[0]) {
+async function getTravelTimes(box, neighborPois, travelMode, routeBudget = createRouteBudget()) {
+  const result = [];
+  for (const neighbor of neighborPois) {
+    if (!neighbor) {
+      console.error("Neighbor is missing");
+      continue;
+    }
+    if (neighbor.distanceKm == 0) {
+      continue;
+    }
+    console.info(`Calculating Route from ${box.name}(${box.ID}) to ${neighbor.name}(${neighbor.ID})`);
+    try {
+      const oRoute = await calculateRoute(box, neighbor, travelMode, routeBudget);
+      const route = oRoute?.routes?.[0];
+      if (route) {
         result.push({
           ID: uuidv4(),
           fromPoi: box.ID,
           toPoi: neighbor.ID || neighbor.NeighborsID,
-          durationSeconds: oRoute.routes[0].duration.split('s')[0],
-          distanceMeters: oRoute.routes[0].distanceMeters,
+          durationSeconds: route.duration.split('s')[0],
+          distanceMeters: route.distanceMeters,
           travelMode,
           //Waypoint Route
-          positionString: mapPolyLineToPositionString(oRoute.routes[0].polyline.geoJsonLinestring.coordinates)
+          positionString: mapPolyLineToPositionString(route.polyline.geoJsonLinestring.coordinates)
         });
       } else if (oRoute) {
         console.error("Skipping invalid route result:", JSON.stringify(oRoute));
       }
-
+    } catch (error) {
+      console.error("Error calculating route:", error);
     }
-    if (travelMode == "walk") {
-      // TODO test
-      let aPromises = result.map(route => addElevationProfileToTravelTime(route).catch(error => {
-        if (error instanceof GoogleMapsBudgetExceeded) return route;
-        throw error;
-      }));
-      Promise.all(aPromises)
-        .then(r => resolve(r))
-        .catch(error => {
-          console.error("Elevation profile calculation failed:", error);
-          resolve(result);
-        });
-    } else {
-      resolve(result);
-    }
-  });
+  }
+  if (travelMode != "walk") return result;
+  try {
+    // TODO test
+    return await Promise.all(result.map(route => addElevationProfileToTravelTime(route).catch(error => {
+      if (error instanceof GoogleMapsBudgetExceeded) return route;
+      throw error;
+    })));
+  } catch (error) {
+    console.error("Elevation profile calculation failed:", error);
+    return result;
+  }
 }
 
 function mapPolyLineToPositionString(aCoordinates) {
