@@ -199,9 +199,22 @@ entity TravelTimes : cuid {
                            on tours.travelTime = $self;
 }
 
+// A hiker's own stamp booklets. Exactly one per user is the primary booklet, which counts
+// for progress; see srv/stamp-booklets.js. Not to be confused with ThemeCollections.
+@assert.unique.primary: [primaryOf]
+entity StampBooklets : cuid {
+    name      : String(60) not null;
+    // The owner's ID while this is the primary booklet, otherwise null.
+    primaryOf : User;
+    createdAt : Timestamp @cds.on.insert: $now;
+    createdBy : User      @cds.on.insert: $user;
+}
+
 @assert.integrity: true
 entity Stampings : cuid {
     stamp     : Association to Stampboxes;
+    // Null means the primary booklet: visits from before booklets existed.
+    booklet   : Association to StampBooklets;
     visitedAt : Timestamp;
     createdAt : Timestamp @cds.on.insert: $now;
     createdBy : User      @cds.on.insert: $user;

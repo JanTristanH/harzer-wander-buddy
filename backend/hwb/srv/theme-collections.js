@@ -1,3 +1,4 @@
+const { primaryVisits } = require('./stamp-booklets');
 const cds = require('@sap/cds');
 const { evaluate, stampIdentity } = require('./badge-catalog');
 const { canonicalCatalogKey, resolveSpecialStamp, isSpecialStamp } = require('./special-stamp-identity');
@@ -118,7 +119,7 @@ module.exports = function registerThemeCollections(service) {
     const stamps = await SELECT.from(stampEntity).columns('ID', 'number', 'name', 'stampType', 'catalogKey');
     const stampById = new Map(stamps.map(stamp => [stamp.ID, stamp]));
     // Always personal progress; no caller-supplied user ID and no friend-history exposure.
-    const visits = await SELECT.from('hwb.db.Stampings').columns('stamp_ID').where({ createdBy: req.user.id });
+    const visits = await SELECT.from('hwb.db.Stampings').columns('stamp_ID').where(primaryVisits({ createdBy: req.user.id }));
     const visitedIdentities = new Set(visits.map(visit => stampById.get(visit.stamp_ID)).filter(Boolean).map(stampIdentity));
     const regularVisited = evaluate({ threshold: 222 }, visitedIdentities).progress[0].current;
     const numbers = new Set([...visitedIdentities]);

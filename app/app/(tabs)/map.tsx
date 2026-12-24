@@ -14,6 +14,7 @@ import { isSpecialStamp, stampThemes, type StampTypeFilter } from '@/lib/stamp-c
 import { specialMarkerVisualKind } from '@/lib/group-marker';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { parseActiveNotices } from '@/lib/stamp-notices';
+import { useBookletChoice } from '@/lib/booklet-choice';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
 import Feather from '@expo/vector-icons/Feather';
@@ -655,6 +656,7 @@ export default function MapScreen() {
   }>();
   const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, isOffline, logout } = useAuth();
   const offlineVisits = useOfflineVisits();
+  const bookletChoice = useBookletChoice();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
   const { groupUserIds, selectedFriendIds, selectedMembers } = useHikingGroup();
   const isGroupActive = selectedFriendIds.length > 0;
@@ -1606,6 +1608,9 @@ export default function MapScreen() {
       return;
     }
 
+    const chosenStamp = stamps?.find((stamp) => stamp.ID === selectedItem.stampId);
+    if (bookletChoice.hasChoice && chosenStamp && await bookletChoice.chooseBooklets([chosenStamp]) !== 'primary') return;
+
     if (offlineVisits.canRecord) {
       const localStamp = stamps?.find((stamp) => stamp.ID === selectedItem.stampId);
       if (!localStamp) return;
@@ -1966,6 +1971,7 @@ export default function MapScreen() {
     }
   }, [
     accessToken,
+    bookletChoice,
     canPerformWrites,
     offlineVisits,
     isOffline,

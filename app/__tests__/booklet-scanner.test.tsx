@@ -3,12 +3,14 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { BookletScanner } from '@/components/booklet-scanner';
 
 const mockStamps = ['1', '2'].map(number => ({ ID: number, number, name: `Stempel ${number}` }));
+const mockBookletVisits = [{ ID: 'visit', stamp_ID: '1' }];
 const mockRefetch = jest.fn();
 const mockCreate = jest.fn();
 
 jest.mock('@/lib/auth', () => ({ useAuth: () => ({ canPerformWrites: true }) }));
 jest.mock('@/lib/queries', () => ({
   useStampsOverviewQuery: () => ({ data: { stamps: mockStamps }, refetch: mockRefetch }),
+  useBookletVisitsQuery: () => ({ data: mockBookletVisits, refetch: async () => ({ data: mockBookletVisits }) }),
   useAuthorizedRequest: () => (callback: (token: string) => unknown) => callback('test'),
 }));
 jest.mock('@/lib/api', () => ({ createStampings: (...args: unknown[]) => mockCreate(...args) }));
@@ -47,9 +49,9 @@ async function touch(canvas: ReturnType<typeof screen.getByLabelText>, x: number
   await fireEvent(canvas, 'responderRelease', {});
 }
 
-async function review() {
+async function review(booklet?: { ID: string; name: string }) {
   const close = jest.fn();
-  await render(<BookletScanner onClose={close} />);
+  await render(<BookletScanner booklet={booklet} onClose={close} />);
   await fireEvent.press(screen.getByText('Fotos auswählen'));
   await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   await fireEvent.press(await screen.findByText('Alle'));
@@ -254,4 +256,12 @@ test('keeps corrections on scanned pages when the crop of the pass arrives late'
   await fireEvent.press(screen.getByText('Fotos'));
   await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   expect(await screen.findByText('2 neue Stempel im Stapel')).toBeTruthy();
+});
+
+test('saves into the opened booklet and skips only stamps already in it', async () => {
+  await review({ ID: 'second', name: 'Heft mit Mia' });
+  await fireEvent.press(screen.getByText('1 mit heutigem Datum speichern'));
+  expect(await screen.findByText('1 neuer Stempel wurde gespeichert.')).toBeTruthy();
+  expect(mockCreate.mock.calls[0][1]).toEqual([{ id: 'visit-1', stampId: '2', bookletId: 'second' }]);
+  expect(screen.getByText('Zum Heft')).toBeTruthy();
 });

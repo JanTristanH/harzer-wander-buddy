@@ -250,6 +250,17 @@ type Stamping = {
 
 export type VisitStamping = Stamping;
 
+/** One of a hiker's own stamp booklets. Only the primary one counts for progress. */
+export type StampBooklet = {
+  ID: string;
+  name: string;
+  isPrimary: boolean;
+  visitedCount: number;
+  totalCount: number;
+  firstVisitAt?: string | null;
+  lastVisitAt?: string | null;
+};
+
 export type StampNote = {
   ID: string;
   stamp_ID?: string;
@@ -4582,9 +4593,15 @@ export async function createStamping(accessToken: string, stampId: string) {
  * Callers keep each visit ID across retries, so a repeated batch after a lost response
  * hits a key conflict instead of creating the visit twice.
  */
-export async function createStampings(accessToken: string, visits: { id: string; stampId: string }[]) {
+export async function createStampings(
+  accessToken: string, visits: { id: string; stampId: string; bookletId?: string; visitedAt?: string }[],
+) {
   await mutateAtomicBatch(accessToken, visits.map((visit) => ({
-    method: 'POST', url: 'Stampings', body: { ID: visit.id, stamp: { ID: visit.stampId } },
+    method: 'POST', url: 'Stampings', body: {
+      ID: visit.id, stamp: { ID: visit.stampId },
+      ...(visit.bookletId ? { booklet_ID: visit.bookletId } : {}),
+      ...(visit.visitedAt ? { visitedAt: visit.visitedAt } : {}),
+    },
   })), 'Der Server hat nicht alle Stempel bestätigt.');
 }
 
@@ -4655,6 +4672,51 @@ export async function deleteStamping(accessToken: string, stampingId: string) {
     method: 'DELETE',
   });
 }
+
+/** Own booklets, or those of a friend. The primary booklet comes first. */
+export async function fetchStampBooklets(accessToken: string, userId?: string) {
+  const parameter = userId ? `'${escapeODataString(userId)}'` : 'null';
+  return fetchCollection<StampBooklet>(accessToken, `getStampBooklets(userId=${encodeURIComponent(parameter)})`);
+}
+
+/** Filtering by booklet also returns visits outside the primary booklet, which the server hides otherwise. */
+async function fetchBookletStampings(accessToken: string, filter: string) {
+  const visits: (VisitStamping & { booklet_ID?: string })[] = [];
+  const pageSize = 500;
+  for (let skip = 0; ; skip += pageSize) {
+    const page = await fetchCollection<VisitStamping & { booklet_ID?: string }>(accessToken, 'Stampings', {
+      select: ['ID', 'stamp_ID', 'booklet_ID', 'visitedAt', 'createdAt'],
+      filter, orderBy: 'visitedAt desc,ID asc', top: pageSize, skip,
+    });
+    visits.push(...page);
+    if (page.length < pageSize) return visits;
+  }
+}
+
+export function fetchBookletVisits(accessToken: string, bookletId: string) {
+  return fetchBookletStampings(accessToken, `booklet_ID eq ${bookletId}`);
+}
+
+/** The latest own visit to one stamp in each booklet, by booklet ID. */
+export async function fetchStampVisitsByBooklet(accessToken: string, stampId: string, userId: string) {
+  const visits = await fetchBookletStampings(accessToken,
+    `createdBy eq '${escapeODataString(userId)}' and stamp_ID eq ${stampId} and booklet_ID ne null`);
+  const latest: Record<string, string> = {};
+  for (const visit of visits) {
+    if (visit.booklet_ID) latest[visit.booklet_ID] ??= visit.visitedAt || visit.createdAt || '';
+  }
+  return latest;
+}
+
+function bookletAction(accessToken: string, action: string, body: { ID: string; name?: string; isPrimary?: boolean }) {
+  return mutateOData<unknown>(accessToken, buildUrl(action), { method: 'POST', body: JSON.stringify(body) });
+}
+export const createStampBooklet = (token: string, booklet: { ID: string; name: string; isPrimary: boolean }) =>
+  bookletAction(token, 'createStampBooklet', booklet);
+export const renameStampBooklet = (token: string, ID: string, name: string) =>
+  bookletAction(token, 'renameStampBooklet', { ID, name });
+export const setPrimaryStampBooklet = (token: string, ID: string) => bookletAction(token, 'setPrimaryStampBooklet', { ID });
+export const deleteStampBooklet = (token: string, ID: string) => bookletAction(token, 'deleteStampBooklet', { ID });
 
 export async function fetchOwnStampings(accessToken: string, stampIds: string[], currentUserId: string) {
   const visits = await fetchOwnVisits(accessToken, stampIds, currentUserId);
@@ -4745,7 +4807,7 @@ export async function syncOfficialNotices(accessToken: string, preview: boolean)
 export async function syncOfflineStamping(
   accessToken: string,
   userId: string,
-  entry: { id: string; stamp: { ID: string }; visitedAt: string },
+  entry: { id: string; stamp: { ID: string }; visitedAt: string; bookletId?: string },
 ) {
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(entry.id) || !Number.isFinite(Date.parse(entry.visitedAt))) {
     throw new HttpStatusError(400, 'Ungueltiger lokaler Besuch.');
@@ -4757,7 +4819,8 @@ export async function syncOfflineStamping(
       await mutateOData<VisitStamping | null>(accessToken, buildUrl('Stampings'), {
         method: 'POST', signal: controller.signal,
         headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({ ID: entry.id, stamp: { ID: entry.stamp.ID }, visitedAt: entry.visitedAt }),
+        body: JSON.stringify({ ID: entry.id, stamp: { ID: entry.stamp.ID }, visitedAt: entry.visitedAt,
+          ...(entry.bookletId ? { booklet_ID: entry.bookletId } : {}) }),
       });
     } catch (error) {
       // CAP/SQLite reports duplicate keys as 400; PostgreSQL may report 409.

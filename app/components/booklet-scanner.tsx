@@ -10,8 +10,8 @@ import { BuddyBackdrop, PageButton, PageShell } from '@/components/page-shell';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
 import { cropPass, loadImagePicker, readMarkedPhoto, readPhoto, readUprightPhoto, rotatePhoto } from '@/lib/booklet-photo';
 import { useAuth } from '@/lib/auth';
-import { createStampings, type Stampbox } from '@/lib/api';
-import { useAuthorizedRequest, useStampsOverviewQuery } from '@/lib/queries';
+import { createStampings, type StampBooklet, type Stampbox, type VisitStamping } from '@/lib/api';
+import { useAuthorizedRequest, useBookletVisitsQuery, useStampsOverviewQuery } from '@/lib/queries';
 import {
   bookletPage, bookletSpread, columns, detectInk, editCapture, gridLines, indexBookletStamps, nearestCorner, nextFirst,
   pageProjection, passGrids, passSpread, rows,
@@ -143,9 +143,30 @@ function PageGrid({ page, stamps, saved, onChange }: {
   </>;
 }
 
-export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSaved?: () => void }) {
+/** Stamps with the visited state of the given booklet, or of the primary one. */
+function useScanStamps(bookletId?: string) {
+  const overview = useStampsOverviewQuery();
+  const { data: visits, refetch: refetchVisits, isError } = useBookletVisitsQuery(bookletId);
+  const stamps = overview.data?.stamps;
+  const data = useMemo(() => bookletId ? stamps && visits && withVisits(stamps, visits) : stamps && { stamps }, [bookletId, stamps, visits]);
+  if (!bookletId) return { ...overview, data };
+  return { data, isError: isError || overview.isError, refetch: async (options?: { throwOnError: boolean }) => {
+    const [fresh, own] = await Promise.all([overview.refetch(options), refetchVisits(options)]);
+    return { data: fresh.data && own.data && withVisits(fresh.data.stamps, own.data) };
+  } };
+}
+
+function withVisits(stamps: Stampbox[], visits: VisitStamping[]) {
+  const visited = new Set(visits.map(visit => visit.stamp_ID));
+  return { stamps: stamps.map(stamp => ({ ...stamp, hasVisited: visited.has(stamp.ID) })) };
+}
+
+/** Saves into the given booklet. Without one, the server uses the primary booklet. */
+export function BookletScanner({ onClose, onSaved, booklet }: {
+  onClose: () => void; onSaved?: () => void; booklet?: Pick<StampBooklet, 'ID' | 'name'>;
+}) {
   const { canPerformWrites } = useAuth();
-  const { data, refetch, isError } = useStampsOverviewQuery();
+  const { data, refetch, isError } = useScanStamps(booklet?.ID);
   const request = useAuthorizedRequest();
   const client = useQueryClient();
   const [batch, setBatch] = useState<Capture[]>([]);
@@ -392,7 +413,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
       });
       if (pending.length) {
         setBusy(`${pending.length} Stempel speichern …`);
-        const visits = pending.map(stamp => ({ id: visitId(stamp.ID), stampId: stamp.ID }));
+        const visits = pending.map(stamp => ({ id: visitId(stamp.ID), stampId: stamp.ID, ...(booklet && { bookletId: booklet.ID }) }));
         await request(token => createStampings(token, visits));
         setSaved(ids => [...ids, ...visits.map(visit => visit.stampId)]);
         onSaved?.();
@@ -420,9 +441,9 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
       : saved.length === 1 ? '1 neuer Stempel wurde gespeichert.'
         : `${saved.length} neue Stempel wurden gespeichert.`;
     return <Modal visible onRequestClose={onClose} animationType="slide">
-      <PageShell eyebrow="Stempelheft" title={saved.length ? 'Stempel gespeichert' : 'Schon gesammelt'}
+      <PageShell eyebrow={booklet?.name ?? 'Stempelheft'} title={saved.length ? 'Stempel gespeichert' : 'Schon gesammelt'}
         subtitle={summary} onBack={onClose} maxWidth={520}>
-        <PageButton label="Zur Stempelliste" onPress={onClose} variant="primary" />
+        <PageButton label={booklet ? 'Zum Heft' : 'Zur Stempelliste'} onPress={onClose} variant="primary" />
       </PageShell>
     </Modal>;
   }

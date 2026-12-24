@@ -1,0 +1,84 @@
+import React, { useState } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+
+import { PageButton } from '@/components/page-shell';
+import { DialogCard } from '@/components/ui/motion';
+import { BuddyColors, Fonts, Layout } from '@/constants/theme';
+
+const NAME_MAX_LENGTH = 60;
+
+/** Names a new booklet or renames an existing one. The input stays when saving fails. */
+export function BookletNameDialog({ initialName, onCancel, onSave }: {
+  /** Set when renaming; a new booklet can also become the primary one. */
+  initialName?: string;
+  onCancel: () => void;
+  onSave: (name: string, isPrimary: boolean) => Promise<void>;
+}) {
+  const renaming = initialName !== undefined;
+  const [name, setName] = useState(initialName ?? '');
+  const [isPrimary, setIsPrimary] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const trimmed = name.trim();
+
+  async function save() {
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(trimmed, isPrimary);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : 'Speichern fehlgeschlagen. Bitte erneut versuchen.');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={() => { if (!busy) onCancel(); }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
+        <DialogCard accessibilityViewIsModal style={styles.card}>
+          <Text accessibilityRole="header" style={styles.title}>{renaming ? 'Heft umbenennen' : 'Neues Heft'}</Text>
+          <View style={styles.field}>
+            <Text style={styles.label}>Name</Text>
+            <TextInput accessibilityLabel="Name des Hefts" autoFocus editable={!busy} maxLength={NAME_MAX_LENGTH}
+              onChangeText={setName} placeholder="z. B. Heft mit Mia" placeholderTextColor={BuddyColors.placeholder}
+              style={styles.input} value={name} />
+          </View>
+          {renaming ? null : (
+            <View style={styles.switchRow}>
+              <View style={styles.switchText}>
+                <Text style={styles.label}>Als Primärheft verwenden</Text>
+                <Text style={styles.hint}>Dein Fortschritt startet dann mit diesem Heft neu. Das bisherige Heft bleibt erhalten.</Text>
+              </View>
+              <Switch accessibilityLabel="Als Primärheft verwenden" disabled={busy} onValueChange={setIsPrimary}
+                trackColor={{ true: BuddyColors.primary }} value={isPrimary} />
+            </View>
+          )}
+          {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+          <View style={styles.actions}>
+            <PageButton disabled={busy} label="Abbrechen" onPress={onCancel} style={styles.action} variant="secondary" />
+            <PageButton disabled={busy || !trimmed || trimmed === initialName} onPress={() => { void save(); }} style={styles.action}
+              label={busy ? 'Wird gespeichert…' : renaming ? 'Speichern' : 'Anlegen'} />
+          </View>
+        </DialogCard>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(46,58,46,0.35)' },
+  card: { width: '100%', maxWidth: 420, gap: 16, padding: 24, borderRadius: 22, backgroundColor: BuddyColors.gradient[0] },
+  title: { color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 28, lineHeight: 34 },
+  field: { gap: 6 },
+  label: { color: BuddyColors.titleText, fontSize: 14, lineHeight: 18, fontWeight: '600' },
+  input: {
+    minHeight: 52, paddingHorizontal: 14, borderWidth: 1, borderColor: BuddyColors.inputBorderStrong, borderRadius: 16,
+    backgroundColor: BuddyColors.input, color: BuddyColors.titleText, fontSize: 18,
+  },
+  switchRow: { minHeight: Layout.touchTarget, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  switchText: { flex: 1, gap: 4 },
+  hint: { color: BuddyColors.hint, fontSize: 13, lineHeight: 18 },
+  error: { color: BuddyColors.error, fontSize: 14, lineHeight: 20 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  action: { flexGrow: 1 },
+});

@@ -12,7 +12,8 @@ export type OfflineVisitsValue = {
   clearConfirmation?(visitId: string): void;
   syncing: boolean;
   storageError: string | null;
-  record(stamp: Stampbox): Promise<void>;
+  /** Records into the primary booklet, or into another one when its ID is given. */
+  record(stamp: Stampbox, otherBookletId?: string): Promise<void>;
   retry(): Promise<void>;
   discard(id: string): Promise<void>;
 };

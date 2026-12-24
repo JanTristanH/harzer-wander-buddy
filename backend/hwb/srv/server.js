@@ -68,6 +68,7 @@ const exportableEntities = [
   "ParkingSpots",
   "PendingFriendshipRequests",
   "RouteCalculationRequest",
+  "StampBooklets",
   "Stampboxes",
   "StampPhotos",
   "Stampings",

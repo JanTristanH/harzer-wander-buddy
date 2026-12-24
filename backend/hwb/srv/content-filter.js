@@ -72,5 +72,6 @@ function containsBlockedTerm(text) {
 }
 
 const BLOCKED_NAME_MESSAGE = 'Dieser Name enthält einen nicht zulässigen Begriff. Bitte wähle einen anderen Namen.';
+const CONTENT_RESTRICTED_MESSAGE = 'Veröffentlichungen wurden nach einer Moderationsprüfung eingeschränkt. Bitte kontaktiere den Support.';
 
-module.exports = { containsBlockedTerm, BLOCKED_NAME_MESSAGE };
+module.exports = { containsBlockedTerm, BLOCKED_NAME_MESSAGE, CONTENT_RESTRICTED_MESSAGE };

@@ -319,6 +319,8 @@ jest.mock('@/lib/queries', () => ({
     stampDetail: (id: string) => ['stamp', id],
     mapData: () => ['map'],
   },
+  useStampBookletsQuery: () => ({ data: undefined }),
+  useStampVisitsByBookletQuery: () => ({ data: undefined }),
   useProfileOverviewQuery: () => MOCK_PROFILE_QUERY,
   useUserProfileOverviewQuery: () => MOCK_USER_PROFILE_QUERY,
   useParkingDetailQuery: () => MOCK_PARKING_QUERY,

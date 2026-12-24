@@ -22,7 +22,7 @@ Die Tabelle kommt neu hinzu, bestehende Tabellen bleiben unverändert.
 
 - **Supabase:** Neue Tabellen im Schema `public` können je nach Standardrechten über die Data API lesbar sein. Nach dem Deployment `backend/hwb/util/secureCapDataApi.sql` erneut anwenden und die Rechte prüfen, siehe [Rechteprüfung](data-api-access-review.md).
 - **Rollback:** Ein älteres Backend startet danach nur mit `DEPLOY_ON_START=false`, weil CAP das Entfernen der Tabelle ablehnt.
-- **Lokal:** `db.sqlite` enthält die Tabelle noch nicht. Bis zur nächsten Aktualisierung zeigt das Profil lokal den Ladefehler, sofern die Tabelle nicht angelegt wird.
+- **Lokal:** `db.sqlite` enthält die Tabelle. Eine ältere `db.local.db` löschen, damit sie neu angelegt wird.
 
 ## Vor dem ersten Versand klären
 
