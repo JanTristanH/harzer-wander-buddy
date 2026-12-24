@@ -13,7 +13,8 @@ export type OfflineVisitsValue = {
   syncing: boolean;
   storageError: string | null;
   /** Records into the primary booklet, or into another one when its ID is given. */
-  record(stamp: Stampbox, otherBookletId?: string): Promise<void>;
+  /** Resolves with the ID of the locally saved visit. */
+  record(stamp: Stampbox, otherBookletId?: string): Promise<string>;
   retry(): Promise<void>;
   discard(id: string): Promise<void>;
 };

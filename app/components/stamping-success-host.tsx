@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { fetchStampingFeedback } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
-import { subscribeStampingSuccess, type StampingFeedback } from '@/lib/stamping-feedback';
+import { isVisitCelebrated, subscribeStampingSuccess, type StampingFeedback } from '@/lib/stamping-feedback';
+import { STAMP_SELECTION_FILL_MS, stampSelectionTiming } from '@/lib/stamp-selection-motion';
 import { DialogCard } from './ui/motion';
 import { StampingSuccessCard } from './stamping-success-card';
 
@@ -50,6 +51,12 @@ export function StampingSuccessHost() {
         if (!active || live.current.owner !== owner || isBackground()) return;
         if (feedback && !feedback.visitCount && !friends) return;
         void queryClient.invalidateQueries({ queryKey: ['badgeAlbum', owner] });
+        if (ids.length && ids.every(isVisitCelebrated) && !friends) {
+          if (!feedback?.newBadges.length) return;
+          // One message at a time: the badge follows once the celebration is over.
+          await new Promise(resolve => setTimeout(resolve, STAMP_SELECTION_FILL_MS + stampSelectionTiming(ids.length).durationMs));
+          if (!active || live.current.owner !== owner || isBackground()) return;
+        }
         setCard(previous => ({ owner, feedback, friends, saved: ids.length, run: (previous?.run ?? 0) + 1 }));
       });
     });
@@ -64,7 +71,7 @@ export function StampingSuccessHost() {
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     void AccessibilityInfo.isScreenReaderEnabled().then(enabled => {
-      if (active && !enabled) timer = setTimeout(() => setCard(null), card.feedback?.newBadges.length ? 14000 : 9000);
+      if (active && !enabled) timer = setTimeout(() => setCard(null), card.feedback?.newBadges.length ? 10000 : 5000);
     });
     return () => { active = false; if (timer) clearTimeout(timer); };
   }, [card]);
