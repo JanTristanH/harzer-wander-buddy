@@ -1,3 +1,5 @@
+import { randomUUID } from 'expo-crypto';
+import { useRef } from 'react';
 import { regularStampCounts } from '@/lib/stamp-catalog';
 import {
   keepPreviousData,
@@ -13,7 +15,7 @@ import { useOfflineVisitData } from '@/lib/offline-visit-overlay';
 
 import {
   buildPointsOfInterestFromCatalog,
-  createTour,
+  createTourOnce,
   deleteTour,
   fetchInactiveStampPointsOfInterest,
   fetchPendingNoticeCount,
@@ -33,6 +35,7 @@ import {
   fetchStampDetail,
   fetchRouteToStampFromPosition,
   fetchTourById,
+  HttpStatusError,
   fetchTourPath,
   fetchTours,
   fetchProfileOverview,
@@ -1237,10 +1240,16 @@ export function usePointsOfInterestQuery() {
   });
 }
 
-export function useCreateTourMutation() {
+const CREATE_TOUR_TIMEOUT_MS = 15_000;
+const CREATE_TOUR_CONNECTION_MESSAGE =
+  'Die Verbindung ist unterbrochen oder zu langsam. Bitte versuche es gleich noch einmal.';
+
+export function useCreateTourMutation(options?: { groupUserIds?: string[] }) {
   const claims = useIdTokenClaims<AuthClaims>();
   const queryClient = useQueryClient();
   const authorizedRequest = useAuthorizedRequest();
+  // Kept after a failure, so that trying again cannot create the same tour twice.
+  const unconfirmed = useRef<{ key: string; ID: string } | null>(null);
 
   return useMutation<
     Tour,
@@ -1250,16 +1259,50 @@ export function useCreateTourMutation() {
       idListTravelTimes?: string;
     }
   >({
-    mutationFn: (variables) =>
-      authorizedRequest((token) =>
-        createTour(token, {
-          name: variables.name,
-          idListTravelTimes: variables.idListTravelTimes ?? '',
-          groupFilterStampings: claims?.sub ?? undefined,
-        })
-      ),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
+    // Otherwise React Query pauses the mutation while offline and keeps it pending without a limit.
+    networkMode: 'always',
+    mutationFn: async (variables) => {
+      const payload = {
+        name: variables.name,
+        idListTravelTimes: variables.idListTravelTimes ?? '',
+        groupFilterStampings: claims?.sub ?? undefined,
+      };
+      const key = JSON.stringify([claims?.sub, payload]);
+      if (unconfirmed.current?.key !== key) unconfirmed.current = { key, ID: randomUUID() };
+      const attempt = unconfirmed.current;
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // Covers waiting for the access token too, which cannot be aborted.
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error(CREATE_TOUR_CONNECTION_MESSAGE));
+        }, CREATE_TOUR_TIMEOUT_MS);
+      });
+      try {
+        const tour = await Promise.race([
+          authorizedRequest((token) => createTourOnce(token, claims?.sub, payload, attempt, controller.signal)),
+          deadline,
+        ]);
+        if (unconfirmed.current === attempt) unconfirmed.current = null;
+        return tour;
+      } catch (error) {
+        if (error instanceof HttpStatusError || (error instanceof Error && error.name === 'UnauthorizedError')) throw error;
+        throw new Error(CREATE_TOUR_CONNECTION_MESSAGE);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    onSuccess: (tour) => {
+      if (!tour.idListTravelTimes) {
+        // Nothing left to load without a route, so the new tour opens even if the network drops again.
+        queryClient.setQueryData<TourDetailData>(
+          queryKeys.tourDetail(claims?.sub, tour.ID, canonicalGroupUserIds(claims?.sub, options?.groupUserIds)),
+          { tour, path: [] }
+        );
+      }
+      // Not awaited: a slow list must not keep the new tour from opening.
+      void queryClient.invalidateQueries({
         queryKey: ['tours-overview', claims?.sub ?? 'anonymous'],
       });
     },

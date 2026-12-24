@@ -31,6 +31,7 @@ import { clearOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { clearGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
 import { getSupabase, supabaseStorageKey } from '@/lib/supabase';
 if (typeof WebBrowser.maybeCompleteAuthSession === 'function') WebBrowser.maybeCompleteAuthSession();
+const SCOPE_PROFILE_WAIT_MS = 5_000;
 const CONFIRMATION_COOLDOWN_MS = 90_000;
 function emailRequestError(code: string | undefined, fallback: string) {
   if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') {
@@ -463,13 +464,26 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     const token = await resolveValidAccessToken(turn, owner);
     if (!token) return null;
     if (!isPersistableEtagScope(getAuthScopeKey(token))) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const { profile, bindingSeq } = await fetchVerifiedProfile(token);
+        // Only needed for caching. A profile request lost in a dead zone must not hold back
+        // every later request, so stop sharing it and continue without the cache scope.
+        const request = fetchVerifiedProfile(token);
+        const shared = profileRequests.current.get(token);
+        const { profile, bindingSeq } = await Promise.race([
+          request,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              if (profileRequests.current.get(token) === shared) profileRequests.current.delete(token);
+              reject(new Error('Profile request timed out'));
+            }, SCOPE_PROFILE_WAIT_MS);
+          }),
+        ]);
         if (turn !== revision.current || live.current?.user.id !== owner) return null;
         bindSessionEtagScope(token, profile, bindingSeq);
       } catch {
         if (turn !== revision.current || live.current?.user.id !== owner) return null;
-      }
+      } finally { clearTimeout(timer); }
     }
     if (turn !== revision.current || live.current?.user.id !== owner) return null;
     return token;

@@ -63,6 +63,7 @@ import {
 } from '@/lib/offline-write';
 import { getFloatingActionBottomOffset } from '@/lib/tab-bar-layout';
 import { headerNeedsSurface, pagerHeaderShift } from '@/lib/pager-header';
+import { showMessage } from '@/lib/confirm-action';
 import { useCreateTourMutation, useToursOverviewQuery, usePointsOfInterestQuery } from '@/lib/queries';
 
 type FilterKey = 'mine' | 'buddy' | 'all';
@@ -375,7 +376,7 @@ export default function ToursTabScreen() {
   });
   const { suggestions } = useTourSuggestions();
   const { data: pointsOfInterest = [] } = usePointsOfInterestQuery();
-  const createTourMutation = useCreateTourMutation();
+  const createTourMutation = useCreateTourMutation({ groupUserIds });
   const isCreateDisabled = createTourMutation.isPending || !canPerformWrites;
   const tours = useMemo(() => data ?? [], [data]);
   const sortPopoverWidth = useMemo(() => Math.min(300, Math.max(windowWidth - 32, 0)), [windowWidth]);
@@ -610,11 +611,11 @@ export default function ToursTabScreen() {
       handleOpenTour(created);
     } catch (nextError) {
       if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
+        showMessage('Offline', nextError.message);
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Tour konnte nicht erstellt werden',
         nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
       );
