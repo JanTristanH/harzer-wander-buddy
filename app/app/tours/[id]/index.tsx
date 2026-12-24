@@ -62,7 +62,7 @@ import { useHikingGroup } from '@/lib/hiking-group';
 import {
   getPreGeneratedMapMarkerFallbackImageSource,
   getPreGeneratedMapMarkerImageSource,
-} from '@/lib/map-marker-images.generated';
+} from '@/lib/map-marker-images';
 import {
   isNetworkUnavailableError,
   requireOnlineForWrite,
@@ -2484,7 +2484,7 @@ function TourEditor() {
             anchor={{ x: 0.5, y: 1 }}
             coordinate={state.coordinate}
             noticeBadge={parseActiveNotices(state.item.activeNotices).length > 0}
-            image={Platform.OS === 'web' && state.overlayKind === 'badge' ? undefined : state.baseImage}
+            image={state.baseImage}
             pinType={state.item.kind === 'parking' ? 'parking' : state.item.stampType}
             {...(Platform.OS === 'web' ? {
               selected: normalizedSelectedMapItemId === state.id.toLowerCase(),
