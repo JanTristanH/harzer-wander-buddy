@@ -6,7 +6,7 @@ for (const id of ['reporter', 'offender', 'admin']) {
   cds.env.requires.auth.users[id] = { password: 'pass', roles: ['authenticated-user', ...(id === 'admin' ? ['admin'] : [])] };
 }
 const server = cds.test('serve', 'all', '--in-memory');
-const { SELECT, INSERT, UPSERT, DELETE } = cds.ql;
+const { SELECT, INSERT, UPSERT, UPDATE, DELETE } = cds.ql;
 const decisions = require('../srv/moderation-decisions');
 const { renderDecisionMail } = require('../srv/moderation-mail');
 const { collectMyData, deleteExpiredReports, eraseMyData } = require('../srv/account-privacy');
@@ -69,12 +69,102 @@ test('moderation needs a reason, stores one decision and works without mail conf
   assert.equal((await call('retryModerationDecision', 'admin', { decisionId: decision.ID })).status, 409);
 });
 
+test('a repeated moderation claims only what it did', async () => {
+  const moderate = async () => {
+    const reportId = await report();
+    const preview = await (await call('previewModerationDecision', 'admin', { reportId, reason: REASON })).json();
+    const response = await call('moderateReportedUser', 'admin', { reportId, reason: REASON });
+    assert.equal(response.status, 200);
+    const decision = await SELECT.one.from(DECISIONS).where({ reportId });
+    return { preview: preview.text, message: (await response.json()).value, affected: decision.affected, existed: decision.restrictionExisted,
+      mail: renderDecisionMail({ ...decision, appealEmail: 'info@example.org' }) };
+  };
+  const removed = /entfernt oder durch neutrale Bezeichnungen ersetzt/;
+  const nothing = /Dabei wurden keine Inhalte entfernt oder ersetzt\./;
+  const kept = /war bereits für weitere Veröffentlichungen gesperrt\. Diese Sperre bleibt bestehen/;
+
+  const first = await moderate();
+  assert.deepEqual([first.affected, first.existed], ['Profilname', false]);
+  for (const text of [first.preview, first.mail.text, first.mail.html]) {
+    assert.match(text, removed);
+    assert.doesNotMatch(text, nothing);
+    assert.doesNotMatch(text, kept);
+  }
+  const again = await moderate();
+  assert.deepEqual([again.affected, again.existed], ['', true]);
+  assert.match(again.message, /keine Inhalte mehr zu entfernen; die Sperre dieses Kontos bestand bereits/);
+  for (const text of [again.preview, again.mail.text, again.mail.html]) {
+    assert.match(text, nothing);
+    assert.match(text, kept);
+    assert.doesNotMatch(text, removed);
+    assert.doesNotMatch(text, /Betroffene Inhalte/);
+  }
+  // Content from before an account takeover, on an account that is already restricted.
+  await INSERT.into('hwb.db.Tours').entries({ ID: cds.utils.uuid(), name: 'A', createdBy: 'offender' });
+  const leftover = await moderate();
+  assert.deepEqual([leftover.affected, leftover.existed], ['Name von 1 Tour', true]);
+  assert.match(leftover.mail.text, removed);
+  assert.match(leftover.mail.text, kept);
+  // Nothing to remove, but newly restricted.
+  await UPDATE('hwb.db.ExternalUsers').set({ contentRestricted: false }).where({ ID: 'offender' });
+  const lockOnly = await moderate();
+  assert.deepEqual([lockOnly.affected, lockOnly.existed], ['', false]);
+  assert.match(lockOnly.mail.text, nothing);
+  assert.doesNotMatch(lockOnly.mail.text, kept);
+});
+
+test('an admin lifts a restriction once, on record and without restoring content', async () => {
+  const reason = 'Die Beschwerde war berechtigt.';
+  const lift = (user = 'admin', body = {}) => call('liftContentRestriction', user, { targetUser: 'offender', reason, ...body });
+  const reportId = await report();
+  assert.equal((await lift()).status, 409);
+  assert.equal((await call('moderateReportedUser', 'admin', { reportId, reason: REASON })).status, 200);
+  const listed = async () => (await (await call('RestrictedProfiles', 'admin')).json()).value.filter(row => row.ID === 'offender');
+  assert.deepEqual(await listed(), [{ ID: 'offender', name: 'Profil moderiert', email: 'offender@example.org' }]);
+  assert.equal((await call('RestrictedProfiles', 'offender')).status, 403);
+
+  assert.equal((await lift('offender')).status, 403);
+  assert.equal((await lift('admin', { reason: 'zu kurz' })).status, 400);
+  assert.equal((await lift('admin', { reason: 'Rita Melder hat sich bei der Meldung geirrt.' })).status, 400);
+  assert.equal((await lift('admin', { targetUser: 'unknown' })).status, 404);
+  assert.equal((await listed()).length, 1);
+
+  assert.deepEqual((await Promise.all([lift(), lift()])).map(response => response.status).sort(), [200, 409]);
+  assert.deepEqual(await listed(), []);
+  const user = await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'offender' });
+  assert.deepEqual([user.contentRestricted, user.name], [false, 'Profil moderiert']);
+  const lifted = await SELECT.from(DECISIONS).where({ measure: 'restriction_lifted' });
+  assert.equal(lifted.length, 1);
+  assert.deepEqual([lifted[0].targetUser, lifted[0].reason, lifted[0].decidedBy, lifted[0].deliveryStatus],
+    ['offender', reason, 'admin', 'not_required']);
+  // The undelivered mail would still announce the restriction.
+  assert.equal((await SELECT.one.from(DECISIONS).where({ reportId })).deliveryStatus, 'superseded');
+  assert.equal((await call("Users('offender')", 'offender', { name: 'Neuer Name' }, 'PATCH')).status, 200);
+  // A new report can restrict the account again.
+  assert.equal((await call('moderateReportedUser', 'admin', { reportId: await report(), reason: REASON })).status, 200);
+  assert.equal((await listed()).length, 1);
+});
+
+test('lifting keeps delivered mails and those of other measures', async () => {
+  await UPDATE('hwb.db.ExternalUsers').set({ contentRestricted: true }).where({ ID: 'offender' });
+  const sent = await pending({ deliveryStatus: 'sent' });
+  const picture = await pending({ measure: 'picture_rejected' });
+  const open = await pending();
+  assert.equal((await call('liftContentRestriction', 'admin', { targetUser: 'offender', reason: 'Die Beschwerde war berechtigt.' })).status, 200);
+  const status = async ID => (await SELECT.one.from(DECISIONS).where({ ID })).deliveryStatus;
+  assert.deepEqual([await status(sent), await status(picture), await status(open)], ['sent', 'pending', 'superseded']);
+  let calls = 0;
+  await deliver(0, async () => { calls += 1; return { id: 'x' }; });
+  assert.equal(calls, 1);
+});
+
 test('the mail names what the restriction blocks, its duration and the legal remedy', async () => {
   await UPSERT.into('hwb.db.ExternalUsers').entries({ ID: 'offender', name: 'Profil moderiert', contentRestricted: true });
   const tourId = cds.utils.uuid();
   await INSERT.into('hwb.db.Tours').entries({ ID: tourId, name: 'Tour moderiert', createdBy: 'offender' });
   for (const [method, path, body] of [['PATCH', "Users('offender')", { name: 'Neu' }], ['PATCH', "Users('offender')", { picture: null }],
     ['POST', 'Tours', { ID: cds.utils.uuid(), name: 'Neu' }], ['PATCH', `Tours(${tourId})`, { name: 'Neu' }],
+    ['POST', 'updateTourByPOIList', { TourID: tourId, POIList: 'a;b' }],
     ['POST', 'Attachments', { ID: cds.utils.uuid(), filename: 'a.png', mimeType: 'image/png' }]]) {
     assert.equal((await call(path, 'offender', body, method)).status, 403, `${method} ${path}`);
   }
@@ -88,8 +178,8 @@ test('the mail names what the restriction blocks, its duration and the legal rem
     for (const part of [mail(measure).text, mail(measure).html]) {
       assert.ok(part.includes('Unabhängig von einer Beschwerde bei uns kannst du die Entscheidung gerichtlich überprüfen lassen.'));
       const restricted = measure === 'account_moderated';
-      assert.equal(part.includes('derzeit unbefristet'), restricted);
-      assert.equal(part.includes('keine Funktion, mit der Administratoren diese Sperre aufheben können'), restricted);
+      assert.equal(part.includes('kein Enddatum und gilt, bis ein Administrator sie aufhebt'), restricted);
+      assert.equal(part.includes('kann ein Administrator die Sperre aufheben'), restricted);
     }
   }
 });
@@ -203,14 +293,18 @@ test('only the confirmed address of the linked login is used', async () => {
 });
 
 test('decisions follow export, account takeover, account deletion and the 12-month retention', async () => {
-  await pending({ reportId: cds.utils.uuid() });
+  await pending({ reportId: cds.utils.uuid(), decidedBy: 'admin' });
   const [exported] = (await collectMyData(cds.db, 'offender')).ModerationDecisions;
   assert.equal(exported.reason, REASON);
-  assert.ok(!('reportId' in exported));
+  assert.ok(!('reportId' in exported) && !('decidedBy' in exported));
   assert.deepEqual((await collectMyData(cds.db, 'reporter')).ModerationDecisions, []);
 
   await cds.db.tx(tx => mergeAccountData(tx, 'offender', 'auth0|old'));
   assert.equal((await only()).targetUser, 'auth0|old');
+  await cds.db.tx(tx => mergeAccountData(tx, 'admin', 'auth0|admin'));
+  assert.equal((await only()).decidedBy, 'auth0|admin');
+  await cds.db.tx(tx => eraseMyData(tx, 'auth0|admin', false));
+  assert.equal((await only()).decidedBy, null);
   await cds.db.tx(tx => eraseMyData(tx, 'auth0|old', false));
   assert.deepEqual(await SELECT.from(DECISIONS), []);
 

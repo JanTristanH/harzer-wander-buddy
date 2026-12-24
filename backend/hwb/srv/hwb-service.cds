@@ -363,6 +363,16 @@ service api @(requires: 'authenticated-user') {
     @requires: 'admin'
     @readonly
     entity ModerationDecisions as projection on db.ModerationDecisions;
+    // Accounts that must not publish. `email` lets an admin match a complaint sent by mail.
+    @requires: 'admin'
+    @readonly
+    @cds.redirection.target: false
+    entity RestrictedProfiles as select from db.ExternalUsers {
+        key ID, name, email
+    } where contentRestricted = true;
+    // Ends the restriction set by moderateReportedUser; removed content is not restored.
+    @requires: 'admin'
+    action liftContentRestriction(targetUser : String, reason : String) returns String;
     @requires: 'admin'
     action closeReport(reportId : UUID) returns String;
     action reportUser(targetUser : String, reason : String) returns String;

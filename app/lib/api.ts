@@ -4921,7 +4921,7 @@ export async function previewModerationDecision(accessToken: string, reason: str
   });
 }
 export type ModerationDecision = {
-  ID: string; targetUser: string; measure: string; affected?: string | null; reason?: string | null; decidedAt: string;
+  ID: string; targetUser: string; measure: string; affected?: string | null; restrictionExisted?: boolean | null; reason?: string | null; decidedAt: string;
   deliveryStatus: string; deliveryError?: string | null; attempts: number; sentAt?: string | null;
 };
 export async function fetchModerationDecisions(accessToken: string) {
@@ -4930,6 +4930,17 @@ export async function fetchModerationDecisions(accessToken: string) {
 export async function retryModerationDecision(accessToken: string, decisionId: string) {
   return parseActionStringResult(await mutateOData(accessToken, buildUrl('retryModerationDecision'), {
     method: 'POST', body: JSON.stringify({ decisionId }),
+  }));
+}
+
+export type RestrictedProfile = { ID: string; name?: string | null; email?: string | null };
+export async function fetchRestrictedProfiles(accessToken: string) {
+  return fetchCollection<RestrictedProfile>(accessToken, 'RestrictedProfiles', { orderBy: ['email asc', 'ID asc'] });
+}
+/** Ends the publishing restriction; removed content is not restored. */
+export async function liftContentRestriction(accessToken: string, targetUser: string, reason: string) {
+  return parseActionStringResult(await mutateOData(accessToken, buildUrl('liftContentRestriction'), {
+    method: 'POST', body: JSON.stringify({ targetUser, reason }),
   }));
 }
 

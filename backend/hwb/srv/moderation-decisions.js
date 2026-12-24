@@ -63,34 +63,43 @@ async function rejectReporterDetails(req, tx, report, reason) {
   if (revealed) return req.reject(400, 'Die Begründung nennt die meldende Person. Bitte formuliere sie ohne diese Angabe.');
 }
 
-/** Lists what the measure removes. Must run before the measure. */
-async function affectedContent(tx, userId) {
+/** What the measure removes and whether the account is restricted already. Must run before the measure. */
+async function moderationEffect(tx, userId) {
   const { SELECT } = cds.ql;
   const count = async (entity, where) => Number((await tx.run(SELECT.one.from(entity)
     .columns('count(1) as total').where(where)))?.total || 0);
-  const user = await tx.run(SELECT.one.from('hwb.db.ExternalUsers').columns('name', 'picture', 'pendingPicture').where({ ID: userId }));
+  const user = await tx.run(SELECT.one.from('hwb.db.ExternalUsers').columns('name', 'picture', 'pendingPicture', 'contentRestricted')
+    .where({ ID: userId }));
   const tours = await count('hwb.db.Tours', { createdBy: userId, name: { '!=': MODERATED_TOUR_NAME } });
   const images = await count('hwb.db.Attachments_local', { createdBy: userId });
-  return [
+  const affected = [
     user?.name && user.name !== MODERATED_PROFILE_NAME && 'Profilname',
     (user?.picture || user?.pendingPicture) && 'Profilbild',
     tours && (tours === 1 ? 'Name von 1 Tour' : `Namen von ${tours} Touren`),
     images && (images === 1 ? '1 hochgeladenes Bild' : `${images} hochgeladene Bilder`),
   ].filter(Boolean);
+  return { affected, restrictionExisted: !!user?.contentRestricted };
 }
 
 const render = decision => renderDecisionMail({ ...decision, appealEmail: operator.email });
 
 /** Stores the decision with the measure and triggers the delivery after the commit. */
-async function recordDecision(req, { targetUser, reportId = null, measure, reason = null, affected = [] }) {
+async function recordDecision(req, { targetUser, reportId = null, measure, reason = null, affected = [], restrictionExisted = false }) {
   const ID = cds.utils.uuid();
   const now = new Date().toISOString();
-  const deliveryStatus = measure === 'no_action' ? 'not_required' : mailConfig() ? 'pending' : 'not_configured';
+  const deliveryStatus = ['no_action', 'restriction_lifted'].includes(measure) ? 'not_required' : mailConfig() ? 'pending' : 'not_configured';
   await cds.tx(req).run(cds.ql.INSERT.into(DECISIONS).entries({ ID, targetUser, reportId, measure, reason,
-    affected: affected.join('\n'), decidedAt: now, deliveryStatus, attempts: 0, nextAttemptAt: now }));
+    affected: affected.join('\n'), restrictionExisted, decidedAt: now, decidedBy: req.user.id, deliveryStatus, attempts: 0, nextAttemptAt: now }));
   if (deliveryStatus === 'pending') deliverAfterCommit(req, ID);
   return deliveryStatus === 'pending' ? 'Die Begründung wird per E-Mail zugestellt.'
     : 'Der E-Mail-Versand ist nicht konfiguriert; die Person wurde nicht benachrichtigt.';
+}
+
+/** Records who lifted a restriction, when and why. Mails that would still announce it are stopped. */
+async function recordLift(req, { targetUser, reason }) {
+  await cds.tx(req).run(cds.ql.UPDATE(DECISIONS).set({ deliveryStatus: 'superseded' }).where({ targetUser,
+    measure: 'account_moderated', deliveryStatus: { in: ['pending', 'failed', 'not_configured'] } }));
+  await recordDecision(req, { targetUser, measure: 'restriction_lifted', reason });
 }
 
 // Cloud Run may pause the CPU once the response is sent, so the request waits for the first
@@ -198,7 +207,8 @@ function registerModerationDecisions(service) {
       if (!report) return req.reject(404, 'Meldung nicht gefunden.');
       await rejectReporterDetails(req, tx, report, reason);
       decision.measure = 'account_moderated';
-      decision.affected = (await affectedContent(tx, report.targetUser)).join('\n');
+      const effect = await moderationEffect(tx, report.targetUser);
+      Object.assign(decision, effect, { affected: effect.affected.join('\n') });
     }
     const { subject, text } = render({ ...decision, reason, decidedAt: new Date().toISOString() });
     return { subject, text, deliveryConfigured: !!mailConfig() };
@@ -222,6 +232,6 @@ function startModerationMailWorker() {
   setInterval(run, 60000).unref();
 }
 
-module.exports = { mailConfig, validReason, rejectReporterDetails, affectedContent, recordDecision, verifiedAddress, sendWithResend,
+module.exports = { mailConfig, validReason, rejectReporterDetails, moderationEffect, recordDecision, recordLift, verifiedAddress, sendWithResend,
   processDeliveries, registerModerationDecisions, startModerationMailWorker,
   MODERATED_PROFILE_NAME, MODERATED_TOUR_NAME };

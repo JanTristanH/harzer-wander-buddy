@@ -9,14 +9,19 @@ const MAILS = {
   account_moderated: {
     subject: 'Hinweis zu deinem Konto beim Harzer Wanderbuddy',
     title: 'Moderationsentscheidung zu deinem Konto',
-    intro: date => `Am ${date} hat ein Administrator nach einer Meldung Inhalte deines Kontos entfernt oder durch neutrale Bezeichnungen ersetzt. Außerdem wurde dein Konto für weitere Veröffentlichungen gesperrt.`,
-    // Nothing left to remove, e.g. after an earlier decision.
-    nothingLeft: 'Weitere Veröffentlichungen deines Kontos',
+    // Names only what this decision did: after an earlier one there may be nothing left to remove or restrict.
+    intro: (date, { affected, restrictionExisted }) => {
+      const kept = 'Dein Konto war bereits für weitere Veröffentlichungen gesperrt. Diese Sperre bleibt bestehen.';
+      if (affected) return `Am ${date} hat ein Administrator nach einer Meldung Inhalte deines Kontos entfernt oder durch neutrale Bezeichnungen ersetzt. ${
+        restrictionExisted ? kept : 'Außerdem wurde dein Konto für weitere Veröffentlichungen gesperrt.'}`;
+      return restrictionExisted
+        ? `Am ${date} hat ein Administrator eine Meldung zu deinem Konto geprüft. Dabei wurden keine Inhalte entfernt oder ersetzt. ${kept}`
+        : `Am ${date} hat ein Administrator dein Konto nach einer Meldung für weitere Veröffentlichungen gesperrt. Dabei wurden keine Inhalte entfernt oder ersetzt.`;
+    },
     consequences: [
-      // Says "umbenennen", not "ändern": updateTourByPOIList still changes the route of existing tours.
-      'Du kannst deinen Profilnamen nicht mehr ändern und dein Profilbild weder ändern noch neu einreichen. Außerdem kannst du keine neuen Touren anlegen, eigene Touren nicht mehr umbenennen und keine Bilder hochladen.',
-      'Die Sperre gilt nur für dieses Konto und in der ganzen App. Sie hat kein Enddatum und ist damit derzeit unbefristet.',
-      'In der App gibt es derzeit keine Funktion, mit der Administratoren diese Sperre aufheben können.',
+      'Du kannst deinen Profilnamen nicht mehr ändern und dein Profilbild weder ändern noch neu einreichen. Außerdem kannst du keine neuen Touren anlegen, eigene Touren nicht mehr ändern und keine Bilder hochladen.',
+      'Die Sperre gilt nur für dieses Konto und in der ganzen App. Sie hat kein Enddatum und gilt, bis ein Administrator sie aufhebt.',
+      'Ist deine Beschwerde berechtigt, kann ein Administrator die Sperre aufheben. Entfernte Bilder und ersetzte Namen werden dadurch nicht wiederhergestellt.',
       'Du kannst dich weiterhin anmelden. Deine Stempelbesuche und privaten Notizen bleiben erhalten.',
     ],
   },
@@ -34,14 +39,13 @@ const MAILS = {
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
-function renderDecisionMail({ measure, affected, reason, decidedAt, appealEmail }) {
+function renderDecisionMail({ measure, affected, restrictionExisted, reason, decidedAt, appealEmail }) {
   const mail = MAILS[measure];
   if (!mail) throw new Error('No mail for this measure');
   const date = new Intl.DateTimeFormat('de-DE', { dateStyle: 'long', timeZone: 'Europe/Berlin' }).format(new Date(decidedAt));
-  const items = affected ? affected.split('\n') : [mail.nothingLeft];
   const sections = [
-    { paragraphs: [mail.intro(date)] },
-    { heading: 'Betroffene Inhalte', items },
+    { paragraphs: [mail.intro(date, { affected, restrictionExisted })] },
+    ...(affected ? [{ heading: 'Betroffene Inhalte', items: affected.split('\n') }] : []),
     { heading: 'Folgen für dein Konto', paragraphs: mail.consequences },
     { heading: 'Begründung', quote: reason },
     { heading: 'Grundlage und Prüfung', paragraphs: ['Diese Entscheidung hat ein Administrator getroffen, kein automatisches System.', RULES] },

@@ -26,11 +26,11 @@ async function collectMyData(tx, id) {
     .where({ fromUser_ID: id }).or({ toUser_ID: id }));
   result.UserBlocks = await tx.run(SELECT.from('hwb.db.UserBlocks').where({ fromUser: id }));
   result.ContentReports = await tx.run(SELECT.from('hwb.db.ContentReports').where({ createdBy: id }));
-  // The report behind a decision belongs to the reporter. Like the reports themselves, reports
+  // The report behind a decision belongs to the reporter, `decidedBy` to the admin. Like the reports themselves, reports
   // closed without a measure are not disclosed to the reported person.
   result.ModerationDecisions = (await tx.run(SELECT.from('hwb.db.ModerationDecisions')
     .where({ targetUser: id, measure: { '!=': 'no_action' } })))
-    .map(({ reportId: _reportId, ...decision }) => decision);
+    .map(({ reportId: _reportId, decidedBy: _decidedBy, ...decision }) => decision);
   result.NewsletterConsents = await tx.run(SELECT.from('hwb.db.NewsletterConsents').where({ userId: id }));
   const tours = result.Tours.map(tour => tour.ID);
   result.Tour2TravelTime = tours.length ? await tx.run(SELECT.from('hwb.db.Tour2TravelTime')
@@ -82,6 +82,7 @@ async function eraseMyData(tx, id, externalIdentity = true) {
   await tx.run(DELETE.from('hwb.db.UserBlocks').where({ fromUser: id }).or({ toUser: id }));
   await tx.run(DELETE.from('hwb.db.ContentReports').where({ createdBy: id }).or({ targetUser: id }));
   await tx.run(DELETE.from('hwb.db.ModerationDecisions').where({ targetUser: id }));
+  await tx.run(UPDATE('hwb.db.ModerationDecisions').set({ decidedBy: null }).where({ decidedBy: id }));
   await tx.run(DELETE.from('hwb.db.PlaceSearchCache').where({ createdBy: id }));
   await tx.run(DELETE.from('hwb.db.BadgeProfiles').where({ userId: id }));
   await tx.run(DELETE.from('hwb.db.NewsletterConsents').where({ userId: id }));

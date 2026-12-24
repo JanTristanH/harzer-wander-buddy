@@ -38,7 +38,8 @@ Die Person selbst sieht ihr neues Bild sofort: `getCurrentUser` und das eigene `
 2. **Profilbilder zur Freigabe:** Die Ansicht zeigt jedes wartende Bild groß. Ein Ladefehler wird angezeigt, und **Freigeben** bleibt deaktiviert, bis das Bild geladen ist. **Ablehnen** verlangt eine Begründung, verwirft das Bild und löscht die Datei.
 3. **Inhaltsmeldungen:** Nutzer melden ein Profil über „Melden oder blockieren“ auf der Profilseite (`/community-safety`). Nach Prüfung entfernt **Nach Prüfung Inhalte entfernen** Profilbild, Profilname, Tourennamen und alle Bilder des Kontos, auch wartende. Außerdem sperrt die Aktion weitere Veröffentlichungen (`contentRestricted`). Auch hier ist eine Begründung Pflicht. Ist die Meldung unbegründet, schließt **Ohne Maßnahme abschließen** sie ab; das gemeldete Profil bleibt unverändert.
 4. **Entscheidungen und Benachrichtigungen:** Die Liste zeigt die letzten 50 Entscheidungen mit Versandstatus. Fehlgeschlagene oder nicht konfigurierte E-Mails lassen sich mit **E-Mail erneut senden** auslösen.
-5. Nutzer können ein Profil jederzeit blockieren. Blockierte Profile und deren Touren sind gegenseitig ausgeblendet; Freundschaften werden entfernt.
+5. **Gesperrte Konten:** Die Liste zeigt alle Konten mit Veröffentlichungssperre samt E-Mail-Adresse, damit sich eine Beschwerde zuordnen lässt. **Sperre aufheben** verlangt eine Begründung (siehe [Sperre aufheben](#sperre-aufheben)).
+6. Nutzer können ein Profil jederzeit blockieren. Blockierte Profile und deren Touren sind gegenseitig ausgeblendet; Freundschaften werden entfernt.
 
 **Reaktionszeit:** Die Warteschlange und die Meldungen werden mindestens einmal täglich geprüft. Meldungen über anstößige Inhalte werden innerhalb von 24 Stunden bearbeitet. Den verantwortlichen Admin und eine Vertretung vor dem Release in `docs/app-release-checklist.md` festhalten.
 
@@ -49,7 +50,8 @@ Inhaltsentfernung mit Sperre (`account_moderated`) und Ablehnung eines Profilbil
 - **Vor dem Absenden:** Der Admin gibt eine Begründung ein (20 bis 2000 Zeichen) und sieht danach die vollständige E-Mail, wie der Server sie erzeugt. Erst dann kann er entscheiden.
 - **Schutz der meldenden Person:** Die E-Mail enthält weder Namen noch Meldungstext. Der Server weist Begründungen ab, die Name, E-Mail-Adresse oder Kennung der meldenden Person oder eine längere Passage der Meldung enthalten. Umschreibungen erkennt er nicht; darauf muss der Admin achten.
 - **Empfänger:** Nur die bestätigte Adresse des Supabase-Anmeldekontos. Der Server ermittelt sie beim Versand und speichert sie nicht. Fehlt sie, steht das als Fehlergrund an der Entscheidung.
-- **Umfang und Dauer der Sperre:** `contentRestricted` gilt je Konto ohne Enddatum. Gesperrt sind das Ändern von Profilname und Profilbild, das Anlegen und Umbenennen von Touren und das Hochladen von Bildern. Eine Funktion zum Aufheben gibt es nicht, auch nicht für Admins; gelöschte Bilder und ersetzte Namen lassen sich in der App nicht wiederherstellen. Nicht erfasst sind Routenänderungen an bestehenden Touren über `updateTourByPOIList` und Konten mit Adminrolle. Ändert sich das Verhalten, muss auch der Mailtext angepasst werden.
+- **Umfang und Dauer der Sperre:** `contentRestricted` gilt je Konto ohne Enddatum. Gesperrt sind das Ändern von Profilname und Profilbild, das Anlegen und Ändern von Touren einschließlich der Route (`updateTourByPOIList`) und das Hochladen von Bildern. Erlaubt bleiben eigene Stempelbesuche und Notizen, das Löschen eigener Touren sowie Hinweise und Meldungen, die ein Admin vor einer Veröffentlichung prüft. Für Konten mit Adminrolle gilt die Sperre nicht. Ändert sich das Verhalten, muss auch der Mailtext angepasst werden.
+- **Erneute Moderation:** Die Entscheidung speichert, was wirklich entfernt oder ersetzt wurde (`affected`) und ob die Sperre schon bestand (`restrictionExisted`). Der Mailtext richtet sich danach.
 - **Maßnahme und Versand sind getrennt:** Die Maßnahme gilt sofort, auch wenn die E-Mail scheitert.
 
 | Status | Bedeutung |
@@ -58,13 +60,25 @@ Inhaltsentfernung mit Sperre (`account_moderated`) und Ablehnung eines Profilbil
 | `sent` | Von Resend angenommen (keine Zustellbestätigung) |
 | `failed` | Endgültig gescheitert, Grund in `deliveryError` |
 | `not_configured` | Versand ist nicht eingerichtet; später manuell auslösbar |
-| `not_required` | Keine E-Mail vorgesehen (ohne Maßnahme abgeschlossen) |
+| `not_required` | Keine E-Mail vorgesehen (ohne Maßnahme abgeschlossen, Sperre aufgehoben) |
+| `superseded` | Nicht mehr gesendet, weil die Sperre vorher aufgehoben wurde |
 
 **Wiederholungen:** Der erste Versuch läuft noch in der Anfrage des Admins (höchstens zehn Sekunden), weitere im Webcontainer jede Minute. Höchstens fünf Versuche, 1, 5, 30 und 120 Minuten nach dem jeweils vorherigen. Dauerhafte Fehler wie ein abgelehnter Schlüssel oder eine fehlende Adresse werden nicht wiederholt. Jeder Versand trägt den Idempotenzschlüssel `moderation-decision/<ID>`. [Resend](https://resend.com/docs/dashboard/emails/idempotency-keys) merkt ihn sich 24 Stunden; deshalb endet die automatische Wiederholung nach 23 Stunden. Löst ein Admin den Versand danach manuell aus, obwohl die erste E-Mail ohne Bestätigung doch ankam, kann sie doppelt eintreffen. Die Ansicht weist darauf hin.
 
-**Löschung und Auskunft:** Es gelten die [Löschfristen](#löschfristen-für-meldungen-und-blockierungen); mit dem betroffenen Konto werden auch seine Entscheidungen gelöscht. `exportMyData` gibt sie der betroffenen Person ohne Verweis auf die Meldung aus. Protokolliert werden nur Anzahlen.
+**Löschung und Auskunft:** Es gelten die [Löschfristen](#löschfristen-für-meldungen-und-blockierungen); mit dem betroffenen Konto werden auch seine Entscheidungen gelöscht. `exportMyData` gibt sie der betroffenen Person ohne Verweis auf die Meldung und ohne den entscheidenden Admin (`decidedBy`) aus. Protokolliert werden nur Anzahlen.
 
 **Ohne Maßnahme abgeschlossen:** Auch dieser Abschluss wird gespeichert (`no_action`, Status `not_required`), aber ohne Begründung und ohne E-Mail. `exportMyData` nennt ihn der gemeldeten Person nicht, ebenso wenig wie Meldungen anderer.
+
+### Sperre aufheben
+
+`liftContentRestriction` hebt `contentRestricted` auf, zum Beispiel nach einer berechtigten Beschwerde. Danach kann die Person wieder veröffentlichen. Gelöschte Bilder und ersetzte Namen werden nicht wiederhergestellt.
+
+- **Protokoll:** Die Aufhebung wird als eigene Entscheidung (`restriction_lifted`) mit Begründung, Zeitpunkt und Admin gespeichert. Die ursprüngliche Entscheidung bleibt erhalten. Es gelten dieselben Löschfristen.
+- **Begründung:** Sie steht im Datenexport der betroffenen Person. Der Server prüft sie wie andere Begründungen gegen alle noch gespeicherten Meldungen zum Konto.
+- **Bereits aufgehoben:** Ist das Konto nicht gesperrt, antwortet der Server mit 409 und speichert nichts.
+- **E-Mail:** Die Person wird nicht automatisch benachrichtigt. Noch nicht zugestellte E-Mails, die die Sperre ankündigen, werden gestoppt (`superseded`), weil ihr Inhalt nicht mehr stimmt.
+
+### Versand einrichten
 
 **Einrichtung (Betreiber):** Ohne diese Schritte bleibt der Status `not_configured`. Gesendet wird nur im Profil `production`, nie in Previews, Tests oder lokal.
 
@@ -111,6 +125,8 @@ Antworten und Beschwerden gehen an die Betreiberadresse aus `legal-content.js`. 
 | `POST previewModerationDecision` | Admin | `{ "reportId": "…", "reason": "…" }` liefert Betreff und Text; ohne `reportId` für ein abgelehntes Profilbild |
 | `GET ModerationDecisions` | Admin | Entscheidungen mit Versandstatus, nur lesend |
 | `POST retryModerationDecision` | Admin | `{ "decisionId": "…" }`; nur bei `failed` und `not_configured` |
+| `GET RestrictedProfiles` | Admin | Gesperrte Konten: `ID`, `name`, `email`, nur lesend |
+| `POST liftContentRestriction` | Admin | `{ "targetUser": "…", "reason": "…" }`; 404 bei unbekanntem Konto, 409, wenn es nicht gesperrt ist |
 | `POST closeReport` | Admin | schließt eine offene Meldung ohne Maßnahme ab; sonst 409 |
 
 Die Moderationsfelder sind über OData nicht schreibbar: `Users` legt nur `ID`, `name`, `picture` und `onboardingCompleted` offen, und `Attachments.submittedAt` ist schreibgeschützt.

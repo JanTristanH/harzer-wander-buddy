@@ -3,7 +3,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { PageButton, PageCard } from '@/components/page-shell';
 import { BuddyColors } from '@/constants/theme';
-import type { ModerationDecision, ModerationMailPreview } from '@/lib/api';
+import type { ModerationDecision, ModerationMailPreview, RestrictedProfile } from '@/lib/api';
 
 const MIN_REASON = 20;
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -78,11 +78,64 @@ export function ModerationDecisionForm({ confirmLabel, disabled, onCancel, onPre
   );
 }
 
+/** Accounts that must not publish. Lifting needs a reason and restores no removed content. */
+export function RestrictedProfileList({ profiles, disabled, onLift }: {
+  profiles: RestrictedProfile[];
+  disabled: boolean;
+  onLift: (profile: RestrictedProfile, reason: string) => Promise<void>;
+}) {
+  const [selected, setSelected] = useState('');
+  if (!profiles.length) return <Text style={styles.body}>Keine Konten gesperrt.</Text>;
+  return profiles.map(profile => (
+    <PageCard key={profile.ID} style={styles.card}>
+      <Text style={styles.subject}>{profile.name || profile.ID}</Text>
+      <Text selectable style={styles.hint}>{[profile.email, profile.ID].filter(Boolean).join(' · ')}</Text>
+      {selected === profile.ID ? (
+        <LiftForm disabled={disabled} onCancel={() => setSelected('')} onSubmit={reason => onLift(profile, reason)} />
+      ) : (
+        <PageButton label="Sperre aufheben" variant="secondary" icon="unlock" disabled={disabled}
+          accessibilityLabel={`Sperre von ${profile.email || profile.ID} aufheben`} onPress={() => setSelected(profile.ID)} />
+      )}
+    </PageCard>
+  ));
+}
+
+function LiftForm({ disabled, onCancel, onSubmit }: {
+  disabled: boolean;
+  onCancel: () => void;
+  onSubmit: (reason: string) => Promise<void>;
+}) {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  return (
+    <View style={styles.form}>
+      <Text style={styles.label}>Begründung für die Aufhebung</Text>
+      <TextInput accessibilityLabel="Begründung für die Aufhebung" editable={!disabled} value={reason}
+        onChangeText={setReason} multiline maxLength={2000} placeholder="Warum wird die Sperre aufgehoben?"
+        placeholderTextColor={BuddyColors.placeholder} style={styles.input} />
+      <Text style={styles.hint}>
+        Mindestens {MIN_REASON} Zeichen. Die Begründung wird gespeichert und steht im Datenexport der Person. Entfernte
+        Inhalte werden nicht wiederhergestellt. Die Person erhält keine automatische E-Mail.
+      </Text>
+      {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+      <PageButton label="Aufhebung bestätigen" variant="secondary" icon="unlock"
+        disabled={disabled || reason.trim().length < MIN_REASON}
+        onPress={() => { setError(''); void onSubmit(reason.trim()).catch(cause => setError(errorText(cause))); }} />
+      <PageButton label="Abbrechen" variant="secondary" disabled={disabled} onPress={onCancel} />
+    </View>
+  );
+}
+
 const MEASURES: Record<string, string> = {
-  account_moderated: 'Inhalte entfernt und Veröffentlichungen gesperrt',
+  restriction_lifted: 'Sperre aufgehoben',
   picture_rejected: 'Profilbild abgelehnt',
   no_action: 'Meldung ohne Maßnahme abgeschlossen',
 };
+// A repeated moderation may find nothing left to remove or an account that is already restricted.
+function measureText({ measure, affected, restrictionExisted }: ModerationDecision) {
+  if (measure !== 'account_moderated') return MEASURES[measure] ?? measure;
+  return `${affected ? 'Inhalte entfernt' : 'Keine Inhalte entfernt'}, ${restrictionExisted ? 'Sperre bestand bereits' : 'Veröffentlichungen gesperrt'}`;
+}
 const UNCLEAR = 'Die E-Mail kann trotzdem angekommen sein.';
 const DELIVERY_ERRORS: Record<string, string> = {
   no_verified_address: 'Zum Konto gibt es keine verifizierte E-Mail-Adresse.',
@@ -104,6 +157,7 @@ function deliveryText({ deliveryStatus, deliveryError, sentAt }: ModerationDecis
     case 'failed': return `E-Mail fehlgeschlagen.${reason}`;
     case 'not_configured': return 'E-Mail nicht gesendet: Der Versand ist nicht konfiguriert.';
     case 'not_required': return 'Keine E-Mail vorgesehen.';
+    case 'superseded': return 'E-Mail nicht mehr gesendet: Die Sperre wurde vorher aufgehoben.';
     default: return '';
   }
 }
@@ -118,7 +172,7 @@ export function ModerationDecisionList({ decisions, disabled, onRetry }: {
     const retryable = ['failed', 'not_configured'].includes(decision.deliveryStatus);
     return (
       <PageCard key={decision.ID} style={styles.card}>
-        <Text style={styles.subject}>{MEASURES[decision.measure] ?? decision.measure}</Text>
+        <Text style={styles.subject}>{measureText(decision)}</Text>
         <Text style={styles.hint}>{new Date(decision.decidedAt).toLocaleString('de-DE')} · {decision.targetUser}</Text>
         {decision.reason ? <Text selectable style={styles.body}>{decision.reason}</Text> : null}
         <Text style={retryable ? styles.error : styles.hint}>{deliveryText(decision)}</Text>

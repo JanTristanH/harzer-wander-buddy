@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 
-import { ModerationDecisionForm, ModerationDecisionList } from '@/components/moderation-decision';
+import { ModerationDecisionForm, ModerationDecisionList, RestrictedProfileList } from '@/components/moderation-decision';
 
 const REASON = 'Der Profilname beleidigt eine andere Person.';
 const input = () => screen.getByLabelText('Begründung für die betroffene Person');
@@ -39,4 +39,33 @@ test('only undelivered mails can be sent again', async () => {
   expect(screen.getByText(/fehlgeschlagen\. Zum Konto gibt es keine verifizierte/)).toBeTruthy();
   fireEvent.press(screen.getByText('E-Mail erneut senden'));
   await waitFor(() => expect(onRetry).toHaveBeenCalledWith(failed));
+});
+
+test('the list says what a repeated moderation really did', () => {
+  const base = { targetUser: 'u', measure: 'account_moderated', decidedAt: '2026-12-22T10:00:00Z', attempts: 1, deliveryStatus: 'sent' };
+  render(<ModerationDecisionList disabled={false} onRetry={jest.fn()} decisions={[
+    { ...base, ID: '1', affected: 'Profilname' }, { ...base, ID: '2', affected: '', restrictionExisted: true },
+    { ...base, ID: '3', measure: 'restriction_lifted', deliveryStatus: 'not_required' },
+    { ...base, ID: '4', affected: 'Profilname', deliveryStatus: 'superseded' }]} />);
+  expect(screen.getAllByText('Inhalte entfernt, Veröffentlichungen gesperrt')).toHaveLength(2);
+  expect(screen.getByText('Keine Inhalte entfernt, Sperre bestand bereits')).toBeTruthy();
+  expect(screen.getByText('Sperre aufgehoben')).toBeTruthy();
+  expect(screen.getByText(/nicht mehr gesendet/)).toBeTruthy();
+  expect(screen.queryByText('E-Mail erneut senden')).toBeNull();
+});
+
+test('lifting a restriction needs a reason and keeps it after an error', async () => {
+  const profile = { ID: 'u', name: 'Profil moderiert', email: 'u@example.org' };
+  const onLift = jest.fn().mockRejectedValueOnce(new Error('Nicht mehr gesperrt.'));
+  render(<RestrictedProfileList profiles={[profile]} disabled={false} onLift={onLift} />);
+  fireEvent.press(screen.getByText('Sperre aufheben'));
+  const reason = screen.getByLabelText('Begründung für die Aufhebung');
+  fireEvent.changeText(reason, 'zu kurz');
+  fireEvent.press(screen.getByText('Aufhebung bestätigen'));
+  expect(onLift).not.toHaveBeenCalled();
+  fireEvent.changeText(reason, 'Die Beschwerde war berechtigt.');
+  fireEvent.press(screen.getByText('Aufhebung bestätigen'));
+  await screen.findByText('Nicht mehr gesperrt.');
+  expect(onLift).toHaveBeenCalledWith(profile, 'Die Beschwerde war berechtigt.');
+  expect(screen.getByLabelText('Begründung für die Aufhebung').props.value).toBe('Die Beschwerde war berechtigt.');
 });

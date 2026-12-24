@@ -293,13 +293,19 @@ entity ModerationDecisions : cuid {
     // Report behind the decision; empty for rejected profile pictures. No association, because
     // the report disappears with the reporter's account.
     reportId          : UUID;
-    // account_moderated | picture_rejected | no_action (never mailed, no reason)
+    // account_moderated | picture_rejected | restriction_lifted (never mailed)
+    // | no_action (never mailed, no reason)
     measure           : String(30);
     // Removed content, one entry per line, e.g. "Namen von 3 Touren".
     affected          : String(500);
+    // account_moderated only: the account was already restricted, so this decision only kept it.
+    restrictionExisted : Boolean default false;
     reason            : String(2000);
     decidedAt         : Timestamp;
+    // Admin who decided; internal, never mailed or exported.
+    decidedBy         : User;
     // pending | sent | failed | not_configured | not_required
+    // | superseded (the restriction was lifted before the mail was delivered)
     deliveryStatus    : String(20);
     deliveryError     : String(40);
     attempts          : Integer default 0;

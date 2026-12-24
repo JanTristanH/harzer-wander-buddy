@@ -3,7 +3,7 @@ import { Link } from 'expo-router';
 import React, { useCallback, useEffect, useState, type PropsWithChildren } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { ModerationDecisionForm, ModerationDecisionList } from '@/components/moderation-decision';
+import { ModerationDecisionForm, ModerationDecisionList, RestrictedProfileList } from '@/components/moderation-decision';
 import { PageButton, PageCard, PageShell } from '@/components/page-shell';
 import { BuddyColors, Fonts } from '@/constants/theme';
 import { useAuth, useAdminAccess } from '@/lib/auth';
@@ -12,12 +12,15 @@ import {
   fetchContentReports,
   fetchModerationDecisions,
   fetchPendingProfilePictures,
+  fetchRestrictedProfiles,
+  liftContentRestriction,
   moderateReportedUser,
   previewModerationDecision,
   retryModerationDecision,
   reviewProfilePicture,
   type ModerationDecision,
   type PendingProfilePicture,
+  type RestrictedProfile,
 } from '@/lib/api';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 
@@ -30,6 +33,7 @@ export default function ModerationScreen() {
   const [pictures, setPictures] = useState<PendingProfilePicture[]>([]);
   const [rows, setRows] = useState<Report[]>([]);
   const [decisions, setDecisions] = useState<ModerationDecision[]>([]);
+  const [restricted, setRestricted] = useState<RestrictedProfile[]>([]);
   const [message, setMessage] = useState('');
   const [selected, setSelected] = useState('');
   const [busy, setBusy] = useState(false);
@@ -40,12 +44,14 @@ export default function ModerationScreen() {
     try {
       const token = await getValidAccessToken();
       if (!token) throw new Error('Bitte erneut anmelden.');
-      const [nextPictures, nextRows, nextDecisions] = await Promise.all([
+      const [nextPictures, nextRows, nextDecisions, nextRestricted] = await Promise.all([
         fetchPendingProfilePictures(token), fetchContentReports(token), fetchModerationDecisions(token),
+        fetchRestrictedProfiles(token),
       ]);
       setPictures(nextPictures);
       setRows(nextRows);
       setDecisions(nextDecisions);
+      setRestricted(nextRestricted);
     } finally {
       setLoading(false);
     }
@@ -134,6 +140,10 @@ export default function ModerationScreen() {
               ) : null}
             </PageCard>
           ))}
+
+          <Text accessibilityRole="header" style={styles.section}>Gesperrte Konten</Text>
+          <RestrictedProfileList profiles={restricted} disabled={disabled}
+            onLift={(profile, reason) => perform(token => liftContentRestriction(token, profile.ID, reason))} />
 
           <Text accessibilityRole="header" style={styles.section}>Entscheidungen und Benachrichtigungen</Text>
           <ModerationDecisionList decisions={decisions} disabled={disabled}
