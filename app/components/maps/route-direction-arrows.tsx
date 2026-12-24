@@ -22,8 +22,9 @@ let routeVersion = 0;
  *
  * Google Maps on Android stacks lines by `zIndex` only. Apple Maps ignores it and draws the line
  * on top that was added or changed last. The miter limit has no effect on round joins, but a new
- * value makes iOS add the arrows again above a changed route. New keys would not work: arrows
- * that are replaced in one update can stay invisible.
+ * value makes iOS add the arrows again above a changed route. New keys would not work there: arrows
+ * that are replaced in one update can stay invisible. Leaflet draws in mount order, so the web does
+ * use new keys to keep arrows above a leg that was added later.
  */
 export function useRouteDirectionArrows(segments: TourRouteSegment[], latitudeDelta: number, mapHeight: number) {
   const { version, sharedSections } = useMemo(
@@ -32,11 +33,12 @@ export function useRouteDirectionArrows(segments: TourRouteSegment[], latitudeDe
   );
   const arrows = useMemo(() => {
     const raise = Platform.OS === 'ios' ? { miterLimit: DEFAULT_MITER_LIMIT + version } : undefined;
+    const webVersion = Platform.OS === 'web' ? `${version}-` : '';
     return segments.flatMap((segment, segmentIndex) =>
       buildRouteDirectionArrows(segment.coordinates, latitudeDelta, mapHeight,
         sharedSections.filter((section) => section.segmentIndex === segmentIndex)
       ).flatMap((coordinates, arrowIndex) => {
-        const key = `direction-${segmentIndex}-${arrowIndex}`;
+        const key = `direction-${webVersion}${segmentIndex}-${arrowIndex}`;
         return [
           <Polyline key={`${key}-outline`} coordinates={coordinates} zIndex={1} {...raise}
             strokeColor="#ffffff" strokeWidth={DIRECTION_ARROW_STROKES.outline} />,

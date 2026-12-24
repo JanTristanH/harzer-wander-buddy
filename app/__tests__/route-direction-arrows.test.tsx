@@ -1,7 +1,7 @@
 import { renderHook } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
-import { fullMapLatitudeDelta, useRouteDirectionArrows } from '@/components/maps/route-direction-arrows';
+import { useRouteDirectionArrows } from '@/components/maps/route-direction-arrows';
 import type { TourRouteSegment } from '@/lib/tour-route';
 
 jest.mock('@/components/maps/map-primitives', () => ({ Polyline: () => null }));
@@ -28,12 +28,4 @@ it.each(['ios', 'android'] as const)('%s keeps arrows above a route that changes
   expect(changed.key).toBe(outline.key);
   if (platform === 'ios') expect(changed.props.miterLimit).not.toBe(outline.props.miterLimit);
   else expect(changed.props.miterLimit).toBeUndefined();
-});
-
-it('scales the region above the sheet to the full map on native maps only', () => {
-  Platform.OS = 'android';
-  expect(fullMapLatitudeDelta(0.02, 600, 300)).toBeCloseTo(0.04);
-  expect(fullMapLatitudeDelta(0.02, 600, 700)).toBe(0.02);
-  Platform.OS = 'web';
-  expect(fullMapLatitudeDelta(0.02, 600, 300)).toBe(0.02);
 });

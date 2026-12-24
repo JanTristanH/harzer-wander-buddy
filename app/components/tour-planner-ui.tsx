@@ -415,7 +415,7 @@ export function TourRouteMap({
           return (
             <Polyline
               key={index}
-              coordinates={segment.coordinates.slice(0, visibleCount)}
+              coordinates={visibleCount < segment.coordinates.length ? segment.coordinates.slice(0, visibleCount) : segment.coordinates}
               strokeColor={TOUR_ROUTE_STYLES[segment.mode].color}
               strokeWidth={5}
             />
