@@ -63,8 +63,15 @@ type FilterKey = 'all' | 'visited' | 'open' | 'near' | 'relocated';
 type LocationState = 'idle' | 'loading' | 'granted' | 'denied';
 type RemovalPlan = { stampId: string; visitIds: string[] }[];
 
+const DEFAULT_STAMP_TYPE: StampTypeFilter = 'regular';
+// "Alle Arten" as on the map: a plain "Alle" would also promise to clear the visit filters next to it.
+const TYPE_FILTERS: { key: StampTypeFilter; label: string }[] = [
+  { key: 'regular', label: 'Regulär' },
+  { key: 'all', label: 'Alle Arten' },
+  { key: 'special', label: 'Sonderstempel' },
+];
+// Each of these is a toggle; none selected means 'all'.
 const FILTERS: { key: FilterKey; label: string }[] = [
-  { key: 'all', label: 'Alle' },
   { key: 'open', label: 'Unbesucht' },
   { key: 'visited', label: 'Besucht' },
   { key: 'near', label: 'In der Nähe' },
@@ -314,13 +321,15 @@ export default function StampsScreen() {
   const [query, setQuery] = useState('');
   // Results keep the space of the progress card, even once the keyboard is closed.
   const isSearchActive = isSearchFocused || query.trim().length > 0;
-  const [stampType, setStampType] = useState<StampTypeFilter>('all');
+  const [stampType, setStampType] = useState<StampTypeFilter>(DEFAULT_STAMP_TYPE);
+  const [keepRegularOnly, setKeepRegularOnly] = useState(false);
   const [stampTheme, setStampTheme] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
   const resetFilters = useCallback(() => {
     setActiveFilter('all');
     setQuery('');
-    setStampType('all');
+    setStampType(DEFAULT_STAMP_TYPE);
+    setKeepRegularOnly(false);
     setStampTheme('');
     setSwipedStampId(null);
   }, []);
@@ -331,6 +340,12 @@ export default function StampsScreen() {
       setSelectedIds([]);
     }
   }, [goalParams.badgeGoal, resetFilters]);
+  // A search or badge goal also finds special stamps, unless "Regulär" is tapped while it is active.
+  const widensType = Boolean(query.trim() || goalParams.badgeGoal);
+  const shownType = stampType === 'regular' && widensType && !keepRegularOnly ? 'all' : stampType;
+  useEffect(() => {
+    if (!widensType) setKeepRegularOnly(false);
+  }, [widensType]);
   const [locationState, setLocationState] = useState<LocationState>('idle');
   const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
@@ -399,6 +414,16 @@ export default function StampsScreen() {
     setRemovalPlan([]);
     setRedatePlan(null);
   }, []);
+
+  const chooseStampType = useCallback((type: StampTypeFilter) => {
+    setSwipedStampId(null);
+    if (type === shownType) return;
+    setStampType(type);
+    setKeepRegularOnly(type === 'regular' && widensType);
+    setStampTheme('');
+    // stampType stays 'regular' when a search is narrowed, so the filter effect below would miss it.
+    cancelSelection();
+  }, [cancelSelection, shownType, widensType]);
 
   useEffect(() => {
     if (!isAuthenticated) cancelSelection();
@@ -700,10 +725,10 @@ export default function StampsScreen() {
   const visitedCountAnimation = React.useRef(new Animated.Value(0)).current;
 
   const normalizedQuery = useMemo(() => query.trim().toLowerCase(), [query]);
-  const filteredStamps = useMemo(
+  const matchingStamps = useMemo(
     () =>
       stampDistances.filter(({ stamp, distanceKm }) => {
-        if (!matchesStampType(stamp, stampType) || !matchesStampTheme(stamp, stampTheme)) return false;
+        if (!matchesStampTheme(stamp, stampTheme)) return false;
         if (goalParams.badgeGoal) {
           if (!matchesBadgeGoal(stamp, badgeGoal, goalStampIds)) return false;
         }
@@ -734,24 +759,33 @@ export default function StampsScreen() {
 
         return true;
       }),
-    [activeFilter, normalizedQuery, stampDistances,goalParams.badgeGoal,badgeGoal,goalStampIds,stampType,stampTheme]
+    [activeFilter, normalizedQuery, stampDistances,goalParams.badgeGoal,badgeGoal,goalStampIds,stampTheme]
   );
-  const narrowed = Boolean(normalizedQuery || stampType !== 'all' || stampTheme || goalParams.badgeGoal);
-  const canReset = Boolean(query || stampType !== 'all' || stampTheme || activeFilter !== 'all');
+  const filteredStamps = useMemo(
+    () => matchingStamps.filter(({ stamp }) => matchesStampType(stamp, shownType)),
+    [matchingStamps, shownType]
+  );
+  const onlySpecialsMatch = shownType === 'regular' && filteredStamps.length === 0 && matchingStamps.length > 0;
+  const narrowed = Boolean(normalizedQuery || stampType !== DEFAULT_STAMP_TYPE || stampTheme || goalParams.badgeGoal || onlySpecialsMatch);
+  const canReset = Boolean(query || stampType !== DEFAULT_STAMP_TYPE || keepRegularOnly || stampTheme || activeFilter !== 'all');
   const isVisitedEmptyState = !narrowed && activeFilter === 'visited' && filteredStamps.length === 0;
   const isNearEmptyState = !narrowed && activeFilter === 'near' && filteredStamps.length === 0;
   const emptyStateTitle = isVisitedEmptyState
     ? 'Noch keine Stempelstellen besucht'
     : isNearEmptyState
       ? 'Keine Stempelstellen in der Nähe'
-      : 'Keine passenden Stempelstellen';
+      : onlySpecialsMatch
+        ? 'Nur Sonderstempel gefunden'
+        : 'Keine passenden Stempelstellen';
   const emptyStateCopy = isVisitedEmptyState
     ? 'Sobald du deine erste Stempelstelle besuchst, erscheint sie hier.'
     : isNearEmptyState
       ? locationState === 'granted'
         ? `Im Umkreis von ${NEARBY_DISTANCE_KM} km wurden keine Stempelstellen gefunden.`
         : `Aktiviere deinen Standort, dann suchen wir im Umkreis von ${NEARBY_DISTANCE_KM} km.`
-      : 'Probier eine andere Suche oder wähle einen anderen Filter.';
+      : onlySpecialsMatch
+        ? 'Unter den regulären Stempelstellen passt keine zu deiner Auswahl.'
+        : 'Probier eine andere Suche oder wähle einen anderen Filter.';
   const emptyStateIllustration = isVisitedEmptyState ? emptyVisitedIllustration : emptySearchIllustration;
 
   const listItems = useMemo<ListEntry[]>(() => {
@@ -1173,6 +1207,27 @@ export default function StampsScreen() {
       </View>
 
       <StampFilterScroll bleed={CONTROLS_INSET}>
+        {TYPE_FILTERS.map(({ key, label }) => {
+          const isActive = shownType === key;
+          const isSpecial = key === 'special';
+          return (
+            <Pressable
+              key={key}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isActive }}
+              aria-pressed={isActive}
+              onPress={() => chooseStampType(key)}
+              style={({ pressed }) => [
+                styles.filterPill,
+                isSpecial && styles.specialFilterPill,
+                isActive && (isSpecial ? styles.specialFilterPillActive : styles.filterPillActive),
+                filterFeedback(pressed, reducedMotion),
+              ]}>
+              <Text style={[styles.filterPillLabel, isSpecial && styles.specialFilterLabel, isActive && styles.filterPillLabelActive]}>{label}</Text>
+            </Pressable>
+          );
+        })}
+        <View style={styles.filterDivider} />
         {visibleFilters.map((filter) => {
           const isActive = activeFilter === filter.key;
           return (
@@ -1181,7 +1236,7 @@ export default function StampsScreen() {
               accessibilityRole="button"
               accessibilityState={{ selected: isActive }}
               aria-pressed={isActive}
-              onPress={() => setActiveFilter(filter.key)}
+              onPress={() => setActiveFilter(isActive ? 'all' : filter.key)}
               style={({ pressed }) => [
                 styles.filterPill,
                 isActive && styles.filterPillActive,
@@ -1193,22 +1248,6 @@ export default function StampsScreen() {
             </Pressable>
           );
         })}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: stampType === 'special' }}
-          aria-pressed={stampType === 'special'}
-          onPress={() => { setStampType(current => current === 'special' ? 'all' : 'special'); setStampTheme(''); }}
-          style={({ pressed }) => [styles.filterPill, styles.specialFilterPill, stampType === 'special' && styles.specialFilterPillActive, filterFeedback(pressed, reducedMotion)]}>
-          <Text style={[styles.filterPillLabel, styles.specialFilterLabel, stampType === 'special' && styles.filterPillLabelActive]}>Sonderstempel</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: stampType === 'regular' }}
-          aria-pressed={stampType === 'regular'}
-          onPress={() => { setStampType(current => current === 'regular' ? 'all' : 'regular'); setStampTheme(''); }}
-          style={({ pressed }) => [styles.filterPill, stampType === 'regular' && styles.filterPillActive, filterFeedback(pressed, reducedMotion)]}>
-          <Text style={[styles.filterPillLabel, stampType === 'regular' && styles.filterPillLabelActive]}>Regulär</Text>
-        </Pressable>
       </StampFilterScroll>
       {stampType === 'special' ? <StampCatalogFilters themeOnly includeBadgeRelevant bleed={CONTROLS_INSET} type={stampType} theme={stampTheme}
         themes={[...new Set(stamps.filter(stamp => matchesStampType(stamp, 'special')).flatMap(stampThemes))].sort()} onTypeChange={setStampType}
@@ -1220,7 +1259,7 @@ export default function StampsScreen() {
         </Text>
       ) : null}
     </View>
-  ), [activeFilter, reducedMotion, isSearchFocused, locationState, query, visibleFilters, goalParams.badgeGoal, badgeGoal, goalAlbum.error, router, stamps, stampType, stampTheme]);
+  ), [activeFilter, reducedMotion, isSearchFocused, locationState, query, visibleFilters, goalParams.badgeGoal, badgeGoal, goalAlbum.error, router, stamps, stampType, shownType, chooseStampType, stampTheme]);
 
   const renderListItem = useCallback(
     ({ item }: { item: ListEntry }) => {
@@ -1268,15 +1307,15 @@ export default function StampsScreen() {
                 source={emptyStateIllustration}
                 style={styles.emptyIllustration}
               />
-              {canReset ? (
+              {canReset || onlySpecialsMatch ? (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={resetFilters}
+                  onPress={onlySpecialsMatch ? () => chooseStampType('all') : resetFilters}
                   style={({ pressed }) => [
                     styles.resetButton,
                     filterFeedback(pressed, reducedMotion),
                   ]}>
-                  <Text style={styles.resetLabel}>Suche und Filter zurücksetzen</Text>
+                  <Text style={styles.resetLabel}>{onlySpecialsMatch ? 'Alle Arten anzeigen' : 'Suche und Filter zurücksetzen'}</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -1333,6 +1372,8 @@ export default function StampsScreen() {
     },
     [
       canReset,
+      chooseStampType,
+      onlySpecialsMatch,
       resetFilters,
       reducedMotion,
       emptyStateCopy,
@@ -1452,6 +1493,12 @@ export default function StampsScreen() {
               horizontal
               style={styles.filterScroll}
               showsHorizontalScrollIndicator={false}>
+              {TYPE_FILTERS.map(({ key, label }) => (
+                <View key={key} style={[styles.filterPill, key === 'special' && styles.specialFilterPill, shownType === key && (key === 'special' ? styles.specialFilterPillActive : styles.filterPillActive)]}>
+                  <Text style={[styles.filterPillLabel, key === 'special' && styles.specialFilterLabel, shownType === key && styles.filterPillLabelActive]}>{label}</Text>
+                </View>
+              ))}
+              <View style={styles.filterDivider} />
               {visibleFilters.map((filter) => (
                 <View
                   key={filter.key}
@@ -1928,6 +1975,7 @@ const styles = StyleSheet.create({
   filterPillActive: {
     backgroundColor: Design.color.brand,
   },
+  filterDivider: { width: 1, height: 24, backgroundColor: 'rgba(46,107,75,0.25)' },
   specialFilterPill: {
     backgroundColor: '#f0e9f8',
   },
