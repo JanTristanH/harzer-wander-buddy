@@ -3,7 +3,7 @@
 // Wording is approved by the operator; see docs/content-moderation.md before changing it.
 const { operator } = require('./legal-content');
 
-const RULES = 'Grundlage sind die Nutzungs- und Sicherheitshinweise des Harzer Wanderbuddy. Danach dürfen in Profilen, Bildern und Tourennamen keine rechtswidrigen, beleidigenden, diskriminierenden oder gefährdenden Inhalte und keine personenbezogenen Daten Dritter ohne Erlaubnis veröffentlicht werden. Außerdem dürfen nur Bilder verwendet werden, an denen die erforderlichen Rechte bestehen.';
+const RULES = 'Grundlage sind die Nutzungs- und Sicherheitshinweise des Harzer Wanderbuddy. Danach dürfen in Profilen, Bildern, Touren- und Heftnamen keine rechtswidrigen, beleidigenden, diskriminierenden oder gefährdenden Inhalte und keine personenbezogenen Daten Dritter ohne Erlaubnis veröffentlicht werden. Außerdem dürfen nur Bilder verwendet werden, an denen die erforderlichen Rechte bestehen.';
 
 const MAILS = {
   account_moderated: {

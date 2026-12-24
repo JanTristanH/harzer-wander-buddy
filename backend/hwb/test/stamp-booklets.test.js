@@ -93,6 +93,10 @@ test('foreign and unknown booklets are rejected, stamps cannot be moved', async 
   await ok(`Stampings(${visit.ID})`, { method: 'PATCH', data: { visitedAt: visit.visitedAt } });
   assert.equal((await call('createStampBooklet', { method: 'POST', data: { name: ' ' } })).status, 400);
   const [primary] = await booklets();
+  // The legal texts and moderation mails promise the word filter for booklet names, too.
+  assert.equal((await call('createStampBooklet', { method: 'POST', data: { name: 'Arschloch' } })).status, 400);
+  assert.equal((await call('renameStampBooklet', { method: 'POST', data: { ID: primary.ID, name: 'Arschloch' } })).status, 400);
+  assert.equal((await booklets())[0].name, primary.name);
   assert.equal((await call('deleteStampBooklet', { method: 'POST', data: { ID: primary.ID } })).status, 400);
 });
 

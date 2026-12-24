@@ -8,6 +8,7 @@ Profile (Name, Profilbild) und Touren (Name) sind für andere angemeldete Nutzer
 | --- | --- | --- |
 | Profilname | Serverseitiger Wortfilter (`backend/hwb/srv/content-filter.js`) bei jedem Speichern. Ein Name mit unzulässigem Begriff wird mit HTTP 400 abgewiesen. | Den bisherigen Namen |
 | Tourname | Derselbe Wortfilter beim Anlegen und Ändern einer Tour | Nichts; die Tour wird nicht gespeichert |
+| Heftname (Stempelheft) | Derselbe Wortfilter beim Anlegen und Umbenennen eines Hefts | Nichts; das Heft wird nicht angelegt bzw. behält seinen Namen |
 | Name aus der Anmeldung (OAuth) | Filter bei der Kontosynchronisierung. Bei einem Treffer wird der Name aus der E-Mail-Adresse abgeleitet, sonst „Wanderbuddy“ verwendet. | Den Ersatznamen |
 | Standard-Avatar (Bär, Fuchs, Luchs) | Sofort sichtbar. Der Server veröffentlicht immer sein eigenes Original (`backend/hwb/srv/default-avatars.js`). | Den Avatar |
 | Eigenes Profilbild (Upload) | Freigabe durch einen Admin (`backend/hwb/srv/profile-pictures.js`) | Das zuletzt freigegebene Bild oder kein Bild |
