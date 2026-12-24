@@ -1600,6 +1600,8 @@ export default function StampsScreen() {
         <KeyboardViewport>
           <FlatList automaticallyAdjustKeyboardInsets
           testID="stamp-list"
+          // Keeps the row renderer stable, so scroll state does not re-render every mounted row.
+          strictMode
           keyboardShouldPersistTaps="handled"
           ref={listRef}
           data={listItems}
