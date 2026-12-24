@@ -2520,9 +2520,12 @@ async function fetchGuidEntitiesByIds<T>(
 }
 
 function buildStampboxModeFilter(mode: StampboxFetchMode) {
-  const nowIso = new Date().toISOString();
-  const year2000Iso = '2000-01-01T00:00:00Z';
   const now = new Date();
+  // A stable URL within the hour lets repeated list requests end in a 304 without a body.
+  const currentHour = new Date(now);
+  currentHour.setUTCMinutes(0, 0, 0);
+  const nowIso = currentHour.toISOString();
+  const year2000Iso = '2000-01-01T00:00:00Z';
   const startOfTodayIso = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
   const validTodayClause = `(validFrom eq null or validFrom le ${nowIso}) and (validTo eq null or validTo ge ${nowIso})`;
   return mode === 'validToday'
