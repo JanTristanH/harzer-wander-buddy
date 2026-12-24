@@ -46,7 +46,7 @@ export function NextGoalCard({ next, isLoading, isComplete, onShowList, onShowMa
   }
   if (!next) {
     // Keeps the space of the card, so the list does not jump once the goal is known.
-    return isLoading ? <View accessibilityLabel="Sammelziel wird geladen" style={[styles.card, styles.loading]} testID="next-goal-loading" /> : null;
+    return isLoading ? <View accessible accessibilityLabel="Sammelziel wird geladen" style={[styles.card, styles.loading]} testID="next-goal-loading" /> : null;
   }
 
   const { goal, nearest, remaining, total } = next;

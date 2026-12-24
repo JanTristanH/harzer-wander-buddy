@@ -242,6 +242,7 @@ export default function StampsScreen() {
   const visibleFilters = useMemo(() => isAuthenticated ? FILTERS : FILTERS.filter((filter) => filter.key !== 'visited' && filter.key !== 'open'), [isAuthenticated]);
   const goalParams = useLocalSearchParams<{badgeGoal?:string}>();
   const goalAlbum = useBadgeAlbum();
+  const refetchGoalAlbum = goalAlbum.refetch;
   const badgeGoal = goalAlbum.data?.entries.find(entry => entry.id === goalParams.badgeGoal);
   const goalStampIds = useMemo(() => badgeGoal ? badgeGoalStampIds(badgeGoal) : null,[badgeGoal]);
   const queryClient = useQueryClient();
@@ -355,6 +356,11 @@ export default function StampsScreen() {
     activeFilter === 'relocated' ? 'relocated' : 'validToday';
   const authenticatedQuery = useFilteredStampsOverviewQuery(backendFilter, {
     enabled: isAuthenticated,
+    groupUserIds,
+  });
+  // "Verlegt" loads former places only; the badge goal always refers to the current ones.
+  const currentStampsQuery = useFilteredStampsOverviewQuery('validToday', {
+    enabled: isAuthenticated && backendFilter !== 'validToday',
     groupUserIds,
   });
   const guestQuery = useGuestFilteredStampsOverviewQuery(backendFilter, {
@@ -694,7 +700,11 @@ export default function StampsScreen() {
     [stamps, userLocation]
   );
 
-  const nextGoal = useMemo(() => nextBadgeGoal(goalAlbum.data, stampDistances), [goalAlbum.data, stampDistances]);
+  const currentStamps = currentStampsQuery.data?.stamps;
+  const nextGoal = useMemo(() => nextBadgeGoal(goalAlbum.data, (currentStamps ?? EMPTY_STAMPS).map((stamp) => ({
+    stamp,
+    distanceKm: userLocation ? haversineDistanceKm(userLocation, stamp) : null,
+  }))), [currentStamps, goalAlbum.data, userLocation]);
 
   const { visited: visitedCount, total: totalCount } = useMemo(() => regularStampCounts(stamps), [stamps]);
   const hasCompletedAllStamps =
@@ -1405,13 +1415,13 @@ export default function StampsScreen() {
     void (async () => {
       setIsPullRefreshing(true);
       try {
-        await refetch();
+        await Promise.all([refetch(), isAuthenticated ? refetchGoalAlbum() : null]);
       } finally {
         setProgressAnimationRunId((current) => current + 1);
         setIsPullRefreshing(false);
       }
     })();
-  }, [refetch]);
+  }, [isAuthenticated, refetch, refetchGoalAlbum]);
   const keyExtractor = useCallback((item: ListEntry) => item.key, []);
 
   if (isPaused && !data) {
