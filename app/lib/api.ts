@@ -264,6 +264,15 @@ export type StampBooklet = {
   lastVisitAt?: string | null;
 };
 
+/** A further booklet, own or of a friend, that can join the hiking group. */
+export type GroupBooklet = {
+  ID: string;
+  name: string;
+  ownerId: string;
+  visitedCount: number;
+  totalCount: number;
+};
+
 export type StampNote = {
   ID: string;
   stamp_ID?: string;
@@ -4764,6 +4773,10 @@ export async function deleteStamping(accessToken: string, stampingId: string) {
 export async function fetchStampBooklets(accessToken: string, userId?: string) {
   const parameter = userId ? `'${escapeODataString(userId)}'` : 'null';
   return fetchCollection<StampBooklet>(accessToken, `getStampBooklets(userId=${encodeURIComponent(parameter)})`);
+}
+
+export function fetchGroupBooklets(accessToken: string) {
+  return fetchCollection<GroupBooklet>(accessToken, 'getGroupBooklets()');
 }
 
 /** Filtering by booklet also returns visits outside the primary booklet, which the server hides otherwise. */

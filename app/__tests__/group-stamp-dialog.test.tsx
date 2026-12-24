@@ -39,9 +39,7 @@ function member(
   return {
     id,
     name,
-    friendshipId: `friendship-${id}`,
     isAllowedToStampForFriend,
-    isAllowedToStampForMe: false,
     visitedCount: 14,
     completionPercent: 6,
   };
@@ -57,6 +55,8 @@ function buildGroupState(
     groupUserIds: ['current-user', ...selectedFriendIds],
     selectedMembers: members.filter((item) => selectedFriendIds.includes(item.id)),
     isLoading: false,
+    isLoadingBooklets: false,
+    loadBooklets: jest.fn(),
     toggleFriend: jest.fn(),
     addFriend: jest.fn(),
     removeFriend: jest.fn(),

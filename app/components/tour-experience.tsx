@@ -145,7 +145,7 @@ export function TourExperience({
       )}
       {group && (
         <Text style={[styles.body, styles.group]}>
-          {route.newStampCountForUser ?? 0} neue Stempel für dich · {route.groupSize} Personen
+          {route.newStampCountForUser ?? 0} neue Stempel für dich · {route.groupSize} in der Gruppe
         </Text>
       )}
     </TourSheet>

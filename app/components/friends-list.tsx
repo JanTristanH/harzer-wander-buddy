@@ -58,7 +58,9 @@ export function FriendAvatar({
   }
 
   const initials = name
-    ?.trim()
+    // Booklets of friends are named "Heft (Mia)"; the owner is no part of the initials.
+    ?.replace(/\(.*\)$/, '')
+    .trim()
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)

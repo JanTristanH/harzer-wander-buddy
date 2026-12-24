@@ -72,7 +72,7 @@ export function GroupStampDialog({
     isOffline,
     logout,
   } = useAuth();
-  const { isLoading, members, selectedFriendIds } = useHikingGroup();
+  const { isLoading, loadBooklets, members, selectedFriendIds } = useHikingGroup();
   const [selectedStampFriendIds, setSelectedStampFriendIds] = useState<string[]>([]);
   const [shouldIncludeCurrentUser, setShouldIncludeCurrentUser] = useState(false);
   const [isInitializedForOpen, setIsInitializedForOpen] = useState(false);
@@ -88,6 +88,10 @@ export function GroupStampDialog({
       ),
     [members]
   );
+
+  useEffect(() => {
+    if (visible) loadBooklets();
+  }, [loadBooklets, visible]);
 
   useEffect(() => {
     if (!visible) {
@@ -271,7 +275,7 @@ export function GroupStampDialog({
           </View>
 
           <Text style={styles.description}>
-            Wähle Freunde aus, die dir erlaubt haben, für sie zu stempeln.
+            Wähle deine weiteren Hefte und Freunde aus, die dir erlaubt haben, für sie zu stempeln.
           </Text>
 
           {isLoading ? (
@@ -281,7 +285,7 @@ export function GroupStampDialog({
             </View>
           ) : members.length === 0 ? (
             <Text style={styles.emptyText}>
-              Du hast noch keine bestätigten Freunde.
+              Du hast noch keine bestätigten Freunde oder weiteren Hefte.
             </Text>
           ) : (
             <ScrollView
@@ -318,6 +322,7 @@ export function GroupStampDialog({
                     <FriendAvatar
                       image={member.picture}
                       index={index}
+                      name={member.name}
                       radius={18}
                       size={42}
                     />
@@ -334,7 +339,9 @@ export function GroupStampDialog({
                           styles.memberMeta,
                           !isAllowed && styles.textDisabled,
                         ]}>
-                        {isAllowed
+                        {member.booklet === 'own'
+                          ? 'Dein Heft'
+                          : isAllowed
                           ? 'Darf von dir gestempelt werden'
                           : 'Keine Stempelberechtigung'}
                       </Text>
