@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query';
 import { Platform } from 'react-native';
 
 import { appConfig } from '@/lib/config';
@@ -112,6 +113,114 @@ function rebaseLegacyAttachmentUri(uri: string) {
   }
 }
 
+const WEBSITE_STAMPBOX_ORIGIN = 'https://www.harzer-wander-buddy.de';
+const WEBSITE_STAMPBOX_HOSTNAME = 'www.harzer-wander-buddy.de';
+const WEBSITE_STAMPBOX_PATH_PREFIX = '/assets/images/stampboxes/';
+const WEBSITE_STAMPBOX_VARIANT_SEGMENT = 'w256/';
+const WEBSITE_STAMPBOX_VARIANT_MAX_WIDTH = 256;
+const WEBSITE_STAMPBOX_IMAGE_EXT = /\.(?:jpe?g|png|webp|avif|gif)$/i;
+
+const failedImageVariants = new Set<string>();
+
+export function markImageVariantFailed(uri: string) {
+  if (onlineManager.isOnline()) {
+    failedImageVariants.add(uri);
+  }
+}
+
+export function hasImageVariantFailed(uri: string) {
+  return failedImageVariants.has(uri);
+}
+
+export function resetFailedImageVariants() {
+  failedImageVariants.clear();
+}
+
+function isSafeStampboxRelativePath(relPath: string) {
+  if (!relPath || /^w256\//i.test(relPath) || !WEBSITE_STAMPBOX_IMAGE_EXT.test(relPath)) {
+    return false;
+  }
+
+  return !relPath.split('/').some((segment) => !segment || segment === '.' || segment === '..');
+}
+
+function parseWebsiteStampboxUri(uri: string, pathPrefix: string, allowRelative: boolean) {
+  const isRelative = allowRelative && uri.startsWith(pathPrefix);
+  try {
+    const parsed = isRelative ? new URL(uri, WEBSITE_STAMPBOX_ORIGIN) : new URL(uri);
+    if (
+      !isRelative &&
+      (parsed.protocol !== 'https:' ||
+        parsed.hostname.toLowerCase() !== WEBSITE_STAMPBOX_HOSTNAME ||
+        parsed.port ||
+        parsed.username ||
+        parsed.password)
+    ) {
+      return null;
+    }
+
+    if (!parsed.pathname.startsWith(pathPrefix)) {
+      return null;
+    }
+
+    return {
+      prefix: isRelative ? '' : WEBSITE_STAMPBOX_ORIGIN,
+      tail: parsed.pathname.slice(pathPrefix.length),
+      suffix: `${parsed.search}${parsed.hash}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function buildWebsiteStampboxVariantUri(uri: string, width?: number) {
+  if (!width || !Number.isFinite(width) || width <= 0 || width > WEBSITE_STAMPBOX_VARIANT_MAX_WIDTH) {
+    return uri;
+  }
+
+  const parsed = parseWebsiteStampboxUri(uri, WEBSITE_STAMPBOX_PATH_PREFIX, isStaticWebsite);
+  if (!parsed || !isSafeStampboxRelativePath(parsed.tail)) {
+    return uri;
+  }
+
+  const variantUri = `${parsed.prefix}${WEBSITE_STAMPBOX_PATH_PREFIX}${WEBSITE_STAMPBOX_VARIANT_SEGMENT}${parsed.tail}.webp${parsed.suffix}`;
+  return failedImageVariants.has(variantUri) ? uri : variantUri;
+}
+
+function getWebsiteStampboxOriginalUri(uri: string): string | null {
+  const variantPrefix = `${WEBSITE_STAMPBOX_PATH_PREFIX}${WEBSITE_STAMPBOX_VARIANT_SEGMENT}`;
+  const parsed = parseWebsiteStampboxUri(uri, variantPrefix, true);
+  if (!parsed || !parsed.tail.toLowerCase().endsWith('.webp')) {
+    return null;
+  }
+
+  const relPath = parsed.tail.slice(0, -'.webp'.length);
+  if (!isSafeStampboxRelativePath(relPath)) {
+    return null;
+  }
+
+  return `${parsed.prefix}${WEBSITE_STAMPBOX_PATH_PREFIX}${relPath}${parsed.suffix}`;
+}
+
+export function getFallbackImageSource(
+  source: AuthenticatedImageSource | null | undefined
+): Exclude<AuthenticatedImageSource, string> | null {
+  if (!source || typeof source === 'string') {
+    return null;
+  }
+
+  const originalUri = getWebsiteStampboxOriginalUri(source.uri);
+  if (!originalUri) {
+    return null;
+  }
+
+  return {
+    ...source,
+    uri: originalUri,
+    cacheKey: originalUri,
+  };
+}
+
 export type AuthenticatedImageSource =
   | string
   | {
@@ -134,7 +243,10 @@ export function buildAuthenticatedImageSource(
     return '';
   }
 
-  const resolvedUri = appendAttachmentWidth(rebasedUri, options?.width);
+  const resolvedUri = buildWebsiteStampboxVariantUri(
+    appendAttachmentWidth(rebasedUri, options?.width),
+    options?.width
+  );
   const shouldUseAuthHeader = Boolean(accessToken && isBackendImageUri(resolvedUri));
   const cacheKey = resolvedUri;
 
