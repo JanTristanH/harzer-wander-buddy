@@ -8,6 +8,8 @@ export type OfflineVisitsValue = {
   canRecord: boolean;
   userId?: string;
   entries: readonly OfflineVisit[];
+  /** Uploaded visits whose server data is still being reloaded. */
+  uploaded?: readonly OfflineVisit[];
   confirmedByQuery?: ReadonlyMap<string, readonly OfflineVisit[]>;
   clearConfirmation?(visitId: string): void;
   syncing: boolean;

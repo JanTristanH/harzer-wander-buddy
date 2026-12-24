@@ -2148,7 +2148,7 @@ function StampDetailContent() {
                     </CurrentPositionDistanceSection>
 
                     <SectionCard title="Parkplätze in der Nähe">
-                      {showDeferredSkeletons ? (
+                      {showDeferredSkeletons && detail.nearbyParking.length === 0 ? (
                         <>
                           <SkeletonLine width="86%" />
                           <SkeletonLine width="78%" />
@@ -2184,7 +2184,7 @@ function StampDetailContent() {
                     </SectionCard>
 
                     <SectionCard title="Stempel in der Nähe">
-                      {showDeferredSkeletons ? (
+                      {showDeferredSkeletons && detail.nearbyStamps.length === 0 ? (
                         <>
                           <SkeletonRow />
                           <SkeletonRow />
@@ -2252,7 +2252,7 @@ function StampDetailContent() {
                               style={styles.sectionAction}
                               textStyle={styles.sectionActionLabel}
                             />
-                          ) : detail.myVisits.length > 0 ? (
+                          ) : detail.myVisits.length > 0 && !isPlaceholderData ? (
                             <Pressable
                               disabled={!!busyVisitId || !canPerformWrites}
                               onPress={handleToggleVisitEditing}
@@ -2331,6 +2331,7 @@ function StampDetailContent() {
                         : localNote?.status === 'conflict' ? 'Konflikt: Die Notiz wurde auf einem anderen Gerät geändert.'
                         : localNote?.status === 'error' ? 'Übertragung fehlgeschlagen. Notiz bleibt auf diesem Gerät; erneuter Versuch folgt.'
                         : localNote ? (offlineNotes.syncing ? 'Notiz wird synchronisiert …' : 'Auf Gerät gespeichert · Synchronisierung ausstehend')
+                        : isPlaceholderData && !isFetching ? 'Eine vorhandene Notiz erscheint, sobald du wieder Empfang hast.'
                         : 'Notiz synchronisiert') : undefined}
                       remoteNote={localNote?.status === 'conflict' ? localNote.remote?.note ?? '' : undefined}
                       onResolve={localNote?.status === 'conflict' ? (choice) => {
@@ -2433,7 +2434,11 @@ function StampDetailContent() {
                           }))}
                         />
                       ) : (
-                        <Text style={styles.emptySectionText}>Noch keine Freundesbesuche für diese Stelle.</Text>
+                        <Text style={styles.emptySectionText}>
+                          {isPlaceholderData
+                            ? 'Freundesbesuche erscheinen, sobald du wieder Empfang hast.'
+                            : 'Noch keine Freundesbesuche für diese Stelle.'}
+                        </Text>
                       )}
                     </SectionCard>
                   </View>

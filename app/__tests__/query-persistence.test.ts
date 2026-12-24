@@ -318,6 +318,15 @@ describe('query-persistence (Native per-query files)', () => {
     expect(await queryPersister.restoreClient()).toEqual(second);
   });
 
+  it('keeps all other queries when a single file is unreadable', async () => {
+    const saved = buildPerTourClient(5, 10);
+    await persistNow(saved);
+    const [damagedUri] = listNativeCacheFiles().find(([, entry]) => entry.data?.includes('"tour-3"') && !entry.data.includes('"tour-4"'))!;
+    mockFs.__nodes.set(damagedUri, { data: '{"truncated":' });
+    const restored = await queryPersister.restoreClient();
+    expect(restored?.clientState.queries).toEqual(saved.clientState.queries.filter((_, index) => index !== 2));
+  });
+
   it('migrates a readable legacy AsyncStorage cache and recovers cleanly from an oversized legacy entry > 2 MB', async () => {
     const legacy = buildPerTourClient(3, 100, 'legacy');
     const serialized = JSON.stringify(legacy);

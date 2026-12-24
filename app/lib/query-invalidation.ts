@@ -42,6 +42,11 @@ export function invalidateVisitQueries(queryClient: QueryClient): Promise<void> 
   });
 }
 
+/** Marks the same data stale without reloading it, for example between several uploads. */
+export function markVisitQueriesStale(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({ predicate: isVisitAffectedQuery, refetchType: 'none' });
+}
+
 /** For stamps outside the primary booklet: progress, lists and maps stay as they are. */
 export function invalidateBookletQueries(queryClient: QueryClient): Promise<void> {
   return queryClient.invalidateQueries({

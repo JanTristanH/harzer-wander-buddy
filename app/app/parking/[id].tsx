@@ -437,7 +437,7 @@ function ParkingDetailContent() {
           ) : (
             <>
               <SectionCard title="Stempel in der Nähe">
-                {showDeferredSkeletons ? (
+                {showDeferredSkeletons && detail.nearbyStamps.length === 0 ? (
                   <>
                     <SkeletonRow />
                     <SkeletonRow />
@@ -492,7 +492,7 @@ function ParkingDetailContent() {
               </SectionCard>
 
               <SectionCard title="Parkplätze in der Nähe">
-                {showDeferredSkeletons ? (
+                {showDeferredSkeletons && detail.nearbyParking.length === 0 ? (
                   <>
                     <SkeletonRow />
                     <SkeletonRow />

@@ -901,7 +901,7 @@ async function readErrorBody(response: Response) {
 const COMPACT_ODATA_ACCEPT = 'application/json;odata.metadata=none';
 const COMPACT_ODATA_PREFER = 'omit-values=nulls';
 
-async function fetchOData<T>(accessToken: string, url: string) {
+async function fetchOData<T>(accessToken: string, url: string, signal?: AbortSignal) {
   assertLiveBackend();
   const authScope = getAuthScopeKey(accessToken);
   const scopeGeneration = getODataEtagScopeGeneration(authScope);
@@ -916,7 +916,7 @@ async function fetchOData<T>(accessToken: string, url: string) {
     headers['If-None-Match'] = cached.etag;
   }
 
-  const response = await fetch(url, { headers });
+  const response = await fetch(url, { headers, ...(signal ? { signal } : {}) });
 
   if (response.status === 401) {
     invalidateUnauthorizedAuthToken(accessToken, authScope, scopeGeneration, requestInvalidationSeq);
@@ -1126,13 +1126,26 @@ function parseActionStringResult(payload: unknown) {
   return '';
 }
 
+// Android has no request limit of its own, so a read lost in a dead zone would block the offline
+// sync for minutes. Generous enough for the whole catalog on a slow connection.
+const COLLECTION_TIMEOUT_MS = 45_000;
+
 async function fetchCollection<T>(
   accessToken: string,
   entitySet: string,
   query?: QueryInput
 ) {
-  const payload = await fetchOData<ODataCollection<T>>(accessToken, buildUrl(entitySet, query));
-  return payload.value ?? [];
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), COLLECTION_TIMEOUT_MS);
+  try {
+    const payload = await fetchOData<ODataCollection<T>>(accessToken, buildUrl(entitySet, query), controller.signal);
+    return payload.value ?? [];
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error('Die Verbindung ist zu langsam. Bitte versuche es später erneut.');
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function fetchPublicCollection<T>(

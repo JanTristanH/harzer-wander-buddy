@@ -1,7 +1,8 @@
 import { randomUUID } from 'expo-crypto';
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { regularStampCounts } from '@/lib/stamp-catalog';
 import {
+  hashKey,
   keepPreviousData,
   useMutation,
   useQuery,
@@ -11,6 +12,7 @@ import {
 } from '@tanstack/react-query';
 import { useConnectivity } from '@/lib/connectivity';
 import { Platform } from 'react-native';
+import { nearbyFromCatalog, visitsFromProfile } from '@/lib/cached-details';
 import { useOfflineVisitData } from '@/lib/offline-visit-overlay';
 
 import {
@@ -924,6 +926,18 @@ export function useProfileOverviewQuery() {
   return { ...query, data };
 }
 
+// A request that fails without an answer must not hide what is saved on the device.
+// An answer such as "not found" still counts. Web keeps the error: without the native outbox
+// a note written on an incomplete page would overwrite the one on the server.
+function useCachedDetailOnFailure<T>(query: { data: T | undefined; error: Error | null }, getCached: () => T | undefined, key: string) {
+  const status = (query.error as Partial<HttpStatusError> | null)?.status;
+  const unanswered = Platform.OS !== 'web' && query.data === undefined && Boolean(query.error)
+    && !(status !== undefined && status < 500);
+  // Screens reset drafts when the data changes, so keep one object per place.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (unanswered ? getCached() : undefined), [unanswered, key]);
+}
+
 export function useStampDetailQuery(
   stampId?: string,
   options?: {
@@ -936,31 +950,27 @@ export function useStampDetailQuery(
   const queryClient = useQueryClient();
   const groupUserIds = canonicalGroupUserIds(claims?.sub, options?.groupUserIds);
 
+  const queryKey = queryKeys.stampDetail(claims?.sub, stampId, groupUserIds);
+  const getCachedDetail = () => {
+    const stamp = stampId ? getCachedStamp(queryClient, claims?.sub, stampId, groupUserIds) : undefined;
+    if (!stamp) return undefined;
+    return {
+      stamp,
+      ...nearbyFromCatalog(stamp, getCachedMapData(queryClient, claims?.sub, groupUserIds)
+        ?? getCachedMapData(queryClient, claims?.sub)),
+      friendVisits: [],
+      myVisits: visitsFromProfile(stamp.ID, claims?.sub,
+        queryClient.getQueryData<ProfileOverviewData>(queryKeys.profileOverview(claims?.sub))),
+      myNote: null,
+    } satisfies StampDetailData;
+  };
   const query = useQuery<StampDetailData>({
     ...NOTICE_REFETCH_OPTIONS,
     ...REMOTE_VISIT_REFETCH_OPTIONS,
-    queryKey: queryKeys.stampDetail(claims?.sub, stampId, groupUserIds),
+    queryKey,
     enabled: Boolean(stampId && (isAuthenticated ? accessToken && claims?.sub : true)),
     gcTime: DETAIL_QUERY_GC_TIME,
-    placeholderData: () => {
-      if (!stampId) {
-        return undefined;
-      }
-
-      const cachedStamp = getCachedStamp(queryClient, claims?.sub, stampId, groupUserIds);
-      if (!cachedStamp) {
-        return undefined;
-      }
-
-      return {
-        stamp: cachedStamp,
-        nearbyStamps: [],
-        nearbyParking: [],
-        friendVisits: [],
-        myVisits: [],
-        myNote: null,
-      } satisfies StampDetailData;
-    },
+    placeholderData: getCachedDetail,
     queryFn: () =>
       isAuthenticated
         ? authorizedRequest((token) => {
@@ -987,8 +997,9 @@ export function useStampDetailQuery(
           })
         : fetchPublicStampDetail(stampId!),
   });
-  const data = useOfflineVisitData(query.data, 'detail', { userId: isAuthenticated ? claims?.sub : undefined });
-  return { ...query, data };
+  const cached = useCachedDetailOnFailure(query, getCachedDetail, hashKey(queryKey));
+  const data = useOfflineVisitData(query.data ?? cached, 'detail', { userId: isAuthenticated ? claims?.sub : undefined });
+  return { ...query, data, isPlaceholderData: query.isPlaceholderData || Boolean(cached) };
 }
 
 export function useParkingDetailQuery(parkingId?: string) {
@@ -997,31 +1008,25 @@ export function useParkingDetailQuery(parkingId?: string) {
   const authorizedRequest = useAuthorizedRequest();
   const queryClient = useQueryClient();
 
-  return useQuery<ParkingDetailData>({
-    queryKey: queryKeys.parkingDetail(claims?.sub, parkingId),
+  const queryKey = queryKeys.parkingDetail(claims?.sub, parkingId);
+  const getCachedDetail = () => {
+    const parking = parkingId ? getCachedParking(queryClient, claims?.sub, parkingId) : undefined;
+    return parking
+      ? { parking, ...nearbyFromCatalog(parking, getCachedMapData(queryClient, claims?.sub)) } satisfies ParkingDetailData
+      : undefined;
+  };
+  const query = useQuery<ParkingDetailData>({
+    queryKey,
     enabled: Boolean(parkingId && (isAuthenticated ? accessToken && claims?.sub : true)),
     gcTime: DETAIL_QUERY_GC_TIME,
-    placeholderData: () => {
-      if (!parkingId) {
-        return undefined;
-      }
-
-      const cachedParking = getCachedParking(queryClient, claims?.sub, parkingId);
-      if (!cachedParking) {
-        return undefined;
-      }
-
-      return {
-        parking: cachedParking,
-        nearbyStamps: [],
-        nearbyParking: [],
-      } satisfies ParkingDetailData;
-    },
+    placeholderData: getCachedDetail,
     queryFn: () =>
       isAuthenticated
         ? authorizedRequest((token) => fetchParkingDetail(token, parkingId!))
         : fetchPublicParkingDetail(parkingId!),
   });
+  const cached = useCachedDetailOnFailure(query, getCachedDetail, hashKey(queryKey));
+  return { ...query, data: query.data ?? cached, isPlaceholderData: query.isPlaceholderData || Boolean(cached) };
 }
 
 export function useRouteToStampFromPositionQuery(
