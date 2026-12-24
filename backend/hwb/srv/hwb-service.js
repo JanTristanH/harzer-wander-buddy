@@ -40,6 +40,9 @@ const PLACE_SEARCH_CACHE_TTL_HIT_MS = 7 * 24 * 60 * 60 * 1000;
 const PLACE_SEARCH_CACHE_TTL_EMPTY_MS = 24 * 60 * 60 * 1000;
 const STAMP_NOTE_MAX_LENGTH = 500;
 
+// Tour2TravelTime.rank is Int16 and ranks advance in steps of 512.
+const MAX_TOUR_SEGMENTS = 63;
+
 // Never a real account ID: route planning for guests ignores all stampings.
 const GUEST_PLANNER_ID = ':guest';
 
@@ -341,13 +344,11 @@ async function upsertStampNote(req) {
 }
 
 async function onTourRead(req, next) {
-  let bReturnOnlyFirst = false;
   let tours = await next();
-
-  if (tours?.ID) {
-    bReturnOnlyFirst = true;
-    tours = [tours];
-  }
+  // CAP also reads a single parent without its ID to check an empty Tours(...)/path.
+  if (!tours) return tours;
+  const bReturnOnlyFirst = !Array.isArray(tours);
+  if (bReturnOnlyFirst) tours = [tours];
 
   const db = cds.entities('hwb.db');
   const whereConditions = req.query.SELECT.where || [];
@@ -474,17 +475,11 @@ async function onStampboxesRead(req, next) {
   const requestedColumns = getRequestedSelectColumns(req);
   const wants = (field) => requestedColumns === null || requestedColumns.has(field);
 
-  let bReturnOnlyFirst = false;
   let stampBoxes = await next();
-
-  if (stampBoxes?.ID) {
-    bReturnOnlyFirst = true;
-    stampBoxes = [stampBoxes];
-  }
-
-  if (!stampBoxes || stampBoxes.length === 0) {
-    return bReturnOnlyFirst ? null : [];
-  }
+  // CAP also reads a single parent without its ID to check an empty Stampboxes(...)/StampNotes.
+  if (!stampBoxes) return stampBoxes;
+  const bReturnOnlyFirst = !Array.isArray(stampBoxes);
+  if (bReturnOnlyFirst) stampBoxes = [stampBoxes];
 
   const wantHasVisited = wants('hasVisited');
   const wantGroupSize = wants('groupSize');
@@ -711,9 +706,8 @@ async function prepareCreatedTour(req) {
   const db = cds.entities('hwb.db');
   const ids = (req.data.idListTravelTimes || '').split(';').filter(Boolean);
   if (!ids.length) return;
-  // Tour2TravelTime.rank is Int16 and ranks advance in steps of 512.
-  if (ids.length * 512 > 32767) {
-    return req.reject(400, 'A tour can contain at most 63 route segments.');
+  if (ids.length > MAX_TOUR_SEGMENTS) {
+    return req.reject(400, `A tour can contain at most ${MAX_TOUR_SEGMENTS} route segments.`);
   }
   const edges = await SELECT.from(db.TravelTimes).where({ ID: { in: ids } });
   const byId = new Map(edges.map(edge => [edge.ID, edge]));
@@ -840,14 +834,19 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     req.error(400, "At least 2 POIs are required to create a tour.");
     return;
   }
+  // Check the whole list first: every missing segment costs a Google request.
+  if (aPois.length - 1 > MAX_TOUR_SEGMENTS) {
+    req.error(400, `A tour can contain at most ${MAX_TOUR_SEGMENTS} route segments.`);
+    return;
+  }
   let aPoiPairs = [];
   let aParkingSpots = await SELECT.from(ParkingSpots);
-  let oParkingSpotsById = {};
+  let oParkingSpotsById = Object.create(null);
   aParkingSpots.forEach(p => {
     oParkingSpotsById[p.ID] = p;
   });
   let aStampBoxes = await SELECT.from(Stampboxes);
-  let oStampBoxById = {};
+  let oStampBoxById = Object.create(null);
   aStampBoxes.forEach(box => {
     oStampBoxById[box.ID] = box;
   });
@@ -864,6 +863,14 @@ async function handleTourByPOIList(req, options = { persist: true }) {
   const fromPoiIds = [...new Set(aPoiPairs.map(pair => pair.fromPoi))];
   const toPoiIds = [...new Set(aPoiPairs.map(pair => pair.toPoi))];
   const wantedPairKeys = new Set(aPoiPairs.map(pair => `${pair.fromPoi}-${pair.toPoi}`));
+  if (aPois.some(poi => !oStampBoxById[poi] && !oParkingSpotsById[poi])) {
+    req.error(400, "The tour contains an unknown point of interest.");
+    return;
+  }
+  if (wantedPairKeys.size !== aPoiPairs.length) {
+    req.error(400, "A tour cannot contain the same route segment twice.");
+    return;
+  }
 
   // Step 1: Load applicable travel times for the given POI pairs
   let aTravelTimesWithPositionString = await SELECT
@@ -1386,16 +1393,19 @@ async function getRouteToStampFromPosition(req) {
     return null;
   }
 
+  const isStraightLine = resolvedRoute === fallbackRoute;
   let elevationResult;
-  try {
-    elevationResult = await addElevationProfileToTravelTime({
-      positionString: mapPolyLineToPositionString(resolvedRoute.polyline.geoJsonLinestring.coordinates)
-    });
-  } catch (error) {
-    if (!(error instanceof GoogleMapsBudgetExceeded)) {
-      console.error('getRouteToStampFromPosition elevation calculation failed:', error);
-      req.error(502, 'Unable to calculate elevation metrics.');
-      return null;
+  // Elevation costs a Google request and says nothing about a walk along a straight line.
+  if (!isStraightLine) {
+    try {
+      elevationResult = await addElevationProfileToTravelTime({
+        positionString: mapPolyLineToPositionString(resolvedRoute.polyline.geoJsonLinestring.coordinates)
+      });
+    } catch (error) {
+      // The route is still useful without elevation, so it is returned either way.
+      if (!(error instanceof GoogleMapsBudgetExceeded)) {
+        console.error('getRouteToStampFromPosition elevation calculation failed:', error);
+      }
     }
   }
 
@@ -1405,11 +1415,15 @@ async function getRouteToStampFromPosition(req) {
   return {
     distanceMeters: Number.isFinite(distanceMeters) ? Math.round(distanceMeters) : 0,
     durationSeconds: Number.isFinite(durationSeconds) ? Math.round(durationSeconds) : 0,
-    elevationGainMeters: elevationResult ? Math.round(Number(elevationResult.elevationGain ?? 0)) : null,
-    elevationLossMeters: elevationResult ? Math.round(Number(elevationResult.elevationLoss ?? 0)) : null,
-    // Clients released before this field still read the estimates above, so they stay.
-    isStraightLine: resolvedRoute === fallbackRoute
+    // null means unknown; 0 is a measured value.
+    elevationGainMeters: roundedOrNull(elevationResult?.elevationGain),
+    elevationLossMeters: roundedOrNull(elevationResult?.elevationLoss),
+    isStraightLine
   };
+}
+
+function roundedOrNull(value) {
+  return Number.isFinite(value) ? Math.round(value) : null;
 }
 
 function buildFallbackRouteFromPosition(pointA, pointB) {
@@ -1612,61 +1626,49 @@ async function processTravelTimes(nearestNeighborsCount, processor, routeBudget)
   }
 }
 
-function getTravelTimes(box, neighborPois, travelMode, routeBudget = createRouteBudget()) {
-  return new Promise(async (resolve, reject) => {
-
-    let result = [];
-    for (let i = 0; i < neighborPois.length; i++) {
-      const neighbor = neighborPois[i];
-
-      if (!neighbor) {
-        console.error("Neighbor is missing");
-        continue;
-      }
-      if (neighbor.distanceKm == 0) {
-        continue;
-      }
-      console.info(`Calculating Route from ${box.name}(${box.ID}) to ${neighbor.name}(${neighbor.ID})`);
-      let oRoute;
-      try {
-        oRoute = await calculateRoute(box, neighbor, travelMode, routeBudget);
-      } catch (error) {
-        console.error("Error calculating route:", error);
-        continue;
-      }
-
-      if (oRoute && oRoute.routes && oRoute.routes[0]) {
+async function getTravelTimes(box, neighborPois, travelMode, routeBudget = createRouteBudget()) {
+  const result = [];
+  for (const neighbor of neighborPois) {
+    if (!neighbor) {
+      console.error("Neighbor is missing");
+      continue;
+    }
+    if (neighbor.distanceKm == 0) {
+      continue;
+    }
+    console.info(`Calculating Route from ${box.name}(${box.ID}) to ${neighbor.name}(${neighbor.ID})`);
+    try {
+      const oRoute = await calculateRoute(box, neighbor, travelMode, routeBudget);
+      const route = oRoute?.routes?.[0];
+      if (route) {
         result.push({
           ID: uuidv4(),
           fromPoi: box.ID,
           toPoi: neighbor.ID || neighbor.NeighborsID,
-          durationSeconds: oRoute.routes[0].duration.split('s')[0],
-          distanceMeters: oRoute.routes[0].distanceMeters,
+          durationSeconds: route.duration.split('s')[0],
+          distanceMeters: route.distanceMeters,
           travelMode,
           //Waypoint Route
-          positionString: mapPolyLineToPositionString(oRoute.routes[0].polyline.geoJsonLinestring.coordinates)
+          positionString: mapPolyLineToPositionString(route.polyline.geoJsonLinestring.coordinates)
         });
       } else if (oRoute) {
         console.error("Skipping invalid route result:", JSON.stringify(oRoute));
       }
-
+    } catch (error) {
+      console.error("Error calculating route:", error);
     }
-    if (travelMode == "walk") {
-      // TODO test
-      let aPromises = result.map(route => addElevationProfileToTravelTime(route).catch(error => {
-        if (error instanceof GoogleMapsBudgetExceeded) return route;
-        throw error;
-      }));
-      Promise.all(aPromises)
-        .then(r => resolve(r))
-        .catch(error => {
-          console.error("Elevation profile calculation failed:", error);
-          resolve(result);
-        });
-    } else {
-      resolve(result);
-    }
-  });
+  }
+  if (travelMode != "walk") return result;
+  try {
+    // TODO test
+    return await Promise.all(result.map(route => addElevationProfileToTravelTime(route).catch(error => {
+      if (error instanceof GoogleMapsBudgetExceeded) return route;
+      throw error;
+    })));
+  } catch (error) {
+    console.error("Elevation profile calculation failed:", error);
+    return result;
+  }
 }
 
 function mapPolyLineToPositionString(aCoordinates) {

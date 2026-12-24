@@ -176,7 +176,7 @@ Die recherchierten Beispiele dienen als Muster für den Ablauf. Layout, Texte un
 ## Bewegung und Interaktion
 
 - Hauptaktionen reagieren beim Drücken in 100 ms mit einer Skalierung auf 97 % und kehren in 150 ms zurück. Deaktivierte Aktionen bleiben ruhig.
-- Dialogkarten blenden in 180 ms von 97 % auf volle Größe ein. Die Stempelprägung behält ihre eigene Bewegung.
+- Dialogkarten blenden in 180 ms von 97 % auf volle Größe ein. Die Stempelprägung behält ihre eigene Bewegung. Der Stempel setzt auch bei kurzem Tippen erst sichtbar auf (rund 400 ms, mit Haptik beim Aufsetzen) und hebt danach ab.
 - Beim Schrittwechsel kommt der Inhalt in 240 ms von rechts, beim Zurückgehen von links. Der Weg beträgt 28 Punkte. Navigation und Fortschrittsanzeige bleiben stehen.
 - Der Ladebildschirm setzt den nativen Splash unverändert fort (`app/components/launch-screen.tsx`). Beim ersten Start bleibt das Bild stehen, Begrüßung und „Los geht’s“ blenden in 240 ms ein, danach blendet das Bild in 240 ms zum Willkommensschritt über. Alle anderen Starts gehen ohne zusätzliche Animation weiter.
 - Aufklappbare Inhalte wechseln in 200 ms zur gemessenen Höhe. Für reine Positionswechsel verwenden wir Translationen.

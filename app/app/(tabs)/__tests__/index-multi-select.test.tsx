@@ -25,7 +25,7 @@ const mockSetParams = jest.fn();
 const mockAuth = jest.fn();
 const mockClient = { invalidateQueries: mockInvalidate };
 const mockGroup = { groupUserIds: [], selectedFriendIds: [], selectedMembers: [] };
-const mockStamps = [
+const mockStamps: { ID: string; number: string; name: string; hasVisited: boolean; stampType?: string }[] = [
   { ID: 'open', number: '2', name: 'Scharfenstein', hasVisited: false },
   { ID: 'visited', number: '3', name: 'Kruzifix', hasVisited: true },
 ];
@@ -115,6 +115,34 @@ it('shows only missing goal stamps and allows resetting the goal filter',async (
   expect(screen.queryByTestId('stamp-list-item-visited')).toBeNull();
   await fireEvent.press(screen.getByLabelText('Zielfilter entfernen'));
   expect(mockSetParams).toHaveBeenCalledWith({badgeGoal:''});
+});
+
+it('shows missing special stamps of a badge goal', async () => {
+  mockGoalParams.badgeGoal = 'border';
+  mockBadgeAlbum.mockReturnValue({data:{entries:[{id:'border',name:'Grenzweg',required:[{id:'special',visited:false}],progress:[]}]}});
+  mockStamps.push({ ID: 'special', number: '9901', name: 'Jungborn', stampType: 'special', hasVisited: false });
+  try {
+    await openScreen();
+    expect(screen.getByTestId('stamp-list-item-special')).toBeTruthy();
+    expect(screen.queryByTestId('stamp-list-item-open')).toBeNull();
+  } finally {
+    mockStamps.pop();
+  }
+});
+
+it('keeps a selection when search shows all types and ends it when narrowed to regular stamps', async () => {
+  mockStamps.push({ ID: 'special', number: '9901', name: 'Jungborn', stampType: 'special', hasVisited: false });
+  try {
+    await openScreen();
+    await fireEvent.changeText(screen.getByLabelText('Stempelstellen nach Nummer oder Ort suchen'), 'jungborn');
+    await hold('special');
+    await fireEvent.press(screen.getByRole('button', { name: 'Alle Arten', selected: true }));
+    expect(screen.getByText('1 ausgewählt')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Regulär', selected: false }));
+    expect(screen.queryByText('1 ausgewählt')).toBeNull();
+  } finally {
+    mockStamps.pop();
+  }
 });
 
 it('opens details normally, then toggles rows without navigation after holding', async () => {

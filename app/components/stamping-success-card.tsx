@@ -63,19 +63,16 @@ export function StampingSuccessCard({ feedback, friendVisitCount = 0, savedVisit
         <Image source={require('@/assets/images/buddy/stamp-success-badge.png')} contentFit="contain" style={{ width: 64, height: 64 }} accessible={false} />
       </View> : null}
       {feedback?.visitCount ? <>
-        <Text style={styles.progress}>{feedback.beforeCount} → {feedback.afterCount} reguläre Stempel</Text>
-        <Text style={styles.text}>
-          {feedback.newPlaces ? `${feedback.newPlaces} neue ${feedback.newPlaces === 1 ? 'Stempelstelle' : 'Stempelstellen'}. ` : ''}
-          {feedback.repeatCount ? `${feedback.repeatCount} ${feedback.repeatCount === 1 ? 'Wiederholungsbesuch' : 'Wiederholungsbesuche'}.` : ''}
+        <Text style={styles.progress}>
+          {feedback.newPlaces ? `${feedback.beforeCount} → ${feedback.afterCount} reguläre Stempel`
+            : `Erneut besucht · weiterhin ${feedback.afterCount} reguläre Stempel`}
         </Text>
-        {!feedback.newPlaces && feedback.visitedAt ? <Text style={styles.text}>
-          {new Date(feedback.visitedAt).toLocaleDateString('de-DE')}
-        </Text> : null}
-        {feedback.newBadges.length ? <Text style={styles.text}>
+        {feedback.newBadges.length > 1 ? <Text style={styles.text}>
           Neu im digitalen Album: {feedback.newBadges.map(entry => entry.name).join(', ')}.
-        </Text> : feedback.nextGoal ? <Text style={styles.text}>
+        </Text> : null}
+        {!feedback.newBadges.length && feedback.nextGoal ? <Text style={styles.text}>
           Nächstes Ziel: {feedback.nextGoal.name} · {feedback.nextGoal.progress.map(part => `${part.current}/${part.total} ${part.label}`).join(' · ')}
-        </Text> : <Text style={styles.text}>Alle digitalen Sammelziele erreicht.</Text>}
+        </Text> : null}
       </> : null}
       {!feedback && savedVisitCount > 0 ? <Text style={styles.text}>
         {savedVisitCount} {savedVisitCount === 1 ? 'Besuch bestätigt.' : 'Besuche bestätigt.'}
@@ -83,14 +80,9 @@ export function StampingSuccessCard({ feedback, friendVisitCount = 0, savedVisit
       {friendVisitCount > 0 ? <Text style={styles.text}>
         {feedback?.visitCount || savedVisitCount ? 'Zusätzlich ' : ''}{friendVisitCount} {friendVisitCount === 1 ? 'Besuch für einen Freund' : 'Besuche für Freunde'} gespeichert.
       </Text> : null}
-      <View style={styles.actions}>
-        {badge ? <Pressable accessibilityRole="button" onPress={onAlbum} style={styles.primary}>
-          <Text style={styles.primaryText}>Abzeichen ansehen</Text>
-        </Pressable> : null}
-        <Pressable accessibilityRole="button" onPress={onClose} style={styles.secondary}>
-          <Text style={styles.secondaryText}>Weiter entdecken</Text>
-        </Pressable>
-      </View>
+      {badge ? <Pressable accessibilityRole="button" onPress={onAlbum} style={styles.primary}>
+        <Text style={styles.primaryText}>Abzeichen ansehen</Text>
+      </Pressable> : null}
     </ScrollView>
   </View>;
 }
@@ -105,9 +97,6 @@ const styles = StyleSheet.create({
   milestone: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   progress: { color: '#214d36', fontSize: 17, lineHeight: 24, fontWeight: '700', fontVariant: ['tabular-nums'] },
   text: { color: '#3c513d', fontSize: 14, lineHeight: 21 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 4 },
-  primary: { minHeight: 48, borderRadius: 12, backgroundColor: '#2e6b4b', paddingHorizontal: 14, justifyContent: 'center' },
+  primary: { alignSelf: 'flex-start', marginTop: 4, minHeight: 48, borderRadius: 12, backgroundColor: '#2e6b4b', paddingHorizontal: 14, justifyContent: 'center' },
   primaryText: { color: '#fff', fontSize: 14, fontWeight: '700' },
-  secondary: { minHeight: 48, paddingHorizontal: 12, justifyContent: 'center' },
-  secondaryText: { color: '#214d36', fontSize: 14, fontWeight: '600' },
 });

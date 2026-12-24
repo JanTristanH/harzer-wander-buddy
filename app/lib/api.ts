@@ -3802,7 +3802,7 @@ export async function fetchRouteToStampFromPosition(
   const result = parsed as Partial<RouteToStampFromPositionData> | null;
 
   if (result?.isStraightLine === true) {
-    // The backend estimates walking time and elevation along the straight line; neither is a real walk.
+    // The backend estimates the walking time (older ones also elevation) along the straight line; neither is a real walk.
     return {
       distanceMeters: Number(result.distanceMeters) || 0,
       durationSeconds: null,
@@ -3815,8 +3815,9 @@ export async function fetchRouteToStampFromPosition(
   return {
     distanceMeters: Number(result?.distanceMeters) || 0,
     durationSeconds: Number(result?.durationSeconds) || 0,
-    elevationGainMeters: Number(result?.elevationGainMeters) || 0,
-    elevationLossMeters: Number(result?.elevationLossMeters) || 0,
+    // Unknown elevation stays null, so it is not shown as a measured 0 m.
+    elevationGainMeters: toFiniteNumber(result?.elevationGainMeters),
+    elevationLossMeters: toFiniteNumber(result?.elevationLossMeters),
   } satisfies RouteToStampFromPositionData;
 }
 

@@ -1,9 +1,11 @@
 import Feather from "@expo/vector-icons/Feather";
 import { useRouter } from "expo-router";
 import React from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { TourExperience } from "@/components/tour-experience";
+import { TourHeader } from "@/components/tour-header";
+import { BuddyColors } from "@/constants/theme";
 import { useAuth } from "@/lib/auth";
 import { usePointsOfInterestQuery } from "@/lib/queries";
 import { routeName, suggestionNote } from "@/lib/tour-automation";
@@ -92,38 +94,16 @@ export function SuggestionResults({
   }, [autoSave, canPerformWrites, guest, index, points, route, save, savedId, suggestions.sessionId]);
   if (!route) return null;
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
+    <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
       <BuddyBackdrop />
       <View
         style={{ flex: 1, maxWidth: 720, width: "100%", alignSelf: "center" }}
       >
-        <View
-          style={{
-            height: 52,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            paddingHorizontal: 4,
-          }}
+        <TourHeader
+          title={(route.groupSize ?? 1) > 1 ? "Eure nächste Runde" : "Deine nächste Runde"}
+          backLabel="Vorheriger Schritt"
+          onBack={onBack}
         >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Vorheriger Schritt"
-            onPress={onBack}
-            style={{
-              width: 48,
-              height: 48,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Feather name="chevron-left" size={24} color="#2e6b4b" />
-          </Pressable>
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#1e2a1e" }}>
-            {(route.groupSize ?? 1) > 1
-              ? "Eure nächste Runde"
-              : "Deine nächste Runde"}
-          </Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Tourenautomatik schließen"
@@ -135,9 +115,9 @@ export function SuggestionResults({
               justifyContent: "center",
             }}
           >
-            <Feather name="x" size={22} color="#1e2a1e" />
+            <Feather name="x" size={22} color={BuddyColors.titleText} />
           </Pressable>
-        </View>
+        </TourHeader>
         <TourExperience
           route={route}
           points={points}

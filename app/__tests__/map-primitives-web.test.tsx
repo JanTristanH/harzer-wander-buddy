@@ -150,6 +150,14 @@ describe('web map primitives', () => {
     expect(lastProps().className).toContain('hwb-map-still');
   });
 
+  it('keeps the number and the full outline when an image marker is selected', async () => {
+    await render(<Marker coordinate={{ latitude: 51.76, longitude: 10.62 }} image={{ uri: 'https://example.test/pin-6.png' }} pinColor="#aa806b" pinType="regular" selected>6</Marker>);
+    const icon = mockDivIcon.mock.calls.at(-1)![0] as { className: string; html: string };
+    expect(icon.html).toContain('<span class="hwb-css-marker__label">6</span>');
+    expect(icon.html).toContain('hwb-marker-outline');
+    expect(icon.className).not.toContain('hwb-marker-pin-target');
+  });
+
   it('adds the warning badge while preserving the marker number and escaping image attributes', async () => {
     await render(<Marker noticeBadge coordinate={{ latitude: 51.75, longitude: 10.61 }} pinColor="#2e6b4b">146</Marker>);
     const css = mockDivIcon.mock.calls[0][0] as { html: string };

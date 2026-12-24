@@ -19,8 +19,10 @@ import MapView, {
   Polyline,
   type MapViewRef,
 } from '@/components/maps/map-primitives';
+import { fullMapLatitudeDelta, useRouteDirectionArrows } from '@/components/maps/route-direction-arrows';
 import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
-import { buildRouteDirectionArrows, buildTourRouteSegments, findSharedRouteSections, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
+import { buildTourRouteSegments, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
+import { BuddyColors } from '@/constants/theme';
 import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
 import { geometry } from '@/lib/map-marker-style';
 import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
@@ -38,9 +40,9 @@ const ORDER_BADGE_TRACKS_VIEW_CHANGES_MS = 250;
 
 export function usePlannerColors() {
   return {
-    background: '#f5f3ee', surface: '#ffffff', text: '#1e2a1e',
-    secondary: '#596553', accent: '#2e6b4b', button: '#2e6b4b',
-    soft: '#e6eee4', border: '#c7d2c3',
+    background: '#f5f3ee', surface: '#ffffff', text: BuddyColors.titleText,
+    secondary: BuddyColors.hint, accent: BuddyColors.link, button: BuddyColors.primary,
+    soft: BuddyColors.selected, border: '#c7d2c3',
   };
 }
 
@@ -272,12 +274,7 @@ export function TourRouteMap({
     const ids = [path[0]?.travelTime?.fromPoi, ...path.map(link => link.travelTime?.toPoi)].filter((id): id is string => Boolean(id));
     return buildTourRouteSegments(path,ids);
   }, [route.path]);
-  const sharedSections = useMemo(() => findSharedRouteSections(segments), [segments]);
-  const directions = useMemo(() => segments.map((segment, segmentIndex) => ({
-    color: TOUR_ROUTE_STYLES[segment.mode].color,
-    arrows: buildRouteDirectionArrows(segment.coordinates, latitudeDelta, mapHeight || height,
-      sharedSections.filter(section => section.segmentIndex === segmentIndex)),
-  })), [segments, sharedSections, latitudeDelta, mapHeight, height]);
+  const { arrows: directionArrows } = useRouteDirectionArrows(segments, latitudeDelta, mapHeight || height);
   const coordinates = useMemo(
     () => segments.flatMap((segment) => segment.coordinates),
     [segments]
@@ -404,34 +401,28 @@ export function TourRouteMap({
           longitudeDelta: Math.max(0.008, (maxLng - minLng) * 1.4),
         }}
         onRegionChangeComplete={region => {
-          // Native maps report only the region above the sheet; scale it to the full map height.
-          // Doing so here keeps sheet moves from redrawing the arrows on their own.
-          const fullMapHeight = mapHeight || height;
-          const visibleMapHeight = fullMapHeight - sheetPadding;
-          setLatitudeDelta(Platform.OS === 'web' || visibleMapHeight <= 0 ? region.latitudeDelta
-            : region.latitudeDelta * fullMapHeight / visibleMapHeight);
+          // Scaling here keeps sheet moves from redrawing the arrows on their own.
+          setLatitudeDelta(fullMapLatitudeDelta(region.latitudeDelta, mapHeight || height, sheetPadding));
         }}
         onMapReady={() => setReady(true)}>
         <AppendOnlyMapChildren>
         {segments.map((segment, index) => {
           const visibleCount = Math.max(
             0,
-            Math.ceil(coordinates.length * fraction) - offset
+            Math.ceil(coordinates.length * Math.min(1, fraction / .9)) - offset
           );
           offset += segment.coordinates.length;
           return (
             <Polyline
               key={index}
-              coordinates={segment.coordinates.slice(0, visibleCount)}
+              coordinates={visibleCount < segment.coordinates.length ? segment.coordinates.slice(0, visibleCount) : segment.coordinates}
               strokeColor={TOUR_ROUTE_STYLES[segment.mode].color}
               strokeWidth={5}
             />
           );
         })}
-        {fraction >= .95 && directions.flatMap(({arrows,color},segmentIndex) => arrows.flatMap((coordinates,arrowIndex) => [
-          <Polyline key={`direction-${segmentIndex}-${arrowIndex}-outline`} coordinates={coordinates} offlineOrder={1} strokeColor="#ffffff" strokeWidth={7}/>,
-          <Polyline key={`direction-${segmentIndex}-${arrowIndex}`} coordinates={coordinates} offlineOrder={2} strokeColor={color} strokeWidth={3}/>,
-        ]))}
+        {/* The route is complete at .9. Apple Maps would draw a later change of the line above the arrows. */}
+        {fraction >= .95 && directionArrows}
         {stops
           .filter(
             (point) =>

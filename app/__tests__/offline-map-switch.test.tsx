@@ -35,7 +35,7 @@ const onRegionChange = jest.fn();
 const screen = (selected = false, region = initialRegion) => (
   <ConnectivityProvider>
     <MapView initialRegion={region} onPress={onMapPress} onRegionChange={onRegionChange}>
-      <Polyline coordinates={[initialRegion, moved]} offlineOrder={1} strokeColor="#ffffff" strokeWidth={7} />
+      <Polyline coordinates={[initialRegion, moved]} zIndex={1} strokeColor="#ffffff" strokeWidth={7} />
       <Polyline coordinates={[initialRegion, moved]} strokeColor="#2e6b4b" strokeWidth={5} />
       <Marker coordinate={moved} image={{ uri: 'pin.png' }} onPress={onPress} selected={selected} pinType="regular" />
       <Marker coordinate={moved} onPress={onPress}><View testID="badge" /></Marker>
@@ -68,6 +68,8 @@ it('keeps the region, markers, selection and route when the network goes away an
   expect(view.queryByTestId('online-map')).toBeNull();
   await fireEvent(view.getByTestId('offline-map-surface'), 'layout', { nativeEvent: { layout: { width: 400, height: 800 } } });
   await wait(0);
+  // A SurfaceView leaves black or gray edges on Android once the online map is back.
+  expect(view.getByTestId('offline-map').props.androidView).toBe('texture');
   const { center, zoom } = view.getByTestId('camera').props.initialViewState;
   expect(center).toEqual([expect.closeTo(moved.longitude), expect.closeTo(moved.latitude)]);
   // A live change folds an open sheet, so the new map must not report its own start as one.

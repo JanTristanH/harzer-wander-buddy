@@ -97,14 +97,14 @@ describe('shared outbound and return sections', () => {
     ));
   };
 
-  // Eastbound arrows belong south of the line, westbound arrows north of it. The 7 px wide
-  // white outlines stay apart when every point is more than 3.5 px from the shared line.
+  // Eastbound arrows belong south of the line, westbound arrows north of it. The 8 px wide
+  // white outlines leave the 5 px route line free when every point is 6.5 px from its centre.
   const expectSeparated = (arrows: typeof a[][], delta = 0.02) => {
     expect(arrows.length).toBeGreaterThan(0);
     for (const arrow of arrows) {
       const eastbound = arrow[1].longitude > arrow[0].longitude;
       for (const { latitude } of arrow) {
-        expect((a.latitude - latitude) * (eastbound ? 1 : -1)).toBeGreaterThan(3.5 * delta / 400);
+        expect((a.latitude - latitude) * (eastbound ? 1 : -1)).toBeGreaterThan(6.4 * delta / 400);
       }
     }
   };
@@ -127,9 +127,9 @@ describe('shared outbound and return sections', () => {
   it('keeps the same screen distance on north-south sections', () => {
     const north = { latitude: 51.71, longitude: 10.6 };
     const [outbound, returning] = directions([segment([a, north]), segment([north, a])]);
-    const tenPixels = 10 * 0.02 / 400 / Math.cos(a.latitude * Math.PI / 180);
-    expect(outbound[0][1].longitude - a.longitude).toBeCloseTo(tenPixels, 6);
-    expect(a.longitude - returning[0][1].longitude).toBeCloseTo(tenPixels, 6);
+    const offset = 13 * 0.02 / 400 / Math.cos(a.latitude * Math.PI / 180);
+    expect(outbound[0][1].longitude - a.longitude).toBeCloseTo(offset, 6);
+    expect(a.longitude - returning[0][1].longitude).toBeCloseTo(offset, 6);
   });
 
   it('detects partial overlaps with different sampling and keeps arrows centred on the rest', () => {

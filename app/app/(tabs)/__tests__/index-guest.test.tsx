@@ -155,6 +155,57 @@ describe('StampsScreen', () => {
     expect(screen.getByRole('button', { name: 'Alle Themen', selected: true })).toBeOnTheScreen();
   });
 
+  describe('stamp type default', () => {
+    const regular = createStamp({ ID: 'regular', number: '1' });
+    const special = createStamp({ ID: 'special', number: '9901', name: 'Jungborn', stampType: 'special' });
+    const chip = (name: string, selected: boolean) => screen.getByRole('button', { name, selected });
+    const search = (text: string) => fireEvent.changeText(screen.getByLabelText('Stempelstellen nach Nummer oder Ort suchen'), text);
+
+    it('opens with regular stamps and shows every type after one tap', async () => {
+      mockGuestData([regular, special]);
+      await renderScreen();
+      expect(chip('Regulär', true)).toBeOnTheScreen();
+      expect(screen.getByTestId('stamp-list-item-regular')).toBeOnTheScreen();
+      expect(screen.queryByTestId('stamp-list-item-special')).toBeNull();
+      await fireEvent.press(chip('Alle Arten', false));
+      expect(screen.getByTestId('stamp-list-item-regular')).toBeOnTheScreen();
+      expect(screen.getByTestId('stamp-list-item-special')).toBeOnTheScreen();
+    });
+
+    it('finds special stamps by search until "Regulär" is tapped, and returns to the default afterwards', async () => {
+      mockGuestData([regular, special]);
+      await renderScreen();
+      await search('jungborn');
+      expect(chip('Alle Arten', true)).toBeOnTheScreen();
+      expect(screen.getByTestId('stamp-list-item-special')).toBeOnTheScreen();
+      await fireEvent.press(chip('Regulär', false));
+      expect(screen.queryByTestId('stamp-list-item-special')).toBeNull();
+      expect(screen.getByText('Nur Sonderstempel gefunden')).toBeOnTheScreen();
+      await fireEvent.press(screen.getByRole('button', { name: 'Alle Arten anzeigen' }));
+      expect(screen.getByTestId('stamp-list-item-special')).toBeOnTheScreen();
+      await fireEvent.press(chip('Regulär', false));
+      await search('');
+      expect(chip('Regulär', true)).toBeOnTheScreen();
+      await search('jungborn');
+      expect(screen.getByTestId('stamp-list-item-special')).toBeOnTheScreen();
+    });
+
+    it('resets to regular stamps', async () => {
+      mockGuestData([regular, special]);
+      await renderScreen();
+      await fireEvent.press(chip('Sonderstempel', false));
+      await fireEvent.press(chip('Verlegt', false));
+      await fireEvent.press(chip('Verlegt', true));
+      await fireEvent.press(chip('Verlegt', false));
+      await search('nichts');
+      await fireEvent.press(screen.getByRole('button', { name: 'Suche und Filter zurücksetzen' }));
+      expect(chip('Regulär', true)).toBeOnTheScreen();
+      expect(chip('Verlegt', false)).toBeOnTheScreen();
+      expect(screen.getByTestId('stamp-list-item-regular')).toBeOnTheScreen();
+      expect(screen.queryByTestId('stamp-list-item-special')).toBeNull();
+    });
+  });
+
   it('uses the guest query and disables the authenticated query', async () => {
     mockGuestData([createStamp()]);
 

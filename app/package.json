@@ -24,15 +24,6 @@
     "build:web:sso": "EXPO_PUBLIC_AUTH_MODE=sso expo export --platform web",
     "build:web:static-website": "node ../scripts/build-static-website.mjs"
   },
-  "jest": {
-    "preset": "jest-expo",
-    "setupFilesAfterEnv": [
-      "<rootDir>/jest-setup.ts"
-    ],
-    "transformIgnorePatterns": [
-      "node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg|@tanstack/.*))"
-    ]
-  },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",

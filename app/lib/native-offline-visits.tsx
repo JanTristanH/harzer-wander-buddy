@@ -148,6 +148,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
       ...(bookletId ? { bookletId } : {}), ...(otherBookletId ? { otherBooklet: true } : {}) };
     try { await queue.add(entry); }
     catch { if (activeQueue.current === queue) setStorageError(STORE_ERROR); throw new Error(STORE_ERROR); }
+    return entry.id;
   }, [nativeUserId, queryClient, queue, ready, storageError]);
 
   const retry = useCallback(async () => {
