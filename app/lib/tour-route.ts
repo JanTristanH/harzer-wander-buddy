@@ -112,6 +112,8 @@ export function findSharedRouteSections(segments: TourRouteSegment[]): SharedRou
   return sections;
 }
 
+export const DIRECTION_ARROW_STROKES = { outline: 8, color: 4 } as const;
+
 /** Chevron polylines work on both native maps and Leaflet, without marker rotation.
  * Size and spacing follow the viewport so arrows stay legible when zooming.
  * On shared outbound and return sections each direction moves to its own right-hand
@@ -127,10 +129,12 @@ export function buildRouteDirectionArrows(
   const longitudeScale = Math.cos(coordinates[0].latitude * Math.PI / 180);
   if (longitudeScale < 0.01) return [];
   const unitsPerPixel = latitudeDelta / mapHeight;
-  const arm = unitsPerPixel * 9;
+  const length = unitsPerPixel * 8;
+  const halfWidth = unitsPerPixel * 6.5;
+  const margin = unitsPerPixel * 10;
   const spacing = unitsPerPixel * 100;
-  // Half the chevron (6.3 px) plus half its white outline (3.5 px) clears the centre line.
-  const sideOffset = unitsPerPixel * 10;
+  // Half the outlined chevron (10.5 px) plus half the route line (2.5 px).
+  const sideOffset = unitsPerPixel * 13;
   const edges = coordinates.slice(1).map((end, index) => {
     const start = coordinates[index];
     const dx = (end.longitude - start.longitude) * longitudeScale;
@@ -140,6 +144,14 @@ export function buildRouteDirectionArrows(
   const total = edges.reduce((sum, edge) => sum + edge.length, 0);
   // Short legs remain readable without crowding their stop markers.
   if (total < unitsPerPixel * 40) return [];
+  const pointAt = (distance: number) => {
+    let rest = Math.max(0, Math.min(total, distance));
+    let index = 0;
+    while (index < edges.length - 1 && edges[index].length < rest) rest -= edges[index++].length;
+    const edge = edges[index];
+    const fraction = edge.length ? Math.min(1, rest / edge.length) : 0;
+    return { x: edge.start.longitude * longitudeScale + edge.dx * fraction, y: edge.start.latitude + edge.dy * fraction };
+  };
   const count = Math.min(80, Math.max(1, Math.floor(total / spacing)));
   const arrows: RouteCoordinate[][] = [];
   let edgeIndex = 0;
@@ -154,22 +166,23 @@ export function buildRouteDirectionArrows(
     const fraction = (distance - edgeStart) / edge.length;
     // Include the whole chevron at the boundary of a shared section.
     const isShared = sharedSections.some((section) => section.edgeIndex === edgeIndex &&
-      fraction >= section.startFraction - arm / edge.length &&
-      fraction <= section.endFraction + arm / edge.length);
-    const ux = edge.dx / edge.length;
-    const uy = edge.dy / edge.length;
+      fraction >= section.startFraction - margin / edge.length &&
+      fraction <= section.endFraction + margin / edge.length);
+    // Follow the route over the length of the chevron, so tiny bends do not turn it off course.
+    const from = pointAt(distance - margin);
+    const to = pointAt(distance + margin);
+    const reach = Math.hypot(to.x - from.x, to.y - from.y);
+    const follows = !isShared && reach > margin;
+    const ux = follows ? (to.x - from.x) / reach : edge.dx / edge.length;
+    const uy = follows ? (to.y - from.y) / reach : edge.dy / edge.length;
     const side = isShared ? sideOffset : 0;
-    const tip = {
-      latitude: edge.start.latitude + edge.dy * fraction - ux * side,
-      longitude: edge.start.longitude + (edge.dx * fraction + uy * side) / longitudeScale,
-    };
-    arrows.push([
-      { latitude: tip.latitude - uy * arm + ux * arm * 0.7,
-        longitude: tip.longitude + (-ux * arm - uy * arm * 0.7) / longitudeScale },
-      tip,
-      { latitude: tip.latitude - uy * arm - ux * arm * 0.7,
-        longitude: tip.longitude + (-ux * arm + uy * arm * 0.7) / longitudeScale },
-    ]);
+    const latitude = edge.start.latitude + edge.dy * fraction - ux * side;
+    const longitude = edge.start.longitude + (edge.dx * fraction + uy * side) / longitudeScale;
+    const point = (forward: number, left: number) => ({
+      latitude: latitude + uy * forward + ux * left,
+      longitude: longitude + (ux * forward - uy * left) / longitudeScale,
+    });
+    arrows.push([point(-length / 2, halfWidth), point(length / 2, 0), point(-length / 2, -halfWidth)]);
   }
   return arrows;
 }

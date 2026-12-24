@@ -35,7 +35,7 @@ const onRegionChange = jest.fn();
 const screen = (selected = false, region = initialRegion) => (
   <ConnectivityProvider>
     <MapView initialRegion={region} onPress={onMapPress} onRegionChange={onRegionChange}>
-      <Polyline coordinates={[initialRegion, moved]} offlineOrder={1} strokeColor="#ffffff" strokeWidth={7} />
+      <Polyline coordinates={[initialRegion, moved]} zIndex={1} strokeColor="#ffffff" strokeWidth={7} />
       <Polyline coordinates={[initialRegion, moved]} strokeColor="#2e6b4b" strokeWidth={5} />
       <Marker coordinate={moved} image={{ uri: 'pin.png' }} onPress={onPress} selected={selected} pinType="regular" />
       <Marker coordinate={moved} onPress={onPress}><View testID="badge" /></Marker>
