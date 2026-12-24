@@ -3,7 +3,7 @@ import { AppColors, BuddyColors, Design } from '@/constants/theme';
 import { BuddyBackdrop, GrainOverlay } from '@/components/page-shell';
 import { filterFeedback, StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { matchesStampType, regularStampCounts, stampThemes, matchesStampTheme, SPECIAL_STAMP_COLOR, type StampTypeFilter } from '@/lib/stamp-catalog';
-import { publishStampingSuccess } from '@/lib/stamping-feedback';
+import { markVisitCelebrated, publishStampingSuccess } from '@/lib/stamping-feedback';
 import { useBookletChoice } from '@/lib/booklet-choice';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
@@ -525,10 +525,15 @@ export default function StampsScreen() {
             const stamp = stamps.find((item) => item.ID === stampId);
             if (offlineVisits.canRecord) {
               if (!stamp) throw new Error('Die Stempelstelle ist nicht lokal verfügbar.');
-              await offlineVisits.record(stamp);
+              const visitId = await offlineVisits.record(stamp);
+              // Before the sync can confirm it, so no second message follows the celebration.
+              if (showSelectionProgress) markVisitCelebrated(visitId);
             } else {
               const visit = await createStamping(accessToken, stampId);
-              if (visit.ID) confirmedIds.push(visit.ID);
+              if (visit.ID) {
+                confirmedIds.push(visit.ID);
+                if (showSelectionProgress) markVisitCelebrated(visit.ID);
+              }
             }
           }
           completed++;

@@ -2513,20 +2513,22 @@ function StampDetailContent() {
                   onPressOut={onPressOut}
                   style={({ pressed }) => [
                     styles.primaryButton,
-                    styles.primaryButtonWithIcon,
                     (isStamping || (!isGuest && !canRecordVisit)) && styles.primaryButtonDisabled,
                     pressed && !isStamping && (isGuest || canRecordVisit) && styles.primaryButtonPressed,
                   ]}>
-                  <IconSwap color={AppColors.background} name={visited ? 'refresh-cw' : 'check-circle'} size={16} />
-                  <Text style={styles.primaryButtonLabel}>
-                    {isGuest
-                      ? 'Anmelden zum Stempeln'
-                      : isStamping
-                      ? 'Stemple...'
-                      : visited
-                        ? 'Erneut stempeln'
-                        : 'Besuch stempeln'}
-                  </Text>
+                  {/* Touches on the label must report their position within the button, where the stamp lands. */}
+                  <View pointerEvents="none" style={styles.primaryButtonContent}>
+                    <IconSwap color={AppColors.background} name={visited ? 'refresh-cw' : 'check-circle'} size={16} />
+                    <Text style={styles.primaryButtonLabel}>
+                      {isGuest
+                        ? 'Anmelden zum Stempeln'
+                        : isStamping
+                        ? 'Stemple...'
+                        : visited
+                          ? 'Erneut stempeln'
+                          : 'Besuch stempeln'}
+                    </Text>
+                  </View>
                 </Pressable>
               </Animated.View>
             )}
@@ -3276,7 +3278,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryButtonWithIcon: {
+  primaryButtonContent: {
+    alignItems: 'center',
     flexDirection: 'row',
     gap: 8,
     paddingHorizontal: 14,

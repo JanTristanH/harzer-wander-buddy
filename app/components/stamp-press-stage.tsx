@@ -10,19 +10,20 @@ import {
 } from 'react-native';
 
 import { AnimatedStamp, ANIMATED_STAMP_WIDTH } from '@/components/animated-stamp';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 
-const STAMP_ANIMATION_SPEED = 1.5;
-const STAMP_DROP_IN_MS = STAMP_ANIMATION_SPEED * 460;
-const STAMP_IMPACT_MS = STAMP_ANIMATION_SPEED * 120;
-const STAMP_BUTTON_PRESS_DELAY_MS = STAMP_ANIMATION_SPEED * 340;
-const STAMP_BUTTON_PRESS_MS = STAMP_ANIMATION_SPEED * 300;
-const STAMP_RELEASE_SETTLE_MS = STAMP_ANIMATION_SPEED * 160;
-const STAMP_PEEL_MS = STAMP_ANIMATION_SPEED * 180;
-const STAMP_EXIT_MS = STAMP_ANIMATION_SPEED * 420;
-const STAMP_BUTTON_RELEASE_HOLD_MS = STAMP_ANIMATION_SPEED * 70;
-const STAMP_BUTTON_RELEASE_MS = STAMP_ANIMATION_SPEED * 260;
-const STAMP_FADE_OUT_DELAY_MS = STAMP_ANIMATION_SPEED * 560;
-const STAMP_FADE_OUT_MS = STAMP_ANIMATION_SPEED * 120;
+// 0.58 to 0.64 is the contact phase: the stamp rests on the button without sliding.
+const STAMP_KEYFRAMES = [0, 0.38, 0.58, 0.64, 0.78, 1];
+const STAMP_DROP_IN_MS = 300;
+const STAMP_IMPACT_MS = 110;
+// The button gives way when the stamp touches it, not before.
+const STAMP_BUTTON_PRESS_DELAY_MS = 390;
+const STAMP_BUTTON_PRESS_MS = 70;
+const STAMP_CONTACT_HOLD_MS = 120;
+const STAMP_PEEL_MS = 150;
+const STAMP_EXIT_MS = 320;
+const STAMP_BUTTON_RELEASE_MS = 260;
+const STAMP_FADE_OUT_MS = 140;
 
 type StampPressStageRenderProps = {
   buttonAnimatedStyle: React.ComponentProps<typeof Animated.View>['style'];
@@ -51,7 +52,7 @@ function useStampPressAnimation({
   const stampMotion = useRef(new Animated.Value(0)).current;
   const stampLandingTranslateX = useRef(new Animated.Value(0)).current;
   const stampOpacity = useRef(new Animated.Value(0)).current;
-  const hasStampAnimationStartedRef = useRef(false);
+  const pressRef = useRef({ active: false, landed: false, released: false });
   const [isTouchActive, setIsTouchActive] = useState(false);
 
   const stopStampAnimations = useCallback(() => {
@@ -67,6 +68,46 @@ function useStampPressAnimation({
     [stopStampAnimations]
   );
 
+  const liftStamp = useCallback(() => {
+    pressRef.current.active = false;
+
+    Animated.parallel([
+      Animated.sequence([
+        Animated.delay(STAMP_CONTACT_HOLD_MS),
+        Animated.timing(stampMotion, {
+          duration: STAMP_PEEL_MS,
+          easing: Easing.out(Easing.sin),
+          toValue: 0.78,
+          useNativeDriver: true,
+        }),
+        Animated.timing(stampMotion, {
+          duration: STAMP_EXIT_MS,
+          easing: Easing.in(Easing.quad),
+          toValue: 1,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.sequence([
+        Animated.delay(STAMP_CONTACT_HOLD_MS),
+        Animated.timing(stampButtonPress, {
+          duration: STAMP_BUTTON_RELEASE_MS,
+          easing: Easing.out(Easing.back(1.2)),
+          toValue: 0,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.sequence([
+        Animated.delay(STAMP_CONTACT_HOLD_MS + STAMP_PEEL_MS + STAMP_EXIT_MS - STAMP_FADE_OUT_MS),
+        Animated.timing(stampOpacity, {
+          duration: STAMP_FADE_OUT_MS,
+          easing: Easing.out(Easing.quad),
+          toValue: 0,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start();
+  }, [stampButtonPress, stampMotion, stampOpacity]);
+
   const onPressIn = useCallback(
     (event: GestureResponderEvent) => {
       if (!enabled) {
@@ -79,7 +120,8 @@ function useStampPressAnimation({
 
       setIsTouchActive(true);
       stopStampAnimations();
-      hasStampAnimationStartedRef.current = true;
+      const press = { active: true, landed: false, released: false };
+      pressRef.current = press;
       stampLandingTranslateX.setValue(pressLocationX - ANIMATED_STAMP_WIDTH / 2);
       stampButtonPress.setValue(0);
       stampMotion.setValue(0);
@@ -90,7 +132,8 @@ function useStampPressAnimation({
           Animated.timing(stampMotion, {
             duration: STAMP_DROP_IN_MS,
             easing: Easing.out(Easing.cubic),
-            toValue: 0.52,
+            // Hover above the target, then strike.
+            toValue: 0.38,
             useNativeDriver: true,
           }),
           Animated.timing(stampMotion, {
@@ -109,73 +152,30 @@ function useStampPressAnimation({
             useNativeDriver: true,
           }),
         ]),
-      ]).start();
+      ]).start(({ finished }) => {
+        if (!finished || pressRef.current !== press) {
+          return;
+        }
+
+        press.landed = true;
+        void triggerHaptic('selectionChange').catch(() => {});
+        if (press.released) liftStamp();
+      });
     },
-    [enabled, stampButtonPress, stampLandingTranslateX, stampMotion, stampOpacity, stopStampAnimations]
+    [enabled, liftStamp, stampButtonPress, stampLandingTranslateX, stampMotion, stampOpacity, stopStampAnimations]
   );
 
+  // A tap is shorter than the approach: the stamp always lands before it lifts off again.
   const onPressOut = useCallback(() => {
-    if (!hasStampAnimationStartedRef.current) {
+    const press = pressRef.current;
+    if (!press.active) {
       return;
     }
 
     setIsTouchActive(false);
-    stopStampAnimations();
-
-    Animated.parallel([
-      Animated.sequence([
-        Animated.timing(stampMotion, {
-          duration: STAMP_RELEASE_SETTLE_MS,
-          easing: Easing.out(Easing.quad),
-          toValue: 0.64,
-          useNativeDriver: true,
-        }),
-        Animated.timing(stampMotion, {
-          duration: STAMP_PEEL_MS,
-          easing: Easing.out(Easing.sin),
-          toValue: 0.78,
-          useNativeDriver: true,
-        }),
-        Animated.timing(stampMotion, {
-          duration: STAMP_EXIT_MS,
-          easing: Easing.in(Easing.cubic),
-          toValue: 1,
-          useNativeDriver: true,
-        }),
-      ]),
-      Animated.sequence([
-        Animated.timing(stampButtonPress, {
-          duration: STAMP_RELEASE_SETTLE_MS,
-          easing: Easing.out(Easing.quad),
-          toValue: 1,
-          useNativeDriver: true,
-        }),
-        Animated.delay(STAMP_BUTTON_RELEASE_HOLD_MS),
-        Animated.timing(stampButtonPress, {
-          duration: STAMP_BUTTON_RELEASE_MS,
-          easing: Easing.out(Easing.back(1.2)),
-          toValue: 0,
-          useNativeDriver: true,
-        }),
-      ]),
-      Animated.sequence([
-        Animated.delay(STAMP_FADE_OUT_DELAY_MS),
-        Animated.timing(stampOpacity, {
-          duration: STAMP_FADE_OUT_MS,
-          easing: Easing.out(Easing.quad),
-          toValue: 0,
-          useNativeDriver: true,
-        }),
-      ]),
-    ]).start(({ finished }) => {
-      if (!finished) {
-        return;
-      }
-
-      stampOpacity.setValue(0);
-      hasStampAnimationStartedRef.current = false;
-    });
-  }, [stampButtonPress, stampMotion, stampOpacity, stopStampAnimations]);
+    press.released = true;
+    if (press.landed) liftStamp();
+  }, [liftStamp]);
 
   const travelDistance = Math.max(320, windowWidth);
 
@@ -206,8 +206,8 @@ function useStampPressAnimation({
         {
           translateX: Animated.add(
             stampMotion.interpolate({
-              inputRange: [0, 0.38, 0.58, 0.78, 1],
-              outputRange: [travelDistance * 0.82, 42, 0, -92, -travelDistance * 0.9],
+              inputRange: STAMP_KEYFRAMES,
+              outputRange: [travelDistance * 0.82, 10, 0, 0, -92, -travelDistance * 0.9],
             }),
             Animated.multiply(
               stampLandingTranslateX,
@@ -220,20 +220,20 @@ function useStampPressAnimation({
         },
         {
           translateY: stampMotion.interpolate({
-            inputRange: [0, 0.38, 0.58, 0.78, 1],
-            outputRange: [-20, -46, 3, -20, -28],
+            inputRange: STAMP_KEYFRAMES,
+            outputRange: [-20, -46, 3, 3, -34, -28],
           }),
         },
         {
           rotate: stampMotion.interpolate({
-            inputRange: [0, 0.38, 0.58, 0.78, 1],
-            outputRange: ['10deg', '-5deg', '-7deg', '-20deg', '-28deg'],
+            inputRange: STAMP_KEYFRAMES,
+            outputRange: ['10deg', '-5deg', '0deg', '0deg', '-14deg', '-24deg'],
           }),
         },
         {
           scale: stampMotion.interpolate({
-            inputRange: [0, 0.38, 0.58, 0.78, 1],
-            outputRange: [0.92, 1.06, 1, 1.03, 0.96],
+            inputRange: STAMP_KEYFRAMES,
+            outputRange: [0.92, 1.06, 1, 1, 1.03, 0.96],
           }),
         },
       ],
