@@ -1,0 +1,250 @@
+import Feather from '@expo/vector-icons/Feather';
+import { useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { SignInRequiredScreen } from '@/components/auth-locked-state';
+import { BookletNameDialog } from '@/components/booklet-name-dialog';
+import { BookletScanner } from '@/components/booklet-scanner';
+import { DetailTabs } from '@/components/detail-tabs';
+import { PageButton, PageShell, useBuddyBack } from '@/components/page-shell';
+import { RedateVisitsDialog } from '@/components/redate-visits-dialog';
+import { bookletPercent } from '@/components/stamp-booklet-card';
+import { StampBookletMap } from '@/components/stamp-booklet-map';
+import { StampingSuccessToast } from '@/components/stamping-success-toast';
+import { BuddyColors, Layout } from '@/constants/theme';
+import { deleteStampBooklet, deleteStamping, renameStampBooklet, setPrimaryStampBooklet, updateStampingDates, type VisitStamping } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { confirmAction } from '@/lib/confirm-action';
+import { useOfflineVisits } from '@/lib/offline-visits';
+import { useAuthorizedRequest, useBookletVisitsQuery, useStampBookletsQuery, useStampsOverviewQuery } from '@/lib/queries';
+import { formatVisitDay, redateVisits } from '@/lib/redate-visits';
+
+const TABS = [{ key: 'list', label: 'Liste' }, { key: 'map', label: 'Karte' }] as const;
+const visitTime = (visit: VisitStamping) => visit.visitedAt || visit.createdAt;
+
+export default function StampBookletScreen() {
+  const router = useRouter();
+  const back = useBuddyBack('/booklets');
+  const params = useLocalSearchParams<{ id?: string }>();
+  const { canPerformWrites, isAuthenticated, isOffline } = useAuth();
+  const authorizedRequest = useAuthorizedRequest();
+  const queryClient = useQueryClient();
+  const insets = useSafeAreaInsets();
+  const offlineVisits = useOfflineVisits();
+  const bookletsQuery = useStampBookletsQuery();
+  const booklet = bookletsQuery.data?.find((item) => item.ID === params.id);
+  // Only once the booklets are known: loading them moves older visits into the first one.
+  const visitsQuery = useBookletVisitsQuery(booklet?.ID);
+  const overview = useStampsOverviewQuery();
+  const [tab, setTab] = useState<'list' | 'map'>('list');
+  const [busy, setBusy] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [redating, setRedating] = useState<VisitStamping | null>(null);
+  const [toast, setToast] = useState({ message: '', run: 0, visible: false });
+  const showToast = (message: string) => setToast(({ run }) => ({ message, run: run + 1, visible: true }));
+  const visits = visitsQuery.data;
+  const stamps = overview.data?.stamps;
+
+  const bookletStamps = useMemo(() => {
+    const visited = new Set(visits?.map((visit) => visit.stamp_ID));
+    return stamps?.filter((stamp) => visited.has(stamp.ID)) ?? [];
+  }, [stamps, visits]);
+  const rows = useMemo(() => {
+    // The overview is sorted like the booklet; visits to closed locations follow at the end.
+    const position = new Map(stamps?.map((stamp, index) => [stamp.ID, index]));
+    return (visits ?? []).map((visit) => ({ visit, stamp: stamps?.[position.get(visit.stamp_ID ?? '') ?? -1] }))
+      .sort((left, right) => (position.get(left.visit.stamp_ID ?? '') ?? Infinity) - (position.get(right.visit.stamp_ID ?? '') ?? Infinity) || 0);
+  }, [stamps, visits]);
+
+  if (!isAuthenticated) {
+    return <SignInRequiredScreen showBack title="Deine Hefte" body="Melde dich an, um deine Stempelhefte zu sehen."
+      onSignIn={() => router.push('/login' as never)} />;
+  }
+
+  if (!booklet) {
+    const loading = !bookletsQuery.data && !bookletsQuery.error;
+    return (
+      <PageShell eyebrow="Meine Hefte" fallbackHref="/booklets" title={loading ? 'Heft' : 'Heft nicht gefunden'}>
+        {loading ? <ActivityIndicator accessibilityLabel="Heft wird geladen" color={BuddyColors.icon} />
+          : <Text style={styles.text}>{bookletsQuery.error ? 'Das Heft konnte nicht geladen werden. Prüfe deine Verbindung.' : 'Dieses Heft gibt es nicht mehr.'}</Text>}
+      </PageShell>
+    );
+  }
+
+  async function run(action: (token: string) => Promise<unknown>, done: string, failed: string) {
+    setBusy(true);
+    try {
+      await authorizedRequest(action);
+      showToast(done);
+      return true;
+    } catch (error) {
+      showToast(error instanceof Error && error.message ? `${failed} ${error.message}` : failed);
+      return false;
+    } finally {
+      setBusy(false);
+      // Also after a failure: a lost response may hide a saved change.
+      void queryClient.invalidateQueries();
+    }
+  }
+
+  const waiting = offlineVisits.entries.filter((entry) => entry.bookletId === booklet.ID).length;
+  const locked = busy || !canPerformWrites;
+  const confirmPrimary = () => confirmAction({
+    title: `„${booklet.name}“ als Primärheft?`,
+    message: 'Fortschritt, Karte und Freundesvergleich zeigen dann dieses Heft. Verdiente Abzeichen und deine anderen Hefte bleiben erhalten.',
+    confirmText: 'Festlegen',
+    onConfirm: () => { void run((token) => setPrimaryStampBooklet(token, booklet.ID),
+      `„${booklet.name}“ ist jetzt dein Primärheft.`, 'Das Primärheft konnte nicht gewechselt werden.'); },
+  });
+  const confirmDelete = () => confirmAction({
+    title: `„${booklet.name}“ löschen?`,
+    message: `${visits ? `${visits.length} ${visits.length === 1 ? 'Stempel wird' : 'Stempel werden'}` : 'Alle Stempel in diesem Heft werden'} endgültig gelöscht. Abzeichen, die du nur mit diesem Heft verdient hast, verschwinden.`,
+    confirmText: 'Heft löschen', destructive: true,
+    onConfirm: () => { void run((token) => deleteStampBooklet(token, booklet.ID), 'Heft gelöscht.', 'Das Heft konnte nicht gelöscht werden.')
+      .then((deleted) => { if (deleted) back(); }); },
+  });
+  const confirmRemoval = (visit: VisitStamping, name: string) => confirmAction({
+    title: 'Stempel löschen?', message: `${name} wird aus „${booklet.name}“ entfernt.`, confirmText: 'Löschen', destructive: true,
+    onConfirm: () => { void run((token) => deleteStamping(token, visit.ID), 'Stempel gelöscht.', 'Der Stempel konnte nicht gelöscht werden.'); },
+  });
+
+  const header = (
+    <View style={styles.header}>
+      {bookletsQuery.data?.length === 1 ? null : booklet.isPrimary
+        ? <Text style={styles.banner}>Dein Primärheft. Es bestimmt deinen Fortschritt.</Text>
+        : <Text style={styles.banner}>Dieses Heft zählt nicht für deinen Fortschritt. Darin verdiente Abzeichen bleiben erhalten.</Text>}
+      <View style={styles.stats}>
+        {[
+          [String(booklet.visitedCount), 'Besucht'],
+          [`${bookletPercent(booklet)} %`, 'Abschluss'],
+          [booklet.firstVisitAt ? String(new Date(booklet.firstVisitAt).getFullYear()) : '–', 'Begonnen'],
+        ].map(([value, label]) => (
+          <View key={label} style={styles.stat}>
+            <Text style={styles.statValue}>{value}</Text>
+            <Text style={styles.hint}>{label}</Text>
+          </View>
+        ))}
+      </View>
+      {waiting ? <Text style={styles.hint}>{waiting === 1 ? '1 Stempel wartet' : `${waiting} Stempel warten`} auf die Übertragung.</Text> : null}
+      <DetailTabs active={tab} onSelect={setTab} tabs={TABS} />
+    </View>
+  );
+
+  return (
+    <PageShell eyebrow="Meine Hefte" fallbackHref="/booklets" scroll={false} title={booklet.name}>
+      {tab === 'map' ? (
+        <ScrollView contentContainerStyle={styles.mapContent} style={styles.fill}>
+          {header}
+          <View style={styles.map}>
+            <StampBookletMap isOffline={isOffline} onStampPress={(id) => router.push(`/stamps/${id}` as never)} stamps={bookletStamps} />
+          </View>
+        </ScrollView>
+      ) : (
+        <FlatList
+          ListEmptyComponent={visits
+            ? <Text style={styles.text}>In diesem Heft ist noch kein Stempel. Beim Stempeln kannst du es auswählen.</Text>
+            : visitsQuery.error ? <Text accessibilityRole="alert" style={styles.text}>Die Stempel konnten nicht geladen werden. Prüfe deine Verbindung.</Text>
+              : <ActivityIndicator accessibilityLabel="Stempel werden geladen" color={BuddyColors.icon} />}
+          ListHeaderComponent={header}
+          contentContainerStyle={styles.listContent}
+          data={rows}
+          keyExtractor={({ visit }) => visit.ID}
+          renderItem={({ item: { visit, stamp } }) => {
+            const name = stamp?.name ?? 'Stempelstelle';
+            const time = visitTime(visit);
+            return (
+              <View style={styles.row}>
+                <Pressable accessibilityRole="button" onPress={() => router.push(`/stamps/${visit.stamp_ID}` as never)}
+                  style={({ pressed }) => [styles.rowMain, pressed && styles.pressed]}>
+                  <Text style={styles.number}>{stamp?.number || '–'}</Text>
+                  <View style={styles.fill}>
+                    <Text style={styles.name}>{name}</Text>
+                    <Text style={styles.hint}>{time ? formatVisitDay(new Date(time)) : 'Ohne Datum'}</Text>
+                  </View>
+                </Pressable>
+                <Pressable accessibilityLabel={`Datum von ${name} ändern`} accessibilityRole="button" disabled={locked}
+                  onPress={() => setRedating(visit)} style={[styles.icon, locked && styles.disabled]}>
+                  <Feather color={BuddyColors.icon} name="calendar" size={18} />
+                </Pressable>
+                <Pressable accessibilityLabel={`Stempel ${name} löschen`} accessibilityRole="button" disabled={locked}
+                  onPress={() => confirmRemoval(visit, name)} style={[styles.icon, locked && styles.disabled]}>
+                  <Feather color={BuddyColors.error} name="trash-2" size={18} />
+                </Pressable>
+              </View>
+            );
+          }}
+          style={styles.fill}
+        />
+      )}
+      <View style={styles.footer}>
+        {booklet.isPrimary ? null : <PageButton disabled={locked} label="Als Primärheft festlegen" onPress={confirmPrimary} />}
+        <View style={styles.actions}>
+          <TextAction disabled={locked} label="Umbenennen" onPress={() => setRenaming(true)} />
+          <TextAction disabled={locked} label="Per Kamera erfassen" onPress={() => setScanning(true)} />
+          {booklet.isPrimary ? null : <TextAction danger disabled={locked} label="Löschen" onPress={confirmDelete} />}
+        </View>
+      </View>
+      {renaming ? (
+        <BookletNameDialog initialName={booklet.name} onCancel={() => setRenaming(false)} onSave={async (name) => {
+          await authorizedRequest((token) => renameStampBooklet(token, booklet.ID, name));
+          setRenaming(false);
+          await queryClient.invalidateQueries({ queryKey: ['stamp-booklets'] });
+        }} />
+      ) : null}
+      {redating ? (
+        <RedateVisitsDialog disabled={locked} onCancel={() => setRedating(null)}
+          plan={{ visits: [{ id: redating.ID, visitedAt: visitTime(redating) || new Date().toISOString() }], unvisitedCount: 0, repeatedCount: 0 }}
+          onSave={(day) => {
+            setRedating(null);
+            const changes = redateVisits([{ id: redating.ID, visitedAt: visitTime(redating) || new Date().toISOString() }], day);
+            void run((token) => updateStampingDates(token, changes), `Auf den ${formatVisitDay(day)} umdatiert.`, 'Das Datum konnte nicht gespeichert werden.');
+          }} />
+      ) : null}
+      {scanning ? <BookletScanner booklet={booklet} onClose={() => setScanning(false)} /> : null}
+      <StampingSuccessToast key={toast.run} message={toast.message} topOffset={insets.top + 10} visible={toast.visible}
+        onHide={() => setToast((current) => ({ ...current, visible: false }))} />
+    </PageShell>
+  );
+}
+
+function TextAction({ label, onPress, disabled, danger }: { label: string; onPress: () => void; disabled: boolean; danger?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [styles.textAction, disabled && styles.disabled, pressed && styles.pressed]}>
+      <Text style={[styles.textActionLabel, danger && styles.danger]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  header: { gap: 14, paddingBottom: 14 },
+  banner: { padding: 14, overflow: 'hidden', borderRadius: 16, backgroundColor: BuddyColors.secondary, color: BuddyColors.onSecondary, fontSize: 14, lineHeight: 20 },
+  stats: { flexDirection: 'row', paddingVertical: 14, borderRadius: 20, backgroundColor: BuddyColors.card },
+  stat: { flex: 1, alignItems: 'center', gap: 2 },
+  statValue: { color: BuddyColors.titleText, fontSize: 20, lineHeight: 26, fontWeight: '700' },
+  hint: { color: BuddyColors.hint, fontSize: 13, lineHeight: 18 },
+  text: { paddingVertical: 12, color: BuddyColors.body, fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  listContent: { paddingHorizontal: 28, paddingTop: 8, paddingBottom: 16 },
+  mapContent: { flexGrow: 1, paddingHorizontal: 28, paddingTop: 8, paddingBottom: 16 },
+  map: { flex: 1, minHeight: 300, overflow: 'hidden', borderRadius: 20 },
+  row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: BuddyColors.border },
+  rowMain: { flex: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  number: {
+    minWidth: 40, paddingHorizontal: 6, paddingVertical: 8, overflow: 'hidden', borderRadius: 12, textAlign: 'center',
+    backgroundColor: BuddyColors.selected, color: BuddyColors.icon, fontSize: 13, fontWeight: '700',
+  },
+  name: { color: BuddyColors.titleText, fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  icon: { width: 40, height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
+  footer: { gap: 4, paddingHorizontal: 28, paddingTop: 12, paddingBottom: 8 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around' },
+  textAction: { minHeight: Layout.touchTarget, justifyContent: 'center', paddingHorizontal: 4 },
+  textActionLabel: { color: BuddyColors.onSecondary, fontSize: 14, lineHeight: 18, fontWeight: '600' },
+  danger: { color: BuddyColors.error },
+  disabled: { opacity: 0.48 },
+  pressed: { opacity: 0.88 },
+});

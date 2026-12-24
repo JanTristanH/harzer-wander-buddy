@@ -1,6 +1,6 @@
 import Feather from '@expo/vector-icons/Feather';
 import React, { type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BuddyIllustration } from '@/components/buddy-illustration';
 import { BackButton, BuddyBackground, PageButton, useBuddyBack } from '@/components/page-shell';
@@ -13,7 +13,8 @@ export function LockedGuestRows({
 }: {
   body?: string;
   ctaLabel?: string;
-  onSignIn: () => void;
+  /** Omit where the screen already offers a sign-in action. */
+  onSignIn?: () => void;
 }) {
   return (
     <View style={styles.lockedRowsWrap}>
@@ -22,13 +23,7 @@ export function LockedGuestRows({
           <Feather color={AppColors.primary} name="lock" size={15} />
         </View>
         <Text style={styles.lockedText}>{body}</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={ctaLabel}
-          onPress={onSignIn}
-          style={({ pressed }) => [styles.signInButton, pressed && styles.signInButtonPressed]}>
-          <Text style={styles.signInButtonLabel}>{ctaLabel}</Text>
-        </Pressable>
+        {onSignIn ? <PageButton label={ctaLabel} onPress={onSignIn} variant="secondary" /> : null}
       </View>
     </View>
   );
@@ -138,23 +133,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     textAlign: 'center',
     fontWeight: '600',
-  },
-  signInButton: {
-    minHeight: Design.touch,
-    justifyContent: 'center',
-    borderRadius: 999,
-    backgroundColor: AppColors.primary,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-  },
-  signInButtonPressed: {
-    opacity: 0.86,
-  },
-  signInButtonLabel: {
-    color: AppColors.background,
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
   },
   backRow: { paddingHorizontal: 24, paddingTop: 12, alignItems: 'flex-start' },
   screenContent: {

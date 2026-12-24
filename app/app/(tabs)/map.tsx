@@ -1,4 +1,4 @@
-import { KeyboardViewport } from '@/components/keyboard-viewport';
+import { MapSearchResults, useKeyboardHeight } from '@/components/keyboard-viewport';
 import Svg, { Path } from 'react-native-svg';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { BuddyColors, Design } from '@/constants/theme';
@@ -8,31 +8,35 @@ import {
   settleBadgeGoalFit, shouldApplyRequestedBadgeGoal, shouldFitInitialViewport, visitFilterForBadgeGoal,
 } from '@/lib/badge-goal';
 import { useBadgeAlbum } from '@/lib/badges';
+import { useAppendOnlyMarkers } from '@/lib/append-only-markers';
 import { filtersForRequestedStamp, MAP_DETAIL_LONGITUDE_DELTA, isMapStampVisible, matchesMapVisitFilter, type VisitFilter } from '@/lib/map-stamp-visibility';
 import { isSpecialStamp, stampThemes, type StampTypeFilter } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { parseActiveNotices } from '@/lib/stamp-notices';
+import { useBookletChoice } from '@/lib/booklet-choice';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
 import Feather from '@expo/vector-icons/Feather';
 import { isStaticWebsite, openStaticStampArticle } from '@/lib/static-website';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect } from 'expo-router/react-navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Image,
+  Keyboard,
   Linking,
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
+  type TextInputInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -67,9 +71,10 @@ import {
   type StampMarkerVisualKind,
 } from '@/lib/group-marker';
 import { useHikingGroup } from '@/lib/hiking-group';
-import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
+import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { selectMapMarker } from '@/lib/map-marker-selection';
 import { geometry, resolveMapMarkerLabelStyle } from '@/lib/map-marker-style';
+import { getLastMapRegion, rememberMapRegion } from '@/lib/map-resume';
 import { centeredPointRegion, isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, nearestMarkerTargets, planNearestMarkerView, withMarkerMargin } from '@/lib/map-viewport';
 import { canCreateMapVisit, getMapPrimaryActionLabel } from '@/lib/map-stamp-action';
 import {
@@ -78,9 +83,9 @@ import {
   requireOnlineForWrite,
 } from '@/lib/offline-write';
 import { replaceTimelineEntry, upsertTimelineEntry } from '@/lib/profile-timeline';
-import { queryKeys, useGuestMapDataQuery, useMapDataQuery } from '@/lib/queries';
+import { queryKeys, useGuestMapDataQuery, useMapDataQuery, useStampDetailQuery } from '@/lib/queries';
 import { cancelStampListQueries, shiftCachedVisitCount } from '@/lib/visit-count-cache';
-import { getMapSheetBottomOffset } from '@/lib/tab-bar-layout';
+import { FLOATING_BAR_MAX_WIDTH, getAppleLogoMapPadding, getMapSheetBottomOffset, webCenteredBar } from '@/lib/tab-bar-layout';
 
 type MarkerKind = MapStamp['kind'] | MapParkingSpot['kind'];
 
@@ -150,13 +155,17 @@ const WEB_MARKER_BUILD_WARN_MS = 14;
 const WEB_LONG_TASK_WARN_MS = 100;
 /** Horizontal padding of the map filter popover; the chip rows bleed into it so they scroll to the dialog edge. */
 const FILTER_POPOVER_INSET = 16;
+/** Gap between the map filter popover and the system navigation. */
+const FILTER_POPOVER_BOTTOM_GAP = 12;
 const MIN_ZOOM_DELTA = 0.0018;
 const MAX_ZOOM_DELTA = 1.2;
 const CAMERA_MIN_ZOOM = 2;
 const CAMERA_MAX_ZOOM = 19;
 const MAP_EDGE_PADDING = { top: 180, right: 80, bottom: 128, left: 48 };
 const MAP_TOP_CONTROLS_TOP = 12;
-const MAP_TOP_CONTROLS_HEIGHT = 90;
+const SEARCH_RESULTS_TOP = 52;
+// Two rows of touch targets and their gap; the measured height replaces it after layout.
+const MAP_TOP_CONTROLS_HEIGHT = 2 * Design.touch + 10;
 const MAP_TOP_CONTROLS_CLEARANCE = 12;
 const ZOOM_CONTROLS_GAP = 16;
 const SEARCH_RESULT_LIMIT = 6;
@@ -169,6 +178,7 @@ const LOCATE_ME_TARGET_DELTA = 0.05;
 const SELECTION_TARGET_VERTICAL_RATIO = 0.35;
 const SINGLE_POINT_FOCUS_OFFSET_RATIO = 0.15;
 const NORTH_HEADING_EPSILON = 2;
+const FLAT_PITCH_EPSILON = 2;
 const PROGRAMMATIC_SELECTION_MOVE_SUPPRESS_MS = 420;
 const PROGRAMMATIC_AUTOZOOM_SUPPRESS_MS = 900;
 const SHEET_COMPACT_CENTER_SHIFT_RATIO = 0.035;
@@ -178,8 +188,6 @@ const MARKER_Z_INDEX_PARKING = 10;
 const MARKER_Z_INDEX_STAMP = 20;
 const DIGITS_ONLY_PATTERN = /^\d+$/;
 const STAMP_MARKER_TOKEN_PATTERN = /\b(?:[A-Za-z]{1,3}\d{1,4}|\d{1,4}[A-Za-z]{1,3}|\d{1,4}|[A-Za-z]{1,3})\b/g;
-
-let lastMapRegion: Region | null = null;
 
 const VISIT_FILTERS: { key: VisitFilter; label: string }[] = [
   { key: 'all', label: 'Alle' },
@@ -317,8 +325,8 @@ function haversineDistanceKm(from: Coordinate, to: Coordinate) {
   return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function formatDistance(distanceKm: number) {
-  return `${distanceKm.toFixed(1).replace('.', ',')} km`;
+function formatDistance(distanceKm: number, isStraightLine = false) {
+  return `${distanceKm.toFixed(1).replace('.', ',')} km${isStraightLine ? ' Luftlinie' : ''}`;
 }
 
 function formatDuration(durationMinutes: number | null) {
@@ -341,23 +349,6 @@ function formatElevationSummary(elevationGainMeters: number | null, elevationLos
   }
 
   return parts.length > 0 ? ` • ${parts.join(' ')}` : '';
-}
-
-function estimateDurationMinutes(distanceKm: number | null) {
-  if (distanceKm === null || !Number.isFinite(distanceKm)) {
-    return null;
-  }
-
-  return Math.max(1, Math.round((distanceKm / 4) * 60));
-}
-
-function createOfflineRouteMetrics(distanceKm: number | null) {
-  return {
-    distanceKm,
-    durationMinutes: estimateDurationMinutes(distanceKm),
-    elevationGainMeters: null,
-    elevationLossMeters: null,
-  } satisfies RouteMetrics;
 }
 
 function markStampVisitedInStampsOverview(
@@ -550,6 +541,26 @@ function rankSearchResult(item: MarkerItem, normalizedQuery: string): SearchResu
   return null;
 }
 
+function stampMarkerAppearance(item: StampMarkerItem, isGroupActive: boolean, groupSize: number) {
+  const baseKind = resolveStampMarkerVisualKind({
+    groupActive: isGroupActive,
+    groupSize: item.groupSize ?? groupSize,
+    personalKind: item.kind,
+    totalGroupStampings: item.totalGroupStampings ?? 0,
+  });
+  return {
+    baseKind,
+    hasNotice: parseActiveNotices(item.activeNotices).length > 0,
+    visualKind: item.special ? specialMarkerVisualKind(baseKind) : baseKind,
+  };
+}
+
+// A new key recreates the native marker, so it belongs on the list element, see useAppendOnlyMarkers.
+function stampMarkerKey(item: StampMarkerItem, isGroupActive: boolean, groupSize: number) {
+  const { hasNotice, visualKind } = stampMarkerAppearance(item, isGroupActive, groupSize);
+  return `${item.id}:${hasNotice}:${visualKind}`;
+}
+
 const StampMarker = React.memo(function StampMarker({
   stampItem, identifier, isGroupActive, groupSize, onSelect, selected,
 }: {
@@ -561,17 +572,10 @@ const StampMarker = React.memo(function StampMarker({
   selected?: boolean;
 }) {
   const label = normalizeStampMarkerToken(stampItem.number) || '--';
-  const baseKind = resolveStampMarkerVisualKind({
-    groupActive: isGroupActive,
-    groupSize: stampItem.groupSize ?? groupSize,
-    personalKind: stampItem.kind,
-    totalGroupStampings: stampItem.totalGroupStampings ?? 0,
-  });
-  const visualKind = stampItem.special ? specialMarkerVisualKind(baseKind) : baseKind;
+  const { baseKind, hasNotice, visualKind } = stampMarkerAppearance(stampItem, isGroupActive, groupSize);
   const image = getPreGeneratedMapMarkerImageSource({ kind: visualKind, label });
   const stampType = stampItem.special ? 'special' : 'regular';
   const fill = geometry.colors[baseKind];
-  const hasNotice = parseActiveNotices(stampItem.activeNotices).length > 0;
   const accessibilityLabel = (hasNotice ? 'Aktuelle Sperrung oder Meldung. ' : '') + stampMarkerAccessibilityLabel(
     stampItem,
     visualKind,
@@ -584,16 +588,17 @@ const StampMarker = React.memo(function StampMarker({
     <Marker
       accessibilityLabel={accessibilityLabel}
       noticeBadge={hasNotice}
+      offlinePin={{ image: image ?? getPreGeneratedMapMarkerFallbackImageSource(visualKind), label: showLabel ? label : undefined }}
       anchor={MARKER_ANCHOR}
       coordinate={stampItem.coordinate}
       identifier={identifier}
       image={showLabel ? undefined : image}
-      key={`${stampItem.id}:${hasNotice}:${visualKind}`}
       onPress={() => onSelect(stampItem)}
       selected={selected}
       pinType={stampType}
       pinColor={Platform.OS === 'web' ? fill : undefined}
       tracksViewChanges={false}
+      appendOnly
       zIndex={markerZIndex(stampItem.kind)}>
       {showLabel && (
         <View collapsable={false} style={styles.generatedGroupMarker}>
@@ -632,6 +637,7 @@ const ParkingMarker = React.memo(function ParkingMarker({ item, onSelect, select
       onPress={() => onSelect(item)}
       selected={selected}
       tracksViewChanges={false}
+      appendOnly
       zIndex={markerZIndex(item.kind)}>
       {!markerImage && <Text>P</Text>}
     </Marker>
@@ -650,20 +656,28 @@ export default function MapScreen() {
   }>();
   const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, isOffline, logout } = useAuth();
   const offlineVisits = useOfflineVisits();
+  const bookletChoice = useBookletChoice();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
   const { groupUserIds, selectedFriendIds, selectedMembers } = useHikingGroup();
   const isGroupActive = selectedFriendIds.length > 0;
   const { isOnline } = useConnectivity();
   const claims = useIdTokenClaims<AuthClaims>();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
+  const appleLogoPadding = useMemo(
+    () => Platform.OS === 'ios' ? getAppleLogoMapPadding(insets.bottom) : undefined,
+    [insets.bottom]
+  );
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // On Android the window height leaves out system bars that the map covers.
+  const [screenHeight, setScreenHeight] = useState(windowHeight);
+  const [searchBarWidth, setSearchBarWidth] = useState(0);
   const mapRef = useRef<MapViewRef | null>(null);
-  const searchInputRef = useRef<TextInput | null>(null);
+  const searchInputRef = useRef<TextInputInstance | null>(null);
   const requestedStampId = Array.isArray(params.stampId) ? params.stampId[0] : params.stampId;
   const requestedParkingId = Array.isArray(params.parkingId) ? params.parkingId[0] : params.parkingId;
-  const [initialRegion] = useState(() => lastMapRegion ?? HARZ_REGION);
+  const [initialRegion] = useState(() => getLastMapRegion() ?? HARZ_REGION);
   const regionRef = useRef<Region>(initialRegion);
-  const hasFittedInitialRegion = useRef(lastMapRegion !== null);
+  const hasFittedInitialRegion = useRef(getLastMapRegion() !== null);
   const lastMarkerPressAtRef = useRef(0);
   const handledRequestedStampIdRef = useRef<string | null>(null);
   const handledRequestedParkingIdRef = useRef<string | null>(null);
@@ -684,6 +698,7 @@ export default function MapScreen() {
   const [selectedExternalPlace, setSelectedExternalPlace] = useState<PlaceSearchResult | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const keyboardHeight = useKeyboardHeight();
   const [remoteSearchResults, setRemoteSearchResults] = useState<PlaceSearchResult[]>([]);
   const [isRemoteSearchLoading, setIsRemoteSearchLoading] = useState(false);
   const [remoteSearchError, setRemoteSearchError] = useState<string | null>(null);
@@ -724,8 +739,11 @@ export default function MapScreen() {
   const [isStampSuccessToastVisible, setIsStampSuccessToastVisible] = useState(false);
   const [isGroupStampDialogVisible, setIsGroupStampDialogVisible] = useState(false);
   const [selectedSheetHeight, setSelectedSheetHeight] = useState(0);
+  const [errorBannerHeight, setErrorBannerHeight] = useState(0);
   const [selectionSheetMode, setSelectionSheetMode] = useState<SelectionSheetMode>('expanded');
   const [mapHeading, setMapHeading] = useState(0);
+  const [mapPitch, setMapPitch] = useState(0);
+  const [topControlsHeight, setTopControlsHeight] = useState(MAP_TOP_CONTROLS_HEIGHT);
   const [nearestRouteMetrics, setNearestRouteMetrics] = useState<RouteMetrics | null>(null);
   const suppressSheetCompactUntilRef = useRef(0);
   const stampMarkerBuildDurationMsRef = useRef(0);
@@ -733,7 +751,8 @@ export default function MapScreen() {
   const longTaskCountRef = useRef(0);
   const maxLongTaskDurationMsRef = useRef(0);
   const showStartupLoading = (isPending && !data) || isPlaceholderData;
-  const isMapNorthUp = Math.abs(normalizeHeading(mapHeading)) <= NORTH_HEADING_EPSILON;
+  const isMapOrientationDefault =
+    Math.abs(normalizeHeading(mapHeading)) <= NORTH_HEADING_EPSILON && mapPitch <= FLAT_PITCH_EPSILON;
   const localhostPerfEnabled = isLocalhostMapPerfEnabled();
 
   useEffect(() => {
@@ -768,12 +787,28 @@ export default function MapScreen() {
 
     suppressSelectionSheetCompactionForAutoZoom();
     mapRef.current.fitToCoordinates(coordinates, {
-      edgePadding: MAP_EDGE_PADDING,
+      // MapKit adds the logo padding on top; subtract it to keep the overview zoom.
+      edgePadding: appleLogoPadding ? {
+        top: MAP_EDGE_PADDING.top - appleLogoPadding.top,
+        right: MAP_EDGE_PADDING.right - appleLogoPadding.right,
+        bottom: MAP_EDGE_PADDING.bottom - appleLogoPadding.bottom,
+        left: MAP_EDGE_PADDING.left - appleLogoPadding.left,
+      } : MAP_EDGE_PADDING,
       animated: true,
     });
-  }, [suppressSelectionSheetCompactionForAutoZoom]);
+  }, [appleLogoPadding, suppressSelectionSheetCompactionForAutoZoom]);
 
-  const stamps = data?.stamps;
+  const catalogStamps = data?.stamps;
+  // The map data only holds currently valid stamps, but relocated ones can be opened from the list.
+  const missingStampId = requestedStampId && catalogStamps && !isPlaceholderData &&
+    !catalogStamps.some((stamp) => stamp.ID === requestedStampId) ? requestedStampId : undefined;
+  const missingStampQuery = useStampDetailQuery(missingStampId, { groupUserIds });
+  const missingStamp = missingStampQuery.data?.stamp;
+  const isMissingStampLoading = Boolean(missingStampId) && missingStampQuery.isLoading;
+  const stamps = useMemo<MapStamp[] | undefined>(() => {
+    if (!catalogStamps || !missingStampId || missingStamp?.ID !== missingStampId) return catalogStamps;
+    return [...catalogStamps, { ...missingStamp, kind: missingStamp.hasVisited ? 'visited-stamp' : 'open-stamp' }];
+  }, [catalogStamps, missingStamp, missingStampId]);
   const stampItems = useMemo<StampMarkerItem[]>(() => {
     if (!stamps) {
       return [];
@@ -852,7 +887,7 @@ export default function MapScreen() {
     const previousRegion = regionRef.current;
     regionRef.current = nextRegion;
     lastZoomDelta.current = nextRegion.longitudeDelta;
-    lastMapRegion = nextRegion;
+    rememberMapRegion(nextRegion);
     if (Platform.OS === 'web') {
       const wasDetailed = previousRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA;
       const isDetailed = nextRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA;
@@ -979,6 +1014,11 @@ export default function MapScreen() {
   const handleMarkerPress = useCallback(
     (item: MarkerItem) => {
       lastMarkerPressAtRef.current = Date.now();
+      // The keyboard would cover the sheet of the pressed marker.
+      if (Platform.OS !== 'web') {
+        setIsSearchFocused(false);
+        Keyboard.dismiss();
+      }
       setSelectedExternalPlace(null);
       const isSameSelectedItem = selectedItemIdRef.current === item.id;
       if (!isSameSelectedItem) {
@@ -1003,7 +1043,7 @@ export default function MapScreen() {
     const buildStartMs = getNowMs();
     const elements = viewportStampItems.map((item) => (
       <StampMarker
-        key={item.id}
+        key={stampMarkerKey(item, isGroupActive, groupUserIds.length)}
         identifier={item.id}
         stampItem={item}
         groupSize={groupUserIds.length}
@@ -1032,6 +1072,23 @@ export default function MapScreen() {
     parkingMarkerBuildDurationMsRef.current = getNowMs() - buildStartMs;
     return elements;
   }, [handleMarkerPress, selectedItemId, viewportParkingItems]);
+  const mapMarkers = useAppendOnlyMarkers(useMemo(() => [
+    ...selectedStampMarkerElements,
+    ...selectedParkingMarkerElements,
+    ...(selectedExternalPlace ? [
+      <Marker
+        anchor={MARKER_ANCHOR}
+        coordinate={{
+          latitude: selectedExternalPlace.latitude,
+          longitude: selectedExternalPlace.longitude,
+        }}
+        key={`external-selected:${selectedExternalPlace.placeId}`}
+        pinColor="#8d5f34"
+        appendOnly
+        zIndex={40}
+      />,
+    ] : []),
+  ], [selectedExternalPlace, selectedParkingMarkerElements, selectedStampMarkerElements]));
 
   useEffect(() => {
     if (!localhostPerfEnabled || typeof window === 'undefined' || typeof PerformanceObserver === 'undefined') {
@@ -1135,6 +1192,20 @@ export default function MapScreen() {
     }
   }, [allItems, selectedItemId]);
 
+  // Close the sheet when a changed filter hides the selected point. Only filter changes count: a stamp
+  // visited while "Unbesucht" is active keeps its sheet, and so does parking hidden by the zoom level.
+  const filterKey = JSON.stringify([stampType, stampTheme, visitFilter, showStamps, showParking, badgeGoalId]);
+  const checkedFilterKeyRef = useRef(filterKey);
+  useEffect(() => {
+    if (checkedFilterKeyRef.current === filterKey) return;
+    checkedFilterKeyRef.current = filterKey;
+    if (!selectedItem) return;
+    const matchesFilters = selectedItem.kind === 'parking'
+      ? showParking
+      : filterMatchingStampItems.some((item) => item.id === selectedItem.id);
+    if (!matchesFilters) setSelectedItemId(null);
+  }, [filterKey, filterMatchingStampItems, selectedItem, showParking]);
+
   useEffect(() => {
     if (!selectedItem) {
       setSelectionSheetMode('expanded');
@@ -1142,8 +1213,26 @@ export default function MapScreen() {
   }, [selectedItem]);
 
   useEffect(() => {
+    // The web map only knows its width once mounted, so its initial zoom is a guess.
+    // Runs before the effects below, so a requested stamp, parking spot or badge goal still wins.
+    if (Platform.OS === 'web' && isMapReady && hasFittedInitialRegion.current) {
+      mapRef.current?.animateToRegion(initialRegion, 0);
+    }
+  }, [initialRegion, isMapReady]);
+
+  useEffect(() => {
     // A pending badge goal fits the map to its stamps instead.
     if (!shouldFitInitialViewport({ ready: isMapReady && Boolean(data), fitted: hasFittedInitialRegion.current, goalFit: goalFitRef.current })) {
+      return;
+    }
+
+    // So does a jump to a requested point: a zoom started during the fit animation gets lost on the web.
+    if (
+      (requestedStampId && handledRequestedStampIdRef.current !== requestedStampId &&
+        (isPlaceholderData || isMissingStampLoading || stampItems.some((item) => item.stampId === requestedStampId))) ||
+      (requestedParkingId && handledRequestedParkingIdRef.current !== requestedParkingId &&
+        (isPlaceholderData || parkingItems.some((item) => item.parkingId === requestedParkingId)))
+    ) {
       return;
     }
 
@@ -1152,7 +1241,7 @@ export default function MapScreen() {
       fitCoordinates(coordinates);
       hasFittedInitialRegion.current = true;
     }
-  }, [data, fitCoordinates, goalFitVersion, isMapReady, parkingItems, stampItems]);
+  }, [data, fitCoordinates, goalFitVersion, isMapReady, isMissingStampLoading, isPlaceholderData, parkingItems, requestedParkingId, requestedStampId, stampItems]);
 
   const localSearchResults = useMemo(() => {
     const normalizedQuery = normalizeSearchValue(searchQuery);
@@ -1192,6 +1281,15 @@ export default function MapScreen() {
       .slice(0, SEARCH_RESULT_LIMIT)
       .map((entry) => entry.item);
   }, [searchQuery, visibleItems]);
+
+  // Points hidden by the zoom level alone do not count, so the hint only blames filters that cause the empty result.
+  const filtersHideSearchMatches = useMemo(() => {
+    const normalizedQuery = normalizeSearchValue(searchQuery);
+    if (!normalizedQuery || localSearchResults.length > 0) return false;
+    const matchingStampIds = new Set(filterMatchingStampItems.map((item) => item.id));
+    return stampItems.some((item) => !matchingStampIds.has(item.id) && rankSearchResult(item, normalizedQuery)) ||
+      (!showParking && parkingVisibleAtZoom && parkingItems.some((item) => rankSearchResult(item, normalizedQuery)));
+  }, [filterMatchingStampItems, localSearchResults, parkingItems, parkingVisibleAtZoom, searchQuery, showParking, stampItems]);
 
   useEffect(() => {
     if (!isSearchFocused) {
@@ -1274,6 +1372,7 @@ export default function MapScreen() {
       let nearestDistance = Number.POSITIVE_INFINITY;
 
       for (const stampItem of stampItems) {
+        if (stampItem.stampId === missingStampId) continue;
         const distanceKm = haversineDistanceKm(selectedItem.coordinate, stampItem.coordinate);
         if (distanceKm < nearestDistance) {
           nearestDistance = distanceKm;
@@ -1320,7 +1419,7 @@ export default function MapScreen() {
       toPoiId: nearestParking.parkingId,
       distanceKm: nearestDistance,
     };
-  }, [parkingItems, selectedItem, stampItems]);
+  }, [missingStampId, parkingItems, selectedItem, stampItems]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1333,7 +1432,6 @@ export default function MapScreen() {
     }
 
     if (!isOnline || !accessToken) {
-      setNearestRouteMetrics(createOfflineRouteMetrics(nearestCounterpart.distanceKm));
       return () => {
         isMounted = false;
       };
@@ -1357,11 +1455,7 @@ export default function MapScreen() {
 
         setNearestRouteMetrics(metrics);
       } catch {
-        if (!isMounted) {
-          return;
-        }
-
-        setNearestRouteMetrics(createOfflineRouteMetrics(counterpart.distanceKm));
+        // Without route metrics the straight-line distance stays visible.
       }
     }
 
@@ -1377,7 +1471,10 @@ export default function MapScreen() {
       return null;
     }
 
-    const distanceKm = nearestRouteMetrics?.distanceKm ?? nearestCounterpart.distanceKm;
+    const distanceText = formatDistance(
+      nearestRouteMetrics?.distanceKm ?? nearestCounterpart.distanceKm,
+      !nearestRouteMetrics || nearestRouteMetrics.isStraightLine
+    );
     const elevationGainMeters = nearestRouteMetrics?.elevationGainMeters ?? null;
     const elevationLossMeters = nearestRouteMetrics?.elevationLossMeters ?? null;
     const durationText =
@@ -1395,11 +1492,11 @@ export default function MapScreen() {
       }
 
       const distanceAndHm =
-        hmParts.length > 0 ? `${formatDistance(distanceKm)} • ${hmParts.join(' ')}` : formatDistance(distanceKm);
+        hmParts.length > 0 ? `${distanceText} • ${hmParts.join(' ')}` : distanceText;
       return `Parken: ${distanceAndHm} • ${nearestCounterpart.title}`;
     }
 
-    const infoText = `${formatDistance(distanceKm)}${durationText}${formatElevationSummary(
+    const infoText = `${distanceText}${durationText}${formatElevationSummary(
       elevationGainMeters,
       elevationLossMeters
     )}`;
@@ -1415,11 +1512,23 @@ export default function MapScreen() {
       : externalSheetHeight > 0
         ? externalSheetHeight + ZOOM_CONTROLS_GAP
         : ZOOM_CONTROLS_GAP);
+  // Keep the web map credits visible above whatever covers the map bottom.
+  const attributionBottomOffset =
+    selectedItem || selectedExternalPlace
+      ? zoomControlsBottomOffset
+      : error && !data
+        ? sheetBottomOffset + errorBannerHeight + ZOOM_CONTROLS_GAP
+        : undefined;
   const filterPopoverWidth = useMemo(() => Math.min(300, Math.max(windowWidth - 32, 0)), [windowWidth]);
+  // Keep the popover under the filter button, which sits in the centered column on wide web screens.
+  const filterPopoverRight = Math.max(
+    insets.right + 16,
+    Platform.OS === 'web' ? (windowWidth - FLOATING_BAR_MAX_WIDTH) / 2 : 0
+  );
   const topOverlayContentOffset =
-    insets.top + MAP_TOP_CONTROLS_TOP + MAP_TOP_CONTROLS_HEIGHT + MAP_TOP_CONTROLS_CLEARANCE;
+    insets.top + MAP_TOP_CONTROLS_TOP + topControlsHeight + MAP_TOP_CONTROLS_CLEARANCE;
 
-  const syncMapHeading = useCallback(async () => {
+  const syncMapOrientation = useCallback(async () => {
     if (!mapRef.current) {
       return;
     }
@@ -1427,6 +1536,7 @@ export default function MapScreen() {
     try {
       const camera = await mapRef.current.getCamera();
       setMapHeading(camera.heading);
+      setMapPitch(camera.pitch);
     } catch {
       // Ignore native map camera read errors.
     }
@@ -1498,8 +1608,11 @@ export default function MapScreen() {
       return;
     }
 
+    const chosenStamp = stamps?.find((stamp) => stamp.ID === selectedItem.stampId);
+    if (bookletChoice.hasChoice && chosenStamp && await bookletChoice.chooseBooklets([chosenStamp]) !== 'primary') return;
+
     if (offlineVisits.canRecord) {
-      const localStamp = data?.stamps.find((stamp) => stamp.ID === selectedItem.stampId);
+      const localStamp = stamps?.find((stamp) => stamp.ID === selectedItem.stampId);
       if (!localStamp) return;
       setIsStamping(true);
       try {
@@ -1515,7 +1628,7 @@ export default function MapScreen() {
     const nowIsoTimestamp = new Date().toISOString();
     const optimisticVisitId = `optimistic-${stampId}-${Date.now()}`;
     const stampSnapshot =
-      data?.stamps.find((stamp) => stamp.ID === stampId) ?? null;
+      stamps?.find((stamp) => stamp.ID === stampId) ?? null;
     const optimisticVisit: VisitStamping = {
       ID: optimisticVisitId,
       stamp_ID: stampId,
@@ -1858,11 +1971,11 @@ export default function MapScreen() {
     }
   }, [
     accessToken,
+    bookletChoice,
     canPerformWrites,
     offlineVisits,
     isOffline,
     claims?.sub,
-    data?.stamps,
     groupUserIds,
     isAuthenticated,
     isStamping,
@@ -1870,6 +1983,7 @@ export default function MapScreen() {
     queryClient,
     requireSignIn,
     selectedItem,
+    stamps,
   ]);
 
   const focusItemOnMap = useCallback((item: MarkerItem) => {
@@ -1979,6 +2093,7 @@ export default function MapScreen() {
     setVisitFilter(current => matchesMapVisitFilter(requestedItem.kind, current) ? current : 'all');
     // A badge goal could hide the requested stamp.
     chooseBadgeGoal('');
+    hasFittedInitialRegion.current = true;
     focusItemOnMap(requestedItem);
     handledRequestedStampIdRef.current = requestedStampId;
   }, [chooseBadgeGoal, focusItemOnMap, isMapReady, requestedStampId, stampItems, stampTheme, stampType]);
@@ -2024,6 +2139,7 @@ export default function MapScreen() {
     }
 
     setShowParking(true);
+    hasFittedInitialRegion.current = true;
     focusItemOnMap(requestedItem);
     handledRequestedParkingIdRef.current = requestedParkingId;
   }, [focusItemOnMap, isMapReady, parkingItems, requestedParkingId]);
@@ -2031,8 +2147,8 @@ export default function MapScreen() {
   const handleRegionChangeComplete = useCallback((nextRegion: Region) => {
     updateMapRegion(nextRegion);
     checkViewport(nextRegion);
-    void syncMapHeading();
-  }, [checkViewport, syncMapHeading, updateMapRegion]);
+    void syncMapOrientation();
+  }, [checkViewport, syncMapOrientation, updateMapRegion]);
 
   const handleRegionChange = useCallback((nextRegion: Region) => {
     if (nativeDetail && nextRegion.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA) {
@@ -2077,7 +2193,7 @@ export default function MapScreen() {
     setSelectionSheetMode('expanded');
   }, []);
 
-  const handleResetNorthPress = useCallback(() => {
+  const handleResetOrientationPress = useCallback(() => {
     suppressSelectionSheetCompactionForAutoZoom();
     mapRef.current?.animateCamera(
       {
@@ -2087,6 +2203,7 @@ export default function MapScreen() {
       { duration: 220 }
     );
     setMapHeading(0);
+    setMapPitch(0);
   }, [suppressSelectionSheetCompactionForAutoZoom]);
 
   const selectionPrimaryActionLabel = useMemo(() => {
@@ -2215,10 +2332,69 @@ export default function MapScreen() {
     }, [])
   );
 
+  const searchResults = isSearchFocused &&
+  (localSearchResults.length > 0 ||
+    remoteSearchResults.length > 0 ||
+    isRemoteSearchLoading ||
+    remoteSearchError ||
+    showOfflineSearchHint || searchQuery.trim().length > 0) ? (
+    <View style={[styles.searchResultsPopover, Platform.OS !== 'web' && {
+      // Android only scrolls inside the parent's bounds, so the list sits on the full-size overlay.
+      top: insets.top + MAP_TOP_CONTROLS_TOP + SEARCH_RESULTS_TOP, left: 16, right: undefined, width: searchBarWidth, zIndex: 1,
+      maxHeight: Math.max(120, screenHeight - Math.max(sheetBottomOffset, keyboardHeight + 12) - insets.top - MAP_TOP_CONTROLS_TOP - SEARCH_RESULTS_TOP),
+    }]}>
+      <MapSearchResults>
+      {filtersHideSearchMatches ? (
+        <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Aktive Filter blenden passende Kartenpunkte aus. Ändere die Filter, um sie zu finden.</Text>
+      ) : searchQuery.trim().length > 0 && localSearchResults.length === 0 && remoteSearchResults.length === 0 && !isRemoteSearchLoading && !remoteSearchError && !showOfflineSearchHint ? (
+        <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Keine Treffer. Versuche eine andere Nummer oder einen Ortsnamen.</Text>
+      ) : null}
+      {localSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Kartenpunkte</Text> : null}
+      {localSearchResults.map((item) => (
+        <Pressable
+          key={item.id}
+          onPress={() => focusItemOnMap(item)}
+          style={({ pressed }) => [styles.searchResultRow, pressed && styles.pressed]}>
+          <Text numberOfLines={1} style={styles.searchResultTitle}>
+            {item.title}
+          </Text>
+          <Text numberOfLines={1} style={styles.searchResultMeta}>
+            {item.kind === 'parking' ? 'Parkplatz' : item.kind === 'visited-stamp' ? 'Besucht' : 'Unbesucht'}
+          </Text>
+        </Pressable>
+      ))}
+      {remoteSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Orte</Text> : null}
+      {remoteSearchResults.map((place) => (
+        <Pressable
+          key={`external:${place.placeId}`}
+          onPress={() => focusExternalPlaceOnMap(place)}
+          style={({ pressed }) => [styles.searchResultRow, pressed && styles.pressed]}>
+          <Text numberOfLines={1} style={styles.searchResultTitle}>
+            {place.name}
+          </Text>
+          <Text numberOfLines={1} style={styles.searchResultMeta}>
+            {place.formattedAddress || 'Ort'}
+          </Text>
+        </Pressable>
+      ))}
+      {isRemoteSearchLoading ? (
+        <Text style={styles.searchStatusText}>Suche Orte...</Text>
+      ) : null}
+      {showOfflineSearchHint ? (
+        <Text style={styles.searchStatusText}>Offline: nur lokale Treffer werden angezeigt.</Text>
+      ) : null}
+      {!isRemoteSearchLoading && remoteSearchError ? (
+        <Text style={styles.searchStatusText}>{remoteSearchError}</Text>
+      ) : null}
+      </MapSearchResults>
+    </View>
+  ) : null;
+
   return (
-    <KeyboardViewport scroll={false} style={styles.screen} onLayout={Platform.OS === 'web' ? ({ nativeEvent: { layout } }) => {
-      setMapSize({ width: layout.width, height: layout.height });
-    } : undefined}>
+    <View style={styles.screen} onLayout={({ nativeEvent: { layout } }) => {
+      if (Platform.OS === 'web') setMapSize({ width: layout.width, height: layout.height });
+      else setScreenHeight(layout.height);
+    }}>
       {showStartupLoading || isManualRefresh ? (
         <View style={[styles.refreshBadge, { top: topOverlayContentOffset }]}>
           <Text style={styles.refreshBadgeText}>
@@ -2234,11 +2410,13 @@ export default function MapScreen() {
       />
       <MapView
         attributionPlacement="below-zoom"
+        attributionBottomOffset={attributionBottomOffset}
         ref={mapRef}
         initialRegion={initialRegion}
+        mapPadding={appleLogoPadding}
         onMapReady={() => {
           setIsMapReady(true);
-          void syncMapHeading();
+          void syncMapOrientation();
         }}
         onUserLocationChange={handleUserLocationChange}
         onPress={() => {
@@ -2249,6 +2427,7 @@ export default function MapScreen() {
           setSelectedItemId(null);
           setSelectedExternalPlace(null);
           setIsSearchFocused(false);
+          if (Platform.OS !== 'web') Keyboard.dismiss();
         }}
         onRegionChangeComplete={handleRegionChangeComplete}
         onRegionChange={nativeDetail || (Platform.OS === 'web' && showParking && parkingVisibleAtZoom) ||
@@ -2258,29 +2437,17 @@ export default function MapScreen() {
         showsMyLocationButton={false}
         style={StyleSheet.absoluteFill}
         toolbarEnabled={false}>
-        {selectedStampMarkerElements}
-        {selectedParkingMarkerElements}
-        {selectedExternalPlace ? (
-          <Marker
-            anchor={MARKER_ANCHOR}
-            coordinate={{
-              latitude: selectedExternalPlace.latitude,
-              longitude: selectedExternalPlace.longitude,
-            }}
-            key={`external-selected:${selectedExternalPlace.placeId}`}
-            pinColor="#8d5f34"
-            zIndex={40}
-          />
-        ) : null}
+        {mapMarkers}
       </MapView>
 
       <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.overlayUiLayer]}>
         <View
           pointerEvents="box-none"
+          onLayout={({ nativeEvent }) => setTopControlsHeight(nativeEvent.layout.height)}
           style={[styles.topControls, { top: insets.top + MAP_TOP_CONTROLS_TOP }]}
           testID="map-top-controls">
           <View style={styles.primaryControlsRow} testID="map-primary-controls-row">
-            <View style={styles.searchBarWrap}>
+            <View style={styles.searchBarWrap} onLayout={({ nativeEvent }) => setSearchBarWidth(nativeEvent.layout.width)}>
               <View style={styles.searchBar}>
                 <ClearableSearchInput standalone
                   ref={searchInputRef}
@@ -2301,6 +2468,9 @@ export default function MapScreen() {
                       searchBlurTimeoutRef.current = null;
                     }
 
+                    // A new search starts without the previous selection and its sheet.
+                    setSelectedItemId(null);
+                    setSelectedExternalPlace(null);
                     setIsSearchFocused(true);
                   }}
                   accessibilityLabel="Stempelstellen und Parkplätze suchen"
@@ -2312,55 +2482,7 @@ export default function MapScreen() {
                 />
               </View>
 
-              {isSearchFocused &&
-              (localSearchResults.length > 0 ||
-                remoteSearchResults.length > 0 ||
-                isRemoteSearchLoading ||
-                remoteSearchError ||
-                showOfflineSearchHint || searchQuery.trim().length > 0) ? (
-                <View style={styles.searchResultsPopover}>
-                  {searchQuery.trim().length > 0 && localSearchResults.length === 0 && remoteSearchResults.length === 0 && !isRemoteSearchLoading && !remoteSearchError && !showOfflineSearchHint ? (
-                    <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Keine Treffer. Versuche eine andere Nummer oder einen Ortsnamen.</Text>
-                  ) : null}
-                  {localSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Kartenpunkte</Text> : null}
-                  {localSearchResults.map((item) => (
-                    <Pressable
-                      key={item.id}
-                      onPress={() => focusItemOnMap(item)}
-                      style={({ pressed }) => [styles.searchResultRow, pressed && styles.pressed]}>
-                      <Text numberOfLines={1} style={styles.searchResultTitle}>
-                        {item.title}
-                      </Text>
-                      <Text numberOfLines={1} style={styles.searchResultMeta}>
-                        {item.kind === 'parking' ? 'Parkplatz' : item.kind === 'visited-stamp' ? 'Besucht' : 'Unbesucht'}
-                      </Text>
-                    </Pressable>
-                  ))}
-                  {remoteSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Orte</Text> : null}
-                  {remoteSearchResults.map((place) => (
-                    <Pressable
-                      key={`external:${place.placeId}`}
-                      onPress={() => focusExternalPlaceOnMap(place)}
-                      style={({ pressed }) => [styles.searchResultRow, pressed && styles.pressed]}>
-                      <Text numberOfLines={1} style={styles.searchResultTitle}>
-                        {place.name}
-                      </Text>
-                      <Text numberOfLines={1} style={styles.searchResultMeta}>
-                        {place.formattedAddress || 'Ort'}
-                      </Text>
-                    </Pressable>
-                  ))}
-                  {isRemoteSearchLoading ? (
-                    <Text style={styles.searchStatusText}>Suche Orte...</Text>
-                  ) : null}
-                  {showOfflineSearchHint ? (
-                    <Text style={styles.searchStatusText}>Offline: nur lokale Treffer werden angezeigt.</Text>
-                  ) : null}
-                  {!isRemoteSearchLoading && remoteSearchError ? (
-                    <Text style={styles.searchStatusText}>{remoteSearchError}</Text>
-                  ) : null}
-                </View>
-              ) : null}
+              {Platform.OS === 'web' ? searchResults : null}
             </View>
             {isAuthenticated ? <GroupSelector testID="map-header-group-selector" /> : null}
           </View>
@@ -2396,9 +2518,11 @@ export default function MapScreen() {
           </View>
         </View>
 
-        {!isMapNorthUp ? (
-          <View style={[styles.compassControl, { top: topOverlayContentOffset }]}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Karte nach Norden ausrichten" onPress={handleResetNorthPress} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+        {Platform.OS !== 'web' ? searchResults : null}
+
+        {!isMapOrientationDefault ? (
+          <View style={[styles.compassControl, { top: topOverlayContentOffset }]} testID="map-orientation-reset">
+            <Pressable accessibilityRole="button" accessibilityLabel="Kartenausrichtung zurücksetzen" onPress={handleResetOrientationPress} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
               <Feather color="#2e3a2e" name="compass" size={18} />
             </Pressable>
           </View>
@@ -2408,7 +2532,7 @@ export default function MapScreen() {
           {Platform.OS !== 'web' && !selectedItem && !selectedExternalPlace ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Offline-Wanderkarten öffnen"
+              accessibilityLabel="Offline-Karten öffnen"
               onPress={() => router.push({
                 pathname: '/offline-maps',
                 params: { latitude: String(region.latitude), longitude: String(region.longitude) },
@@ -2526,7 +2650,9 @@ export default function MapScreen() {
         ) : null}
 
         {error && !data ? (
-          <View style={[styles.mapBanner, { bottom: sheetBottomOffset }]}>
+          <View
+            onLayout={(event) => setErrorBannerHeight(event.nativeEvent.layout.height)}
+            style={[styles.mapBanner, { bottom: sheetBottomOffset }]}>
             <Text style={styles.mapBannerTitle}>Karte konnte nicht geladen werden</Text>
             <Text style={styles.errorBannerBody}>{error.message}</Text>
           </View>
@@ -2552,124 +2678,133 @@ export default function MapScreen() {
       <Modal accessibilityLabel="Kartenfilter" animationType="fade" onRequestClose={() => setIsFilterOpen(false)} transparent visible={isFilterOpen}>
         <View style={styles.modalBackdrop}>
           <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={() => setIsFilterOpen(false)} style={StyleSheet.absoluteFill} />
-          <View style={[styles.filterPopover, { top: topOverlayContentOffset, width: filterPopoverWidth }]}>
-            <Text accessibilityRole="header" style={styles.filterTitle}>Kartenfilter</Text>
-
-
-            <StampCatalogFilters automatic bleed={FILTER_POPOVER_INSET} type={stampType} theme={stampTheme}
-              themes={[...new Set(stampItems.flatMap(item => item.themes))].sort()}
-              onTypeChange={setStampType} onThemeChange={setStampTheme} />
-            <Text style={styles.filterSectionLabel}>Status</Text>
-            <View style={styles.filterChipRow}>
-              {(isAuthenticated ? VISIT_FILTERS : VISIT_FILTERS.filter((filter) => filter.key === 'all')).map((filter) => {
-                const disabled = !showStamps;
-                const isActive = visitFilter === filter.key;
-
-                return (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isActive, disabled }}
-                    aria-pressed={isActive}
-                    disabled={disabled}
-                    key={filter.key}
-                    onPress={() => setVisitFilter(filter.key)}
-                    style={({ pressed }) => [
-                      styles.filterChip,
-                      isActive && styles.filterChipActive,
-                      disabled && styles.filterChipDisabled,
-                      pressed && !disabled && styles.pressed,
-                    ]}>
-                    <Text
-                      style={[
-                        styles.filterChipLabel,
-                        isActive && styles.filterChipLabelActive,
-                        disabled && styles.filterChipLabelDisabled,
-                      ]}>
-                      {filter.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            {isAuthenticated ? (
-              <>
-                <Text style={styles.filterSectionLabel}>Abzeichenziel</Text>
-                {goalAlbum.data ? (
-                  <StampFilterScroll surface={Design.color.surface} bleed={FILTER_POPOVER_INSET}>
-                    {[{ id: '', name: 'Kein Ziel' }, ...badgeGoalChoices].map((entry) => {
-                      const isActive = badgeGoalId === entry.id;
-                      return (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: isActive }}
-                          aria-pressed={isActive}
-                          key={entry.id || 'none'}
-                          onPress={() => {
-                            chooseBadgeGoal(entry.id);
-                            if (entry.id) setShowStamps(true);
-                          }}
-                          style={({ pressed }) => [styles.filterChip, isActive && styles.filterChipActive, pressed && styles.pressed]}>
-                          <Text style={[styles.filterChipLabel, isActive && styles.filterChipLabelActive]}>{entry.name}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </StampFilterScroll>
-                ) : (
+          <View testID="map-filter-area" pointerEvents="box-none" style={[styles.filterPopoverArea, {
+            top: topOverlayContentOffset, right: filterPopoverRight, bottom: insets.bottom + FILTER_POPOVER_BOTTOM_GAP, width: filterPopoverWidth,
+          }]}>
+            <View style={styles.filterPopover}>
+              <Text accessibilityRole="header" style={styles.filterTitle}>Kartenfilter</Text>
+              <ScrollView testID="map-filter-options" persistentScrollbar style={styles.filterBody} contentContainerStyle={styles.filterBodyContent}>
+                {searchQuery.trim() ? (
                   <Text style={styles.toggleHint}>
-                    {goalAlbum.error ? 'Abzeichen konnten nicht geladen werden.' : 'Abzeichen werden geladen …'}
+                    Suche „{searchQuery.trim()}“ ist noch aktiv. Die Filter gelten auch für Kartenpunkte in der Suche, nicht für Orte.
                   </Text>
-                )}
-                {badgeGoalId ? <Text style={styles.toggleHint}>Zeigt nur unbesuchte Stempelstellen, die zum Abzeichen fehlen.</Text> : null}
-              </>
-            ) : null}
+                ) : null}
+                <StampCatalogFilters automatic bleed={FILTER_POPOVER_INSET} type={stampType} theme={stampTheme}
+                  themes={[...new Set(stampItems.flatMap(item => item.themes))].sort()}
+                  onTypeChange={setStampType} onThemeChange={setStampTheme} />
+                <Text style={styles.filterSectionLabel}>Status</Text>
+                <View style={styles.filterChipRow}>
+                  {(isAuthenticated ? VISIT_FILTERS : VISIT_FILTERS.filter((filter) => filter.key === 'all')).map((filter) => {
+                    const disabled = !showStamps;
+                    const isActive = visitFilter === filter.key;
 
-            <Text style={styles.filterSectionLabel}>Inhalt</Text>
-            <View style={styles.toggleList}>
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityLabel="Stempelstellen anzeigen"
-                accessibilityState={{ checked: showStamps }}
-                aria-checked={showStamps}
-                {...checkableKeyboardProps(() => setShowStamps((current) => !current))}
-                onPress={() => setShowStamps((current) => !current)}
-                style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>
-                <Text style={styles.toggleLabel}>Stempel</Text>
-                <View style={[styles.togglePill, showStamps && styles.togglePillActive]}>
-                  <View style={[styles.toggleThumb, showStamps && styles.toggleThumbActive]} />
+                    return (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isActive, disabled }}
+                        aria-pressed={isActive}
+                        disabled={disabled}
+                        key={filter.key}
+                        onPress={() => setVisitFilter(filter.key)}
+                        style={({ pressed }) => [
+                          styles.filterChip,
+                          isActive && styles.filterChipActive,
+                          disabled && styles.filterChipDisabled,
+                          pressed && !disabled && styles.pressed,
+                        ]}>
+                        <Text
+                          style={[
+                            styles.filterChipLabel,
+                            isActive && styles.filterChipLabelActive,
+                            disabled && styles.filterChipLabelDisabled,
+                          ]}>
+                          {filter.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
-              </Pressable>
 
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityLabel="Parkplätze anzeigen"
-                accessibilityState={{ checked: showParking }}
-                aria-checked={showParking}
-                {...checkableKeyboardProps(() => setShowParking((current) => !current))}
-                onPress={() => setShowParking((current) => !current)}
-                style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>
-                <Text style={styles.toggleLabel}>Parkplätze</Text>
-                <View style={[styles.togglePill, showParking && styles.togglePillActive]}>
-                  <View style={[styles.toggleThumb, showParking && styles.toggleThumbActive]} />
+                {isAuthenticated ? (
+                  <>
+                    <Text style={styles.filterSectionLabel}>Abzeichenziel</Text>
+                    {goalAlbum.data ? (
+                      <StampFilterScroll surface={Design.color.surface} bleed={FILTER_POPOVER_INSET}>
+                        {[{ id: '', name: 'Kein Ziel' }, ...badgeGoalChoices].map((entry) => {
+                          const isActive = badgeGoalId === entry.id;
+                          return (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: isActive }}
+                              aria-pressed={isActive}
+                              key={entry.id || 'none'}
+                              onPress={() => {
+                                chooseBadgeGoal(entry.id);
+                                if (entry.id) setShowStamps(true);
+                              }}
+                              style={({ pressed }) => [styles.filterChip, isActive && styles.filterChipActive, pressed && styles.pressed]}>
+                              <Text style={[styles.filterChipLabel, isActive && styles.filterChipLabelActive]}>{entry.name}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </StampFilterScroll>
+                    ) : (
+                      <Text style={styles.toggleHint}>
+                        {goalAlbum.error ? 'Abzeichen konnten nicht geladen werden.' : 'Abzeichen werden geladen …'}
+                      </Text>
+                    )}
+                    {badgeGoalId ? <Text style={styles.toggleHint}>Zeigt nur unbesuchte Stempelstellen, die zum Abzeichen fehlen.</Text> : null}
+                  </>
+                ) : null}
+
+                <Text style={styles.filterSectionLabel}>Inhalt</Text>
+                <View style={styles.toggleList}>
+                  <Pressable
+                    accessibilityRole="switch"
+                    accessibilityLabel="Stempelstellen anzeigen"
+                    accessibilityState={{ checked: showStamps }}
+                    aria-checked={showStamps}
+                    {...checkableKeyboardProps(() => setShowStamps((current) => !current))}
+                    onPress={() => setShowStamps((current) => !current)}
+                    style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>
+                    <Text style={styles.toggleLabel}>Stempel</Text>
+                    <View style={[styles.togglePill, showStamps && styles.togglePillActive]}>
+                      <View style={[styles.toggleThumb, showStamps && styles.toggleThumbActive]} />
+                    </View>
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="switch"
+                    accessibilityLabel="Parkplätze anzeigen"
+                    accessibilityState={{ checked: showParking }}
+                    aria-checked={showParking}
+                    {...checkableKeyboardProps(() => setShowParking((current) => !current))}
+                    onPress={() => setShowParking((current) => !current)}
+                    style={({ pressed }) => [styles.toggleRow, pressed && styles.pressed]}>
+                    <Text style={styles.toggleLabel}>Parkplätze</Text>
+                    <View style={[styles.togglePill, showParking && styles.togglePillActive]}>
+                      <View style={[styles.toggleThumb, showParking && styles.toggleThumbActive]} />
+                    </View>
+                  </Pressable>
+
                 </View>
-              </Pressable>
-
-            </View>
-            <Text style={styles.toggleHint}>Nummer: Stempelstelle · P: Parkplatz</Text>
-            <View style={styles.filterActions}>
-              <Pressable accessibilityRole="button" accessibilityState={{ disabled: !canResetFilters }} disabled={!canResetFilters} onPress={resetFilters}
-                style={({ pressed }) => [styles.resetButton, !canResetFilters && styles.filterChipDisabled, pressed && styles.pressed]}>
-                <Text style={styles.resetLabel}>Alle Filter entfernen</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Kartenfilter schließen" onPress={() => setIsFilterOpen(false)}
-                style={({ pressed }) => [styles.filterDoneButton, pressed && styles.pressed]}>
-                <Text style={styles.filterDoneLabel}>Fertig</Text>
-              </Pressable>
+                <Text style={styles.toggleHint}>Nummer: Stempelstelle · P: Parkplatz</Text>
+              </ScrollView>
+              <View style={styles.filterActions}>
+                <Pressable accessibilityRole="button" accessibilityState={{ disabled: !canResetFilters }} disabled={!canResetFilters} onPress={resetFilters}
+                  style={({ pressed }) => [styles.resetButton, !canResetFilters && styles.filterChipDisabled, pressed && styles.pressed]}>
+                  <Text style={styles.resetLabel}>{searchQuery.trim() ? 'Alles zurücksetzen' : 'Alle Filter entfernen'}</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Kartenfilter schließen" onPress={() => setIsFilterOpen(false)}
+                  style={({ pressed }) => [styles.filterDoneButton, pressed && styles.pressed]}>
+                  <Text style={styles.filterDoneLabel}>Fertig</Text>
+                </Pressable>
+              </View>
             </View>
           </View>
         </View>
       </Modal>
-    </KeyboardViewport>
+    </View>
   );
 }
 
@@ -2727,7 +2862,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   emptyBannerButton: {
-    minHeight: 36,
+    minHeight: Design.touch,
     justifyContent: 'center',
     paddingHorizontal: 12,
     backgroundColor: BuddyColors.secondary,
@@ -2769,6 +2904,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 20,
     right: 20,
+    ...webCenteredBar,
     borderRadius: 18,
     paddingHorizontal: 16,
     paddingVertical: 14,
@@ -2792,13 +2928,16 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   topControls: {
-    maxWidth: 600,
+    maxWidth: FLOATING_BAR_MAX_WIDTH,
     position: 'absolute',
     left: 16,
     right: 16,
+    ...webCenteredBar,
     gap: 10,
   },
   primaryControlsRow: {
+    // Search results open over the refresh and filter buttons below.
+    zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -2885,7 +3024,7 @@ const styles = StyleSheet.create({
   },
   searchResultsPopover: {
     position: 'absolute',
-    top: 52,
+    top: SEARCH_RESULTS_TOP,
     left: 0,
     right: 0,
     backgroundColor: Design.color.surface,
@@ -2935,6 +3074,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
+    ...webCenteredBar,
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -3134,10 +3274,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(20,30,20,0.16)',
   },
-  filterPopover: {
+  filterPopoverArea: {
     position: 'absolute',
-    right: 16,
-    width: 300,
+  },
+  filterPopover: {
+    maxHeight: '100%',
     backgroundColor: Design.color.surface,
     borderRadius: 22,
     paddingHorizontal: FILTER_POPOVER_INSET,
@@ -3148,6 +3289,15 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.16,
     shadowRadius: 28,
     elevation: 6,
+  },
+  filterBody: {
+    flexGrow: 0,
+    flexShrink: 1,
+    marginHorizontal: -FILTER_POPOVER_INSET,
+  },
+  filterBodyContent: {
+    paddingHorizontal: FILTER_POPOVER_INSET,
+    gap: 12,
   },
   filterTitle: {
     color: Design.color.ink,

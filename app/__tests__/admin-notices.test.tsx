@@ -19,22 +19,22 @@ test("only active official defects can be removed after confirmation", async () 
     { ...defect, ID: "3", source: "community", status: "pending", message: "Bitte prüfen" },
     { ...defect, ID: "4", status: "removed", message: "Alter Hinweis" },
   ]);
-  render(
+  await render(
     <QueryClientProvider client={new QueryClient()}>
       <AdminNoticesPanel />
     </QueryClientProvider>,
   );
-  fireEvent.press(await screen.findByText("Defektmeldung entfernen"));
+  await fireEvent.press(await screen.findByText("Defektmeldung entfernen"));
   expect(screen.getByText("Freigeben")).toBeTruthy();
   expect(screen.getByText("Gesperrt")).toBeTruthy();
   expect(screen.queryByText("Alter Hinweis")).toBeNull();
-  fireEvent.press(screen.getByText("Abbrechen"));
+  await fireEvent.press(screen.getByText("Abbrechen"));
   expect(reviewStampNotice).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByText("Defektmeldung entfernen"));
-  fireEvent.press(screen.getByText("Entfernen bestätigen"));
+  await fireEvent.press(screen.getByText("Defektmeldung entfernen"));
+  await fireEvent.press(screen.getByText("Entfernen bestätigen"));
   await waitFor(() => expect(reviewStampNotice).toHaveBeenCalledWith("fixture", "1", "removed"));
   await screen.findByText("Meldung aktualisiert.");
-  fireEvent.press(screen.getByText("Archiv"));
+  await fireEvent.press(screen.getByText("Archiv"));
   expect(screen.getByText("Alter Hinweis")).toBeTruthy();
   expect(screen.queryByText("Defektmeldung entfernen")).toBeNull();
   expect(screen.queryByText("Freigeben")).toBeNull();

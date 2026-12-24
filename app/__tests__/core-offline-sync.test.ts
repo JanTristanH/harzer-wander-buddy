@@ -11,6 +11,7 @@ import {
   fetchSharedInactiveStampPois, fetchSharedParkingSpots, fetchSharedStampsOverview,
   invalidateStampCatalogQueries, queryKeys,
 } from '@/lib/queries';
+import { invalidateVisitQueries } from '@/lib/query-invalidation';
 
 jest.mock('@/lib/auth', () => ({ useAuth: jest.fn(), useIdTokenClaims: jest.fn() }));
 jest.mock('@/lib/api', () => ({
@@ -47,7 +48,8 @@ beforeEach(async () => {
   });
   (fetchProfileOverview as jest.Mock).mockResolvedValue({ stamps, friends: [] });
   (fetchAllPointsOfInterest as jest.Mock).mockResolvedValue([]);
-  (fetchTours as jest.Mock).mockResolvedValue(tours);
+  // A sync cancelled in one test may leave its one-time answer unused.
+  (fetchTours as jest.Mock).mockReset().mockResolvedValue(tours);
   (fetchTourPath as jest.Mock).mockResolvedValue([]);
   (fetchCurrentUserProfile as jest.Mock).mockResolvedValue(user);
 });
@@ -129,6 +131,38 @@ test('data older than fifteen minutes is refreshed despite the global infinite s
   await runCoreOfflineSync(params());
   expect(fetchStampboxes).toHaveBeenCalledTimes(2);
   expect(fetchTourPath).toHaveBeenCalledTimes(tours.length * 2);
+});
+
+test('a visit refreshes tours but only reloads changed or day-old paths', async () => {
+  const path = [{ rank: 1, travelTime: { positionString: '10;51;0;11;52;0;' } }];
+  const routed = tours.map((tour, index) => ({ ...tour, idListTravelTimes: `edge-${index}`, newStampCountForUser: 2 }));
+  (fetchTours as jest.Mock).mockResolvedValue(routed);
+  (fetchTourPath as jest.Mock).mockResolvedValue(path);
+  await runCoreOfflineSync(params());
+  expect(fetchTourPath).toHaveBeenCalledTimes(tours.length);
+
+  (fetchTourPath as jest.Mock).mockClear();
+  const visited = routed.map((tour, index) => ({
+    ...tour, newStampCountForUser: 1, ...(index === 0 ? { idListTravelTimes: 'edge-new' } : {}),
+  }));
+  (fetchTours as jest.Mock).mockResolvedValue(visited);
+  await invalidateVisitQueries(client);
+  await runCoreOfflineSync(params());
+  expect((fetchTourPath as jest.Mock).mock.calls).toEqual([['token', 'tour-0']]);
+  expect(client.getQueryData(queryKeys.tourDetail('alice', 'tour-1'))).toEqual({ tour: visited[1], path });
+
+  (fetchTourPath as jest.Mock).mockClear();
+  const dayOldKey = queryKeys.tourDetail('alice', 'tour-2');
+  client.setQueryData(dayOldKey, client.getQueryData(dayOldKey), { updatedAt: Date.now() - 23.9 * 60 * 60 * 1000 });
+  await invalidateVisitQueries(client);
+  await runCoreOfflineSync(params());
+  expect(fetchTourPath).not.toHaveBeenCalled();
+
+  // Reuse must not renew the age of the path.
+  const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 20 * 60 * 1000);
+  await runCoreOfflineSync(params());
+  now.mockRestore();
+  expect((fetchTourPath as jest.Mock).mock.calls).toEqual([['token', 'tour-2']]);
 });
 
 test('tour geometry preload has bounded concurrency', async () => {
@@ -321,7 +355,7 @@ test('sync resuming while catalog invalidation is underway cannot republish pre-
   expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp')?.name).toBe('Brocken');
 
   // Defer the startup metadata read, then resolve it and start catalog invalidation on the same turn.
-  const getItemSpy = jest.spyOn(AsyncStorage, 'getItem').mockImplementationOnce(
+  (AsyncStorage.getItem as jest.Mock).mockImplementationOnce(
     () => new Promise((resolve) => { releaseMetadata = resolve; })
   );
   const pendingSync = runCoreOfflineSync(params());
@@ -339,6 +373,29 @@ test('sync resuming while catalog invalidation is underway cannot republish pre-
 
   expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp')?.name).toBe('Renamed');
   expect(client.getQueryState(poiKey)?.isInvalidated).toBe(false);
-  getItemSpy.mockRestore();
   unsub();
+});
+
+test('single lost requests neither stop the other offline data nor repeat it in the next run', async () => {
+  (fetchFriendsOverview as jest.Mock).mockRejectedValueOnce(new TypeError('Network request failed'));
+  (fetchTourPath as jest.Mock).mockRejectedValueOnce(new TypeError('Network request failed'));
+  await expect(runCoreOfflineSync(params())).rejects.toThrow('Network request failed');
+  const saved = () => tours.filter(tour => client.getQueryData(queryKeys.tourDetail('alice', tour.ID)));
+  expect(saved()).toHaveLength(tours.length - 1);
+  expect(client.getQueryData(queryKeys.pointsOfInterest('alice'))).toBeDefined();
+  expect(await AsyncStorage.getItem(metadataKey)).toBeNull();
+
+  await runCoreOfflineSync(params());
+  expect(saved()).toHaveLength(tours.length);
+  expect(client.getQueryData(queryKeys.profileOverview('alice'))).toBeDefined();
+  expect(fetchTourPath).toHaveBeenCalledTimes(tours.length + 1);
+  expect(fetchStampboxes).toHaveBeenCalledTimes(1);
+  expect(await AsyncStorage.getItem(metadataKey)).not.toBeNull();
+});
+
+test('stops loading tours when the connection is gone', async () => {
+  (fetchTours as jest.Mock).mockResolvedValue(Array.from({ length: 50 }, (_, index) => ({ ID: `tour-${index}`, name: 'Tour' })));
+  (fetchTourPath as jest.Mock).mockRejectedValue(new TypeError('Network request failed'));
+  await expect(runCoreOfflineSync(params())).rejects.toThrow('Network request failed');
+  expect((fetchTourPath as jest.Mock).mock.calls.length).toBeLessThanOrEqual(4);
 });

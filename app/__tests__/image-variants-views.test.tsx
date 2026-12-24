@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { Image } from 'expo-image';
+import { Dimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import ParkingDetailScreen from '@/app/parking/[id]';
@@ -21,11 +22,6 @@ const mockRouter = {
   replace: jest.fn(),
   setParams: jest.fn(),
 };
-const mockNavigation = {
-  canGoBack: () => true,
-  addListener: () => jest.fn(),
-  setOptions: jest.fn(),
-};
 const mockQueryClient = {
   getQueriesData: () => [],
   setQueryData: jest.fn(),
@@ -40,18 +36,18 @@ const mockStretchyHeader = {
   onScrollEndDrag: jest.fn(),
 };
 
+jest.mock('@/lib/offline-map-storage', () => ({ listOfflineMaps: async () => [] }));
 jest.mock('@/lib/config', () => ({
   appConfig: { backendUrl: 'http://localhost:4004', authMode: 'basic' },
 }));
 jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
-  useNavigation: () => mockNavigation,
+  usePreventRemove: () => jest.fn(),
   useLocalSearchParams: () => mockParams,
 }));
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => mockNavigation,
-  usePreventRemove: jest.fn(),
+jest.mock('expo-router/react-navigation', () => ({
+  useIsFocused: () => true,
 }));
 jest.mock('@tanstack/react-query', () => ({
   useQueryClient: () => mockQueryClient,
@@ -73,15 +69,19 @@ jest.mock('react-native-markdown-display', () => {
     return React.createElement(Text, null, children);
   };
 });
-jest.mock('react-native-gesture-handler', () => ({
-  GestureDetector: ({ children }: { children: React.ReactNode }) => children,
-}));
+jest.mock('react-native-gesture-handler', () => {
+  const gesture = new Proxy({}, { get: (_target, _key, receiver) => () => receiver });
+  return {
+    Gesture: { Pan: () => gesture, Native: () => gesture, Simultaneous: () => gesture },
+    GestureDetector: ({ children }: { children: React.ReactNode }) => children,
+  };
+});
 jest.mock('react-native-reanimated', () => {
   const React = require('react');
   const mock = require('react-native-reanimated/mock');
   return {
     ...mock,
-    useSharedValue: (initial: unknown) => React.useRef({ value: initial }).current,
+    useSharedValue: (initial: unknown) => React.useRef(mock.useSharedValue(initial)).current,
     useReducedMotion: () => false,
   };
 });
@@ -112,7 +112,6 @@ jest.mock('@/components/group-selector', () => ({ GroupSelector: () => null }));
 jest.mock('@/components/group-stamp-dialog', () => ({ GroupStampDialog: () => null }));
 jest.mock('@/components/detail-overflow-menu', () => ({ DetailOverflowMenu: () => null }));
 jest.mock('@/components/friends-list', () => ({ FriendsList: () => null }));
-jest.mock('@/components/stamp-note-section', () => ({ StampNoteSection: () => null }));
 jest.mock('@/components/stamp-notices-section', () => ({ StampNoticesSection: () => null }));
 jest.mock('@/components/current-position-distance-section', () => ({
   CurrentPositionDistanceSection: () => null,
@@ -324,6 +323,8 @@ jest.mock('@/lib/queries', () => ({
     stampDetail: (id: string) => ['stamp', id],
     mapData: () => ['map'],
   },
+  useStampBookletsQuery: () => ({ data: undefined }),
+  useStampVisitsByBookletQuery: () => ({ data: undefined }),
   useProfileOverviewQuery: () => MOCK_PROFILE_QUERY,
   useUserProfileOverviewQuery: () => MOCK_USER_PROFILE_QUERY,
   useParkingDetailQuery: () => MOCK_PARKING_QUERY,
@@ -340,9 +341,9 @@ function renderWithSafeArea(element: React.ReactElement) {
   return render(<SafeAreaProvider initialMetrics={INITIAL_METRICS}>{element}</SafeAreaProvider>);
 }
 
-function getAttachmentImageSources(tree: ReturnType<typeof render>) {
+function getAttachmentImageSources(tree: Awaited<ReturnType<typeof render>>) {
   return tree
-    .UNSAFE_getAllByType(Image)
+    .container.queryAll((node) => Boolean(node.props.source))
     .map((node) => node.props.source)
     .filter(
       (source): source is { uri: string; cacheKey: string; headers?: Record<string, string> } =>
@@ -350,8 +351,8 @@ function getAttachmentImageSources(tree: ReturnType<typeof render>) {
     );
 }
 
-test('ProfileTimelineScreen requests 128px attachment thumbnails with AVIF/WebP Accept header', () => {
-  const tree = renderWithSafeArea(<ProfileTimelineScreen />);
+test('ProfileTimelineScreen requests 128px attachment thumbnails with AVIF/WebP Accept header', async () => {
+  const tree = await renderWithSafeArea(<ProfileTimelineScreen />);
   const sources = getAttachmentImageSources(tree);
 
   expect(sources).toEqual([
@@ -363,8 +364,8 @@ test('ProfileTimelineScreen requests 128px attachment thumbnails with AVIF/WebP 
   ]);
 });
 
-test('ParkingDetailScreen requests 1024px hero and 128px neighbor thumbnails', () => {
-  const tree = renderWithSafeArea(<ParkingDetailScreen />);
+test('ParkingDetailScreen requests 1024px hero and 128px neighbor thumbnails', async () => {
+  const tree = await renderWithSafeArea(<ParkingDetailScreen />);
   const sources = getAttachmentImageSources(tree);
 
   expect(sources).toEqual([
@@ -381,8 +382,30 @@ test('ParkingDetailScreen requests 1024px hero and 128px neighbor thumbnails', (
   ]);
 });
 
-test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel, and 128px neighbor thumbnails', () => {
-  const tree = renderWithSafeArea(<StampDetailScreen />);
+test('StampDetailScreen swipes only own photos and counts nearby photos separately', async () => {
+  const stamp: Record<string, unknown> = MOCK_STAMP_QUERY.data.stamp;
+  stamp.photos = [{ url: 'https://example.org/own-2.jpg', caption: 'Zweites Foto' }];
+  try {
+    const tree = await renderWithSafeArea(<StampDetailScreen />);
+    expect(tree.getAllByLabelText(/^Foto \d von \d ansehen$/)).toHaveLength(2);
+    await fireEvent.press(tree.getByLabelText('Foto 2 von 2 ansehen'));
+    expect(tree.getAllByText('2 / 2')).toHaveLength(1);
+    await fireEvent.scroll(tree.getByLabelText('Foto der Stempelstelle'), {
+      nativeEvent: {
+        contentOffset: { x: 2 * Dimensions.get('window').width, y: 0 },
+        contentSize: { width: 3 * Dimensions.get('window').width, height: 800 },
+        layoutMeasurement: { width: Dimensions.get('window').width, height: 800 },
+      },
+    });
+    expect(tree.getByText('1 / 1')).toBeTruthy();
+    expect(tree.queryByText('3 / 3')).toBeNull();
+  } finally {
+    delete stamp.photos;
+  }
+});
+
+test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel, and 128px neighbor thumbnails', async () => {
+  const tree = await renderWithSafeArea(<StampDetailScreen />);
   const initialSources = getAttachmentImageSources(tree);
 
   expect(initialSources).toEqual([
@@ -398,7 +421,7 @@ test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel,
     },
   ]);
 
-  fireEvent.press(tree.getByLabelText('Fotos ansehen'));
+  await fireEvent.press(tree.getByLabelText('Fotos ansehen'));
 
   const carouselSources = getAttachmentImageSources(tree);
   expect(carouselSources.filter((s) => s.uri.includes('stamp-hero'))).toEqual([
@@ -415,57 +438,103 @@ test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel,
   ]);
 });
 
-test('StampDetailScreen reserves space for previous visits while showing placeholder data', () => {
-  const loaded = renderWithSafeArea(<StampDetailScreen />);
-  expect(loaded.queryByText('Meine bisherigen Besuche')).toBeNull();
-  loaded.unmount();
+test('StampDetailScreen reserves space for previous visits while showing placeholder data', async () => {
+  const loaded = await renderWithSafeArea(<StampDetailScreen />);
+  expect(loaded.queryByText('Meine bisherigen Besuche', { includeHiddenElements: true })).toBeNull();
+  await loaded.unmount();
 
   Object.assign(MOCK_STAMP_QUERY, { isFetching: true, isPlaceholderData: true });
   try {
-    const placeholder = renderWithSafeArea(<StampDetailScreen />);
+    const placeholder = await renderWithSafeArea(<StampDetailScreen />);
+    await fireEvent.press(placeholder.getByRole('tab', { name: 'Meine Besuche' }));
     expect(placeholder.getByText('Meine bisherigen Besuche')).toBeTruthy();
     // Hidden sample text sizes the skeletons like the real "Bearbeiten" pill and visit date.
     expect(placeholder.getByText('Bearbeiten', { includeHiddenElements: true })).toBeTruthy();
     expect(placeholder.queryByText('Bearbeiten')).toBeNull();
     // Without a visit count from the list data, reserve one row.
     expect(placeholder.getAllByTestId('visit-skeleton', { includeHiddenElements: true })).toHaveLength(1);
-    placeholder.unmount();
+    await placeholder.unmount();
 
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { myVisitCount: 3 });
-    const severalVisits = renderWithSafeArea(<StampDetailScreen />);
+    const severalVisits = await renderWithSafeArea(<StampDetailScreen />);
     expect(severalVisits.getAllByTestId('visit-skeleton', { includeHiddenElements: true })).toHaveLength(3);
-    severalVisits.unmount();
+    await severalVisits.unmount();
 
     // The detail loads at most 200 visits, so the skeleton never reserves more rows than it shows.
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { myVisitCount: 201 });
-    const manyVisits = renderWithSafeArea(<StampDetailScreen />);
+    const manyVisits = await renderWithSafeArea(<StampDetailScreen />);
     expect(manyVisits.getAllByTestId('visit-skeleton', { includeHiddenElements: true })).toHaveLength(200);
-    manyVisits.unmount();
+    await manyVisits.unmount();
 
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { hasVisited: false });
-    const notVisited = renderWithSafeArea(<StampDetailScreen />);
-    expect(notVisited.queryByText('Meine bisherigen Besuche')).toBeNull();
-    notVisited.unmount();
+    const notVisited = await renderWithSafeArea(<StampDetailScreen />);
+    await fireEvent.press(notVisited.getByRole('tab', { name: 'Meine Besuche' }));
+    expect(notVisited.getByText('Noch kein Besuch gestempelt.')).toBeTruthy();
+    expect(notVisited.queryByTestId('visit-skeleton', { includeHiddenElements: true })).toBeNull();
+    await notVisited.unmount();
   } finally {
     Object.assign(MOCK_STAMP_QUERY, { isFetching: false, isPlaceholderData: false });
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { hasVisited: true, myVisitCount: undefined });
   }
 });
 
-test('StampDetailScreen shows umlaut-correct fallback texts when the stamp has no description', () => {
+test('StampDetailScreen shows umlaut-correct fallback texts when the stamp has no description', async () => {
   const originalDescription = MOCK_STAMP_QUERY.data.stamp.description;
   try {
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { description: '' });
-    const tree = renderWithSafeArea(<StampDetailScreen />);
+    const tree = await renderWithSafeArea(<StampDetailScreen />);
     expect(tree.getByText('Keine Beschreibung für diese Stempelstelle verfügbar.')).toBeTruthy();
+    await fireEvent.press(tree.getByRole('tab', { name: 'Meine Besuche' }));
     expect(tree.getByText('Noch keine Freundesbesuche für diese Stelle.')).toBeTruthy();
   } finally {
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { description: originalDescription });
   }
 });
 
-test('TourDetailScreen requests 128px waypoint artwork thumbnails', () => {
-  const tree = renderWithSafeArea(<TourDetailScreen />);
+test('StampDetailScreen keeps an unsaved note draft and visit editing when switching tabs', async () => {
+  Object.assign(MOCK_STAMP_QUERY.data, { myVisits: [{ ID: 'visit-1', visitedAt: '2026-04-10T10:00:00Z' }] });
+  try {
+    const tree = await renderWithSafeArea(<StampDetailScreen />);
+    await fireEvent.press(tree.getByRole('tab', { name: 'Meine Besuche' }));
+    await fireEvent.press(tree.getByText('Bearbeiten'));
+    await fireEvent.changeText(tree.getByPlaceholderText(/Deine persönliche Notiz/), 'Schöner Ausblick');
+
+    await fireEvent.press(tree.getByRole('tab', { name: 'Übersicht' }));
+    expect(tree.getByText('Auf dem Brocken')).toBeTruthy();
+    expect(tree.queryByDisplayValue('Schöner Ausblick')).toBeNull();
+
+    await fireEvent.press(tree.getByRole('tab', { name: 'Meine Besuche' }));
+    expect(tree.getByDisplayValue('Schöner Ausblick')).toBeTruthy();
+    expect(tree.getByText('Fertig')).toBeTruthy();
+  } finally {
+    Object.assign(MOCK_STAMP_QUERY.data, { myVisits: [] });
+  }
+});
+
+test('guests get one sign-in hint and no tabs or locked sections', async () => {
+  Object.assign(MOCK_AUTH, { isAuthenticated: false, accessToken: null });
+  try {
+    const stamp = await renderWithSafeArea(<StampDetailScreen />);
+    expect(stamp.getByText('Auf dem Brocken')).toBeTruthy();
+    expect(stamp.getAllByText(/angemeldet|melde dich an/i)).toHaveLength(1);
+    expect(stamp.queryByRole('tab')).toBeNull();
+    expect(stamp.queryByText('Stempel in der Nähe')).toBeNull();
+    // The bottom bar already offers the sign-in action.
+    expect(stamp.queryByText('Anmelden')).toBeNull();
+    await stamp.unmount();
+
+    const parking = await renderWithSafeArea(<ParkingDetailScreen />);
+    expect(parking.getAllByText(/angemeldet|melde dich an/i)).toHaveLength(1);
+    expect(parking.getAllByText('Anmelden')).toHaveLength(1);
+    expect(parking.queryByText('Stempel in der Nähe')).toBeNull();
+  } finally {
+    Object.assign(MOCK_AUTH, { isAuthenticated: true, accessToken: 'test-token' });
+  }
+});
+
+test('TourDetailScreen requests 128px waypoint artwork thumbnails', async () => {
+  const tree = await renderWithSafeArea(<TourDetailScreen />);
+  await fireEvent.press(await tree.findByLabelText(/ • /));
   const sources = getAttachmentImageSources(tree);
 
   expect(sources.length).toBeGreaterThanOrEqual(1);

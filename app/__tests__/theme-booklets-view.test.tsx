@@ -11,8 +11,8 @@ const collection: ThemeCatalogItem = {
     { stampId: 'special', number: '9901', name: 'Jungborn', stampType: 'special', required: true, visited: false },
   ],
 };
-test('keeps cached collections visible when refreshing fails', () => {
-  const view = render(<ThemeBookletsView collections={[collection]} error="Aktualisierung fehlgeschlagen" onStampPress={() => {}} onRefresh={() => {}} />);
+test('keeps cached collections visible when refreshing fails', async () => {
+  const view = await render(<ThemeBookletsView collections={[collection]} error="Aktualisierung fehlgeschlagen" onStampPress={() => {}} onRefresh={() => {}} />);
   expect(view.getByText('Harzer Grenzweg')).toBeTruthy();
   expect(view.getByRole('alert')).toBeTruthy();
 });

@@ -11,7 +11,7 @@ const server = cds.test('serve', 'all', '--in-memory');
 test('saving a tour returns ordered, expanded geometry for existing legs and repeated stops', async () => {
   await server;
   const db = await cds.connect.to('db');
-  const { Tours, Stampboxes, TravelTimes, ExternalUsers } = db.entities('hwb.db');
+  const { Tours, Stampboxes, TravelTimes, ExternalUsers } = cds.entities('hwb.db');
   const tourId = randomUUID();
   const a = randomUUID();
   const b = randomUUID();

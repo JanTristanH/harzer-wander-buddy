@@ -1,3 +1,4 @@
+import { IconSwap } from '@/components/ui/feedback';
 import { DialogCard, MotionButton } from '@/components/ui/motion';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import Feather from '@expo/vector-icons/Feather';
@@ -344,11 +345,11 @@ export function GroupStampDialog({
                         isSelected && styles.checkboxSelected,
                         !isAllowed && styles.checkboxDisabled,
                       ]}>
-                      {isSelected ? (
-                        <Feather color="#FFFFFF" name="check" size={15} />
-                      ) : !isAllowed ? (
-                        <Feather color="#98A398" name="lock" size={13} />
-                      ) : null}
+                      <IconSwap
+                        color={isAllowed ? '#FFFFFF' : '#98A398'}
+                        name={isSelected ? 'check' : isAllowed ? null : 'lock'}
+                        size={isAllowed ? 15 : 13}
+                      />
                     </View>
                   </Pressable>
                 );
@@ -382,9 +383,7 @@ export function GroupStampDialog({
                 styles.checkbox,
                 shouldIncludeCurrentUser && styles.checkboxSelected,
               ]}>
-              {shouldIncludeCurrentUser ? (
-                <Feather color="#FFFFFF" name="check" size={15} />
-              ) : null}
+              <IconSwap color="#FFFFFF" name={shouldIncludeCurrentUser ? 'check' : null} size={15} />
             </View>
             <View style={styles.memberCopy}>
               <Text
@@ -453,12 +452,12 @@ export function GroupStampDialog({
 
 const styles = StyleSheet.create({
   modalOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
   modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(30, 42, 30, 0.42)',
   },
   modalCard: {
@@ -503,9 +502,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#F0E9DD',
     borderRadius: 9,
-    height: 32,
+    height: 48,
     justifyContent: 'center',
-    width: 32,
+    width: 48,
   },
   description: {
     color: '#667466',
@@ -640,7 +639,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     justifyContent: 'center',
-    minHeight: 42,
+    minHeight: 48,
     paddingHorizontal: 15,
     paddingVertical: 10,
   },
@@ -656,7 +655,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#2E6B4B',
     borderRadius: 999,
     justifyContent: 'center',
-    minHeight: 42,
+    minHeight: 48,
     minWidth: 134,
     paddingHorizontal: 18,
     paddingVertical: 10,

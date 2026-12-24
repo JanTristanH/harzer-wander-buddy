@@ -38,27 +38,51 @@ test.each([
   Platform.OS = platform;
   try {
     mockFit.mockClear();
-    render(<TourRouteMap route={route} points={[]} stampsById={new Map()} fullHeight sheetHeight={330} animate={false} />);
+    await render(<TourRouteMap route={route} points={[]} stampsById={new Map()} fullHeight sheetHeight={330} animate={false} />);
     const map = screen.getByTestId('map');
-    const ready = () => fireEvent(map, 'mapReady');
-    const layout = (width = 360) => fireEvent(map, 'layout', { nativeEvent: { layout: { height: 600, width } } });
-    layout(0);
+    const ready = async () => await fireEvent(map, 'mapReady');
+    const layout = async (width = 360) => await fireEvent(map, 'layout', { nativeEvent: { layout: { height: 600, width } } });
+    await layout(0);
     const steps = first === 'ready' ? [ready, layout] : [layout, ready];
-    steps[0]();
+    await steps[0]();
     await act(async () => jest.advanceTimersByTime(50));
     expect(mockFit).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText('Ganze Route anzeigen'));
+    await fireEvent.press(screen.getByLabelText('Ganze Route anzeigen'));
     expect(mockFit).not.toHaveBeenCalled();
-    steps[1]();
+    await steps[1]();
     await act(async () => jest.advanceTimersByTime(50));
     expect(mockFit).toHaveBeenCalledTimes(1);
     expect(map.props.mapPadding.bottom).toBe(330);
     expect(mockFit.mock.calls[0][1].edgePadding.bottom).toBe(bottom);
-    fireEvent.press(screen.getByLabelText('Ganze Route anzeigen'));
+    await fireEvent.press(screen.getByLabelText('Ganze Route anzeigen'));
     expect(mockFit).toHaveBeenCalledTimes(2);
   } finally {
     Platform.OS = os;
     jest.useRealTimers();
+  }
+});
+
+test.each([
+  ['ios', 300, 2],
+  ['web', 300, 1],
+  // Before the first layout the sheet can be taller than the map.
+  ['ios', 700, 1],
+] as const)('%s scales arrows to the map area above a %i px sheet', async (platform, sheetHeight, scale) => {
+  const os = Platform.OS;
+  Platform.OS = platform;
+  try {
+    await render(<TourRouteMap route={route} points={[]} stampsById={new Map()} fullHeight sheetHeight={sheetHeight} animate={false} />);
+    const map = screen.getByTestId('map');
+    await fireEvent(map, 'layout', { nativeEvent: { layout: { height: 600, width: 360 } } });
+    await fireEvent(map, 'regionChangeComplete', { latitudeDelta: 0.02 });
+    const arrow = map.queryAll((node) => node.props.zIndex === 1)[0];
+    const [left, , right] = arrow.props.coordinates;
+    const longitudeScale = Math.cos(51.7 * Math.PI / 180);
+    // The open side of a chevron is 13 px wide.
+    expect(Math.hypot(left.latitude - right.latitude, (left.longitude - right.longitude) * longitudeScale))
+      .toBeCloseTo(13 * scale * 0.02 / 600, 7);
+  } finally {
+    Platform.OS = os;
   }
 });
 
@@ -71,29 +95,29 @@ test('sheet changes preserve a manually moved camera until an explicit fit or ro
       <TourRouteMap route={{ ...route, id }} points={[]} stampsById={new Map()} fullHeight
         sheetHeight={height} animate={false} onShowRoute={height === 330 ? collapse : undefined} />
     );
-    const { rerender } = render(view(330));
+    const { rerender } = await render(view(330));
     const map = screen.getByTestId('map');
-    const flush = () => act(async () => { jest.advanceTimersByTime(50); });
-    fireEvent(map, 'mapReady');
-    fireEvent(map, 'layout', { nativeEvent: { layout: { height: 420, width: 360 } } });
+    const flush = async () => await act(async () => { jest.advanceTimersByTime(50); });
+    await fireEvent(map, 'mapReady');
+    await fireEvent(map, 'layout', { nativeEvent: { layout: { height: 420, width: 360 } } });
     await flush();
     expect(mockFit).not.toHaveBeenCalled();
-    fireEvent(map, 'layout', { nativeEvent: { layout: { height: 600, width: 360 } } });
+    await fireEvent(map, 'layout', { nativeEvent: { layout: { height: 600, width: 360 } } });
     await flush();
     expect(mockFit).toHaveBeenCalledTimes(1);
-    fireEvent(map, 'regionChangeComplete', { latitudeDelta: 0.003 });
+    await fireEvent(map, 'regionChangeComplete', { latitudeDelta: 0.003 });
     for (const height of [167, 193, 330]) {
-      rerender(view(height));
+      await rerender(view(height));
       await flush();
       expect(map.props.mapPadding.bottom).toBe(height);
       expect(mockFit).toHaveBeenCalledTimes(1);
     }
-    fireEvent.press(screen.getByLabelText('Ganze Route anzeigen'));
+    await fireEvent.press(screen.getByLabelText('Ganze Route anzeigen'));
     expect(collapse).toHaveBeenCalledTimes(1);
-    rerender(view(167));
+    await rerender(view(167));
     await flush();
     expect(mockFit).toHaveBeenCalledTimes(2);
-    rerender(view(167, 'b'));
+    await rerender(view(167, 'b'));
     await flush();
     expect(mockFit).toHaveBeenCalledTimes(3);
   } finally {
@@ -101,12 +125,12 @@ test('sheet changes preserve a manually moved camera until an explicit fit or ro
   }
 });
 
-test('guest stamp stops use the same pin image and anchor as the main map', () => {
+test('guest stamp stops use the same pin image and anchor as the main map', async () => {
   const points = [
     { ID: 'a', name: 'Stempel 205', poiType: 'stamp', stampNumber: '205', latitude: 51.7, longitude: 10.6 },
     { ID: 'b', name: 'Sonderstempel', poiType: 'stamp', stampNumber: '9900', latitude: 51.72, longitude: 10.61 },
   ] as React.ComponentProps<typeof TourRouteMap>['points'];
-  render(<TourRouteMap route={route} points={points} stampsById={new Map()} animate={false} />);
+  await render(<TourRouteMap route={route} points={points} stampsById={new Map()} animate={false} />);
   const stamp = screen.getByLabelText('Stempel 205');
   expect(stamp.props.image).toBe(getPreGeneratedMapMarkerImageSource({ kind: 'open-stamp', label: '205' }));
   expect(screen.getByLabelText('Sonderstempel').props.image)

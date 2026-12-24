@@ -25,12 +25,12 @@ jobs:
     if: needs.changes.outputs.static == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: |
             app
             scripts
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -40,7 +40,7 @@ jobs:
       - run: npx jest --config jest.config.js __tests__/static-website.test.ts --runInBand --watchman=false
         working-directory: app
       - run: node scripts/build-static-website.mjs /tmp/expo-static-website
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: real-expo-static-website
           path: /tmp/expo-static-website

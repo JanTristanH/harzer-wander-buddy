@@ -1,8 +1,8 @@
 import { BookletScanner } from '@/components/booklet-scanner';
-import { useIsFocused, useScrollToTop } from '@react-navigation/native';
+import { useIsFocused, useScrollToTop } from 'expo-router/react-navigation';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Platform, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
 import { LegalLinks } from '@/components/legal-links';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
@@ -24,7 +24,7 @@ import {
 } from '@/lib/haptics-preferences';
 import { OFFLINE_REFRESH_MESSAGE } from '@/lib/offline-write';
 import { buildTimelinePreview } from '@/lib/profile-timeline';
-import { usePendingNoticeBadge, useProfileOverviewQuery } from '@/lib/queries';
+import { usePendingNoticeBadge, useProfileOverviewQuery, useStampBookletsQuery } from '@/lib/queries';
 
 type StampFilter = 'visited' | 'missing' | 'all';
 type ProfileClaims = {
@@ -44,7 +44,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
   const { isAdmin, isResolved } = useAdminAccess();
   const claims = useIdTokenClaims<ProfileClaims & { sub?: string }>();
   const focused = useIsFocused();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   useScrollToTop(scrollRef);
   const pendingNoticeBadge = usePendingNoticeBadge(isAdmin && isResolved && focused);
   const matchingCurrentUserProfile =
@@ -53,6 +53,8 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const [hapticStrength, setHapticStrength] = useState<HapticStrength>(DEFAULT_HAPTIC_STRENGTH);
   const { data, error, isFetching, isPending, isPlaceholderData, refetch } = useProfileOverviewQuery();
+  const { data: booklets } = useStampBookletsQuery();
+  const primaryBooklet = booklets && booklets.length > 1 ? booklets.find((booklet) => booklet.isPrimary) : undefined;
   const blockingError = !data ? error : null;
 
   React.useEffect(() => {
@@ -109,11 +111,16 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
     const isVisitedEmptyState = activeStampFilter === 'visited' && data.visitedCount === 0;
     const timelinePreview = buildTimelinePreview(data.stampings);
     const timelineTargetUserId = claims?.sub || 'self';
+    const bookletsButton = {
+      key: 'booklets', tab: 'stamps' as const, icon: 'book' as const, label: 'Meine Hefte',
+      hint: primaryBooklet ? `${booklets?.length} Hefte · Primär: ${primaryBooklet.name}` : 'Optional: weitere Stempelhefte führen',
+      onPress: () => router.push('/booklets' as never),
+    };
 
     return {
       mode: 'self',
       name: profileName,
-      subtitle: '',
+      subtitle: primaryBooklet ? `Fortschritt aus „${primaryBooklet.name}“` : '',
       headerAction: {
         type: 'edit',
         label: 'Profil bearbeiten',
@@ -135,8 +142,6 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
       timeline: {
         thisWeek: timelinePreview.thisWeek,
         thisMonth: timelinePreview.thisMonth,
-        weekEmptyText: 'Diese Woche gab es noch keine Besuche.',
-        monthEmptyText: 'In diesem Monat gab es noch keine Besuche.',
         onOpenAll: () =>
           router.push(`/profile/timeline/${encodeURIComponent(timelineTargetUserId)}` as never),
       },
@@ -181,16 +186,20 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
       refreshHint: isFetching && !isPending ? 'Aktualisiere Daten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
       footerButtons: [
-        ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', icon: 'download-cloud' as const, label: 'Offline-Wanderkarten',
+        ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', tab: 'settings' as const, icon: 'download-cloud' as const, label: 'Offline-Karten',
           onPress: () => router.push('/offline-maps' as never) }] : []),
-        { key: 'booklet-scan', icon: 'camera' as const, label: 'Stempelheft per Kamera erfassen', onPress: () => setScanning(true) },
-        { key: 'theme-booklets', icon: 'book-open' as const, label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },
-        { key: 'privacy', icon: 'shield' as const, label: 'Konto und Datenschutz', onPress: () => router.push('/account-privacy' as never) },
-        { key: 'legal', icon: 'file-text' as const, label: 'Impressum und Rechtliches', onPress: () => router.push('/legal/imprint' as never) },
+        ...(primaryBooklet ? [bookletsButton] : []),
+        { key: 'booklet-scan', tab: 'stamps' as const, icon: 'camera' as const, label: 'Stempelheft per Kamera erfassen', onPress: () => setScanning(true) },
+        { key: 'theme-booklets', tab: 'stamps' as const, icon: 'book-open' as const, label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },
+        // Most people have one booklet: offered last and marked as optional.
+        ...(primaryBooklet ? [] : [bookletsButton]),
+        { key: 'privacy', tab: 'settings' as const, icon: 'shield' as const, label: 'Konto und Datenschutz', onPress: () => router.push('/account-privacy' as never) },
+        { key: 'legal', tab: 'settings' as const, icon: 'file-text' as const, label: 'Impressum und Rechtliches', onPress: () => router.push('/legal/imprint' as never) },
         ...(isAdmin
           ? [
               {
-                key: 'admin', icon: 'settings' as const,
+                // Stays on the first tab so the badge for open notices is visible right away.
+                key: 'admin', tab: 'overview' as const, icon: 'settings' as const,
                 label: 'Admin',
                 badge: pendingNoticeBadge,
                 onPress: () => {
@@ -200,7 +209,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
             ]
           : []),
         {
-          key: 'reset-app', icon: 'refresh-cw' as const,
+          key: 'reset-app', tab: 'settings' as const, icon: 'refresh-cw' as const,
           label: 'Onboarding neu starten',
           onPress: () => {
             void resetApp();
@@ -208,6 +217,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
         },
         {
           key: 'logout',
+          tab: 'settings' as const,
           icon: 'log-out' as const,
           tone: 'danger' as const,
           label: 'Ausloggen',
@@ -231,6 +241,8 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
     };
   }, [
     activeStampFilter,
+    booklets,
+    primaryBooklet,
     claims?.name,
     claims?.picture,
     claims?.sub,

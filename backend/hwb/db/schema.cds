@@ -125,6 +125,9 @@ entity Stampboxes : cuid, PointOfInterest {
                                  on Stampings.stamp = $self;
     StampNotes             : Composition of many StampNotes
                                  on StampNotes.stamp = $self;
+    // Additional own photos. The title photo stays in heroImageUrl/imageCaption for older clients.
+    photos                 : Composition of many StampPhotos
+                                 on photos.stamp = $self;
 
     // dummy fields
     groupFilterStampings   : String;
@@ -132,6 +135,15 @@ entity Stampboxes : cuid, PointOfInterest {
     totalGroupStampings    : Integer;
     stampedUserIds         : String;
     stampedUsers           : String;
+}
+
+// Own photos of a stamp location after its title photo, ordered by position (1 = first
+// after the title). Written only through Stampboxes, see srv/stamp-photos.js.
+entity StampPhotos : cuid {
+    stamp    : Association to Stampboxes not null;
+    position : Integer not null;
+    url      : String(2048) not null;
+    caption  : String(2048);
 }
 
 @assert.integrity: false
@@ -187,9 +199,22 @@ entity TravelTimes : cuid {
                            on tours.travelTime = $self;
 }
 
+// A hiker's own stamp booklets. Exactly one per user is the primary booklet, which counts
+// for progress; see srv/stamp-booklets.js. Not to be confused with ThemeCollections.
+@assert.unique.primary: [primaryOf]
+entity StampBooklets : cuid {
+    name      : String(60) not null;
+    // The owner's ID while this is the primary booklet, otherwise null.
+    primaryOf : User;
+    createdAt : Timestamp @cds.on.insert: $now;
+    createdBy : User      @cds.on.insert: $user;
+}
+
 @assert.integrity: true
 entity Stampings : cuid {
     stamp     : Association to Stampboxes;
+    // Null means the primary booklet: visits from before booklets existed.
+    booklet   : Association to StampBooklets;
     visitedAt : Timestamp;
     createdAt : Timestamp @cds.on.insert: $now;
     createdBy : User      @cds.on.insert: $user;
@@ -271,6 +296,50 @@ entity ContentReports : cuid, managed {
     targetUser : User;
     reason     : String(2000);
     status     : String(20) default 'open';
+}
+
+// Moderation decisions and the delivery of their reason by e-mail (srv/moderation-decisions.js).
+// Never stores the recipient address, the reporter or the text of a report.
+// `measure` and `deliveryStatus` are open lists: only `pending` rows are ever mailed.
+entity ModerationDecisions : cuid {
+    targetUser        : User;
+    // Report behind the decision; empty for rejected profile pictures. No association, because
+    // the report disappears with the reporter's account.
+    reportId          : UUID;
+    // account_moderated | picture_rejected | restriction_lifted (never mailed)
+    // | no_action (never mailed, no reason)
+    measure           : String(30);
+    // Removed content, one entry per line, e.g. "Namen von 3 Touren".
+    affected          : String(500);
+    // account_moderated only: the account was already restricted, so this decision only kept it.
+    restrictionExisted : Boolean default false;
+    reason            : String(2000);
+    decidedAt         : Timestamp;
+    // Admin who decided; internal, never mailed or exported.
+    decidedBy         : User;
+    // pending | sent | failed | not_configured | not_required
+    // | superseded (the restriction was lifted before the mail was delivered)
+    deliveryStatus    : String(20);
+    deliveryError     : String(40);
+    attempts          : Integer default 0;
+    firstAttemptAt    : Timestamp;
+    lastAttemptAt     : Timestamp;
+    nextAttemptAt     : Timestamp;
+    sentAt            : Timestamp;
+    providerMessageId : String(100);
+}
+
+// Proof of newsletter consent, see docs/newsletter-consent.md. One row per consent for one
+// address; a withdrawal closes the row and a new consent adds another. Not exposed via OData:
+// only the owner reads or changes it, through srv/newsletter-consent.js.
+entity NewsletterConsents : cuid {
+    userId      : User not null;
+    email       : String(255) not null;
+    textVersion : String(20) not null;
+    grantedAt   : Timestamp not null;
+    grantedIn   : String(20) not null; // onboarding | profile
+    withdrawnAt : Timestamp;
+    withdrawnIn : String(20);
 }
 
 // Private CAP-only identity mapping. Never grant Data API access.

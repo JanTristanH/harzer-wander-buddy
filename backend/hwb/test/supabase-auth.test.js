@@ -32,7 +32,7 @@ test('session revocation, deletion and role removal take effect even with a vali
   let active = true, deleted = false;
   const deps = { verify: async () => ({ sub, session_id, app_metadata: { roles: ['admin'] } }),
     client: { auth: { getUser: async () => ({ data: { user: { id: sub, user_metadata: { roles: ['admin'] }, app_metadata: { roles: [] } } } }) } },
-    db: { run: async (query, values) => {
+    db: { tx: work => work(deps.db), run: async (query, values) => {
       if (typeof query !== 'string') return { internalId: 'auth0|legacy' };
       assert.match(query, /hwb_private\.has_supabase_session/);
       assert.deepEqual(values, [session_id, sub]);

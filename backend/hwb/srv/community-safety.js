@@ -1,5 +1,5 @@
 const cds = require('@sap/cds');
-const { containsBlockedTerm, BLOCKED_NAME_MESSAGE } = require('./content-filter');
+const { containsBlockedTerm, BLOCKED_NAME_MESSAGE, CONTENT_RESTRICTED_MESSAGE } = require('./content-filter');
 async function blockedUserIds(req) {
   const rows = await cds.tx(req).run(cds.ql.SELECT.from('hwb.db.UserBlocks')
     .where({ fromUser: req.user.id }).or({ toUser: req.user.id }));
@@ -36,6 +36,25 @@ async function visibleStampingOwnerIds(req, ids) {
   const friends = new Set(await mutualFriendIds(req, visible.filter(id => id !== req.user.id)));
   return visible.filter(id => id === req.user.id || friends.has(id));
 }
+// Read handlers narrow direct reads of these entities and their expansion on Stampboxes.
+// Any other path through them (filters, sorting, nested expansions) would run unchecked.
+const PRIVATE_PATHS = ['Stampings', 'StampNotes'];
+function usesPrivatePath(node) {
+  if (!node || typeof node !== 'object') return false;
+  if (Array.isArray(node.ref) && node.ref.some(step => PRIVATE_PATHS.includes(String(step?.id ?? step).split('.').at(-1)))) return true;
+  return Object.values(node).some(usesPrivatePath);
+}
+function hasUncheckedPrivatePath({ query, target }) {
+  const { from, columns = [], ...rest } = query.SELECT;
+  // Only the target itself, the last step, is checked by its own read handler.
+  const source = from.ref ? [{ ref: from.ref.slice(0, -1) }, from.ref.map(step => step.where)] : from;
+  // The Stampboxes handler removes foreign rows after the query. Options such as $filter or
+  // $count would already have used them, so only a plain expansion with $select is allowed.
+  const isPlainExpand = column => column.expand && Object.keys(column).every(key => key === 'ref' || key === 'expand');
+  const remaining = columns.map(column => target?.name === 'api.Stampboxes' && isPlainExpand(column) &&
+    column.ref?.length === 1 && PRIVATE_PATHS.includes(column.ref[0]) ? { ...column, ref: undefined } : column);
+  return [source, remaining, rest].some(usesPrivatePath);
+}
 function registerCommunitySafety(service) {
   const { SELECT, INSERT, DELETE, UPDATE } = cds.ql;
   async function validateTarget(req) {
@@ -49,6 +68,8 @@ function registerCommunitySafety(service) {
   }
   service.on('moderateReportedUser', async req => {
     if (!req.user.is('admin')) return req.reject(403, 'Administrator access required');
+    const decisions = require('./moderation-decisions');
+    const reason = decisions.validReason(req, req.data.reason);
     const tx = cds.tx(req);
     let report = await tx.run(SELECT.one.from('hwb.db.ContentReports').where({ ID: req.data.reportId }));
     if (!report) return req.reject(404, 'Meldung nicht gefunden.');
@@ -58,24 +79,70 @@ function registerCommunitySafety(service) {
       if (!report || !await tx.run(SELECT.one.from('hwb.db.ExternalUsers').columns('ID')
         .where({ ID: report.targetUser }).forUpdate())) return req.reject(409, 'Das gemeldete Profil hat sich geändert. Bitte erneut versuchen.');
     }
-    await tx.run(UPDATE('hwb.db.ExternalUsers').set({ name: 'Profil moderiert', picture: null, pictureAttachment: null,
+    // Read again under the lock: a parallel or repeated request must not decide and notify twice.
+    const { status } = await tx.run(SELECT.one.from('hwb.db.ContentReports').columns('status').where({ ID: report.ID })) ?? {};
+    if (!status || status === 'resolved') return req.reject(409, 'Diese Meldung ist nicht mehr offen. Bitte aktualisieren.');
+    await decisions.rejectReporterDetails(req, tx, report, reason);
+    const effect = await decisions.moderationEffect(tx, report.targetUser);
+    await tx.run(UPDATE('hwb.db.ExternalUsers').set({ name: decisions.MODERATED_PROFILE_NAME, picture: null, pictureAttachment: null,
       ...require('./profile-pictures').PENDING_CLEARED, contentRestricted: true }).where({ ID: report.targetUser }));
-    await tx.run(UPDATE('hwb.db.Tours').set({ name: 'Tour moderiert' }).where({ createdBy: report.targetUser }));
+    await tx.run(UPDATE('hwb.db.Tours').set({ name: decisions.MODERATED_TOUR_NAME }).where({ createdBy: report.targetUser }));
+    await tx.run(UPDATE('hwb.db.StampBooklets').set({ name: decisions.MODERATED_BOOKLET_NAME }).where({ createdBy: report.targetUser }));
     await tx.run(DELETE.from('hwb.db.Attachments_local').where({ createdBy: report.targetUser }));
     require('./image-cache').invalidateImageCachesAfterCommit(req);
     await tx.run(UPDATE('hwb.db.ContentReports').set({ status: 'resolved' }).where({ ID: report.ID }));
+    const notice = await decisions.recordDecision(req, { targetUser: report.targetUser, reportId: report.ID, measure: 'account_moderated', reason, ...effect });
     require('./auth-utils').clearExternalUserCaches(report.targetUser);
-    return 'Profilbild und Namen entfernt; weitere Veröffentlichungen dieses Kontos sind gesperrt.';
+    return `${effect.affected.length ? 'Inhalte entfernt oder ersetzt' : 'Es gab keine Inhalte mehr zu entfernen'}; ${
+      effect.restrictionExisted ? 'die Sperre dieses Kontos bestand bereits' : 'weitere Veröffentlichungen dieses Kontos sind gesperrt'}. ${notice}`;
+  });
+  // Reverses the restriction only: removed pictures and replaced names stay as they are.
+  service.on('liftContentRestriction', async req => {
+    if (!req.user.is('admin')) return req.reject(403, 'Administrator access required');
+    const decisions = require('./moderation-decisions');
+    const reason = decisions.validReason(req, req.data.reason);
+    const { targetUser } = req.data;
+    const tx = cds.tx(req);
+    // The lock serializes with moderateReportedUser, a second admin and an account takeover.
+    const user = targetUser && await tx.run(SELECT.one.from('hwb.db.ExternalUsers').columns('ID', 'contentRestricted')
+      .where({ ID: targetUser }).forUpdate());
+    if (!user) return req.reject(404, 'Profil nicht gefunden.');
+    if (!user.contentRestricted) return req.reject(409, 'Dieses Konto ist nicht mehr gesperrt. Bitte aktualisieren.');
+    // The person can read the reason in the data export.
+    for (const report of await tx.run(SELECT.from('hwb.db.ContentReports').where({ targetUser }))) {
+      await decisions.rejectReporterDetails(req, tx, report, reason);
+    }
+    await tx.run(UPDATE('hwb.db.ExternalUsers').set({ contentRestricted: false }).where({ ID: targetUser }));
+    await decisions.recordLift(req, { targetUser, reason });
+    require('./auth-utils').clearExternalUserCaches(targetUser);
+    return 'Sperre aufgehoben. Entfernte Inhalte werden nicht wiederhergestellt; die Person erhält keine automatische E-Mail.';
+  });
+  // Closes an unfounded report without touching the reported profile.
+  service.on('closeReport', async req => {
+    const tx = cds.tx(req);
+    const closed = await tx.run(UPDATE('hwb.db.ContentReports').set({ status: 'resolved' })
+      .where({ ID: req.data.reportId, status: 'open' }));
+    if (!closed) return req.reject(409, 'Diese Meldung ist nicht mehr offen. Bitte aktualisieren.');
+    const { targetUser } = await tx.run(SELECT.one.from('hwb.db.ContentReports').columns('targetUser').where({ ID: req.data.reportId }));
+    await require('./moderation-decisions').recordDecision(req, { targetUser, reportId: req.data.reportId, measure: 'no_action' });
+    return 'Meldung ohne Maßnahme abgeschlossen.';
+  });
+  async function rejectRestricted(req) {
+    const user = await cds.tx(req).run(SELECT.one.from('hwb.db.ExternalUsers').columns('contentRestricted')
+      .where({ ID: req.user.id }));
+    if (user?.contentRestricted) {
+      return req.reject(403, CONTENT_RESTRICTED_MESSAGE);
+    }
+  }
+  // Changes the route of a published tour without an UPDATE event on Tours.
+  service.before('updateTourByPOIList', async req => {
+    if (!req.user.is('admin')) await rejectRestricted(req);
   });
   // One handler, because CAP runs before handlers in parallel and the steps depend on each other.
   service.before(['CREATE', 'UPDATE'], ['Users', 'Tours', 'Attachments'], async req => {
     const isUsers = req.target.name === 'api.Users';
     if (!req.user.is('admin')) {
-      const user = await cds.tx(req).run(SELECT.one.from('hwb.db.ExternalUsers').columns('contentRestricted')
-        .where({ ID: req.user.id }));
-      if (user?.contentRestricted && (!isUsers || 'name' in req.data || 'picture' in req.data)) {
-        return req.reject(403, 'Veröffentlichungen wurden nach einer Moderationsprüfung eingeschränkt. Bitte kontaktiere den Support.');
-      }
+      if (!isUsers || 'name' in req.data || 'picture' in req.data) await rejectRestricted(req);
       if (req.target.name !== 'api.Attachments' && containsBlockedTerm(req.data.name)) {
         return req.reject(400, BLOCKED_NAME_MESSAGE);
       }
@@ -83,6 +150,7 @@ function registerCommunitySafety(service) {
     if (isUsers && 'picture' in req.data) await require('./profile-pictures').submitPicture(req);
   });
   require('./profile-pictures').registerProfilePictures(service);
+  require('./moderation-decisions').registerModerationDecisions(service);
   service.on('reportUser' , async req => {
     const targetUser = await validateTarget(req);
     const reason = req.data.reason?.trim();
@@ -121,10 +189,25 @@ function registerCommunitySafety(service) {
     const ids = await blockedUserIds(req);
     if (ids.length) req.query.where({ [field]: { 'not in': ids } });
   });
+  service.before('READ', '*', req => {
+    if (!req.user.is('admin') && req.query?.SELECT && hasUncheckedPrivatePath(req)) {
+      return req.reject(400, 'Besuche und Notizen können nur direkt abgefragt werden.');
+    }
+  });
   // Visits reveal where and when someone hiked: only the owner and mutual friends may read them.
+  // Visits outside the primary booklet do not count for progress. They are returned only to
+  // their owner, and only when asked for by key or booklet, so older apps keep their numbers.
   service.before('READ', 'Stampings', async req => {
-    if (req.user.is('admin')) return;
-    req.query.where({ createdBy: { in: [req.user.id, ...await mutualFriendIds(req)] } });
+    const { from, where } = req.query.SELECT;
+    const explicit = from.ref?.at(-1).where || JSON.stringify(where ?? []).includes('"booklet_ID"');
+    const admin = req.user.is('admin');
+    const friends = admin ? [] : await mutualFriendIds(req);
+    const primary = { 'booklet_ID': null, or: { 'booklet.primaryOf': { '!=': null } } };
+    if (!admin) req.query.where({ createdBy: { in: [req.user.id, ...friends] } });
+    if (explicit) {
+      if (!admin) req.query.where({ createdBy: req.user.id, or: primary });
+    } else if (admin) req.query.where({ createdBy: { '!=': req.user.id }, or: primary });
+    else req.query.where(primary);
   });
   service.before('CREATE', ['Stampings', 'StampNotes', 'Tours', 'Attachments'], req => {
     req.data.createdBy = req.user.id;

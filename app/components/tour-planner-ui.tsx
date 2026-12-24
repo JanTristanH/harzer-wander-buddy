@@ -19,7 +19,10 @@ import MapView, {
   Polyline,
   type MapViewRef,
 } from '@/components/maps/map-primitives';
-import { buildRouteDirectionArrows, buildTourRouteSegments, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
+import { fullMapLatitudeDelta, useRouteDirectionArrows } from '@/components/maps/route-direction-arrows';
+import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
+import { buildTourRouteSegments, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
+import { BuddyColors } from '@/constants/theme';
 import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
 import { geometry } from '@/lib/map-marker-style';
 import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
@@ -37,9 +40,9 @@ const ORDER_BADGE_TRACKS_VIEW_CHANGES_MS = 250;
 
 export function usePlannerColors() {
   return {
-    background: '#f5f3ee', surface: '#ffffff', text: '#1e2a1e',
-    secondary: '#596553', accent: '#2e6b4b', button: '#2e6b4b',
-    soft: '#e6eee4', border: '#c7d2c3',
+    background: '#f5f3ee', surface: '#ffffff', text: BuddyColors.titleText,
+    secondary: BuddyColors.hint, accent: BuddyColors.link, button: BuddyColors.primary,
+    soft: BuddyColors.selected, border: '#c7d2c3',
   };
 }
 
@@ -271,10 +274,7 @@ export function TourRouteMap({
     const ids = [path[0]?.travelTime?.fromPoi, ...path.map(link => link.travelTime?.toPoi)].filter((id): id is string => Boolean(id));
     return buildTourRouteSegments(path,ids);
   }, [route.path]);
-  const directions = useMemo(() => segments.map(segment => ({
-    color: TOUR_ROUTE_STYLES[segment.mode].color,
-    arrows: buildRouteDirectionArrows(segment.coordinates, latitudeDelta, mapHeight || height),
-  })), [segments, latitudeDelta, mapHeight, height]);
+  const { arrows: directionArrows } = useRouteDirectionArrows(segments, latitudeDelta, mapHeight || height);
   const coordinates = useMemo(
     () => segments.flatMap((segment) => segment.coordinates),
     [segments]
@@ -400,27 +400,29 @@ export function TourRouteMap({
           latitudeDelta: Math.max(0.008, (maxLat - minLat) * 1.4),
           longitudeDelta: Math.max(0.008, (maxLng - minLng) * 1.4),
         }}
-        onRegionChangeComplete={region => setLatitudeDelta(region.latitudeDelta)}
+        onRegionChangeComplete={region => {
+          // Scaling here keeps sheet moves from redrawing the arrows on their own.
+          setLatitudeDelta(fullMapLatitudeDelta(region.latitudeDelta, mapHeight || height, sheetPadding));
+        }}
         onMapReady={() => setReady(true)}>
+        <AppendOnlyMapChildren>
         {segments.map((segment, index) => {
           const visibleCount = Math.max(
             0,
-            Math.ceil(coordinates.length * fraction) - offset
+            Math.ceil(coordinates.length * Math.min(1, fraction / .9)) - offset
           );
           offset += segment.coordinates.length;
           return (
             <Polyline
               key={index}
-              coordinates={segment.coordinates.slice(0, visibleCount)}
+              coordinates={visibleCount < segment.coordinates.length ? segment.coordinates.slice(0, visibleCount) : segment.coordinates}
               strokeColor={TOUR_ROUTE_STYLES[segment.mode].color}
               strokeWidth={5}
             />
           );
         })}
-        {fraction >= .95 && directions.flatMap(({arrows,color},segmentIndex) => arrows.map((coordinates,arrowIndex) => <React.Fragment key={`direction-${segmentIndex}-${arrowIndex}`}>
-          <Polyline coordinates={coordinates} strokeColor="#ffffff" strokeWidth={7}/>
-          <Polyline coordinates={coordinates} strokeColor={color} strokeWidth={3}/>
-        </React.Fragment>))}
+        {/* The route is complete at .9. Apple Maps would draw a later change of the line above the arrows. */}
+        {fraction >= .95 && directionArrows}
         {stops
           .filter(
             (point) =>
@@ -449,6 +451,7 @@ export function TourRouteMap({
                 image={image}
                 pinType={parking ? 'parking' : special ? 'special' : 'regular'}
                 noticeBadge={hasNotice}
+                appendOnly={image ? true : ui.marker.height}
                 coordinate={{
                   latitude: point.latitude!,
                   longitude: point.longitude!,
@@ -474,6 +477,7 @@ export function TourRouteMap({
               coordinate={{ latitude: point.latitude!, longitude: point.longitude! }}
               tracksViewChanges={tracksBadgeChanges}
               selectionOverlay
+              appendOnly={ui.orderBadgeWrap.height}
               zIndex={30}>
               <View collapsable={false} pointerEvents="none" style={ui.orderBadgeWrap}>
                 <View testID="tour-map-order-badge" style={ui.orderBadge}>
@@ -483,6 +487,7 @@ export function TourRouteMap({
               </View>
             </Marker>
           ))}
+        </AppendOnlyMapChildren>
       </MapView>
       {segments.length > 0 && (
         <View pointerEvents="none" style={ui.routeLegend}>

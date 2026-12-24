@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, TextInput } from 'react-native';
 
@@ -44,12 +44,12 @@ test('Basic profile loads once and keeps unsaved edits during auth profile updat
     if (fetchProfile.mock.calls.length > 4) throw new Error('Repeated profile reload');
     return { id: 'user1@hwb.de', name: 'Test user' };
   });
-  render(<AuthProvider><ProfileEditorProbe /></AuthProvider>);
-  await act(async () => { fireEvent.press(screen.getByText('Login')); });
+  await render(<AuthProvider><ProfileEditorProbe /></AuthProvider>);
+  await fireEvent.press(screen.getByText('Login'));
   await waitFor(() => expect(screen.getByLabelText('Anzeigename').props.value).toBe('Test user'));
   expect(fetchProfile).toHaveBeenCalledTimes(2);
-  fireEvent.changeText(screen.getByLabelText('Anzeigename'), 'Unsaved edit');
-  await act(async () => { fireEvent.press(screen.getByText('Refresh profile')); });
+  await fireEvent.changeText(screen.getByLabelText('Anzeigename'), 'Unsaved edit');
+  await fireEvent.press(screen.getByText('Refresh profile'));
   expect(screen.getByLabelText('Anzeigename').props.value).toBe('Unsaved edit');
   expect(fetchProfile).toHaveBeenCalledTimes(2);
 });
@@ -69,15 +69,15 @@ function OnboardingStateProbe() {
 test('Basic profile edits preserve onboarding completion for the same user only', async () => {
   jest.clearAllMocks();
   (fetchCurrentUserProfile as jest.Mock).mockResolvedValue({ id: 'user1@hwb.de', name: 'Test user', onboardingCompleted: true });
-  render(<AuthProvider><OnboardingStateProbe /></AuthProvider>);
-  await act(async () => { fireEvent.press(screen.getByText('Login')); });
+  await render(<AuthProvider><OnboardingStateProbe /></AuthProvider>);
+  await fireEvent.press(screen.getByText('Login'));
   expect(screen.getByText('Completed')).toBeTruthy();
-  fireEvent.press(screen.getByText('Edit profile'));
+  await fireEvent.press(screen.getByText('Edit profile'));
   expect(screen.getByText('Completed')).toBeTruthy();
-  fireEvent.press(screen.getByText('Explicit reset'));
+  await fireEvent.press(screen.getByText('Explicit reset'));
   expect(screen.getByText('Not completed')).toBeTruthy();
-  await act(async () => { fireEvent.press(screen.getByText('Login')); });
-  fireEvent.press(screen.getByText('Other user'));
+  await fireEvent.press(screen.getByText('Login'));
+  await fireEvent.press(screen.getByText('Other user'));
   expect(screen.getByText('Not completed')).toBeTruthy();
 });
 
@@ -86,12 +86,12 @@ test('Basic onboarding completion writes to the backend and reloads the profile'
   let completed = false;
   (fetchCurrentUserProfile as jest.Mock).mockImplementation(async () => ({ id: 'user1@hwb.de', name: 'Test user', onboardingCompleted: completed }));
   (updateCurrentUserOnboardingCompleted as jest.Mock).mockImplementation(async () => { completed = true; });
-  render(<AuthProvider><OnboardingStateProbe /></AuthProvider>);
-  await act(async () => { fireEvent.press(screen.getByText('Login')); });
+  await render(<AuthProvider><OnboardingStateProbe /></AuthProvider>);
+  await fireEvent.press(screen.getByText('Login'));
   expect(screen.getByText('Not completed')).toBeTruthy();
-  await act(async () => { fireEvent.press(screen.getByText('Complete onboarding')); });
+  await fireEvent.press(screen.getByText('Complete onboarding'));
   expect(updateCurrentUserOnboardingCompleted).toHaveBeenCalledWith(expect.any(String), true);
   expect(screen.getByText('Completed')).toBeTruthy();
-  await act(async () => { fireEvent.press(screen.getByText('Login')); });
+  await fireEvent.press(screen.getByText('Login'));
   expect(screen.getByText('Completed')).toBeTruthy();
 });

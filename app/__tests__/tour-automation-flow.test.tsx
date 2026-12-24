@@ -1,3 +1,4 @@
+import * as Location from "expo-location";
 import {
   act,
   fireEvent,
@@ -6,14 +7,21 @@ import {
   waitFor,
 } from "@testing-library/react-native";
 import React from "react";
-import { AccessibilityInfo, Modal } from "react-native";
+import { AccessibilityInfo } from "react-native";
 import { useRouter } from "expo-router";
 import { MotionPreference } from "@/hooks/motion-preference";
 import AutomaticTourScreen from "@/app/tours/automatic";
 import type { TourSuggestions } from "@/lib/tour-suggestions";
 
 let mockFocused = true;
-jest.mock("@react-navigation/native", () => ({ useIsFocused: () => mockFocused }));
+jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => mockFocused }));
+jest.mock("expo-location", () => ({
+  Accuracy: { Balanced: 3 },
+  getForegroundPermissionsAsync: jest.fn(),
+  requestForegroundPermissionsAsync: jest.fn(),
+  getLastKnownPositionAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+}));
 jest.mock("expo-image", () => ({ Image: require("react-native").Image }));
 
 let mockSelectedFriends: string[] = [];
@@ -166,16 +174,16 @@ function result(id: string) {
 
 async function chooseStart(next = "Wie viel Zeit hast du?") {
   expect(screen.getByText("Wo startest du?")).toBeTruthy();
-  fireEvent.changeText(screen.getByLabelText("Parkplatz suchen"), "Wald");
+  await fireEvent.changeText(screen.getByLabelText("Parkplatz suchen"), "Wald");
   // Choosing a start moves on by itself.
-  fireEvent.press(screen.getByText("Parkplatz am Wald"));
+  await fireEvent.press(screen.getByText("Parkplatz am Wald"));
   await waitFor(() =>
     expect(screen.getByText(next)).toBeTruthy(),
   );
 }
 
 async function leaveTimeStep() {
-  fireEvent.press(screen.getByText("Weiter"));
+  await fireEvent.press(screen.getByText("Weiter"));
   await waitFor(() =>
     expect(screen.getByText("Für wen planst du?")).toBeTruthy(),
   );
@@ -185,7 +193,7 @@ async function leaveTimeStep() {
 async function openStepTwo() {
   if (mockOnboarding) {
     await chooseStart("Wie willst du heute wandern?");
-    fireEvent.press(screen.getByRole("radio", { name: /Stempeljagd/ }));
+    await fireEvent.press(screen.getByRole("radio", { name: /Stempeljagd/ }));
     return;
   }
   await chooseStart();
@@ -224,24 +232,24 @@ beforeEach(() => {
 });
 
 test("asks for the start before the time and keeps further options when collapsed", async () => {
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   expect(screen.queryByText("Wie viel Zeit hast du?")).toBeNull();
-  expect(screen.getByText("Weiter")).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Weiter" })).toBeDisabled();
   await chooseStart();
   const toggle = screen.getByRole("button", { name: "Weitere Optionen" });
   expect(toggle.props.accessibilityState.expanded).toBe(false);
-  fireEvent.press(toggle);
+  await fireEvent.press(toggle);
   expect(toggle.props.accessibilityState.expanded).toBe(true);
-  fireEvent.changeText(screen.getByLabelText("Maximale Gehstrecke in Kilometern"), "7,5");
-  fireEvent.press(screen.getByLabelText("Mehr passende Stempel"));
-  fireEvent(screen.getByLabelText("Fahrten zwischen Parkplätzen erlauben"), "valueChange", true);
-  fireEvent.press(toggle);
+  await fireEvent.changeText(screen.getByLabelText("Maximale Gehstrecke in Kilometern"), "7,5");
+  await fireEvent.press(screen.getByLabelText("Mehr passende Stempel"));
+  await fireEvent(screen.getByLabelText("Fahrten zwischen Parkplätzen erlauben"), "valueChange", true);
+  await fireEvent.press(toggle);
   expect(screen.queryByLabelText("Maximale Gehstrecke in Kilometern")).toBeNull();
-  fireEvent.press(toggle);
+  await fireEvent.press(toggle);
   expect(screen.getByDisplayValue("7,5")).toBeTruthy();
-  fireEvent.press(toggle);
+  await fireEvent.press(toggle);
   await leaveTimeStep();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  await fireEvent.press(screen.getByText("Touren finden"));
   expect(mockGenerate).toHaveBeenCalledWith(expect.objectContaining({
     maxDistance: 7500,
     minStampCount: 2,
@@ -252,16 +260,16 @@ test("asks for the start before the time and keeps further options when collapse
 
 test("defaults to an existing group and allows explicit solo generation without sending friends", async () => {
   mockSelectedFriends = ["bob"];
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   await openStepTwo();
   expect(
     screen.getByRole("radio", { name: /Mit Gruppe/ }).props.accessibilityState
       .checked,
   ).toBe(true);
   expect(screen.getByText("Fehlt allen")).toBeTruthy();
-  fireEvent.press(screen.getByText("Nur ich"));
+  await fireEvent.press(screen.getByText("Nur ich"));
   expect(screen.queryByText("Fehlt allen")).toBeNull();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  await fireEvent.press(screen.getByText("Touren finden"));
   await waitFor(() => expect(mockGenerate).toHaveBeenCalledTimes(1));
   expect(mockGenerate.mock.calls[0][0]).toMatchObject({
     groupFilterStampings: "",
@@ -271,10 +279,10 @@ test("defaults to an existing group and allows explicit solo generation without 
 
 test("uses the selected group and missing_all when generating for friends", async () => {
   mockSelectedFriends = ["bob", "charlie"];
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   await openStepTwo();
-  fireEvent.press(screen.getByText("Fehlt allen"));
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  await fireEvent.press(screen.getByText("Fehlt allen"));
+  await fireEvent.press(screen.getByText("Touren finden"));
   await waitFor(() => expect(mockGenerate).toHaveBeenCalledTimes(1));
   expect(mockGenerate.mock.calls[0][0]).toMatchObject({
     groupFilterStampings: "bob,charlie",
@@ -285,15 +293,15 @@ test("uses the selected group and missing_all when generating for friends", asyn
 test("the onboarding asks for a hiking style instead of the time dial and skips the group question", async () => {
   mockOnboarding = "1";
   mockSelectedFriends = ["bob"];
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   await chooseStart("Wie willst du heute wandern?");
   expect(screen.queryByTestId("time-dial")).toBeNull();
   expect(screen.queryByText("Ohne Vorgaben starten")).toBeNull();
-  expect(screen.getByText("Touren finden")).toBeDisabled();
-  fireEvent.press(screen.getByRole("radio", { name: /Stempeljagd/ }));
+  expect(screen.getByRole("button", { name: "Touren finden" })).toBeDisabled();
+  await fireEvent.press(screen.getByRole("radio", { name: /Stempeljagd/ }));
   expect(screen.getByText(/Stempeljagd · Parkplatz am Wald · Nur du/)).toBeTruthy();
   expect(screen.queryByText("Für wen")).toBeNull();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  await fireEvent.press(screen.getByText("Touren finden"));
   expect(screen.queryByText("Für wen planst du?")).toBeNull();
   expect(mockGenerate).toHaveBeenCalledWith(expect.objectContaining({
     maxDuration: 7200,
@@ -306,11 +314,11 @@ test("the onboarding asks for a hiking style instead of the time dial and skips 
 test("guests from the onboarding plan a solo round and sign in to save it", async () => {
   mockAuthenticated = false;
   mockOnboarding = "1";
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   await openStepTwo();
   // The limited onboarding planner has no further options and no car legs.
   expect(screen.queryByRole("button", { name: "Weitere Optionen" })).toBeNull();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  await fireEvent.press(screen.getByText("Touren finden"));
   expect(mockGenerate).toHaveBeenCalledWith(expect.objectContaining({
     maxDuration: 7200,
     minStampCount: 2,
@@ -318,10 +326,10 @@ test("guests from the onboarding plan a solo round and sign in to save it", asyn
     groupFilterStampings: "",
     ensureResult: true,
   }));
-  fireEvent.press(await screen.findByText("Speichern"));
+  await fireEvent.press(await screen.findByText("Speichern"));
   expect(screen.getByText("Zum Speichern ist ein Konto erforderlich")).toBeTruthy();
   expect(useRouter().push).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByText("Registrieren"));
+  await fireEvent.press(screen.getByText("Registrieren"));
   await waitFor(() => expect(useRouter().push).toHaveBeenCalledWith({ pathname: "/login", params: { mode: "signup", save: "1" } }));
   expect(mockSave).not.toHaveBeenCalled();
 });
@@ -329,15 +337,15 @@ test("guests from the onboarding plan a solo round and sign in to save it", asyn
 test("in the onboarding guests can skip saving and are still asked for an account", async () => {
   mockAuthenticated = false;
   mockOnboarding = "1";
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   await openStepTwo();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  await fireEvent.press(screen.getByText("Touren finden"));
   expect(await screen.findByText("Keine Tour speichern")).toBeTruthy();
   expect(screen.queryByText("Parameter ändern")).toBeNull();
-  await act(async () => fireEvent.press(screen.getByText("Keine Tour speichern")));
+  await fireEvent.press(screen.getByText("Keine Tour speichern"));
   expect(screen.getByText("Möchtest du ein Konto anlegen?")).toBeTruthy();
   expect(useRouter().replace).not.toHaveBeenCalled();
-  await act(async () => fireEvent.press(screen.getByText("Ohne Konto weiter")));
+  await fireEvent.press(screen.getByText("Ohne Konto weiter"));
   await waitFor(() => expect(useRouter().replace).toHaveBeenCalledWith("/(tabs)"));
   expect(mockSave).not.toHaveBeenCalled();
 });
@@ -345,11 +353,11 @@ test("in the onboarding guests can skip saving and are still asked for an accoun
 test("guests who skip saving can still register, without saving the round", async () => {
   mockAuthenticated = false;
   mockOnboarding = "1";
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   await openStepTwo();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
-  await act(async () => fireEvent.press(await screen.findByText("Keine Tour speichern")));
-  fireEvent.press(screen.getByText("Registrieren"));
+  await fireEvent.press(screen.getByText("Touren finden"));
+  await fireEvent.press(await screen.findByText("Keine Tour speichern"));
+  await fireEvent.press(screen.getByText("Registrieren"));
   await waitFor(() => expect(useRouter().push).toHaveBeenCalledWith({ pathname: "/login", params: { mode: "signup" } }));
 });
 
@@ -362,10 +370,10 @@ test("after signing in to save, a new account's round is saved once and the prof
     maxDepth: 12, maxDuration: 7200, maxDistance: 20000, minStampCount: 2, allowDriveInRoute: false,
     latitudeStart: "51.8", longitudeStart: "10.6", groupFilterStampings: "", groupMode: "missing_any",
   });
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   expect(await screen.findByText("In „Meine Touren“ gespeichert")).toBeTruthy();
   expect(mockSave).toHaveBeenCalledTimes(1);
-  fireEvent.press(screen.getByText("Weiter zum Profil"));
+  await fireEvent.press(screen.getByText("Weiter zum Profil"));
   expect(useRouter().replace).toHaveBeenCalledWith({ pathname: "/onboarding", params: { profile: "saved" } });
   expect(mockSave).toHaveBeenCalledTimes(1);
 });
@@ -374,23 +382,28 @@ test("guests can sign up with a social account right from the save dialog", asyn
   mockAuthenticated = false;
   mockOnboarding = "1";
   mockProviders = ["google"];
-  const view = render(<AutomaticTourScreen />);
+  const view = await render(<AutomaticTourScreen />);
   await openStepTwo();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
-  fireEvent.press(await screen.findByText("Speichern"));
+  await fireEvent.press(screen.getByText("Touren finden"));
+  await fireEvent.press(await screen.findByText("Speichern"));
   expect(screen.getByText("Mit E-Mail registrieren")).toBeTruthy();
-  await act(async () => fireEvent.press(screen.getByText("Mit Google fortfahren")));
+  await fireEvent.press(screen.getByText("Mit Google fortfahren"));
   await waitFor(() => expect(mockLoginWithProvider).toHaveBeenCalledWith("google"));
   expect(useRouter().push).not.toHaveBeenCalled();
-  // Once signed in, the sign-in page routes on to save the kept round.
+  // Signing in clears the query cache first, then switches to the account's empty suggestions.
+  mockSuggestions = undefined;
+  await view.rerender(<AutomaticTourScreen />);
+  expect(screen.queryByText(/keine passende Runde/)).toBeNull();
   mockAuthenticated = true;
-  view.rerender(<AutomaticTourScreen />);
+  await view.rerender(<AutomaticTourScreen />);
+  expect(screen.queryByText(/keine passende Runde/)).toBeNull();
+  // The sign-in page routes on to save the kept round.
   await waitFor(() => expect(useRouter().replace).toHaveBeenCalledWith("/login"));
 });
 
-test("guests outside the onboarding still need to sign in to plan", () => {
+test("guests outside the onboarding still need to sign in to plan", async () => {
   mockAuthenticated = false;
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   expect(screen.getByText("Deine nächste Stempelrunde")).toBeTruthy();
   expect(screen.queryByText("Wie viel Zeit hast du?")).toBeNull();
 });
@@ -403,61 +416,57 @@ test("after sign-in the chosen guest proposal opens for saving and its parameter
     latitudeStart: "51.8", longitudeStart: "10.6", groupFilterStampings: "", groupMode: "missing_any",
   });
   mockSuggestions!.resumeIndex = 1;
-  render(<AutomaticTourScreen />);
-  fireEvent.press(await screen.findByText("Als Tour speichern"));
+  await render(<AutomaticTourScreen />);
+  await fireEvent.press(await screen.findByText("Als Tour speichern"));
   await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
   expect(mockSave.mock.calls[0][0].route.id).toBe("second");
-  fireEvent.press(screen.getByRole("button", { name: "Vorheriger Schritt" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Vorheriger Schritt" }));
   expect(await screen.findByText(/Lange Runde · Dein gewählter Startpunkt · Nur du/)).toBeTruthy();
   expect(screen.getByRole("radio", { name: /Lange Runde/ })).toBeChecked();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  await fireEvent.press(screen.getByText("Touren finden"));
   expect(mockGenerate).toHaveBeenLastCalledWith(expect.objectContaining({
     maxDuration: 10800, maxDistance: 12500, minStampCount: 1, latitudeStart: "51.8", longitudeStart: "10.6",
   }));
 });
 
 test("finishing a saved tour returns to the overview without opening the editor", async () => {
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   await openStepTwo();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
-  fireEvent.press(await screen.findByText("Als Tour speichern"));
-  fireEvent.press(await screen.findByText("Fertig"));
+  await fireEvent.press(screen.getByText("Touren finden"));
+  await fireEvent.press(await screen.findByText("Als Tour speichern"));
+  await fireEvent.press(await screen.findByText("Fertig"));
   expect(useRouter().replace).toHaveBeenCalledWith("/tours");
   expect(useRouter().push).not.toHaveBeenCalled();
   expect(mockSave).toHaveBeenCalledTimes(1);
 });
 
 test("saving stays on the screen, every proposal can be saved, and editing requires another tap", async () => {
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   await openStepTwo();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  await fireEvent.press(screen.getByText("Touren finden"));
   await waitFor(() =>
     expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy(),
   );
   expect(screen.getByLabelText("Vorheriger Vorschlag")).toBeDisabled();
-  await act(async () =>
-    fireEvent.press(screen.getByText("Als Tour speichern")),
-  );
+  await fireEvent.press(screen.getByText("Als Tour speichern"));
   expect(useRouter().push).not.toHaveBeenCalled();
   expect(screen.getByText("In „Meine Touren“ gespeichert")).toBeTruthy();
   expect(screen.getByText("Fertig")).toBeTruthy();
   expect(screen.queryByText("Parameter ändern")).toBeNull();
-  fireEvent.press(screen.getByLabelText("Nächster Vorschlag"));
+  await fireEvent.press(screen.getByLabelText("Nächster Vorschlag"));
   expect(screen.getByText("Vorschlag 2 von 2")).toBeTruthy();
   expect(screen.getByLabelText("Nächster Vorschlag")).toBeDisabled();
   expect(screen.getByText("Parameter ändern")).toBeTruthy();
   expect(screen.queryByText("Tour bearbeiten")).toBeNull();
   expect(screen.getByText("Stationen")).toBeTruthy();
   expect(screen.queryByText("Details und Stationen ansehen")).toBeNull();
-  await act(async () =>
-    fireEvent.press(screen.getByText("Als Tour speichern")),
-  );
+  await fireEvent.press(screen.getByText("Als Tour speichern"));
   expect(mockSave.mock.calls.map(([payload]) => payload.route.id)).toEqual([
     "first",
     "second",
   ]);
   expect(useRouter().push).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByText("Tour bearbeiten"));
+  await fireEvent.press(screen.getByText("Tour bearbeiten"));
   expect(useRouter().push).toHaveBeenLastCalledWith({
     pathname: "/tours/[id]",
     params: { id: "saved-second", edit: "1" },
@@ -465,11 +474,11 @@ test("saving stays on the screen, every proposal can be saved, and editing requi
 });
 
 test("dial adjustment selects custom time and presets remain available", async () => {
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   await chooseStart();
   expect(screen.queryByLabelText("Zeitbudget in Minuten")).toBeNull();
   expect(screen.getByText(/Wanderzeit ab Startpunkt/)).toBeTruthy();
-  fireEvent(screen.getByTestId("time-dial"), "accessibilityAction", {
+  await fireEvent(screen.getByTestId("time-dial"), "accessibilityAction", {
     nativeEvent: { actionName: "decrement" },
   });
   expect(
@@ -479,12 +488,12 @@ test("dial adjustment selects custom time and presets remain available", async (
   expect(screen.getByTestId("time-dial").props.accessibilityValue.now).toBe(
     59,
   );
-  fireEvent.press(screen.getByText("3 Std."));
+  await fireEvent.press(screen.getByText("3 Std."));
   expect(screen.getByTestId("time-dial").props.accessibilityValue.now).toBe(
     180,
   );
   await leaveTimeStep();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  await fireEvent.press(screen.getByText("Touren finden"));
   expect(mockGenerate.mock.calls[0][0].maxDuration).toBe(10800);
 });
 
@@ -500,20 +509,20 @@ test("empty planner results stay empty and offer a relaxed search", async () => 
     };
     return mockSuggestions;
   });
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   await openStepTwo();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  await fireEvent.press(screen.getByText("Touren finden"));
   expect(screen.getByText(/keine passende Runde gefunden/)).toBeTruthy();
   expect(screen.queryByText("Als Tour speichern")).toBeNull();
   // Primary: a relaxed second try; secondary: change the parameters.
-  await act(async () => fireEvent.press(screen.getByText("Trotzdem etwas vorschlagen")));
+  await fireEvent.press(screen.getByText("Trotzdem etwas vorschlagen"));
   await waitFor(() =>
     expect(mockGenerate.mock.calls.at(-1)?.[0].ensureResult).toBe(true),
   );
   // The relaxed search found nothing either: do not offer the same search again.
   expect(await screen.findByText(/Auch mit gelockerten Kriterien wurde keine Runde gefunden/)).toBeTruthy();
   expect(screen.queryByText("Trotzdem etwas vorschlagen")).toBeNull();
-  fireEvent.press(screen.getByText("Parameter ändern"));
+  await fireEvent.press(screen.getByText("Parameter ändern"));
   expect(screen.getByTestId("time-dial")).toBeTruthy();
 });
 
@@ -524,17 +533,17 @@ test("a failed relaxed search says so and can be tried again", async () => {
       searchLimited: false, savedTourIds: {}, results: [],
     };
   });
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   await openStepTwo();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  await fireEvent.press(screen.getByText("Touren finden"));
   mockGenerate.mockImplementationOnce(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     mockGenerationError = new Error("offline");
     throw mockGenerationError;
   });
-  await act(async () => fireEvent.press(await screen.findByText("Trotzdem etwas vorschlagen")));
+  await fireEvent.press(await screen.findByText("Trotzdem etwas vorschlagen"));
   expect(await screen.findByText(/konnten nicht berechnet werden/)).toBeTruthy();
-  expect(screen.getByText("Trotzdem etwas vorschlagen")).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Trotzdem etwas vorschlagen" })).toBeEnabled();
 });
 
 test("an onboarding search without any round leads back to the start and hiking style", async () => {
@@ -546,13 +555,13 @@ test("an onboarding search without any round leads back to the start and hiking 
       searchLimited: false, savedTourIds: {}, results: [],
     };
   });
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   await openStepTwo();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  await fireEvent.press(screen.getByText("Touren finden"));
   expect(await screen.findByText(/keine passende Runde gefunden/)).toBeTruthy();
   expect(screen.queryByText("Trotzdem etwas vorschlagen")).toBeNull();
   expect(screen.queryByText("Speichern")).toBeNull();
-  fireEvent.press(screen.getByText("Anderen Wandertyp wählen"));
+  await fireEvent.press(screen.getByText("Anderen Wandertyp wählen"));
   expect(screen.getByText("Wie willst du heute wandern?")).toBeTruthy();
 });
 
@@ -565,25 +574,81 @@ test("the relaxation note follows the shown proposal", async () => {
       results: [{ ...result("first"), duration: 5400 }, result("second")],
     };
   });
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   await openStepTwo();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
+  await fireEvent.press(screen.getByText("Touren finden"));
   expect(await screen.findByText(/länger als die gewünschte Zeit/)).toBeTruthy();
-  fireEvent.press(screen.getByLabelText("Nächster Vorschlag"));
+  await fireEvent.press(screen.getByLabelText("Nächster Vorschlag"));
   expect(screen.queryByText(/länger als die gewünschte Zeit/)).toBeNull();
 });
 
 test("stations open their existing detail page directly from the sheet", async () => {
-  render(<AutomaticTourScreen />);
+  await render(<AutomaticTourScreen />);
   await openStepTwo();
-  await act(async () => fireEvent.press(screen.getByText("Touren finden")));
-  fireEvent.press(
+  await fireEvent.press(screen.getByText("Touren finden"));
+  await fireEvent.press(
     screen.getByRole("button", { name: /^Start A: Parkplatz am Wald, Parkplatz, Startpunkt\. Öffnen$/ }),
   );
   expect(useRouter().push).toHaveBeenLastCalledWith("/parking/p");
   expect(screen.getByLabelText("1 aktuelle Sperrungen oder Hinweise")).toBeTruthy();
-  fireEvent.press(screen.getByRole("button", { name: /^Ziel B: (#\S+ · )?Am Brocken, .*Etappe .*\. Öffnen$/ }));
+  await fireEvent.press(screen.getByRole("button", { name: /^Ziel B: (#\S+ · )?Am Brocken, .*Etappe .*\. Öffnen$/ }));
   expect(useRouter().push).toHaveBeenLastCalledWith("/stamps/stamp");
+});
+
+describe("parking suggestions", () => {
+  const permission = jest.mocked(Location.getForegroundPermissionsAsync);
+  const prompt = jest.mocked(Location.requestForegroundPermissionsAsync);
+  const lastKnown = jest.mocked(Location.getLastKnownPositionAsync);
+  afterEach(() => { permission.mockReset(); lastKnown.mockReset(); });
+
+  it("lists parking spots as soon as the empty search is focused, without asking for the location", async () => {
+    permission.mockResolvedValue({ granted: false, status: "undetermined" } as Location.LocationPermissionResponse);
+    await render(<AutomaticTourScreen />);
+    expect(screen.queryByText("Parkplatz am Wald")).toBeNull();
+    await fireEvent(screen.getByLabelText("Parkplatz suchen"), "focus");
+    expect(await screen.findByText("Parkplätze nach Stempelnummer")).toBeTruthy();
+    expect(prompt).not.toHaveBeenCalled();
+    // On the web a tap blurs the field first; the list has to survive that.
+    await fireEvent(screen.getByLabelText("Parkplatz suchen"), "blur");
+    await fireEvent.press(screen.getByText("Parkplatz am Wald"));
+    expect(await screen.findByText("Wie viel Zeit hast du?")).toBeTruthy();
+  });
+
+  it("reads the position only once when the map is closed again before it is known", async () => {
+    permission.mockResolvedValue({ granted: true, status: "granted" } as Location.LocationPermissionResponse);
+    let resolvePosition: (position: Location.LocationObject) => void = () => {};
+    lastKnown.mockReturnValue(new Promise((resolve) => { resolvePosition = resolve; }));
+    await render(<AutomaticTourScreen />);
+    await fireEvent.press(screen.getByRole("button", { name: "Parkplätze auf der Karte zeigen" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Karte ausblenden" }));
+    await fireEvent(screen.getByLabelText("Parkplatz suchen"), "focus");
+    expect(screen.getByText("Parkplätze werden geladen …")).toBeTruthy();
+    await act(async () => resolvePosition({ coords: { latitude: 51.81, longitude: 10.6 } } as Location.LocationObject));
+    expect(await screen.findByText("Parkplätze nach Entfernung")).toBeTruthy();
+    expect(permission).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts at a parking spot chosen on the enlarged map", async () => {
+    permission.mockResolvedValue({ granted: false, status: "undetermined" } as Location.LocationPermissionResponse);
+    await render(<AutomaticTourScreen />);
+    await fireEvent.press(screen.getByRole("button", { name: "Parkplätze auf der Karte zeigen" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Parkplatzkarte vergrößern" }));
+    expect(screen.queryByText("Hier starten")).toBeNull();
+    await fireEvent.press(screen.getByLabelText(/^Parkplatz am Wald, Nächster Stempel: 17 /));
+    await fireEvent.press(screen.getByText("Hier starten"));
+    expect(await screen.findByText("Wie viel Zeit hast du?")).toBeTruthy();
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it("sorts by distance when the location was already granted", async () => {
+    permission.mockResolvedValue({ granted: true, status: "granted" } as Location.LocationPermissionResponse);
+    lastKnown.mockResolvedValue({ coords: { latitude: 51.81, longitude: 10.6 } } as Location.LocationObject);
+    await render(<AutomaticTourScreen />);
+    await fireEvent(screen.getByLabelText("Parkplatz suchen"), "focus");
+    expect(await screen.findByText("Parkplätze nach Entfernung")).toBeTruthy();
+    expect(screen.getByText(/^1,1 km Luftlinie/)).toBeTruthy();
+    expect(prompt).not.toHaveBeenCalled();
+  });
 });
 
 describe("Buddy playback", () => {
@@ -600,18 +665,24 @@ describe("Buddy playback", () => {
   });
 
   async function generate() {
-    render(planner());
+    await render(planner());
     await openStepTwo();
     await act(async () => fireEvent.press(screen.getByText("Touren finden")));
   }
 
   test("a fast response waits for one loop from display", async () => {
     await generate();
-    act(() => jest.advanceTimersByTime(300));
-    fireEvent(screen.getByLabelText(/Buddy schaut/), "display");
-    act(() => jest.advanceTimersByTime(3999));
+    await act(() => jest.advanceTimersByTime(300));
+    await fireEvent(screen.getByLabelText(/Buddy schaut/), "display");
+    await act(() => jest.advanceTimersByTime(3999));
     expect(screen.getByText(/Buddy plant/)).toBeTruthy();
-    act(() => jest.advanceTimersByTime(1));
+    await act(() => jest.advanceTimersByTime(1));
+    expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy();
+  });
+
+  test("the onboarding shows a fast response without waiting for the loop", async () => {
+    mockOnboarding = "1";
+    await generate();
     expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy();
   });
 
@@ -621,16 +692,16 @@ describe("Buddy playback", () => {
       await found(parameters);
       mockSuggestions = { ...mockSuggestions!, results: [] };
     });
-    const finishLoading = () => {
-      fireEvent(screen.getByLabelText(/Buddy schaut/), "display");
-      act(() => jest.advanceTimersByTime(4000));
+    const finishLoading = async () => {
+      await fireEvent(screen.getByLabelText(/Buddy schaut/), "display");
+      await act(() => jest.advanceTimersByTime(4000));
     };
     await generate();
-    finishLoading();
-    await act(async () => fireEvent.press(screen.getByText("Trotzdem etwas vorschlagen")));
-    finishLoading();
+    await finishLoading();
+    await fireEvent.press(screen.getByText("Trotzdem etwas vorschlagen"));
+    await finishLoading();
     expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy();
-    fireEvent.press(screen.getByText("Parameter ändern"));
+    await fireEvent.press(screen.getByText("Parameter ändern"));
     expect(screen.queryByText(/Buddy plant/)).toBeNull();
     expect(screen.getByTestId("time-dial")).toBeTruthy();
   });
@@ -639,8 +710,8 @@ describe("Buddy playback", () => {
     let finish!: () => void;
     mockGenerate.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
     await generate();
-    fireEvent(screen.getByLabelText(/Buddy schaut/), "display");
-    act(() => jest.advanceTimersByTime(4500));
+    await fireEvent(screen.getByLabelText(/Buddy schaut/), "display");
+    await act(() => jest.advanceTimersByTime(4500));
     expect(screen.getByText(/Buddy plant/)).toBeTruthy();
     await act(async () => finish());
     expect(screen.getByText(/keine passende Runde/)).toBeTruthy();
@@ -655,7 +726,7 @@ describe("Buddy playback", () => {
 
   test("a failed image does not delay a successful response", async () => {
     await generate();
-    fireEvent(screen.getByLabelText(/Buddy schaut/), "error");
+    await fireEvent(screen.getByLabelText(/Buddy schaut/), "error");
     expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy();
   });
 
@@ -663,21 +734,21 @@ describe("Buddy playback", () => {
     let finish!: () => void;
     mockGenerate.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
     await generate();
-    fireEvent(screen.UNSAFE_getByType(Modal), "requestClose");
+    await fireEvent(screen.container.queryAll((node) => Boolean(node.props.onRequestClose))[0], "requestClose");
     await act(async () => finish());
-    act(() => jest.advanceTimersByTime(5000));
+    await act(() => jest.advanceTimersByTime(5000));
     expect(screen.getByText("Für wen planst du?")).toBeTruthy();
     expect(screen.queryByText(/Buddy plant/)).toBeNull();
   });
 
   test("leaving the screen cancels the transition", async () => {
     await generate();
-    fireEvent(screen.getByLabelText(/Buddy schaut/), "display");
+    await fireEvent(screen.getByLabelText(/Buddy schaut/), "display");
     mockFocused = false;
-    screen.rerender(planner());
-    act(() => jest.advanceTimersByTime(5000));
+    await screen.rerender(planner());
+    await act(() => jest.advanceTimersByTime(5000));
     mockFocused = true;
-    screen.rerender(planner());
+    await screen.rerender(planner());
     expect(screen.getByText("Für wen planst du?")).toBeTruthy();
   });
 });

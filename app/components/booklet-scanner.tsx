@@ -1,19 +1,21 @@
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type ScrollViewInstance, type ViewInstance } from 'react-native';
+import Svg, { Line, Polygon } from 'react-native-svg';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
 import { BuddyBackdrop, PageButton, PageShell } from '@/components/page-shell';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
-import { loadImagePicker, readPhoto, readUprightPhoto } from '@/lib/booklet-photo';
+import { cropPass, loadImagePicker, readMarkedPhoto, readPhoto, readUprightPhoto, rotatePhoto } from '@/lib/booklet-photo';
 import { useAuth } from '@/lib/auth';
-import { createStampings, type Stampbox } from '@/lib/api';
-import { useAuthorizedRequest, useStampsOverviewQuery } from '@/lib/queries';
+import { createStampings, type StampBooklet, type Stampbox, type VisitStamping } from '@/lib/api';
+import { useAuthorizedRequest, useBookletVisitsQuery, useStampsOverviewQuery } from '@/lib/queries';
 import {
-  bookletPage, columns, detectInk, editCapture, indexBookletStamps, nextFirst, pageProjection, rows, scanPages, selectedStamps,
-  validCorners, type Capture, type Point, type ScanPage,
+  bookletPage, bookletSpread, columns, detectInk, editCapture, gridLines, indexBookletStamps, nearestCorner, nextFirst,
+  pageProjection, passGrids, passSpread, rows,
+  scanPages, selectedStamps, turnPoints, validCorners, validPass, type Capture, type PhotoPixels, type Point, type ScanPage,
 } from '@/lib/booklet-scan';
 
 function Action({ label, onPress, disabled, secondary }: {
@@ -23,6 +25,84 @@ function Action({ label, onPress, disabled, secondary }: {
     style={[styles.button, secondary && styles.secondary, disabled && styles.disabled]}>
     <Text style={[styles.white, secondary && styles.label]}>{label}</Text>
   </Pressable>;
+}
+
+const cornerNames = ['Oben links', 'Oben rechts', 'Unten rechts', 'Unten links'];
+
+// The photo at its own aspect ratio. A touch away from the corners adds one until there are four;
+// a touch on a corner drags it. The corners span an area with the field grids inside.
+function CornerCanvas({ uri, aspect, points, grids, label, onChange, onDrag }: {
+  uri: string; aspect: number; points: Point[]; grids: Point[][]; label: string;
+  onChange: (points: Point[]) => void; onDrag: (active: boolean) => void;
+}) {
+  const canvas = useRef<ViewInstance>(null);
+  const frame = useRef({ width: 0, height: 0 });
+  const dragged = useRef(-1);
+  // Moves can arrive before the next render, so they build on the latest corners.
+  const current = useRef(points);
+  useLayoutEffect(() => { current.current = points; }, [points]);
+  function emit(next: Point[]) {
+    current.current = next;
+    onChange(next);
+  }
+  function release() {
+    dragged.current = -1;
+    onDrag(false);
+  }
+  function touchPoint(event: GestureResponderEvent): Point | null {
+    const { locationX, locationY, pageX, pageY } = event.nativeEvent;
+    let x = locationX / frame.current.width;
+    let y = locationY / frame.current.height;
+    if (Platform.OS === 'web') {
+      // Measure against the canvas itself, not the element under the pointer.
+      const rect = (canvas.current as unknown as HTMLElement | null)?.getBoundingClientRect?.();
+      if (rect?.width && Number.isFinite(pageX)) {
+        x = (pageX - window.scrollX - rect.left) / rect.width;
+        y = (pageY - window.scrollY - rect.top) / rect.height;
+      }
+    }
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
+  }
+  const polygon = points.map(p => `${p.x},${p.y}`).join(' ');
+  // The page must not scroll or pan while a corner moves: on web the browser keeps the touch,
+  // on native the parent switches its scrolling off during the drag.
+  return <View ref={canvas} accessible accessibilityLabel={label}
+    style={[{ aspectRatio: aspect, width: '100%' }, Platform.OS === 'web' && ({ touchAction: 'none', userSelect: 'none' } as object)]}
+    onLayout={e => { frame.current = e.nativeEvent.layout; }}
+    onStartShouldSetResponder={() => true}
+    onMoveShouldSetResponder={() => true}
+    onResponderTerminationRequest={() => false}
+    onResponderGrant={event => {
+      const touch = touchPoint(event);
+      if (!touch) return;
+      onDrag(true);
+      const near = nearestCorner(current.current, touch, aspect);
+      if (near >= 0) dragged.current = near;
+      else if (current.current.length < 4) {
+        dragged.current = current.current.length;
+        emit([...current.current, touch]);
+      } else dragged.current = -1;
+    }}
+    onResponderMove={event => {
+      const touch = dragged.current >= 0 && touchPoint(event);
+      if (touch) emit(current.current.map((p, i) => i === dragged.current ? touch : p));
+    }}
+    onResponderRelease={release}
+    onResponderTerminate={release}>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}><Image source={{ uri }} style={StyleSheet.absoluteFill} /></View>
+    {points.length > 1 && <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox="0 0 1 1"
+      preserveAspectRatio="none">
+      <Polygon points={polygon} fill={points.length === 4 ? '#2d855d40' : 'none'} stroke="#ffffff" strokeWidth={3}
+        vectorEffect="non-scaling-stroke" />
+      <Polygon points={polygon} fill="none" stroke="#165735" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+      {points.length === 4 && grids.flatMap(gridLines).map(([a, b], i) => <Line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
+        stroke="#ffffffcc" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
+    </Svg>}
+    {points.map((p, i) => <View key={i} pointerEvents="none" style={[styles.dot, { left: `${p.x * 100}%`, top: `${p.y * 100}%` }]}>
+      <Text style={styles.dotLabel}>{i + 1}</Text>
+    </View>)}
+  </View>;
 }
 
 function PageGrid({ page, stamps, saved, onChange }: {
@@ -63,13 +143,36 @@ function PageGrid({ page, stamps, saved, onChange }: {
   </>;
 }
 
-export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSaved?: () => void }) {
+/** Stamps with the visited state of the given booklet, or of the primary one. */
+function useScanStamps(bookletId?: string) {
+  const overview = useStampsOverviewQuery();
+  const { data: visits, refetch: refetchVisits, isError } = useBookletVisitsQuery(bookletId);
+  const stamps = overview.data?.stamps;
+  const data = useMemo(() => bookletId ? stamps && visits && withVisits(stamps, visits) : stamps && { stamps }, [bookletId, stamps, visits]);
+  if (!bookletId) return { ...overview, data };
+  return { data, isError: isError || overview.isError, refetch: async (options?: { throwOnError: boolean }) => {
+    const [fresh, own] = await Promise.all([overview.refetch(options), refetchVisits(options)]);
+    return { data: fresh.data && own.data && withVisits(fresh.data.stamps, own.data) };
+  } };
+}
+
+function withVisits(stamps: Stampbox[], visits: VisitStamping[]) {
+  const visited = new Set(visits.map(visit => visit.stamp_ID));
+  return { stamps: stamps.map(stamp => ({ ...stamp, hasVisited: visited.has(stamp.ID) })) };
+}
+
+/** Saves into the given booklet. Without one, the server uses the primary booklet. */
+export function BookletScanner({ onClose, onSaved, booklet }: {
+  onClose: () => void; onSaved?: () => void; booklet?: Pick<StampBooklet, 'ID' | 'name'>;
+}) {
   const { canPerformWrites } = useAuth();
-  const { data, refetch, isError } = useStampsOverviewQuery();
+  const { data, refetch, isError } = useScanStamps(booklet?.ID);
   const request = useAuthorizedRequest();
   const client = useQueryClient();
   const [batch, setBatch] = useState<Capture[]>([]);
   const [preview, setPreview] = useState<number | null>(null);
+  // Photo whose pass corners are being marked, with the corners tapped so far.
+  const [marking, setMarking] = useState<{ index: number; points: Point[]; error?: string } | null>(null);
   const [pages, setPages] = useState<ScanPage[]>([]);
   // -1 collects photos, 0…n-1 reviews pages, n shows the final selection.
   const [index, setIndex] = useState(-1);
@@ -80,13 +183,22 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
   const [message, setMessage] = useState('');
   const [finished, setFinished] = useState(false);
   const [saved, setSaved] = useState<string[]>([]);
-  const frame = useRef({ width: 0, height: 0 });
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const urls = useRef(new Set<string>());
+  // Upright crops of marked passes, by the corner list they belong to. Kept apart from the
+  // captures, so a late crop neither replaces a capture (and its scanned pages) nor gets lost.
+  const [previews, setPreviews] = useState<{ corners: Point[]; uri: string }[]>([]);
+  const mounted = useRef(true);
+  // Turns off page scrolling while a corner is dragged.
+  const [dragging, setDragging] = useState(false);
   const visitIds = useRef(new Map<string, string>());
   useEffect(() => {
     const blobs = urls.current;
-    return () => blobs.forEach(uri => URL.revokeObjectURL(uri));
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      blobs.forEach(uri => URL.revokeObjectURL(uri));
+    };
   }, []);
   const page = pages[index];
   const stamps = useMemo(() => indexBookletStamps(data?.stamps ?? []), [data?.stamps]);
@@ -116,7 +228,10 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
       if (result.canceled) return;
       const next = [...batch];
       for (const asset of result.assets) {
-        next.push({ uri: asset.uri, spread: asset.width >= asset.height, auto: true, first: nextFirst(next) });
+        next.push({
+          uri: asset.uri, spread: asset.width >= asset.height, auto: true, first: nextFirst(next),
+          aspect: asset.width && asset.height ? asset.width / asset.height : undefined,
+        });
       }
       setBatch(next);
     } catch {
@@ -130,11 +245,16 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
     setMessage('');
     setBusy('Foto drehen …');
     try {
-      const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
-      const photo = await manipulateAsync(batch[i].uri, [{ rotate: 90 }],
-        { format: SaveFormat.JPEG, compress: 0.96 });
+      const photo = await rotatePhoto(batch[i].uri);
       if (photo.uri.startsWith('blob:')) urls.current.add(photo.uri);
-      setBatch(editCapture(batch, i, { uri: photo.uri, spread: photo.width >= photo.height, auto: true }));
+      const corners = batch[i].corners && turnPoints(batch[i].corners!, 1);
+      const aspect = photo.width / photo.height;
+      // A photo turned by hand stays as turned; marked corners turn with it and keep the page count.
+      setBatch(editCapture(batch, i, {
+        uri: photo.uri, spread: corners ? passSpread(corners, aspect) : photo.width >= photo.height, auto: true,
+        upright: true, aspect, corners,
+      }));
+      if (corners) void showPass(photo.uri, corners, aspect);
     } catch {
       setMessage('Das Bild konnte nicht gedreht werden.');
     } finally {
@@ -157,14 +277,21 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
           continue;
         }
         setBusy(`Foto ${i + 1} von ${current.length} auswerten …`);
-        const photo = await readUprightPhoto(capture.uri);
+        const photo: { uri: string; pixels: PhotoPixels; turns: number; corners?: Point[] } = capture.corners
+          ? await readMarkedPhoto(capture.uri, capture.corners)
+          : capture.upright ? { ...await readPhoto(capture.uri), turns: 0 } : await readUprightPhoto(capture.uri);
         if (photo.uri.startsWith('blob:')) urls.current.add(photo.uri);
-        // A sideways booklet in a portrait photo is a spread once turned upright.
-        if (capture.auto && photo.turns % 2) {
-          current = editCapture(current, i, { spread: !capture.spread, auto: false });
-          capture = current[i];
+        if (capture.auto) {
+          // A spread in a portrait photo is still a spread. The paper check only adds spreads:
+          // a light table below a spread could pass for the rest of a single page.
+          const spread = photo.corners ? passSpread(photo.corners, photo.pixels.width / photo.pixels.height)
+            : bookletSpread(photo.pixels) || (photo.turns % 2 ? !capture.spread : capture.spread);
+          if (spread !== capture.spread) {
+            current = editCapture(current, i, { spread, auto: false });
+            capture = current[i];
+          }
         }
-        results.push(...scanPages(capture, photo.pixels, photo.uri));
+        results.push(...scanPages(capture, photo.pixels, photo.uri, photo.corners));
       }
       setBatch(current);
       setPages(results);
@@ -182,8 +309,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
 
   async function align(corners: Point[]) {
     if (!validCorners(corners)) {
-      setMessage('Bitte markiere die vier Ecken im Uhrzeigersinn ab oben links.');
-      setPoints([]);
+      setMessage('Die Ecken liegen nicht im Uhrzeigersinn ab oben links. Verschiebe sie oder beginne neu.');
       return;
     }
     setBusy('Seite ausrichten …');
@@ -195,10 +321,49 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
       setMessage('');
     } catch {
       setMessage('Ausrichten fehlgeschlagen. Versuche es erneut.');
-      setPoints([]);
     } finally {
       setBusy('');
     }
+  }
+
+  // The marking canvas needs the photo's real shape; some pickers report no size.
+  const markedUri = marking ? batch[marking.index]?.uri : undefined;
+  const markedAspect = marking ? batch[marking.index]?.aspect : undefined;
+  useEffect(() => {
+    if (!markedUri || markedAspect) return;
+    Image.getSize(markedUri, (width, height) => {
+      if (width && height) setBatch(items => items.map(item => item.uri === markedUri ? { ...item, aspect: width / height } : item));
+    }, () => setMarking(current => current && { ...current, error: 'Das Foto konnte nicht geladen werden.' }));
+  }, [markedUri, markedAspect]);
+
+  // Shows the upright crop of the pass in the photo list once it is ready.
+  async function showPass(uri: string, corners: Point[], aspect: number) {
+    try {
+      const photo = await cropPass(uri, corners, aspect);
+      if (!mounted.current) {
+        if (photo.uri.startsWith('blob:')) URL.revokeObjectURL(photo.uri);
+        return;
+      }
+      if (photo.uri.startsWith('blob:')) urls.current.add(photo.uri);
+      setPreviews(items => [...items.filter(item => item.corners !== corners), { corners, uri: photo.uri }]);
+    } catch {
+      // Without a crop the list keeps showing the whole photo.
+    }
+  }
+
+  function confirmCorners() {
+    if (!marking) return;
+    const { aspect } = batch[marking.index];
+    const { points } = marking;
+    if (!aspect || points.length < 4) return;
+    if (!validPass(points, aspect)) {
+      setMarking({ ...marking, error: 'Die Ecken liegen nicht im Uhrzeigersinn ab oben links an der grünen Überschrift. Verschiebe sie oder beginne neu.' });
+      return;
+    }
+    // Marked corners show the page count; a later tap on the page type still overrides it.
+    setBatch(editCapture(batch, marking.index, { corners: points, spread: passSpread(points, aspect), auto: true }));
+    void showPass(batch[marking.index].uri, points, aspect);
+    setMarking(null);
   }
 
   // One visit ID per stamp for the whole session: a retry after a lost response then
@@ -217,6 +382,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
     setFinished(true);
     urls.current.forEach(uri => URL.revokeObjectURL(uri));
     urls.current.clear();
+    setPreviews([]);
   }
 
   // Returns the stamps the server now lists as visited, or null if that is unknown.
@@ -247,7 +413,7 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
       });
       if (pending.length) {
         setBusy(`${pending.length} Stempel speichern …`);
-        const visits = pending.map(stamp => ({ id: visitId(stamp.ID), stampId: stamp.ID }));
+        const visits = pending.map(stamp => ({ id: visitId(stamp.ID), stampId: stamp.ID, ...(booklet && { bookletId: booklet.ID }) }));
         await request(token => createStampings(token, visits));
         setSaved(ids => [...ids, ...visits.map(visit => visit.stampId)]);
         onSaved?.();
@@ -275,42 +441,49 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
       : saved.length === 1 ? '1 neuer Stempel wurde gespeichert.'
         : `${saved.length} neue Stempel wurden gespeichert.`;
     return <Modal visible onRequestClose={onClose} animationType="slide">
-      <PageShell eyebrow="Stempelheft" title={saved.length ? 'Stempel gespeichert' : 'Schon gesammelt'}
+      <PageShell eyebrow={booklet?.name ?? 'Stempelheft'} title={saved.length ? 'Stempel gespeichert' : 'Schon gesammelt'}
         subtitle={summary} onBack={onClose} maxWidth={520}>
-        <PageButton label="Zur Stempelliste" onPress={onClose} variant="primary" />
+        <PageButton label={booklet ? 'Zum Heft' : 'Zur Stempelliste'} onPress={onClose} variant="primary" />
       </PageShell>
     </Modal>;
   }
 
-  return <Modal visible onRequestClose={() => !busy && onClose()} animationType="slide">
+  return <Modal visible onRequestClose={() => { if (!busy) onClose(); }} animationType="slide">
     <SafeAreaView style={styles.screen}>
       <BuddyBackdrop />
-      <KeyboardScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" scrollEnabled={!dragging}>
         <View style={styles.header}>
           <Text style={styles.title}>{collecting ? 'Stempelheft erfassen' : page ? `Seite ${index + 1} von ${pages.length}` : 'Auswahl prüfen'}</Text>
-          <Pressable accessibilityRole="button" disabled={!!busy} onPress={onClose} hitSlop={8}>
+          {data && page && !points ? <Pressable accessibilityRole="button" disabled={!!busy} onPress={() => go(pages.length)} hitSlop={8}>
+            <Text style={styles.link}>Fertig</Text>
+          </Pressable> : <Pressable accessibilityRole="button" disabled={!!busy} onPress={onClose} hitSlop={8}>
             <Text style={styles.link}>Schließen</Text>
-          </Pressable>
+          </Pressable>}
         </View>
         {!!message && <Text accessibilityLiveRegion="polite" style={styles.copy}>{message}</Text>}
         {busy ? <Text accessibilityLiveRegion="polite" style={styles.label}>{busy}</Text> : collecting ? <>
           <Text style={styles.copy}>Fotografiere nacheinander einzelne Seiten im Hochformat oder Doppelseiten im Querformat. Fülle das Bild möglichst gerade aus.</Text>
-          <Action label={batch.length ? 'Weiteres Foto aufnehmen' : 'Foto aufnehmen'} onPress={() => capture(false)} />
+          <Action label={batch.length ? 'Weiteres Foto aufnehmen' : 'Foto aufnehmen'} secondary={batch.length > 0} onPress={() => capture(false)} />
           <Action label="Fotos auswählen" secondary onPress={() => capture(true)} />
           {batch.length > 0 && <>
             <Text style={styles.label}>Prüfe die erste Stempelnummer oben links</Text>
-            <Text style={styles.copy}>Wir zählen pro Einzelseite 12 Stempel weiter, pro Doppelseite 24. Tippe auf das Foto zum Vergrößern oder auf den Seitentyp zum Ändern.</Text>
+            <Text style={styles.copy}>Wir zählen pro Einzelseite 12 Stempel weiter, pro Doppelseite 24. Tippe auf das Foto zum Vergrößern oder auf den Seitentyp zum Ändern. Liegt das Raster daneben, setze die vier Ecken des Passes.</Text>
             {batch.map((item, i) => <View key={i} style={styles.header}>
               <View>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} vergrößern`} onPress={() => setPreview(i)}>
-                  <Image source={{ uri: item.uri }} style={styles.thumb} resizeMode="contain" />
+                  <Image source={{ uri: (item.corners && previews.find(p => p.corners === item.corners)?.uri) || item.uri }} style={styles.thumb} resizeMode="contain" />
                 </Pressable>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} drehen`} onPress={() => rotate(i)}>
                   <Text style={styles.turn}>↻ Drehen</Text>
                 </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Ecken von Foto ${i + 1} setzen`}
+                  onPress={() => setMarking({ index: i, points: item.corners ?? [] })}>
+                  <Text style={styles.turn}>⌗ Ecken</Text>
+                </Pressable>
               </View>
               <View style={styles.grow}>
                 <Text>Foto {i + 1}</Text>
+                <Text style={styles.hint}>{item.corners ? 'Ecken gesetzt' : 'Ecken automatisch'}</Text>
                 <Pressable accessibilityRole="button" onPress={() => setBatch(editCapture(batch, i, { spread: !item.spread, auto: false }))}>
                   <Text style={styles.link}>{item.spread ? 'Doppelseite' : 'Einzelseite'}</Text>
                 </Pressable>
@@ -326,30 +499,17 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
           <Text style={styles.copy}>Deine Fotos bleiben auf diesem Gerät.</Text>
         </> : !data ? (isError ? <Action label="Stempelliste erneut laden" onPress={() => void refetch()} /> :
           <Text style={styles.copy}>Stempelliste wird geladen …</Text>) : points && page ? <>
-          <Text style={styles.copy}>Markiere nur das Raster der Seite ab Nr. {page.first}, ohne Überschrift. Die Auswahl dieser Seite wird neu berechnet.</Text>
-          <Text style={styles.label}>Ecke {points.length + 1} · {['Oben links', 'Oben rechts', 'Unten rechts', 'Unten links'][points.length]}</Text>
-          <Pressable accessibilityLabel="Ecke im Bild markieren" style={{ aspectRatio: page.aspect, width: '100%' }}
-            onLayout={e => { frame.current = e.nativeEvent.layout; }}
-            onPress={event => {
-              const { locationX, locationY, offsetX, offsetY } = event.nativeEvent as typeof event.nativeEvent & { offsetX?: number; offsetY?: number };
-              const target = event.currentTarget as unknown as HTMLElement;
-              const { width, height } = Platform.OS === 'web'
-                ? { width: target.clientWidth, height: target.clientHeight } : frame.current;
-              if (width && height) {
-                const next = [...points, { x: (offsetX ?? locationX) / width, y: (offsetY ?? locationY) / height }];
-                if (next.length === 4) void align(next);
-                else setPoints(next);
-              }
-            }}>
-            <View pointerEvents="none" style={StyleSheet.absoluteFill}><Image source={{ uri: page.uri }} style={StyleSheet.absoluteFill} /></View>
-            {points.map((p, i) => <View key={i} pointerEvents="none" style={[styles.dot, { left: `${p.x * 100}%`, top: `${p.y * 100}%` }]} />)}
-          </Pressable>
-          <Action label="Neu beginnen" secondary onPress={() => setPoints([])} />
-          <Action label="Abbrechen" secondary onPress={() => setPoints(null)} />
+          <Text style={styles.copy}>Ziehe die Ecken auf das Raster der Seite ab Nr. {page.first}, ohne Überschrift. Die Auswahl dieser Seite wird danach neu berechnet.</Text>
+          <Text style={styles.label}>{points.length < 4 ? `Ecke ${points.length + 1} · ${cornerNames[points.length]}` : 'Ecken verschieben, bis das Raster passt'}</Text>
+          <CornerCanvas uri={page.uri} aspect={page.aspect} points={points} grids={validCorners(points) ? [points] : []}
+            label="Ecke im Bild markieren" onChange={setPoints} onDrag={setDragging} />
+          <Action label="Raster übernehmen" disabled={points.length < 4} onPress={() => void align(points)} />
+          <Action label="Neu beginnen" secondary disabled={!points.length} onPress={() => setPoints([])} />
+          <Action label="Abbrechen" secondary onPress={() => { setPoints(null); setMessage(''); }} />
         </> : page ? <>
           <Text style={styles.copy}>Tippe auf Felder, um die Auswahl zu ändern. Prüfe bei schrägen Fotos die Zuordnung.</Text>
           <PageGrid page={page} stamps={stamps} saved={saved} onChange={ink => updatePage({ ink })} />
-          <Pressable accessibilityRole="button" onPress={() => setPoints([])}><Text style={styles.link}>Raster ausrichten</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => setPoints(page.corners)}><Text style={styles.link}>Raster ausrichten</Text></Pressable>
           <Text style={styles.copy}>{selected.length} neue Stempel im Stapel</Text>
         </> : <>
           <Text style={styles.copy}>Prüfe die Zuordnung vor dem Speichern. Doppelte und bereits gesammelte Stempel werden übersprungen.</Text>
@@ -367,18 +527,18 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
             <Pressable accessibilityRole="button" onPress={() => { setEditing(false); go(index - 1); }}><Text style={styles.link}>{index === 0 ? 'Fotos' : 'Zurück'}</Text></Pressable>
             <View style={styles.grow}>
               {page ? <Action label={editing || index + 1 === pages.length ? 'Zur Übersicht' : 'Nächste Seite'} onPress={() => go(editing ? pages.length : index + 1)} /> :
-                <Action label={`${selected.length} mit heutigem Datum speichern`} disabled={!canPerformWrites || !selected.length} onPress={save} />}
+                <Action label={`${selected.length} mit heutigem Datum speichern`} disabled={!canPerformWrites || !selected.length} onPress={() => { void save(); }} />}
             </View>
           </View>}
       </View>}
-      {preview !== null && <Modal visible onRequestClose={() => !busy && setPreview(null)} animationType="fade">
+      {preview !== null && <Modal visible onRequestClose={() => { if (!busy) setPreview(null); }} animationType="fade">
         <GestureHandlerRootView style={styles.grow}><SafeAreaView style={styles.screen}>
           <BuddyBackdrop />
           <View style={styles.preview}>
             <View style={styles.header}>
               <Text style={styles.title}>Foto {preview + 1} von {batch.length}</Text>
               <Pressable accessibilityRole="button" disabled={!!busy} onPress={() => setPreview(null)}>
-                <Text style={styles.link}>Zurück</Text>
+                <Text style={styles.link}>Fertig</Text>
               </Pressable>
             </View>
             <ZoomablePhoto key={batch[preview].uri} uri={batch[preview].uri} accessibilityLabel={`Foto ${preview + 1} in Großansicht`} />
@@ -386,8 +546,38 @@ export function BookletScanner({ onClose, onSaved }: { onClose: () => void; onSa
             <Text style={styles.label}>{batch[preview].spread ? 'Doppelseite' : 'Einzelseite'} · Nr. {batch[preview].first || '–'}</Text>
             <Text style={styles.hint}>Doppeltippen oder mit zwei Fingern vergrößern, dann verschieben.</Text>
             <Action label={busy || '↻ Drehen'} secondary disabled={!!busy} onPress={() => rotate(preview)} />
+            <Action label="⌗ Ecken des Passes setzen" secondary disabled={!!busy}
+              onPress={() => { setMarking({ index: preview, points: batch[preview].corners ?? [] }); setPreview(null); }} />
           </View>
         </SafeAreaView></GestureHandlerRootView>
+      </Modal>}
+      {marking && <Modal visible onRequestClose={() => setMarking(null)} animationType="fade">
+        <SafeAreaView style={styles.screen}>
+          <BuddyBackdrop />
+          <ScrollView contentContainerStyle={styles.content} scrollEnabled={!dragging}>
+            <View style={styles.header}>
+              <Text style={styles.title}>Ecken von Foto {marking.index + 1}</Text>
+              <Pressable accessibilityRole="button" onPress={() => setMarking(null)} hitSlop={8}>
+                <Text style={styles.link}>Abbrechen</Text>
+              </Pressable>
+            </View>
+            <Text style={styles.copy}>Tippe die vier Ecken des aufgeschlagenen Passes im Uhrzeigersinn an. Beginne oben links an der grünen Überschrift. Danach kannst du jede Ecke verschieben, bis die Felder auf den Stempeln liegen. Das Foto muss dafür nicht gedreht sein.</Text>
+            {!!marking.error && <Text accessibilityLiveRegion="polite" style={styles.copy}>{marking.error}</Text>}
+            <Text style={styles.label}>{marking.points.length < 4
+              ? `Ecke ${marking.points.length + 1} · ${cornerNames[marking.points.length]}${marking.points.length ? '' : ' (grüne Überschrift)'}`
+              : 'Ecken verschieben, bis die Felder passen'}</Text>
+            {markedAspect ? <CornerCanvas uri={batch[marking.index].uri} aspect={markedAspect} points={marking.points}
+              grids={marking.points.length === 4 && validPass(marking.points, markedAspect) ? passGrids(marking.points, markedAspect) : []}
+              label="Ecke des Passes markieren" onChange={points => setMarking({ index: marking.index, points })} onDrag={setDragging} />
+              : <Text style={styles.copy}>Foto wird geladen …</Text>}
+            <Action label="Ecken übernehmen" disabled={marking.points.length < 4 || !markedAspect} onPress={confirmCorners} />
+            <Action label="Neu beginnen" secondary disabled={!marking.points.length} onPress={() => setMarking({ index: marking.index, points: [] })} />
+            {batch[marking.index].corners && <Action label="Ecken automatisch erkennen" secondary onPress={() => {
+              setBatch(editCapture(batch, marking.index, { corners: undefined }));
+              setMarking(null);
+            }} />}
+          </ScrollView>
+        </SafeAreaView>
       </Modal>}
     </SafeAreaView>
   </Modal>;
@@ -412,7 +602,11 @@ const styles = StyleSheet.create({
   thumb: { width: 96, height: 96, borderRadius: 8, backgroundColor: '#eee' },
   remove: { fontSize: 26, padding: 6, color: '#734236' },
   known: { backgroundColor: '#ffffffaa' },
-  dot: { position: 'absolute', width: 16, height: 16, margin: -8, borderRadius: 8, borderWidth: 2, borderColor: 'white', backgroundColor: '#185434' },
+  dot: {
+    position: 'absolute', width: 22, height: 22, margin: -11, borderRadius: 11, borderWidth: 2, borderColor: 'white',
+    backgroundColor: '#185434', alignItems: 'center', justifyContent: 'center',
+  },
+  dotLabel: { color: 'white', fontSize: 11, fontWeight: '700' },
   summary: { backgroundColor: 'white', padding: 14, borderRadius: 14, gap: 6 },
   screen: { flex: 1, backgroundColor: '#faf9f2' },
   content: { padding: 20, gap: 14, maxWidth: 520, width: '100%', alignSelf: 'center' },

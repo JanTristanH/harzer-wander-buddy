@@ -3,7 +3,8 @@ import { AppColors, BuddyColors, Design } from '@/constants/theme';
 import { BuddyBackdrop, GrainOverlay } from '@/components/page-shell';
 import { filterFeedback, StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { matchesStampType, regularStampCounts, stampThemes, matchesStampTheme, SPECIAL_STAMP_COLOR, type StampTypeFilter } from '@/lib/stamp-catalog';
-import { publishStampingSuccess } from '@/lib/stamping-feedback';
+import { markVisitCelebrated, publishStampingSuccess } from '@/lib/stamping-feedback';
+import { useBookletChoice } from '@/lib/booklet-choice';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
 import Feather from '@expo/vector-icons/Feather';
@@ -13,8 +14,8 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useFocusEffect, useScrollToTop } from '@react-navigation/native';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect, useScrollToTop } from 'expo-router/react-navigation';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   Animated,
   AppState,
@@ -36,6 +37,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookletScanner } from '@/components/booklet-scanner';
+import { RedateVisitsDialog } from '@/components/redate-visits-dialog';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { CompletionConfetti, useCompletionConfetti } from '@/components/completion-confetti';
 import { GroupSelector } from '@/components/group-selector';
@@ -44,14 +46,18 @@ import { StampListItem } from '@/components/stamp-list-item';
 import { StampSwipeRow } from '@/components/stamp-swipe-row';
 import { StampSelectionCelebration, StampSelectionFill } from '@/components/stamp-selection-feedback';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
-import { createStamping, deleteStamping, fetchOwnStampings, type Stampbox } from '@/lib/api';
+import { createStamping, deleteStamping, fetchOwnStampings, fetchOwnVisits, updateStampingDates, type Stampbox } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { STAMP_SELECTION_FILL_MS } from '@/lib/stamp-selection-motion';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useHikingGroup } from '@/lib/hiking-group';
+import { formatVisitDay, planRedate, redateVisits, type RedatePlan } from '@/lib/redate-visits';
 import { useBadgeAlbum } from '@/lib/badges';
 import { badgeGoalStampIds, matchesBadgeGoal } from '@/lib/badge-goal';
+import { hasReachedAllBadges, nextBadgeGoal } from '@/lib/next-goal';
+import { HeroCarousel, type HeroCarouselMemory, type HeroSlide } from '@/components/hero-carousel';
+import { NextGoalCard } from '@/components/next-goal-card';
 import { useFilteredStampsOverviewQuery, useGuestFilteredStampsOverviewQuery } from '@/lib/queries';
 import { isStaticWebsite, openStaticStampArticle } from '@/lib/static-website';
 import { getFloatingActionBottomOffset } from '@/lib/tab-bar-layout';
@@ -60,8 +66,15 @@ type FilterKey = 'all' | 'visited' | 'open' | 'near' | 'relocated';
 type LocationState = 'idle' | 'loading' | 'granted' | 'denied';
 type RemovalPlan = { stampId: string; visitIds: string[] }[];
 
+const DEFAULT_STAMP_TYPE: StampTypeFilter = 'regular';
+// "Alle Arten" as on the map: a plain "Alle" would also promise to clear the visit filters next to it.
+const TYPE_FILTERS: { key: StampTypeFilter; label: string }[] = [
+  { key: 'regular', label: 'Regulär' },
+  { key: 'all', label: 'Alle Arten' },
+  { key: 'special', label: 'Sonderstempel' },
+];
+// Each of these is a toggle; none selected means 'all'.
 const FILTERS: { key: FilterKey; label: string }[] = [
-  { key: 'all', label: 'Alle' },
   { key: 'open', label: 'Unbesucht' },
   { key: 'visited', label: 'Besucht' },
   { key: 'near', label: 'In der Nähe' },
@@ -81,6 +94,7 @@ const STAMP_LIST_START_INDEX = 2;
 const GROUP_STAMP_ROW_HEIGHT = 208;
 const FAST_SCROLLER_HIDE_DELAY_MS = 850;
 const SCANNER_BUTTON_SCROLL_IDLE_MS = 200;
+const SEARCH_CARD_DELAY_MS = 500;
 // Android sends no onScrollEndDrag for a cancelled gesture; never hide the button longer.
 const SCANNER_BUTTON_DRAG_SAFETY_MS = 1500;
 const FAST_SCROLLER_THUMB_HEIGHT = 44;
@@ -235,11 +249,13 @@ export default function StampsScreen() {
   const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, isOffline, logout } = useAuth();
   const visibleFilters = useMemo(() => isAuthenticated ? FILTERS : FILTERS.filter((filter) => filter.key !== 'visited' && filter.key !== 'open'), [isAuthenticated]);
   const goalParams = useLocalSearchParams<{badgeGoal?:string}>();
-  const goalAlbum = useBadgeAlbum(undefined,Boolean(goalParams.badgeGoal));
+  const goalAlbum = useBadgeAlbum();
+  const refetchGoalAlbum = goalAlbum.refetch;
   const badgeGoal = goalAlbum.data?.entries.find(entry => entry.id === goalParams.badgeGoal);
   const goalStampIds = useMemo(() => badgeGoal ? badgeGoalStampIds(badgeGoal) : null,[badgeGoal]);
   const queryClient = useQueryClient();
   const offlineVisits = useOfflineVisits();
+  const bookletChoice = useBookletChoice();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
   const insets = useSafeAreaInsets();
   const [isBookletScannerOpen, setIsBookletScannerOpen] = useState(false);
@@ -297,19 +313,27 @@ export default function StampsScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const [toastRunId, setToastRunId] = useState(0);
   const [removalPlan, setRemovalPlan] = useState<RemovalPlan>([]);
+  const [redatePlan, setRedatePlan] = useState<RedatePlan | null>(null);
+  const [isRedating, setIsRedating] = useState(false);
+  const currentUserId = React.useRef(currentUserProfile?.id);
+  currentUserId.current = currentUserProfile?.id;
   const { groupUserIds, selectedFriendIds, selectedMembers } = useHikingGroup();
   const selectedFriendKey = selectedFriendIds.join(',');
   const isGroupActive = isAuthenticated && selectedFriendIds.length > 0;
   const { fontScale } = useWindowDimensions();
   const stampRowHeight = Math.ceil((isGroupActive ? GROUP_STAMP_ROW_HEIGHT : KNOWN_STAMP_ROW_HEIGHT) * Math.max(1, fontScale));
   const [query, setQuery] = useState('');
-  const [stampType, setStampType] = useState<StampTypeFilter>('all');
+  // Results keep the space of the progress card, even once the keyboard is closed.
+  const isSearchActive = isSearchFocused || query.trim().length > 0;
+  const [stampType, setStampType] = useState<StampTypeFilter>(DEFAULT_STAMP_TYPE);
+  const [keepRegularOnly, setKeepRegularOnly] = useState(false);
   const [stampTheme, setStampTheme] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
   const resetFilters = useCallback(() => {
     setActiveFilter('all');
     setQuery('');
-    setStampType('all');
+    setStampType(DEFAULT_STAMP_TYPE);
+    setKeepRegularOnly(false);
     setStampTheme('');
     setSwipedStampId(null);
   }, []);
@@ -320,6 +344,12 @@ export default function StampsScreen() {
       setSelectedIds([]);
     }
   }, [goalParams.badgeGoal, resetFilters]);
+  // A search or badge goal also finds special stamps, unless "Regulär" is tapped while it is active.
+  const widensType = Boolean(query.trim() || goalParams.badgeGoal);
+  const shownType = stampType === 'regular' && widensType && !keepRegularOnly ? 'all' : stampType;
+  useEffect(() => {
+    if (!widensType) setKeepRegularOnly(false);
+  }, [widensType]);
   const [locationState, setLocationState] = useState<LocationState>('idle');
   const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
@@ -344,12 +374,45 @@ export default function StampsScreen() {
     enabled: isAuthenticated,
     groupUserIds,
   });
+  // "Verlegt" loads former places only; the badge goal always refers to the current ones.
+  const currentStampsQuery = useFilteredStampsOverviewQuery('validToday', {
+    enabled: isAuthenticated && backendFilter !== 'validToday',
+    groupUserIds,
+  });
   const guestQuery = useGuestFilteredStampsOverviewQuery(backendFilter, {
     enabled: !isAuthenticated,
   });
   const { data, error, isPending, isPaused, refetch } = isAuthenticated ? authenticatedQuery : guestQuery;
   const listRef = React.useRef<FlatList<ListEntry> | null>(null);
   useScrollToTop(listRef);
+  const listScrollY = React.useRef(0);
+  const progressCardHeight = React.useRef(0);
+  const heroMemory = React.useRef<HeroCarouselMemory>({ index: 0, isAutomatic: true });
+  const isHeroVisible = useCallback(() => listScrollY.current < progressCardHeight.current / 2, []);
+  const [isCardHiddenBySearch, setIsCardHiddenBySearch] = useState(false);
+  const wasCardHiddenBySearch = React.useRef(false);
+  useEffect(() => {
+    // Hiding a card scrolled out of view waits for the keyboard: iOS would otherwise scroll
+    // the list to the briefly shifted search field. On web, pressing a row blurs the search
+    // first, so the card returns only after the click has reached that row.
+    const wait = isSearchActive ? listScrollY.current > progressCardHeight.current : Platform.OS === 'web';
+    if (!wait) {
+      setIsCardHiddenBySearch(isSearchActive);
+      return;
+    }
+    const timeout = setTimeout(() => setIsCardHiddenBySearch(isSearchActive), SEARCH_CARD_DELAY_MS);
+    return () => clearTimeout(timeout);
+  }, [isSearchActive]);
+  // Keep the visible rows in place when the search toggles the card above them.
+  useLayoutEffect(() => {
+    if (wasCardHiddenBySearch.current === isCardHiddenBySearch) return;
+    wasCardHiddenBySearch.current = isCardHiddenBySearch;
+    if (selectionMode || listScrollY.current <= 0) return;
+    const shift = isCardHiddenBySearch ? -progressCardHeight.current : progressCardHeight.current;
+    const offset = listScrollY.current >= introHeight ? Math.max(0, listScrollY.current + shift) : 0;
+    listScrollY.current = offset;
+    listRef.current?.scrollToOffset({ offset, animated: false });
+  }, [introHeight, isCardHiddenBySearch, selectionMode]);
   const hideFastScrollerTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const stamps = data?.stamps ?? EMPTY_STAMPS;
   const lastVisited = data?.lastVisited ?? null;
@@ -360,7 +423,18 @@ export default function StampsScreen() {
     setSelectedIds([]);
     setSwipedStampId(null);
     setRemovalPlan([]);
+    setRedatePlan(null);
   }, []);
+
+  const chooseStampType = useCallback((type: StampTypeFilter) => {
+    setSwipedStampId(null);
+    if (type === shownType) return;
+    setStampType(type);
+    setKeepRegularOnly(type === 'regular' && widensType);
+    setStampTheme('');
+    // stampType stays 'regular' when a search is narrowed, so the filter effect below would miss it.
+    cancelSelection();
+  }, [cancelSelection, shownType, widensType]);
 
   useEffect(() => {
     if (!isAuthenticated) cancelSelection();
@@ -412,7 +486,7 @@ export default function StampsScreen() {
 
   const selectedStamps = stamps.filter((stamp) => selectedIds.includes(stamp.ID));
   const stampableCount = selectedStamps.length;
-  const pendingStampIds = useMemo(() => new Set(offlineVisits.entries.map((entry) => entry.stamp.ID)), [offlineVisits.entries]);
+  const pendingStampIds = useMemo(() => new Set(offlineVisits.entries.filter((entry) => !entry.otherBooklet).map((entry) => entry.stamp.ID)), [offlineVisits.entries]);
   const hasPendingSelection = selectedIds.some((id) => pendingStampIds.has(id));
   const canStamp = Boolean(accessToken && canRecordVisit && (offlineVisits.canRecord || currentUserProfile?.id));
   const canRemove = Boolean(accessToken && currentUserProfile?.id && canPerformWrites);
@@ -432,6 +506,13 @@ export default function StampsScreen() {
     const remove = Boolean(plan);
     if (!accessToken || targetIds.length === 0 || bulkBusyRef.current) return;
     if (remove ? (!canRemove || targetIds.some((id) => pendingStampIds.has(id))) : !canStamp) return;
+    if (!remove && bookletChoice.hasChoice) {
+      setSwipedStampId(null);
+      const chosen = stamps.filter((stamp) => targetIds.includes(stamp.ID));
+      const choice = await bookletChoice.chooseBooklets(chosen);
+      if (choice === 'others') cancelSelection();
+      if (choice !== 'primary' || bulkBusyRef.current) return;
+    }
     bulkBusyRef.current = true;
     setIsBulkBusy(true);
     setSwipedStampId(null);
@@ -455,10 +536,15 @@ export default function StampsScreen() {
             const stamp = stamps.find((item) => item.ID === stampId);
             if (offlineVisits.canRecord) {
               if (!stamp) throw new Error('Die Stempelstelle ist nicht lokal verfügbar.');
-              await offlineVisits.record(stamp);
+              const visitId = await offlineVisits.record(stamp);
+              // Before the sync can confirm it, so no second message follows the celebration.
+              if (showSelectionProgress) markVisitCelebrated(visitId);
             } else {
               const visit = await createStamping(accessToken, stampId);
-              if (visit.ID) confirmedIds.push(visit.ID);
+              if (visit.ID) {
+                confirmedIds.push(visit.ID);
+                if (showSelectionProgress) markVisitCelebrated(visit.ID);
+              }
             }
           }
           completed++;
@@ -509,7 +595,7 @@ export default function StampsScreen() {
         setStampProgress(null);
       }
     }
-  }, [accessToken, canRemove, canStamp, pendingStampIds, isOffline, offlineVisits, stamps, currentUserProfile?.id, logout, queryClient, reducedMotion, selectionMode, showBulkToast]);
+  }, [accessToken, bookletChoice, cancelSelection, canRemove, canStamp, pendingStampIds, isOffline, offlineVisits, stamps, currentUserProfile?.id, logout, queryClient, reducedMotion, selectionMode, showBulkToast]);
 
   const prepareRemoval = useCallback(async (targetIds: string[]) => {
     if (!accessToken || !currentUserProfile?.id || !canRemove || targetIds.some((id) => pendingStampIds.has(id)) || bulkBusyRef.current) return;
@@ -543,6 +629,55 @@ export default function StampsScreen() {
       await invalidateVisitQueries(queryClient);
     }
   }, [accessToken, canRemove, pendingStampIds, currentUserProfile?.id, logout, showBulkToast, queryClient]);
+
+  const prepareRedate = useCallback(async () => {
+    if (!accessToken || !currentUserProfile?.id || !canRemove || hasPendingSelection || isRedating || bulkBusyRef.current) return;
+    bulkBusyRef.current = true;
+    setIsBulkBusy(true);
+    setToastVisible(false);
+    try {
+      const plan = planRedate(await fetchOwnVisits(accessToken, selectedIds, currentUserProfile.id));
+      if (!mounted.current || currentUserId.current !== currentUserProfile.id) return;
+      if (plan.visits.length) setRedatePlan(plan);
+      else showBulkToast(plan.repeatedCount
+        ? 'Stellen mit mehreren Besuchen lassen sich nicht gemeinsam umdatieren.'
+        : 'Keine Besuche zum Umdatieren vorhanden.');
+    } catch (nextError) {
+      if (nextError instanceof Error && nextError.name === 'UnauthorizedError') await logout();
+      else showBulkToast('Besuche konnten nicht geladen werden. Bitte erneut versuchen.');
+    } finally {
+      bulkBusyRef.current = false;
+      setIsBulkBusy(false);
+    }
+  }, [accessToken, canRemove, currentUserProfile?.id, hasPendingSelection, isRedating, logout, selectedIds, showBulkToast]);
+
+  // Reports success at once. The batch is atomic, so a failure leaves every visit unchanged
+  // and brings the selection back for another try.
+  const saveRedate = useCallback(async (day: Date) => {
+    const owner = currentUserProfile?.id;
+    if (!accessToken || !redatePlan || isRedating) return;
+    const changes = redateVisits(redatePlan.visits, day);
+    const targetIds = selectedIds;
+    setIsRedating(true);
+    cancelSelection();
+    showBulkToast(`${changes.length} ${changes.length === 1 ? 'Besuch' : 'Besuche'} auf den ${formatVisitDay(day)} umdatiert.`);
+    try {
+      await updateStampingDates(accessToken, changes);
+    } catch (nextError) {
+      if (!mounted.current || currentUserId.current !== owner) return;
+      showBulkToast('Das Datum konnte nicht gespeichert werden. Bitte erneut versuchen.');
+      if (nextError instanceof Error && nextError.name === 'UnauthorizedError') {
+        await logout();
+        return;
+      }
+      setSelectedIds((ids) => ids.length ? ids : targetIds);
+      setSelectionMode(true);
+    } finally {
+      setIsRedating(false);
+    }
+    // Also after a failure: a lost response may hide a saved change.
+    await invalidateVisitQueries(queryClient);
+  }, [accessToken, cancelSelection, currentUserProfile?.id, isRedating, logout, queryClient, redatePlan, selectedIds, showBulkToast]);
 
   useEffect(() => {
     let isMounted = true;
@@ -598,6 +733,9 @@ export default function StampsScreen() {
     [stamps, userLocation]
   );
 
+  const currentStamps = currentStampsQuery.data?.stamps;
+  const nextGoal = useMemo(() => nextBadgeGoal(goalAlbum.data, currentStamps ?? EMPTY_STAMPS), [currentStamps, goalAlbum.data]);
+
   const { visited: visitedCount, total: totalCount } = useMemo(() => regularStampCounts(stamps), [stamps]);
   const hasCompletedAllStamps =
     visitedCount >= COMPLETION_STAMP_COUNT && totalCount >= COMPLETION_STAMP_COUNT;
@@ -606,10 +744,10 @@ export default function StampsScreen() {
   const visitedCountAnimation = React.useRef(new Animated.Value(0)).current;
 
   const normalizedQuery = useMemo(() => query.trim().toLowerCase(), [query]);
-  const filteredStamps = useMemo(
+  const matchingStamps = useMemo(
     () =>
       stampDistances.filter(({ stamp, distanceKm }) => {
-        if (!matchesStampType(stamp, stampType) || !matchesStampTheme(stamp, stampTheme)) return false;
+        if (!matchesStampTheme(stamp, stampTheme)) return false;
         if (goalParams.badgeGoal) {
           if (!matchesBadgeGoal(stamp, badgeGoal, goalStampIds)) return false;
         }
@@ -640,24 +778,33 @@ export default function StampsScreen() {
 
         return true;
       }),
-    [activeFilter, normalizedQuery, stampDistances,goalParams.badgeGoal,badgeGoal,goalStampIds,stampType,stampTheme]
+    [activeFilter, normalizedQuery, stampDistances,goalParams.badgeGoal,badgeGoal,goalStampIds,stampTheme]
   );
-  const narrowed = Boolean(normalizedQuery || stampType !== 'all' || stampTheme || goalParams.badgeGoal);
-  const canReset = Boolean(query || stampType !== 'all' || stampTheme || activeFilter !== 'all');
+  const filteredStamps = useMemo(
+    () => matchingStamps.filter(({ stamp }) => matchesStampType(stamp, shownType)),
+    [matchingStamps, shownType]
+  );
+  const onlySpecialsMatch = shownType === 'regular' && filteredStamps.length === 0 && matchingStamps.length > 0;
+  const narrowed = Boolean(normalizedQuery || stampType !== DEFAULT_STAMP_TYPE || stampTheme || goalParams.badgeGoal || onlySpecialsMatch);
+  const canReset = Boolean(query || stampType !== DEFAULT_STAMP_TYPE || keepRegularOnly || stampTheme || activeFilter !== 'all');
   const isVisitedEmptyState = !narrowed && activeFilter === 'visited' && filteredStamps.length === 0;
   const isNearEmptyState = !narrowed && activeFilter === 'near' && filteredStamps.length === 0;
   const emptyStateTitle = isVisitedEmptyState
     ? 'Noch keine Stempelstellen besucht'
     : isNearEmptyState
       ? 'Keine Stempelstellen in der Nähe'
-      : 'Keine passenden Stempelstellen';
+      : onlySpecialsMatch
+        ? 'Nur Sonderstempel gefunden'
+        : 'Keine passenden Stempelstellen';
   const emptyStateCopy = isVisitedEmptyState
     ? 'Sobald du deine erste Stempelstelle besuchst, erscheint sie hier.'
     : isNearEmptyState
       ? locationState === 'granted'
         ? `Im Umkreis von ${NEARBY_DISTANCE_KM} km wurden keine Stempelstellen gefunden.`
         : `Aktiviere deinen Standort, dann suchen wir im Umkreis von ${NEARBY_DISTANCE_KM} km.`
-      : 'Probier eine andere Suche oder wähle einen anderen Filter.';
+      : onlySpecialsMatch
+        ? 'Unter den regulären Stempelstellen passt keine zu deiner Auswahl.'
+        : 'Probier eine andere Suche oder wähle einen anderen Filter.';
   const emptyStateIllustration = isVisitedEmptyState ? emptyVisitedIllustration : emptySearchIllustration;
 
   const listItems = useMemo<ListEntry[]>(() => {
@@ -974,11 +1121,14 @@ export default function StampsScreen() {
               <Text style={styles.selectionButtonText}>Abbrechen</Text>
             </Pressable>
           </View>
-          <Text style={styles.totalLabel}>{isBulkBusy ? 'Wird gespeichert…' : !canPerformWrites ? (offlineVisits.canRecord ? 'Besuche werden auf diesem Gerät gespeichert. Entfernen ist nur online möglich.' : 'Stempeln und Entfernen sind nur online möglich.') : 'Weitere Einträge antippen'}</Text>
+          <Text style={styles.totalLabel}>{isBulkBusy ? 'Wird gespeichert…' : !canPerformWrites ? (offlineVisits.canRecord ? 'Besuche werden auf diesem Gerät gespeichert. Datum ändern und Entfernen sind nur online möglich.' : 'Stempeln, Datum ändern und Entfernen sind nur online möglich.') : 'Weitere Einträge antippen'}</Text>
           <View style={styles.selectionActions}>
             <Pressable accessibilityRole="button" disabled={isBulkBusy || !canStamp || stampableCount === 0} onPress={() => { void applyStampAction(selectedIds); }} style={[styles.selectionButton, styles.stampPrimary, (isBulkBusy || !canStamp || stampableCount === 0) && styles.selectionDisabled]}>
               {stampProgress !== null ? <StampSelectionFill progress={stampProgress} /> : null}
               <Text style={[styles.selectionButtonText, styles.stampPrimaryText]}>Stempeln ({stampableCount})</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={isBulkBusy || isRedating || !canRemove || hasPendingSelection || removableCount === 0} onPress={() => { void prepareRedate(); }} style={[styles.selectionButton, (isBulkBusy || isRedating || !canRemove || hasPendingSelection || removableCount === 0) && styles.selectionDisabled]}>
+              <Text style={styles.selectionButtonText}>Datum ändern ({removableCount})</Text>
             </Pressable>
             <Pressable accessibilityRole="button" disabled={isBulkBusy || !canRemove || hasPendingSelection || removableCount === 0} onPress={() => { void prepareRemoval(selectedIds); }} style={[styles.selectionButton, (isBulkBusy || !canRemove || hasPendingSelection || removableCount === 0) && styles.selectionDisabled]}>
               <Text style={styles.selectionButtonText}>Entfernen ({removableCount})</Text>
@@ -986,7 +1136,7 @@ export default function StampsScreen() {
           </View>
 
         </View>
-  ), [selectedIds, cancelSelection, isBulkBusy, canPerformWrites, canStamp, canRemove, hasPendingSelection, offlineVisits.canRecord, stampableCount, removableCount, applyStampAction, prepareRemoval, stampProgress]);
+  ), [selectedIds, cancelSelection, isBulkBusy, canPerformWrites, canStamp, canRemove, hasPendingSelection, offlineVisits.canRecord, stampableCount, removableCount, applyStampAction, prepareRemoval, prepareRedate, isRedating, stampProgress]);
 
   // The title row and the selection toolbar sit above the list so that
   // "Auswählen" and the bulk actions stay reachable while scrolling.
@@ -1007,38 +1157,70 @@ export default function StampsScreen() {
     </View>
   );
 
-  const renderIntro = useCallback(() => (
+  const renderIntro = useCallback(() => {
+    const isAlbumComplete = hasReachedAllBadges(goalAlbum.data);
+    const slides: HeroSlide[] = [{
+      key: 'progress',
+      label: 'Dein Fortschritt',
+      content: (
+        <Pressable
+          testID="stamp-progress-hero"
+          accessibilityRole="button"
+          onPress={() => router.push((isAuthenticated ? '/profile/timeline/self' : '/login') as never)}
+          style={({ pressed }) => [styles.progressSlide, pressed && !reducedMotion && styles.progressCardPressed]}>
+          {({ pressed }) => <LinearGradient
+            colors={AppColors.progressGradient}
+            style={[styles.progressCard, pressed && styles.progressCardPressedEdge]}>
+            <Text style={styles.progressEyebrow}>{isAuthenticated ? 'Dein Fortschritt' : 'Dein digitaler Stempelpass'}</Text>
+            <StampProgress
+              count={animatedCount}
+              fill={progressFillAnimation}
+              isAuthenticated={isAuthenticated}
+              totalCount={totalCount}
+              visitedCount={visitedCount}
+            />
+            <Text style={styles.progressHint}>
+              {!isAuthenticated ? 'Anmelden und Stempel sammeln →' : lastVisited
+                ? `Letzter Besuch: Stempel ${lastVisited.stampNumber || '--'} • ${lastVisited.stampName} • ${formatVisitDate(lastVisited.visitedAt)}`
+                : 'Noch keine besuchten Stempelstellen'}
+            </Text>
+          </LinearGradient>}
+        </Pressable>
+      ),
+    }];
+    if (isAuthenticated && !goalParams.badgeGoal && (nextGoal || isAlbumComplete || goalAlbum.isLoading)) slides.push({
+      key: 'goal',
+      label: 'Nächstes Sammelziel',
+      content: (
+        <NextGoalCard
+          next={nextGoal}
+          isComplete={isAlbumComplete}
+          onShowList={(badgeGoal) => router.setParams({ badgeGoal })}
+          onShowMap={(badgeGoal) => router.push({ pathname: '/(tabs)/map', params: { badgeGoal, goalRequest: String(Date.now()) } })}
+          onOpenAlbum={() => router.push('/profile/badges')}
+        />
+      ),
+    });
+    return (
     <View style={styles.introContent}>
       <View testID="stamp-hero-slot">
-      {selectionMode ? null : <Pressable
-        testID="stamp-progress-hero"
-        accessibilityRole="button"
-        onPress={() => router.push((isAuthenticated ? '/profile/timeline/self' : '/login') as never)}
-        style={({ pressed }) => [pressed && !reducedMotion && styles.progressCardPressed]}>
-        {({ pressed }) => <LinearGradient
-          colors={AppColors.progressGradient}
-          style={[styles.progressCard, pressed && styles.progressCardPressedEdge]}>
-          <Text style={styles.progressEyebrow}>{isAuthenticated ? 'Dein Fortschritt' : 'Dein digitaler Stempelpass'}</Text>
-          <StampProgress
-            count={animatedCount}
-            fill={progressFillAnimation}
-            isAuthenticated={isAuthenticated}
-            totalCount={totalCount}
-            visitedCount={visitedCount}
-          />
-          <Text style={styles.progressHint}>
-            {!isAuthenticated ? 'Anmelden und Stempel sammeln →' : lastVisited
-              ? `Letzter Besuch: Stempel ${lastVisited.stampNumber || '--'} • ${lastVisited.stampName} • ${formatVisitDate(lastVisited.visitedAt)}`
-              : 'Noch keine besuchten Stempelstellen'}
-          </Text>
-        </LinearGradient>}
-      </Pressable>}
+      {selectionMode || isCardHiddenBySearch ? null : <View
+        testID="stamp-hero"
+        onLayout={({ nativeEvent }) => { progressCardHeight.current = nativeEvent.layout.height; }}>
+        <HeroCarousel bleed={CONTROLS_INSET} isVisible={isHeroVisible} memory={heroMemory} reducedMotion={reducedMotion} slides={slides} />
+      </View>}
       {!selectionMode && celebrationCount > 0 ? <StampSelectionCelebration count={celebrationCount} onFinish={finishCelebration} /> : null}
       </View>
     </View>
-  ), [
-    selectionMode, celebrationCount, finishCelebration,
+    );
+  }, [
+    selectionMode, isCardHiddenBySearch, celebrationCount, finishCelebration,
+    goalAlbum.data,
+    goalAlbum.isLoading,
+    goalParams.badgeGoal,
     isAuthenticated,
+    isHeroVisible,
+    nextGoal,
     lastVisited,
     animatedCount,
     progressFillAnimation,
@@ -1075,6 +1257,27 @@ export default function StampsScreen() {
       </View>
 
       <StampFilterScroll bleed={CONTROLS_INSET}>
+        {TYPE_FILTERS.map(({ key, label }) => {
+          const isActive = shownType === key;
+          const isSpecial = key === 'special';
+          return (
+            <Pressable
+              key={key}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isActive }}
+              aria-pressed={isActive}
+              onPress={() => chooseStampType(key)}
+              style={({ pressed }) => [
+                styles.filterPill,
+                isSpecial && styles.specialFilterPill,
+                isActive && (isSpecial ? styles.specialFilterPillActive : styles.filterPillActive),
+                filterFeedback(pressed, reducedMotion),
+              ]}>
+              <Text style={[styles.filterPillLabel, isSpecial && styles.specialFilterLabel, isActive && styles.filterPillLabelActive]}>{label}</Text>
+            </Pressable>
+          );
+        })}
+        <View style={styles.filterDivider} />
         {visibleFilters.map((filter) => {
           const isActive = activeFilter === filter.key;
           return (
@@ -1083,7 +1286,7 @@ export default function StampsScreen() {
               accessibilityRole="button"
               accessibilityState={{ selected: isActive }}
               aria-pressed={isActive}
-              onPress={() => setActiveFilter(filter.key)}
+              onPress={() => setActiveFilter(isActive ? 'all' : filter.key)}
               style={({ pressed }) => [
                 styles.filterPill,
                 isActive && styles.filterPillActive,
@@ -1095,22 +1298,6 @@ export default function StampsScreen() {
             </Pressable>
           );
         })}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: stampType === 'special' }}
-          aria-pressed={stampType === 'special'}
-          onPress={() => { setStampType(current => current === 'special' ? 'all' : 'special'); setStampTheme(''); }}
-          style={({ pressed }) => [styles.filterPill, styles.specialFilterPill, stampType === 'special' && styles.specialFilterPillActive, filterFeedback(pressed, reducedMotion)]}>
-          <Text style={[styles.filterPillLabel, styles.specialFilterLabel, stampType === 'special' && styles.filterPillLabelActive]}>Sonderstempel</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: stampType === 'regular' }}
-          aria-pressed={stampType === 'regular'}
-          onPress={() => { setStampType(current => current === 'regular' ? 'all' : 'regular'); setStampTheme(''); }}
-          style={({ pressed }) => [styles.filterPill, stampType === 'regular' && styles.filterPillActive, filterFeedback(pressed, reducedMotion)]}>
-          <Text style={[styles.filterPillLabel, stampType === 'regular' && styles.filterPillLabelActive]}>Regulär</Text>
-        </Pressable>
       </StampFilterScroll>
       {stampType === 'special' ? <StampCatalogFilters themeOnly includeBadgeRelevant bleed={CONTROLS_INSET} type={stampType} theme={stampTheme}
         themes={[...new Set(stamps.filter(stamp => matchesStampType(stamp, 'special')).flatMap(stampThemes))].sort()} onTypeChange={setStampType}
@@ -1122,7 +1309,7 @@ export default function StampsScreen() {
         </Text>
       ) : null}
     </View>
-  ), [activeFilter, reducedMotion, isSearchFocused, locationState, query, visibleFilters, goalParams.badgeGoal, badgeGoal, goalAlbum.error, router, stamps, stampType, stampTheme]);
+  ), [activeFilter, reducedMotion, isSearchFocused, locationState, query, visibleFilters, goalParams.badgeGoal, badgeGoal, goalAlbum.error, router, stamps, stampType, shownType, chooseStampType, stampTheme]);
 
   const renderListItem = useCallback(
     ({ item }: { item: ListEntry }) => {
@@ -1170,15 +1357,15 @@ export default function StampsScreen() {
                 source={emptyStateIllustration}
                 style={styles.emptyIllustration}
               />
-              {canReset ? (
+              {canReset || onlySpecialsMatch ? (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={resetFilters}
+                  onPress={onlySpecialsMatch ? () => chooseStampType('all') : resetFilters}
                   style={({ pressed }) => [
                     styles.resetButton,
                     filterFeedback(pressed, reducedMotion),
                   ]}>
-                  <Text style={styles.resetLabel}>Suche und Filter zurücksetzen</Text>
+                  <Text style={styles.resetLabel}>{onlySpecialsMatch ? 'Alle Arten anzeigen' : 'Suche und Filter zurücksetzen'}</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -1202,6 +1389,7 @@ export default function StampsScreen() {
             testID={`stamp-swipe-${stamp.ID}`}
             enabled={swipeEnabled}
             open={swipeOpen}
+            dimmed={swipedStampId !== null && swipedStampId !== stamp.ID}
             onOpenChange={(open) => setSwipedStampId((id) => open ? stamp.ID : id === stamp.ID ? null : id)}
             onStamp={onStamp}
             onRemove={onRemove}>
@@ -1216,6 +1404,7 @@ export default function StampsScreen() {
               index={item.stampIndex}
               item={stamp}
               metaLabel={formatDistance(item.stampItem.distanceKm)}
+              metaCaption="Luftlinie"
               selectionMode={selectionMode}
               selected={selectedIds.includes(stamp.ID)}
               disabled={isBulkBusy}
@@ -1233,6 +1422,8 @@ export default function StampsScreen() {
     },
     [
       canReset,
+      chooseStampType,
+      onlySpecialsMatch,
       resetFilters,
       reducedMotion,
       emptyStateCopy,
@@ -1284,13 +1475,13 @@ export default function StampsScreen() {
     void (async () => {
       setIsPullRefreshing(true);
       try {
-        await refetch();
+        await Promise.all([refetch(), isAuthenticated ? refetchGoalAlbum() : null]);
       } finally {
         setProgressAnimationRunId((current) => current + 1);
         setIsPullRefreshing(false);
       }
     })();
-  }, [refetch]);
+  }, [isAuthenticated, refetch, refetchGoalAlbum]);
   const keyExtractor = useCallback((item: ListEntry) => item.key, []);
 
   if (isPaused && !data) {
@@ -1352,6 +1543,12 @@ export default function StampsScreen() {
               horizontal
               style={styles.filterScroll}
               showsHorizontalScrollIndicator={false}>
+              {TYPE_FILTERS.map(({ key, label }) => (
+                <View key={key} style={[styles.filterPill, key === 'special' && styles.specialFilterPill, shownType === key && (key === 'special' ? styles.specialFilterPillActive : styles.filterPillActive)]}>
+                  <Text style={[styles.filterPillLabel, key === 'special' && styles.specialFilterLabel, shownType === key && styles.filterPillLabelActive]}>{label}</Text>
+                </View>
+              ))}
+              <View style={styles.filterDivider} />
               {visibleFilters.map((filter) => (
                 <View
                   key={filter.key}
@@ -1442,11 +1639,14 @@ export default function StampsScreen() {
           </View>
         </View>
       </Modal>
+      {redatePlan ? <RedateVisitsDialog plan={redatePlan} disabled={!canRemove} onCancel={() => setRedatePlan(null)} onSave={(day) => { void saveRedate(day); }} /> : null}
       {renderFixedHeader()}
       <View style={styles.listContainer}>
         <KeyboardViewport>
           <FlatList automaticallyAdjustKeyboardInsets
           testID="stamp-list"
+          // Keeps the row renderer stable, so scroll state does not re-render every mounted row.
+          strictMode
           keyboardShouldPersistTaps="handled"
           ref={listRef}
           data={listItems}
@@ -1468,6 +1668,7 @@ export default function StampsScreen() {
             }
           }}
           onScroll={({ nativeEvent }) => {
+            listScrollY.current = nativeEvent.contentOffset.y;
             markListScrolling();
             if (!isThumbDragging) {
               updatePreviewFromOffset(nativeEvent.contentOffset.y);
@@ -1578,7 +1779,7 @@ const styles = StyleSheet.create({
   stampPrimaryText: { color: '#ffffff' },
   selectionCount: { color: '#1e2a1e', fontSize: 18, fontWeight: '700' },
   selectionActions: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
-  selectionButton: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: '#ffffff' },
+  selectionButton: { justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: '#ffffff' },
   selectionButtonText: { color: '#2e6b4b', fontWeight: '600', fontSize: 14 },
   selectionDisabled: { opacity: 0.4 },
   safeArea: {
@@ -1696,7 +1897,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
   },
+  progressSlide: {
+    flexGrow: 1,
+  },
   progressCard: {
+    flexGrow: 1,
+    justifyContent: 'center',
     borderRadius: Design.radius.card,
     paddingHorizontal: 16,
     paddingVertical: 16,
@@ -1826,6 +2032,7 @@ const styles = StyleSheet.create({
   filterPillActive: {
     backgroundColor: Design.color.brand,
   },
+  filterDivider: { width: 1, height: 24, backgroundColor: 'rgba(46,107,75,0.25)' },
   specialFilterPill: {
     backgroundColor: '#f0e9f8',
   },

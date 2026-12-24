@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { DialogCard } from '@/components/ui/motion';
 import { AccessibilityInfo, Platform, Animated, StyleSheet, Text, View } from 'react-native';
 
 type StampingSuccessToastProps = {
@@ -66,7 +67,7 @@ export function StampingSuccessToast({
 
   return (
     <View accessibilityLiveRegion="polite" pointerEvents="none" style={[styles.container, { top: topOffset }]}>
-      <View style={styles.toast}>
+      <DialogCard style={styles.toast}>
         <Text style={styles.message}>{message}</Text>
         <View style={styles.timerTrack}>
           <Animated.View
@@ -81,7 +82,7 @@ export function StampingSuccessToast({
             ]}
           />
         </View>
-      </View>
+      </DialogCard>
     </View>
   );
 }

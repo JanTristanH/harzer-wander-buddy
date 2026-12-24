@@ -1,5 +1,6 @@
-import { useIsFocused } from '@react-navigation/native';
-import { useStepMotion } from '@/components/ui/motion';
+import { useIsFocused } from 'expo-router/react-navigation';
+import { IconSwap } from '@/components/ui/feedback';
+import { Expandable, useStepMotion } from '@/components/ui/motion';
 import Feather from '@expo/vector-icons/Feather';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Location from 'expo-location';
@@ -9,7 +10,6 @@ import {
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
-  type ScrollView,
   Platform,
   Pressable,
   Animated,
@@ -18,10 +18,16 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
+  type ScrollViewInstance,
+  type TextInputInstance,
+  type ViewInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useKeyboardHeight } from '@/components/keyboard-viewport';
+import { ParkingMap } from '@/components/parking-map';
 import { TimeDial } from '@/components/time-dial';
-import { SuggestionResults } from '@/components/suggestion-results';
+import { discardGuestRound, SuggestionResults, type GuestSignIn } from '@/components/suggestion-results';
 import { BuddyLoading } from '@/components/buddy-loading';
 import { GroupSelector } from '@/components/group-selector';
 import { FriendAvatar } from '@/components/friends-list';
@@ -32,21 +38,40 @@ import {
   ui,
   usePlannerColors,
 } from '@/components/tour-planner-ui';
+import type { PointOfInterest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
 import { HikingStyleChoices } from '@/components/onboarding-plan';
 import { hikingStyleIds, hikingStyles, type HikingStyle } from '@/lib/onboarding-plan';
+import { buildParkingSuggestions, describeParkingLocation, filterParkingSuggestions, parkingLabel } from '@/lib/parking-suggestions';
 import { usePointsOfInterestQuery } from '@/lib/queries';
 import { validateTimeBudget } from '@/lib/tour-automation';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { BuddyBackdrop } from '@/components/page-shell';
 
-type Start = { latitude: number; longitude: number; name: string };
+type Coordinate = { latitude: number; longitude: number };
+type Start = Coordinate & { name: string };
+
+const NO_POINTS: PointOfInterest[] = [];
+const PARKING_SUGGESTION_COUNT = 8;
+const KNOWN_POSITION_TIMEOUT_MS = 1500;
+
+/** The position if access was granted before; never opens a system prompt. */
+async function readKnownPosition(): Promise<Coordinate | null> {
+  try {
+    if (!(await Location.getForegroundPermissionsAsync()).granted) return null;
+    const position = await Location.getLastKnownPositionAsync({ maxAge: 60 * 60 * 1000 })
+      ?? await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false });
+    return { latitude: position.coords.latitude, longitude: position.coords.longitude };
+  } catch {
+    return null;
+  }
+}
 
 export default function AutomaticTourScreen() {
   const router = useRouter();
   const { onboarding, resume, autosave } = useLocalSearchParams<{ onboarding?: string; resume?: string; autosave?: string }>();
-  const { isAuthenticated, canPerformWrites, isOffline, hasCompletedOnboarding } = useAuth();
+  const { isAuthenticated, canPerformWrites, isOffline, hasCompletedOnboarding, authError } = useAuth();
   // The onboarding plans a solo round from a hiking style instead of the time dial
   // and skips the group question; guests may plan there too, saving needs an account.
   const fromOnboarding = onboarding === '1';
@@ -63,7 +88,7 @@ export default function AutomaticTourScreen() {
   };
   const colors = usePlannerColors();
   const group = useHikingGroup();
-  const { data: points = [], isPending: pointsPending } =
+  const { data: points = NO_POINTS, isPending: pointsPending } =
     usePointsOfInterestQuery();
   const { suggestions, generation } = useTourSuggestions();
   const focused = useIsFocused();
@@ -75,17 +100,31 @@ export default function AutomaticTourScreen() {
     if (!focused || plannedAs.current !== isAuthenticated) setPlanning('idle');
     plannedAs.current = isAuthenticated;
   }, [focused, isAuthenticated]);
+  const [providerStarted, setProviderStarted] = useState<GuestSignIn | null>(null);
+  // Failed after the suggestions were cleared: the sign-in page shows the error and allows a retry.
+  const signInFailed = !isAuthenticated && !!authError && !suggestions?.results.length;
+  useEffect(() => {
+    if (!providerStarted || !(isAuthenticated || signInFailed)) return;
+    // A skipped round is dropped only once the sign-in worked.
+    const ready = isAuthenticated && providerStarted === 'skip' ? discardGuestRound() : Promise.resolve();
+    // The sign-in page continues to the onboarding, which saves a kept round.
+    // An OAuth callback on top of this screen already leads there.
+    void ready.finally(() => { if (focused) router.replace('/login'); });
+  }, [focused, isAuthenticated, providerStarted, router, signInFailed]);
 
   // Returning from the sign-in shows the round planned as a guest again.
   const [step, setStep] = useState(() => resume === '1' && suggestions?.results.length ? resultStep : 1);
-  const scrollRef = React.useRef<ScrollView>(null);
-  const contentRef = React.useRef<View>(null);
-  const revealInput = () => {
-    if (Platform.OS !== 'android' || !Keyboard.isVisible() || !contentRef.current) return;
-    const input = TextInput.State.currentlyFocusedInput();
-    input?.measureLayout(contentRef.current, (_, y) => {
-      // Leave space for the label above the focused field.
-      scrollRef.current?.scrollTo({ y: Math.max(0, y - 48), animated: true });
+  const scrollRef = React.useRef<ScrollViewInstance>(null);
+  const contentRef = React.useRef<ViewInstance>(null);
+  const searchRef = React.useRef<TextInputInstance>(null);
+  const keyboardOpen = useKeyboardHeight() > 0;
+  const { height: windowHeight } = useWindowDimensions();
+  // The platforms reveal the focused search themselves at best, but not the suggestions below it.
+  const revealSearch = () => {
+    if (Platform.OS !== 'web' && !keyboardOpen && !Keyboard.isVisible()) return;
+    if (!contentRef.current || !searchRef.current?.isFocused()) return;
+    searchRef.current.measureLayout(contentRef.current, (_, y) => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
     });
   };
   const stepMotion = useStepMotion(step);
@@ -108,6 +147,11 @@ export default function AutomaticTourScreen() {
     ? { latitude: Number(resumed.latitudeStart), longitude: Number(resumed.longitudeStart), name: 'Dein gewählter Startpunkt' }
     : null);
   const [startSearch, setStartSearch] = useState('');
+  const [parkingOpen, setParkingOpen] = useState(false);
+  const [parkingMapOpen, setParkingMapOpen] = useState(false);
+  const [knownPosition, setKnownPosition] = useState<Coordinate | null>(null);
+  const [readingPosition, setReadingPosition] = useState(false);
+  const positionRequested = React.useRef(false);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [audience, setAudience] = useState<'solo' | 'group' | null>(fromOnboarding ? 'solo' : null);
@@ -115,7 +159,8 @@ export default function AutomaticTourScreen() {
     'missing_any'
   );
   const [advanced, setAdvanced] = useState(false);
-  const revealOptions = React.useRef(false);
+  // The options grow over several layouts; keep their end in view until they are open.
+  const revealOptionsUntil = React.useRef(0);
   const [maxKm, setMaxKm] = useState(() =>
     resumed ? String(resumed.maxDistance / 1000).replace('.', ',') : '20');
   const [minStamps, setMinStamps] = useState<number>(resumed?.minStampCount ?? 1);
@@ -133,18 +178,49 @@ export default function AutomaticTourScreen() {
     Number.isFinite(Number(maxKm.replace(',', '.'))) &&
     Number(maxKm.replace(',', '.')) > 0 &&
     Number(maxKm.replace(',', '.')) <= 200;
-  const parking = points
-    .filter(
-      (point) =>
-        point.poiType === 'parking' &&
-        point.latitude !== undefined &&
-        point.longitude !== undefined &&
-        startSearch.trim().length > 0 &&
-        point.name
-          .toLocaleLowerCase('de')
-          .includes(startSearch.trim().toLocaleLowerCase('de'))
-    )
-    .slice(0, 6);
+  const showParking = parkingOpen || startSearch.trim().length > 0;
+  const needsParking = showParking || parkingMapOpen;
+  const allParking = React.useMemo(
+    () => needsParking ? buildParkingSuggestions(points, knownPosition) : [],
+    [knownPosition, needsParking, points]
+  );
+  const matchingParking = filterParkingSuggestions(allParking, startSearch);
+  const parkingLoading = (pointsPending && !isOffline) || readingPosition;
+  const parking = parkingLoading ? [] : matchingParking.slice(0, PARKING_SUGGESTION_COUNT);
+  const findKnownPosition = () => {
+    // Asked once, whether the list or the map opens first.
+    if (positionRequested.current) return;
+    positionRequested.current = true;
+    setReadingPosition(true);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A late position is dropped: the list must not reorder under the finger.
+    void Promise.race([
+      readKnownPosition(),
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), KNOWN_POSITION_TIMEOUT_MS); }),
+    ]).then((position) => {
+      clearTimeout(timer);
+      // "Meinen Standort verwenden" may have found a fresher one meanwhile.
+      setKnownPosition((current) => current ?? position);
+      setReadingPosition(false);
+    });
+  };
+  const openParking = () => {
+    findKnownPosition();
+    setParkingOpen(true);
+  };
+  const toggleParkingMap = () => {
+    Keyboard.dismiss();
+    findKnownPosition();
+    setParkingMapOpen(!parkingMapOpen);
+  };
+  const chooseStart = (next: Start) => {
+    setStart(next);
+    setStartSearch('');
+    setParkingOpen(false);
+    setParkingMapOpen(false);
+    // Choosing a start is the whole step.
+    setStep(2);
+  };
   const locate = async () => {
     setLocating(true);
     setLocationError('');
@@ -159,9 +235,8 @@ export default function AutomaticTourScreen() {
       const position = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
-      setStart({ ...position.coords, name: 'Mein Standort' });
-      setStartSearch('');
-      setStep(2);
+      setKnownPosition(position.coords);
+      chooseStart({ ...position.coords, name: 'Mein Standort' });
     } catch {
       setLocationError(
         'Dein Standort konnte nicht ermittelt werden. Versuche es erneut oder suche einen Parkplatz.'
@@ -182,9 +257,10 @@ export default function AutomaticTourScreen() {
     )
       return;
     try {
+      setProviderStarted(null);
       setPlanning('pending');
       await generation.mutateAsync({
-        maxDepth: 16,
+        maxDepth: 24,
         maxDuration: Number(minutes) * 60,
         maxDistance: Math.round(Number(maxKm.replace(',', '.')) * 1000),
         minStampCount: minStamps,
@@ -243,14 +319,25 @@ export default function AutomaticTourScreen() {
       />
     );
 
+  // Signing in clears the guest's suggestions before the kept round is adopted.
+  if (providerStarted && (isAuthenticated || !suggestions?.results.length))
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background, justifyContent: 'center' }]}>
+        <BuddyBackdrop />
+        <ActivityIndicator accessibilityLabel="Anmeldung wird abgeschlossen" color={colors.accent} />
+      </SafeAreaView>
+    );
+
   // A relaxed retry starts on this step: let the loading screen finish before it unmounts.
-  if (step === resultStep && planning === 'idle' && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} fromOnboarding={fromOnboarding} autoSave={autosave === '1' && resume === '1'} onFinish={fromOnboarding && isAuthenticated && !hasCompletedOnboarding ? (saved) => router.replace({ pathname: '/onboarding', params: { profile: saved ? 'saved' : '1' } }) : undefined} /></Animated.View>;
+  if (step === resultStep && planning === 'idle' && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} fromOnboarding={fromOnboarding} providerStarted={providerStarted} onProviderStarted={setProviderStarted} autoSave={autosave === '1' && resume === '1'} onFinish={fromOnboarding && isAuthenticated && !hasCompletedOnboarding ? (saved) => router.replace({ pathname: '/onboarding', params: { profile: saved ? 'saved' : '1' } }) : undefined} /></Animated.View>;
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <BuddyBackdrop />
       {focused && planning !== 'idle' && (
         <BuddyLoading
           ready={planning === 'ready'}
+          // New hikers get their first round as soon as it is found.
+          waitForLoop={!fromOnboarding}
           onCancel={() => setPlanning('idle')}
           onFinish={() => {
             setPlanning('idle');
@@ -313,13 +400,15 @@ export default function AutomaticTourScreen() {
           )}
           <Animated.ScrollView style={stepMotion}
             ref={scrollRef}
-            onLayout={revealInput}
+            onLayout={revealSearch}
             onContentSizeChange={() => {
-              if (!revealOptions.current) return;
-              revealOptions.current = false;
+              // Suggestions grow below the search field, behind the footer and keyboard.
+              revealSearch();
+              if (Date.now() > revealOptionsUntil.current) return;
               scrollRef.current?.scrollToEnd({ animated: false });
             }}
-            contentContainerStyle={styles.scroll}
+            // A short result list still has to scroll up to its place above the keyboard.
+            contentContainerStyle={[styles.scroll, step === 1 && keyboardOpen && { paddingBottom: windowHeight / 2 }]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
             {step === 1 ? (
@@ -358,44 +447,74 @@ export default function AutomaticTourScreen() {
                     disabled={locating}
                     secondary
                   />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={parkingMapOpen ? 'Karte ausblenden' : 'Parkplätze auf der Karte zeigen'}
+                    accessibilityState={{ expanded: parkingMapOpen }}
+                    onPress={toggleParkingMap}
+                    style={styles.mapToggle}>
+                    <Feather name="map" size={18} color={colors.accent} />
+                    <Text style={[styles.body, { color: colors.accent }]}>
+                      {parkingMapOpen ? 'Karte ausblenden' : 'Parkplätze auf der Karte zeigen'}
+                    </Text>
+                  </Pressable>
+                  {parkingMapOpen && focused && !parkingLoading && allParking.length ? (
+                    <ParkingMap
+                      suggestions={allParking}
+                      points={points}
+                      isOffline={isOffline}
+                      onChoose={({ name, latitude, longitude }) => chooseStart({ name, latitude, longitude })}
+                    />
+                  ) : null}
                   <TextInput
+                    ref={searchRef}
                     accessibilityLabel="Parkplatz suchen"
                     placeholder="Oder Parkplatz suchen"
                     placeholderTextColor={colors.secondary}
                     value={startSearch}
                     onChangeText={setStartSearch}
+                    onFocus={openParking}
                     style={[
                       styles.input,
                       { borderColor: colors.border, color: colors.text },
                     ]}
                   />
-                  {parking.map((point) => (
+                  {parking.length && showParking ? (
+                    <Text accessibilityRole="header" style={[styles.note, bodyStyle]}>
+                      {knownPosition ? 'Parkplätze nach Entfernung' : 'Parkplätze nach Stempelnummer'}
+                    </Text>
+                  ) : null}
+                  {showParking && parking.map((suggestion) => (
                     <Pressable
-                      key={point.ID}
+                      key={suggestion.point.ID}
                       accessibilityRole="button"
-                      onPress={() => {
-                        setStart({
-                          name: point.name,
-                          latitude: point.latitude!,
-                          longitude: point.longitude!,
-                        });
-                        setStartSearch('');
-                        // Choosing a start is the whole step.
-                        setStep(2);
-                      }}
+                      accessibilityLabel={parkingLabel(suggestion)}
+                      onPress={() => chooseStart({
+                        name: suggestion.point.name,
+                        latitude: suggestion.point.latitude,
+                        longitude: suggestion.point.longitude,
+                      })}
                       style={styles.parkingRow}>
                       <Feather name="map-pin" size={18} color={colors.accent} />
-                      <Text
-                        style={[styles.body, { color: colors.text, flex: 1 }]}>
-                        {point.name}
-                      </Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.body, { color: colors.text }]}>
+                          {suggestion.point.name}
+                        </Text>
+                        <Text style={[styles.note, bodyStyle]}>
+                          {describeParkingLocation(suggestion)}
+                        </Text>
+                      </View>
                     </Pressable>
                   ))}
-                  {startSearch.trim() && !parking.length ? (
-                    <Text style={[styles.note, bodyStyle]}>
-                      {pointsPending
+                  {needsParking && (parkingLoading || !parking.length || (showParking && matchingParking.length !== parking.length)) ? (
+                    <Text accessibilityLiveRegion="polite" style={[styles.note, bodyStyle]}>
+                      {parkingLoading
                         ? 'Parkplätze werden geladen …'
-                        : 'Kein Parkplatz gefunden. Ändere die Suche oder verwende deinen Standort.'}
+                        : parking.length
+                          ? 'Weitere Parkplätze findest du über den Namen oder die Stempelnummer.'
+                          : allParking.length
+                            ? 'Kein Parkplatz gefunden. Ändere die Suche oder verwende deinen Standort.'
+                            : 'Parkplätze sind gerade nicht verfügbar. Verwende stattdessen deinen Standort.'}
                     </Text>
                   ) : null}
                   {locationError ? (
@@ -483,20 +602,20 @@ export default function AutomaticTourScreen() {
                   accessibilityState={{ expanded: advanced }}
                   onPress={() => {
                     Keyboard.dismiss();
-                    revealOptions.current = !advanced;
+                    revealOptionsUntil.current = advanced ? 0 : Date.now() + 400;
                     setAdvanced(!advanced);
                   }}
                   style={styles.optionsToggle}>
                   <Text style={[styles.body, { color: colors.accent }]}>
                     Weitere Optionen
                   </Text>
-                  <Feather
+                  <IconSwap
                     name={advanced ? 'chevron-up' : 'chevron-down'}
                     size={18}
                     color={colors.accent}
                   />
                 </Pressable>
-                {advanced ? (
+                <Expandable open={advanced}>
                   <View style={[styles.panel, panel]}>
                     <Text style={[styles.label, { color: colors.text }]}>
                       Maximale Gehstrecke in km
@@ -551,7 +670,7 @@ export default function AutomaticTourScreen() {
                       />
                     </View>}
                   </View>
-                ) : null}
+                </Expandable>
               </View>
             ) : null}
             {step === 2 && fromOnboarding ? (
@@ -615,7 +734,7 @@ export default function AutomaticTourScreen() {
                           : 'Gemeinsam mit Freunden sammeln.'}
                       </Text>
                     </View>
-                    <Feather
+                    <IconSwap
                       name={audience === value ? 'check-circle' : 'circle'}
                       size={22}
                       color={colors.accent}
@@ -691,7 +810,7 @@ export default function AutomaticTourScreen() {
                                 : colors.border,
                           },
                         ]}>
-                        <Feather
+                        <IconSwap
                           name={groupMode === mode ? 'check-circle' : 'circle'}
                           size={22}
                           color={colors.accent}
@@ -716,7 +835,8 @@ export default function AutomaticTourScreen() {
               </View>
             ) : null}
           </Animated.ScrollView>
-          <View style={[styles.footer, { backgroundColor: colors.background }]}>
+          {/* On small phones, the button and the keyboard would leave no room for the suggestions. */}
+          {step === 1 && keyboardOpen ? null : <View style={[styles.footer, { backgroundColor: colors.background }]}>
             {isOffline ? (
               <Text style={[styles.note, bodyStyle]}>
                 Zum Berechnen und Speichern brauchst du eine Internetverbindung.
@@ -760,7 +880,7 @@ export default function AutomaticTourScreen() {
                 onPress={() => void generate()}
               />
             ) : null}
-          </View>
+          </View>}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -855,8 +975,10 @@ const styles = StyleSheet.create({
   },
   footer: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 12, gap: 8 },
   error: { color: '#ac3427', fontSize: 15, lineHeight: 23 },
+  mapToggle: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 },
   parkingRow: {
     minHeight: 48,
+    paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,

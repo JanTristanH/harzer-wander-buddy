@@ -1,8 +1,10 @@
+import { randomUUID } from 'expo-crypto';
 import { isSpecialStamp, regularStampCounts } from '@/lib/stamp-catalog';
 import { normalizeRoleTokens } from '@/lib/admin-access';
 import type { AppAnnouncement, AppAnnouncementInput } from '@/lib/app-announcement';
 import type { AppUpdatePrompt, AppUpdatePromptInput } from '@/lib/app-update-prompt';
 import { appConfig } from '@/lib/config';
+import { isDriveTravelMode, isTourElevationIncomplete } from '@/lib/tour-elevation';
 import { assertLiveBackend, isStaticWebsite, loadStaticCatalogue, staticStampboxes } from '@/lib/static-website';
 import { prepareProfileImageForUpload, type UploadableImage } from '@/lib/image-upload';
 import {
@@ -82,6 +84,8 @@ export type NoticeSyncResult = {
   retainedPrevious?: boolean;
 };
 
+export type StampPhoto = { url: string; caption?: string };
+
 export type Stampbox = {
   stampType?: 'regular' | 'special';
   catalogKey?: string;
@@ -100,6 +104,8 @@ export type Stampbox = {
   heroImageUrl?: string;
   image?: string;
   imageCaption?: string;
+  /** Own photos after the title photo, in order. Undefined when they were not loaded. */
+  photos?: StampPhoto[];
   validFrom?: string;
   validTo?: string;
   latitude?: number;
@@ -118,6 +124,8 @@ export type AdminStampboxMutationInput = {
   description?: string;
   heroImageUrl?: string;
   imageCaption?: string;
+  /** Replaces all photos after the title photo; omit to keep the stored ones. */
+  photos?: StampPhoto[];
   validFrom?: string;
   validTo?: string;
   latitude: number;
@@ -199,6 +207,7 @@ type TourRow = {
   idListTravelTimes?: string;
   totalElevationGain?: number | string;
   totalElevationLoss?: number | string;
+  elevationIncomplete?: boolean | null;
   createdBy?: string;
   creator?: {
     ID?: string;
@@ -243,6 +252,17 @@ type Stamping = {
 };
 
 export type VisitStamping = Stamping;
+
+/** One of a hiker's own stamp booklets. Only the primary one counts for progress. */
+export type StampBooklet = {
+  ID: string;
+  name: string;
+  isPrimary: boolean;
+  visitedCount: number;
+  totalCount: number;
+  firstVisitAt?: string | null;
+  lastVisitAt?: string | null;
+};
 
 export type StampNote = {
   ID: string;
@@ -475,6 +495,7 @@ export type StampDetailData = {
     durationMinutes: number | null;
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
+    isStraightLine?: boolean;
   }[];
   nearbyParking: {
     ID: string;
@@ -483,6 +504,7 @@ export type StampDetailData = {
     durationMinutes: number | null;
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
+    isStraightLine?: boolean;
   }[];
   friendVisits: {
     id: string;
@@ -507,6 +529,7 @@ export type ParkingDetailData = {
     durationMinutes: number | null;
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
+    isStraightLine?: boolean;
   }[];
   nearbyParking: {
     ID: string;
@@ -515,6 +538,7 @@ export type ParkingDetailData = {
     durationMinutes: number | null;
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
+    isStraightLine?: boolean;
   }[];
 };
 
@@ -545,6 +569,8 @@ export type Tour = {
   idListTravelTimes: string;
   totalElevationGain: number | null;
   totalElevationLoss: number | null;
+  /** The totals are lower bounds. Missing when neither the backend nor the path tells. */
+  elevationIncomplete?: boolean;
   createdBy?: string;
   createdByName?: string;
   createdByPicture?: string;
@@ -574,9 +600,11 @@ export type TourPathEntry = {
 
 export type RouteToStampFromPositionData = {
   distanceMeters: number;
-  durationSeconds: number;
-  elevationGainMeters: number;
-  elevationLossMeters: number;
+  durationSeconds: number | null;
+  elevationGainMeters: number | null;
+  elevationLossMeters: number | null;
+  // Missing in responses of older backends, which do not tell routes and straight lines apart.
+  isStraightLine?: boolean;
 };
 
 export type TourDetailResponse = {
@@ -599,6 +627,8 @@ export type TourUpdateResponse = {
   idListTravelTimes: string;
   totalElevationGain: number | null;
   totalElevationLoss: number | null;
+  /** The totals are lower bounds. Missing when neither the backend nor the path tells. */
+  elevationIncomplete?: boolean;
   path: TourPathEntry[];
 };
 
@@ -608,6 +638,8 @@ export type HikingRouteResult = TourDetailResponse & {
   matchingStampCount: number;
   totalElevationGain: number | null;
   totalElevationLoss: number | null;
+  /** The totals are lower bounds. Missing when neither the backend nor the path tells. */
+  elevationIncomplete?: boolean;
 };
 
 export type HikingRouteParameters = {
@@ -668,6 +700,8 @@ export type RouteMetrics = {
   durationMinutes: number | null;
   elevationGainMeters: number | null;
   elevationLossMeters: number | null;
+  // No walking route known: distanceKm is the straight line, so no walking time is derived from it.
+  isStraightLine?: boolean;
 };
 
 export type PlaceSearchResult = {
@@ -867,7 +901,7 @@ async function readErrorBody(response: Response) {
 const COMPACT_ODATA_ACCEPT = 'application/json;odata.metadata=none';
 const COMPACT_ODATA_PREFER = 'omit-values=nulls';
 
-async function fetchOData<T>(accessToken: string, url: string) {
+async function fetchOData<T>(accessToken: string, url: string, signal?: AbortSignal) {
   assertLiveBackend();
   const authScope = getAuthScopeKey(accessToken);
   const scopeGeneration = getODataEtagScopeGeneration(authScope);
@@ -882,7 +916,7 @@ async function fetchOData<T>(accessToken: string, url: string) {
     headers['If-None-Match'] = cached.etag;
   }
 
-  const response = await fetch(url, { headers });
+  const response = await fetch(url, { headers, ...(signal ? { signal } : {}) });
 
   if (response.status === 401) {
     invalidateUnauthorizedAuthToken(accessToken, authScope, scopeGeneration, requestInvalidationSeq);
@@ -1092,13 +1126,26 @@ function parseActionStringResult(payload: unknown) {
   return '';
 }
 
+// Android has no request limit of its own, so a read lost in a dead zone would block the offline
+// sync for minutes. Generous enough for the whole catalog on a slow connection.
+const COLLECTION_TIMEOUT_MS = 45_000;
+
 async function fetchCollection<T>(
   accessToken: string,
   entitySet: string,
   query?: QueryInput
 ) {
-  const payload = await fetchOData<ODataCollection<T>>(accessToken, buildUrl(entitySet, query));
-  return payload.value ?? [];
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), COLLECTION_TIMEOUT_MS);
+  try {
+    const payload = await fetchOData<ODataCollection<T>>(accessToken, buildUrl(entitySet, query), controller.signal);
+    return payload.value ?? [];
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error('Die Verbindung ist zu langsam. Bitte versuche es später erneut.');
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function fetchPublicCollection<T>(
@@ -1284,21 +1331,6 @@ function normalizeTourPathEntry(value: TourPathRow) {
   } satisfies TourPathEntry;
 }
 
-function isDriveTravelMode(travelMode?: string) {
-  const normalizedMode = safeNormalizedText(travelMode);
-  if (!normalizedMode) {
-    return false;
-  }
-
-  return (
-    normalizedMode.includes('drive') ||
-    normalizedMode.includes('car') ||
-    normalizedMode.includes('motor') ||
-    normalizedMode.includes('vehicle') ||
-    normalizedMode.includes('auto')
-  );
-}
-
 function aggregateTourMetricsFromPath(path: TourPathEntry[]) {
   let totalDistanceMeters = 0;
   let totalDurationSeconds = 0;
@@ -1330,10 +1362,35 @@ function aggregateTourMetricsFromPath(path: TourPathEntry[]) {
   };
 }
 
+function normalizeTourElevation(
+  value: { totalElevationGain?: unknown; totalElevationLoss?: unknown },
+  path: TourPathEntry[]
+) {
+  const totals = {
+    totalElevationGain: toFiniteNumber(value.totalElevationGain),
+    totalElevationLoss: toFiniteNumber(value.totalElevationLoss),
+  };
+  return { ...totals, elevationIncomplete: isTourElevationIncomplete(totals, path) };
+}
+
 function buildTourPreviewImageUrl(tourId: string, version: unknown) {
   const safeVersion = safeTrim(version);
   if (!/^[0-9a-f]{16}$/.test(safeVersion) || !/^[0-9a-f-]{36}$/i.test(tourId)) return undefined;
   return `${normalizeBaseUrl(appConfig.backendUrl)}/tour-preview/${tourId}.webp?v=${safeVersion}`;
+}
+
+// Starts rendering the list image right after a route was saved, without delaying the
+// save. It is a request of its own because the backend only gets CPU while serving one.
+async function prepareTourPreviewImage(tourId: string) {
+  try {
+    await fetch(`${normalizeBaseUrl(appConfig.backendUrl)}/tour-preview/${tourId}.webp`, {
+      mode: 'no-cors',
+      // The URL stays the same across route changes, so a cached image must not answer it.
+      cache: 'no-store',
+    });
+  } catch {
+    // Only a head start: the tour list requests a missing image again.
+  }
 }
 
 function normalizeTourRow(value: TourRow) {
@@ -1349,6 +1406,7 @@ function normalizeTourRow(value: TourRow) {
     idListTravelTimes: safeTrim(value.idListTravelTimes),
     totalElevationGain: toFiniteNumber(value.totalElevationGain),
     totalElevationLoss: toFiniteNumber(value.totalElevationLoss),
+    elevationIncomplete: value.elevationIncomplete ?? undefined,
     createdBy: safeTrim(value.createdBy) || undefined,
     createdByName: safeTrim(value.creator?.name) || undefined,
     createdByPicture: safeTrim(value.creator?.picture) || undefined,
@@ -1998,20 +2056,17 @@ async function enrichLatestVisitsWithFriendVisitDates(
     );
 }
 
-function estimateMinutes(distanceKm: number | null) {
-  if (distanceKm === null) {
-    return null;
-  }
-
+function estimateMinutes(distanceKm: number) {
   return Math.max(1, Math.round((distanceKm / 4) * 60));
 }
 
 function createFallbackRouteMetrics(distanceKm: number | null) {
   return {
     distanceKm,
-    durationMinutes: estimateMinutes(distanceKm),
+    durationMinutes: null,
     elevationGainMeters: null,
     elevationLossMeters: null,
+    isStraightLine: distanceKm !== null,
   } satisfies RouteMetrics;
 }
 
@@ -2035,10 +2090,11 @@ function resolveRouteMetrics(routeRows: TravelTimeRow[], fallbackDistanceKm: num
   }
 
   const preferredRoute = selectPreferredRoute(routeRows);
-  const distanceKm =
-    typeof preferredRoute.distanceMeters === 'number' && Number.isFinite(preferredRoute.distanceMeters)
-      ? preferredRoute.distanceMeters / 1000
-      : fallbackDistanceKm;
+  if (typeof preferredRoute.distanceMeters !== 'number' || !Number.isFinite(preferredRoute.distanceMeters)) {
+    return createFallbackRouteMetrics(fallbackDistanceKm);
+  }
+
+  const distanceKm = preferredRoute.distanceMeters / 1000;
   const durationMinutes =
     typeof preferredRoute.durationSeconds === 'number' && Number.isFinite(preferredRoute.durationSeconds)
       ? Math.max(1, Math.round(preferredRoute.durationSeconds / 60))
@@ -2320,6 +2376,24 @@ function pickCurrentUserStampNote(notes: StampNote[], currentUserId?: string) {
   return normalizeStampNote(matchingNote ?? null);
 }
 
+/** Undefined when the server cannot deliver photos (e.g. an older backend); the title photo remains. */
+async function fetchStampPhotos(stampId: string, accessToken?: string): Promise<StampPhoto[] | undefined> {
+  const query = {
+    select: ['url', 'caption', 'position'],
+    filter: `stamp_ID eq ${stampId}`,
+    orderBy: 'position asc',
+  };
+  try {
+    const rows = accessToken
+      ? await fetchCollection<StampPhoto>(accessToken, 'StampPhotos', query)
+      : await fetchPublicCollection<StampPhoto>('StampPhotos', query);
+    return rows.map(({ url, caption }) => ({ url, caption: caption || undefined }));
+  } catch (error) {
+    if (error instanceof HttpStatusError && [400, 404, 501].includes(error.status)) return undefined;
+    throw error;
+  }
+}
+
 async function fetchStampWithRecentStampings(
   accessToken: string,
   stampId: string,
@@ -2459,9 +2533,12 @@ async function fetchGuidEntitiesByIds<T>(
 }
 
 function buildStampboxModeFilter(mode: StampboxFetchMode) {
-  const nowIso = new Date().toISOString();
-  const year2000Iso = '2000-01-01T00:00:00Z';
   const now = new Date();
+  // A stable URL within the hour lets repeated list requests end in a 304 without a body.
+  const currentHour = new Date(now);
+  currentHour.setUTCMinutes(0, 0, 0);
+  const nowIso = currentHour.toISOString();
+  const year2000Iso = '2000-01-01T00:00:00Z';
   const startOfTodayIso = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
   const validTodayClause = `(validFrom eq null or validFrom le ${nowIso}) and (validTo eq null or validTo ge ${nowIso})`;
   return mode === 'validToday'
@@ -2662,19 +2739,20 @@ export async function fetchPublicMapData(
 }
 
 export async function fetchPublicStampDetail(stampId: string) {
-  const stamp = isStaticWebsite
-    ? (await staticStampboxes('all')).find((item) => item.ID === stampId)
-    : await fetchPublicEntityById<Stampbox>('Stampboxes', stampId, [
+  const [stamp, photos] = isStaticWebsite
+    ? [(await staticStampboxes('all')).find((item) => item.ID === stampId), undefined]
+    : await Promise.all([fetchPublicEntityById<Stampbox>('Stampboxes', stampId, [
     [
       '$select',
       'ID,number,stampType,catalogKey,themeKeys,sourceUrl,sourceCheckedAt,locationStatus,availability,identityStatus,activeNotices,orderBy,name,description,heroImageUrl,image,imageCaption,validFrom,validTo,latitude,longitude',
     ],
-  ]);
+  ]), fetchStampPhotos(stampId)]);
 
   if (!stamp) throw new Error('Stempelstelle nicht gefunden.');
   return {
     stamp: {
       ...stamp,
+      photos,
       hasVisited: false,
       totalGroupStampings: 0,
       stampedUsers: [],
@@ -2738,8 +2816,7 @@ function normalizeTourUpdateResponse(rawValue: unknown) {
     stampCount: toRoundedNumberOrNull(value.stampCount),
     newStampCountForUser: toRoundedNumberOrNull(value.newStampCountForUser),
     idListTravelTimes: safeTrim(value.idListTravelTimes),
-    totalElevationGain: toFiniteNumber(value.totalElevationGain),
-    totalElevationLoss: toFiniteNumber(value.totalElevationLoss),
+    ...normalizeTourElevation(value, normalizedPath),
     path: normalizedPath,
   } satisfies TourUpdateResponse;
 }
@@ -2777,21 +2854,39 @@ function normalizeHikingRouteCalculationResponse(rawValue: unknown) {
     relaxation: normalizeHikingRouteRelaxation(value.relaxation),
     results: rawResults.map((rawResult) => {
       const result = rawResult as Record<string, unknown>;
+      const detail = normalizeTourDetailResponse(result);
       return {
-        ...normalizeTourDetailResponse(result),
+        ...detail,
         previewSvg: safeTrim(result.previewSvg) || undefined,
         idListTravelTimes: safeTrim(result.idListTravelTimes) || safeTrim(result.id),
         matchingStampCount: toRoundedNumberOrNull(result.matchingStampCount) ?? 0,
-        totalElevationGain: toFiniteNumber(result.totalElevationGain),
-        totalElevationLoss: toFiniteNumber(result.totalElevationLoss),
+        ...normalizeTourElevation(result, detail.path),
       } satisfies HikingRouteResult;
     }).filter((result) => Boolean(result.id && result.path.length)),
   } satisfies HikingRouteCalculationResponse;
 }
 
+const TOURS_PAGE_SIZE = 250;
+
+async function fetchTourRows(accessToken: string, query: ODataQuery & { select: string[] }) {
+  try {
+    return await fetchCollection<TourRow>(accessToken, 'Tours', {
+      ...query,
+      select: [...query.select, 'elevationIncomplete'],
+    });
+  } catch (error) {
+    // An older backend rejects the field it does not know; the tours load without it.
+    if (error instanceof HttpStatusError && error.status === 400) {
+      return fetchCollection<TourRow>(accessToken, 'Tours', query);
+    }
+    throw error;
+  }
+}
+
+/** Loads every tour, so search and filters on the overview never miss older ones. */
 export async function fetchTours(accessToken: string, groupUserIds: string[] = []) {
   const groupFilter = normalizeIdList(groupUserIds).join(',');
-  const rows = await fetchCollection<TourRow>(accessToken, 'Tours', {
+  const query = {
     select: [
       'ID',
       'name',
@@ -2814,12 +2909,20 @@ export async function fetchTours(accessToken: string, groupUserIds: string[] = [
         select: ['name', 'picture'],
       },
     },
-    orderBy: 'createdAt desc',
-    top: 250,
+    orderBy: ['createdAt desc', 'ID asc'],
+    top: TOURS_PAGE_SIZE,
     ...(groupFilter ? { filter: buildStringNotEqualsFilter('groupFilterStampings', groupFilter) } : {}),
-  });
+  };
 
-  return rows.map((row) => normalizeTourRow(row));
+  // Keyed by ID: a tour created between two requests shifts the pages and repeats a row.
+  const rows = new Map<string, TourRow>();
+  for (let skip = 0; ; skip += TOURS_PAGE_SIZE) {
+    const page = await fetchTourRows(accessToken, skip ? { ...query, skip } : query);
+    for (const row of page) rows.set(row.ID, row);
+    if (page.length < TOURS_PAGE_SIZE) break;
+  }
+
+  return [...rows.values()].map((row) => normalizeTourRow(row));
 }
 
 export async function fetchTourById(accessToken: string, tourId: string, groupUserIds: string[] = []) {
@@ -2837,7 +2940,7 @@ export async function fetchTourById(accessToken: string, tourId: string, groupUs
       : idFilter;
 
     try {
-      const rows = await fetchCollection<TourRow>(accessToken, 'Tours', {
+      const rows = await fetchTourRows(accessToken, {
         select: [
           'ID',
           'name',
@@ -2880,14 +2983,19 @@ export const NEW_TOUR_DEFAULT_NAME = 'Neue Tour';
 export async function createTour(
   accessToken: string,
   payload: {
+    /** Client ID that makes a repeated request recognizable, see createTourOnce. */
+    ID?: string;
     name: string;
     idListTravelTimes?: string;
     groupFilterStampings?: string;
-  }
+  },
+  signal?: AbortSignal
 ) {
   const response = await mutateOData<unknown>(accessToken, buildUrl('Tours'), {
     method: 'POST',
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({
+      ...(payload.ID ? { ID: payload.ID } : {}),
       name: safeTrim(payload.name) || NEW_TOUR_DEFAULT_NAME,
       idListTravelTimes: safeTrim(payload.idListTravelTimes),
       ...(safeTrim(payload.groupFilterStampings)
@@ -2901,7 +3009,52 @@ export async function createTour(
     throw new Error('Unexpected create tour response payload');
   }
 
-  return normalizeTourRow(parsed as TourRow);
+  const tour = normalizeTourRow(parsed as TourRow);
+  if (tour.idListTravelTimes) void prepareTourPreviewImage(tour.ID);
+  return tour;
+}
+
+/**
+ * Repeating this with the same `attempt` never creates a second tour, even if the response
+ * to the first request was lost: the server rejects the known ID and the tour is reused.
+ */
+export async function createTourOnce(
+  accessToken: string,
+  userId: string | undefined,
+  payload: { name: string; idListTravelTimes?: string; groupFilterStampings?: string },
+  attempt: { ID: string },
+  signal: AbortSignal
+) {
+  // The token can arrive after the time limit; the user was already told that it failed.
+  if (signal.aborted) throw new Error('Aborted');
+  try {
+    return await createTour(accessToken, { ...payload, ID: attempt.ID }, signal);
+  } catch (error) {
+    // Duplicate keys are 400 or 409; backends without that mapping answer 500.
+    if (!(error instanceof HttpStatusError) || ![400, 409, 500].includes(error.status)) throw error;
+    const response = await fetch(buildUrl(`Tours(${attempt.ID})`), {
+      signal,
+      headers: {
+        Accept: COMPACT_ODATA_ACCEPT,
+        Prefer: COMPACT_ODATA_PREFER,
+        Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
+      },
+    });
+    if (response.status === 401) throw Object.assign(new Error('Unauthorized'), { name: 'UnauthorizedError' });
+    if (response.status === 404) throw error;
+    if (!response.ok) throw new HttpStatusError(response.status, 'Die Tour konnte nicht überprüft werden.');
+    const existing = normalizeTourRow((await response.json()) as TourRow);
+    if (
+      existing.createdBy === userId &&
+      existing.name === (safeTrim(payload.name) || NEW_TOUR_DEFAULT_NAME) &&
+      safeTrim(existing.idListTravelTimes) === safeTrim(payload.idListTravelTimes)
+    ) {
+      return existing;
+    }
+    // Found in the list and edited since: cancelling a "new" tour would delete that work.
+    attempt.ID = randomUUID();
+    return createTour(accessToken, { ...payload, ID: attempt.ID }, signal);
+  }
 }
 
 export async function deleteTour(accessToken: string, tourId: string) {
@@ -3023,6 +3176,7 @@ export async function updateTourByPOIList(
   });
 
   const parsed = parseODataFunctionResult<unknown>(response, 'updateTourByPOIList');
+  void prepareTourPreviewImage(safeTrim(payload.TourID));
   return normalizeTourUpdateResponse(parsed);
 }
 
@@ -3162,6 +3316,7 @@ function normalizeAdminStampboxCreatePayload(payload: AdminStampboxMutationInput
     description: description || undefined,
     heroImageUrl: heroImageUrl || undefined,
     imageCaption: imageCaption || undefined,
+    ...(payload.photos?.length ? { photos: payload.photos } : {}),
     validFrom: validFrom || new Date("2000-01-01T00:00:00.000Z").toISOString(),
     validTo: validTo || new Date("2037-12-31T23:00:01.000Z").toISOString(),
     latitude,
@@ -3193,6 +3348,10 @@ function normalizeAdminStampboxUpdatePayload(payload: Partial<AdminStampboxMutat
 
   if ('imageCaption' in payload) {
     updatePayload.imageCaption = safeTrim(payload.imageCaption);
+  }
+
+  if (payload.photos) {
+    updatePayload.photos = payload.photos;
   }
 
   if ('validFrom' in payload) {
@@ -3323,8 +3482,9 @@ export async function fetchStampDetail(
     ...(currentUserId ? [currentUserId] : []),
     ...(groupUserIds ?? []),
   ]);
-  const [{ stamp, stampings, myNote }, neighborStampRows, neighborParkingRows, friendships] = await Promise.all([
+  const [{ stamp: stampRow, stampings, myNote }, photos, neighborStampRows, neighborParkingRows, friendships] = await Promise.all([
     fetchStampWithRecentStampings(accessToken, stampId, currentUserId, effectiveGroupUserIds),
+    fetchStampPhotos(stampId, accessToken),
     fetchGuidFilteredCollection<NeighborStampRow>(accessToken, 'NeighborsStampStamp', 'ID', stampId, {
       orderBy: 'distanceKm asc',
       top: 3,
@@ -3349,6 +3509,7 @@ export async function fetchStampDetail(
           select: ['ID', 'name', 'picture', 'status'],
         }),
   ]);
+  const stamp: Stampbox = { ...stampRow, photos };
   const friends = friendships.filter((friend) => friend.status === 'accepted');
 
   const expandedStampById = new Map(
@@ -3437,6 +3598,7 @@ export async function fetchStampDetail(
         durationMinutes: routeMetrics.durationMinutes,
         elevationGainMeters: routeMetrics.elevationGainMeters,
         elevationLossMeters: routeMetrics.elevationLossMeters,
+        isStraightLine: routeMetrics.isStraightLine,
       };
     })
     .filter((item) => item.ID !== stamp.ID);
@@ -3459,6 +3621,7 @@ export async function fetchStampDetail(
       durationMinutes: routeMetrics.durationMinutes,
       elevationGainMeters: routeMetrics.elevationGainMeters,
       elevationLossMeters: routeMetrics.elevationLossMeters,
+      isStraightLine: routeMetrics.isStraightLine,
     };
   });
 
@@ -3667,6 +3830,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
       durationMinutes: routeMetrics.durationMinutes,
       elevationGainMeters: routeMetrics.elevationGainMeters,
       elevationLossMeters: routeMetrics.elevationLossMeters,
+      isStraightLine: routeMetrics.isStraightLine,
     };
   });
 
@@ -3689,6 +3853,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
         durationMinutes: routeMetrics.durationMinutes,
         elevationGainMeters: routeMetrics.elevationGainMeters,
         elevationLossMeters: routeMetrics.elevationLossMeters,
+        isStraightLine: routeMetrics.isStraightLine,
       };
     })
     .filter((item) => item.ID !== parking.ID);
@@ -3720,11 +3885,23 @@ export async function fetchRouteToStampFromPosition(
   const parsed = parseODataFunctionResult<unknown>(response, 'getRouteToStampFromPosition');
   const result = parsed as Partial<RouteToStampFromPositionData> | null;
 
+  if (result?.isStraightLine === true) {
+    // The backend estimates the walking time (older ones also elevation) along the straight line; neither is a real walk.
+    return {
+      distanceMeters: Number(result.distanceMeters) || 0,
+      durationSeconds: null,
+      elevationGainMeters: null,
+      elevationLossMeters: null,
+      isStraightLine: true,
+    } satisfies RouteToStampFromPositionData;
+  }
+
   return {
     distanceMeters: Number(result?.distanceMeters) || 0,
     durationSeconds: Number(result?.durationSeconds) || 0,
-    elevationGainMeters: Number(result?.elevationGainMeters) || 0,
-    elevationLossMeters: Number(result?.elevationLossMeters) || 0,
+    // Unknown elevation stays null, so it is not shown as a measured 0 m.
+    elevationGainMeters: toFiniteNumber(result?.elevationGainMeters),
+    elevationLossMeters: toFiniteNumber(result?.elevationLossMeters),
   } satisfies RouteToStampFromPositionData;
 }
 
@@ -4501,15 +4678,36 @@ export async function createStamping(accessToken: string, stampId: string) {
  * Callers keep each visit ID across retries, so a repeated batch after a lost response
  * hits a key conflict instead of creating the visit twice.
  */
-export async function createStampings(accessToken: string, visits: { id: string; stampId: string }[]) {
-  if (!visits.length) return;
+export async function createStampings(
+  accessToken: string, visits: { id: string; stampId: string; bookletId?: string; visitedAt?: string }[],
+) {
+  await mutateAtomicBatch(accessToken, visits.map((visit) => ({
+    method: 'POST', url: 'Stampings', body: {
+      ID: visit.id, stamp: { ID: visit.stampId },
+      ...(visit.bookletId ? { booklet_ID: visit.bookletId } : {}),
+      ...(visit.visitedAt ? { visitedAt: visit.visitedAt } : {}),
+    },
+  })), 'Der Server hat nicht alle Stempel bestätigt.');
+}
+
+/** Moves several visits in one OData $batch; either every visit gets its new time or none does. */
+export async function updateStampingDates(accessToken: string, visits: { id: string; visitedAt: string }[]) {
+  await mutateAtomicBatch(accessToken, visits.map((visit) => ({
+    method: 'PATCH', url: `Stampings(${visit.id})`, body: { visitedAt: visit.visitedAt },
+  })), 'Der Server hat nicht alle Änderungen bestätigt.');
+}
+
+async function mutateAtomicBatch(
+  accessToken: string, requests: { method: string; url: string; body: unknown }[], unconfirmedMessage: string,
+) {
+  if (!requests.length) return;
   const result = await mutateOData<{ responses?: { id?: unknown; status?: unknown; body?: unknown }[] }>(
     accessToken, buildUrl('$batch'), {
       method: 'POST',
       body: JSON.stringify({
-        requests: visits.map((visit, i) => ({
-          id: String(i), atomicityGroup: 'stamps', method: 'POST', url: 'Stampings',
-          headers: { 'content-type': 'application/json' }, body: { ID: visit.id, stamp: { ID: visit.stampId } },
+        requests: requests.map(({ method, url, body }, i) => ({
+          id: String(i), atomicityGroup: 'stamps', method, url,
+          headers: { 'content-type': 'application/json' }, body,
         })),
       }),
     });
@@ -4523,13 +4721,13 @@ export async function createStampings(accessToken: string, visits: { id: string;
     throw new HttpStatusError(failed.status as number, JSON.stringify(failed.body ?? ''));
   }
   // Acknowledge only one 2xx answer per request; anything else counts as not saved.
-  const confirmed = visits.every((_, i) => {
+  const confirmed = requests.every((_, i) => {
     const matches = responses.filter(item => item?.id === String(i));
     return matches.length === 1 && typeof matches[0].status === 'number' &&
       matches[0].status >= 200 && matches[0].status < 300;
   });
-  if (!confirmed || responses.length !== visits.length) {
-    throw new HttpStatusError(502, 'Der Server hat nicht alle Stempel bestätigt.');
+  if (!confirmed || responses.length !== requests.length) {
+    throw new HttpStatusError(502, unconfirmedMessage);
   }
 }
 
@@ -4560,14 +4758,64 @@ export async function deleteStamping(accessToken: string, stampingId: string) {
   });
 }
 
-// Keep the encoded OR filter around 1.3 KB even for large selections.
+/** Own booklets, or those of a friend. The primary booklet comes first. */
+export async function fetchStampBooklets(accessToken: string, userId?: string) {
+  const parameter = userId ? `'${escapeODataString(userId)}'` : 'null';
+  return fetchCollection<StampBooklet>(accessToken, `getStampBooklets(userId=${encodeURIComponent(parameter)})`);
+}
+
+/** Filtering by booklet also returns visits outside the primary booklet, which the server hides otherwise. */
+async function fetchBookletStampings(accessToken: string, filter: string) {
+  const visits: (VisitStamping & { booklet_ID?: string })[] = [];
+  const pageSize = 500;
+  for (let skip = 0; ; skip += pageSize) {
+    const page = await fetchCollection<VisitStamping & { booklet_ID?: string }>(accessToken, 'Stampings', {
+      select: ['ID', 'stamp_ID', 'booklet_ID', 'visitedAt', 'createdAt'],
+      filter, orderBy: 'visitedAt desc,ID asc', top: pageSize, skip,
+    });
+    visits.push(...page);
+    if (page.length < pageSize) return visits;
+  }
+}
+
+export function fetchBookletVisits(accessToken: string, bookletId: string) {
+  return fetchBookletStampings(accessToken, `booklet_ID eq ${bookletId}`);
+}
+
+/** The latest own visit to one stamp in each booklet, by booklet ID. */
+export async function fetchStampVisitsByBooklet(accessToken: string, stampId: string, userId: string) {
+  const visits = await fetchBookletStampings(accessToken,
+    `createdBy eq '${escapeODataString(userId)}' and stamp_ID eq ${stampId} and booklet_ID ne null`);
+  const latest: Record<string, string> = {};
+  for (const visit of visits) {
+    if (visit.booklet_ID) latest[visit.booklet_ID] ??= visit.visitedAt || visit.createdAt || '';
+  }
+  return latest;
+}
+
+function bookletAction(accessToken: string, action: string, body: { ID: string; name?: string; isPrimary?: boolean }) {
+  return mutateOData<unknown>(accessToken, buildUrl(action), { method: 'POST', body: JSON.stringify(body) });
+}
+export const createStampBooklet = (token: string, booklet: { ID: string; name: string; isPrimary: boolean }) =>
+  bookletAction(token, 'createStampBooklet', booklet);
+export const renameStampBooklet = (token: string, ID: string, name: string) =>
+  bookletAction(token, 'renameStampBooklet', { ID, name });
+export const setPrimaryStampBooklet = (token: string, ID: string) => bookletAction(token, 'setPrimaryStampBooklet', { ID });
+export const deleteStampBooklet = (token: string, ID: string) => bookletAction(token, 'deleteStampBooklet', { ID });
+
 export async function fetchOwnStampings(accessToken: string, stampIds: string[], currentUserId: string) {
-  const visitIds = new Map<string, string[]>();
+  const visits = await fetchOwnVisits(accessToken, stampIds, currentUserId);
+  return new Map([...visits].map(([stampId, own]) => [stampId, own.map((visit) => visit.ID)]));
+}
+
+// Keep the encoded OR filter around 1.3 KB even for large selections.
+export async function fetchOwnVisits(accessToken: string, stampIds: string[], currentUserId: string) {
+  const visits = new Map<string, VisitStamping[]>();
   for (const id of stampIds) {
     if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) throw new Error('Invalid stamp ID');
-    visitIds.set(id, []);
+    visits.set(id, []);
   }
-  const ids = [...visitIds.keys()];
+  const ids = [...visits.keys()];
   const chunkSize = 20;
   const pageSize = 200;
   for (let start = 0; start < ids.length; start += chunkSize) {
@@ -4576,7 +4824,7 @@ export async function fetchOwnStampings(accessToken: string, stampIds: string[],
     const filter = `createdBy eq '${escapeODataString(currentUserId)}' and (${places})`;
     for (let skip = 0; ; skip += pageSize) {
       const page = await fetchCollection<VisitStamping>(accessToken, 'Stampings', [
-        ['$select', 'ID,stamp_ID,createdBy'],
+        ['$select', 'ID,stamp_ID,createdBy,visitedAt,createdAt'],
         ['$filter', filter],
         ['$orderby', 'ID asc'],
         ['$top', pageSize],
@@ -4584,13 +4832,13 @@ export async function fetchOwnStampings(accessToken: string, stampIds: string[],
       ]);
       for (const visit of page) {
         if (visit.createdBy === currentUserId && visit.stamp_ID && chunk.includes(visit.stamp_ID)) {
-          visitIds.get(visit.stamp_ID)?.push(visit.ID);
+          visits.get(visit.stamp_ID)?.push(visit);
         }
       }
       if (page.length < pageSize) break;
     }
   }
-  return visitIds;
+  return visits;
 }
 
 export async function fetchStampNoticeReportCooldown(accessToken: string, stampId: string) {
@@ -4644,7 +4892,7 @@ export async function syncOfficialNotices(accessToken: string, preview: boolean)
 export async function syncOfflineStamping(
   accessToken: string,
   userId: string,
-  entry: { id: string; stamp: { ID: string }; visitedAt: string },
+  entry: { id: string; stamp: { ID: string }; visitedAt: string; bookletId?: string },
 ) {
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(entry.id) || !Number.isFinite(Date.parse(entry.visitedAt))) {
     throw new HttpStatusError(400, 'Ungueltiger lokaler Besuch.');
@@ -4656,7 +4904,8 @@ export async function syncOfflineStamping(
       await mutateOData<VisitStamping | null>(accessToken, buildUrl('Stampings'), {
         method: 'POST', signal: controller.signal,
         headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({ ID: entry.id, stamp: { ID: entry.stamp.ID }, visitedAt: entry.visitedAt }),
+        body: JSON.stringify({ ID: entry.id, stamp: { ID: entry.stamp.ID }, visitedAt: entry.visitedAt,
+          ...(entry.bookletId ? { booklet_ID: entry.bookletId } : {}) }),
       });
     } catch (error) {
       // CAP/SQLite reports duplicate keys as 400; PostgreSQL may report 409.
@@ -4752,6 +5001,44 @@ export async function linkLegacyAccount(accessToken: string) {
   }));
 }
 
+export type NewsletterConsentPlace = 'onboarding' | 'profile';
+export type NewsletterConsent = {
+  granted: boolean;
+  grantedAt: string | null;
+  email: string | null;
+  textVersion: string;
+  /** Wording to show, or the one agreed to; null without an e-mail address. */
+  text: string | null;
+};
+function toNewsletterConsent(payload: unknown, name: string): NewsletterConsent {
+  const result = parseODataFunctionResult<Partial<NewsletterConsent> | null>(payload, name);
+  if (typeof result?.granted !== 'boolean' || typeof result.textVersion !== 'string') {
+    throw new Error('Unerwartete Antwort zur Newsletter-Einwilligung.');
+  }
+  return {
+    granted: result.granted,
+    grantedAt: result.grantedAt ?? null,
+    email: result.email ?? null,
+    textVersion: result.textVersion,
+    text: result.text ?? null,
+  };
+}
+export async function fetchNewsletterConsent(accessToken: string) {
+  return toNewsletterConsent(await fetchOData(accessToken, buildUrl('getNewsletterConsent()')), 'getNewsletterConsent');
+}
+export async function grantNewsletterConsent(
+  accessToken: string, shown: Pick<NewsletterConsent, 'textVersion' | 'email'>, place: NewsletterConsentPlace
+) {
+  return toNewsletterConsent(await mutateOData(accessToken, buildUrl('grantNewsletterConsent'), {
+    method: 'POST', body: JSON.stringify({ textVersion: shown.textVersion, email: shown.email, place }),
+  }), 'grantNewsletterConsent');
+}
+export async function withdrawNewsletterConsent(accessToken: string, place: NewsletterConsentPlace) {
+  return toNewsletterConsent(await mutateOData(accessToken, buildUrl('withdrawNewsletterConsent'), {
+    method: 'POST', body: JSON.stringify({ place }),
+  }), 'withdrawNewsletterConsent');
+}
+
 export async function reportUser(accessToken: string, targetUser: string, reason: string) {
   return parseActionStringResult(await mutateOData(accessToken, buildUrl('reportUser'), {
     method: 'POST', body: JSON.stringify({ targetUser, reason }),
@@ -4781,8 +5068,45 @@ export async function fetchMyBlocks(accessToken: string) {
 export async function fetchContentReports(accessToken: string) {
   return fetchCollection<{ ID: string; targetUser: string; reason: string; status: string }>(accessToken, 'ContentReports', { orderBy: ['createdAt desc'], top: 100 });
 }
-export async function moderateReportedUser(accessToken: string, reportId: string) {
+export async function moderateReportedUser(accessToken: string, reportId: string, reason: string) {
   return parseActionStringResult(await mutateOData(accessToken, buildUrl('moderateReportedUser'), {
+    method: 'POST', body: JSON.stringify({ reportId, reason }),
+  }));
+}
+
+export type ModerationMailPreview = { subject: string; text: string; deliveryConfigured: boolean };
+/** The mail as the affected person reads it. Without `reportId`: rejection of a profile picture. */
+export async function previewModerationDecision(accessToken: string, reason: string, reportId?: string) {
+  return mutateOData<ModerationMailPreview>(accessToken, buildUrl('previewModerationDecision'), {
+    method: 'POST', body: JSON.stringify({ reportId: reportId ?? null, reason }),
+  });
+}
+export type ModerationDecision = {
+  ID: string; targetUser: string; measure: string; affected?: string | null; restrictionExisted?: boolean | null; reason?: string | null; decidedAt: string;
+  deliveryStatus: string; deliveryError?: string | null; attempts: number; sentAt?: string | null;
+};
+export async function fetchModerationDecisions(accessToken: string) {
+  return fetchCollection<ModerationDecision>(accessToken, 'ModerationDecisions', { orderBy: ['decidedAt desc'], top: 50 });
+}
+export async function retryModerationDecision(accessToken: string, decisionId: string) {
+  return parseActionStringResult(await mutateOData(accessToken, buildUrl('retryModerationDecision'), {
+    method: 'POST', body: JSON.stringify({ decisionId }),
+  }));
+}
+
+export type RestrictedProfile = { ID: string; name?: string | null; email?: string | null };
+export async function fetchRestrictedProfiles(accessToken: string) {
+  return fetchCollection<RestrictedProfile>(accessToken, 'RestrictedProfiles', { orderBy: ['email asc', 'ID asc'] });
+}
+/** Ends the publishing restriction; removed content is not restored. */
+export async function liftContentRestriction(accessToken: string, targetUser: string, reason: string) {
+  return parseActionStringResult(await mutateOData(accessToken, buildUrl('liftContentRestriction'), {
+    method: 'POST', body: JSON.stringify({ targetUser, reason }),
+  }));
+}
+
+export async function closeReport(accessToken: string, reportId: string) {
+  return parseActionStringResult(await mutateOData(accessToken, buildUrl('closeReport'), {
     method: 'POST', body: JSON.stringify({ reportId }),
   }));
 }
@@ -4797,10 +5121,10 @@ export async function fetchPendingProfilePictures(accessToken: string) {
   });
 }
 /** Identifies the reviewed version; the server answers 409 if the picture changed meanwhile. */
-export async function reviewProfilePicture(accessToken: string, entry: PendingProfilePicture, approve: boolean) {
+export async function reviewProfilePicture(accessToken: string, entry: PendingProfilePicture, approve: boolean, reason?: string) {
   return parseActionStringResult(await mutateOData(accessToken, buildUrl('reviewProfilePicture'), {
     method: 'POST',
-    body: JSON.stringify({ userId: entry.ID, picture: entry.pendingPicture, hash: entry.pendingPictureHash, approve }),
+    body: JSON.stringify({ userId: entry.ID, picture: entry.pendingPicture, hash: entry.pendingPictureHash, approve, reason }),
   }));
 }
 

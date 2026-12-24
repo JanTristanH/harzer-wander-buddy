@@ -1,23 +1,26 @@
 import { MotionPreference } from '@/hooks/motion-preference';
+import { MapResumeTracker } from '@/hooks/use-map-resume';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { NativeOfflineNotesProvider } from '@/lib/offline-notes';
+import { LaunchScreenHost } from '@/components/launch-screen';
 import { StampingSuccessHost } from '@/components/stamping-success-host';
 import {
   focusManager,
 } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { ErrorBoundary as RouterErrorBoundary, type ErrorBoundaryProps, Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import Head from 'expo-router/head';
 import React, { useEffect } from 'react';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { NativeOfflineVisitsProvider } from '@/lib/native-offline-visits';
 import { AppAnnouncementHost } from '@/components/app-announcement-host';
 import { AppUpdatePromptHost } from '@/components/app-update-prompt-host';
+import { BookletChoiceProvider } from '@/components/booklet-choice-provider';
 import { OfflineVisitStatus } from '@/components/offline-visit-status';
 import { PreviewDiagnosticsBridge } from '@/components/preview-diagnostics-bridge';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -84,6 +87,18 @@ function WebDocumentBehavior() {
   }, []);
 
   return null;
+}
+
+// Expo Router only provides insets on native. Start with zero insets so static HTML renders content.
+const WEB_SAFE_AREA_METRICS = {
+  frame: { x: 0, y: 0, width: 0, height: 0 },
+  insets: { top: 0, right: 0, bottom: 0, left: 0 },
+};
+
+function WebSafeAreaProvider({ children }: React.PropsWithChildren) {
+  return Platform.OS === 'web'
+    ? <SafeAreaProvider initialMetrics={WEB_SAFE_AREA_METRICS}>{children}</SafeAreaProvider>
+    : children;
 }
 
 function QueryFocusBridge() {
@@ -162,6 +177,7 @@ export default function RootLayout() {
   }, [colorScheme]);
 
   return (
+    <WebSafeAreaProvider>
     <MotionPreference.Provider value={reduced}>
     <PersistQueryClientProvider client={queryClient} persistOptions={queryPersistOptions}>
       <ConnectivityProvider>
@@ -171,6 +187,7 @@ export default function RootLayout() {
               <NativeOfflineNotesProvider>
                 <HikingGroupProvider>
                   <OfflineVisitStatus>
+                    <BookletChoiceProvider>
                     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
                       <Stack screenOptions={{ headerShown: false }}>
                         <Stack.Screen name="index" />
@@ -186,6 +203,8 @@ export default function RootLayout() {
                         <Stack.Screen name="tours/[id]/index" />
                         <Stack.Screen name="tours/[id]/edit" />
                         <Stack.Screen name="stamps/[id]" />
+                        <Stack.Screen name="booklets/index" />
+                        <Stack.Screen name="booklets/[id]" />
                         <Stack.Screen name="parking/[id]" />
                         <Stack.Screen name="admin/index" />
                         <Stack.Screen name="admin/announcements" />
@@ -197,16 +216,18 @@ export default function RootLayout() {
                       </Stack>
                       <StatusBar style="dark" />
                     </ThemeProvider>
-                    {Platform.OS === 'web' ? <Head><title>Harzer Wander Buddy</title></Head> : null}
+                    </BookletChoiceProvider>
                     <WebDocumentBehavior />
                     <PreviewDiagnosticsBridge />
                     <QueryFocusBridge />
                     <CoreOfflineSyncBridge />
                     <OnboardingRouteSync />
+                    <MapResumeTracker />
                   </OfflineVisitStatus>
                 </HikingGroupProvider>
               </NativeOfflineNotesProvider>
             </NativeOfflineVisitsProvider>
+            <LaunchScreenHost />
             <StampingSuccessHost />
             <AppAnnouncementSession />
           </AuthProvider>
@@ -214,5 +235,6 @@ export default function RootLayout() {
       </ConnectivityProvider>
     </PersistQueryClientProvider>
     </MotionPreference.Provider>
+    </WebSafeAreaProvider>
   );
 }

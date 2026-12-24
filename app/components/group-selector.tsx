@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { FriendAvatar } from '@/components/friends-list';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
@@ -60,9 +61,9 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
         <Feather color={AppColors.primary} name="users" size={16} />
         <Text style={styles.triggerLabel}>Gruppe</Text>
         {selectionCount > 0 ? (
-          <View style={styles.countBadge}>
+          <ConfirmPulse value={selectionCount} style={styles.countBadge}>
             <Text style={styles.countBadgeLabel}>{selectionCount + 1}</Text>
-          </View>
+          </ConfirmPulse>
         ) : null}
       </Pressable>
 
@@ -151,9 +152,7 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
                             styles.checkbox,
                             isSelected && styles.checkboxSelected,
                           ]}>
-                          {isSelected ? (
-                            <Feather color={AppColors.surface} name="check" size={15} />
-                          ) : null}
+                          <IconSwap color={AppColors.surface} name={isSelected ? 'check' : null} size={15} />
                         </View>
                       </View>
                     </Pressable>
@@ -236,12 +235,12 @@ const styles = StyleSheet.create({
     lineHeight: 14,
   },
   modalOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
   modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(30, 42, 30, 0.42)',
   },
   modalCard: {
@@ -381,7 +380,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     justifyContent: 'center',
-    minHeight: 42,
+    minHeight: Layout.touchTarget,
     paddingHorizontal: 15,
     paddingVertical: 10,
   },
@@ -397,7 +396,7 @@ const styles = StyleSheet.create({
     backgroundColor: AppColors.primary,
     borderRadius: 999,
     justifyContent: 'center',
-    minHeight: 42,
+    minHeight: Layout.touchTarget,
     paddingHorizontal: 20,
     paddingVertical: 10,
   },

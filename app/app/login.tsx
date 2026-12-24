@@ -24,6 +24,7 @@ import { useAuth } from '@/lib/auth';
 import { appConfig } from '@/lib/config';
 import { readOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
+import { webKeyDown } from '@/lib/web-key-down';
 
 const logo = require('@/assets/images/icon.png');
 
@@ -208,7 +209,7 @@ function LiveLoginScreen() {
                     accessibilityState={{ selected, disabled: isLoading }}
                     aria-controls={`account-panel-${id}`}
                     aria-selected={selected}
-                    {...(Platform.OS === 'web' ? { onKeyDown: (event: KeyboardEvent) => handleTabKey(event, id) } : {})}
+                    {...(Platform.OS === 'web' ? { onKeyDown: webKeyDown((event) => handleTabKey(event, id)) } : {})}
                     tabIndex={Platform.OS === 'web' ? (selected && !isLoading ? 0 : -1) : undefined}
                     disabled={isLoading}
                     onPress={() => setTab(id)}
@@ -356,7 +357,7 @@ function LiveLoginScreen() {
               </Link>
             </View>
           ) : null}
-          <LegalLinks />
+          <LegalLinks showAccount={false} />
         </View>
       </KeyboardScrollView>
     </BuddyBackground>

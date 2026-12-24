@@ -1,8 +1,10 @@
+import { IconSwap } from '@/components/ui/feedback';
 import Feather from '@expo/vector-icons/Feather';
 import { useRef, type ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { hikingStyleIds, hikingStyles, type HikingStyle, type HikingStyleSelection } from '@/lib/onboarding-plan';
+import { webKeyDown } from '@/lib/web-key-down';
 
 function planDetails(style: HikingStyle) {
   const { minutes, minStamps } = hikingStyles[style];
@@ -22,7 +24,7 @@ export function HikingStyleChoices({ selected, inline, disabled, onSelect, allow
   const choices = allowNone ? allChoices : hikingStyleIds;
   const optionRefs = useRef<Partial<Record<HikingStyleSelection, ComponentRef<typeof Pressable> | null>>>({});
   const keyboardProps = (index: number) => ({
-    onKeyDown: (event: KeyboardEvent) => {
+    onKeyDown: webKeyDown((event) => {
       const key = event.key;
       let nextIndex: number;
       if (key === 'ArrowRight' || key === 'ArrowDown') nextIndex = (index + 1) % choices.length;
@@ -34,7 +36,7 @@ export function HikingStyleChoices({ selected, inline, disabled, onSelect, allow
       const next = choices[nextIndex];
       onSelect(next);
       optionRefs.current[next]?.focus();
-    },
+    }),
   });
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel="Dein Wandertyp" style={styles.choices}>
@@ -64,7 +66,7 @@ export function HikingStyleChoices({ selected, inline, disabled, onSelect, allow
                 <Text style={styles.title}>{title}</Text>
                 {id === 'none' ? null : <Text style={styles.description}>{description}</Text>}
               </View>
-              <Feather name={checked ? 'check-circle' : 'circle'} size={20} color="#41664A" />
+              <IconSwap name={checked ? 'check-circle' : 'circle'} size={20} color="#41664A" />
             </Pressable>
             {showDetails ? (
               <Text nativeID={`onboarding-preset-${id}`} aria-live="polite" accessibilityLiveRegion="polite" style={styles.inlineDetails}>

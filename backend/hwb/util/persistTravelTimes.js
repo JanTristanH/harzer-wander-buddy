@@ -1,4 +1,3 @@
-const fetch = require('node-fetch');
 const fs = require('fs');
 
 const url = 'http://localhost:4004/odata/v2/api/TravelTimes';

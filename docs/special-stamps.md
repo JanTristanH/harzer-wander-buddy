@@ -1,6 +1,6 @@
 # Sonder- und Themenstempel
 
-Der Katalog ergänzt die 222 regulären HWN-Stempelstellen um **151 belegte Sonder- und Themenstempel** (Quellenprüfung: 7. November 2026). Alle 151 stehen in der Entwicklungs-CSV und können über eine ausdrücklich gestartete Admin-Aktion in eine bestehende Datenbank übernommen werden. Es gibt keinen automatischen Produktivimport.
+Der Katalog ergänzt die 222 regulären HWN-Stempelstellen um **152 belegte Sonder- und Themenstempel** (Quellenprüfung: 7. November 2026, Abgleich der Themenlisten und Ergänzung von 9975 am 22. Dezember 2026). Alle 152 stehen in der Entwicklungs-CSV und können über eine ausdrücklich gestartete Admin-Aktion in eine bestehende Datenbank übernommen werden. Es gibt keinen automatischen Produktivimport.
 
 ## Quellen und Abdeckung
 
@@ -20,7 +20,7 @@ Alle Sonderstempel-Einträge der genannten Sonderstempelseite und Thementabellen
 
 Der Katalog behauptet keine Vollständigkeit für sämtliche historischen Hefte, Veranstaltungen oder künftig hinzukommenden Sonderstempel. Für Quedlinburg wird die aktuell gemeldete Aholzwarte aufgenommen; eine vollständige zusätzliche Quedlinburger Heftliste wurde durch diese Quellen nicht belegt.
 
-**124 Einträge haben belegte Kartenkoordinaten.** Die übrigen 27 werden ebenfalls angelegt: zwei mobile Zugstempel und 25 Einträge ohne bestätigte Koordinaten. Dazu gehören entfallene Stellen. Sie bekommen weder Nullinsel-Koordinaten noch geschätzte Nachbarstandorte. Karte, Routen-Zielauswahl und Nachbarschaftsberechnung lassen Einträge ohne Koordinaten aus. Der direkte Routenaufruf weist solche Ziele mit HTTP 422 zurück. Liste, Details und Besuchshistorie erhalten diese Einträge.
+**125 Einträge haben belegte Kartenkoordinaten.** Die übrigen 27 werden ebenfalls angelegt: zwei mobile Zugstempel und 25 Einträge ohne bestätigte Koordinaten. Dazu gehören entfallene Stellen. Sie bekommen weder Nullinsel-Koordinaten noch geschätzte Nachbarstandorte. Karte, Routen-Zielauswahl und Nachbarschaftsberechnung lassen Einträge ohne Koordinaten aus. Der direkte Routenaufruf weist solche Ziele mit HTTP 422 zurück. Liste, Details und Besuchshistorie erhalten diese Einträge.
 
 Der Katalog dokumentiert unterschiedliche Standortstände durch zusätzliche Quellen. Für die ausdrücklich zusammengeführten Jubiläumsstellen verwendet er die Koordinaten der aktuellen Jubiläumsheft-Tabelle. Die fehlerhaft formatierte Koordinatenangabe zum Ahornpark auf der dauerhaften Sonderstempelseite wird nicht geraten; dafür steht die bestätigte Tabellenangabe zur Verfügung.
 
@@ -50,11 +50,13 @@ Im Adminbereich gibt es **Sonderstempel initialisieren** mit Vorschau und eigene
 
 Nur explizites `false` schreibt. Die Antwort enthält Gesamtzahl, vorhandene/angelegte/fehlende Einträge, Konflikte und die Anzahl ohne festen bestätigten Kartenstandort. Zusätzlich listet `unlocated` diese Einträge mit Nummer, Name, Standort- und Verfügbarkeitsstatus, Quellseite und – sobald sie in der Datenbank stehen – der App-ID (`stampId`). Die Liste beschreibt den versionierten Katalog, keine aktuelle Aufgabenliste: Standorte, die ein Admin bereits in der Stempelstelle gepflegt hat, ändern sie nicht. Konflikte mit bestehenden Einträgen sind in der Liste markiert und nicht verknüpft. Im Adminbereich lässt sich die Liste unter der Anzahl aufklappen. Jede Zeile öffnet die Stempelstelle zum Bearbeiten und verlinkt die Quellseite (nur HTTPS-Seiten der Harzer Wandernadel); ein Hinweis verweist auf die Sonderstempelseite und die Defektmeldungen der Harzer Wandernadel. Schreibende Aufrufe werden über den Datenbank-Lock serialisiert. Sie fügen nur fehlende Einträge hinzu; vorhandene Namen, Standorte, Besuche, Notizen und Meldungen werden nicht überschrieben. Kollisionen von UUID, offizieller Sondernummer oder exaktem Namen ohne passende Katalogidentität werden zur manuellen Prüfung zurückgegeben. Es gibt keine automatische Übernahme eines ähnlich benannten Altbestands.
 
-Die Entwicklungs-CSV `backend/hwb/db/doNotDeploy-data/hwb.db.Stampboxes.csv` enthält **373 Einträge: 222 reguläre und 151 Sonderstempel**. Reproduzierbar vom Repository-Root:
+Die Entwicklungs-CSV `backend/hwb/db/doNotDeploy-data/hwb.db.Stampboxes.csv` enthält **374 Einträge: 222 reguläre und 152 Sonderstempel**. Reproduzierbar vom Repository-Root:
 
 ```sh
 node backend/hwb/util/generateSpecialStampFixtures.js
 ```
+
+Die regulären Stellen der Themen **Grenzweg** (20) und **Hexen-Stieg** (20: HWN 69 und 140 sowie 18 Wahlstellen) leitet der Generator aus den Abzeichenregeln in `srv/badge-catalog.js` ab. Mit den vier Sonderstempeln 9900–9903 umfasst das Thema Grenzweg 24 Stellen; 9900 Grenzturm Rhoden gehört zum Weg, aber nicht zur Abzeichenregel 20 + 3.
 
 Der Generator aktualisiert ausschließlich diese Entwicklungsdaten sowie die abgeleiteten regulären Themenzugehörigkeiten und abzeichenrelevanten Sonderidentitäten der App. Er greift nicht auf eine Datenbank zu. Wiederholung erzeugt byteidentische Ergebnisse. Die bestehenden regulären UUIDs, Standorte und Beschreibungen bleiben erhalten.
 
@@ -62,7 +64,7 @@ Der öffentliche Website-Export überspringt explizite Sonderstempel-Identitäte
 
 ## Filter und Marker
 
-Karte und Liste besitzen unabhängige Filter für reguläre/Sonderstempel, Themen und Besuchsstatus. Mehrfachzugehörigkeiten sind möglich. Der reguläre Zähler bleibt auf 222 begrenzt. Stempelart-Filter sind als dezente Chips in die vorhandene Listenfilterzeile integriert; „Sonderstempel“ steht lila an dritter Stelle hinter „Alle“ und „Unbesucht“. Bei aktiven Sonderstempeln erscheint automatisch eine zweite, horizontal scrollbare Chipreihe mit „Alle Themen“, „Abzeichenrelevant“ und den Themenheften. Die Reihe bleibt bei Auswahl offen; beim Verlassen des Sonderfilters wird das Thema zurückgesetzt. „Abzeichenrelevant“ verwendet ausschließlich die aus den Backend-Abzeichenregeln generierten Sonderidentitäten (aktuell Jungborn, Zwei-Länder-Eiche und Drei-Länder-Stein), nicht pauschal alle Grenzweg-Stellen. Im großen Fortschrittsfeld gibt es keine zusätzliche Sonderstempelanzeige. Noch nicht initialisierte Produktivdatenbanken erhalten reguläre Themenzugehörigkeiten in der App aus demselben geprüften Datensatz.
+Karte und Liste besitzen unabhängige Filter für reguläre/Sonderstempel, Themen und Besuchsstatus. Mehrfachzugehörigkeiten sind möglich. Der reguläre Zähler bleibt auf 222 begrenzt. In der Liste stehen die Stempelarten als Chips „Regulär“ (vorausgewählt), „Alle Arten“ und „Sonderstempel“ (lila) vorn in der Filterzeile, von ihnen ist immer genau einer aktiv. Hinter einem Trennstrich folgen die Besuchs- und Ortsfilter; ein zweiter Tipp schaltet sie wieder aus. Solange „Regulär“ nur vorausgewählt ist, durchsuchen Suche und Abzeichenziel alle Arten und „Alle Arten“ ist markiert. Ein Tipp auf „Regulär“ grenzt sie wieder ein. Bei aktiven Sonderstempeln erscheint automatisch eine zweite, horizontal scrollbare Chipreihe mit „Alle Themen“, „Abzeichenrelevant“ und den Themenheften. Die Reihe bleibt bei Auswahl offen; beim Verlassen des Sonderfilters wird das Thema zurückgesetzt. „Abzeichenrelevant“ verwendet ausschließlich die aus den Backend-Abzeichenregeln generierten Sonderidentitäten (aktuell Jungborn, Zwei-Länder-Eiche und Drei-Länder-Stein), nicht pauschal alle Grenzweg-Stellen. Im großen Fortschrittsfeld gibt es keine zusätzliche Sonderstempelanzeige. Noch nicht initialisierte Produktivdatenbanken erhalten reguläre Themenzugehörigkeiten in der App aus demselben geprüften Datensatz.
 
 Die Karte startet im Modus „Standard“ mit regulären Stellen. Sonderstempel werden automatisch erst bei `longitudeDelta < 0.18` eingeblendet, derselben Detailstufe wie Parkplätze. „Alle Arten“, „Sonderstempel“, eine Themen-/Statusauswahl, eine Suche oder die gezielte Auswahl einer Sonderstelle übersteuern diese Zoomgrenze. „Regulär“ bleibt bei jedem Zoom ausschließlich regulär. Kartenbewegungen innerhalb derselben Sichtbarkeitsstufe bauen den Stempelbestand nicht neu auf.
 

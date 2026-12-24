@@ -5,6 +5,7 @@ import { StampCatalogInfo } from '@/components/stamp-catalog-info';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { StampNoticesSection } from '@/components/stamp-notices-section';
 import { useOfflineNotes } from '@/lib/offline-notes';
+import { useBookletChoice } from '@/lib/booklet-choice';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
 import { cancelStampListQueries, getVisitSkeletonCount, shiftCachedVisitCount } from '@/lib/visit-count-cache';
@@ -16,7 +17,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -25,6 +26,7 @@ import {
   FlatList,
   type GestureResponderEvent,
   type LayoutChangeEvent,
+  Keyboard,
   Linking,
   Modal,
   type NativeScrollEvent,
@@ -44,7 +46,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Markdown from 'react-native-markdown-display';
-import { GestureDetector } from 'react-native-gesture-handler';
+import { GestureDetector, type GestureType, type LegacyComposedGesture } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SectionCard } from '@/components/section-card';
@@ -52,17 +54,24 @@ import { AppColors } from '@/constants/theme';
 import { BuddyBackdrop } from '@/components/page-shell';
 import { LockedGuestRows } from '@/components/auth-locked-state';
 import { CurrentPositionDistanceSection } from '@/components/current-position-distance-section';
+import { DetailTabs, type DetailTab } from '@/components/detail-tabs';
 import { DetailOverflowMenu } from '@/components/detail-overflow-menu';
 import { FriendsList } from '@/components/friends-list';
 import { GroupMemberStatusAvatar } from '@/components/group-member-status-avatar';
 import { GroupSelector } from '@/components/group-selector';
+import { OtherBookletsCard } from '@/components/other-booklets-card';
 import { GroupStampDialog } from '@/components/group-stamp-dialog';
+import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { SkeletonBlock } from '@/components/skeleton';
+import { StampHeroPager } from '@/components/stamp-hero-pager';
 import { StampPressStage } from '@/components/stamp-press-stage';
+import { StampMiniMap } from '@/components/stamp-mini-map';
 import { StampNoteSection } from '@/components/stamp-note-section';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { useStretchyHeader } from '@/hooks/use-stretchy-header';
 import { getStampHeroHeight } from '@/lib/stamp-hero';
+import { parseActiveNotices } from '@/lib/stamp-notices';
+import { getOwnStampPhotos } from '@/lib/stamp-photos';
 import {
   createStamping,
   deleteStamping,
@@ -78,6 +87,7 @@ import {
 } from '@/lib/api';
 import { useAdminAccess, useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useRequireSignInAction } from '@/lib/auth-actions';
+import { StampImage } from '@/components/stamp-image';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { confirmAction } from '@/lib/confirm-action';
 import { useHikingGroup } from '@/lib/hiking-group';
@@ -104,6 +114,14 @@ type StampsOverviewData = {
 };
 type StampOverviewFilter = 'validToday' | 'all' | 'visited' | 'open' | 'relocated';
 
+type StampDetailTab = 'overview' | 'nearby' | 'visits';
+
+const STAMP_DETAIL_TABS: readonly DetailTab<StampDetailTab>[] = [
+  { key: 'overview', label: 'Übersicht' },
+  { key: 'nearby', label: 'In der Nähe' },
+  { key: 'visits', label: 'Meine Besuche' },
+];
+
 type CarouselImageItem = {
   id: string;
   uri: string;
@@ -129,20 +147,20 @@ const STAMP_OVERVIEW_FILTERS_TO_SYNC_AFTER_VISIT: StampOverviewFilter[] = [
 
 const emptyNearbyStampsIllustration = require('@/assets/images/buddy/telescope.png');
 
-function formatDistance(distanceKm: number | null) {
+function formatDistance(distanceKm: number | null, isStraightLine = false) {
   if (distanceKm === null) {
     return '';
   }
 
-  return `${distanceKm.toFixed(1).replace('.', ',')} km`;
+  return `${distanceKm.toFixed(1).replace('.', ',')} km${isStraightLine ? ' Luftlinie' : ''}`;
 }
 
-function formatDistanceMeters(distanceMeters: number | null) {
+function formatDistanceMeters(distanceMeters: number | null, isStraightLine = false) {
   if (distanceMeters === null) {
     return '';
   }
 
-  return formatDistance(distanceMeters / 1000);
+  return formatDistance(distanceMeters / 1000, isStraightLine);
 }
 
 function formatDuration(durationMinutes: number | null) {
@@ -204,23 +222,13 @@ function haversineDistanceKm(
   return EARTH_RADIUS_KM * centralAngle;
 }
 
-function estimateDurationMinutes(distanceKm: number) {
-  const WALKING_SPEED_KMH = 4.6;
-  if (!Number.isFinite(distanceKm) || distanceKm <= 0) {
-    return 1;
-  }
-
-  return Math.max(1, Math.round((distanceKm / WALKING_SPEED_KMH) * 60));
-}
-
 function createOfflineRouteToStampMetrics(distanceKm: number) {
   const safeDistanceKm = Number.isFinite(distanceKm) ? Math.max(distanceKm, 0) : 0;
-  const durationMinutes = estimateDurationMinutes(safeDistanceKm);
   return {
     distanceMeters: Math.round(safeDistanceKm * 1000),
-    durationSeconds: Math.max(60, durationMinutes * 60),
-    elevationGainMeters: 0,
-    elevationLossMeters: 0,
+    elevationGainMeters: null,
+    elevationLossMeters: null,
+    isStraightLine: true,
   };
 }
 
@@ -353,15 +361,8 @@ function StampDetailLoadingState({ onBack }: { onBack: () => void }) {
             <SkeletonLine width="62%" />
           </View>
 
-          <SectionCard title="Stempel in der Naehe">
-            <SkeletonRow />
-            <SkeletonRow />
-            <SkeletonRow />
-          </SectionCard>
-
-          <SectionCard title="Parkplätze in der Nähe">
-            <SkeletonRow />
-            <SkeletonRow />
+          <SectionCard title="Lage">
+            <SkeletonBlock height={168} radius={12} width="100%" />
           </SectionCard>
         </View>
 
@@ -371,13 +372,12 @@ function StampDetailLoadingState({ onBack }: { onBack: () => void }) {
   );
 }
 
-function AndroidHeaderGesture({ children, gesture }: React.ComponentProps<typeof GestureDetector>) {
+function AndroidHeaderGesture({ children, gesture }: React.PropsWithChildren<{ gesture: GestureType | LegacyComposedGesture }>) {
   return Platform.OS === 'android' ? <GestureDetector gesture={gesture}>{children}</GestureDetector> : children;
 }
 
 function StampDetailContent() {
   const router = useRouter();
-  const navigation = useNavigation();
   const params = useLocalSearchParams<{
     id?: string | string[];
   }>();
@@ -391,6 +391,7 @@ function StampDetailContent() {
   } = useAuth();
   const requireSignIn = useRequireSignInAction();
   const offlineVisits = useOfflineVisits();
+  const bookletChoice = useBookletChoice();
   const offlineNotes = useOfflineNotes();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
   const claims = useIdTokenClaims<IdClaims>();
@@ -405,6 +406,7 @@ function StampDetailContent() {
   const [isStamping, setIsStamping] = useState(false);
   const [isStampSuccessToastVisible, setIsStampSuccessToastVisible] = useState(false);
   const [isGroupStampDialogVisible, setIsGroupStampDialogVisible] = useState(false);
+  const [activeTab, setActiveTab] = useState<StampDetailTab>('overview');
   const [isEditingVisits, setIsEditingVisits] = useState(false);
   const [visitDrafts, setVisitDrafts] = useState<Record<string, string>>({});
   const [busyVisitId, setBusyVisitId] = useState<string | null>(null);
@@ -434,7 +436,6 @@ function StampDetailContent() {
     value: Date;
     mode: 'date' | 'time' | 'datetime';
   } | null>(null);
-  const allowLeavingRef = useRef(false);
   const routeToCurrentPositionQuery = useRouteToStampFromPositionQuery(
     stampId,
     userLocation?.latitude,
@@ -450,7 +451,15 @@ function StampDetailContent() {
     setIsPullRefreshing(true);
     void refetch().finally(() => setIsPullRefreshing(false));
   }, [isOffline, refetch]);
-  const heroImageUri = detail?.stamp.heroImageUrl?.trim() || detail?.stamp.image?.trim() || '';
+  const ownPhotos = useMemo(() => getOwnStampPhotos(detail?.stamp), [detail?.stamp]);
+  const heroImageUri = ownPhotos[0]?.url ?? '';
+  const [selectedHeroIndex, setSelectedHeroIndex] = useState(0);
+  // A refresh may shorten the gallery while a later photo is shown.
+  const heroIndex = Math.min(selectedHeroIndex, Math.max(0, ownPhotos.length - 1));
+  useEffect(() => {
+    if (selectedHeroIndex !== heroIndex) setSelectedHeroIndex(heroIndex);
+  }, [heroIndex, selectedHeroIndex]);
+  const heroCaption = ownPhotos[heroIndex]?.caption;
   const [heroImageSize, setHeroImageSize] = useState<{ uri: string; width: number; height: number } | null>(null);
   const heroHeight = !heroImageUri ? 144 : getStampHeroHeight(windowWidth, windowHeight,
     heroImageSize?.uri === heroImageUri ? heroImageSize : undefined);
@@ -924,6 +933,8 @@ function StampDetailContent() {
       return;
     }
 
+    if (bookletChoice.hasChoice && detail && await bookletChoice.chooseBooklets([detail.stamp]) !== 'primary') return;
+
     if (offlineVisits.canRecord) {
       const localStamp = detail?.stamp;
       if (!localStamp) return;
@@ -1353,6 +1364,12 @@ function StampDetailContent() {
     }
   }
 
+  function handleSelectTab(tab: StampDetailTab) {
+    // The note field stays mounted while hidden and would keep the keyboard open.
+    Keyboard.dismiss();
+    setActiveTab(tab);
+  }
+
   function handleToggleVisitEditing() {
     if (!canPerformWrites && !isEditingVisits) {
       Alert.alert('Offline', 'Besuche können nur online bearbeitet werden.');
@@ -1463,14 +1480,15 @@ function StampDetailContent() {
 
     const items: CarouselImageItem[] = [];
 
-    if (heroImageUri) {
+    // Own photos come first, so the index of a hero photo is also its index here.
+    for (const photo of ownPhotos) {
       items.push({
-        id: `stamp-${selectedStamp.ID}`,
-        uri: heroImageUri,
+        id: `stamp-${selectedStamp.ID}-${photo.url}`,
+        uri: photo.url,
         title: `${selectedStamp.number || '--'} • ${selectedStamp.name}`,
         kind: 'current',
         subtitle: 'Aktuelle Stempelstelle',
-        imageCaption: selectedStamp.imageCaption?.trim() || undefined,
+        imageCaption: photo.caption,
       });
     }
 
@@ -1485,7 +1503,7 @@ function StampDetailContent() {
         uri: imageUri,
         title: `${neighbor.number || '--'} • ${neighbor.name}`,
         kind: 'nearby',
-        subtitle: 'Stempel in der Naehe',
+        subtitle: 'Stempel in der Nähe',
         imageCaption: neighbor.imageCaption?.trim() || undefined,
       });
     }
@@ -1499,7 +1517,7 @@ function StampDetailContent() {
       seenUris.add(item.uri);
       return true;
     });
-  }, [detail, heroImageUri, selectedStamp]);
+  }, [detail, ownPhotos, selectedStamp]);
 
   const edge = useCarouselEdge(activeCarouselIndex, carouselImages.length, zoomedImageId !== null);
   const openImageCarousel = useCallback((startIndex = 0) => {
@@ -1758,24 +1776,30 @@ function StampDetailContent() {
     );
   }, []);
 
+  const disableLeaveGuard = usePreventRemove(hasUnsavedChanges || isSavingNote, ({ repeat }) => {
+    if (isSavingNote) return;
+    showLeaveDialog(repeat, () => {
+      void (async () => {
+        if (await handleSaveNote()) repeat();
+      })();
+    });
+  });
+
   const handleAttemptNavigateAway = useCallback(
-    (action: () => void, options?: { bypassBeforeRemove?: boolean }) => {
+    (action: () => void, options?: { leavesScreen?: boolean }) => {
       if (isSavingNote) {
         return;
       }
 
       if (!hasUnsavedChanges) {
-        if (options?.bypassBeforeRemove) {
-          allowLeavingRef.current = true;
-        }
         action();
         return;
       }
 
       showLeaveDialog(
         () => {
-          if (options?.bypassBeforeRemove) {
-            allowLeavingRef.current = true;
+          if (options?.leavesScreen) {
+            disableLeaveGuard();
           }
           action();
         },
@@ -1786,15 +1810,15 @@ function StampDetailContent() {
               return;
             }
 
-            if (options?.bypassBeforeRemove) {
-              allowLeavingRef.current = true;
+            if (options?.leavesScreen) {
+              disableLeaveGuard();
             }
             action();
           })();
         }
       );
     },
-    [handleSaveNote, hasUnsavedChanges, isSavingNote, showLeaveDialog]
+    [disableLeaveGuard, handleSaveNote, hasUnsavedChanges, isSavingNote, showLeaveDialog]
   );
 
   const handleBack = useCallback(() => {
@@ -1807,47 +1831,9 @@ function StampDetailContent() {
 
         router.replace('/(tabs)' as never);
       },
-      { bypassBeforeRemove: true }
+      { leavesScreen: true }
     );
   }, [handleAttemptNavigateAway, router]);
-
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove', (event) => {
-      if (allowLeavingRef.current) {
-        return;
-      }
-
-      if (isSavingNote) {
-        event.preventDefault();
-        return;
-      }
-
-      if (!hasUnsavedChanges) {
-        return;
-      }
-
-      event.preventDefault();
-      showLeaveDialog(
-        () => {
-          allowLeavingRef.current = true;
-          navigation.dispatch(event.data.action);
-        },
-        () => {
-          void (async () => {
-            const saved = await handleSaveNote();
-            if (!saved) {
-              return;
-            }
-
-            allowLeavingRef.current = true;
-            navigation.dispatch(event.data.action);
-          })();
-        }
-      );
-    });
-
-    return unsubscribe;
-  }, [handleSaveNote, hasUnsavedChanges, isSavingNote, navigation, showLeaveDialog]);
 
   if (!stampId) {
     return (
@@ -1897,8 +1883,8 @@ function StampDetailContent() {
     (visited ? 1 : 0) +
       selectedMembers.filter((member) => stampedUserIds.has(member.id)).length;
   const showDeferredSkeletons = isFetching && isPlaceholderData;
-  // Placeholder data from the stamp list carries only the visit count; reserve one row per visit.
-  const showVisitSkeletons = showDeferredSkeletons && !isGuest && visited;
+  // Without saved visits only their count is known; reserve one row per visit.
+  const showVisitSkeletons = showDeferredSkeletons && visited && detail.myVisits.length === 0;
   const visitSkeletonCount = getVisitSkeletonCount(stamp.myVisitCount);
   const activeCarouselItem = carouselImages[activeCarouselIndex] ?? null;
   const isWebCarousel = Platform.OS === 'web';
@@ -1906,7 +1892,16 @@ function StampDetailContent() {
     activeCarouselItem ? Boolean(webCarouselFailedImageIds[activeCarouselItem.id]) : false;
   const showNearbyCarouselPill =
     isImageCarouselVisible && activeCarouselItem?.kind === 'nearby';
+  // Count own and nearby photos separately, so neighbours never look like part of the gallery.
+  const carouselCounter = activeCarouselItem?.kind === 'nearby'
+    ? `${activeCarouselIndex - ownPhotos.length + 1} / ${carouselImages.length - ownPhotos.length}`
+    : `${activeCarouselIndex + 1} / ${ownPhotos.length}`;
   const bottomInset = Math.max(insets.bottom, 0);
+  // Active warnings stay above the tabs; the all-clear text belongs to the overview.
+  const hasActiveNotices = parseActiveNotices(stamp.activeNotices).length > 0;
+  const noticesSection = (
+    <StampNoticesSection key={stamp.ID} stampId={stamp.ID} value={stamp.activeNotices} />
+  );
 
   return (
     <SafeAreaView key={fontScale} edges={['top', 'bottom']} style={styles.safeArea}>
@@ -1941,28 +1936,28 @@ function StampDetailContent() {
           showsVerticalScrollIndicator={false}>
           <Animated.View style={stretchyHeader.contentStyle}>
             <View style={[styles.hero, { height: heroHeight }]}>
-              <Animated.View pointerEvents="none" style={[styles.heroBackground, stretchyHeader.backgroundStyle]}>
+              <Animated.View style={[styles.heroBackground, stretchyHeader.backgroundStyle]}>
                 <LinearGradient colors={heroGradient(visited)} style={StyleSheet.absoluteFill}>
                   {heroImageUri ? (
-                    <>
-                      <Image
-                        cachePolicy="disk"
-                        contentFit="cover"
-                        onLoad={({ source }) => setHeroImageSize((current) =>
-                          current?.uri === heroImageUri && current.width === source.width && current.height === source.height
-                            ? current
-                            : { uri: heroImageUri, width: source.width, height: source.height })}
-                        source={buildAuthenticatedImageSource(heroImageUri, accessToken, { width: 1024 })}
-                        style={styles.heroImage}
-                      />
-                      <View style={styles.heroImageOverlay} />
-                    </>
+                    <StampHeroPager
+                      accessToken={accessToken}
+                      index={heroIndex}
+                      onIndexChange={setSelectedHeroIndex}
+                      onOpen={(index) => {
+                        if (!stretchyHeader.didPull.current) openImageCarousel(index);
+                      }}
+                      onTitlePhotoLoad={({ width, height }) => setHeroImageSize((current) =>
+                        current?.uri === heroImageUri && current.width === width && current.height === height
+                          ? current
+                          : { uri: heroImageUri, width, height })}
+                      photos={ownPhotos}
+                    />
                   ) : null}
                 </LinearGradient>
               </Animated.View>
-              {carouselImages.length > 0 ? (
+              {!heroImageUri && carouselImages.length > 0 ? (
                 <Pressable
-                  accessibilityLabel="Fotos ansehen"
+                  accessibilityLabel="Fotos aus der Nähe ansehen"
                   accessibilityRole="button"
                   onPress={() => {
                     if (!stretchyHeader.didPull.current) openImageCarousel(0);
@@ -1978,20 +1973,22 @@ function StampDetailContent() {
               </Pressable>
 
               <View style={[styles.topRightActions, fontScale >= 1.5 && styles.topRightActionsLargeText]}>
-                <View style={[styles.statusPill, visited ? styles.statusPillVisited : styles.statusPillOpen]}>
-                  <Feather
-                    color={visited ? AppColors.primary : '#7a6a4a'}
-                    name={visited ? 'check' : 'x'}
-                    size={11}
-                  />
-                  <Text
-                    style={[
-                      styles.statusPillLabel,
-                      visited ? styles.statusPillLabelVisited : styles.statusPillLabelOpen,
-                    ]}>
-                    {visited ? 'Besucht' : 'Unbesucht'}
-                  </Text>
-                </View>
+                {isGuest ? null : (
+                  <ConfirmPulse value={visited} style={[styles.statusPill, visited ? styles.statusPillVisited : styles.statusPillOpen]}>
+                    <IconSwap
+                      color={visited ? AppColors.primary : '#7a6a4a'}
+                      name={visited ? 'check' : 'x'}
+                      size={11}
+                    />
+                    <Text
+                      style={[
+                        styles.statusPillLabel,
+                        visited ? styles.statusPillLabelVisited : styles.statusPillLabelOpen,
+                      ]}>
+                      {visited ? 'Besucht' : 'Unbesucht'}
+                    </Text>
+                  </ConfirmPulse>
+                )}
                 <Pressable
                   accessibilityLabel="Stempelstelle teilen"
                   accessibilityRole="button"
@@ -2019,8 +2016,15 @@ function StampDetailContent() {
               <View style={styles.heroBadge}>
                 <Text style={styles.heroBadgeText}>Stempel {stamp.number || '--'}</Text>
               </View>
+              {ownPhotos.length > 1 ? (
+                <View pointerEvents="none" style={[styles.heroBadge, styles.heroPhotoCounter]}>
+                  <Text accessibilityLabel={`Foto ${heroIndex + 1} von ${ownPhotos.length}`} style={styles.heroBadgeText}>
+                    {heroIndex + 1} / {ownPhotos.length}
+                  </Text>
+                </View>
+              ) : null}
             </View>
-            {stamp.imageCaption?.trim() ? (
+            {heroCaption ? (
               <View style={styles.heroCaptionWrap}>
                 <Markdown
                   style={{
@@ -2030,422 +2034,417 @@ function StampDetailContent() {
                     strong: styles.heroCaptionStrong,
                     link: styles.heroCaptionLink,
                   }}>
-                  {stamp.imageCaption.trim()}
+                  {heroCaption}
                 </Markdown>
               </View>
             ) : null}
 
             <View style={styles.body}>
               <Text textBreakStrategy="balanced" style={styles.title}>{stamp.name}</Text>
-              {isGuest || detail.myVisits.length > 0 || showVisitSkeletons ? (
-                <SectionCard
-                  title="Meine bisherigen Besuche"
-                  action={
-                    showVisitSkeletons ? (
-                      <SkeletonText
-                        sample="Bearbeiten"
-                        style={styles.sectionAction}
-                        textStyle={styles.sectionActionLabel}
-                      />
-                    ) : !isGuest && detail.myVisits.length > 0 ? (
-                      <Pressable
-                        disabled={!!busyVisitId || !canPerformWrites}
-                        onPress={handleToggleVisitEditing}
-                        style={({ pressed }) => [
-                          styles.sectionAction,
-                          (busyVisitId || !canPerformWrites) && styles.visitActionDisabled,
-                          pressed && canPerformWrites && styles.sectionActionPressed,
-                        ]}>
-                        <Text style={styles.sectionActionLabel}>
-                          {isEditingVisits ? 'Fertig' : 'Bearbeiten'}
-                        </Text>
-                      </Pressable>
-                    ) : null
-                  }>
-                  {isGuest ? (
-                    <LockedGuestRows
-                      body="Melde dich an, um deine Besuche zu speichern und zu verwalten."
-                      onSignIn={() => router.push('/login' as never)}
-                    />
-                  ) : showVisitSkeletons ? (
-                    Array.from({ length: visitSkeletonCount }, (_, index) => (
-                      <View key={index} testID="visit-skeleton" style={styles.visitCard}>
-                        <SkeletonText sample="00. September 0000" textStyle={styles.simpleItemTitle} />
-                      </View>
-                    ))
-                  ) : (
-                    detail.myVisits.map((visit) => (
-                      <View key={visit.ID} style={styles.visitCard}>
-                        {isEditingVisits ? (
-                          <View style={styles.visitInlineRow}>
-                            <Pressable
-                              disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
-                              onPress={() => openVisitPicker(visit.ID, visitDrafts[visit.ID])}
-                              style={({ pressed }) => [
-                                styles.visitPickerButton,
-                                (busyVisitId === visit.ID || !canPerformWrites) && styles.visitActionDisabled,
-                                pressed &&
-                                busyVisitId !== visit.ID &&
-                                canPerformWrites &&
-                                styles.sectionActionPressed,
-                              ]}>
-                              <Text style={styles.visitPickerLabel}>
-                                {visitDrafts[visit.ID]
-                                  ? formatEditableVisitDate(visitDrafts[visit.ID])
-                                  : 'Zeit waehlen'}
-                              </Text>
-                              <Feather color="#637062" name="calendar" size={16} />
-                            </Pressable>
-                            <Pressable
-                              disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
-                              onPress={() => confirmDeleteVisit(visit.ID)}
-                              style={({ pressed }) => [
-                                styles.visitActionButton,
-                                styles.visitDeleteButton,
-                                styles.visitInlineAction,
-                                pressed &&
-                                busyVisitId !== visit.ID &&
-                                canPerformWrites &&
-                                styles.sectionActionPressed,
-                                (busyVisitId === visit.ID || !canPerformWrites) && styles.visitActionDisabled,
-                              ]}>
-                              <Text style={styles.visitDeleteLabel}>Löschen</Text>
-                            </Pressable>
-                          </View>
-                        ) : (
-                          <Text style={styles.simpleItemTitle}>
-                            {formatVisitDate(getVisitTimestamp(visit))}
-                          </Text>
-                        )}
-                      </View>
-                    ))
-                  )}
-                </SectionCard>
-              ) : null}
-
               <StampCatalogInfo stamp={stamp} />
-              <StampNoticesSection key={stamp.ID} stampId={stamp.ID} value={stamp.activeNotices} />
-              {stamp.description?.trim() ? (
-                <Text style={styles.description}>{stamp.description.trim()}</Text>
-              ) : showDeferredSkeletons ? (
-                <View style={styles.descriptionSkeleton}>
-                  <SkeletonLine width="100%" />
-                  <SkeletonLine width="92%" />
-                  <SkeletonLine width="64%" />
-                </View>
-              ) : (
-                <Text style={styles.description}>Keine Beschreibung für diese Stempelstelle verfügbar.</Text>
-              )}
+              {hasActiveNotices ? noticesSection : null}
 
-              {!isGuest ? (
-                <SectionCard action={<GroupSelector />} title="Wandergruppe">
-                  {selectedFriendIds.length > 0 ? (
-                    <>
-                      <Text style={styles.groupSummary}>
-                        {groupVisitedCount} von {groupSize} Gruppenmitgliedern waren hier.
-                      </Text>
-                      <View style={styles.groupMemberList}>
-                        <View
-                          accessibilityLabel={`Ich: ${visited ? 'besucht' : 'offen'}`}
-                          accessible
-                          style={styles.groupMemberRow}>
-                          <GroupMemberStatusAvatar
-                            accessible={false}
-                            accessibilityName="Ich"
-                            image={currentUserProfile?.picture}
-                            index={0}
-                            name={currentUserProfile?.name?.trim() || 'Ich'}
-                            testID="stamp-detail-group-avatar-self"
-                            visited={visited}
+              {isGuest ? null : <DetailTabs active={activeTab} onSelect={handleSelectTab} tabs={STAMP_DETAIL_TABS} />}
+
+              {/* Inactive tabs stay mounted, so drafts, edits and the map survive switching. */}
+              <View style={[styles.tabPanel, !isGuest && activeTab !== 'overview' && styles.tabPanelHidden]}>
+                {stamp.description?.trim() ? (
+                  <Text style={styles.description}>{stamp.description.trim()}</Text>
+                ) : showDeferredSkeletons ? (
+                  <View style={styles.descriptionSkeleton}>
+                    <SkeletonLine width="100%" />
+                    <SkeletonLine width="92%" />
+                    <SkeletonLine width="64%" />
+                  </View>
+                ) : (
+                  <Text style={styles.description}>Keine Beschreibung für diese Stempelstelle verfügbar.</Text>
+                )}
+
+                <StampMiniMap
+                  isLoading={showDeferredSkeletons}
+                  isOffline={isOffline}
+                  onPress={handleShowOnMap}
+                  stamp={stamp}
+                />
+
+                {hasActiveNotices ? null : noticesSection}
+              </View>
+
+              {isGuest ? (
+                <SectionCard title="Mehr mit Anmeldung">
+                  <LockedGuestRows body="Angemeldet speicherst du Besuche und Notizen, meldest Sperrungen und siehst, was in der Nähe liegt und welche Freunde schon hier waren." />
+                </SectionCard>
+              ) : (
+                <>
+                  <View style={[styles.tabPanel, activeTab !== 'nearby' && styles.tabPanelHidden]}>
+                    <CurrentPositionDistanceSection
+                      actionLabel="Distanz berechnen"
+                      errorText={routeToCurrentPositionErrorMessage}
+                      loadingLineWidths={['72%', '56%']}
+                      noCoordinatesText="Für diese Stempelstelle liegen keine Koordinaten vor."
+                      onRequestDistance={() => {
+                        void handleRequestRouteToStamp();
+                      }}
+                      promptText="Tippe auf den Button, um die Distanz und Höhenmeter von deinem aktuellen Standort zur Stempelstelle zu berechnen."
+                      retryLabel="Erneut versuchen"
+                      title="Von aktueller Position"
+                      status={
+                        !hasSelectedStampCoordinates
+                          ? 'no-coordinates'
+                          : locationState === 'idle'
+                            ? 'idle'
+                            : locationState === 'denied'
+                              ? 'denied'
+                              : isRouteToCurrentPositionLoading
+                                ? 'loading'
+                                : routeToCurrentPositionError
+                                  ? 'error'
+                                  : routeToCurrentPosition
+                                    ? 'ready'
+                                    : 'error'
+                      }>
+                      {routeToCurrentPosition ? (
+                        <View style={styles.routeSummaryCard}>
+                          <View style={[styles.rowBadge, styles.rowBadgeRoute]}>
+                            <Feather color="#b56928" name="map-pin" size={14} />
+                          </View>
+                          <View style={styles.rowBody}>
+                            <Text style={styles.rowTitle}>Aktuelle Position</Text>
+                            <Text style={styles.rowMeta}>
+                              {formatDistanceMeters(routeToCurrentPosition.distanceMeters, routeToCurrentPosition.isStraightLine)}
+                              {formatElevationSummary(
+                                routeToCurrentPosition.elevationGainMeters,
+                                routeToCurrentPosition.elevationLossMeters
+                              )}
+                            </Text>
+                          </View>
+                          <Pressable
+                            accessibilityLabel="Route zur aktuellen Position aktualisieren"
+                            accessibilityRole="button"
+                            disabled={routeToCurrentPositionQuery.isFetching || isOffline}
+                            onPress={() => {
+                              if (isOffline) {
+                                Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
+                                return;
+                              }
+
+                              void routeToCurrentPositionQuery.refetch();
+                            }}
+                            style={({ pressed }) => [
+                              styles.routeRefreshButton,
+                              (routeToCurrentPositionQuery.isFetching || isOffline) && styles.routeRefreshButtonDisabled,
+                              pressed &&
+                              !routeToCurrentPositionQuery.isFetching &&
+                              !isOffline &&
+                              styles.sectionActionPressed,
+                            ]}>
+                            <Feather
+                              color={AppColors.textSecondary}
+                              name={routeToCurrentPositionQuery.isFetching ? 'refresh-cw' : 'rotate-cw'}
+                              size={14}
+                            />
+                          </Pressable>
+                        </View>
+                      ) : null}
+                    </CurrentPositionDistanceSection>
+
+                    <SectionCard title="Parkplätze in der Nähe">
+                      {showDeferredSkeletons && detail.nearbyParking.length === 0 ? (
+                        <>
+                          <SkeletonLine width="86%" />
+                          <SkeletonLine width="78%" />
+                          <SkeletonLine width="82%" />
+                        </>
+                      ) : detail.nearbyParking.length > 0 ? (
+                        detail.nearbyParking.map((parking) => (
+                          <Pressable
+                            key={parking.ID}
+                            onPress={() =>
+                              handleAttemptNavigateAway(() => {
+                                router.push(`/parking/${parking.ID}` as never);
+                              })
+                            }
+                            style={({ pressed }) => [styles.rowItem, pressed && styles.rowItemPressed]}>
+                            <View style={[styles.rowBadge, styles.rowBadgeParking]}>
+                              <Text style={[styles.rowBadgeLabel, styles.rowBadgeLabelParking]}>P</Text>
+                            </View>
+                            <View style={styles.rowBody}>
+                              <Text style={styles.rowTitle}>{parking.name}</Text>
+                              <Text style={styles.rowMeta}>
+                                {formatDistance(parking.distanceKm, parking.isStraightLine)}
+                                {parking.durationMinutes ? ` • ${formatDuration(parking.durationMinutes)}` : ''}
+                                {formatElevationSummary(parking.elevationGainMeters, parking.elevationLossMeters)}
+                              </Text>
+                            </View>
+                            <Feather color="#8b957f" name="chevron-right" size={18} />
+                          </Pressable>
+                        ))
+                      ) : (
+                        <Text style={styles.emptySectionText}>Keine Parkplätze in der Nähe gefunden.</Text>
+                      )}
+                    </SectionCard>
+
+                    <SectionCard title="Stempel in der Nähe">
+                      {showDeferredSkeletons && detail.nearbyStamps.length === 0 ? (
+                        <>
+                          <SkeletonRow />
+                          <SkeletonRow />
+                          <SkeletonRow />
+                        </>
+                      ) : detail.nearbyStamps.length > 0 ? (
+                        detail.nearbyStamps.map((neighbor) => (
+                          <Pressable
+                            key={neighbor.ID}
+                            onPress={() =>
+                              handleAttemptNavigateAway(() => {
+                                router.push(`/stamps/${neighbor.ID}` as never);
+                              })
+                            }
+                            style={({ pressed }) => [styles.rowItem, pressed && styles.rowItemPressed]}>
+                            {neighbor.heroImageUrl ? (
+                              <StampImage
+                                cachePolicy="disk"
+                                contentFit="cover"
+                                source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
+                                style={styles.rowArtwork}
+                              />
+                            ) : (
+                              <View style={[styles.rowBadge, styles.rowBadgeStamp]}>
+                                <Text style={[styles.rowBadgeLabel, styles.rowBadgeLabelStamp]}>{neighbor.number || '--'}</Text>
+                              </View>
+                            )}
+                            <View style={styles.rowBody}>
+                              <Text style={styles.rowTitle}>
+                                {neighbor.number || '--'} {'\u2022'} {neighbor.name}
+                              </Text>
+                              <StampNoticeBadge value={neighbor.activeNotices} />
+                              <Text style={styles.rowMeta}>
+                                {formatDistance(neighbor.distanceKm, neighbor.isStraightLine)}
+                                {neighbor.durationMinutes ? ` • ${formatDuration(neighbor.durationMinutes)}` : ''}
+                                {formatElevationSummary(neighbor.elevationGainMeters, neighbor.elevationLossMeters)}
+                              </Text>
+                            </View>
+                            <Feather color="#8b957f" name="chevron-right" size={18} />
+                          </Pressable>
+                        ))
+                      ) : (
+                        <View style={styles.emptyNearbyStampsState}>
+                          <Image
+                            contentFit="contain"
+                            source={emptyNearbyStampsIllustration}
+                            style={styles.emptyNearbyStampsIllustration}
                           />
-                          <Text style={styles.groupMemberName}>Ich</Text>
-                          <Text style={styles.groupMemberStatus}>
-                            {visited ? 'besucht' : 'offen'}
+                          <Text style={[styles.emptySectionText, styles.emptyNearbyStampsText]}>
+                            Keine Stempel in der Nähe gefunden.
                           </Text>
                         </View>
-                        {selectedMembers.map((member, memberIndex) => {
-                          const memberVisited = stampedUserIds.has(member.id);
-                          return (
+                      )}
+                    </SectionCard>
+                  </View>
+
+                  <View style={[styles.tabPanel, activeTab !== 'visits' && styles.tabPanelHidden]}>
+                    {detail.myVisits.length > 0 || showVisitSkeletons || !visited ? (
+                      <SectionCard
+                        title="Meine bisherigen Besuche"
+                        action={
+                          showVisitSkeletons ? (
+                            <SkeletonText
+                              sample="Bearbeiten"
+                              style={styles.sectionAction}
+                              textStyle={styles.sectionActionLabel}
+                            />
+                          ) : detail.myVisits.length > 0 && !isPlaceholderData ? (
+                            <Pressable
+                              disabled={!!busyVisitId || !canPerformWrites}
+                              onPress={handleToggleVisitEditing}
+                              style={({ pressed }) => [
+                                styles.sectionAction,
+                                (busyVisitId || !canPerformWrites) && styles.visitActionDisabled,
+                                pressed && canPerformWrites && styles.sectionActionPressed,
+                              ]}>
+                              <Text style={styles.sectionActionLabel}>
+                                {isEditingVisits ? 'Fertig' : 'Bearbeiten'}
+                              </Text>
+                            </Pressable>
+                          ) : null
+                        }>
+                        {showVisitSkeletons ? (
+                          Array.from({ length: visitSkeletonCount }, (_, index) => (
+                            <View key={index} testID="visit-skeleton" style={styles.visitCard}>
+                              <SkeletonText sample="00. September 0000" textStyle={styles.simpleItemTitle} />
+                            </View>
+                          ))
+                        ) : detail.myVisits.length > 0 ? (
+                          detail.myVisits.map((visit) => (
+                            <View key={visit.ID} style={styles.visitCard}>
+                              {isEditingVisits ? (
+                                <View style={styles.visitInlineRow}>
+                                  <Pressable
+                                    disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
+                                    onPress={() => openVisitPicker(visit.ID, visitDrafts[visit.ID])}
+                                    style={({ pressed }) => [
+                                      styles.visitPickerButton,
+                                      (busyVisitId === visit.ID || !canPerformWrites) && styles.visitActionDisabled,
+                                      pressed &&
+                                      busyVisitId !== visit.ID &&
+                                      canPerformWrites &&
+                                      styles.sectionActionPressed,
+                                    ]}>
+                                    <Text style={styles.visitPickerLabel}>
+                                      {visitDrafts[visit.ID]
+                                        ? formatEditableVisitDate(visitDrafts[visit.ID])
+                                        : 'Zeit waehlen'}
+                                    </Text>
+                                    <Feather color="#637062" name="calendar" size={16} />
+                                  </Pressable>
+                                  <Pressable
+                                    disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
+                                    onPress={() => confirmDeleteVisit(visit.ID)}
+                                    style={({ pressed }) => [
+                                      styles.visitActionButton,
+                                      styles.visitDeleteButton,
+                                      styles.visitInlineAction,
+                                      pressed &&
+                                      busyVisitId !== visit.ID &&
+                                      canPerformWrites &&
+                                      styles.sectionActionPressed,
+                                      (busyVisitId === visit.ID || !canPerformWrites) && styles.visitActionDisabled,
+                                    ]}>
+                                    <Text style={styles.visitDeleteLabel}>Löschen</Text>
+                                  </Pressable>
+                                </View>
+                              ) : (
+                                <Text style={styles.simpleItemTitle}>
+                                  {formatVisitDate(getVisitTimestamp(visit))}
+                                </Text>
+                              )}
+                            </View>
+                          ))
+                        ) : (
+                          <Text style={styles.emptySectionText}>Noch kein Besuch gestempelt.</Text>
+                        )}
+                      </SectionCard>
+                    ) : null}
+
+                    <StampNoteSection
+                      syncStatus={offlineNotes.isNative ? offlineNotes.storageError ?? (!offlineNotes.ready
+                        ? 'Lokaler Notizspeicher wird geladen.'
+                        : localNote?.status === 'conflict' ? 'Konflikt: Die Notiz wurde auf einem anderen Gerät geändert.'
+                        : localNote?.status === 'error' ? 'Übertragung fehlgeschlagen. Notiz bleibt auf diesem Gerät; erneuter Versuch folgt.'
+                        : localNote ? (offlineNotes.syncing ? 'Notiz wird synchronisiert …' : 'Auf Gerät gespeichert · Synchronisierung ausstehend')
+                        : isPlaceholderData && !isFetching ? 'Eine vorhandene Notiz erscheint, sobald du wieder Empfang hast.'
+                        : 'Notiz synchronisiert') : undefined}
+                      remoteNote={localNote?.status === 'conflict' ? localNote.remote?.note ?? '' : undefined}
+                      onResolve={localNote?.status === 'conflict' ? (choice) => {
+                        const remoteText = localNote.remote?.note ?? '';
+                        void offlineNotes.resolve(stampId!, choice).then(() => {
+                          if (choice === 'remote') { persistedNoteRef.current = remoteText; setNoteDraft(remoteText); }
+                        }).catch((e) => Alert.alert('Speichern fehlgeschlagen', e.message));
+                      } : undefined}
+                      onRetry={offlineNotes.storageError || localNote?.status === 'error' ? () => { void offlineNotes.retry(); } : undefined}
+                      isDirty={isNoteDirty}
+                      isSaving={isSavingNote}
+                      isTooLong={isNoteTooLong}
+                      maxLength={STAMP_NOTE_MAX_LENGTH}
+                      noteDraft={noteDraft}
+                      noteLength={normalizedNoteDraft.length}
+                      onChangeNote={(value) => {
+                        if (!editBaseRef.current) editBaseRef.current = { base: detail?.myNote ?? null };
+                        setNoteDraft(value);
+                      }}
+                      onSave={() => {
+                        void handleSaveNote();
+                      }}
+                    />
+
+                    <SectionCard action={<GroupSelector />} title="Wandergruppe">
+                      {selectedFriendIds.length > 0 ? (
+                        <>
+                          <Text style={styles.groupSummary}>
+                            {groupVisitedCount} von {groupSize} Gruppenmitgliedern waren hier.
+                          </Text>
+                          <View style={styles.groupMemberList}>
                             <View
-                              accessibilityLabel={`${member.name}: ${
-                                memberVisited ? 'besucht' : 'offen'
-                              }`}
+                              accessibilityLabel={`Ich: ${visited ? 'besucht' : 'offen'}`}
                               accessible
-                              key={member.id}
                               style={styles.groupMemberRow}>
                               <GroupMemberStatusAvatar
                                 accessible={false}
-                                accessibilityName={member.name}
-                                image={member.picture}
-                                index={memberIndex + 1}
-                                name={member.name}
-                                testID={`stamp-detail-group-avatar-${member.id}`}
-                                visited={memberVisited}
+                                accessibilityName="Ich"
+                                image={currentUserProfile?.picture}
+                                index={0}
+                                name={currentUserProfile?.name?.trim() || 'Ich'}
+                                testID="stamp-detail-group-avatar-self"
+                                visited={visited}
                               />
-                              <Text style={styles.groupMemberName}>{member.name}</Text>
+                              <Text style={styles.groupMemberName}>Ich</Text>
                               <Text style={styles.groupMemberStatus}>
-                                {memberVisited ? 'besucht' : 'offen'}
+                                {visited ? 'besucht' : 'offen'}
                               </Text>
                             </View>
-                          );
-                        })}
-                      </View>
-                    </>
-                  ) : (
-                    <Text style={styles.emptySectionText}>
-                      Wähle Freunde aus, um den gemeinsamen Fortschritt zu sehen.
-                    </Text>
-                  )}
-                </SectionCard>
-              ) : null}
-
-              {isGuest ? (
-                <SectionCard title="Meine Notiz">
-                  <LockedGuestRows
-                    body="Melde dich an, um persönliche Notizen zu dieser Stempelstelle zu speichern."
-                    onSignIn={() => router.push('/login' as never)}
-                  />
-                </SectionCard>
-              ) : (
-                <StampNoteSection
-                  syncStatus={offlineNotes.isNative ? offlineNotes.storageError ?? (!offlineNotes.ready
-                    ? 'Lokaler Notizspeicher wird geladen.'
-                    : localNote?.status === 'conflict' ? 'Konflikt: Die Notiz wurde auf einem anderen Gerät geändert.'
-                    : localNote?.status === 'error' ? 'Übertragung fehlgeschlagen. Notiz bleibt auf diesem Gerät; erneuter Versuch folgt.'
-                    : localNote ? (offlineNotes.syncing ? 'Notiz wird synchronisiert …' : 'Auf Gerät gespeichert · Synchronisierung ausstehend')
-                    : 'Notiz synchronisiert') : undefined}
-                  remoteNote={localNote?.status === 'conflict' ? localNote.remote?.note ?? '' : undefined}
-                  onResolve={localNote?.status === 'conflict' ? (choice) => {
-                    const remoteText = localNote.remote?.note ?? '';
-                    void offlineNotes.resolve(stampId!, choice).then(() => {
-                      if (choice === 'remote') { persistedNoteRef.current = remoteText; setNoteDraft(remoteText); }
-                    }).catch((e) => Alert.alert('Speichern fehlgeschlagen', e.message));
-                  } : undefined}
-                  onRetry={offlineNotes.storageError || localNote?.status === 'error' ? () => { void offlineNotes.retry(); } : undefined}
-                  isDirty={isNoteDirty}
-                  isSaving={isSavingNote}
-                  isTooLong={isNoteTooLong}
-                  maxLength={STAMP_NOTE_MAX_LENGTH}
-                  noteDraft={noteDraft}
-                  noteLength={normalizedNoteDraft.length}
-                  onChangeNote={(value) => {
-                    if (!editBaseRef.current) editBaseRef.current = { base: detail?.myNote ?? null };
-                    setNoteDraft(value);
-                  }}
-                  onSave={() => {
-                    void handleSaveNote();
-                  }}
-                />
-              )}
-
-              {isGuest ? (
-                <SectionCard title="Von aktueller Position">
-                  <LockedGuestRows
-                    body="Melde dich an, um Distanz, Höhenmeter und Reisezeit von deinem Standort zu berechnen."
-                    onSignIn={() => router.push('/login' as never)}
-                  />
-                </SectionCard>
-              ) : (
-                <CurrentPositionDistanceSection
-                  actionLabel="Distanz berechnen"
-                  errorText={routeToCurrentPositionErrorMessage}
-                  loadingLineWidths={['72%', '56%']}
-                  noCoordinatesText="Für diese Stempelstelle liegen keine Koordinaten vor."
-                  onRequestDistance={() => {
-                    void handleRequestRouteToStamp();
-                  }}
-                  promptText="Tippe auf den Button, um die Distanz und Höhenmeter von deinem aktuellen Standort zur Stempelstelle zu berechnen."
-                  retryLabel="Erneut versuchen"
-                  title="Von aktueller Position"
-                  status={
-                    !hasSelectedStampCoordinates
-                      ? 'no-coordinates'
-                      : locationState === 'idle'
-                        ? 'idle'
-                        : locationState === 'denied'
-                          ? 'denied'
-                          : isRouteToCurrentPositionLoading
-                            ? 'loading'
-                            : routeToCurrentPositionError
-                              ? 'error'
-                              : routeToCurrentPosition
-                                ? 'ready'
-                                : 'error'
-                  }>
-                  {routeToCurrentPosition ? (
-                    <View style={styles.routeSummaryCard}>
-                      <View style={[styles.rowBadge, styles.rowBadgeRoute]}>
-                        <Feather color="#b56928" name="map-pin" size={14} />
-                      </View>
-                      <View style={styles.rowBody}>
-                        <Text style={styles.rowTitle}>Aktuelle Position</Text>
-                        <Text style={styles.rowMeta}>
-                          {formatDistanceMeters(routeToCurrentPosition.distanceMeters)}
-                          {formatElevationSummary(
-                            routeToCurrentPosition.elevationGainMeters,
-                            routeToCurrentPosition.elevationLossMeters
-                          )}
+                            {selectedMembers.map((member, memberIndex) => {
+                              const memberVisited = stampedUserIds.has(member.id);
+                              return (
+                                <View
+                                  accessibilityLabel={`${member.name}: ${
+                                    memberVisited ? 'besucht' : 'offen'
+                                  }`}
+                                  accessible
+                                  key={member.id}
+                                  style={styles.groupMemberRow}>
+                                  <GroupMemberStatusAvatar
+                                    accessible={false}
+                                    accessibilityName={member.name}
+                                    image={member.picture}
+                                    index={memberIndex + 1}
+                                    name={member.name}
+                                    testID={`stamp-detail-group-avatar-${member.id}`}
+                                    visited={memberVisited}
+                                  />
+                                  <Text style={styles.groupMemberName}>{member.name}</Text>
+                                  <Text style={styles.groupMemberStatus}>
+                                    {memberVisited ? 'besucht' : 'offen'}
+                                  </Text>
+                                </View>
+                              );
+                            })}
+                          </View>
+                        </>
+                      ) : (
+                        <Text style={styles.emptySectionText}>
+                          Wähle Freunde aus, um den gemeinsamen Fortschritt zu sehen.
                         </Text>
-                      </View>
-                      <Pressable
-                        accessibilityLabel="Route zur aktuellen Position aktualisieren"
-                        accessibilityRole="button"
-                        disabled={routeToCurrentPositionQuery.isFetching || isOffline}
-                        onPress={() => {
-                          if (isOffline) {
-                            Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
-                            return;
-                          }
+                      )}
+                    </SectionCard>
 
-                          void routeToCurrentPositionQuery.refetch();
-                        }}
-                        style={({ pressed }) => [
-                          styles.routeRefreshButton,
-                          (routeToCurrentPositionQuery.isFetching || isOffline) && styles.routeRefreshButtonDisabled,
-                          pressed &&
-                          !routeToCurrentPositionQuery.isFetching &&
-                          !isOffline &&
-                          styles.sectionActionPressed,
-                        ]}>
-                        <Feather
-                          color={AppColors.textSecondary}
-                          name={routeToCurrentPositionQuery.isFetching ? 'refresh-cw' : 'rotate-cw'}
-                          size={14}
-                        />
-                      </Pressable>
-                    </View>
-                  ) : null}
-                </CurrentPositionDistanceSection>
-              )}
+                    <OtherBookletsCard stampId={stamp.ID} />
 
-              <SectionCard title="Parkplätze in der Nähe">
-                {isGuest ? (
-                  <LockedGuestRows
-                    body="Melde dich an, um nahe Parkplätze und Reisezeiten zu sehen."
-                    onSignIn={() => router.push('/login' as never)}
-                  />
-                ) : showDeferredSkeletons ? (
-                  <>
-                    <SkeletonLine width="86%" />
-                    <SkeletonLine width="78%" />
-                    <SkeletonLine width="82%" />
-                  </>
-                ) : detail.nearbyParking.length > 0 ? (
-                  detail.nearbyParking.map((parking) => (
-                    <Pressable
-                      key={parking.ID}
-                      onPress={() =>
-                        handleAttemptNavigateAway(() => {
-                          router.push(`/parking/${parking.ID}` as never);
-                        })
-                      }
-                      style={({ pressed }) => [styles.rowItem, pressed && styles.rowItemPressed]}>
-                      <View style={[styles.rowBadge, styles.rowBadgeParking]}>
-                        <Text style={[styles.rowBadgeLabel, styles.rowBadgeLabelParking]}>P</Text>
-                      </View>
-                      <View style={styles.rowBody}>
-                        <Text style={styles.rowTitle}>{parking.name}</Text>
-                        <Text style={styles.rowMeta}>
-                          {formatDistance(parking.distanceKm)}
-                          {parking.durationMinutes ? ` • ${formatDuration(parking.durationMinutes)}` : ''}
-                          {formatElevationSummary(parking.elevationGainMeters, parking.elevationLossMeters)}
-                        </Text>
-                      </View>
-                      <Feather color="#8b957f" name="chevron-right" size={18} />
-                    </Pressable>
-                  ))
-                ) : (
-                  <Text style={styles.emptySectionText}>Keine Parkplätze in der Nähe gefunden.</Text>
-                )}
-              </SectionCard>
-
-              <SectionCard title="Stempel in der Nähe">
-                {isGuest ? (
-                  <LockedGuestRows
-                    body="Melde dich an, um nahe Stempelstellen und Reisezeiten zu sehen."
-                    onSignIn={() => router.push('/login' as never)}
-                  />
-                ) : showDeferredSkeletons ? (
-                  <>
-                    <SkeletonRow />
-                    <SkeletonRow />
-                    <SkeletonRow />
-                  </>
-                ) : detail.nearbyStamps.length > 0 ? (
-                  detail.nearbyStamps.map((neighbor) => (
-                    <Pressable
-                      key={neighbor.ID}
-                      onPress={() =>
-                        handleAttemptNavigateAway(() => {
-                          router.push(`/stamps/${neighbor.ID}` as never);
-                        })
-                      }
-                      style={({ pressed }) => [styles.rowItem, pressed && styles.rowItemPressed]}>
-                      {neighbor.heroImageUrl ? (
-                        <Image
-                          cachePolicy="disk"
-                          contentFit="cover"
-                          source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
-                          style={styles.rowArtwork}
+                    <SectionCard title="Freunde hier gewesen">
+                      {showDeferredSkeletons ? (
+                        <>
+                          <SkeletonRow />
+                          <SkeletonRow />
+                        </>
+                      ) : detail.friendVisits.length > 0 ? (
+                        <FriendsList
+                          items={detail.friendVisits.map((visit) => ({
+                            id: visit.id,
+                            name: visit.name,
+                            image: visit.picture,
+                            subtitle: `Zuletzt besucht: ${formatVisitDate(getVisitTimestamp(visit))}`,
+                          }))}
                         />
                       ) : (
-                        <View style={[styles.rowBadge, styles.rowBadgeStamp]}>
-                          <Text style={[styles.rowBadgeLabel, styles.rowBadgeLabelStamp]}>{neighbor.number || '--'}</Text>
-                        </View>
+                        <Text style={styles.emptySectionText}>
+                          {isPlaceholderData
+                            ? 'Freundesbesuche erscheinen, sobald du wieder Empfang hast.'
+                            : 'Noch keine Freundesbesuche für diese Stelle.'}
+                        </Text>
                       )}
-                      <View style={styles.rowBody}>
-                        <Text style={styles.rowTitle}>
-                          {neighbor.number || '--'} {'\u2022'} {neighbor.name}
-                        </Text>
-                        <StampNoticeBadge value={neighbor.activeNotices} />
-                        <Text style={styles.rowMeta}>
-                          {formatDistance(neighbor.distanceKm)}
-                          {neighbor.durationMinutes ? ` • ${formatDuration(neighbor.durationMinutes)}` : ''}
-                          {formatElevationSummary(neighbor.elevationGainMeters, neighbor.elevationLossMeters)}
-                        </Text>
-                      </View>
-                      <Feather color="#8b957f" name="chevron-right" size={18} />
-                    </Pressable>
-                  ))
-                ) : (
-                  <View style={styles.emptyNearbyStampsState}>
-                    <Image
-                      contentFit="contain"
-                      source={emptyNearbyStampsIllustration}
-                      style={styles.emptyNearbyStampsIllustration}
-                    />
-                    <Text style={[styles.emptySectionText, styles.emptyNearbyStampsText]}>
-                      Keine Stempel in der Nähe gefunden.
-                    </Text>
+                    </SectionCard>
                   </View>
-                )}
-              </SectionCard>
-
-              <SectionCard title="Freunde hier gewesen">
-                {isGuest ? (
-                  <LockedGuestRows
-                    body="Melde dich an, um Besuche deiner Freunde zu sehen."
-                    onSignIn={() => router.push('/login' as never)}
-                  />
-                ) : showDeferredSkeletons ? (
-                  <>
-                    <SkeletonRow />
-                    <SkeletonRow />
-                  </>
-                ) : detail.friendVisits.length > 0 ? (
-                  <FriendsList
-                    items={detail.friendVisits.map((visit) => ({
-                      id: visit.id,
-                      name: visit.name,
-                      image: visit.picture,
-                      subtitle: `Zuletzt besucht: ${formatVisitDate(getVisitTimestamp(visit))}`,
-                    }))}
-                  />
-                ) : (
-                  <Text style={styles.emptySectionText}>Noch keine Freundesbesuche für diese Stelle.</Text>
-                )}
-              </SectionCard>
-
+                </>
+              )}
             </View>
           </Animated.View>
         </Animated.ScrollView>
@@ -2520,20 +2519,22 @@ function StampDetailContent() {
                   onPressOut={onPressOut}
                   style={({ pressed }) => [
                     styles.primaryButton,
-                    styles.primaryButtonWithIcon,
                     (isStamping || (!isGuest && !canRecordVisit)) && styles.primaryButtonDisabled,
                     pressed && !isStamping && (isGuest || canRecordVisit) && styles.primaryButtonPressed,
                   ]}>
-                  <Feather color={AppColors.background} name={visited ? 'refresh-cw' : 'check-circle'} size={16} />
-                  <Text style={styles.primaryButtonLabel}>
-                    {isGuest
-                      ? 'Anmelden zum Stempeln'
-                      : isStamping
-                      ? 'Stemple...'
-                      : visited
-                        ? 'Erneut stempeln'
-                        : 'Besuch stempeln'}
-                  </Text>
+                  {/* Touches on the label must report their position within the button, where the stamp lands. */}
+                  <View pointerEvents="none" style={styles.primaryButtonContent}>
+                    <IconSwap color={AppColors.background} name={visited ? 'refresh-cw' : 'check-circle'} size={16} />
+                    <Text style={styles.primaryButtonLabel}>
+                      {isGuest
+                        ? 'Anmelden zum Stempeln'
+                        : isStamping
+                        ? 'Stemple...'
+                        : visited
+                          ? 'Erneut stempeln'
+                          : 'Besuch stempeln'}
+                    </Text>
+                  </View>
                 </Pressable>
               </Animated.View>
             )}
@@ -2672,7 +2673,7 @@ function StampDetailContent() {
               renderItem={({ item }) => (
                 <View style={[styles.carouselSlide, { width: windowWidth }]}>
                   <Pressable
-                    accessibilityLabel="Foto der Stempelstelle"
+                    accessibilityLabel={item.kind === 'nearby' ? 'Foto einer Stempelstelle in der Nähe' : 'Foto der Stempelstelle'}
                     accessibilityRole="image"
                     onLayout={handleCarouselImageLayout}
                     onPress={(event) => handleCarouselImagePress(item.id, event)}
@@ -2747,7 +2748,7 @@ function StampDetailContent() {
               </View>
             ) : null}
             <Text style={styles.carouselCounterLabel}>
-              {carouselImages.length > 0 ? `${activeCarouselIndex + 1} / ${carouselImages.length}` : '0 / 0'}
+              {activeCarouselItem ? carouselCounter : '0 / 0'}
             </Text>
           </View>
         </View>
@@ -2853,20 +2854,13 @@ const styles = StyleSheet.create({
     paddingTop: 16,
   },
   heroBackground: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
     overflow: 'hidden',
   },
-  heroImage: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  heroImageOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(22, 28, 22, 0.22)',
-  },
   heroImagePressable: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   heroImagePressablePressed: {
     backgroundColor: 'rgba(245, 243, 238, 0.08)',
@@ -2955,6 +2949,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
+  heroPhotoCounter: {
+    left: 'auto',
+    right: 20,
+  },
   heroBadgeText: {
     color: AppColors.text,
     fontSize: 12,
@@ -2986,6 +2984,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 16,
     gap: 12,
+  },
+  tabPanel: {
+    gap: 12,
+  },
+  tabPanelHidden: {
+    display: 'none',
   },
   skeletonText: {
     alignSelf: 'flex-start',
@@ -3035,8 +3039,9 @@ const styles = StyleSheet.create({
   sectionAction: {
     borderRadius: 999,
     backgroundColor: AppColors.actionSurface,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    minHeight: 48,
+    justifyContent: 'center',
   },
   sectionActionPressed: {
     opacity: 0.82,
@@ -3094,8 +3099,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   routeRefreshButton: {
-    width: 32,
-    height: 32,
+    width: 48,
+    height: 48,
     borderRadius: 10,
     backgroundColor: AppColors.actionSurface,
     alignItems: 'center',
@@ -3140,7 +3145,7 @@ const styles = StyleSheet.create({
   },
   visitPickerButton: {
     flex: 1,
-    minHeight: 42,
+    minHeight: 48,
     borderRadius: 12,
     backgroundColor: AppColors.background,
     paddingHorizontal: 12,
@@ -3153,7 +3158,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   visitActionButton: {
-    minHeight: 38,
+    minHeight: 48,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -3279,7 +3284,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryButtonWithIcon: {
+  primaryButtonContent: {
+    alignItems: 'center',
     flexDirection: 'row',
     gap: 8,
     paddingHorizontal: 14,
@@ -3360,7 +3366,7 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   webCarouselNavButton: {
-    minHeight: 38,
+    minHeight: 48,
     borderRadius: 10,
     backgroundColor: 'rgba(29, 38, 31, 0.88)',
     flexDirection: 'row',
@@ -3389,8 +3395,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   carouselCloseButton: {
-    width: 40,
-    height: 40,
+    width: 48,
+    height: 48,
     borderRadius: 12,
     backgroundColor: 'rgba(29, 38, 31, 0.88)',
     alignItems: 'center',

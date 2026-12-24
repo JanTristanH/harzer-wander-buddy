@@ -1,7 +1,9 @@
 const { regularStampKeys, indexTourStampProgress, summarizeTourStamps } = require('./tour-stamp-counts');
+const { primaryVisits, primaryBookletIds, otherBookletVisitIds } = require('./stamp-booklets');
 const cds = require('@sap/cds/lib')
 const {
-  v4: uuidv4
+  v4: uuidv4,
+  v5: uuidv5
 } = require('uuid');
 
 const {
@@ -11,16 +13,24 @@ const {
   onBeforeFriendshipDelete,
 } = require('./friendships');
 
-const fetch = require('node-fetch');
+const { default: fetch } = require('node-fetch');
 const routingManager = require('./routingManager');
 const { buildCurrentValidityFilter } = require('./current-validity-filter');
 const tourAutomation = require('./tour-automation');
 const { createTourPreview } = require('./tour-preview');
+const { isDriveTravelMode, sumTourElevation, isTourElevationIncomplete } = require('./tour-elevation');
 const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
 const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
 const { GoogleMapsBudgetExceeded, reserveGoogleMapsRequest } = require('./google-maps-budget');
 
 const MAX_REQUESTS_PER_CALL = process.env.MAX_REQUESTS_PER_CALL ? process.env.MAX_REQUESTS_PER_CALL : 1000;
+// Automatic suggestions replace chained drives by direct ones. Bounds the Google
+// requests and the waiting time of a single search.
+const MAX_DIRECT_DRIVES_PER_SEARCH = 10;
+const DIRECT_DRIVES_TIMEOUT_MS = 8000;
+// An outage must not use up the monthly limit shared with manual tours.
+const MAX_DIRECT_DRIVE_FAILURES = 3;
+const DIRECT_DRIVE_NAMESPACE = 'b0a4a0f6-0f0b-4c53-9d0c-6f1f6f0f7f52';
 const PLACE_SEARCH_MIN_QUERY_LENGTH = 3;
 const PLACE_SEARCH_MAX_RESULTS = 8;
 const PLACE_SEARCH_DEFAULT_LIMIT = 6;
@@ -31,6 +41,9 @@ const PLACE_SEARCH_CACHE_TTL_HIT_MS = 7 * 24 * 60 * 60 * 1000;
 const PLACE_SEARCH_CACHE_TTL_EMPTY_MS = 24 * 60 * 60 * 1000;
 const STAMP_NOTE_MAX_LENGTH = 500;
 
+// Tour2TravelTime.rank is Int16 and ranks advance in steps of 512.
+const MAX_TOUR_SEGMENTS = 63;
+
 // Never a real account ID: route planning for guests ignores all stampings.
 const GUEST_PLANNER_ID = ':guest';
 
@@ -39,11 +52,21 @@ module.exports = class api extends cds.ApplicationService {
     require('./attachment-images')(this);
     require('./badge-service')(this);
     require('./theme-collections')(this);
+    require('./stamp-booklets').register(this);
     require('./app-announcements')(this);
     require('./app-update-prompts')(this);
 
     require('./stamp-notices').register(this);
     require('./special-stamp-catalog').register(this);
+    require('./stamp-photos').register(this);
+
+    // CAP no longer maps database constraint errors. The app recognizes a replayed offline
+    // visit by status 400, so a duplicate must not surface as a server error.
+    this.on('error', error => {
+      if (error.code === '23505' || /^UNIQUE constraint failed/.test(error.message)) {
+        Object.assign(error, { status: 400, code: 'ENTITY_ALREADY_EXISTS', message: 'ENTITY_ALREADY_EXISTS' });
+      }
+    });
 
     this.on('READ', `Stampboxes`, onStampboxesRead.bind(this))
     this.after('READ', 'Stampboxes', compactCoordinatesResult);
@@ -57,9 +80,7 @@ module.exports = class api extends cds.ApplicationService {
 
     this.before('CREATE', 'Tours', prepareCreatedTour);
 
-    this.after('CREATE', 'Tours', async (req) => {
-      return upsertTourDetailsById(req, this.entities('hwb.db'));
-    });
+    this.after('CREATE', 'Tours', (_, req) => upsertTourDetailsById(req.data, cds.entities('hwb.db')));
     // A route change via PATCH gets the same validation, stats and previews as a new tour.
     this.before('UPDATE', 'Tours', async (req) => {
       if (req.data.idListTravelTimes === undefined) return;
@@ -69,7 +90,7 @@ module.exports = class api extends cds.ApplicationService {
       await prepareCreatedTour.call(this, req);
       if (req.errors?.length || !req.data.ID) return;
       // Links first, then the tour row: the same lock order as updateTourByPOIList.
-      const entities = this.entities('hwb.db');
+      const entities = cds.entities('hwb.db');
       await DELETE.from(entities.Tour2TravelTime).where({ tour_ID: req.data.ID });
       await upsertTourDetailsById(req.data, entities);
     });
@@ -77,7 +98,7 @@ module.exports = class api extends cds.ApplicationService {
     this.on('calculateTravelTimesNNearestNeighbors', calculateTravelTimesNNearestNeighbors.bind(this))
 
     this.on('updateOrderBy', async (req) => {
-      const { Stampboxes } = this.entities('hwb.db');
+      const { Stampboxes } = cds.entities('hwb.db');
 
       let aStampBoxes = await SELECT.from(Stampboxes);
 
@@ -124,12 +145,12 @@ module.exports = class api extends cds.ApplicationService {
 
     this.before('CREATE', 'Friendships', onBeforeFriendshipCreate);
 
-    this.after('CREATE', 'Friendships', onAfterFriendshipCreate);
+    this.after('CREATE', 'Friendships', (_, req) => onAfterFriendshipCreate(req.data));
 
     this.before('DELETE', 'Friendships', onBeforeFriendshipDelete);
 
     this.on('getCurrentUser', async (req) => {
-      const ExternalUsers = this.entities('hwb.db').ExternalUsers;
+      const ExternalUsers = cds.entities('hwb.db').ExternalUsers;
       const currentUser = await SELECT.one.from(ExternalUsers).where({ ID: req.user.id });
       if (currentUser && currentUser.ID) {
         currentUser.roles = req.user._roles;
@@ -170,6 +191,7 @@ module.exports = class api extends cds.ApplicationService {
 
     require('./account-privacy').registerAccountPrivacy(this);
     require('./legacy-account-link').registerLegacyAccountLink(this);
+    require('./newsletter-consent').registerNewsletterConsent(this);
     require('./community-safety').registerCommunitySafety(this);
     require('./admin-roles').registerAdminRoles(this);
 
@@ -179,7 +201,7 @@ module.exports = class api extends cds.ApplicationService {
 
 async function verifyStampingIsForBox(req) {
   const { stamp } = req.data;
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
 
   if (!stamp) {
       req.error(400, 'Stampbox is required for the stamping.');
@@ -205,7 +227,7 @@ function extractStampIdFromPayload(data = {}) {
 }
 
 async function assertStampExists(req, stampId) {
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   const existingStampbox = await SELECT.one.from(db.Stampboxes).where({ ID: stampId });
   if (!existingStampbox) {
     req.error(404, `Stampbox with ID ${stampId} does not exist.`);
@@ -270,7 +292,7 @@ async function syncStampNote(req) {
   const { stampId, note, expectedId, expectedModifiedAt, expectedNote } = req.data;
   if (!stampId || !await assertStampExists.call(this, req, stampId)) return req.reject(404, 'Stamp not found.');
   const tx = cds.transaction(req);
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   // A parent row exists even for the first note. Lock it before reading, so two
   // devices cannot both pass a check against an absent note (Postgres included).
   await tx.run(SELECT.one.from(db.Stampboxes).where({ ID: stampId }).forUpdate());
@@ -293,7 +315,7 @@ async function syncStampNote(req) {
 
 async function upsertStampNote(req) {
   const tx = cds.transaction(req);
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   const { StampNotes } = db;
 
   const stampId = extractStampIdFromPayload(req.data);
@@ -323,15 +345,13 @@ async function upsertStampNote(req) {
 }
 
 async function onTourRead(req, next) {
-  let bReturnOnlyFirst = false;
   let tours = await next();
+  // CAP also reads a single parent without its ID to check an empty Tours(...)/path.
+  if (!tours) return tours;
+  const bReturnOnlyFirst = !Array.isArray(tours);
+  if (bReturnOnlyFirst) tours = [tours];
 
-  if (tours?.ID) {
-    bReturnOnlyFirst = true;
-    tours = [tours];
-  }
-
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   const whereConditions = req.query.SELECT.where || [];
   const groupFilterStampings = extractFilters(whereConditions, "!=").groupFilterStampings;
 
@@ -386,7 +406,7 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
   const stampBoxes = await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
   const visits = users.length
     ? await SELECT.distinct.from(db.Stampings).columns('createdBy', 'stamp_ID')
-      .where({ createdBy: { in: users }, stamp_ID: { '!=': null } })
+      .where(primaryVisits({ createdBy: { in: users }, stamp_ID: { '!=': null } }))
     : [];
   const stampProgress = indexTourStampProgress(stampBoxes, visits);
 
@@ -398,7 +418,8 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
     : [];
   const edgeIds = [...new Set(links.map(link => link.travelTime_ID))];
   const edges = edgeIds.length
-    ? await SELECT.from(db.TravelTimes).columns('ID', 'fromPoi', 'toPoi').where({ ID: { in: edgeIds } })
+    ? await SELECT.from(db.TravelTimes).columns('ID', 'fromPoi', 'toPoi', 'travelMode', 'elevationGain', 'elevationLoss')
+      .where({ ID: { in: edgeIds } })
     : [];
   const edgeById = new Map(edges.map(edge => [edge.ID, edge]));
   const linksByTour = new Map();
@@ -418,6 +439,7 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
       toPois = tourEdges.map(edge => edge.toPoi);
       const firstEdge = edgeById.get(tourLinks[0]?.travelTime_ID);
       if (firstEdge) toPois.push(firstEdge.fromPoi);
+      tour.elevationIncomplete = isTourElevationIncomplete(tour, tourEdges);
     }
     Object.assign(tour, summarizeTourStamps(stampProgress, toPois || [], currentUserId, groupUserIds));
   }
@@ -450,23 +472,17 @@ function getRequestedSelectColumns(req) {
 }
 
 async function onStampboxesRead(req, next) {
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   applyDefaultCurrentValidityFilter(req);
   // Capture requested columns before the generic DB handler can rewrite SELECT.columns.
   const requestedColumns = getRequestedSelectColumns(req);
   const wants = (field) => requestedColumns === null || requestedColumns.has(field);
 
-  let bReturnOnlyFirst = false;
   let stampBoxes = await next();
-
-  if (stampBoxes?.ID) {
-    bReturnOnlyFirst = true;
-    stampBoxes = [stampBoxes];
-  }
-
-  if (!stampBoxes || stampBoxes.length === 0) {
-    return bReturnOnlyFirst ? null : [];
-  }
+  // CAP also reads a single parent without its ID to check an empty Stampboxes(...)/StampNotes.
+  if (!stampBoxes) return stampBoxes;
+  const bReturnOnlyFirst = !Array.isArray(stampBoxes);
+  if (bReturnOnlyFirst) stampBoxes = [stampBoxes];
 
   const wantHasVisited = wants('hasVisited');
   const wantGroupSize = wants('groupSize');
@@ -497,7 +513,7 @@ async function onStampboxesRead(req, next) {
   const stampedUserIdSet = new Set();
   const myVisitCountByStamp = new Map();
   if (needsStampings && groupUserIds.length > 0) {
-    const where = { createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } };
+    const where = primaryVisits({ createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } });
     // One row per stamp and user; only count visits when the app asks for them.
     const aStampings = wantMyVisitCount
       ? await SELECT.from(db.Stampings)
@@ -521,6 +537,10 @@ async function onStampboxesRead(req, next) {
       .where({ ID: { in: [...stampedUserIdSet] } })
     : [];
 
+  // Expanded visits count like myVisitCount: only those of the primary booklet.
+  const otherBookletVisits = stampBoxes.some(box => box.Stampings)
+    ? await otherBookletVisitIds(req.user.id, boxIds) : new Set();
+
   const result = stampBoxes.map(box => {
     const stampedUserIds = needsStampings ? [...(usersByStamp.get(box.ID) || [])] : [];
 
@@ -536,7 +556,7 @@ async function onStampboxesRead(req, next) {
       // XXX path authorization on expands only applies on HANA :(
       // All Stampings are loaded!
       // TODO: rewrite to ensure only needed are loaded
-      box.Stampings = box.Stampings.filter( s => s.createdBy == req.user.id);
+      box.Stampings = box.Stampings.filter(s => s.createdBy == req.user.id && !otherBookletVisits.has(s.ID));
     }
     if (box.StampNotes) {
       // Keep notes private even when loaded through Stampboxes expansions.
@@ -686,12 +706,11 @@ async function addIsFriend(users, req) {
 }
 
 async function prepareCreatedTour(req) {
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   const ids = (req.data.idListTravelTimes || '').split(';').filter(Boolean);
   if (!ids.length) return;
-  // Tour2TravelTime.rank is Int16 and ranks advance in steps of 512.
-  if (ids.length * 512 > 32767) {
-    return req.reject(400, 'A tour can contain at most 63 route segments.');
+  if (ids.length > MAX_TOUR_SEGMENTS) {
+    return req.reject(400, `A tour can contain at most ${MAX_TOUR_SEGMENTS} route segments.`);
   }
   const edges = await SELECT.from(db.TravelTimes).where({ ID: { in: ids } });
   const byId = new Map(edges.map(edge => [edge.ID, edge]));
@@ -708,8 +727,8 @@ async function prepareCreatedTour(req) {
     stampCount: stamps.length,
     distance: ordered.reduce((sum, edge) => sum + (isDriveTravelMode(edge.travelMode) ? 0 : Number(edge.distanceMeters) || 0), 0),
     duration: ordered.reduce((sum, edge) => sum + (Number(edge.durationSeconds) || 0), 0),
-    totalElevationGain: ordered.reduce((sum, edge) => sum + (Number(edge.elevationGain) || 0), 0),
-    totalElevationLoss: ordered.reduce((sum, edge) => sum + (Number(edge.elevationLoss) || 0), 0),
+    totalElevationGain: sumTourElevation(ordered, 'elevationGain'),
+    totalElevationLoss: sumTourElevation(ordered, 'elevationLoss'),
     previewSvg: createTourPreview(ordered),
   });
 }
@@ -753,7 +772,7 @@ function upsertTourDetailsById(req, entities) {
 
 async function deleteSpotWithRoutes(req) {
   let poiIdToDelete = req.data.SpotId
-  const full = this.entities('hwb.db');
+  const full = cds.entities('hwb.db');
   const { Stampboxes, ParkingSpots, TravelTimes } = full;
 
   let result = 0;
@@ -777,18 +796,13 @@ function getApiEntities(service) {
   return typeof entities === "function" ? entities(service.name) : entities || {};
 }
 
-function isDriveTravelMode(travelMode) {
-  const normalized = String(travelMode || "").trim().toLowerCase();
-  return normalized.includes("drive");
-}
-
 async function handleTourByPOIList(req, options = { persist: true }) {
   const persist = options.persist !== false;
   let id = req.data.TourID;
   let poiList = req.data.POIList;
 
   const { typedTravelTimes } = getApiEntities(this) || {};
-  const { Stampboxes, ParkingSpots, TravelTimes, Tour2TravelTime, Tours, Stampings } = this.entities('hwb.db');
+  const { Stampboxes, ParkingSpots, TravelTimes, Tour2TravelTime, Tours, Stampings } = cds.entities('hwb.db');
   if (!typedTravelTimes) {
     req.error(500, "Unable to resolve travel time view.");
     return;
@@ -818,21 +832,26 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     req.error(400, "At least 2 POIs are required to create a tour.");
     return;
   }
+  // Check the whole list first: every missing segment costs a Google request.
+  if (aPois.length - 1 > MAX_TOUR_SEGMENTS) {
+    req.error(400, `A tour can contain at most ${MAX_TOUR_SEGMENTS} route segments.`);
+    return;
+  }
   let aPoiPairs = [];
   let aParkingSpots = await SELECT.from(ParkingSpots);
-  let oParkingSpotsById = {};
+  let oParkingSpotsById = Object.create(null);
   aParkingSpots.forEach(p => {
     oParkingSpotsById[p.ID] = p;
   });
   let aStampBoxes = await SELECT.from(Stampboxes);
-  let oStampBoxById = {};
+  let oStampBoxById = Object.create(null);
   aStampBoxes.forEach(box => {
     oStampBoxById[box.ID] = box;
   });
   const aUserStampings = await SELECT
     .from(Stampings)
     .columns('stamp_ID')
-    .where({ createdBy: req.user.id });
+    .where(primaryVisits({ createdBy: req.user.id }));
 
   // Loop through all POI pairs and create the list of required pairs
   for (let i = 0; i < aPois.length - 1; i++) {
@@ -842,6 +861,14 @@ async function handleTourByPOIList(req, options = { persist: true }) {
   const fromPoiIds = [...new Set(aPoiPairs.map(pair => pair.fromPoi))];
   const toPoiIds = [...new Set(aPoiPairs.map(pair => pair.toPoi))];
   const wantedPairKeys = new Set(aPoiPairs.map(pair => `${pair.fromPoi}-${pair.toPoi}`));
+  if (aPois.some(poi => !oStampBoxById[poi] && !oParkingSpotsById[poi])) {
+    req.error(400, "The tour contains an unknown point of interest.");
+    return;
+  }
+  if (wantedPairKeys.size !== aPoiPairs.length) {
+    req.error(400, "A tour cannot contain the same route segment twice.");
+    return;
+  }
 
   // Step 1: Load applicable travel times for the given POI pairs
   let aTravelTimesWithPositionString = await SELECT
@@ -944,7 +971,7 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     return;
   }
 
-  let distance = 0, duration = 0, stampCount = 0, newStampCountForUser = 0, idListTravelTimes = "", totalElevationGain = 0, totalElevationLoss = 0;
+  let distance = 0, duration = 0, stampCount = 0, newStampCountForUser = 0, idListTravelTimes = "";
   const summary = summarizeTourStamps(indexTourStampProgress(aStampBoxes,
     aUserStampings.map(visit => ({ ...visit, createdBy: req.user.id }))), aPois, req.user.id);
   stampCount = summary.stampCount;
@@ -958,8 +985,6 @@ async function handleTourByPOIList(req, options = { persist: true }) {
 
     if (!isDriveSegment) {
       distance += distanceMeters;
-      totalElevationGain += parseInt(oTravelTime.elevationGain, 10) || 0;
-      totalElevationLoss += parseInt(oTravelTime.elevationLoss, 10) || 0;
     }
     duration += durationSeconds;
 
@@ -972,8 +997,8 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     duration,
     stampCount,
     idListTravelTimes,
-    totalElevationGain,
-    totalElevationLoss
+    totalElevationGain: sumTourElevation(orderedTravelTimes, 'elevationGain', Math.trunc),
+    totalElevationLoss: sumTourElevation(orderedTravelTimes, 'elevationLoss', Math.trunc)
   }
   if (persist) {
     await UPSERT(oTour).into(Tours);
@@ -1052,7 +1077,7 @@ async function getTourByIdListTravelTimes(req) {
   if (!id) {
     return {};
   }
-  const { TravelTimes, Stampboxes, Stampings } = this.entities('hwb.db');
+  const { TravelTimes, Stampboxes, Stampings } = cds.entities('hwb.db');
   const { typedTravelTimes } = getApiEntities(this) || {};
   if (!typedTravelTimes) {
     req.error(500, "Unable to resolve travel time view.");
@@ -1070,7 +1095,7 @@ async function getTourByIdListTravelTimes(req) {
   const aStampBoxes = await SELECT.from(Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
   const currentUser = req.user.id; // Get the current user ID
   const aStampingForUser = await SELECT.distinct.from(Stampings).columns('createdBy', 'stamp_ID')
-    .where({ createdBy: currentUser });
+    .where(primaryVisits({ createdBy: currentUser }));
 
 
   let distance = 0, duration = 0, stampCount = 0, newStampCountForUser = 0;
@@ -1126,7 +1151,7 @@ async function getTourByIdListTravelTimes(req) {
     id,
     path
   }]);
-  result = await addGroupDetailsToTours(this.entities('hwb.db'), result, [req.user.id], req.user.id);
+  result = await addGroupDetailsToTours(cds.entities('hwb.db'), result, [req.user.id], req.user.id);
   return result[0];
 }
 
@@ -1157,23 +1182,22 @@ async function calculateHikingRoute(req) {
 // Shared by the signed-in planner and the guest planner in the public service,
 // which passes the api service as `this` and a guest ID without stampings.
 async function planHikingRoutes(params, groupUserIds, currentUserId) {
-  const db = this.entities('hwb.db');
-  const { typedTravelTimes } = getApiEntities(this) || {};
-  if (!typedTravelTimes) throw new Error('Unable to resolve travel time view.');
+  const db = cds.entities('hwb.db');
   // Load per request: changes to the graph and different users must never share stale results.
-  const edges = await SELECT.from(typedTravelTimes);
-  const regularKeys = regularStampKeys(await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey'));
+  const { edges, stamps } = await loadRouteGraph(db);
+  const regularKeys = regularStampKeys(stamps);
   const stampings = currentUserId === GUEST_PLANNER_ID ? [] : await SELECT.from(db.Stampings)
-    .columns('stamp_ID', 'createdBy').where({ createdBy: { in: groupUserIds } });
+    .columns('stamp_ID', 'createdBy').where(primaryVisits({ createdBy: { in: groupUserIds } }));
   const parking = await determineStartingParking.call(this, params, tourAutomation.FARTHER_PARKING_LIMIT);
+  const directDrives = createDirectDrives(db, edges);
+  const search = tourAutomation.createRouteSearch(edges, stampings, groupUserIds, currentUserId, regularKeys);
   const { candidates, attempt, searchLimited } = await tourAutomation.planRounds(params, parking,
     async (searchParams, start) => {
       // A fully relaxed ladder runs many searches; yield between them so one
       // request cannot block the event loop for everyone else.
       await new Promise(setImmediate);
-      return tourAutomation.findRoutes({ ...searchParams, startId: start.NeighborsID },
-        edges, stampings, groupUserIds, currentUserId, regularKeys);
-    }, { guest: currentUserId === GUEST_PLANNER_ID });
+      return search({ ...searchParams, startId: start.NeighborsID });
+    }, { guest: currentUserId === GUEST_PLANNER_ID, directDrive: directDrives.calculate });
   let relaxation = null;
   if (attempt.stage) {
     relaxation = describeRelaxation(attempt, params, candidates[0], parking);
@@ -1181,7 +1205,11 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
     console.info(`planHikingRoutes relaxed: stage ${attempt.stage} (${attempt.reasons.join(', ')})`);
   }
   const ids = [...new Set(candidates.flatMap(route => route.path.map(edge => edge.ID)))];
-  const geometry = ids.length ? await SELECT.from(db.TravelTimes).columns('ID', 'positionString')
+  // Saving a suggestion refers to its segments by ID, so new drives are stored first.
+  // Unused ones are kept as well: the next search must not pay for them again.
+  await directDrives.store();
+  const geometry = ids.length ? await SELECT.from(db.TravelTimes)
+    .columns('ID', 'positionString', 'elevationGain', 'elevationLoss')
     .where({ ID: { in: ids } }) : [];
   const geometryById = new Map(
     geometry.map(edge => [edge.ID, { ...edge, positionString: compactPositionString(edge.positionString) }])
@@ -1192,11 +1220,107 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
     Number(params.latitudeStart), Number(params.longitudeStart),
     Number(spot.latitude), Number(spot.longitude)))));
   return {
-    results: candidates.map(route => tourAutomation.toTourResult(route, geometryById)),
+    results: candidates.map(route => tourAutomation.toTourResult({
+      ...route,
+      path: route.path.map(edge => ({
+        ...edge,
+        elevationGain: geometryById.get(edge.ID)?.elevationGain ?? null,
+        elevationLoss: geometryById.get(edge.ID)?.elevationLoss ?? null,
+      })),
+    }, geometryById)),
     searchLimited,
     startParkingDistance: Number.isFinite(startParkingDistance) ? startParkingDistance : null,
     relaxation,
   };
+}
+
+// All segments that end at a parking spot or stamp. Plain reads without joins and
+// without the elevation, which only the chosen rounds need, take half the time.
+async function loadRouteGraph(db) {
+  const segments = await SELECT.from(db.TravelTimes)
+    .columns('ID', 'fromPoi', 'toPoi', 'durationSeconds', 'distanceMeters', 'travelMode');
+  const stamps = await SELECT.from(db.Stampboxes).columns('ID', 'name', 'number', 'stampType', 'catalogKey');
+  const spots = await SELECT.from(db.ParkingSpots).columns('ID', 'name');
+  const targets = new Map([
+    ...stamps.map(({ ID, name }) => [ID, { name, toPoiType: 'stamp' }]),
+    ...spots.map(({ ID, name }) => [ID, { name, toPoiType: 'parking' }]),
+  ]);
+  const edges = [];
+  for (const segment of segments) {
+    const target = targets.get(segment.toPoi);
+    if (target) edges.push({ ...segment, ...target });
+  }
+  return { edges, stamps };
+}
+
+// Direct drives between two parking spots for one search: stored ones, or
+// calculated by Google.
+function createDirectDrives(db, edges) {
+  const budget = createRouteBudget();
+  budget.limit = Math.min(budget.limit, MAX_DIRECT_DRIVES_PER_SEARCH);
+  const rows = new Map();
+  // Only waiting for Google counts, not the route search between the requests.
+  let waited = 0;
+  let waiting = 0;
+  let waitingSince = 0;
+  let failures = 0;
+  return {
+    async calculate({ fromPoi, toPoi, toPoiType, name }) {
+      const stored = edges
+        .filter(edge => edge.fromPoi === fromPoi && edge.toPoi === toPoi && edge.travelMode === 'drive'
+          && Number(edge.durationSeconds) > 0)
+        .sort((a, b) => a.durationSeconds - b.durationSeconds)[0];
+      if (stored) return stored;
+      if (failures >= MAX_DIRECT_DRIVE_FAILURES || !hasRouteBudget(budget)) return null;
+      const spots = await SELECT.from(db.ParkingSpots).columns('ID', 'latitude', 'longitude')
+        .where({ ID: { in: [fromPoi, toPoi] } });
+      const [from, to] = [fromPoi, toPoi].map(id => spots.find(spot => spot.ID === id));
+      if (![from, to].every(hasCoordinates)) return null;
+      if (waiting === 0) waitingSince = Date.now();
+      const timeout = DIRECT_DRIVES_TIMEOUT_MS - waited - (Date.now() - waitingSince);
+      if (timeout <= 0) return null;
+      waiting += 1;
+      let row;
+      try {
+        row = toDirectDriveRow(fromPoi, toPoi, await calculateRoute(from, to, 'drive', budget, { timeout }));
+      } catch (error) {
+        console.error('Direct drive for a tour suggestion failed:', error);
+      } finally {
+        waiting -= 1;
+        if (waiting === 0) waited += Date.now() - waitingSince;
+      }
+      if (!row) {
+        failures += 1;
+        return null;
+      }
+      rows.set(row.ID, row);
+      const { positionString, ...edge } = row;
+      return { ...edge, elevationGain: null, elevationLoss: null, name, toPoiType };
+    },
+    async store() {
+      // Concurrent searches must acquire locks in the same order, regardless of response timing.
+      if (rows.size) await UPSERT([...rows.values()].sort((a, b) => a.ID.localeCompare(b.ID))).into(db.TravelTimes);
+    },
+  };
+}
+
+function hasCoordinates(spot) {
+  return [spot?.latitude, spot?.longitude].every(value =>
+    value != null && String(value).trim() !== '' && Number.isFinite(Number(value)));
+}
+
+function toDirectDriveRow(fromPoi, toPoi, response) {
+  const route = response?.routes?.[0];
+  const durationSeconds = Math.round(Number.parseFloat(route?.duration));
+  const distanceMeters = Math.round(Number(route?.distanceMeters));
+  const coordinates = route?.polyline?.geoJsonLinestring?.coordinates;
+  if (!(durationSeconds > 0) || !(distanceMeters > 0) || !Array.isArray(coordinates) || coordinates.length < 2
+    || !coordinates.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite))) return null;
+  const positionString = mapPolyLineToPositionString(coordinates);
+  // The ID follows from the content: the same answer never adds a second row, and
+  // a changed one never alters a segment that saved tours use.
+  const ID = uuidv5([fromPoi, toPoi, durationSeconds, distanceMeters, positionString].join('|'), DIRECT_DRIVE_NAMESPACE);
+  return { ID, fromPoi, toPoi, durationSeconds, distanceMeters, travelMode: 'drive', positionString };
 }
 
 // The relaxation a request actually ended with, with the real values the app shows.
@@ -1221,7 +1345,7 @@ function describeRelaxation(attempt, params, firstRoute, parking) {
 }
 
 async function getRouteToStampFromPosition(req) {
-  const db = this.entities('hwb.db');
+  const db = cds.entities('hwb.db');
   const targetPoiId = typeof req.data?.stampId === 'string' ? req.data.stampId.trim() : '';
   const latitude = Number(req.data?.latitude);
   const longitude = Number(req.data?.longitude);
@@ -1290,16 +1414,19 @@ async function getRouteToStampFromPosition(req) {
     return null;
   }
 
+  const isStraightLine = resolvedRoute === fallbackRoute;
   let elevationResult;
-  try {
-    elevationResult = await addElevationProfileToTravelTime({
-      positionString: mapPolyLineToPositionString(resolvedRoute.polyline.geoJsonLinestring.coordinates)
-    });
-  } catch (error) {
-    if (!(error instanceof GoogleMapsBudgetExceeded)) {
-      console.error('getRouteToStampFromPosition elevation calculation failed:', error);
-      req.error(502, 'Unable to calculate elevation metrics.');
-      return null;
+  // Elevation costs a Google request and says nothing about a walk along a straight line.
+  if (!isStraightLine) {
+    try {
+      elevationResult = await addElevationProfileToTravelTime({
+        positionString: mapPolyLineToPositionString(resolvedRoute.polyline.geoJsonLinestring.coordinates)
+      });
+    } catch (error) {
+      // The route is still useful without elevation, so it is returned either way.
+      if (!(error instanceof GoogleMapsBudgetExceeded)) {
+        console.error('getRouteToStampFromPosition elevation calculation failed:', error);
+      }
     }
   }
 
@@ -1309,9 +1436,15 @@ async function getRouteToStampFromPosition(req) {
   return {
     distanceMeters: Number.isFinite(distanceMeters) ? Math.round(distanceMeters) : 0,
     durationSeconds: Number.isFinite(durationSeconds) ? Math.round(durationSeconds) : 0,
-    elevationGainMeters: elevationResult ? Math.round(Number(elevationResult.elevationGain ?? 0)) : null,
-    elevationLossMeters: elevationResult ? Math.round(Number(elevationResult.elevationLoss ?? 0)) : null
+    // null means unknown; 0 is a measured value.
+    elevationGainMeters: roundedOrNull(elevationResult?.elevationGain),
+    elevationLossMeters: roundedOrNull(elevationResult?.elevationLoss),
+    isStraightLine
   };
+}
+
+function roundedOrNull(value) {
+  return Number.isFinite(value) ? Math.round(value) : null;
 }
 
 function buildFallbackRouteFromPosition(pointA, pointB) {
@@ -1357,7 +1490,7 @@ function estimateWalkingDurationSeconds(distanceMeters) {
 }
 
 async function determineStartingParking(params, limit) {
-  const { RouteCalculationRequest } = this.entities('hwb.db');
+  const { RouteCalculationRequest } = cds.entities('hwb.db');
   const { NeighborsCalculationRequestParking } = getApiEntities(this) || {};
   if (!NeighborsCalculationRequestParking) throw new Error('Unable to resolve parking view.');
   const ID = uuidv4();
@@ -1391,7 +1524,7 @@ async function calculateTravelTimesNNearestNeighbors(req) {
 }
 
 async function processTravelTimes(nearestNeighborsCount, processor, routeBudget) {
-  const { Stampboxes, TravelTimes, ParkingSpots } = this.entities('hwb.db')
+  const { Stampboxes, TravelTimes, ParkingSpots } = cds.entities('hwb.db')
   const { NeighborsStampStamp, NeighborsStampParking, NeighborsParkingStamp, NeighborsParkingParking } = getApiEntities(this) || {};
   if (!NeighborsStampStamp || !NeighborsStampParking || !NeighborsParkingStamp || !NeighborsParkingParking) {
     throw new Error("Unable to resolve neighbors views.");
@@ -1514,61 +1647,49 @@ async function processTravelTimes(nearestNeighborsCount, processor, routeBudget)
   }
 }
 
-function getTravelTimes(box, neighborPois, travelMode, routeBudget = createRouteBudget()) {
-  return new Promise(async (resolve, reject) => {
-
-    let result = [];
-    for (let i = 0; i < neighborPois.length; i++) {
-      const neighbor = neighborPois[i];
-
-      if (!neighbor) {
-        console.error("Neighbor is missing");
-        continue;
-      }
-      if (neighbor.distanceKm == 0) {
-        continue;
-      }
-      console.info(`Calculating Route from ${box.name}(${box.ID}) to ${neighbor.name}(${neighbor.ID})`);
-      let oRoute;
-      try {
-        oRoute = await calculateRoute(box, neighbor, travelMode, routeBudget);
-      } catch (error) {
-        console.error("Error calculating route:", error);
-        continue;
-      }
-
-      if (oRoute && oRoute.routes && oRoute.routes[0]) {
+async function getTravelTimes(box, neighborPois, travelMode, routeBudget = createRouteBudget()) {
+  const result = [];
+  for (const neighbor of neighborPois) {
+    if (!neighbor) {
+      console.error("Neighbor is missing");
+      continue;
+    }
+    if (neighbor.distanceKm == 0) {
+      continue;
+    }
+    console.info(`Calculating Route from ${box.name}(${box.ID}) to ${neighbor.name}(${neighbor.ID})`);
+    try {
+      const oRoute = await calculateRoute(box, neighbor, travelMode, routeBudget);
+      const route = oRoute?.routes?.[0];
+      if (route) {
         result.push({
           ID: uuidv4(),
           fromPoi: box.ID,
           toPoi: neighbor.ID || neighbor.NeighborsID,
-          durationSeconds: oRoute.routes[0].duration.split('s')[0],
-          distanceMeters: oRoute.routes[0].distanceMeters,
+          durationSeconds: route.duration.split('s')[0],
+          distanceMeters: route.distanceMeters,
           travelMode,
           //Waypoint Route
-          positionString: mapPolyLineToPositionString(oRoute.routes[0].polyline.geoJsonLinestring.coordinates)
+          positionString: mapPolyLineToPositionString(route.polyline.geoJsonLinestring.coordinates)
         });
       } else if (oRoute) {
         console.error("Skipping invalid route result:", JSON.stringify(oRoute));
       }
-
+    } catch (error) {
+      console.error("Error calculating route:", error);
     }
-    if (travelMode == "walk") {
-      // TODO test
-      let aPromises = result.map(route => addElevationProfileToTravelTime(route).catch(error => {
-        if (error instanceof GoogleMapsBudgetExceeded) return route;
-        throw error;
-      }));
-      Promise.all(aPromises)
-        .then(r => resolve(r))
-        .catch(error => {
-          console.error("Elevation profile calculation failed:", error);
-          resolve(result);
-        });
-    } else {
-      resolve(result);
-    }
-  });
+  }
+  if (travelMode != "walk") return result;
+  try {
+    // TODO test
+    return await Promise.all(result.map(route => addElevationProfileToTravelTime(route).catch(error => {
+      if (error instanceof GoogleMapsBudgetExceeded) return route;
+      throw error;
+    })));
+  } catch (error) {
+    console.error("Elevation profile calculation failed:", error);
+    return result;
+  }
 }
 
 function mapPolyLineToPositionString(aCoordinates) {
@@ -1578,7 +1699,7 @@ function mapPolyLineToPositionString(aCoordinates) {
   return compactPositionString(raw);
 }
 
-async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRouteBudget()) {
+async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRouteBudget(), { timeout = 0 } = {}) {
   if (!pointA || !pointB) {
     console.error("Point A or B is missing");
     return Promise.reject("Point A or B is missing");
@@ -1654,7 +1775,8 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
         "x-goog-fieldmask": "routes.duration,routes.distanceMeters,routes.polyline"
       },
       "body": JSON.stringify(body),
-      "method": "POST"
+      "method": "POST",
+      signal: timeout ? AbortSignal.timeout(timeout) : undefined
     }).then(r => r.json())
       .then(j => {
         // omit the polyline for logging
@@ -1689,25 +1811,20 @@ function createRouteBudget() {
   };
 }
 
+function hasRouteBudget(routeBudget) {
+  return !routeBudget.monthlyLimitReached && routeBudget.requests < routeBudget.limit;
+}
+
 function consumeRouteBudget(routeBudget) {
-  if (!routeBudget) {
-    return true;
-  }
-
-  if (routeBudget.monthlyLimitReached || routeBudget.limit <= 0) {
-    return false;
-  }
-
-  if (routeBudget.requests >= routeBudget.limit) {
-    return false;
-  }
+  if (!routeBudget) return true;
+  if (!hasRouteBudget(routeBudget)) return false;
 
   routeBudget.requests += 1;
   return true;
 }
 
 async function addElevationToAllTravelTimes(req) {
-  const { TravelTimes } = this.entities('hwb.db');
+  const { TravelTimes } = cds.entities('hwb.db');
   let aTravelTimes = await SELECT.from(TravelTimes).limit(250)
     .where({ elevationProfile: null, travelMode: "walk" });
   if (aTravelTimes.length == 0) {
@@ -1940,7 +2057,7 @@ async function fetchPlacesFromGoogle({ query, latitude, longitude, limit }) {
 }
 
 async function searchPlacesByName(req) {
-  const { PlaceSearchCache } = this.entities('hwb.db');
+  const { PlaceSearchCache } = cds.entities('hwb.db');
   const queryInput = typeof req.data?.query === 'string' ? req.data.query : '';
   const normalizedQuery = normalizePlaceSearchQuery(queryInput);
 
@@ -2038,7 +2155,7 @@ function isInsideHarzRadius(place) {
 }
 
 async function stampForGroup(req) {
-  const { Stampboxes, Stampings, Friendships } = this.entities('hwb.db');
+  const { Stampboxes, Stampings, Friendships } = cds.entities('hwb.db');
   const { sStampId, sGroupUserIds, bStampForUser } = req.data;
   const tx = cds.tx(req);
   const nowIso = new Date().toISOString();
@@ -2104,9 +2221,12 @@ async function stampForGroup(req) {
     }
   }
 
+  // Everyone's stamp lands in their own primary booklet.
+  const primaryIds = await primaryBookletIds(tx, [...targetUserIds]);
   const stampings = Array.from(targetUserIds, createdBy => ({
     ID: uuidv4(),
     stamp_ID: sStampId,
+    booklet_ID: primaryIds.get(createdBy) ?? null,
     createdBy,
     visitedAt: nowIso
   }));
@@ -2122,7 +2242,7 @@ async function stampForGroup(req) {
 }
 
 async function backfillMissingVisitedAt(req) {
-  const { Stampings } = this.entities('hwb.db');
+  const { Stampings } = cds.entities('hwb.db');
   const stampingsMissingVisitedAt = await SELECT
     .from(Stampings)
     .columns('ID', 'createdAt')
@@ -2145,7 +2265,7 @@ async function backfillMissingVisitedAt(req) {
 }
 
 async function getStampFriendVisits(req) {
-  const { Stampings, ExternalUsers } = this.entities('hwb.db');
+  const { Stampings, ExternalUsers } = cds.entities('hwb.db');
   const { MyFriends } = getApiEntities(this) || {};
   if (!MyFriends) {
     req.error(500, 'Unable to resolve friends view.');
@@ -2184,10 +2304,10 @@ async function getStampFriendVisits(req) {
 
   const allStampings = await SELECT
     .from(Stampings)
-    .where({
+    .where(primaryVisits({
       stamp_ID: sStampId,
       createdBy: { in: allowedRequestedIds }
-    });
+    }));
 
   const latestByFriendId = new Map();
   for (const stamping of allStampings) {
@@ -2242,7 +2362,7 @@ async function getStampFriendVisits(req) {
 }
 
 async function getUsersProgress(req) {
-  const { Stampings, Stampboxes } = this.entities('hwb.db');
+  const { Stampings, Stampboxes } = cds.entities('hwb.db');
   const data = req.data || {};
   const csvIds = typeof data.sGroupUserIds === 'string'
     ? data.sGroupUserIds.split(',').map(id => id.trim()).filter(Boolean)
@@ -2259,7 +2379,7 @@ async function getUsersProgress(req) {
 
   const stamps = await SELECT.from(Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
   const visits = await SELECT.distinct.from(Stampings).columns('createdBy', 'stamp_ID')
-    .where({ createdBy: { in: userIds }, stamp_ID: { '!=': null } });
+    .where(primaryVisits({ createdBy: { in: userIds }, stamp_ID: { '!=': null } }));
   const { keys, visitedByUser } = indexTourStampProgress(stamps, visits);
   const totalCount = new Set(keys.values()).size;
 
@@ -2281,7 +2401,7 @@ async function addIsAllowedToStampForFriend(aMyFriends, req) {
   if( !(aMyFriends.length && aMyFriends[0].ID)){
     return aMyFriends;
   }
-  const { Friendships } = this.entities('hwb.db');
+  const { Friendships } = cds.entities('hwb.db');
 
   const aCanCurrentUserStampFor = await SELECT
     .from(Friendships)

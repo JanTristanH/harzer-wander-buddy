@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
-import { Animated, Easing, Platform, Pressable, type PressableProps, type ViewProps } from 'react-native';
+import { Animated, Easing, Platform, Pressable, View, type PressableProps, type ViewProps } from 'react-native';
 import { useMotionPreference } from '@/hooks/motion-preference';
 
 const native = Platform.OS !== 'web';
@@ -94,5 +94,62 @@ export function Expandable({ open, children }: React.PropsWithChildren<{ open: b
     <Animated.View style={{ flexShrink: 0 }} onLayout={event => setHeight(event.nativeEvent.layout.height)}>
       {children}
     </Animated.View>
+  </Animated.View>;
+}
+
+/**
+ * Grows or shrinks the same surface when `trigger` changes, masking its content meanwhile.
+ * Other content changes resize immediately. At rest nothing is clipped, so children may overflow.
+ */
+export function ResizeTransition({ trigger, onHeightChange, style, children }: React.PropsWithChildren<{
+  trigger: unknown; onHeightChange?: (height: number) => void; style?: ViewProps['style'];
+}>) {
+  const reduced = useMotionPreference();
+  const height = useRef(new Animated.Value(0)).current;
+  const measured = useRef(0);
+  const previous = useRef(trigger);
+  // Layout events can arrive before the state update renders, so they read this ref.
+  const active = useRef(false);
+  const fallback = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [resizing, setResizing] = React.useState(false);
+
+  const settle = React.useCallback(() => {
+    clearTimeout(fallback.current);
+    active.current = false;
+    setResizing(false);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (previous.current === trigger) return;
+    previous.current = trigger;
+    height.stopAnimation();
+    if (reduced || !measured.current) return settle();
+    if (!active.current) height.setValue(measured.current);
+    active.current = true;
+    setResizing(true);
+    // An unchanged height never reports a new layout.
+    clearTimeout(fallback.current);
+    fallback.current = setTimeout(settle, 400);
+  }, [trigger, reduced, height, settle]);
+  useEffect(() => () => {
+    clearTimeout(fallback.current);
+    height.stopAnimation();
+  }, [height]);
+
+  function handleHeight(next: number) {
+    if (next === measured.current) return;
+    measured.current = next;
+    onHeightChange?.(next);
+    if (!active.current) return;
+    clearTimeout(fallback.current);
+    Animated.timing(height, {
+      toValue: next, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: false,
+    }).start(({ finished }) => { if (finished) settle(); });
+  }
+
+  return <Animated.View style={resizing ? { height, overflow: 'hidden' } : undefined}>
+    <View style={[{ flexShrink: 0 }, style]} onLayout={event => handleHeight(event.nativeEvent.layout.height)}>
+      {children}
+    </View>
   </Animated.View>;
 }

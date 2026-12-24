@@ -144,7 +144,7 @@ export function CompletionConfetti({ progress, visible }: CompletionConfettiProp
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 20,
   },
   piece: {

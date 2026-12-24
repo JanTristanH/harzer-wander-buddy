@@ -15,6 +15,7 @@ import {
   removeFriendship,
   updateFriendshipPermission,
 } from '@/lib/api';
+import { SignInRequiredScreen } from '@/components/auth-locked-state';
 import { DetailOverflowMenu } from '@/components/detail-overflow-menu';
 import { useAdminAccess, useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
@@ -24,7 +25,7 @@ import {
   requireOnlineForWrite,
 } from '@/lib/offline-write';
 import { buildTimelinePreview } from '@/lib/profile-timeline';
-import { queryKeys, useUserProfileOverviewQuery } from '@/lib/queries';
+import { queryKeys, useStampBookletsQuery, useUserProfileOverviewQuery } from '@/lib/queries';
 
 type ComparisonFilter = 'visited' | 'shared' | 'friendOnly' | 'meOnly' | 'neither';
 
@@ -38,7 +39,7 @@ export default function FriendProfileScreen() {
   const params = useLocalSearchParams<{ userId?: string | string[] }>();
   const userIdParam = Array.isArray(params.userId) ? params.userId[0] : params.userId;
   const userId = userIdParam ? decodeURIComponent(userIdParam) : '';
-  const { accessToken, canPerformWrites, isOffline, logout } = useAuth();
+  const { accessToken, canPerformWrites, isAuthenticated, isLoading, isOffline, logout } = useAuth();
   const { addFriend, removeFriend, selectedFriendIds } = useHikingGroup();
   const claims = useIdTokenClaims<{ sub?: string }>();
   const queryClient = useQueryClient();
@@ -47,6 +48,7 @@ export default function FriendProfileScreen() {
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const { data, error, isFetching, isPending, isPlaceholderData, refetch } =
     useUserProfileOverviewQuery(userId);
+  const { data: booklets } = useStampBookletsQuery(userId, data?.relationship === 'friend');
   const blockingError = !data ? error : null;
 
   useEffect(() => {
@@ -128,7 +130,6 @@ export default function FriendProfileScreen() {
     const firstName = data.name.split(' ')[0] || data.name;
     // The backend shares visits only between mutual friends (admins keep operator access).
     const visitsHidden = data.relationship !== 'friend' && !isAdmin;
-    const hiddenVisitsText = 'Besuche sind nur für Freunde sichtbar.';
     const timelinePreview = buildTimelinePreview(data.stampings ?? []);
     const subtitleBase = data.collectorSinceYear
       ? `Wandert seit ${data.collectorSinceYear}`
@@ -146,7 +147,7 @@ export default function FriendProfileScreen() {
       mode: 'user',
       footerButtons: [{ key: 'report-block', label: 'Melden oder blockieren', onPress: () => router.push(`/community-safety?userId=${encodeURIComponent(userId)}` as never) }],
       name: data.name,
-      primaryComparisonEntry: data.relationship === 'outgoing_request',
+      visitsHiddenText: visitsHidden ? 'Besuche sind nur für Freunde sichtbar.' : undefined,
       badgeUserId: data.userId,
       subtitle: `${subtitleBase} • ${subtitleSuffix}`,
       headerAction: {
@@ -156,15 +157,14 @@ export default function FriendProfileScreen() {
       avatarColor: '#dde9df',
       avatarImage: data.picture,
       stats: [
-        { label: 'Besucht', value: visitsHidden ? '–' : String(visitedCount) },
-        { label: 'Abschluss', value: visitsHidden ? '–' : `${completionPercent}%` },
-        { label: 'Gemeinsam', value: visitsHidden ? '–' : String(sharedVisitedCount) },
+        { label: 'Besucht', value: String(visitedCount) },
+        { label: 'Abschluss', value: `${completionPercent}%` },
+        { label: 'Gemeinsam', value: String(sharedVisitedCount) },
       ],
       actionCard:
         data.relationship === 'friend'
           ? {
               type: 'friendship',
-              statusLabel: 'Verbunden',
               toggleLabel: 'Darf für mich stempeln',
               value: data.isAllowedToStampForMe,
               busy: isMutating || !canPerformWrites,
@@ -333,17 +333,16 @@ export default function FriendProfileScreen() {
                     })();
                 },
               },
+      booklets,
       latestVisits: data.latestVisits,
-      latestVisitsEmptyText: visitsHidden ? hiddenVisitsText : 'Dieses Profil hat noch keine Besuche.',
+      latestVisitsEmptyText: 'Dieses Profil hat noch keine Besuche.',
       onVisitPress: (stampId) => router.push(`/stamps/${stampId}` as never),
       timeline: {
         thisWeek: timelinePreview.thisWeek,
         thisMonth: timelinePreview.thisMonth,
-        weekEmptyText: visitsHidden ? hiddenVisitsText : 'Diese Woche gab es noch keine Besuche.',
-        monthEmptyText: visitsHidden ? hiddenVisitsText : 'In diesem Monat gab es noch keine Besuche.',
         onOpenAll: () => router.push(`/profile/timeline/${encodeURIComponent(data.userId)}` as never),
       },
-      friendsList: {
+      friendsList: visitsHidden && data.friends.length === 0 ? undefined : {
         items: data.friends.map((friend) => ({
           id: friend.id,
           name: friend.name,
@@ -369,7 +368,7 @@ export default function FriendProfileScreen() {
         otherVisited: item.userVisited,
       })),
       onStampPress: (stampId) => router.push(`/stamps/${stampId}` as never),
-      emptyStampText: visitsHidden ? hiddenVisitsText : 'Für diesen Vergleich gibt es gerade keine Stempelstellen.',
+      emptyStampText: 'Für diesen Vergleich gibt es gerade keine Stempelstellen.',
       onRefresh: () => {
         void (async () => {
           setIsPullRefreshing(true);
@@ -389,10 +388,22 @@ export default function FriendProfileScreen() {
         isFetching && !isPending ? 'Aktualisiere Profildaten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
     };
-  }, [accessToken, activeFilter, addFriend, canPerformWrites, data, goBack, handleMutationError, invalidateRelationshipQueries, isAdmin, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds, userId]);
+  }, [accessToken, activeFilter, addFriend, booklets, canPerformWrites, data, goBack, handleMutationError, invalidateRelationshipQueries, isAdmin, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds, userId]);
 
   if (!userId) {
     return <ProfileErrorState body="Keine Benutzer-ID uebergeben." onBack={goBack} title="Profil konnte nicht geladen werden" />;
+  }
+
+  if (!isAuthenticated && !isLoading) {
+    return (
+      <SignInRequiredScreen
+        body="Melde dich an, um andere Wanderbuddies und ihre Abzeichen zu sehen."
+        fallbackHref="/(tabs)/friends"
+        onSignIn={() => router.push('/login' as never)}
+        showBack
+        title="Profil ist mit Konto verfügbar"
+      />
+    );
   }
 
   if (isPending && !data) {

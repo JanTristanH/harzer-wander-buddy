@@ -7,6 +7,15 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "build(app)"
+    ignore:
+      # Expo SDK 58 pins 2.x (bundledNativeModules); v3 also removes APIs we use.
+      - dependency-name: "@react-native-async-storage/async-storage"
+        versions: [">=3.0.0"]
+      # Expo SDK 58 expects ~58.0.18 and ~3.3.0; revisit both on the next SDK upgrade.
+      - dependency-name: "expo-linking"
+        versions: [">=58.1.0"]
+      - dependency-name: "react-native-gesture-handler"
+        versions: [">=3.4.0"]
   - package-ecosystem: npm
     directory: /backend/hwb
     schedule:

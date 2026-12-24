@@ -21,6 +21,9 @@ export const VISIT_AFFECTED_QUERY_ROOTS = new Set<string>([
   'badgeAlbum',
   'badge-stamps',
   'themeCatalog',
+  'stamp-booklets',
+  'booklet-visits',
+  'stamp-visits-by-booklet',
 ]);
 
 export function isVisitAffectedQuery(query: Pick<Query, 'queryKey'>): boolean {
@@ -35,6 +38,20 @@ export function invalidateVisitQueries(queryClient: QueryClient): Promise<void> 
   // mount refetches under `staleTime: Infinity`).
   return queryClient.invalidateQueries({
     predicate: isVisitAffectedQuery,
+    refetchType: 'active',
+  });
+}
+
+/** Marks the same data stale without reloading it, for example between several uploads. */
+export function markVisitQueriesStale(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({ predicate: isVisitAffectedQuery, refetchType: 'none' });
+}
+
+/** For stamps outside the primary booklet: progress, lists and maps stay as they are. */
+export function invalidateBookletQueries(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({
+    predicate: ({ queryKey }) =>
+      ['stamp-booklets', 'booklet-visits', 'stamp-visits-by-booklet', 'badgeAlbum'].includes(String(queryKey[0])),
     refetchType: 'active',
   });
 }

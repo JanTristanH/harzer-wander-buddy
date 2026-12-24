@@ -25,8 +25,6 @@ Im ersten Terminal ab Projektwurzel:
 ```bash
 cd backend/hwb
 npm ci
-# Nur falls npm das Installationsskript für sqlite3 ausgelassen hat
-(cd node_modules/sqlite3 && npm run install)
 export CDS_REQUIRES_DB_CREDENTIALS_URL="$(mktemp -d)/listing.sqlite"
 CDS_ENV=dev-basic NODE_ENV=development npm run deploy:sqlite
 CDS_ENV=dev-basic node util/seedPreviewBadges.js
@@ -63,7 +61,7 @@ plutil -replace EXUpdatesEnabled -bool NO ios/HarzerWanderbuddy/Supporting/Expo.
 xcodebuild -workspace ios/HarzerWanderbuddy.xcworkspace \
   -scheme HarzerWanderbuddy -configuration Release -sdk iphonesimulator \
   -destination "id=$DEVICE_ID" -derivedDataPath "$BUILD_DIR" \
-  IPHONEOS_DEPLOYMENT_TARGET=15.1 build
+  build
 APP="$BUILD_DIR/Build/Products/Release-iphonesimulator/HarzerWanderbuddy.app"
 plutil -extract CFBundleIdentifier raw "$APP/Info.plist"
 ```

@@ -8,6 +8,7 @@ import {
   fetchPublicMapData,
   fetchPublicStampDetail,
   fetchPublicStampboxes,
+  fetchRouteToStampFromPosition,
   fetchStampDetail,
   fetchStampboxes,
   fetchTourById,
@@ -49,6 +50,50 @@ describe('OData payload trimming', () => {
     jest.restoreAllMocks();
   });
 
+  it('gives up on a read that never answers', async () => {
+    jest.useFakeTimers();
+    try {
+      global.fetch = jest.fn((_url, init) => new Promise((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('Aborted')));
+      })) as typeof fetch;
+      const result = expect(fetchParkingSpots('access-token')).rejects.toThrow('Verbindung ist zu langsam');
+      await jest.advanceTimersByTimeAsync(45_000);
+      await result;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('derives no walking time or elevation from a straight line the backend reports', async () => {
+    const known = { distanceMeters: 3892, durationSeconds: 3503, elevationGainMeters: 120, elevationLossMeters: 40 };
+    const target = { stampId: 'torfhaus', latitude: 51.8, longitude: 10.5 };
+    const load = (body: object) => {
+      global.fetch = jest.fn(async () => jsonResponse(body)) as typeof fetch;
+      return fetchRouteToStampFromPosition('access-token', target);
+    };
+
+    expect(await load({ ...known, isStraightLine: true })).toEqual({
+      distanceMeters: 3892, durationSeconds: null, elevationGainMeters: null, elevationLossMeters: null, isStraightLine: true,
+    });
+    expect(await load({ ...known, isStraightLine: false })).toEqual(known);
+    // Backends released before the field do not send it.
+    expect(await load(known)).toEqual(known);
+  });
+
+  it('keeps unknown elevation of a walking route apart from a measured 0 m', async () => {
+    const load = (elevation: object) => {
+      global.fetch = jest.fn(async () =>
+        jsonResponse({ distanceMeters: 5400, durationSeconds: 4860, ...elevation, isStraightLine: false })) as typeof fetch;
+      return fetchRouteToStampFromPosition('access-token', { stampId: 'torfhaus', latitude: 51.8, longitude: 10.5 });
+    };
+    const unknown = { distanceMeters: 5400, durationSeconds: 4860, elevationGainMeters: null, elevationLossMeters: null };
+
+    expect(await load({ elevationGainMeters: null, elevationLossMeters: null })).toEqual(unknown);
+    expect(await load({})).toEqual(unknown);
+    expect(await load({ elevationGainMeters: 0, elevationLossMeters: 0 }))
+      .toEqual({ ...unknown, elevationGainMeters: 0, elevationLossMeters: 0 });
+  });
+
   it('selects only needed Tour2TravelTime and travelTime fields in fetchTourPath', async () => {
     const fetchMock = jest.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ value: [] })
@@ -87,6 +132,24 @@ describe('OData payload trimming', () => {
       const url = new URL(String(call[0]));
       expect(url.searchParams.get('$expand')).toBe('creator($select=name,picture)');
     }
+  });
+
+  it('loads all pages of tours and drops rows repeated by a shifted page', async () => {
+    const rows = Array.from({ length: 260 }, (_, index) => ({ ID: `tour-${index}`, name: `Tour ${index}` }));
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const skip = Number(new URL(String(input)).searchParams.get('$skip') ?? 0);
+      return jsonResponse({ value: skip ? rows.slice(skip - 1) : rows.slice(0, 250) });
+    });
+    global.fetch = fetchMock as typeof fetch;
+
+    const tours = await fetchTours('access-token', ['alice', 'bob']);
+
+    expect(tours.map((tour) => tour.ID)).toEqual(rows.map((row) => row.ID));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const second = new URL(String(fetchMock.mock.calls[1]?.[0])).searchParams;
+    expect(second.get('$skip')).toBe('250');
+    expect(second.get('$orderby')).toBe('createdAt desc,ID asc');
+    expect(second.get('$filter')).toContain('groupFilterStampings');
   });
 
   it('trims stamp expand in fetchLatestVisitedStamp to ID,number,name', async () => {
@@ -149,6 +212,32 @@ describe('OData payload trimming', () => {
       'neighborStamp($select=ID,number,name,heroImageUrl,image,imageCaption,activeNotices)';
     expect(neighborStampUrl?.searchParams.get('$expand')).toBe(expectedExpand);
     expect(neighborParkingStampUrl?.searchParams.get('$expand')).toBe(expectedExpand);
+  });
+
+  it('marks neighbors without a walking route as straight line and derives no walking time for them', async () => {
+    global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const { pathname } = new URL(String(input));
+      if (pathname.endsWith('/Stampboxes')) return jsonResponse({ value: [{ ID: 'stamp-1', name: 'Brocken' }] });
+      if (pathname.endsWith('/ParkingSpots')) return jsonResponse({ value: [{ ID: 'parking-1', name: 'Torfhaus' }] });
+      if (/\/Neighbors(Stamp|Parking)Parking$/.test(pathname)) {
+        return jsonResponse({ value: ['routed', 'unrouted'].map((id) => (
+          { ID: 'origin', NeighborsID: id, distanceKm: 3.9, neighborParking: { ID: id, name: id } }
+        )) });
+      }
+      if (pathname.endsWith('/TravelTimes')) {
+        return jsonResponse({ value: [{ toPoi: 'routed', distanceMeters: 5400, durationSeconds: 4860, travelMode: 'walk' }] });
+      }
+      return jsonResponse({ value: [] });
+    }) as typeof fetch;
+
+    for (const { nearbyParking } of [
+      await fetchStampDetail('access-token', 'stamp-1', 'alice'),
+      await fetchParkingDetail('access-token', 'parking-1'),
+    ]) {
+      expect(nearbyParking[0]).toMatchObject({ distanceKm: 5.4, durationMinutes: 81 });
+      expect(nearbyParking[0].isStraightLine).toBeFalsy();
+      expect(nearbyParking[1]).toMatchObject({ distanceKm: 3.9, durationMinutes: null, isStraightLine: true });
+    }
   });
 
   it('derives PointsOfInterest matching OData orderBy asc parity (historical/future stamps, string order, ties)', () => {
@@ -324,6 +413,28 @@ describe('OData payload trimming', () => {
     const fields = url.searchParams.get('$select')?.split(',') ?? [];
     expect(fields).toContain('stampedUserIds');
     expect(fields).not.toContain('stampedUsers');
+  });
+
+  it('keeps the validToday URL stable within the hour so the ETag cache can answer with 304', async () => {
+    jest.useFakeTimers({ now: new Date('2026-06-01T10:05:01.123Z') });
+    try {
+      const fetchMock = jest.fn(
+        async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ value: [] })
+      );
+      global.fetch = fetchMock as typeof fetch;
+
+      await fetchStampboxes('access-token', 'validToday');
+      jest.setSystemTime(new Date('2026-06-01T10:55:09.456Z'));
+      await fetchStampboxes('access-token', 'validToday');
+      jest.setSystemTime(new Date('2026-06-01T11:00:00.000Z'));
+      await fetchStampboxes('access-token', 'validToday');
+
+      const [first, sameHour, nextHour] = fetchMock.mock.calls.map(([input]) => String(input));
+      expect(sameHour).toBe(first);
+      expect(nextHour).not.toBe(first);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('fetches Stampboxes at most once in fetchUserProfileOverview without prefetched stamps', async () => {

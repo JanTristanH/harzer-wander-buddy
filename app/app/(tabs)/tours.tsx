@@ -3,8 +3,9 @@ import Feather from '@expo/vector-icons/Feather';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useScrollToTop } from '@react-navigation/native';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { webKeyDown } from '@/lib/web-key-down';
+import { useScrollToTop } from 'expo-router/react-navigation';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -13,10 +14,14 @@ import {
   Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
+  type LayoutChangeEvent,
+  type ScrollViewInstance,
+  type ViewInstance,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -29,14 +34,17 @@ import Svg, { Circle, Polyline } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getTourCreator, normalizeUserId } from '@/lib/tour-creator';
+import { formatTourElevation } from '@/lib/tour-elevation';
 import { TourCreatorName } from '@/components/tour-creator-name';
+import { TourFilterChips } from '@/components/tour-filter-chips';
 import { TourThumbnail } from '@/components/tour-planner-ui';
+import { hasTourFilters, matchesTourFilters, NO_TOUR_FILTERS, type TourFilters } from '@/lib/tour-filters';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { formatTourDistance, formatTourDuration, routeName } from '@/lib/tour-automation';
 import { EmptyState } from '@/components/empty-state';
 import { FriendAvatar } from '@/components/friends-list';
 import { SwipePagerPages, usePagerChipStyles, useSwipePager } from '@/components/swipe-pager';
-import { BuddyBackdrop, GrainOverlay } from '@/components/page-shell';
+import { BuddyBackdrop, GrainOverlay, PageButton } from '@/components/page-shell';
 import { AppColors, BuddyColors, Layout, Radii } from '@/constants/theme';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { GroupSelector } from '@/components/group-selector';
@@ -55,6 +63,7 @@ import {
 } from '@/lib/offline-write';
 import { getFloatingActionBottomOffset } from '@/lib/tab-bar-layout';
 import { headerNeedsSurface, pagerHeaderShift } from '@/lib/pager-header';
+import { showMessage } from '@/lib/confirm-action';
 import { useCreateTourMutation, useToursOverviewQuery, usePointsOfInterestQuery } from '@/lib/queries';
 
 type FilterKey = 'mine' | 'buddy' | 'all';
@@ -66,6 +75,7 @@ type ToursPageItem =
   | { type: 'suggestion'; key: string; route: HikingRouteResult; index: number; name: string };
 
 const LIST_PADDING_TOP = 20;
+const CONTROLS_INSET = 20;
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'mine', label: 'Meine Touren' },
@@ -79,6 +89,7 @@ function TourFilterPill({
   index,
   label,
   onKeyDown,
+  onLayout,
   onPress,
   pillRef,
   position,
@@ -88,8 +99,9 @@ function TourFilterPill({
   index: number;
   label: string;
   onKeyDown: (event: KeyboardEvent) => void;
+  onLayout: (event: LayoutChangeEvent) => void;
   onPress: () => void;
-  pillRef: (element: View | null) => void;
+  pillRef: (element: ViewInstance | null) => void;
   position: SharedValue<number>;
 }) {
   // The green fill follows the finger, so the active filter moves with the swipe.
@@ -108,8 +120,9 @@ function TourFilterPill({
       aria-controls={`tours-panel-${filterKey}`}
       aria-selected={active}
       // One tab stop for the whole filter row; the arrow keys move between the filters.
-      {...(Platform.OS === 'web' ? { onKeyDown } : {})}
+      {...(Platform.OS === 'web' ? { onKeyDown: webKeyDown(onKeyDown) } : {})}
       tabIndex={Platform.OS === 'web' ? (active ? 0 : -1) : undefined}
+      onLayout={onLayout}
       onPress={onPress}
       style={({ pressed }) => [styles.filterPill, pressed && styles.filterPillPressed]}>
       <Animated.View pointerEvents="none" style={[styles.filterPillFill, fill]} />
@@ -156,7 +169,7 @@ function TourFilterList({
       contentContainerStyle={[styles.listContent, { paddingTop: contentInset }]}
       data={items}
       keyExtractor={(item) => item.key}
-      ListFooterComponent={footer}
+      ListFooterComponent={footer ?? undefined}
       onScroll={onScroll}
       refreshControl={
         <RefreshControl
@@ -203,14 +216,6 @@ function formatDuration(durationSeconds: number | null) {
   }
 
   return `${hours}:${String(minutes).padStart(2, '0')} h`;
-}
-
-function formatElevation(value: number | null) {
-  if (value === null || !Number.isFinite(value)) {
-    return '-- m';
-  }
-
-  return `${Math.round(value)} m`;
 }
 
 export function TourCard({
@@ -275,7 +280,7 @@ export function TourCard({
       </View>
       <View pointerEvents="none" style={styles.cardFooterRow}>
         <Text style={styles.cardFooterText}>
-          {`↑${formatElevation(item.totalElevationGain)} • ↓${formatElevation(item.totalElevationLoss)}`}
+          {formatTourElevation(item)}
         </Text>
         <Text style={styles.cardFooterDate}>
           {item.createdAt ? new Date(item.createdAt).toLocaleDateString('de-DE') : ''}
@@ -334,7 +339,10 @@ export default function ToursTabScreen() {
       }),
   });
   useScrollToTop(scrollToTopRef);
-  const pillRefs = useRef<(View | null)[]>([]);
+  const pillRefs = useRef<(ViewInstance | null)[]>([]);
+  const filterScrollRef = useRef<ScrollViewInstance>(null);
+  const filterScrollWidth = useRef(0);
+  const buddyPillLayout = useRef({ x: 0, width: 0 });
   const router = useRouter();
   const requireSignIn = useRequireSignInAction();
   const insets = useSafeAreaInsets();
@@ -348,6 +356,7 @@ export default function ToursTabScreen() {
   const normalizedCurrentUserId = useMemo(() => normalizeUserId(currentUserId), [currentUserId]);
   const [query, setQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterKey>('mine');
+  const [tourFilters, setTourFilters] = useState<TourFilters>(NO_TOUR_FILTERS);
   const [activeSort, setActiveSort] = useState<SortKey>('newest');
   const [isSortOpen, setIsSortOpen] = useState(false);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
@@ -367,15 +376,17 @@ export default function ToursTabScreen() {
   });
   const { suggestions } = useTourSuggestions();
   const { data: pointsOfInterest = [] } = usePointsOfInterestQuery();
-  const createTourMutation = useCreateTourMutation();
+  const createTourMutation = useCreateTourMutation({ groupUserIds });
   const isCreateDisabled = createTourMutation.isPending || !canPerformWrites;
   const tours = useMemo(() => data ?? [], [data]);
   const sortPopoverWidth = useMemo(() => Math.min(300, Math.max(windowWidth - 32, 0)), [windowWidth]);
 
-  const searchedTours = useMemo(() => {
+  const matchingTours = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    return normalized ? tours.filter((tour) => tour.name.toLowerCase().includes(normalized)) : tours;
-  }, [query, tours]);
+    return tours.filter(
+      (tour) => matchesTourFilters(tour, tourFilters) && (!normalized || tour.name.toLowerCase().includes(normalized))
+    );
+  }, [query, tourFilters, tours]);
 
   const sortedTours = useMemo(() => {
     const byCreatedAtDesc = (left: Tour, right: Tour) => {
@@ -401,7 +412,7 @@ export default function ToursTabScreen() {
 
     const byNameAsc = (left: Tour, right: Tour) => left.name.localeCompare(right.name, 'de-DE');
 
-    const sorted = [...searchedTours];
+    const sorted = [...matchingTours];
 
     sorted.sort((left, right) => {
       if (activeSort === 'oldest') {
@@ -420,7 +431,7 @@ export default function ToursTabScreen() {
     });
 
     return sorted;
-  }, [activeSort, searchedTours]);
+  }, [activeSort, matchingTours]);
   const myTours = useMemo(
     () =>
       normalizedCurrentUserId
@@ -436,13 +447,15 @@ export default function ToursTabScreen() {
       index,
       name: routeName(route, pointsOfInterest, index),
     }));
-    const matching = normalized ? named.filter((entry) => entry.name.toLowerCase().includes(normalized)) : named;
+    const matching = named.filter(
+      ({ name, route }) => matchesTourFilters(route, tourFilters) && (!normalized || name.toLowerCase().includes(normalized))
+    );
     // Suggestions share one creation time, so "newest" keeps Buddy's order and "oldest" reverses it.
     if (activeSort === 'oldest') return [...matching].reverse();
     if (activeSort === 'nameAsc') return [...matching].sort((left, right) => left.name.localeCompare(right.name, 'de-DE'));
     if (activeSort === 'nameDesc') return [...matching].sort((left, right) => right.name.localeCompare(left.name, 'de-DE'));
     return matching;
-  }, [activeSort, pointsOfInterest, query, suggestions]);
+  }, [activeSort, pointsOfInterest, query, suggestions, tourFilters]);
 
   const pageItems = useMemo<Record<FilterKey, ToursPageItem[]>>(() => {
     const tourItems = (list: Tour[]): ToursPageItem[] =>
@@ -476,6 +489,16 @@ export default function ToursTabScreen() {
     testID: 'tours-filter-swipe',
   });
   activeIndexRef.current = activeIndex;
+  // On narrow screens the filter row scrolls; keep the active pill in view after a swipe or tap.
+  useEffect(() => {
+    const row = filterScrollRef.current;
+    if (activeFilter === 'mine') row?.scrollTo({ x: 0 });
+    else if (activeFilter === 'all') row?.scrollToEnd();
+    else {
+      const { x, width } = buddyPillLayout.current;
+      row?.scrollTo({ x: Math.max(0, x + width / 2 - filterScrollWidth.current / 2) });
+    }
+  }, [activeFilter]);
   const headerStyle = useAnimatedStyle(() => ({
     transform: [
       {
@@ -515,6 +538,21 @@ export default function ToursTabScreen() {
     event.preventDefault();
     pager.goTo(next);
     pillRefs.current[next]?.focus();
+  };
+
+  const changeTourFilters = (update: React.SetStateAction<TourFilters>) => {
+    setTourFilters(update);
+    // Show the new results from their start, but keep the pinned controls where they were tapped.
+    for (const { key } of FILTERS) {
+      listRefs[key].current?.scrollToOffset({
+        offset: Math.max(0, Math.min(scrollOffsets[key].get(), collapsible.get())),
+        animated: false,
+      });
+    }
+  };
+  const resetSearchAndFilters = () => {
+    setQuery('');
+    changeTourFilters(NO_TOUR_FILTERS);
   };
 
   const handleRefresh = () => {
@@ -573,11 +611,11 @@ export default function ToursTabScreen() {
       handleOpenTour(created);
     } catch (nextError) {
       if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
+        showMessage('Offline', nextError.message);
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Tour konnte nicht erstellt werden',
         nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
       );
@@ -647,7 +685,11 @@ export default function ToursTabScreen() {
               </View>
             </View>
 
-            <View style={styles.loadingFilterRow}>
+            <ScrollView
+              contentContainerStyle={styles.filterRow}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.filterScroll}>
               {FILTERS.map((filter) => (
                 <View
                   key={filter.key}
@@ -661,7 +703,8 @@ export default function ToursTabScreen() {
                   </Text>
                 </View>
               ))}
-            </View>
+            </ScrollView>
+            <TourFilterChips bleed={CONTROLS_INSET} filters={tourFilters} onChange={setTourFilters} />
           </View>
 
           <View style={styles.loadingCards}>
@@ -717,10 +760,19 @@ export default function ToursTabScreen() {
     if (item.type === 'empty') {
       const isMineFilter = filter === 'mine';
       const isBuddyFilter = filter === 'buddy';
+      // Resetting only helps if this page has tours without the search and filters.
+      const canReset =
+        (isSearching || hasTourFilters(tourFilters)) &&
+        (isBuddyFilter ||
+          (isMineFilter && normalizedCurrentUserId
+            ? tours.some((tour) => normalizeUserId(tour.createdBy) === normalizedCurrentUserId)
+            : tours.length > 0));
       const title = isBuddyFilter
         ? 'Keine passenden Empfehlungen gefunden'
         : isMineFilter ? 'Keine eigenen Touren gefunden' : 'Keine Touren gefunden';
-      const body = isBuddyFilter
+      const body = canReset && hasTourFilters(tourFilters)
+        ? 'Zu deiner Auswahl passt gerade keine Tour. Wähle andere Filter oder setze sie zurück.'
+        : isBuddyFilter
         ? 'Passe die Suche an oder lass dir neue Vorschläge finden.'
         : isMineFilter
         ? isSearching
@@ -732,9 +784,17 @@ export default function ToursTabScreen() {
           <EmptyState
             title={title}
             body={body}
-            image={isMineFilter && !isSearching ? 'emptyNotebook' : 'telescope'}
+            image={isMineFilter && !isSearching && !canReset ? 'emptyNotebook' : 'telescope'}
             variant="discovery"
           />
+          {canReset ? (
+            <PageButton
+              label="Suche und Filter zurücksetzen"
+              onPress={resetSearchAndFilters}
+              style={styles.resetButton}
+              variant="secondary"
+            />
+          ) : null}
         </View>
       );
     }
@@ -855,7 +915,16 @@ export default function ToursTabScreen() {
                 </Pressable>
               </View>
 
-              <View style={styles.controlsRow}>
+              <ScrollView
+                ref={filterScrollRef}
+                horizontal
+                keyboardShouldPersistTaps="handled"
+                onLayout={({ nativeEvent }) => {
+                  filterScrollWidth.current = nativeEvent.layout.width;
+                }}
+                showsHorizontalScrollIndicator={false}
+                style={styles.filterScroll}
+                testID="tours-filter-scroll">
                 <View accessibilityLabel="Tourenfilter" accessibilityRole="tablist" style={styles.filterRow}>
                   {FILTERS.map((filter, index) => (
                     <TourFilterPill
@@ -865,6 +934,9 @@ export default function ToursTabScreen() {
                       index={index}
                       label={filter.label}
                       onKeyDown={(event) => handleFilterKey(event, index)}
+                      onLayout={({ nativeEvent }) => {
+                        if (filter.key === 'buddy') buddyPillLayout.current = nativeEvent.layout;
+                      }}
                       onPress={() => pager.goTo(index)}
                       pillRef={(element) => {
                         pillRefs.current[index] = element;
@@ -873,7 +945,9 @@ export default function ToursTabScreen() {
                     />
                   ))}
                 </View>
-              </View>
+              </ScrollView>
+
+              <TourFilterChips bleed={CONTROLS_INSET} filters={tourFilters} onChange={changeTourFilters} />
 
               {isFetching ? <Text style={styles.refreshHint}>Aktualisiere Touren im Hintergrund...</Text> : null}
             </View>
@@ -988,7 +1062,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   stickyControlsWrap: {
-    paddingHorizontal: 20,
+    paddingHorizontal: CONTROLS_INSET,
     paddingBottom: 12,
     gap: 12,
   },
@@ -1004,11 +1078,6 @@ const styles = StyleSheet.create({
   },
   loadingDisabledControl: {
     opacity: 0.8,
-  },
-  loadingFilterRow: {
-    flexDirection: 'row',
-    gap: 8,
-    flexWrap: 'wrap',
   },
   loadingCards: {
     gap: 12,
@@ -1104,16 +1173,15 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     paddingVertical: 0,
   },
+  // Bleeds to the screen edges, so a cut-off pill shows that the row scrolls.
+  filterScroll: {
+    flexGrow: 0,
+    marginHorizontal: -20,
+  },
   filterRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
-    flex: 1,
-  },
-  controlsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+    paddingHorizontal: 20,
   },
   filterPill: {
     minHeight: Layout.touchTarget,
@@ -1125,7 +1193,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   filterPillFill: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: AppColors.primary,
   },
   pagerArea: {
@@ -1144,7 +1212,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   headerSurface: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: BuddyColors.gradient[0],
   },
   filterPillActive: {
@@ -1280,7 +1348,7 @@ const styles = StyleSheet.create({
     ...tourCardShadow,
     gap: 6,
   },
-  cardOpenAction: { ...StyleSheet.absoluteFillObject, borderRadius: 18 },
+  cardOpenAction: { ...StyleSheet.absoluteFill, borderRadius: 18 },
   cardPressed: {
     backgroundColor: '#ecf2ea',
     borderColor: AppColors.primary,
@@ -1392,7 +1460,10 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     textAlign: 'center',
   },
+  // Only as wide as its label, so the floating actions do not cover it.
+  resetButton: { alignSelf: 'center' },
   emptyStateWrap: {
+    gap: 12,
     paddingHorizontal: 20,
     marginTop: 8,
   },

@@ -21,9 +21,17 @@ export function BadgeProfileSection({
     <View style={s.card}>
       <Text style={s.heading}>{own ? 'Meine Abzeichen' : 'Abzeichen'}</Text>
       {own ? (
-        <BadgeButton onPress={() => router.push('/profile/badges')}>
-          Alle Abzeichen entdecken
-        </BadgeButton>
+        <>
+          <BadgeButton onPress={() => router.push('/profile/badges')}>
+            Alle Abzeichen entdecken
+          </BadgeButton>
+          <BadgeButton
+            secondary
+            onPress={() => router.push({ pathname: '/profile/badges/customize', params: { picker: 'frame' } })}
+          >
+            Profilrahmen wählen
+          </BadgeButton>
+        </>
       ) : null}
       {!album ? (
         <Text style={s.text}>

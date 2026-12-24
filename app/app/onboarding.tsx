@@ -2,7 +2,7 @@ import { MotionButton, useStepMotion } from '@/components/ui/motion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BookletScanner } from '@/components/booklet-scanner';
 import Feather from '@expo/vector-icons/Feather';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused } from 'expo-router/react-navigation';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
@@ -18,22 +18,25 @@ import {
   Platform,
   Pressable,
   Animated,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
   type PressableProps,
   type ViewProps,
+  type ScrollViewInstance,
+  type TextInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { EmperorProfileExample } from '@/components/emperor-profile-example';
 import { LegalLinks } from '@/components/legal-links';
+import { NewsletterConsentCard } from '@/components/newsletter-consent-card';
 import { OnboardingBuddy } from '@/components/onboarding-buddy';
 import { FriendsList } from '@/components/friends-list';
 import { FriendSearchModal } from '@/components/friend-search-modal';
 import { useFriendSearch } from '@/lib/use-friend-search';
-import { Design, Fonts } from '@/constants/theme';
+import { Design, Fonts, LaunchBackground } from '@/constants/theme';
 import {
   updateCurrentUserProfile,
   uploadProfileImage,
@@ -65,7 +68,7 @@ const DEFAULT_AVATARS = [
 const STEPS = {
   welcome: { label: 'Willkommen', icon: 'map', title: 'Deine erste Stempelrunde im Harz', copy: 'Entdecke, wie Buddy aus einem Startpunkt und deinem Wandertyp eine Wanderrunde mit Rückweg plant.' },
   demo: { label: 'Beispielrunde', icon: 'navigation', title: 'So könnte deine Runde aussehen', copy: 'Du wählst Startpunkt und Wandertyp. Buddy sucht eine passende Runde und plant den Rückweg mit ein.' },
-  name: { label: 'Dein Name', icon: 'edit-3', title: 'Wie dürfen wir dich nennen?', copy: 'Mit diesem Namen finden dich deine Wanderbuddies in der App.' },
+  name: { label: 'Dein Name', icon: 'edit-3', title: 'Wie dürfen wir dich nennen?', copy: 'Ein Spitzname reicht. Andere angemeldete Nutzer können dich so finden.' },
   avatar: { label: 'Dein Avatar', icon: 'image', title: 'Welcher Buddy bist du?', copy: 'Wähle dein Profilbild. Ein eigenes Foto sehen andere nach einer kurzen Prüfung. Du kannst auch ohne Avatar starten.' },
   location: { label: 'Standort', icon: 'map-pin', title: 'Das nächste Ziel ist ganz nah.', copy: 'Mit deinem Standort siehst du Entfernungen, Stempelstellen und Parkplätze in deiner Nähe.' },
   booklet: { label: 'Stempelheft', icon: 'camera', title: 'Schon Stempel gesammelt?', copy: 'Übernimm die Stempel aus deinem Wanderpass einfach per Kamera.' },
@@ -141,7 +144,9 @@ export default function OnboardingScreen() {
   const [scanning, setScanning] = useState(false);
   const [hasImportedStamps, setHasImportedStamps] = useState(false);
   const isFocused = useIsFocused();
-  const { variant: requestedVariant, profile } = useLocalSearchParams<{ variant?: string; profile?: string }>();
+  const { variant: requestedVariant, profile, intro } = useLocalSearchParams<{ variant?: string; profile?: string; intro?: string }>();
+  // LaunchScreenHost still covers this screen; the welcome step starts once it is dismissed.
+  const launching = intro === '1';
   // Coming from the round planned as a guest: the profile steps follow, with a
   // note when that round was saved.
   const savedGuestTour = profile === 'saved';
@@ -170,8 +175,8 @@ export default function OnboardingScreen() {
   const actionPending = useRef(false);
   const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
   const [isAdvancing, setIsAdvancing] = useState(false);
-  const scrollRef = useRef<ScrollView>(null);
-  const headingRef = useRef<Text>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const headingRef = useRef<TextInstance>(null);
   const [locationPermission, setLocationPermission] = useState<LocationPermissionState>('unknown');
   const [locationError, setLocationError] = useState<string | null>(null);
   const { data: friendsOverview } = useFriendsOverviewQuery();
@@ -201,10 +206,10 @@ export default function OnboardingScreen() {
   );
   const effectiveProfilePicture = selectedProfileImage?.uri || profilePicture || null;
   useEffect(() => {
-    if (isFocused && !isLoading) {
+    if (isFocused && !isLoading && !launching) {
       void AsyncStorage.setItem('hwb-onboarding-seen', '1').catch(() => {});
     }
-  }, [isFocused, isLoading]);
+  }, [isFocused, isLoading, launching]);
 
   const currentStep = STEPS[step];
   // New accounts land here straight from the sign-in link: confirm that it worked.
@@ -227,7 +232,10 @@ export default function OnboardingScreen() {
   const isPlanStep = step === 'demo';
   const isProfileStep = (PROFILE_STEPS as readonly Step[]).includes(step);
   const completesHere = step === 'friends' || (isPlanStep && !includeProfile);
+  const completionNeedsConnection = completesHere && isAuthenticated && !hasCompletedOnboarding && !canPerformWrites;
   const isRestoringDraft = isAuthenticated && !draftReady;
+  // The last step leads into the planner unless the tour was skipped or already planned.
+  const canSkipPlanning = step === 'friends' && !skipTour && !startAtProfile;
   const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
   const plannerLabel = startAtProfile ? 'Zu deinen Touren' : skipTour ? 'Zu den Stempelstellen' : 'Zur Tourenplanung';
   // Guests plan their first round before signing in and sign in to save it.
@@ -248,7 +256,7 @@ export default function OnboardingScreen() {
         return;
       }
       const adoptedTour = !!userId &&
-        await adoptGuestTourSuggestions(queryClient, userId).catch(() => false);
+        (await adoptGuestTourSuggestions(queryClient, userId).catch(() => false));
       if (!active) return;
       if (adoptedTour) {
         // The guest already chose to save: the round is saved right away,
@@ -281,12 +289,12 @@ export default function OnboardingScreen() {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
-    if (Platform.OS === 'web' && isFocused && !isRestoringDraft && !isLoading) {
+    if (Platform.OS === 'web' && isFocused && !isRestoringDraft && !isLoading && !launching) {
       // React Native Web renders the heading as a focusable DOM element.
       const frame = requestAnimationFrame(() => headingRef.current?.focus());
       return () => cancelAnimationFrame(frame);
     }
-  }, [step, isFocused, isRestoringDraft, isLoading]);
+  }, [step, isFocused, isRestoringDraft, isLoading, launching]);
 
   useEffect(() => {
     if (isAuthenticated) return;
@@ -551,13 +559,13 @@ export default function OnboardingScreen() {
     setCurrentUserProfile,
   ]);
 
-  const finish = async () => {
+  const finish = async (withoutPlanning = false) => {
     if (!isAuthenticated) throw new Error('Bitte melde dich erneut an.');
     if (!hasCompletedOnboarding) await completeOnboarding();
     await clearOnboardingPlanDraft().catch(() => {});
     if (startAtProfile) {
       router.replace('/(tabs)/tours');
-    } else if (skipTour) {
+    } else if (skipTour || withoutPlanning) {
       router.replace('/(tabs)');
     } else {
       router.replace({ pathname: '/tours/automatic', params: { onboarding: '1' } });
@@ -574,7 +582,7 @@ export default function OnboardingScreen() {
     router.push({ pathname: '/tours/automatic', params: { onboarding: '1' } });
   };
 
-  const handleAdvance = async () => {
+  const handleAdvance = async (withoutPlanning = false) => {
     if (busy || actionPending.current) return;
     actionPending.current = true;
     setAdvanceError(null);
@@ -589,7 +597,7 @@ export default function OnboardingScreen() {
         if (guestPlans) await planAsGuest();
         else await finish();
       } else if (step === 'friends') {
-        await finish();
+        await finish(withoutPlanning);
       } else {
         if ((step === 'name' || step === 'avatar') && !(await handleSaveProfile())) return;
         const nextStep = steps[stepIndex + 1];
@@ -698,6 +706,8 @@ export default function OnboardingScreen() {
     }
   }
 
+  if (launching) return <View style={styles.launch} />;
+
   if (isRestoringDraft || isLoading) {
     return (
       <View style={styles.loading}>
@@ -785,8 +795,8 @@ export default function OnboardingScreen() {
                 editable={!busy && canPerformWrites} onChangeText={(value) => { setProfileName(value); setProfileSaveError(null); }}
                 onSubmitEditing={() => { if (profileName.trim() && canPerformWrites) void handleAdvance(); }} returnKeyType="next"
                 placeholder="Zum Beispiel Alex" placeholderTextColor="#8A968A" style={styles.nameInput} value={profileName} />
-              <Text style={styles.inputHint}>Ein Vorname oder Spitzname reicht. Dein Profilname ist für andere angemeldete Nutzer auffindbar.</Text>
             </View> : null}
+            {step === 'name' ? <NewsletterConsentCard place="onboarding" /> : null}
 
             {step === 'avatar' ? <>
               <View style={styles.avatarGrid}>
@@ -842,18 +852,18 @@ export default function OnboardingScreen() {
                 onPress={() => setScanning(true)} variant="secondary" />
               <Text style={styles.inputHint}>Kein Problem, wenn nicht: Den Import kannst du jederzeit später im Profil oder in der Stempelliste nachholen.</Text>
             </View> : null}
+            {step === 'booklet' ? <EmperorProfileExample /> : null}
             {isAuthenticated && isPlanStep && !includeProfile ? <View style={styles.inputCard}>
               <Text style={styles.cardTitle}>Schon Stempel gesammelt?</Text>
               <Text style={styles.cardCopy}>Übernimm sie aus deinem Wanderpass. Das geht auch später im Profil.</Text>
               <ActionButton disabled={busy} label="Stempelheft per Kamera erfassen" onPress={() => setScanning(true)} variant="secondary" />
             </View> : null}
             {profileSaveError && isProfileStep ? <Text accessibilityRole="alert" style={styles.errorText}>{profileSaveError}</Text> : null}
-            {step === 'welcome' ? <LegalLinks /> : null}
+            {step === 'welcome' ? <LegalLinks showAccount={false} /> : null}
           </Animated.ScrollView>
           <View style={styles.flowDock}>
             <ActionButton
-              disabled={busy ||
-                (completesHere && isAuthenticated && !hasCompletedOnboarding && !canPerformWrites) ||
+              disabled={busy || completionNeedsConnection ||
                 (step === 'name' && !profileName.trim()) ||
                 locationPermission === 'checking'}
               label={isAdvancing ? 'Wird vorbereitet…' : actionLabel}
@@ -862,6 +872,11 @@ export default function OnboardingScreen() {
             {includeProfile && (step === 'welcome' || step === 'demo') ? (
               <>
                 <ActionButton disabled={busy} label="Beispielrunde überspringen" onPress={skipSampleTour} />
+                <Text style={styles.footerNote}>Eine Runde planen kannst du jederzeit später unter Touren.</Text>
+              </>
+            ) : canSkipPlanning ? (
+              <>
+                <ActionButton disabled={busy || completionNeedsConnection} label="Tour überspringen" onPress={() => void handleAdvance(true)} />
                 <Text style={styles.footerNote}>Eine Runde planen kannst du jederzeit später unter Touren.</Text>
               </>
             ) : isPlanStep && isAuthenticated && !includeProfile ? (
@@ -879,7 +894,7 @@ export default function OnboardingScreen() {
               <Text style={styles.footerNote}>Deinen Namen kannst du nur mit einer Verbindung ändern.</Text>
             ) : null}
             {advanceError ? <Text accessibilityRole="alert" style={styles.errorText}>{advanceError}</Text> : null}
-            {isAuthenticated && !hasCompletedOnboarding && !canPerformWrites && completesHere ? (
+            {completionNeedsConnection ? (
               <Text style={styles.footerNote}>Zum Abschließen brauchst du eine Verbindung.</Text>
             ) : null}
           </View>
@@ -893,6 +908,7 @@ export default function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
+  launch: { flex: 1, backgroundColor: LaunchBackground },
   loading: { flex: 1, justifyContent: 'center', backgroundColor: '#F7F5EF' },
   stepScroll: { flex: 1, minHeight: 0 },
   noAvatarButton: { minHeight: 52, borderWidth: 2, borderColor: '#E1E4D8', borderRadius: 18, backgroundColor: '#e8dfcf', padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },

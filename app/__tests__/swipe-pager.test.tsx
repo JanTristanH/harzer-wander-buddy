@@ -100,13 +100,13 @@ const hidden = (label: string) => page(label).props.importantForAccessibility ==
 
 async function renderPager() {
   mockAnimations.length = 0;
-  render(<Pager />);
-  fireEvent(clip(), 'layout', { nativeEvent: { layout: { width: 400, height: 300 } } });
-  [100, 300, 200].forEach((height, index) =>
-    fireEvent(page(['Erste', 'Zweite', 'Dritte'][index]), 'layout', {
+  await render(<Pager />);
+  await fireEvent(clip(), 'layout', { nativeEvent: { layout: { width: 400, height: 300 } } });
+  for (const [index, height] of [100, 300, 200].entries()) {
+    await fireEvent(page(['Erste', 'Zweite', 'Dritte'][index]), 'layout', {
       nativeEvent: { layout: { width: 400, height } },
-    }),
-  );
+    });
+  }
   await act(async () => {});
 }
 
@@ -196,7 +196,7 @@ it('keeps the chosen page when a vertical scroll starts during the settle animat
 it('lets a tap retarget a swipe that is still settling', async () => {
   await renderPager();
   await act(async () => swipe([-120, -240]));
-  fireEvent.press(screen.getByText('Zur ersten'));
+  await fireEvent.press(screen.getByText('Zur ersten'));
   expect(mockAnimations.at(-1)?.toValue).toBe(0);
   await finishAnimations();
   expect(onIndexChange).not.toHaveBeenCalled();
@@ -206,7 +206,7 @@ it('lets a tap retarget a swipe that is still settling', async () => {
 async function clipHeight() {
   // Let pending height writes land, then re-render to evaluate the animated style.
   await act(async () => {});
-  fireEvent.press(screen.getByText('Neu zeichnen'));
+  await fireEvent.press(screen.getByText('Neu zeichnen'));
   return StyleSheet.flatten(clip().props.style as StyleProp<ViewStyle>)?.height;
 }
 
@@ -223,7 +223,7 @@ it('keeps every page height when layout events arrive in one batch', async () =>
 
 it('follows later content height changes', async () => {
   await renderPager();
-  fireEvent(page('Erste'), 'layout', { nativeEvent: { layout: { width: 400, height: 180 } } });
+  await fireEvent(page('Erste'), 'layout', { nativeEvent: { layout: { width: 400, height: 180 } } });
   expect(await clipHeight()).toBe(180);
 });
 
@@ -234,7 +234,7 @@ it('ignores a queued swipe commit once a tap has chosen another page', async () 
   // The swipe animation ends on the UI thread; its commit waits for the JS thread.
   await finishAnimations();
   expect(mockJsThread.queue).toHaveLength(1);
-  fireEvent.press(screen.getByText('Zur ersten'));
+  await fireEvent.press(screen.getByText('Zur ersten'));
   mockJsThread.hold = false;
   await act(async () => mockJsThread.queue.splice(0).forEach((run) => run()));
   expect(mockAnimations.at(-1)?.toValue).toBe(0);
@@ -260,7 +260,7 @@ it('measures a swipe from the page it picked up during a tap animation', async (
   await renderPager();
   // Tap the third tab and catch the animation right after it left the first page.
   mockInFlight.at = 0.15;
-  fireEvent.press(screen.getByText('Zur dritten'));
+  await fireEvent.press(screen.getByText('Zur dritten'));
   mockInFlight.at = null;
   await act(async () => swipe([20, 40]));
   expect(mockAnimations.at(-1)?.toValue).toBe(0);

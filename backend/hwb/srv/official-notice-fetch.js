@@ -1,4 +1,4 @@
-const fetch = require('node-fetch');
+const { default: fetch } = require('node-fetch');
 const { HttpsProxyAgent } = require('https-proxy-agent');
 const { getProxyForUrl } = require('proxy-from-env');
 const { SOURCE_URL } = require('./official-notices');
@@ -11,7 +11,7 @@ function officialNoticeAgent() {
 function fetchOfficialNoticePage() {
   return fetch(SOURCE_URL, {
     agent: officialNoticeAgent(),
-    timeout: 15000,
+    signal: AbortSignal.timeout(15000),
     size: 2 * 1024 * 1024,
     redirect: 'error',
   });

@@ -1,6 +1,6 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
+import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert, Platform, Modal, Pressable, ScrollView, Text, View } from 'react-native';
@@ -57,8 +57,9 @@ function PickerBackdropContent({ children }: { children: React.ReactNode }) {
 
 function Customize() {
   const { data, error, refetch } = useBadgeAlbum();
-  const { badge, slot } = useLocalSearchParams<{
+  const { badge, picker: initialPicker, slot } = useLocalSearchParams<{
     badge?: string;
+    picker?: string;
     slot?: string;
   }>();
   const {
@@ -75,8 +76,6 @@ function Customize() {
   const [selection, setSelection] = useState<BadgeSelection | null>(null);
   const [name, setName] = useState(currentUserProfile?.name || '');
   const sourceName = useRef(currentUserProfile?.name || '');
-  const navigation = useNavigation();
-  const allowLeave = useRef(false);
   const [photoDraft, setPhotoDraft] = useState<UploadableImage | null>(null);
   const [selectedImage, setSelectedImage] = useState<UploadableImage | null>(null);
   async function pickImage() {
@@ -101,7 +100,7 @@ function Customize() {
       setMessage(error instanceof Error ? error.message : 'Bild konnte nicht ausgewählt werden.');
     }
   }
-  const [frames, setFrames] = useState(false);
+  const [frames, setFrames] = useState(initialPicker === 'frame' && !isOffline);
   const [picker, setPicker] = useState<number | null>(
     slot !== undefined ? Math.max(0, Math.min(2, Number(slot) || 0)) : null
   );
@@ -183,7 +182,7 @@ function Customize() {
       const result = await request((token) => saveBadgeProfile(token, { ...selection, featured }));
       await client.invalidateQueries({ queryKey: ['badgeAlbum'] });
       setSelection(result.selection);
-      allowLeave.current = true;
+      disableLeaveGuard();
       router.replace('/(tabs)/profile');
     } catch (nextError) {
       const detail =
@@ -205,35 +204,19 @@ function Customize() {
     !!selectedImage ||
     name.trim() !== (currentUserProfile?.name || '').trim() ||
     !!(selection && data && JSON.stringify(selection) !== JSON.stringify(data.selection));
-  useEffect(
-    () =>
-      navigation.addListener('beforeRemove', (event) => {
-        if (allowLeave.current || (!hasChanges && !saving)) return;
-        event.preventDefault();
-        if (saving) return;
-        if (Platform.OS === 'web') {
-          // Alert.alert renders nothing on react-native-web; fall back to the browser dialog.
-          if (window.confirm('Du hast ungespeicherte Änderungen. Wirklich verwerfen?')) {
-            allowLeave.current = true;
-            navigation.dispatch(event.data.action);
-          }
-          return;
-        }
-        Alert.alert('Änderungen speichern?', 'Du hast ungespeicherte Änderungen.', [
-          { text: 'Abbrechen', style: 'cancel' },
-          {
-            text: 'Verwerfen',
-            style: 'destructive',
-            onPress: () => {
-              allowLeave.current = true;
-              navigation.dispatch(event.data.action);
-            },
-          },
-          { text: 'Speichern', onPress: () => void saveRef.current() },
-        ]);
-      }),
-    [navigation, hasChanges, saving]
-  );
+  const disableLeaveGuard = usePreventRemove(hasChanges || saving, ({ repeat }) => {
+    if (saving) return;
+    if (Platform.OS === 'web') {
+      // Alert.alert renders nothing on react-native-web; fall back to the browser dialog.
+      if (window.confirm('Du hast ungespeicherte Änderungen. Wirklich verwerfen?')) repeat();
+      return;
+    }
+    Alert.alert('Änderungen speichern?', 'Du hast ungespeicherte Änderungen.', [
+      { text: 'Abbrechen', style: 'cancel' },
+      { text: 'Verwerfen', style: 'destructive', onPress: repeat },
+      { text: 'Speichern', onPress: () => void saveRef.current() },
+    ]);
+  });
   return (
     <BadgePage
       title="Profil bearbeiten"
@@ -332,6 +315,9 @@ function Customize() {
                     <Feather name="x" size={22} />
                   </Pressable>
                 </View>
+                {frames ? (
+                  <Text style={s.text}>Mit jedem Abzeichen schaltest du seinen Rahmen frei.</Text>
+                ) : null}
                 {frames ? (
                   <View style={s.row}>
                     {[{ id: '', name: 'Kein Rahmen', frame: '', unlocked: true }, ...data.entries].map(

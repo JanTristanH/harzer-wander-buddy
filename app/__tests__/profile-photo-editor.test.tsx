@@ -19,10 +19,10 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 test('exports the visible square after zooming rather than uploading the original', async () => {
   const onApply = jest.fn();
-  render(<ProfilePhotoEditor image={photo} onCancel={jest.fn()} onApply={onApply} />);
-  await waitFor(() => expect(screen.getByText('Ausschnitt übernehmen')).toBeEnabled());
-  fireEvent.press(screen.getByLabelText('Mehr zoomen'));
-  fireEvent.press(screen.getByText('Ausschnitt übernehmen'));
+  await render(<ProfilePhotoEditor image={photo} onCancel={jest.fn()} onApply={onApply} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Ausschnitt übernehmen' })).toBeEnabled());
+  await fireEvent.press(screen.getByLabelText('Mehr zoomen'));
+  await fireEvent.press(screen.getByText('Ausschnitt übernehmen'));
   await waitFor(() =>
     expect(onApply).toHaveBeenCalledWith({
       uri: 'cropped.jpg',
@@ -36,11 +36,11 @@ test('exports the visible square after zooming rather than uploading the origina
     { format: 'jpeg', compress: 0.95 }
   );
 });
-test('canceling does not replace the previous image or process an upload', () => {
+test('canceling does not replace the previous image or process an upload', async () => {
   const onCancel = jest.fn();
   const onApply = jest.fn();
-  render(<ProfilePhotoEditor image={photo} onCancel={onCancel} onApply={onApply} />);
-  fireEvent.press(screen.getByText('Abbrechen'));
+  await render(<ProfilePhotoEditor image={photo} onCancel={onCancel} onApply={onApply} />);
+  await fireEvent.press(screen.getByText('Abbrechen'));
   expect(onCancel).toHaveBeenCalled();
   expect(onApply).not.toHaveBeenCalled();
   expect(manipulateAsync).not.toHaveBeenCalled();

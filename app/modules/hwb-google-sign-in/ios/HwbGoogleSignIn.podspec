@@ -6,7 +6,7 @@ Pod::Spec.new do |s|
   s.author = 'Nordpfad Solutions'
   s.license = { :type => 'Proprietary' }
   s.source = { :git => 'https://github.com/JanTristanH/harzer-wander-buddy.git' }
-  s.platform = :ios, '15.1'
+  s.platform = :ios, '16.4'
   s.swift_version = '5.9'
   s.static_framework = true
   s.source_files = '*.swift'

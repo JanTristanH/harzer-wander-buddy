@@ -11,7 +11,8 @@ export const profileFrameOpenings = {
   backpack: { canvas: 420, x: 211, y: 184, radius: 100 },
   steiger: { canvas: 420, x: 211, y: 186, radius: 98 },
   shoe: { canvas: 420, x: 211, y: 183, radius: 80 },
-  emperor: { canvas: 420, x: 211, y: 215, radius: 77 },
+  // Centre in the ring, clear of the crown. The mountains may overlap the bottom of the photo.
+  emperor: { canvas: 420, x: 211, y: 237, radius: 104 },
   prince: { canvas: 420, x: 214, y: 208, radius: 103 },
   goethe: { canvas: 420, x: 210, y: 206, radius: 109 },
   witch: { canvas: 420, x: 208, y: 197, radius: 100 },
@@ -47,4 +48,24 @@ export function profileFrameLayout(frame: ProfileFrameId, size: number) {
     width: artworkSize,
     height: artworkSize,
   };
+}
+
+/**
+ * Space the avatar needs in the profile header: exactly the visible photo or
+ * artwork. Without a frame the photo itself grows; wide frames shrink so the
+ * name next to them keeps enough room.
+ */
+export function profileHeaderAvatarLayout(frame: string | undefined, screenWidth: number) {
+  if (!isProfileFrameId(frame)) {
+    const photo = Math.min(104, Math.round(screenWidth * 0.26));
+    const size = photo / profileAvatarLayout(1).photoDiameter;
+    const { centerX, centerY, outlineRadius } = profileAvatarLayout(size);
+    // An unknown frame falls back to a plain ring around the photo.
+    const radius = frame ? outlineRadius : photo / 2;
+    return { size, left: centerX - radius, top: centerY - radius, width: radius * 2, height: radius * 2 };
+  }
+  const preferredSize = Math.min(174, Math.round(screenWidth * 0.44));
+  const maxWidth = Math.min(184, screenWidth * 0.46);
+  const size = preferredSize * Math.min(1, maxWidth / profileFrameLayout(frame, preferredSize).width);
+  return { size, ...profileFrameLayout(frame, size) };
 }

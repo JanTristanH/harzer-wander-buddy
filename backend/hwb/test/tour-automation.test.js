@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const {
+  createRouteSearch,
   findRoutes,
   planRounds,
   selectRoutes,
@@ -174,6 +175,128 @@ test('a final drive without walking does not count as a longer round', () => {
   ];
   const routes = calculate({ allowDriveInRoute: true, maxDuration: 100 }, edges, []);
   assert.deepEqual(routes.map((route) => route.id), ['1;2']);
+});
+
+const drive = (ID, fromPoi, toPoi, durationSeconds = 5) =>
+  edge(ID, fromPoi, toPoi, durationSeconds, { travelMode: 'drive', toPoiType: 'parking' });
+
+const chained = [
+  drive('1', 'p', 'q'),
+  drive('2', 'q', 'r'),
+  edge('3', 'r', 'c'),
+  edge('4', 'c', 'r', 10, { toPoiType: 'parking' }),
+];
+// Plans from parking spot p; `google` maps "from>to" to seconds, missing pairs fail.
+async function planDrives(edges, google = {}, overrides = {}) {
+  const calls = [];
+  const result = await planRounds(
+    { ...params, allowDriveInRoute: true, ...overrides },
+    [{ NeighborsID: 'p' }],
+    async (searchParams, spot) => {
+      return findRoutes({ ...searchParams, startId: spot.NeighborsID }, edges, [],
+        ['alice'], 'alice', stampKeysFor(edges));
+    },
+    { directDrive: async (leg) => {
+      const pair = `${leg.fromPoi}>${leg.toPoi}`;
+      calls.push(pair);
+      return google[pair] ? drive(`new:${pair}`, leg.fromPoi, leg.toPoi, google[pair]) : null;
+    } }
+  );
+  for (const route of result.candidates) {
+    assert.ok(route.path.every((leg, i) => !leg.open && !(leg.travelMode === 'drive' && route.path[i - 1]?.travelMode === 'drive')));
+    assert.ok(route.path.every((leg, i) => i === 0 || route.path[i - 1].toPoi === leg.fromPoi));
+    assert.equal(route.duration, route.path.reduce((sum, leg) => sum + leg.durationSeconds, 0));
+  }
+  return { ...result, calls, ids: result.candidates.map((route) => route.id) };
+}
+
+test('the search keeps chained drives as one open drive without intermediate parking', () => {
+  const [route] = calculate({ allowDriveInRoute: true }, chained, []);
+  assert.equal(route.openDrives, true);
+  assert.deepEqual(route.path.map((leg) => `${leg.fromPoi}>${leg.toPoi}`), ['p>r', 'r>c', 'c>r']);
+  assert.equal(route.duration, 30);
+});
+
+test('a chain of any length becomes one direct drive with its own duration', async () => {
+  const result = await planDrives(chained, { 'p>r': 7 });
+  assert.deepEqual(result.calls, ['p>r']);
+  assert.deepEqual(result.ids, ['new:p>r;3;4']);
+  assert.equal(result.candidates[0].duration, 27);
+  assert.equal(result.candidates[0].distance, 200);
+  const longer = [drive('1', 'p', 'q'), drive('2', 'q', 's'), drive('2b', 's', 'r'), ...chained.slice(2)];
+  assert.deepEqual((await planDrives(longer, { 'p>r': 7 })).ids, ['new:p>r;3;4']);
+});
+
+test('a stored direct drive needs no request and single drives stay untouched', async () => {
+  const result = await planDrives([...chained, drive('7', 'p', 'r')]);
+  assert.deepEqual([result.ids, result.calls], [['7;3;4'], []]);
+});
+
+test('driving in a circle is no drive', async () => {
+  const edges = [drive('1', 'p', 'q'), drive('2', 'q', 'p'), edge('3', 'p', 'a'), edge('4', 'a', 'p'),
+    drive('0', 'p', 'p')];
+  const result = await planDrives(edges);
+  assert.deepEqual([result.ids, result.calls], [['3;4'], []]);
+  // p > q > p > r is the drive p > r.
+  const detour = await planDrives([...edges.slice(0, 2), drive('5', 'p', 'r'), ...chained.slice(2)]);
+  assert.deepEqual([detour.ids, detour.calls], [['5;3;4'], []]);
+});
+
+test('a missing or too long direct drive drops the round and keeps alternatives', async () => {
+  const edges = [...chained, edge('5', 'p', 'a'), edge('6', 'a', 'p')];
+  // Without a direct drive neither c alone nor c together with a is reachable.
+  assert.deepEqual((await planDrives(edges)).ids, ['5;6']);
+  assert.deepEqual((await planDrives(edges, { 'p>r': 90 })).ids, ['5;6']);
+  assert.deepEqual((await planDrives(chained)).ids, []);
+  // The same stamps with a stored drive, hidden behind the longer chained round.
+  const hidden = [...edges, drive('7', 'p', 't'), edge('8', 't', 'c'),
+    edge('9', 'c', 't', 1, { toPoiType: 'parking' })];
+  const result = await planDrives(hidden);
+  assert.ok(result.ids[0].startsWith('5;6;7;8;'), result.ids[0]);
+  assert.deepEqual(result.calls, ['p>r']);
+});
+
+test('the direct drive may exactly fill the time budget', async () => {
+  assert.equal((await planDrives(chained, { 'p>r': 80 })).ids.length, 1);
+  assert.equal((await planDrives(chained, { 'p>r': 81 })).ids.length, 0);
+});
+
+test('real durations decide the ranking', async () => {
+  // Estimated 60 s against 50 s; the direct drive shortens the chained round to 21 s.
+  const edges = [
+    drive('1', 'p', 'q', 20), drive('2', 'q', 'r', 20), ...chained.slice(2),
+    edge('5', 'p', 'a', 25), edge('6', 'a', 'p', 25),
+  ];
+  const result = await planDrives(edges, { 'p>r': 1 }, { maxDuration: 70 });
+  assert.deepEqual(result.ids, ['5;6', 'new:p>r;3;4']);
+});
+
+test('each directed pair is requested once, both directions separately', async () => {
+  const back = [
+    drive('1', 'p', 'q'), drive('2', 'q', 'r'), drive('3', 'r', 'q'), drive('4', 'q', 'p'),
+    edge('5', 'r', 'c'), edge('6', 'c', 'r', 10, { toPoiType: 'parking' }),
+    edge('7', 'r', 'd'), edge('8', 'd', 'r', 10, { toPoiType: 'parking' }),
+    edge('9', 'p', 'a'), edge('10', 'a', 'p'),
+  ];
+  const result = await planDrives(back, { 'p>r': 6, 'r>p': 8 });
+  assert.deepEqual([...result.calls].sort(), ['p>r', 'r>p']);
+  assert.ok(result.ids.length > 1);
+});
+
+test('a round that needs the same direct drive twice is not suggested', () => {
+  const edges = [
+    ...chained, drive('5', 'r', 'p'), drive('6', 'p', 's'), drive('7', 's', 'r'),
+    edge('8', 'r', 'd'), edge('9', 'd', 'r', 10, { toPoiType: 'parking' }),
+  ];
+  for (const route of calculate({ allowDriveInRoute: true, maxDuration: 1000 }, edges, [])) {
+    const pairs = route.path.filter((leg) => leg.travelMode === 'drive').map((leg) => `${leg.fromPoi}>${leg.toPoi}`);
+    assert.equal(new Set(pairs).size, pairs.length);
+  }
+});
+
+test('later relaxation stages do not ask again for a failed direct drive', async () => {
+  const result = await planDrives(chained, {}, { ensureResult: true });
+  assert.deepEqual([result.ids, result.calls], [[], ['p>r']]);
 });
 
 test('the search itself drops short rounds once a round fills the budget', () => {
@@ -386,14 +509,27 @@ test('every farther round must be worth the trip and the best nearby round stays
   assert.deepEqual(result.ids, ['f1', 'f2', 'f3', 'f4', 'near']);
 });
 
-test('farther starts are not used when the time is filled, the distance is used up or little is gained', async () => {
+test('farther starts are not used when the budget is filled without more stamps or little is gained', async () => {
   const far = { 7: [round('far', 99)] };
   const filled = await plan({ ...far, 0: [round('near', 90)] });
-  assert.deepEqual([filled.ids, filled.searched.length], [['near'], 5]);
+  assert.deepEqual([filled.ids, filled.searched.length], [['near'], 10]);
   const distance = await plan({ ...far, 0: [round('near', 50, 900)] });
-  assert.deepEqual([distance.ids, distance.searched.length], [['near'], 5]);
+  assert.deepEqual([distance.ids, distance.searched.length], [['near'], 10]);
   const littleGain = await plan({ 0: [round('near', 80)], 7: [round('far', 88)] });
   assert.deepEqual([littleGain.ids, littleGain.attempt.stage], [['near'], undefined]);
+});
+
+test('with a filled budget a farther start needs more new stamps, and most suggestions stay nearby', async () => {
+  const richer = (id, duration = 95) => ({ ...round(id, duration), matchingStampCount: 2 });
+  const near = ['n1', 'n2', 'n3', 'n4'].map((id) => round(id, 95));
+  const result = await plan({ 0: near, 7: [richer('r1'), richer('r2'), richer('r3'), richer('short', 40)] });
+  assert.deepEqual(result.ids, ['r1', 'r2', 'n1', 'n2', 'n3']);
+  assert.deepEqual(result.attempt.reasons, ['moreParking']);
+});
+
+test('a chain of drives counts as one step, like the direct drive that replaces it', () => {
+  const [route] = calculate({ allowDriveInRoute: true, maxDepth: 3 }, chained, []);
+  assert.deepEqual(route.path.map((leg) => `${leg.fromPoi}>${leg.toPoi}`), ['p>r', 'r>c', 'c>r']);
 });
 
 test('steps without a way back in time do not use up the search limit', () => {
@@ -406,4 +542,55 @@ test('steps without a way back in time do not use up the search limit', () => {
   const result = findRoutes(params, edges, [], ['alice'], 'alice', keys);
   assert.equal(result.searchLimited, false);
   assert.deepEqual(result.results.map((route) => route.id), ['z1;z2']);
+});
+
+test('a longer time budget never yields fewer stamps, even when the search is bounded', () => {
+  // A 5 x 5 grid of stamps: far more rounds than can be searched completely. The
+  // edge IDs lead the first branches into short detours.
+  const name = (x, y) => (x === 0 && y === 0 ? 'p' : `s${x}${y}`);
+  const edges = [];
+  for (let x = 0; x < 5; x++)
+    for (let y = 0; y < 5; y++)
+      for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]])
+        if (x + dx >= 0 && x + dx < 5 && y + dy >= 0 && y + dy < 5)
+          edges.push(edge(`${dx + dy < 0 ? 0 : 1}-${x}${y}${dx}${dy}`, name(x, y), name(x + dx, y + dy)));
+  const best = [40, 80, 120, 160].map((maxDuration) => {
+    const { results } = findRoutes({ ...params, maxDuration, maxDistance: 10000, maxDepth: 16 },
+      edges, [], ['alice'], 'alice', stampKeysFor(edges));
+    return results[0].matchingStampCount;
+  });
+  // A round of n steps on the grid collects at most n - 1 stamps.
+  assert.deepEqual(best, [3, 7, 11, 15]);
+});
+
+test('further suggestions prefer other stamps over variants of the best round', () => {
+  const route = (id, stampIds) => ({
+    id, stampIds, matchingStampCount: stampIds.length, duration: 100, distance: 100,
+  });
+  const routes = [
+    route('best', ['a', 'b', 'c', 'd', 'e']),
+    route('variant', ['a', 'b', 'c', 'd']),
+    route('other', ['x', 'y', 'z']),
+  ];
+  const ids = (options) => selectRoutes(routes, { maxDuration: 100, ...options }).map((item) => item.id);
+  assert.deepEqual(ids(), ['best', 'other', 'variant']);
+  // Rounds already on offer count as well and are not repeated.
+  assert.deepEqual(ids({ shown: [routes[0]] }), ['other', 'variant']);
+});
+
+test('a round over the full distance fills the budget, so its stamps decide', () => {
+  const routes = [
+    { id: 'slow', stampIds: ['a'], matchingStampCount: 1, duration: 60, distance: 900 },
+    { id: 'rich', stampIds: ['b', 'c'], matchingStampCount: 2, duration: 55, distance: 1000 },
+  ];
+  const ids = (maxDistance) => selectRoutes(routes, { maxDuration: 100, maxDistance }).map((item) => item.id);
+  assert.deepEqual(ids(1000), ['rich', 'slow']);
+  assert.deepEqual(ids(5000), ['slow', 'rich']);
+});
+
+test('one prepared search serves several starts without mixing them', () => {
+  const edges = [edge('1', 'p', 'a'), edge('2', 'a', 'p'), edge('3', 'q', 'b'), edge('4', 'b', 'q')];
+  const search = createRouteSearch(edges, [], ['alice'], 'alice', stampKeysFor(edges));
+  const ids = (startId) => search({ ...params, startId }).results.map((route) => route.id);
+  assert.deepEqual([ids('p'), ids('q'), ids('p'), ids('unknown')], [['1;2'], ['3;4'], ['1;2'], []]);
 });

@@ -7,7 +7,6 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useRouter } from "expo-router";
 import {
   fetchStampNoticeReportCooldown,
   reportStampNotice,
@@ -27,7 +26,6 @@ export function StampNoticesSection({
   const notices = parseActiveNotices(value);
   const { accessToken } = useAuth();
   const { isOffline } = useConnectivity();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<StampNotice["kind"]>("defect");
   const [message, setMessage] = useState("");
@@ -44,8 +42,9 @@ export function StampNoticesSection({
     cooldown?.token === accessToken && cooldown.stampId === stampId
       ? cooldown.until
       : 0;
-  const reportHidden = Boolean(accessToken) &&
-    (checkedFor !== identity || cooldownUntil > Date.now());
+  // Guests get no report button; the detail page has one sign-in hint for everything.
+  const reportHidden =
+    !accessToken || checkedFor !== identity || cooldownUntil > Date.now();
   useEffect(() => {
     let cancelled = false;
     setOpen(false);
@@ -155,14 +154,10 @@ export function StampNoticesSection({
         <Pressable
           accessibilityRole="button"
           disabled={isOffline}
-          onPress={() => (accessToken ? setOpen(true) : router.push("/login"))}
+          onPress={() => setOpen(true)}
           style={styles.button}
         >
-          <Text style={styles.link}>
-            {accessToken
-              ? "Sperrung oder Defekt melden"
-              : "Zum Melden anmelden"}
-          </Text>
+          <Text style={styles.link}>Sperrung oder Defekt melden</Text>
         </Pressable>
       ) : (
         <View style={{ gap: 10 }}>

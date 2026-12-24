@@ -47,14 +47,14 @@ afterEach(() => { client.clear(); Object.defineProperty(Platform, 'OS', { config
 it('records offline, restores on remount and uploads with the same visit time on reconnect', async () => {
   const confirmation = jest.fn();
   const unsubscribe = subscribeStampingSuccess(confirmation);
-  const first = renderHook(useOfflineVisits, { wrapper });
+  const first = await renderHook(useOfflineVisits, { wrapper });
   await waitFor(() => expect(first.result.current.canRecord).toBe(true));
   await act(async () => { await first.result.current.record(stamp); });
   const original = first.result.current.entries[0]; expect(mockSync).not.toHaveBeenCalled();
-  expect(confirmation).not.toHaveBeenCalled(); first.unmount();
-  const second = renderHook(useOfflineVisits, { wrapper });
+  expect(confirmation).not.toHaveBeenCalled(); await first.unmount();
+  const second = await renderHook(useOfflineVisits, { wrapper });
   await waitFor(() => expect(second.result.current.entries).toHaveLength(1));
-  mockOnline = true; second.rerender({});
+  mockOnline = true; await second.rerender({});
   await waitFor(() => expect(second.result.current.entries).toHaveLength(0));
   expect(second.result.current.confirmedByQuery?.size).toBe(0);
   expect(mockSync).toHaveBeenCalledWith('token-for-alice', 'alice', original);
@@ -64,14 +64,14 @@ it('records offline, restores on remount and uploads with the same visit time on
 });
 
 it('hides pending visits on logout/account switch and reloads them only for their owner', async () => {
-  const view = renderHook(useOfflineVisits, { wrapper });
+  const view = await renderHook(useOfflineVisits, { wrapper });
   await waitFor(() => expect(view.result.current.canRecord).toBe(true));
   await act(async () => { await view.result.current.record(stamp); });
-  mockUser = 'bob'; view.rerender({});
+  mockUser = 'bob'; await view.rerender({});
   await waitFor(() => expect(view.result.current.canRecord).toBe(true));
   expect(view.result.current.entries).toEqual([]);
-  mockUser = ''; view.rerender({}); expect(view.result.current.canRecord).toBe(false); expect(view.result.current.entries).toEqual([]);
-  mockUser = 'alice'; view.rerender({});
+  mockUser = ''; await view.rerender({}); expect(view.result.current.canRecord).toBe(false); expect(view.result.current.entries).toEqual([]);
+  mockUser = 'alice'; await view.rerender({});
   await waitFor(() => expect(view.result.current.entries).toHaveLength(1));
   expect(mockSync).not.toHaveBeenCalled();
 });
@@ -79,37 +79,37 @@ it('hides pending visits on logout/account switch and reloads them only for thei
 it('keeps a new visit if an old upload completes after switching away and back', async () => {
   let finish!: () => void;
   mockSync.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
-  const view = renderHook(useOfflineVisits, { wrapper });
+  const view = await renderHook(useOfflineVisits, { wrapper });
   await waitFor(() => expect(view.result.current.canRecord).toBe(true));
   await act(async () => { await view.result.current.record(stamp); });
   mockOnline = true;
-  view.rerender({});
+  await view.rerender({});
   await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(1));
   mockOnline = false;
   mockUser = 'bob';
-  view.rerender({});
+  await view.rerender({});
   await waitFor(() => expect(view.result.current.canRecord).toBe(true));
   mockUser = 'alice';
-  view.rerender({});
+  await view.rerender({});
   await waitFor(() => expect(view.result.current.entries).toHaveLength(1));
   await act(async () => { await view.result.current.record({ ...stamp, ID: 'second' }); });
   const saved = view.result.current.entries;
   await act(async () => { finish(); });
-  view.unmount();
-  const restarted = renderHook(useOfflineVisits, { wrapper });
+  await view.unmount();
+  const restarted = await renderHook(useOfflineVisits, { wrapper });
   await waitFor(() => expect(restarted.result.current.entries).toEqual(saved));
 });
 
 it('never enables the native outbox on web', async () => {
   Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
-  const view = renderHook(useOfflineVisits, { wrapper });
+  const view = await renderHook(useOfflineVisits, { wrapper });
   expect(view.result.current.canRecord).toBe(false);
   await expect(view.result.current.record(stamp)).rejects.toThrow();
   expect(AsyncStorage.setItem).not.toHaveBeenCalled();
 });
 
 it('does not publish a saved visit when device storage rejects the write', async () => {
-  const view = renderHook(useOfflineVisits, { wrapper });
+  const view = await renderHook(useOfflineVisits, { wrapper });
   await waitFor(() => expect(view.result.current.canRecord).toBe(true));
   jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('disk full'));
   await act(async () => { await expect(view.result.current.record(stamp)).rejects.toThrow('nicht sicher'); });
@@ -119,23 +119,23 @@ it('does not publish a saved visit when device storage rejects the write', async
 });
 
 it('never sends pending visits under the next account when switching online', async () => {
-  const view = renderHook(useOfflineVisits, { wrapper });
+  const view = await renderHook(useOfflineVisits, { wrapper });
   await waitFor(() => expect(view.result.current.canRecord).toBe(true));
   await act(async () => { await view.result.current.record(stamp); });
   const original = view.result.current.entries[0];
   mockUser = 'bob';
   mockOnline = true;
-  view.rerender({});
+  await view.rerender({});
   await waitFor(() => expect(view.result.current.canRecord).toBe(true));
   expect(mockSync).not.toHaveBeenCalled();
   mockUser = 'alice';
-  view.rerender({});
+  await view.rerender({});
   await waitFor(() => expect(mockSync).toHaveBeenCalledWith('token-for-alice', 'alice', original));
   expect(mockSync).toHaveBeenCalledTimes(1);
 });
 
 async function recordWithActiveViews() {
-  const view = renderHook(() => ({
+  const view = await renderHook(() => ({
     visits: useOfflineVisits(),
     list: useFilteredStampsOverviewQuery('validToday'),
     map: useMapDataQuery(),
@@ -156,7 +156,7 @@ async function acknowledgeWithStaleMap() {
   jest.mocked(fetchStampboxes).mockResolvedValue([{ ...stamp, hasVisited: true }]);
   jest.mocked(fetchMapData).mockRejectedValueOnce(new HttpStatusError(503, 'unavailable'));
   mockOnline = true;
-  view.rerender({});
+  await view.rerender({});
   await waitFor(() => {
     expect(view.result.current.visits.entries).toHaveLength(0);
     expect(view.result.current.map.isRefetchError).toBe(true);
@@ -173,11 +173,11 @@ it('keeps an acknowledged visit across another stamp’s update and rollback unt
   const key = queryKeys.mapData('alice');
   const before = client.getQueryData<MapData>(key)!;
   const other = { ...before.stamps[0], ID: 'other', hasVisited: true, kind: 'visited-stamp' as const };
-  act(() => { client.setQueryData(key, { ...before, stamps: [{ ...before.stamps[0] }, other] }); });
+  await act(() => { client.setQueryData(key, { ...before, stamps: [{ ...before.stamps[0] }, other] }); });
   await waitFor(() => expect(view.result.current.map.data?.stamps[1]?.hasVisited).toBe(true));
   expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
   // Rolling back the other stamp must also leave the confirmation intact.
-  act(() => { client.setQueryData(key, before); });
+  await act(() => { client.setQueryData(key, before); });
   await waitFor(() => expect(view.result.current.map.data?.stamps).toHaveLength(1));
   expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
   // A later removal on the server must win, even with structurally identical data.
@@ -192,18 +192,18 @@ it('lets a manual change to the confirmed stamp supersede the overlay', async ()
   const view = await acknowledgeWithStaleMap();
   const key = queryKeys.mapData('alice');
   const before = client.getQueryData<MapData>(key)!;
-  act(() => { client.setQueryData(key, { ...before, stamps: [{ ...before.stamps[0], hasVisited: true }] }); });
+  await act(() => { client.setQueryData(key, { ...before, stamps: [{ ...before.stamps[0], hasVisited: true }] }); });
   expect(view.result.current.visits.confirmedByQuery?.size).toBe(0);
-  act(() => { client.setQueryData(key, before); });
+  await act(() => { client.setQueryData(key, before); });
   await waitFor(() => expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false));
 });
 
 it('clears only the deleted visit even when the stale cache already says open', async () => {
   const view = await acknowledgeWithStaleMap();
   const visit = mockSync.mock.calls[0][2];
-  act(() => { view.result.current.visits.clearConfirmation?.('other'); });
+  await act(() => { view.result.current.visits.clearConfirmation?.('other'); });
   expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
-  act(() => { view.result.current.visits.clearConfirmation?.(visit.id); });
+  await act(() => { view.result.current.visits.clearConfirmation?.(visit.id); });
   expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false);
   expect(view.result.current.visits.confirmedByQuery?.size).toBe(0);
 });
@@ -215,7 +215,7 @@ it.each(['list', 'detail'])('keeps the older visit until the last deletion from 
   jest.mocked(fetchStampboxes).mockResolvedValue([{ ...stamp, hasVisited: true }]);
   jest.mocked(fetchMapData).mockRejectedValue(new HttpStatusError(503, 'unavailable'));
   mockOnline = true;
-  view.rerender({});
+  await view.rerender({});
   await waitFor(() => expect(view.result.current.visits.entries).toHaveLength(0));
   expect(view.result.current.map.isRefetchError).toBe(true);
   expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
@@ -254,14 +254,14 @@ it('drops stale map confirmations on account changes without resending the visit
   const view = await recordWithActiveViews();
   jest.mocked(fetchMapData).mockRejectedValueOnce(new HttpStatusError(503, 'unavailable'));
   mockOnline = true;
-  view.rerender({});
+  await view.rerender({});
   await waitFor(() => {
     expect(view.result.current.visits.entries).toHaveLength(0);
     expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
   });
   for (const user of ['bob', 'alice']) {
     mockUser = user;
-    view.rerender({});
+    await view.rerender({});
     await waitFor(() => {
       expect(view.result.current.visits.canRecord).toBe(true);
       expect(view.result.current.visits.confirmedByQuery?.size).toBe(0);
@@ -275,9 +275,51 @@ it('keeps a rejected visit available for retry without marking either view visit
   const view = await recordWithActiveViews();
   mockSync.mockRejectedValueOnce(new HttpStatusError(400, 'rejected'));
   mockOnline = true;
-  view.rerender({});
+  await view.rerender({});
   await waitFor(() => expect(view.result.current.visits.entries[0]?.status).toBe('failed'));
   expect(view.result.current.list.data?.stamps[0].hasVisited).toBe(false);
   expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false);
   expect(mockSync).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the booklet chosen offline and confirms only stamps of the primary booklet', async () => {
+  const confirmation = jest.fn();
+  const unsubscribe = subscribeStampingSuccess(confirmation);
+  client.setQueryData(queryKeys.stampBooklets('alice'), [{ ID: 'first', isPrimary: true }, { ID: 'second', isPrimary: false }]);
+  const view = await renderHook(useOfflineVisits, { wrapper });
+  await waitFor(() => expect(view.result.current.canRecord).toBe(true));
+  await act(async () => {
+    await view.result.current.record(stamp, 'second');
+    await view.result.current.record(stamp);
+  });
+  const [other, primary] = view.result.current.entries;
+  expect(other).toMatchObject({ bookletId: 'second', otherBooklet: true });
+  expect(primary).toMatchObject({ bookletId: 'first' });
+  expect(primary.otherBooklet).toBeUndefined();
+  // Another device may change the primary booklet before the upload.
+  client.setQueryData(queryKeys.stampBooklets('alice'), [{ ID: 'second', isPrimary: true }, { ID: 'first', isPrimary: false }]);
+  mockOnline = true; await view.rerender({});
+  await waitFor(() => expect(view.result.current.entries).toHaveLength(0));
+  expect(mockSync.mock.calls.map(([, , entry]) => entry.bookletId)).toEqual(['second', 'first']);
+  await waitFor(() => expect(confirmation).toHaveBeenCalledWith({ owner: 'alice', visitIds: [primary.id] }));
+  unsubscribe();
+});
+
+it('uploads all visits before reloading once and keeps them visible while the reload hangs', async () => {
+  const view = await recordWithActiveViews();
+  await act(async () => { await view.result.current.visits.record({ ...stamp, ID: 'second' }); });
+  jest.mocked(fetchStampboxes).mockClear();
+  let finish!: (stamps: Stampbox[]) => void;
+  jest.mocked(fetchStampboxes).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  mockOnline = true;
+  await view.rerender({});
+  await waitFor(() => expect(view.result.current.visits.entries).toHaveLength(0));
+  expect(mockSync).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(fetchStampboxes).toHaveBeenCalledTimes(1));
+  expect(view.result.current.list.data?.stamps[0].hasVisited).toBe(true);
+  expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
+  // Afterwards the server decides again.
+  await act(async () => { finish([stamp]); });
+  await waitFor(() => expect(view.result.current.visits.uploaded).toHaveLength(0));
+  expect(view.result.current.list.data?.stamps[0].hasVisited).toBe(false);
 });

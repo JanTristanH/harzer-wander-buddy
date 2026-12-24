@@ -153,6 +153,9 @@ describe('Scoped query invalidation helpers', () => {
       ['badgeAlbum', 'alice', 'alice'],
       ['badge-stamps', 'alice', 's1,s2'],
       ['themeCatalog', 'alice'],
+      ['stamp-booklets', 'alice', 'alice'],
+      ['booklet-visits', 'alice', 'booklet-1'],
+      ['stamp-visits-by-booklet', 'alice', 'stamp-1'],
     ];
 
     const preservedKeys: readonly (readonly unknown[])[] = [
@@ -420,7 +423,7 @@ describe('useBadgeAlbum mount/focus deduplication', () => {
       return null;
     }
 
-    const screen = render(
+    const screen = await render(
       <QueryClientProvider client={queryClient}>
         <Probe />
       </QueryClientProvider>
@@ -462,7 +465,7 @@ describe('useBadgeAlbum mount/focus deduplication', () => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
-    screen.unmount();
+    await await screen.unmount();
     queryClient.clear();
   });
 
@@ -491,7 +494,7 @@ describe('useBadgeAlbum mount/focus deduplication', () => {
       return null;
     }
 
-    const screen = render(
+    const screen = await render(
       <QueryClientProvider client={queryClient}>
         <Probe />
       </QueryClientProvider>
@@ -519,7 +522,7 @@ describe('useBadgeAlbum mount/focus deduplication', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    screen.unmount();
+    await await screen.unmount();
     queryClient.clear();
   });
 });

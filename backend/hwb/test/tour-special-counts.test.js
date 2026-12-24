@@ -33,11 +33,11 @@ async function request(endpoint, data) {
 
 test('mixed special/regular tour previews, saves, list reads and planning agree on regular-only counters', async () => {
   const db = await cds.connect.to('db');
-  const { Stampboxes, ParkingSpots, Stampings, ExternalUsers, Tours, TravelTimes, Tour2TravelTime } = db.entities('hwb.db');
+  const { Stampboxes, ParkingSpots, Stampings, ExternalUsers, Tours, TravelTimes, Tour2TravelTime } = cds.entities('hwb.db');
   const [parking, r1, r2, old1, s1, s2, tour] = Array.from({ length: 7 }, randomUUID);
   await INSERT.into(ExternalUsers).entries([{ ID: 'alice', name: 'Alice' }, { ID: 'bob', name: 'Bob' }]);
   // Group progress only includes mutual friends.
-  await INSERT.into(db.entities('hwb.db').Friendships).entries([
+  await INSERT.into(cds.entities('hwb.db').Friendships).entries([
     { ID: randomUUID(), fromUser_ID: 'alice', toUser_ID: 'bob', createdBy: 'alice', status: 'accepted' },
     { ID: randomUUID(), fromUser_ID: 'bob', toUser_ID: 'alice', createdBy: 'bob', status: 'accepted' },
   ]);

@@ -1,5 +1,5 @@
+import { IconSwap } from '@/components/ui/feedback';
 import { Expandable } from '@/components/ui/motion';
-import Feather from '@expo/vector-icons/Feather';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -36,7 +36,7 @@ export function AdvancedSettings() {
         onPress={() => setExpanded((value) => !value)}
         style={styles.heading}>
         <Text style={styles.title}>Erweiterte Einstellungen</Text>
-        <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={20} color="#3d4a3d" />
+        <IconSwap name={expanded ? 'chevron-up' : 'chevron-down'} size={20} color="#3d4a3d" />
       </Pressable>
       <Expandable open={expanded}>
         <View style={styles.content}>

@@ -13,7 +13,7 @@ jest.mock('@/lib/images', () => ({
   buildAuthenticatedImageSource: (uri: string, token: string, options?: { width?: number }) =>
     mockBuildAuthenticatedImageSource(uri, token, options),
 }));
-test('opens a clean photo view, pinches to zoom and resets on reopening', () => {
+test('opens a clean photo view, pinches to zoom and resets on reopening', async () => {
   mockBuildAuthenticatedImageSource.mockClear();
   jest.spyOn(PanResponder, 'create').mockImplementation(
     (config) =>
@@ -26,12 +26,12 @@ test('opens a clean photo view, pinches to zoom and resets on reopening', () => 
         },
       }) as any
   );
-  render(
+  await render(
     <ProfileImageViewer uri="/photo.jpg">
       <Text>Avatar</Text>
     </ProfileImageViewer>
   );
-  fireEvent.press(screen.getByLabelText('Profilbild groß ansehen'));
+  await fireEvent.press(screen.getByLabelText('Profilbild groß ansehen'));
   expect(mockBuildAuthenticatedImageSource).toHaveBeenCalledWith('/photo.jpg', 'token', undefined);
   expect(screen.getByTestId('full-profile-image').props.source).toEqual({
     uri: '/photo.jpg',
@@ -40,7 +40,7 @@ test('opens a clean photo view, pinches to zoom and resets on reopening', () => 
   expect(screen.queryByLabelText('Vergrößern')).toBeNull();
   expect(screen.queryByLabelText('Verkleinern')).toBeNull();
   expect(screen.queryByLabelText('Zoom zurücksetzen')).toBeNull();
-  fireEvent(screen.getByTestId('profile-image-gestures'), 'responderGrant', {
+  await fireEvent(screen.getByTestId('profile-image-gestures'), 'responderGrant', {
     nativeEvent: {
       touches: [
         { pageX: 0, pageY: 0 },
@@ -48,7 +48,7 @@ test('opens a clean photo view, pinches to zoom and resets on reopening', () => 
       ],
     },
   });
-  fireEvent(screen.getByTestId('profile-image-gestures'), 'responderMove', {
+  await fireEvent(screen.getByTestId('profile-image-gestures'), 'responderMove', {
     nativeEvent: {
       touches: [
         { pageX: 0, pageY: 0 },
@@ -59,15 +59,15 @@ test('opens a clean photo view, pinches to zoom and resets on reopening', () => 
   expect(
     StyleSheet.flatten(screen.getByTestId('full-profile-image').props.style).transform
   ).toContainEqual({ scale: 2 });
-  fireEvent.press(screen.getByLabelText('Bild schließen'));
+  await fireEvent.press(screen.getByLabelText('Bild schließen'));
   expect(screen.queryByTestId('full-profile-image')).toBeNull();
-  fireEvent.press(screen.getByLabelText('Profilbild groß ansehen'));
+  await fireEvent.press(screen.getByLabelText('Profilbild groß ansehen'));
   expect(
     StyleSheet.flatten(screen.getByTestId('full-profile-image').props.style).transform
   ).toContainEqual({ scale: 1 });
-  fireEvent(screen.getByTestId('profile-image-gestures'), 'responderGrant', { nativeEvent: { touches: [{ pageX: 0, pageY: 0 }] } });
-  fireEvent(screen.getByTestId('profile-image-gestures'), 'responderRelease', {});
-  fireEvent(screen.getByTestId('profile-image-gestures'), 'responderRelease', {});
+  await fireEvent(screen.getByTestId('profile-image-gestures'), 'responderGrant', { nativeEvent: { touches: [{ pageX: 0, pageY: 0 }] } });
+  await fireEvent(screen.getByTestId('profile-image-gestures'), 'responderRelease', {});
+  await fireEvent(screen.getByTestId('profile-image-gestures'), 'responderRelease', {});
   expect(StyleSheet.flatten(screen.getByTestId('full-profile-image').props.style).transform).toContainEqual({ scale: 2 });
   jest.restoreAllMocks();
 });

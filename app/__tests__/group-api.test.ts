@@ -227,6 +227,7 @@ describe('group API contracts', () => {
         return jsonResponse({ value: [] });
       }
 
+      if (url.pathname.endsWith('/StampPhotos')) return jsonResponse({ value: [] });
       throw new Error(`Unexpected request: ${url.toString()}`);
     });
     global.fetch = fetchMock as typeof fetch;

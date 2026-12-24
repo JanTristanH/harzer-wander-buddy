@@ -1,0 +1,87 @@
+diff --git a/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java b/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java
+index c43c288..2ea60d0 100644
+--- a/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java
++++ b/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java
+@@ -260,7 +260,9 @@ public class MapView extends com.google.android.gms.maps.MapView implements Goog
+ 
+     public MapView(ThemedReactContext context,
+                    GoogleMapOptions googleMapOptions) {
+-        super(context, googleMapOptions);
++        // Google only draws into a TextureView when it gets the activity. With the React context
++        // it uses a SurfaceView, whose last frames can stay invisible until the camera moves.
++        super(getNonBuggyContext(context, context.getReactApplicationContext()), googleMapOptions);
+         this.context = context;
+         super.getMapAsync(this);
+ 
+@@ -840,6 +842,12 @@ public class MapView extends com.google.android.gms.maps.MapView implements Goog
+     }
+ 
+     private void applyBridgedProps() {
++        // Set a deferred padding before the region, so that the region is centered in the visible
++        // part. Applied afterwards, it leaves the region centered in the whole view.
++        if (setPaddingDeferred && getWidth() > 0 && getHeight() > 0) {
++            map.setPadding(baseLeftMapPadding, baseTopMapPadding, baseRightMapPadding, baseBottomMapPadding);
++            setPaddingDeferred = false;
++        }
+         if (initialRegion != null && !initialRegionSet) {
+             moveToRegion(initialRegion);
+             initialRegionSet = true;
+diff --git a/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m b/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m
+index 82ec843..8fae7a1 100644
+--- a/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m
++++ b/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m
+@@ -24,7 +24,6 @@ NSInteger const AIR_CALLOUT_OPEN_ZINDEX_BASELINE = 999;
+ 
+ @implementation AIRMapMarker {
+     BOOL _hasSetCalloutOffset;
+-    RCTImageLoaderCancellationBlock _reloadImageCancellationBlock;
+     MKMarkerAnnotationView *_markerView;
+     MKPinAnnotationView *_pinView;
+     BOOL _calloutIsOpen;
+@@ -362,29 +361,30 @@ NSInteger const AIR_CALLOUT_OPEN_ZINDEX_BASELINE = 999;
+ {
+     _imageSrc = imageSrc;
+ 
+-    if (_reloadImageCancellationBlock) {
+-        _reloadImageCancellationBlock();
+-        _reloadImageCancellationBlock = nil;
++    NSURLRequest *request = imageSrc ? [RCTConvert NSURLRequest:imageSrc] : nil;
++    if (!request) {
++        self.image = nil;
++        return;
+     }
++    // [RCTBridge currentBridge] always returns nil since React Native 0.88, so its ImageLoader is
++    // out of reach. NSURLSession covers bundled and OTA files as well as Metro assets.
++    // The image prop arrives without its scale. React Native picks the asset variant that matches
++    // the screen, so provide @2x and @3x files for every marker image.
++    CGFloat scale = RCTScreenScale();
+     __weak __typeof(self) weakSelf = self;
+-
+-    _reloadImageCancellationBlock = [[[RCTBridge currentBridge] moduleForName:@"ImageLoader"] loadImageWithURLRequest:[RCTConvert NSURLRequest:_imageSrc]
+-                                                                                                                 size:self.bounds.size
+-                                                                                                                scale:RCTScreenScale()
+-                                                                                                              clipped:YES
+-                                                                                                           resizeMode:RCTResizeModeCenter
+-                                                                                                        progressBlock:nil
+-                                                                                                     partialLoadBlock:nil
+-                                                                                                      completionBlock:^(NSError *error, UIImage *image) {
+-        if (error) {
+-            // TODO(lmr): do something with the error?
++    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
++        UIImage *image = data ? [UIImage imageWithData:data scale:scale] : nil;
++        if (!image) {
+             NSLog(@"failed to load image: %@", error);
+         }
+         dispatch_async(dispatch_get_main_queue(), ^{
+             __strong __typeof(weakSelf) strongSelf = weakSelf;
+-            strongSelf.image = image;
++            // Ignore a slow response for an image that was replaced in the meantime.
++            if (strongSelf && [strongSelf.imageSrc isEqualToString:imageSrc]) {
++                strongSelf.image = image;
++            }
+         });
+-    }];
++    }] resume];
+ }
+ 
+ - (void)setPinColor:(UIColor *)pinColor

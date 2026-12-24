@@ -1,12 +1,13 @@
 import { Design } from '@/constants/theme';
+import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import Feather from '@expo/vector-icons/Feather';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import { GroupStampStatus, getGroupStampStatus } from '@/components/group-stamp-status';
+import { StampImage } from '@/components/stamp-image';
 import { UncollectedStampArtwork } from '@/components/uncollected-stamp-artwork';
 import type { Stampbox } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -34,6 +35,8 @@ type StampListItemProps = {
   selected?: boolean;
   disabled?: boolean;
   metaLabel?: string | null;
+  // Second line below metaLabel, so both fit next to the visit state on narrow screens.
+  metaCaption?: string;
   groupActive?: boolean;
   groupMembers?: readonly {
     id: string;
@@ -70,6 +73,7 @@ function StampListItemComponent({
   selected = false,
   disabled = false,
   metaLabel,
+  metaCaption,
   groupActive = false,
   groupMembers = [],
   currentUser,
@@ -93,11 +97,13 @@ function StampListItemComponent({
         .map((member) => `${member.name} ${member.visited ? 'besucht' : 'unbesucht'}`)
         .join(', ')}`
     : undefined;
+  const accessibilityLabel = groupAccessibilityLabel ?? `Stempel ${item.number || '--'}: ${item.name}. ${isAuthenticated ? item.hasVisited ? 'Besucht' : 'Unbesucht' : 'Entdecken'}`;
 
   return (
     <Pressable
       {...webCardInteractionProps}
-      accessibilityLabel={groupAccessibilityLabel ?? `Stempel ${item.number || '--'}: ${item.name}. ${isAuthenticated ? item.hasVisited ? 'Besucht' : 'Unbesucht' : 'Entdecken'}`}
+      // The label replaces the visible texts for screen readers, so it has to carry the distance too.
+      accessibilityLabel={metaLabel ? `${accessibilityLabel}. ${[metaLabel, metaCaption].filter(Boolean).join(' ')}` : accessibilityLabel}
       accessibilityRole={selectionMode ? 'checkbox' : 'button'}
       accessibilityState={{ disabled, ...(selectionMode ? { checked: selected } : {}) }}
       aria-checked={selectionMode ? selected : undefined}
@@ -135,7 +141,7 @@ function StampListItemComponent({
               style={styles.cardArtwork}
             />
           ) : (
-            <Image
+            <StampImage
               cachePolicy="disk"
               contentFit="cover"
               source={artworkSource}
@@ -160,8 +166,8 @@ function StampListItemComponent({
 
           <StampNoticeBadge value={item.activeNotices} />
           <View style={styles.cardMetaRow}>
-            <View style={[styles.statePill, item.hasVisited ? styles.statePillVisited : styles.statePillOpen]}>
-              <Feather
+            <ConfirmPulse value={!!item.hasVisited} style={[styles.statePill, item.hasVisited ? styles.statePillVisited : styles.statePillOpen]}>
+              <IconSwap
                 color={item.hasVisited ? Design.color.brand : Design.color.warning}
                 name={item.hasVisited ? 'check' : 'circle'}
                 size={11}
@@ -174,12 +180,17 @@ function StampListItemComponent({
                 ]}>
                 {isAuthenticated ? item.hasVisited ? 'Besucht' : 'Unbesucht' : 'Entdecken'}
               </Text>
-            </View>
-            {metaLabel ? <Text selectable={false} style={styles.distanceLabel}>{metaLabel}</Text> : null}
+            </ConfirmPulse>
+            {metaLabel && metaCaption ? (
+              <View style={styles.distanceStack}>
+                <Text selectable={false} numberOfLines={1} style={styles.distanceLabel}>{metaLabel}</Text>
+                <Text selectable={false} numberOfLines={1} style={styles.distanceCaption}>{metaCaption}</Text>
+              </View>
+            ) : metaLabel ? <Text selectable={false} style={styles.distanceLabel}>{metaLabel}</Text> : null}
           </View>
         </View>
 
-        <Feather color={selected ? '#2e6b4b' : '#8b957f'} name={selectionMode ? selected ? 'check-square' : 'square' : 'chevron-right'} size={selectionMode ? 24 : 18} style={styles.cardChevron} />
+        <IconSwap color={selected ? '#2e6b4b' : '#8b957f'} name={selectionMode ? selected ? 'check-square' : 'square' : 'chevron-right'} size={selectionMode ? 24 : 18} style={styles.cardChevron} />
       </View>
 
       {groupActive ? (
@@ -290,6 +301,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     fontVariant: ['tabular-nums'],
+  },
+  distanceStack: {
+    alignItems: 'flex-end',
+  },
+  distanceCaption: {
+    color: Design.color.muted,
+    fontSize: 11,
+    lineHeight: 13,
   },
   cardChevron: {
     flexShrink: 0,

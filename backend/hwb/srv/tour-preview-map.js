@@ -5,7 +5,7 @@
 // of layers are drawn and no labels, which keeps rendering pure JS
 // (MVT -> SVG -> sharp) without a native GL renderer.
 const crypto = require('node:crypto');
-const fetch = require('node-fetch');
+const { default: fetch } = require('node-fetch');
 const sharp = require('sharp');
 const { HttpsProxyAgent } = require('https-proxy-agent');
 const { getProxyForUrl } = require('proxy-from-env');
@@ -68,13 +68,13 @@ async function fetchBuffer(url, size) {
   const response = await fetch(url, {
     agent: agentFor(url),
     headers: { 'User-Agent': USER_AGENT },
-    timeout: 5000,
+    signal: AbortSignal.timeout(5000),
     size,
     // Redirects could leave the configured provider; tiles are served directly.
     redirect: 'error',
   });
   if (!response.ok) throw new Error(`${url} failed with HTTP ${response.status}`);
-  return response.buffer();
+  return Buffer.from(await response.arrayBuffer());
 }
 
 // The TileJSON URL is trusted configuration; its tile template must stay on the same
@@ -137,7 +137,7 @@ let vectorTileModules;
 function loadVectorTileModules() {
   // Both packages are ESM-only; a dynamic import keeps this CommonJS service loadable.
   vectorTileModules ||= Promise.all([import('@mapbox/vector-tile'), import('pbf')])
-    .then(([vt, pbf]) => ({ VectorTile: vt.VectorTile, Pbf: pbf.default }));
+    .then(([{ VectorTile }, { PbfReader }]) => ({ VectorTile, PbfReader }));
   return vectorTileModules;
 }
 
@@ -224,11 +224,11 @@ function featurePath(rings, toOutput, closed) {
   return d;
 }
 
-function mapLayersSvg(tiles, viewport, tileZoom, { VectorTile, Pbf }) {
+function mapLayersSvg(tiles, viewport, tileZoom, { VectorTile, PbfReader }) {
   const groups = new Map();
   const lineScale = Math.min(1.6, Math.max(0.6, 2 ** (viewport.zoom - 13)));
   for (const { tx, ty, buffer } of tiles) {
-    const tile = new VectorTile(new Pbf(buffer));
+    const tile = new VectorTile(new PbfReader(buffer));
     for (const layerName of DRAWN_LAYERS) {
       const layer = tile.layers[layerName];
       if (!layer) continue;

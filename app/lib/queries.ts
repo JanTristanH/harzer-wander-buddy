@@ -1,5 +1,8 @@
+import { randomUUID } from 'expo-crypto';
+import { useMemo, useRef } from 'react';
 import { regularStampCounts } from '@/lib/stamp-catalog';
 import {
+  hashKey,
   keepPreviousData,
   useMutation,
   useQuery,
@@ -9,14 +12,18 @@ import {
 } from '@tanstack/react-query';
 import { useConnectivity } from '@/lib/connectivity';
 import { Platform } from 'react-native';
+import { nearbyFromCatalog, visitsFromProfile } from '@/lib/cached-details';
 import { useOfflineVisitData } from '@/lib/offline-visit-overlay';
 
 import {
   buildPointsOfInterestFromCatalog,
-  createTour,
+  createTourOnce,
   deleteTour,
   fetchInactiveStampPointsOfInterest,
   fetchPendingNoticeCount,
+  fetchBookletVisits,
+  fetchStampBooklets,
+  fetchStampVisitsByBooklet,
   fetchThemeCatalog,
   fetchParkingDetail,
   fetchParkingSpots,
@@ -30,6 +37,7 @@ import {
   fetchStampDetail,
   fetchRouteToStampFromPosition,
   fetchTourById,
+  HttpStatusError,
   fetchTourPath,
   fetchTours,
   fetchProfileOverview,
@@ -49,6 +57,7 @@ import {
   type RouteToStampFromPositionData,
   type StampboxFetchMode,
   type StampDetailData,
+  type StampBooklet,
   type Stampbox,
   type Tour,
   type TourPathEntry,
@@ -56,6 +65,7 @@ import {
   type UserProfileOverviewData,
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
+import { isTourElevationIncomplete } from '@/lib/tour-elevation';
 
 type AuthClaims = {
   sub?: string;
@@ -430,6 +440,12 @@ export const queryKeys = {
       stampId ?? 'unknown',
       canonicalGroupSignature(userId, groupUserIds),
     ] as const,
+  stampBooklets: (userId?: string, ownerId?: string) =>
+    ['stamp-booklets', userId ?? 'anonymous', ownerId ?? userId ?? 'anonymous'] as const,
+  bookletVisits: (userId?: string, bookletId?: string) =>
+    ['booklet-visits', userId ?? 'anonymous', bookletId ?? 'unknown'] as const,
+  stampVisitsByBooklet: (userId?: string, stampId?: string) =>
+    ['stamp-visits-by-booklet', userId ?? 'anonymous', stampId ?? 'unknown'] as const,
   parkingDetail: (userId: string | undefined, parkingId: string | undefined) =>
     ['parking-detail', userId ?? 'anonymous', parkingId ?? 'unknown'] as const,
   routeToStampFromPosition: (
@@ -910,6 +926,18 @@ export function useProfileOverviewQuery() {
   return { ...query, data };
 }
 
+// A request that fails without an answer must not hide what is saved on the device.
+// An answer such as "not found" still counts. Web keeps the error: without the native outbox
+// a note written on an incomplete page would overwrite the one on the server.
+function useCachedDetailOnFailure<T>(query: { data: T | undefined; error: Error | null }, getCached: () => T | undefined, key: string) {
+  const status = (query.error as Partial<HttpStatusError> | null)?.status;
+  const unanswered = Platform.OS !== 'web' && query.data === undefined && Boolean(query.error)
+    && !(status !== undefined && status < 500);
+  // Screens reset drafts when the data changes, so keep one object per place.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (unanswered ? getCached() : undefined), [unanswered, key]);
+}
+
 export function useStampDetailQuery(
   stampId?: string,
   options?: {
@@ -922,31 +950,27 @@ export function useStampDetailQuery(
   const queryClient = useQueryClient();
   const groupUserIds = canonicalGroupUserIds(claims?.sub, options?.groupUserIds);
 
+  const queryKey = queryKeys.stampDetail(claims?.sub, stampId, groupUserIds);
+  const getCachedDetail = () => {
+    const stamp = stampId ? getCachedStamp(queryClient, claims?.sub, stampId, groupUserIds) : undefined;
+    if (!stamp) return undefined;
+    return {
+      stamp,
+      ...nearbyFromCatalog(stamp, getCachedMapData(queryClient, claims?.sub, groupUserIds)
+        ?? getCachedMapData(queryClient, claims?.sub)),
+      friendVisits: [],
+      myVisits: visitsFromProfile(stamp.ID, claims?.sub,
+        queryClient.getQueryData<ProfileOverviewData>(queryKeys.profileOverview(claims?.sub))),
+      myNote: null,
+    } satisfies StampDetailData;
+  };
   const query = useQuery<StampDetailData>({
     ...NOTICE_REFETCH_OPTIONS,
     ...REMOTE_VISIT_REFETCH_OPTIONS,
-    queryKey: queryKeys.stampDetail(claims?.sub, stampId, groupUserIds),
+    queryKey,
     enabled: Boolean(stampId && (isAuthenticated ? accessToken && claims?.sub : true)),
     gcTime: DETAIL_QUERY_GC_TIME,
-    placeholderData: () => {
-      if (!stampId) {
-        return undefined;
-      }
-
-      const cachedStamp = getCachedStamp(queryClient, claims?.sub, stampId, groupUserIds);
-      if (!cachedStamp) {
-        return undefined;
-      }
-
-      return {
-        stamp: cachedStamp,
-        nearbyStamps: [],
-        nearbyParking: [],
-        friendVisits: [],
-        myVisits: [],
-        myNote: null,
-      } satisfies StampDetailData;
-    },
+    placeholderData: getCachedDetail,
     queryFn: () =>
       isAuthenticated
         ? authorizedRequest((token) => {
@@ -973,8 +997,9 @@ export function useStampDetailQuery(
           })
         : fetchPublicStampDetail(stampId!),
   });
-  const data = useOfflineVisitData(query.data, 'detail', { userId: isAuthenticated ? claims?.sub : undefined });
-  return { ...query, data };
+  const cached = useCachedDetailOnFailure(query, getCachedDetail, hashKey(queryKey));
+  const data = useOfflineVisitData(query.data ?? cached, 'detail', { userId: isAuthenticated ? claims?.sub : undefined });
+  return { ...query, data, isPlaceholderData: query.isPlaceholderData || Boolean(cached) };
 }
 
 export function useParkingDetailQuery(parkingId?: string) {
@@ -983,31 +1008,25 @@ export function useParkingDetailQuery(parkingId?: string) {
   const authorizedRequest = useAuthorizedRequest();
   const queryClient = useQueryClient();
 
-  return useQuery<ParkingDetailData>({
-    queryKey: queryKeys.parkingDetail(claims?.sub, parkingId),
+  const queryKey = queryKeys.parkingDetail(claims?.sub, parkingId);
+  const getCachedDetail = () => {
+    const parking = parkingId ? getCachedParking(queryClient, claims?.sub, parkingId) : undefined;
+    return parking
+      ? { parking, ...nearbyFromCatalog(parking, getCachedMapData(queryClient, claims?.sub)) } satisfies ParkingDetailData
+      : undefined;
+  };
+  const query = useQuery<ParkingDetailData>({
+    queryKey,
     enabled: Boolean(parkingId && (isAuthenticated ? accessToken && claims?.sub : true)),
     gcTime: DETAIL_QUERY_GC_TIME,
-    placeholderData: () => {
-      if (!parkingId) {
-        return undefined;
-      }
-
-      const cachedParking = getCachedParking(queryClient, claims?.sub, parkingId);
-      if (!cachedParking) {
-        return undefined;
-      }
-
-      return {
-        parking: cachedParking,
-        nearbyStamps: [],
-        nearbyParking: [],
-      } satisfies ParkingDetailData;
-    },
+    placeholderData: getCachedDetail,
     queryFn: () =>
       isAuthenticated
         ? authorizedRequest((token) => fetchParkingDetail(token, parkingId!))
         : fetchPublicParkingDetail(parkingId!),
   });
+  const cached = useCachedDetailOnFailure(query, getCachedDetail, hashKey(queryKey));
+  return { ...query, data: query.data ?? cached, isPlaceholderData: query.isPlaceholderData || Boolean(cached) };
 }
 
 export function useRouteToStampFromPositionQuery(
@@ -1133,6 +1152,14 @@ export function useToursOverviewQuery(options?: {
   });
 }
 
+// Older backends do not report incomplete elevation, but the path shows it. Applied on read,
+// because the offline sync and persisted caches fill the same entries.
+function withElevationState(data: TourDetailData): TourDetailData {
+  const { tour, path } = data;
+  if (tour.elevationIncomplete !== undefined || !path.length) return data;
+  return { tour: { ...tour, elevationIncomplete: isTourElevationIncomplete(tour, path) }, path };
+}
+
 export function useTourDetailQuery(
   tourId?: string,
   options?: {
@@ -1148,6 +1175,7 @@ export function useTourDetailQuery(
   return useQuery<TourDetailData>({
     ...REMOTE_VISIT_REFETCH_OPTIONS,
     queryKey: queryKeys.tourDetail(claims?.sub, tourId, groupUserIds),
+    select: withElevationState,
     enabled: Boolean(accessToken && isAuthenticated && claims?.sub && tourId),
     placeholderData: () => {
       if (!tourId) {
@@ -1217,10 +1245,16 @@ export function usePointsOfInterestQuery() {
   });
 }
 
-export function useCreateTourMutation() {
+const CREATE_TOUR_TIMEOUT_MS = 15_000;
+const CREATE_TOUR_CONNECTION_MESSAGE =
+  'Die Verbindung ist unterbrochen oder zu langsam. Bitte versuche es gleich noch einmal.';
+
+export function useCreateTourMutation(options?: { groupUserIds?: string[] }) {
   const claims = useIdTokenClaims<AuthClaims>();
   const queryClient = useQueryClient();
   const authorizedRequest = useAuthorizedRequest();
+  // Kept after a failure, so that trying again cannot create the same tour twice.
+  const unconfirmed = useRef<{ key: string; ID: string } | null>(null);
 
   return useMutation<
     Tour,
@@ -1230,16 +1264,50 @@ export function useCreateTourMutation() {
       idListTravelTimes?: string;
     }
   >({
-    mutationFn: (variables) =>
-      authorizedRequest((token) =>
-        createTour(token, {
-          name: variables.name,
-          idListTravelTimes: variables.idListTravelTimes ?? '',
-          groupFilterStampings: claims?.sub ?? undefined,
-        })
-      ),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
+    // Otherwise React Query pauses the mutation while offline and keeps it pending without a limit.
+    networkMode: 'always',
+    mutationFn: async (variables) => {
+      const payload = {
+        name: variables.name,
+        idListTravelTimes: variables.idListTravelTimes ?? '',
+        groupFilterStampings: claims?.sub ?? undefined,
+      };
+      const key = JSON.stringify([claims?.sub, payload]);
+      if (unconfirmed.current?.key !== key) unconfirmed.current = { key, ID: randomUUID() };
+      const attempt = unconfirmed.current;
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // Covers waiting for the access token too, which cannot be aborted.
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error(CREATE_TOUR_CONNECTION_MESSAGE));
+        }, CREATE_TOUR_TIMEOUT_MS);
+      });
+      try {
+        const tour = await Promise.race([
+          authorizedRequest((token) => createTourOnce(token, claims?.sub, payload, attempt, controller.signal)),
+          deadline,
+        ]);
+        if (unconfirmed.current === attempt) unconfirmed.current = null;
+        return tour;
+      } catch (error) {
+        if (error instanceof HttpStatusError || (error instanceof Error && error.name === 'UnauthorizedError')) throw error;
+        throw new Error(CREATE_TOUR_CONNECTION_MESSAGE);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    onSuccess: (tour) => {
+      if (!tour.idListTravelTimes) {
+        // Nothing left to load without a route, so the new tour opens even if the network drops again.
+        queryClient.setQueryData<TourDetailData>(
+          queryKeys.tourDetail(claims?.sub, tour.ID, canonicalGroupUserIds(claims?.sub, options?.groupUserIds)),
+          { tour, path: [] }
+        );
+      }
+      // Not awaited: a slow list must not keep the new tour from opening.
+      void queryClient.invalidateQueries({
         queryKey: ['tours-overview', claims?.sub ?? 'anonymous'],
       });
     },
@@ -1352,5 +1420,45 @@ export function useThemeCatalogQuery() {
     queryKey: ['themeCatalog', claims?.sub],
     enabled: Boolean(accessToken && isAuthenticated),
     queryFn: () => authorizedRequest(fetchThemeCatalog),
+  });
+}
+
+const BOOKLET_REFETCH_OPTIONS = { ...REMOTE_VISIT_REFETCH_OPTIONS, staleTime: 5 * 60 * 1000 } as const;
+
+/** Own booklets, or those of a friend when an ID is given. */
+export function useStampBookletsQuery(friendId?: string, enabled = true) {
+  const claims = useIdTokenClaims<AuthClaims>();
+  const { accessToken, isAuthenticated } = useAuth();
+  const authorizedRequest = useAuthorizedRequest();
+  return useQuery<StampBooklet[]>({
+    ...BOOKLET_REFETCH_OPTIONS,
+    queryKey: queryKeys.stampBooklets(claims?.sub, friendId),
+    enabled: enabled && Boolean(accessToken && isAuthenticated && claims?.sub),
+    queryFn: () => authorizedRequest((token) => fetchStampBooklets(token, friendId)),
+  });
+}
+
+export function useBookletVisitsQuery(bookletId?: string) {
+  const claims = useIdTokenClaims<AuthClaims>();
+  const { accessToken, isAuthenticated } = useAuth();
+  const authorizedRequest = useAuthorizedRequest();
+  return useQuery({
+    ...BOOKLET_REFETCH_OPTIONS,
+    queryKey: queryKeys.bookletVisits(claims?.sub, bookletId),
+    enabled: Boolean(bookletId && accessToken && isAuthenticated && claims?.sub),
+    queryFn: () => authorizedRequest((token) => fetchBookletVisits(token, bookletId!)),
+  });
+}
+
+/** Latest visit to a stamp per booklet ID. Only needed by people with several booklets. */
+export function useStampVisitsByBookletQuery(stampId?: string, enabled = true) {
+  const claims = useIdTokenClaims<AuthClaims>();
+  const { accessToken, isAuthenticated } = useAuth();
+  const authorizedRequest = useAuthorizedRequest();
+  return useQuery({
+    ...BOOKLET_REFETCH_OPTIONS,
+    queryKey: queryKeys.stampVisitsByBooklet(claims?.sub, stampId),
+    enabled: enabled && Boolean(stampId && accessToken && isAuthenticated && claims?.sub),
+    queryFn: () => authorizedRequest((token) => fetchStampVisitsByBooklet(token, stampId!, claims!.sub!)),
   });
 }

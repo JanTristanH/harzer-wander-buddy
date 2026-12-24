@@ -11,8 +11,10 @@ import { useMotionPreference } from "@/hooks/motion-preference";
 // map-loop.webp contains 77 frames with a total duration of 4000 ms.
 const LOOP_MS = 4000;
 
-export function BuddyLoading({ ready, onFinish, onCancel }: {
+export function BuddyLoading({ ready, waitForLoop = true, onFinish, onCancel }: {
   ready: boolean;
+  /** Shows one full loop even if the result arrives earlier. */
+  waitForLoop?: boolean;
   onFinish: () => void;
   onCancel: () => void;
 }) {
@@ -28,8 +30,8 @@ export function BuddyLoading({ ready, onFinish, onCancel }: {
   }, [displayed, played, reduced]);
 
   useEffect(() => {
-    if (ready && (reduced || played)) onFinish();
-  }, [ready, reduced, played, onFinish]);
+    if (ready && (!waitForLoop || reduced || played)) onFinish();
+  }, [ready, waitForLoop, reduced, played, onFinish]);
 
   return (
     <Modal visible animationType={reduced ? "none" : "fade"} onRequestClose={onCancel}>

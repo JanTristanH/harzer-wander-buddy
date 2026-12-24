@@ -28,8 +28,26 @@ test('the real Grenzweg special identities unlock only their own requirements; o
   assert.equal(album.find(rule => rule.id === 'bronze').progress[0].current, 0);
   const feedback = buildStampingFeedback(all, allVisits, allVisits.map(v => v.ID));
   assert.equal(feedback.afterCount, 0);
-  assert.equal(feedback.newPlaces, 151);
+  assert.equal(feedback.newPlaces, 152);
   assert.equal(normalizeNumber('Not-Jungborn-other-place'), 'Not-Jungborn-other-place');
+});
+
+test('the Grenzweg and Hexen-Stieg map themes cover every stamp of their badge rules', () => {
+  const [columns, ...csv] = cds.parse.csv(readFileSync(path.join(__dirname, '../db/doNotDeploy-data/hwb.db.Stampboxes.csv'), 'utf8'));
+  const stamps = csv.map(row => Object.fromEntries(columns.map((key, i) => [key, row[i] == null ? row[i] : String(row[i])])));
+  // 9900 Grenzturm Rhoden belongs to the trail but, unlike the other three, not to the badge rule.
+  const expected = [
+    ['grenzweg', 'border', ['special-9900'], 24],
+    ['hexen-stieg', 'witch', [], 20],
+  ];
+  for (const [theme, badgeId, trailOnly, total] of expected) {
+    const rule = catalog.find(badge => badge.id === badgeId);
+    const badgeStamps = [...rule.required, ...(rule.pool || [])].map(String);
+    const fixture = stamps.filter(stamp => JSON.parse(stamp.themeKeys || '[]').includes(theme));
+    const identities = fixture.map(stamp => stamp.stampType === 'special' ? stamp.catalogKey : stamp.number);
+    assert.deepEqual(identities.sort(), [...badgeStamps, ...trailOnly].sort(), theme);
+    assert.equal(fixture.length, total, `${theme} in development data`);
+  }
 });
 
 test('exact reviewed notice texts match special identities, while Brandberg and unknown descriptions remain unresolved', () => {
@@ -68,7 +86,7 @@ async function initialize(user, preview) {
 }
 test('admin initialization is explicit, serialized, idempotent and preserves existing catalog, visits and notices', async () => {
   const db = await cds.connect.to('db');
-  const { Stampboxes, Stampings, StampNotices } = db.entities('hwb.db');
+  const { Stampboxes, Stampings, StampNotices } = cds.entities('hwb.db');
   const legacy = '134ca494-5c84-4884-a694-88811fe50001';
   const regularId = '134ca494-5c84-4884-a694-88811fe50002';
   await INSERT.into(Stampboxes).entries([
@@ -81,7 +99,7 @@ test('admin initialization is explicit, serialized, idempotent and preserves exi
   let response = await initialize('admin');
   assert.equal(response.status, 200);
   assert.equal(response.result.preview, true);
-  assert.equal(response.result.pending, 150);
+  assert.equal(response.result.pending, 151);
   assert.equal(response.result.unlocated.length, response.result.withoutCoordinates);
   const previewBrandberg = response.result.unlocated.find(s => s.catalogKey === 'special-brandberg-unresolved');
   assert.equal(previewBrandberg.stampId, null);
@@ -89,7 +107,7 @@ test('admin initialization is explicit, serialized, idempotent and preserves exi
   assert.equal((await SELECT.from(Stampboxes)).length, 2);
   const concurrent = await Promise.all([initialize('admin', false), initialize('admin', false)]);
   concurrent.forEach(result => assert.equal(result.status, 200, JSON.stringify(result.result)));
-  assert.equal(concurrent.reduce((sum, result) => sum + result.result.created, 0), 150);
+  assert.equal(concurrent.reduce((sum, result) => sum + result.result.created, 0), 151);
   assert.equal(concurrent[0].result.conflicts.length, 1);
   const expectedImages = special.filter(stamp => stamp.heroImageUrl && stamp.catalogKey !== 'special-9910');
   const persistedImages = await SELECT.from(Stampboxes).columns('ID', 'heroImageUrl', 'imageCaption')
@@ -103,7 +121,7 @@ test('admin initialization is explicit, serialized, idempotent and preserves exi
   await UPDATE(Stampboxes).set({ name: 'Admin-korrigierter Name', latitude: 51.2, heroImageUrl: 'https://example.org/custom.webp', imageCaption: 'Eigener Bildnachweis' }).where({ ID: jungborn.ID });
   response = await initialize('admin', false);
   assert.equal(response.result.created, 0);
-  assert.equal(response.result.existing, 150);
+  assert.equal(response.result.existing, 151);
   const unlocatedById = new Map(response.result.unlocated.map(entry => [entry.catalogKey, entry]));
   assert.equal(unlocatedById.get('special-kartoffelhaus-wernigerode').stampId, special.find(s => s.catalogKey === 'special-kartoffelhaus-wernigerode').ID);
   assert.equal(unlocatedById.get('special-9910').stampId, null, 'conflicting legacy rows are not linked');

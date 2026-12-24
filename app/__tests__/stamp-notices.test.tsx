@@ -13,14 +13,12 @@ import { parseActiveNotices } from "@/lib/stamp-notices";
 
 let mockToken: string | null = "test-token";
 let mockOffline = false;
-const mockPush = jest.fn();
 jest.mock("@/lib/auth", () => ({
   useAuth: () => ({ accessToken: mockToken }),
 }));
 jest.mock("@/lib/connectivity", () => ({
   useConnectivity: () => ({ isOffline: mockOffline }),
 }));
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("@/lib/api", () => ({ reportStampNotice: jest.fn(), fetchStampNoticeReportCooldown: jest.fn() }));
 const value = JSON.stringify([
   {
@@ -38,7 +36,7 @@ beforeEach(() => {
 });
 
 test("warning is visible and exposes its moderation/source information", async () => {
-  render(<StampNoticesSection stampId="stamp1" value={value} />);
+  await render(<StampNoticesSection stampId="stamp1" value={value} />);
   await screen.findByText("Sperrung oder Defekt melden");
   expect(screen.getByText("⚡ Sperrung")).toBeTruthy();
   expect(screen.getByText("Zugang ab Parkplatz gesperrt.")).toBeTruthy();
@@ -46,13 +44,13 @@ test("warning is visible and exposes its moderation/source information", async (
 });
 test("report is submitted for review, with success and no premature public warning", async () => {
   (reportStampNotice as jest.Mock).mockResolvedValue({});
-  render(<StampNoticesSection stampId="stamp1" />);
-  fireEvent.press(await screen.findByText("Sperrung oder Defekt melden"));
-  fireEvent.changeText(
+  await render(<StampNoticesSection stampId="stamp1" />);
+  await fireEvent.press(await screen.findByText("Sperrung oder Defekt melden"));
+  await fireEvent.changeText(
     screen.getByLabelText("Beschreibung der Meldung"),
     "  Der Stempelkasten ist beschädigt.  ",
   );
-  fireEvent.press(screen.getByText("Zur Prüfung senden"));
+  await fireEvent.press(screen.getByText("Zur Prüfung senden"));
   await waitFor(() =>
     expect(reportStampNotice).toHaveBeenCalledWith(
       "test-token",
@@ -69,13 +67,13 @@ test("report is submitted for review, with success and no premature public warni
 });
 test("failed submission retains entered text and permits retry", async () => {
   (reportStampNotice as jest.Mock).mockRejectedValue(new Error("network"));
-  render(<StampNoticesSection stampId="stamp1" />);
-  fireEvent.press(await screen.findByText("Sperrung oder Defekt melden"));
-  fireEvent.changeText(
+  await render(<StampNoticesSection stampId="stamp1" />);
+  await fireEvent.press(await screen.findByText("Sperrung oder Defekt melden"));
+  await fireEvent.changeText(
     screen.getByLabelText("Beschreibung der Meldung"),
     "Der Stempelkasten ist beschädigt.",
   );
-  fireEvent.press(screen.getByText("Zur Prüfung senden"));
+  await fireEvent.press(screen.getByText("Zur Prüfung senden"));
   await waitFor(() =>
     expect(screen.getByText(/konnte nicht gesendet/)).toBeTruthy(),
   );
@@ -85,24 +83,24 @@ test("failed submission retains entered text and permits retry", async () => {
 });
 test("offline state keeps cached warnings and blocks report submission", async () => {
   mockOffline = true;
-  render(<StampNoticesSection stampId="stamp1" value={value} />);
+  await render(<StampNoticesSection stampId="stamp1" value={value} />);
   expect(screen.getByText(/Offline: zuletzt geladener Stand/)).toBeTruthy();
-  fireEvent.press(await screen.findByText("Sperrung oder Defekt melden"));
+  await fireEvent.press(await screen.findByText("Sperrung oder Defekt melden"));
   expect(screen.queryByText("Zur Prüfung senden")).toBeNull();
   expect(reportStampNotice).not.toHaveBeenCalled();
 });
-test("guest can read warnings and is directed to login when reporting", () => {
+test("guest can read warnings without a second sign-in prompt", async () => {
   mockToken = null;
-  render(<StampNoticesSection stampId="stamp1" value={value} />);
-  fireEvent.press(screen.getByText("Zum Melden anmelden"));
-  expect(mockPush).toHaveBeenCalledWith("/login");
+  await render(<StampNoticesSection stampId="stamp1" value={value} />);
+  expect(screen.getByText(/Sperrung$/)).toBeTruthy();
+  expect(screen.queryByRole("button")).toBeNull();
 });
-test("badge and parser handle empty or malformed cached data", () => {
+test("badge and parser handle empty or malformed cached data", async () => {
   expect(parseActiveNotices("not-json")).toEqual([]);
   expect(parseActiveNotices('[{"ID":"x"}]')).toEqual([]);
-  const { rerender } = render(<StampNoticeBadge />);
+  const { rerender } = await render(<StampNoticeBadge />);
   expect(screen.queryByText(/⚡/)).toBeNull();
-  rerender(<StampNoticeBadge value={value} />);
+  await rerender(<StampNoticeBadge value={value} />);
   expect(
     screen.getByLabelText("1 aktuelle Sperrungen oder Hinweise"),
   ).toBeTruthy();
@@ -111,7 +109,7 @@ test("badge and parser handle empty or malformed cached data", () => {
 test("server cooldown survives reopening and expires after 24 hours", async () => {
   jest.useFakeTimers();
   (fetchStampNoticeReportCooldown as jest.Mock).mockResolvedValue(new Date(Date.now() + 1000).toISOString());
-  render(<StampNoticesSection stampId="stamp1" />);
+  await render(<StampNoticesSection stampId="stamp1" />);
   await act(async () => {});
   expect(fetchStampNoticeReportCooldown).toHaveBeenCalledWith("test-token", "stamp1");
   expect(screen.queryByText("Sperrung oder Defekt melden")).toBeNull();
@@ -121,11 +119,11 @@ test("server cooldown survives reopening and expires after 24 hours", async () =
 });
 test("cooldown for one stamp does not hide another stamp or another user's report button", async () => {
   (fetchStampNoticeReportCooldown as jest.Mock).mockResolvedValueOnce(new Date(Date.now() + 86400000).toISOString());
-  const { rerender } = render(<StampNoticesSection stampId="stamp1" />);
+  const { rerender } = await render(<StampNoticesSection stampId="stamp1" />);
   await waitFor(() => expect(fetchStampNoticeReportCooldown).toHaveBeenCalledTimes(1));
-  rerender(<StampNoticesSection stampId="stamp2" />);
+  await rerender(<StampNoticesSection stampId="stamp2" />);
   expect(await screen.findByText("Sperrung oder Defekt melden")).toBeTruthy();
   mockToken = "other-user";
-  rerender(<StampNoticesSection stampId="stamp1" />);
+  await rerender(<StampNoticesSection stampId="stamp1" />);
   expect(await screen.findByText("Sperrung oder Defekt melden")).toBeTruthy();
 });

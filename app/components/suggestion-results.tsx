@@ -1,9 +1,11 @@
 import Feather from "@expo/vector-icons/Feather";
 import { useRouter } from "expo-router";
 import React from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { TourExperience } from "@/components/tour-experience";
+import { TourHeader } from "@/components/tour-header";
+import { BuddyColors } from "@/constants/theme";
 import { useAuth } from "@/lib/auth";
 import { usePointsOfInterestQuery } from "@/lib/queries";
 import { routeName, suggestionNote } from "@/lib/tour-automation";
@@ -19,6 +21,15 @@ import { clearOnboardingPlanDraft } from "@/lib/onboarding-plan-draft";
 import { AccountRequiredDialog } from "@/components/account-required-dialog";
 import { BuddyBackdrop } from "@/components/page-shell";
 import { appConfig } from "@/lib/config";
+
+// Why a guest signs in: to save the round, or after skipping it.
+export type GuestSignIn = "save" | "skip";
+
+export async function discardGuestRound() {
+  await clearGuestTourSuggestions().catch(() => {});
+  await clearOnboardingPlanDraft().catch(() => {});
+}
+
 export function SuggestionResults({
   suggestions,
   index,
@@ -28,6 +39,8 @@ export function SuggestionResults({
   fromOnboarding = false,
   autoSave = false,
   onFinish,
+  providerStarted = null,
+  onProviderStarted,
 }: {
   suggestions: TourSuggestions;
   index: number;
@@ -40,13 +53,15 @@ export function SuggestionResults({
   autoSave?: boolean;
   // Where to continue after saving; the tour list by default.
   onFinish?: (saved: boolean) => void;
+  // A social sign-in started from the dialog. The screen owns it and routes on,
+  // because signing in clears the suggestions and unmounts this view.
+  providerStarted?: GuestSignIn | null;
+  onProviderStarted?: (reason: GuestSignIn | null) => void;
 }) {
   const router = useRouter();
   const { save } = useTourSuggestions();
   const { canPerformWrites, isAuthenticated, isLoading, authError, loginWithProvider } = useAuth();
   const providers = appConfig.authMode === "sso" ? appConfig.supabaseOAuthProviders : [];
-  // Set once a social sign-in starts from the dialog; the sign-in page then routes on.
-  const [providerStarted, setProviderStarted] = React.useState<"save" | "skip" | null>(null);
   // A guest's round from the onboarding is saved after signing in; it is kept until then.
   const guest = !isAuthenticated;
   const finish = () =>
@@ -55,29 +70,16 @@ export function SuggestionResults({
       : onFinish
         ? onFinish(!!savedId)
         : router.replace("/tours" as never);
-  const discardGuestRound = async () => {
-    await clearGuestTourSuggestions().catch(() => {});
-    await clearOnboardingPlanDraft().catch(() => {});
-  };
   const skipSaving = async () => {
     if (guest) return setAskAccount("skip");
     if (onFinish) onFinish(false);
     else router.replace("/(tabs)" as never);
   };
   // Why a guest is asked for an account: to save the round, or after skipping it.
-  const [askAccount, setAskAccount] = React.useState<"save" | "skip" | null>(null);
+  const [askAccount, setAskAccount] = React.useState<GuestSignIn | null>(null);
   const { data: points = [] } = usePointsOfInterestQuery();
   const route = suggestions.results[index];
   const savedId = route ? suggestions.savedTourIds[route.id] : undefined;
-  React.useEffect(() => {
-    // The sign-in page continues to the onboarding, which saves a kept round.
-    if (!providerStarted || !isAuthenticated) return;
-    // A skipped round is dropped only once the sign-in worked.
-    const ready = providerStarted === "skip" ? discardGuestRound() : Promise.resolve();
-    void ready.finally(() => router.replace("/login" as never));
-    // discardGuestRound only clears storage.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, providerStarted, router]);
   const autoSaved = React.useRef(false);
   React.useEffect(() => {
     if (!autoSave || guest || !route || savedId || !canPerformWrites || autoSaved.current) return;
@@ -92,38 +94,16 @@ export function SuggestionResults({
   }, [autoSave, canPerformWrites, guest, index, points, route, save, savedId, suggestions.sessionId]);
   if (!route) return null;
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
+    <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
       <BuddyBackdrop />
       <View
         style={{ flex: 1, maxWidth: 720, width: "100%", alignSelf: "center" }}
       >
-        <View
-          style={{
-            height: 52,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            paddingHorizontal: 4,
-          }}
+        <TourHeader
+          title={(route.groupSize ?? 1) > 1 ? "Eure nächste Runde" : "Deine nächste Runde"}
+          backLabel="Vorheriger Schritt"
+          onBack={onBack}
         >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Vorheriger Schritt"
-            onPress={onBack}
-            style={{
-              width: 48,
-              height: 48,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Feather name="chevron-left" size={24} color="#2e6b4b" />
-          </Pressable>
-          <Text style={{ fontSize: 18, fontWeight: "700", color: "#1e2a1e" }}>
-            {(route.groupSize ?? 1) > 1
-              ? "Eure nächste Runde"
-              : "Deine nächste Runde"}
-          </Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Tourenautomatik schließen"
@@ -135,9 +115,9 @@ export function SuggestionResults({
               justifyContent: "center",
             }}
           >
-            <Feather name="x" size={22} color="#1e2a1e" />
+            <Feather name="x" size={22} color={BuddyColors.titleText} />
           </Pressable>
-        </View>
+        </TourHeader>
         <TourExperience
           route={route}
           points={points}
@@ -219,13 +199,15 @@ export function SuggestionResults({
           // Reopens the chosen proposal after signing in.
           const prepare = reason === "save" ? rememberGuestTourSelection(index).catch(() => {}) : Promise.resolve();
           void prepare.finally(() => {
-            setProviderStarted(reason);
+            onProviderStarted?.(reason);
             void loginWithProvider?.(provider);
           });
         }}
         onChoose={(mode) => {
           const reason = askAccount;
           setAskAccount(null);
+          // The sign-in page takes over from a cancelled social sign-in.
+          onProviderStarted?.(null);
           if (reason === "skip") {
             // The skipped round is not saved after signing in.
             void discardGuestRound().finally(() =>

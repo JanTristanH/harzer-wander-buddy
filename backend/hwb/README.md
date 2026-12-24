@@ -29,12 +29,11 @@ and container startup remain unchanged.
 
 ## Running this project
 
-The `napi-build-utils` override keeps SQLite's prebuilt-binary installer compatible
-with Node versions exposing N-API 10 or later. Version 1 compares N-API versions as
-strings, fails to select a supported binary, and unnecessarily falls back to a
-source build (which can fail with `No module named 'distutils'` on modern Python).
-After pulling this fix, run `npm i`; if SQLite was previously installed with
-`--ignore-scripts`, also run `npm rebuild sqlite3`.
+SQLite uses Node's built-in `node:sqlite` driver (Node 22.12 or later); no native
+module has to be built.
+
+After pulling a schema change (such as the CAP 10 upgrade), an existing `db.local.db`
+keeps its old schema. Delete it to start again from the updated `db.sqlite` seed.
 
 - run `cds watch` to start the backend
 - the frontend is also served via the cds server
@@ -268,6 +267,26 @@ npm run download-csv-exports -- \
 `calculateHikingRoute` liefert `{ results, searchLimited }`. `maxDuration` ist das
 Zeitbudget in Sekunden inklusive Rückweg und optionaler Fahrten zwischen
 Parkplätzen; die Anreise zum ersten Parkplatz und Pausen sind nicht enthalten.
+Die Suche darf mehrere gespeicherte Fahrten zwischen Parkplätzen verketten. Vor der
+Ausgabe ersetzt das Backend jede Kette durch eine mit der Google Maps Routes API berechnete
+Direktfahrt vom ersten zum letzten Parkplatz, ohne Zwischenparkplätze:
+
+- Google wird nur für ausgewählte Vorschläge gefragt, je gerichtetem Parkplatzpaar
+  höchstens einmal pro Suche, mit höchstens 10 Anfragen und 8 Sekunden Gesamtzeit.
+  Nach drei Fehlern startet die Suche keine weiteren Anfragen.
+  Die Anfragen zählen zum monatlichen Routes-Limit. Gäste planen ohne Fahrten und
+  lösen keine Anfrage aus.
+- Ist für das gerichtete Paar schon eine Direktfahrt gespeichert, wird sie ohne neue
+  Anfrage verwendet.
+- Führt eine Kette zu einem ihrer Parkplätze zurück (A → B → A), entfällt dieser Teil.
+- Danach werden Dauer und Zeitbudget geprüft und die Vorschläge neu sortiert.
+  Während der Suche zählt noch die Dauer der Kette.
+- Fehlt die Direktfahrt (Fehler, Limit, ungültige Antwort) oder ist sie zu lang,
+  entfällt der Vorschlag. Alternativen ohne Kette bleiben erhalten.
+- Gültige neue Direktfahrten werden als eigene `TravelTimes` gespeichert, damit sich
+  der Vorschlag speichern lässt und spätere Suchen sie nicht erneut bezahlen.
+  Bestehende Segmente ändern sich nicht.
+
 `maxDistance` begrenzt die Gehstrecke in Metern. Die Suche beginnt an den zwei
 nächsten Parkplätzen zur angegebenen Position.
 
@@ -336,11 +355,13 @@ legt der Produktionscontainer beim Start an (`util/startProduction.js` führt
 bleiben erhalten). Mit `DEPLOY_ON_START=false` vorher `npm run deploy:postgres`
 ausführen. Das Seed-/SQLite-Deployment ist nur für lokale Testdaten.
 
-Die Suche ist durch `maxDepth` (2–24 Segmente, Standard 12) und 100.000 Suchzustände
-pro Startparkplatz begrenzt. Bei `searchLimited: true` sind die Ergebnisse gültige
+Die Suche ist durch `maxDepth` (2–24 Segmente, Standard 12; eine Kette von Autofahrten zählt
+als ein Segment) und 2.000 Teilrunden je Etappe und Startparkplatz begrenzt (100 mit
+Autofahrten). Gesucht wird ab den fünf nächsten Parkplätzen. Die nächsten fünf kommen
+dazu, wenn eine Runde dort mehr neue Stempel bringt oder die Zeit besser ausfüllt. Bei `searchLimited: true` sind die Ergebnisse gültige
 Vorschläge innerhalb des Budgets, aber die Suche wurde vorzeitig begrenzt. Auch
 ansonsten gilt die Optimierung nur innerhalb des vorhandenen Wegegraphen, der
-beiden Startparkplätze und der gewählten Segmenttiefe. Die App darf deshalb keine
+geprüften Startparkplätze und der gewählten Segmenttiefe. Die App darf deshalb keine
 global optimale Route versprechen. Fehlerhafte Parameter werden mit 400 und
 nicht akzeptierte Gruppenmitglieder mit 403 abgelehnt.
 
@@ -436,6 +457,11 @@ CAP-Rollback erhalten. Cache-Treffer der Ortssuche verbrauchen kein Budget.
 | Compute Routes Essentials | 10.000 | 9.000 | `GOOGLE_MAPS_MONTHLY_ROUTES_LIMIT` |
 | Elevation | 5.000 | 4.500 | `GOOGLE_MAPS_MONTHLY_ELEVATION_LIMIT` |
 | Places Text Search Pro | 5.000 | 4.500 | `GOOGLE_MAPS_MONTHLY_PLACES_LIMIT` |
+
+Zusätzlich darf ein Konto je SKU höchstens `GOOGLE_MAPS_DAILY_LIMIT_PER_USER`
+Anfragen pro UTC-Tag auslösen (Standard 100, Admins ausgenommen). Gezählt wird im
+Speicher je CAP-Instanz. Danach verhält sich CAP für dieses Konto wie bei
+ausgeschöpftem Monatsbudget, z. B. mit Luftlinie statt Gehstrecke.
 
 Ein Wert von `0` sperrt die zugehörigen Provideraufrufe. Das separate Limit
 `MAX_REQUESTS_PER_CALL` (Standard 1.000) begrenzt die Routenaufrufe je

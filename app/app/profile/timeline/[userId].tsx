@@ -1,6 +1,6 @@
+import { IconSwap } from '@/components/ui/feedback';
 import Feather from '@expo/vector-icons/Feather';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
@@ -12,12 +12,14 @@ import {
   StyleSheet,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BadgeButton } from '@/components/badge-ui';
 import { ProfileErrorState, ProfileLoadingState } from '@/components/profile-view';
 import { BuddyBackdrop } from '@/components/page-shell';
+import { StampImage } from '@/components/stamp-image';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { groupTimelineEntriesByDay, trimTimelineEntries } from '@/lib/profile-timeline';
@@ -138,7 +140,7 @@ export default function ProfileTimelineScreen() {
   const [isFastScrollerVisible, setIsFastScrollerVisible] = useState(false);
   const [isThumbDragging, setIsThumbDragging] = useState(false);
   const [thumbRatioOverride, setThumbRatioOverride] = useState<number | null>(null);
-  const scrollRef = useRef<ScrollView | null>(null);
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
   const dayOffsetMapRef = useRef<Record<string, number>>({});
   const hideFastScrollerTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -420,6 +422,59 @@ export default function ProfileTimelineScreen() {
     setThumbRatioOverride(null);
   }, [clearFastScrollerHideTimeout, hasScrollableTimeline]);
 
+  // Scrolling updates the date preview; keep the day rows out of those re-renders.
+  const timelineDays = useMemo(
+    () =>
+      groupedTimeline.map((group) => (
+        <View
+          key={group.dayKey}
+          onLayout={(event) => {
+            dayOffsetMapRef.current[group.dayKey] = event.nativeEvent.layout.y;
+            if (pendingJumpDayKey === group.dayKey && scrollToDayKey(group.dayKey)) {
+              setPendingJumpDayKey(null);
+            }
+          }}
+          style={styles.daySection}>
+          <Text style={styles.dayLabel}>
+            {group.title} {'\u2022'} {group.items.length} {group.items.length === 1 ? 'Besuch' : 'Besuche'}
+          </Text>
+          {group.items.map((visit) => {
+            const disabled = !visit.stampId;
+            return (
+              <Pressable
+                key={visit.id}
+                disabled={disabled}
+                onPress={() => {
+                  if (visit.stampId) {
+                    router.push(`/stamps/${visit.stampId}` as never);
+                  }
+                }}
+                style={({ pressed }) => [styles.rowCard, pressed && !disabled && styles.pressed]}>
+                {visit.heroImageUrl ? (
+                  <StampImage
+                    cachePolicy="disk"
+                    contentFit="cover"
+                    source={buildAuthenticatedImageSource(visit.heroImageUrl, accessToken, { width: 128 })}
+                    style={styles.rowArtwork}
+                  />
+                ) : (
+                  <View style={styles.rowArtworkFallback} />
+                )}
+                <View style={styles.rowBody}>
+                  <Text style={styles.rowTitle}>
+                    {visit.stampNumber || '--'} {'\u2022'} {visit.stampName}
+                  </Text>
+                  <Text style={styles.rowSubtitle}>{formatVisitDate(visit.visitedAt)}</Text>
+                </View>
+                {!disabled ? <Feather color="#2e6b4b" name="chevron-right" size={18} /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      )),
+    [accessToken, groupedTimeline, pendingJumpDayKey, router, scrollToDayKey]
+  );
+
   if (!requestedUserId) {
     return (
       <ProfileErrorState
@@ -526,7 +581,7 @@ export default function ProfileTimelineScreen() {
                   <Feather color="#2e6b4b" name="calendar" size={15} />
                   <Text style={styles.jumpButtonLabel}>{formatJumpDate(selectedDate)}</Text>
                 </View>
-                <Feather color="#2e6b4b" name={showDatePicker ? 'chevron-up' : 'chevron-down'} size={16} />
+                <IconSwap color="#2e6b4b" name={showDatePicker ? 'chevron-up' : 'chevron-down'} size={16} />
               </Pressable>
               {showDatePicker ? (
                 <DateTimePicker
@@ -543,53 +598,7 @@ export default function ProfileTimelineScreen() {
           </View>
 
           {groupedTimeline.length > 0 ? (
-            groupedTimeline.map((group) => (
-              <View
-                key={group.dayKey}
-                onLayout={(event) => {
-                  dayOffsetMapRef.current[group.dayKey] = event.nativeEvent.layout.y;
-                  if (pendingJumpDayKey === group.dayKey && scrollToDayKey(group.dayKey)) {
-                    setPendingJumpDayKey(null);
-                  }
-                }}
-                style={styles.daySection}>
-                <Text style={styles.dayLabel}>
-                  {group.title} {'\u2022'} {group.items.length} {group.items.length === 1 ? 'Besuch' : 'Besuche'}
-                </Text>
-                {group.items.map((visit) => {
-                  const disabled = !visit.stampId;
-                  return (
-                    <Pressable
-                      key={visit.id}
-                      disabled={disabled}
-                      onPress={() => {
-                        if (visit.stampId) {
-                          router.push(`/stamps/${visit.stampId}` as never);
-                        }
-                      }}
-                      style={({ pressed }) => [styles.rowCard, pressed && !disabled && styles.pressed]}>
-                      {visit.heroImageUrl ? (
-                        <Image
-                          cachePolicy="disk"
-                          contentFit="cover"
-                          source={buildAuthenticatedImageSource(visit.heroImageUrl, accessToken, { width: 128 })}
-                          style={styles.rowArtwork}
-                        />
-                      ) : (
-                        <View style={styles.rowArtworkFallback} />
-                      )}
-                      <View style={styles.rowBody}>
-                        <Text style={styles.rowTitle}>
-                          {visit.stampNumber || '--'} {'\u2022'} {visit.stampName}
-                        </Text>
-                        <Text style={styles.rowSubtitle}>{formatVisitDate(visit.visitedAt)}</Text>
-                      </View>
-                      {!disabled ? <Feather color="#2e6b4b" name="chevron-right" size={18} /> : null}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ))
+            timelineDays
           ) : (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>Noch keine Besuche gespeichert.</Text>
@@ -655,8 +664,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   backButton: {
-    width: 34,
-    height: 34,
+    width: 48,
+    height: 48,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -696,7 +705,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   jumpButton: {
-    minHeight: 42,
+    minHeight: 48,
     borderRadius: 12,
     backgroundColor: '#f0e9dd',
     flexDirection: 'row',

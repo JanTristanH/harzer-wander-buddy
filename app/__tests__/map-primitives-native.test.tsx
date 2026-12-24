@@ -1,11 +1,12 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
-import { Image, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
-import MapView, { Marker } from '@/components/maps/map-primitives.native';
+import MapView, { Marker, Polyline } from '@/components/maps/map-primitives.native';
 
 let mockMapsBlocked = false;
 const mockRecord = jest.fn();
+jest.mock('@/lib/offline-map-storage', () => ({ listOfflineMaps: async () => [] }));
 jest.mock('@/lib/preview-diagnostics', () => ({
   get isPreviewMapBlocked() { return mockMapsBlocked; },
   recordPreviewEvent: (...args: unknown[]) => mockRecord(...args),
@@ -29,53 +30,55 @@ jest.mock('react-native-maps', () => {
 
 /* eslint-enable @typescript-eslint/no-require-imports */
 
+afterEach(() => jest.restoreAllMocks());
+
 const coordinate = { latitude: 51.8, longitude: 10.6 };
 const baseImage = { uri: 'normal-pin.png' };
 
-it('replaces images and custom children with the selected pin, and restores them on dismissal', () => {
+it('replaces images and custom children with the selected pin, and restores them on dismissal', async () => {
   const onPress = jest.fn();
   const props = { coordinate, image: baseImage, onPress, zIndex: 20, tracksViewChanges: false };
   const child = <View testID="group-number" />;
-  const view = render(<Marker {...props}>{child}</Marker>);
+  const view = await render(<Marker {...props}>{child}</Marker>);
   expect(view.getByTestId('group-number')).toBeTruthy();
-  view.rerender(<Marker {...props} selected>{child}</Marker>);
+  await view.rerender(<Marker {...props} selected>{child}</Marker>);
   const selected = view.getByTestId('native-marker');
   expect(selected.props.image).not.toEqual(baseImage);
   expect(selected.props.zIndex).toBeGreaterThan(10000);
   expect(selected.props.tracksViewChanges).toBe(false);
   expect(view.queryByTestId('group-number')).toBeNull();
-  fireEvent.press(selected);
+  await fireEvent.press(selected);
   expect(onPress).toHaveBeenCalledTimes(1);
-  view.rerender(<Marker {...props}>{child}</Marker>);
+  await view.rerender(<Marker {...props}>{child}</Marker>);
   expect(view.getByTestId('native-marker').props.image).toEqual(baseImage);
   expect(view.getByTestId('native-marker').props.zIndex).toBe(20);
   expect(view.getByTestId('group-number')).toBeTruthy();
 });
 
-it('uses tour accessibility selection and hides its badge until the stop is deselected', () => {
-  const view = render(<Marker coordinate={coordinate} selectionOverlay accessibilityState={{ selected: true }}>
+it('uses tour accessibility selection and hides its badge until the stop is deselected', async () => {
+  const view = await render(<Marker coordinate={coordinate} selectionOverlay accessibilityState={{ selected: true }}>
     <View testID="tour-order" />
   </Marker>);
   expect(view.queryByTestId('native-marker')).toBeNull();
-  view.rerender(<Marker coordinate={coordinate} selectionOverlay accessibilityState={{ selected: false }}>
+  await view.rerender(<Marker coordinate={coordinate} selectionOverlay accessibilityState={{ selected: false }}>
     <View testID="tour-order" />
   </Marker>);
   expect(view.getByTestId('tour-order')).toBeTruthy();
-  view.rerender(<Marker coordinate={coordinate} image={baseImage} accessibilityState={{ selected: true }} />);
+  await view.rerender(<Marker coordinate={coordinate} image={baseImage} accessibilityState={{ selected: true }} />);
   expect(view.getByTestId('native-marker').props.image).not.toEqual(baseImage);
 });
 
-it('does not create the native map or its markers when a preview Maps key is missing', () => {
+it('does not create the native map or its markers when a preview Maps key is missing', async () => {
   mockMapsBlocked = true;
-  const screen = render(<MapView testID="native-map"><Marker coordinate={coordinate} /></MapView>);
+  const screen = await render(<MapView testID="native-map"><Marker coordinate={coordinate} /></MapView>);
   expect(screen.getByText('Karte in dieser Preview nicht verfügbar')).toBeTruthy();
   expect(screen.queryByTestId('native-map')).toBeNull();
   expect(screen.queryByTestId('native-marker')).toBeNull();
   expect(mockRecord).toHaveBeenCalledWith('map.blocked_missing_key');
 });
 
-it('keeps the group label and notice visible on a selected stamp', () => {
-  const view = render(<Marker coordinate={coordinate} selected noticeBadge pinType="special">
+it('keeps the group label and notice visible on a selected stamp', async () => {
+  const view = await render(<Marker coordinate={coordinate} selected noticeBadge pinType="special">
     <View testID="group-number" />
   </Marker>);
   expect(view.getByTestId('group-number')).toBeTruthy();
@@ -83,13 +86,47 @@ it('keeps the group label and notice visible on a selected stamp', () => {
   expect(view.getByTestId('native-marker').props.image).toBeUndefined();
 });
 
-it('enlarges the parking bitmap on selection and restores it on dismissal', () => {
+it('enlarges the parking bitmap on selection and restores it on dismissal', async () => {
   const props = { coordinate, image: baseImage, pinType: 'parking' as const };
-  const view = render(<Marker {...props} selected />);
+  const view = await render(<Marker {...props} selected />);
   expect(view.getByTestId('native-marker').props.image).toBeUndefined();
-  const image = view.UNSAFE_getByType(Image);
+  const image = view.container.queryAll((node) => Boolean(node.props.source))[0];
   expect(image.props.source).toEqual(baseImage);
   expect(image.props.style).toMatchObject({ width: 54 });
-  view.rerender(<Marker {...props} />);
+  await view.rerender(<Marker {...props} />);
   expect(view.getByTestId('native-marker').props.image).toEqual(baseImage);
+});
+
+// On iOS, a marker that moves its siblings makes React Native reset their native frames.
+it.each([
+  ['image', 0, { image: baseImage }],
+  ['image with notice', 56, { image: baseImage, noticeBadge: true }],
+  ['selected', 66, { image: baseImage, selected: true }],
+  ['selected group', 66, { selected: true, children: <View /> }],
+  ['group', 56, { children: <View /> }],
+  ['tour badge', 62, { appendOnly: 62, children: <View /> }],
+  ['external place', 0, { pinType: undefined, pinColor: '#8d5f34' }],
+])('takes up no space in an append-only list: %s', async (_name, height, props) => {
+  const view = await render(<Marker coordinate={coordinate} pinType="regular" appendOnly {...props} />);
+  const marker = view.getByTestId('native-marker');
+  const style = StyleSheet.flatten(marker.props.style);
+  expect(style).toMatchObject({ position: 'static', alignSelf: 'flex-start' });
+  expect(Number(style.height) + Number(style.marginBottom)).toBe(0);
+  expect(style.height).toBe(height);
+});
+
+it('keeps the layout of append-only markers on Android', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  const view = await render(<Marker coordinate={coordinate} pinType="regular" appendOnly><View /></Marker>);
+  expect(StyleSheet.flatten(view.getByTestId('native-marker').props.style) ?? {}).toEqual({});
+});
+
+// React Native lists static children first, so a mixed list would insert new markers before the lines.
+it('positions lines like append-only markers on iOS only', async () => {
+  const line = <Polyline testID="line" coordinates={[coordinate]} />;
+  const view = await render(line);
+  expect(StyleSheet.flatten(view.getByTestId('line').props.style)).toMatchObject({ position: 'static', height: 0 });
+  await view.unmount();
+  jest.replaceProperty(Platform, 'OS', 'android');
+  expect(StyleSheet.flatten((await render(line)).getByTestId('line').props.style) ?? {}).toEqual({});
 });

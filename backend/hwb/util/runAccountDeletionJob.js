@@ -1,5 +1,5 @@
 // Cloud Run Job entrypoint: no HTTP listener and no dependence on service traffic.
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const cds = require('@sap/cds');
 const { deletionConfigured, processAccountDeletions } = require('../srv/account-privacy');
 
