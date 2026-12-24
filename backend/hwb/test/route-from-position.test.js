@@ -1,14 +1,17 @@
 const assert = require('node:assert/strict');
-const { before, test } = require('node:test');
+const { before, beforeEach, test } = require('node:test');
 const cds = require('@sap/cds/lib');
 
 // Google is always mocked: these tests must never cause real requests.
-const google = { routes: null };
+const measured = { status: 'OK', results: [{ elevation: 500 }, { elevation: 620 }, { elevation: 580 }] };
+const google = { routes: null, elevation: measured, elevationRequests: 0 };
 require('node-fetch');
 require.cache[require.resolve('node-fetch')].exports = { default: async url => ({
-  json: async () => url.startsWith('https://routes.googleapis.com/')
-    ? { routes: google.routes }
-    : { status: 'OK', results: [{ elevation: 500 }, { elevation: 620 }, { elevation: 580 }] },
+  json: async () => {
+    if (url.startsWith('https://routes.googleapis.com/')) return { routes: google.routes };
+    google.elevationRequests += 1;
+    return google.elevation;
+  },
 }) };
 
 cds.env.requires.auth = {
@@ -37,21 +40,53 @@ before(async () => {
   await INSERT.into('hwb.db.ParkingSpots').entries({ ID: parkingId, name: 'Torfhaus', latitude: '51.835', longitude: '10.5' });
 });
 
+const walkingRoute = [{
+  duration: '4860s',
+  distanceMeters: 5400,
+  polyline: { geoJsonLinestring: { coordinates: [[10.5, 51.8], [10.52, 51.82], [10.5, 51.835]] } },
+}];
+const walkingResult = {
+  distanceMeters: 5400, durationSeconds: 4860, elevationGainMeters: 120, elevationLossMeters: 40, isStraightLine: false,
+};
+const withoutElevation = { ...walkingResult, elevationGainMeters: null, elevationLossMeters: null };
+
+beforeEach(() => Object.assign(google, { routes: walkingRoute, elevation: measured, elevationRequests: 0 }));
+
 test('a calculated walking route is not marked as straight line', async () => {
-  google.routes = [{
-    duration: '4860s',
-    distanceMeters: 5400,
-    polyline: { geoJsonLinestring: { coordinates: [[10.5, 51.8], [10.52, 51.82], [10.5, 51.835]] } },
-  }];
-  assert.deepEqual(await routeFromPosition(), {
-    distanceMeters: 5400, durationSeconds: 4860, elevationGainMeters: 120, elevationLossMeters: 40, isStraightLine: false,
-  });
+  assert.deepEqual(await routeFromPosition(), walkingResult);
+  assert.equal(google.elevationRequests, 1);
 });
 
-test('without a walking route the straight line is marked and released clients keep every known field', async () => {
+test('a flat walking route reports a measured elevation of 0 m', async () => {
+  google.elevation = { status: 'OK', results: [{ elevation: 500 }, { elevation: 500 }] };
+  assert.deepEqual(await routeFromPosition(), { ...walkingResult, elevationGainMeters: 0, elevationLossMeters: 0 });
+});
+
+test('a walking route arrives without elevation when Google fails or has no data', async () => {
+  google.elevation = { status: 'UNKNOWN_ERROR' };
+  assert.deepEqual(await routeFromPosition(), withoutElevation);
+  google.elevation = { status: 'OK', results: [] };
+  assert.deepEqual(await routeFromPosition(), withoutElevation);
+  assert.equal(google.elevationRequests, 2);
+});
+
+test('a walking route arrives without elevation when the monthly limit is reached', async t => {
+  const previous = process.env.GOOGLE_MAPS_MONTHLY_ELEVATION_LIMIT;
+  t.after(() => {
+    if (previous === undefined) delete process.env.GOOGLE_MAPS_MONTHLY_ELEVATION_LIMIT;
+    else process.env.GOOGLE_MAPS_MONTHLY_ELEVATION_LIMIT = previous;
+  });
+  process.env.GOOGLE_MAPS_MONTHLY_ELEVATION_LIMIT = '0';
+  assert.deepEqual(await routeFromPosition(), withoutElevation);
+  assert.equal(google.elevationRequests, 0);
+});
+
+test('a straight line keeps its distance and never requests elevation', async () => {
   google.routes = [];
+  google.elevation = { status: 'UNKNOWN_ERROR' };
   const { distanceMeters, durationSeconds, ...rest } = await routeFromPosition();
   assert.ok(distanceMeters > 3880 && distanceMeters < 3900, String(distanceMeters));
   assert.equal(typeof durationSeconds, 'number');
-  assert.deepEqual(rest, { elevationGainMeters: 120, elevationLossMeters: 40, isStraightLine: true });
+  assert.deepEqual(rest, { elevationGainMeters: null, elevationLossMeters: null, isStraightLine: true });
+  assert.equal(google.elevationRequests, 0);
 });

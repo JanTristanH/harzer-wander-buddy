@@ -100,9 +100,10 @@ service api @(requires: 'authenticated-user') {
     type RouteToStampFromPositionResult {
         distanceMeters      : Integer64;
         durationSeconds     : Integer64;
+        // null when unknown, always for a straight line.
         elevationGainMeters : Integer64;
         elevationLossMeters : Integer64;
-        // No walking route found: all values describe the straight line.
+        // No walking route found: distance and duration describe the straight line.
         isStraightLine      : Boolean;
     };
 
