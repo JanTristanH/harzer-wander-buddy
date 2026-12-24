@@ -207,6 +207,9 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
       <OfflineMapContext.Provider value={registry}>
         {start ? <MapLibreMap
           ref={map}
+          // The default SurfaceView cuts a hole into the Android window. The hole outlives the view, so
+          // after returning to the online map the edges of the whole app stayed black or gray.
+          androidView="texture"
           mapStyle={mapStyle}
           style={StyleSheet.absoluteFill}
           attribution={false} logo={false} compass={false}
