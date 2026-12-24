@@ -1393,16 +1393,19 @@ async function getRouteToStampFromPosition(req) {
     return null;
   }
 
+  const isStraightLine = resolvedRoute === fallbackRoute;
   let elevationResult;
-  try {
-    elevationResult = await addElevationProfileToTravelTime({
-      positionString: mapPolyLineToPositionString(resolvedRoute.polyline.geoJsonLinestring.coordinates)
-    });
-  } catch (error) {
-    if (!(error instanceof GoogleMapsBudgetExceeded)) {
-      console.error('getRouteToStampFromPosition elevation calculation failed:', error);
-      req.error(502, 'Unable to calculate elevation metrics.');
-      return null;
+  // Elevation costs a Google request and says nothing about a walk along a straight line.
+  if (!isStraightLine) {
+    try {
+      elevationResult = await addElevationProfileToTravelTime({
+        positionString: mapPolyLineToPositionString(resolvedRoute.polyline.geoJsonLinestring.coordinates)
+      });
+    } catch (error) {
+      // The route is still useful without elevation, so it is returned either way.
+      if (!(error instanceof GoogleMapsBudgetExceeded)) {
+        console.error('getRouteToStampFromPosition elevation calculation failed:', error);
+      }
     }
   }
 
@@ -1412,11 +1415,15 @@ async function getRouteToStampFromPosition(req) {
   return {
     distanceMeters: Number.isFinite(distanceMeters) ? Math.round(distanceMeters) : 0,
     durationSeconds: Number.isFinite(durationSeconds) ? Math.round(durationSeconds) : 0,
-    elevationGainMeters: elevationResult ? Math.round(Number(elevationResult.elevationGain ?? 0)) : null,
-    elevationLossMeters: elevationResult ? Math.round(Number(elevationResult.elevationLoss ?? 0)) : null,
-    // Clients released before this field still read the estimates above, so they stay.
-    isStraightLine: resolvedRoute === fallbackRoute
+    // null means unknown; 0 is a measured value.
+    elevationGainMeters: roundedOrNull(elevationResult?.elevationGain),
+    elevationLossMeters: roundedOrNull(elevationResult?.elevationLoss),
+    isStraightLine
   };
+}
+
+function roundedOrNull(value) {
+  return Number.isFinite(value) ? Math.round(value) : null;
 }
 
 function buildFallbackRouteFromPosition(pointA, pointB) {

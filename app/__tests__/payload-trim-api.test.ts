@@ -66,6 +66,20 @@ describe('OData payload trimming', () => {
     expect(await load(known)).toEqual(known);
   });
 
+  it('keeps unknown elevation of a walking route apart from a measured 0 m', async () => {
+    const load = (elevation: object) => {
+      global.fetch = jest.fn(async () =>
+        jsonResponse({ distanceMeters: 5400, durationSeconds: 4860, ...elevation, isStraightLine: false })) as typeof fetch;
+      return fetchRouteToStampFromPosition('access-token', { stampId: 'torfhaus', latitude: 51.8, longitude: 10.5 });
+    };
+    const unknown = { distanceMeters: 5400, durationSeconds: 4860, elevationGainMeters: null, elevationLossMeters: null };
+
+    expect(await load({ elevationGainMeters: null, elevationLossMeters: null })).toEqual(unknown);
+    expect(await load({})).toEqual(unknown);
+    expect(await load({ elevationGainMeters: 0, elevationLossMeters: 0 }))
+      .toEqual({ ...unknown, elevationGainMeters: 0, elevationLossMeters: 0 });
+  });
+
   it('selects only needed Tour2TravelTime and travelTime fields in fetchTourPath', async () => {
     const fetchMock = jest.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse({ value: [] })
