@@ -21,6 +21,7 @@ import MapView, {
 } from '@/components/maps/map-primitives';
 import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
 import { buildRouteDirectionArrows, buildTourRouteSegments, findSharedRouteSections, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
+import { BuddyColors } from '@/constants/theme';
 import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
 import { geometry } from '@/lib/map-marker-style';
 import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
@@ -38,9 +39,9 @@ const ORDER_BADGE_TRACKS_VIEW_CHANGES_MS = 250;
 
 export function usePlannerColors() {
   return {
-    background: '#f5f3ee', surface: '#ffffff', text: '#1e2a1e',
-    secondary: '#596553', accent: '#2e6b4b', button: '#2e6b4b',
-    soft: '#e6eee4', border: '#c7d2c3',
+    background: '#f5f3ee', surface: '#ffffff', text: BuddyColors.titleText,
+    secondary: BuddyColors.hint, accent: BuddyColors.link, button: BuddyColors.primary,
+    soft: BuddyColors.selected, border: '#c7d2c3',
   };
 }
 

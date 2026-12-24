@@ -1,18 +1,23 @@
-import { KeyboardScrollView, MapSearchResults, useKeyboardHeight } from '@/components/keyboard-viewport';
+import { MapSearchResults, useKeyboardHeight } from '@/components/keyboard-viewport';
 import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
 import { geometry } from '@/lib/map-marker-style';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
-import { AppColors, BuddyColors, Fonts, Layout } from '@/constants/theme';
+import { BuddyColors, Fonts, Layout } from '@/constants/theme';
+import { TourHeader } from '@/components/tour-header';
+import { ROUTE_ORDER_BADGE_COLOR } from '@/components/tour-planner-ui';
 import TourScreen from '@/components/tour-screen';
+import { TourSheet, type TourSheetRef } from '@/components/tour-sheet';
+import { TourStopRow } from '@/components/tour-stop-row';
+import { formatRouteOrder } from '@/lib/tour-automation';
+import { insertStop, isRoundTrip, nearestStops, planTourInsertion, straightLineKm, suggestTourName } from '@/lib/tour-editing';
 import { formatDistance, formatDuration, formatElevation, formatRouteLeg } from '@/lib/tour-leg-format';
-import { buildGoogleMapsDirectionsUrl, buildTourShareUrl } from '@/lib/tour-links';
+import { buildGoogleMapsDirectionsUrl } from '@/lib/tour-links';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { parseActiveNotices } from '@/lib/stamp-notices';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as ExpoLinking from 'expo-linking';
 import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -26,24 +31,18 @@ import {
   Pressable,
   Animated as RNAnimated,
   Easing as RNEasing,
-  Share,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
-  type TextInputInstance,
-  type ViewInstance,
 } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import MapView, { Marker, Polyline, type MapViewRef, type Region } from '@/components/maps/map-primitives';
-import { TourGpxExport } from '@/components/tour-gpx-export';
 import { GroupSelector } from '@/components/group-selector';
-import { IconSwap } from '@/components/ui/feedback';
 import { SkeletonBlock } from '@/components/skeleton';
-import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import {
   HttpStatusError,
   NEW_TOUR_DEFAULT_NAME,
@@ -68,7 +67,6 @@ import {
   isNetworkUnavailableError,
   requireOnlineForWrite,
 } from '@/lib/offline-write';
-import { useWindowInsets } from '@/lib/window-insets';
 import {
   useDeleteTourMutation,
   useMapDataQuery,
@@ -76,7 +74,7 @@ import {
   useUpdateTourByPOIListMutation,
   useUpdateTourNameMutation,
 } from '@/lib/queries';
-import { BuddyBackdrop } from '@/components/page-shell';
+import { BuddyBackdrop, PageButton } from '@/components/page-shell';
 
 const HARZ_REGION: Region = {
   latitude: 51.7544,
@@ -97,8 +95,12 @@ const MAX_ZOOM_DELTA = 1.2;
 const CAMERA_MIN_ZOOM = 2;
 const CAMERA_MAX_ZOOM = 19;
 const FOCUS_TARGET_DELTA = 0.08;
+// A tapped marker only moves the map when it is hard to see where it lies.
+const OVERVIEW_DELTA = 0.12;
+const SELECTION_CARD_SHARE = 0.72;
 // Bar offset, search field and gap above the result list in the fullscreen map.
-const SEARCH_RESULTS_TOP = 10 + 48 + 8;
+const SEARCH_BAR_TOP = 10;
+const SEARCH_RESULTS_TOP = SEARCH_BAR_TOP + 48 + 8;
 const SEARCH_RESULT_LIMIT = 5;
 const REMOTE_SEARCH_DEBOUNCE_MS = 350;
 const POI_AUTOSAVE_DEBOUNCE_MS = 300;
@@ -115,7 +117,6 @@ const MARKER_Z_INDEX_PARKING_SELECTED_BADGE = 14;
 const DIGITS_ONLY_PATTERN = /^\d+$/;
 const STAMP_TOKEN_PATTERN = /\b(?:[A-Za-z]{1,3}\d{1,4}|\d{1,4}[A-Za-z]{1,3}|\d{1,4}|[A-Za-z]{1,3})\b/g;
 const STAMP_TOKEN_IGNORED = new Set(['P', 'POI']);
-const METRIC_VALUE_LINE_HEIGHT = 16;
 
 type Coordinate = {
   latitude: number;
@@ -185,87 +186,6 @@ type MarkerRenderState = {
   baseKey: string;
   overlayKey: string;
 };
-
-type RollingMetricValueProps = {
-  value: string;
-  textStyle?: React.ComponentProps<typeof Text>['style'];
-};
-
-function RollingMetricValue({ value, textStyle }: RollingMetricValueProps) {
-  const [currentValue, setCurrentValue] = useState(value);
-  const [nextValue, setNextValue] = useState<string | null>(null);
-  const transitionProgress = useRef(new RNAnimated.Value(0)).current;
-  const isFirstRenderRef = useRef(true);
-  const transitionAnimationRef = useRef<RNAnimated.CompositeAnimation | null>(null);
-
-  useEffect(() => {
-    return () => {
-      transitionAnimationRef.current?.stop();
-      transitionProgress.stopAnimation();
-    };
-  }, [transitionProgress]);
-
-  useEffect(() => {
-    if (isFirstRenderRef.current) {
-      isFirstRenderRef.current = false;
-      setCurrentValue(value);
-      return;
-    }
-
-    if (value === currentValue) {
-      return;
-    }
-
-    transitionAnimationRef.current?.stop();
-    transitionProgress.stopAnimation();
-    transitionProgress.setValue(0);
-    setNextValue(value);
-
-    const animation = RNAnimated.timing(transitionProgress, {
-      toValue: 1,
-      duration: 240,
-      easing: RNEasing.out(RNEasing.cubic),
-      useNativeDriver: true,
-    });
-    transitionAnimationRef.current = animation;
-    animation.start(({ finished }) => {
-      if (!finished) {
-        return;
-      }
-
-      setCurrentValue(value);
-      setNextValue(null);
-      transitionProgress.setValue(0);
-    });
-  }, [currentValue, transitionProgress, value]);
-
-  if (nextValue === null) {
-    return (
-      <View style={styles.metricInlineRollContainer}>
-        <Text style={[styles.cardLine, styles.metricValueText, textStyle]}>{currentValue}</Text>
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.metricInlineRollContainer}>
-      <RNAnimated.View
-        style={{
-          transform: [
-            {
-              translateY: transitionProgress.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0, -METRIC_VALUE_LINE_HEIGHT],
-              }),
-            },
-          ],
-        }}>
-        <Text style={[styles.cardLine, styles.metricValueText, textStyle]}>{currentValue}</Text>
-        <Text style={[styles.cardLine, styles.metricValueText, textStyle]}>{nextValue}</Text>
-      </RNAnimated.View>
-    </View>
-  );
-}
 
 type PopMetricValueProps = {
   value: string;
@@ -358,7 +278,7 @@ function PopMetricValue({ value, numericValue, textStyle }: PopMetricValueProps)
   return (
     <RNAnimated.Text
       style={[
-        styles.cardLine,
+        styles.metrics,
         styles.metricValueText,
         textStyle,
         {
@@ -419,29 +339,13 @@ function getReadableHttpErrorMessage(error: HttpStatusError) {
 }
 
 
-function formatAlphabeticOrder(position: number) {
-  if (!Number.isFinite(position) || position <= 0) {
-    return '?';
-  }
-
-  let value = Math.floor(position);
-  let label = '';
-  while (value > 0) {
-    value -= 1;
-    label = String.fromCharCode(65 + (value % 26)) + label;
-    value = Math.floor(value / 26);
-  }
-
-  return label;
-}
-
 function resolveRouteOrderLabel(positions: number[]) {
   const labels = Array.from(
     new Set(
       [...positions]
         .filter((position) => Number.isFinite(position) && position > 0)
         .sort((left, right) => left - right)
-        .map((position) => formatAlphabeticOrder(position))
+        .map((position) => formatRouteOrder(position))
     )
   );
 
@@ -723,21 +627,6 @@ function extractStampToken(value?: string | null) {
   return tokenWithDigits ?? tokens[0];
 }
 
-function haversineDistanceKm(from: Coordinate, to: Coordinate) {
-  const toRad = (degrees: number) => (degrees * Math.PI) / 180;
-  const earthRadiusKm = 6371;
-  const deltaLat = toRad(to.latitude - from.latitude);
-  const deltaLng = toRad(to.longitude - from.longitude);
-  const a =
-    Math.sin(deltaLat / 2) * Math.sin(deltaLat / 2) +
-    Math.cos(toRad(from.latitude)) *
-      Math.cos(toRad(to.latitude)) *
-      Math.sin(deltaLng / 2) *
-      Math.sin(deltaLng / 2);
-
-  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
 function arraysEqual(left: string[], right: string[]) {
   if (left.length !== right.length) {
     return false;
@@ -926,7 +815,7 @@ function resolveMapItemImageSource(
   return buildAuthenticatedImageSource(imageUrl, accessToken, { width: 128 });
 }
 
-function ClassicTourEditor() {
+function TourEditor() {
   const router = useRouter();
   const { accessToken, canPerformWrites, isOffline, logout } = useAuth();
   const claims = useIdTokenClaims<{ sub?: string }>();
@@ -934,7 +823,6 @@ function ClassicTourEditor() {
   const currentUserId = claims?.sub;
   const normalizedCurrentUserId = normalizeUserId(currentUserId);
   const insets = useSafeAreaInsets();
-  const windowInsets = useWindowInsets();
   const params = useLocalSearchParams<{ id?: string | string[]; edit?: string | string[] }>();
   const tourId = Array.isArray(params.id) ? params.id[0] : params.id;
   const editParam = Array.isArray(params.edit) ? params.edit[0] : params.edit;
@@ -951,11 +839,11 @@ function ClassicTourEditor() {
   // Stable across renders; depending on the whole mutation object re-created the
   // autosave chain on every status change and retried failed saves endlessly.
   const updateTourMutateAsync = updateTourMutation.mutateAsync;
+  const updateTourNameMutateAsync = updateTourNameMutation.mutateAsync;
 
   const [draftPoiIds, setDraftPoiIds] = useState<string[]>([]);
   const [lastPersistedPoiIds, setLastPersistedPoiIds] = useState<string[]>([]);
   const [hasInitialized, setHasInitialized] = useState(false);
-  const tapStart = useRef<{ pageX: number; pageY: number } | null>(null);
   const [selectedMapItemId, setSelectedMapItemId] = useState<string | null>(null);
   const [selectedExternalPlace, setSelectedExternalPlace] = useState<ExternalPlaceSearchCandidate | null>(null);
   const [poiSearchQuery, setPoiSearchQuery] = useState('');
@@ -965,8 +853,7 @@ function ClassicTourEditor() {
   const [remoteSearchError, setRemoteSearchError] = useState<string | null>(null);
   const [isMapReady, setIsMapReady] = useState(false);
   const [routeRegion, setRouteRegion] = useState(HARZ_REGION);
-  const [routeMapHeight, setRouteMapHeight] = useState(350);
-  const [mapTopBarHeight, setMapTopBarHeight] = useState(112);
+  const [routeMapHeight, setRouteMapHeight] = useState(0);
   const [mapCenter, setMapCenter] = useState<Coordinate>({
     latitude: HARZ_REGION.latitude,
     longitude: HARZ_REGION.longitude,
@@ -980,20 +867,17 @@ function ClassicTourEditor() {
   const [livePathEntries, setLivePathEntries] = useState<TourPathEntry[]>([]);
   const [lastSaveErrorCode, setLastSaveErrorCode] = useState<403 | 404 | 422 | null>(null);
   const [blockingErrorCode, setBlockingErrorCode] = useState<403 | 404 | null>(null);
-  const [isMapFullscreen, setIsMapFullscreen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [finishRequested, setFinishRequested] = useState(false);
-  const [isSaveSuccessToastVisible, setIsSaveSuccessToastVisible] = useState(false);
-  const [isViewOverflowOpen, setIsViewOverflowOpen] = useState(false);
   const [isRemoveVisitDialogOpen, setIsRemoveVisitDialogOpen] = useState(false);
   const [tourNameDraft, setTourNameDraft] = useState('');
   const [tracksOverlayViewChanges, setTracksOverlayViewChanges] = useState(true);
-  const [showPoiAddedFeedback, setShowPoiAddedFeedback] = useState(false);
+  // Earlier stop lists of this editing session, newest last, with what changed them.
+  const [undoStack, setUndoStack] = useState<{ poiIds: string[]; label: string }[]>([]);
+  const lastChange = undoStack[undoStack.length - 1];
 
   const mapRef = useRef<MapViewRef | null>(null);
-  const tourSearchInputRef = useRef<TextInputInstance | null>(null);
-  const tourMapFullscreenButtonRef = useRef<ViewInstance | null>(null);
-  const openedFromSearchRef = useRef(false);
+  const sheetRef = useRef<TourSheetRef | null>(null);
   const hasAppliedAutoStartEditModeRef = useRef(false);
   const regionRef = useRef<Region>(HARZ_REGION);
   const activeSaveRequestIdRef = useRef(0);
@@ -1002,33 +886,15 @@ function ClassicTourEditor() {
   const lastPersistedPoiIdsRef = useRef<string[]>([]);
   const poiAutosaveDebounceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchBlurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const didFitEmptyEditorRef = useRef(false);
+  const didInitialFitRef = useRef(false);
   const searchFitSignatureRef = useRef('');
-  useEffect(() => { didFitEmptyEditorRef.current = false; }, [tourId]);
+  useEffect(() => { didInitialFitRef.current = false; }, [tourId]);
   const isAutoSaveRunningRef = useRef(false);
   const wasEditModeRef = useRef(false);
   const renameDebounceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const overlayTracksViewChangesTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const poiAddedFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const poiAddedFeedbackProgress = useRef(new RNAnimated.Value(1)).current;
-  const tourMetricsGlowProgress = useRef(new RNAnimated.Value(0)).current;
-  const saveToastResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const previousSaveStatusRef = useRef<SaveStatus>('idle');
-  const addPoiButtonScale = useSharedValue(1);
-  const addPoiButtonAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: addPoiButtonScale.value }],
-  }));
-  const shouldShowTourMetricsGlow = isEditMode && (saveStatus === 'saving' || updateTourMutation.isPending);
-  const tourMetricsGlowTranslateX = useMemo(
-    () =>
-      tourMetricsGlowProgress.interpolate({
-        inputRange: [0, 1],
-        outputRange: [-140, 360],
-      }),
-    [tourMetricsGlowProgress]
-  );
 
-  // The keyboard lies over the fullscreen map, so the search has to know how much it covers.
+  // The keyboard lies over the map, so the search has to know how much it covers.
   const keyboardHeight = useKeyboardHeight();
 
   // The keyboard would otherwise stay open and cover the details of the selected point.
@@ -1041,75 +907,6 @@ function ClassicTourEditor() {
     if (Platform.OS !== 'web') Keyboard.dismiss();
   }, []);
 
-  const openMapFullscreen = useCallback(() => {
-    setIsMapFullscreen(true);
-  }, []);
-
-  const closeMapFullscreen = useCallback(() => {
-    if (Platform.OS === 'web') {
-      tourSearchInputRef.current?.blur();
-      setIsSearchFocused(false);
-      setIsMapFullscreen(false);
-      tourMapFullscreenButtonRef.current?.focus();
-      return;
-    }
-    leaveSearch();
-    setIsMapFullscreen(false);
-  }, [leaveSearch]);
-
-  // Android ignores the keyboard request of `autoFocus`: the modal's window cannot take input yet,
-  // and nothing reports when it can (`onShow` is too early). So ask again until the keyboard is there.
-  useEffect(() => {
-    if (Platform.OS !== 'android' || !isMapFullscreen || !openedFromSearchRef.current) return;
-    openedFromSearchRef.current = false;
-    let checksLeft = 6;
-    let asked = false;
-    let timeout: ReturnType<typeof setTimeout>;
-    const checkAgain = () => {
-      timeout = setTimeout(() => {
-        const input = tourSearchInputRef.current;
-        if (!input?.isFocused()) return; // The user already left the search.
-        if (!Keyboard.isVisible()) {
-          input.blur(); // Focusing a focused field does nothing.
-          input.focus();
-          asked = true;
-        } else if (asked) return; // Before that, it is the closing keyboard of the window below.
-        if (--checksLeft > 0) checkAgain();
-      }, 250);
-    };
-    checkAgain();
-    return () => clearTimeout(timeout);
-  }, [isMapFullscreen]);
-
-  useEffect(() => {
-    if (Platform.OS !== 'web' || !isMapFullscreen) return;
-    const focusFrame = requestAnimationFrame(() => tourSearchInputRef.current?.focus());
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closeMapFullscreen();
-      } else if (event.key === 'Tab') {
-        const card = document.querySelector('[data-testid="tour-map-card"]');
-        const controls = Array.from(card?.querySelectorAll<HTMLElement>('button, input, a[href], [tabindex="0"]') ?? [])
-          .filter((element) => !element.hasAttribute('disabled') && element.getClientRects().length > 0);
-        const first = controls[0];
-        const last = controls[controls.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last?.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first?.focus();
-        }
-      }
-    };
-    document.addEventListener('keydown', closeOnEscape, true);
-    return () => {
-      cancelAnimationFrame(focusFrame);
-      document.removeEventListener('keydown', closeOnEscape, true);
-    };
-  }, [closeMapFullscreen, isMapFullscreen]);
-
   useEffect(() => {
     if (!tourId) {
       return;
@@ -1121,8 +918,8 @@ function ClassicTourEditor() {
     setLastSaveErrorCode(null);
     setSaveStatus('idle');
     setRouteSaveError(null);
-    setIsSaveSuccessToastVisible(false);
     setIsEditMode(false);
+    setUndoStack([]);
     setSelectedExternalPlace(null);
     setRemoteSearchResults([]);
     setRemoteSearchError(null);
@@ -1139,100 +936,20 @@ function ClassicTourEditor() {
       clearTimeout(renameDebounceTimeoutRef.current);
       renameDebounceTimeoutRef.current = null;
     }
-    if (poiAddedFeedbackTimeoutRef.current) {
-      clearTimeout(poiAddedFeedbackTimeoutRef.current);
-      poiAddedFeedbackTimeoutRef.current = null;
-    }
-    if (saveToastResetTimeoutRef.current) {
-      clearTimeout(saveToastResetTimeoutRef.current);
-      saveToastResetTimeoutRef.current = null;
-    }
     if (searchBlurTimeoutRef.current) {
       clearTimeout(searchBlurTimeoutRef.current);
       searchBlurTimeoutRef.current = null;
     }
-    poiAddedFeedbackProgress.stopAnimation();
-    poiAddedFeedbackProgress.setValue(1);
-    tourMetricsGlowProgress.stopAnimation();
-    tourMetricsGlowProgress.setValue(0);
-    setShowPoiAddedFeedback(false);
-    addPoiButtonScale.value = 1;
-  }, [addPoiButtonScale, poiAddedFeedbackProgress, tourId, tourMetricsGlowProgress]);
+  }, [tourId]);
 
   useEffect(() => {
     return () => {
-      if (poiAddedFeedbackTimeoutRef.current) {
-        clearTimeout(poiAddedFeedbackTimeoutRef.current);
-        poiAddedFeedbackTimeoutRef.current = null;
-      }
       if (searchBlurTimeoutRef.current) {
         clearTimeout(searchBlurTimeoutRef.current);
         searchBlurTimeoutRef.current = null;
       }
-      if (saveToastResetTimeoutRef.current) {
-        clearTimeout(saveToastResetTimeoutRef.current);
-        saveToastResetTimeoutRef.current = null;
-      }
-      poiAddedFeedbackProgress.stopAnimation();
-      tourMetricsGlowProgress.stopAnimation();
     };
-  }, [poiAddedFeedbackProgress, tourMetricsGlowProgress]);
-
-  useEffect(() => {
-    if (saveStatus === 'saved' && previousSaveStatusRef.current !== 'saved') {
-      if (isSaveSuccessToastVisible) {
-        setIsSaveSuccessToastVisible(false);
-        if (saveToastResetTimeoutRef.current) {
-          clearTimeout(saveToastResetTimeoutRef.current);
-          saveToastResetTimeoutRef.current = null;
-        }
-        saveToastResetTimeoutRef.current = setTimeout(() => {
-          saveToastResetTimeoutRef.current = null;
-          setIsSaveSuccessToastVisible(true);
-        }, 0);
-      } else {
-        setIsSaveSuccessToastVisible(true);
-      }
-    }
-
-    previousSaveStatusRef.current = saveStatus;
-  }, [isSaveSuccessToastVisible, saveStatus]);
-
-  useEffect(() => {
-    // Feedback belongs to the selected point and the current editing session.
-    if (poiAddedFeedbackTimeoutRef.current) {
-      clearTimeout(poiAddedFeedbackTimeoutRef.current);
-      poiAddedFeedbackTimeoutRef.current = null;
-    }
-    poiAddedFeedbackProgress.stopAnimation();
-    poiAddedFeedbackProgress.setValue(1);
-    setShowPoiAddedFeedback(false);
-    addPoiButtonScale.value = 1;
-  }, [addPoiButtonScale, isEditMode, poiAddedFeedbackProgress, selectedMapItemId]);
-
-  useEffect(() => {
-    if (!shouldShowTourMetricsGlow) {
-      tourMetricsGlowProgress.stopAnimation();
-      tourMetricsGlowProgress.setValue(0);
-      return;
-    }
-
-    tourMetricsGlowProgress.setValue(0);
-    const animation = RNAnimated.loop(
-      RNAnimated.timing(tourMetricsGlowProgress, {
-        toValue: 1,
-        duration: 1100,
-        easing: RNEasing.linear,
-        useNativeDriver: true,
-      })
-    );
-    animation.start();
-
-    return () => {
-      animation.stop();
-      tourMetricsGlowProgress.stopAnimation();
-    };
-  }, [shouldShowTourMetricsGlow, tourMetricsGlowProgress]);
+  }, []);
 
   const originalPoiIds = useMemo(() => derivePoiSequence(data?.path ?? []), [data?.path]);
 
@@ -1489,7 +1206,7 @@ function ClassicTourEditor() {
 
       options.push({
         draftIndex: index,
-        orderLabel: formatAlphabeticOrder(index + 1),
+        orderLabel: formatRouteOrder(index + 1),
       });
     });
 
@@ -1507,29 +1224,14 @@ function ClassicTourEditor() {
 
     return resolveRouteOrderLabel(positions);
   }, [draftPoiStats.positionsById, selectedMapItem]);
-  const selectedStampNumber = getStampNumber(selectedMapItem);
   const selectedMapItemImageSource = useMemo<ExpoImageSource | null>(
     () => resolveMapItemImageSource(selectedMapItem?.imageUrl, accessToken),
     [accessToken, selectedMapItem?.imageUrl]
-  );
-  const routeLocationValues = useMemo(
-    () =>
-      draftPoiIds
-        .map((poiId) => mapItemById.get(poiId.toLowerCase()))
-        .filter((item): item is TourMapItem => Boolean(item))
-        .map((item) => `${item.latitude},${item.longitude}`),
-    [draftPoiIds, mapItemById]
-  );
-  const mapsDirectionsUrl = useMemo(
-    () => buildGoogleMapsDirectionsUrl(routeLocationValues),
-    [routeLocationValues]
   );
   const routeLegMetricsByArrivalIndex = useMemo(
     () => buildLegMetricsByArrivalIndex(draftPoiIds, livePathEntries),
     [draftPoiIds, livePathEntries]
   );
-  const showDeferredTourSections = !hasInitialized && isFetching;
-
   useEffect(() => {
     if (isEditMode && selectedItemVisitOptions.length > 1) {
       return;
@@ -1537,6 +1239,33 @@ function ClassicTourEditor() {
 
     setIsRemoveVisitDialogOpen(false);
   }, [isEditMode, selectedItemVisitOptions.length]);
+
+  const draftCoordinates = useMemo(
+    () => draftPoiIds.map((poiId) => mapItemById.get(poiId.toLowerCase()) ?? null),
+    [draftPoiIds, mapItemById]
+  );
+  const isLoop = isRoundTrip(draftPoiIds);
+  // Continue from the last stop; a round trip continues before its return.
+  const lastDraftStop = draftCoordinates[draftCoordinates.length - (isLoop ? 2 : 1)] ?? null;
+  const isEmptyDraft = draftPoiIds.length === 0;
+  // An empty tour offers starting points, parking included, around the visible map centre.
+  const suggestionAnchor = selectedExternalPlace ?? (isEmptyDraft ? mapCenter : lastDraftStop);
+  const nearbyStamps = useMemo(
+    () => suggestionAnchor
+      ? nearestStops(
+          allMapItems.filter((item) =>
+            (item.kind === 'open-stamp' || (isEmptyDraft && item.kind === 'parking')) &&
+            parseActiveNotices(item.activeNotices).length === 0),
+          suggestionAnchor,
+          draftPoiIds
+        )
+      : [],
+    [allMapItems, draftPoiIds, isEmptyDraft, suggestionAnchor]
+  );
+  const selectedInsertion = useMemo(
+    () => selectedMapItem ? planTourInsertion(draftPoiIds, draftCoordinates, selectedMapItem) : null,
+    [draftCoordinates, draftPoiIds, selectedMapItem]
+  );
 
   const resetDraftToPersistedState = useCallback(() => {
     queuedPoiIdsRef.current = null;
@@ -1546,6 +1275,7 @@ function ClassicTourEditor() {
       poiAutosaveDebounceTimeoutRef.current = null;
     }
     setDraftPoiIds(lastPersistedPoiIds);
+    setUndoStack([]);
     setLastSaveErrorCode(null);
     setRouteSaveError(null);
     setSaveStatus('idle');
@@ -1587,15 +1317,18 @@ function ClassicTourEditor() {
     }
 
     if (!canEnterEditMode) {
-      if (ownershipResolved) {
+      // Without a known owner nobody may edit, so only wait for the signed-in user.
+      if (normalizedCurrentUserId) {
         hasAppliedAutoStartEditModeRef.current = true;
+        router.setParams({ edit: '0' });
       }
       return;
     }
 
     handleEnterEditMode();
     hasAppliedAutoStartEditModeRef.current = true;
-  }, [canEnterEditMode, handleEnterEditMode, hasInitialized, ownershipResolved, shouldStartInEditMode]);
+    if (!canPerformWrites && !isUnfinishedNewTour) router.setParams({ edit: '0' });
+  }, [canEnterEditMode, canPerformWrites, handleEnterEditMode, hasInitialized, isUnfinishedNewTour, normalizedCurrentUserId, router, shouldStartInEditMode]);
   const exitEditMode = useCallback(() => {
     router.setParams({ edit: '0' });
     clearNewTourDraft(tourId);
@@ -1787,39 +1520,6 @@ function ClassicTourEditor() {
     updateTourMutation.isPending,
     updateTourNameMutation.isPending,
   ]);
-  const handleShareTour = useCallback(async () => {
-    if (!data?.tour?.ID) {
-      return;
-    }
-
-    const tourName = data.tour.name?.trim() || 'Tour';
-    const shareUrl = buildTourShareUrl(data.tour.ID, tourName);
-
-    try {
-      await Share.share({
-        message: `${tourName}\n${shareUrl}`,
-        title: tourName,
-        url: shareUrl,
-      });
-    } catch (nextError) {
-      Alert.alert('Teilen nicht moeglich', nextError instanceof Error ? nextError.message : 'Unknown error');
-    }
-  }, [data?.tour?.ID, data?.tour?.name]);
-  const handleStartWholeTour = useCallback(async () => {
-    if (!mapsDirectionsUrl) {
-      Alert.alert('Route kann nicht gestartet werden', 'Bitte mindestens zwei Punkte zur Tour hinzufügen.');
-      return;
-    }
-
-    try {
-      await ExpoLinking.openURL(mapsDirectionsUrl);
-    } catch (nextError) {
-      Alert.alert(
-        'Google Maps konnte nicht geoeffnet werden',
-        nextError instanceof Error ? nextError.message : 'Unknown error'
-      );
-    }
-  }, [mapsDirectionsUrl]);
   useEffect(() => {
     if (!isEditMode || canEnterEditMode) {
       return;
@@ -1849,7 +1549,7 @@ function ClassicTourEditor() {
           item,
           originalIndex,
           rank,
-          distanceKm: haversineDistanceKm(mapCenter, {
+          distanceKm: straightLineKm(mapCenter, {
             latitude: item.latitude,
             longitude: item.longitude,
           }),
@@ -1933,7 +1633,7 @@ function ClassicTourEditor() {
 
           const withDistance = places.map((place) => ({
             ...place,
-            distanceKm: haversineDistanceKm(mapCenter, {
+            distanceKm: straightLineKm(mapCenter, {
               latitude: place.latitude,
               longitude: place.longitude,
             }),
@@ -1973,9 +1673,8 @@ function ClassicTourEditor() {
   }, [accessToken, isOffline, isSearchFocused, logout, mapCenter, normalizedSearchQuery, poiSearchQuery]);
 
   useEffect(() => {
-    if (!isMapReady) return;
-    // Fit an empty editor once; later point changes preserve the user's map position.
-    if (isEditMode && (draftPoiIds.length > 0 || didFitEmptyEditorRef.current)) return;
+    // Fit once; later changes preserve the user's map position.
+    if (!isMapReady || !routeMapHeight || !hasInitialized || !allMapItems.length || didInitialFitRef.current) return;
 
     const coordinatesToFit =
       routeCoordinates.length > 0 || stopCoordinates.length > 0
@@ -1988,6 +1687,7 @@ function ClassicTourEditor() {
       return;
     }
 
+    didInitialFitRef.current = true;
     if (coordinatesToFit.length === 1) {
       const coordinate = coordinatesToFit[0];
       const nextRegion: Region = {
@@ -2002,15 +1702,15 @@ function ClassicTourEditor() {
       return;
     }
 
-    if (isEditMode) didFitEmptyEditorRef.current = true;
     mapRef.current.fitToCoordinates(coordinatesToFit, {
-      edgePadding: MAP_EDGE_PADDING,
+      // Native maps add the padding to their permanent mapPadding.
+      edgePadding: { ...MAP_EDGE_PADDING, bottom: Platform.OS === 'web' ? Math.min(350, Math.round(routeMapHeight * 0.52)) + 24 : 24 },
       animated: true,
     });
-  }, [allMapItems, draftPoiIds.length, isEditMode, isMapReady, routeCoordinates, stopCoordinates]);
+  }, [allMapItems, hasInitialized, isMapReady, routeCoordinates, routeMapHeight, stopCoordinates]);
 
   useEffect(() => {
-    if (!isMapFullscreen || !isMapReady || !isSearchFocused || !poiSearchQuery.trim() || mapItemsForRendering.length < 2) {
+    if (!isMapReady || !isSearchFocused || !poiSearchQuery.trim() || mapItemsForRendering.length < 2) {
       searchFitSignatureRef.current = '';
       return;
     }
@@ -2018,22 +1718,35 @@ function ClassicTourEditor() {
     // A long result list would leave no room and zoom far out, so it may cover some matches.
     // Google Maps rejects padding without room.
     const paddingRoom = Platform.OS === 'web' ? Infinity : Math.max(0, routeMapHeight - 200);
-    const signature = `${poiSearchQuery}:${mapTopBarHeight}:${keyboardHeight}:${paddingRoom}:${coordinates.map((point) => `${point.latitude},${point.longitude}`).join('|')}`;
+    const signature = `${poiSearchQuery}:${keyboardHeight}:${paddingRoom}:${coordinates.map((point) => `${point.latitude},${point.longitude}`).join('|')}`;
     if (searchFitSignatureRef.current === signature) return;
 
     const timeout = setTimeout(() => {
       if (!mapRef.current) return;
       searchFitSignatureRef.current = signature;
       // The keyboard covers the map, so keep the matches above it.
-      const bottom = Math.min(Math.max(windowInsets.bottom, keyboardHeight) + 64, paddingRoom);
-      const top = Math.min(windowInsets.top + 10 + mapTopBarHeight + 56, paddingRoom - bottom);
+      const bottom = Math.min(keyboardHeight + 64, paddingRoom);
+      const top = Math.min(SEARCH_RESULTS_TOP + 56, paddingRoom - bottom);
       mapRef.current.fitToCoordinates(coordinates, {
         edgePadding: { top, right: 80, bottom, left: 48 },
         animated: true,
       });
     }, 180);
     return () => clearTimeout(timeout);
-  }, [isMapFullscreen, isMapReady, isSearchFocused, keyboardHeight, mapItemsForRendering, mapTopBarHeight, poiSearchQuery, routeMapHeight, windowInsets.bottom, windowInsets.top]);
+  }, [isMapReady, isSearchFocused, keyboardHeight, mapItemsForRendering, poiSearchQuery, routeMapHeight]);
+
+  const showWholeRoute = useCallback(() => {
+    const coordinates = [...routeCoordinates, ...stopCoordinates];
+    if (coordinates.length < 2) return;
+    mapRef.current?.fitToCoordinates(coordinates, {
+      // Native maps add the padding to their permanent mapPadding.
+      edgePadding: {
+        top: SEARCH_RESULTS_TOP + 56, right: 72, left: 40,
+        bottom: Platform.OS === 'web' ? Math.min(350, Math.round(routeMapHeight * 0.52)) + 24 : 24,
+      },
+      animated: true,
+    });
+  }, [routeCoordinates, routeMapHeight, stopCoordinates]);
 
   const handleZoomBy = useCallback((factor: number) => {
     const map = mapRef.current;
@@ -2072,51 +1785,45 @@ function ClassicTourEditor() {
     })();
   }, []);
 
-  const focusMapItemOnMap = useCallback((item: TourMapItem, options?: { updateSearchQuery?: boolean }) => {
-    if (searchBlurTimeoutRef.current) {
-      clearTimeout(searchBlurTimeoutRef.current);
-      searchBlurTimeoutRef.current = null;
-    }
-
+  const moveMapTo = useCallback((coordinate: Coordinate, zoomIn: boolean) => {
+    const latitudeDelta = zoomIn ? Math.min(regionRef.current.latitudeDelta, FOCUS_TARGET_DELTA) : regionRef.current.latitudeDelta;
+    // Native maps centre above their mapPadding; the web map needs the sheet's share.
+    const sheetShare = Platform.OS === 'web' && routeMapHeight ? Math.min(350, routeMapHeight * 0.52) / routeMapHeight : 0;
     const nextRegion: Region = {
-      latitude: item.latitude,
-      longitude: item.longitude,
-      latitudeDelta: Math.min(regionRef.current.latitudeDelta, FOCUS_TARGET_DELTA),
-      longitudeDelta: Math.min(regionRef.current.longitudeDelta, FOCUS_TARGET_DELTA),
+      latitude: coordinate.latitude - latitudeDelta * sheetShare / 2,
+      longitude: coordinate.longitude,
+      latitudeDelta,
+      longitudeDelta: zoomIn ? Math.min(regionRef.current.longitudeDelta, FOCUS_TARGET_DELTA) : regionRef.current.longitudeDelta,
     };
+    regionRef.current = nextRegion;
+    setMapCenter({ latitude: coordinate.latitude, longitude: coordinate.longitude });
+    mapRef.current?.animateToRegion(nextRegion, 220);
+  }, [routeMapHeight]);
 
+  const focusMapItemOnMap = useCallback((item: TourMapItem, options?: { fromMap?: boolean }) => {
     setSelectedMapItemId(item.ID);
     setSelectedExternalPlace(null);
-    if (options?.updateSearchQuery) {
-      setPoiSearchQuery(item.name);
-    }
+    setPoiSearchQuery('');
     leaveSearch();
-    regionRef.current = nextRegion;
-    setMapCenter({ latitude: nextRegion.latitude, longitude: nextRegion.longitude });
-    mapRef.current?.animateToRegion(nextRegion, 220);
-  }, [leaveSearch]);
+    if (options?.fromMap) {
+      const { latitude, latitudeDelta } = regionRef.current;
+      const share = (latitude + latitudeDelta / 2 - item.latitude) / latitudeDelta;
+      // Keep the surroundings in place unless the selection card would cover the marker.
+      if (latitudeDelta <= OVERVIEW_DELTA) {
+        if (share > SELECTION_CARD_SHARE) moveMapTo(item, false);
+        return;
+      }
+    }
+    moveMapTo(item, true);
+  }, [leaveSearch, moveMapTo]);
 
   const focusExternalPlaceOnMap = useCallback((place: ExternalPlaceSearchCandidate) => {
-    if (searchBlurTimeoutRef.current) {
-      clearTimeout(searchBlurTimeoutRef.current);
-      searchBlurTimeoutRef.current = null;
-    }
-
-    const nextRegion: Region = {
-      latitude: place.latitude,
-      longitude: place.longitude,
-      latitudeDelta: Math.min(regionRef.current.latitudeDelta, FOCUS_TARGET_DELTA),
-      longitudeDelta: Math.min(regionRef.current.longitudeDelta, FOCUS_TARGET_DELTA),
-    };
-
     setSelectedMapItemId(null);
     setSelectedExternalPlace(place);
-    setPoiSearchQuery(place.name);
+    setPoiSearchQuery('');
     leaveSearch();
-    regionRef.current = nextRegion;
-    setMapCenter({ latitude: nextRegion.latitude, longitude: nextRegion.longitude });
-    mapRef.current?.animateToRegion(nextRegion, 220);
-  }, [leaveSearch]);
+    moveMapTo(place, true);
+  }, [leaveSearch, moveMapTo]);
 
   const openExternalPlaceInGoogleMaps = useCallback(async () => {
     if (!selectedExternalPlace) {
@@ -2350,117 +2057,119 @@ function ClassicTourEditor() {
     triggerAutoSave,
   ]);
 
-  const handleFinishEditMode = useCallback(() => {
-    if (!isEditMode || updateTourMutation.isPending || updateTourNameMutation.isPending) {
-      return;
+  const handleFinishEditMode = useCallback(async () => {
+    if (!isEditMode || !data) return;
+
+    if (hasPendingChanges) {
+      if (!canPerformWrites) {
+        Alert.alert('Offline', 'Tour kann nur online gespeichert werden.');
+        return;
+      }
+
+      const didSave = await performSave(draftPoiIds, { manual: true });
+      if (!didSave) return;
     }
 
-    void (async () => {
-      if (hasPendingChanges) {
-        if (!canPerformWrites) {
-          Alert.alert('Offline', 'Tour kann nur online gespeichert werden.');
-          return;
-        }
-
-        const didSave = await performSave(draftPoiIds, { manual: true });
-        if (!didSave) {
+    // Finishing does not blur the name field, so its autosave may still be waiting.
+    if (renameDebounceTimeoutRef.current) {
+      clearTimeout(renameDebounceTimeoutRef.current);
+      renameDebounceTimeoutRef.current = null;
+    }
+    const typedName = tourNameDraft.trim();
+    const isUnnamed = isUnfinishedNewTour && ['', NEW_TOUR_DEFAULT_NAME].includes(typedName);
+    const name = isUnnamed
+      ? suggestTourName(draftPoiIds, draftCoordinates.flatMap((item) => item && item.kind !== 'parking' ? [item.name] : []))
+      : typedName;
+    if (name && name !== data.tour.name) {
+      try {
+        await updateTourNameMutateAsync({ name });
+      } catch (nextError) {
+        // The route is saved; a failed suggestion only keeps the default name.
+        if (!isUnnamed) {
+          Alert.alert('Name konnte nicht gespeichert werden', nextError instanceof Error ? nextError.message : 'Unbekannter Fehler');
           return;
         }
       }
+    }
 
-      exitEditMode();
-    })();
+    exitEditMode();
   }, [
+    canPerformWrites,
+    data,
+    draftCoordinates,
     draftPoiIds,
     exitEditMode,
     hasPendingChanges,
     isEditMode,
-    canPerformWrites,
+    isUnfinishedNewTour,
     performSave,
-    updateTourMutation.isPending,
-    updateTourNameMutation.isPending,
+    tourNameDraft,
+    updateTourNameMutateAsync,
   ]);
 
-  // Blurring the name starts its autosave before the finish press arrives.
-  // Queue this intent rather than swallowing the first tap during that save.
+  // Wait for a running save, then finish. The request stays set until everything is stored,
+  // so the tour cannot be cancelled, and with it deleted, halfway.
+  const isFinishingRef = useRef(false);
   useEffect(() => {
-    if (!finishRequested || updateTourMutation.isPending || updateTourNameMutation.isPending) return;
-    setFinishRequested(false);
-    // A name error only blocks while that name is still unsaved; after going
-    // back to the saved name the stale mutation error must not swallow "Fertig".
-    const hasUnsavedNameError =
-      updateTourNameMutation.isError && Boolean(data) && tourNameDraft.trim() !== data?.tour.name;
-    if (!hasUnsavedNameError) handleFinishEditMode();
-  }, [data, finishRequested, handleFinishEditMode, tourNameDraft, updateTourMutation.isPending, updateTourNameMutation.isPending, updateTourNameMutation.isError]);
+    if (!finishRequested || isFinishingRef.current || updateTourMutation.isPending || updateTourNameMutation.isPending) return;
+    isFinishingRef.current = true;
+    void handleFinishEditMode().finally(() => {
+      isFinishingRef.current = false;
+      setFinishRequested(false);
+    });
+  }, [finishRequested, handleFinishEditMode, updateTourMutation.isPending, updateTourNameMutation.isPending]);
 
-  const triggerPoiAddedFeedback = useCallback(() => {
-    if (poiAddedFeedbackTimeoutRef.current) {
-      clearTimeout(poiAddedFeedbackTimeoutRef.current);
-      poiAddedFeedbackTimeoutRef.current = null;
-    }
+  const changeStops = useCallback((nextPoiIds: string[], label: string) => {
+    if (editingBlocked) return;
+    setUndoStack((current) => [...current, { poiIds: draftPoiIds, label }]);
+    setDraftPoiIds(nextPoiIds);
+  }, [draftPoiIds, editingBlocked]);
 
-    setShowPoiAddedFeedback(true);
-    poiAddedFeedbackProgress.stopAnimation();
-    poiAddedFeedbackProgress.setValue(1);
-    RNAnimated.timing(poiAddedFeedbackProgress, {
-      toValue: 0,
-      duration: 800,
-      useNativeDriver: false,
-    }).start();
-    addPoiButtonScale.value = 1;
-    addPoiButtonScale.value = withTiming(
-      0.97,
-      {
-        duration: 70,
-        easing: Easing.out(Easing.cubic),
-      },
-      (finished) => {
-        if (!finished) {
-          return;
-        }
+  const undoLastChange = useCallback(() => {
+    if (editingBlocked || !lastChange) return;
+    setDraftPoiIds(lastChange.poiIds);
+    setUndoStack((current) => current.slice(0, -1));
+  }, [editingBlocked, lastChange]);
 
-        addPoiButtonScale.value = withTiming(1, {
-          duration: 120,
-          easing: Easing.inOut(Easing.cubic),
-        });
-      }
-    );
-    poiAddedFeedbackTimeoutRef.current = setTimeout(() => {
-      poiAddedFeedbackTimeoutRef.current = null;
-      setShowPoiAddedFeedback(false);
-      poiAddedFeedbackProgress.stopAnimation();
-      poiAddedFeedbackProgress.setValue(1);
-    }, 800);
-
+  const addStop = useCallback((item: TourMapItem, index?: number) => {
+    if (editingBlocked) return;
+    const target = index ?? planTourInsertion(draftPoiIds, draftCoordinates, item).index;
+    changeStops(insertStop(draftPoiIds, target, item.ID), `${item.name} hinzugefügt`);
+    setSelectedMapItemId(null);
+    setSelectedExternalPlace(null);
     void triggerHaptic('poiAdded').catch(() => {
       // Ignore non-critical haptic errors to keep add-flow robust.
     });
-  }, [addPoiButtonScale, poiAddedFeedbackProgress]);
+  }, [changeStops, draftCoordinates, draftPoiIds, editingBlocked]);
 
-  const handleAppendSelectedPoi = useCallback(() => {
-    if (editingBlocked || !selectedMapItem) {
-      return;
-    }
+  // Suggestions and search results can lie outside the visible map.
+  const addStopAndShow = useCallback((item: TourMapItem) => {
+    setPoiSearchQuery('');
+    leaveSearch();
+    addStop(item);
+    moveMapTo(item, regionRef.current.latitudeDelta > OVERVIEW_DELTA);
+  }, [addStop, leaveSearch, moveMapTo]);
 
-    setDraftPoiIds((current) => [...current, selectedMapItem.ID]);
-    triggerPoiAddedFeedback();
-  }, [editingBlocked, selectedMapItem, triggerPoiAddedFeedback]);
+  const closeLoop = useCallback(() => {
+    if (draftPoiIds.length < 2) return;
+    changeStops([...draftPoiIds, draftPoiIds[0]], 'Rückweg zum Start hinzugefügt');
+  }, [changeStops, draftPoiIds]);
 
   const closeRemoveVisitDialog = useCallback(() => {
     setIsRemoveVisitDialogOpen(false);
   }, []);
 
+  const removePoiAtIndex = useCallback((index: number) => {
+    const name = mapItemById.get(draftPoiIds[index]?.toLowerCase() ?? '')?.name ?? 'Station';
+    changeStops(draftPoiIds.filter((_, currentIndex) => currentIndex !== index), `${name} entfernt`);
+  }, [changeStops, draftPoiIds, mapItemById]);
+
   const removeSelectedPoiVisitAtIndex = useCallback(
     (draftIndex: number) => {
-      if (editingBlocked) {
-        return;
-      }
-
-      setShowPoiAddedFeedback(false);
-      setDraftPoiIds((current) => current.filter((_, currentIndex) => currentIndex !== draftIndex));
+      removePoiAtIndex(draftIndex);
       closeRemoveVisitDialog();
     },
-    [closeRemoveVisitDialog, editingBlocked]
+    [closeRemoveVisitDialog, removePoiAtIndex]
   );
 
   const handleRemoveSelectedPoi = useCallback(() => {
@@ -2534,123 +2243,13 @@ function ClassicTourEditor() {
     await Linking.openURL(url);
   }
 
-  const openListItemDetailPage = useCallback(
-    (item?: TourMapItem) => {
-      if (!item) {
-        return;
-      }
-
-      openMapItemDetailPage(item);
-    },
-    [openMapItemDetailPage]
-  );
-
-  const movePoi = useCallback(
-    (index: number, direction: -1 | 1) => {
-      if (editingBlocked) {
-        return;
-      }
-
-      setDraftPoiIds((current) => {
-        const targetIndex = index + direction;
-        if (targetIndex < 0 || targetIndex >= current.length) {
-          return current;
-        }
-
-        const next = [...current];
-        const temp = next[targetIndex];
-        next[targetIndex] = next[index];
-        next[index] = temp;
-        return next;
-      });
-    },
-    [editingBlocked]
-  );
-
-  const removePoiAtIndex = useCallback(
-    (index: number) => {
-      if (editingBlocked) {
-        return;
-      }
-
-      setDraftPoiIds((current) => current.filter((_, currentIndex) => currentIndex !== index));
-    },
-    [editingBlocked]
-  );
-
-  const handleDeleteTour = useCallback(() => {
-    if (!canEnterEditMode || deleteTourMutation.isPending) {
-      return;
-    }
-
-    try {
-      requireOnlineForWrite(canPerformWrites, 'Touren können nur online geloescht werden.');
-    } catch (nextError) {
-      if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
-        return;
-      }
-
-      Alert.alert(
-        'Tour konnte nicht geloescht werden',
-        nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
-      );
-      return;
-    }
-
-    router.replace('/(tabs)/tours' as never);
-
-    void deleteTourMutation.mutateAsync().catch((nextError) => {
-      if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
-        return;
-      }
-
-      if (nextError instanceof HttpStatusError && nextError.status === 404) {
-        return;
-      }
-
-      Alert.alert(
-        'Tour konnte nicht geloescht werden',
-        nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
-      );
-    });
-  }, [canEnterEditMode, canPerformWrites, deleteTourMutation, router]);
-
-  const handleCloseViewOverflowMenu = useCallback(() => {
-    setIsViewOverflowOpen(false);
-  }, []);
-
-  const handleOpenViewOverflowMenu = useCallback(() => {
-    if (isEditMode) {
-      return;
-    }
-    setIsViewOverflowOpen(true);
-  }, [isEditMode]);
-
-  const handleConfirmDeleteTour = useCallback(() => {
-    handleCloseViewOverflowMenu();
-
-    const tourName = (data?.tour.name ?? 'Tour').trim() || 'Tour';
-
-    Alert.alert(
-      'Tour endgueltig loeschen?',
-      `Du bist dabei, die Tour "${tourName}" zu loeschen. Diese Aktion kann nicht rueckgaengig gemacht werden.`,
-      [
-        {
-          text: 'Abbrechen',
-          style: 'cancel',
-        },
-        {
-          text: 'Endgueltig loeschen',
-          style: 'destructive',
-          onPress: () => {
-            void handleDeleteTour();
-          },
-        },
-      ]
-    );
-  }, [data?.tour.name, handleCloseViewOverflowMenu, handleDeleteTour]);
+  const movePoi = useCallback((index: number, direction: -1 | 1) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= draftPoiIds.length) return;
+    const next = [...draftPoiIds];
+    [next[index], next[targetIndex]] = [next[targetIndex], next[index]];
+    changeStops(next, 'Reihenfolge geändert');
+  }, [changeStops, draftPoiIds]);
 
   const clearRenameDebounce = useCallback(() => {
     if (!renameDebounceTimeoutRef.current) {
@@ -2752,119 +2351,102 @@ function ClassicTourEditor() {
     };
   }, [clearRenameDebounce, data, editingBlocked, handleSubmitRename, isEditMode, tourNameDraft]);
 
-  if (!tourId) {
-    return (
-      <SafeAreaView style={styles.safeArea}>
-        <BuddyBackdrop />
-        <View style={styles.centered}>
-          <Text style={styles.errorTitle}>Tour-ID fehlt</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   const tourMetrics = liveTourMetrics ?? (data ? createLiveTourMetrics(data.tour) : null);
+  const isLoading = Boolean(tourId) && ((isPending && !data) || (Boolean(data) && (!tourMetrics || (!hasInitialized && isFetching))));
 
-  if ((isPending && !data) || !tourMetrics) {
+  if (!tourId || !data || !tourMetrics || error || isLoading) {
     return (
       <SafeAreaView style={styles.safeArea}>
         <BuddyBackdrop />
-        <View style={styles.loadingContainer}>
-          <View style={styles.loadingHeaderRow}>
-            <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={handleBackPress} style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-              <Feather color="#1e2a1e" name="arrow-left" size={16} />
-            </Pressable>
-            <SkeletonBlock height={34} radius={12} tone="strong" width="56%" />
-          </View>
-
-          <View style={styles.loadingCard}>
-            <SkeletonBlock height={18} radius={9} tone="strong" width="42%" />
-            <SkeletonBlock height={12} radius={6} width="86%" />
-            <SkeletonBlock height={12} radius={6} width="78%" />
-            <SkeletonBlock height={12} radius={6} width="68%" />
-          </View>
-
-          <View style={styles.loadingMapCard}>
-            <SkeletonBlock height={236} radius={18} width="100%" />
-          </View>
-
-          <View style={styles.loadingCard}>
-            <SkeletonBlock height={18} radius={9} tone="strong" width="48%" />
-            <View style={styles.loadingPathRow}>
-              <SkeletonBlock height={18} radius={9} width={18} />
-              <View style={styles.loadingPathCopy}>
-                <SkeletonBlock height={14} radius={7} width="58%" />
-                <SkeletonBlock height={12} radius={6} width="72%" />
-              </View>
+        <View style={styles.column}>
+          <TourHeader title="Tour planen" backLabel="Zurück" onBack={handleBackPress} />
+          {isLoading ? (
+            <View accessibilityLabel="Tour wird geladen" style={styles.loading}>
+              <SkeletonBlock height={280} radius={24} width="100%" />
+              <SkeletonBlock height={26} radius={12} tone="strong" width="62%" />
+              <SkeletonBlock height={16} radius={8} width="44%" />
+              <SkeletonBlock height={48} radius={16} width="100%" />
+              <SkeletonBlock height={48} radius={16} width="100%" />
             </View>
-            <View style={styles.loadingPathRow}>
-              <SkeletonBlock height={18} radius={9} width={18} />
-              <View style={styles.loadingPathCopy}>
-                <SkeletonBlock height={14} radius={7} width="46%" />
-                <SkeletonBlock height={12} radius={6} width="66%" />
-              </View>
+          ) : (
+            <View style={styles.centered}>
+              <Text style={styles.errorTitle}>{tourId ? 'Tour konnte nicht geladen werden' : 'Tour-ID fehlt'}</Text>
+              {tourId ? <Text style={styles.errorBody}>{error?.message || 'Keine Daten verfügbar.'}</Text> : null}
             </View>
-          </View>
-
-          <Text style={styles.helperText}>Lade Tourdetails...</Text>
+          )}
         </View>
       </SafeAreaView>
     );
   }
 
-  if (!data || error) {
-    return (
-      <SafeAreaView style={styles.safeArea}>
-        <BuddyBackdrop />
-        <View style={styles.centered}>
-          <Text style={styles.errorTitle}>Tour konnte nicht geladen werden</Text>
-          <Text style={styles.errorBody}>{error?.message || 'Keine Daten verfügbar.'}</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  function clearMapSelection() {
+  const clearMapSelection = () => {
     setSelectedMapItemId(null);
     setSelectedExternalPlace(null);
-  }
+  };
 
-  // Observe taps without claiming the responder from inputs, buttons or the scroll view.
-  function beginTap({ nativeEvent }: { nativeEvent: { pageX: number; pageY: number } }) {
-    tapStart.current = { pageX: nativeEvent.pageX, pageY: nativeEvent.pageY };
-  }
+  const showSearchPopover =
+    isSearchFocused &&
+    (localSearchResults.length > 0 ||
+      remoteSearchResults.length > 0 ||
+      isRemoteSearchLoading ||
+      remoteSearchError !== null ||
+      (isOffline && normalizedSearchQuery.length > 0));
+  const cancelNewTourDisabled = deleteTourMutation.isPending || finishRequested;
+  const finishDisabled =
+    !canPerformWrites || updateTourMutation.isPending || deleteTourMutation.isPending || finishRequested || isDiscardQueued;
+  const hasRoute = draftPoiIds.length >= 2;
+  const stampLabel = (item: Pick<TourMapItem, 'name'> & Partial<TourMapItem>) => {
+    const stampNumber = item.kind ? getStampNumber(item as TourMapItem) : null;
+    return `${stampNumber && /\d/.test(stampNumber) ? `#${stampNumber} · ` : ''}${item.name}`;
+  };
+  const saveLabel = isRouteUpdating || saveStatus === 'saving' || saveStatus === 'pending'
+    ? 'Wird gespeichert …'
+    : routeSaveError ? 'Nicht gespeichert' : saveStatus === 'saved' ? 'Gespeichert' : undefined;
+  const warning = blockingErrorCode === 403
+    ? { title: 'Bearbeitung gesperrt', body: 'Diese Tour gehört nicht zum aktuellen Benutzer.' }
+    : blockingErrorCode === 404
+      ? { title: 'Tour nicht mehr vorhanden', body: 'Die Tour wurde entfernt oder ist nicht mehr verfügbar.' }
+      : lastSaveErrorCode === 422
+        ? { title: 'Route unvollständig', body: 'Die Route kann mit dieser Reihenfolge nicht vollständig berechnet werden. Bitte Reihenfolge oder Punkte anpassen.' }
+        : routeSaveError && !updateTourMutation.isPending
+          ? { title: 'Speichern fehlgeschlagen', body: routeSaveError.message || 'Die Tour konnte nicht gespeichert werden. Bitte später erneut versuchen.' }
+          : null;
 
-  function cancelTap() {
-    tapStart.current = null;
-  }
+  const renderNearbyStamps = (title: string) => nearbyStamps.length > 0 && !editingBlocked ? (
+    <View style={styles.nearby}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.nearbyList}>
+        {nearbyStamps.map((item) => (
+          <View key={item.ID} style={styles.nearbyCard}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${stampLabel(item)} auf der Karte zeigen`}
+              onPress={() => focusMapItemOnMap(item)}
+              style={({ pressed }) => [styles.nearbyCopy, pressed && styles.pressed]}>
+              <Text numberOfLines={1} style={styles.nearbyTitle}>{stampLabel(item)}</Text>
+              <Text style={styles.nearbyMeta}>{formatStraightLineDistance(item.distanceKm)}</Text>
+            </Pressable>
+            <AddStopButton name={item.name} onPress={() => addStopAndShow(item)} />
+          </View>
+        ))}
+      </ScrollView>
+    </View>
+  ) : null;
 
-  function finishTap({ nativeEvent }: { nativeEvent: { pageX: number; pageY: number } }) {
-    const start = tapStart.current;
-    cancelTap();
-    if (start && Math.hypot(nativeEvent.pageX - start.pageX, nativeEvent.pageY - start.pageY) < 10) {
-      clearMapSelection();
-    }
-  }
-
-  const outsideTapHandlers = Platform.OS === 'web'
-    ? { onPointerDown: beginTap, onPointerUp: finishTap, onPointerCancel: cancelTap }
-    : { onTouchStart: beginTap, onTouchEnd: finishTap, onTouchCancel: cancelTap };
-
-  const renderTourMap = (isFullscreen: boolean) => (
+  const renderMap = (sheetHeight: number) => (
     <View
       testID="tour-map-card"
-      {...(Platform.OS === 'web' ? { onPointerUp: cancelTap } : { onTouchEnd: cancelTap })}
-      role={Platform.OS === 'web' && isFullscreen ? 'dialog' : undefined}
-      aria-modal={Platform.OS === 'web' && isFullscreen ? true : undefined}
-      accessibilityLabel={isFullscreen ? 'Tourkarte' : undefined}
       onLayout={(event) => setRouteMapHeight(event.nativeEvent.layout.height)}
-      style={[styles.mapCard, isEditMode && draftPoiIds.length === 0 && styles.emptyMapCard, isFullscreen && styles.mapCardFullscreen,
-        Platform.OS === 'web' && isFullscreen && styles.mapCardWebFullscreen]}>
+      style={styles.map}>
       <MapView
-        attributionPlacement="bottom-right"
+        controlsAtTop
+        mapPadding={{ top: 0, right: 0, bottom: sheetHeight, left: 0 }}
         ref={mapRef}
         initialRegion={routeRegion}
-        scrollWheelZoomEnabled={isFullscreen}
         onMapReady={() => setIsMapReady(true)}
         onPress={(event) => {
           if ('action' in event.nativeEvent && event.nativeEvent.action === 'marker-press') {
@@ -2902,16 +2484,17 @@ function ClassicTourEditor() {
             anchor={{ x: 0.5, y: 1 }}
             coordinate={state.coordinate}
             noticeBadge={parseActiveNotices(state.item.activeNotices).length > 0}
-            image={state.baseImage}
+            image={Platform.OS === 'web' && state.overlayKind === 'badge' ? undefined : state.baseImage}
             pinType={state.item.kind === 'parking' ? 'parking' : state.item.stampType}
             {...(Platform.OS === 'web' ? {
               selected: normalizedSelectedMapItemId === state.id.toLowerCase(),
-              pinColor: geometry.colors[state.baseImageKind],
-              children: <Text>{state.baseImageLabel}</Text>,
+              // The web map draws no overlay badges, so stops of the tour carry their order in the pin.
+              pinColor: state.overlayKind === 'badge' ? BuddyColors.titleText : geometry.colors[state.baseImageKind],
+              children: <Text>{state.overlayKind === 'badge' ? state.routeOrderLabel : state.baseImageLabel}</Text>,
             } : {})}
             accessibilityLabel={`${state.item.markerLabel} • ${state.item.name}${parseActiveNotices(state.item.activeNotices).length ? ". Aktuelle Sperrung oder Meldung" : ""}`}
             key={state.baseKey}
-            onPress={() => focusMapItemOnMap(state.item)}
+            onPress={() => focusMapItemOnMap(state.item, { fromMap: true })}
             tracksViewChanges={false}
             appendOnly
             zIndex={markerBaseZIndex(state.kind)}
@@ -2942,21 +2525,18 @@ function ClassicTourEditor() {
         })}
 
         {markerRenderStates.map((state) => {
-          if (state.overlayKind !== 'badge') {
+          if (state.overlayKind !== 'badge' || Platform.OS === 'web') {
             return null;
           }
 
           const isSelected = normalizedSelectedMapItemId === state.id.toLowerCase();
-          if (Platform.OS === 'web' && isSelected) {
-            return null;
-          }
 
           return (
             <Marker
               anchor={{ x: 0.5, y: 1 }}
               coordinate={state.coordinate}
               key={`${state.overlayKey}:badge:${state.routeOrderLabel ?? '--'}`}
-              onPress={() => focusMapItemOnMap(state.item)}
+              onPress={() => focusMapItemOnMap(state.item, { fromMap: true })}
               tracksViewChanges={tracksOverlayViewChanges}
               accessibilityState={{ selected: isSelected }}
               selectionOverlay
@@ -2984,93 +2564,71 @@ function ClassicTourEditor() {
         </AppendOnlyMapChildren>
       </MapView>
 
-      <View
-        onLayout={({ nativeEvent }) => {
-          const height = Math.ceil(nativeEvent.layout.height);
-          setMapTopBarHeight((current) => current === height ? current : height);
-        }}
-        style={[styles.mapTopBar, isFullscreen && { top: windowInsets.top + 10 }]}>
-        <View style={styles.mapTopControlsRow}>
-          <View style={styles.mapSearchWrap}>
-            <Feather color="#6d7d6e" name="search" size={14} />
-            <ClearableSearchInput
-              ref={tourSearchInputRef}
-              autoFocus={isFullscreen}
-              onBlur={() => {
-                if (searchBlurTimeoutRef.current) {
-                  clearTimeout(searchBlurTimeoutRef.current);
-                }
+      <View pointerEvents="box-none" style={styles.mapOverlay}>
+        <View style={styles.search}>
+          <Feather color={BuddyColors.placeholder} name="search" size={18} />
+          <ClearableSearchInput
+            onBlur={() => {
+              if (searchBlurTimeoutRef.current) {
+                clearTimeout(searchBlurTimeoutRef.current);
+              }
 
-                searchBlurTimeoutRef.current = setTimeout(() => {
-                  setIsSearchFocused(false);
-                  searchBlurTimeoutRef.current = null;
-                }, 140);
-              }}
-              onChangeText={setPoiSearchQuery}
-              onFocus={() => {
-                if (searchBlurTimeoutRef.current) {
-                  clearTimeout(searchBlurTimeoutRef.current);
-                  searchBlurTimeoutRef.current = null;
-                }
+              searchBlurTimeoutRef.current = setTimeout(() => {
+                setIsSearchFocused(false);
+                searchBlurTimeoutRef.current = null;
+              }, 140);
+            }}
+            onChangeText={setPoiSearchQuery}
+            onFocus={() => {
+              if (searchBlurTimeoutRef.current) {
+                clearTimeout(searchBlurTimeoutRef.current);
+                searchBlurTimeoutRef.current = null;
+              }
 
-                setIsSearchFocused(true);
-                clearMapSelection();
-                if (!isFullscreen) {
-                  openedFromSearchRef.current = true;
-                  openMapFullscreen();
-                }
-              }}
-              accessibilityLabel="Tourpunkte suchen"
-              placeholder="Punkte auf der Karte suchen"
-              placeholderTextColor="#7b8776"
-              style={styles.mapSearchInput}
-              value={poiSearchQuery}
-            />
-          </View>
-
-          <Pressable
-            ref={tourMapFullscreenButtonRef}
-            accessibilityRole="button"
-            accessibilityLabel={isFullscreen ? 'Tourkarte im Vollbild schließen' : 'Tourkarte im Vollbild öffnen'}
-            onPress={isFullscreen ? closeMapFullscreen : openMapFullscreen}
-            style={({ pressed }) => [styles.mapFullscreenButton, pressed && styles.pressed]}>
-            <IconSwap color="#2e3a2e" name={isFullscreen ? 'minimize-2' : 'maximize-2'} size={16} />
-          </Pressable>
+              setIsSearchFocused(true);
+              clearMapSelection();
+            }}
+            onSubmitEditing={() => {
+              if (localSearchResults[0]) focusMapItemOnMap(localSearchResults[0]);
+            }}
+            accessibilityLabel="Tourpunkte suchen"
+            placeholder="Stempel, Parkplatz oder Ort suchen"
+            placeholderTextColor={BuddyColors.placeholder}
+            returnKeyType="search"
+            style={styles.searchInput}
+            value={poiSearchQuery}
+          />
         </View>
 
         {showSearchPopover ? (
-          <View style={[styles.searchResultsPopover, Platform.OS !== 'web' && isFullscreen && {
-            maxHeight: Math.max(120, routeMapHeight - Math.max(windowInsets.bottom, keyboardHeight) - windowInsets.top - SEARCH_RESULTS_TOP - 12),
+          <View style={[styles.searchResults, {
+            maxHeight: Math.max(120, routeMapHeight - Math.max(keyboardHeight, insets.bottom) - SEARCH_RESULTS_TOP - 12),
           }]}>
             <MapSearchResults>
             {isOffline ? (
               <Text style={styles.searchStatusText}>Offline: nur lokale Treffer werden angezeigt.</Text>
             ) : null}
             {localSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Kartenpunkte</Text> : null}
-            {localSearchResults.map((item) => {
-              const stampNumber = getStampNumber(item);
-              return (
+            {localSearchResults.map((item) => (
+              <View key={item.ID} style={styles.searchResultRow}>
                 <Pressable
-                  key={item.ID}
-                  onPress={() => focusMapItemOnMap(item, { updateSearchQuery: true })}
-                  style={({ pressed }) => [styles.searchResultRow, pressed && styles.pressed]}>
-                  <Text numberOfLines={1} style={styles.searchResultTitle}>
-                    {stampNumber ? `#${stampNumber} · ${item.name}` : item.name}
-                  </Text>
+                  accessibilityRole="button"
+                  onPress={() => focusMapItemOnMap(item)}
+                  style={({ pressed }) => [styles.searchResultCopy, pressed && styles.pressed]}>
+                  <Text numberOfLines={1} style={styles.searchResultTitle}>{stampLabel(item)}</Text>
                   <StampNoticeBadge value={item.activeNotices} />
-                  <SearchResultMeta
-                    label={`${stampNumber ? `Stempel ${stampNumber} • ` : ''}${item.typeLabel}`}
-                    distanceKm={item.distanceKm}
-                  />
+                  <SearchResultMeta label={item.typeLabel} distanceKm={item.distanceKm} />
                 </Pressable>
-              );
-            })}
+                {editingBlocked ? null : <AddStopButton name={item.name} onPress={() => addStopAndShow(item)} />}
+              </View>
+            ))}
             {remoteSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Orte</Text> : null}
             {remoteSearchResults.map((place) => (
               <Pressable
+                accessibilityRole="button"
                 key={`external:${place.placeId}`}
                 onPress={() => focusExternalPlaceOnMap(place)}
-                style={({ pressed }) => [styles.searchResultRow, pressed && styles.pressed]}>
+                style={({ pressed }) => [styles.searchResultRow, styles.searchResultCopy, pressed && styles.pressed]}>
                 <Text numberOfLines={1} style={styles.searchResultTitle}>
                   {place.name}
                 </Text>
@@ -3085,1606 +2643,453 @@ function ClassicTourEditor() {
             ) : null}
             </MapSearchResults>
           </View>
-        ) : null}
-        {isEditMode && (selectedExternalPlace || (!selectedMapItem && draftPoiIds.length === 0)) ? (
-          <Text testID="tour-map-instruction" style={styles.externalSearchHint}>
-            {selectedExternalPlace ? 'Externe Orte dienen zur Orientierung. Füge Stempel oder Parkplätze als Tourpunkte hinzu.' : 'Stempel auswählen und „Zur Tour hinzufügen“ antippen.'}
-          </Text>
-        ) : null}
-        {isRouteUpdating && !showSearchPopover ? (
-          <View
-            testID="tour-route-updating"
-            accessibilityLiveRegion="polite"
-            accessibilityRole="progressbar"
-            accessibilityLabel="Route wird aktualisiert"
-            style={styles.routeUpdatingPill}>
-            <ActivityIndicator color={BuddyColors.primary} size="small" />
-            <Text style={styles.routeUpdatingLabel}>Route wird aktualisiert …</Text>
-          </View>
-        ) : null}
-      </View>
-
-      {routeSegments.length > 0 && !selectedMapItem ? (
-        <View pointerEvents="none" style={[styles.routeLegend, isFullscreen && { bottom: windowInsets.bottom + 24 }]}>
-          {(['walk', 'drive'] as const).filter((mode) => routeSegments.some((segment) => segment.mode === mode)).map((mode) => (
-            <View key={mode} style={styles.routeLegendItem}>
-              <Feather name="arrow-right" color={TOUR_ROUTE_STYLES[mode].color} size={18} />
-              <Text style={styles.routeLegendLabel}>{TOUR_ROUTE_STYLES[mode].label}</Text>
-            </View>
-          ))}
-          {sharedRouteSections.length > 0 ? (
-            <View style={styles.routeLegendItem}>
-              <Feather name="repeat" color="#4d5b4d" size={16} />
-              <Text style={styles.routeLegendLabel}>Hin- und Rückweg auf gleicher Strecke</Text>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-
-      <View style={[styles.mapZoomControls, { top: (isFullscreen ? windowInsets.top + 10 : 12) + mapTopBarHeight + 12 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Tourkarte vergrößern" onPress={() => handleZoomBy(0.65)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
-          <Text style={styles.zoomButtonLabel}>+</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Tourkarte verkleinern" onPress={() => handleZoomBy(1.55)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
-          <Text style={styles.zoomButtonLabel}>−</Text>
-        </Pressable>
-      </View>
-
-      {selectedMapItem ? (
-        <View style={[styles.mapBottomSheet, isFullscreen && { bottom: windowInsets.bottom + 12 }]}>
-          <Pressable
-            onPress={openSelectedItemDetailPage}
-            style={({ pressed }) => [styles.mapBottomInfoTap, pressed && styles.pressed]}>
-            <View style={styles.mapBottomInfoRow}>
-              {selectedMapItemImageSource ? (
-                <Image cachePolicy="disk" source={selectedMapItemImageSource} style={styles.mapBottomArtwork} />
-              ) : (
-                <LinearGradient
-                  colors={getMapItemGradientColors(selectedMapItem.kind)}
-                  style={styles.mapBottomArtwork}
-                />
-              )}
-              <View style={styles.mapBottomInfoCopy}>
-                <Text numberOfLines={1} style={styles.mapBottomTitle}>
-                  {`${selectedStampNumber ? `#${selectedStampNumber} · ` : ''}${selectedMapItem.name}`}
-                </Text>
-                <StampNoticeBadge value={selectedMapItem.activeNotices} />
-                <Text numberOfLines={1} style={styles.mapBottomMeta}>
-                  {`${selectedRouteOrderLabel ? `Besuch ${selectedRouteOrderLabel} • ` : ''}${selectedStampNumber ? `Stempel ${selectedStampNumber} • ` : ''}${selectedMapItem.typeLabel}`}
-                </Text>
-              </View>
-              <View style={styles.pathActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Navigation starten"
-                  onPress={() => handleStartNavigation(selectedMapItem)}
-                  style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-                  >
-                  <Feather color="#2e3a2e" name="navigation" size={22} />
-                </Pressable>
-                <Feather color="#4d5b4d" name="chevron-right" size={22} />
-              </View>
-            </View>
-          </Pressable>
-          {isEditMode ? (
-            <View style={styles.mapBottomActionRow}>
-              <Animated.View style={[styles.mapBottomActionButton, addPoiButtonAnimatedStyle]}>
-                <Pressable
-                  disabled={editingBlocked}
-                  accessibilityRole="button"
-                  accessibilityLabel={selectedItemInTourCount > 0 ? 'Nochmals hinzufügen' : 'Zur Tour hinzufügen'}
-                  onPress={handleAppendSelectedPoi}
-                  style={({ pressed }) => [
-                    styles.addButton,
-                    styles.mapBottomActionButtonFill,
-                    editingBlocked && styles.addButtonDisabled,
-                    pressed && !editingBlocked && styles.pressed,
-                  ]}>
-                  <Text style={styles.addButtonLabel}>
-                    {showPoiAddedFeedback
-                      ? 'Hinzugefügt'
-                      : selectedItemInTourCount > 0
-                        ? 'Nochmals hinzufügen'
-                        : 'Zur Tour hinzufügen'}
-                  </Text>
-                  {showPoiAddedFeedback ? (
-                    <View style={styles.addFeedbackTimerTrack}>
-                      <RNAnimated.View
-                        style={[
-                          styles.addFeedbackTimerBar,
-                          {
-                            width: poiAddedFeedbackProgress.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: ['0%', '100%'],
-                            }),
-                          },
-                        ]}
-                      />
+        ) : (
+          <View pointerEvents="box-none" style={styles.mapControls}>
+            <View pointerEvents="none" style={styles.mapHints}>
+              {isRouteUpdating ? (
+                <View
+                  testID="tour-route-updating"
+                  accessibilityLiveRegion="polite"
+                  accessibilityRole="progressbar"
+                  accessibilityLabel="Route wird aktualisiert"
+                  style={[styles.mapHint, styles.mapHintRow]}>
+                  <ActivityIndicator color={BuddyColors.primary} size="small" />
+                  <Text style={styles.mapHintLabel}>Route wird aktualisiert …</Text>
+                </View>
+              ) : null}
+              {routeSegments.length > 0 ? (
+                <View style={styles.mapHint}>
+                  {(['walk', 'drive'] as const).filter((mode) => routeSegments.some((segment) => segment.mode === mode)).map((mode) => (
+                    <View key={mode} style={styles.mapHintRow}>
+                      <Feather name="arrow-right" color={TOUR_ROUTE_STYLES[mode].color} size={16} />
+                      <Text style={styles.mapHintLabel}>{TOUR_ROUTE_STYLES[mode].label}</Text>
+                    </View>
+                  ))}
+                  {sharedRouteSections.length > 0 ? (
+                    <View style={styles.mapHintRow}>
+                      <Feather name="repeat" color={BuddyColors.body} size={14} />
+                      <Text style={styles.mapHintLabel}>Hin und zurück</Text>
                     </View>
                   ) : null}
-                </Pressable>
-              </Animated.View>
-
-              {selectedItemInTourCount > 0 ? (
-                <Pressable
-                  disabled={editingBlocked}
-                  accessibilityRole="button"
-                  accessibilityLabel="Aus Tour entfernen"
-                  onPress={handleRemoveSelectedPoi}
-                  style={({ pressed }) => [
-                    styles.removeButton,
-                    styles.mapBottomActionButton,
-                    editingBlocked && styles.removeButtonDisabled,
-                    pressed && !editingBlocked && styles.pressed,
-                  ]}>
-                  <Feather color={editingBlocked ? '#c19f9f' : '#a34e4e'} name="trash-2" size={13} />
-                  <Text style={[styles.removeButtonLabel, editingBlocked && styles.removeButtonLabelDisabled]}>
-                    Aus Tour entfernen
-                  </Text>
+                </View>
+              ) : null}
+            </View>
+            <View style={styles.zoomControls}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Tourkarte vergrößern" onPress={() => handleZoomBy(0.65)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+                <Feather color={BuddyColors.icon} name="plus" size={20} />
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Tourkarte verkleinern" onPress={() => handleZoomBy(1.55)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+                <Feather color={BuddyColors.icon} name="minus" size={20} />
+              </Pressable>
+              {hasRoute ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Ganze Route anzeigen" onPress={showWholeRoute} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+                  <Feather color={BuddyColors.icon} name="maximize" size={18} />
                 </Pressable>
               ) : null}
             </View>
-          ) : null}
-        </View>
-      ) : null}
-      {!selectedMapItem && selectedExternalPlace ? (
-        <View style={[styles.mapBottomSheet, isFullscreen && { bottom: windowInsets.bottom + 12 }]}>
-          <View style={styles.mapBottomInfoRow}>
-            <LinearGradient
-              colors={['#9d7657', '#d5b18f']}
-              style={styles.mapBottomArtwork}
-            />
-            <View style={styles.mapBottomInfoCopy}>
-              <Text numberOfLines={1} style={styles.mapBottomTitle}>
-                {selectedExternalPlace.name}
-              </Text>
-              <Text numberOfLines={2} style={styles.mapBottomMeta}>
-                {selectedExternalPlace.formattedAddress || 'Externer Ort'}
-              </Text>
-            </View>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void openExternalPlaceInGoogleMaps()}
-            style={({ pressed }) => [styles.addButton, styles.mapBottomActionButton, pressed && styles.pressed]}>
-            <Text style={styles.addButtonLabel}>In Google Maps öffnen</Text>
-          </Pressable>
-        </View>
-      ) : null}
+        )}
+      </View>
     </View>
   );
 
-  const footerActionsDisabled =
-    updateTourMutation.isPending || updateTourNameMutation.isPending || deleteTourMutation.isPending;
-  const footerEditActionsDisabled = footerActionsDisabled || !canPerformWrites;
-  const cancelNewTourDisabled = deleteTourMutation.isPending || finishRequested;
-  const finishDisabled =
-    !canPerformWrites || updateTourMutation.isPending || deleteTourMutation.isPending || finishRequested || isDiscardQueued;
-  const footerBottomInset = Math.max(insets.bottom, 12);
-  const footerReservedHeight = 88 + footerBottomInset;
-  const showSearchPopover =
-    isSearchFocused &&
-    (localSearchResults.length > 0 ||
-      remoteSearchResults.length > 0 ||
-      isRemoteSearchLoading ||
-      remoteSearchError !== null ||
-      (isOffline && normalizedSearchQuery.length > 0));
-
   return (
-    <SafeAreaView style={styles.safeArea} {...(isEditMode && !isRemoveVisitDialogOpen && (selectedMapItem || selectedExternalPlace) ? outsideTapHandlers : {})}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
       <BuddyBackdrop />
-      <StampingSuccessToast
-        message="Tour erfolgreich gespeichert."
-        onHide={() => setIsSaveSuccessToastVisible(false)}
-        topOffset={insets.top + 10}
-        visible={isSaveSuccessToastVisible}
-      />
-      <KeyboardScrollView
-        scrollEnabled={Platform.OS !== 'web' || !isMapFullscreen}
-        style={Platform.OS === 'web' && isMapFullscreen ? { zIndex: 1000 } : undefined}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: footerReservedHeight }]}
-        showsVerticalScrollIndicator={false}>
-        <View style={styles.headerWrap}>
-          <View style={styles.headerTopRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Zurück zu den Touren"
-              onPress={handleBackPress}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-              <Feather color="#1e2a1e" name="arrow-left" size={16} />
-            </Pressable>
-
-            {!isEditMode ? (
-              <View style={styles.headerActions}>
-                <Pressable
-                  onPress={() => void handleShareTour()}
-                  style={({ pressed }) => [styles.shareHeaderButton, pressed && styles.pressed]}>
-                  <Feather color="#3a4f84" name="share-2" size={14} />
-                  <Text style={styles.shareHeaderButtonLabel}>Teilen</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Aktionen"
-                  onPress={handleOpenViewOverflowMenu}
-                  style={({ pressed }) => [
-                    styles.overflowHeaderButton,
-                    pressed && styles.pressed,
-                  ]}>
-                  <Feather
-                    color="#2e3a2e"
-                    name="more-horizontal"
-                    size={16}
-                  />
-                </Pressable>
+      <View style={styles.column}>
+        <TourHeader
+          title={isUnfinishedNewTour ? 'Neue Tour' : 'Tour bearbeiten'}
+          backLabel="Zurück zu den Touren"
+          onBack={handleBackPress}>
+          <GroupSelector />
+        </TourHeader>
+        <TourSheet
+          ref={sheetRef}
+          hidden={isSearchFocused || Boolean(selectedMapItem || selectedExternalPlace)}
+          label={Platform.OS === 'web' ? saveLabel : ['Tour & Stationen', saveLabel].filter(Boolean).join(' · ')}
+          // The search uses the whole map, its own padding already keeps matches above the keyboard.
+          map={({ sheetHeight }) => renderMap(isSearchFocused ? 0 : sheetHeight)}
+          summary={() => (
+            <View style={styles.summary}>
+              <View style={styles.nameField}>
+                <TextInput
+                  editable={!editingBlocked}
+                  maxLength={120}
+                  onBlur={() => {
+                    sheetRef.current?.moveTo('middle');
+                    void handleSubmitRename({ silent: true });
+                  }}
+                  onChangeText={handleTourNameChange}
+                  // The keyboard would cover the field in the lower half of the screen.
+                  onFocus={() => sheetRef.current?.moveTo('full')}
+                  onSubmitEditing={() => void handleSubmitRename()}
+                  accessibilityLabel="Tourname"
+                  placeholder="Tourname"
+                  placeholderTextColor={BuddyColors.placeholder}
+                  returnKeyType="done"
+                  selectTextOnFocus={isUnfinishedNewTour && tourNameDraft === NEW_TOUR_DEFAULT_NAME}
+                  style={styles.nameInput}
+                  value={tourNameDraft}
+                />
+                <Feather color={BuddyColors.hint} name="edit-2" size={15} />
               </View>
-            ) : null}
-          </View>
-
-          {isEditMode ? (
-            <View style={styles.titleInputShell}>
-              <TextInput
-                editable={!editingBlocked}
-                maxLength={120}
-                onBlur={() => void handleSubmitRename({ silent: true })}
-                onChangeText={handleTourNameChange}
-                onSubmitEditing={() => void handleSubmitRename()}
-                accessibilityLabel="Tourname"
-                placeholder="Tourname"
-                placeholderTextColor="#7b8776"
-                returnKeyType="done"
-                style={[
-                  styles.titleInput,
-                  editingBlocked && styles.titleInputDisabled,
-                ]}
-                value={tourNameDraft}
+              {hasRoute ? (
+                <View style={styles.metricsRow}>
+                  <PopMetricValue numericValue={tourMetrics.duration} value={formatDuration(tourMetrics.duration)} />
+                  <Text style={styles.metrics}> · </Text>
+                  <PopMetricValue numericValue={tourMetrics.distance} value={formatDistance(tourMetrics.distance)} />
+                  <Text style={styles.metrics}> · {tourMetrics.stampCount ?? 0} Stempel</Text>
+                </View>
+              ) : (
+                <Text testID="tour-map-instruction" style={styles.body}>
+                  {draftPoiIds.length === 0
+                    ? 'Tippe auf der Karte auf deinen Startpunkt oder suche ihn oben.'
+                    : 'Startpunkt gewählt. Wähle jetzt dein nächstes Ziel.'}
+                </Text>
+              )}
+              {warning ? (
+                <View accessibilityRole="alert" style={styles.warning}>
+                  <Text style={styles.warningTitle}>{warning.title}</Text>
+                  <Text style={styles.warningBody}>{warning.body}</Text>
+                </View>
+              ) : null}
+              {lastChange && !editingBlocked ? (
+                <View style={styles.changeRow}>
+                  <Text accessibilityLiveRegion="polite" numberOfLines={1} style={styles.changeLabel}>{lastChange.label}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Letzte Änderung rückgängig machen"
+                    onPress={undoLastChange}
+                    style={({ pressed }) => [styles.undoButton, pressed && styles.pressed]}>
+                    <Feather color={BuddyColors.link} name="rotate-ccw" size={14} />
+                    <Text style={styles.undoLabel}>Rückgängig</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          )}
+          footer={() => (
+            <View style={styles.footer}>
+              {isUnfinishedNewTour ? (
+                <PageButton
+                  accessibilityLabel="Neue Tour abbrechen"
+                  disabled={cancelNewTourDisabled}
+                  label="Abbrechen"
+                  onPress={handleBackPress}
+                  style={styles.footerButton}
+                  variant="secondary"
+                />
+              ) : null}
+              <PageButton
+                accessibilityLabel="Fertig"
+                disabled={finishDisabled}
+                label={finishRequested ? 'Wird gespeichert …' : 'Fertig'}
+                onPress={() => setFinishRequested(true)}
+                style={styles.footerButton}
               />
             </View>
-          ) : (
-            <Text style={styles.title}>{data.tour.name}</Text>
-          )}
-        </View>
-
-        <View style={styles.card}>
-          <View style={styles.cardHeaderRow}>
-            <Text style={styles.cardTitle}>Tourprofil</Text>
-            <GroupSelector />
-          </View>
-
-          {draftPoiIds.length < 2 ? <Text style={styles.cardLine}>{draftPoiIds.length === 0
-            ? 'Deine Tour beginnt mit einem Stempel. Wähle auf der Karte deinen Startpunkt.'
-            : 'Startpunkt gewählt. Füge ein weiteres Ziel hinzu. Distanz, Dauer und Höhenprofil werden ab zwei Punkten berechnet.'}</Text> : <>
-          <View style={styles.tourMetricsLineWrap}>
-            <View style={styles.metricLineRow}>
-              <Text style={styles.cardLine}>Distanz: </Text>
-              <PopMetricValue numericValue={tourMetrics.distance} value={formatDistance(tourMetrics.distance)} />
-              <Text style={styles.cardLine}> • Dauer: </Text>
-              <PopMetricValue numericValue={tourMetrics.duration} value={formatDuration(tourMetrics.duration)} />
-            </View>
-            {shouldShowTourMetricsGlow ? (
-              <RNAnimated.View
-                pointerEvents="none"
-                style={[styles.tourMetricsLineGlow, { transform: [{ translateX: tourMetricsGlowTranslateX }] }]}>
-                <LinearGradient
-                  colors={[
-                    'rgba(255, 255, 255, 0)',
-                    'rgba(244, 250, 245, 0.62)',
-                    'rgba(255, 255, 255, 0)',
-                  ]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.tourMetricsLineGlowGradient}
-                />
-              </RNAnimated.View>
-            ) : null}
-          </View>
-
-          <View style={styles.tourMetricsLineWrap}>
-            <View style={styles.metricLineRow}>
-              <Text style={styles.cardLine}>Höhenprofil: ↑</Text>
-              <RollingMetricValue value={formatElevation(tourMetrics.totalElevationGain)} />
-              <Text style={styles.cardLine}> • ↓</Text>
-              <RollingMetricValue value={formatElevation(tourMetrics.totalElevationLoss)} />
-            </View>
-            {shouldShowTourMetricsGlow ? (
-              <RNAnimated.View
-                pointerEvents="none"
-                style={[styles.tourMetricsLineGlow, { transform: [{ translateX: tourMetricsGlowTranslateX }] }]}>
-                <LinearGradient
-                  colors={[
-                    'rgba(255, 255, 255, 0)',
-                    'rgba(244, 250, 245, 0.62)',
-                    'rgba(255, 255, 255, 0)',
-                  ]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.tourMetricsLineGlowGradient}
-                />
-              </RNAnimated.View>
-            ) : null}
-          </View>
-
-          <View style={styles.tourMetricsLineWrap}>
-            <View style={styles.metricLineRow}>
-              <Text style={styles.cardLine}>Stempel gesamt: </Text>
-              <RollingMetricValue value={`${tourMetrics.stampCount ?? 0}`} />
-              <Text style={styles.cardLine}> • Neue Stempel für mich: </Text>
-              <RollingMetricValue value={`${tourMetrics.newStampCountForUser ?? 0}`} />
-            </View>
-            {shouldShowTourMetricsGlow ? (
-              <RNAnimated.View
-                pointerEvents="none"
-                style={[styles.tourMetricsLineGlow, { transform: [{ translateX: tourMetricsGlowTranslateX }] }]}>
-                <LinearGradient
-                  colors={[
-                    'rgba(255, 255, 255, 0)',
-                    'rgba(244, 250, 245, 0.62)',
-                    'rgba(255, 255, 255, 0)',
-                  ]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.tourMetricsLineGlowGradient}
-                />
-              </RNAnimated.View>
-            ) : null}
-          </View>
-
-          {selectedFriendIds.length > 0 ? (
-            <View style={styles.groupTourProgress}>
-              <Feather color="#2e6b4b" name="users" size={15} />
-              <Text style={styles.cardLine}>
-                Ø Gruppenfortschritt: {tourMetrics.averageGroupStampings ?? 0} von{' '}
-                {tourMetrics.stampCount ?? 0} Stempeln
-              </Text>
-            </View>
+          )}>
+          {renderNearbyStamps(isEmptyDraft ? 'Startpunkte in der Kartenmitte' : 'Als Nächstes in der Nähe')}
+          {draftPoiIds.length > 0 ? <Text accessibilityRole="header" style={styles.sectionTitle}>Stationen</Text> : null}
+          {draftPoiIds.map((poiId, index) => {
+            const item = mapItemById.get(poiId.toLowerCase());
+            const title = item?.name || poiId;
+            const last = index === draftPoiIds.length - 1;
+            return (
+              <TourStopRow
+                key={`${poiId}-${index}`}
+                order={formatRouteOrder(index + 1)}
+                title={item ? stampLabel(item) : title}
+                notices={item?.activeNotices}
+                status={item?.typeLabel || 'Unbekannt'}
+                leg={index > 0 ? formatRouteLeg(routeLegMetricsByArrivalIndex[index] ?? null) : 'Startpunkt'}
+                onPress={item ? () => focusMapItemOnMap(item) : undefined}
+                actions={editingBlocked ? null : (
+                  <View style={styles.stopActions}>
+                    <StopAction icon="arrow-up" label={`${title} nach oben verschieben`} disabled={index === 0} onPress={() => movePoi(index, -1)} />
+                    <StopAction icon="arrow-down" label={`${title} nach unten verschieben`} disabled={last} onPress={() => movePoi(index, 1)} />
+                    <StopAction icon="trash-2" label={`${title} entfernen`} danger onPress={() => removePoiAtIndex(index)} />
+                  </View>
+                )}
+              />
+            );
+          })}
+          {hasRoute && !editingBlocked && draftPoiIds[0].toLowerCase() !== draftPoiIds[draftPoiIds.length - 1].toLowerCase() ? (
+            <PageButton icon="corner-up-left" label="Zurück zum Start" onPress={closeLoop} style={styles.closeLoop} variant="secondary" />
           ) : null}
-          </>}
-        </View>
-
-        {blockingErrorCode === 403 ? (
-          <View style={styles.warningBanner}>
-            <Text style={styles.warningTitle}>Bearbeitung gesperrt</Text>
-            <Text style={styles.warningBody}>Diese Tour gehoert nicht zum aktuellen Benutzer.</Text>
-          </View>
-        ) : null}
-        {blockingErrorCode === 404 ? (
-          <View style={styles.warningBanner}>
-            <Text style={styles.warningTitle}>Tour nicht mehr vorhanden</Text>
-            <Text style={styles.warningBody}>Die Tour wurde entfernt oder ist nicht mehr verfügbar.</Text>
-          </View>
-        ) : null}
-        {lastSaveErrorCode === 422 ? (
-          <View style={styles.warningBanner}>
-            <Text style={styles.warningTitle}>Route unvollstaendig</Text>
-            <Text style={styles.warningBody}>
-              Die Route kann mit dieser Reihenfolge nicht vollstaendig berechnet werden. Bitte Reihenfolge
-              oder Punkte anpassen.
+          {hasRoute ? (
+            <Text style={styles.details}>
+              ↑ {formatElevation(tourMetrics.totalElevationGain)} · ↓ {formatElevation(tourMetrics.totalElevationLoss)} ·{' '}
+              {tourMetrics.newStampCountForUser ?? 0} neue Stempel für dich
+              {selectedFriendIds.length > 0
+                ? ` · Ø Gruppenfortschritt: ${tourMetrics.averageGroupStampings ?? 0} von ${tourMetrics.stampCount ?? 0} Stempeln`
+                : ''}
             </Text>
-          </View>
-        ) : null}
-        {routeSaveError && !updateTourMutation.isPending && !blockingErrorCode && lastSaveErrorCode !== 422 ? (
-          <View style={styles.warningBanner}>
-            <Text style={styles.warningTitle}>Speichern fehlgeschlagen</Text>
-            <Text style={styles.warningBody}>
-              {routeSaveError.message || 'Die Tour konnte nicht gespeichert werden. Bitte später erneut versuchen.'}
-            </Text>
-          </View>
-        ) : null}
+          ) : null}
+        </TourSheet>
 
-        {isMapFullscreen && Platform.OS !== 'web' ? null : showDeferredTourSections ? (
-          <View style={styles.loadingMapCard}>
-            <SkeletonBlock height={236} radius={18} width="100%" />
-          </View>
-        ) : <View style={Platform.OS === 'web' && isMapFullscreen ? { height: isEditMode && draftPoiIds.length === 0 ? 460 : 390, zIndex: 1000 } : undefined}>
-          {renderTourMap(Platform.OS === 'web' && isMapFullscreen)}
-        </View>}
-
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Aktuelle Reihenfolge</Text>
-          {showDeferredTourSections ? (
-            <>
-              <View style={styles.loadingPathRow}>
-                <SkeletonBlock height={18} radius={9} width={18} />
-                <View style={styles.loadingPathCopy}>
-                  <SkeletonBlock height={14} radius={7} width="58%" />
-                  <SkeletonBlock height={12} radius={6} width="72%" />
-                </View>
-              </View>
-              <View style={styles.loadingPathRow}>
-                <SkeletonBlock height={18} radius={9} width={18} />
-                <View style={styles.loadingPathCopy}>
-                  <SkeletonBlock height={14} radius={7} width="46%" />
-                  <SkeletonBlock height={12} radius={6} width="66%" />
-                </View>
-              </View>
-            </>
-          ) : draftPoiIds.length === 0 ? (
-            <View style={styles.emptyTour}>
-              <Text style={styles.cardLine}>Füge deinen ersten Stempel hinzu. Danach kannst du weitere Ziele wählen und ihre Reihenfolge ändern.</Text>
-              {isEditMode ? <Pressable accessibilityRole="button" onPress={openMapFullscreen} style={styles.addFirstPoint}>
-                <Feather name="plus" size={20} color={AppColors.onPrimary} />
-                <Text style={styles.addFirstPointLabel}>Ersten Stempel wählen</Text>
-              </Pressable> : null}
-            </View>
-          ) : (
-            draftPoiIds.map((poiId, index) => {
-              const item = mapItemById.get(poiId.toLowerCase());
-              const title = item?.name || poiId;
-              const stampNumber = getStampNumber(item);
-              const legMetrics = routeLegMetricsByArrivalIndex[index] ?? null;
-              const legMetaLabel =
-                index > 0
-                  ? formatRouteLeg(legMetrics)
-                  : 'Startpunkt';
-              const pathItemImageSource = resolveMapItemImageSource(item?.imageUrl, accessToken);
-
-              return (
-                <View key={`${poiId}-${index}`} style={styles.pathRow}>
-                  <Pressable
-                    disabled={!item}
-                    onPress={() => {
-                      if (!item) {
-                        return;
-                      }
-
-                      focusMapItemOnMap(item);
-                    }}
-                    style={({ pressed }) => [
-                      styles.pathOpenable,
-                      pressed && item && styles.pressed,
-                    ]}>
-                    {pathItemImageSource ? (
-                      <Image cachePolicy="disk" source={pathItemImageSource} style={styles.pathArtwork} />
-                    ) : item ? (
-                      <LinearGradient
-                        colors={getMapItemGradientColors(item.kind)}
-                        style={styles.pathArtwork}
-                      />
-                    ) : (
-                      <View style={[styles.pathArtwork, styles.pathArtworkFallback]}>
-                        <Text style={styles.pathArtworkFallbackLabel}>?</Text>
-                      </View>
-                    )}
-
-                    <View style={styles.pathCopy}>
-                      <Text style={styles.pathTitle}>
-                        {`${formatAlphabeticOrder(index + 1)}. ${stampNumber ? `#${stampNumber} · ` : ''}${title}`}
-                      </Text>
-                      <StampNoticeBadge value={item?.activeNotices} />
-                      <Text style={styles.pathMeta}>
-                        {stampNumber
-                          ? `Stempel ${stampNumber} • ${item?.typeLabel || 'Unbekannt'}`
-                          : item?.typeLabel || 'Unbekannt'}
-                      </Text>
-                      <Text style={styles.pathMetaLeg}>{legMetaLabel}</Text>
-                    </View>
-                  </Pressable>
-                  {isEditMode ? (
-                    <View style={styles.pathActions}>
-                      <Pressable
-                        accessibilityLabel={`${title} nach oben verschieben`}
-                        accessibilityRole="button"
-                        disabled={editingBlocked || index === 0}
-                        onPress={() => movePoi(index, -1)}
-                        style={({ pressed }) => [
-                          styles.iconButton,
-                          (editingBlocked || index === 0) && styles.iconButtonDisabled,
-                          pressed && !editingBlocked && index !== 0 && styles.pressed,
-                        ]}>
-                        <Feather
-                          color={editingBlocked || index === 0 ? '#9ba59a' : '#2e3a2e'}
-                          name="arrow-up"
-                          size={14}
-                        />
-                      </Pressable>
-
-                      <Pressable
-                        accessibilityLabel={`${title} nach unten verschieben`}
-                        accessibilityRole="button"
-                        disabled={editingBlocked || index === draftPoiIds.length - 1}
-                        onPress={() => movePoi(index, 1)}
-                        style={({ pressed }) => [
-                          styles.iconButton,
-                          (editingBlocked || index === draftPoiIds.length - 1) && styles.iconButtonDisabled,
-                          pressed && !editingBlocked && index !== draftPoiIds.length - 1 && styles.pressed,
-                        ]}>
-                        <Feather
-                          color={editingBlocked || index === draftPoiIds.length - 1 ? '#9ba59a' : '#2e3a2e'}
-                          name="arrow-down"
-                          size={14}
-                        />
-                      </Pressable>
-
-                      <Pressable
-                        accessibilityLabel={`${title} entfernen`}
-                        accessibilityRole="button"
-                        disabled={editingBlocked}
-                        onPress={() => removePoiAtIndex(index)}
-                        style={({ pressed }) => [
-                          styles.iconButton,
-                          editingBlocked && styles.iconButtonDisabled,
-                          pressed && !editingBlocked && styles.pressed,
-                        ]}>
-                        <Feather color={editingBlocked ? '#9ba59a' : '#a34e4e'} name="trash-2" size={14} />
-                      </Pressable>
-                    </View>
-                  ) : item ? (
-                    <View style={styles.pathActions}>
-                      <Pressable
-                        accessibilityLabel={`Navigation zu ${title} starten`}
-                        accessibilityRole="button"
-                        onPress={() => handleStartNavigation(item)}
-                        style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-                        >
-                        <Feather color="#2e3a2e" name="navigation" size={22} />
-                      </Pressable>
-                      <Pressable
-                        accessibilityLabel={`${title} öffnen`}
-                        accessibilityRole="button"
-                        onPress={() => openListItemDetailPage(item)}
-                        style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
-                        <Feather color="#8b957f" name="chevron-right" size={22} />
-                      </Pressable>
-                    </View>
-                  ) : null}
-                </View>
-              );
-            })
-          )}
-        </View>
-
-        {isFetching ? <Text style={styles.refreshHint}>Aktualisiere Tourdaten im Hintergrund...</Text> : null}
-      </KeyboardScrollView>
-
-      <View style={[styles.floatingFooterShell, { paddingBottom: footerBottomInset }]}>
-        <View style={styles.floatingFooterBar}>
-          {isEditMode && isUnfinishedNewTour ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Neue Tour abbrechen"
-              disabled={cancelNewTourDisabled}
-              onPress={handleBackPress}
-              style={({ pressed }) => [
-                styles.footerSecondaryButton,
-                cancelNewTourDisabled && styles.footerSecondaryButtonDisabled,
-                pressed && !cancelNewTourDisabled && styles.pressed,
-              ]}>
-              <Feather color="#8a5a3a" name="x" size={14} />
-              <Text style={styles.footerSecondaryButtonLabel}>Abbrechen</Text>
-            </Pressable>
-          ) : isEditMode ? (
-            <View style={styles.footerEditHintPlaceholder} />
-          ) : (
-            <Pressable
-              disabled={!mapsDirectionsUrl || footerActionsDisabled}
-              onPress={() => void handleStartWholeTour()}
-              style={({ pressed }) => [
-                styles.footerSecondaryButton,
-                (!mapsDirectionsUrl || footerActionsDisabled) && styles.footerSecondaryButtonDisabled,
-                pressed && mapsDirectionsUrl && !footerActionsDisabled && styles.pressed,
-              ]}>
-              <Feather color="#8a5a3a" name="navigation" size={14} />
-              <Text style={styles.footerSecondaryButtonLabel}>Ganze Tour starten</Text>
-            </Pressable>
-          )}
-
-          {isEditMode ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Fertig"
-              accessibilityState={{ disabled: finishDisabled, busy: finishRequested }}
-              disabled={finishDisabled}
-              onPress={() => setFinishRequested(true)}
-              style={({ pressed }) => [
-                styles.footerPrimaryButton,
-                styles.footerPrimaryButtonSecondary,
-                finishDisabled && styles.footerPrimaryButtonDisabled,
-                pressed && !finishDisabled && styles.pressed,
-              ]}>
-              <Text style={[styles.footerPrimaryButtonLabel, styles.footerPrimaryButtonLabelSecondary]}>Fertig</Text>
-            </Pressable>
-          ) : (
-            <Pressable
-              disabled={!canEnterEditMode || footerEditActionsDisabled}
-              onPress={handleEnterEditMode}
-              style={({ pressed }) => [
-                styles.footerPrimaryButton,
-                (!canEnterEditMode || footerEditActionsDisabled) && styles.footerPrimaryButtonDisabled,
-                pressed && canEnterEditMode && !footerEditActionsDisabled && styles.pressed,
-              ]}>
-              <Text style={styles.footerPrimaryButtonLabel}>Bearbeiten</Text>
-            </Pressable>
-          )}
-        </View>
-      </View>
-
-      <Modal
-        animationType="fade"
-        onRequestClose={handleCloseViewOverflowMenu}
-        transparent
-        visible={isViewOverflowOpen}>
-        <View style={styles.overflowModalBackdrop}>
-          <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={handleCloseViewOverflowMenu} style={StyleSheet.absoluteFill} />
-          <View style={[styles.overflowPopover, { top: insets.top + 58 }]}>
-            <Text style={styles.overflowTitle}>Aktionen</Text>
-
-            <TourGpxExport name={data.tour.name} path={data.path} disabled={isFetching}
-              onExported={handleCloseViewOverflowMenu} />
-
-            {canEnterEditMode ? (
+        {selectedMapItem && !isSearchFocused ? (
+          <View style={[styles.selectionCard, { bottom: Math.max(12, insets.bottom) }]}>
+            <View style={styles.selectionHeader}>
               <Pressable
-                disabled={deleteTourMutation.isPending || !canPerformWrites}
-                onPress={handleConfirmDeleteTour}
-                style={({ pressed }) => [
-                  styles.overflowActionButton,
-                  styles.overflowActionDanger,
-                  (deleteTourMutation.isPending || !canPerformWrites) && styles.overflowActionButtonDisabled,
-                  pressed && !deleteTourMutation.isPending && canPerformWrites && styles.pressed,
-                ]}>
-                <Feather
-                  color={deleteTourMutation.isPending || !canPerformWrites ? '#b89b9b' : '#a34e4e'}
-                  name="trash-2"
-                  size={14}
-                />
-                <Text
-                  style={[
-                    styles.overflowActionLabel,
-                    styles.overflowActionLabelDanger,
-                    (deleteTourMutation.isPending || !canPerformWrites) && styles.overflowActionLabelDisabled,
-                  ]}>
-                  Tour loeschen
-                </Text>
+                accessibilityRole="button"
+                accessibilityLabel={`${selectedMapItem.name} öffnen`}
+                onPress={openSelectedItemDetailPage}
+                style={({ pressed }) => [styles.selectionInfo, pressed && styles.pressed]}>
+                {selectedMapItemImageSource ? (
+                  <Image cachePolicy="disk" source={selectedMapItemImageSource} style={styles.selectionArtwork} />
+                ) : (
+                  <LinearGradient colors={getMapItemGradientColors(selectedMapItem.kind)} style={styles.selectionArtwork} />
+                )}
+                <View style={styles.selectionCopy}>
+                  <Text numberOfLines={2} style={styles.selectionTitle}>{stampLabel(selectedMapItem)}</Text>
+                  <StampNoticeBadge value={selectedMapItem.activeNotices} />
+                  <Text numberOfLines={2} style={styles.body}>
+                    {[
+                      selectedMapItem.typeLabel,
+                      selectedRouteOrderLabel ? `Station ${selectedRouteOrderLabel}` : null,
+                      isLoop && !selectedRouteOrderLabel && selectedInsertion
+                        ? `kommt zwischen ${formatRouteOrder(selectedInsertion.index)} und ${formatRouteOrder(selectedInsertion.index + 1)}`
+                        : null,
+                    ].filter(Boolean).join(' · ')}
+                  </Text>
+                </View>
               </Pressable>
-            ) : null}
+              <StopAction icon="navigation" label="Navigation starten" onPress={() => void handleStartNavigation(selectedMapItem)} />
+              <StopAction icon="x" label="Auswahl schließen" onPress={clearMapSelection} />
+            </View>
+            {selectedItemInTourCount > 0 ? (
+              <View style={styles.footer}>
+                <PageButton
+                  disabled={editingBlocked}
+                  icon="trash-2"
+                  label="Aus Tour entfernen"
+                  accessibilityLabel="Aus Tour entfernen"
+                  onPress={handleRemoveSelectedPoi}
+                  style={styles.footerButton}
+                  variant="secondary"
+                />
+                <PageButton
+                  disabled={editingBlocked}
+                  label="Nochmals hinzufügen"
+                  accessibilityLabel="Nochmals hinzufügen"
+                  onPress={() => addStop(selectedMapItem)}
+                  style={styles.footerButton}
+                  variant="secondary"
+                />
+              </View>
+            ) : (
+              <>
+                <PageButton
+                  disabled={editingBlocked}
+                  icon="plus"
+                  label="Zur Tour hinzufügen"
+                  accessibilityLabel="Zur Tour hinzufügen"
+                  onPress={() => addStop(selectedMapItem)}
+                />
+                {selectedInsertion?.betweenIndex != null ? (
+                  <PageButton
+                    disabled={editingBlocked}
+                    label={`Kürzer: zwischen ${formatRouteOrder(selectedInsertion.betweenIndex)} und ${formatRouteOrder(selectedInsertion.betweenIndex + 1)} einfügen`}
+                    onPress={() => addStop(selectedMapItem, selectedInsertion.betweenIndex ?? undefined)}
+                    variant="secondary"
+                  />
+                ) : null}
+              </>
+            )}
           </View>
-        </View>
-      </Modal>
+        ) : null}
+
+        {!selectedMapItem && selectedExternalPlace && !isSearchFocused ? (
+          <View style={[styles.selectionCard, { bottom: Math.max(12, insets.bottom) }]}>
+            <View style={styles.selectionHeader}>
+              <View style={styles.selectionCopy}>
+                <Text numberOfLines={2} style={styles.selectionTitle}>{selectedExternalPlace.name}</Text>
+                <Text numberOfLines={2} style={styles.body}>
+                  {selectedExternalPlace.formattedAddress || 'Externer Ort'}
+                </Text>
+              </View>
+              <StopAction icon="external-link" label="In Google Maps öffnen" onPress={() => void openExternalPlaceInGoogleMaps()} />
+              <StopAction icon="x" label="Auswahl schließen" onPress={clearMapSelection} />
+            </View>
+            {nearbyStamps.length > 0
+              ? renderNearbyStamps('In der Nähe')
+              : <Text style={styles.body}>Dieser Ort dient zur Orientierung. In der Nähe gibt es keine passenden Stempel.</Text>}
+          </View>
+        ) : null}
+      </View>
 
       <Modal
         animationType="fade"
         onRequestClose={closeRemoveVisitDialog}
         transparent
         visible={isRemoveVisitDialogOpen}>
-        <View style={styles.removeVisitBackdrop}>
+        <View style={styles.dialogBackdrop}>
           <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={closeRemoveVisitDialog} style={StyleSheet.absoluteFill} />
-          <View style={styles.removeVisitDialog}>
-            <Text style={styles.removeVisitTitle}>Welchen Besuch entfernen?</Text>
-            <Text style={styles.removeVisitSubtitle}>Waehle den Besuch aus, der aus der Tour entfernt werden soll.</Text>
-
-            <View style={styles.removeVisitList}>
-              {selectedItemVisitOptions.map((visit) => (
-                <Pressable
-                  key={visit.draftIndex}
-                  onPress={() => removeSelectedPoiVisitAtIndex(visit.draftIndex)}
-                  style={({ pressed }) => [styles.removeVisitOption, pressed && styles.pressed]}>
-                  <Feather color="#a34e4e" name="map-pin" size={13} />
-                  <Text style={styles.removeVisitOptionLabel}>{`Besuch ${visit.orderLabel}`}</Text>
-                </Pressable>
-              ))}
-            </View>
-
-            <Pressable onPress={closeRemoveVisitDialog} style={({ pressed }) => [styles.removeVisitCancel, pressed && styles.pressed]}>
-              <Text style={styles.removeVisitCancelLabel}>Abbrechen</Text>
+          <View style={styles.dialog}>
+            <Text style={styles.selectionTitle}>Welchen Besuch entfernen?</Text>
+            <Text style={styles.body}>Wähle den Besuch aus, der aus der Tour entfernt werden soll.</Text>
+            {selectedItemVisitOptions.map((visit) => (
+              <PageButton
+                icon="map-pin"
+                key={visit.draftIndex}
+                label={`Besuch ${visit.orderLabel}`}
+                onPress={() => removeSelectedPoiVisitAtIndex(visit.draftIndex)}
+                variant="secondary"
+              />
+            ))}
+            <Pressable accessibilityRole="button" onPress={closeRemoveVisitDialog} style={({ pressed }) => [styles.dialogCancel, pressed && styles.pressed]}>
+              <Text style={styles.undoLabel}>Abbrechen</Text>
             </Pressable>
           </View>
         </View>
       </Modal>
-
-      {Platform.OS !== 'web' ? <Modal
-        animationType="fade"
-        accessibilityLabel="Tourkarte"
-        visible={isMapFullscreen}
-        onRequestClose={closeMapFullscreen}>
-        <View style={styles.mapFullscreenSafeArea}>
-          {renderTourMap(true)}
-        </View>
-      </Modal> : null}
     </SafeAreaView>
   );
 }
 
+function AddStopButton({ name, onPress }: { name: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${name} direkt hinzufügen`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.addStop, pressed && styles.pressed]}>
+      <Feather color={BuddyColors.icon} name="plus" size={20} />
+    </Pressable>
+  );
+}
+
+function StopAction({ icon, label, danger, disabled, onPress }: {
+  icon: React.ComponentProps<typeof Feather>['name'];
+  label: string;
+  danger?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: Boolean(disabled) }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.stopAction, disabled && styles.disabled, pressed && styles.pressed]}>
+      <Feather color={danger ? BuddyColors.error : BuddyColors.icon} name={icon} size={18} />
+    </Pressable>
+  );
+}
+
+const floating = {
+  backgroundColor: '#ffffff',
+  shadowColor: BuddyColors.titleText,
+  shadowOffset: { width: 0, height: 4 },
+  shadowOpacity: 0.12,
+  shadowRadius: 12,
+  elevation: 4,
+} as const;
+
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#f5f3ee',
-  },
-  emptyTour: { gap: 12 },
-  addFirstPoint: { minHeight: Layout.touchTarget, backgroundColor: AppColors.primary, borderRadius: 12, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  addFirstPointLabel: { color: AppColors.onPrimary, fontSize: 15, fontWeight: '700' },
-  scrollContent: {
-    width: '100%', maxWidth: Layout.contentWidth, alignSelf: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 40,
-    gap: 12,
-  },
-  loadingContainer: {
-    flex: 1,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 32,
-    gap: 12,
-  },
-  loadingHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 4,
-  },
-  loadingCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    gap: 8,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    elevation: 2,
-  },
-  loadingMapCard: {
-    borderRadius: 18,
-    height: 260,
-    backgroundColor: '#ffffff',
-    overflow: 'hidden',
-    padding: 12,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    elevation: 2,
-  },
-  loadingPathRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  loadingPathCopy: {
-    flex: 1,
-    gap: 6,
-  },
-  headerWrap: {
-    gap: 6,
-    paddingHorizontal: 4,
-  },
-  headerTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  shareHeaderButton: {
-    minHeight: Layout.touchTarget,
-    borderRadius: 10,
-    backgroundColor: '#edf2fc',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 6,
-    paddingHorizontal: 10,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  shareHeaderButtonLabel: {
-    color: '#3a4f84',
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-  },
-  backButton: {
-    minWidth: Layout.touchTarget,
-    minHeight: Layout.touchTarget,
-    borderRadius: 10,
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 6,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  overflowHeaderButton: {
-    width: Layout.touchTarget,
-    height: Layout.touchTarget,
-    borderRadius: 10,
-    backgroundColor: '#eef4ee',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  overflowHeaderButtonDisabled: {
-    opacity: 0.7,
-  },
-  overflowModalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(20,30,20,0.16)',
-  },
-  overflowPopover: {
-    position: 'absolute',
-    right: 16,
-    width: 240,
-    backgroundColor: '#ffffff',
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    gap: 10,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.16,
-    shadowRadius: 24,
-    elevation: 6,
-  },
-  overflowTitle: {
-    color: '#1e2a1e',
-    fontSize: 16,
-    lineHeight: 20,
-    fontWeight: '700',
-  },
-  overflowActionButton: {
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  overflowActionDanger: {
-    backgroundColor: '#fff0f0',
-  },
-  overflowActionButtonDisabled: {
-    backgroundColor: '#f7f1f1',
-  },
-  overflowActionLabel: {
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: '600',
-  },
-  overflowActionLabelDanger: {
-    color: '#a34e4e',
-  },
-  overflowActionLabelDisabled: {
-    color: '#b89b9b',
-  },
-  overflowEmptyHint: {
-    color: '#6b7a6b',
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  removeVisitBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(20,30,20,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-  },
-  removeVisitDialog: {
-    width: '100%',
-    maxWidth: 320,
-    borderRadius: 18,
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    gap: 10,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.16,
-    shadowRadius: 24,
-    elevation: 6,
-  },
-  removeVisitTitle: {
-    color: '#1e2a1e',
-    fontSize: 16,
-    lineHeight: 20,
-    fontWeight: '700',
-  },
-  removeVisitSubtitle: {
-    color: '#6b7a6b',
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  removeVisitList: {
-    gap: 8,
-  },
-  removeVisitOption: {
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    backgroundColor: '#fff0f0',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  removeVisitOptionLabel: {
-    color: '#a34e4e',
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: '600',
-  },
-  removeVisitCancel: {
-    borderRadius: 12,
-    backgroundColor: '#eef3ed',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-  },
-  removeVisitCancelLabel: {
-    color: '#2e6b4b',
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: '600',
-  },
-  titleInputShell: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#d9ddcf',
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  titleInput: {
-    color: '#2e3a2e',
-    fontSize: 23,
-    lineHeight: 30,
-    fontFamily: Fonts.sans,
-    paddingVertical: 0,
-  },
-  titleInputDisabled: {
-    color: '#7f8a7f',
-  },
-  title: {
-    color: '#1e2a1e',
-    fontSize: 24,
-    lineHeight: 30,
-    fontFamily: Fonts.sans,
-  },
-  subtitle: {
-    color: '#445244',
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    gap: 6,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    elevation: 2,
-  },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
-  cardTitle: {
-    color: '#1e2a1e',
-    fontSize: 16,
-    lineHeight: 20,
-    fontWeight: '700',
-  },
-  cardLine: {
-    color: '#6b7a6b',
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  metricLineRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'flex-end',
-  },
-  metricValueText: {
-    color: '#536253',
-    fontWeight: '700',
-  },
-  metricInlineRollContainer: {
-    height: METRIC_VALUE_LINE_HEIGHT,
-    overflow: 'hidden',
-    justifyContent: 'center',
-  },
-  tourMetricsLineWrap: {
-    position: 'relative',
-    borderRadius: 8,
-    overflow: 'hidden',
-  },
-  groupTourProgress: {
-    marginTop: 4,
-    borderRadius: 10,
-    backgroundColor: '#eef4ef',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  tourMetricsLineGlow: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: 130,
-  },
-  tourMetricsLineGlowGradient: {
-    flex: 1,
-  },
-  warningBanner: {
-    borderRadius: 16,
-    backgroundColor: '#fff6ea',
-    borderWidth: 1,
-    borderColor: '#efd9b7',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 4,
-  },
-  warningTitle: {
-    color: '#6b4d14',
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: '700',
-  },
-  warningBody: {
-    color: '#7d6a45',
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  routeLegend: {
-    position: 'absolute', bottom: 24, left: 12,
-    backgroundColor: '#ffffff', borderRadius: 12,
-    paddingHorizontal: 10, paddingVertical: 7, gap: 4,
-  },
-  routeLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  routeUpdatingPill: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 6,
-    marginLeft: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: BuddyColors.card,
-    borderWidth: 1,
-    borderColor: BuddyColors.border,
-    shadowColor: BuddyColors.titleText,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  routeUpdatingLabel: { color: BuddyColors.body, fontSize: 12, fontWeight: '600' },
-  routeLegendLabel: { color: '#263526', fontSize: 12, fontWeight: '600' },
-  emptyMapCard: { height: 460 },
-  mapCard: {
-    height: 390,
-    borderRadius: 22,
-    overflow: 'visible',
-    backgroundColor: '#e7ebde',
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.14,
-    shadowRadius: 24,
-    elevation: 6,
-  },
-  mapCardFullscreen: {
-    flex: 1,
-    height: undefined,
-    borderRadius: 0,
-    shadowOpacity: 0,
-    shadowRadius: 0,
-    elevation: 0,
-  },
-  mapCardWebFullscreen: {
-    // Keep the map and focused input mounted while switching viewport size.
-    position: 'fixed' as 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    height: '100%',
-    marginBottom: 0,
-    zIndex: 1000,
-  },
-  mapFullscreenSafeArea: {
-    flex: 1,
-    backgroundColor: '#e7ebde',
-  },
-  mapTopBar: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    right: 12,
-    zIndex: 10,
-  },
-  mapTopControlsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  mapSearchWrap: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#ffffff',
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  mapFullscreenButton: {
-    width: Layout.touchTarget,
-    height: Layout.touchTarget,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#ffffff',
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  mapSearchInput: {
-    flex: 1,
-    color: '#2e3a2e',
-    fontSize: 12,
-    lineHeight: 16,
-    paddingVertical: 0,
-  },
-  searchResultsPopover: {
-    marginTop: 8,
-    backgroundColor: '#ffffff',
-    borderRadius: 18,
-    paddingVertical: 6,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 20,
-    elevation: 4,
+  safeArea: { flex: 1, backgroundColor: '#f5f3ee' },
+  column: { flex: 1, width: '100%', maxWidth: Layout.contentWidth, alignSelf: 'center' },
+  loading: { flex: 1, paddingHorizontal: 16, paddingTop: 12, gap: 14 },
+  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 10 },
+  errorTitle: { color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 22, lineHeight: 28, textAlign: 'center' },
+  errorBody: { color: BuddyColors.body, fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  pressed: { opacity: 0.7 },
+  disabled: { opacity: 0.3 },
+
+  map: { flex: 1, backgroundColor: '#e7ebde' },
+  mapOverlay: { position: 'absolute', top: SEARCH_BAR_TOP, left: 12, right: 12, gap: 8 },
+  search: {
+    ...floating, minHeight: Layout.touchTarget, borderRadius: 24, paddingHorizontal: 16,
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+  },
+  searchInput: { flex: 1, color: BuddyColors.titleText, fontSize: 16, paddingVertical: 12 },
+  searchResults: {
+    ...floating, borderRadius: 20, paddingVertical: 6,
+    ...(Platform.OS === 'web' ? { overflow: 'scroll' } : null),
   },
   searchSectionTitle: {
-    color: '#5f6f5f',
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 4,
+    color: BuddyColors.eyebrow, fontSize: 11, lineHeight: 14, fontWeight: '700', letterSpacing: 1,
+    textTransform: 'uppercase', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4,
   },
-  searchResultRow: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 2,
-  },
-  searchResultTitle: {
-    color: '#1e2a1e',
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '600',
-  },
-  searchResultMetaRow: {
-    flexDirection: 'row',
-  },
-  searchResultMetaLabel: {
-    flexShrink: 1,
-  },
-  searchResultMetaDistance: {
-    flexShrink: 0,
-  },
-  searchResultMeta: {
-    color: AppColors.textMuted,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  searchStatusText: {
-    color: '#6b7a6b',
-    fontSize: 12,
-    lineHeight: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  externalSearchHint: {
-    backgroundColor: AppColors.surface,
-    borderRadius: 8,
-    padding: 8,
-    marginTop: 6,
-    marginLeft: 4,
-    color: AppColors.textMuted,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  mapZoomControls: {
-    position: 'absolute',
-    right: 12,
-    top: 74,
-    gap: 8,
-  },
-  zoomButton: {
-    width: Layout.touchTarget,
-    height: Layout.touchTarget,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#ffffff',
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  zoomButtonLabel: {
-    color: '#2e3a2e',
-    fontSize: 20,
-    lineHeight: 22,
-  },
-  markerOverlayWrap: {
-    width: 58,
-    height: 62,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
+  searchResultRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
+  searchResultCopy: { flex: 1, minWidth: 0, flexDirection: 'column', alignItems: 'flex-start', gap: 2, paddingVertical: 10 },
+  searchResultTitle: { color: BuddyColors.titleText, fontSize: 14, lineHeight: 19, fontWeight: '600' },
+  searchResultMetaRow: { flexDirection: 'row', gap: 4 },
+  searchResultMetaLabel: { flexShrink: 1 },
+  searchResultMetaDistance: { flexShrink: 0 },
+  searchResultMeta: { color: BuddyColors.body, fontSize: 12, lineHeight: 17 },
+  searchStatusText: { color: BuddyColors.body, fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingVertical: 10 },
+  mapControls: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  // The web attribution sits below the search field.
+  mapHints: { flexShrink: 1, alignItems: 'flex-start', gap: 6, marginTop: Platform.OS === 'web' ? 44 : 0 },
+  mapHint: { ...floating, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, gap: 4 },
+  mapHintRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  mapHintLabel: { color: BuddyColors.body, fontSize: 12, fontWeight: '600' },
+  zoomControls: { ...floating, borderRadius: 24 },
+  zoomButton: { width: Layout.touchTarget, height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
+
+  markerOverlayWrap: { width: 58, height: 62, alignItems: 'center', justifyContent: 'flex-end' },
   selectedMarkerHalo: {
-    position: 'absolute',
-    top: 5,
-    width: 51,
-    height: 51,
-    borderRadius: 999,
-    backgroundColor: 'rgba(0, 0, 0, 0.15)',
+    position: 'absolute', top: 5, width: 51, height: 51, borderRadius: 999, backgroundColor: 'rgba(0, 0, 0, 0.15)',
   },
   poiInTourMarkerBadge: {
-    position: 'absolute',
-    top: 2,
-    right: 1,
-    minWidth: 22,
-    borderRadius: 999,
-    backgroundColor: '#2f7dd7',
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
+    position: 'absolute', top: 2, right: 1, minWidth: 22, borderRadius: 999, backgroundColor: ROUTE_ORDER_BADGE_COLOR,
+    paddingHorizontal: 5, paddingVertical: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2,
   },
-  poiInTourMarkerBadgeLabel: {
-    color: '#f5f3ee',
-    fontSize: 8,
-    lineHeight: 10,
-    fontWeight: '700',
+  poiInTourMarkerBadgeLabel: { color: '#f5f3ee', fontSize: 8, lineHeight: 10, fontWeight: '700' },
+
+  summary: { gap: 6, paddingBottom: 8 },
+  nameField: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: Layout.touchTarget, paddingHorizontal: 14,
+    borderRadius: 16, backgroundColor: BuddyColors.input, borderWidth: 1, borderColor: BuddyColors.inputBorderStrong,
   },
-  mapBottomSheet: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 12,
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 6,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 4,
+  nameInput: { flex: 1, minWidth: 0, color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 20, paddingVertical: 8 },
+  metricsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
+  metrics: { color: BuddyColors.body, fontSize: 16, lineHeight: 22 },
+  metricValueText: { fontWeight: '700', color: BuddyColors.titleText },
+  body: { color: BuddyColors.body, fontSize: 13, lineHeight: 18 },
+  details: { color: BuddyColors.hint, fontSize: 13, lineHeight: 20, marginTop: 14 },
+  warning: { borderRadius: 16, backgroundColor: '#fff6ea', borderWidth: 1, borderColor: '#efd9b7', padding: 12, gap: 4 },
+  warningTitle: { color: '#6b4d14', fontSize: 14, lineHeight: 18, fontWeight: '700' },
+  warningBody: { color: '#6b5a35', fontSize: 13, lineHeight: 18 },
+  changeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  changeLabel: { flex: 1, minWidth: 0, color: BuddyColors.link, fontSize: 13, lineHeight: 18 },
+  undoButton: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 8 },
+  undoLabel: { color: BuddyColors.link, fontSize: 13, fontWeight: '700' },
+  sectionTitle: { color: BuddyColors.titleText, fontSize: 15, lineHeight: 20, fontWeight: '700' },
+  nearby: { gap: 8, marginBottom: 14 },
+  nearbyList: { gap: 8 },
+  nearbyCard: {
+    maxWidth: 240, flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 14, paddingRight: 4,
+    borderRadius: 18, backgroundColor: BuddyColors.selected,
   },
-  mapBottomInfoTap: {
-    borderRadius: 10,
-    paddingVertical: 2,
+  nearbyCopy: { flexShrink: 1, minHeight: 52, justifyContent: 'center' },
+  nearbyTitle: { color: BuddyColors.titleText, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  nearbyMeta: { color: BuddyColors.body, fontSize: 12, lineHeight: 16 },
+  addStop: {
+    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: BuddyColors.selected,
   },
-  mapBottomInfoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  mapBottomArtwork: {
-    width: 56,
-    height: 56,
-    borderRadius: 14,
-  },
-  mapBottomInfoCopy: {
-    flex: 1,
-    minWidth: 1,
-    gap: 2,
-  },
-  mapBottomOpenHint: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingLeft: 6,
-  },
-  mapBottomOpenLabel: {
-    color: '#4d5b4d',
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: '600',
-  },
-  mapBottomTitle: {
-    color: '#1e2a1e',
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '700',
-  },
-  mapBottomMeta: {
-    color: '#6b7a6b',
-    fontSize: 12,
-    lineHeight: 16,
-  },
-  mapBottomActionRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  mapBottomActionButton: {
-    flex: 1,
-  },
-  mapBottomActionButtonFill: {
-    width: '100%',
-  },
-  addButton: {
-    minHeight: Layout.touchTarget,
-    backgroundColor: '#2e6b4b',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addButtonDisabled: {
-    backgroundColor: '#b8c7bb',
-  },
-  addButtonLabel: {
-    color: '#f5f3ee',
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
-  },
-  addFeedbackTimerTrack: {
-    marginTop: 6,
-    width: '100%',
-    height: 2,
-    borderRadius: 999,
-    backgroundColor: 'rgba(245, 243, 238, 0.25)',
-    overflow: 'hidden',
-  },
-  addFeedbackTimerBar: {
-    height: '100%',
-    borderRadius: 999,
-    backgroundColor: '#f5f3ee',
-  },
-  removeButton: {
-    minHeight: Layout.touchTarget,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 6,
-    backgroundColor: '#fff0f0',
-  },
-  removeButtonDisabled: {
-    backgroundColor: '#f7f1f1',
-  },
-  removeButtonLabel: {
-    color: '#a34e4e',
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
-  },
-  removeButtonLabelDisabled: {
-    color: '#c19f9f',
-  },
-  pathRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    backgroundColor: '#f5f3ee',
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  pathOpenable: {
-    flex: 1,
-    minWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderRadius: 10,
-    paddingVertical: 2,
-  },
-  pathArtwork: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-  },
-  pathArtworkFallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#a3aea2',
-  },
-  pathArtworkFallbackLabel: {
-    color: '#f5f3ee',
-    fontSize: 14,
-    lineHeight: 16,
-    fontWeight: '700',
-  },
-  pathCopy: {
-    flex: 1,
-    minWidth: 1,
-    gap: 2,
-  },
-  pathTitle: {
-    color: '#2e3a2e',
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
-  },
-  pathMeta: {
-    color: '#748074',
-    fontSize: 11,
-    lineHeight: 14,
-  },
-  pathMetaLeg: {
-    color: '#4d6d56',
-    fontSize: 10,
-    lineHeight: 13,
-  },
-  pathActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  pathNavButtonLabel: {
-    color: '#2e3a2e',
-    fontSize: 14,
-    lineHeight: 16,
-    fontWeight: '700',
-  },
-  iconButton: {
-    width: 40,
-    height: Layout.touchTarget,
-    borderRadius: 8,
-    backgroundColor: '#ffffff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconButtonDisabled: {
-    backgroundColor: '#f0f2ee',
-  },
-  floatingFooterShell: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 0,
-  },
-  floatingFooterBar: {
-    borderRadius: 16,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e2e7db',
-    padding: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    shadowColor: '#141e14',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
-    elevation: 6,
-  },
-  footerPrimaryButton: {
-    backgroundColor: '#2e6b4b',
-    borderRadius: 12,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-    minWidth: 132,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  footerPrimaryButtonDisabled: {
-    backgroundColor: '#b8c7bb',
-  },
-  footerPrimaryButtonSecondary: {
-    backgroundColor: '#eef3ed',
-    borderWidth: 1,
-    borderColor: '#d9e3d7',
-  },
-  footerPrimaryButtonLabel: {
-    color: '#f5f3ee',
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: '700',
-  },
-  footerPrimaryButtonLabelSecondary: {
-    color: '#4d6d56',
-  },
-  footerEditHintPlaceholder: {
-    flex: 1,
-  },
-  footerSecondaryButton: {
-    borderRadius: 12,
-    backgroundColor: '#fff4ec',
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-    minWidth: 120,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  footerSecondaryButtonDisabled: {
-    opacity: 0.7,
-  },
-  footerSecondaryButtonLabel: {
-    color: '#8a5a3a',
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: '700',
-  },
-  refreshHint: {
-    color: '#4d6d56',
-    fontSize: 12,
-    lineHeight: 16,
-    textAlign: 'center',
-  },
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    gap: 10,
-  },
-  helperText: {
-    color: '#496149',
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: 'center',
-  },
-  errorTitle: {
-    color: '#3d2a15',
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  errorBody: {
-    color: '#655d4a',
-    fontSize: 15,
-    lineHeight: 22,
-    textAlign: 'center',
-  },
-  pressed: {
-    opacity: 0.85,
-  },
+  stopActions: { flexDirection: 'row' },
+  stopAction: { width: 40, height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
+  closeLoop: { marginTop: 14 },
+  footer: { flexDirection: 'row', gap: 10 },
+  footerButton: { flex: 1 },
+
+  selectionCard: { ...floating, position: 'absolute', left: 12, right: 12, borderRadius: 24, padding: 14, gap: 10, elevation: 12 },
+  selectionHeader: { flexDirection: 'row', alignItems: 'center' },
+  selectionInfo: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  selectionArtwork: { width: 56, height: 56, borderRadius: 16 },
+  selectionCopy: { flex: 1, minWidth: 0, gap: 2 },
+  selectionTitle: { color: BuddyColors.titleText, fontSize: 16, lineHeight: 20, fontWeight: '700' },
+
+  dialogBackdrop: { flex: 1, backgroundColor: 'rgba(46,58,46,0.35)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  dialog: { width: '100%', maxWidth: 350, borderRadius: 22, backgroundColor: '#ffffff', padding: 20, gap: 12 },
+  dialogCancel: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });
 
-
 export default function TourDetailScreen() {
-  return <TourScreen Editor={ClassicTourEditor} />;
+  return <TourScreen Editor={TourEditor} />;
 }
