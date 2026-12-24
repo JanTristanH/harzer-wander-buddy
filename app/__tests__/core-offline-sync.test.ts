@@ -355,7 +355,7 @@ test('sync resuming while catalog invalidation is underway cannot republish pre-
   expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp')?.name).toBe('Brocken');
 
   // Defer the startup metadata read, then resolve it and start catalog invalidation on the same turn.
-  const getItemSpy = jest.spyOn(AsyncStorage, 'getItem').mockImplementationOnce(
+  (AsyncStorage.getItem as jest.Mock).mockImplementationOnce(
     () => new Promise((resolve) => { releaseMetadata = resolve; })
   );
   const pendingSync = runCoreOfflineSync(params());
@@ -373,7 +373,6 @@ test('sync resuming while catalog invalidation is underway cannot republish pre-
 
   expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp')?.name).toBe('Renamed');
   expect(client.getQueryState(poiKey)?.isInvalidated).toBe(false);
-  getItemSpy.mockRestore();
   unsub();
 });
 
