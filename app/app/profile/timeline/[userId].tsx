@@ -1,7 +1,6 @@
 import { IconSwap } from '@/components/ui/feedback';
 import Feather from '@expo/vector-icons/Feather';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
@@ -20,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BadgeButton } from '@/components/badge-ui';
 import { ProfileErrorState, ProfileLoadingState } from '@/components/profile-view';
 import { BuddyBackdrop } from '@/components/page-shell';
+import { StampImage } from '@/components/stamp-image';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { groupTimelineEntriesByDay, trimTimelineEntries } from '@/lib/profile-timeline';
@@ -451,7 +451,7 @@ export default function ProfileTimelineScreen() {
                 }}
                 style={({ pressed }) => [styles.rowCard, pressed && !disabled && styles.pressed]}>
                 {visit.heroImageUrl ? (
-                  <Image
+                  <StampImage
                     cachePolicy="disk"
                     contentFit="cover"
                     source={buildAuthenticatedImageSource(visit.heroImageUrl, accessToken, { width: 128 })}

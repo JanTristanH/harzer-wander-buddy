@@ -1,12 +1,12 @@
 import { ResizeTransition } from '@/components/ui/motion';
 import { Design } from '@/constants/theme';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { GroupStampStatus, type GroupStampStatusProps } from '@/components/group-stamp-status';
+import { StampImage } from '@/components/stamp-image';
 import { StampPressStage } from '@/components/stamp-press-stage';
 import { useAuth } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
@@ -87,7 +87,7 @@ export function MapSelectionSheet({
         ]}>
         <View pointerEvents="none" style={[styles.detailRow, isCompact && styles.detailRowCompact]}>
           {isCompact ? null : imageSource ? (
-            <Image cachePolicy="disk" contentFit="cover" source={imageSource} style={styles.detailArtwork} />
+            <StampImage cachePolicy="disk" contentFit="cover" source={imageSource} style={styles.detailArtwork} />
           ) : (
             <LinearGradient
               colors={

@@ -57,6 +57,7 @@ import {
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { confirmAction } from '@/lib/confirm-action';
 import { clearNewTourDraft, isNewTourDraft } from '@/lib/new-tour-drafts';
+import { StampImage } from '@/components/stamp-image';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { buildTourRouteSegments, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
@@ -2833,7 +2834,7 @@ function TourEditor() {
                 onPress={openSelectedItemDetailPage}
                 style={({ pressed }) => [styles.selectionInfo, pressed && styles.pressed]}>
                 {selectedMapItemImageSource ? (
-                  <Image cachePolicy="disk" source={selectedMapItemImageSource} style={styles.selectionArtwork} />
+                  <StampImage cachePolicy="disk" source={selectedMapItemImageSource} style={styles.selectionArtwork} />
                 ) : (
                   <LinearGradient colors={getMapItemGradientColors(selectedMapItem.kind)} style={styles.selectionArtwork} />
                 )}

@@ -112,6 +112,151 @@ function rebaseLegacyAttachmentUri(uri: string) {
   }
 }
 
+const WEBSITE_STAMPBOX_ORIGIN = 'https://www.harzer-wander-buddy.de';
+const WEBSITE_STAMPBOX_HOSTNAME = 'www.harzer-wander-buddy.de';
+const WEBSITE_STAMPBOX_PATH_PREFIX = '/assets/images/stampboxes/';
+const WEBSITE_STAMPBOX_VARIANT_SEGMENT = 'w256/';
+const WEBSITE_STAMPBOX_VARIANT_MAX_WIDTH = 256;
+const WEBSITE_STAMPBOX_IMAGE_EXT = /\.(?:jpe?g|png|webp|avif|gif)$/i;
+
+const failedImageVariants = new Set<string>();
+
+export function markImageVariantFailed(uri: string) {
+  if (uri) {
+    failedImageVariants.add(uri);
+  }
+}
+
+export function hasImageVariantFailed(uri: string) {
+  return failedImageVariants.has(uri);
+}
+
+export function resetFailedImageVariants() {
+  failedImageVariants.clear();
+}
+
+function isSafeStampboxRelativePath(relPath: string) {
+  if (!relPath || /^w256\//i.test(relPath) || !WEBSITE_STAMPBOX_IMAGE_EXT.test(relPath)) {
+    return false;
+  }
+
+  return !relPath.split('/').some((segment) => !segment || segment === '.' || segment === '..');
+}
+
+function buildWebsiteStampboxVariantUri(uri: string, width?: number) {
+  if (!width || !Number.isFinite(width) || width <= 0 || width > WEBSITE_STAMPBOX_VARIANT_MAX_WIDTH) {
+    return uri;
+  }
+
+  if (isStaticWebsite && uri.startsWith(WEBSITE_STAMPBOX_PATH_PREFIX)) {
+    try {
+      const parsed = new URL(uri, WEBSITE_STAMPBOX_ORIGIN);
+      if (!parsed.pathname.startsWith(WEBSITE_STAMPBOX_PATH_PREFIX)) {
+        return uri;
+      }
+
+      const relPath = parsed.pathname.slice(WEBSITE_STAMPBOX_PATH_PREFIX.length);
+      if (!isSafeStampboxRelativePath(relPath)) {
+        return uri;
+      }
+
+      const variantUri = `${WEBSITE_STAMPBOX_PATH_PREFIX}${WEBSITE_STAMPBOX_VARIANT_SEGMENT}${relPath}.webp${parsed.search}${parsed.hash}`;
+      return failedImageVariants.has(variantUri) ? uri : variantUri;
+    } catch {
+      return uri;
+    }
+  }
+
+  try {
+    const parsed = new URL(uri);
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.hostname.toLowerCase() !== WEBSITE_STAMPBOX_HOSTNAME ||
+      parsed.port ||
+      parsed.username ||
+      parsed.password ||
+      !parsed.pathname.startsWith(WEBSITE_STAMPBOX_PATH_PREFIX)
+    ) {
+      return uri;
+    }
+
+    const relPath = parsed.pathname.slice(WEBSITE_STAMPBOX_PATH_PREFIX.length);
+    if (!isSafeStampboxRelativePath(relPath)) {
+      return uri;
+    }
+
+    const variantUri = `${WEBSITE_STAMPBOX_ORIGIN}${WEBSITE_STAMPBOX_PATH_PREFIX}${WEBSITE_STAMPBOX_VARIANT_SEGMENT}${relPath}.webp${parsed.search}${parsed.hash}`;
+    return failedImageVariants.has(variantUri) ? uri : variantUri;
+  } catch {
+    return uri;
+  }
+}
+
+export function getWebsiteStampboxOriginalUri(uri: string): string | null {
+  const variantPrefix = `${WEBSITE_STAMPBOX_PATH_PREFIX}${WEBSITE_STAMPBOX_VARIANT_SEGMENT}`;
+
+  if (uri.startsWith(variantPrefix)) {
+    try {
+      const parsed = new URL(uri, WEBSITE_STAMPBOX_ORIGIN);
+      if (!parsed.pathname.startsWith(variantPrefix) || !parsed.pathname.toLowerCase().endsWith('.webp')) {
+        return null;
+      }
+
+      const relPath = parsed.pathname.slice(variantPrefix.length, -'.webp'.length);
+      if (!isSafeStampboxRelativePath(relPath)) {
+        return null;
+      }
+
+      return `${WEBSITE_STAMPBOX_PATH_PREFIX}${relPath}${parsed.search}${parsed.hash}`;
+    } catch {
+      return null;
+    }
+  }
+
+  try {
+    const parsed = new URL(uri);
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.hostname.toLowerCase() !== WEBSITE_STAMPBOX_HOSTNAME ||
+      parsed.port ||
+      parsed.username ||
+      parsed.password ||
+      !parsed.pathname.startsWith(variantPrefix) ||
+      !parsed.pathname.toLowerCase().endsWith('.webp')
+    ) {
+      return null;
+    }
+
+    const relPath = parsed.pathname.slice(variantPrefix.length, -'.webp'.length);
+    if (!isSafeStampboxRelativePath(relPath)) {
+      return null;
+    }
+
+    return `${WEBSITE_STAMPBOX_ORIGIN}${WEBSITE_STAMPBOX_PATH_PREFIX}${relPath}${parsed.search}${parsed.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+export function getFallbackImageSource(
+  source: AuthenticatedImageSource | null | undefined
+): Exclude<AuthenticatedImageSource, string> | null {
+  if (!source || typeof source === 'string') {
+    return null;
+  }
+
+  const originalUri = getWebsiteStampboxOriginalUri(source.uri);
+  if (!originalUri) {
+    return null;
+  }
+
+  return {
+    ...source,
+    uri: originalUri,
+    cacheKey: originalUri,
+  };
+}
+
 export type AuthenticatedImageSource =
   | string
   | {
@@ -134,7 +279,10 @@ export function buildAuthenticatedImageSource(
     return '';
   }
 
-  const resolvedUri = appendAttachmentWidth(rebasedUri, options?.width);
+  const resolvedUri = buildWebsiteStampboxVariantUri(
+    appendAttachmentWidth(rebasedUri, options?.width),
+    options?.width
+  );
   const shouldUseAuthHeader = Boolean(accessToken && isBackendImageUri(resolvedUri));
   const cacheKey = resolvedUri;
 

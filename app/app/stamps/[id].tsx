@@ -87,6 +87,7 @@ import {
 } from '@/lib/api';
 import { useAdminAccess, useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useRequireSignInAction } from '@/lib/auth-actions';
+import { StampImage } from '@/components/stamp-image';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { confirmAction } from '@/lib/confirm-action';
 import { useHikingGroup } from '@/lib/hiking-group';
@@ -2201,7 +2202,7 @@ function StampDetailContent() {
                             }
                             style={({ pressed }) => [styles.rowItem, pressed && styles.rowItemPressed]}>
                             {neighbor.heroImageUrl ? (
-                              <Image
+                              <StampImage
                                 cachePolicy="disk"
                                 contentFit="cover"
                                 source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}

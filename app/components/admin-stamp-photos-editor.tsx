@@ -1,9 +1,9 @@
 import Feather from '@expo/vector-icons/Feather';
-import { Image } from 'expo-image';
 import React, { type ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { PageButton } from '@/components/page-shell';
+import { StampImage } from '@/components/stamp-image';
 import { BuddyColors } from '@/constants/theme';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import {
@@ -46,7 +46,7 @@ export function AdminStampPhotosEditor({ drafts, onChange, accessToken, disabled
             <View style={styles.photoHeader}>
               <View style={styles.preview}>
                 {/^(https:\/\/|\/)\S+$/i.test(url) ? (
-                  <Image
+                  <StampImage
                     accessibilityLabel={`Vorschau ${name}`}
                     cachePolicy="disk"
                     contentFit="cover"
