@@ -35,15 +35,21 @@ async function resolveIdentity(tx, subject) {
 }
 async function authenticate(token, dependencies = {}) {
   const payload = await (dependencies.verify || verifyAccessToken)(token);
-  const { data, error } = await (dependencies.client || adminClient()).auth.getUser(token);
-  if (error || !data.user || data.user.id !== payload.sub) throw new Error('Invalid user');
   const db = dependencies.db || await cds.connect.to('db');
-  // Revoked refresh sessions must stop existing access tokens too, across instances.
-  const [session] = await db.run('SELECT hwb_private.has_supabase_session($1, $2) AS active',
-    [payload.session_id, payload.sub]);
-  if (session?.active !== true) throw new Error('Revoked session');
-  const id = await resolveIdentity(db, payload.sub);
-  if (await (dependencies.isDeleted || require('./account-privacy').isAccountDeleted)(id)) throw new Error('Deleted account');
+  // Every check still runs per request. One shared transaction avoids setup round trips per query.
+  const [{ data, error }, id] = await Promise.all([
+    (dependencies.client || adminClient()).auth.getUser(token),
+    db.tx(async tx => {
+      // Revoked refresh sessions must stop existing access tokens too, across instances.
+      const [session] = await tx.run('SELECT hwb_private.has_supabase_session($1, $2) AS active',
+        [payload.session_id, payload.sub]);
+      if (session?.active !== true) throw new Error('Revoked session');
+      const internalId = await resolveIdentity(tx, payload.sub);
+      if (await (dependencies.isDeleted || require('./account-privacy').isAccountDeleted)(internalId, tx)) throw new Error('Deleted account');
+      return internalId;
+    }),
+  ]);
+  if (error || !data.user || data.user.id !== payload.sub) throw new Error('Invalid user');
   const user = data.user;
   return { ...user.user_metadata, sub: id, providerSubject: user.id,
     email: user.email, email_verified: !!user.email_confirmed_at,
