@@ -5,7 +5,7 @@ jest.mock('expo-router/react-navigation', () => ({
   useScrollToTop: jest.fn(),
 }));
 
-jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => ({ data: undefined }) }));
+jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => ({ data: undefined, refetch: jest.fn() }) }));
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { RefreshControl } from 'react-native';
