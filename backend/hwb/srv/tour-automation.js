@@ -225,8 +225,8 @@ const mix = (value, seed) => {
 };
 const HASH_RANGE = 2 ** 26;
 // More than the number of points, so a pair of points fits into one integer.
-const PAIR_RANGE = 2 ** 12;
-const joinHashes = (a, b) => (a % HASH_RANGE) * HASH_RANGE + (b % HASH_RANGE);
+const PAIR_RANGE = 2 ** 15;
+const joinHashes = (a, b) => (a & (HASH_RANGE - 1)) * HASH_RANGE + (b & (HASH_RANGE - 1));
 
 // Grows all rounds from the start by one step at a time. As long as a layer stays
 // below its limit the search is complete. Larger layers keep the partial
