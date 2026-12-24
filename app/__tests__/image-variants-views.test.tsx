@@ -70,9 +70,9 @@ jest.mock('react-native-markdown-display', () => {
   };
 });
 jest.mock('react-native-gesture-handler', () => {
-  const pan = new Proxy({}, { get: (_target, _key, receiver) => () => receiver });
+  const gesture = new Proxy({}, { get: (_target, _key, receiver) => () => receiver });
   return {
-    Gesture: { Pan: () => pan },
+    Gesture: { Pan: () => gesture, Native: () => gesture, Simultaneous: () => gesture },
     GestureDetector: ({ children }: { children: React.ReactNode }) => children,
   };
 });
