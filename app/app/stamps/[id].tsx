@@ -1882,8 +1882,8 @@ function StampDetailContent() {
     (visited ? 1 : 0) +
       selectedMembers.filter((member) => stampedUserIds.has(member.id)).length;
   const showDeferredSkeletons = isFetching && isPlaceholderData;
-  // Placeholder data from the stamp list carries only the visit count; reserve one row per visit.
-  const showVisitSkeletons = showDeferredSkeletons && visited;
+  // Without saved visits only their count is known; reserve one row per visit.
+  const showVisitSkeletons = showDeferredSkeletons && visited && detail.myVisits.length === 0;
   const visitSkeletonCount = getVisitSkeletonCount(stamp.myVisitCount);
   const activeCarouselItem = carouselImages[activeCarouselIndex] ?? null;
   const isWebCarousel = Platform.OS === 'web';

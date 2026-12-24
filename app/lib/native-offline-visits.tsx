@@ -100,9 +100,10 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
         // Upload everything before reloading: a short window of signal must be enough
         // to save all visits. Until then the overlay keeps showing the sent ones.
         await markVisitQueriesStale(queryClient);
+        if (!isCurrent()) return false;
         sent.push(entry);
         setUploaded((previous) => [...previous.filter((item) => item.id !== entry.id), entry]);
-        return isCurrent();
+        return true;
       }, () => live.current.isOnline && isCurrent() && AppState.currentState !== 'background',
       (error) => isCurrent() && error instanceof HttpStatusError && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status));
     } catch {
