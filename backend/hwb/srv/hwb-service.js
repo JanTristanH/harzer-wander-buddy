@@ -40,6 +40,9 @@ const PLACE_SEARCH_CACHE_TTL_HIT_MS = 7 * 24 * 60 * 60 * 1000;
 const PLACE_SEARCH_CACHE_TTL_EMPTY_MS = 24 * 60 * 60 * 1000;
 const STAMP_NOTE_MAX_LENGTH = 500;
 
+// Tour2TravelTime.rank is Int16 and ranks advance in steps of 512.
+const MAX_TOUR_SEGMENTS = 63;
+
 // Never a real account ID: route planning for guests ignores all stampings.
 const GUEST_PLANNER_ID = ':guest';
 
@@ -703,9 +706,8 @@ async function prepareCreatedTour(req) {
   const db = cds.entities('hwb.db');
   const ids = (req.data.idListTravelTimes || '').split(';').filter(Boolean);
   if (!ids.length) return;
-  // Tour2TravelTime.rank is Int16 and ranks advance in steps of 512.
-  if (ids.length * 512 > 32767) {
-    return req.reject(400, 'A tour can contain at most 63 route segments.');
+  if (ids.length > MAX_TOUR_SEGMENTS) {
+    return req.reject(400, `A tour can contain at most ${MAX_TOUR_SEGMENTS} route segments.`);
   }
   const edges = await SELECT.from(db.TravelTimes).where({ ID: { in: ids } });
   const byId = new Map(edges.map(edge => [edge.ID, edge]));
@@ -832,14 +834,19 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     req.error(400, "At least 2 POIs are required to create a tour.");
     return;
   }
+  // Check the whole list first: every missing segment costs a Google request.
+  if (aPois.length - 1 > MAX_TOUR_SEGMENTS) {
+    req.error(400, `A tour can contain at most ${MAX_TOUR_SEGMENTS} route segments.`);
+    return;
+  }
   let aPoiPairs = [];
   let aParkingSpots = await SELECT.from(ParkingSpots);
-  let oParkingSpotsById = {};
+  let oParkingSpotsById = Object.create(null);
   aParkingSpots.forEach(p => {
     oParkingSpotsById[p.ID] = p;
   });
   let aStampBoxes = await SELECT.from(Stampboxes);
-  let oStampBoxById = {};
+  let oStampBoxById = Object.create(null);
   aStampBoxes.forEach(box => {
     oStampBoxById[box.ID] = box;
   });
@@ -856,6 +863,14 @@ async function handleTourByPOIList(req, options = { persist: true }) {
   const fromPoiIds = [...new Set(aPoiPairs.map(pair => pair.fromPoi))];
   const toPoiIds = [...new Set(aPoiPairs.map(pair => pair.toPoi))];
   const wantedPairKeys = new Set(aPoiPairs.map(pair => `${pair.fromPoi}-${pair.toPoi}`));
+  if (aPois.some(poi => !oStampBoxById[poi] && !oParkingSpotsById[poi])) {
+    req.error(400, "The tour contains an unknown point of interest.");
+    return;
+  }
+  if (wantedPairKeys.size !== aPoiPairs.length) {
+    req.error(400, "A tour cannot contain the same route segment twice.");
+    return;
+  }
 
   // Step 1: Load applicable travel times for the given POI pairs
   let aTravelTimesWithPositionString = await SELECT
