@@ -109,7 +109,7 @@ export function useOfflineVisitData<T>(data: T | undefined, kind: OverlayKind, o
   const offline = useOfflineVisits();
   const confirmed = options.queryKey && offline.confirmedByQuery?.get(hashKey(options.queryKey));
   return useMemo(() => overlayOfflineVisits(data, kind,
-    offline.userId === options.userId ? [...(confirmed ?? []), ...offline.entries] : [], options),
+    offline.userId === options.userId ? [...(confirmed ?? []), ...(offline.uploaded ?? []), ...offline.entries] : [], options),
   // Group-specific server data is already represented by `data`.
-  [data, kind, confirmed, offline.entries, offline.userId, options.userId, options.filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  [data, kind, confirmed, offline.uploaded, offline.entries, offline.userId, options.userId, options.filter]); // eslint-disable-line react-hooks/exhaustive-deps
 }

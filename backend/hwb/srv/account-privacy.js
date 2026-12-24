@@ -4,9 +4,9 @@ const { default: fetch } = require('node-fetch');
 const { buffer } = require('node:stream/consumers');
 const subjectHash = id => createHash('sha256').update(id).digest('hex');
 
-async function isAccountDeleted(id) {
+async function isAccountDeleted(id, tx) {
   if (!id) return false;
-  const db = await cds.connect.to('db');
+  const db = tx || await cds.connect.to('db');
   return Boolean(await db.run(cds.ql.SELECT.one.from('hwb.db.AccountDeletions')
     .where({ subjectHash: subjectHash(id) })));
 }

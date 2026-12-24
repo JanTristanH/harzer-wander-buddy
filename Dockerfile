@@ -47,6 +47,8 @@ ENV EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
 ENV EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS=${EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS}
 COPY app ./
 RUN npx --no-install expo export --platform web --max-workers 2
+COPY backend/hwb/util/precompressRnWeb.js /tmp/precompressRnWeb.js
+RUN node /tmp/precompressRnWeb.js dist && rm /tmp/precompressRnWeb.js
 
 FROM debian:bookworm-slim AS static-assets
 COPY backend/hwb/app /source-app

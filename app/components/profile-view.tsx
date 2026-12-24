@@ -38,6 +38,7 @@ import { TechnicalDetails } from '@/components/profile/technical-details';
 import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
 import { StampBookletCard } from '@/components/stamp-booklet-card';
 import { StampFilterScroll } from '@/components/stamp-catalog-filters';
+import { StampImage } from '@/components/stamp-image';
 import { useAuth } from '@/lib/auth';
 import type { HapticStrength } from '@/lib/haptics-preferences';
 import { buildAuthenticatedImageSource } from '@/lib/images';
@@ -260,7 +261,7 @@ function StampArtwork({
 
   if (imageUri) {
     return (
-      <Image
+      <StampImage
         cachePolicy="disk"
         contentFit="cover"
         source={buildAuthenticatedImageSource(imageUri, accessToken, { width: 128 })}

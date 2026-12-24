@@ -21,6 +21,7 @@ import {
   routeStopStatus,
   routeStopTitle,
 } from '@/lib/tour-automation';
+import { formatTourElevation } from '@/lib/tour-elevation';
 import type { TourCreator } from '@/lib/tour-creator';
 
 type Props = {
@@ -114,8 +115,7 @@ export function TourExperience({
         </>
       )}>
       <Text style={styles.details}>
-        ↑ {Math.round(route.totalElevationGain ?? 0)} m · ↓ {Math.round(route.totalElevationLoss ?? 0)} m ·{' '}
-        {route.stampCount ?? 0} Stempel
+        {[formatTourElevation(route, ' · '), `${route.stampCount ?? 0} Stempel`].filter(Boolean).join(' · ')}
       </Text>
       {description && <Text style={styles.body}>{description}</Text>}
       <Text accessibilityRole="header" style={styles.section}>Stationen</Text>

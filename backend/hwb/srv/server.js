@@ -8,6 +8,7 @@ const express = require("express");
 const cors = require("cors");
 const path = require("path");
 const { routeHtml } = require('./rnweb-html');
+const { isImmutableRnWebAsset, precompressedStatic } = require('./rnweb-static');
 require("dotenv").config({ quiet: true });
 
 
@@ -169,20 +170,6 @@ const PBC_DIST_PATH = path.join(__dirname, "..", "app", "pbc");
 const RN_WEB_MOUNT_PATH = "/app/rnweb";
 const RN_WEB_DIST_PATH = path.join(__dirname, "..", "app", "rnweb");
 const RN_WEB_INDEX_PATH = path.join(RN_WEB_DIST_PATH, "index.html");
-const EXPO_STATIC_IMMUTABLE_RE =
-  /(?:[-.][a-f0-9]{8,32})\.(?:chunk\.js|js|css|woff2?|ttf|otf|png|webp|jpe?g|svg|avif)$/i;
-const ASSETS_IMMUTABLE_RE = /\.[a-f0-9]{16,32}\.[a-z0-9]+$/i;
-
-function isImmutableRnWebAsset(relativePath) {
-  const normalized = relativePath.split(path.sep).join("/");
-  if (normalized.startsWith("_expo/static/")) {
-    return EXPO_STATIC_IMMUTABLE_RE.test(normalized);
-  }
-  if (normalized.startsWith("assets/")) {
-    return ASSETS_IMMUTABLE_RE.test(normalized);
-  }
-  return false;
-}
 
 function isHtmlNavigationRequest(req) {
   if (req.method !== "GET" && req.method !== "HEAD") {
@@ -259,6 +246,7 @@ cds.on("bootstrap", (app) => {
   app.use("/app/frontendhwb", requireStaticAuth, express.static(__dirname + "/../app/frontendhwb"));
   // RN web owns its Supabase flow and calls CAP APIs with bearer tokens.
   app.use(RN_WEB_MOUNT_PATH, routeHtml(RN_WEB_DIST_PATH));
+  app.use(RN_WEB_MOUNT_PATH, precompressedStatic(RN_WEB_DIST_PATH));
   app.use(
     RN_WEB_MOUNT_PATH,
     express.static(RN_WEB_DIST_PATH, {

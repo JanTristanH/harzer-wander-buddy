@@ -1,8 +1,10 @@
+import { randomUUID } from 'expo-crypto';
 import { isSpecialStamp, regularStampCounts } from '@/lib/stamp-catalog';
 import { normalizeRoleTokens } from '@/lib/admin-access';
 import type { AppAnnouncement, AppAnnouncementInput } from '@/lib/app-announcement';
 import type { AppUpdatePrompt, AppUpdatePromptInput } from '@/lib/app-update-prompt';
 import { appConfig } from '@/lib/config';
+import { isDriveTravelMode, isTourElevationIncomplete } from '@/lib/tour-elevation';
 import { assertLiveBackend, isStaticWebsite, loadStaticCatalogue, staticStampboxes } from '@/lib/static-website';
 import { prepareProfileImageForUpload, type UploadableImage } from '@/lib/image-upload';
 import {
@@ -205,6 +207,7 @@ type TourRow = {
   idListTravelTimes?: string;
   totalElevationGain?: number | string;
   totalElevationLoss?: number | string;
+  elevationIncomplete?: boolean | null;
   createdBy?: string;
   creator?: {
     ID?: string;
@@ -566,6 +569,8 @@ export type Tour = {
   idListTravelTimes: string;
   totalElevationGain: number | null;
   totalElevationLoss: number | null;
+  /** The totals are lower bounds. Missing when neither the backend nor the path tells. */
+  elevationIncomplete?: boolean;
   createdBy?: string;
   createdByName?: string;
   createdByPicture?: string;
@@ -622,6 +627,8 @@ export type TourUpdateResponse = {
   idListTravelTimes: string;
   totalElevationGain: number | null;
   totalElevationLoss: number | null;
+  /** The totals are lower bounds. Missing when neither the backend nor the path tells. */
+  elevationIncomplete?: boolean;
   path: TourPathEntry[];
 };
 
@@ -631,6 +638,8 @@ export type HikingRouteResult = TourDetailResponse & {
   matchingStampCount: number;
   totalElevationGain: number | null;
   totalElevationLoss: number | null;
+  /** The totals are lower bounds. Missing when neither the backend nor the path tells. */
+  elevationIncomplete?: boolean;
 };
 
 export type HikingRouteParameters = {
@@ -892,7 +901,7 @@ async function readErrorBody(response: Response) {
 const COMPACT_ODATA_ACCEPT = 'application/json;odata.metadata=none';
 const COMPACT_ODATA_PREFER = 'omit-values=nulls';
 
-async function fetchOData<T>(accessToken: string, url: string) {
+async function fetchOData<T>(accessToken: string, url: string, signal?: AbortSignal) {
   assertLiveBackend();
   const authScope = getAuthScopeKey(accessToken);
   const scopeGeneration = getODataEtagScopeGeneration(authScope);
@@ -907,7 +916,7 @@ async function fetchOData<T>(accessToken: string, url: string) {
     headers['If-None-Match'] = cached.etag;
   }
 
-  const response = await fetch(url, { headers });
+  const response = await fetch(url, { headers, ...(signal ? { signal } : {}) });
 
   if (response.status === 401) {
     invalidateUnauthorizedAuthToken(accessToken, authScope, scopeGeneration, requestInvalidationSeq);
@@ -1117,13 +1126,26 @@ function parseActionStringResult(payload: unknown) {
   return '';
 }
 
+// Android has no request limit of its own, so a read lost in a dead zone would block the offline
+// sync for minutes. Generous enough for the whole catalog on a slow connection.
+const COLLECTION_TIMEOUT_MS = 45_000;
+
 async function fetchCollection<T>(
   accessToken: string,
   entitySet: string,
   query?: QueryInput
 ) {
-  const payload = await fetchOData<ODataCollection<T>>(accessToken, buildUrl(entitySet, query));
-  return payload.value ?? [];
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), COLLECTION_TIMEOUT_MS);
+  try {
+    const payload = await fetchOData<ODataCollection<T>>(accessToken, buildUrl(entitySet, query), controller.signal);
+    return payload.value ?? [];
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error('Die Verbindung ist zu langsam. Bitte versuche es später erneut.');
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function fetchPublicCollection<T>(
@@ -1309,21 +1331,6 @@ function normalizeTourPathEntry(value: TourPathRow) {
   } satisfies TourPathEntry;
 }
 
-function isDriveTravelMode(travelMode?: string) {
-  const normalizedMode = safeNormalizedText(travelMode);
-  if (!normalizedMode) {
-    return false;
-  }
-
-  return (
-    normalizedMode.includes('drive') ||
-    normalizedMode.includes('car') ||
-    normalizedMode.includes('motor') ||
-    normalizedMode.includes('vehicle') ||
-    normalizedMode.includes('auto')
-  );
-}
-
 function aggregateTourMetricsFromPath(path: TourPathEntry[]) {
   let totalDistanceMeters = 0;
   let totalDurationSeconds = 0;
@@ -1353,6 +1360,17 @@ function aggregateTourMetricsFromPath(path: TourPathEntry[]) {
     distance: hasDistanceData ? Math.max(0, Math.round(totalDistanceMeters)) : null,
     duration: hasDurationData ? Math.max(0, Math.round(totalDurationSeconds)) : null,
   };
+}
+
+function normalizeTourElevation(
+  value: { totalElevationGain?: unknown; totalElevationLoss?: unknown },
+  path: TourPathEntry[]
+) {
+  const totals = {
+    totalElevationGain: toFiniteNumber(value.totalElevationGain),
+    totalElevationLoss: toFiniteNumber(value.totalElevationLoss),
+  };
+  return { ...totals, elevationIncomplete: isTourElevationIncomplete(totals, path) };
 }
 
 function buildTourPreviewImageUrl(tourId: string, version: unknown) {
@@ -1388,6 +1406,7 @@ function normalizeTourRow(value: TourRow) {
     idListTravelTimes: safeTrim(value.idListTravelTimes),
     totalElevationGain: toFiniteNumber(value.totalElevationGain),
     totalElevationLoss: toFiniteNumber(value.totalElevationLoss),
+    elevationIncomplete: value.elevationIncomplete ?? undefined,
     createdBy: safeTrim(value.createdBy) || undefined,
     createdByName: safeTrim(value.creator?.name) || undefined,
     createdByPicture: safeTrim(value.creator?.picture) || undefined,
@@ -2514,9 +2533,12 @@ async function fetchGuidEntitiesByIds<T>(
 }
 
 function buildStampboxModeFilter(mode: StampboxFetchMode) {
-  const nowIso = new Date().toISOString();
-  const year2000Iso = '2000-01-01T00:00:00Z';
   const now = new Date();
+  // A stable URL within the hour lets repeated list requests end in a 304 without a body.
+  const currentHour = new Date(now);
+  currentHour.setUTCMinutes(0, 0, 0);
+  const nowIso = currentHour.toISOString();
+  const year2000Iso = '2000-01-01T00:00:00Z';
   const startOfTodayIso = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
   const validTodayClause = `(validFrom eq null or validFrom le ${nowIso}) and (validTo eq null or validTo ge ${nowIso})`;
   return mode === 'validToday'
@@ -2794,8 +2816,7 @@ function normalizeTourUpdateResponse(rawValue: unknown) {
     stampCount: toRoundedNumberOrNull(value.stampCount),
     newStampCountForUser: toRoundedNumberOrNull(value.newStampCountForUser),
     idListTravelTimes: safeTrim(value.idListTravelTimes),
-    totalElevationGain: toFiniteNumber(value.totalElevationGain),
-    totalElevationLoss: toFiniteNumber(value.totalElevationLoss),
+    ...normalizeTourElevation(value, normalizedPath),
     path: normalizedPath,
   } satisfies TourUpdateResponse;
 }
@@ -2833,13 +2854,13 @@ function normalizeHikingRouteCalculationResponse(rawValue: unknown) {
     relaxation: normalizeHikingRouteRelaxation(value.relaxation),
     results: rawResults.map((rawResult) => {
       const result = rawResult as Record<string, unknown>;
+      const detail = normalizeTourDetailResponse(result);
       return {
-        ...normalizeTourDetailResponse(result),
+        ...detail,
         previewSvg: safeTrim(result.previewSvg) || undefined,
         idListTravelTimes: safeTrim(result.idListTravelTimes) || safeTrim(result.id),
         matchingStampCount: toRoundedNumberOrNull(result.matchingStampCount) ?? 0,
-        totalElevationGain: toFiniteNumber(result.totalElevationGain),
-        totalElevationLoss: toFiniteNumber(result.totalElevationLoss),
+        ...normalizeTourElevation(result, detail.path),
       } satisfies HikingRouteResult;
     }).filter((result) => Boolean(result.id && result.path.length)),
   } satisfies HikingRouteCalculationResponse;
@@ -2847,10 +2868,25 @@ function normalizeHikingRouteCalculationResponse(rawValue: unknown) {
 
 const TOURS_PAGE_SIZE = 250;
 
+async function fetchTourRows(accessToken: string, query: ODataQuery & { select: string[] }) {
+  try {
+    return await fetchCollection<TourRow>(accessToken, 'Tours', {
+      ...query,
+      select: [...query.select, 'elevationIncomplete'],
+    });
+  } catch (error) {
+    // An older backend rejects the field it does not know; the tours load without it.
+    if (error instanceof HttpStatusError && error.status === 400) {
+      return fetchCollection<TourRow>(accessToken, 'Tours', query);
+    }
+    throw error;
+  }
+}
+
 /** Loads every tour, so search and filters on the overview never miss older ones. */
 export async function fetchTours(accessToken: string, groupUserIds: string[] = []) {
   const groupFilter = normalizeIdList(groupUserIds).join(',');
-  const query: ODataQuery = {
+  const query = {
     select: [
       'ID',
       'name',
@@ -2881,7 +2917,7 @@ export async function fetchTours(accessToken: string, groupUserIds: string[] = [
   // Keyed by ID: a tour created between two requests shifts the pages and repeats a row.
   const rows = new Map<string, TourRow>();
   for (let skip = 0; ; skip += TOURS_PAGE_SIZE) {
-    const page = await fetchCollection<TourRow>(accessToken, 'Tours', skip ? { ...query, skip } : query);
+    const page = await fetchTourRows(accessToken, skip ? { ...query, skip } : query);
     for (const row of page) rows.set(row.ID, row);
     if (page.length < TOURS_PAGE_SIZE) break;
   }
@@ -2904,7 +2940,7 @@ export async function fetchTourById(accessToken: string, tourId: string, groupUs
       : idFilter;
 
     try {
-      const rows = await fetchCollection<TourRow>(accessToken, 'Tours', {
+      const rows = await fetchTourRows(accessToken, {
         select: [
           'ID',
           'name',
@@ -2947,14 +2983,19 @@ export const NEW_TOUR_DEFAULT_NAME = 'Neue Tour';
 export async function createTour(
   accessToken: string,
   payload: {
+    /** Client ID that makes a repeated request recognizable, see createTourOnce. */
+    ID?: string;
     name: string;
     idListTravelTimes?: string;
     groupFilterStampings?: string;
-  }
+  },
+  signal?: AbortSignal
 ) {
   const response = await mutateOData<unknown>(accessToken, buildUrl('Tours'), {
     method: 'POST',
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({
+      ...(payload.ID ? { ID: payload.ID } : {}),
       name: safeTrim(payload.name) || NEW_TOUR_DEFAULT_NAME,
       idListTravelTimes: safeTrim(payload.idListTravelTimes),
       ...(safeTrim(payload.groupFilterStampings)
@@ -2971,6 +3012,49 @@ export async function createTour(
   const tour = normalizeTourRow(parsed as TourRow);
   if (tour.idListTravelTimes) void prepareTourPreviewImage(tour.ID);
   return tour;
+}
+
+/**
+ * Repeating this with the same `attempt` never creates a second tour, even if the response
+ * to the first request was lost: the server rejects the known ID and the tour is reused.
+ */
+export async function createTourOnce(
+  accessToken: string,
+  userId: string | undefined,
+  payload: { name: string; idListTravelTimes?: string; groupFilterStampings?: string },
+  attempt: { ID: string },
+  signal: AbortSignal
+) {
+  // The token can arrive after the time limit; the user was already told that it failed.
+  if (signal.aborted) throw new Error('Aborted');
+  try {
+    return await createTour(accessToken, { ...payload, ID: attempt.ID }, signal);
+  } catch (error) {
+    // Duplicate keys are 400 or 409; backends without that mapping answer 500.
+    if (!(error instanceof HttpStatusError) || ![400, 409, 500].includes(error.status)) throw error;
+    const response = await fetch(buildUrl(`Tours(${attempt.ID})`), {
+      signal,
+      headers: {
+        Accept: COMPACT_ODATA_ACCEPT,
+        Prefer: COMPACT_ODATA_PREFER,
+        Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
+      },
+    });
+    if (response.status === 401) throw Object.assign(new Error('Unauthorized'), { name: 'UnauthorizedError' });
+    if (response.status === 404) throw error;
+    if (!response.ok) throw new HttpStatusError(response.status, 'Die Tour konnte nicht überprüft werden.');
+    const existing = normalizeTourRow((await response.json()) as TourRow);
+    if (
+      existing.createdBy === userId &&
+      existing.name === (safeTrim(payload.name) || NEW_TOUR_DEFAULT_NAME) &&
+      safeTrim(existing.idListTravelTimes) === safeTrim(payload.idListTravelTimes)
+    ) {
+      return existing;
+    }
+    // Found in the list and edited since: cancelling a "new" tour would delete that work.
+    attempt.ID = randomUUID();
+    return createTour(accessToken, { ...payload, ID: attempt.ID }, signal);
+  }
 }
 
 export async function deleteTour(accessToken: string, tourId: string) {

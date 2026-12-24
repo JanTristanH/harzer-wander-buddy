@@ -34,6 +34,7 @@ import Svg, { Circle, Polyline } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getTourCreator, normalizeUserId } from '@/lib/tour-creator';
+import { formatTourElevation } from '@/lib/tour-elevation';
 import { TourCreatorName } from '@/components/tour-creator-name';
 import { TourFilterChips } from '@/components/tour-filter-chips';
 import { TourThumbnail } from '@/components/tour-planner-ui';
@@ -62,6 +63,7 @@ import {
 } from '@/lib/offline-write';
 import { getFloatingActionBottomOffset } from '@/lib/tab-bar-layout';
 import { headerNeedsSurface, pagerHeaderShift } from '@/lib/pager-header';
+import { showMessage } from '@/lib/confirm-action';
 import { useCreateTourMutation, useToursOverviewQuery, usePointsOfInterestQuery } from '@/lib/queries';
 
 type FilterKey = 'mine' | 'buddy' | 'all';
@@ -216,14 +218,6 @@ function formatDuration(durationSeconds: number | null) {
   return `${hours}:${String(minutes).padStart(2, '0')} h`;
 }
 
-function formatElevation(value: number | null) {
-  if (value === null || !Number.isFinite(value)) {
-    return '-- m';
-  }
-
-  return `${Math.round(value)} m`;
-}
-
 export function TourCard({
   groupActive,
   item,
@@ -286,7 +280,7 @@ export function TourCard({
       </View>
       <View pointerEvents="none" style={styles.cardFooterRow}>
         <Text style={styles.cardFooterText}>
-          {`↑${formatElevation(item.totalElevationGain)} • ↓${formatElevation(item.totalElevationLoss)}`}
+          {formatTourElevation(item)}
         </Text>
         <Text style={styles.cardFooterDate}>
           {item.createdAt ? new Date(item.createdAt).toLocaleDateString('de-DE') : ''}
@@ -382,7 +376,7 @@ export default function ToursTabScreen() {
   });
   const { suggestions } = useTourSuggestions();
   const { data: pointsOfInterest = [] } = usePointsOfInterestQuery();
-  const createTourMutation = useCreateTourMutation();
+  const createTourMutation = useCreateTourMutation({ groupUserIds });
   const isCreateDisabled = createTourMutation.isPending || !canPerformWrites;
   const tours = useMemo(() => data ?? [], [data]);
   const sortPopoverWidth = useMemo(() => Math.min(300, Math.max(windowWidth - 32, 0)), [windowWidth]);
@@ -617,11 +611,11 @@ export default function ToursTabScreen() {
       handleOpenTour(created);
     } catch (nextError) {
       if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
+        showMessage('Offline', nextError.message);
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Tour konnte nicht erstellt werden',
         nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
       );

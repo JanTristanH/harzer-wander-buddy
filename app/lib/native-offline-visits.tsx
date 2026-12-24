@@ -2,7 +2,7 @@ import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { HttpStatusError, syncOfflineStamping, type StampBooklet, type Stampbox } from '@/lib/api';
@@ -12,7 +12,7 @@ import { useConnectivity } from '@/lib/connectivity';
 import { OfflineVisitQueue, type OfflineVisit } from '@/lib/offline-visit-queue';
 import { OfflineVisitsContext } from '@/lib/offline-visits';
 import { queryKeys } from '@/lib/queries';
-import { invalidateVisitQueries } from '@/lib/query-invalidation';
+import { invalidateVisitQueries, markVisitQueriesStale } from '@/lib/query-invalidation';
 
 type Confirmation = OfflineVisit & { staleStamp?: Stampbox };
 
@@ -33,6 +33,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
   const [queue, setQueue] = useState<OfflineVisitQueue | null>(null);
   const [snapshot, setSnapshot] = useState<{ entries: readonly OfflineVisit[]; syncing: boolean }>({ entries: [], syncing: false });
   const [confirmedByQuery, setConfirmedByQuery] = useState(new Map<string, readonly Confirmation[]>());
+  const [uploaded, setUploaded] = useState<readonly OfflineVisit[]>([]);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const live = useRef({ auth, isOnline, userId: nativeUserId });
@@ -67,6 +68,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
     setReady(false);
     setStorageError(null);
     setSnapshot({ entries: [], syncing: false });
+    setUploaded([]);
     if (!nativeUserId) { setQueue(null); return; }
     const next = new OfflineVisitQueue(AsyncStorage,
       `hwb-offline-visits-v1:${encodeURIComponent(appConfig.backendUrl)}:${encodeURIComponent(nativeUserId)}`, nativeUserId);
@@ -87,44 +89,50 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
     const owner = nativeUserId;
     // Returning to the same account creates a new queue with the same storage key.
     const isCurrent = () => activeQueue.current === queue && live.current.userId === owner;
-    const confirmedIds: string[] = [];
+    const sent: OfflineVisit[] = [];
     try {
       await queue.flush(async (entry) => {
         if (!isCurrent()) return false;
         const token = await live.current.auth.getValidAccessToken();
         if (!token || !isCurrent() || !live.current.isOnline) return false;
         await syncOfflineStamping(token, owner, entry);
-        if (!entry.otherBooklet) confirmedIds.push(entry.id);
-        // Keep the overlay until server queries have had a chance to refetch.
-        if (isCurrent()) await invalidateVisitQueries(queryClient);
         if (!isCurrent()) return false;
-        if (entry.otherBooklet) return true;
-        // A failed or skipped refetch leaves the old snapshot invalidated. Keep
-        // only its display override, never a second upload or synthetic cache data.
-        const stale = queryClient.getQueryCache().findAll({ predicate: (query) =>
-          query.queryKey[1] === owner && query.state.isInvalidated && query.state.data !== undefined &&
-          ['stamps-overview', 'stamps-overview-by-filter', 'map-data'].includes(String(query.queryKey[0])),
-        });
-        const snapshots = stale.map(({ queryHash, state }) => ({
-          queryHash, staleStamp: cachedStamp(state.data, entry.stamp.ID),
-        }));
-        if (snapshots.length) setConfirmedByQuery((previous) => {
-          const next = new Map(previous);
-          for (const { queryHash, staleStamp } of snapshots) {
-            const others = (next.get(queryHash) ?? []).filter((item) => item.id !== entry.id);
-            next.set(queryHash, [...others, { ...entry, staleStamp }]);
-          }
-          return next;
-        });
+        // Upload everything before reloading: a short window of signal must be enough
+        // to save all visits. Until then the overlay keeps showing the sent ones.
+        await markVisitQueriesStale(queryClient);
+        if (!isCurrent()) return false;
+        sent.push(entry);
+        setUploaded((previous) => [...previous.filter((item) => item.id !== entry.id), entry]);
         return true;
       }, () => live.current.isOnline && isCurrent() && AppState.currentState !== 'background',
       (error) => isCurrent() && error instanceof HttpStatusError && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status));
-      if (isCurrent() && confirmedIds.length) {
-        publishStampingSuccess({ owner, visitIds: confirmedIds });
-      }
     } catch {
       if (isCurrent()) setStorageError(STORE_ERROR);
     }
+    if (!sent.length || !isCurrent()) return;
+    const counted = sent.filter((entry) => !entry.otherBooklet);
+    if (counted.length) publishStampingSuccess({ owner, visitIds: counted.map((entry) => entry.id) });
+    await invalidateVisitQueries(queryClient);
+    if (!isCurrent()) return;
+    // A failed or skipped refetch leaves the old snapshot invalidated. Keep
+    // only its display override, never a second upload or synthetic cache data.
+    const stale = queryClient.getQueryCache().findAll({ predicate: (query) =>
+      query.queryKey[1] === owner && query.state.isInvalidated && query.state.data !== undefined &&
+      ['stamps-overview', 'stamps-overview-by-filter', 'map-data'].includes(String(query.queryKey[0])),
+    });
+    const sentIds = new Set(sent.map((entry) => entry.id));
+    const snapshots = stale.map(({ queryHash, state }) => ({
+      queryHash, confirmations: counted.map((entry) => ({ ...entry, staleStamp: cachedStamp(state.data, entry.stamp.ID) })),
+    }));
+    if (counted.length && snapshots.length) setConfirmedByQuery((previous) => {
+      const next = new Map(previous);
+      for (const { queryHash, confirmations } of snapshots) {
+        const others = (next.get(queryHash) ?? []).filter((item) => !sentIds.has(item.id));
+        next.set(queryHash, [...others, ...confirmations]);
+      }
+      return next;
+    });
+    setUploaded((previous) => previous.filter((item) => !sentIds.has(item.id)));
   }, [nativeUserId, queryClient, queue, ready]);
 
   useEffect(() => {
@@ -175,6 +183,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
   // Deleting the last visit can leave an already-open cache structurally unchanged.
   const clearConfirmation = (visitId: string) => {
     if (!queue || activeQueue.current !== queue) return;
+    setUploaded((previous) => previous.filter((entry) => entry.id !== visitId));
     setConfirmedByQuery((previous) => {
       const next = new Map(previous);
       for (const [hash, entries] of previous) {
@@ -186,12 +195,16 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
     });
   };
 
+  // An acknowledgement that could not be stored leaves the visit in the queue as well.
+  const reloading = useMemo(() => uploaded.filter((visit) => !snapshot.entries.some((entry) => entry.id === visit.id)),
+    [uploaded, snapshot.entries]);
   const ownsSnapshot = queueOwner === nativeUserId && Boolean(nativeUserId);
   return <OfflineVisitsContext.Provider value={{
     isNative: Platform.OS !== 'web',
     canRecord: ownsSnapshot && ready && !storageError,
     userId: nativeUserId,
     entries: ownsSnapshot ? snapshot.entries : [],
+    uploaded: ownsSnapshot ? reloading : undefined,
     confirmedByQuery: ownsSnapshot ? confirmedByQuery : undefined,
     syncing: ownsSnapshot && snapshot.syncing,
     storageError: ownsSnapshot ? storageError : null,

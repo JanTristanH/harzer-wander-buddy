@@ -63,7 +63,7 @@ jest.mock('@/lib/api', () => ({
   updateStampingDates: (...args: unknown[]) => mockUpdateDates(...args),
 }));
 jest.mock('@/lib/queries', () => ({
-  useFilteredStampsOverviewQuery: () => ({ data: { stamps: mockStamps, lastVisited: null } }),
+  useFilteredStampsOverviewQuery: (filter: string) => ({ data: { stamps: filter === 'relocated' ? [] : mockStamps, lastVisited: null } }),
   useGuestFilteredStampsOverviewQuery: () => ({ data: { stamps: mockStamps, lastVisited: null } }),
 }));
 jest.mock('expo-location', () => ({
@@ -115,6 +115,21 @@ it('shows only missing goal stamps and allows resetting the goal filter',async (
   expect(screen.queryByTestId('stamp-list-item-visited')).toBeNull();
   await fireEvent.press(screen.getByLabelText('Zielfilter entfernen'));
   expect(mockSetParams).toHaveBeenCalledWith({badgeGoal:''});
+});
+
+it('leads from the next badge goal to its missing stamps and the map', async () => {
+  mockBadgeAlbum.mockReturnValue({ data: { entries: [{ id: 'goethe', name: 'Goethe im Harz', frame: 'goethe', required: [{ id: 'open', visited: false }, { id: 'visited', visited: true }], progress: [{ label: 'Pflichtstellen', current: 1, total: 2 }] }] } });
+  await openScreen();
+  const goal = within(screen.getByTestId('next-goal-card'));
+  expect(goal.getByText('Noch 1 Stempel')).toBeTruthy();
+  // Former places replace the list, not the goal.
+  await fireEvent.press(screen.getByText('Verlegt'));
+  expect(screen.queryByTestId('stamp-list-item-open')).toBeNull();
+  expect(goal.getByText('Noch 1 Stempel')).toBeTruthy();
+  await fireEvent.press(goal.getByLabelText('Fehlende Stempel auf der Karte zeigen'));
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/(tabs)/map', params: { badgeGoal: 'goethe', goalRequest: expect.any(String) } });
+  await fireEvent.press(goal.getByText('Fehlende Stempel zeigen →'));
+  expect(mockSetParams).toHaveBeenCalledWith({ badgeGoal: 'goethe' });
 });
 
 it('shows missing special stamps of a badge goal', async () => {
@@ -197,7 +212,7 @@ it('keeps the visible rows in place when the search toggles a card scrolled out 
   await openScreen();
   const card = () => screen.queryByTestId('stamp-progress-hero');
   const search = screen.getByLabelText('Stempelstellen nach Nummer oder Ort suchen');
-  await fireEvent(card()!, 'layout', { nativeEvent: { layout: { height: 170 } } });
+  await fireEvent(screen.getByTestId('stamp-hero'), 'layout', { nativeEvent: { layout: { height: 170 } } });
   await fireEvent.scroll(screen.getByTestId('stamp-list'), {
     nativeEvent: { contentOffset: { x: 0, y: 600 }, contentSize: { width: 390, height: 2000 }, layoutMeasurement: { width: 390, height: 600 } },
   });

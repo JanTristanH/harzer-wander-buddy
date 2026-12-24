@@ -95,6 +95,7 @@ function SavedTour({ id }: { id: string }) {
     matchingStampCount: t.newStampCountForUser ?? 0,
     totalElevationGain: t.totalElevationGain,
     totalElevationLoss: t.totalElevationLoss,
+    elevationIncomplete: t.elevationIncomplete,
   };
   const own = Boolean(sub && t.createdBy === sub);
   const locations = routeStops(route, points)

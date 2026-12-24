@@ -2,12 +2,12 @@ import { Design } from '@/constants/theme';
 import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import Feather from '@expo/vector-icons/Feather';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import { GroupStampStatus, getGroupStampStatus } from '@/components/group-stamp-status';
+import { StampImage } from '@/components/stamp-image';
 import { UncollectedStampArtwork } from '@/components/uncollected-stamp-artwork';
 import type { Stampbox } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -141,7 +141,7 @@ function StampListItemComponent({
               style={styles.cardArtwork}
             />
           ) : (
-            <Image
+            <StampImage
               cachePolicy="disk"
               contentFit="cover"
               source={artworkSource}
