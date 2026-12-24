@@ -36,7 +36,11 @@ it('changes the card on its own and returns to the first one', async () => {
   await open();
   await wait();
   expect(scroll).toHaveBeenLastCalledWith({ x: 390, animated: true });
-  await scrollTo(390);
+  // Positions on the way are neither a swipe nor a change back.
+  for (const x of [10, 210, 240, 390]) {
+    await scrollTo(x);
+    expect(dot(2)).toBeSelected();
+  }
   expect(dot(2)).toBeSelected();
   await wait();
   expect(scroll).toHaveBeenLastCalledWith({ x: 0, animated: true });
@@ -44,7 +48,10 @@ it('changes the card on its own and returns to the first one', async () => {
 
 it.each([
   ['a drag', () => fireEvent(screen.getByTestId('hero-carousel'), 'scrollBeginDrag')],
-  ['a web swipe without drag events', () => scrollTo(390)],
+  ['a web swipe without drag events', async () => {
+    await act(async () => { jest.advanceTimersByTime(1000); });
+    await scrollTo(390);
+  }],
   ['a dot', () => fireEvent.press(dot(2))],
 ])('stays on the chosen card after %s, even when shown again', async (_, choose) => {
   await open();
@@ -57,6 +64,26 @@ it.each([
   scroll.mockClear();
   await wait();
   expect(scroll).not.toHaveBeenCalled();
+});
+
+it('keeps the tapped dot selected while the card moves', async () => {
+  await open();
+  await fireEvent.press(dot(2));
+  await scrollTo(20);
+  expect(dot(2)).toBeSelected();
+  expect(memory.current.index).toBe(1);
+});
+
+it('does not move while a finger rests on the card', async () => {
+  await open();
+  scroll.mockClear();
+  await fireEvent(screen.getByTestId('hero-carousel'), 'touchStart');
+  await wait();
+  await wait();
+  expect(scroll).not.toHaveBeenCalled();
+  await fireEvent(screen.getByTestId('hero-carousel'), 'touchEnd');
+  await wait();
+  expect(scroll).toHaveBeenLastCalledWith({ x: 390, animated: true });
 });
 
 it('waits again after a touch', async () => {
@@ -95,10 +122,24 @@ it('shows no dots for a single card', async () => {
 
 it('keeps the card when the window becomes wider', async () => {
   await open();
+  await fireEvent.press(dot(2));
   await scrollTo(390);
   // Browsers reset the offset before the new width is known.
   await scrollTo(0, 844);
   await fireEvent(screen.getByTestId('hero-carousel'), 'layout', { nativeEvent: { layout: { width: 844 } } });
   expect(scroll).toHaveBeenLastCalledWith({ x: 844, animated: false });
+  // Native reports the old offset with the new width until the card is restored.
+  await scrollTo(390, 844);
+  expect(dot(2)).toBeSelected();
+});
+
+it('returns to the chosen card after a while with a single card', async () => {
+  memory.current = { index: 1, isAutomatic: false };
+  const carousel = (shown: typeof slides) => <HeroCarousel bleed={20} isVisible={isVisible} memory={memory} reducedMotion={false} slides={shown} />;
+  await open({ slides: slides.slice(0, 1) });
+  await act(async () => { jest.advanceTimersByTime(1000); });
+  await scrollTo(0);
+  await screen.rerender(carousel(slides));
+  expect(scroll).toHaveBeenLastCalledWith({ x: 390, animated: false });
   expect(dot(2)).toBeSelected();
 });

@@ -1,10 +1,12 @@
 import { useFocusEffect } from 'expo-router/react-navigation';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Platform, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
 import { BuddyColors } from '@/constants/theme';
 
 export const HERO_AUTO_ADVANCE_MS = 8000;
+// Longest time an animated move may take before positions count as a swipe again.
+const OWN_MOVE_MS = 1000;
 // Room around the slides, so the scroll view does not cut off their shadows.
 const SHADOW_SPACE = 20;
 
@@ -27,10 +29,10 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
   const scrollRef = useRef<ScrollViewInstance>(null);
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(memory.current.index);
-  const [isAutomatic, setIsAutomatic] = useState(memory.current.isAutomatic);
-  const [touches, setTouches] = useState(0);
   const hasScreenReader = useScreenReader();
-  const automaticTarget = useRef<number | null>(null);
+  // Set while the carousel moves itself, so the positions in between do not count as a swipe.
+  const ownMove = useRef<{ index: number; until: number } | null>(null);
+  const touch = useRef({ isDown: false, at: 0 });
   const count = slides.length;
   const current = Math.min(index, count - 1);
 
@@ -38,29 +40,34 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
     memory.current.index = next;
     setIndex(next);
   }, [memory]);
-  const stopAutomatic = useCallback(() => {
-    automaticTarget.current = null;
+  const moveTo = useCallback((next: number, animated: boolean) => {
+    ownMove.current = { index: next, until: Date.now() + OWN_MOVE_MS };
+    scrollRef.current?.scrollTo({ x: next * width, animated });
+  }, [width]);
+  const stopAutomatic = () => {
     memory.current.isAutomatic = false;
-    setIsAutomatic(false);
-  }, [memory]);
+  };
 
   // Rotation, a resized window or a slide loaded later keeps the same card in view.
-  useEffect(() => {
-    if (width > 0) scrollRef.current?.scrollTo({ x: Math.min(memory.current.index, count - 1) * width, animated: false });
-  }, [count, memory, width]);
+  useLayoutEffect(() => {
+    if (width > 0) moveTo(Math.min(memory.current.index, count - 1), false);
+  }, [count, memory, moveTo, width]);
 
   useFocusEffect(useCallback(() => {
-    if (!isAutomatic || reducedMotion || hasScreenReader || count < 2 || width <= 0) return;
+    if (reducedMotion || hasScreenReader || count < 2 || width <= 0) return;
     const timer = setInterval(() => {
-      if (AppState.currentState !== 'active' || !isVisible()) return;
+      const isTouched = touch.current.isDown || Date.now() - touch.current.at < HERO_AUTO_ADVANCE_MS;
+      if (!memory.current.isAutomatic || isTouched || AppState.currentState !== 'active' || !isVisible()) return;
       const next = (current + 1) % count;
-      automaticTarget.current = next;
-      scrollRef.current?.scrollTo({ x: next * width, animated: true });
+      select(next);
+      moveTo(next, true);
     }, HERO_AUTO_ADVANCE_MS);
     return () => clearInterval(timer);
-    // A touch restarts the wait, so a card does not move away under the finger.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count, current, hasScreenReader, isAutomatic, isVisible, reducedMotion, touches, width]));
+  }, [count, current, hasScreenReader, isVisible, memory, moveTo, reducedMotion, select, width]));
+
+  const handleTouch = (isDown: boolean) => () => {
+    touch.current = { isDown, at: Date.now() };
+  };
 
   return (
     <View>
@@ -71,17 +78,28 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
         nestedScrollEnabled
         onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
         onScroll={({ nativeEvent }) => {
+          // A single card has nothing to choose; the remembered one returns with the others.
           // While the window is resized the browser moves the cards itself; the effect above restores them.
-          if (width <= 0 || Math.abs(nativeEvent.layoutMeasurement.width - width) > 1) return;
-          const next = Math.min(count - 1, Math.max(0, Math.round(nativeEvent.contentOffset.x / width)));
-          if (next === current) return;
-          // The web reports no drag; any other change of the card is a swipe there.
-          if (next !== automaticTarget.current) stopAutomatic();
-          automaticTarget.current = null;
+          if (count < 2 || width <= 0 || Math.abs(nativeEvent.layoutMeasurement.width - width) > 1) return;
+          const x = nativeEvent.contentOffset.x;
+          const move = ownMove.current;
+          if (move && Date.now() < move.until) {
+            if (Math.abs(x - move.index * width) <= 1) ownMove.current = null;
+            return;
+          }
+          const next = Math.min(count - 1, Math.max(0, Math.round(x / width)));
+          if (next === memory.current.index) return;
+          // The web reports no drag, but only a swipe gets here.
+          stopAutomatic();
           select(next);
         }}
-        onScrollBeginDrag={stopAutomatic}
-        onTouchStart={() => setTouches(value => value + 1)}
+        onScrollBeginDrag={() => {
+          ownMove.current = null;
+          stopAutomatic();
+        }}
+        onTouchCancel={handleTouch(false)}
+        onTouchEnd={handleTouch(false)}
+        onTouchStart={handleTouch(true)}
         overScrollMode="never"
         pagingEnabled
         ref={scrollRef}
@@ -109,7 +127,7 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
               onPress={() => {
                 stopAutomatic();
                 select(position);
-                scrollRef.current?.scrollTo({ x: position * width, animated: !reducedMotion });
+                moveTo(position, !reducedMotion);
               }}
               style={styles.dotTarget}>
               <View style={[styles.dot, position === current && styles.dotActive]} />
@@ -144,7 +162,7 @@ const styles = StyleSheet.create({
   slide: { flexGrow: 1 },
   unmeasured: { width: '100%' },
   dots: { flexDirection: 'row', justifyContent: 'center', marginTop: 4, marginBottom: -8 },
-  dotTarget: { minWidth: 32, height: 28, alignItems: 'center', justifyContent: 'center' },
+  dotTarget: { minWidth: 44, height: 28, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: BuddyColors.eyebrow, opacity: 0.4 },
   dotActive: { width: 22, backgroundColor: BuddyColors.primary, opacity: 1 },
 });
