@@ -69,7 +69,7 @@
     "expo-status-bar": "~58.0.6",
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
-    "expo-updates": "~58.0.25",
+    "expo-updates": "~59.0.1",
     "expo-web-browser": "~58.1.0",
     "jpeg-js": "^0.4.4",
     "jwt-decode": "^4.0.0",
