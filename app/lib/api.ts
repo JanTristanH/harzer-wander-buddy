@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import { isSpecialStamp, regularStampCounts } from '@/lib/stamp-catalog';
 import { normalizeRoleTokens } from '@/lib/admin-access';
 import type { AppAnnouncement, AppAnnouncementInput } from '@/lib/app-announcement';
@@ -2966,14 +2967,19 @@ export const NEW_TOUR_DEFAULT_NAME = 'Neue Tour';
 export async function createTour(
   accessToken: string,
   payload: {
+    /** Client ID that makes a repeated request recognizable, see createTourOnce. */
+    ID?: string;
     name: string;
     idListTravelTimes?: string;
     groupFilterStampings?: string;
-  }
+  },
+  signal?: AbortSignal
 ) {
   const response = await mutateOData<unknown>(accessToken, buildUrl('Tours'), {
     method: 'POST',
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({
+      ...(payload.ID ? { ID: payload.ID } : {}),
       name: safeTrim(payload.name) || NEW_TOUR_DEFAULT_NAME,
       idListTravelTimes: safeTrim(payload.idListTravelTimes),
       ...(safeTrim(payload.groupFilterStampings)
@@ -2990,6 +2996,48 @@ export async function createTour(
   const tour = normalizeTourRow(parsed as TourRow);
   if (tour.idListTravelTimes) void prepareTourPreviewImage(tour.ID);
   return tour;
+}
+
+/**
+ * Repeating this with the same `attempt` never creates a second tour, even if the response
+ * to the first request was lost: the server rejects the known ID and the tour is reused.
+ */
+export async function createTourOnce(
+  accessToken: string,
+  userId: string | undefined,
+  payload: { name: string; idListTravelTimes?: string; groupFilterStampings?: string },
+  attempt: { ID: string },
+  signal: AbortSignal
+) {
+  // The token can arrive after the time limit; the user was already told that it failed.
+  if (signal.aborted) throw new Error('Aborted');
+  try {
+    return await createTour(accessToken, { ...payload, ID: attempt.ID }, signal);
+  } catch (error) {
+    // Duplicate keys are 400 or 409; backends without that mapping answer 500.
+    if (!(error instanceof HttpStatusError) || ![400, 409, 500].includes(error.status)) throw error;
+    const response = await fetch(buildUrl(`Tours(${attempt.ID})`), {
+      signal,
+      headers: {
+        Accept: COMPACT_ODATA_ACCEPT,
+        Prefer: COMPACT_ODATA_PREFER,
+        Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
+      },
+    });
+    if (response.status === 404) throw error;
+    if (!response.ok) throw new HttpStatusError(response.status, 'Die Tour konnte nicht überprüft werden.');
+    const existing = normalizeTourRow((await response.json()) as TourRow);
+    if (
+      existing.createdBy === userId &&
+      existing.name === (safeTrim(payload.name) || NEW_TOUR_DEFAULT_NAME) &&
+      safeTrim(existing.idListTravelTimes) === safeTrim(payload.idListTravelTimes)
+    ) {
+      return existing;
+    }
+    // Found in the list and edited since: cancelling a "new" tour would delete that work.
+    attempt.ID = randomUUID();
+    return createTour(accessToken, { ...payload, ID: attempt.ID }, signal);
+  }
 }
 
 export async function deleteTour(accessToken: string, tourId: string) {
