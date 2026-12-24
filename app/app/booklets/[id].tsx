@@ -114,7 +114,7 @@ export default function StampBookletScreen() {
 
   const header = (
     <View style={styles.header}>
-      {booklet.isPrimary
+      {bookletsQuery.data?.length === 1 ? null : booklet.isPrimary
         ? <Text style={styles.banner}>Dein Primärheft. Es bestimmt deinen Fortschritt.</Text>
         : <Text style={styles.banner}>Dieses Heft zählt nicht für deinen Fortschritt. Darin verdiente Abzeichen bleiben erhalten.</Text>}
       <View style={styles.stats}>

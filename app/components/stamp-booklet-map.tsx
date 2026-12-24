@@ -47,8 +47,10 @@ export function StampBookletMap({ stamps, isOffline, onStampPress }: {
             onPress={() => onStampPress(stamp.ID)}
             pinColor={Platform.OS === 'web' ? geometry.colors['visited-stamp'] : undefined}
             pinType={special ? 'special' : 'regular'}
-            tracksViewChanges={false}
-          />
+            tracksViewChanges={false}>
+            {/* Native pin images already contain the number; on the web it is drawn from the text. */}
+            {Platform.OS === 'web' ? <Text>{label}</Text> : null}
+          </Marker>
         );
       })}
     </MapView>

@@ -286,7 +286,7 @@ it('keeps the booklet chosen offline and confirms only stamps of the primary boo
   const confirmation = jest.fn();
   const unsubscribe = subscribeStampingSuccess(confirmation);
   client.setQueryData(queryKeys.stampBooklets('alice'), [{ ID: 'first', isPrimary: true }, { ID: 'second', isPrimary: false }]);
-  const view = renderHook(useOfflineVisits, { wrapper });
+  const view = await renderHook(useOfflineVisits, { wrapper });
   await waitFor(() => expect(view.result.current.canRecord).toBe(true));
   await act(async () => {
     await view.result.current.record(stamp, 'second');
@@ -298,7 +298,7 @@ it('keeps the booklet chosen offline and confirms only stamps of the primary boo
   expect(primary.otherBooklet).toBeUndefined();
   // Another device may change the primary booklet before the upload.
   client.setQueryData(queryKeys.stampBooklets('alice'), [{ ID: 'second', isPrimary: true }, { ID: 'first', isPrimary: false }]);
-  mockOnline = true; view.rerender({});
+  mockOnline = true; await view.rerender({});
   await waitFor(() => expect(view.result.current.entries).toHaveLength(0));
   expect(mockSync.mock.calls.map(([, , entry]) => entry.bookletId)).toEqual(['second', 'first']);
   await waitFor(() => expect(confirmation).toHaveBeenCalledWith({ owner: 'alice', visitIds: [primary.id] }));

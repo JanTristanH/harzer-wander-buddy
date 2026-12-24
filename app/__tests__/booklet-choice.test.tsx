@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Pressable, Text } from 'react-native';
 
@@ -30,8 +30,8 @@ function Stamping() {
   return <Pressable onPress={() => { void chooseBooklets([stamp]).then(mockResult); }}><Text>Besuch stempeln</Text></Pressable>;
 }
 async function open() {
-  render(<BookletChoiceProvider><Stamping /></BookletChoiceProvider>);
-  await act(async () => { fireEvent.press(screen.getByText('Besuch stempeln')); });
+  await render(<BookletChoiceProvider><Stamping /></BookletChoiceProvider>);
+  await fireEvent.press(screen.getByText('Besuch stempeln'));
 }
 
 beforeEach(() => {
@@ -51,8 +51,8 @@ test('asks nothing with a single booklet', async () => {
 test('stamps several booklets at once and leaves the primary one to the caller', async () => {
   await open();
   expect(screen.getByRole('checkbox', { name: /Heft 2024/ })).toBeChecked();
-  fireEvent.press(screen.getByLabelText('Heft mit Mia, zuletzt gestempelt am 3.8.2019'));
-  await act(async () => { fireEvent.press(screen.getByText('In 2 Hefte stempeln')); });
+  await fireEvent.press(screen.getByLabelText('Heft mit Mia, zuletzt gestempelt am 3.8.2019'));
+  await fireEvent.press(screen.getByText('In 2 Hefte stempeln'));
   expect(mockResult).toHaveBeenCalledWith('primary');
   expect(mockCreate).toHaveBeenCalledWith('token', [expect.objectContaining({ id: 'visit', stampId: 'stamp', bookletId: 'second' })]);
 });
@@ -60,10 +60,10 @@ test('stamps several booklets at once and leaves the primary one to the caller',
 test('stamps only another booklet and corrects the message when saving fails', async () => {
   mockCreate.mockRejectedValue(new Error('offline'));
   await open();
-  fireEvent.press(screen.getByLabelText(/Heft 2024/));
+  await fireEvent.press(screen.getByLabelText(/Heft 2024/));
   expect(screen.getByRole('button', { name: 'Stempeln' })).toBeDisabled();
-  fireEvent.press(screen.getByLabelText(/Heft mit Mia/));
-  await act(async () => { fireEvent.press(screen.getByText('Stempeln')); });
+  await fireEvent.press(screen.getByLabelText(/Heft mit Mia/));
+  await fireEvent.press(screen.getByText('Stempeln'));
   expect(mockResult).toHaveBeenCalledWith('others');
   await waitFor(() => expect(screen.getByText(/konnte nicht gestempelt werden/)).toBeTruthy());
 });
@@ -71,12 +71,12 @@ test('stamps only another booklet and corrects the message when saving fails', a
 test('records other booklets in the offline queue and cancels without stamping', async () => {
   mockCanRecord = true;
   await open();
-  fireEvent.press(screen.getByLabelText(/Heft mit Mia/));
-  await act(async () => { fireEvent.press(screen.getByText('In 2 Hefte stempeln')); });
+  await fireEvent.press(screen.getByLabelText(/Heft mit Mia/));
+  await fireEvent.press(screen.getByText('In 2 Hefte stempeln'));
   expect(mockRecord).toHaveBeenCalledWith(stamp, 'second');
   expect(mockCreate).not.toHaveBeenCalled();
-  await act(async () => { fireEvent.press(screen.getByText('Besuch stempeln')); });
-  await act(async () => { fireEvent.press(screen.getByText('Abbrechen')); });
+  await fireEvent.press(screen.getByText('Besuch stempeln'));
+  await fireEvent.press(screen.getByText('Abbrechen'));
   expect(mockResult).toHaveBeenLastCalledWith('cancelled');
   expect(mockRecord).toHaveBeenCalledTimes(1);
 });

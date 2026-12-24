@@ -30,18 +30,21 @@ export default function StampBookletsScreen() {
       onSignIn={() => router.push('/login' as never)} />;
   }
 
+  const single = booklets?.length === 1;
   const full = (booklets?.length ?? 0) >= MAX_BOOKLETS;
   return (
     <PageShell eyebrow="Profil" title="Meine Hefte"
-      subtitle="Dein Primärheft bestimmt Fortschritt, Karte und Freundesvergleich. In die anderen Hefte kannst du jederzeit schauen und stempeln.">
+      subtitle={!booklets ? undefined : single
+        ? 'Ein Heft reicht völlig aus. Weitere sind optional, zum Beispiel für eine zweite Runde oder das Heft deines Kindes.'
+        : 'Dein Primärheft bestimmt Fortschritt, Karte und Freundesvergleich. In die anderen Hefte kannst du jederzeit schauen und stempeln.'}>
       {booklets ? booklets.map((booklet) => (
-        <StampBookletCard key={booklet.ID} booklet={booklet} onPress={() => router.push(`/booklets/${booklet.ID}` as never)} />
+        <StampBookletCard key={booklet.ID} booklet={booklet} showRole={!single} onPress={() => router.push(`/booklets/${booklet.ID}` as never)} />
       )) : error ? <>
         <Text accessibilityRole="alert" style={styles.text}>Deine Hefte konnten nicht geladen werden. Prüfe deine Verbindung.</Text>
         <PageButton label="Erneut versuchen" onPress={() => { void refetch(); }} variant="secondary" />
       </> : <ActivityIndicator accessibilityLabel="Hefte werden geladen" color={BuddyColors.icon} />}
       {booklets ? <>
-        <PageButton disabled={!canPerformWrites || full} icon="plus" label="Neues Heft anlegen" onPress={() => {
+        <PageButton disabled={!canPerformWrites || full} icon="plus" label="Neues Heft anlegen" variant={single ? 'secondary' : 'primary'} onPress={() => {
           newId.current = Crypto.randomUUID();
           setCreating(true);
         }} />

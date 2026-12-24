@@ -2,6 +2,8 @@
 
 Wer mehr als ein Stempelheft führt, legt im Profil unter „Stempel“ → „Meine Hefte“ weitere an. Genau eines ist das **Primärheft**. Nicht zu verwechseln mit den Themenheften (`ThemeCollections`), einem gemeinsamen Katalog.
 
+Mehrere Hefte sind **optional**: Mit nur einem Heft fragt die App beim Stempeln nichts, zeigt keine Heftrollen und bietet weitere Hefte nur als letzten, als optional markierten Eintrag im Profil an. Das Onboarding erwähnt sie nicht.
+
 ## Was welches Heft bestimmt
 
 | Bereich | Quelle |

@@ -205,7 +205,7 @@ test('marks the four pass corners of a photo and reads its fields from them', as
 
 test('finishes the page review with the button at the top', async () => {
   const close = jest.fn();
-  await render(<BookletScanner booklet={booklet} onClose={close} />);
+  await render(<BookletScanner onClose={close} />);
   await fireEvent.press(screen.getByText('Fotos auswählen'));
   await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   await fireEvent.press(await screen.findByText('Alle'));
