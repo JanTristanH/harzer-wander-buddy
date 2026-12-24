@@ -39,8 +39,8 @@ jest.mock('@/lib/queries', () => ({
   useRouteToStampFromPositionQuery: () => ({ data: mockRoute, isPending: !mockRoute, refetch: jest.fn() }),
 }));
 
-test('names the straight line for nearby parking only when no walking route is known', () => {
-  render(<ParkingDetailScreen />);
+test('names the straight line for nearby parking only when no walking route is known', async () => {
+  await render(<ParkingDetailScreen />);
   expect(screen.getByText('5,4 km • 81 Min • ↑120 m ↓80 m')).toBeTruthy();
   expect(screen.getByText('3,9 km Luftlinie')).toBeTruthy();
 });
@@ -53,12 +53,18 @@ test.each([
     { distanceMeters: 5400, durationSeconds: 4860, elevationGainMeters: 120, elevationLossMeters: 80 },
     '5,4 km • ↑120 m ↓80 m',
   ],
+  [
+    'online as straight line when the backend found no walking route',
+    false,
+    { distanceMeters: 3892, durationSeconds: null, elevationGainMeters: null, elevationLossMeters: null, isStraightLine: true },
+    '3,9 km Luftlinie',
+  ],
 ])('shows the distance from the current position %s', async (_label, isOffline, route, text) => {
   mockIsOffline = isOffline;
   mockRoute = route;
-  render(<ParkingDetailScreen />);
+  await render(<ParkingDetailScreen />);
   const before = screen.queryAllByText(text).length;
-  fireEvent.press(screen.getByText('Distanz berechnen'));
+  await fireEvent.press(screen.getByText('Distanz berechnen'));
   await screen.findByText('Aktuelle Position');
   expect(screen.getAllByText(text)).toHaveLength(before + 1);
 });

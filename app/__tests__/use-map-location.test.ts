@@ -24,10 +24,10 @@ beforeEach(() => {
 
 it.each(['denied', 'undetermined'])('never prompts automatically for %s, including after reopening', async (status) => {
   getPermission.mockResolvedValue({ ...denied, status });
-  const first = renderHook(useMapLocation);
+  const first = await renderHook(useMapLocation);
   await waitFor(() => expect(getPermission).toHaveBeenCalledTimes(1));
-  first.unmount();
-  renderHook(useMapLocation);
+  await first.unmount();
+  await renderHook(useMapLocation);
   await waitFor(() => expect(getPermission).toHaveBeenCalledTimes(2));
   expect(requestPermission).not.toHaveBeenCalled();
   expect(getPosition).not.toHaveBeenCalled();
@@ -35,13 +35,13 @@ it.each(['denied', 'undetermined'])('never prompts automatically for %s, includi
 
 it('enables tracking automatically only with an existing grant', async () => {
   getPermission.mockResolvedValue(granted);
-  const { result } = renderHook(useMapLocation);
+  const { result } = await renderHook(useMapLocation);
   await waitFor(() => expect(result.current.locationState).toBe('granted'));
   expect(requestPermission).not.toHaveBeenCalled();
 });
 
 it('requests permission on locate and returns the current position for centering', async () => {
-  const { result } = renderHook(useMapLocation);
+  const { result } = await renderHook(useMapLocation);
   await waitFor(() => expect(result.current.locationState).toBe('denied'));
   await act(async () => { expect(await result.current.locateMe()).toEqual(coordinate); });
   expect(requestPermission).toHaveBeenCalledTimes(1);
@@ -51,7 +51,7 @@ it('requests permission on locate and returns the current position for centering
 
 it('does not prompt again for an existing grant', async () => {
   getPermission.mockResolvedValue(granted);
-  const { result } = renderHook(useMapLocation);
+  const { result } = await renderHook(useMapLocation);
   await act(async () => { await result.current.locateMe(); });
   expect(requestPermission).not.toHaveBeenCalled();
   expect(getPosition).toHaveBeenCalledTimes(1);
@@ -60,7 +60,7 @@ it('does not prompt again for an existing grant', async () => {
 it.each([true, false])('leaves tracking off after denial (canAskAgain: %s)', async (canAskAgain) => {
   getPermission.mockResolvedValue({ ...denied, canAskAgain });
   requestPermission.mockResolvedValue(denied);
-  const { result } = renderHook(useMapLocation);
+  const { result } = await renderHook(useMapLocation);
   await act(async () => { expect(await result.current.locateMe()).toBeNull(); });
   expect(requestPermission).toHaveBeenCalledTimes(canAskAgain ? 1 : 0);
   expect(getPosition).not.toHaveBeenCalled();
@@ -70,7 +70,7 @@ it.each([true, false])('leaves tracking off after denial (canAskAgain: %s)', asy
 it('deduplicates concurrent presses and permits an explicit retry after denial', async () => {
   let resolvePermission!: (value: typeof denied) => void;
   requestPermission.mockReturnValueOnce(new Promise((resolve) => { resolvePermission = resolve; }));
-  const { result } = renderHook(useMapLocation);
+  const { result } = await renderHook(useMapLocation);
   await waitFor(() => expect(result.current.locationState).toBe('denied'));
   let pending!: ReturnType<typeof result.current.locateMe>;
   await act(async () => { pending = result.current.locateMe(); });
@@ -85,7 +85,7 @@ it('deduplicates concurrent presses and permits an explicit retry after denial',
 it('settles a failed position lookup and allows retry', async () => {
   getPermission.mockResolvedValue(granted);
   getPosition.mockRejectedValueOnce(new Error('timeout'));
-  const { result } = renderHook(useMapLocation);
+  const { result } = await renderHook(useMapLocation);
   await act(async () => { expect(await result.current.locateMe()).toBeNull(); });
   expect(result.current.locationState).toBe('denied');
   await act(async () => { expect(await result.current.locateMe()).toEqual(coordinate); });
@@ -94,10 +94,10 @@ it('settles a failed position lookup and allows retry', async () => {
 it('does not request permission if unmounted during the permission check', async () => {
   let resolvePermission!: (value: typeof denied) => void;
   getPermission.mockReturnValue(new Promise((resolve) => { resolvePermission = resolve; }));
-  const view = renderHook(useMapLocation);
+  const view = await renderHook(useMapLocation);
   let pending!: ReturnType<typeof view.result.current.locateMe>;
-  act(() => { pending = view.result.current.locateMe(); });
-  view.unmount();
+  await act(() => { pending = view.result.current.locateMe(); });
+  await view.unmount();
   await act(async () => { resolvePermission(denied); await pending; });
   expect(requestPermission).not.toHaveBeenCalled();
   expect(getPosition).not.toHaveBeenCalled();
@@ -108,7 +108,7 @@ it('does not let a late mount check overwrite a successful explicit request', as
   getPermission
     .mockReturnValueOnce(new Promise((resolve) => { resolveInitialPermission = resolve; }))
     .mockResolvedValue(granted);
-  const { result } = renderHook(useMapLocation);
+  const { result } = await renderHook(useMapLocation);
   await act(async () => { await result.current.locateMe(); });
   await act(async () => { resolveInitialPermission(denied); });
   expect(result.current.locationState).toBe('granted');

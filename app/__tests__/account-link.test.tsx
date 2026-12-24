@@ -41,24 +41,24 @@ beforeEach(() => {
 
 test('shows the found legacy account and takes it over', async () => {
   (linkLegacyAccount as jest.Mock).mockResolvedValue('ok');
-  render(<AccountLinkScreen />);
+  await render(<AccountLinkScreen />);
   expect(screen.getByText('Hey, bist du das?')).toBeTruthy();
   expect(screen.getByText('Alte Wanderin')).toBeTruthy();
   expect(screen.getByText('12 Stempelstellen')).toBeTruthy();
   expect(screen.getByTestId('legacy-account-picture')).toBeTruthy();
   expect(screen.queryByText(/alte App/)).toBeNull();
-  fireEvent.press(screen.getByLabelText('Ja, das bin ich – Konto weiterführen'));
+  await fireEvent.press(screen.getByLabelText('Ja, das bin ich – Konto weiterführen'));
   await waitFor(() => expect(screen.getByText('Schön, dass du wieder da bist!')).toBeTruthy());
   expect(screen.getByText(/alte App .*löschen/)).toBeTruthy();
   expect(linkLegacyAccount).toHaveBeenCalledWith('token');
   expect(preloadCurrentUserProfile).toHaveBeenCalled();
-  fireEvent.press(screen.getByLabelText('Weiter wandern'));
+  await fireEvent.press(screen.getByLabelText('Weiter wandern'));
   expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
 });
 
 test('declining remembers the choice and continues with the onboarding', async () => {
-  render(<AccountLinkScreen />);
-  fireEvent.press(screen.getByLabelText('Nein, ich starte neu'));
+  await render(<AccountLinkScreen />);
+  await fireEvent.press(screen.getByLabelText('Nein, ich starte neu'));
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/onboarding'));
   expect(mockDismiss).toHaveBeenCalled();
   expect(linkLegacyAccount).not.toHaveBeenCalled();
@@ -66,39 +66,39 @@ test('declining remembers the choice and continues with the onboarding', async (
 
 test('a takeover whose response was lost is detected and not repeated', async () => {
   (linkLegacyAccount as jest.Mock).mockRejectedValue(new Error('Network request failed'));
-  render(<AccountLinkScreen />);
-  fireEvent.press(screen.getByLabelText('Ja, das bin ich – Konto weiterführen'));
+  await render(<AccountLinkScreen />);
+  await fireEvent.press(screen.getByLabelText('Ja, das bin ich – Konto weiterführen'));
   await waitFor(() => expect(screen.getByText('Schön, dass du wieder da bist!')).toBeTruthy());
   expect(linkLegacyAccount).toHaveBeenCalledTimes(1);
 });
 
-test('unsynced offline visits block the takeover', () => {
+test('unsynced offline visits block the takeover', async () => {
   mockOfflineVisits = [{ id: 'v1', status: 'pending' }];
-  render(<AccountLinkScreen />);
+  await render(<AccountLinkScreen />);
   expect(screen.getByText(/offline gespeicherte Stempel/)).toBeTruthy();
-  fireEvent.press(screen.getByLabelText('Ja, das bin ich – Konto weiterführen'));
+  await fireEvent.press(screen.getByLabelText('Ja, das bin ich – Konto weiterführen'));
   expect(linkLegacyAccount).not.toHaveBeenCalled();
 });
 
-test('shows the loading state while the account is searched', () => {
+test('shows the loading state while the account is searched', async () => {
   mockCurrentOffer = null;
   mockResolved = false;
-  render(<AccountLinkScreen />);
+  await render(<AccountLinkScreen />);
   expect(screen.getByLabelText('Konto wird gesucht')).toBeTruthy();
 });
 
-test('falls back to the initial when the legacy account has no picture', () => {
+test('falls back to the initial when the legacy account has no picture', async () => {
   mockCurrentOffer = { ...mockOffer, picture: null };
-  render(<AccountLinkScreen />);
+  await render(<AccountLinkScreen />);
   expect(screen.queryByTestId('legacy-account-picture')).toBeNull();
   expect(screen.getByText('A')).toBeTruthy();
 });
 
-test('an offer that is revoked on refresh is not kept visible', () => {
-  const view = render(<AccountLinkScreen />);
+test('an offer that is revoked on refresh is not kept visible', async () => {
+  const view = await render(<AccountLinkScreen />);
   expect(screen.getByTestId('legacy-account-picture')).toBeTruthy();
   mockCurrentOffer = null;
-  view.rerender(<AccountLinkScreen />);
+  await view.rerender(<AccountLinkScreen />);
   expect(screen.queryByTestId('legacy-account-picture')).toBeNull();
   expect(screen.getByText('Kein bisheriges Konto gefunden')).toBeTruthy();
 });

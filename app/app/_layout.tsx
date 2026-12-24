@@ -8,14 +8,14 @@ import {
   focusManager,
 } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { ErrorBoundary as RouterErrorBoundary, type ErrorBoundaryProps, Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import Head from 'expo-router/head';
 import React, { useEffect } from 'react';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { NativeOfflineVisitsProvider } from '@/lib/native-offline-visits';
 import { AppAnnouncementHost } from '@/components/app-announcement-host';
@@ -86,6 +86,18 @@ function WebDocumentBehavior() {
   }, []);
 
   return null;
+}
+
+// Expo Router only provides insets on native. Start with zero insets so static HTML renders content.
+const WEB_SAFE_AREA_METRICS = {
+  frame: { x: 0, y: 0, width: 0, height: 0 },
+  insets: { top: 0, right: 0, bottom: 0, left: 0 },
+};
+
+function WebSafeAreaProvider({ children }: React.PropsWithChildren) {
+  return Platform.OS === 'web'
+    ? <SafeAreaProvider initialMetrics={WEB_SAFE_AREA_METRICS}>{children}</SafeAreaProvider>
+    : children;
 }
 
 function QueryFocusBridge() {
@@ -164,6 +176,7 @@ export default function RootLayout() {
   }, [colorScheme]);
 
   return (
+    <WebSafeAreaProvider>
     <MotionPreference.Provider value={reduced}>
     <PersistQueryClientProvider client={queryClient} persistOptions={queryPersistOptions}>
       <ConnectivityProvider>
@@ -199,7 +212,6 @@ export default function RootLayout() {
                       </Stack>
                       <StatusBar style="dark" />
                     </ThemeProvider>
-                    {Platform.OS === 'web' ? <Head><title>Harzer Wander Buddy</title></Head> : null}
                     <WebDocumentBehavior />
                     <PreviewDiagnosticsBridge />
                     <QueryFocusBridge />
@@ -218,5 +230,6 @@ export default function RootLayout() {
       </ConnectivityProvider>
     </PersistQueryClientProvider>
     </MotionPreference.Provider>
+    </WebSafeAreaProvider>
   );
 }

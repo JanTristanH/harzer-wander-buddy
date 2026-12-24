@@ -13,7 +13,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useFocusEffect, useScrollToTop } from '@react-navigation/native';
+import { useFocusEffect, useScrollToTop } from 'expo-router/react-navigation';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   Animated,
@@ -1306,6 +1306,7 @@ export default function StampsScreen() {
               index={item.stampIndex}
               item={stamp}
               metaLabel={formatDistance(item.stampItem.distanceKm)}
+              metaCaption="Luftlinie"
               selectionMode={selectionMode}
               selected={selectedIds.includes(stamp.ID)}
               disabled={isBulkBusy}

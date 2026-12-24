@@ -15,43 +15,43 @@ it('dampens pulls symmetrically and limits their range', () => {
   expect(resistedOffset(10000)).toBeLessThan(64);
 });
 
-it('animates pressure only when motion is enabled', () => {
+it('animates pressure only when motion is enabled', async () => {
   const timing = jest.spyOn(Animated, 'timing');
   const button = <MotionButton onPressIn={jest.fn()} onPressOut={jest.fn()} accessibilityLabel="Weiter"><Text>Weiter</Text></MotionButton>;
-  const view = render(<MotionPreference.Provider value={true}><View>{button}</View></MotionPreference.Provider>);
-  fireEvent(screen.getByLabelText('Weiter'), 'pressIn', {});
+  const view = await render(<MotionPreference.Provider value={true}><View>{button}</View></MotionPreference.Provider>);
+  await fireEvent(screen.getByLabelText('Weiter'), 'pressIn', {});
   expect(timing).not.toHaveBeenCalled();
-  view.rerender(<MotionPreference.Provider value={false}><View>{button}</View></MotionPreference.Provider>);
-  fireEvent(screen.getByLabelText('Weiter'), 'pressIn', {});
+  await view.rerender(<MotionPreference.Provider value={false}><View>{button}</View></MotionPreference.Provider>);
+  await fireEvent(screen.getByLabelText('Weiter'), 'pressIn', {});
   expect(timing).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 0.97, duration: 100 }));
-  fireEvent(screen.getByLabelText('Weiter'), 'pressOut', {});
+  await fireEvent(screen.getByLabelText('Weiter'), 'pressOut', {});
   expect(timing).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ toValue: 1, duration: 150 }));
 });
 
-it('starts forward and backward steps on opposite sides', () => {
+it('starts forward and backward steps on opposite sides', async () => {
   const position = jest.spyOn(Animated.Value.prototype, 'setValue');
   function Step({ index }: { index: number }) {
     return <Animated.View style={useStepMotion(index)} />;
   }
   const step = (index: number) => <MotionPreference.Provider value={false}><Step index={index} /></MotionPreference.Provider>;
-  const view = render(step(1));
-  view.rerender(step(2));
+  const view = await render(step(1));
+  await view.rerender(step(2));
   expect(position).toHaveBeenCalledWith(28);
-  view.rerender(step(1));
+  await view.rerender(step(1));
   expect(position).toHaveBeenCalledWith(-28);
 });
 
-it('pulses only when a state becomes confirmed, never on mount or when it is taken back', () => {
+it('pulses only when a state becomes confirmed, never on mount or when it is taken back', async () => {
   const sequence = jest.spyOn(Animated, 'sequence');
   const pulse = (value: boolean | number, reduced = false) => (
     <MotionPreference.Provider value={reduced}><ConfirmPulse value={value}><Text>Besucht</Text></ConfirmPulse></MotionPreference.Provider>
   );
-  const view = render(pulse(true));
-  view.rerender(pulse(false));
+  const view = await render(pulse(true));
+  await view.rerender(pulse(false));
   expect(sequence).not.toHaveBeenCalled();
-  view.rerender(pulse(true));
+  await view.rerender(pulse(true));
   expect(sequence).toHaveBeenCalledTimes(1);
-  view.rerender(pulse(false, true));
-  view.rerender(pulse(true, true));
+  await view.rerender(pulse(false, true));
+  await view.rerender(pulse(true, true));
   expect(sequence).toHaveBeenCalledTimes(1);
 });

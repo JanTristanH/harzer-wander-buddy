@@ -92,48 +92,48 @@ test('required prompts win; dismissed optional prompts stay hidden until edited'
 
 test('a required update blocks the app and only offers the configured link', async () => {
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-  render(<AppUpdatePromptHost />);
+  await render(<AppUpdatePromptHost />);
   expect(await screen.findByText('Update nötig')).toBeTruthy();
   expect(screen.getByText('Update erforderlich')).toBeTruthy();
   expect(screen.queryByText('Später')).toBeNull();
-  fireEvent.press(screen.getByText('Zu Google Play'));
+  await fireEvent.press(screen.getByText('Zu Google Play'));
   expect(open).toHaveBeenCalledWith(storeUrl);
 });
 
 test('an optional update can be postponed and is remembered per revision', async () => {
   setPrompts([optional]);
-  const first = render(<AppUpdatePromptHost />);
+  const first = await render(<AppUpdatePromptHost />);
   expect(await screen.findByText('Neue Karten')).toBeTruthy();
   expect(screen.getByText('Jetzt aktualisieren')).toBeTruthy();
-  fireEvent.press(screen.getByText('Später'));
+  await fireEvent.press(screen.getByText('Später'));
   expect(screen.queryByText('Neue Karten')).toBeNull();
   expect(AsyncStorage.setItem).toHaveBeenCalledWith(
     'hwb-dismissed-update-prompts',
     JSON.stringify([updatePromptRevision(optional)])
   );
-  first.unmount();
-  const second = render(<AppUpdatePromptHost />);
+  await first.unmount();
+  const second = await render(<AppUpdatePromptHost />);
   await waitFor(() => expect(AsyncStorage.getItem).toHaveBeenCalledTimes(2));
   expect(screen.queryByText('Neue Karten')).toBeNull();
   setPrompts([{ ...optional, modifiedAt: '2026-12-12T00:00:00Z' }]);
-  second.rerender(<AppUpdatePromptHost />);
+  await second.rerender(<AppUpdatePromptHost />);
   expect(await screen.findByText('Neue Karten')).toBeTruthy();
 });
 
 test('offline starts, stale data, web and failed checks never block the app', async () => {
   connectivity.mockReturnValue({ isOnline: false, isOffline: true, isReady: true });
-  const view = render(<AppUpdatePromptHost />);
+  const view = await render(<AppUpdatePromptHost />);
   await waitFor(() => expect(AsyncStorage.getItem).toHaveBeenCalled());
   expect(screen.queryByText('Update nötig')).toBeNull();
   connectivity.mockReturnValue({ isOnline: true, isOffline: false, isReady: true });
   for (const state of [{ fetched: false }, { success: false }]) {
     setPrompts([required], state);
-    view.rerender(<AppUpdatePromptHost />);
+    await view.rerender(<AppUpdatePromptHost />);
     expect(screen.queryByText('Update nötig')).toBeNull();
   }
-  view.unmount();
+  await view.unmount();
   Platform.OS = 'web';
   setPrompts([required]);
-  render(<AppUpdatePromptHost />);
+  await render(<AppUpdatePromptHost />);
   expect(screen.queryByText('Update nötig')).toBeNull();
 });

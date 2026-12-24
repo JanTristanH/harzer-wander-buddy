@@ -4,7 +4,7 @@ import { Alert } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import TourDetailScreen from '@/app/tours/[id]/index';
-import { HttpStatusError } from '@/lib/api';
+import * as api from '@/lib/api';
 
 const INITIAL_METRICS = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -18,12 +18,6 @@ const mockRouter = {
   push: jest.fn(),
   replace: jest.fn(),
   setParams: jest.fn(),
-};
-const mockNavigation = {
-  canGoBack: () => true,
-  addListener: () => jest.fn(),
-  dispatch: jest.fn(),
-  setOptions: jest.fn(),
 };
 const mockDeleteTour = jest.fn(() => Promise.resolve(null));
 let mockActiveTourQuery: unknown;
@@ -66,12 +60,8 @@ jest.mock('@/lib/config', () => ({
 jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
-  useNavigation: () => mockNavigation,
+  usePreventRemove: () => jest.fn(),
   useLocalSearchParams: () => mockParams,
-}));
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => mockNavigation,
-  usePreventRemove: () => undefined,
 }));
 jest.mock('@tanstack/react-query', () => ({
   useQueryClient: () => mockQueryClient,
@@ -159,13 +149,13 @@ afterEach(() => {
 test('adding a POI confirms immediately and shows a route loading indicator until the route is saved', async () => {
   let resolveSave: (value: unknown) => void = () => undefined;
   mockUpdateTour.mockImplementation(() => new Promise((resolve) => { resolveSave = resolve; }));
-  renderScreen();
+  await renderScreen();
   jest.useFakeTimers();
 
-  fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
+  await fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
   expect(screen.queryByTestId('tour-route-updating')).toBeNull();
 
-  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
 
   expect(screen.getByText('Hinzugefügt')).toBeTruthy();
   expect(screen.getByTestId('tour-route-updating')).toBeTruthy();
@@ -192,6 +182,20 @@ test('adding a POI confirms immediately and shows a route loading indicator unti
   expect(screen.queryByTestId('tour-route-updating')).toBeNull();
 });
 
+test('search results name their distance as straight line, separate from a long address', async () => {
+  const searchSpy = jest.spyOn(api, 'searchPlacesByName').mockResolvedValue([
+    { placeId: 'p1', name: 'Achtermannshof', formattedAddress: 'Lange Straße 1, 38700 Braunlage', latitude: 51.9, longitude: 10.56 },
+  ] as Awaited<ReturnType<typeof api.searchPlacesByName>>);
+  await renderScreen();
+  const input = await screen.findByLabelText('Tourpunkte suchen');
+  await fireEvent(input, 'focus');
+  await fireEvent.changeText(screen.getByLabelText('Tourpunkte suchen'), 'Achtermann');
+
+  expect(await screen.findByText('Lange Straße 1, 38700 Braunlage')).toBeTruthy();
+  expect(screen.getAllByText(/^• \d+(,\d)? k?m Luftlinie$/)).toHaveLength(2);
+  searchSpy.mockRestore();
+});
+
 test('editing the tour name alone does not show the route loading indicator', async () => {
   const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   const failingNameMutation = {
@@ -200,20 +204,20 @@ test('editing the tour name alone does not show the route loading indicator', as
     mutateAsync: jest.fn(() => Promise.reject(new Error('Serverfehler'))),
   };
   mockNameMutation = failingNameMutation;
-  renderScreen();
+  await renderScreen();
   const nameInput = await screen.findByDisplayValue('Brockenrunde');
   jest.useFakeTimers();
 
-  fireEvent.changeText(nameInput, '');
+  await fireEvent.changeText(nameInput, '');
   expect(screen.queryByTestId('tour-route-updating')).toBeNull();
 
-  fireEvent(nameInput, 'blur');
+  await fireEvent(nameInput, 'blur');
   await act(async () => {
     jest.advanceTimersByTime(2500);
   });
   expect(screen.queryByTestId('tour-route-updating')).toBeNull();
 
-  fireEvent.changeText(nameInput, 'Harzrunde');
+  await fireEvent.changeText(nameInput, 'Harzrunde');
   await act(async () => {
     jest.advanceTimersByTime(2500);
   });
@@ -226,11 +230,11 @@ test('editing the tour name alone does not show the route loading indicator', as
 
 test('a failed route save is not retried automatically and hides the loading indicator', async () => {
   mockUpdateTour.mockImplementation(() => Promise.reject(new Error('Serverfehler')));
-  renderScreen();
+  await renderScreen();
   jest.useFakeTimers();
 
-  fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
-  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
+  await fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
   expect(screen.getByTestId('tour-route-updating')).toBeTruthy();
 
   for (let tick = 0; tick < 5; tick += 1) {
@@ -243,8 +247,8 @@ test('a failed route save is not retried automatically and hides the loading ind
   expect(screen.getAllByText('Speichern fehlgeschlagen').length).toBeGreaterThan(0);
   expect(screen.queryByTestId('tour-route-updating')).toBeNull();
 
-  fireEvent.press(screen.getByLabelText('2 • Torfhaus'));
-  fireEvent.press(screen.getByLabelText('Nochmals hinzufügen'));
+  await fireEvent.press(screen.getByLabelText('2 • Torfhaus'));
+  await fireEvent.press(screen.getByLabelText('Nochmals hinzufügen'));
   expect(screen.getByTestId('tour-route-updating')).toBeTruthy();
   await act(async () => {
     jest.advanceTimersByTime(1000);
@@ -273,16 +277,16 @@ test('a point added while a failing save runs is still saved afterwards', async 
   mockUpdateTour
     .mockImplementationOnce(() => new Promise((_, reject) => { rejectFirstSave = reject; }))
     .mockImplementationOnce(() => Promise.resolve(SAVE_RESPONSE_WITH_STAMP_3));
-  renderScreen();
+  await renderScreen();
   jest.useFakeTimers();
 
-  fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
-  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
+  await fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
   await advance(400);
   expect(mockUpdateTour).toHaveBeenCalledTimes(1);
 
-  fireEvent.press(screen.getByLabelText('1 • Brocken'));
-  fireEvent.press(screen.getByLabelText('Nochmals hinzufügen'));
+  await fireEvent.press(screen.getByLabelText('1 • Brocken'));
+  await fireEvent.press(screen.getByLabelText('Nochmals hinzufügen'));
   await advance(400);
   expect(mockUpdateTour).toHaveBeenCalledTimes(1);
 
@@ -301,16 +305,16 @@ test('renaming after a failed route save keeps the route error and claims no suc
   mockUpdateTour.mockImplementation(() => Promise.reject(new Error('Serverfehler')));
   const nameMutation = { isPending: false, isError: false, mutateAsync: jest.fn(() => Promise.resolve(null)) };
   mockNameMutation = nameMutation;
-  renderScreen();
+  await renderScreen();
   const nameInput = await screen.findByDisplayValue('Brockenrunde');
   jest.useFakeTimers();
 
-  fireEvent.press(screen.getByLabelText('3 • Achtermann'));
-  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await fireEvent.press(screen.getByLabelText('3 • Achtermann'));
+  await fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
   await advance(1000);
   expect(screen.getAllByText('Speichern fehlgeschlagen').length).toBeGreaterThan(0);
 
-  fireEvent.changeText(nameInput, 'Harzrunde');
+  await fireEvent.changeText(nameInput, 'Harzrunde');
   expect(screen.getAllByText('Speichern fehlgeschlagen').length).toBeGreaterThan(0);
 
   await advance(2500);
@@ -327,21 +331,21 @@ test('"Fertig" still saves the route after a failed rename was reverted', async 
     .mockImplementationOnce(() => Promise.resolve(SAVE_RESPONSE_WITH_STAMP_3));
   // The name mutation reports its last failure until it is reset or retried.
   mockNameMutation = { isPending: false, isError: true, mutateAsync: jest.fn(() => Promise.reject(new Error('Namensfehler'))) };
-  renderScreen();
+  await renderScreen();
   const nameInput = await screen.findByDisplayValue('Brockenrunde');
   jest.useFakeTimers();
 
-  fireEvent.press(screen.getByLabelText('3 • Achtermann'));
-  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await fireEvent.press(screen.getByLabelText('3 • Achtermann'));
+  await fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
   await advance(1000);
   expect(mockUpdateTour).toHaveBeenCalledTimes(1);
 
-  fireEvent.changeText(nameInput, 'Harzrunde');
+  await fireEvent.changeText(nameInput, 'Harzrunde');
   await advance(2500);
   expect(alertSpy).toHaveBeenCalledWith('Name konnte nicht gespeichert werden', 'Namensfehler');
-  fireEvent.changeText(nameInput, 'Brockenrunde');
+  await fireEvent.changeText(nameInput, 'Brockenrunde');
 
-  fireEvent.press(screen.getByLabelText('Fertig'));
+  await fireEvent.press(screen.getByLabelText('Fertig'));
   await advance(100);
 
   expect(mockUpdateTour).toHaveBeenCalledTimes(2);
@@ -353,22 +357,22 @@ test('after a failed save, removing and re-adding the stop clears the error and 
   mockUpdateTour
     .mockImplementationOnce(() => Promise.reject(new Error('Serverfehler')))
     .mockImplementationOnce(() => Promise.resolve(SAVE_RESPONSE_WITH_STAMP_3));
-  renderScreen();
+  await renderScreen();
   jest.useFakeTimers();
 
-  fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
-  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
+  await fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
   await advance(1000);
   expect(mockUpdateTour).toHaveBeenCalledTimes(1);
   expect(screen.getAllByText('Speichern fehlgeschlagen').length).toBeGreaterThan(0);
 
-  fireEvent.press(screen.getByLabelText('Aus Tour entfernen'));
+  await fireEvent.press(screen.getByLabelText('Aus Tour entfernen'));
   await advance(1000);
   expect(screen.queryAllByText('Speichern fehlgeschlagen')).toHaveLength(0);
   expect(screen.queryByTestId('tour-route-updating')).toBeNull();
   expect(mockUpdateTour).toHaveBeenCalledTimes(1);
 
-  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
   expect(screen.getByTestId('tour-route-updating')).toBeTruthy();
   await advance(1000);
 
@@ -380,15 +384,15 @@ test('after a failed save, removing and re-adding the stop clears the error and 
 test('a failed save is not retried when the draft went back to the saved stops meanwhile', async () => {
   let rejectSave: (error: Error) => void = () => undefined;
   mockUpdateTour.mockImplementationOnce(() => new Promise((_, reject) => { rejectSave = reject; }));
-  renderScreen();
+  await renderScreen();
   jest.useFakeTimers();
 
-  fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
-  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
+  await fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
   await advance(400);
   expect(mockUpdateTour).toHaveBeenCalledTimes(1);
 
-  fireEvent.press(screen.getByLabelText('Aus Tour entfernen'));
+  await fireEvent.press(screen.getByLabelText('Aus Tour entfernen'));
   await act(async () => {
     rejectSave(new Error('Serverfehler'));
   });
@@ -401,16 +405,16 @@ test('a failed save is not retried when the draft went back to the saved stops m
 });
 
 test('the incomplete route warning disappears once the failing stop is removed', async () => {
-  mockUpdateTour.mockImplementationOnce(() => Promise.reject(new HttpStatusError(422, 'Unprocessable')));
-  renderScreen();
+  mockUpdateTour.mockImplementationOnce(() => Promise.reject(new api.HttpStatusError(422, 'Unprocessable')));
+  await renderScreen();
   jest.useFakeTimers();
 
-  fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
-  fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  await fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
+  await fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
   await advance(1000);
   expect(screen.getByText(/nicht vollstaendig berechnet/)).toBeTruthy();
 
-  fireEvent.press(screen.getByLabelText('Aus Tour entfernen'));
+  await fireEvent.press(screen.getByLabelText('Aus Tour entfernen'));
   await advance(1000);
 
   expect(screen.queryByText(/nicht vollstaendig berechnet/)).toBeNull();

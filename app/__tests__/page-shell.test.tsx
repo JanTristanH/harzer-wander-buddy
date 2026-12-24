@@ -12,37 +12,37 @@ beforeEach(() => {
   (useRouter as jest.Mock).mockReturnValue(router);
 });
 
-test('back button returns to the previous screen when history exists', () => {
+test('back button returns to the previous screen when history exists', async () => {
   router.canGoBack.mockReturnValue(true);
-  const view = render(<PageShell title="Titel"><Text>Inhalt</Text></PageShell>);
-  fireEvent.press(view.getByLabelText('Zurück'));
+  const view = await render(<PageShell title="Titel"><Text>Inhalt</Text></PageShell>);
+  await fireEvent.press(view.getByLabelText('Zurück'));
   expect(router.back).toHaveBeenCalledTimes(1);
   expect(router.replace).not.toHaveBeenCalled();
 });
 
-test('back button falls back to a stable route after a direct page load', () => {
+test('back button falls back to a stable route after a direct page load', async () => {
   router.canGoBack.mockReturnValue(false);
-  const view = render(<PageShell fallbackHref="/account-privacy" title="Titel"><Text>Inhalt</Text></PageShell>);
-  fireEvent.press(view.getByLabelText('Zurück'));
+  const view = await render(<PageShell fallbackHref="/account-privacy" title="Titel"><Text>Inhalt</Text></PageShell>);
+  await fireEvent.press(view.getByLabelText('Zurück'));
   expect(router.replace).toHaveBeenCalledWith('/account-privacy');
   expect(router.back).not.toHaveBeenCalled();
 });
 
-test('a custom back handler replaces the default navigation', () => {
+test('a custom back handler replaces the default navigation', async () => {
   const onBack = jest.fn();
-  const view = render(<PageShell onBack={onBack} title="Titel"><Text>Inhalt</Text></PageShell>);
-  fireEvent.press(view.getByLabelText('Zurück'));
+  const view = await render(<PageShell onBack={onBack} title="Titel"><Text>Inhalt</Text></PageShell>);
+  await fireEvent.press(view.getByLabelText('Zurück'));
   expect(onBack).toHaveBeenCalledTimes(1);
   expect(router.back).not.toHaveBeenCalled();
 });
 
-test('sign-in screen shows back only on pushed pages and always offers the sign-in action', () => {
+test('sign-in screen shows back only on pushed pages and always offers the sign-in action', async () => {
   const onSignIn = jest.fn();
-  const tab = render(<SignInRequiredScreen body="Text" onSignIn={onSignIn} title="Profil" />);
+  const tab = await render(<SignInRequiredScreen body="Text" onSignIn={onSignIn} title="Profil" />);
   expect(tab.queryByLabelText('Zurück')).toBeNull();
-  fireEvent.press(tab.getByLabelText('Anmelden'));
+  await fireEvent.press(tab.getByLabelText('Anmelden'));
   expect(onSignIn).toHaveBeenCalledTimes(1);
-  tab.unmount();
-  const pushed = render(<SignInRequiredScreen body="Text" onSignIn={onSignIn} showBack title="Themenhefte" />);
+  await tab.unmount();
+  const pushed = await render(<SignInRequiredScreen body="Text" onSignIn={onSignIn} showBack title="Themenhefte" />);
   expect(pushed.getByLabelText('Zurück')).toBeTruthy();
 });

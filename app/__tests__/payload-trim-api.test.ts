@@ -8,6 +8,7 @@ import {
   fetchPublicMapData,
   fetchPublicStampDetail,
   fetchPublicStampboxes,
+  fetchRouteToStampFromPosition,
   fetchStampDetail,
   fetchStampboxes,
   fetchTourById,
@@ -47,6 +48,22 @@ describe('OData payload trimming', () => {
   afterEach(() => {
     global.fetch = originalFetch;
     jest.restoreAllMocks();
+  });
+
+  it('derives no walking time or elevation from a straight line the backend reports', async () => {
+    const known = { distanceMeters: 3892, durationSeconds: 3503, elevationGainMeters: 120, elevationLossMeters: 40 };
+    const target = { stampId: 'torfhaus', latitude: 51.8, longitude: 10.5 };
+    const load = (body: object) => {
+      global.fetch = jest.fn(async () => jsonResponse(body)) as typeof fetch;
+      return fetchRouteToStampFromPosition('access-token', target);
+    };
+
+    expect(await load({ ...known, isStraightLine: true })).toEqual({
+      distanceMeters: 3892, durationSeconds: null, elevationGainMeters: null, elevationLossMeters: null, isStraightLine: true,
+    });
+    expect(await load({ ...known, isStraightLine: false })).toEqual(known);
+    // Backends released before the field do not send it.
+    expect(await load(known)).toEqual(known);
   });
 
   it('selects only needed Tour2TravelTime and travelTime fields in fetchTourPath', async () => {

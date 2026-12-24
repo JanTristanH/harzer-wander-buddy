@@ -1400,7 +1400,9 @@ async function getRouteToStampFromPosition(req) {
     distanceMeters: Number.isFinite(distanceMeters) ? Math.round(distanceMeters) : 0,
     durationSeconds: Number.isFinite(durationSeconds) ? Math.round(durationSeconds) : 0,
     elevationGainMeters: elevationResult ? Math.round(Number(elevationResult.elevationGain ?? 0)) : null,
-    elevationLossMeters: elevationResult ? Math.round(Number(elevationResult.elevationLoss ?? 0)) : null
+    elevationLossMeters: elevationResult ? Math.round(Number(elevationResult.elevationLoss ?? 0)) : null,
+    // Clients released before this field still read the estimates above, so they stay.
+    isStraightLine: resolvedRoute === fallbackRoute
   };
 }
 

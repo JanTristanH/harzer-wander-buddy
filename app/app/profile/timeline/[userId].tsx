@@ -13,6 +13,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -139,7 +140,7 @@ export default function ProfileTimelineScreen() {
   const [isFastScrollerVisible, setIsFastScrollerVisible] = useState(false);
   const [isThumbDragging, setIsThumbDragging] = useState(false);
   const [thumbRatioOverride, setThumbRatioOverride] = useState<number | null>(null);
-  const scrollRef = useRef<ScrollView | null>(null);
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
   const dayOffsetMapRef = useRef<Record<string, number>>({});
   const hideFastScrollerTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 

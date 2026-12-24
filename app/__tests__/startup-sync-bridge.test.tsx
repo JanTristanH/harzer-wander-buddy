@@ -29,24 +29,24 @@ beforeEach(() => {
 afterEach(() => client.clear());
 
 it('waits for hydration and uses the shared valid token instead of the restored expired token', async () => {
-  const view = render(<Harness />);
+  const view = await render(<Harness />);
   expect(mockGetToken).not.toHaveBeenCalled();
   expect(runCoreOfflineSync).not.toHaveBeenCalled();
   mockRestoring = false;
-  view.rerender(<Harness />);
+  await view.rerender(<Harness />);
   await waitFor(() => expect(runCoreOfflineSync).toHaveBeenCalledTimes(1));
   expect(runCoreOfflineSync).toHaveBeenCalledWith(expect.objectContaining({ userId: 'alice', accessToken: 'fresh-token' }));
 });
 
 it('does not start anonymous, offline or still-authenticating work', async () => {
   mockRestoring = false; mockOnline = false;
-  const view = render(<Harness />);
+  const view = await render(<Harness />);
   expect(mockGetToken).not.toHaveBeenCalled();
   mockOnline = true; mockUserId = undefined;
-  view.rerender(<Harness />);
+  await view.rerender(<Harness />);
   expect(mockGetToken).not.toHaveBeenCalled();
   mockUserId = 'alice'; mockAuth.isLoading = true;
-  view.rerender(<Harness />);
+  await view.rerender(<Harness />);
   expect(mockGetToken).not.toHaveBeenCalled();
 });
 
@@ -54,10 +54,10 @@ it('does not launch an old account sync when token restoration finishes after lo
   mockRestoring = false;
   let release!: (token: string) => void;
   mockGetToken.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
-  const view = render(<Harness />);
+  const view = await render(<Harness />);
   await waitFor(() => expect(mockGetToken).toHaveBeenCalledTimes(1));
   mockAuth.isAuthenticated = false;
-  view.rerender(<Harness />);
+  await view.rerender(<Harness />);
   await act(async () => { release('old-account-token'); });
   expect(runCoreOfflineSync).not.toHaveBeenCalled();
 });

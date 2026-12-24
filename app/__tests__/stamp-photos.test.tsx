@@ -86,26 +86,26 @@ describe('photo requests', () => {
 
 describe('hero pager', () => {
   const photos = ['a', 'b', 'c', 'd'].map((name) => ({ url: url(name) }));
-  function setup(count: number) {
+  async function setup(count: number) {
     const onOpen = jest.fn();
     const onIndexChange = jest.fn();
-    const view = render(
+    const view = await render(
       <StampHeroPager index={0} onIndexChange={onIndexChange} onOpen={onOpen} onTitlePhotoLoad={jest.fn()} photos={photos.slice(0, count)} />
     );
     const pager = view.getByTestId('stamp-hero-pager');
-    fireEvent(pager, 'layout', { nativeEvent: { layout: { width: 400, height: 240 } } });
+    await fireEvent(pager, 'layout', { nativeEvent: { layout: { width: 400, height: 240 } } });
     return { ...view, onIndexChange, onOpen, pager };
   }
 
-  it('opens the tapped photo and reports the swiped page', () => {
-    const { getByLabelText, onIndexChange, onOpen, pager } = setup(4);
-    fireEvent.press(getByLabelText('Foto 3 von 4 ansehen'));
+  it('opens the tapped photo and reports the swiped page', async () => {
+    const { getByLabelText, onIndexChange, onOpen, pager } = await setup(4);
+    await fireEvent.press(getByLabelText('Foto 3 von 4 ansehen'));
     expect(onOpen).toHaveBeenCalledWith(2);
-    fireEvent.scroll(pager, { nativeEvent: { contentOffset: { x: 790, y: 0 } } });
+    await fireEvent.scroll(pager, { nativeEvent: { contentOffset: { x: 790, y: 0 } } });
     expect(onIndexChange).toHaveBeenLastCalledWith(2);
   });
 
-  it('realigns after a refresh with fewer photos', () => {
+  it('realigns after a refresh with fewer photos', async () => {
     const scroll = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
     function Gallery({ count }: { count: number }) {
       const [index, setIndex] = useState(0);
@@ -113,20 +113,20 @@ describe('hero pager', () => {
         onOpen={jest.fn()} onTitlePhotoLoad={jest.fn()} photos={photos.slice(0, count)} />;
     }
     try {
-      const view = render(<Gallery count={4} />);
-      fireEvent(view.getByTestId('stamp-hero-pager'), 'layout', { nativeEvent: { layout: { width: 400 } } });
-      fireEvent.scroll(view.getByTestId('stamp-hero-pager'), { nativeEvent: { contentOffset: { x: 800, y: 0 } } });
-      view.rerender(<Gallery count={2} />);
+      const view = await render(<Gallery count={4} />);
+      await fireEvent(view.getByTestId('stamp-hero-pager'), 'layout', { nativeEvent: { layout: { width: 400 } } });
+      await fireEvent.scroll(view.getByTestId('stamp-hero-pager'), { nativeEvent: { contentOffset: { x: 800, y: 0 } } });
+      await view.rerender(<Gallery count={2} />);
       expect(scroll).toHaveBeenLastCalledWith({ x: 400, animated: false });
     } finally {
       scroll.mockRestore();
     }
   });
 
-  it('keeps a single photo tappable without swiping', () => {
-    const { getByLabelText, onOpen, pager } = setup(1);
+  it('keeps a single photo tappable without swiping', async () => {
+    const { getByLabelText, onOpen, pager } = await setup(1);
     expect(pager.props.scrollEnabled).toBe(false);
-    fireEvent.press(getByLabelText('Fotos ansehen'));
+    await fireEvent.press(getByLabelText('Fotos ansehen'));
     expect(onOpen).toHaveBeenCalledWith(0);
   });
 });
@@ -140,18 +140,18 @@ describe('admin photo editor', () => {
   }
   const names = () => parseStampPhotoDrafts(current).map((photo) => photo.url.match(/(\w+)\.jpg/)![1]);
 
-  it('adds, edits, sorts, removes and chooses the title photo', () => {
-    const view = render(<Editor initial={['a', 'b', 'c']} />);
-    fireEvent.press(view.getByLabelText('Foto 3 als Titelbild festlegen'));
+  it('adds, edits, sorts, removes and chooses the title photo', async () => {
+    const view = await render(<Editor initial={['a', 'b', 'c']} />);
+    await fireEvent.press(view.getByLabelText('Foto 3 als Titelbild festlegen'));
     expect(names()).toEqual(['c', 'a', 'b']);
-    fireEvent.press(view.getByLabelText('Foto 2 nach hinten'));
+    await fireEvent.press(view.getByLabelText('Foto 2 nach hinten'));
     expect(names()).toEqual(['c', 'b', 'a']);
-    fireEvent.press(view.getByLabelText('Foto 2 nach vorne'));
+    await fireEvent.press(view.getByLabelText('Foto 2 nach vorne'));
     expect(names()).toEqual(['b', 'c', 'a']);
-    fireEvent.press(view.getByLabelText('Titelbild entfernen'));
-    fireEvent.press(view.getByText('Foto hinzufügen'));
-    fireEvent.changeText(view.getByLabelText('Bild-URL Foto 3'), ` ${url('d')} `);
-    fireEvent.changeText(view.getByLabelText('Bildtext Foto 3'), ' Neu ');
+    await fireEvent.press(view.getByLabelText('Titelbild entfernen'));
+    await fireEvent.press(view.getByText('Foto hinzufügen'));
+    await fireEvent.changeText(view.getByLabelText('Bild-URL Foto 3'), ` ${url('d')} `);
+    await fireEvent.changeText(view.getByLabelText('Bildtext Foto 3'), ' Neu ');
     expect(parseStampPhotoDrafts(current)).toEqual([{ url: url('c') }, { url: url('a') }, { url: url('d'), caption: 'Neu' }]);
   });
 
@@ -162,8 +162,8 @@ describe('admin photo editor', () => {
     expect(() => parseStampPhotoDrafts([draft(url('a')), draft(url('a'), 'x')])).toThrow('nur einmal');
   });
 
-  it('only offers the title photo while the backend has no gallery', () => {
-    const view = render(<Editor initial={['a']} supportsGallery={false} />);
+  it('only offers the title photo while the backend has no gallery', async () => {
+    const view = await render(<Editor initial={['a']} supportsGallery={false} />);
     expect(view.queryByText('Foto hinzufügen')).toBeNull();
     expect(view.getByLabelText('Bild-URL Titelbild')).toBeTruthy();
   });

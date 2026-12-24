@@ -6,7 +6,7 @@ import { StampMiniMap } from '@/components/stamp-mini-map';
 
 let mockFocused = true;
 jest.mock('@/lib/offline-map-storage', () => ({ listOfflineMaps: async () => [] }));
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockFocused }));
+jest.mock('expo-router/react-navigation', () => ({ useIsFocused: () => mockFocused }));
 
 let mockMapsBlocked = false;
 jest.mock('@/lib/preview-diagnostics', () => ({
@@ -41,9 +41,9 @@ const hidden = { includeHiddenElements: true };
 
 beforeEach(() => { mockMapsBlocked = false; mockFocused = true; });
 
-it('shows the stamp on a still map, opens the full map on tap and never asks for the location', () => {
+it('shows the stamp on a still map, opens the full map on tap and never asks for the location', async () => {
   const onPress = jest.fn();
-  const view = render(<StampMiniMap isOffline={false} onPress={onPress} stamp={stamp} />);
+  const view = await render(<StampMiniMap isOffline={false} onPress={onPress} stamp={stamp} />);
 
   const map = view.getByTestId('native-map', hidden);
   expect(map.props).toMatchObject({
@@ -53,43 +53,43 @@ it('shows the stamp on a still map, opens the full map on tap and never asks for
   expect(map.props.showsUserLocation).toBeFalsy();
   expect(view.getByTestId('native-marker', hidden).props.coordinate).toEqual({ latitude: 51.799, longitude: 10.616 });
 
-  fireEvent.press(view.getByRole('button', { name: 'Lage von Brockenhaus auf der Karte öffnen' }));
+  await fireEvent.press(view.getByRole('button', { name: 'Lage von Brockenhaus auf der Karte öffnen' }));
   expect(onPress).toHaveBeenCalledTimes(1);
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
 });
 
-it('explains missing coordinates once the details are loaded', () => {
+it('explains missing coordinates once the details are loaded', async () => {
   const missing = { ...stamp, latitude: undefined };
-  const view = render(<StampMiniMap isLoading isOffline={false} onPress={jest.fn()} stamp={missing} />);
+  const view = await render(<StampMiniMap isLoading isOffline={false} onPress={jest.fn()} stamp={missing} />);
   expect(view.queryByText(/keine Koordinaten/)).toBeNull();
-  view.rerender(<StampMiniMap isOffline={false} onPress={jest.fn()} stamp={missing} />);
+  await view.rerender(<StampMiniMap isOffline={false} onPress={jest.fn()} stamp={missing} />);
   expect(view.getByText('Für diese Stempelstelle liegen keine Koordinaten vor.')).toBeTruthy();
   expect(view.queryByTestId('native-map', hidden)).toBeNull();
 });
 
-it('replaces the map with a hint while offline and restores it afterwards', () => {
-  const view = render(<StampMiniMap isOffline onPress={jest.fn()} stamp={stamp} />);
+it('replaces the map with a hint while offline and restores it afterwards', async () => {
+  const view = await render(<StampMiniMap isOffline onPress={jest.fn()} stamp={stamp} />);
   expect(view.getByText('Die Kartenvorschau ist offline nicht verfügbar.')).toBeTruthy();
   expect(view.queryByTestId('native-map', hidden)).toBeNull();
-  view.rerender(<StampMiniMap isOffline={false} onPress={jest.fn()} stamp={stamp} />);
+  await view.rerender(<StampMiniMap isOffline={false} onPress={jest.fn()} stamp={stamp} />);
   expect(view.getByTestId('native-map', hidden)).toBeTruthy();
 });
 
-it('keeps a compact hint when the preview build has no Maps key', () => {
+it('keeps a compact hint when the preview build has no Maps key', async () => {
   mockMapsBlocked = true;
-  const view = render(<StampMiniMap isOffline={false} onPress={jest.fn()} stamp={stamp} />);
+  const view = await render(<StampMiniMap isOffline={false} onPress={jest.fn()} stamp={stamp} />);
   expect(view.getByText('Die Kartenvorschau ist in dieser App-Version nicht verfügbar.')).toBeTruthy();
   expect(view.queryByTestId('native-map', hidden)).toBeNull();
 });
 
-it('releases the map while another screen covers the detail and restores it on return', () => {
+it('releases the map while another screen covers the detail and restores it on return', async () => {
   const props = { isOffline: false, onPress: jest.fn(), stamp };
-  const view = render(<StampMiniMap {...props} />);
+  const view = await render(<StampMiniMap {...props} />);
   expect(view.getByTestId('native-map', hidden)).toBeTruthy();
   mockFocused = false;
-  view.rerender(<StampMiniMap {...props} />);
+  await view.rerender(<StampMiniMap {...props} />);
   expect(view.queryByTestId('native-map', hidden)).toBeNull();
   mockFocused = true;
-  view.rerender(<StampMiniMap {...props} />);
+  await view.rerender(<StampMiniMap {...props} />);
   expect(view.getByTestId('native-map', hidden)).toBeTruthy();
 });

@@ -27,7 +27,7 @@ function wrapper({ children }: React.PropsWithChildren) {
   return <AuthProvider>{children}</AuthProvider>;
 }
 async function start() {
-  const hook = renderHook(useAuth, { wrapper });
+  const hook = await renderHook(useAuth, { wrapper });
   await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
   return hook;
 }
@@ -46,7 +46,7 @@ test.each(['android', 'ios'] as const)('restores login and onboarding after a %s
     await act(async () => { await first.result.current.login('test-user', 'test-password'); });
     expect(first.result.current.isAuthenticated).toBe(true);
     const token = first.result.current.accessToken;
-    first.unmount();
+    await first.unmount();
     mockOffline = true;
     (fetchCurrentUserProfile as jest.Mock).mockRejectedValue(new Error('Offline'));
     const second = await start();
@@ -56,7 +56,7 @@ test.each(['android', 'ios'] as const)('restores login and onboarding after a %s
     expect(second.result.current.canPerformWrites).toBe(false);
     expect(fetchCurrentUserProfile).toHaveBeenCalledTimes(1);
     await act(async () => { await second.result.current.logout(); });
-    second.unmount();
+    await second.unmount();
     const third = await start();
     expect(third.result.current.isAuthenticated).toBe(false);
     expect(third.result.current.currentUserProfile).toBeNull();
@@ -95,12 +95,12 @@ test('a profile request completing after logout cannot restore the saved session
   let finishProfile!: (value: typeof profile) => void;
   (fetchCurrentUserProfile as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => { finishProfile = resolve; }));
   let request!: Promise<unknown>;
-  act(() => { request = hook.result.current.preloadCurrentUserProfile(); });
+  await act(() => { request = hook.result.current.preloadCurrentUserProfile(); });
   await act(async () => { await hook.result.current.logout(); });
   await act(async () => { finishProfile(profile); await request; });
   expect(hook.result.current.isAuthenticated).toBe(false);
   expect(mockStorage.size).toBe(0);
-  hook.unmount();
+  await hook.unmount();
   const restarted = await start();
   expect(restarted.result.current.isAuthenticated).toBe(false);
 });
@@ -111,7 +111,7 @@ test('updated onboarding status survives the next restart', async () => {
   await act(async () => { await hook.result.current.login('test-user', 'test-password'); });
   expect(hook.result.current.hasCompletedOnboarding).toBe(false);
   await act(async () => { await hook.result.current.preloadCurrentUserProfile(); });
-  hook.unmount();
+  await hook.unmount();
   const restarted = await start();
   expect(restarted.result.current.hasCompletedOnboarding).toBe(true);
 });
@@ -124,7 +124,7 @@ test('keeps browser Basic credentials in memory only', async () => {
     await act(async () => { await hook.result.current.login('test-user', 'test-password'); });
     expect(hook.result.current.isAuthenticated).toBe(true);
     expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
-    hook.unmount();
+    await hook.unmount();
     const restarted = await start();
     expect(restarted.result.current.isAuthenticated).toBe(false);
   } finally {
@@ -139,18 +139,18 @@ test.each(['android', 'ios'] as const)('edited profile survives an offline %s re
     const first = await start();
     await act(async () => { await first.result.current.login('test-user', 'test-password'); });
     const edited = { ...profile, name: 'Edited name', picture: 'https://example.test/avatar.png' };
-    act(() => { first.result.current.setCurrentUserProfile(edited); });
+    await act(() => { first.result.current.setCurrentUserProfile(edited); });
     await waitFor(() => {
       const saved = JSON.parse(mockStorage.get('hwb-basic-auth-session')!);
       expect(saved.profile).toEqual(edited);
     });
-    first.unmount();
+    await first.unmount();
     mockOffline = true;
     const restarted = await start();
     expect(restarted.result.current.currentUserProfile).toEqual(edited);
     expect(restarted.result.current.hasCompletedOnboarding).toBe(true);
     expect(fetchCurrentUserProfile).toHaveBeenCalledTimes(1);
-    restarted.unmount();
+    await restarted.unmount();
   } finally {
     Platform.OS = originalPlatform;
   }
@@ -164,10 +164,10 @@ test('logout removes a profile edit queued for persistence', async () => {
   });
   await act(async () => { await hook.result.current.logout(); });
   expect(mockStorage.size).toBe(0);
-  hook.unmount();
+  await hook.unmount();
   const restarted = await start();
   expect(restarted.result.current.isAuthenticated).toBe(false);
-  restarted.unmount();
+  await restarted.unmount();
 });
 
 test('logout clears an unfinished onboarding tour so another account does not resume it', async () => {
@@ -178,5 +178,5 @@ test('logout clears an unfinished onboarding tour so another account does not re
   expect(await readOnboardingPlanDraft()).toEqual({ variant: 'a', style: 'collect' });
   await act(async () => { await hook.result.current.logout(); });
   expect(await readOnboardingPlanDraft()).toBeNull();
-  hook.unmount();
+  await hook.unmount();
 });

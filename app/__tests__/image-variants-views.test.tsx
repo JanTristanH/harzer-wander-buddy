@@ -22,11 +22,6 @@ const mockRouter = {
   replace: jest.fn(),
   setParams: jest.fn(),
 };
-const mockNavigation = {
-  canGoBack: () => true,
-  addListener: () => jest.fn(),
-  setOptions: jest.fn(),
-};
 const mockQueryClient = {
   getQueriesData: () => [],
   setQueryData: jest.fn(),
@@ -48,13 +43,11 @@ jest.mock('@/lib/config', () => ({
 jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
-  useNavigation: () => mockNavigation,
+  usePreventRemove: () => jest.fn(),
   useLocalSearchParams: () => mockParams,
 }));
-jest.mock('@react-navigation/native', () => ({
+jest.mock('expo-router/react-navigation', () => ({
   useIsFocused: () => true,
-  useNavigation: () => mockNavigation,
-  usePreventRemove: jest.fn(),
 }));
 jest.mock('@tanstack/react-query', () => ({
   useQueryClient: () => mockQueryClient,
@@ -342,9 +335,9 @@ function renderWithSafeArea(element: React.ReactElement) {
   return render(<SafeAreaProvider initialMetrics={INITIAL_METRICS}>{element}</SafeAreaProvider>);
 }
 
-function getAttachmentImageSources(tree: ReturnType<typeof render>) {
+function getAttachmentImageSources(tree: Awaited<ReturnType<typeof render>>) {
   return tree
-    .UNSAFE_getAllByType(Image)
+    .container.queryAll((node) => Boolean(node.props.source))
     .map((node) => node.props.source)
     .filter(
       (source): source is { uri: string; cacheKey: string; headers?: Record<string, string> } =>
@@ -352,8 +345,8 @@ function getAttachmentImageSources(tree: ReturnType<typeof render>) {
     );
 }
 
-test('ProfileTimelineScreen requests 128px attachment thumbnails with AVIF/WebP Accept header', () => {
-  const tree = renderWithSafeArea(<ProfileTimelineScreen />);
+test('ProfileTimelineScreen requests 128px attachment thumbnails with AVIF/WebP Accept header', async () => {
+  const tree = await renderWithSafeArea(<ProfileTimelineScreen />);
   const sources = getAttachmentImageSources(tree);
 
   expect(sources).toEqual([
@@ -365,8 +358,8 @@ test('ProfileTimelineScreen requests 128px attachment thumbnails with AVIF/WebP 
   ]);
 });
 
-test('ParkingDetailScreen requests 1024px hero and 128px neighbor thumbnails', () => {
-  const tree = renderWithSafeArea(<ParkingDetailScreen />);
+test('ParkingDetailScreen requests 1024px hero and 128px neighbor thumbnails', async () => {
+  const tree = await renderWithSafeArea(<ParkingDetailScreen />);
   const sources = getAttachmentImageSources(tree);
 
   expect(sources).toEqual([
@@ -383,15 +376,15 @@ test('ParkingDetailScreen requests 1024px hero and 128px neighbor thumbnails', (
   ]);
 });
 
-test('StampDetailScreen swipes only own photos and counts nearby photos separately', () => {
+test('StampDetailScreen swipes only own photos and counts nearby photos separately', async () => {
   const stamp: Record<string, unknown> = MOCK_STAMP_QUERY.data.stamp;
   stamp.photos = [{ url: 'https://example.org/own-2.jpg', caption: 'Zweites Foto' }];
   try {
-    const tree = renderWithSafeArea(<StampDetailScreen />);
+    const tree = await renderWithSafeArea(<StampDetailScreen />);
     expect(tree.getAllByLabelText(/^Foto \d von \d ansehen$/)).toHaveLength(2);
-    fireEvent.press(tree.getByLabelText('Foto 2 von 2 ansehen'));
+    await fireEvent.press(tree.getByLabelText('Foto 2 von 2 ansehen'));
     expect(tree.getAllByText('2 / 2')).toHaveLength(1);
-    fireEvent.scroll(tree.getByLabelText('Foto der Stempelstelle'), {
+    await fireEvent.scroll(tree.getByLabelText('Foto der Stempelstelle'), {
       nativeEvent: {
         contentOffset: { x: 2 * Dimensions.get('window').width, y: 0 },
         contentSize: { width: 3 * Dimensions.get('window').width, height: 800 },
@@ -405,8 +398,8 @@ test('StampDetailScreen swipes only own photos and counts nearby photos separate
   }
 });
 
-test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel, and 128px neighbor thumbnails', () => {
-  const tree = renderWithSafeArea(<StampDetailScreen />);
+test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel, and 128px neighbor thumbnails', async () => {
+  const tree = await renderWithSafeArea(<StampDetailScreen />);
   const initialSources = getAttachmentImageSources(tree);
 
   expect(initialSources).toEqual([
@@ -422,7 +415,7 @@ test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel,
     },
   ]);
 
-  fireEvent.press(tree.getByLabelText('Fotos ansehen'));
+  await fireEvent.press(tree.getByLabelText('Fotos ansehen'));
 
   const carouselSources = getAttachmentImageSources(tree);
   expect(carouselSources.filter((s) => s.uri.includes('stamp-hero'))).toEqual([
@@ -439,72 +432,72 @@ test('StampDetailScreen requests 1024px hero, full-resolution zoomable carousel,
   ]);
 });
 
-test('StampDetailScreen reserves space for previous visits while showing placeholder data', () => {
-  const loaded = renderWithSafeArea(<StampDetailScreen />);
+test('StampDetailScreen reserves space for previous visits while showing placeholder data', async () => {
+  const loaded = await renderWithSafeArea(<StampDetailScreen />);
   expect(loaded.queryByText('Meine bisherigen Besuche', { includeHiddenElements: true })).toBeNull();
-  loaded.unmount();
+  await loaded.unmount();
 
   Object.assign(MOCK_STAMP_QUERY, { isFetching: true, isPlaceholderData: true });
   try {
-    const placeholder = renderWithSafeArea(<StampDetailScreen />);
-    fireEvent.press(placeholder.getByRole('tab', { name: 'Meine Besuche' }));
+    const placeholder = await renderWithSafeArea(<StampDetailScreen />);
+    await fireEvent.press(placeholder.getByRole('tab', { name: 'Meine Besuche' }));
     expect(placeholder.getByText('Meine bisherigen Besuche')).toBeTruthy();
     // Hidden sample text sizes the skeletons like the real "Bearbeiten" pill and visit date.
     expect(placeholder.getByText('Bearbeiten', { includeHiddenElements: true })).toBeTruthy();
     expect(placeholder.queryByText('Bearbeiten')).toBeNull();
     // Without a visit count from the list data, reserve one row.
     expect(placeholder.getAllByTestId('visit-skeleton', { includeHiddenElements: true })).toHaveLength(1);
-    placeholder.unmount();
+    await placeholder.unmount();
 
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { myVisitCount: 3 });
-    const severalVisits = renderWithSafeArea(<StampDetailScreen />);
+    const severalVisits = await renderWithSafeArea(<StampDetailScreen />);
     expect(severalVisits.getAllByTestId('visit-skeleton', { includeHiddenElements: true })).toHaveLength(3);
-    severalVisits.unmount();
+    await severalVisits.unmount();
 
     // The detail loads at most 200 visits, so the skeleton never reserves more rows than it shows.
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { myVisitCount: 201 });
-    const manyVisits = renderWithSafeArea(<StampDetailScreen />);
+    const manyVisits = await renderWithSafeArea(<StampDetailScreen />);
     expect(manyVisits.getAllByTestId('visit-skeleton', { includeHiddenElements: true })).toHaveLength(200);
-    manyVisits.unmount();
+    await manyVisits.unmount();
 
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { hasVisited: false });
-    const notVisited = renderWithSafeArea(<StampDetailScreen />);
-    fireEvent.press(notVisited.getByRole('tab', { name: 'Meine Besuche' }));
+    const notVisited = await renderWithSafeArea(<StampDetailScreen />);
+    await fireEvent.press(notVisited.getByRole('tab', { name: 'Meine Besuche' }));
     expect(notVisited.getByText('Noch kein Besuch gestempelt.')).toBeTruthy();
     expect(notVisited.queryByTestId('visit-skeleton', { includeHiddenElements: true })).toBeNull();
-    notVisited.unmount();
+    await notVisited.unmount();
   } finally {
     Object.assign(MOCK_STAMP_QUERY, { isFetching: false, isPlaceholderData: false });
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { hasVisited: true, myVisitCount: undefined });
   }
 });
 
-test('StampDetailScreen shows umlaut-correct fallback texts when the stamp has no description', () => {
+test('StampDetailScreen shows umlaut-correct fallback texts when the stamp has no description', async () => {
   const originalDescription = MOCK_STAMP_QUERY.data.stamp.description;
   try {
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { description: '' });
-    const tree = renderWithSafeArea(<StampDetailScreen />);
+    const tree = await renderWithSafeArea(<StampDetailScreen />);
     expect(tree.getByText('Keine Beschreibung für diese Stempelstelle verfügbar.')).toBeTruthy();
-    fireEvent.press(tree.getByRole('tab', { name: 'Meine Besuche' }));
+    await fireEvent.press(tree.getByRole('tab', { name: 'Meine Besuche' }));
     expect(tree.getByText('Noch keine Freundesbesuche für diese Stelle.')).toBeTruthy();
   } finally {
     Object.assign(MOCK_STAMP_QUERY.data.stamp, { description: originalDescription });
   }
 });
 
-test('StampDetailScreen keeps an unsaved note draft and visit editing when switching tabs', () => {
+test('StampDetailScreen keeps an unsaved note draft and visit editing when switching tabs', async () => {
   Object.assign(MOCK_STAMP_QUERY.data, { myVisits: [{ ID: 'visit-1', visitedAt: '2026-04-10T10:00:00Z' }] });
   try {
-    const tree = renderWithSafeArea(<StampDetailScreen />);
-    fireEvent.press(tree.getByRole('tab', { name: 'Meine Besuche' }));
-    fireEvent.press(tree.getByText('Bearbeiten'));
-    fireEvent.changeText(tree.getByPlaceholderText(/Deine persönliche Notiz/), 'Schöner Ausblick');
+    const tree = await renderWithSafeArea(<StampDetailScreen />);
+    await fireEvent.press(tree.getByRole('tab', { name: 'Meine Besuche' }));
+    await fireEvent.press(tree.getByText('Bearbeiten'));
+    await fireEvent.changeText(tree.getByPlaceholderText(/Deine persönliche Notiz/), 'Schöner Ausblick');
 
-    fireEvent.press(tree.getByRole('tab', { name: 'Übersicht' }));
+    await fireEvent.press(tree.getByRole('tab', { name: 'Übersicht' }));
     expect(tree.getByText('Auf dem Brocken')).toBeTruthy();
     expect(tree.queryByDisplayValue('Schöner Ausblick')).toBeNull();
 
-    fireEvent.press(tree.getByRole('tab', { name: 'Meine Besuche' }));
+    await fireEvent.press(tree.getByRole('tab', { name: 'Meine Besuche' }));
     expect(tree.getByDisplayValue('Schöner Ausblick')).toBeTruthy();
     expect(tree.getByText('Fertig')).toBeTruthy();
   } finally {
@@ -512,19 +505,19 @@ test('StampDetailScreen keeps an unsaved note draft and visit editing when switc
   }
 });
 
-test('guests get one sign-in hint and no tabs or locked sections', () => {
+test('guests get one sign-in hint and no tabs or locked sections', async () => {
   Object.assign(MOCK_AUTH, { isAuthenticated: false, accessToken: null });
   try {
-    const stamp = renderWithSafeArea(<StampDetailScreen />);
+    const stamp = await renderWithSafeArea(<StampDetailScreen />);
     expect(stamp.getByText('Auf dem Brocken')).toBeTruthy();
     expect(stamp.getAllByText(/angemeldet|melde dich an/i)).toHaveLength(1);
     expect(stamp.queryByRole('tab')).toBeNull();
     expect(stamp.queryByText('Stempel in der Nähe')).toBeNull();
     // The bottom bar already offers the sign-in action.
     expect(stamp.queryByText('Anmelden')).toBeNull();
-    stamp.unmount();
+    await stamp.unmount();
 
-    const parking = renderWithSafeArea(<ParkingDetailScreen />);
+    const parking = await renderWithSafeArea(<ParkingDetailScreen />);
     expect(parking.getAllByText(/angemeldet|melde dich an/i)).toHaveLength(1);
     expect(parking.getAllByText('Anmelden')).toHaveLength(1);
     expect(parking.queryByText('Stempel in der Nähe')).toBeNull();
@@ -533,8 +526,8 @@ test('guests get one sign-in hint and no tabs or locked sections', () => {
   }
 });
 
-test('TourDetailScreen requests 128px waypoint artwork thumbnails', () => {
-  const tree = renderWithSafeArea(<TourDetailScreen />);
+test('TourDetailScreen requests 128px waypoint artwork thumbnails', async () => {
+  const tree = await renderWithSafeArea(<TourDetailScreen />);
   const sources = getAttachmentImageSources(tree);
 
   expect(sources.length).toBeGreaterThanOrEqual(1);

@@ -1,16 +1,16 @@
 import { AppColors, Layout } from '@/constants/theme';
 import Feather from '@expo/vector-icons/Feather';
 import React, { forwardRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, TextInput, type TextInputProps, View, type TextInputInstance } from 'react-native';
 
 type ClearableSearchInputProps = TextInputProps & {
   /** Inputs outside an existing horizontal search shell keep their natural width. */
   standalone?: boolean;
 };
 
-export const ClearableSearchInput = forwardRef<TextInput, ClearableSearchInputProps>(
+export const ClearableSearchInput = forwardRef<TextInputInstance, ClearableSearchInputProps>(
   function ClearableSearchInput({ standalone = false, style, value, onChangeText, editable, onFocus, onBlur, ...props }, ref) {
-    const input = React.useRef<TextInput>(null);
+    const input = React.useRef<TextInputInstance>(null);
     React.useImperativeHandle(ref, () => input.current!);
     const [focused, setFocused] = useState(false);
     const canClear = Boolean(value?.length) && editable !== false && Boolean(onChangeText);
@@ -68,10 +68,11 @@ const styles = StyleSheet.create({
     paddingRight: Layout.touchTarget,
   },
   clearButton: {
-    position: 'absolute',
-    right: 0,
-    top: '50%',
-    marginTop: -Layout.touchTarget / 2,
+    // Centered by the row and without taking up space: `top: '50%'` landed too low in short fields.
+    alignSelf: 'center',
+    flexShrink: 0,
+    marginLeft: -Layout.touchTarget,
+    marginVertical: -Layout.touchTarget / 2,
     height: Layout.touchTarget,
     width: Layout.touchTarget,
     minHeight: Layout.touchTarget,

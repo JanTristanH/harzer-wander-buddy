@@ -76,8 +76,8 @@ export function AccountRequiredDialog({
 }
 
 const styles = StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFillObject, justifyContent: 'center', paddingHorizontal: 20 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(46, 58, 46, 0.35)' },
+  overlay: { ...StyleSheet.absoluteFill, justifyContent: 'center', paddingHorizontal: 20 },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(46, 58, 46, 0.35)' },
   card: {
     alignSelf: 'center', width: '100%', maxWidth: 520, gap: 14, padding: 20,
     backgroundColor: '#FFFFFF', borderRadius: 22,

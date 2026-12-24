@@ -3,7 +3,8 @@ import Feather from '@expo/vector-icons/Feather';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useScrollToTop } from '@react-navigation/native';
+import { webKeyDown } from '@/lib/web-key-down';
+import { useScrollToTop } from 'expo-router/react-navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -19,6 +20,8 @@ import {
   useWindowDimensions,
   View,
   type LayoutChangeEvent,
+  type ScrollViewInstance,
+  type ViewInstance,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -96,7 +99,7 @@ function TourFilterPill({
   onKeyDown: (event: KeyboardEvent) => void;
   onLayout: (event: LayoutChangeEvent) => void;
   onPress: () => void;
-  pillRef: (element: View | null) => void;
+  pillRef: (element: ViewInstance | null) => void;
   position: SharedValue<number>;
 }) {
   // The green fill follows the finger, so the active filter moves with the swipe.
@@ -115,7 +118,7 @@ function TourFilterPill({
       aria-controls={`tours-panel-${filterKey}`}
       aria-selected={active}
       // One tab stop for the whole filter row; the arrow keys move between the filters.
-      {...(Platform.OS === 'web' ? { onKeyDown } : {})}
+      {...(Platform.OS === 'web' ? { onKeyDown: webKeyDown(onKeyDown) } : {})}
       tabIndex={Platform.OS === 'web' ? (active ? 0 : -1) : undefined}
       onLayout={onLayout}
       onPress={onPress}
@@ -164,7 +167,7 @@ function TourFilterList({
       contentContainerStyle={[styles.listContent, { paddingTop: contentInset }]}
       data={items}
       keyExtractor={(item) => item.key}
-      ListFooterComponent={footer}
+      ListFooterComponent={footer ?? undefined}
       onScroll={onScroll}
       refreshControl={
         <RefreshControl
@@ -342,8 +345,8 @@ export default function ToursTabScreen() {
       }),
   });
   useScrollToTop(scrollToTopRef);
-  const pillRefs = useRef<(View | null)[]>([]);
-  const filterScrollRef = useRef<ScrollView>(null);
+  const pillRefs = useRef<(ViewInstance | null)[]>([]);
+  const filterScrollRef = useRef<ScrollViewInstance>(null);
   const filterScrollWidth = useRef(0);
   const buddyPillLayout = useRef({ x: 0, width: 0 });
   const router = useRouter();
@@ -1196,7 +1199,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   filterPillFill: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: AppColors.primary,
   },
   pagerArea: {
@@ -1215,7 +1218,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   headerSurface: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: BuddyColors.gradient[0],
   },
   filterPillActive: {
@@ -1351,7 +1354,7 @@ const styles = StyleSheet.create({
     ...tourCardShadow,
     gap: 6,
   },
-  cardOpenAction: { ...StyleSheet.absoluteFillObject, borderRadius: 18 },
+  cardOpenAction: { ...StyleSheet.absoluteFill, borderRadius: 18 },
   cardPressed: {
     backgroundColor: '#ecf2ea',
     borderColor: AppColors.primary,

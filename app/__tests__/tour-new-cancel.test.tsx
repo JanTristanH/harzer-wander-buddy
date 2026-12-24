@@ -1,4 +1,4 @@
-import { usePreventRemove } from '@react-navigation/native';
+import { usePreventRemove } from 'expo-router';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
 import { Alert } from 'react-native';
@@ -20,12 +20,7 @@ const mockRouter = {
   replace: jest.fn(),
   setParams: jest.fn(),
 };
-const mockNavigation = {
-  canGoBack: () => true,
-  addListener: () => jest.fn(),
-  dispatch: jest.fn(),
-  setOptions: jest.fn(),
-};
+const mockDisableLeaveGuard = jest.fn();
 const mockDeleteTour = jest.fn(() => Promise.resolve(null));
 const mockLoadingTourQuery = { data: undefined, error: null, isPending: true, isFetching: true, refetch: jest.fn() };
 let mockActiveTourQuery: unknown;
@@ -55,12 +50,8 @@ jest.mock('@/lib/config', () => ({
 jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
-  useNavigation: () => mockNavigation,
   useLocalSearchParams: () => mockParams,
-}));
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => mockNavigation,
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.fn(() => mockDisableLeaveGuard),
 }));
 jest.mock('@tanstack/react-query', () => ({
   useQueryClient: () => mockQueryClient,
@@ -135,43 +126,43 @@ beforeEach(() => {
 test('cancelling a freshly created empty tour deletes it and leaves the editor', async () => {
   mockParams = { id: 'tour-1', edit: '1' };
   markNewTourDraft('tour-1');
-  renderScreen();
+  await renderScreen();
 
-  await act(async () => {
-    fireEvent.press(await screen.findByLabelText('Neue Tour abbrechen'));
-  });
+  await fireEvent.press(await screen.findByLabelText('Neue Tour abbrechen'));
 
   expect(mockDeleteTour).toHaveBeenCalledTimes(1);
+  // Without lifting the guard first, the router would block its own way back.
+  expect(mockDisableLeaveGuard).toHaveBeenCalledTimes(1);
   expect(mockRouter.back).toHaveBeenCalledTimes(1);
 });
 
 test('a freshly created tour blocks swipe/hardware back until it is discarded', async () => {
   mockParams = { id: 'tour-1', edit: '1' };
   markNewTourDraft('tour-1');
-  renderScreen();
+  await renderScreen();
   await screen.findByLabelText('Neue Tour abbrechen');
 
   const calls = (usePreventRemove as jest.Mock).mock.calls;
   const [isPrevented, onPreventRemove] = calls[calls.length - 1];
   expect(isPrevented).toBe(true);
 
-  const action = { type: 'GO_BACK' };
+  const repeat = jest.fn();
   await act(async () => {
-    onPreventRemove({ data: { action } });
+    onPreventRemove({ repeat });
   });
 
   expect(mockDeleteTour).toHaveBeenCalledTimes(1);
-  expect(mockNavigation.dispatch).toHaveBeenCalledWith(action);
+  expect(repeat).toHaveBeenCalledTimes(1);
 });
 
 test('cancelling a new tour with a custom name asks before deleting', async () => {
   const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   mockParams = { id: 'tour-1', edit: '1' };
   markNewTourDraft('tour-1');
-  renderScreen();
+  await renderScreen();
 
-  fireEvent.changeText(await screen.findByDisplayValue('Neue Tour'), 'Brockenrunde');
-  fireEvent.press(screen.getByLabelText('Neue Tour abbrechen'));
+  await fireEvent.changeText(await screen.findByDisplayValue('Neue Tour'), 'Brockenrunde');
+  await fireEvent.press(screen.getByLabelText('Neue Tour abbrechen'));
 
   expect(mockDeleteTour).not.toHaveBeenCalled();
   expect(alertSpy).toHaveBeenCalledWith('Neue Tour verwerfen?', expect.any(String), expect.any(Array));
@@ -186,20 +177,20 @@ test('cancelling a new tour with a custom name asks before deleting', async () =
 
 test('editing an existing tour does not offer to delete it', async () => {
   mockParams = { id: 'tour-1', edit: '1', created: '1' };
-  renderScreen();
+  await renderScreen();
   await screen.findByLabelText('Fertig');
 
   expect(screen.queryByLabelText('Neue Tour abbrechen')).toBeNull();
-  fireEvent.press(screen.getByLabelText('Zurück zu den Touren'));
+  await fireEvent.press(screen.getByLabelText('Zurück zu den Touren'));
   expect(mockDeleteTour).not.toHaveBeenCalled();
   expect(mockRouter.back).toHaveBeenCalledTimes(1);
 });
 
-test('a freshly created tour is already guarded while its details are loading', () => {
+test('a freshly created tour is already guarded while its details are loading', async () => {
   mockActiveTourQuery = mockLoadingTourQuery;
   mockParams = { id: 'tour-1', edit: '1' };
   markNewTourDraft('tour-1');
-  renderScreen();
+  await renderScreen();
 
   const calls = (usePreventRemove as jest.Mock).mock.calls;
   expect(calls[calls.length - 1][0]).toBe(true);
@@ -209,19 +200,17 @@ test('cancelling during a running name save discards the tour once the save sett
   mockParams = { id: 'tour-1', edit: '1' };
   markNewTourDraft('tour-1');
   mockNameMutation = mockPendingMutation;
-  const view = renderScreen();
+  const view = await renderScreen();
 
-  fireEvent.press(await screen.findByLabelText('Neue Tour abbrechen'));
+  await fireEvent.press(await screen.findByLabelText('Neue Tour abbrechen'));
   expect(mockDeleteTour).not.toHaveBeenCalled();
 
   mockNameMutation = mockIdleMutation;
-  await act(async () => {
-    view.rerender(
+  await view.rerender(
       <SafeAreaProvider initialMetrics={INITIAL_METRICS}>
         <TourDetailScreen />
       </SafeAreaProvider>
     );
-  });
 
   expect(mockDeleteTour).toHaveBeenCalledTimes(1);
   expect(mockRouter.back).toHaveBeenCalledTimes(1);
@@ -232,9 +221,9 @@ test('offline, leaving a new tour keeps it after confirmation', async () => {
   mockAuth.canPerformWrites = false;
   mockParams = { id: 'tour-1', edit: '1' };
   markNewTourDraft('tour-1');
-  renderScreen();
+  await renderScreen();
 
-  fireEvent.press(await screen.findByLabelText('Zurück zu den Touren'));
+  await fireEvent.press(await screen.findByLabelText('Zurück zu den Touren'));
   expect(alertSpy).toHaveBeenCalledWith('Offline', expect.any(String), expect.any(Array));
   const leaveAlert = alertSpy.mock.calls.find((call) => Array.isArray(call[2]));
   const buttons = leaveAlert?.[2] as { text: string; onPress?: () => void }[];
@@ -251,10 +240,10 @@ test('a queued "Fertig" wins over a later cancel while the name is still saving'
   mockParams = { id: 'tour-1', edit: '1' };
   markNewTourDraft('tour-1');
   mockNameMutation = mockPendingMutation;
-  renderScreen();
+  await renderScreen();
 
-  fireEvent.press(await screen.findByLabelText('Fertig'));
-  fireEvent.press(screen.getByLabelText('Zurück zu den Touren'));
+  await fireEvent.press(await screen.findByLabelText('Fertig'));
+  await fireEvent.press(screen.getByLabelText('Zurück zu den Touren'));
 
   expect(mockDeleteTour).not.toHaveBeenCalled();
   expect(screen.getByLabelText('Neue Tour abbrechen')).toBeDisabled();

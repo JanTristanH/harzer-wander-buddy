@@ -49,14 +49,14 @@ afterAll(() => {
   Object.assign(Platform, { OS: originalPlatform });
 });
 
-function expand() {
-  fireEvent.press(screen.getByRole('button', { name: /Technische Details/ }));
+async function expand() {
+  await fireEvent.press(screen.getByRole('button', { name: /Technische Details/ }));
 }
 
-it('does not present native Expo metadata as web update information', () => {
+it('does not present native Expo metadata as web update information', async () => {
   Object.assign(Platform, { OS: 'web' });
-  render(<TechnicalDetails />);
-  expand();
+  await render(<TechnicalDetails />);
+  await expand();
   expect(screen.queryByText('42')).toBeNull();
   expect(screen.getByText('1.5.3')).toBeTruthy();
   expect(screen.queryByText('preview')).toBeNull();
@@ -65,10 +65,10 @@ it('does not present native Expo metadata as web update information', () => {
   expect(screen.getAllByText('In der Web-App nicht verfügbar').length).toBeGreaterThan(0);
 });
 
-it('loads server metadata only while expanded and formats the server timestamp', () => {
-  render(<TechnicalDetails />);
+it('loads server metadata only while expanded and formats the server timestamp', async () => {
+  await render(<TechnicalDetails />);
   expect(mockServerInfoQuery).toHaveBeenLastCalledWith(false);
-  expand();
+  await expand();
   expect(mockServerInfoQuery).toHaveBeenLastCalledWith(true);
   expect(screen.getByText('2.8.0')).toBeTruthy();
   expect(screen.getByText(new Intl.DateTimeFormat('de-DE', {
@@ -76,14 +76,14 @@ it('loads server metadata only while expanded and formats the server timestamp',
   }).format(new Date('2026-10-15T10:30:45Z')))).toBeTruthy();
 });
 
-it('handles loading and failed server requests without hiding the app metadata', () => {
+it('handles loading and failed server requests without hiding the app metadata', async () => {
   Object.assign(Platform, { OS: 'android' });
   mockServerInfoQuery.mockReturnValue({ isFetching: true });
-  const { rerender } = render(<TechnicalDetails />);
-  expand();
+  const { rerender } = await render(<TechnicalDetails />);
+  await expand();
   expect(screen.getAllByText('Wird geladen…')).toHaveLength(2);
   mockServerInfoQuery.mockReturnValue({ isFetching: false, isError: true });
-  rerender(<TechnicalDetails />);
+  await rerender(<TechnicalDetails />);
   expect(screen.getAllByText('Nicht verfügbar')).toHaveLength(2);
   expect(screen.getByText('42')).toBeTruthy();
 });

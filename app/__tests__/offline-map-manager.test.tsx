@@ -6,28 +6,28 @@ const pack: OfflineMapPack = { id: 'map-test', name: 'Brocken', bounds: [10, 51,
 const props = { packs: [pack], download: null, loading: false, offline: false, error: null,
   onDownload: jest.fn(), onDelete: jest.fn(), onCancel: jest.fn() };
 beforeEach(() => jest.clearAllMocks());
-test('updates and removes a saved map and downloads the Harz or a single area', () => {
-  const view = render(<OfflineMapManager {...props} />);
+test('updates and removes a saved map and downloads the Harz or a single area', async () => {
+  const view = await render(<OfflineMapManager {...props} />);
   expect(view.getByText(/12,5 MB/)).toBeTruthy();
-  fireEvent.press(view.getByLabelText('Brocken aktualisieren'));
+  await fireEvent.press(view.getByLabelText('Brocken aktualisieren'));
   expect(props.onDownload).toHaveBeenLastCalledWith(expect.objectContaining({ bounds: pack.bounds }));
-  fireEvent.press(view.getByLabelText('Brocken löschen'));
+  await fireEvent.press(view.getByLabelText('Brocken löschen'));
   expect(props.onDelete).toHaveBeenCalledWith(pack);
-  fireEvent.press(view.getByText('Harz herunterladen'));
+  await fireEvent.press(view.getByText('Harz herunterladen'));
   expect(props.onDownload).toHaveBeenLastCalledWith(HARZ_TARGET);
-  fireEvent.press(view.getByText('Thale & Bodetal herunterladen'));
+  await fireEvent.press(view.getByText('Thale & Bodetal herunterladen'));
   expect(props.onDownload).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Thale & Bodetal' }));
 });
-test('shows progress and cancellation while preventing another download', () => {
-  const view = render(<OfflineMapManager {...props} download={{ name: 'Wernigerode', progress: { completed: 50, total: 100, bytes: 8_000_000 } }} />);
+test('shows progress and cancellation while preventing another download', async () => {
+  const view = await render(<OfflineMapManager {...props} download={{ name: 'Wernigerode', progress: { completed: 50, total: 100, bytes: 8_000_000 } }} />);
   expect(view.getByText('50 % · 8,0 MB')).toBeTruthy();
-  fireEvent.press(view.getByText('Abbrechen'));
+  await fireEvent.press(view.getByText('Abbrechen'));
   expect(props.onCancel).toHaveBeenCalledTimes(1);
-  fireEvent.press(view.getByText('Harz herunterladen'));
+  await fireEvent.press(view.getByText('Harz herunterladen'));
   expect(props.onDownload).not.toHaveBeenCalled();
 });
-test('offers no further downloads once the whole Harz is saved, and explains reduced detail', () => {
-  const view = render(<OfflineMapManager {...props} packs={[{ ...pack, ...HARZ_TARGET, maxZoom: 13 }]} />);
+test('offers no further downloads once the whole Harz is saved, and explains reduced detail', async () => {
+  const view = await render(<OfflineMapManager {...props} packs={[{ ...pack, ...HARZ_TARGET, maxZoom: 13 }]} />);
   expect(view.queryByText('Harz herunterladen')).toBeNull();
   expect(view.queryByText('Thale & Bodetal herunterladen')).toBeNull();
   expect(view.getByText(/weniger Details/)).toBeTruthy();

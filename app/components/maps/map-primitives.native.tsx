@@ -9,7 +9,7 @@ import Svg, { Path } from 'react-native-svg';
 import { appendOnlyMarkerStyle } from '@/lib/append-only-markers';
 import { geometry, type PinType, markerHeight } from '@/lib/map-marker-style';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { Image, Platform, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { OfflineLineEntry, OfflineMarkerEntry, useOfflineMapRegistry } from '@/components/maps/offline-map-context';
 import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
 import { useSteadyConnectivity } from '@/lib/connectivity';
@@ -110,7 +110,8 @@ const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function Nat
       </View>
     );
   }
-  return <MapView ref={ref} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props} onMapReady={(event) => {
+  // Android maps would otherwise follow the dark system theme, while the app itself is always light.
+  return <MapView ref={ref} userInterfaceStyle={Platform.OS === 'android' ? 'light' : undefined} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props} onMapReady={(event) => {
     void recordPreviewEvent('map.ready');
     props.onMapReady?.(event);
   }} />;

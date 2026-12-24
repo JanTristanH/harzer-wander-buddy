@@ -16,42 +16,42 @@ describe('advanced profile settings', () => {
   });
 
   it('starts collapsed and preserves the selected style across closing and reopening', async () => {
-    const view = render(<AdvancedSettings />);
+    const view = await render(<AdvancedSettings />);
     const heading = view.getByRole('button', { name: 'Erweiterte Einstellungen' });
     expect(heading.props.accessibilityState.expanded).toBe(false);
     expect(view.queryByText('Kartenstil')).toBeNull();
 
-    fireEvent.press(heading);
-    fireEvent.press(view.getByRole('radio', { name: 'Schnell (Raster)' }));
+    await fireEvent.press(heading);
+    await fireEvent.press(view.getByRole('radio', { name: 'Schnell (Raster)' }));
     await waitFor(() => expect(view.getByRole('radio', { name: 'Schnell (Raster)' }).props.accessibilityState.checked).toBe(true));
     expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('@hwb:map-style', 'raster');
 
-    fireEvent.press(heading);
+    await fireEvent.press(heading);
     expect(view.queryByText('Kartenstil')).toBeNull();
-    fireEvent.press(heading);
+    await fireEvent.press(heading);
     expect(view.getByRole('radio', { name: 'Schnell (Raster)' }).props.accessibilityState.checked).toBe(true);
   });
 
   it('updates mounted map consumers and retains the selection when the settings remount', async () => {
-    const view = render(<><AdvancedSettings /><MapConsumer /></>);
-    fireEvent.press(view.getByText('Erweiterte Einstellungen'));
-    fireEvent.press(view.getByText('Schnell (Raster)'));
+    const view = await render(<><AdvancedSettings /><MapConsumer /></>);
+    await fireEvent.press(view.getByText('Erweiterte Einstellungen'));
+    await fireEvent.press(view.getByText('Schnell (Raster)'));
     await waitFor(() => expect(view.getByTestId('map-style').props.children).toBe('raster'));
-    view.unmount();
+    await view.unmount();
 
-    const remounted = render(<AdvancedSettings />);
-    fireEvent.press(remounted.getByText('Erweiterte Einstellungen'));
+    const remounted = await render(<AdvancedSettings />);
+    await fireEvent.press(remounted.getByText('Erweiterte Einstellungen'));
     expect(remounted.getByRole('radio', { name: 'Schnell (Raster)' }).props.accessibilityState.checked).toBe(true);
   });
 
   it('keeps the current map style on a failed save and allows retrying', async () => {
     jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('Storage full'));
-    const view = render(<><AdvancedSettings /><MapConsumer /></>);
-    fireEvent.press(view.getByText('Erweiterte Einstellungen'));
-    fireEvent.press(view.getByText('Schnell (Raster)'));
+    const view = await render(<><AdvancedSettings /><MapConsumer /></>);
+    await fireEvent.press(view.getByText('Erweiterte Einstellungen'));
+    await fireEvent.press(view.getByText('Schnell (Raster)'));
     await waitFor(() => expect(view.getByRole('alert')).toBeTruthy());
     expect(view.getByTestId('map-style').props.children).toBe('standard');
-    fireEvent.press(view.getByText('Schnell (Raster)'));
+    await fireEvent.press(view.getByText('Schnell (Raster)'));
     await waitFor(() => expect(view.getByTestId('map-style').props.children).toBe('raster'));
     expect(view.queryByRole('alert')).toBeNull();
     await act(async () => { await setMapStylePreference('standard'); });

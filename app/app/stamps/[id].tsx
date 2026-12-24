@@ -16,7 +16,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -45,7 +45,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Markdown from 'react-native-markdown-display';
-import { GestureDetector } from 'react-native-gesture-handler';
+import { GestureDetector, type GestureType, type LegacyComposedGesture } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SectionCard } from '@/components/section-card';
@@ -225,6 +225,7 @@ function createOfflineRouteToStampMetrics(distanceKm: number) {
     distanceMeters: Math.round(safeDistanceKm * 1000),
     elevationGainMeters: null,
     elevationLossMeters: null,
+    isStraightLine: true,
   };
 }
 
@@ -368,13 +369,12 @@ function StampDetailLoadingState({ onBack }: { onBack: () => void }) {
   );
 }
 
-function AndroidHeaderGesture({ children, gesture }: React.ComponentProps<typeof GestureDetector>) {
+function AndroidHeaderGesture({ children, gesture }: React.PropsWithChildren<{ gesture: GestureType | LegacyComposedGesture }>) {
   return Platform.OS === 'android' ? <GestureDetector gesture={gesture}>{children}</GestureDetector> : children;
 }
 
 function StampDetailContent() {
   const router = useRouter();
-  const navigation = useNavigation();
   const params = useLocalSearchParams<{
     id?: string | string[];
   }>();
@@ -432,7 +432,6 @@ function StampDetailContent() {
     value: Date;
     mode: 'date' | 'time' | 'datetime';
   } | null>(null);
-  const allowLeavingRef = useRef(false);
   const routeToCurrentPositionQuery = useRouteToStampFromPositionQuery(
     stampId,
     userLocation?.latitude,
@@ -1771,24 +1770,30 @@ function StampDetailContent() {
     );
   }, []);
 
+  const disableLeaveGuard = usePreventRemove(hasUnsavedChanges || isSavingNote, ({ repeat }) => {
+    if (isSavingNote) return;
+    showLeaveDialog(repeat, () => {
+      void (async () => {
+        if (await handleSaveNote()) repeat();
+      })();
+    });
+  });
+
   const handleAttemptNavigateAway = useCallback(
-    (action: () => void, options?: { bypassBeforeRemove?: boolean }) => {
+    (action: () => void, options?: { leavesScreen?: boolean }) => {
       if (isSavingNote) {
         return;
       }
 
       if (!hasUnsavedChanges) {
-        if (options?.bypassBeforeRemove) {
-          allowLeavingRef.current = true;
-        }
         action();
         return;
       }
 
       showLeaveDialog(
         () => {
-          if (options?.bypassBeforeRemove) {
-            allowLeavingRef.current = true;
+          if (options?.leavesScreen) {
+            disableLeaveGuard();
           }
           action();
         },
@@ -1799,15 +1804,15 @@ function StampDetailContent() {
               return;
             }
 
-            if (options?.bypassBeforeRemove) {
-              allowLeavingRef.current = true;
+            if (options?.leavesScreen) {
+              disableLeaveGuard();
             }
             action();
           })();
         }
       );
     },
-    [handleSaveNote, hasUnsavedChanges, isSavingNote, showLeaveDialog]
+    [disableLeaveGuard, handleSaveNote, hasUnsavedChanges, isSavingNote, showLeaveDialog]
   );
 
   const handleBack = useCallback(() => {
@@ -1820,47 +1825,9 @@ function StampDetailContent() {
 
         router.replace('/(tabs)' as never);
       },
-      { bypassBeforeRemove: true }
+      { leavesScreen: true }
     );
   }, [handleAttemptNavigateAway, router]);
-
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove', (event) => {
-      if (allowLeavingRef.current) {
-        return;
-      }
-
-      if (isSavingNote) {
-        event.preventDefault();
-        return;
-      }
-
-      if (!hasUnsavedChanges) {
-        return;
-      }
-
-      event.preventDefault();
-      showLeaveDialog(
-        () => {
-          allowLeavingRef.current = true;
-          navigation.dispatch(event.data.action);
-        },
-        () => {
-          void (async () => {
-            const saved = await handleSaveNote();
-            if (!saved) {
-              return;
-            }
-
-            allowLeavingRef.current = true;
-            navigation.dispatch(event.data.action);
-          })();
-        }
-      );
-    });
-
-    return unsubscribe;
-  }, [handleSaveNote, hasUnsavedChanges, isSavingNote, navigation, showLeaveDialog]);
 
   if (!stampId) {
     return (
@@ -2138,7 +2105,7 @@ function StampDetailContent() {
                           <View style={styles.rowBody}>
                             <Text style={styles.rowTitle}>Aktuelle Position</Text>
                             <Text style={styles.rowMeta}>
-                              {formatDistanceMeters(routeToCurrentPosition.distanceMeters, hasOfflineRouteFallback)}
+                              {formatDistanceMeters(routeToCurrentPosition.distanceMeters, routeToCurrentPosition.isStraightLine)}
                               {formatElevationSummary(
                                 routeToCurrentPosition.elevationGainMeters,
                                 routeToCurrentPosition.elevationLossMeters
@@ -2872,13 +2839,13 @@ const styles = StyleSheet.create({
     paddingTop: 16,
   },
   heroBackground: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
     overflow: 'hidden',
   },
   heroImagePressable: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   heroImagePressablePressed: {
     backgroundColor: 'rgba(245, 243, 238, 0.08)',
