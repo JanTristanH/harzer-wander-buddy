@@ -41,6 +41,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import MapView, { Marker, Polyline, type MapViewRef, type Region } from '@/components/maps/map-primitives';
+import { fullMapLatitudeDelta, useRouteDirectionArrows } from '@/components/maps/route-direction-arrows';
 import { GroupSelector } from '@/components/group-selector';
 import { SkeletonBlock } from '@/components/skeleton';
 import {
@@ -57,7 +58,7 @@ import { confirmAction } from '@/lib/confirm-action';
 import { clearNewTourDraft, isNewTourDraft } from '@/lib/new-tour-drafts';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { triggerHaptic } from '@/lib/haptics-preferences';
-import { buildRouteDirectionArrows, buildTourRouteSegments, findSharedRouteSections, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
+import { buildTourRouteSegments, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
 import { useHikingGroup } from '@/lib/hiking-group';
 import {
   getPreGeneratedMapMarkerFallbackImageSource,
@@ -853,6 +854,7 @@ function TourEditor() {
   const [remoteSearchError, setRemoteSearchError] = useState<string | null>(null);
   const [isMapReady, setIsMapReady] = useState(false);
   const [routeRegion, setRouteRegion] = useState(HARZ_REGION);
+  const [arrowLatitudeDelta, setArrowLatitudeDelta] = useState(routeRegion.latitudeDelta);
   const [routeMapHeight, setRouteMapHeight] = useState(0);
   const [mapCenter, setMapCenter] = useState<Coordinate>({
     latitude: HARZ_REGION.latitude,
@@ -1089,15 +1091,8 @@ function TourEditor() {
     [livePathEntries, draftPoiIds]
   );
   const routeCoordinates = useMemo(() => routeSegments.flatMap((segment) => segment.coordinates), [routeSegments]);
-  const sharedRouteSections = useMemo(() => findSharedRouteSections(routeSegments), [routeSegments]);
-  const routeDirections = useMemo(
-    () => routeSegments.map((segment, segmentIndex) => ({
-      color: TOUR_ROUTE_STYLES[segment.mode].color,
-      arrows: buildRouteDirectionArrows(segment.coordinates, routeRegion.latitudeDelta, routeMapHeight,
-        sharedRouteSections.filter((section) => section.segmentIndex === segmentIndex)),
-    })),
-    [routeSegments, sharedRouteSections, routeRegion.latitudeDelta, routeMapHeight]
-  );
+  const { arrows: routeDirectionArrows, hasSharedSections } =
+    useRouteDirectionArrows(routeSegments, arrowLatitudeDelta, routeMapHeight);
   const stopCoordinates = useMemo(
     () =>
       draftPoiIds
@@ -2459,6 +2454,7 @@ function TourEditor() {
         onRegionChangeComplete={(nextRegion) => {
           regionRef.current = nextRegion;
           setRouteRegion(nextRegion);
+          setArrowLatitudeDelta(fullMapLatitudeDelta(nextRegion.latitudeDelta, routeMapHeight, sheetHeight));
           setMapCenter({
             latitude: nextRegion.latitude,
             longitude: nextRegion.longitude,
@@ -2471,12 +2467,7 @@ function TourEditor() {
           <Polyline key={`route-${index}`} coordinates={segment.coordinates}
             strokeColor={TOUR_ROUTE_STYLES[segment.mode].color} strokeWidth={5} />
         ))}
-        {routeDirections.flatMap(({ arrows, color }, segmentIndex) =>
-          arrows.flatMap((coordinates, arrowIndex) => [
-            <Polyline key={`direction-${segmentIndex}-${arrowIndex}-outline`} coordinates={coordinates} offlineOrder={1} strokeColor="#ffffff" strokeWidth={7} />,
-            <Polyline key={`direction-${segmentIndex}-${arrowIndex}`} coordinates={coordinates} offlineOrder={2} strokeColor={color} strokeWidth={3} />,
-          ])
-        )}
+        {routeDirectionArrows}
 
         {markerRenderStates.map((state) => (
           <Marker
@@ -2665,7 +2656,7 @@ function TourEditor() {
                       <Text style={styles.mapHintLabel}>{TOUR_ROUTE_STYLES[mode].label}</Text>
                     </View>
                   ))}
-                  {sharedRouteSections.length > 0 ? (
+                  {hasSharedSections ? (
                     <View style={styles.mapHintRow}>
                       <Feather name="repeat" color={BuddyColors.body} size={14} />
                       <Text style={styles.mapHintLabel}>Hin und zurück</Text>

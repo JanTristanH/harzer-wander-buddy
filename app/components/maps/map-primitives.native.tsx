@@ -177,18 +177,13 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
   );
 });
 
-type PolylineProps = React.ComponentProps<typeof NativePolyline> & {
-  /** Stacking of the lines on the offline map; online maps stack them in render order. */
-  offlineOrder?: number;
-};
-
 // React Native lists static children before all others. Lines need the same position as append-only
 // markers, or a new marker would still be inserted before them.
-function Polyline({ offlineOrder = 0, ...props }: PolylineProps) {
+function Polyline(props: React.ComponentProps<typeof NativePolyline>) {
   const offlineMap = useOfflineMapRegistry();
   if (!offlineMap) return <NativePolyline {...props} style={[props.style, appendOnlyMarkerStyle(0)]} />;
   return <OfflineLineEntry registry={offlineMap} coordinates={props.coordinates}
-    color={String(props.strokeColor ?? '#000')} width={props.strokeWidth ?? 1} order={offlineOrder} />;
+    color={String(props.strokeColor ?? '#000')} width={props.strokeWidth ?? 1} order={props.zIndex ?? 0} />;
 }
 
 export default AppMapView;
