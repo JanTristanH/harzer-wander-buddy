@@ -14,6 +14,8 @@ const CORE_SYNC_SCHEMA_VERSION = 2;
 const TOUR_PREFETCH_CONCURRENCY = 2;
 // The overview lists every tour; route details are only prepared for the newest ones.
 const TOUR_PREFETCH_LIMIT = 250;
+// Geometry can change without affecting a tour's totals, so reload each path once a day.
+const TOUR_PATH_REUSE_MS = 24 * 60 * 60 * 1000;
 
 type CoreOfflineSyncMetadata = { schemaVersion: number; userId: string; lastSyncAt: string };
 type CoreOfflineSyncParams = {
@@ -30,6 +32,17 @@ export async function readCoreOfflineSyncMetadata() {
     const raw = await AsyncStorage.getItem(CORE_SYNC_METADATA_KEY);
     return raw ? JSON.parse(raw) as CoreOfflineSyncMetadata : null;
   } catch { return null; }
+}
+
+/** Visits make a tour stale, but only a changed route makes its path stale. */
+function hasUnchangedPath(cached: TourDetailData, tour: Tour) {
+  return cached.path.length > 0 && Boolean(tour.idListTravelTimes)
+    && cached.tour.idListTravelTimes === tour.idListTravelTimes
+    && cached.tour.distance === tour.distance
+    && cached.tour.duration === tour.duration
+    && cached.tour.totalElevationGain === tour.totalElevationGain
+    && cached.tour.totalElevationLoss === tour.totalElevationLoss
+    && cached.tour.elevationIncomplete === tour.elevationIncomplete;
 }
 
 const inFlight = new WeakMap<QueryClient, Map<string, Promise<void>>>();
@@ -80,6 +93,8 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
 
   const staleTime = params.force ? 0 : CORE_QUERY_STALE_TIME;
   let forceParking = Boolean(params.force);
+  const overviewKey = queryKeys.toursOverview(userId);
+  let overviewLoadedAt: number | undefined;
   try {
     const overview = await fetchSharedStampsOverview(client, params.accessToken, userId, undefined, params.force);
     if (!isSyncCurrent()) return;
@@ -111,8 +126,11 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
       }),
       fetchSharedInactiveStampPois(client, params.accessToken, userId, params.force),
       client.fetchQuery({
-        queryKey: queryKeys.toursOverview(userId), staleTime,
+        queryKey: overviewKey, staleTime,
         queryFn: () => fetchTours(params.accessToken, [userId]),
+      }).then(loadedTours => {
+        overviewLoadedAt = client.getQueryState(overviewKey)?.dataUpdatedAt;
+        return loadedTours;
       }),
     ]);
     if (!isSyncCurrent()) return;
@@ -143,8 +161,21 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
     await Promise.all(Array.from({ length: Math.min(TOUR_PREFETCH_CONCURRENCY, prefetchTours.length) }, async () => {
       while (next < prefetchTours.length && isSyncCurrent()) {
         const tour = prefetchTours[next++];
+        const queryKey = queryKeys.tourDetail(userId, tour.ID);
+        const cached = client.getQueryState<TourDetailData>(queryKey);
+        const overviewState = client.getQueryState(overviewKey);
+        // An edit during this sync outdates `tours`; then the path must come from the server.
+        const overviewCurrent = overviewState?.dataUpdatedAt === overviewLoadedAt && !overviewState?.isInvalidated;
+        if (!params.force && overviewCurrent && cached?.data && cached.fetchStatus === 'idle'
+          && Date.now() - cached.dataUpdatedAt < TOUR_PATH_REUSE_MS && hasUnchangedPath(cached.data, tour)) {
+          // Keep the time the path was loaded, so repeated reuse cannot extend its age.
+          if (cached.isInvalidated || Date.now() - cached.dataUpdatedAt >= staleTime) {
+            client.setQueryData<TourDetailData>(queryKey, { tour, path: cached.data.path }, { updatedAt: cached.dataUpdatedAt });
+          }
+          continue;
+        }
         await client.fetchQuery<TourDetailData>({
-          queryKey: queryKeys.tourDetail(userId, tour.ID), staleTime,
+          queryKey, staleTime,
           // The overview already contains exactly the fields fetched by fetchTourById.
           queryFn: async () => ({ tour, path: await fetchTourPath(params.accessToken, tour.ID) }),
         });
