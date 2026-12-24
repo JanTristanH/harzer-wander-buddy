@@ -63,6 +63,24 @@ test('a celebrated selection gets no second message after the server confirms it
   expect(screen.queryByTestId('stamping-success-card')).toBeNull();
 });
 
+test('a badge from a celebrated selection follows the celebration and does not hold up the next visit', async () => {
+  const badge = { id: 'bronze', name: 'Bronze', category: 'Leistungsabzeichen', frame: 'bronze', icon: 'feather' as const, condition: '8 Stempel', unlocked: true, acquiredAt: null, titles: [], progress: [], required: [] };
+  (fetchStampingFeedback as jest.Mock).mockResolvedValueOnce({ ...summary, newBadges: [badge] });
+  jest.useFakeTimers();
+  try {
+    markVisitCelebrated('celebrated-2');
+    await render(<StampingSuccessHost />);
+    await act(async () => {
+      publishStampingSuccess({ owner: 'alice', visitIds: ['celebrated-2'] });
+      publishStampingSuccess({ owner: 'alice', visitIds: ['next'] });
+      await jest.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.getByText('Brockenhaus gesammelt!')).toBeTruthy();
+    await act(async () => { await jest.advanceTimersByTimeAsync(6000); });
+    expect(screen.getByText('Bronze freigeschaltet!')).toBeTruthy();
+  } finally { jest.useRealTimers(); }
+});
+
 test('account switch discards a delayed response', async () => {
   let resolve!: (value: StampingFeedback) => void;
   (fetchStampingFeedback as jest.Mock).mockReturnValue(new Promise(done => { resolve = done; }));
