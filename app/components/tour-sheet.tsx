@@ -1,7 +1,14 @@
 import React, { useEffect, useImperativeHandle, useState, type ReactNode, type Ref } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, {
+  ReduceMotion,
+  useAnimatedProps,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -72,30 +79,78 @@ export function TourSheet({ ref, map, label, summary, children, footer, contentK
   useImperativeHandle(ref, () => ({
     moveTo: (position) => move(position === 'full' ? 0 : maximum - (position === 'peek' ? peek : middle)),
   }));
+  const drag = (distance: number) => {
+    'worklet';
+    y.set(Math.max(0, Math.min(maximum - peek, start.get() + distance)));
+  };
+  const release = (velocity: number, furthest = Infinity) => {
+    'worklet';
+    const projected = Math.min(furthest, y.get() + velocity * 0.12);
+    const targets = [0, maximum - middle, maximum - peek];
+    let target = targets[0];
+    for (const candidate of targets)
+      if (Math.abs(candidate - projected) < Math.abs(target - projected)) target = candidate;
+    y.set(
+      withSpring(target, {
+        duration: 300,
+        dampingRatio: 0.8,
+        velocity,
+        overshootClamping: true,
+        reduceMotion: ReduceMotion.System,
+      }),
+    );
+    scheduleOnRN(settle, target);
+  };
   const gesture = Gesture.Pan()
     .onBegin(() => {
       start.set(y.get());
     })
     .onUpdate((event) => {
-      y.set(Math.max(0, Math.min(maximum - peek, start.get() + event.translationY)));
+      drag(event.translationY);
     })
     .onEnd((event) => {
-      const projected = y.get() + event.velocityY * 0.12;
-      const targets = [0, maximum - middle, maximum - peek];
-      let target = targets[0];
-      for (const candidate of targets)
-        if (Math.abs(candidate - projected) < Math.abs(target - projected)) target = candidate;
-      y.set(
-        withSpring(target, {
-          duration: 300,
-          dampingRatio: 0.8,
-          velocity: event.velocityY,
-          overshootClamping: true,
-          reduceMotion: ReduceMotion.System,
-        }),
-      );
-      scheduleOnRN(settle, target);
+      release(event.velocityY);
     });
+  // Pulling the list down past its first line moves the sheet. From then on the
+  // finger moves only the sheet, so the list never scrolls underneath it.
+  const offset = useSharedValue(0);
+  const pulling = useSharedValue(false);
+  const origin = useSharedValue(0);
+  const last = useSharedValue(0);
+  // New content remounts the list at its first line without a scroll event.
+  useEffect(() => {
+    offset.set(0);
+  }, [offset, contentKey]);
+  const onScroll = useAnimatedScrollHandler((event) => {
+    offset.set(event.contentOffset.y);
+  });
+  const listProps = useAnimatedProps(() => ({ scrollEnabled: !pulling.get() }));
+  const pull = Gesture.Pan()
+    .withTestId('tour-sheet-pull')
+    .activeOffsetY([-8, 8])
+    // Leaves sideways swipes to rows inside the list, e.g. the editor's nearby stamps.
+    .failOffsetX([-12, 12])
+    .onStart((event) => {
+      last.set(event.translationY);
+    })
+    .onUpdate((event) => {
+      if (!pulling.get() && offset.get() <= 0 && event.translationY > last.get()) {
+        pulling.set(true);
+        origin.set(last.get());
+        start.set(y.get());
+      }
+      last.set(event.translationY);
+      if (pulling.get()) drag(event.translationY - origin.get());
+    })
+    .onFinalize((event, success) => {
+      if (!pulling.get()) return;
+      pulling.set(false);
+      // A flick that belongs to scrolling must not skip the middle position.
+      // Halfway, because a second flick may start before the spring has settled.
+      const opened = start.get() < (maximum - middle) / 2;
+      release(success ? event.velocityY : 0, opened ? Math.max(y.get(), maximum - middle) : undefined);
+    });
+  const listGesture = Gesture.Simultaneous(pull, Gesture.Native());
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }] }));
   // Opacity keeps the measured heights, so the sheet returns exactly where it was.
   const hiddenProps = {
@@ -148,14 +203,22 @@ export function TourSheet({ ref, map, label, summary, children, footer, contentK
           </GestureDetector>
           <View {...detailProps} style={styles.summary}>{summary(false)}</View>
         </View>
-        <ScrollView
-          key={contentKey}
-          {...detailProps}
-          keyboardShouldPersistTaps="handled"
-          style={{ height: Math.max(0, visible - summaryHeight - footerHeight), flexGrow: 0 }}
-          contentContainerStyle={styles.content}>
-          {children}
-        </ScrollView>
+        <GestureDetector key={contentKey} gesture={listGesture}>
+          <Animated.ScrollView
+            {...detailProps}
+            testID="tour-sheet-list"
+            animatedProps={listProps}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            // Android swallows taps until its overscroll effect has been drawn to
+            // the end, which never happens once the collapsed list has no height.
+            overScrollMode="never"
+            keyboardShouldPersistTaps="handled"
+            style={{ height: Math.max(0, visible - summaryHeight - footerHeight), flexGrow: 0 }}
+            contentContainerStyle={styles.content}>
+            {children}
+          </Animated.ScrollView>
+        </GestureDetector>
       </Animated.View>
       <View
         {...hiddenProps}
