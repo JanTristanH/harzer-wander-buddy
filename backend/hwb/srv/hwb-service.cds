@@ -100,9 +100,10 @@ service api @(requires: 'authenticated-user') {
     type RouteToStampFromPositionResult {
         distanceMeters      : Integer64;
         durationSeconds     : Integer64;
+        // null when unknown, always for a straight line.
         elevationGainMeters : Integer64;
         elevationLossMeters : Integer64;
-        // No walking route found: all values describe the straight line.
+        // No walking route found: distance and duration describe the straight line.
         isStraightLine      : Boolean;
     };
 
@@ -525,7 +526,11 @@ service api @(requires: 'authenticated-user') {
                           on creator.ID = $self.createdBy,
             '' as groupFilterStampings  : String,
             0  as AverageGroupStampings : Integer,
-            0  as newStampCountForUser  : Integer
+            0  as newStampCountForUser  : Integer,
+            // Some walking segments have no elevation data: the totals are lower bounds.
+            // Computed on read, not part of the database view.
+            @readonly
+            virtual null as elevationIncomplete : Boolean
         } excluding {
             // Served as a cacheable image by GET /tour-preview/:ID.webp instead.
             previewImage

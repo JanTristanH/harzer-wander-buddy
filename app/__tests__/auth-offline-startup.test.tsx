@@ -93,6 +93,25 @@ it('discards a profile request completing after logout and rejects delayed signe
   expect(hook.result.current.currentUserProfile).toBeNull();
   expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
 });
+it('does not let a hanging profile request block access tokens', async () => {
+  mockSession = session('alice');
+  mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|alice');
+  mockStorage.set(profileKey('alice'), JSON.stringify({
+    profile: { id: 'internal-alice', name: 'Alice', onboardingCompleted: true }, fetchedAt: Date.now(),
+  }));
+  const hook = await renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.canPerformWrites).toBe(true));
+  jest.useFakeTimers();
+  try {
+    (fetchCurrentUserProfile as jest.Mock).mockReturnValueOnce(new Promise(() => {}));
+    const token = hook.result.current.getValidAccessToken();
+    await jest.advanceTimersByTimeAsync(5_000);
+    expect(await token).toBe('alice');
+    // The lost request is no longer shared: the next call asks again and gets an answer.
+    expect(await hook.result.current.getValidAccessToken()).toBe('alice');
+    expect(fetchCurrentUserProfile).toHaveBeenCalledTimes(2);
+  } finally { jest.useRealTimers(); }
+});
 it('marks password recovery so the login route shows the password update form', async () => {
   const hook = await renderHook(useAuth, { wrapper });
   await waitFor(() => expect(hook.result.current.isLoading).toBe(false));

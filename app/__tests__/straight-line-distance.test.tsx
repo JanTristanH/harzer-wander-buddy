@@ -54,6 +54,18 @@ test.each([
     '5,4 km • ↑120 m ↓80 m',
   ],
   [
+    'online as walking route without elevation when that is unknown',
+    false,
+    { distanceMeters: 5300, durationSeconds: 4860, elevationGainMeters: null, elevationLossMeters: null },
+    '5,3 km',
+  ],
+  [
+    'online as walking route with a measured elevation of 0 m',
+    false,
+    { distanceMeters: 5300, durationSeconds: 4860, elevationGainMeters: 0, elevationLossMeters: 0 },
+    '5,3 km • ↑0 m ↓0 m',
+  ],
+  [
     'online as straight line when the backend found no walking route',
     false,
     { distanceMeters: 3892, durationSeconds: null, elevationGainMeters: null, elevationLossMeters: null, isStraightLine: true },

@@ -25,6 +25,7 @@ import { LockedGuestRows } from '@/components/auth-locked-state';
 import { CurrentPositionDistanceSection } from '@/components/current-position-distance-section';
 import { DetailOverflowMenu } from '@/components/detail-overflow-menu';
 import { SkeletonBlock } from '@/components/skeleton';
+import { StampImage } from '@/components/stamp-image';
 import { useAdminAccess, useAuth } from '@/lib/auth';
 import { useRequireSignInAction } from '@/lib/auth-actions';
 import { buildAuthenticatedImageSource } from '@/lib/images';
@@ -437,7 +438,7 @@ function ParkingDetailContent() {
           ) : (
             <>
               <SectionCard title="Stempel in der Nähe">
-                {showDeferredSkeletons ? (
+                {showDeferredSkeletons && detail.nearbyStamps.length === 0 ? (
                   <>
                     <SkeletonRow />
                     <SkeletonRow />
@@ -450,7 +451,7 @@ function ParkingDetailContent() {
                       onPress={() => router.push(`/stamps/${neighbor.ID}` as never)}
                       style={({ pressed }) => [styles.rowItem, pressed && styles.rowItemPressed]}>
                       {neighbor.heroImageUrl ? (
-                        <Image
+                        <StampImage
                           cachePolicy="disk"
                           contentFit="cover"
                           source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
@@ -492,7 +493,7 @@ function ParkingDetailContent() {
               </SectionCard>
 
               <SectionCard title="Parkplätze in der Nähe">
-                {showDeferredSkeletons ? (
+                {showDeferredSkeletons && detail.nearbyParking.length === 0 ? (
                   <>
                     <SkeletonRow />
                     <SkeletonRow />

@@ -69,15 +69,19 @@ jest.mock('react-native-markdown-display', () => {
     return React.createElement(Text, null, children);
   };
 });
-jest.mock('react-native-gesture-handler', () => ({
-  GestureDetector: ({ children }: { children: React.ReactNode }) => children,
-}));
+jest.mock('react-native-gesture-handler', () => {
+  const gesture = new Proxy({}, { get: (_target, _key, receiver) => () => receiver });
+  return {
+    Gesture: { Pan: () => gesture, Native: () => gesture, Simultaneous: () => gesture },
+    GestureDetector: ({ children }: { children: React.ReactNode }) => children,
+  };
+});
 jest.mock('react-native-reanimated', () => {
   const React = require('react');
   const mock = require('react-native-reanimated/mock');
   return {
     ...mock,
-    useSharedValue: (initial: unknown) => React.useRef({ value: initial }).current,
+    useSharedValue: (initial: unknown) => React.useRef(mock.useSharedValue(initial)).current,
     useReducedMotion: () => false,
   };
 });
@@ -530,6 +534,7 @@ test('guests get one sign-in hint and no tabs or locked sections', async () => {
 
 test('TourDetailScreen requests 128px waypoint artwork thumbnails', async () => {
   const tree = await renderWithSafeArea(<TourDetailScreen />);
+  await fireEvent.press(await tree.findByLabelText(/ • /));
   const sources = getAttachmentImageSources(tree);
 
   expect(sources.length).toBeGreaterThanOrEqual(1);

@@ -304,3 +304,22 @@ it('keeps the booklet chosen offline and confirms only stamps of the primary boo
   await waitFor(() => expect(confirmation).toHaveBeenCalledWith({ owner: 'alice', visitIds: [primary.id] }));
   unsubscribe();
 });
+
+it('uploads all visits before reloading once and keeps them visible while the reload hangs', async () => {
+  const view = await recordWithActiveViews();
+  await act(async () => { await view.result.current.visits.record({ ...stamp, ID: 'second' }); });
+  jest.mocked(fetchStampboxes).mockClear();
+  let finish!: (stamps: Stampbox[]) => void;
+  jest.mocked(fetchStampboxes).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  mockOnline = true;
+  await view.rerender({});
+  await waitFor(() => expect(view.result.current.visits.entries).toHaveLength(0));
+  expect(mockSync).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(fetchStampboxes).toHaveBeenCalledTimes(1));
+  expect(view.result.current.list.data?.stamps[0].hasVisited).toBe(true);
+  expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(true);
+  // Afterwards the server decides again.
+  await act(async () => { finish([stamp]); });
+  await waitFor(() => expect(view.result.current.visits.uploaded).toHaveLength(0));
+  expect(view.result.current.list.data?.stamps[0].hasVisited).toBe(false);
+});

@@ -13,7 +13,9 @@ import { BuddyColors } from "@/constants/theme";
 import { TourGpxExport } from "@/components/tour-gpx-export";
 import { GroupSelector } from "@/components/group-selector";
 import { SignInRequiredScreen } from "@/components/auth-locked-state";
+import { BuddyBackdrop } from "@/components/page-shell";
 import { TourExperience } from "@/components/tour-experience";
+import { TourHeader } from "@/components/tour-header";
 import {
   useTourDetailQuery,
   usePointsOfInterestQuery,
@@ -93,6 +95,7 @@ function SavedTour({ id }: { id: string }) {
     matchingStampCount: t.newStampCountForUser ?? 0,
     totalElevationGain: t.totalElevationGain,
     totalElevationLoss: t.totalElevationLoss,
+    elevationIncomplete: t.elevationIncomplete,
   };
   const own = Boolean(sub && t.createdBy === sub);
   const locations = routeStops(route, points)
@@ -120,42 +123,12 @@ function SavedTour({ id }: { id: string }) {
       );
   };
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
+    <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
+      <BuddyBackdrop />
       <View
         style={{ flex: 1, maxWidth: 720, width: "100%", alignSelf: "center" }}
       >
-        <View
-          style={{
-            minHeight: 52,
-            flexDirection: "row",
-            alignItems: "center",
-            paddingHorizontal: 4,
-            gap: 4,
-          }}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Zurück zu Touren"
-            onPress={goBack}
-            style={{
-              width: 44,
-              height: 48,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Feather name="chevron-left" size={24} color="#2e6b4b" />
-          </Pressable>
-          <Text
-            style={{
-              fontSize: 18,
-              fontWeight: "700",
-              color: "#1e2a1e",
-              flex: 1,
-            }}
-          >
-            Deine Tour
-          </Text>
+        <TourHeader title="Deine Tour" backLabel="Zurück zu Touren" onBack={goBack}>
           <GroupSelector />
           <Pressable
             accessibilityRole="button"
@@ -163,8 +136,8 @@ function SavedTour({ id }: { id: string }) {
             onPress={shareTour}
             style={styles.shareButton}
           >
-            <Feather color="#3a4f84" name="share-2" size={14} />
-            {width >= 360 * fontScale && (
+            <Feather color={BuddyColors.onSecondary} name="share-2" size={14} />
+            {width >= 430 * fontScale && (
               <Text style={styles.shareLabel}>Teilen</Text>
             )}
           </Pressable>
@@ -182,9 +155,9 @@ function SavedTour({ id }: { id: string }) {
               justifyContent: "center",
             }}
           >
-            <Feather name="more-horizontal" size={22} color="#2e6b4b" />
+            <Feather name="more-horizontal" size={22} color={BuddyColors.link} />
           </Pressable>
-        </View>
+        </TourHeader>
         <TourExperience
           route={route}
           points={points}
@@ -364,14 +337,14 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     paddingHorizontal: 10,
-    borderRadius: 10,
-    backgroundColor: "#edf2fc",
+    borderRadius: 24,
+    backgroundColor: BuddyColors.secondary,
     alignItems: "center",
     justifyContent: "center",
     flexDirection: "row",
     gap: 6,
   },
-  shareLabel: { color: "#3a4f84", fontSize: 12, fontWeight: "700" },
+  shareLabel: { color: BuddyColors.onSecondary, fontSize: 12, fontWeight: "700" },
   action: {
     minHeight: 48,
     paddingHorizontal: 8,

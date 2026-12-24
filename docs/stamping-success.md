@@ -8,7 +8,9 @@ Die bisherige Aktion `stampForGroup` liefert unverändert `ok`. Die zusätzliche
 
 Ein Fortschrittsabruf nach erfolgreicher Speicherung darf bei Fehlern keinen weiteren Besuchs-POST auslösen. Die Karte zeigt dann nur bestätigte Besuchszahlen ohne erfundene Fortschrittswerte. Unbestätigte/abgelehnte Offline-Einträge bleiben in der vorhandenen Outbox. Erst ein erfolgreich beendeter Synchronisierungslauf publiziert bestätigte IDs. Wiederholte Ereignisse werden im Host dedupliziert; Kontowechsel, Abmeldung und Hintergrundwechsel verwerfen offene Anzeigen. Eine verspätete Antwort aus einem anderen Konto wird nicht angezeigt. Ereignisse und Token werden nicht persistiert.
 
-Die Karte enthält Schließen und Weiter-entdecken-Aktionen mit mindestens 48 dp. Meilensteine zeigen Abzeichen und Buddy sowie einen Album-Einstieg. Normale Karten schließen nach neun Sekunden, Meilensteine nach 14 Sekunden; mit aktiviertem Screenreader bleiben sie bis zum expliziten Schließen offen. Die neue Karte selbst animiert nicht und löst keine zusätzliche Haptik aus. Bestehende Haptikeinstellungen und die 3,9-Sekunden-Fortschrittsanimation bleiben erhalten. Der Inhalt bleibt bei großer Schrift scrollbar.
+Es gibt immer nur eine Erfolgsmeldung. Die Karte zeigt Titel, Fortschritt und nächstes Ziel und braucht keine Bestätigung: Sie schließt nach fünf Sekunden oder über das Kreuz (mindestens 48 dp). Nur ein neues Abzeichen bringt eine Aktion mit („Abzeichen ansehen“) und bleibt zehn Sekunden stehen. Mit aktiviertem Screenreader bleibt die Karte bis zum Schließen offen.
+
+Bei der Mehrfachauswahl ist die Feier in der Liste („N Besuche gestempelt“) die Erfolgsmeldung. Die Liste merkt die Besuche dafür mit `markVisitCelebrated` vor; der Host zeigt nach der Serverbestätigung keine zweite Meldung. Schaltet die Auswahl ein Abzeichen frei, folgt dessen Karte nach dem Ende der Feier.
 
 ## Nachweise
 

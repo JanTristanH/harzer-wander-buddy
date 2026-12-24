@@ -61,3 +61,25 @@ it('does not launch an old account sync when token restoration finishes after lo
   await act(async () => { release('old-account-token'); });
   expect(runCoreOfflineSync).not.toHaveBeenCalled();
 });
+
+it('tries an incomplete sync again, but not after going offline', async () => {
+  jest.useFakeTimers();
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    mockRestoring = false;
+    jest.mocked(runCoreOfflineSync).mockRejectedValue(new TypeError('Network request failed'));
+    const view = await render(<Harness />);
+    await act(async () => { await jest.advanceTimersByTimeAsync(29_000); });
+    expect(runCoreOfflineSync).toHaveBeenCalledTimes(1);
+    await act(async () => { await jest.advanceTimersByTimeAsync(1_000); });
+    expect(runCoreOfflineSync).toHaveBeenCalledTimes(2);
+    mockOnline = false;
+    await view.rerender(<Harness />);
+    await act(async () => { await jest.advanceTimersByTimeAsync(10 * 60_000); });
+    expect(runCoreOfflineSync).toHaveBeenCalledTimes(2);
+  } finally {
+    jest.mocked(runCoreOfflineSync).mockResolvedValue(undefined);
+    jest.mocked(console.warn).mockRestore();
+    jest.useRealTimers();
+  }
+});

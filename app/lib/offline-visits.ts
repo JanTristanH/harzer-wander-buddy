@@ -8,12 +8,15 @@ export type OfflineVisitsValue = {
   canRecord: boolean;
   userId?: string;
   entries: readonly OfflineVisit[];
+  /** Uploaded visits whose server data is still being reloaded. */
+  uploaded?: readonly OfflineVisit[];
   confirmedByQuery?: ReadonlyMap<string, readonly OfflineVisit[]>;
   clearConfirmation?(visitId: string): void;
   syncing: boolean;
   storageError: string | null;
   /** Records into the primary booklet, or into another one when its ID is given. */
-  record(stamp: Stampbox, otherBookletId?: string): Promise<void>;
+  /** Resolves with the ID of the locally saved visit. */
+  record(stamp: Stampbox, otherBookletId?: string): Promise<string>;
   retry(): Promise<void>;
   discard(id: string): Promise<void>;
 };

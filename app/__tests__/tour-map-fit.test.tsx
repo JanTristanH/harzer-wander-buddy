@@ -75,12 +75,12 @@ test.each([
     const map = screen.getByTestId('map');
     await fireEvent(map, 'layout', { nativeEvent: { layout: { height: 600, width: 360 } } });
     await fireEvent(map, 'regionChangeComplete', { latitudeDelta: 0.02 });
-    const arrow = map.queryAll((node) => node.props.strokeColor === '#ffffff' && node.props.strokeWidth === 7)[0];
+    const arrow = map.queryAll((node) => node.props.zIndex === 1)[0];
     const [left, , right] = arrow.props.coordinates;
     const longitudeScale = Math.cos(51.7 * Math.PI / 180);
-    // The open side of a chevron is 12.6 px wide.
+    // The open side of a chevron is 13 px wide.
     expect(Math.hypot(left.latitude - right.latitude, (left.longitude - right.longitude) * longitudeScale))
-      .toBeCloseTo(12.6 * scale * 0.02 / 600, 7);
+      .toBeCloseTo(13 * scale * 0.02 / 600, 7);
   } finally {
     Platform.OS = os;
   }

@@ -87,6 +87,7 @@ import {
 } from '@/lib/api';
 import { useAdminAccess, useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useRequireSignInAction } from '@/lib/auth-actions';
+import { StampImage } from '@/components/stamp-image';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { confirmAction } from '@/lib/confirm-action';
 import { useHikingGroup } from '@/lib/hiking-group';
@@ -1882,8 +1883,8 @@ function StampDetailContent() {
     (visited ? 1 : 0) +
       selectedMembers.filter((member) => stampedUserIds.has(member.id)).length;
   const showDeferredSkeletons = isFetching && isPlaceholderData;
-  // Placeholder data from the stamp list carries only the visit count; reserve one row per visit.
-  const showVisitSkeletons = showDeferredSkeletons && visited;
+  // Without saved visits only their count is known; reserve one row per visit.
+  const showVisitSkeletons = showDeferredSkeletons && visited && detail.myVisits.length === 0;
   const visitSkeletonCount = getVisitSkeletonCount(stamp.myVisitCount);
   const activeCarouselItem = carouselImages[activeCarouselIndex] ?? null;
   const isWebCarousel = Platform.OS === 'web';
@@ -2148,7 +2149,7 @@ function StampDetailContent() {
                     </CurrentPositionDistanceSection>
 
                     <SectionCard title="Parkplätze in der Nähe">
-                      {showDeferredSkeletons ? (
+                      {showDeferredSkeletons && detail.nearbyParking.length === 0 ? (
                         <>
                           <SkeletonLine width="86%" />
                           <SkeletonLine width="78%" />
@@ -2184,7 +2185,7 @@ function StampDetailContent() {
                     </SectionCard>
 
                     <SectionCard title="Stempel in der Nähe">
-                      {showDeferredSkeletons ? (
+                      {showDeferredSkeletons && detail.nearbyStamps.length === 0 ? (
                         <>
                           <SkeletonRow />
                           <SkeletonRow />
@@ -2201,7 +2202,7 @@ function StampDetailContent() {
                             }
                             style={({ pressed }) => [styles.rowItem, pressed && styles.rowItemPressed]}>
                             {neighbor.heroImageUrl ? (
-                              <Image
+                              <StampImage
                                 cachePolicy="disk"
                                 contentFit="cover"
                                 source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
@@ -2252,7 +2253,7 @@ function StampDetailContent() {
                               style={styles.sectionAction}
                               textStyle={styles.sectionActionLabel}
                             />
-                          ) : detail.myVisits.length > 0 ? (
+                          ) : detail.myVisits.length > 0 && !isPlaceholderData ? (
                             <Pressable
                               disabled={!!busyVisitId || !canPerformWrites}
                               onPress={handleToggleVisitEditing}
@@ -2331,6 +2332,7 @@ function StampDetailContent() {
                         : localNote?.status === 'conflict' ? 'Konflikt: Die Notiz wurde auf einem anderen Gerät geändert.'
                         : localNote?.status === 'error' ? 'Übertragung fehlgeschlagen. Notiz bleibt auf diesem Gerät; erneuter Versuch folgt.'
                         : localNote ? (offlineNotes.syncing ? 'Notiz wird synchronisiert …' : 'Auf Gerät gespeichert · Synchronisierung ausstehend')
+                        : isPlaceholderData && !isFetching ? 'Eine vorhandene Notiz erscheint, sobald du wieder Empfang hast.'
                         : 'Notiz synchronisiert') : undefined}
                       remoteNote={localNote?.status === 'conflict' ? localNote.remote?.note ?? '' : undefined}
                       onResolve={localNote?.status === 'conflict' ? (choice) => {
@@ -2433,7 +2435,11 @@ function StampDetailContent() {
                           }))}
                         />
                       ) : (
-                        <Text style={styles.emptySectionText}>Noch keine Freundesbesuche für diese Stelle.</Text>
+                        <Text style={styles.emptySectionText}>
+                          {isPlaceholderData
+                            ? 'Freundesbesuche erscheinen, sobald du wieder Empfang hast.'
+                            : 'Noch keine Freundesbesuche für diese Stelle.'}
+                        </Text>
                       )}
                     </SectionCard>
                   </View>
@@ -2513,20 +2519,22 @@ function StampDetailContent() {
                   onPressOut={onPressOut}
                   style={({ pressed }) => [
                     styles.primaryButton,
-                    styles.primaryButtonWithIcon,
                     (isStamping || (!isGuest && !canRecordVisit)) && styles.primaryButtonDisabled,
                     pressed && !isStamping && (isGuest || canRecordVisit) && styles.primaryButtonPressed,
                   ]}>
-                  <IconSwap color={AppColors.background} name={visited ? 'refresh-cw' : 'check-circle'} size={16} />
-                  <Text style={styles.primaryButtonLabel}>
-                    {isGuest
-                      ? 'Anmelden zum Stempeln'
-                      : isStamping
-                      ? 'Stemple...'
-                      : visited
-                        ? 'Erneut stempeln'
-                        : 'Besuch stempeln'}
-                  </Text>
+                  {/* Touches on the label must report their position within the button, where the stamp lands. */}
+                  <View pointerEvents="none" style={styles.primaryButtonContent}>
+                    <IconSwap color={AppColors.background} name={visited ? 'refresh-cw' : 'check-circle'} size={16} />
+                    <Text style={styles.primaryButtonLabel}>
+                      {isGuest
+                        ? 'Anmelden zum Stempeln'
+                        : isStamping
+                        ? 'Stemple...'
+                        : visited
+                          ? 'Erneut stempeln'
+                          : 'Besuch stempeln'}
+                    </Text>
+                  </View>
                 </Pressable>
               </Animated.View>
             )}
@@ -3276,7 +3284,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryButtonWithIcon: {
+  primaryButtonContent: {
+    alignItems: 'center',
     flexDirection: 'row',
     gap: 8,
     paddingHorizontal: 14,

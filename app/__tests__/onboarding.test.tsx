@@ -614,7 +614,9 @@ test('an explicit variant ignores drafts from the other variant', async () => {
 test('legal links only appear on the welcome step and are not repeated on later steps', async () => {
   await renderOnboarding();
   expect(screen.getByText('Impressum')).toBeTruthy();
-  expect(screen.getByText('Datenschutz')).toBeTruthy();
+  // Only one privacy link: the account page belongs to the profile.
+  expect(screen.getAllByText(/Datenschutz/)).toHaveLength(1);
+  expect(screen.getByText('Nutzungshinweise')).toBeTruthy();
   await advance('Beispielrunde ansehen');
   expect(screen.queryByText('Impressum')).toBeNull();
   await advance('Weiter zum Profil');

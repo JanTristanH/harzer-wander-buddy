@@ -76,7 +76,7 @@ jest.mock('react-native-reanimated', () => {
   const mock = require('react-native-reanimated/mock');
   return {
     ...mock,
-    useSharedValue: (initial: unknown) => React.useRef({ value: initial }).current,
+    useSharedValue: (initial: unknown) => React.useRef(mock.useSharedValue(initial)).current,
     useReducedMotion: () => false,
   };
 });
@@ -157,7 +157,9 @@ test('adding a POI confirms immediately and shows a route loading indicator unti
 
   await fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
 
-  expect(screen.getByText('Hinzugefügt')).toBeTruthy();
+  expect(screen.getByText('Achtermann hinzugefügt')).toBeTruthy();
+  // The selection closes, so a second tap cannot add the same stop twice.
+  expect(screen.queryByLabelText('Zur Tour hinzufügen')).toBeNull();
   expect(screen.getByTestId('tour-route-updating')).toBeTruthy();
   expect(screen.getByText('Route wird aktualisiert …')).toBeTruthy();
 
@@ -320,7 +322,7 @@ test('renaming after a failed route save keeps the route error and claims no suc
   await advance(2500);
   expect(nameMutation.mutateAsync).toHaveBeenCalledWith({ name: 'Harzrunde' });
   expect(screen.getAllByText('Speichern fehlgeschlagen').length).toBeGreaterThan(0);
-  expect(screen.queryByText('Tour erfolgreich gespeichert.')).toBeNull();
+  expect(screen.queryByText(/Gespeichert/)).toBeNull();
   expect(mockUpdateTour).toHaveBeenCalledTimes(1);
 });
 
@@ -366,12 +368,13 @@ test('after a failed save, removing and re-adding the stop clears the error and 
   expect(mockUpdateTour).toHaveBeenCalledTimes(1);
   expect(screen.getAllByText('Speichern fehlgeschlagen').length).toBeGreaterThan(0);
 
-  await fireEvent.press(screen.getByLabelText('Aus Tour entfernen'));
+  await fireEvent.press(screen.getByLabelText('Letzte Änderung rückgängig machen'));
   await advance(1000);
   expect(screen.queryAllByText('Speichern fehlgeschlagen')).toHaveLength(0);
   expect(screen.queryByTestId('tour-route-updating')).toBeNull();
   expect(mockUpdateTour).toHaveBeenCalledTimes(1);
 
+  await fireEvent.press(screen.getByLabelText('3 • Achtermann'));
   await fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
   expect(screen.getByTestId('tour-route-updating')).toBeTruthy();
   await advance(1000);
@@ -392,7 +395,7 @@ test('a failed save is not retried when the draft went back to the saved stops m
   await advance(400);
   expect(mockUpdateTour).toHaveBeenCalledTimes(1);
 
-  await fireEvent.press(screen.getByLabelText('Aus Tour entfernen'));
+  await fireEvent.press(screen.getByLabelText('Letzte Änderung rückgängig machen'));
   await act(async () => {
     rejectSave(new Error('Serverfehler'));
   });
@@ -400,7 +403,7 @@ test('a failed save is not retried when the draft went back to the saved stops m
 
   expect(mockUpdateTour).toHaveBeenCalledTimes(1);
   expect(screen.queryAllByText('Speichern fehlgeschlagen')).toHaveLength(0);
-  expect(screen.queryByText('Tour erfolgreich gespeichert.')).toBeNull();
+  expect(screen.queryByText(/Gespeichert/)).toBeNull();
   expect(screen.queryByTestId('tour-route-updating')).toBeNull();
 });
 
@@ -412,11 +415,36 @@ test('the incomplete route warning disappears once the failing stop is removed',
   await fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
   await fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
   await advance(1000);
-  expect(screen.getByText(/nicht vollstaendig berechnet/)).toBeTruthy();
+  expect(screen.getByText(/nicht vollständig berechnet/)).toBeTruthy();
 
-  await fireEvent.press(screen.getByLabelText('Aus Tour entfernen'));
+  await fireEvent.press(screen.getByLabelText('Letzte Änderung rückgängig machen'));
   await advance(1000);
 
-  expect(screen.queryByText(/nicht vollstaendig berechnet/)).toBeNull();
+  expect(screen.queryByText(/nicht vollständig berechnet/)).toBeNull();
   expect(mockUpdateTour).toHaveBeenCalledTimes(1);
+});
+
+test('nearby stamps are added with one tap and the way back closes the loop', async () => {
+  mockUpdateTour.mockImplementation(() => Promise.resolve(SAVE_RESPONSE_WITH_STAMP_3));
+  await renderScreen();
+  jest.useFakeTimers();
+
+  await fireEvent.press(await screen.findByLabelText('Achtermann direkt hinzufügen'));
+  await fireEvent.press(screen.getByText('Zurück zum Start'));
+  await advance(1000);
+  expect(mockUpdateTour).toHaveBeenLastCalledWith({ poiIds: ['stamp-1', 'stamp-2', 'stamp-3', 'stamp-1'] });
+  expect(screen.queryByText('Zurück zum Start')).toBeNull();
+
+  await fireEvent.press(screen.getByLabelText('Letzte Änderung rückgängig machen'));
+  await fireEvent.press(screen.getByLabelText('Letzte Änderung rückgängig machen'));
+  await advance(1000);
+  expect(mockUpdateTour).toHaveBeenLastCalledWith({ poiIds: ['stamp-1', 'stamp-2'] });
+  expect(screen.queryByLabelText('Letzte Änderung rückgängig machen')).toBeNull();
+});
+
+test('a tour of someone else opens in the tour view instead of the editor', async () => {
+  mockActiveTourQuery = { ...mockTourQuery, data: { ...mockTourQuery.data, tour: { ...mockTourQuery.data.tour, createdBy: 'user-2' } } };
+  await renderScreen();
+  expect(mockRouter.setParams).toHaveBeenCalledWith({ edit: '0' });
+  expect(screen.queryByLabelText('Torfhaus entfernen')).toBeNull();
 });

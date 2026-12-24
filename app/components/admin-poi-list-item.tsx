@@ -1,9 +1,9 @@
 import Feather from '@expo/vector-icons/Feather';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { StampImage } from '@/components/stamp-image';
 import { AppColors } from '@/constants/theme';
 import type { ParkingSpot, Stampbox } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -34,7 +34,7 @@ export function AdminPoiListItem({
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       {artworkSource ? (
-        <Image cachePolicy="disk" contentFit="cover" source={artworkSource} style={styles.cardArtwork} />
+        <StampImage cachePolicy="disk" contentFit="cover" source={artworkSource} style={styles.cardArtwork} />
       ) : (
         <LinearGradient colors={index % 2 === 0 ? ['#c8d4bf', '#eadcc8'] : ['#b5c7a8', '#ddd3c4']} style={styles.cardArtwork} />
       )}
