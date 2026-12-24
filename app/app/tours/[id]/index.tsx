@@ -11,7 +11,8 @@ import { TourSheet, type TourSheetRef } from '@/components/tour-sheet';
 import { TourStopRow } from '@/components/tour-stop-row';
 import { formatRouteOrder } from '@/lib/tour-automation';
 import { insertStop, isRoundTrip, nearestStops, planTourInsertion, straightLineKm, suggestTourName } from '@/lib/tour-editing';
-import { formatDistance, formatDuration, formatElevation, formatRouteLeg } from '@/lib/tour-leg-format';
+import { formatDistance, formatDuration, formatRouteLeg } from '@/lib/tour-leg-format';
+import { formatTourElevation } from '@/lib/tour-elevation';
 import { buildGoogleMapsDirectionsUrl } from '@/lib/tour-links';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { parseActiveNotices } from '@/lib/stamp-notices';
@@ -149,6 +150,7 @@ type LiveTourMetrics = {
   averageGroupStampings: number | null;
   totalElevationGain: number | null;
   totalElevationLoss: number | null;
+  elevationIncomplete?: boolean;
 };
 
 type SaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
@@ -645,6 +647,7 @@ function createLiveTourMetrics(tour: Tour): LiveTourMetrics {
     averageGroupStampings: tour.averageGroupStampings,
     totalElevationGain: tour.totalElevationGain,
     totalElevationLoss: tour.totalElevationLoss,
+    elevationIncomplete: tour.elevationIncomplete,
   };
 }
 
@@ -655,8 +658,10 @@ function updateMetricsFromResponse(current: LiveTourMetrics, response: TourUpdat
     stampCount: response.stampCount ?? current.stampCount,
     newStampCountForUser: response.newStampCountForUser ?? current.newStampCountForUser,
     averageGroupStampings: current.averageGroupStampings,
-    totalElevationGain: response.totalElevationGain ?? current.totalElevationGain,
-    totalElevationLoss: response.totalElevationLoss ?? current.totalElevationLoss,
+    // Null means unknown for the new route; the previous totals belong to the old one.
+    totalElevationGain: response.totalElevationGain,
+    totalElevationLoss: response.totalElevationLoss,
+    elevationIncomplete: response.elevationIncomplete,
   };
 }
 
@@ -2810,8 +2815,8 @@ function TourEditor() {
           ) : null}
           {hasRoute ? (
             <Text style={styles.details}>
-              ↑ {formatElevation(tourMetrics.totalElevationGain)} · ↓ {formatElevation(tourMetrics.totalElevationLoss)} ·{' '}
-              {tourMetrics.newStampCountForUser ?? 0} neue Stempel für dich
+              {[formatTourElevation(tourMetrics, ' · '), `${tourMetrics.newStampCountForUser ?? 0} neue Stempel für dich`]
+                .filter(Boolean).join(' · ')}
               {selectedFriendIds.length > 0
                 ? ` · Ø Gruppenfortschritt: ${tourMetrics.averageGroupStampings ?? 0} von ${tourMetrics.stampCount ?? 0} Stempeln`
                 : ''}

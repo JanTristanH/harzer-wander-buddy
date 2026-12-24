@@ -3,6 +3,7 @@ import { normalizeRoleTokens } from '@/lib/admin-access';
 import type { AppAnnouncement, AppAnnouncementInput } from '@/lib/app-announcement';
 import type { AppUpdatePrompt, AppUpdatePromptInput } from '@/lib/app-update-prompt';
 import { appConfig } from '@/lib/config';
+import { isDriveTravelMode, isTourElevationIncomplete } from '@/lib/tour-elevation';
 import { assertLiveBackend, isStaticWebsite, loadStaticCatalogue, staticStampboxes } from '@/lib/static-website';
 import { prepareProfileImageForUpload, type UploadableImage } from '@/lib/image-upload';
 import {
@@ -205,6 +206,7 @@ type TourRow = {
   idListTravelTimes?: string;
   totalElevationGain?: number | string;
   totalElevationLoss?: number | string;
+  elevationIncomplete?: boolean | null;
   createdBy?: string;
   creator?: {
     ID?: string;
@@ -566,6 +568,8 @@ export type Tour = {
   idListTravelTimes: string;
   totalElevationGain: number | null;
   totalElevationLoss: number | null;
+  /** The totals are lower bounds. Missing when neither the backend nor the path tells. */
+  elevationIncomplete?: boolean;
   createdBy?: string;
   createdByName?: string;
   createdByPicture?: string;
@@ -622,6 +626,8 @@ export type TourUpdateResponse = {
   idListTravelTimes: string;
   totalElevationGain: number | null;
   totalElevationLoss: number | null;
+  /** The totals are lower bounds. Missing when neither the backend nor the path tells. */
+  elevationIncomplete?: boolean;
   path: TourPathEntry[];
 };
 
@@ -631,6 +637,8 @@ export type HikingRouteResult = TourDetailResponse & {
   matchingStampCount: number;
   totalElevationGain: number | null;
   totalElevationLoss: number | null;
+  /** The totals are lower bounds. Missing when neither the backend nor the path tells. */
+  elevationIncomplete?: boolean;
 };
 
 export type HikingRouteParameters = {
@@ -1309,21 +1317,6 @@ function normalizeTourPathEntry(value: TourPathRow) {
   } satisfies TourPathEntry;
 }
 
-function isDriveTravelMode(travelMode?: string) {
-  const normalizedMode = safeNormalizedText(travelMode);
-  if (!normalizedMode) {
-    return false;
-  }
-
-  return (
-    normalizedMode.includes('drive') ||
-    normalizedMode.includes('car') ||
-    normalizedMode.includes('motor') ||
-    normalizedMode.includes('vehicle') ||
-    normalizedMode.includes('auto')
-  );
-}
-
 function aggregateTourMetricsFromPath(path: TourPathEntry[]) {
   let totalDistanceMeters = 0;
   let totalDurationSeconds = 0;
@@ -1353,6 +1346,17 @@ function aggregateTourMetricsFromPath(path: TourPathEntry[]) {
     distance: hasDistanceData ? Math.max(0, Math.round(totalDistanceMeters)) : null,
     duration: hasDurationData ? Math.max(0, Math.round(totalDurationSeconds)) : null,
   };
+}
+
+function normalizeTourElevation(
+  value: { totalElevationGain?: unknown; totalElevationLoss?: unknown },
+  path: TourPathEntry[]
+) {
+  const totals = {
+    totalElevationGain: toFiniteNumber(value.totalElevationGain),
+    totalElevationLoss: toFiniteNumber(value.totalElevationLoss),
+  };
+  return { ...totals, elevationIncomplete: isTourElevationIncomplete(totals, path) };
 }
 
 function buildTourPreviewImageUrl(tourId: string, version: unknown) {
@@ -1388,6 +1392,7 @@ function normalizeTourRow(value: TourRow) {
     idListTravelTimes: safeTrim(value.idListTravelTimes),
     totalElevationGain: toFiniteNumber(value.totalElevationGain),
     totalElevationLoss: toFiniteNumber(value.totalElevationLoss),
+    elevationIncomplete: value.elevationIncomplete ?? undefined,
     createdBy: safeTrim(value.createdBy) || undefined,
     createdByName: safeTrim(value.creator?.name) || undefined,
     createdByPicture: safeTrim(value.creator?.picture) || undefined,
@@ -2794,8 +2799,7 @@ function normalizeTourUpdateResponse(rawValue: unknown) {
     stampCount: toRoundedNumberOrNull(value.stampCount),
     newStampCountForUser: toRoundedNumberOrNull(value.newStampCountForUser),
     idListTravelTimes: safeTrim(value.idListTravelTimes),
-    totalElevationGain: toFiniteNumber(value.totalElevationGain),
-    totalElevationLoss: toFiniteNumber(value.totalElevationLoss),
+    ...normalizeTourElevation(value, normalizedPath),
     path: normalizedPath,
   } satisfies TourUpdateResponse;
 }
@@ -2833,13 +2837,13 @@ function normalizeHikingRouteCalculationResponse(rawValue: unknown) {
     relaxation: normalizeHikingRouteRelaxation(value.relaxation),
     results: rawResults.map((rawResult) => {
       const result = rawResult as Record<string, unknown>;
+      const detail = normalizeTourDetailResponse(result);
       return {
-        ...normalizeTourDetailResponse(result),
+        ...detail,
         previewSvg: safeTrim(result.previewSvg) || undefined,
         idListTravelTimes: safeTrim(result.idListTravelTimes) || safeTrim(result.id),
         matchingStampCount: toRoundedNumberOrNull(result.matchingStampCount) ?? 0,
-        totalElevationGain: toFiniteNumber(result.totalElevationGain),
-        totalElevationLoss: toFiniteNumber(result.totalElevationLoss),
+        ...normalizeTourElevation(result, detail.path),
       } satisfies HikingRouteResult;
     }).filter((result) => Boolean(result.id && result.path.length)),
   } satisfies HikingRouteCalculationResponse;
@@ -2847,10 +2851,25 @@ function normalizeHikingRouteCalculationResponse(rawValue: unknown) {
 
 const TOURS_PAGE_SIZE = 250;
 
+async function fetchTourRows(accessToken: string, query: ODataQuery & { select: string[] }) {
+  try {
+    return await fetchCollection<TourRow>(accessToken, 'Tours', {
+      ...query,
+      select: [...query.select, 'elevationIncomplete'],
+    });
+  } catch (error) {
+    // An older backend rejects the field it does not know; the tours load without it.
+    if (error instanceof HttpStatusError && error.status === 400) {
+      return fetchCollection<TourRow>(accessToken, 'Tours', query);
+    }
+    throw error;
+  }
+}
+
 /** Loads every tour, so search and filters on the overview never miss older ones. */
 export async function fetchTours(accessToken: string, groupUserIds: string[] = []) {
   const groupFilter = normalizeIdList(groupUserIds).join(',');
-  const query: ODataQuery = {
+  const query = {
     select: [
       'ID',
       'name',
@@ -2881,7 +2900,7 @@ export async function fetchTours(accessToken: string, groupUserIds: string[] = [
   // Keyed by ID: a tour created between two requests shifts the pages and repeats a row.
   const rows = new Map<string, TourRow>();
   for (let skip = 0; ; skip += TOURS_PAGE_SIZE) {
-    const page = await fetchCollection<TourRow>(accessToken, 'Tours', skip ? { ...query, skip } : query);
+    const page = await fetchTourRows(accessToken, skip ? { ...query, skip } : query);
     for (const row of page) rows.set(row.ID, row);
     if (page.length < TOURS_PAGE_SIZE) break;
   }
@@ -2904,7 +2923,7 @@ export async function fetchTourById(accessToken: string, tourId: string, groupUs
       : idFilter;
 
     try {
-      const rows = await fetchCollection<TourRow>(accessToken, 'Tours', {
+      const rows = await fetchTourRows(accessToken, {
         select: [
           'ID',
           'name',

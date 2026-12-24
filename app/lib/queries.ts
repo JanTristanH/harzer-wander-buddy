@@ -60,6 +60,7 @@ import {
   type UserProfileOverviewData,
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
+import { isTourElevationIncomplete } from '@/lib/tour-elevation';
 
 type AuthClaims = {
   sub?: string;
@@ -1143,6 +1144,14 @@ export function useToursOverviewQuery(options?: {
   });
 }
 
+// Older backends do not report incomplete elevation, but the path shows it. Applied on read,
+// because the offline sync and persisted caches fill the same entries.
+function withElevationState(data: TourDetailData): TourDetailData {
+  const { tour, path } = data;
+  if (tour.elevationIncomplete !== undefined || !path.length) return data;
+  return { tour: { ...tour, elevationIncomplete: isTourElevationIncomplete(tour, path) }, path };
+}
+
 export function useTourDetailQuery(
   tourId?: string,
   options?: {
@@ -1158,6 +1167,7 @@ export function useTourDetailQuery(
   return useQuery<TourDetailData>({
     ...REMOTE_VISIT_REFETCH_OPTIONS,
     queryKey: queryKeys.tourDetail(claims?.sub, tourId, groupUserIds),
+    select: withElevationState,
     enabled: Boolean(accessToken && isAuthenticated && claims?.sub && tourId),
     placeholderData: () => {
       if (!tourId) {
