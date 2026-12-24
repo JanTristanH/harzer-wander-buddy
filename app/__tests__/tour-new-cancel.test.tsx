@@ -66,7 +66,7 @@ jest.mock('react-native-reanimated', () => {
   const mock = require('react-native-reanimated/mock');
   return {
     ...mock,
-    useSharedValue: (initial: unknown) => React.useRef({ value: initial }).current,
+    useSharedValue: (initial: unknown) => React.useRef(mock.useSharedValue(initial)).current,
     useReducedMotion: () => false,
   };
 });
