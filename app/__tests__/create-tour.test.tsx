@@ -1,12 +1,12 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider, QueryObserver, onlineManager } from '@tanstack/react-query';
 import React from 'react';
-import { useCreateTourMutation } from '@/lib/queries';
+import { useCreateTourMutation, useTourDetailQuery } from '@/lib/queries';
 
 const mockGetToken = jest.fn<Promise<string | null>, []>();
 jest.mock('@/lib/config', () => ({ appConfig: { backendUrl: 'https://example.test', authMode: 'basic' } }));
 jest.mock('@/lib/auth', () => ({
-  useAuth: () => ({ getValidAccessToken: mockGetToken, logout: jest.fn() }),
+  useAuth: () => ({ accessToken: 'token', isAuthenticated: true, getValidAccessToken: mockGetToken, logout: jest.fn() }),
   useIdTokenClaims: () => ({ sub: 'alice' }),
 }));
 jest.mock('expo-crypto', () => {
@@ -57,7 +57,7 @@ async function setup() {
   const wrapper = ({ children }: React.PropsWithChildren) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  const { result } = await renderHook(() => useCreateTourMutation(), { wrapper });
+  const { result } = await renderHook(() => useCreateTourMutation({ groupUserIds: ['bob'] }), { wrapper });
   const create = async (waitMs = 0, name = 'Neue Tour') => {
     let outcome: unknown = 'pending';
     await act(async () => {
@@ -67,7 +67,7 @@ async function setup() {
     });
     return outcome;
   };
-  return { client, create, result };
+  return { client, create, result, wrapper };
 }
 
 const connectionMessage = expect.stringContaining('Verbindung ist unterbrochen oder zu langsam');
@@ -127,15 +127,22 @@ it('does not wait for the connection to return', async () => {
 });
 
 it('opens the tour while the list is still loading', async () => {
-  const { client, create } = await setup();
+  const { client, create, wrapper } = await setup();
   const queryKey = ['tours-overview', 'alice'];
   let loads = 0;
   await act(async () => { await client.prefetchQuery({ queryKey, queryFn: async () => [] }); });
   const stop = new QueryObserver(client, {
     queryKey, staleTime: Infinity, queryFn: () => { loads += 1; return new Promise(() => {}); },
   }).subscribe(() => {});
-  expect(await create()).toBe([...rows.keys()][0]);
+  const ID = await create();
+  expect(ID).toBe([...rows.keys()][0]);
   expect(loads).toBe(1);
+  // The tour screen needs no request of its own either.
+  client.setDefaultOptions({ queries: { staleTime: Infinity } });
+  const requests = jest.mocked(global.fetch).mock.calls.length;
+  const detail = await renderHook(() => useTourDetailQuery(String(ID), { groupUserIds: ['bob'] }), { wrapper });
+  expect(detail.result.current).toMatchObject({ isFetching: false, data: { tour: { ID }, path: [] } });
+  expect(global.fetch).toHaveBeenCalledTimes(requests);
   stop();
   client.clear();
 });

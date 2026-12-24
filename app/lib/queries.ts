@@ -1244,7 +1244,7 @@ const CREATE_TOUR_TIMEOUT_MS = 15_000;
 const CREATE_TOUR_CONNECTION_MESSAGE =
   'Die Verbindung ist unterbrochen oder zu langsam. Bitte versuche es gleich noch einmal.';
 
-export function useCreateTourMutation() {
+export function useCreateTourMutation(options?: { groupUserIds?: string[] }) {
   const claims = useIdTokenClaims<AuthClaims>();
   const queryClient = useQueryClient();
   const authorizedRequest = useAuthorizedRequest();
@@ -1293,7 +1293,14 @@ export function useCreateTourMutation() {
         clearTimeout(timer);
       }
     },
-    onSuccess: () => {
+    onSuccess: (tour) => {
+      if (!tour.idListTravelTimes) {
+        // Nothing left to load without a route, so the new tour opens even if the network drops again.
+        queryClient.setQueryData<TourDetailData>(
+          queryKeys.tourDetail(claims?.sub, tour.ID, canonicalGroupUserIds(claims?.sub, options?.groupUserIds)),
+          { tour, path: [] }
+        );
+      }
       // Not awaited: a slow list must not keep the new tour from opening.
       void queryClient.invalidateQueries({
         queryKey: ['tours-overview', claims?.sub ?? 'anonymous'],

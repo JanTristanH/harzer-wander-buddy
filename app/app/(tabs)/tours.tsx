@@ -376,7 +376,7 @@ export default function ToursTabScreen() {
   });
   const { suggestions } = useTourSuggestions();
   const { data: pointsOfInterest = [] } = usePointsOfInterestQuery();
-  const createTourMutation = useCreateTourMutation();
+  const createTourMutation = useCreateTourMutation({ groupUserIds });
   const isCreateDisabled = createTourMutation.isPending || !canPerformWrites;
   const tours = useMemo(() => data ?? [], [data]);
   const sortPopoverWidth = useMemo(() => Math.min(300, Math.max(windowWidth - 32, 0)), [windowWidth]);
