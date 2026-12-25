@@ -41,6 +41,7 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
   // Set while the carousel moves itself, so the positions in between do not count as a swipe.
   const ownMove = useRef<{ page: number; until: number } | null>(null);
   const offset = useRef(0);
+  const contentWidth = useRef(0);
   const touch = useRef({ isDown: false, at: 0 });
   const count = slides.length;
   const current = Math.min(index, count - 1);
@@ -164,7 +165,11 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
         horizontal
         nestedScrollEnabled
         // Android limits a move to the width the cards had before.
-        onContentSizeChange={restore}
+        onContentSizeChange={(nextWidth) => {
+          if (contentWidth.current === nextWidth) return;
+          contentWidth.current = nextWidth;
+          restore();
+        }}
         onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
         // The last position can be missing among the scroll events.
         onMomentumScrollEnd={handlePosition}

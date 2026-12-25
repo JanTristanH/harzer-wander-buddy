@@ -231,6 +231,18 @@ describe('leaving the search field', () => {
     platform.restore();
   });
 
+  it('waits for the end of a scroll before the cards move the rows', async () => {
+    await openScreen();
+    await fireEvent(search(), 'focus');
+    const list = screen.getByTestId('stamp-list');
+    const event = { nativeEvent: { contentOffset: { y: 0 } } };
+    await fireEvent(list, 'scrollBeginDrag', event);
+    await fireEvent(list, 'touchCancel', event);
+    expect(card()).toBeNull();
+    await fireEvent(list, 'scrollEndDrag', event);
+    expect(card()).toBeTruthy();
+  });
+
   it('reports the new layout to the sticky search bar when cards return above a scrolled list', async () => {
     await openScreen();
     await fireEvent(screen.getByTestId('stamp-hero'), 'layout', { nativeEvent: { layout: { height: 170 } } });
@@ -240,7 +252,7 @@ describe('leaving the search field', () => {
     await touchBeside();
     expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 570, animated: false });
     await act(async () => { jest.advanceTimersByTime(150); });
-    expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 571, animated: false });
+    expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 569, animated: false });
   });
 
   it('ignores the keyboard on iOS, where a floating one also counts as closed', async () => {

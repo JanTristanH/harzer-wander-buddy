@@ -97,7 +97,8 @@ const GROUP_STAMP_ROW_HEIGHT = 208;
 const FAST_SCROLLER_HIDE_DELAY_MS = 850;
 const SCANNER_BUTTON_SCROLL_IDLE_MS = 200;
 const SEARCH_CARD_DELAY_MS = 500;
-const STICKY_SEARCH_LAYOUT_MS = 150;
+// The layout usually arrives by the first time, on a busy device by the second.
+const STICKY_SEARCH_LAYOUT_MS = [50, 150];
 // Android sends no onScrollEndDrag for a cancelled gesture; never hide the button longer.
 const SCANNER_BUTTON_DRAG_SAFETY_MS = 1500;
 const FAST_SCROLLER_THUMB_HEIGHT = 44;
@@ -436,9 +437,12 @@ export default function StampsScreen() {
     // The native sticky search bar keeps its position from before the new layout until the next
     // scroll event, and would cover the rows or leave the screen.
     // Not cleared on the next run: the card itself changes introHeight.
-    setTimeout(() => {
-      if (!isListDragging.current) listRef.current?.scrollToOffset({ offset: listScrollY.current + 1, animated: false });
-    }, STICKY_SEARCH_LAYOUT_MS);
+    for (const delay of STICKY_SEARCH_LAYOUT_MS) setTimeout(() => {
+      // Upwards, as a list at its end could not move further down.
+      if (!isListDragging.current && listScrollY.current > 0) {
+        listRef.current?.scrollToOffset({ offset: Math.max(0, listScrollY.current - 1), animated: false });
+      }
+    }, delay);
   }, [introHeight, isCardHiddenBySearch, selectionMode]);
   const hideFastScrollerTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const stamps = data?.stamps ?? EMPTY_STAMPS;
@@ -1650,10 +1654,11 @@ export default function StampsScreen() {
 
   return (
     <SafeAreaView
-      onTouchCancel={endEmptySearch}
       onTouchEnd={endEmptySearch}
       style={styles.safeArea}
-      {...(Platform.OS === 'web' ? { onWheel: endEmptySearch } : null)}>
+      // Browsers cancel the touch when they scroll. On phones a cancelled touch only starts a scroll or
+      // swipe, where returning cards would move the rows below the finger; onScrollEndDrag follows.
+      {...(Platform.OS === 'web' ? { onTouchCancel: endEmptySearch, onWheel: endEmptySearch } : null)}>
       <BuddyBackdrop />
       <StampingSuccessToast key={toastRunId} message={bulkMessage} visible={toastVisible} onHide={() => setToastVisible(false)} topOffset={insets.top + (selectionMode ? fixedHeaderHeight + 10 : 10)} />
       <Modal visible={removalPlan.length > 0} transparent animationType="fade" onRequestClose={() => setRemovalPlan([])}>
