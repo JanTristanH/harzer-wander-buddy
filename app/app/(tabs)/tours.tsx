@@ -36,7 +36,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { getTourCreator, normalizeUserId } from '@/lib/tour-creator';
 import { formatTourElevation } from '@/lib/tour-elevation';
-import { TourCreatorName } from '@/components/tour-creator-name';
 import { TourFilterChips } from '@/components/tour-filter-chips';
 import { TourThumbnail } from '@/components/tour-planner-ui';
 import { hasTourFilters, matchesTourFilters, NO_TOUR_FILTERS, type TourFilters } from '@/lib/tour-filters';
@@ -260,8 +259,8 @@ export function TourCard({
               </Text>
             ) : null}
           </View>
-          <View pointerEvents={creator.href ? 'box-none' : 'none'} style={styles.cardCreatorRow}>
-            <View pointerEvents="none" aria-hidden>
+          <View pointerEvents="none" style={styles.cardCreatorRow}>
+            <View aria-hidden>
               <FriendAvatar
                 image={creator.picture}
                 name={creator.name}
@@ -271,7 +270,7 @@ export function TourCard({
                 testID="tour-card-creator-avatar"
               />
             </View>
-            <TourCreatorName creator={creator} style={styles.cardCreatorText} />
+            <Text numberOfLines={1} style={styles.cardCreatorText}>{creator.label}</Text>
           </View>
           <View pointerEvents="none">
             <Text style={styles.cardMeta}>
@@ -1411,7 +1410,6 @@ const styles = StyleSheet.create({
     color: '#5d6f5d',
     fontSize: 12,
     lineHeight: 16,
-    // Taller touch target so the name link is easy to hit without opening the tour.
     paddingVertical: 6,
     flexShrink: 1,
   },
