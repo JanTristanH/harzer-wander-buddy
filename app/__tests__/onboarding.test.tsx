@@ -19,6 +19,7 @@ let mockRequestedVariant: string | undefined;
 let mockProfileParam: string | undefined;
 const mockComplete = jest.fn();
 const mockSetProfile = jest.fn();
+const mockSaveForLater = jest.fn().mockResolvedValue(undefined);
 const mockQueryClient = { prefetchQuery: jest.fn().mockResolvedValue(undefined), setQueryData: jest.fn(), invalidateQueries: jest.fn() };
 const mockClaims = { sub: 'test-user', name: 'Alex', picture: 'https://example.com/old.png' };
 const mockProfile = { id: 'test-user', name: 'Alex', picture: mockClaims.picture };
@@ -28,7 +29,7 @@ jest.mock('@/lib/connectivity', () => ({
 }));
 const mockAuth = { accessToken: 'token', isAuthenticated: true, canPerformWrites: true,
   authError: null as string | null, configError: null as string | null,
-  hasCompletedOnboarding: false, currentUserProfile: mockProfile, completeOnboarding: mockComplete, setCurrentUserProfile: mockSetProfile, logout: jest.fn() };
+  hasCompletedOnboarding: false, currentUserProfile: mockProfile, completeOnboarding: mockComplete, setCurrentUserProfile: mockSetProfile, saveProfileForLater: mockSaveForLater, logout: jest.fn() };
 
 // jest-expo otherwise maps every bundled WebP to the same module ID.
 jest.mock('@/assets/images/avatars/lynx.webp', () => 101);
@@ -451,11 +452,19 @@ test('a lost session during a profile step returns to the start instead of stran
   expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeTruthy();
 });
 
-test('offline new accounts see why the name cannot be changed', async () => {
+test('without a connection the name and a figure are kept for later', async () => {
   mockAuth.canPerformWrites = false;
   await renderOnboarding();
   await advance('Beispielrunde überspringen');
-  expect(screen.getByText('Deinen Namen kannst du nur mit einer Verbindung ändern.')).toBeTruthy();
+  expect(screen.getByText('Du bist offline. Wir merken uns deine Angaben und übertragen sie später.')).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), 'Fuchs');
+  await advance();
+  expect(mockSaveForLater).toHaveBeenLastCalledWith({ name: 'Fuchs' });
+  await fireEvent.press(screen.getByRole('radio', { name: 'Kein Avatar' }));
+  await advance();
+  expect(mockSaveForLater).toHaveBeenLastCalledWith(expect.objectContaining({ picture: '' }));
+  expect(screen.getByRole('button', { name: 'Ohne Standort weiter' })).toBeTruthy();
+  expect(updateCurrentUserProfile).not.toHaveBeenCalled();
 });
 
 test('returning accounts can still opt into profile setup from the plan step and keep the draft', async () => {
@@ -576,7 +585,9 @@ test('offline guests can browse but cannot start planning', async () => {
   await reachPlanStep();
   expect(screen.getByRole('button', { name: 'Tour planen' })).toBeDisabled();
   expect(screen.getByText('Nur mit Internetverbindung')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeEnabled();
+  expect(screen.getAllByRole('button', { name: 'Ohne Konto stöbern' })).toHaveLength(1);
+  await advance('Ohne Konto stöbern');
+  expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
 });
 
 test('guests open the planner right after the sample round and the draft is saved for continuation', async () => {
@@ -705,7 +716,7 @@ test('a finished onboarding can be left offline while the way into the planner i
     expect(planner).toBeDisabled();
     expect(planner.props.accessibilityHint).toBe('Nur mit Internetverbindung');
     expect(screen.getAllByText('Nur mit Internetverbindung')).toHaveLength(1);
-    await advance('Tour überspringen');
+    await advance('Zu den Stempelstellen');
     expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
   } finally {
     mockComplete.mockReset();

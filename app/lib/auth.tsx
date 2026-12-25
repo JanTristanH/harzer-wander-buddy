@@ -26,6 +26,7 @@ import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
 import { authStorage, clearLegacyAuthStorage } from '@/lib/auth-storage';
 import { requestGoogleCredential } from '@/lib/google-sign-in';
 import { clearOfflineCaches } from '@/lib/offline-cache-registry';
+import { usePendingProfile, type PendingProfile } from '@/lib/pending-profile';
 import { migrateOfflineQueues } from '@/lib/offline-owner-migration';
 import { clearOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { clearGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
@@ -41,7 +42,7 @@ function emailRequestError(code: string | undefined, fallback: string) {
   return fallback;
 }
 type SessionMode = 'online' | 'offline_grace';
-type AuthContextValue = {
+export type AuthContextValue = {
   accessToken: string | null;
   idToken: string | null;
   refreshToken: string | null;
@@ -74,6 +75,10 @@ type AuthContextValue = {
   resetApp: () => Promise<void>;
   preloadCurrentUserProfile: () => Promise<CurrentUserProfileData | null>;
   setCurrentUserProfile: (profile: CurrentUserProfileData | null) => void;
+  /** Profile changes made without a connection, see usePendingProfile. */
+  pendingProfile?: PendingProfile | null;
+  saveProfileForLater?: (changes: PendingProfile) => Promise<void>;
+  sendPendingProfile?: () => Promise<void>;
 };
 
 const PROFILE_STALE_TIME = 15 * 60 * 1000;
@@ -91,8 +96,12 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: React.PropsWithChildren) {
   if (isStaticWebsite) return <StaticWebsiteAuthProvider>{children}</StaticWebsiteAuthProvider>;
   return appConfig.authMode === 'basic'
-    ? <BasicAuthProvider>{children}</BasicAuthProvider>
-    : <SsoAuthProvider>{children}</SsoAuthProvider>;
+    ? <BasicAuthProvider><PendingProfileProvider>{children}</PendingProfileProvider></BasicAuthProvider>
+    : <SsoAuthProvider><PendingProfileProvider>{children}</PendingProfileProvider></SsoAuthProvider>;
+}
+
+function PendingProfileProvider({ children }: React.PropsWithChildren) {
+  return <AuthContext.Provider value={usePendingProfile(useAuth())}>{children}</AuthContext.Provider>;
 }
 
 function StaticWebsiteAuthProvider({ children }: React.PropsWithChildren) {

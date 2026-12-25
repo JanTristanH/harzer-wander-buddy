@@ -1,0 +1,176 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, AppState } from 'react-native';
+
+import {
+  HttpStatusError,
+  updateCurrentUserOnboardingCompleted,
+  updateCurrentUserProfile,
+  type CurrentUserProfileData,
+} from '@/lib/api';
+import type { AuthContextValue } from '@/lib/auth';
+import { appConfig } from '@/lib/config';
+import { registerOfflineCache } from '@/lib/offline-cache-registry';
+import { isNetworkUnavailableError, NetworkUnavailableError } from '@/lib/offline-write';
+
+/** What the onboarding collected without a connection. An empty picture means "no picture". */
+export type PendingProfile = { name?: string; picture?: string; onboardingCompleted?: true };
+
+const RETRY_MS = 30_000;
+const NOTHING: PendingProfile = {};
+const keyPrefix = () => `hwb-pending-profile-v1:${encodeURIComponent(appConfig.backendUrl)}:`;
+const keyOf = (owner: string) => keyPrefix() + encodeURIComponent(owner);
+const isEmpty = (changes: PendingProfile) => Object.keys(changes).length === 0;
+
+function parse(raw: string | null): PendingProfile {
+  if (!raw) return NOTHING;
+  try {
+    const data = JSON.parse(raw);
+    return {
+      ...(typeof data?.name === 'string' && data.name ? { name: data.name } : {}),
+      ...(typeof data?.picture === 'string' ? { picture: data.picture } : {}),
+      ...(data?.onboardingCompleted === true ? { onboardingCompleted: true as const } : {}),
+    };
+  } catch {
+    return NOTHING;
+  }
+}
+
+/** The request never got an answer, in contrast to one the server refused. */
+export function isConnectionError(error: unknown) {
+  return isNetworkUnavailableError(error) ||
+    (error instanceof TypeError && /network|fetch|load failed/i.test(error.message));
+}
+
+// The server will refuse the same value again, e.g. a name caught by the content filter.
+const isRefused = (error: unknown) => error instanceof HttpStatusError &&
+  error.status >= 400 && error.status < 500 && ![408, 425, 429].includes(error.status);
+
+/**
+ * Lets an account finish its onboarding without a connection: the profile changes are kept on
+ * this device per account, shown right away and sent once the server is reachable again.
+ */
+export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
+  const profile = auth.currentUserProfile;
+  const owner = auth.isAuthenticated ? profile?.id ?? null : null;
+  const [stored, setStored] = useState<{ owner: string; changes: PendingProfile } | null>(null);
+  const current = useRef(stored);
+  const live = useRef({ auth, owner });
+  live.current = { auth, owner };
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
+  const sending = useRef(false);
+
+  const serialize = useCallback(<T,>(work: () => Promise<T>): Promise<T> => {
+    const next = writes.current.then(work);
+    writes.current = next.catch(() => undefined);
+    return next;
+  }, []);
+  const show = useCallback((next: typeof stored) => { current.current = next; setStored(next); }, []);
+  const change = useCallback((account: string, update: (changes: PendingProfile) => PendingProfile) =>
+    serialize(async () => {
+      if (current.current?.owner !== account) return;
+      const changes = update(current.current.changes);
+      if (isEmpty(changes)) await AsyncStorage.removeItem(keyOf(account));
+      else await AsyncStorage.setItem(keyOf(account), JSON.stringify(changes));
+      show({ owner: account, changes });
+    }), [serialize, show]);
+
+  useEffect(() => {
+    if (!owner) { show(null); return; }
+    let active = true;
+    void serialize(async () => {
+      const raw = await AsyncStorage.getItem(keyOf(owner)).catch(() => null);
+      if (active) show({ owner, changes: parse(raw) });
+    });
+    // Signing out removes what was not sent yet, like the other offline queues.
+    registerOfflineCache({ clear: () => serialize(async () => {
+      const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(keyPrefix()));
+      await AsyncStorage.multiRemove(keys);
+    }) });
+    return () => { active = false; };
+  }, [owner, serialize, show]);
+
+  const ready = !owner || stored?.owner === owner;
+  const changes = owner && stored?.owner === owner ? stored.changes : NOTHING;
+  const hasPending = !isEmpty(changes);
+
+  const send = useCallback(async () => {
+    const pending = current.current;
+    if (!pending || isEmpty(pending.changes) || sending.current || live.current.auth.isOffline) return;
+    const { owner: account, changes: sent } = pending;
+    const isCurrent = () => live.current.owner === account;
+    sending.current = true;
+    try {
+      const token = await live.current.auth.getValidAccessToken();
+      if (!token || !isCurrent()) return;
+      if (sent.onboardingCompleted) await updateCurrentUserOnboardingCompleted(token, true, account);
+      const { onboardingCompleted: _completed, ...profileChanges } = sent;
+      let refused = false;
+      if (!isEmpty(profileChanges) && isCurrent()) {
+        try {
+          await updateCurrentUserProfile(token, profileChanges, account);
+        } catch (error) {
+          if (!isRefused(error)) throw error;
+          refused = true;
+        }
+      }
+      // Load the saved profile first, so that the old one never shows up in between.
+      if (!isCurrent() || !(await live.current.auth.preloadCurrentUserProfile())) return;
+      await change(account, (latest) => Object.fromEntries(Object.entries(latest)
+        .filter(([key, value]) => sent[key as keyof PendingProfile] !== value)));
+      if (refused && isCurrent()) {
+        Alert.alert('Profil nicht übernommen', 'Dein Name oder Avatar konnte nicht gespeichert werden. Du kannst beides im Profil ändern.');
+      }
+    } catch {
+      // Everything stays on the device; the next attempt follows with the timer or connection.
+    } finally {
+      sending.current = false;
+    }
+  }, [change]);
+
+  useEffect(() => {
+    if (!hasPending || auth.isOffline) return;
+    void send();
+    const timer = setInterval(() => { void send(); }, RETRY_MS);
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') void send(); });
+    return () => { clearInterval(timer); subscription.remove(); };
+  }, [auth.isOffline, hasPending, send]);
+
+  const saveProfileForLater = useCallback(async (next: PendingProfile) => {
+    const account = live.current.owner;
+    if (!account || current.current?.owner !== account) throw new NetworkUnavailableError();
+    await change(account, (latest) => ({ ...latest, ...next }));
+  }, [change]);
+
+  const currentUserProfile = useMemo<CurrentUserProfileData | null>(
+    () => profile && hasPending ? { ...profile, ...changes } : profile, [changes, hasPending, profile]);
+
+  return {
+    ...auth,
+    currentUserProfile,
+    hasCompletedOnboarding: auth.hasCompletedOnboarding || !!changes.onboardingCompleted,
+    // Finished here already: reconnecting must not cover the app while the server is asked.
+    isLoading: !ready || (auth.isLoading && !changes.onboardingCompleted),
+    pendingProfile: hasPending ? changes : null,
+    saveProfileForLater,
+    sendPendingProfile: send,
+    completeOnboarding: async () => {
+      if (auth.canPerformWrites || !owner) {
+        try {
+          await auth.completeOnboarding();
+          return;
+        } catch (error) {
+          if (!owner || !isConnectionError(error)) throw error;
+        }
+      }
+      await saveProfileForLater({ onboardingCompleted: true });
+    },
+    setCurrentUserProfile: (next) => {
+      auth.setCurrentUserProfile(next);
+      // Called after a save on the server, which is newer than what waits here.
+      if (owner && next?.id === owner && (changes.name !== undefined || changes.picture !== undefined)) {
+        void change(owner, ({ onboardingCompleted }) => onboardingCompleted ? { onboardingCompleted } : {}).catch(() => {});
+      }
+    },
+  };
+}

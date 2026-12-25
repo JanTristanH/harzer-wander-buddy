@@ -1,0 +1,125 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import React from 'react';
+import { Alert, Pressable, Text } from 'react-native';
+
+import { fetchCurrentUserProfile, HttpStatusError, updateCurrentUserOnboardingCompleted, updateCurrentUserProfile } from '@/lib/api';
+import { AuthProvider, useAuth } from '@/lib/auth';
+
+let mockOffline = false;
+let mockSession: string | null = null;
+jest.mock('expo-auth-session', () => ({}));
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async () => mockSession),
+  setItemAsync: jest.fn(async (_key: string, value: string) => { mockSession = value; }),
+  deleteItemAsync: jest.fn(async () => { mockSession = null; }),
+}));
+jest.mock('expo-web-browser', () => ({}));
+jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'basic', backendUrl: 'http://backend' } }));
+jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOffline: mockOffline }) }));
+jest.mock('@/lib/api', () => {
+  class HttpStatusError extends Error {
+    status: number;
+    constructor(status: number, message: string) { super(message); this.status = status; }
+  }
+  return { HttpStatusError, fetchCurrentUserProfile: jest.fn(), updateCurrentUserOnboardingCompleted: jest.fn(), updateCurrentUserProfile: jest.fn() };
+});
+jest.mock('@/lib/query-client', () => ({ queryClient: { clear: jest.fn() } }));
+jest.mock('@/lib/query-persistence', () => ({ clearPersistedQueryCache: async () => {} }));
+
+const server = { id: 'user', name: 'Server', picture: '', onboardingCompleted: false };
+let seen: string[] = [];
+function Probe() {
+  const auth = useAuth();
+  const state = auth.isLoading ? 'loading' : `${auth.currentUserProfile?.name}/${auth.hasCompletedOnboarding}/${auth.pendingProfile ? 'pending' : 'sent'}`;
+  seen.push(state);
+  const later = (work?: Promise<unknown>) => { void work?.catch(() => {}); };
+  return <>
+    <Text testID="state">{state}</Text>
+    <Pressable onPress={() => later(auth.login('user', 'pw'))}><Text>Login</Text></Pressable>
+    <Pressable onPress={() => later(auth.logout())}><Text>Logout</Text></Pressable>
+    <Pressable onPress={() => later(auth.saveProfileForLater?.({ name: 'Fuchs' }))}><Text>Name</Text></Pressable>
+    <Pressable onPress={() => later(auth.completeOnboarding())}><Text>Complete</Text></Pressable>
+  </>;
+}
+const app = () => <AuthProvider><Probe /></AuthProvider>;
+const press = (label: string) => fireEvent.press(screen.getByText(label));
+const expectState = (state: string) => waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent(state));
+const pendingKeys = async () => (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith('hwb-pending-profile'));
+
+beforeEach(async () => {
+  jest.clearAllMocks();
+  await AsyncStorage.clear();
+  mockOffline = false;
+  mockSession = null;
+  seen = [];
+  Object.assign(server, { name: 'Server', onboardingCompleted: false });
+  jest.mocked(fetchCurrentUserProfile).mockImplementation(async () => ({ ...server, roles: [] }));
+  jest.mocked(updateCurrentUserOnboardingCompleted).mockImplementation(async () => { server.onboardingCompleted = true; return null as never; });
+  jest.mocked(updateCurrentUserProfile).mockImplementation(async (_token, changes) => { Object.assign(server, changes); return null as never; });
+});
+
+async function finishOffline() {
+  const view = await render(app());
+  await press('Login');
+  await expectState('Server/false/sent');
+  mockOffline = true;
+  await view.rerender(app());
+  await press('Name');
+  await press('Complete');
+  await expectState('Fuchs/true/pending');
+  expect(updateCurrentUserOnboardingCompleted).not.toHaveBeenCalled();
+  return view;
+}
+
+test('an onboarding finished offline survives a restart and is sent once the connection is back', async () => {
+  const first = await finishOffline();
+  await first.unmount();
+  const view = await render(app());
+  await expectState('Fuchs/true/pending');
+  seen = [];
+  mockOffline = false;
+  await view.rerender(app());
+  await expectState('Fuchs/true/sent');
+  expect(server).toMatchObject({ name: 'Fuchs', onboardingCompleted: true });
+  expect(await pendingKeys()).toEqual([]);
+  // The unfinished profile of the server must not show up while everything is being sent.
+  expect(seen.filter((state) => !state.startsWith('Fuchs/true'))).toEqual([]);
+});
+
+test('a failed transfer keeps everything for the next attempt', async () => {
+  const view = await finishOffline();
+  jest.mocked(updateCurrentUserProfile).mockRejectedValueOnce(new TypeError('Network request failed'));
+  mockOffline = false;
+  await view.rerender(app());
+  await waitFor(() => expect(updateCurrentUserProfile).toHaveBeenCalledTimes(1));
+  await expectState('Fuchs/true/pending');
+  expect(await pendingKeys()).toHaveLength(1);
+});
+
+test('a name the server refuses is dropped with a note, the onboarding stays finished', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const view = await finishOffline();
+  jest.mocked(updateCurrentUserProfile).mockRejectedValue(new HttpStatusError(400, 'refused'));
+  mockOffline = false;
+  await view.rerender(app());
+  await expectState('Server/true/sent');
+  expect(alert).toHaveBeenCalledTimes(1);
+  alert.mockRestore();
+});
+
+test('losing the connection while finishing counts as finished', async () => {
+  await render(app());
+  await press('Login');
+  await expectState('Server/false/sent');
+  jest.mocked(updateCurrentUserOnboardingCompleted).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  await press('Complete');
+  await expectState('Server/true/sent');
+});
+
+test('signing out removes what was not sent', async () => {
+  await finishOffline();
+  await press('Logout');
+  await act(async () => {});
+  expect(await pendingKeys()).toEqual([]);
+});

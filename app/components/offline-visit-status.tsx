@@ -17,6 +17,7 @@ import { WindowInsetsContext } from '@/lib/window-insets';
 type Props = React.PropsWithChildren<{
   entries: readonly OfflineVisit[];
   noteEntries?: readonly OfflineNote[];
+  profilePending?: boolean;
   syncing: boolean;
   isOffline: boolean;
   storageError: string | null;
@@ -31,14 +32,14 @@ type Props = React.PropsWithChildren<{
 }>;
 
 // Shared production view, also used by the reproducible browser preview.
-export function OfflineVisitStatusContent({ entries, noteEntries = [], syncing, isOffline, storageError, noteStorageError,
+export function OfflineVisitStatusContent({ entries, noteEntries = [], profilePending = false, syncing, isOffline, storageError, noteStorageError,
   visible = true, topInset = 0, bottomInset = 0, onRetry, onDiscard, onOpenNote, scope, children }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [retryMessage, setRetryMessage] = useState<string | null>(null);
   const offlineRef = useRef(isOffline);
   offlineRef.current = isOffline;
-  const count = entries.length + noteEntries.length;
+  const count = entries.length + noteEntries.length + Number(profilePending);
   const failedCount = entries.filter((entry) => entry.status === 'failed').length;
   const hasProblem = Boolean(storageError || noteStorageError || failedCount || noteEntries.some((e) => e.status !== 'pending'));
   const showStatus = visible && (isOffline || count > 0 || hasProblem);
@@ -78,7 +79,7 @@ export function OfflineVisitStatusContent({ entries, noteEntries = [], syncing, 
               <Feather name={isOffline ? 'cloud-off' : 'refresh-cw'} color={AppColors.primary} size={22} />
               <View style={styles.connectionCopy}>
                 <Text style={styles.rowTitle}>{isOffline ? 'Keine Internetverbindung' : busy ? 'Synchronisierung läuft …' : 'Internetverbindung vorhanden'}</Text>
-                <Text style={styles.copy}>{isOffline ? 'Gespeicherte Änderungen bleiben erhalten und werden bei Verbindung synchronisiert.' : 'Ausstehende Besuche und Notizen werden automatisch übertragen.'}</Text>
+                <Text style={styles.copy}>{isOffline ? 'Gespeicherte Änderungen bleiben erhalten und werden bei Verbindung synchronisiert.' : 'Ausstehende Änderungen werden automatisch übertragen.'}</Text>
               </View>
             </View>
             {storageError || noteStorageError ? <>
@@ -87,6 +88,13 @@ export function OfflineVisitStatusContent({ entries, noteEntries = [], syncing, 
               {noteStorageError ? <Text selectable style={styles.error}>{noteStorageError}</Text> : null}
             </> : null}
             {failedCount > 0 ? <Text accessibilityRole="alert" style={styles.error}>Einige Besuche wurden vom Server nicht angenommen. Sie bleiben gespeichert. Bitte erneut versuchen oder nach Prüfung verwerfen.</Text> : null}
+            {profilePending ? <View style={styles.row}>
+              <Feather name="user" size={22} color={AppColors.primary} />
+              <View style={styles.connectionCopy}>
+                <Text style={styles.rowTitle}>Dein Profil</Text>
+                <Text style={styles.saved}>Übertragung ausstehend</Text>
+              </View>
+            </View> : null}
             {entries.map((entry) => <View key={entry.id} style={styles.row}>
               <Feather name="map-pin" size={22} color={AppColors.primary} />
               <View style={styles.connectionCopy}>
@@ -126,11 +134,12 @@ export function OfflineVisitStatusContent({ entries, noteEntries = [], syncing, 
 export function OfflineVisitStatus({ children }: React.PropsWithChildren) {
   const visits = useOfflineVisits();
   const notes = useOfflineNotes();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, pendingProfile, sendPendingProfile } = useAuth();
+  const profilePending = !!pendingProfile;
   const { isOffline, isReady } = useConnectivity();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const count = visits.entries.length + notes.entries.length;
+  const count = visits.entries.length + notes.entries.length + Number(profilePending);
   // Successful online uploads should finish quietly. Show prolonged pending work,
   // offline work and errors, rather than flashing a banner for every online stamp.
   const [waiting, setWaiting] = useState(false);
@@ -142,11 +151,11 @@ export function OfflineVisitStatus({ children }: React.PropsWithChildren) {
   }, [count, isOffline, isAuthenticated]);
   const hasProblem = Boolean(visits.storageError || notes.storageError || visits.entries.some((e) => e.status === 'failed') || notes.entries.some((e) => e.status !== 'pending'));
   const visible = isAuthenticated && isReady !== false && (isOffline || waiting || hasProblem);
-  return <OfflineVisitStatusContent entries={visits.entries} noteEntries={notes.entries} syncing={visits.syncing || notes.syncing}
+  return <OfflineVisitStatusContent entries={visits.entries} noteEntries={notes.entries} profilePending={profilePending} syncing={visits.syncing || notes.syncing}
     storageError={visits.storageError} noteStorageError={notes.storageError} isOffline={isOffline} visible={visible}
     topInset={insets.top} bottomInset={insets.bottom}
     scope={`${isAuthenticated}:${visits.userId ?? ''}`}
-    onRetry={async () => { await Promise.all([visits.isNative ? visits.retry() : undefined, notes.isNative ? notes.retry() : undefined]); }}
+    onRetry={async () => { await Promise.all([visits.isNative ? visits.retry() : undefined, notes.isNative ? notes.retry() : undefined, sendPendingProfile?.()]); }}
     onOpenNote={(id) => router.push(`/stamps/${encodeURIComponent(id)}` as never)}
     onDiscard={(id) => Alert.alert('Lokalen Besuch verwerfen?', 'Dieser nicht übertragene Besuch wird nur von diesem Gerät entfernt.', [
       { text: 'Abbrechen', style: 'cancel' },
