@@ -47,7 +47,7 @@ export function UncollectedStampArtwork({
   );
 
   useEffect(() => {
-    if (Platform.OS === 'web') return;
+    if (Platform.OS === 'web' || uri.startsWith('file://')) return;
     let active = true;
 
     // SVG's Android image loader does not forward authorization headers.
@@ -87,7 +87,7 @@ export function UncollectedStampArtwork({
 
   const filteredSource = Platform.OS === 'web'
     ? (useWebFallback ? fallbackSource : source)
-    : cachedImage?.originalUri === uri ? { uri: cachedImage.uri } : null;
+    : uri.startsWith('file://') ? { uri } : cachedImage?.originalUri === uri ? { uri: cachedImage.uri } : null;
 
   return filteredSource ? (
     <FilterImage

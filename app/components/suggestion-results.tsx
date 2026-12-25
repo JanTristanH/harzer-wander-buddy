@@ -1,5 +1,6 @@
+import { useSteadyConnectivity } from "@/lib/connectivity";
 import Feather from "@expo/vector-icons/Feather";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import React from "react";
 import { Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -38,6 +39,7 @@ export function SuggestionResults({
   onParameters,
   fromOnboarding = false,
   autoSave = false,
+  onLeave: leaveFlow,
   onFinish,
   providerStarted = null,
   onProviderStarted,
@@ -51,15 +53,19 @@ export function SuggestionResults({
   fromOnboarding?: boolean;
   // Saves the shown round once, e.g. after a guest signed in to save it.
   autoSave?: boolean;
-  // Where to continue after saving; the tour list by default.
-  onFinish?: (saved: boolean) => void;
+  // Opens another screen in place of this one; the planner also closes its flow underneath.
+  onLeave?: (href: Href) => void;
+  // Where to continue after saving or skipping; the tour list by default.
+  onFinish?: () => void;
   // A social sign-in started from the dialog. The screen owns it and routes on,
   // because signing in clears the suggestions and unmounts this view.
   providerStarted?: GuestSignIn | null;
   onProviderStarted?: (reason: GuestSignIn | null) => void;
 }) {
   const router = useRouter();
+  const onLeave = leaveFlow ?? router.replace;
   const { save } = useTourSuggestions();
+  const { confirmedOffline } = useSteadyConnectivity();
   const { canPerformWrites, isAuthenticated, isLoading, authError, loginWithProvider } = useAuth();
   const providers = appConfig.authMode === "sso" ? appConfig.supabaseOAuthProviders : [];
   // A guest's round from the onboarding is saved after signing in; it is kept until then.
@@ -68,30 +74,32 @@ export function SuggestionResults({
     guest
       ? router.replace("/onboarding" as never)
       : onFinish
-        ? onFinish(!!savedId)
-        : router.replace("/tours" as never);
+        ? onFinish()
+        : onLeave("/tours");
   const skipSaving = async () => {
     if (guest) return setAskAccount("skip");
-    if (onFinish) onFinish(false);
-    else router.replace("/(tabs)" as never);
+    if (onFinish) onFinish();
+    else onLeave("/(tabs)");
   };
   // Why a guest is asked for an account: to save the round, or after skipping it.
   const [askAccount, setAskAccount] = React.useState<GuestSignIn | null>(null);
-  const { data: points = [] } = usePointsOfInterestQuery();
+  const { data: points = [], isPending: loadingPoints } = usePointsOfInterestQuery();
   const route = suggestions.results[index];
+  const waitingForName = !route?.suggestedName && loadingPoints;
+  const name = route ? routeName(route, points) : "";
   const savedId = route ? suggestions.savedTourIds[route.id] : undefined;
   const autoSaved = React.useRef(false);
   React.useEffect(() => {
-    if (!autoSave || guest || !route || savedId || !canPerformWrites || autoSaved.current) return;
+    if (!autoSave || waitingForName || guest || !route || savedId || !canPerformWrites || autoSaved.current) return;
     autoSaved.current = true;
     void save
       .mutateAsync({
         route,
-        name: routeName(route, points, index),
+        name,
         sessionId: suggestions.sessionId,
       })
       .catch(() => {});
-  }, [autoSave, canPerformWrites, guest, index, points, route, save, savedId, suggestions.sessionId]);
+  }, [autoSave, canPerformWrites, guest, name, route, save, savedId, suggestions.sessionId, waitingForName]);
   if (!route) return null;
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
@@ -140,7 +148,7 @@ export function SuggestionResults({
                 : "Als Tour speichern"
           }
           busy={save.isPending}
-          disabled={!guest && !savedId && !canPerformWrites}
+          disabled={!savedId && (waitingForName || (!guest && !canPerformWrites))}
           error={
             save.error
               ? "Die Tour konnte nicht gespeichert werden. Bitte versuche es erneut."
@@ -154,10 +162,12 @@ export function SuggestionResults({
                 ? () => void skipSaving()
                 : onParameters
           }
+          parametersDisabled={!fromOnboarding && confirmedOffline}
           parametersLabel={fromOnboarding ? "Keine Tour speichern" : undefined}
           secondaryLabel="Tour bearbeiten"
           onSecondary={
-            savedId
+            // A new account finishes its onboarding first; the editor would only lead back there.
+            savedId && !onFinish
               ? () =>
                   router.push({
                     pathname: "/tours/[id]",
@@ -171,7 +181,7 @@ export function SuggestionResults({
             void save
               .mutateAsync({
                 route,
-                name: routeName(route, points, index),
+                name,
                 sessionId: suggestions.sessionId,
               })
               .catch(() => {});
@@ -187,7 +197,7 @@ export function SuggestionResults({
               copy: "Mit einem kostenlosen Konto planst und speicherst du Touren und sammelst deine Stempel.",
               onContinueWithout: () => {
                 setAskAccount(null);
-                void discardGuestRound().finally(() => router.replace("/(tabs)" as never));
+                void discardGuestRound().finally(() => onLeave("/(tabs)"));
               },
             }
           : {})}
@@ -197,7 +207,7 @@ export function SuggestionResults({
         onProvider={(provider) => {
           const reason = askAccount ?? "save";
           // Reopens the chosen proposal after signing in.
-          const prepare = reason === "save" ? rememberGuestTourSelection(index).catch(() => {}) : Promise.resolve();
+          const prepare = reason === "save" ? rememberGuestTourSelection(index, name).catch(() => {}) : Promise.resolve();
           void prepare.finally(() => {
             onProviderStarted?.(reason);
             void loginWithProvider?.(provider);
@@ -215,7 +225,7 @@ export function SuggestionResults({
             return;
           }
           // Reopens this proposal after signing in; storage errors only lose the selection.
-          void rememberGuestTourSelection(index)
+          void rememberGuestTourSelection(index, name)
             .catch(() => {})
             .finally(() => router.push({ pathname: "/login", params: { mode, save: "1" } } as never));
         }}

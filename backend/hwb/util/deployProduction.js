@@ -1,9 +1,10 @@
 const cds = require('@sap/cds');
+const { deployDatabase, describeError } = require('./deployDatabase');
 
 // Use the installed runtime API; no global CLI or development dependencies needed.
-cds.deploy('*').to('db')
+deployDatabase()
   .finally(() => cds.db?.disconnect())
   .catch(error => {
-    console.error('Database deployment failed:', error.message);
+    console.error('Database deployment failed:', describeError(error));
     process.exitCode = 1;
   });

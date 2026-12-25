@@ -1,74 +1,100 @@
 import React from 'react';
-import { Platform, StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, StyleSheet, Switch, Text, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { PageButton, PageCard } from '@/components/page-shell';
+import { SkeletonBlock } from '@/components/skeleton';
 import { BuddyColors } from '@/constants/theme';
-import { HttpStatusError, type NewsletterConsentPlace } from '@/lib/api';
 import { useNewsletterConsent } from '@/lib/newsletter-consent';
 
 const SWITCH_LABEL = 'Newsletter per E-Mail';
 
-/** Voluntary newsletter consent. The switch only ever shows the state confirmed by the server. */
-export function NewsletterConsentCard({ place }: { place: NewsletterConsentPlace }) {
-  const { consent, isOffline, loadFailed, reload, isSaving, change, saveError, justWithdrawn } = useNewsletterConsent(place);
-  // Onboarding stays free of load errors about something optional; a failed change must stay visible.
-  if (place === 'onboarding' && !consent?.text && !saveError) return null;
+// Never shown and not the consent itself, which always comes from the server: these only reserve
+// the height the loaded card needs at the current width and font size.
+const RESERVED_STATUS = 'Zugestimmt am 30. September 2026';
+const RESERVED_TEXT = 'Ja, Harzer Wanderbuddy darf mir den Newsletter mit Informationen und Werbung zur App per E-Mail an vorname.nachname@beispiel-adresse.de schicken. Meine Einwilligung ist freiwillig und keine Voraussetzung für die Nutzung der App. Ich kann sie jederzeit in meinem Profil unter „Einstellungen“ oder per E-Mail an info@harzer-wander-buddy.de widerrufen.';
+
+/** Takes at least the height of `reserve`, so its content can change without moving the page. */
+function Reserved({ reserve, style, children }: React.PropsWithChildren<{ reserve: string; style: StyleProp<TextStyle> }>) {
+  return (
+    <View style={styles.reserved}>
+      <Text accessibilityElementsHidden aria-hidden importantForAccessibility="no" style={[style, styles.reserve]}>{reserve}</Text>
+      <View style={styles.overReserve}>{children}</View>
+    </View>
+  );
+}
+
+/** Voluntary newsletter consent in the profile. The switch only ever shows the state confirmed by the server. */
+export function NewsletterConsentCard() {
+  const { consent, text, isOffline, loadFailed, reload, isSaving, change, saveError, justWithdrawn } = useNewsletterConsent('profile');
+  const isLoading = !consent && !isOffline && !loadFailed;
 
   const status = isSaving
     ? 'Wird gespeichert…'
     : consent?.granted
       ? `Zugestimmt am ${new Date(consent.grantedAt ?? '').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}`
-      : justWithdrawn && !saveError ? 'Deine Einwilligung ist widerrufen.' : 'Freiwillig';
+      : justWithdrawn && !saveError ? 'Deine Einwilligung ist widerrufen.'
+      : isLoading ? 'Wird geladen…' : 'Freiwillig';
 
   return (
     <PageCard>
-      {consent?.text ? (
-        // The switch comes first so that its state is visible without scrolling.
-        <View style={styles.row}>
-          <View style={styles.labels}>
-            <Text style={styles.label}>{SWITCH_LABEL}</Text>
+      {/* The switch comes first so that its state is visible without scrolling. */}
+      <View style={styles.row}>
+        <View style={styles.labels}>
+          <Text style={styles.label}>{SWITCH_LABEL}</Text>
+          <Reserved reserve={RESERVED_STATUS} style={styles.hint}>
             <Text accessibilityLiveRegion="polite" style={styles.hint}>{status}</Text>
-          </View>
-          <Switch
-            accessibilityLabel={SWITCH_LABEL}
-            disabled={isSaving}
-            onValueChange={change}
-            thumbColor={BuddyColors.onPrimary}
-            trackColor={{ false: BuddyColors.inputBorderStrong, true: BuddyColors.primary }}
-            value={consent.granted}
-            // react-native-web draws a small switch and its own thumb color while on.
-            {...(Platform.OS === 'web' ? { activeThumbColor: BuddyColors.onPrimary, style: styles.webSwitch } : {})}
-          />
+          </Reserved>
         </View>
-      ) : <Text accessibilityRole="header" style={styles.title}>Newsletter (freiwillig)</Text>}
+        <View style={styles.switchSlot}>
+          {consent?.text ? (
+            <Switch
+              accessibilityLabel={SWITCH_LABEL}
+              disabled={isSaving}
+              onValueChange={(granted) => void change(granted)}
+              thumbColor={BuddyColors.onPrimary}
+              trackColor={{ false: BuddyColors.inputBorderStrong, true: BuddyColors.primary }}
+              value={consent.granted}
+              // react-native-web draws a small switch and its own thumb color while on.
+              {...(Platform.OS === 'web' ? { activeThumbColor: BuddyColors.onPrimary, style: styles.webSwitch } : {})}
+            />
+          ) : null}
+        </View>
+      </View>
       {saveError ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {saveError instanceof HttpStatusError && saveError.status === 409
-            ? saveError.message
-            : consent
-              ? 'Deine Änderung wurde nicht gespeichert. Bitte versuche es noch einmal.'
-              : 'Deine Änderung wurde nicht bestätigt. Bitte prüfe die Einstellung noch einmal.'}
-        </Text>
+        <Text accessibilityRole="alert" style={styles.error}>{saveError}</Text>
       ) : null}
-      <Text style={styles.text}>
-        {consent?.text ? consent.text
-          : isOffline ? 'Deine Einstellung zum Newsletter siehst und änderst du mit einer Internetverbindung.'
-          : loadFailed ? 'Deine Einstellung zum Newsletter konnte nicht geladen werden.'
-          : consent ? 'Für dein Konto ist keine E-Mail-Adresse hinterlegt.'
-          : 'Deine Einstellung wird geladen…'}
-      </Text>
-      {loadFailed ? <PageButton label="Erneut laden" onPress={reload} variant="secondary" /> : null}
+      <Reserved reserve={RESERVED_TEXT} style={styles.text}>
+        {isLoading && !text ? (
+          <View style={styles.loading}>
+            <SkeletonBlock />
+            <SkeletonBlock />
+            <SkeletonBlock width="70%" />
+          </View>
+        ) : (
+          <Text style={styles.text}>
+            {isOffline ? 'Deine Einstellung zum Newsletter siehst und änderst du mit einer Internetverbindung.'
+              : loadFailed ? 'Deine Einstellung zum Newsletter konnte nicht geladen werden.'
+              : text ?? 'Für dein Konto ist keine E-Mail-Adresse hinterlegt.'}
+          </Text>
+        )}
+        {loadFailed ? <PageButton label="Erneut laden" onPress={reload} variant="secondary" /> : null}
+      </Reserved>
     </PageCard>
   );
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 16, lineHeight: 20, fontWeight: '700', color: '#263127' },
   text: { fontSize: 14, lineHeight: 21, color: BuddyColors.body },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 48 },
   labels: { flex: 1 },
   label: { fontSize: 15, lineHeight: 21, fontWeight: '600', color: BuddyColors.titleText },
+  // Fits the switch of every platform.
+  switchSlot: { width: 64, minHeight: 48, alignItems: 'flex-end', justifyContent: 'center' },
   webSwitch: { width: 56, height: 28 },
   hint: { fontSize: 13, lineHeight: 20, color: BuddyColors.hint },
   error: { fontSize: 13, lineHeight: 20, color: BuddyColors.error },
+  reserved: { flexDirection: 'row', alignItems: 'flex-start' },
+  reserve: { width: '100%', flexShrink: 0, opacity: 0, userSelect: 'none' },
+  overReserve: { width: '100%', flexShrink: 0, marginLeft: '-100%', gap: 16 },
+  loading: { gap: 10, paddingTop: 4 },
 });

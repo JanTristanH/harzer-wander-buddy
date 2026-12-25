@@ -1,5 +1,6 @@
 const { regularStampKeys, indexTourStampProgress, summarizeTourStamps } = require('./tour-stamp-counts');
-const { primaryVisits, primaryBookletIds, otherBookletVisitIds } = require('./stamp-booklets');
+const { primaryVisits, primaryBookletIds, otherBookletVisitIds, resolveGroupMembers, visibleGroupMemberIds,
+  groupBookletVisits } = require('./stamp-booklets');
 const cds = require('@sap/cds/lib')
 const {
   v4: uuidv4,
@@ -358,7 +359,7 @@ async function onTourRead(req, next) {
   // Group progress is visit data: keep only the current user and mutual friends.
   const groupUserIds =
     groupFilterStampings && groupFilterStampings.trim().length > 0
-      ? await require('./community-safety').visibleStampingOwnerIds(req, groupFilterStampings.split(','))
+      ? await visibleGroupMemberIds(req, groupFilterStampings.split(','))
       : [req.user.id];
 
   await ensureTourPreviews(db, tours);
@@ -408,7 +409,7 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
     ? await SELECT.distinct.from(db.Stampings).columns('createdBy', 'stamp_ID')
       .where(primaryVisits({ createdBy: { in: users }, stamp_ID: { '!=': null } }))
     : [];
-  const stampProgress = indexTourStampProgress(stampBoxes, visits);
+  const stampProgress = indexTourStampProgress(stampBoxes, visits.concat(await groupBookletVisits(groupUserIds)));
 
   // Fetch all links and small edge metadata once per page, rather than per tour.
   const tourIds = tours.map(tour => tour.ID).filter(Boolean);
@@ -505,7 +506,7 @@ async function onStampboxesRead(req, next) {
     // Group progress is visit data: keep only the current user and mutual friends.
     groupUserIds =
       groupFilterStampings && groupFilterStampings.trim().length > 0
-        ? await require('./community-safety').visibleStampingOwnerIds(req, groupFilterStampings.split(','))
+        ? await visibleGroupMemberIds(req, groupFilterStampings.split(','))
         : [req.user.id];
   }
 
@@ -521,7 +522,7 @@ async function onStampboxesRead(req, next) {
         .where(where)
         .groupBy('stamp_ID', 'createdBy')
       : await SELECT.distinct.from(db.Stampings).columns('stamp_ID', 'createdBy').where(where);
-    for (const stamping of aStampings) {
+    for (const stamping of aStampings.concat(await groupBookletVisits(groupUserIds))) {
       if (!usersByStamp.has(stamping.stamp_ID)) usersByStamp.set(stamping.stamp_ID, new Set());
       usersByStamp.get(stamping.stamp_ID).add(stamping.createdBy);
       stampedUserIdSet.add(stamping.createdBy);
@@ -1166,10 +1167,15 @@ async function calculateHikingRoute(req) {
     ...(params.groupFilterStampings || '').split(',').map(id => id.trim()).filter(Boolean)
   ])];
   if (requestedGroupUserIds.length > 20) return req.reject(400, 'A group can contain at most 20 people.');
-  const groupUserIds = requestedGroupUserIds.length > 1
-    ? await require('./community-safety').visibleUserIds(req, requestedGroupUserIds)
-    : requestedGroupUserIds;
-  const friendIds = groupUserIds.filter(id => id !== req.user.id);
+  let groupUserIds = requestedGroupUserIds;
+  let friendIds = [];
+  if (requestedGroupUserIds.length > 1) {
+    const members = (await resolveGroupMembers(cds.tx(req), requestedGroupUserIds)).filter(member => member.owner);
+    const visible = new Set(await require('./community-safety').visibleUserIds(req, members.map(member => member.owner)));
+    const kept = members.filter(member => visible.has(member.owner));
+    groupUserIds = kept.map(member => member.id);
+    friendIds = [...new Set(kept.map(member => member.owner))].filter(id => id !== req.user.id);
+  }
   if (friendIds.length) {
     const accepted = new Set(await require('./community-safety').mutualFriendIds(req, friendIds));
     if (friendIds.some(id => !accepted.has(id))) {
@@ -1186,8 +1192,9 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
   // Load per request: changes to the graph and different users must never share stale results.
   const { edges, stamps } = await loadRouteGraph(db);
   const regularKeys = regularStampKeys(stamps);
-  const stampings = currentUserId === GUEST_PLANNER_ID ? [] : await SELECT.from(db.Stampings)
-    .columns('stamp_ID', 'createdBy').where(primaryVisits({ createdBy: { in: groupUserIds } }));
+  const stampings = currentUserId === GUEST_PLANNER_ID ? [] : (await SELECT.from(db.Stampings)
+    .columns('stamp_ID', 'createdBy').where(primaryVisits({ createdBy: { in: groupUserIds } })))
+    .concat(await groupBookletVisits(groupUserIds));
   const parking = await determineStartingParking.call(this, params, tourAutomation.FARTHER_PARKING_LIMIT);
   const directDrives = createDirectDrives(db, edges);
   const search = tourAutomation.createRouteSearch(edges, stampings, groupUserIds, currentUserId, regularKeys);
@@ -2160,11 +2167,18 @@ async function stampForGroup(req) {
   const tx = cds.tx(req);
   const nowIso = new Date().toISOString();
 
-  const groupUserIds = Array.from(new Set(
-    (typeof sGroupUserIds === 'string' ? sGroupUserIds.split(',') : [])
-      .map(userId => userId.trim())
-      .filter(Boolean)
-  ));
+  const requestedIds = typeof sGroupUserIds === 'string' ? sGroupUserIds.split(',') : [];
+  const resolveMembers = async () => {
+    const resolved = await resolveGroupMembers(tx, requestedIds);
+    if (resolved.some(member => !member.owner)) {
+      req.reject(409, 'Ein Heft in deiner Gruppe gibt es nicht mehr. Bitte lade die Gruppe neu.');
+    }
+    return resolved;
+  };
+  // Own booklets need no permission; those of friends need the same one as the friends themselves.
+  const groupUserIds = [...new Set((await resolveMembers())
+    .filter(member => !(member.booklet && member.owner === req.user.id))
+    .map(member => member.owner))];
 
   const stampbox = await tx.run(
     SELECT.one.from(Stampboxes).columns('ID').where({ ID: sStampId })
@@ -2195,19 +2209,13 @@ async function stampForGroup(req) {
     req.reject(403, 'Not allowed to stamp for one or more requested users.');
   }
 
-  const targetUserIds = new Set(groupUserIds);
-
-  if (bStampForUser) {
-    targetUserIds.add(req.user.id);
-  }
-
-  if (targetUserIds.size === 0) {
+  if (!bStampForUser && !requestedIds.some(id => id.trim())) {
     req.reject(400, 'At least one group member or the current user is required.');
   }
 
   // Lock target profiles in a fixed order so a concurrent account takeover cannot
   // retire an ID between the permission check and the insert.
-  const lockedIds = Array.from(targetUserIds).filter(id => id !== req.user.id).sort();
+  const lockedIds = groupUserIds.filter(id => id !== req.user.id).sort();
   for (const id of lockedIds) {
     if (!await tx.run(SELECT.one.from('hwb.db.ExternalUsers').columns('ID').where({ ID: id }).forUpdate())) {
       req.reject(409, 'Ein Profil in deiner Gruppe hat sich geändert. Bitte lade die Gruppe neu.');
@@ -2221,23 +2229,30 @@ async function stampForGroup(req) {
     }
   }
 
-  // Everyone's stamp lands in their own primary booklet.
-  const primaryIds = await primaryBookletIds(tx, [...targetUserIds]);
-  const stampings = Array.from(targetUserIds, createdBy => ({
+  // People's stamps land in their primary booklet. Read again under the locks: a booklet may
+  // have been deleted or become primary in the meantime.
+  const targets = new Map((await resolveMembers()).map(member => [member.id, member]));
+  if (bStampForUser) targets.set(req.user.id, { id: req.user.id, owner: req.user.id });
+  const primaryIds = await primaryBookletIds(tx, [...new Set([...targets.values()].map(target => target.owner))]);
+  const isPerson = target => target.id === target.owner;
+  const stampings = Array.from(targets.values(), target => ({
     ID: uuidv4(),
     stamp_ID: sStampId,
-    booklet_ID: primaryIds.get(createdBy) ?? null,
-    createdBy,
+    booklet_ID: isPerson(target) ? primaryIds.get(target.owner) ?? null : target.booklet,
+    createdBy: target.owner,
     visitedAt: nowIso
   }));
+  const ownPrimary = primaryIds.get(req.user.id) ?? null;
+  const isOwnVisit = visit => visit.createdBy === req.user.id && visit.booklet_ID === ownPrimary;
 
   await tx.run(INSERT.into(Stampings).entries(stampings));
 
   if (req.event !== 'stampForGroupWithFeedback') return 'ok';
   return JSON.stringify({
     eventId: uuidv4(),
-    ownVisitIds: stampings.filter(visit => visit.createdBy === req.user.id).map(visit => visit.ID),
-    friendVisitCount: stampings.filter(visit => visit.createdBy !== req.user.id).length,
+    ownVisitIds: stampings.filter(isOwnVisit).map(visit => visit.ID),
+    // Further own booklets count here, too: they are not part of the personal progress.
+    friendVisitCount: stampings.filter(visit => !isOwnVisit(visit)).length,
   });
 }
 

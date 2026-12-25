@@ -104,17 +104,36 @@ export function routeStopAccessibilityLabel(
     .join(', ') + '. Öffnen';
 }
 
-export function routeName(
-  route: HikingRouteResult,
-  points: PointOfInterest[],
-  index = 0
-) {
-  const firstStamp = routeStops(route, points).find(
-    (point) => point.poiType === 'stamp'
-  );
-  return firstStamp
-    ? `Runde bei ${firstStamp.name}`
-    : `Stempelrunde ${index + 1}`;
+function placeName(name: string) {
+  return name.trim().replace(/\s*\(NPH\)$/i, '').trim();
+}
+
+export function routeName(route: HikingRouteResult, points: PointOfInterest[]) {
+  if (route.suggestedName) return route.suggestedName;
+
+  const stops = routeStopEntries(route, points);
+  const stamps = [...new Set(stops
+    .filter(({ point }) => point.poiType === 'stamp')
+    .map(({ point }) => placeName(point.name))
+    .filter(Boolean))];
+  const start = stops.find(({ isStart, point }) => isStart && point.poiType === 'parking');
+  const places = stamps.length > 1
+    ? [stamps[0], stamps[stamps.length - 1]]
+    : [stamps[0] || placeName(start?.point.name ?? '')].filter(Boolean);
+  const distance = route.distance && route.distance > 0 ? ` · ${formatTourDistance(route.distance)}` : '';
+  if (!places.length) return `Harzrunde${distance}`;
+
+  // Keep both landmarks and the distance within the tour editor's 120 characters.
+  const prefix = 'Runde · ';
+  const separator = ' – ';
+  const available = 120 - prefix.length - distance.length - (places.length - 1) * separator.length;
+  const labels = places.map((place, index) => {
+    const otherLength = places[1 - index]?.length ?? 0;
+    const limit = available - Math.min(otherLength, Math.ceil(available / 2));
+    return place.length <= limit ? place
+      : place.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + '…';
+  });
+  return prefix + labels.join(separator) + distance;
 }
 
 export function formatTourDuration(seconds: number | null) {

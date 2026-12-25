@@ -78,7 +78,7 @@ export function StampingSuccessCard({ feedback, friendVisitCount = 0, savedVisit
         {savedVisitCount} {savedVisitCount === 1 ? 'Besuch bestätigt.' : 'Besuche bestätigt.'}
       </Text> : null}
       {friendVisitCount > 0 ? <Text style={styles.text}>
-        {feedback?.visitCount || savedVisitCount ? 'Zusätzlich ' : ''}{friendVisitCount} {friendVisitCount === 1 ? 'Besuch für einen Freund' : 'Besuche für Freunde'} gespeichert.
+        {feedback?.visitCount || savedVisitCount ? 'Zusätzlich ' : ''}{friendVisitCount} {friendVisitCount === 1 ? 'Besuch' : 'Besuche'} für die Gruppe gespeichert.
       </Text> : null}
       {badge ? <Pressable accessibilityRole="button" onPress={onAlbum} style={styles.primary}>
         <Text style={styles.primaryText}>Abzeichen ansehen</Text>

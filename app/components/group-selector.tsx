@@ -26,6 +26,8 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
   const {
     clearGroup,
     isLoading,
+    isLoadingBooklets,
+    loadBooklets,
     members,
     selectedFriendIds,
     addFriend,
@@ -46,7 +48,7 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
     selectionCount === 0
       ? 'Wandergruppe auswählen'
       : `Wandergruppe auswählen, ${selectionCount} ${
-          selectionCount === 1 ? 'Freund ausgewählt' : 'Freunde ausgewählt'
+          selectionCount === 1 ? 'Mitglied ausgewählt' : 'Mitglieder ausgewählt'
         }`;
 
   return (
@@ -55,7 +57,7 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
         accessibilityLabel={buttonAccessibilityLabel}
         accessibilityRole="button"
         accessibilityState={{ expanded: isVisible }}
-        onPress={() => { setDraftIds([...selectedFriendIds]); setIsVisible(true); }}
+        onPress={() => { loadBooklets(); setDraftIds([...selectedFriendIds]); setIsVisible(true); }}
         style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}
         testID={testID}>
         <Feather color={AppColors.primary} name="users" size={16} />
@@ -86,7 +88,7 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
               <View style={styles.modalHeading}>
                 <Text style={styles.modalTitle}>Wandergruppe auswählen</Text>
                 <Text style={styles.modalDescription}>
-                  Wähle Freunde für gemeinsame Fortschritte aus. Du bist automatisch dabei.
+                  Wähle Freunde und weitere Hefte für gemeinsame Fortschritte aus. Du bist mit deinem Primärheft automatisch dabei.
                 </Text>
               </View>
               <Pressable
@@ -99,14 +101,14 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
               </Pressable>
             </View>
 
-            {isLoading ? (
+            {isLoading || isLoadingBooklets ? (
               <View style={styles.statusWrap} testID="group-selector-loading">
                 <ActivityIndicator color={AppColors.primary} size="small" />
-                <Text style={styles.statusText}>Freunde werden geladen …</Text>
+                <Text style={styles.statusText}>Gruppe wird geladen …</Text>
               </View>
             ) : members.length === 0 ? (
               <Text style={styles.emptyText}>
-                Du hast noch keine bestätigten Freunde für deine Wandergruppe.
+                Du hast noch keine bestätigten Freunde oder weiteren Hefte für deine Wandergruppe.
               </Text>
             ) : (
               <ScrollView
@@ -144,7 +146,7 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
                         <View style={styles.memberCopy}>
                           <Text style={styles.memberName}>{member.name}</Text>
                           <Text style={styles.memberMeta}>
-                            {member.visitedCount} Stempel · {member.completionPercent} %
+                            {member.booklet === 'own' ? 'Dein Heft · ' : member.booklet ? 'Weiteres Heft · ' : ''}{member.visitedCount} Stempel · {member.completionPercent} %
                           </Text>
                         </View>
                         <View

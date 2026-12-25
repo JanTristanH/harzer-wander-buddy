@@ -1,12 +1,18 @@
 # Newsletter-Einwilligung
 
-Stand: 23. Dezember 2026. Die App speichert nur die Einwilligung. Es gibt keinen Versand, keinen Dienst und keine Weitergabe von Adressen.
+Stand: 25. Dezember 2026. Die App speichert nur die Einwilligung. Es gibt keinen Versand, keinen Dienst und keine Weitergabe von Adressen.
 
 ## Verhalten
 
-- Onboarding im Schritt „Dein Name“ und Profil unter „Einstellungen“: derselbe Text, derselbe Schalter, nie vorausgewählt. Der Schalter steht über dem Text, im Onboarding direkt unter dem Namensfeld und im Profil als erste Einstellung. „Weiter“ funktioniert unabhängig davon.
-- Zustimmung und Widerruf werden sofort gespeichert. Der Schalter zeigt nur den vom Server bestätigten Stand; er wird nicht offline zwischengespeichert. Offline oder nach einem Ladefehler erscheint im Profil ein Hinweis statt des Schalters, im Onboarding nichts.
+- **Onboarding:** eigener Schritt vor dem Abschluss mit dem vollständigen Text, einem Link zur Datenschutzerklärung (dort steht der Verantwortliche) und den Antworten „Ja, zustimmen“ und „Nein, danke“. Beide Knöpfe sind gleich groß und gleich gefärbt, nichts ist vorausgewählt. Nur „Ja“ speichert eine Einwilligung, „Nein“ geht ohne Anfrage an den Server weiter. Passt der Text nicht auf den Bildschirm (große Schrift), wird „Ja“ erst aktiv, wenn sein Ende einmal zu sehen war; „Nein“ geht immer.
+- Der Schritt entfällt, wenn schon eine Zustimmung besteht, keine E-Mail-Adresse hinterlegt ist, das Gerät offline ist oder der Text nicht geladen werden konnte. Er hält das Onboarding nie auf. Bleibt nach „Ja“ offen, ob der Server gespeichert hat, sagt die App das und verweist auf das Profil.
+- **Profil unter „Einstellungen“:** derselbe Text mit einem Schalter als erste Einstellung. Der Schalter zeigt nur den vom Server bestätigten Stand; er wird nicht offline zwischengespeichert. Offline oder nach einem Ladefehler erscheint ein Hinweis statt des Schalters. Die Karte reserviert ihre Höhe schon beim Laden. Dafür enthält `newsletter-consent-card.tsx` einen unsichtbaren Platzhaltertext; bei einer deutlich längeren Fassung auch ihn anpassen.
+- Zustimmung und Widerruf werden sofort gespeichert.
 - Gäste sehen die Einwilligung nicht, der Server lehnt sie ab. Ohne E-Mail-Adresse im Konto ist keine Zustimmung möglich.
+
+## Warum Ja/Nein statt Kontrollkästchen
+
+Verlangt ist eine eindeutige bestätigende Handlung (Art. 4 Nr. 11 DSGVO, Erwägungsgrund 32), keine bestimmte Form. Die [Leitlinien 05/2020 des EDSA](https://www.edpb.europa.eu/node/639_de) nennen einen Bildschirm mit „Ja“- und „Nein“-Auswahl als Weg sogar zu einer ausdrücklichen Einwilligung, sofern der Text sie klar benennt (Rn. 96, Beispiel 17), und kurz davor das Drücken eines Knopfes als Bestätigung am Telefon. Dass zwei Knöpfe in einer App genügen, folgt daraus, steht dort aber nicht wörtlich. Unzulässig wäre eine Voreinstellung (EuGH, C-673/17 „Planet49“). Das ist eine eigene Einschätzung, keine Rechtsberatung. Für den Versand bleibt die Bestätigung der Adresse nötig, siehe unten.
 
 ## Nachweis
 
@@ -20,17 +26,19 @@ Zugriff haben nur `getNewsletterConsent`, `grantNewsletterConsent` und `withdraw
 
 Die Tabelle kommt neu hinzu, bestehende Tabellen bleiben unverändert.
 
-- **Supabase:** Neue Tabellen im Schema `public` können je nach Standardrechten über die Data API lesbar sein. Nach dem Deployment `backend/hwb/util/secureCapDataApi.sql` erneut anwenden und die Rechte prüfen, siehe [Rechteprüfung](data-api-access-review.md).
+- **Supabase:** Das Backend sperrt die Tabelle beim Start selbst für die Data API, siehe [automatische Absicherung](data-api-access-review.md). Danach die Meldungen `[cap-data-api]` im Log prüfen.
 - **Rollback:** Ein älteres Backend startet danach nur mit `DEPLOY_ON_START=false`, weil CAP das Entfernen der Tabelle ablehnt.
 - **Lokal:** `db.sqlite` enthält die Tabelle. Eine ältere `db.local.db` löschen, damit sie neu angelegt wird.
 
 ## Vor dem ersten Versand klären
 
+Der Einwilligungstext nennt den App-Namen, aber nicht den Verantwortlichen mit Namen. Bei der nächsten Fassung ergänzen (Erwägungsgrund 42).
+
 Eine Zustimmung gilt bisher nur als **erteilt, nicht als bestätigt**. Niemand hat geprüft, dass die Adresse der zustimmenden Person gehört.
 
-1. **Bestätigung der Adresse (Double-Opt-in):** je Zeile ergänzbar, zum Beispiel mit den Feldern `confirmedAt` und einem Hash des Bestätigungstokens. Bestehende Zeilen bleiben dabei unbestätigt. Entscheiden, wie bereits Zustimmende um Bestätigung gebeten werden dürfen.
+1. **Bestätigung der Adresse (Double-Opt-in):** je Zeile ergänzbar, zum Beispiel mit den Feldern `confirmedAt` und einem Hash des Bestätigungstokens. Bestehende Zeilen bleiben dabei unbestätigt. Entscheiden, wie bereits Zustimmende um Bestätigung gebeten werden dürfen: Eine nachträgliche Bestätigungsmail kann selbst als unerlaubte Werbung gelten. Sehr alte, nie genutzte Zustimmungen vorher rechtlich prüfen lassen.
 2. **Versanddienst:** auswählen, Auftragsverarbeitung, Region und Drittlandübermittlung klären, Datenschutzerklärung und Store-Angaben ergänzen.
 3. **Empfänger:** ausschließlich Zeilen ohne `withdrawnAt` und mit Bestätigung, an die Adresse der Zeile. Direkt vor jedem Versand prüfen. Widerruf und Kontolöschung müssen auch beim Dienst wirken.
 4. **Abmeldung in jeder E-Mail:** ohne Anmeldung nutzbar und als Widerruf gespeichert. Der Ort braucht dafür einen neuen Wert. Bis dahin per E-Mail eingehende Widerrufe manuell eintragen.
-5. **Text:** Inhalte und Häufigkeit festlegen. Geht der Newsletter über Informationen und Werbung zur App hinaus, ist eine neue Zustimmung nötig.
+5. **Text:** Inhalte und Häufigkeit festlegen. Geht der Newsletter über Informationen und Werbung zur App hinaus, ist eine neue Zustimmung nötig, ebenso für das Auswerten von Öffnungen oder Klicks.
 6. **Aufbewahrung nach Widerruf:** derzeit bis zur Kontolöschung. Eine kürzere Frist prüfen; nach der Kontolöschung gibt es keinen Nachweis mehr.

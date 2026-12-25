@@ -16,8 +16,8 @@ jest.mock('@/lib/api', () => ({
 const off = { granted: false, grantedAt: null, email: 'a@example.com', textVersion: 'v1', text: 'Einwilligung an a@example.com' };
 const on = { ...off, granted: true, grantedAt: '2026-12-22T12:00:00.000Z' };
 let client: QueryClient;
-const show = (place: 'onboarding' | 'profile' = 'profile') => render(
-  <QueryClientProvider client={client}><NewsletterConsentCard place={place} /></QueryClientProvider>
+const show = () => render(
+  <QueryClientProvider client={client}><NewsletterConsentCard /></QueryClientProvider>
 );
 const toggle = () => screen.findByRole('switch', { name: 'Newsletter per E-Mail' });
 
@@ -63,17 +63,17 @@ test('a failed withdrawal keeps showing the consent; a lost response shows what 
   expect(screen.queryByText(/nicht gespeichert/)).toBeNull();
 });
 
-test('onboarding keeps a failed withdrawal visible when the state cannot be reloaded', async () => {
+test('keeps a failed withdrawal visible when the state cannot be reloaded', async () => {
   jest.mocked(fetchNewsletterConsent).mockResolvedValueOnce(on).mockRejectedValue(new TypeError('Failed to fetch'));
   jest.mocked(withdrawNewsletterConsent).mockRejectedValue(new TypeError('Failed to fetch'));
-  await show('onboarding');
+  await show();
   await fireEvent(await toggle(), 'valueChange', false);
   await screen.findByText('Erneut laden');
   expect(screen.getByText(/Änderung wurde nicht bestätigt/)).toBeTruthy();
   expect(screen.queryByRole('switch')).toBeNull();
 });
 
-test('without a confirmed state there is no switch, and onboarding stays quiet', async () => {
+test('without a confirmed state there is no switch', async () => {
   jest.mocked(fetchNewsletterConsent).mockRejectedValue(new Error('500'));
   const failed = await show();
   await screen.findByText('Erneut laden');
@@ -81,13 +81,9 @@ test('without a confirmed state there is no switch, and onboarding stays quiet',
   await failed.unmount();
 
   mockAuth.isOffline = true;
-  const offline = await show();
+  await show();
   expect(screen.getByText(/mit einer Internetverbindung/)).toBeTruthy();
   expect(screen.queryByRole('switch')).toBeNull();
-  await offline.unmount();
-
-  await show('onboarding');
-  expect(screen.queryByText('Newsletter (freiwillig)')).toBeNull();
 });
 
 test('the consent is never written to the offline cache', async () => {

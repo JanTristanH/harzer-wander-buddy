@@ -29,7 +29,6 @@ type Props = {
   points: PointOfInterest[];
   title?: string;
   creator?: TourCreator;
-  creatorPicture?: string;
   index?: number;
   total?: number;
   onSelect?: (index: number) => void;
@@ -40,6 +39,7 @@ type Props = {
   error?: string;
   notification?: string;
   onParameters?: () => void;
+  parametersDisabled?: boolean;
   parametersLabel?: string;
   description?: string;
   secondaryLabel?: string;
@@ -47,8 +47,8 @@ type Props = {
 };
 
 export function TourExperience({
-  route, points, title, creator, creatorPicture, index = 0, total = 1, onSelect, primaryLabel, onPrimary,
-  busy, disabled, error, notification, onParameters, parametersLabel = 'Parameter ändern',
+  route, points, title, creator, index = 0, total = 1, onSelect, primaryLabel, onPrimary,
+  busy, disabled, error, notification, onParameters, parametersDisabled, parametersLabel = 'Parameter ändern',
   secondaryLabel, onSecondary, description,
 }: Props) {
   const router = useRouter();
@@ -83,11 +83,11 @@ export function TourExperience({
       summary={(compact) => (
         <>
           <Text accessibilityRole="header" numberOfLines={compact ? 1 : 2} style={[styles.title, compact && styles.titleCompact]}>
-            {title || routeName(route, points, index)}
+            {title || routeName(route, points)}
           </Text>
           {creator && (
             <View style={styles.creator}>
-              <FriendAvatar image={creatorPicture} name={creator.name} index={0} size={28} radius={14} testID="tour-creator-avatar" />
+              <FriendAvatar image={creator.picture} name={creator.name} index={0} size={28} radius={14} testID="tour-creator-avatar" />
               <TourCreatorName creator={creator} style={styles.creatorName} />
             </View>
           )}
@@ -111,7 +111,7 @@ export function TourExperience({
           {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           <PlannerButton title={primaryLabel} onPress={onPrimary} disabled={disabled || busy} loading={busy} />
           {onSecondary && <FooterLink label={secondaryLabel} onPress={onSecondary} />}
-          {onParameters && <FooterLink label={parametersLabel} onPress={onParameters} />}
+          {onParameters && <FooterLink label={parametersDisabled ? parametersLabel + ' · Nur mit Internetverbindung' : parametersLabel} disabled={parametersDisabled} onPress={onParameters} />}
         </>
       )}>
       <Text style={styles.details}>
@@ -145,7 +145,7 @@ export function TourExperience({
       )}
       {group && (
         <Text style={[styles.body, styles.group]}>
-          {route.newStampCountForUser ?? 0} neue Stempel für dich · {route.groupSize} Personen
+          {route.newStampCountForUser ?? 0} neue Stempel für dich · {route.groupSize} in der Gruppe
         </Text>
       )}
     </TourSheet>
@@ -167,9 +167,9 @@ function PagerButton({ label, symbol, disabled, onPress }: {
   );
 }
 
-function FooterLink({ label, onPress }: { label?: string; onPress: () => void }) {
+function FooterLink({ label, onPress, disabled = false }: { label?: string; disabled?: boolean; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.link}>
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} accessibilityState={{ disabled }} style={[styles.link, disabled && { opacity: 0.5 }]}>
       <Text style={styles.linkLabel}>{label}</Text>
     </Pressable>
   );

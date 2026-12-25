@@ -19,6 +19,7 @@ import { useOfflineVisits } from '@/lib/offline-visits';
 import { clearVerifiedAuthScopes } from '@/lib/odata-etag-cache';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { clearPersistedQueryCache } from '@/lib/query-persistence';
+import { resetTo } from '@/lib/reset-navigation';
 import { GrainOverlay } from '@/components/page-shell';
 
 const buddyCelebrating = require('@/assets/images/buddy/stamp-success-badge.png');
@@ -166,7 +167,7 @@ export default function AccountLinkScreen() {
         </Text>
         <Button
           label="Weiter wandern"
-          onPress={() => router.replace((linked.onboardingCompleted ? '/(tabs)' : '/onboarding') as never)}
+          onPress={() => resetTo(router, (linked.onboardingCompleted ? '/(tabs)' : '/onboarding') as never)}
           variant="primary"
         />
       </>

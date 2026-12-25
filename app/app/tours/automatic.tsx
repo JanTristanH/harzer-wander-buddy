@@ -1,10 +1,11 @@
+import { useSteadyConnectivity } from '@/lib/connectivity';
 import { useIsFocused } from 'expo-router/react-navigation';
 import { IconSwap } from '@/components/ui/feedback';
 import { Expandable, useStepMotion } from '@/components/ui/motion';
 import Feather from '@expo/vector-icons/Feather';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Location from 'expo-location';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -24,6 +25,7 @@ import {
   type ViewInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useStepBack } from '@/hooks/use-step-back';
 import { useKeyboardHeight } from '@/components/keyboard-viewport';
 import { ParkingMap } from '@/components/parking-map';
 import { TimeDial } from '@/components/time-dial';
@@ -45,6 +47,7 @@ import { HikingStyleChoices } from '@/components/onboarding-plan';
 import { hikingStyleIds, hikingStyles, type HikingStyle } from '@/lib/onboarding-plan';
 import { buildParkingSuggestions, describeParkingLocation, filterParkingSuggestions, parkingLabel } from '@/lib/parking-suggestions';
 import { usePointsOfInterestQuery } from '@/lib/queries';
+import { resetTo } from '@/lib/reset-navigation';
 import { validateTimeBudget } from '@/lib/tour-automation';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { BuddyBackdrop } from '@/components/page-shell';
@@ -69,6 +72,7 @@ async function readKnownPosition(): Promise<Coordinate | null> {
 }
 
 export default function AutomaticTourScreen() {
+  const { confirmedOffline } = useSteadyConnectivity();
   const router = useRouter();
   const { onboarding, resume, autosave } = useLocalSearchParams<{ onboarding?: string; resume?: string; autosave?: string }>();
   const { isAuthenticated, canPerformWrites, isOffline, hasCompletedOnboarding, authError } = useAuth();
@@ -76,21 +80,35 @@ export default function AutomaticTourScreen() {
   // and skips the group question; guests may plan there too, saving needs an account.
   const fromOnboarding = onboarding === '1';
   const guest = !isAuthenticated && fromOnboarding;
+  const { suggestions, generation } = useTourSuggestions();
   const stepLabels = fromOnboarding
     ? ['Start', 'Wandertyp', 'Vorschläge']
     : ['Start', 'Zeit', 'Für wen', 'Vorschläge'];
   const resultStep = stepLabels.length;
+  const leave = (href: Href) => {
+    disableStepBack();
+    resetTo(router, href);
+  };
+  // New accounts set up their profile afterwards. Any saved proposal counts, not only the shown one.
+  const continueOnboarding = fromOnboarding && isAuthenticated && !hasCompletedOnboarding
+    ? () => leave({ pathname: '/onboarding', params: {
+        profile: Object.keys(suggestions?.savedTourIds ?? {}).length ? 'saved' : '1',
+      } })
+    : undefined;
   const closePlanner = () => {
     // Guests return to the sample round they came from.
-    if (guest) { if (router.canGoBack()) router.back(); else router.replace('/onboarding'); }
-    else if (fromOnboarding || !router.canGoBack()) router.replace('/(tabs)/tours');
+    if (guest) {
+      disableStepBack();
+      if (router.canGoBack()) router.back(); else router.replace('/onboarding');
+    }
+    else if (continueOnboarding) continueOnboarding();
+    else if (fromOnboarding || !router.canGoBack()) leave('/(tabs)/tours');
     else router.back();
   };
   const colors = usePlannerColors();
   const group = useHikingGroup();
   const { data: points = NO_POINTS, isPending: pointsPending } =
     usePointsOfInterestQuery();
-  const { suggestions, generation } = useTourSuggestions();
   const focused = useIsFocused();
   const [planning, setPlanning] = useState<'idle' | 'pending' | 'ready'>('idle');
   const busy = generation.isPending || planning !== 'idle';
@@ -114,6 +132,11 @@ export default function AutomaticTourScreen() {
 
   // Returning from the sign-in shows the round planned as a guest again.
   const [step, setStep] = useState(() => resume === '1' && suggestions?.results.length ? resultStep : 1);
+  const disableStepBack = useStepBack(fromOnboarding && (step > 1 || busy || !!continueOnboarding), () => {
+    if (busy) setPlanning('idle');
+    else if (step > 1) setStep(step - 1);
+    else closePlanner();
+  });
   const scrollRef = React.useRef<ScrollViewInstance>(null);
   const contentRef = React.useRef<ViewInstance>(null);
   const searchRef = React.useRef<TextInputInstance>(null);
@@ -245,8 +268,12 @@ export default function AutomaticTourScreen() {
       setLocating(false);
     }
   };
+  // canPerformWrites also drops during brief outages. Keep the UI steady while
+  // the mutation independently enforces the current connection and session.
+  const calculationDisabled = confirmedOffline || (!guest && !isOffline && !canPerformWrites);
   const generate = async (ensure = false) => {
     if (
+      calculationDisabled ||
       busy ||
       !start ||
       !validBudget ||
@@ -297,7 +324,7 @@ export default function AutomaticTourScreen() {
   const planStatus = (
     <>
       {fromOnboarding && !style ? null : (
-        <Text style={[styles.note, bodyStyle]}>{`${fromOnboarding && style ? hikingStyles[style].title : `${minutes} Min.`} · ${start?.name ?? ''}${audience === 'group' ? ` · ${group.selectedFriendIds.length + 1} Personen` : ' · Nur du'}`}</Text>
+        <Text style={[styles.note, bodyStyle]}>{`${fromOnboarding && style ? hikingStyles[style].title : `${minutes} Min.`} · ${start?.name ?? ''}${audience === 'group' ? ` · ${group.selectedFriendIds.length + 1} in der Gruppe` : ' · Nur du'}`}</Text>
       )}
       {generation.error ? planError : null}
       {busy ? (
@@ -329,7 +356,7 @@ export default function AutomaticTourScreen() {
     );
 
   // A relaxed retry starts on this step: let the loading screen finish before it unmounts.
-  if (step === resultStep && planning === 'idle' && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} fromOnboarding={fromOnboarding} providerStarted={providerStarted} onProviderStarted={setProviderStarted} autoSave={autosave === '1' && resume === '1'} onFinish={fromOnboarding && isAuthenticated && !hasCompletedOnboarding ? (saved) => router.replace({ pathname: '/onboarding', params: { profile: saved ? 'saved' : '1' } }) : undefined} /></Animated.View>;
+  if (step === resultStep && planning === 'idle' && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} fromOnboarding={fromOnboarding} providerStarted={providerStarted} onProviderStarted={setProviderStarted} autoSave={autosave === '1' && resume === '1'} onLeave={leave} onFinish={continueOnboarding} /></Animated.View>;
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <BuddyBackdrop />
@@ -389,7 +416,8 @@ export default function AutomaticTourScreen() {
                     <PlannerButton
                       title="Trotzdem etwas vorschlagen"
                       loading={busy}
-                      disabled={busy}
+                      accessibilityHint={confirmedOffline ? 'Nur mit Internetverbindung' : undefined}
+                      disabled={busy || calculationDisabled}
                       onPress={() => void generate(true)}
                     />
                   )}
@@ -731,7 +759,7 @@ export default function AutomaticTourScreen() {
                       <Text style={[styles.note, bodyStyle]}>
                         {value === 'solo'
                           ? 'Neue Stempel für mich entdecken.'
-                          : 'Gemeinsam mit Freunden sammeln.'}
+                          : 'Gemeinsam mit Freunden oder weiteren Heften sammeln.'}
                       </Text>
                     </View>
                     <IconSwap
@@ -786,8 +814,8 @@ export default function AutomaticTourScreen() {
                       </View>
                       {!group.selectedFriendIds.length ? (
                         <Text style={[styles.note, bodyStyle]}>
-                          Wähle mindestens einen Freund aus oder plane mit „Nur
-                          ich“.
+                          Wähle mindestens einen Freund oder ein weiteres Heft
+                          aus oder plane mit „Nur ich“.
                         </Text>
                       ) : null}
                     </View>
@@ -837,7 +865,7 @@ export default function AutomaticTourScreen() {
           </Animated.ScrollView>
           {/* On small phones, the button and the keyboard would leave no room for the suggestions. */}
           {step === 1 && keyboardOpen ? null : <View style={[styles.footer, { backgroundColor: colors.background }]}>
-            {isOffline ? (
+            {confirmedOffline ? (
               <Text style={[styles.note, bodyStyle]}>
                 Zum Berechnen und Speichern brauchst du eine Internetverbindung.
               </Text>
@@ -859,6 +887,7 @@ export default function AutomaticTourScreen() {
             {step === resultStep - 1 ? (
               <PlannerButton
                 sparkle
+                accessibilityHint={confirmedOffline ? 'Nur mit Internetverbindung' : undefined}
                 loading={busy}
                 title={
                   busy
@@ -868,7 +897,7 @@ export default function AutomaticTourScreen() {
                       : 'Touren finden'
                 }
                 disabled={
-                  (guest ? isOffline : !canPerformWrites) ||
+                  calculationDisabled ||
                   busy ||
                   !start ||
                   !validBudget ||

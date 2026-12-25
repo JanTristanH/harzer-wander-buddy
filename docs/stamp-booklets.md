@@ -9,12 +9,29 @@ Mehrere Hefte sind **optional**: Mit nur einem Heft fragt die App beim Stempeln 
 | Bereich | Quelle |
 | --- | --- |
 | Karte, Stempelliste, Profil, Besuchszähler, Touren, Themenhefte | eigenes Primärheft |
-| Stempelvergleich, Freundesliste, Gruppenfortschritt | Primärheft jeder Person |
-| Gruppenstempel | landen im Primärheft jeder Person |
+| Stempelvergleich, Freundesliste | Primärheft jeder Person |
+| Wandergruppe: Fortschritt, Tourenplanung, Gruppenstempel | Primärheft jeder Person, dazu jedes ausgewählte weitere Heft |
 | Abzeichen | jedes Heft für sich; einmal verdient bleibt verdient, solange das Heft existiert |
 | Heftansicht | das geöffnete Heft |
 
-Freunde sehen Name und Fortschritt aller Hefte, einzelne Stempel aber nur aus dem Primärheft. Heftnamen werden wie Tournamen moderiert.
+Freunde sehen Name und Fortschritt aller Hefte und welche Stempel darin vorhanden sind oder fehlen. Besuche mit Datum sehen sie nur aus dem Primärheft. Heftnamen werden wie Tournamen moderiert.
+
+## Weitere Hefte in der Wandergruppe
+
+Unter „Gruppe“ lassen sich neben Freunden auch eigene weitere Hefte und die von Freunden auswählen, etwa das Heft für den Hund. Jedes zählt wie ein eigenes Gruppenmitglied; du selbst bist immer mit deinem Primärheft dabei.
+
+- In allen Gruppenlisten (`groupFilterStampings`, `sGroupUserIds`, `stampedUserIds`) steht ein Heft als `booklet:<ID>` neben den Nutzer-IDs. Personen bleiben Nutzer-IDs. Ein so genanntes Primärheft zählt als seine Person, damit niemand doppelt zählt.
+- Ein Heft ist genau dann sichtbar, wenn seine Besitzerin oder sein Besitzer es ist (gegenseitige Freundschaft, nicht blockiert).
+- In eigene Hefte darf man immer stempeln, in Hefte von Freunden mit deren Stempelberechtigung.
+- Die Auswahl liefert `getGroupBooklets()`; die App lädt sie erst beim Öffnen der Gruppenauswahl.
+
+## Hefte von Freunden ansehen
+
+Hat ein Freund mehrere Hefte, lassen sie sich in seinem Profil unter „Hefte“ antippen. Die Ansicht (`/profile/booklets/<ID>?userId=…`) zeigt je Stempel „Vorhanden“ oder „Fehlt“ und ist schreibgeschützt.
+
+- `getFriendBookletStamps(userId, ID)` liefert nur Stempel-IDs, nach ID sortiert, damit auch die Reihenfolge nichts über die Besuche verrät.
+- Sichtbar sind nur Hefte gegenseitiger Freunde ohne Blockierung. Für verborgene und unbekannte Hefte ist die Antwort gleich (404).
+- `getStampBooklets(userId)` nennt Freunden bei weiteren Heften weder ersten noch letzten Besuch. Ältere App-Versionen zeigen dort deshalb „noch leer“ neben dem richtigen Fortschritt.
 
 ## Datenmodell
 
@@ -29,6 +46,6 @@ Grenzen: höchstens 10 Hefte je Person, Namen bis 60 Zeichen. Das Primärheft is
 ## Deployment
 
 - Eine neue Tabelle und eine neue Spalte an `Stampings`, bestehende Daten bleiben unverändert. Backend vor der App ausliefern.
-- **Supabase:** danach `backend/hwb/util/secureCapDataApi.sql` erneut anwenden, siehe [Rechteprüfung](data-api-access-review.md).
+- **Supabase:** Das Backend sperrt die Tabelle beim Start selbst für die Data API, siehe [automatische Absicherung](data-api-access-review.md).
 - **Rollback:** Ein älteres Backend startet danach nur mit `DEPLOY_ON_START=false` und zählt dann die Stempel aller Hefte zusammen.
 - **Lokal:** `db.sqlite` ist aktualisiert. Eine vorhandene `db.local.db` löschen, damit sie neu angelegt wird.

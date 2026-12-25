@@ -3,8 +3,12 @@ import type { TourCreator } from '@/lib/tour-creator';
 import { Link } from 'expo-router';
 import { Text, type StyleProp, type TextStyle } from 'react-native';
 
-export function TourCreatorName({ creator, style }: { creator: TourCreator; style?: StyleProp<TextStyle> }) {
-  if (!creator.href) {
+export function TourCreatorName({ creator, linked = true, style }: {
+  creator: TourCreator;
+  linked?: boolean;
+  style?: StyleProp<TextStyle>;
+}) {
+  if (!linked || !creator.href) {
     return <Text numberOfLines={1} style={style}>{creator.label}</Text>;
   }
 

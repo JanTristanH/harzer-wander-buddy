@@ -78,10 +78,10 @@ test('guests plan through the public service and the next account adopts the rou
     // The relaxed search hint survives the sign-in with the round.
     relaxation: { stage: 3, reasons: ['moreParking', 'fartherStart'] },
   });
-  await rememberGuestTourSelection(0);
+  await rememberGuestTourSelection(0, 'Runde · Wolfswarte · 4,2 km');
   expect(await adoptGuestTourSuggestions(client, 'carol')).toBe(true);
   expect(client.getQueryData(['tour-suggestions', 'carol'])).toMatchObject({
-    results: [{ id: 'edge-1' }], savedTourIds: {}, resumeIndex: 0,
+    results: [{ id: 'edge-1', suggestedName: 'Runde · Wolfswarte · 4,2 km' }], savedTourIds: {}, resumeIndex: 0,
     relaxation: { stage: 3 },
   });
   expect(await adoptGuestTourSuggestions(client, 'dave')).toBe(false);

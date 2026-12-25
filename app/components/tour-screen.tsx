@@ -37,7 +37,7 @@ export default function TourScreen({ Editor }: { Editor: React.ComponentType }) 
 function SavedTour({ id }: { id: string }) {
   const router = useRouter();
   const { width, fontScale } = useWindowDimensions();
-  const { isAuthenticated, canPerformWrites } = useAuth();
+  const { isAuthenticated, canPerformWrites, currentUserProfile } = useAuth();
   const sub = useIdTokenClaims<{ sub?: string }>()?.sub;
   const group = useHikingGroup();
   const { data, error, isFetching } = useTourDetailQuery(id, {
@@ -162,8 +162,7 @@ function SavedTour({ id }: { id: string }) {
           route={route}
           points={points}
           title={t.name}
-          creator={getTourCreator(t, normalizeUserId(sub))}
-          creatorPicture={t.createdByPicture}
+          creator={getTourCreator(t, normalizeUserId(sub), currentUserProfile)}
           disabled={own && !canPerformWrites}
           primaryLabel={
             own

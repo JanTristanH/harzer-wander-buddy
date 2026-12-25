@@ -57,6 +57,10 @@ try:
         time.sleep(0.25)
     else:
         raise RuntimeError('PostgreSQL did not become ready')
+    # Like Supabase: new tables and views are open to the Data API roles by default.
+    docker('exec', database, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c',
+           'CREATE ROLE anon; CREATE ROLE authenticated; '
+           'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated')
     # The schema exists before either startup mode is measured.
     docker('run', '--rm', *common, images[0], 'node', 'util/deployProduction.js')
     for image_index, image in enumerate(images):
@@ -93,6 +97,11 @@ try:
                                         "SELECT count(*) FROM hwb_db_NoticeSyncState WHERE ID = 'official'")
                         if seeded != '1':
                             raise RuntimeError('Deployment did not initialize official notice sync')
+                        exposed = docker('exec', database, 'psql', '-U', 'postgres', '-Atc',
+                                         "SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace "
+                                         "AND relkind IN ('r', 'v') AND has_table_privilege('anon', oid, 'SELECT')")
+                        if exposed != '0':
+                            raise RuntimeError(exposed + ' CAP objects are open to the Data API')
                     memory.append(docker('stats', '--no-stream', '--format', '{{.MemUsage}}', name))
                     docker('stop', '--time', '5', name)
             finally:

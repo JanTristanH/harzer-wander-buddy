@@ -54,3 +54,14 @@ Die Quellenangabe (OpenStreetMap, OpenMapTiles, OpenFreeMap) steht sichtbar auf 
 - **Offen:** echte Geräte, eigener Standort auf der Offline-Karte und Tempo auf älteren Android-Geräten.
 
 ![Offline-Karte des Harzes](screenshots/offline-karten/android_harz.png)
+
+## Stempelbilder (iOS und Android)
+
+Nach dem ersten erfolgreichen Kartendownload bietet „Offline-Karten“ die öffentlichen Titelbilder einmal pro Gerät an. „Nein, danke“ schließt das Angebot. Die Verwaltung bleibt auch ohne Karte erreichbar. Bilder und Karten haben getrennte Fortschrittsanzeigen, Abbrüche und Löschaktionen.
+
+Ein gemeinsames Paket umfasst die eindeutigen Titelbilder aller aktuell gültigen Stempelstellen mit Website-Vorschau. Das vermeidet doppelte Downloads bei überlappenden Ausschnitten und deckt die ganze Liste ab. Messung mit dem Website-Generator (Stand a9fb0e8, Sharp, 256 px, WebP-Qualität 75) über alle 276 Quelldateien: 3.385.886 statt 81.579.079 Byte. Die Schätzung rechnet mit rund 12,3 kB pro fehlendem Bild, ohne HTTP-Overhead. Katalogumfang und Dateigrößen variieren. Der belegte Speicher zeigt die tatsächlichen Bildbytes.
+
+- Nur Website-Titelbilder, keine Anhänge, zusätzlichen Galeriefotos oder Nutzerfotos. Der Katalog enthält den Bildnachweis auch für erstmals offline geöffnete Details. Online stehen die normalen Auflösungen zur Verfügung.
+- Der normale Disk-Cache von expo-image kann verdrängt werden. Explizit geladene Vorschauen liegen deshalb wie die Karten im Dokumentverzeichnis. Sie sind öffentlich und bleiben bei Abmeldung auf dem Gerät. Die App verwendet dafür keine Zugangsdaten.
+- Bei Abbruch, Netzverlust und Wechsel in den Hintergrund bleiben vollständige Bilder erhalten. Die App prüft die WebP-Länge vor dem Umbenennen und verwirft temporäre Dateien beim nächsten Einlesen. Unter 10 MB freiem Speicher stoppt der Download.
+- „Fortsetzen“ ergänzt fehlende Dateien. „Bilder aktualisieren“ prüft gespeicherte Dateien mit If-None-Match, ersetzt Änderungen und entfernt entfallene URLs sowie Antworten mit 404 oder 410. Die Prüfung ist manuell, damit keine unerwarteten mobilen Downloads entstehen.

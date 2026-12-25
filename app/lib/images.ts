@@ -120,6 +120,15 @@ const WEBSITE_STAMPBOX_VARIANT_SEGMENT = 'w256/';
 const WEBSITE_STAMPBOX_VARIANT_MAX_WIDTH = 256;
 const WEBSITE_STAMPBOX_IMAGE_EXT = /\.(?:jpe?g|png|webp|avif|gif)$/i;
 
+export const stampPreviewRoot = WEBSITE_STAMPBOX_ORIGIN + WEBSITE_STAMPBOX_PATH_PREFIX + WEBSITE_STAMPBOX_VARIANT_SEGMENT;
+
+/** Only public website assets. Never fall back to originals or attachments for bulk downloads. */
+export function stampPreviewUrl(uri: string) {
+  const parsed = parseWebsiteStampboxUri(uri.trim(), WEBSITE_STAMPBOX_PATH_PREFIX, false);
+  if (!parsed || !isSafeStampboxRelativePath(parsed.tail) || /%2f|%5c/i.test(parsed.tail)) return null;
+  return stampPreviewRoot + parsed.tail + '.webp' + parsed.suffix.split('#')[0];
+}
+
 const failedImageVariants = new Set<string>();
 
 export function markImageVariantFailed(uri: string) {

@@ -264,6 +264,15 @@ export type StampBooklet = {
   lastVisitAt?: string | null;
 };
 
+/** A further booklet, own or of a friend, that can join the hiking group. */
+export type GroupBooklet = {
+  ID: string;
+  name: string;
+  ownerId: string;
+  visitedCount: number;
+  totalCount: number;
+};
+
 export type StampNote = {
   ID: string;
   stamp_ID?: string;
@@ -633,6 +642,8 @@ export type TourUpdateResponse = {
 };
 
 export type HikingRouteResult = TourDetailResponse & {
+  /** Title chosen before sign-in, independent of the new account’s POI cache. */
+  suggestedName?: string;
   previewSvg?: string;
   idListTravelTimes: string;
   matchingStampCount: number;
@@ -2582,6 +2593,7 @@ const STAMPBOX_LIST_SELECT_FIELDS = [
   'description',
   'heroImageUrl',
   'image',
+  'imageCaption',
   'validTo',
   'latitude',
   'longitude',
@@ -2590,7 +2602,6 @@ const STAMPBOX_LIST_SELECT_FIELDS = [
 const STAMPBOX_DETAIL_ONLY_SELECT_FIELDS = [
   'sourceUrl',
   'sourceCheckedAt',
-  'imageCaption',
   'validFrom',
 ] as const;
 
@@ -4762,6 +4773,16 @@ export async function deleteStamping(accessToken: string, stampingId: string) {
 export async function fetchStampBooklets(accessToken: string, userId?: string) {
   const parameter = userId ? `'${escapeODataString(userId)}'` : 'null';
   return fetchCollection<StampBooklet>(accessToken, `getStampBooklets(userId=${encodeURIComponent(parameter)})`);
+}
+
+/** IDs of the stamps in a friend's booklet; the server shares no visit data. */
+export function fetchFriendBookletStamps(accessToken: string, userId: string, bookletId: string) {
+  return fetchCollection<string>(accessToken,
+    `getFriendBookletStamps(userId=${encodeURIComponent(`'${escapeODataString(userId)}'`)},ID=${encodeURIComponent(bookletId)})`);
+}
+
+export function fetchGroupBooklets(accessToken: string) {
+  return fetchCollection<GroupBooklet>(accessToken, 'getGroupBooklets()');
 }
 
 /** Filtering by booklet also returns visits outside the primary booklet, which the server hides otherwise. */
