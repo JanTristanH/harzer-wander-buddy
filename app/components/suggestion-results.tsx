@@ -77,21 +77,23 @@ export function SuggestionResults({
   };
   // Why a guest is asked for an account: to save the round, or after skipping it.
   const [askAccount, setAskAccount] = React.useState<GuestSignIn | null>(null);
-  const { data: points = [] } = usePointsOfInterestQuery();
+  const { data: points = [], isPending: loadingPoints } = usePointsOfInterestQuery();
   const route = suggestions.results[index];
+  const waitingForName = !route?.suggestedName && loadingPoints;
+  const name = route ? routeName(route, points) : "";
   const savedId = route ? suggestions.savedTourIds[route.id] : undefined;
   const autoSaved = React.useRef(false);
   React.useEffect(() => {
-    if (!autoSave || guest || !route || savedId || !canPerformWrites || autoSaved.current) return;
+    if (!autoSave || waitingForName || guest || !route || savedId || !canPerformWrites || autoSaved.current) return;
     autoSaved.current = true;
     void save
       .mutateAsync({
         route,
-        name: routeName(route, points, index),
+        name,
         sessionId: suggestions.sessionId,
       })
       .catch(() => {});
-  }, [autoSave, canPerformWrites, guest, index, points, route, save, savedId, suggestions.sessionId]);
+  }, [autoSave, canPerformWrites, guest, name, route, save, savedId, suggestions.sessionId, waitingForName]);
   if (!route) return null;
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
@@ -140,7 +142,7 @@ export function SuggestionResults({
                 : "Als Tour speichern"
           }
           busy={save.isPending}
-          disabled={!guest && !savedId && !canPerformWrites}
+          disabled={!savedId && (waitingForName || (!guest && !canPerformWrites))}
           error={
             save.error
               ? "Die Tour konnte nicht gespeichert werden. Bitte versuche es erneut."
@@ -171,7 +173,7 @@ export function SuggestionResults({
             void save
               .mutateAsync({
                 route,
-                name: routeName(route, points, index),
+                name,
                 sessionId: suggestions.sessionId,
               })
               .catch(() => {});
@@ -197,7 +199,7 @@ export function SuggestionResults({
         onProvider={(provider) => {
           const reason = askAccount ?? "save";
           // Reopens the chosen proposal after signing in.
-          const prepare = reason === "save" ? rememberGuestTourSelection(index).catch(() => {}) : Promise.resolve();
+          const prepare = reason === "save" ? rememberGuestTourSelection(index, name).catch(() => {}) : Promise.resolve();
           void prepare.finally(() => {
             onProviderStarted?.(reason);
             void loginWithProvider?.(provider);
@@ -215,7 +217,7 @@ export function SuggestionResults({
             return;
           }
           // Reopens this proposal after signing in; storage errors only lose the selection.
-          void rememberGuestTourSelection(index)
+          void rememberGuestTourSelection(index, name)
             .catch(() => {})
             .finally(() => router.push({ pathname: "/login", params: { mode, save: "1" } } as never));
         }}

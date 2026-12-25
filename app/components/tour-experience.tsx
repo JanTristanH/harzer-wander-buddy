@@ -83,7 +83,7 @@ export function TourExperience({
       summary={(compact) => (
         <>
           <Text accessibilityRole="header" numberOfLines={compact ? 1 : 2} style={[styles.title, compact && styles.titleCompact]}>
-            {title || routeName(route, points, index)}
+            {title || routeName(route, points)}
           </Text>
           {creator && (
             <View style={styles.creator}>

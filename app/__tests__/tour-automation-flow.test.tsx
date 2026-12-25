@@ -29,6 +29,7 @@ let mockSuggestions: TourSuggestions | undefined;
 let mockGenerationError: Error | null = null;
 let mockOnboarding: string | undefined;
 let mockResume: string | undefined;
+let mockLoadingPoints = false;
 let mockAutosave: string | undefined;
 let mockCompletedOnboarding = true;
 let mockAuthenticated = true;
@@ -90,7 +91,8 @@ jest.mock("@/lib/queries", () => ({
     },
   }),
   usePointsOfInterestQuery: () => ({
-    data: [
+    isPending: mockLoadingPoints,
+    data: mockLoadingPoints ? undefined : [
       {
         ID: "p",
         name: "Parkplatz am Wald",
@@ -207,6 +209,7 @@ beforeEach(() => {
   mockGenerationError = null;
   mockOnboarding = undefined;
   mockResume = undefined;
+  mockLoadingPoints = false;
   mockAutosave = undefined;
   mockProviders = [];
   mockCompletedOnboarding = true;
@@ -361,6 +364,25 @@ test("guests who skip saving can still register, without saving the round", asyn
   await waitFor(() => expect(useRouter().push).toHaveBeenCalledWith({ pathname: "/login", params: { mode: "signup" } }));
 });
 
+test("autosave of an older guest proposal waits for the catalogue when no title was kept", async () => {
+  mockOnboarding = "1";
+  mockResume = "1";
+  mockAutosave = "1";
+  mockCompletedOnboarding = false;
+  await mockGenerate({
+    maxDepth: 12, maxDuration: 7200, maxDistance: 20000, minStampCount: 2, allowDriveInRoute: false,
+    latitudeStart: "51.8", longitudeStart: "10.6", groupFilterStampings: "", groupMode: "missing_any",
+  });
+  mockLoadingPoints = true;
+  await render(<AutomaticTourScreen />);
+  expect(mockSave).not.toHaveBeenCalled();
+  mockLoadingPoints = false;
+  await screen.rerender(<AutomaticTourScreen />);
+  await waitFor(() => expect(mockSave).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Runde · Am Brocken · 1,2 km" })
+  ));
+});
+
 test("after signing in to save, a new account's round is saved once and the profile follows", async () => {
   mockOnboarding = "1";
   mockResume = "1";
@@ -370,7 +392,11 @@ test("after signing in to save, a new account's round is saved once and the prof
     maxDepth: 12, maxDuration: 7200, maxDistance: 20000, minStampCount: 2, allowDriveInRoute: false,
     latitudeStart: "51.8", longitudeStart: "10.6", groupFilterStampings: "", groupMode: "missing_any",
   });
+  const name = "Runde · Wolfswarte · 1,2 km";
+  mockSuggestions!.results[0].suggestedName = name;
+  mockLoadingPoints = true;
   await render(<AutomaticTourScreen />);
+  expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({ name }));
   expect(await screen.findByText("In „Meine Touren“ gespeichert")).toBeTruthy();
   expect(mockSave).toHaveBeenCalledTimes(1);
   await fireEvent.press(screen.getByText("Weiter zum Profil"));
@@ -448,7 +474,10 @@ test("saving stays on the screen, every proposal can be saved, and editing requi
     expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy(),
   );
   expect(screen.getByLabelText("Vorheriger Vorschlag")).toBeDisabled();
+  const name = "Runde · Am Brocken · 1,2 km";
+  expect(screen.getByText(name)).toBeTruthy();
   await fireEvent.press(screen.getByText("Als Tour speichern"));
+  expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({ name }));
   expect(useRouter().push).not.toHaveBeenCalled();
   expect(screen.getByText("In „Meine Touren“ gespeichert")).toBeTruthy();
   expect(screen.getByText("Fertig")).toBeTruthy();
