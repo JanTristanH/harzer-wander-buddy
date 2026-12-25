@@ -1,4 +1,4 @@
-import { useOfflineStampUri } from '@/lib/offline-stamp-images';
+import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { useCarouselEdge } from '@/hooks/use-carousel-edge';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
@@ -453,10 +453,10 @@ function StampDetailContent() {
     void refetch().finally(() => setIsPullRefreshing(false));
   }, [isOffline, refetch]);
   const catalogPhotos = useMemo(() => getOwnStampPhotos(detail?.stamp), [detail?.stamp]);
-  const offlineTitle = useOfflineStampUri(catalogPhotos[0]?.url ?? '', isOffline);
-  const ownPhotos = useMemo(() => offlineTitle
-    ? [{ ...catalogPhotos[0], url: offlineTitle }]
-    : catalogPhotos, [catalogPhotos, offlineTitle]);
+  const offlineUri = useOfflineStampResolver(isOffline);
+  const ownPhotos = useMemo(() => catalogPhotos.map(photo => ({
+    ...photo, url: offlineUri(photo.url) ?? photo.url,
+  })), [catalogPhotos, offlineUri]);
   const heroImageUri = ownPhotos[0]?.url ?? '';
   const [selectedHeroIndex, setSelectedHeroIndex] = useState(0);
   // A refresh may shorten the gallery while a later photo is shown.
@@ -1505,7 +1505,7 @@ function StampDetailContent() {
 
       items.push({
         id: `nearby-${neighbor.ID}`,
-        uri: imageUri,
+        uri: offlineUri(imageUri) ?? imageUri,
         title: `${neighbor.number || '--'} • ${neighbor.name}`,
         kind: 'nearby',
         subtitle: 'Stempel in der Nähe',
@@ -1522,7 +1522,7 @@ function StampDetailContent() {
       seenUris.add(item.uri);
       return true;
     });
-  }, [detail, ownPhotos, selectedStamp]);
+  }, [detail, ownPhotos, selectedStamp, offlineUri]);
 
   const edge = useCarouselEdge(activeCarouselIndex, carouselImages.length, zoomedImageId !== null);
   const openImageCarousel = useCallback((startIndex = 0) => {
@@ -2210,7 +2210,7 @@ function StampDetailContent() {
                               <StampImage
                                 cachePolicy="disk"
                                 contentFit="cover"
-                                source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
+                                source={buildAuthenticatedImageSource(offlineUri(neighbor.heroImageUrl) ?? neighbor.heroImageUrl, accessToken, { width: 128 })}
                                 style={styles.rowArtwork}
                               />
                             ) : (

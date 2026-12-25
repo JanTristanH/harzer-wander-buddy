@@ -1,4 +1,4 @@
-import { previewUrls, saveImages, deleteImages, shouldOfferImages, cancelImages } from '@/lib/offline-stamp-images';
+import { previewKey, previewUrls, saveImages, deleteImages, shouldOfferImages, cancelImages } from '@/lib/offline-stamp-images';
 import { readFiles, download } from '@/lib/stamp-image-storage';
 import { Directory, File, Paths } from 'expo-file-system';
 import { fetch } from 'expo/fetch';
@@ -155,7 +155,7 @@ describe('offline stamp previews', () => {
     expect(await shouldOfferImages()).toBe(false);
     mockFetch.mockResolvedValueOnce(ok).mockRejectedValueOnce(new Error('offline'));
     await saveImages(urls, false);
-    expect([...readFiles().keys()]).toEqual([urls[0]]);
+    expect([...readFiles().keys()]).toEqual([previewKey(urls[0])]);
     mockFetch.mockClear().mockResolvedValue(ok);
     await saveImages(urls, false);
     expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([urls[1]]);
@@ -163,10 +163,23 @@ describe('offline stamp previews', () => {
     mockFetch.mockResolvedValueOnce({ status: 304 }).mockResolvedValueOnce({ status: 404 });
     await saveImages(urls, true);
     expect(mockFetch.mock.calls[1][1].headers['If-None-Match']).toBe('"v1"');
-    expect([...readFiles().keys()]).toEqual([urls[0]]);
+    expect([...readFiles().keys()]).toEqual([previewKey(urls[0])]);
     await deleteImages();
     expect(readFiles().size).toBe(0);
     expect(await shouldOfferImages()).toBe(false);
+  });
+
+  test('keeps the previous file if publishing fails and continues past a bad response', async () => {
+    mockFetch.mockResolvedValueOnce({ status: 503, ok: false }).mockResolvedValue(ok);
+    await saveImages(urls, false);
+    const previous = readFiles().get(previewKey(urls[1]));
+    expect(previous).toBeDefined();
+    const move = jest.spyOn(File.prototype, 'moveSync').mockImplementationOnce(() => { throw new Error('disk'); });
+    try {
+      await expect(download(urls[1], previous, new AbortController().signal)).rejects.toThrow('disk');
+      expect(readFiles().get(previewKey(urls[1]))).toEqual(previous);
+    } finally { move.mockRestore(); }
+    await deleteImages();
   });
 
   test('rejects truncated images, cleans interrupted writes and checks space before requesting', async () => {

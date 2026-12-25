@@ -1,9 +1,12 @@
+import { onlineManager } from '@tanstack/react-query';
 import * as storage from './stamp-image-storage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
+import { sha256Hex } from './odata-etag-cache';
 import { stampPreviewUrl } from './images';
 
+export const previewKey = sha256Hex;
 export type SavedPreview = { uri: string; bytes: number; etag: string };
 type State = {
   files: Map<string, SavedPreview>;
@@ -43,9 +46,12 @@ export function useOfflineStampImages() {
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
-export function useOfflineStampUri(original: string, offline: boolean) {
+export function useOfflineStampResolver(offline: boolean) {
   const { files } = useOfflineStampImages();
-  return offline && files.size ? files.get(stampPreviewUrl(original) ?? '')?.uri : undefined;
+  return useCallback((original: string) => {
+    const url = offline && files.size ? stampPreviewUrl(original) : null;
+    return url ? files.get(previewKey(url))?.uri : undefined;
+  }, [files, offline]);
 }
 
 export function previewUrls(stamps: readonly { heroImageUrl?: string; image?: string }[]) {
@@ -75,32 +81,41 @@ export async function saveImages(urls: string[], refresh: boolean) {
     if (!state.ready) return;
     await AsyncStorage.setItem(offeredKey, '1');
     const files = new Map(state.files);
-    const wanted = new Set(urls);
+    const wanted = new Set(urls.map(previewKey));
     let missing = false;
+    let failed = false;
     for (const url of urls) {
       if (current.signal.aborted) return;
-      const previous = files.get(url);
+      const key = previewKey(url);
+      const previous = files.get(key);
       if (!previous || refresh) {
-        const saved = await storage.download(url, previous, current.signal);
-        if (saved) files.set(url, saved);
-        else { files.delete(url); missing = true; }
+        try {
+          const saved = await storage.download(url, previous, current.signal);
+          if (saved) files.set(key, saved);
+          else { files.delete(key); missing = true; }
+        } catch (error) {
+          if (current.signal.aborted) return;
+          if (error instanceof RangeError || !onlineManager.isOnline()) throw error;
+          failed = true;
+        }
       }
       done++;
-      if (done % 5 === 0) update({ progress: { done, total: urls.length }, files: new Map(files) });
+      if (urls.length < 5 || done % 5 === 0) update({ progress: { done, total: urls.length }, files: new Map(files) });
     }
     if (!current.signal.aborted) {
-      for (const [url, file] of files) if (!wanted.has(url)) storage.remove(file);
-      if (missing) update({ error: 'Einige Bilder sind auf dem Server nicht verfügbar.' });
+      for (const [key, file] of files) if (!wanted.has(key)) storage.remove(file);
+      if (failed) update({ error: 'Einige Bilder konnten nicht geladen werden. Prüfe Verbindung und Speicherplatz.' });
+      else if (missing) update({ error: 'Einige Bilder sind auf dem Server nicht verfügbar.' });
     }
   } catch (error) {
     if (!current.signal.aborted) update({ error: error instanceof RangeError ? error.message :
       'Download unterbrochen. Prüfe Verbindung und Speicherplatz. Fertige Bilder bleiben erhalten.' });
   } finally {
     subscription.remove();
-    controller = undefined;
     loading = undefined;
-    update({ progress: null });
     await load();
+    controller = undefined;
+    update({ progress: null });
   }
 }
 

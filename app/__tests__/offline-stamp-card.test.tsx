@@ -13,6 +13,8 @@ test('offers images only after success, remembers dismissal and leaves manual do
   await view.rerender(<StampDownload {...props} completed />);
   expect(await view.findByText('Auch Stempelbilder mitnehmen?')).toBeTruthy();
   expect(view.getByText(/0,02 MB Download/)).toBeTruthy();
+  await view.rerender(<StampDownload {...props} urls={['a', 'b', 'c']} completed />);
+  expect(view.getByText('Auch Stempelbilder mitnehmen?')).toBeTruthy();
   await fireEvent.press(view.getByText('Nein, danke'));
   await view.unmount();
   const next = await render(<StampDownload {...props} completed />);

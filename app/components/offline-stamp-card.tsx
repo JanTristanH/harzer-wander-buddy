@@ -4,7 +4,7 @@ import { PageButton, PageCard } from '@/components/page-shell';
 import { BuddyColors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useGuestFilteredStampsOverviewQuery, useFilteredStampsOverviewQuery } from '@/lib/queries';
-import { cancelImages, deleteImages, previewUrls, saveImages, shouldOfferImages, useOfflineStampImages } from '@/lib/offline-stamp-images';
+import { cancelImages, deleteImages, previewKey, previewUrls, saveImages, shouldOfferImages, useOfflineStampImages } from '@/lib/offline-stamp-images';
 
 const mb = (bytes: number) => (bytes / 1e6).toFixed(2).replace('.', ',') + ' MB';
 
@@ -25,10 +25,11 @@ export function StampDownload({ completed, offline, urls, fetching, retry }: {
   const { files, progress, error } = useOfflineStampImages();
   const [offer, setOffer] = useState(false);
   const bytes = [...files.values()].reduce((sum, file) => sum + file.bytes, 0);
-  const saved = urls.filter(url => files.has(url)).length;
+  const keys = useMemo(() => urls.map(previewKey), [urls]);
+  const saved = keys.filter(key => files.has(key)).length;
   const complete = saved === urls.length && saved > 0;
   useEffect(() => {
-    if (completed && urls.length) void shouldOfferImages().then(setOffer).catch(() => {});
+    if (completed && urls.length) void shouldOfferImages().then(show => { if (show) setOffer(true); }).catch(() => {});
   }, [completed, urls.length]);
   function confirmDelete() {
     Alert.alert('Stempelbilder löschen?', 'Die Offline-Karten bleiben gespeichert.', [
@@ -51,6 +52,11 @@ export function StampDownload({ completed, offline, urls, fetching, retry }: {
         <PageButton variant="secondary" icon="download" disabled={offline || fetching}
           label={error ? 'Erneut versuchen' : complete ? 'Bilder aktualisieren' : saved ? 'Fortsetzen' : 'Bilder herunterladen'}
           onPress={() => { setOffer(false); void saveImages(urls, complete); }} />
+        {saved && !complete ? <>
+          <Text style={styles.note}>Alle Bilder prüfen · bei Änderungen ca. {mb(urls.length * 12300)} Download</Text>
+          <PageButton variant="secondary" disabled={offline || fetching}
+            label="Alle Bilder aktualisieren" onPress={() => { void saveImages(urls, true); }} />
+        </> : null}
       </> : <PageButton variant="secondary" disabled={offline || fetching} label="Katalog erneut laden" onPress={retry} />}
       {offer ? <PageButton variant="secondary" label="Nein, danke" onPress={() => setOffer(false)} /> : null}
       {files.size ? <PageButton variant="secondary" icon="trash-2" label="Bilder löschen" onPress={confirmDelete} /> : null}
