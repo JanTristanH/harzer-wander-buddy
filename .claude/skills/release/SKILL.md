@@ -118,7 +118,7 @@ gh pr list --base develop --head main --state open
 ## 7. Abschluss
 
 - Hilfs-Worktrees und lokale Hilfsbranches entfernen (`git worktree remove --force <pfad>`, `git branch -D <branch>`).
-- Native Builds werden nie automatisch gestartet. Bei neuer Runtime **Native Build** manuell auf `main` anstoßen (siehe `docs/releases.md`); nur erwähnen, nicht selbst starten. Das gilt auch für den Upload in den internen Test bei Google Play (`play_internal`).
+- Native Builds werden nie automatisch gestartet. Bei neuer Runtime **Native Build** manuell auf `main` anstoßen (siehe `docs/releases.md`); nur erwähnen, nicht selbst starten. Das gilt auch für den Upload in den geschlossenen Test bei Google Play (`play_closed_test`).
 - Dem Nutzer berichten: veröffentlichte Versionen, gemergte PRs, aufgetretene Probleme und offene Punkte.
 
 ## Hotfixes
