@@ -633,6 +633,8 @@ export type TourUpdateResponse = {
 };
 
 export type HikingRouteResult = TourDetailResponse & {
+  /** Title chosen before sign-in, independent of the new account’s POI cache. */
+  suggestedName?: string;
   previewSvg?: string;
   idListTravelTimes: string;
   matchingStampCount: number;

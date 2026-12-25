@@ -445,7 +445,7 @@ export default function ToursTabScreen() {
     const named = (suggestions?.results ?? []).map((route, index) => ({
       route,
       index,
-      name: routeName(route, pointsOfInterest, index),
+      name: routeName(route, pointsOfInterest),
     }));
     const matching = named.filter(
       ({ name, route }) => matchesTourFilters(route, tourFilters) && (!normalized || name.toLowerCase().includes(normalized))

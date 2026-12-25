@@ -1,4 +1,4 @@
-import { suggestionNote } from '@/lib/tour-automation';
+import { routeName, suggestionNote } from '@/lib/tour-automation';
 import type { HikingRouteRelaxation } from '@/lib/api';
 
 const relaxation = (overrides: Partial<HikingRouteRelaxation> = {}): HikingRouteRelaxation => ({
@@ -200,4 +200,24 @@ test('already stamped rounds say so, differently for solo and group searches', (
     results: [route()],
   });
   expect(group).toContain('Diese Runde liegt komplett in eurem schon gesammelten Gebiet.');
+});
+
+test('proposal names keep distinct landmarks in route order and the walking distance', () => {
+  const first = route().path[0];
+  const second = { ...first, rank: 2, travelTime: { ...first.travelTime, fromPoi: 'stamp-1', toPoi: 'stamp-2' } };
+  const proposal = { ...route(), path: [second, first] };
+  const stamp = { ID: 'stamp-1', poiType: 'stamp', name: 'Wolfswarte (NPH)' };
+  const next = { ...stamp, ID: 'stamp-2', name: 'Burg (Ruine)' };
+  expect(routeName(proposal, [next, stamp])).toBe('Runde · Wolfswarte – Burg (Ruine) · 4,2 km');
+  expect(routeName(proposal, [stamp, { ...next, name: 'Wolfswarte' }])).toBe('Runde · Wolfswarte · 4,2 km');
+  const long = routeName(proposal, [stamp, next].map(point => ({ ...point, name: point.name.repeat(20) })));
+  expect(long.length).toBeLessThanOrEqual(120);
+  expect(long).toMatch(/… – Burg.*… · 4,2 km$/);
+});
+
+test('missing points use the start or distance unless a guest already chose the title', () => {
+  const parking = { ID: 'spot-far', poiType: 'parking', name: 'Torfhaus' };
+  expect(routeName(route(), [parking])).toBe('Runde · Torfhaus · 4,2 km');
+  expect(routeName(route(), [])).toBe('Harzrunde · 4,2 km');
+  expect(routeName({ ...route(), suggestedName: 'Runde · Wolfswarte · 4,2 km' }, [])).toBe('Runde · Wolfswarte · 4,2 km');
 });
