@@ -1,7 +1,9 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react';
+import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, Text, View, type ViewInstance } from 'react-native';
+
+import { launchHandoff } from '@/components/launch-handoff';
 
 const bear = require('@/assets/images/buddy/portrait.png');
 
@@ -51,6 +53,12 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
     return () => animation.stop();
   }, [cue, demo, hero, progress, reducedMotion]);
 
+  const heroRef = useRef<ViewInstance>(null);
+  const heroHidden = useSyncExternalStore(launchHandoff.subscribe, launchHandoff.isHeroHidden, () => false);
+  useEffect(() => {
+    if (hero) return () => launchHandoff.heroGone();
+  }, [hero]);
+
   const illustration = icon === 'map-pin' || icon === 'compass' ? require('@/assets/images/buddy/telescope.png')
     : icon === 'coffee' ? require('@/assets/images/buddy/coffee.png')
     : icon === 'users' ? require('@/assets/images/buddy/onBenchWithLetter.png')
@@ -66,13 +74,18 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
       aria-hidden
       style={[styles.scene, hero && styles.hero, demo && styles.demo]}>
       {hero ? (
-        <Image
-          source={reducedMotion
-            ? require('@/assets/images/buddy/welcome.png')
-            : require('@/assets/images/buddy/welcome-animation.webp')}
-          contentFit="contain"
-          style={styles.welcome}
-        />
+        <View ref={heroRef} onLayout={() => launchHandoff.heroLaidOut(heroRef.current)} style={styles.welcome}>
+          {heroHidden ? null : (
+            <Image
+              source={reducedMotion
+                ? require('@/assets/images/buddy/welcome.png')
+                : require('@/assets/images/buddy/welcome-animation.webp')}
+              contentFit="contain"
+              onDisplay={launchHandoff.heroDisplayed}
+              style={styles.welcome}
+            />
+          )}
+        </View>
       ) : demo ? (
         <View style={styles.route}>
           <View style={styles.routeLoop} />
