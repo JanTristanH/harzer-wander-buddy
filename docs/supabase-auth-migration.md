@@ -203,9 +203,9 @@ faire Queue und physische Places-Cache-Bereinigung aus PR 63 bleiben erhalten.
 - [ ] Als Schema-Deployment-Owner mit SELECT auf `auth.sessions` den privaten
   Session-Check installieren: `psql -v cap_role=<runtime-role> -f backend/hwb/util/installSupabaseSessionCheck.sql`.
   Vor dem Start von CAP den Zugriff der Runtime-Rolle prüfen. Direkte API-Grenzen
-  anhand exponierter Schemas, Grants, Views und RPCs prüfen. Operator-SQL
-  `backend/hwb/util/secureCapDataApi.sql` entzieht CAP-Tabellenzugriff und aktiviert
-  RLS ohne Clientpolicies. CAP benötigt eine dedizierte Runtime-Rolle mit
+  anhand exponierter Schemas, Grants, Views und RPCs prüfen. Das Backend
+  führt `backend/hwb/util/secureCapDataApi.sql` beim Start aus: Es entzieht den
+  CAP-Tabellenzugriff und aktiviert RLS ohne Clientpolicies ([Details](data-api-access-review.md)). CAP benötigt eine dedizierte Runtime-Rolle mit
   gezielten Tabellenrechten und serverexklusiven RLS-Policies; Schema-Deployment
   über separate Owner-Rolle. Bestehende Owner-Verbindungen umgehen RLS und müssen
   bei diesem Rechteabgleich ausdrücklich berücksichtigt werden. Erst Staging,
