@@ -13,7 +13,7 @@ let mockResolved = true;
 jest.mock('expo-router', () => ({
   Redirect: () => null,
   useLocalSearchParams: () => ({}),
-  useRouter: () => ({ replace: mockReplace }),
+  useRouter: () => ({ replace: mockReplace, canDismiss: () => false }),
 }));
 jest.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ cancelQueries: jest.fn(async () => undefined), clear: jest.fn() }),

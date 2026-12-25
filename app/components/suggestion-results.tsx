@@ -21,6 +21,7 @@ import { clearOnboardingPlanDraft } from "@/lib/onboarding-plan-draft";
 import { AccountRequiredDialog } from "@/components/account-required-dialog";
 import { BuddyBackdrop } from "@/components/page-shell";
 import { appConfig } from "@/lib/config";
+import { resetTo } from "@/lib/reset-navigation";
 
 // Why a guest signs in: to save the round, or after skipping it.
 export type GuestSignIn = "save" | "skip";
@@ -51,8 +52,8 @@ export function SuggestionResults({
   fromOnboarding?: boolean;
   // Saves the shown round once, e.g. after a guest signed in to save it.
   autoSave?: boolean;
-  // Where to continue after saving; the tour list by default.
-  onFinish?: (saved: boolean) => void;
+  // Where to continue after saving or skipping; the tour list by default.
+  onFinish?: () => void;
   // A social sign-in started from the dialog. The screen owns it and routes on,
   // because signing in clears the suggestions and unmounts this view.
   providerStarted?: GuestSignIn | null;
@@ -68,12 +69,12 @@ export function SuggestionResults({
     guest
       ? router.replace("/onboarding" as never)
       : onFinish
-        ? onFinish(!!savedId)
-        : router.replace("/tours" as never);
+        ? onFinish()
+        : resetTo(router, "/tours" as never);
   const skipSaving = async () => {
     if (guest) return setAskAccount("skip");
-    if (onFinish) onFinish(false);
-    else router.replace("/(tabs)" as never);
+    if (onFinish) onFinish();
+    else resetTo(router, "/(tabs)" as never);
   };
   // Why a guest is asked for an account: to save the round, or after skipping it.
   const [askAccount, setAskAccount] = React.useState<GuestSignIn | null>(null);
@@ -157,7 +158,8 @@ export function SuggestionResults({
           parametersLabel={fromOnboarding ? "Keine Tour speichern" : undefined}
           secondaryLabel="Tour bearbeiten"
           onSecondary={
-            savedId
+            // A new account finishes its onboarding first; the editor would only lead back there.
+            savedId && !onFinish
               ? () =>
                   router.push({
                     pathname: "/tours/[id]",
@@ -187,7 +189,7 @@ export function SuggestionResults({
               copy: "Mit einem kostenlosen Konto planst und speicherst du Touren und sammelst deine Stempel.",
               onContinueWithout: () => {
                 setAskAccount(null);
-                void discardGuestRound().finally(() => router.replace("/(tabs)" as never));
+                void discardGuestRound().finally(() => resetTo(router, "/(tabs)" as never));
               },
             }
           : {})}

@@ -1039,7 +1039,7 @@ export function ProfileView({
           ) : null}
         </ProfileSection>}
 
-        {activeTab === 'settings' ? <NewsletterConsentCard place="profile" /> : null}
+        {activeTab === 'settings' ? <NewsletterConsentCard /> : null}
 
         {activeTab === 'settings' && hapticSettings ? (
           <ProfileSection title="Vibration">

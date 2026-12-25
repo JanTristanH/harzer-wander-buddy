@@ -229,7 +229,8 @@ export function TourCard({
   onPress: () => void;
   normalizedCurrentUserId: string | null;
 }) {
-  const creator = getTourCreator(item, normalizedCurrentUserId);
+  const { currentUserProfile } = useAuth();
+  const creator = getTourCreator(item, normalizedCurrentUserId, currentUserProfile);
 
   return (
     <View style={styles.card}>
@@ -261,7 +262,7 @@ export function TourCard({
           <View pointerEvents={creator.href ? 'box-none' : 'none'} style={styles.cardCreatorRow}>
             <View pointerEvents="none" aria-hidden>
               <FriendAvatar
-                image={item.createdByPicture}
+                image={creator.picture}
                 name={creator.name}
                 index={0}
                 size={20}

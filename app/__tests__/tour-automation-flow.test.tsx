@@ -46,8 +46,8 @@ jest.mock("@/lib/config", () => {
 const mockGenerate = jest.fn();
 const mockSave = jest.fn();
 jest.mock("expo-router", () => {
-  const router = { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true };
-  return { useRouter: () => router, useLocalSearchParams: () => ({ onboarding: mockOnboarding, resume: mockResume, autosave: mockAutosave }) };
+  const router = { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true, canDismiss: () => true, dismissAll: jest.fn() };
+  return { usePreventRemove: () => jest.fn(), useRouter: () => router, useLocalSearchParams: () => ({ onboarding: mockOnboarding, resume: mockResume, autosave: mockAutosave }) };
 });
 jest.mock("@/lib/auth", () => ({
   useAuth: () => ({
@@ -373,7 +373,11 @@ test("after signing in to save, a new account's round is saved once and the prof
   await render(<AutomaticTourScreen />);
   expect(await screen.findByText("In „Meine Touren“ gespeichert")).toBeTruthy();
   expect(mockSave).toHaveBeenCalledTimes(1);
-  await fireEvent.press(screen.getByText("Weiter zum Profil"));
+  // The editor would only lead back into the unfinished onboarding.
+  expect(screen.queryByText("Tour bearbeiten")).toBeNull();
+  // Another proposal on screen does not change that a round was saved.
+  await fireEvent.press(screen.getByLabelText("Nächster Vorschlag"));
+  await fireEvent.press(screen.getByLabelText("Tourenautomatik schließen"));
   expect(useRouter().replace).toHaveBeenCalledWith({ pathname: "/onboarding", params: { profile: "saved" } });
   expect(mockSave).toHaveBeenCalledTimes(1);
 });

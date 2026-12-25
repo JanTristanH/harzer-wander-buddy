@@ -31,7 +31,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmperorProfileExample } from '@/components/emperor-profile-example';
 import { LegalLinks } from '@/components/legal-links';
-import { NewsletterConsentCard } from '@/components/newsletter-consent-card';
 import { OnboardingBuddy } from '@/components/onboarding-buddy';
 import { FriendsList } from '@/components/friends-list';
 import { FriendSearchModal } from '@/components/friend-search-modal';
@@ -51,7 +50,11 @@ import {
   OFFLINE_REFRESH_MESSAGE,
   requireOnlineForWrite,
 } from '@/lib/offline-write';
-import { fetchStampsOverviewData, queryKeys, useFriendsOverviewQuery } from '@/lib/queries';
+import { useNewsletterConsent } from '@/lib/newsletter-consent';
+import { fetchStampsOverviewData, queryKeys, useFriendsOverviewQuery, useToursOverviewQuery } from '@/lib/queries';
+import { resetTo } from '@/lib/reset-navigation';
+import { normalizeUserId } from '@/lib/tour-creator';
+import { useStepBack } from '@/hooks/use-step-back';
 import { GrainOverlay } from '@/components/page-shell';
 import {
   clearOnboardingPlanDraft,
@@ -73,10 +76,12 @@ const STEPS = {
   location: { label: 'Standort', icon: 'map-pin', title: 'Das nächste Ziel ist ganz nah.', copy: 'Mit deinem Standort siehst du Entfernungen, Stempelstellen und Parkplätze in deiner Nähe.' },
   booklet: { label: 'Stempelheft', icon: 'camera', title: 'Schon Stempel gesammelt?', copy: 'Übernimm die Stempel aus deinem Wanderpass einfach per Kamera.' },
   friends: { label: 'Wanderbuddies', icon: 'users', title: 'Zusammen macht’s mehr Spaß.', copy: 'Finde deine Freunde, vergleicht eure Stempel und plant das nächste Abenteuer.' },
+  newsletter: { label: 'Newsletter', icon: 'mail', title: 'Dürfen wir dir schreiben?', copy: 'Der Newsletter ist freiwillig. Du kannst deine Entscheidung jederzeit im Profil ändern.' },
+  done: { label: 'Fertig', icon: 'award', title: 'Geschafft!', copy: 'Dein Profil ist eingerichtet.' },
 } as const;
 
 type Step = keyof typeof STEPS;
-const PROFILE_STEPS = ['name', 'avatar', 'location', 'booklet', 'friends'] as const;
+const PROFILE_STEPS = ['name', 'avatar', 'location', 'booklet', 'friends', 'newsletter', 'done'] as const;
 
 type LoginClaims = {
   sub?: string;
@@ -180,6 +185,8 @@ export default function OnboardingScreen() {
   const [locationPermission, setLocationPermission] = useState<LocationPermissionState>('unknown');
   const [locationError, setLocationError] = useState<string | null>(null);
   const { data: friendsOverview } = useFriendsOverviewQuery();
+  const { data: tours } = useToursOverviewQuery();
+  const newsletter = useNewsletterConsent('onboarding');
   const friendSearch = useFriendSearch(friendsOverview);
   const { closeSearchModal, setIsSearchModalVisible, sentRequestItems } = friendSearch;
   const [profileName, setProfileName] = useState('');
@@ -216,28 +223,47 @@ export default function OnboardingScreen() {
   const greetsNewAccount = step === 'welcome' && isAuthenticated && !hasCompletedOnboarding;
   // The profile falls back to the account id when it has no name yet.
   const greetingName = fallbackProfileName === accountId ? '' : fallbackProfileName;
-  const stepTitle = greetsNewAccount
-    ? greetingName ? `Willkommen, ${greetingName}!` : 'Willkommen!'
-    : currentStep.title;
   // New accounts always walk through the profile steps; the sample tour is optional.
   // Returning accounts can still opt into them from the plan step.
   const includeProfile = isAuthenticated && (!hasCompletedOnboarding || wantsProfile);
   const tourSteps: readonly Step[] = skipTour && includeProfile
     ? []
     : ['demo'];
-  const steps: readonly Step[] = ['welcome', ...tourSteps, ...(includeProfile ? PROFILE_STEPS : [])];
+  const newsletterUnavailable = newsletter.isOffline || newsletter.loadFailed || (!!newsletter.consent && !newsletter.text);
+  // Asked only while an answer is open. Without the wording (offline, failed) it is left out,
+  // but never taken away while it is shown.
+  const asksNewsletter = step === 'newsletter' ||
+    !(newsletterUnavailable || newsletter.consent?.granted);
+  const profileSteps = PROFILE_STEPS.filter((id) => id !== 'newsletter' || asksNewsletter);
+  const steps: readonly Step[] = ['welcome', ...tourSteps, ...(includeProfile ? profileSteps : [])];
   const stepIndex = steps.indexOf(step);
   const stepMotion = useStepMotion(stepIndex);
   // After the sample round the planner itself asks for start and hiking style.
   const isPlanStep = step === 'demo';
   const isProfileStep = (PROFILE_STEPS as readonly Step[]).includes(step);
-  const completesHere = step === 'friends' || (isPlanStep && !includeProfile);
+  const completesHere = step === 'done' || (isPlanStep && !includeProfile);
   const completionNeedsConnection = completesHere && isAuthenticated && !hasCompletedOnboarding && !canPerformWrites;
   const isRestoringDraft = isAuthenticated && !draftReady;
-  // The last step leads into the planner unless the tour was skipped or already planned.
-  const canSkipPlanning = step === 'friends' && !skipTour && !startAtProfile;
+  // Someone who has a round is done; the planner stays available as the second choice.
+  // The own tours also count when the note about the saved round got lost on the way here.
+  const hasSavedTour = savedGuestTour ||
+    !!tours?.some((tour) => normalizeUserId(tour.createdBy) === normalizeUserId(claims?.sub));
+  const plansNext = !hasSavedTour && !skipTour;
   const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
-  const plannerLabel = startAtProfile ? 'Zu deinen Touren' : skipTour ? 'Zu den Stempelstellen' : 'Zur Tourenplanung';
+  const stepTitle = greetsNewAccount
+    ? greetingName ? `Willkommen, ${greetingName}!` : 'Willkommen!'
+    : step === 'done' && completionNeedsConnection ? 'Fast geschafft!' : currentStep.title;
+  const stepCopy = step !== 'done' ? currentStep.copy
+    : hasSavedTour ? 'Dein Profil ist eingerichtet und deine Runde wartet in „Meine Touren“. Viel Spaß beim Wandern!'
+    : plansNext ? 'Dein Profil ist eingerichtet. Jetzt kannst du deine erste Runde planen.'
+    : 'Dein Profil ist eingerichtet. Entdecke jetzt die Stempelstellen im Harz.';
+  const destinations = {
+    planner: 'Zur Tourenplanung', tours: 'Zu deinen Touren', stamps: 'Zu den Stempelstellen',
+  } as const;
+  const nextDestination = plansNext ? 'planner' : hasSavedTour ? 'tours' : 'stamps';
+  // After an unconfirmed "Ja" the answer is unknown, so "Nein" would be a false promise.
+  const answersNewsletter = step === 'newsletter' && !newsletterUnavailable && !newsletter.consent?.granted &&
+    !(newsletter.saveError && !newsletter.consent);
   // Guests plan their first round before signing in and sign in to save it.
   const guestPlans = isPlanStep && !isAuthenticated;
   // Login failures belong to /login. The profile steps also use authError for local save failures.
@@ -262,7 +288,7 @@ export default function OnboardingScreen() {
         // The guest already chose to save: the round is saved right away,
         // new accounts set up their profile afterwards.
         void clearOnboardingPlanDraft().catch(() => {});
-        router.replace({ pathname: '/tours/automatic', params: { onboarding: '1', resume: '1', autosave: '1' } });
+        resetTo(router, { pathname: '/tours/automatic', params: { onboarding: '1', resume: '1', autosave: '1' } });
         return;
       }
       // Bind a guest draft to this account so no later account can resume it;
@@ -559,17 +585,21 @@ export default function OnboardingScreen() {
     setCurrentUserProfile,
   ]);
 
-  const finish = async (withoutPlanning = false) => {
+  const complete = async () => {
+    if (hasCompletedOnboarding) return;
+    // Keeps the profile steps, which otherwise end with the completion.
+    setWantsProfile(true);
+    await completeOnboarding();
+  };
+
+  const finish = async (destination: keyof typeof destinations) => {
     if (!isAuthenticated) throw new Error('Bitte melde dich erneut an.');
-    if (!hasCompletedOnboarding) await completeOnboarding();
+    await complete();
     await clearOnboardingPlanDraft().catch(() => {});
-    if (startAtProfile) {
-      router.replace('/(tabs)/tours');
-    } else if (skipTour || withoutPlanning) {
-      router.replace('/(tabs)');
-    } else {
-      router.replace({ pathname: '/tours/automatic', params: { onboarding: '1' } });
-    }
+    disableStepBack();
+    resetTo(router, destination === 'stamps' ? '/(tabs)' : '/(tabs)/tours');
+    // Going back from the planner leads to the tours.
+    if (destination === 'planner') router.push({ pathname: '/tours/automatic', params: { onboarding: '1' } });
   };
 
   const planAsGuest = async () => {
@@ -582,7 +612,7 @@ export default function OnboardingScreen() {
     router.push({ pathname: '/tours/automatic', params: { onboarding: '1' } });
   };
 
-  const handleAdvance = async (withoutPlanning = false) => {
+  const handleAdvance = async (destination: keyof typeof destinations = nextDestination) => {
     if (busy || actionPending.current) return;
     actionPending.current = true;
     setAdvanceError(null);
@@ -595,16 +625,35 @@ export default function OnboardingScreen() {
         await enterProfile();
       } else if (isPlanStep) {
         if (guestPlans) await planAsGuest();
-        else await finish();
-      } else if (step === 'friends') {
-        await finish(withoutPlanning);
+        else await finish('planner');
+      } else if (step === 'done') {
+        await finish(destination);
       } else {
         if ((step === 'name' || step === 'avatar') && !(await handleSaveProfile())) return;
-        const nextStep = steps[stepIndex + 1];
-        if (nextStep) setStep(nextStep);
+        await enterNextStep();
       }
     } catch (error) {
       setAdvanceError(error instanceof Error ? error.message : 'Bitte versuche es erneut.');
+    } finally {
+      actionPending.current = false;
+      setIsAdvancing(false);
+    }
+  };
+
+  const enterNextStep = async () => {
+    const nextStep = steps[stepIndex + 1];
+    // Closing the app on the last page must not start over. Without a connection, or if this
+    // fails, the button there completes the onboarding.
+    if (nextStep === 'done' && canPerformWrites) await complete().catch(() => {});
+    if (nextStep) setStep(nextStep);
+  };
+
+  const acceptNewsletter = async () => {
+    if (busy || actionPending.current) return;
+    actionPending.current = true;
+    setIsAdvancing(true);
+    try {
+      if (await newsletter.change(true)) await enterNextStep();
     } finally {
       actionPending.current = false;
       setIsAdvancing(false);
@@ -636,10 +685,17 @@ export default function OnboardingScreen() {
   const browseWithoutAccount = async () => {
     await clearOnboardingPlanDraft().catch(() => {});
     await clearGuestTourSuggestions().catch(() => {});
-    router.replace('/(tabs)');
+    disableStepBack();
+    resetTo(router, '/(tabs)');
   };
 
   const handleBack = () => {
+    if (busy) return;
+    if (step === 'done' && hasCompletedOnboarding) {
+      // Nothing leads back into a finished onboarding.
+      void handleAdvance(hasSavedTour ? 'tours' : 'stamps');
+      return;
+    }
     const previousStep = steps[stepIndex - 1];
     if (!previousStep) return;
     setAdvanceError(null);
@@ -647,6 +703,8 @@ export default function OnboardingScreen() {
     if (step === 'name' && hasCompletedOnboarding) setWantsProfile(false);
     setStep(previousStep);
   };
+
+  const disableStepBack = useStepBack(stepIndex > 0, handleBack);
 
   const skipSampleTour = () => {
     if (busy) return;
@@ -659,8 +717,8 @@ export default function OnboardingScreen() {
   const actionLabel =
     step === 'welcome' ? 'Beispielrunde ansehen' :
     isPlanStep && includeProfile ? 'Weiter zum Profil' :
-    isPlanStep ? (guestPlans ? 'Tour planen' : plannerLabel) :
-    step === 'friends' ? plannerLabel :
+    isPlanStep ? (guestPlans ? 'Tour planen' : destinations.planner) :
+    step === 'done' ? destinations[nextDestination] :
     step === 'location' && locationPermission !== 'granted' ? 'Ohne Standort weiter' :
     step === 'booklet' && !hasImportedStamps ? 'Später erfassen' : 'Weiter';
 
@@ -768,7 +826,7 @@ export default function OnboardingScreen() {
               </View>
             ) : null}
             <Text style={styles.flowCopy}>
-              {currentStep.copy}
+              {stepCopy}
             </Text>
 
             {step === 'demo' ? <View style={styles.inputCard}>
@@ -796,7 +854,6 @@ export default function OnboardingScreen() {
                 onSubmitEditing={() => { if (profileName.trim() && canPerformWrites) void handleAdvance(); }} returnKeyType="next"
                 placeholder="Zum Beispiel Alex" placeholderTextColor="#8A968A" style={styles.nameInput} value={profileName} />
             </View> : null}
-            {step === 'name' ? <NewsletterConsentCard place="onboarding" /> : null}
 
             {step === 'avatar' ? <>
               <View style={styles.avatarGrid}>
@@ -844,6 +901,15 @@ export default function OnboardingScreen() {
               {sentRequestItems.length > 0 ? <View style={styles.sentRequestsBox}><Text style={styles.sentRequestsTitle}>Deine Anfragen sind unterwegs</Text><FriendsList items={sentRequestItems} /></View> :
                 <Text style={styles.guidance}>Auch allein beginnt ein gutes Abenteuer. Freunde kannst du jederzeit später hinzufügen.</Text>}
             </View> : null}
+            {step === 'newsletter' ? <View style={styles.inputCard}>
+              {newsletter.consent?.granted ? <Text accessibilityLiveRegion="polite" style={styles.cardTitle}>Du hast dem Newsletter zugestimmt.</Text> : null}
+              {newsletterUnavailable ? (
+                <Text accessibilityLiveRegion="polite" style={styles.cardCopy}>Der Newsletter lässt sich gerade nicht laden. Du findest ihn später im Profil unter „Einstellungen“.</Text>
+              ) : newsletter.text ? <Text style={styles.consentText}>{newsletter.text}</Text>
+                : <ActivityIndicator accessibilityLabel="Der Einwilligungstext wird geladen" color="#315B43" />}
+              {newsletter.saveError ? <Text accessibilityRole="alert" style={styles.errorText}>{newsletter.saveError}</Text> : null}
+              {newsletter.saveError && !newsletter.consent ? <Text style={styles.inputHint}>Du findest sie im Profil unter „Einstellungen“.</Text> : null}
+            </View> : null}
             {step === 'booklet' ? <View style={styles.inputCard}>
               <View style={styles.infoRow}><Feather name="book-open" size={22} color="#315B43" /><View style={styles.permissionBody}>
                 <Text style={styles.cardTitle}>Wanderpass zur Hand?</Text><Text style={styles.cardCopy}>Fotografiere die Seiten, Buddy erkennt deine Stempel und du bestätigst sie.</Text>
@@ -862,23 +928,33 @@ export default function OnboardingScreen() {
             {step === 'welcome' ? <LegalLinks showAccount={false} /> : null}
           </Animated.ScrollView>
           <View style={styles.flowDock}>
-            <ActionButton
+            {answersNewsletter ? (
+              // Equal on purpose: consent must not be nudged, so neither answer is the green main action.
+              <View style={styles.answers}>
+                <ActionButton disabled={busy || !newsletter.consent} label={newsletter.isSaving ? 'Wird gespeichert…' : 'Ja, gerne'}
+                  onPress={() => void acceptNewsletter()} style={styles.answer} />
+                <ActionButton disabled={busy} label="Nein, danke" onPress={() => void handleAdvance()} style={styles.answer} />
+              </View>
+            ) : <ActionButton
               disabled={busy || completionNeedsConnection ||
                 (step === 'name' && !profileName.trim()) ||
                 locationPermission === 'checking'}
               label={isAdvancing ? 'Wird vorbereitet…' : actionLabel}
               onPress={() => void handleAdvance()} variant="primary" style={styles.bottomButton}
-            />
+            />}
             {includeProfile && (step === 'welcome' || step === 'demo') ? (
               <>
                 <ActionButton disabled={busy} label="Beispielrunde überspringen" onPress={skipSampleTour} />
                 <Text style={styles.footerNote}>Eine Runde planen kannst du jederzeit später unter Touren.</Text>
               </>
-            ) : canSkipPlanning ? (
+            ) : step === 'done' && plansNext ? (
               <>
-                <ActionButton disabled={busy || completionNeedsConnection} label="Tour überspringen" onPress={() => void handleAdvance(true)} />
+                <ActionButton disabled={busy || completionNeedsConnection} label="Tour überspringen" onPress={() => void handleAdvance('stamps')} />
                 <Text style={styles.footerNote}>Eine Runde planen kannst du jederzeit später unter Touren.</Text>
               </>
+            ) : step === 'done' ? (
+              <ActionButton disabled={busy || completionNeedsConnection} label={hasSavedTour ? 'Weitere Runde planen' : 'Runde planen'}
+                onPress={() => void handleAdvance('planner')} />
             ) : isPlanStep && isAuthenticated && !includeProfile ? (
               <ActionButton
                 disabled={busy || !canPerformWrites}
@@ -967,6 +1043,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 21,
   },
+  consentText: { color: '#21382B', fontSize: 15, lineHeight: 23 },
+  answers: { flexDirection: 'row', gap: 12 },
+  answer: { flex: 1, minHeight: 58, borderRadius: 22 },
   errorText: {
     color: '#8a2d1f',
     fontSize: 12,

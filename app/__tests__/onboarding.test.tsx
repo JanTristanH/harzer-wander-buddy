@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, BackHandler, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
@@ -13,6 +13,8 @@ import { createFriendRequest, removeFriendship, searchUsers, type FriendsOvervie
 const mockOverview: FriendsOverviewData = { currentUserId: 'test-user', friends: [], incomingRequests: [], outgoingRequests: [], friendCount: 0, incomingRequestCount: 0, outgoingRequestCount: 0 };
 const mockReplace = jest.fn();
 const mockPush = jest.fn();
+const mockDismissAll = jest.fn();
+let mockTours: { ID: string; createdBy: string }[] | undefined;
 let mockRequestedVariant: string | undefined;
 let mockProfileParam: string | undefined;
 const mockComplete = jest.fn();
@@ -28,8 +30,14 @@ const mockAuth = { accessToken: 'token', isAuthenticated: true, canPerformWrites
 jest.mock('@/assets/images/avatars/lynx.webp', () => 101);
 jest.mock('@/assets/images/avatars/fox.webp', () => 102);
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ replace: mockReplace, push: mockPush }), useLocalSearchParams: () => ({ variant: mockRequestedVariant, profile: mockProfileParam }), Redirect: () => null, Link: ({ children }: { children: React.ReactNode }) => { const { Text } = jest.requireActual('react-native'); return <Text>{children}</Text>; } }));
-jest.mock('@/components/newsletter-consent-card', () => ({ NewsletterConsentCard: () => null }));
+jest.mock('expo-router', () => ({ usePreventRemove: () => jest.fn(), useRouter: () => ({ replace: mockReplace, push: mockPush, canDismiss: () => true, dismissAll: mockDismissAll }), useLocalSearchParams: () => ({ variant: mockRequestedVariant, profile: mockProfileParam }), Redirect: () => null, Link: ({ children }: { children: React.ReactNode }) => { const { Text } = jest.requireActual('react-native'); return <Text>{children}</Text>; } }));
+const mockWording = 'Ja, ihr dürft mir an a@example.com schreiben.';
+const mockOpenConsent = { granted: false, grantedAt: null, email: 'a@example.com', textVersion: 'v1', text: mockWording };
+const mockChange = jest.fn();
+const openNewsletter = { consent: mockOpenConsent as typeof mockOpenConsent | null, text: mockWording as string | null, isOffline: false,
+  loadFailed: false, reload: jest.fn(), isSaving: false, change: mockChange, saveError: null as string | null, justWithdrawn: false };
+let mockNewsletter = openNewsletter;
+jest.mock('@/lib/newsletter-consent', () => ({ useNewsletterConsent: () => mockNewsletter }));
 jest.mock('expo-router/react-navigation', () => ({ useIsFocused: () => true }));
 jest.mock('@/components/onboarding-buddy', () => ({ OnboardingBuddy: () => null }));
 jest.mock('@/lib/onboarding-plan-draft', () => ({
@@ -47,7 +55,7 @@ jest.mock('expo-location', () => ({ getForegroundPermissionsAsync: jest.fn(), re
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => mockQueryClient }));
 jest.mock('@/lib/auth', () => ({ useIdTokenClaims: () => mockClaims, useAuth: () => mockAuth }));
 jest.mock('@/lib/api', () => ({ updateCurrentUserProfile: jest.fn(), uploadProfileImage: jest.fn(), searchUsers: jest.fn(), createFriendRequest: jest.fn(), removeFriendship: jest.fn() }));
-jest.mock('@/lib/queries', () => ({ useFriendsOverviewQuery: () => ({ data: mockOverview }), queryKeys: { stampsOverview: () => ['stamps'], profileOverview: () => ['profile'], friendsOverview: (id: string) => ['friends', id] }, fetchStampsOverviewData: jest.fn() }));
+jest.mock('@/lib/queries', () => ({ useFriendsOverviewQuery: () => ({ data: mockOverview }), useToursOverviewQuery: () => ({ data: mockTours }), queryKeys: { stampsOverview: () => ['stamps'], profileOverview: () => ['profile'], friendsOverview: (id: string) => ['friends', id] }, fetchStampsOverviewData: jest.fn() }));
 const mockBuildAuthenticatedImageSource = jest.fn(
   (uri: string, _token?: string | null, _options?: { width?: number }) => ({ uri })
 );
@@ -72,6 +80,9 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockRequestedVariant = undefined;
   mockProfileParam = undefined;
+  mockTours = [];
+  mockNewsletter = openNewsletter;
+  mockChange.mockResolvedValue(true);
   mockAuth.authError = null;
   mockAuth.configError = null;
   mockAuth.canPerformWrites = true;
@@ -207,10 +218,13 @@ test('optional steps can be skipped and completion only happens at the end', asy
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
   expect(mockComplete).not.toHaveBeenCalled();
+  await advance('Nein, danke');
   await advance('Zur Tourenplanung');
-  expect(mockComplete).toHaveBeenCalledTimes(1);
-  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1' } });
+  expect(mockComplete).toHaveBeenCalled();
+  expect(mockReplace).toHaveBeenCalledWith('/(tabs)/tours');
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1' } });
 });
 
 test('denied location permission still allows completing onboarding', async () => {
@@ -220,8 +234,10 @@ test('denied location permission still allows completing onboarding', async () =
   await advance('Standort aktivieren');
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
+  await advance('Nein, danke');
   await advance('Zur Tourenplanung');
-  expect(mockComplete).toHaveBeenCalledTimes(1);
+  expect(mockComplete).toHaveBeenCalled();
 });
 
 
@@ -352,7 +368,7 @@ function progressMax() {
 
 test('new accounts go from the sample round through the profile into the onboarding planner', async () => {
   await renderOnboarding();
-  expect(progressMax()).toBe(7);
+  expect(progressMax()).toBe(9);
   await reachPlanStep();
   expect(screen.queryByRole('radio')).toBeNull();
   await advance('Weiter zum Profil');
@@ -362,22 +378,27 @@ test('new accounts go from the sample round through the profile into the onboard
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
+  await advance('Nein, danke');
+  expect(screen.getByRole('header', { name: 'Geschafft!' })).toBeTruthy();
   await advance('Zur Tourenplanung');
-  expect(mockComplete).toHaveBeenCalledTimes(1);
-  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1' } });
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1' } });
 });
 
 test('the planner after the friends step can be skipped, also after a failed completion', async () => {
-  mockComplete.mockRejectedValueOnce(new Error('Server nicht erreichbar'));
+  // Entering the last page already tries to complete; its button tries again and shows the error.
+  mockComplete.mockRejectedValueOnce(new Error('')).mockRejectedValueOnce(new Error('Server nicht erreichbar'));
   await openAvatarStep();
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
+  await advance('Nein, danke');
   await advance('Tour überspringen');
   expect(screen.getByText('Server nicht erreichbar')).toBeTruthy();
   expect(mockReplace).not.toHaveBeenCalled();
   await advance('Tour überspringen');
-  expect(mockComplete).toHaveBeenCalledTimes(2);
+  expect(mockComplete).toHaveBeenCalledTimes(3);
   expect(clearOnboardingPlanDraft).toHaveBeenCalled();
   expect(mockReplace).toHaveBeenCalledTimes(1);
   expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
@@ -387,18 +408,21 @@ test('the sample tour can be skipped and the profile steps still follow', async 
   await renderOnboarding();
   await advance('Beispielrunde überspringen');
   expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
-  expect(progressMax()).toBe(6);
+  expect(progressMax()).toBe(8);
   await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
-  expect(progressMax()).toBe(7);
+  expect(progressMax()).toBe(9);
   await advance('Beispielrunde ansehen');
   await advance('Beispielrunde überspringen');
   await advance();
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
+  await advance();
+  await advance('Nein, danke');
   expect(screen.queryByRole('button', { name: 'Tour überspringen' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Runde planen' })).toBeTruthy();
   await advance('Zu den Stempelstellen');
-  expect(mockComplete).toHaveBeenCalledTimes(1);
+  expect(mockComplete).toHaveBeenCalled();
   expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
 });
 
@@ -436,7 +460,7 @@ test('returning accounts can still opt into profile setup from the plan step and
   await advance('Profil zuerst einrichten');
   expect(saveOnboardingPlanDraft).toHaveBeenCalledWith({ variant: 'a', style: null }, 'test-user');
   expect(screen.getByLabelText('Dein Anzeigename')).toBeTruthy();
-  expect(progressMax()).toBe(7);
+  expect(progressMax()).toBe(9);
   await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
   expect(progressMax()).toBe(2);
 });
@@ -447,7 +471,7 @@ test('returning accounts go from the plan step straight to the planner', async (
   await reachPlanStep();
   await advance('Zur Tourenplanung');
   expect(mockComplete).not.toHaveBeenCalled();
-  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1' } });
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/tours/automatic', params: { onboarding: '1' } });
 });
 
 test('friend search closes when the session is lost', async () => {
@@ -598,10 +622,115 @@ test('after saving its guest round a new account continues with the profile and 
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
-  expect(screen.queryByRole('button', { name: 'Tour überspringen' })).toBeNull();
+  await advance();
+  await advance('Nein, danke');
+  expect(screen.getByRole('header', { name: 'Geschafft!' })).toBeTruthy();
+  expect(screen.getByText(/deine Runde wartet in „Meine Touren“/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Zur Tourenplanung' })).toBeNull();
   await advance('Zu deinen Touren');
   expect(mockComplete).toHaveBeenCalled();
+  // The guest's screens underneath are gone, so going back cannot reopen the onboarding.
+  expect(mockDismissAll).toHaveBeenCalled();
   expect(mockReplace).toHaveBeenCalledWith('/(tabs)/tours');
+  expect(mockPush).not.toHaveBeenCalled();
+});
+
+async function reachNewsletter() {
+  await openAvatarStep();
+  await advance();
+  await advance('Ohne Standort weiter');
+  await advance('Später erfassen');
+  await advance();
+}
+
+test('a saved tour counts even when the note about it got lost', async () => {
+  mockTours = [{ ID: 'round', createdBy: 'TEST-USER' }];
+  await reachNewsletter();
+  await advance('Nein, danke');
+  expect(screen.getByRole('button', { name: 'Zu deinen Touren' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Zur Tourenplanung' })).toBeNull();
+});
+
+test('the newsletter is asked on its own page and only "Ja" stores a consent', async () => {
+  await reachNewsletter();
+  expect(screen.getByText(mockWording)).toBeTruthy();
+  expect(screen.queryByRole('switch')).toBeNull();
+  await advance('Nein, danke');
+  expect(mockChange).not.toHaveBeenCalled();
+  expect(screen.getByRole('header', { name: 'Geschafft!' })).toBeTruthy();
+});
+
+test('"Ja" continues only after the server confirmed it', async () => {
+  mockChange.mockResolvedValueOnce(false);
+  await reachNewsletter();
+  await advance('Ja, gerne');
+  expect(screen.getByRole('header', { name: 'Dürfen wir dir schreiben?' })).toBeTruthy();
+  await advance('Ja, gerne');
+  expect(mockChange).toHaveBeenCalledTimes(2);
+  expect(mockChange).toHaveBeenLastCalledWith(true);
+  expect(screen.getByRole('header', { name: 'Geschafft!' })).toBeTruthy();
+});
+
+test.each([
+  ['offline', { consent: null, text: null, isOffline: true }],
+  ['after a load error', { consent: null, text: null, loadFailed: true }],
+  ['once agreed', { consent: { ...mockOpenConsent, granted: true } }],
+  ['without an e-mail address', { consent: { ...mockOpenConsent, text: null as never }, text: null }],
+])('the newsletter is not asked %s', async (_label, state) => {
+  mockNewsletter = { ...openNewsletter, ...state };
+  await reachNewsletter();
+  expect(screen.getByRole('header', { name: 'Geschafft!' })).toBeTruthy();
+});
+
+test('a wording that is still loading does not hold anyone up', async () => {
+  mockNewsletter = { ...openNewsletter, consent: null, text: null };
+  await reachNewsletter();
+  expect(screen.getByRole('button', { name: 'Ja, gerne' })).toBeDisabled();
+  await advance('Nein, danke');
+  expect(screen.getByRole('header', { name: 'Geschafft!' })).toBeTruthy();
+});
+
+test('an unconfirmed "Ja" offers no "Nein" that would promise too much', async () => {
+  mockNewsletter = { ...openNewsletter, consent: null, saveError: 'Deine Änderung wurde nicht bestätigt.' };
+  await reachNewsletter();
+  expect(screen.getByRole('alert')).toHaveTextContent('Deine Änderung wurde nicht bestätigt.');
+  expect(screen.queryByRole('button', { name: 'Nein, danke' })).toBeNull();
+  await advance();
+  expect(screen.getByRole('header', { name: 'Geschafft!' })).toBeTruthy();
+});
+
+test('the Android back button goes one step back and leaves the finished onboarding for good', async () => {
+  const platform = jest.replaceProperty(Platform, 'OS', 'android');
+  let pressBack: (() => unknown) | undefined;
+  const listener = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_event, handler) => {
+    const press = () => handler({} as never);
+    pressBack = press;
+    return { remove: () => { if (pressBack === press) pressBack = undefined; } };
+  });
+  mockComplete.mockImplementation(async () => { mockAuth.hasCompletedOnboarding = true; });
+  try {
+    await renderOnboarding();
+    await screen.findByRole('button', { name: 'Beispielrunde ansehen' });
+    // The first page leaves the button to the system.
+    expect(pressBack).toBeUndefined();
+    await openProfileSetup();
+    await advance();
+    await act(async () => { expect(pressBack!()).toBe(true); });
+    expect(screen.getByRole('header', { name: 'Wie dürfen wir dich nennen?' })).toBeTruthy();
+    await advance();
+    await advance();
+    await advance('Ohne Standort weiter');
+    await advance('Später erfassen');
+    await advance();
+    await advance('Nein, danke');
+    expect(screen.getByRole('header', { name: 'Geschafft!' })).toBeTruthy();
+    await act(async () => { pressBack!(); });
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+  } finally {
+    mockComplete.mockReset();
+    listener.mockRestore();
+    platform.restore();
+  }
 });
 
 test('an explicit variant ignores drafts from the other variant', async () => {
