@@ -17,8 +17,8 @@ on:
         description: Wait for EAS to finish (otherwise only queue builds)
         type: boolean
         default: true
-      play_internal:
-        description: Upload to Google Play internal testing (only main / android / production; always waits)
+      play_closed_test:
+        description: Upload to Google Play closed testing (Alpha) (only main / android / production; always waits)
         type: boolean
         default: false
 
@@ -43,11 +43,11 @@ jobs:
       CI: '1'
       BUILD_PLATFORM: ${{ inputs.platform }}
       BUILD_PROFILE: ${{ inputs.profile }}
-      WAIT_FOR_BUILD: ${{ inputs.wait || inputs.play_internal }}
-      PLAY_INTERNAL: ${{ inputs.play_internal }}
+      WAIT_FOR_BUILD: ${{ inputs.wait || inputs.play_closed_test }}
+      PLAY_CLOSED_TEST: ${{ inputs.play_closed_test }}
     steps:
       - name: Check Google Play upload conditions
-        if: inputs.play_internal
+        if: inputs.play_closed_test
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,7 +92,7 @@ jobs:
             wait_flag=--wait
           fi
           submit_flags=()
-          if [ "$PLAY_INTERNAL" = true ]; then
+          if [ "$PLAY_CLOSED_TEST" = true ]; then
             submit_flags=(--auto-submit-with-profile production)
           fi
           eas build \
@@ -113,7 +113,7 @@ jobs:
             echo "- Platform: $BUILD_PLATFORM"
             echo "- Commit: $GITHUB_SHA"
             echo "- Waited for EAS: $WAIT_FOR_BUILD"
-            echo "- Google Play internal testing upload: $PLAY_INTERNAL"
+            echo "- Google Play closed testing upload: $PLAY_CLOSED_TEST"
             echo "- GitHub job result: $BUILD_RESULT"
             echo '- Build details, logs and installation links are printed by EAS in the Build on EAS step.'
             echo '- Without waiting, success only confirms that EAS accepted the build request.'
