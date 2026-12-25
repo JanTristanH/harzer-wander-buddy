@@ -1,7 +1,7 @@
 import { subscribeStampingSuccess } from '@/lib/stamping-feedback';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import React from 'react';
-import { AppState, FlatList } from 'react-native';
+import { AppState, DeviceEventEmitter, FlatList, Platform } from 'react-native';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 
@@ -72,8 +72,11 @@ jest.mock('expo-location', () => ({
 
 async function openScreen() {
   await render(<StampsScreen />);
-  await act(async () => { jest.runAllTimers(); });
+  // Past the opening animations, before the cards change on their own.
+  await act(async () => { jest.advanceTimersByTime(5000); });
 }
+// Without the cards only the padding of the intro row is left.
+const layoutIntroWithoutCards = () => fireEvent(screen.getByTestId('stamp-hero-slot').parent!.parent!, 'layout', { nativeEvent: { layout: { height: 12 } } });
 async function hold(id: string) {
   await fireEvent(screen.getByTestId(`stamp-list-item-${id}`), 'longPress');
 }
@@ -207,6 +210,85 @@ it('hides the progress card during an active search and restores it afterwards',
   expect(card()).toBeTruthy();
 });
 
+describe('leaving the search field', () => {
+  const search = () => screen.getByLabelText('Stempelstellen nach Nummer oder Ort suchen');
+  const card = () => screen.queryByTestId('stamp-progress-hero');
+  const closeKeyboard = () => act(async () => { DeviceEventEmitter.emit('keyboardDidHide'); });
+  const touchBeside = () => fireEvent(screen.getByTestId('stamps-fixed-header'), 'touchEnd', { stopPropagation: jest.fn() });
+
+  it('returns the cards when Android closes the keyboard, but keeps results', async () => {
+    const platform = jest.replaceProperty(Platform, 'OS', 'android');
+    await openScreen();
+    await fireEvent(search(), 'focus');
+    expect(card()).toBeNull();
+    await closeKeyboard();
+    expect(card()).toBeTruthy();
+
+    await fireEvent(search(), 'focus');
+    await fireEvent.changeText(search(), 'Scharfenstein');
+    await closeKeyboard();
+    expect(card()).toBeNull();
+    expect(screen.queryByTestId('stamp-list-item-visited')).toBeNull();
+    await screen.unmount();
+    platform.restore();
+  });
+
+  it('shows the cards even if the keyboard moved the list a little', async () => {
+    await openScreen();
+    await fireEvent(screen.getByTestId('stamp-hero'), 'layout', { nativeEvent: { layout: { height: 170 } } });
+    await fireEvent(search(), 'focus');
+    await layoutIntroWithoutCards();
+    await fireEvent.scroll(screen.getByTestId('stamp-list'), { nativeEvent: { contentOffset: { y: 13 } } });
+    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    await touchBeside();
+    expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 0, animated: false });
+  });
+
+  it('waits for the end of a scroll before the cards move the rows', async () => {
+    await openScreen();
+    await fireEvent(search(), 'focus');
+    const list = screen.getByTestId('stamp-list');
+    const event = { nativeEvent: { contentOffset: { y: 0 } } };
+    await fireEvent(list, 'scrollBeginDrag', event);
+    await fireEvent(list, 'touchCancel', event);
+    expect(card()).toBeNull();
+    await fireEvent(list, 'scrollEndDrag', event);
+    expect(card()).toBeTruthy();
+  });
+
+  it('reports the new layout to the sticky search bar when cards return above a scrolled list', async () => {
+    await openScreen();
+    await fireEvent(screen.getByTestId('stamp-hero'), 'layout', { nativeEvent: { layout: { height: 170 } } });
+    await fireEvent(search(), 'focus');
+    await layoutIntroWithoutCards();
+    await fireEvent.scroll(screen.getByTestId('stamp-list'), { nativeEvent: { contentOffset: { y: 400 } } });
+    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    await touchBeside();
+    expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 570, animated: false });
+    await act(async () => { jest.advanceTimersByTime(150); });
+    expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 569, animated: false });
+  });
+
+  it('ignores the keyboard on iOS, where a floating one also counts as closed', async () => {
+    await openScreen();
+    await fireEvent(search(), 'focus');
+    await closeKeyboard();
+    expect(card()).toBeNull();
+  });
+
+  it('returns the cards after a touch beside an empty search only', async () => {
+    await openScreen();
+    await fireEvent(search(), 'focus');
+    await fireEvent.changeText(search(), 'Scharfenstein');
+    await touchBeside();
+    expect(card()).toBeNull();
+    await fireEvent.changeText(search(), '');
+    expect(card()).toBeNull();
+    await touchBeside();
+    expect(card()).toBeTruthy();
+  });
+});
+
 it('keeps the visible rows in place when the search toggles a card scrolled out of view', async () => {
   const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
   await openScreen();
@@ -223,6 +305,7 @@ it('keeps the visible rows in place when the search toggles a card scrolled out 
   await act(() => jest.advanceTimersByTime(500));
   expect(card()).toBeNull();
   expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 430, animated: false });
+  await layoutIntroWithoutCards();
 
   await fireEvent(search, 'blur');
   expect(card()).toBeTruthy();
