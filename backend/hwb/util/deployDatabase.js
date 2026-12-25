@@ -63,11 +63,11 @@ const tableNames = async tx => (await tx.run(`SELECT relname FROM pg_class
 /**
  * Objects this deployment would open. What was open before stays open whether or not this
  * process starts, so it must not stop a restart. CAP also drops and recreates some views on
- * every start: a view that is only missing right now is known from the previous model.
+ * every start: with such an open state, a view that is only missing right now is not new.
  */
 function newlyOpened(before, after) {
   const closed = new Set(before.closed);
-  const known = new Set([...before.opened, ...before.model]);
+  const known = new Set(before.opened.length ? [...before.opened, ...before.model] : []);
   return after.opened.filter(name => closed.has(name) || !known.has(name));
 }
 

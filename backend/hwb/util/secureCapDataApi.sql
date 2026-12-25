@@ -9,7 +9,7 @@
 -- docs/data-api-access-review.md
 DO $hwb$
 DECLARE
-  deadline   timestamptz := clock_timestamp() + interval '3 seconds';
+  deadline   timestamptz;
   clients    oid[];          -- anon/authenticated, as far as they exist
   names      text[] := '{}'; -- relation names of the deployed CAP model
   check_only constant boolean := coalesce(current_setting('hwb.cap_data_api_check_only', true), '') = 'on';
@@ -71,6 +71,7 @@ BEGIN
     PERFORM pg_advisory_xact_lock(hashtext('hwb-cap-schema'));
     -- Shorter than deadlock_timeout: give up before the running app has to.
     PERFORM set_config('lock_timeout', '500ms', true);
+    deadline := clock_timestamp() + interval '3 seconds';
 
     -- REVOKE closes the access and does not wait for running queries. RLS is the second
     -- layer and needs a short exclusive lock per table, so it comes last.
@@ -105,12 +106,13 @@ BEGIN
           END;
         ELSE
           -- Everyone who legitimately reads the table must keep seeing rows: this
-          -- connection, other roles with own grants (e.g. a separate runtime role) and
-          -- the owners of views on it. Otherwise RLS would silently return no rows.
+          -- connection, the owner, other roles with own grants (e.g. a separate runtime
+          -- role) and the owners of views on it. Otherwise RLS would silently return no rows.
           SELECT EXISTS (
             SELECT FROM pg_roles r
             WHERE r.oid IN (
               SELECT oid FROM pg_roles WHERE rolname = current_user
+              UNION SELECT rel.relowner
               UNION SELECT a.grantee FROM pg_class c, aclexplode(c.relacl) a WHERE c.oid = rel.oid
               UNION SELECT a.grantee FROM pg_attribute t, aclexplode(t.attacl) a WHERE t.attrelid = rel.oid
               UNION SELECT v.relowner FROM pg_depend d
@@ -148,19 +150,20 @@ BEGIN
   -- Check the result instead of trusting REVOKE: grants by another grantor, inherited
   -- roles and column grants survive it. The privilege functions include PUBLIC.
   FOR rel IN
-    SELECT c.oid::regclass::text AS name, c.relkind, c.relrowsecurity,
-      bool_or(has_any_column_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
-        OR has_table_privilege(r.oid, c.oid, 'DELETE, TRUNCATE, TRIGGER')) AS any_access,
+    SELECT c.oid::regclass::text AS name, bool_or(g.any_access) AS any_access,
       -- RLS without a matching policy yields no rows; it does not cover TRUNCATE or views.
-      bool_or(has_table_privilege(r.oid, c.oid, 'TRUNCATE') OR r.rolsuper OR r.rolbypassrls
+      bool_or(g.any_access AND (c.relkind NOT IN ('r', 'p') OR NOT c.relrowsecurity
+        OR has_table_privilege(r.oid, c.oid, 'TRUNCATE') OR r.rolsuper OR r.rolbypassrls
         OR pg_has_role(r.oid, c.relowner, 'USAGE')
-        OR EXISTS (SELECT FROM pg_policy p, unnest(p.polroles) g WHERE p.polrelid = c.oid AND p.polpermissive
-          AND CASE WHEN g = 0 THEN true ELSE pg_has_role(r.oid, g, 'USAGE') END)) AS passes_rls
-    FROM pg_class c CROSS JOIN pg_roles r
+        OR EXISTS (SELECT FROM pg_policy p, unnest(p.polroles) m WHERE p.polrelid = c.oid AND p.polpermissive
+          AND CASE WHEN m = 0 THEN true ELSE pg_has_role(r.oid, m, 'USAGE') END))) AS is_open
+    FROM pg_class c CROSS JOIN pg_roles r CROSS JOIN LATERAL (
+      SELECT has_any_column_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
+        OR has_table_privilege(r.oid, c.oid, 'DELETE, TRUNCATE, TRIGGER') AS any_access) g
     WHERE c.oid = ANY (managed) AND r.oid = ANY (clients)
-    GROUP BY c.oid, c.relkind, c.relrowsecurity ORDER BY 1
+    GROUP BY c.oid ORDER BY 1
   LOOP
-    IF rel.any_access AND (rel.relkind NOT IN ('r', 'p') OR NOT rel.relrowsecurity OR rel.passes_rls) THEN
+    IF rel.is_open THEN
       opened := opened || rel.name;
       issues := issues || jsonb_build_object('object', rel.name, 'issue', 'public_access');
     ELSE

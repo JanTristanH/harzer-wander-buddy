@@ -16,7 +16,7 @@ Die einzige Quelle ist [`secureCapDataApi.sql`](../backend/hwb/util/secureCapDat
 
 - **Umfang:** alle Tabellen und Service-Views aus dem deployten Modell (`cds_model`), dazu `hwb_db_*`, `sap_attachments_*`, `cds_model` und Partitionen dieser Tabellen. Die Views (`api_*`, `public_*`, `localized_*`) sind wichtig: Sie lesen mit den Rechten ihres Eigentümers, RLS auf den Tabellen schützt sie nicht. CAP legt einige bei jedem Start neu an.
 - **Rechte entziehen**, wenn welche vorhanden sind. Das wartet nicht auf laufende Abfragen.
-- **RLS einschalten**, wenn es fehlt und niemand ausgesperrt wird. Geprüft werden die eigene Verbindung, weitere Rollen mit eigenen Rechten an der Tabelle und die Eigentümer darauf aufbauender Views. Jede davon braucht Superuser, `BYPASSRLS`, Eigentümerrechte (auch geerbt, ohne `FORCE RLS`) oder eine Policy für alle Zeilen. Eigene Policies werden nicht angelegt.
+- **RLS einschalten**, wenn es fehlt und niemand ausgesperrt wird. Geprüft werden die eigene Verbindung, der Eigentümer, weitere Rollen mit eigenen Rechten an der Tabelle und die Eigentümer darauf aufbauender Views. Jede davon braucht Superuser, `BYPASSRLS`, Eigentümerrechte (auch geerbt, ohne `FORCE RLS`) oder eine Policy für alle Zeilen. Eigene Policies werden nicht angelegt.
 - **Ergebnis kontrollieren:** effektive Rechte einschließlich `PUBLIC`, Vererbung und Spaltenrechten. Rechte, die eine andere Rolle erteilt hat, überstehen ein `REVOKE`.
 - **Gleichzeitige Starts** deployen nacheinander (Advisory Lock, höchstens 30 s). Auf eine Tabellensperre wird höchstens 500 ms gewartet; ist eine Tabelle belegt, folgt RLS beim nächsten Start. Stimmt alles, bleiben die Tabellen unberührt.
 

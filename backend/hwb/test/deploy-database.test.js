@@ -239,6 +239,9 @@ test('changes only what the connection may change and reports the rest', options
   // RLS without a policy for the Data API roles leaves a grant without effect.
   await db.query('ALTER TABLE hwb_db_foreign ENABLE ROW LEVEL SECURITY; REVOKE TRUNCATE ON hwb_db_foreign FROM anon');
   assert.deepEqual(issuesOf(await secure(cap), 'hwb_db_foreign'), ['not_owner', 'grant_without_rows']);
+
+  // A bypassing deployer must not lock out the owner either.
+  assert.deepEqual(issuesOf(await secure(db), 'hwb_db_forced'), ['rls_would_block_role']);
   await db.query(`DROP OWNED BY other_${suffix}`);
 });
 
