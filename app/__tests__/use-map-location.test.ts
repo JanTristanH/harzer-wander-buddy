@@ -1,7 +1,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import * as Location from 'expo-location';
+import { useIsFocused } from 'expo-router/react-navigation';
+import { AppState } from 'react-native';
 import { useMapLocation } from '@/hooks/use-map-location';
 
+jest.mock('expo-router/react-navigation', () => ({ useIsFocused: jest.fn() }));
 jest.mock('expo-location', () => ({
   getForegroundPermissionsAsync: jest.fn(),
   requestForegroundPermissionsAsync: jest.fn(),
@@ -17,6 +20,7 @@ const coordinate = { latitude: 51.7544, longitude: 10.6182 };
 
 beforeEach(() => {
   jest.resetAllMocks();
+  jest.mocked(useIsFocused).mockReturnValue(true);
   getPermission.mockResolvedValue(denied);
   requestPermission.mockResolvedValue(granted);
   getPosition.mockResolvedValue({ coords: coordinate });
@@ -113,4 +117,33 @@ it('does not let a late mount check overwrite a successful explicit request', as
   await act(async () => { resolveInitialPermission(denied); });
   expect(result.current.locationState).toBe('granted');
   expect(result.current.userLocation).toEqual(coordinate);
+});
+
+it('pauses tracking when covered and resumes only on the active map with the last fix', async () => {
+  getPermission.mockResolvedValue(granted);
+  const initialState = AppState.currentState;
+  const listener = jest.spyOn(AppState, 'addEventListener');
+  try {
+    AppState.currentState = 'active';
+    const { result, rerender } = await renderHook(useMapLocation);
+    await waitFor(() => expect(result.current.showsUserLocation).toBe(true));
+    const change = listener.mock.calls.find(([event]) => event === 'change')![1];
+    await act(() => result.current.handleUserLocationChange({ nativeEvent: { coordinate } }));
+    jest.mocked(useIsFocused).mockReturnValue(false);
+    await rerender(undefined);
+    expect(result.current.showsUserLocation).toBe(false);
+    AppState.currentState = 'background';
+    await act(() => change('background'));
+    jest.mocked(useIsFocused).mockReturnValue(true);
+    await rerender(undefined);
+    expect(result.current.showsUserLocation).toBe(false);
+    AppState.currentState = 'active';
+    await act(() => change('active'));
+    expect(result.current.showsUserLocation).toBe(true);
+    expect(result.current.userLocation).toEqual(coordinate);
+    expect(getPosition).not.toHaveBeenCalled();
+  } finally {
+    AppState.currentState = initialState;
+    listener.mockRestore();
+  }
 });
