@@ -1,3 +1,4 @@
+import { useSteadyConnectivity } from '@/lib/connectivity';
 import { useIsFocused } from 'expo-router/react-navigation';
 import { IconSwap } from '@/components/ui/feedback';
 import { Expandable, useStepMotion } from '@/components/ui/motion';
@@ -69,6 +70,7 @@ async function readKnownPosition(): Promise<Coordinate | null> {
 }
 
 export default function AutomaticTourScreen() {
+  const { confirmedOffline } = useSteadyConnectivity();
   const router = useRouter();
   const { onboarding, resume, autosave } = useLocalSearchParams<{ onboarding?: string; resume?: string; autosave?: string }>();
   const { isAuthenticated, canPerformWrites, isOffline, hasCompletedOnboarding, authError } = useAuth();
@@ -245,8 +247,12 @@ export default function AutomaticTourScreen() {
       setLocating(false);
     }
   };
+  // canPerformWrites also drops during brief outages. Keep the UI steady while
+  // the mutation independently enforces the current connection and session.
+  const calculationDisabled = confirmedOffline || (!guest && !isOffline && !canPerformWrites);
   const generate = async (ensure = false) => {
     if (
+      calculationDisabled ||
       busy ||
       !start ||
       !validBudget ||
@@ -389,7 +395,7 @@ export default function AutomaticTourScreen() {
                     <PlannerButton
                       title="Trotzdem etwas vorschlagen"
                       loading={busy}
-                      disabled={busy}
+                      disabled={busy || calculationDisabled}
                       onPress={() => void generate(true)}
                     />
                   )}
@@ -837,7 +843,7 @@ export default function AutomaticTourScreen() {
           </Animated.ScrollView>
           {/* On small phones, the button and the keyboard would leave no room for the suggestions. */}
           {step === 1 && keyboardOpen ? null : <View style={[styles.footer, { backgroundColor: colors.background }]}>
-            {isOffline ? (
+            {confirmedOffline ? (
               <Text style={[styles.note, bodyStyle]}>
                 Zum Berechnen und Speichern brauchst du eine Internetverbindung.
               </Text>
@@ -868,7 +874,7 @@ export default function AutomaticTourScreen() {
                       : 'Touren finden'
                 }
                 disabled={
-                  (guest ? isOffline : !canPerformWrites) ||
+                  calculationDisabled ||
                   busy ||
                   !start ||
                   !validBudget ||

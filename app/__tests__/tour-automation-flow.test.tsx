@@ -44,6 +44,10 @@ jest.mock("@/lib/config", () => {
     }),
   };
 });
+let mockOffline = false;
+jest.mock("@/lib/connectivity", () => ({
+  useSteadyConnectivity: () => ({ confirmedOffline: mockOffline }),
+}));
 const mockGenerate = jest.fn();
 const mockSave = jest.fn();
 jest.mock("expo-router", () => {
@@ -203,6 +207,7 @@ async function openStepTwo() {
 }
 
 beforeEach(() => {
+  mockOffline = false;
   jest.clearAllMocks();
   mockSelectedFriends = [];
   mockSuggestions = undefined;
@@ -780,4 +785,22 @@ describe("Buddy playback", () => {
     await screen.rerender(planner());
     expect(screen.getByText("Für wen planst du?")).toBeTruthy();
   });
+});
+
+test.each([true, false])("keeps the plan through an outage (authenticated=%s)", async (authenticated) => {
+  mockAuthenticated = authenticated;
+  if (!authenticated) mockOnboarding = "1";
+  await render(<AutomaticTourScreen />);
+  await openStepTwo();
+  const calculate = () => screen.getByRole("button", { name: "Touren finden" });
+  expect(calculate()).toBeEnabled();
+  mockOffline = true;
+  await screen.rerender(<AutomaticTourScreen />);
+  expect(calculate()).toBeDisabled();
+  await fireEvent.press(calculate());
+  expect(mockGenerate).not.toHaveBeenCalled();
+  mockOffline = false;
+  await screen.rerender(<AutomaticTourScreen />);
+  await fireEvent.press(calculate());
+  expect(mockGenerate).toHaveBeenCalledTimes(1);
 });

@@ -1,3 +1,4 @@
+import { useSteadyConnectivity } from '@/lib/connectivity';
 import { MotionButton, useStepMotion } from '@/components/ui/motion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BookletScanner } from '@/components/booklet-scanner';
@@ -239,6 +240,8 @@ export default function OnboardingScreen() {
   const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
   const plannerLabel = startAtProfile ? 'Zu deinen Touren' : skipTour ? 'Zu den Stempelstellen' : 'Zur Tourenplanung';
   // Guests plan their first round before signing in and sign in to save it.
+  const { confirmedOffline } = useSteadyConnectivity();
+  const planningOffline = confirmedOffline && (canSkipPlanning || (isPlanStep && !includeProfile && !startAtProfile && !skipTour));
   const guestPlans = isPlanStep && !isAuthenticated;
   // Login failures belong to /login. The profile steps also use authError for local save failures.
   const errorMessage = isProfileStep ? authError : null;
@@ -862,8 +865,9 @@ export default function OnboardingScreen() {
             {step === 'welcome' ? <LegalLinks showAccount={false} /> : null}
           </Animated.ScrollView>
           <View style={styles.flowDock}>
+            {planningOffline && <Text style={styles.footerNote}>Nur mit Internetverbindung</Text>}
             <ActionButton
-              disabled={busy || completionNeedsConnection ||
+              disabled={busy || planningOffline || completionNeedsConnection ||
                 (step === 'name' && !profileName.trim()) ||
                 locationPermission === 'checking'}
               label={isAdvancing ? 'Wird vorbereitet…' : actionLabel}

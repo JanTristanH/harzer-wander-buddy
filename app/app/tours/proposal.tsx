@@ -1,3 +1,4 @@
+import { useSteadyConnectivity } from '@/lib/connectivity';
 import React from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Text, View } from "react-native";
@@ -8,6 +9,7 @@ import { SignInRequiredScreen } from "@/components/auth-locked-state";
 import { useAuth } from "@/lib/auth";
 import { useTourSuggestions } from "@/lib/tour-suggestions";
 export default function TourProposalScreen() {
+  const { confirmedOffline } = useSteadyConnectivity();
   const router = useRouter();
   const params = useLocalSearchParams<{ session?: string; index?: string }>();
   const { isAuthenticated } = useAuth();
@@ -34,7 +36,9 @@ export default function TourProposalScreen() {
       <SafeAreaView style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
         <View style={{ padding: 24, gap: 18 }}>
           <Text>Vorschlag nicht mehr verfügbar</Text>
+          {confirmedOffline && <Text>Nur mit Internetverbindung</Text>}
           <PlannerButton
+            disabled={confirmedOffline}
             title="Touren finden"
             onPress={() => router.replace("/tours/automatic" as never)}
           />

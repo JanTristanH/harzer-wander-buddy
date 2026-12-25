@@ -43,7 +43,7 @@ export function SignInRequiredScreen({
   body: string;
   ctaLabel?: string;
   onSignIn: () => void;
-  previewAction?: { label: string; onPress: () => void };
+  previewAction?: { disabledReason?: string; label: string; onPress: () => void };
   /** Shows the round back button; use on pushed pages, not on tab roots. */
   showBack?: boolean;
   fallbackHref?: string;
@@ -75,12 +75,14 @@ export function SignInRequiredScreen({
               <PageButton
                 icon="compass"
                 label={previewAction.label}
+                disabled={!!previewAction.disabledReason}
                 onPress={previewAction.onPress}
                 style={styles.actionButton}
                 variant="secondary"
               />
             ) : null}
           </View>
+          {previewAction?.disabledReason && <Text>{previewAction.disabledReason}</Text>}
         </View>
         {footer}
       </ScrollView>

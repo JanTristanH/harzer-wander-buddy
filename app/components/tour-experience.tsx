@@ -40,6 +40,7 @@ type Props = {
   error?: string;
   notification?: string;
   onParameters?: () => void;
+  parametersDisabled?: boolean;
   parametersLabel?: string;
   description?: string;
   secondaryLabel?: string;
@@ -48,7 +49,7 @@ type Props = {
 
 export function TourExperience({
   route, points, title, creator, creatorPicture, index = 0, total = 1, onSelect, primaryLabel, onPrimary,
-  busy, disabled, error, notification, onParameters, parametersLabel = 'Parameter ändern',
+  busy, disabled, error, notification, onParameters, parametersDisabled, parametersLabel = 'Parameter ändern',
   secondaryLabel, onSecondary, description,
 }: Props) {
   const router = useRouter();
@@ -111,7 +112,7 @@ export function TourExperience({
           {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           <PlannerButton title={primaryLabel} onPress={onPrimary} disabled={disabled || busy} loading={busy} />
           {onSecondary && <FooterLink label={secondaryLabel} onPress={onSecondary} />}
-          {onParameters && <FooterLink label={parametersLabel} onPress={onParameters} />}
+          {onParameters && <FooterLink label={parametersDisabled ? parametersLabel + ' · Nur mit Internetverbindung' : parametersLabel} disabled={parametersDisabled} onPress={onParameters} />}
         </>
       )}>
       <Text style={styles.details}>
@@ -167,9 +168,9 @@ function PagerButton({ label, symbol, disabled, onPress }: {
   );
 }
 
-function FooterLink({ label, onPress }: { label?: string; onPress: () => void }) {
+function FooterLink({ label, onPress, disabled = false }: { label?: string; disabled?: boolean; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.link}>
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} accessibilityState={{ disabled }} style={[styles.link, disabled && { opacity: 0.5 }]}>
       <Text style={styles.linkLabel}>{label}</Text>
     </Pressable>
   );
