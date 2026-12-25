@@ -1,5 +1,30 @@
 # Changelog
 
+## [2.9.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.8.0...app-v2.9.0) (2026-12-25)
+
+
+### Features
+
+* **app:** Buddy vom Startbild fließend ins Onboarding übergehen lassen ([#481](https://github.com/JanTristanH/harzer-wander-buddy/issues/481)) ([14e4bbc](https://github.com/JanTristanH/harzer-wander-buddy/commit/14e4bbcb20ad85c1e593765f16b01ac7b1009d56))
+* **app:** Stempelbilder nach dem Kartendownload offline speichern ([#486](https://github.com/JanTristanH/harzer-wander-buddy/issues/486)) ([9327166](https://github.com/JanTristanH/harzer-wander-buddy/commit/932716619f365e0e4ca41a1975b87d554bac247c))
+* Hefte von Freunden als Leseansicht öffnen ([#489](https://github.com/JanTristanH/harzer-wander-buddy/issues/489)) ([43cba9d](https://github.com/JanTristanH/harzer-wander-buddy/commit/43cba9d4f4f8f38268290d34147068631e60a044))
+* Weitere Stempelhefte in die Wandergruppe aufnehmen ([#471](https://github.com/JanTristanH/harzer-wander-buddy/issues/471)) ([45cd40c](https://github.com/JanTristanH/harzer-wander-buddy/commit/45cd40c27e01b02765c5fe7f7de65546204f19c4))
+
+
+### Bug Fixes
+
+* **app:** Automatische Tourenplanung offline früh deaktivieren ([#484](https://github.com/JanTristanH/harzer-wander-buddy/issues/484)) ([59343e6](https://github.com/JanTristanH/harzer-wander-buddy/commit/59343e6dfde764cdc8f755e3bd86afa500671f30))
+* **app:** Erstellerprofil in der Tourenliste nicht mehr verlinken ([#488](https://github.com/JanTristanH/harzer-wander-buddy/issues/488)) ([72bb36d](https://github.com/JanTristanH/harzer-wander-buddy/commit/72bb36d37dfa55aa35c18e55d8e7f87d6e9756b6))
+* **app:** Kopfkarten der Startseite nach leerer Suche wieder zeigen und endlos durchwischen ([#483](https://github.com/JanTristanH/harzer-wander-buddy/issues/483)) ([105513d](https://github.com/JanTristanH/harzer-wander-buddy/commit/105513d23211d1198f3b6d1230f72b3b18792ca5))
+* **app:** Onboarding mit eigener Newsletter-Frage und „Geschafft“ abschließen ([#480](https://github.com/JanTristanH/harzer-wander-buddy/issues/480)) ([9ddffea](https://github.com/JanTristanH/harzer-wander-buddy/commit/9ddffeaaf0ef5922a31c9ca1a9cd5b6b200003c4))
+* **app:** Richtungspfeile auf Tourkarten ohne Überlappung zeigen ([#478](https://github.com/JanTristanH/harzer-wander-buddy/issues/478)) ([4791359](https://github.com/JanTristanH/harzer-wander-buddy/commit/4791359a43231493995ede07f9a0038645af02cc))
+* **app:** Sprechende Namen automatischer Touren beim Speichern beibehalten ([#482](https://github.com/JanTristanH/harzer-wander-buddy/issues/482)) ([8141c02](https://github.com/JanTristanH/harzer-wander-buddy/commit/8141c022047c74634306747de10eeebb7befbb1a))
+
+
+### Performance Improvements
+
+* **app:** Standort nur bei sichtbarer Karte verfolgen ([#485](https://github.com/JanTristanH/harzer-wander-buddy/issues/485)) ([385e042](https://github.com/JanTristanH/harzer-wander-buddy/commit/385e04249ca9a24bd9a4d0e6a6e4b317c2c450c2))
+
 ## [2.8.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.7.0...app-v2.8.0) (2026-12-24)
 
 

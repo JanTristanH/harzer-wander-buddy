@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.8.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.7.0...cap-v3.8.0) (2026-12-25)
+
+
+### Features
+
+* **cap:** CAP-Tabellen beim Start automatisch für die Supabase Data API sperren ([#479](https://github.com/JanTristanH/harzer-wander-buddy/issues/479)) ([31caefd](https://github.com/JanTristanH/harzer-wander-buddy/commit/31caefdbabbc04a0b7814be99dac5aad7317f72a))
+* Hefte von Freunden als Leseansicht öffnen ([#489](https://github.com/JanTristanH/harzer-wander-buddy/issues/489)) ([43cba9d](https://github.com/JanTristanH/harzer-wander-buddy/commit/43cba9d4f4f8f38268290d34147068631e60a044))
+* Weitere Stempelhefte in die Wandergruppe aufnehmen ([#471](https://github.com/JanTristanH/harzer-wander-buddy/issues/471)) ([45cd40c](https://github.com/JanTristanH/harzer-wander-buddy/commit/45cd40c27e01b02765c5fe7f7de65546204f19c4))
+
 ## [3.7.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.6.0...cap-v3.7.0) (2026-12-24)
 
 
