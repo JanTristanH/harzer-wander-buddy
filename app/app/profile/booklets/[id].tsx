@@ -8,6 +8,7 @@ import { DetailTabs } from '@/components/detail-tabs';
 import { PageButton, PageShell } from '@/components/page-shell';
 import { bookletPercent } from '@/components/stamp-booklet-card';
 import { BuddyColors } from '@/constants/theme';
+import { HttpStatusError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useFriendBookletStampsQuery, useStampBookletsQuery, useStampsOverviewQuery, useUserProfileOverviewQuery } from '@/lib/queries';
 
@@ -50,11 +51,15 @@ export default function FriendBookletScreen() {
       <Text accessibilityRole="alert" style={styles.text}>
         {what} {isOffline ? 'Du bist offline.' : 'Prüfe deine Verbindung.'}
       </Text>
-      <PageButton label="Erneut versuchen" onPress={() => { queries.forEach((query) => { if (query.error) void query.refetch(); }); }} />
+      {isOffline ? null : (
+        <PageButton label="Erneut versuchen" onPress={() => { queries.forEach((query) => { if (query.error) void query.refetch(); }); }} />
+      )}
     </View>
   );
 
-  if (!booklet) {
+  // The cached list may still name a booklet that was deleted or hidden in the meantime.
+  const hidden = collected.error instanceof HttpStatusError && collected.error.status === 404;
+  if (!booklet || hidden) {
     const loading = Boolean(userId) && !booklets.data && !booklets.error && !isOffline;
     const unavailable = Boolean(userId) && !booklets.data && !loading;
     return (

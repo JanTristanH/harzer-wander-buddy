@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
 
 import FriendBookletScreen from '@/app/profile/booklets/[id]';
+import { HttpStatusError } from '@/lib/api';
 
 type Result = { data?: unknown; error?: unknown; refetch: jest.Mock };
 const mockResults: Record<'booklets' | 'stamps' | 'overview', Result> = {
@@ -45,6 +46,13 @@ test('explains hidden booklets and offers a retry after a failure', async () => 
   await unmount();
 
   mockResults.booklets = { data: [{ ID: 'dog', name: 'Bello', isPrimary: false, visitedCount: 1, totalCount: 2 }], refetch: jest.fn() };
+  // Deleted or hidden while the list of booklets was still cached.
+  mockResults.stamps = { data: ['a'], error: new HttpStatusError(404, ''), refetch: jest.fn() };
+  const gone = await render(<FriendBookletScreen />);
+  expect(screen.getByText(/nicht mehr oder es ist für dich nicht sichtbar/)).toBeTruthy();
+  expect(screen.queryByText('Brocken')).toBeNull();
+  await gone.unmount();
+
   mockResults.stamps = { error: new Error('x'), refetch: jest.fn() };
   await render(<FriendBookletScreen />);
   await fireEvent.press(screen.getByText('Erneut versuchen'));
