@@ -77,7 +77,7 @@ export function SuggestionResults({
   };
   // Why a guest is asked for an account: to save the round, or after skipping it.
   const [askAccount, setAskAccount] = React.useState<GuestSignIn | null>(null);
-  const { data: points = [], isLoading: loadingPoints } = usePointsOfInterestQuery();
+  const { data: points = [], isPending: loadingPoints } = usePointsOfInterestQuery();
   const route = suggestions.results[index];
   const waitingForName = !route?.suggestedName && loadingPoints;
   const name = route ? routeName(route, points) : "";
@@ -121,7 +121,6 @@ export function SuggestionResults({
           </Pressable>
         </TourHeader>
         <TourExperience
-          title={name}
           route={route}
           points={points}
           index={index}

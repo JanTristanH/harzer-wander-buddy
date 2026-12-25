@@ -91,7 +91,7 @@ jest.mock("@/lib/queries", () => ({
     },
   }),
   usePointsOfInterestQuery: () => ({
-    isLoading: mockLoadingPoints,
+    isPending: mockLoadingPoints,
     data: mockLoadingPoints ? undefined : [
       {
         ID: "p",

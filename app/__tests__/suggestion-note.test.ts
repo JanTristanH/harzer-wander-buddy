@@ -210,13 +210,15 @@ test('proposal names keep distinct landmarks in route order and the walking dist
   const next = { ...stamp, ID: 'stamp-2', name: 'Burg (Ruine)' };
   expect(routeName(proposal, [next, stamp])).toBe('Runde · Wolfswarte – Burg (Ruine) · 4,2 km');
   expect(routeName(proposal, [stamp, { ...next, name: 'Wolfswarte' }])).toBe('Runde · Wolfswarte · 4,2 km');
+  const landmark = 'W'.repeat(75);
+  expect(routeName(proposal, [{ ...stamp, name: landmark }, next])).toContain(landmark);
   const long = routeName(proposal, [stamp, next].map(point => ({ ...point, name: point.name.repeat(20) })));
   expect(long.length).toBeLessThanOrEqual(120);
   expect(long).toMatch(/… – Burg.*… · 4,2 km$/);
 });
 
 test('missing points use the start or distance unless a guest already chose the title', () => {
-  const parking = { ID: 'spot-far', poiType: 'parking', name: 'Torfhaus' };
+  const parking = { ID: 'spot-far', poiType: 'parking', name: 'Torfhaus (NPH)' };
   expect(routeName(route(), [parking])).toBe('Runde · Torfhaus · 4,2 km');
   expect(routeName(route(), [])).toBe('Harzrunde · 4,2 km');
   expect(routeName({ ...route(), suggestedName: 'Runde · Wolfswarte · 4,2 km' }, [])).toBe('Runde · Wolfswarte · 4,2 km');
