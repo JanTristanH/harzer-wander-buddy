@@ -21,17 +21,31 @@ diff --git a/node_modules/react-native-maps/android/src/main/java/com/rnmaps/map
      }
  }
 diff --git a/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java b/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java
-index c43c288..2ea60d0 100644
+index c43c288..bfea212 100644
 --- a/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java
 +++ b/node_modules/react-native-maps/android/src/main/java/com/rnmaps/maps/MapView.java
-@@ -232,4 +232,5 @@
-     public void pauseSafely() {
-+        fusedLocationSource.deactivate();
-         if (hasPermissions() && map != null) {
-             //noinspection MissingPermission
-             map.setMyLocationEnabled(false);
-@@ -260,7 +261,9 @@ public class MapView extends com.google.android.gms.maps.MapView implements Goog
+@@ -216,9 +216,5 @@
+     @Override
+     public void onResume(LifecycleOwner owner) {
+-        if (hasPermissions() && map != null) {
+-            //noinspection MissingPermission
+-            map.setMyLocationEnabled(showUserLocation);
+-            map.setLocationSource(fusedLocationSource);
+-        }
++        updateUserLocation(showUserLocation);
+         synchronized (MapView.this) {
+             if (!destroyed) {
+@@ -231,8 +227,5 @@
  
+     public void pauseSafely() {
+-        if (hasPermissions() && map != null) {
+-            //noinspection MissingPermission
+-            map.setMyLocationEnabled(false);
+-        }
++        updateUserLocation(false);
+         synchronized (MapView.this) {
+             if (!paused) {
+@@ -261,5 +254,7 @@
      public MapView(ThemedReactContext context,
                     GoogleMapOptions googleMapOptions) {
 -        super(context, googleMapOptions);
@@ -40,9 +54,24 @@ index c43c288..2ea60d0 100644
 +        super(getNonBuggyContext(context, context.getReactApplicationContext()), googleMapOptions);
          this.context = context;
          super.getMapAsync(this);
+@@ -520,9 +515,5 @@
+             setScrollDuringRotateOrZoomEnabled(scrollDuringRotateOrZoomEnabled);
+         }
+-        if (hasPermissions()) {
+-            //noinspection MissingPermission
+-            map.setMyLocationEnabled(showUserLocation);
+-            map.setLocationSource(fusedLocationSource);
+-        }
++        updateUserLocation(showUserLocation && !paused);
  
-@@ -840,6 +843,12 @@ public class MapView extends com.google.android.gms.maps.MapView implements Goog
-     }
+         setShowsMyLocationButton(showMyLocationButton);
+@@ -804,4 +795,5 @@
+             return;
+         }
++        updateUserLocation(false);
+         destroyed = true;
+         savedMapState = null;
+@@ -841,4 +833,10 @@
  
      private void applyBridgedProps() {
 +        // Set a deferred padding before the region, so that the region is centered in the visible
@@ -53,15 +82,27 @@ index c43c288..2ea60d0 100644
 +        }
          if (initialRegion != null && !initialRegionSet) {
              moveToRegion(initialRegion);
-             initialRegionSet = true;
-@@ -1000,4 +1009,7 @@
+@@ -1000,8 +998,18 @@
      public void setShowsUserLocation(boolean showUserLocation) {
          this.showUserLocation = showUserLocation; // hold onto this for lifecycle handling
-+        if (!showUserLocation) {
-+            fusedLocationSource.deactivate();
-+        }
++        updateUserLocation(showUserLocation && !paused);
++    }
++
++    private void updateUserLocation(boolean enabled) {
++        if (destroyed) return;
          if (hasPermissions() && map != null) {
-             map.setLocationSource(fusedLocationSource);
+-            map.setLocationSource(fusedLocationSource);
++            if (enabled) {
++                map.setLocationSource(fusedLocationSource);
++            }
+             //noinspection MissingPermission
+-            map.setMyLocationEnabled(showUserLocation);
++            map.setMyLocationEnabled(enabled);
++        }
++        if (!enabled) {
++            fusedLocationSource.deactivate();
+         }
+     }
 diff --git a/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m b/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m
 index 82ec843..8fae7a1 100644
 --- a/node_modules/react-native-maps/ios/AirMaps/AIRMapMarker.m
