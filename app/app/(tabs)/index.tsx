@@ -430,7 +430,10 @@ export default function StampsScreen() {
     wasCardHiddenBySearch.current = isCardHiddenBySearch;
     if (selectionMode || listScrollY.current <= 0) return;
     const shift = isCardHiddenBySearch ? -progressCardHeight.current : progressCardHeight.current;
-    const offset = listScrollY.current >= introHeight ? Math.max(0, listScrollY.current + shift) : 0;
+    // Opening the keyboard can move the list a little. With the first stamp still in view, the
+    // returning card belongs on the screen, not above it.
+    const isBelowCard = listScrollY.current >= introHeight + (isCardHiddenBySearch ? 0 : stampRowHeight);
+    const offset = isBelowCard ? Math.max(0, listScrollY.current + shift) : 0;
     listScrollY.current = offset;
     listRef.current?.scrollToOffset({ offset, animated: false });
     if (Platform.OS === 'web' || offset === 0) return;
@@ -443,7 +446,7 @@ export default function StampsScreen() {
         listRef.current?.scrollToOffset({ offset: Math.max(0, listScrollY.current - 1), animated: false });
       }
     }, delay);
-  }, [introHeight, isCardHiddenBySearch, selectionMode]);
+  }, [introHeight, isCardHiddenBySearch, selectionMode, stampRowHeight]);
   const hideFastScrollerTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const stamps = data?.stamps ?? EMPTY_STAMPS;
   const lastVisited = data?.lastVisited ?? null;

@@ -75,6 +75,8 @@ async function openScreen() {
   // Past the opening animations, before the cards change on their own.
   await act(async () => { jest.advanceTimersByTime(5000); });
 }
+// Without the cards only the padding of the intro row is left.
+const layoutIntroWithoutCards = () => fireEvent(screen.getByTestId('stamp-hero-slot').parent!.parent!, 'layout', { nativeEvent: { layout: { height: 12 } } });
 async function hold(id: string) {
   await fireEvent(screen.getByTestId(`stamp-list-item-${id}`), 'longPress');
 }
@@ -231,6 +233,17 @@ describe('leaving the search field', () => {
     platform.restore();
   });
 
+  it('shows the cards even if the keyboard moved the list a little', async () => {
+    await openScreen();
+    await fireEvent(screen.getByTestId('stamp-hero'), 'layout', { nativeEvent: { layout: { height: 170 } } });
+    await fireEvent(search(), 'focus');
+    await layoutIntroWithoutCards();
+    await fireEvent.scroll(screen.getByTestId('stamp-list'), { nativeEvent: { contentOffset: { y: 13 } } });
+    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+    await touchBeside();
+    expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 0, animated: false });
+  });
+
   it('waits for the end of a scroll before the cards move the rows', async () => {
     await openScreen();
     await fireEvent(search(), 'focus');
@@ -247,6 +260,7 @@ describe('leaving the search field', () => {
     await openScreen();
     await fireEvent(screen.getByTestId('stamp-hero'), 'layout', { nativeEvent: { layout: { height: 170 } } });
     await fireEvent(search(), 'focus');
+    await layoutIntroWithoutCards();
     await fireEvent.scroll(screen.getByTestId('stamp-list'), { nativeEvent: { contentOffset: { y: 400 } } });
     const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
     await touchBeside();
@@ -291,6 +305,7 @@ it('keeps the visible rows in place when the search toggles a card scrolled out 
   await act(() => jest.advanceTimersByTime(500));
   expect(card()).toBeNull();
   expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 430, animated: false });
+  await layoutIntroWithoutCards();
 
   await fireEvent(search, 'blur');
   expect(card()).toBeTruthy();
