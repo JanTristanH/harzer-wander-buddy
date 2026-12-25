@@ -22,6 +22,7 @@ import {
   fetchInactiveStampPointsOfInterest,
   fetchPendingNoticeCount,
   fetchBookletVisits,
+  fetchFriendBookletStamps,
   fetchGroupBooklets,
   fetchStampBooklets,
   fetchStampVisitsByBooklet,
@@ -447,6 +448,8 @@ export const queryKeys = {
   groupBooklets: (userId?: string) => ['stamp-booklets', userId ?? 'anonymous', 'hiking-group'] as const,
   bookletVisits: (userId?: string, bookletId?: string) =>
     ['booklet-visits', userId ?? 'anonymous', bookletId ?? 'unknown'] as const,
+  friendBookletStamps: (userId?: string, friendId?: string, bookletId?: string) =>
+    ['booklet-visits', userId ?? 'anonymous', bookletId ?? 'unknown', friendId ?? 'unknown'] as const,
   stampVisitsByBooklet: (userId?: string, stampId?: string) =>
     ['stamp-visits-by-booklet', userId ?? 'anonymous', stampId ?? 'unknown'] as const,
   parkingDetail: (userId: string | undefined, parkingId: string | undefined) =>
@@ -1463,6 +1466,19 @@ export function useBookletVisitsQuery(bookletId?: string) {
     queryKey: queryKeys.bookletVisits(claims?.sub, bookletId),
     enabled: Boolean(bookletId && accessToken && isAuthenticated && claims?.sub),
     queryFn: () => authorizedRequest((token) => fetchBookletVisits(token, bookletId!)),
+  });
+}
+
+/** IDs of the stamps in a friend's booklet. */
+export function useFriendBookletStampsQuery(friendId?: string, bookletId?: string) {
+  const claims = useIdTokenClaims<AuthClaims>();
+  const { accessToken, isAuthenticated } = useAuth();
+  const authorizedRequest = useAuthorizedRequest();
+  return useQuery<string[]>({
+    ...BOOKLET_REFETCH_OPTIONS,
+    queryKey: queryKeys.friendBookletStamps(claims?.sub, friendId, bookletId),
+    enabled: Boolean(friendId && bookletId && accessToken && isAuthenticated && claims?.sub),
+    queryFn: () => authorizedRequest((token) => fetchFriendBookletStamps(token, friendId!, bookletId!)),
   });
 }
 

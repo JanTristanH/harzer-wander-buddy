@@ -22,7 +22,9 @@ export function StampBookletCard({ booklet, showRole = true, onPress }: {
   const { name, visitedCount, totalCount, firstVisitAt } = booklet;
   const progress = `${visitedCount} von ${totalCount} Stempeln`;
   const since = firstVisitAt
-    ? `seit ${new Date(firstVisitAt).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}` : 'noch leer';
+    ? `seit ${new Date(firstVisitAt).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}`
+    // Friends' further booklets come without dates.
+    : visitedCount ? null : 'noch leer';
   const content = <LinearGradient colors={AppColors.progressGradient} style={styles.card}>
     <View style={styles.row}>
       <Text style={styles.name}>{name}</Text>
@@ -32,7 +34,7 @@ export function StampBookletCard({ booklet, showRole = true, onPress }: {
     <View style={styles.track}><View style={[styles.bar, { width: `${bookletPercent(booklet)}%` }]} /></View>
     <View style={styles.row}>
       <Text style={[styles.hint, styles.grow]}>{progress}</Text>
-      <Text style={styles.hint}>{since}</Text>
+      {since ? <Text style={styles.hint}>{since}</Text> : null}
     </View>
   </LinearGradient>;
   if (!onPress) return content;

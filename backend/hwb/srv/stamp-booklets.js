@@ -159,7 +159,26 @@ function register(service) {
     if (!booklets.some(booklet => booklet.primaryOf)) {
       booklets.push({ ID: defaultBookletId(userId), name: DEFAULT_NAME, primaryOf: userId });
     }
-    return summarize(tx, userId, booklets);
+    const summaries = await summarize(tx, userId, booklets);
+    // Friends see visit times from the primary booklet only.
+    return own ? summaries
+      : summaries.map(row => row.isPrimary ? row : { ...row, firstVisitAt: null, lastVisitAt: null });
+  });
+
+  service.on('getFriendBookletStamps', async req => {
+    const tx = cds.tx(req);
+    const { userId, ID } = req.data;
+    const [friend] = userId ? await require('./community-safety').mutualFriendIds(req, [userId]) : [];
+    const primaryId = friend && ((await primaryBookletIds(tx, [friend])).get(friend) ?? defaultBookletId(friend));
+    const visible = friend && ID && (ID === primaryId
+      || await tx.run(SELECT.one.from(BOOKLETS).columns('ID').where({ ID, createdBy: friend })));
+    // The same answer for hidden and unknown booklets, so it does not reveal which ones exist.
+    if (!visible) return req.reject(404, 'Dieses Heft gibt es nicht mehr oder es ist für dich nicht sichtbar.');
+    const booklet = ID === primaryId ? { booklet_ID: null, or: { booklet_ID: ID } } : { booklet_ID: ID };
+    // Sorted by stamp: any other order could reveal when the stamps were collected.
+    const rows = await tx.run(SELECT.distinct.from(STAMPINGS).columns('stamp_ID')
+      .where({ createdBy: friend, stamp_ID: { '!=': null }, and: booklet }).orderBy('stamp_ID'));
+    return rows.map(row => row.stamp_ID);
   });
 
   // Everything besides the friends themselves that can join the hiking group.
