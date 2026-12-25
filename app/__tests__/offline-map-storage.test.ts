@@ -182,6 +182,17 @@ describe('offline stamp previews', () => {
     await deleteImages();
   });
 
+  test('stops after three consecutive failures and resets the count on success', async () => {
+    const batch = previewUrls(Array.from({ length: 7 }, (_, index) => ({ image: root + index + '.jpg' })));
+    const timeout = new Error('timeout');
+    mockFetch.mockRejectedValueOnce(timeout).mockRejectedValueOnce(timeout)
+      .mockResolvedValueOnce(ok).mockRejectedValue(timeout);
+    await saveImages(batch, false);
+    expect(mockFetch).toHaveBeenCalledTimes(6);
+    expect([...readFiles().keys()]).toEqual([previewKey(batch[2])]);
+    await deleteImages();
+  });
+
   test('rejects truncated images, cleans interrupted writes and checks space before requesting', async () => {
     const signal = new AbortController().signal;
     mockFetch.mockResolvedValueOnce({ ...ok, arrayBuffer: async () => data.slice(0, -1).buffer });

@@ -84,6 +84,7 @@ export async function saveImages(urls: string[], refresh: boolean) {
     const wanted = new Set(urls.map(previewKey));
     let missing = false;
     let failed = false;
+    let consecutiveFailures = 0;
     for (const url of urls) {
       if (current.signal.aborted) return;
       const key = previewKey(url);
@@ -91,11 +92,14 @@ export async function saveImages(urls: string[], refresh: boolean) {
       if (!previous || refresh) {
         try {
           const saved = await storage.download(url, previous, current.signal);
+          consecutiveFailures = 0;
           if (saved) files.set(key, saved);
           else { files.delete(key); missing = true; }
         } catch (error) {
           if (current.signal.aborted) return;
-          if (error instanceof RangeError || !onlineManager.isOnline()) throw error;
+          // A reachable network does not guarantee a reachable image host.
+          consecutiveFailures++;
+          if (error instanceof RangeError || !onlineManager.isOnline() || consecutiveFailures >= 3) throw error;
           failed = true;
         }
       }
