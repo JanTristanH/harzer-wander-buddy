@@ -22,6 +22,10 @@ const mockSetProfile = jest.fn();
 const mockQueryClient = { prefetchQuery: jest.fn().mockResolvedValue(undefined), setQueryData: jest.fn(), invalidateQueries: jest.fn() };
 const mockClaims = { sub: 'test-user', name: 'Alex', picture: 'https://example.com/old.png' };
 const mockProfile = { id: 'test-user', name: 'Alex', picture: mockClaims.picture };
+let mockOffline = false;
+jest.mock('@/lib/connectivity', () => ({
+  useSteadyConnectivity: () => ({ confirmedOffline: mockOffline }),
+}));
 const mockAuth = { accessToken: 'token', isAuthenticated: true, canPerformWrites: true,
   authError: null as string | null, configError: null as string | null,
   hasCompletedOnboarding: false, currentUserProfile: mockProfile, completeOnboarding: mockComplete, setCurrentUserProfile: mockSetProfile, logout: jest.fn() };
@@ -85,6 +89,7 @@ beforeEach(() => {
   mockChange.mockResolvedValue(true);
   mockAuth.authError = null;
   mockAuth.configError = null;
+  mockOffline = false;
   mockAuth.canPerformWrites = true;
   mockAuth.isAuthenticated = true;
   mockAuth.hasCompletedOnboarding = false;
@@ -563,6 +568,17 @@ test('guests are not offered to skip into the profile', async () => {
   expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeTruthy();
 });
 
+test('offline guests can browse but cannot start planning', async () => {
+  mockOffline = true;
+  mockAuth.isAuthenticated = false;
+  mockAuth.canPerformWrites = false;
+  await renderOnboarding();
+  await reachPlanStep();
+  expect(screen.getByRole('button', { name: 'Tour planen' })).toBeDisabled();
+  expect(screen.getByText('Nur mit Internetverbindung')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeEnabled();
+});
+
 test('guests open the planner right after the sample round and the draft is saved for continuation', async () => {
   mockAuth.isAuthenticated = false;
   mockAuth.canPerformWrites = false;
@@ -669,6 +685,59 @@ test('agreeing needs the whole wording on screen once, declining does not', asyn
   );
   expect(await screen.findByText('Zum Zustimmen lies bitte den Text bis zum Ende.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Ja, zustimmen' })).toBeDisabled();
+});
+
+test('a finished onboarding can be left offline while the way into the planner is locked', async () => {
+  mockAuth.hasCompletedOnboarding = false;
+  mockComplete.mockImplementation(async () => { mockAuth.hasCompletedOnboarding = true; });
+  try {
+    const view = await reachNewsletter();
+    await advance('Nein, danke');
+    mockOffline = true;
+    mockAuth.canPerformWrites = false;
+    await view.rerender(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
+        <OnboardingScreen />
+      </SafeAreaProvider>
+    );
+    expect(screen.getByRole('header', { name: 'Geschafft!' })).toBeTruthy();
+    const planner = screen.getByRole('button', { name: 'Zur Tourenplanung' });
+    expect(planner).toBeDisabled();
+    expect(planner.props.accessibilityHint).toBe('Nur mit Internetverbindung');
+    expect(screen.getAllByText('Nur mit Internetverbindung')).toHaveLength(1);
+    await advance('Tour überspringen');
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+  } finally {
+    mockComplete.mockReset();
+  }
+});
+
+test('with a saved tour only the second round is locked offline', async () => {
+  mockProfileParam = 'saved';
+  mockComplete.mockImplementation(async () => { mockAuth.hasCompletedOnboarding = true; });
+  try {
+    const view = await renderOnboarding();
+    await screen.findByText(/Deine Runde ist in „Meine Touren“ gespeichert/);
+    await advance();
+    await advance();
+    await advance('Ohne Standort weiter');
+    await advance('Später erfassen');
+    await advance();
+    await advance('Nein, danke');
+    mockOffline = true;
+    mockAuth.canPerformWrites = false;
+    await view.rerender(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
+        <OnboardingScreen />
+      </SafeAreaProvider>
+    );
+    expect(screen.getByRole('button', { name: 'Weitere Runde planen' })).toBeDisabled();
+    expect(screen.getByText('Nur mit Internetverbindung')).toBeTruthy();
+    await advance('Zu deinen Touren');
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)/tours');
+  } finally {
+    mockComplete.mockReset();
+  }
 });
 
 test('a saved tour counts even when the note about it got lost', async () => {

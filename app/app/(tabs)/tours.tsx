@@ -1,3 +1,4 @@
+import { useSteadyConnectivity } from '@/lib/connectivity';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import Feather from '@expo/vector-icons/Feather';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -322,6 +323,7 @@ function BuddySuggestionCard({ route, name, saved, onPress }: { route: HikingRou
 }
 
 export default function ToursTabScreen() {
+  const { confirmedOffline } = useSteadyConnectivity();
   const mineListRef = useRef<FlatList<ToursPageItem>>(null);
   const buddyListRef = useRef<FlatList<ToursPageItem>>(null);
   const allListRef = useRef<FlatList<ToursPageItem>>(null);
@@ -446,7 +448,7 @@ export default function ToursTabScreen() {
     const named = (suggestions?.results ?? []).map((route, index) => ({
       route,
       index,
-      name: routeName(route, pointsOfInterest, index),
+      name: routeName(route, pointsOfInterest),
     }));
     const matching = named.filter(
       ({ name, route }) => matchesTourFilters(route, tourFilters) && (!normalized || name.toLowerCase().includes(normalized))
@@ -633,6 +635,7 @@ export default function ToursTabScreen() {
         title={isStaticWebsite ? 'Touren sind mit Konto verfügbar' : 'Deine erste Stempelrunde'}
         previewAction={isStaticWebsite ? undefined : {
           label: 'Tourenplanung ausprobieren',
+          disabledReason: confirmedOffline ? 'Nur mit Internetverbindung' : undefined,
           onPress: () => router.push('/onboarding'),
         }}
       />
@@ -750,7 +753,10 @@ export default function ToursTabScreen() {
           <Text style={[styles.cardMeta, { fontSize: 15, lineHeight: 22 }]}>{suggestions?.results.length
             ? `Deine ${suggestions.results.length} Vorschläge vom ${new Date(suggestions.generatedAt).toLocaleDateString('de-DE')}. Jeder Vorschlag lässt sich einzeln ansehen und speichern.`
             : 'Wie viel Zeit hast du? Buddy findet passende Stempelrunden für dich oder deine Wandergruppe.'}</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.push('/tours/automatic' as never)} style={styles.buddyAction}><MaterialIcons name="auto-awesome" size={18} color="#2e6b4b" /><Text style={styles.buddyActionLabel}>Neue Vorschläge finden</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityHint={confirmedOffline ? 'Nur mit Internetverbindung' : undefined} disabled={confirmedOffline} accessibilityState={{ disabled: confirmedOffline }}
+            onPress={() => router.push('/tours/automatic' as never)}
+            style={[styles.buddyAction, confirmedOffline && styles.automationDisabled]}><MaterialIcons name="auto-awesome" size={18} color="#2e6b4b" /><Text style={styles.buddyActionLabel}>Neue Vorschläge finden</Text></Pressable>
+          {confirmedOffline && <Text style={styles.cardMeta}>Nur mit Internetverbindung</Text>}
       </View></View>;
     }
     if (item.type === 'suggestion') {
@@ -957,18 +963,28 @@ export default function ToursTabScreen() {
       </View>
 
       <View pointerEvents="box-none" style={[styles.floatingActions, { bottom: floatingActionBottom }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Tour automatisch planen"
-          testID="tour-automation-button"
-          onPress={() => router.push('/tours/automatic' as never)}
-          style={({ pressed }) => [
-            styles.floatingAddButton,
-            { borderRadius: 26, backgroundColor: '#e0ecdc' },
-            pressed && styles.pressed,
-          ]}>
-          <MaterialIcons name="auto-awesome" size={25} color="#2e6b4b" />
-        </Pressable>
+        <View style={styles.automationRow} pointerEvents="box-none">
+          {confirmedOffline && (
+            <View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" style={styles.automationHint}>
+              <Text style={{ color: AppColors.textMuted }}>Nur mit Internetverbindung</Text>
+            </View>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            disabled={confirmedOffline}
+            accessibilityState={{ disabled: confirmedOffline }}
+            accessibilityLabel={confirmedOffline ? 'Tour automatisch planen · Nur mit Internetverbindung' : 'Tour automatisch planen'}
+            testID="tour-automation-button"
+            onPress={() => router.push('/tours/automatic' as never)}
+            style={({ pressed }) => [
+              styles.floatingAddButton,
+              { borderRadius: 26, backgroundColor: '#e0ecdc' },
+              confirmedOffline && styles.automationDisabled,
+              pressed && styles.pressed,
+            ]}>
+            <MaterialIcons name="auto-awesome" size={25} color="#2e6b4b" />
+          </Pressable>
+        </View>
         {tours.length > 0 ? (
           <Pressable
             accessibilityRole="button"
@@ -1311,6 +1327,9 @@ const styles = StyleSheet.create({
   sortChipLabelActive: {
     color: AppColors.background,
   },
+  automationRow: { paddingLeft: 20, flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
+  automationHint: { flexShrink: 1, backgroundColor: AppColors.surface, padding: 8, borderRadius: 12 },
+  automationDisabled: { opacity: 0.5 },
   floatingActions: {
     position: 'absolute',
     alignSelf: 'center',

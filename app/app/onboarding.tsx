@@ -1,3 +1,4 @@
+import { useSteadyConnectivity } from '@/lib/connectivity';
 import { MotionButton, useStepMotion } from '@/components/ui/motion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BookletScanner } from '@/components/booklet-scanner';
@@ -164,6 +165,7 @@ export default function OnboardingScreen() {
     accessToken,
     authError,
     canPerformWrites,
+    isOffline,
     currentUserProfile,
     hasCompletedOnboarding,
     isAuthenticated,
@@ -267,7 +269,9 @@ export default function OnboardingScreen() {
   const isPlanStep = step === 'demo';
   const isProfileStep = (PROFILE_STEPS as readonly Step[]).includes(step);
   const completesHere = step === 'done' || (isPlanStep && !includeProfile);
-  const completionNeedsConnection = completesHere && isAuthenticated && !hasCompletedOnboarding && !canPerformWrites;
+  const { confirmedOffline } = useSteadyConnectivity();
+  const completionNeedsConnection = completesHere && isAuthenticated && !hasCompletedOnboarding &&
+    (confirmedOffline || (!isOffline && !canPerformWrites));
   const isRestoringDraft = isAuthenticated && !draftReady;
   // Someone who has a round is done; the planner stays available as the second choice.
   // The own tours also count when the note about the saved round got lost on the way here.
@@ -290,6 +294,11 @@ export default function OnboardingScreen() {
   const answersNewsletter = step === 'newsletter' && !newsletterUnavailable && !newsletter.consent?.granted &&
     !(newsletter.saveError && !newsletter.consent);
   // Guests plan their first round before signing in and sign in to save it.
+  // Only the way into the planner is locked offline; a completed onboarding can still be left.
+  const plannerLocked = confirmedOffline && completesHere;
+  const planningOffline = plannerLocked && (isPlanStep || plansNext);
+  const completionHint = completionNeedsConnection ? 'Zum Abschließen brauchst du eine Verbindung.' : undefined;
+  const plannerHint = completionHint ?? (plannerLocked ? 'Nur mit Internetverbindung' : undefined);
   const guestPlans = isPlanStep && !isAuthenticated;
   // Login failures belong to /login. The profile steps also use authError for local save failures.
   const errorMessage = isProfileStep ? authError : null;
@@ -965,6 +974,7 @@ export default function OnboardingScreen() {
             {step === 'welcome' ? <LegalLinks showAccount={false} /> : null}
           </Animated.ScrollView>
           <View style={styles.flowDock}>
+            {planningOffline && !completionNeedsConnection ? <Text style={styles.footerNote}>{plannerHint}</Text> : null}
             {answersNewsletter ? (
               // Equal on purpose: consent must not be nudged, so neither answer is the green main action.
               <View style={styles.answers}>
@@ -973,7 +983,8 @@ export default function OnboardingScreen() {
                 <ActionButton disabled={busy} label="Nein, danke" onPress={() => void handleAdvance()} style={styles.answer} />
               </View>
             ) : <ActionButton
-              disabled={busy || completionNeedsConnection ||
+              accessibilityHint={planningOffline ? plannerHint : completionHint}
+              disabled={busy || planningOffline || completionNeedsConnection ||
                 (step === 'name' && !profileName.trim()) ||
                 locationPermission === 'checking'}
               label={isAdvancing ? 'Wird vorbereitet…' : actionLabel}
@@ -986,12 +997,15 @@ export default function OnboardingScreen() {
               </>
             ) : step === 'done' && plansNext ? (
               <>
-                <ActionButton disabled={busy || completionNeedsConnection} label="Tour überspringen" onPress={() => void handleAdvance('stamps')} />
+                <ActionButton accessibilityHint={completionHint} disabled={busy || completionNeedsConnection} label="Tour überspringen" onPress={() => void handleAdvance('stamps')} />
                 <Text style={styles.footerNote}>Eine Runde planen kannst du jederzeit später unter Touren.</Text>
               </>
             ) : step === 'done' ? (
-              <ActionButton disabled={busy || completionNeedsConnection} label={hasSavedTour ? 'Weitere Runde planen' : 'Runde planen'}
-                onPress={() => void handleAdvance('planner')} />
+              <>
+                <ActionButton accessibilityHint={plannerHint} disabled={busy || plannerLocked || completionNeedsConnection}
+                  label={hasSavedTour ? 'Weitere Runde planen' : 'Runde planen'} onPress={() => void handleAdvance('planner')} />
+                {plannerLocked && !completionNeedsConnection ? <Text style={styles.footerNote}>{plannerHint}</Text> : null}
+              </>
             ) : isPlanStep && isAuthenticated && !includeProfile ? (
               <ActionButton
                 disabled={busy || !canPerformWrites}
@@ -1010,9 +1024,7 @@ export default function OnboardingScreen() {
               <Text style={styles.footerNote}>Deinen Namen kannst du nur mit einer Verbindung ändern.</Text>
             ) : null}
             {advanceError ? <Text accessibilityRole="alert" style={styles.errorText}>{advanceError}</Text> : null}
-            {completionNeedsConnection ? (
-              <Text style={styles.footerNote}>Zum Abschließen brauchst du eine Verbindung.</Text>
-            ) : null}
+            {completionHint ? <Text style={styles.footerNote}>{completionHint}</Text> : null}
           </View>
         </KeyboardAvoidingView>
 

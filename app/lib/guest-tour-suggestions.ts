@@ -35,9 +35,11 @@ export async function readGuestTourSuggestions(): Promise<TourSuggestions | null
 }
 
 /** Remembers which proposal the guest wants to save after signing in. */
-export async function rememberGuestTourSelection(index: number) {
+export async function rememberGuestTourSelection(index: number, suggestedName: string) {
   const data = await readGuestTourSuggestions();
-  if (data) await saveGuestTourSuggestions({ ...data, resumeIndex: index });
+  if (!data?.results[index]) return;
+  data.results[index].suggestedName = suggestedName;
+  await saveGuestTourSuggestions({ ...data, resumeIndex: index });
 }
 
 /** Moves a guest's planned round to the signed-in account so it can be saved there. */

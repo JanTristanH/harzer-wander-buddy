@@ -10,6 +10,7 @@ import React from "react";
 import { AccessibilityInfo } from "react-native";
 import { useRouter } from "expo-router";
 import { MotionPreference } from "@/hooks/motion-preference";
+import TourProposalScreen from "@/app/tours/proposal";
 import AutomaticTourScreen from "@/app/tours/automatic";
 import type { TourSuggestions } from "@/lib/tour-suggestions";
 
@@ -29,6 +30,7 @@ let mockSuggestions: TourSuggestions | undefined;
 let mockGenerationError: Error | null = null;
 let mockOnboarding: string | undefined;
 let mockResume: string | undefined;
+let mockLoadingPoints = false;
 let mockAutosave: string | undefined;
 let mockCompletedOnboarding = true;
 let mockAuthenticated = true;
@@ -43,6 +45,11 @@ jest.mock("@/lib/config", () => {
     }),
   };
 });
+let mockOffline = false;
+let mockBriefOutage = false;
+jest.mock("@/lib/connectivity", () => ({
+  useSteadyConnectivity: () => ({ confirmedOffline: mockOffline }),
+}));
 const mockGenerate = jest.fn();
 const mockSave = jest.fn();
 jest.mock("expo-router", () => {
@@ -52,8 +59,8 @@ jest.mock("expo-router", () => {
 jest.mock("@/lib/auth", () => ({
   useAuth: () => ({
     isAuthenticated: mockAuthenticated,
-    canPerformWrites: mockAuthenticated,
-    isOffline: false,
+    canPerformWrites: mockAuthenticated && !mockBriefOutage && !mockOffline,
+    isOffline: mockBriefOutage || mockOffline,
     hasCompletedOnboarding: mockCompletedOnboarding,
     isLoading: false,
     authError: null,
@@ -90,7 +97,8 @@ jest.mock("@/lib/queries", () => ({
     },
   }),
   usePointsOfInterestQuery: () => ({
-    data: [
+    isPending: mockLoadingPoints,
+    data: mockLoadingPoints ? undefined : [
       {
         ID: "p",
         name: "Parkplatz am Wald",
@@ -201,12 +209,15 @@ async function openStepTwo() {
 }
 
 beforeEach(() => {
+  mockBriefOutage = false;
+  mockOffline = false;
   jest.clearAllMocks();
   mockSelectedFriends = [];
   mockSuggestions = undefined;
   mockGenerationError = null;
   mockOnboarding = undefined;
   mockResume = undefined;
+  mockLoadingPoints = false;
   mockAutosave = undefined;
   mockProviders = [];
   mockCompletedOnboarding = true;
@@ -361,6 +372,25 @@ test("guests who skip saving can still register, without saving the round", asyn
   await waitFor(() => expect(useRouter().push).toHaveBeenCalledWith({ pathname: "/login", params: { mode: "signup" } }));
 });
 
+test("autosave of an older guest proposal waits for the catalogue when no title was kept", async () => {
+  mockOnboarding = "1";
+  mockResume = "1";
+  mockAutosave = "1";
+  mockCompletedOnboarding = false;
+  await mockGenerate({
+    maxDepth: 12, maxDuration: 7200, maxDistance: 20000, minStampCount: 2, allowDriveInRoute: false,
+    latitudeStart: "51.8", longitudeStart: "10.6", groupFilterStampings: "", groupMode: "missing_any",
+  });
+  mockLoadingPoints = true;
+  await render(<AutomaticTourScreen />);
+  expect(mockSave).not.toHaveBeenCalled();
+  mockLoadingPoints = false;
+  await screen.rerender(<AutomaticTourScreen />);
+  await waitFor(() => expect(mockSave).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "Runde · Am Brocken · 1,2 km" })
+  ));
+});
+
 test("after signing in to save, a new account's round is saved once and the profile follows", async () => {
   mockOnboarding = "1";
   mockResume = "1";
@@ -370,7 +400,11 @@ test("after signing in to save, a new account's round is saved once and the prof
     maxDepth: 12, maxDuration: 7200, maxDistance: 20000, minStampCount: 2, allowDriveInRoute: false,
     latitudeStart: "51.8", longitudeStart: "10.6", groupFilterStampings: "", groupMode: "missing_any",
   });
+  const name = "Runde · Wolfswarte · 1,2 km";
+  mockSuggestions!.results[0].suggestedName = name;
+  mockLoadingPoints = true;
   await render(<AutomaticTourScreen />);
+  expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({ name }));
   expect(await screen.findByText("In „Meine Touren“ gespeichert")).toBeTruthy();
   expect(mockSave).toHaveBeenCalledTimes(1);
   // The editor would only lead back into the unfinished onboarding.
@@ -451,8 +485,17 @@ test("saving stays on the screen, every proposal can be saved, and editing requi
   await waitFor(() =>
     expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy(),
   );
+  mockOffline = true;
+  await screen.rerender(<AutomaticTourScreen />);
+  expect(screen.getByRole("button", { name: /Parameter ändern/ })).toBeDisabled();
+  expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy();
+  mockOffline = false;
+  await screen.rerender(<AutomaticTourScreen />);
   expect(screen.getByLabelText("Vorheriger Vorschlag")).toBeDisabled();
+  const name = "Runde · Am Brocken · 1,2 km";
+  expect(screen.getByText(name)).toBeTruthy();
   await fireEvent.press(screen.getByText("Als Tour speichern"));
+  expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({ name }));
   expect(useRouter().push).not.toHaveBeenCalled();
   expect(screen.getByText("In „Meine Touren“ gespeichert")).toBeTruthy();
   expect(screen.getByText("Fertig")).toBeTruthy();
@@ -518,6 +561,11 @@ test("empty planner results stay empty and offer a relaxed search", async () => 
   await fireEvent.press(screen.getByText("Touren finden"));
   expect(screen.getByText(/keine passende Runde gefunden/)).toBeTruthy();
   expect(screen.queryByText("Als Tour speichern")).toBeNull();
+  mockOffline = true;
+  await screen.rerender(<AutomaticTourScreen />);
+  expect(screen.getByRole("button", { name: "Trotzdem etwas vorschlagen" })).toBeDisabled();
+  mockOffline = false;
+  await screen.rerender(<AutomaticTourScreen />);
   // Primary: a relaxed second try; secondary: change the parameters.
   await fireEvent.press(screen.getByText("Trotzdem etwas vorschlagen"));
   await waitFor(() =>
@@ -755,4 +803,38 @@ describe("Buddy playback", () => {
     await screen.rerender(planner());
     expect(screen.getByText("Für wen planst du?")).toBeTruthy();
   });
+});
+
+test.each([true, false])("keeps the plan through an outage (authenticated=%s)", async (authenticated) => {
+  mockAuthenticated = authenticated;
+  if (!authenticated) mockOnboarding = "1";
+  await render(<AutomaticTourScreen />);
+  await openStepTwo();
+  const calculate = () => screen.getByRole("button", { name: "Touren finden" });
+  expect(calculate()).toBeEnabled();
+  mockBriefOutage = true;
+  await screen.rerender(<AutomaticTourScreen />);
+  expect(calculate()).toBeEnabled();
+  mockBriefOutage = false;
+  mockOffline = true;
+  await screen.rerender(<AutomaticTourScreen />);
+  expect(calculate()).toBeDisabled();
+  await fireEvent.press(calculate());
+  expect(mockGenerate).not.toHaveBeenCalled();
+  mockOffline = false;
+  await screen.rerender(<AutomaticTourScreen />);
+  await fireEvent.press(calculate());
+  expect(mockGenerate).toHaveBeenCalledTimes(1);
+});
+
+test("an expired suggestion only offers replanning once back online", async () => {
+  mockOffline = true;
+  await render(<TourProposalScreen />);
+  expect(screen.getByText("Vorschlag nicht mehr verfügbar")).toBeTruthy();
+  expect(screen.getByText("Nur mit Internetverbindung")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Touren finden" })).toBeDisabled();
+  mockOffline = false;
+  await screen.rerender(<TourProposalScreen />);
+  await fireEvent.press(screen.getByRole("button", { name: "Touren finden" }));
+  expect(useRouter().replace).toHaveBeenCalledWith("/tours/automatic");
 });

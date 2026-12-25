@@ -21,6 +21,7 @@ import {
   AppState,
   Easing,
   FlatList,
+  Keyboard,
   Modal,
   PanResponder,
   Platform,
@@ -31,6 +32,7 @@ import {
   Text,
   View,
   useWindowDimensions,
+  type TextInputInstance,
   type TextStyle,
 } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -95,6 +97,8 @@ const GROUP_STAMP_ROW_HEIGHT = 208;
 const FAST_SCROLLER_HIDE_DELAY_MS = 850;
 const SCANNER_BUTTON_SCROLL_IDLE_MS = 200;
 const SEARCH_CARD_DELAY_MS = 500;
+// The layout usually arrives by the first time, on a busy device by the second.
+const STICKY_SEARCH_LAYOUT_MS = [50, 150];
 // Android sends no onScrollEndDrag for a cancelled gesture; never hide the button longer.
 const SCANNER_BUTTON_DRAG_SAFETY_MS = 1500;
 const FAST_SCROLLER_THUMB_HEIGHT = 44;
@@ -325,6 +329,22 @@ export default function StampsScreen() {
   const [query, setQuery] = useState('');
   // Results keep the space of the progress card, even once the keyboard is closed.
   const isSearchActive = isSearchFocused || query.trim().length > 0;
+  const searchInput = React.useRef<TextInputInstance>(null);
+  const endSearchFocus = useCallback(() => {
+    searchInput.current?.blur();
+    // A field that was replaced by the loading view while focused reports no blur.
+    setIsSearchFocused(false);
+  }, []);
+  // An empty search ends with the next touch or scroll beside it, so the cards return.
+  const endEmptySearch = () => {
+    if (isSearchFocused && !query.trim()) endSearchFocus();
+  };
+  useEffect(() => {
+    // Android keeps the focus when the keyboard is closed. iPads also report a floating keyboard as closed.
+    if (Platform.OS !== 'android') return;
+    const subscription = Keyboard.addListener('keyboardDidHide', endSearchFocus);
+    return () => subscription.remove();
+  }, [endSearchFocus]);
   const [stampType, setStampType] = useState<StampTypeFilter>(DEFAULT_STAMP_TYPE);
   const [keepRegularOnly, setKeepRegularOnly] = useState(false);
   const [stampTheme, setStampTheme] = useState('');
@@ -336,7 +356,8 @@ export default function StampsScreen() {
     setKeepRegularOnly(false);
     setStampTheme('');
     setSwipedStampId(null);
-  }, []);
+    endSearchFocus();
+  }, [endSearchFocus]);
   useEffect(() => {
     if (goalParams.badgeGoal) {
       resetFilters();
@@ -409,10 +430,23 @@ export default function StampsScreen() {
     wasCardHiddenBySearch.current = isCardHiddenBySearch;
     if (selectionMode || listScrollY.current <= 0) return;
     const shift = isCardHiddenBySearch ? -progressCardHeight.current : progressCardHeight.current;
-    const offset = listScrollY.current >= introHeight ? Math.max(0, listScrollY.current + shift) : 0;
+    // Opening the keyboard can move the list a little. With the first stamp still in view, the
+    // returning card belongs on the screen, not above it.
+    const isBelowCard = listScrollY.current >= introHeight + (isCardHiddenBySearch ? 0 : stampRowHeight);
+    const offset = isBelowCard ? Math.max(0, listScrollY.current + shift) : 0;
     listScrollY.current = offset;
     listRef.current?.scrollToOffset({ offset, animated: false });
-  }, [introHeight, isCardHiddenBySearch, selectionMode]);
+    if (Platform.OS === 'web' || offset === 0) return;
+    // The native sticky search bar keeps its position from before the new layout until the next
+    // scroll event, and would cover the rows or leave the screen.
+    // Not cleared on the next run: the card itself changes introHeight.
+    for (const delay of STICKY_SEARCH_LAYOUT_MS) setTimeout(() => {
+      // Upwards, as a list at its end could not move further down.
+      if (!isListDragging.current && listScrollY.current > 0) {
+        listRef.current?.scrollToOffset({ offset: Math.max(0, listScrollY.current - 1), animated: false });
+      }
+    }, delay);
+  }, [introHeight, isCardHiddenBySearch, selectionMode, stampRowHeight]);
   const hideFastScrollerTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const stamps = data?.stamps ?? EMPTY_STAMPS;
   const lastVisited = data?.lastVisited ?? null;
@@ -1235,11 +1269,16 @@ export default function StampsScreen() {
       {goalParams.badgeGoal ? <Pressable accessibilityRole="button" accessibilityLabel="Zielfilter entfernen" onPress={() => router.setParams({badgeGoal:''})} style={{padding:12,backgroundColor:'#e8eee5',borderRadius:14}}>
         <Text style={{color:'#2e6b4b',fontSize:15}}>{badgeGoal ? `Ziel: ${badgeGoal.name}` : goalAlbum.error ? 'Ziel konnte nicht geladen werden' : 'Ziel wird geladen …'} · Filter entfernen ×</Text>
       </Pressable> : null}
-      <View style={[styles.searchShell, isSearchFocused && styles.searchShellFocused]}>
+      <View
+        // Touches in the search itself do not end it.
+        onTouchCancel={(event) => event.stopPropagation()}
+        onTouchEnd={(event) => event.stopPropagation()}
+        style={[styles.searchShell, isSearchFocused && styles.searchShellFocused]}>
         <View style={styles.searchIconWrap}>
           <Feather color="#6d7d6e" name="search" size={14} />
         </View>
         <ClearableSearchInput
+          ref={searchInput}
           accessibilityLabel="Stempelstellen nach Nummer oder Ort suchen"
           onFocus={() => setIsSearchFocused(true)}
           onBlur={() => setIsSearchFocused(false)}
@@ -1617,7 +1656,12 @@ export default function StampsScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView
+      onTouchEnd={endEmptySearch}
+      style={styles.safeArea}
+      // Browsers cancel the touch when they scroll. On phones a cancelled touch only starts a scroll or
+      // swipe, where returning cards would move the rows below the finger; onScrollEndDrag follows.
+      {...(Platform.OS === 'web' ? { onTouchCancel: endEmptySearch, onWheel: endEmptySearch } : null)}>
       <BuddyBackdrop />
       <StampingSuccessToast key={toastRunId} message={bulkMessage} visible={toastVisible} onHide={() => setToastVisible(false)} topOffset={insets.top + (selectionMode ? fixedHeaderHeight + 10 : 10)} />
       <Modal visible={removalPlan.length > 0} transparent animationType="fade" onRequestClose={() => setRemovalPlan([])}>
@@ -1682,6 +1726,7 @@ export default function StampsScreen() {
           }}
           onScrollEndDrag={() => {
             endListDrag();
+            endEmptySearch();
             if (!isThumbDragging) {
               scheduleFastScrollerHide();
             }
