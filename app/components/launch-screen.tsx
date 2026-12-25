@@ -2,7 +2,7 @@ import { Asset } from 'expo-asset';
 import { Image } from 'expo-image';
 import { useGlobalSearchParams, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Platform, StyleSheet, Text, useWindowDimensions, View, type ViewInstance, type ViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -105,7 +105,8 @@ export function LaunchScreenHost() {
   const transitionStarted = useRef<(() => void) | null>(null);
   const target = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
 
-  useEffect(() => {
+  // Before paint, so neither picture can report before the listeners below exist.
+  useLayoutEffect(() => {
     if (!leaving) {
       // Reset only once the faded picture is gone, or it would flash back.
       opacity.setValue(1);
@@ -124,6 +125,7 @@ export function LaunchScreenHost() {
     });
     const timers: ReturnType<typeof setTimeout>[] = [];
     const later = (action: () => void, ms: number) => { timers.push(setTimeout(action, ms)); };
+    let active = true;
     let measuring = false;
     let arrived = false;
     let transformed = false;
@@ -136,8 +138,9 @@ export function LaunchScreenHost() {
       onHero: (hero) => {
         if (measuring) return;
         measuring = true;
-        later(() => hero.measureInWindow((heroX, heroY, heroWidth, heroHeight) => {
+        later(() => active && hero.measureInWindow((heroX, heroY, heroWidth, heroHeight) => {
           pictureRef.current?.measureInWindow((x, y, width, height) => {
+            if (!active || !heroWidth || !width) return;
             target.setValue({
               x: heroX + heroWidth / 2 - x - width / 2 + HERO_OFFSET.x,
               y: heroY + heroHeight / 2 - y - height / 2 + HERO_OFFSET.y,
@@ -150,12 +153,16 @@ export function LaunchScreenHost() {
       },
       // The welcome picture now covers the same spot with the same frame.
       onDisplay: () => later(() => setLeaving(false), SWAP_MS),
-      onGone: () => run(fade(pictureOpacity, 0, LEAVE_MS), () => setLeaving(false)),
+      onGone: () => {
+        active = false;
+        run(fade(pictureOpacity, 0, LEAVE_MS), () => setLeaving(false));
+      },
     });
     run(fade(opacity, 0, FADE_MS));
     later(launchHandoff.reveal, HANDOFF_TIMEOUT_MS);
     later(() => setLeaving(false), HANDOFF_TIMEOUT_MS + 400);
     return () => {
+      active = false;
       transitionStarted.current = null;
       timers.forEach(clearTimeout);
       animations.forEach((animation) => animation.stop());
@@ -166,6 +173,9 @@ export function LaunchScreenHost() {
   if (!covering && !leaving) return null;
   // On short screens the greeting would run into the button; the picture must not move for it.
   const showGreeting = (welcoming || leaving) && height >= MIN_GREETING_HEIGHT;
+
+  // On the web "box-none" would make the children touchable again despite the "none" around them.
+  const touches = leaving ? 'none' : 'box-none';
 
   return (
     <View accessibilityViewIsModal={!leaving} pointerEvents={leaving ? 'none' : 'auto'} aria-hidden={leaving} style={styles.screen}>
@@ -198,7 +208,7 @@ export function LaunchScreenHost() {
           />
         ) : null}
       </Animated.View>
-      <Animated.View pointerEvents="box-none" style={[styles.content, { opacity }]}>
+      <Animated.View pointerEvents={touches} style={[styles.content, { opacity }]}>
         {loading ? <DelayedSpinner /> : null}
         {showGreeting ? (
           <FadeIn style={styles.greeting}>
@@ -207,9 +217,10 @@ export function LaunchScreenHost() {
           </FadeIn>
         ) : null}
         {welcoming || leaving ? (
-          <SafeAreaView edges={['right', 'bottom', 'left']} pointerEvents="box-none" style={styles.dock}>
+          <SafeAreaView edges={['right', 'bottom', 'left']} pointerEvents={touches} style={styles.dock}>
             <FadeIn style={styles.action}>
               <PageButton label="Los geht’s" onPress={() => {
+                if (leaving) return;
                 if (!reduced) {
                   launchHandoff.start();
                   setLeaving(true);

@@ -34,6 +34,7 @@ export const launchHandoff = {
   },
   end() {
     listener = null;
+    hero = null;
     setHidden(false);
   },
   isHeroHidden: () => hidden,
@@ -50,6 +51,7 @@ export const launchHandoff = {
     listener?.onDisplay();
   },
   heroGone() {
+    hero = null;
     listener?.onGone();
   },
 };
