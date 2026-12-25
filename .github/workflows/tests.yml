@@ -159,6 +159,14 @@ jobs:
     if: needs.changes.outputs.backend == 'true'
     name: Backend CAP tests
     runs-on: ubuntu-latest
+    # Disposable database for test/deploy-database.test.js.
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:16-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['127.0.0.1:5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
 
     steps:
       - name: Checkout repository
@@ -178,6 +186,8 @@ jobs:
         working-directory: backend/hwb
 
       - name: Run backend tests
+        env:
+          HWB_TEST_POSTGRES_URL: postgres://postgres@127.0.0.1:5432/postgres
         run: npm test
         working-directory: backend/hwb
 

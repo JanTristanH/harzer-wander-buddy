@@ -480,6 +480,6 @@ Google-API-Quoten. [Google-Preisliste](https://developers.google.com/maps/billin
 
 Der produktive CAP-Start legt die Tabelle beim Datenbankdeployment an. Bei
 `DEPLOY_ON_START=false` die Schemaänderung vorher über das CAP-Datenbankdeployment
-ausrollen. Die Tabelle beim Schutz der CAP-Tabellen vor der Supabase Data API
-berücksichtigen. Der Budget-Pool benötigt pro CAP-Instanz bis zu zwei zusätzliche
+ausrollen. Beide Wege sperren die Tabelle für die Supabase Data API
+([Details](../../docs/data-api-access-review.md)). Der Budget-Pool benötigt pro CAP-Instanz bis zu zwei zusätzliche
 PostgreSQL-Verbindungen. Lokales SQLite zählt innerhalb der CAP-Anfragetransaktion.

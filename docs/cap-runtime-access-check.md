@@ -12,8 +12,8 @@ Aktuell werden nur die App-Adminrolle und normale Nutzer verwendet. Diese Angabe
 
 - `backend/hwb/package.json`: Produktionsprofil `@cap-js/postgres`, Pool max. 10;
   keine feste Rolle und keine Credentials im Profil. Entwicklungsprofile sind SQLite.
-- `Dockerfile` startet `backend/hwb/start.sh`. Dieses führt bei **jedem Start**
-  `npm run deploy --production` vor `npm start --production` aus. Deployment und
+- `Dockerfile` startet `util/startProduction.js`. Dieses deployt bei **jedem Start**
+  (außer `DEPLOY_ON_START=false`) und sichert die CAP-Objekte ab. Deployment und
   Runtime sind im Code nicht durch verschiedene DB-Bindings getrennt.
 - Credentials können aus CAP-Konfiguration, privaten Umgebungswerten und Bindings
   stammen. Ein `DATABASE_URL` allein ist kein Nachweis, dass CAP diesen Wert nutzt.
@@ -88,10 +88,10 @@ Schema-Cache und JWT/Rollenwahl ab. Diese Einstellungen im echten Projekt bestä
 SQL-`current_setting` eines CAP-Logins kann die Gateway-Konfiguration nicht beweisen.
 GraphQL separat auf Aktivierung, sichtbare Schemas, Views und Mutationen prüfen.
 
-Die vorhandene `secureCapDataApi.sql` bleibt unverändert: Sie behandelt bestehende
-`public.hwb_db_*` und `cds_model`. Sie garantiert **nicht**, dass geerbte Rechte,
-explizite Spalten-Grants, anders benannte Views, andere Schemas oder spätere Tabellen
-verschwinden. Der neue Test erzeugt solche Restpfade absichtlich, um diese Grenzen
+Das Backend führt `secureCapDataApi.sql` seit Dezember 2026 bei jedem Start aus und
+kontrolliert das Ergebnis, siehe [automatische Absicherung](data-api-access-review.md).
+Geerbte Rechte, fremde Views und Rechte anderer Grantoren meldet sie, entzieht sie aber
+nicht. Andere Schemas und Funktionen prüft sie nicht. Der neue Test erzeugt solche Restpfade absichtlich, um diese Grenzen
 sichtbar zu machen. Bei solchen Befunden bleibt die Freigabe gesperrt.
 Neue Objekte mit dem kompilierten CAP-Modell abgleichen (einschließlich Modell-,
 Medien-/Attachment- und Deploymenttabellen); reine Namenspräfixe reichen nicht.
