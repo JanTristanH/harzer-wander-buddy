@@ -26,6 +26,9 @@ export const VISIT_AFFECTED_QUERY_ROOTS = new Set<string>([
   'stamp-visits-by-booklet',
 ]);
 
+/** Marks a booklet among the user IDs of a hiking group; the server knows the same prefix. */
+export const GROUP_BOOKLET_PREFIX = 'booklet:';
+
 export function isVisitAffectedQuery(query: Pick<Query, 'queryKey'>): boolean {
   const root = query.queryKey[0];
   return typeof root === 'string' && VISIT_AFFECTED_QUERY_ROOTS.has(root);
@@ -47,11 +50,12 @@ export function markVisitQueriesStale(queryClient: QueryClient): Promise<void> {
   return queryClient.invalidateQueries({ predicate: isVisitAffectedQuery, refetchType: 'none' });
 }
 
-/** For stamps outside the primary booklet: progress, lists and maps stay as they are. */
+/** For stamps outside the primary booklet: only views of a hiking group with such a booklet change besides the booklets. */
 export function invalidateBookletQueries(queryClient: QueryClient): Promise<void> {
   return queryClient.invalidateQueries({
-    predicate: ({ queryKey }) =>
-      ['stamp-booklets', 'booklet-visits', 'stamp-visits-by-booklet', 'badgeAlbum'].includes(String(queryKey[0])),
+    predicate: (query) =>
+      ['stamp-booklets', 'booklet-visits', 'stamp-visits-by-booklet', 'badgeAlbum'].includes(String(query.queryKey[0])) ||
+      (isVisitAffectedQuery(query) && query.queryKey.some((part) => String(part).includes(GROUP_BOOKLET_PREFIX))),
     refetchType: 'active',
   });
 }

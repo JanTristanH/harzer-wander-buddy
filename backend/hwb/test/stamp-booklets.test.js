@@ -108,6 +108,67 @@ test('group stamps land in the primary booklet of each member', async () => {
   assert.equal(rows.find(row => row.createdBy === 'alice').booklet_ID, (await booklets())[0].ID);
 });
 
+test('further booklets join the hiking group with their own progress and stamps', async () => {
+  const dog = `booklet:${SECOND}`;
+  const list = async user => (await ok('getGroupBooklets()', { user })).value.map(row => [row.ID, row.name, row.ownerId, row.visitedCount]);
+  assert.deepEqual((await list('alice')).map(row => row.slice(1)),
+    [['Heft mit Mia', 'alice', 2], ['Mein Stempelheft', 'friend', 0]]);
+  assert.deepEqual(await list('friend'), await list('alice'));
+  assert.deepEqual(await list('stranger'), []);
+
+  const group = async (number, members, user) => {
+    const box = await ok(`Stampboxes?$select=ID,groupSize,totalGroupStampings,stampedUserIds,hasVisited&$filter=${
+      encodeURIComponent(`ID eq ${uuid(number)} and groupFilterStampings ne '${members}'`)}`, { user });
+    const { groupSize, totalGroupStampings, stampedUserIds, hasVisited } = box.value[0];
+    return { groupSize, totalGroupStampings, stampedUserIds: [...stampedUserIds].sort(), hasVisited };
+  };
+  // Stamp 12 is only in the second booklet, stamp 2 only in the primary one, stamp 1 in both.
+  assert.deepEqual(await group(12, `alice,${dog}`), { groupSize: 2, totalGroupStampings: 1, stampedUserIds: [dog], hasVisited: false });
+  assert.deepEqual(await group(2, `alice,${dog}`), { groupSize: 2, totalGroupStampings: 1, stampedUserIds: ['alice'], hasVisited: true });
+  assert.deepEqual(await group(1, `alice,${dog}`), { groupSize: 2, totalGroupStampings: 2, stampedUserIds: ['alice', dog], hasVisited: true });
+  assert.deepEqual(await group(12, `friend,${dog}`, 'friend'), { groupSize: 2, totalGroupStampings: 1, stampedUserIds: [dog], hasVisited: false });
+  assert.deepEqual(await group(12, `stranger,${dog}`, 'stranger'), { groupSize: 1, totalGroupStampings: 0, stampedUserIds: [], hasVisited: false });
+
+  const stampGroup = (number, sGroupUserIds, bStampForUser, user = 'alice') => call('stampForGroupWithFeedback',
+    { user, method: 'POST', data: { sStampId: uuid(number), bStampForUser, sGroupUserIds } });
+  const rows = async number => (await db.run(SELECT.from('hwb.db.Stampings').where({ stamp_ID: uuid(number) })))
+    .map(row => [row.createdBy, row.booklet_ID]).sort();
+  const [primary] = await booklets();
+  const { status, body } = await stampGroup(15, dog, true);
+  assert.equal(status, 200);
+  const feedback = JSON.parse(body.value);
+  assert.equal(feedback.ownVisitIds.length, 1);
+  assert.equal(feedback.friendVisitCount, 1);
+  assert.deepEqual(await rows(15), [['alice', primary.ID], ['alice', SECOND]].sort());
+  // The permission to stamp for a friend covers the friend's booklets, nobody else has it.
+  assert.equal((await stampGroup(16, dog, false, 'friend')).status, 200);
+  assert.deepEqual(await rows(16), [['alice', SECOND]]);
+  assert.equal((await stampGroup(17, dog, true, 'stranger')).status, 403);
+  assert.equal((await stampGroup(17, `booklet:${uuid(999)}`, true)).status, 409);
+  assert.deepEqual(await rows(17), []);
+
+  // Named as a booklet, the primary one is the person and does not count twice.
+  assert.equal((await group(1, `alice,booklet:${primary.ID}`)).groupSize, 1);
+  await db.run(DELETE.from('hwb.db.Stampings').where({ stamp_ID: { in: [uuid(15), uuid(16)] } }));
+});
+
+test('route planning finds stamps that only a further booklet is missing', async () => {
+  const [parking, collected] = [uuid(701), uuid(2)];
+  await db.run(INSERT.into('hwb.db.ParkingSpots').entries({ ID: parking, name: 'P', latitude: 51.7, longitude: 10.6 }));
+  await db.run(INSERT.into('hwb.db.TravelTimes').entries([[parking, collected, 702], [collected, parking, 703]].map(([fromPoi, toPoi, id]) => ({
+    ID: uuid(id), fromPoi, toPoi, durationSeconds: 600, distanceMeters: 800, travelMode: 'walk', positionString: '10.6,51.7,0;10.61,51.71,0' }))));
+  const plan = (groupFilterStampings, user) => call(`calculateHikingRoute(${Object.entries({ maxDepth: 4, maxDuration: 3600, maxDistance: 5000,
+    latitudeStart: "'51.7'", longitudeStart: "'10.6'", minStampCount: 1, allowDriveInRoute: false,
+    groupFilterStampings: `'${encodeURIComponent(groupFilterStampings)}'`, groupMode: "'missing_any'" })
+    .map(([key, value]) => `${key}=${value}`).join(',')})`, { user });
+  assert.equal((await plan('')).body.results.length, 0);
+  const { results } = (await plan(`booklet:${SECOND}`)).body;
+  assert.equal(results.length, 1);
+  assert.deepEqual([results[0].groupSize, results[0].AverageGroupStampings, results[0].newStampCountForUser], [2, 0.5, 0]);
+  assert.equal((await plan(`booklet:${SECOND}`, 'friend')).status, 200);
+  assert.equal((await plan(`booklet:${SECOND}`, 'stranger')).status, 403);
+});
+
 test('switching the primary booklet switches progress but keeps earned badges', async () => {
   const earned = await badge('prince');
   assert.equal(earned.unlocked, true);

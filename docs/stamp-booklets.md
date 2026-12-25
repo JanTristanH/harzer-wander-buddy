@@ -9,12 +9,21 @@ Mehrere Hefte sind **optional**: Mit nur einem Heft fragt die App beim Stempeln 
 | Bereich | Quelle |
 | --- | --- |
 | Karte, Stempelliste, Profil, Besuchszähler, Touren, Themenhefte | eigenes Primärheft |
-| Stempelvergleich, Freundesliste, Gruppenfortschritt | Primärheft jeder Person |
-| Gruppenstempel | landen im Primärheft jeder Person |
+| Stempelvergleich, Freundesliste | Primärheft jeder Person |
+| Wandergruppe: Fortschritt, Tourenplanung, Gruppenstempel | Primärheft jeder Person, dazu jedes ausgewählte weitere Heft |
 | Abzeichen | jedes Heft für sich; einmal verdient bleibt verdient, solange das Heft existiert |
 | Heftansicht | das geöffnete Heft |
 
-Freunde sehen Name und Fortschritt aller Hefte, einzelne Stempel aber nur aus dem Primärheft. Heftnamen werden wie Tournamen moderiert.
+Freunde sehen Name und Fortschritt aller Hefte. Einzelne Besuche mit Datum sehen sie nur aus dem Primärheft. Nehmen sie ein weiteres Heft in ihre Wandergruppe auf, sehen sie zusätzlich, welche Stempel darin fehlen. Heftnamen werden wie Tournamen moderiert.
+
+## Weitere Hefte in der Wandergruppe
+
+Unter „Gruppe“ lassen sich neben Freunden auch eigene weitere Hefte und die von Freunden auswählen, etwa das Heft für den Hund. Jedes zählt wie ein eigenes Gruppenmitglied; du selbst bist immer mit deinem Primärheft dabei.
+
+- In allen Gruppenlisten (`groupFilterStampings`, `sGroupUserIds`, `stampedUserIds`) steht ein Heft als `booklet:<ID>` neben den Nutzer-IDs. Personen bleiben Nutzer-IDs. Ein so genanntes Primärheft zählt als seine Person, damit niemand doppelt zählt.
+- Ein Heft ist genau dann sichtbar, wenn seine Besitzerin oder sein Besitzer es ist (gegenseitige Freundschaft, nicht blockiert).
+- In eigene Hefte darf man immer stempeln, in Hefte von Freunden mit deren Stempelberechtigung.
+- Die Auswahl liefert `getGroupBooklets()`; die App lädt sie erst beim Öffnen der Gruppenauswahl.
 
 ## Datenmodell
 

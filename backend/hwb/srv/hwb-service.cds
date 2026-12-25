@@ -629,6 +629,17 @@ service api @(requires: 'authenticated-user') {
 
     // Own booklets, or those of a mutual friend. The primary booklet comes first.
     function getStampBooklets(userId : String)                         returns many StampBookletSummary;
+    type GroupBooklet {
+        ID           : UUID;
+        name         : String(60);
+        ownerId      : String;
+        visitedCount : Integer;
+        totalCount   : Integer;
+    }
+
+    // Further booklets, own and of mutual friends, that can join the hiking group. Wherever a
+    // group is passed as a list of user IDs, `booklet:<ID>` names such a booklet.
+    function getGroupBooklets()                                        returns many GroupBooklet;
     // The client chooses the ID, so a retry after a lost response creates no second booklet.
     action   createStampBooklet(ID : UUID, name : String, isPrimary : Boolean) returns UUID;
     action   renameStampBooklet(ID : UUID, name : String);
