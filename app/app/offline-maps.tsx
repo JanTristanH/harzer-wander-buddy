@@ -1,3 +1,4 @@
+import { OfflineStampCard } from '@/components/offline-stamp-card';
 import React, { useMemo } from 'react';
 import { Alert, Platform, Text } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -12,7 +13,7 @@ const title = 'Offline-Karten';
 
 export default function OfflineMapsScreen() {
   const { latitude, longitude } = useLocalSearchParams<{ latitude?: string; longitude?: string }>();
-  const { packs, loaded, download, error } = useOfflineMaps();
+  const { packs, loaded, download, error, completedDownload } = useOfflineMaps();
   const { confirmedOffline: offline } = useSteadyConnectivity();
   const currentArea = useMemo<OfflineMapTarget | undefined>(() => {
     if (!latitude || !longitude) return undefined;
@@ -32,6 +33,8 @@ export default function OfflineMapsScreen() {
   return <PageShell eyebrow="Profil" title={title}
     subtitle="Lade die Karte vor deiner Wanderung. Ohne Internet erscheint sie automatisch in der Karte und bei deinen Touren.">
     <OfflineMapManager packs={packs} download={download} loading={!loaded} offline={offline} error={error} currentArea={currentArea}
-      onDownload={target => { void startOfflineMapDownload(target); }} onDelete={confirmDelete} onCancel={cancelOfflineMapDownload} />
+      onDownload={target => { void startOfflineMapDownload(target); }} onDelete={confirmDelete} onCancel={cancelOfflineMapDownload}>
+      <OfflineStampCard completed={completedDownload} offline={offline} />
+    </OfflineMapManager>
   </PageShell>;
 }

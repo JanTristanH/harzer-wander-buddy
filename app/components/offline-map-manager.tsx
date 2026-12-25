@@ -10,8 +10,8 @@ import { boundsAround, HARZ_TARGET, OFFLINE_MAP_AREAS, OFFLINE_MAP_MAX_ZOOM, off
 const AREA_TARGETS: OfflineMapTarget[] = OFFLINE_MAP_AREAS.map(({ name, latitude, longitude }) => ({ name, bounds: boundsAround(latitude, longitude) }));
 const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1).replace('.', ',');
 
-export function OfflineMapManager({ packs, download, loading, offline, error, currentArea, onDownload, onDelete, onCancel }: {
-  packs: OfflineMapPack[]; download: { name: string; progress: OfflineMapProgress | null } | null;
+export function OfflineMapManager({ children, packs, download, loading, offline, error, currentArea, onDownload, onDelete, onCancel }: {
+  children?: React.ReactNode; packs: OfflineMapPack[]; download: { name: string; progress: OfflineMapProgress | null } | null;
   loading: boolean; offline: boolean; error: string | null; currentArea?: OfflineMapTarget;
   onDownload: (target: OfflineMapTarget) => void; onDelete: (pack: OfflineMapPack) => void; onCancel: () => void;
 }) {
@@ -34,6 +34,7 @@ export function OfflineMapManager({ packs, download, loading, offline, error, cu
       <Text style={styles.body}>Alle Stempelstellen und Parkplätze mit den Wegen dazwischen. Etwa 35 MB Download und 50 MB Speicherplatz.</Text>
       <PageButton disabled={blocked} icon="download" label="Harz herunterladen" onPress={() => onDownload(HARZ_TARGET)} />
     </PageCard> : null}
+    {children}
     <Text accessibilityRole="header" style={styles.heading}>Gespeicherte Karten</Text>
     {loading ? <Text style={styles.body}>Karten werden geladen …</Text> : !packs.length ? <Text style={styles.body}>Noch keine Karte gespeichert.</Text> : null}
     {packs.map(pack => <PageCard key={pack.id}>

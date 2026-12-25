@@ -991,7 +991,7 @@ describe('OData payload trimming', () => {
     await fetchPublicStampboxes('validToday');
     await fetchStampboxes('access-token', 'all', undefined, { includeDetails: true });
 
-    const detailOnlyFields = ['sourceUrl', 'sourceCheckedAt', 'imageCaption', 'validFrom'];
+    const detailOnlyFields = ['sourceUrl', 'sourceCheckedAt', 'validFrom'];
     const listFields = requestedUrls[0]?.searchParams.get('$select')?.split(',') ?? [];
     const publicListFields = requestedUrls[1]?.searchParams.get('$select')?.split(',') ?? [];
     const adminFields = requestedUrls[2]?.searchParams.get('$select')?.split(',') ?? [];
@@ -1001,6 +1001,8 @@ describe('OData payload trimming', () => {
       expect(publicListFields).not.toContain(field);
       expect(adminFields).toContain(field);
     }
+    expect(listFields).toContain('imageCaption');
+    expect(publicListFields).toContain('imageCaption');
     expect(listFields).toContain('description');
     expect(listFields).toContain('validTo');
   });

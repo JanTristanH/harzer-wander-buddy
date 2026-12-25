@@ -2584,6 +2584,7 @@ const STAMPBOX_LIST_SELECT_FIELDS = [
   'description',
   'heroImageUrl',
   'image',
+  'imageCaption',
   'validTo',
   'latitude',
   'longitude',
@@ -2592,7 +2593,6 @@ const STAMPBOX_LIST_SELECT_FIELDS = [
 const STAMPBOX_DETAIL_ONLY_SELECT_FIELDS = [
   'sourceUrl',
   'sourceCheckedAt',
-  'imageCaption',
   'validFrom',
 ] as const;
 
