@@ -10,6 +10,7 @@ import React from "react";
 import { AccessibilityInfo } from "react-native";
 import { useRouter } from "expo-router";
 import { MotionPreference } from "@/hooks/motion-preference";
+import TourProposalScreen from "@/app/tours/proposal";
 import AutomaticTourScreen from "@/app/tours/automatic";
 import type { TourSuggestions } from "@/lib/tour-suggestions";
 
@@ -820,4 +821,16 @@ test.each([true, false])("keeps the plan through an outage (authenticated=%s)", 
   await screen.rerender(<AutomaticTourScreen />);
   await fireEvent.press(calculate());
   expect(mockGenerate).toHaveBeenCalledTimes(1);
+});
+
+test("an expired suggestion only offers replanning once back online", async () => {
+  mockOffline = true;
+  await render(<TourProposalScreen />);
+  expect(screen.getByText("Vorschlag nicht mehr verfügbar")).toBeTruthy();
+  expect(screen.getByText("Nur mit Internetverbindung")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Touren finden" })).toBeDisabled();
+  mockOffline = false;
+  await screen.rerender(<TourProposalScreen />);
+  await fireEvent.press(screen.getByRole("button", { name: "Touren finden" }));
+  expect(useRouter().replace).toHaveBeenCalledWith("/tours/automatic");
 });

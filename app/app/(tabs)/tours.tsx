@@ -963,13 +963,16 @@ export default function ToursTabScreen() {
 
       <View pointerEvents="box-none" style={[styles.floatingActions, { bottom: floatingActionBottom }]}>
         <View style={styles.automationRow} pointerEvents="box-none">
-          {confirmedOffline && <Text pointerEvents="none" accessible={false} style={styles.automationHint}>Nur mit Internetverbindung</Text>}
+          {confirmedOffline && (
+            <View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" style={styles.automationHint}>
+              <Text style={{ color: AppColors.textMuted }}>Nur mit Internetverbindung</Text>
+            </View>
+          )}
           <Pressable
             accessibilityRole="button"
             disabled={confirmedOffline}
             accessibilityState={{ disabled: confirmedOffline }}
-            accessibilityLabel="Tour automatisch planen"
-            accessibilityHint={confirmedOffline ? 'Nur mit Internetverbindung' : undefined}
+            accessibilityLabel={confirmedOffline ? 'Tour automatisch planen · Nur mit Internetverbindung' : 'Tour automatisch planen'}
             testID="tour-automation-button"
             onPress={() => router.push('/tours/automatic' as never)}
             style={({ pressed }) => [
@@ -1324,7 +1327,7 @@ const styles = StyleSheet.create({
     color: AppColors.background,
   },
   automationRow: { paddingLeft: 20, flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
-  automationHint: { flexShrink: 1, backgroundColor: AppColors.surface, color: AppColors.textMuted, padding: 8, borderRadius: 12 },
+  automationHint: { flexShrink: 1, backgroundColor: AppColors.surface, padding: 8, borderRadius: 12 },
   automationDisabled: { opacity: 0.5 },
   floatingActions: {
     position: 'absolute',
