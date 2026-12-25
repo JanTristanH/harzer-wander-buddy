@@ -8,7 +8,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -32,12 +32,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmperorProfileExample } from '@/components/emperor-profile-example';
 import { LegalLinks } from '@/components/legal-links';
-import { NewsletterConsentCard } from '@/components/newsletter-consent-card';
 import { OnboardingBuddy } from '@/components/onboarding-buddy';
 import { FriendsList } from '@/components/friends-list';
 import { FriendSearchModal } from '@/components/friend-search-modal';
 import { useFriendSearch } from '@/lib/use-friend-search';
-import { Design, Fonts, LaunchBackground } from '@/constants/theme';
+import { BuddyColors, Design, Fonts, LaunchBackground } from '@/constants/theme';
 import {
   updateCurrentUserProfile,
   uploadProfileImage,
@@ -52,7 +51,11 @@ import {
   OFFLINE_REFRESH_MESSAGE,
   requireOnlineForWrite,
 } from '@/lib/offline-write';
-import { fetchStampsOverviewData, queryKeys, useFriendsOverviewQuery } from '@/lib/queries';
+import { useNewsletterConsent } from '@/lib/newsletter-consent';
+import { fetchStampsOverviewData, queryKeys, useFriendsOverviewQuery, useToursOverviewQuery } from '@/lib/queries';
+import { resetTo } from '@/lib/reset-navigation';
+import { normalizeUserId } from '@/lib/tour-creator';
+import { useStepBack } from '@/hooks/use-step-back';
 import { GrainOverlay } from '@/components/page-shell';
 import {
   clearOnboardingPlanDraft,
@@ -74,10 +77,14 @@ const STEPS = {
   location: { label: 'Standort', icon: 'map-pin', title: 'Das nächste Ziel ist ganz nah.', copy: 'Mit deinem Standort siehst du Entfernungen, Stempelstellen und Parkplätze in deiner Nähe.' },
   booklet: { label: 'Stempelheft', icon: 'camera', title: 'Schon Stempel gesammelt?', copy: 'Übernimm die Stempel aus deinem Wanderpass einfach per Kamera.' },
   friends: { label: 'Wanderbuddies', icon: 'users', title: 'Zusammen macht’s mehr Spaß.', copy: 'Finde deine Freunde, vergleicht eure Stempel und plant das nächste Abenteuer.' },
+  newsletter: { label: 'Newsletter', icon: 'mail', title: 'Dürfen wir dir schreiben?', copy: 'Der Newsletter ist freiwillig. Du kannst deine Entscheidung jederzeit im Profil ändern.' },
+  done: { label: 'Fertig', icon: 'award', title: 'Geschafft!', copy: 'Dein Profil ist eingerichtet.' },
 } as const;
 
 type Step = keyof typeof STEPS;
-const PROFILE_STEPS = ['name', 'avatar', 'location', 'booklet', 'friends'] as const;
+// The padding below the wording does not have to be scrolled into view.
+const WORDING_END_TOLERANCE = 48;
+const PROFILE_STEPS = ['name', 'avatar', 'location', 'booklet', 'friends', 'newsletter', 'done'] as const;
 
 type LoginClaims = {
   sub?: string;
@@ -182,6 +189,31 @@ export default function OnboardingScreen() {
   const [locationPermission, setLocationPermission] = useState<LocationPermissionState>('unknown');
   const [locationError, setLocationError] = useState<string | null>(null);
   const { data: friendsOverview } = useFriendsOverviewQuery();
+  const { data: tours } = useToursOverviewQuery();
+  const newsletter = useNewsletterConsent('onboarding');
+  // With large text or on small screens the wording continues below the buttons. Agreeing needs
+  // its end on screen once; "Nein" is always possible.
+  const [wording, setWording] = useState<{ text: string; seen: boolean } | null>(null);
+  // A changed wording (see the 409 of the server) has to be read again.
+  const wordingSeen = wording && wording.text === newsletter.text ? wording.seen : null;
+  const scrollMetrics = useRef({ offset: 0, height: 0, content: 0 });
+  const measureScroll = (change: Partial<typeof scrollMetrics.current>) => {
+    const metrics = Object.assign(scrollMetrics.current, change);
+    const { text } = newsletter;
+    if (step !== 'newsletter' || !text || !metrics.height || !metrics.content) return;
+    const atEnd = metrics.offset + metrics.height >= metrics.content - WORDING_END_TOLERANCE;
+    setWording((current) => current?.text === text && (current.seen || !atEnd) ? current : { text, seen: atEnd });
+  };
+  const measureScrollRef = useRef(measureScroll);
+  measureScrollRef.current = measureScroll;
+  useEffect(() => {
+    // Read a new wording from its start. One of the same height causes no layout event, so
+    // measure again once the layout had time to settle.
+    if (scrollMetrics.current.offset) scrollRef.current?.scrollTo({ y: 0, animated: false });
+    scrollMetrics.current.offset = 0;
+    const timer = setTimeout(() => measureScrollRef.current({}), 100);
+    return () => clearTimeout(timer);
+  }, [newsletter.text]);
   const friendSearch = useFriendSearch(friendsOverview);
   const { closeSearchModal, setIsSearchModalVisible, sentRequestItems } = friendSearch;
   const [profileName, setProfileName] = useState('');
@@ -218,32 +250,55 @@ export default function OnboardingScreen() {
   const greetsNewAccount = step === 'welcome' && isAuthenticated && !hasCompletedOnboarding;
   // The profile falls back to the account id when it has no name yet.
   const greetingName = fallbackProfileName === accountId ? '' : fallbackProfileName;
-  const stepTitle = greetsNewAccount
-    ? greetingName ? `Willkommen, ${greetingName}!` : 'Willkommen!'
-    : currentStep.title;
   // New accounts always walk through the profile steps; the sample tour is optional.
   // Returning accounts can still opt into them from the plan step.
   const includeProfile = isAuthenticated && (!hasCompletedOnboarding || wantsProfile);
   const tourSteps: readonly Step[] = skipTour && includeProfile
     ? []
     : ['demo'];
-  const steps: readonly Step[] = ['welcome', ...tourSteps, ...(includeProfile ? PROFILE_STEPS : [])];
+  const newsletterUnavailable = newsletter.isOffline || newsletter.loadFailed || (!!newsletter.consent && !newsletter.text);
+  // Asked only while an answer is open. Without the wording (offline, failed) it is left out,
+  // but never taken away while it is shown.
+  const asksNewsletter = step === 'newsletter' ||
+    !(newsletterUnavailable || newsletter.consent?.granted);
+  const profileSteps = PROFILE_STEPS.filter((id) => id !== 'newsletter' || asksNewsletter);
+  const steps: readonly Step[] = ['welcome', ...tourSteps, ...(includeProfile ? profileSteps : [])];
   const stepIndex = steps.indexOf(step);
   const stepMotion = useStepMotion(stepIndex);
   // After the sample round the planner itself asks for start and hiking style.
   const isPlanStep = step === 'demo';
   const isProfileStep = (PROFILE_STEPS as readonly Step[]).includes(step);
-  const completesHere = step === 'friends' || (isPlanStep && !includeProfile);
+  const completesHere = step === 'done' || (isPlanStep && !includeProfile);
   const { confirmedOffline } = useSteadyConnectivity();
   const completionNeedsConnection = completesHere && isAuthenticated && !hasCompletedOnboarding &&
     (confirmedOffline || (!isOffline && !canPerformWrites));
   const isRestoringDraft = isAuthenticated && !draftReady;
-  // The last step leads into the planner unless the tour was skipped or already planned.
-  const canSkipPlanning = step === 'friends' && !skipTour && !startAtProfile;
+  // Someone who has a round is done; the planner stays available as the second choice.
+  // The own tours also count when the note about the saved round got lost on the way here.
+  const hasSavedTour = savedGuestTour ||
+    (!!accountId && !!tours?.some((tour) => normalizeUserId(tour.createdBy) === normalizeUserId(accountId)));
+  const plansNext = !hasSavedTour && !skipTour;
   const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
-  const plannerLabel = startAtProfile ? 'Zu deinen Touren' : skipTour ? 'Zu den Stempelstellen' : 'Zur Tourenplanung';
+  const stepTitle = greetsNewAccount
+    ? greetingName ? `Willkommen, ${greetingName}!` : 'Willkommen!'
+    : step === 'done' && completionNeedsConnection ? 'Fast geschafft!' : currentStep.title;
+  const stepCopy = step !== 'done' ? currentStep.copy
+    : hasSavedTour ? 'Dein Profil ist eingerichtet und deine Runde wartet in „Meine Touren“. Viel Spaß beim Wandern!'
+    : plansNext ? 'Dein Profil ist eingerichtet. Jetzt kannst du deine erste Runde planen.'
+    : 'Dein Profil ist eingerichtet. Entdecke jetzt die Stempelstellen im Harz.';
+  const destinations = {
+    planner: 'Zur Tourenplanung', tours: 'Zu deinen Touren', stamps: 'Zu den Stempelstellen',
+  } as const;
+  const nextDestination = plansNext ? 'planner' : hasSavedTour ? 'tours' : 'stamps';
+  // After an unconfirmed "Ja" the answer is unknown, so "Nein" would be a false promise.
+  const answersNewsletter = step === 'newsletter' && !newsletterUnavailable && !newsletter.consent?.granted &&
+    !(newsletter.saveError && !newsletter.consent);
   // Guests plan their first round before signing in and sign in to save it.
-  const planningOffline = confirmedOffline && (canSkipPlanning || (isPlanStep && !includeProfile && !startAtProfile && !skipTour));
+  // Only the way into the planner is locked offline; a completed onboarding can still be left.
+  const plannerLocked = confirmedOffline && completesHere;
+  const planningOffline = plannerLocked && (isPlanStep || plansNext);
+  const completionHint = completionNeedsConnection ? 'Zum Abschließen brauchst du eine Verbindung.' : undefined;
+  const plannerHint = completionHint ?? (plannerLocked ? 'Nur mit Internetverbindung' : undefined);
   const guestPlans = isPlanStep && !isAuthenticated;
   // Login failures belong to /login. The profile steps also use authError for local save failures.
   const errorMessage = isProfileStep ? authError : null;
@@ -267,7 +322,7 @@ export default function OnboardingScreen() {
         // The guest already chose to save: the round is saved right away,
         // new accounts set up their profile afterwards.
         void clearOnboardingPlanDraft().catch(() => {});
-        router.replace({ pathname: '/tours/automatic', params: { onboarding: '1', resume: '1', autosave: '1' } });
+        resetTo(router, { pathname: '/tours/automatic', params: { onboarding: '1', resume: '1', autosave: '1' } });
         return;
       }
       // Bind a guest draft to this account so no later account can resume it;
@@ -294,6 +349,7 @@ export default function OnboardingScreen() {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
+    scrollMetrics.current.offset = 0;
     if (Platform.OS === 'web' && isFocused && !isRestoringDraft && !isLoading && !launching) {
       // React Native Web renders the heading as a focusable DOM element.
       const frame = requestAnimationFrame(() => headingRef.current?.focus());
@@ -564,17 +620,21 @@ export default function OnboardingScreen() {
     setCurrentUserProfile,
   ]);
 
-  const finish = async (withoutPlanning = false) => {
+  const complete = async () => {
+    if (hasCompletedOnboarding) return;
+    // Keeps the profile steps, which otherwise end with the completion.
+    setWantsProfile(true);
+    await completeOnboarding();
+  };
+
+  const finish = async (destination: keyof typeof destinations) => {
     if (!isAuthenticated) throw new Error('Bitte melde dich erneut an.');
-    if (!hasCompletedOnboarding) await completeOnboarding();
+    await complete();
     await clearOnboardingPlanDraft().catch(() => {});
-    if (startAtProfile) {
-      router.replace('/(tabs)/tours');
-    } else if (skipTour || withoutPlanning) {
-      router.replace('/(tabs)');
-    } else {
-      router.replace({ pathname: '/tours/automatic', params: { onboarding: '1' } });
-    }
+    disableStepBack();
+    resetTo(router, destination === 'stamps' ? '/(tabs)' : '/(tabs)/tours');
+    // Going back from the planner leads to the tours.
+    if (destination === 'planner') router.push({ pathname: '/tours/automatic', params: { onboarding: '1' } });
   };
 
   const planAsGuest = async () => {
@@ -587,7 +647,7 @@ export default function OnboardingScreen() {
     router.push({ pathname: '/tours/automatic', params: { onboarding: '1' } });
   };
 
-  const handleAdvance = async (withoutPlanning = false) => {
+  const handleAdvance = async (destination: keyof typeof destinations = nextDestination) => {
     if (busy || actionPending.current) return;
     actionPending.current = true;
     setAdvanceError(null);
@@ -600,16 +660,35 @@ export default function OnboardingScreen() {
         await enterProfile();
       } else if (isPlanStep) {
         if (guestPlans) await planAsGuest();
-        else await finish();
-      } else if (step === 'friends') {
-        await finish(withoutPlanning);
+        else await finish('planner');
+      } else if (step === 'done') {
+        await finish(destination);
       } else {
         if ((step === 'name' || step === 'avatar') && !(await handleSaveProfile())) return;
-        const nextStep = steps[stepIndex + 1];
-        if (nextStep) setStep(nextStep);
+        await enterNextStep();
       }
     } catch (error) {
       setAdvanceError(error instanceof Error ? error.message : 'Bitte versuche es erneut.');
+    } finally {
+      actionPending.current = false;
+      setIsAdvancing(false);
+    }
+  };
+
+  const enterNextStep = async () => {
+    const nextStep = steps[stepIndex + 1];
+    // Closing the app on the last page must not start over. Without a connection, or if this
+    // fails, the button there completes the onboarding.
+    if (nextStep === 'done' && canPerformWrites) await complete().catch(() => {});
+    if (nextStep) setStep(nextStep);
+  };
+
+  const acceptNewsletter = async () => {
+    if (busy || actionPending.current) return;
+    actionPending.current = true;
+    setIsAdvancing(true);
+    try {
+      if (await newsletter.change(true)) await enterNextStep();
     } finally {
       actionPending.current = false;
       setIsAdvancing(false);
@@ -641,10 +720,19 @@ export default function OnboardingScreen() {
   const browseWithoutAccount = async () => {
     await clearOnboardingPlanDraft().catch(() => {});
     await clearGuestTourSuggestions().catch(() => {});
-    router.replace('/(tabs)');
+    disableStepBack();
+    resetTo(router, '/(tabs)');
   };
 
+  // Nothing leads back into a finished onboarding: the arrow is gone and native back leaves it.
+  const isFinished = step === 'done' && hasCompletedOnboarding;
+  const showsBack = stepIndex > 0 && !isFinished;
   const handleBack = () => {
+    if (busy) return;
+    if (isFinished) {
+      void handleAdvance(hasSavedTour ? 'tours' : 'stamps');
+      return;
+    }
     const previousStep = steps[stepIndex - 1];
     if (!previousStep) return;
     setAdvanceError(null);
@@ -652,6 +740,8 @@ export default function OnboardingScreen() {
     if (step === 'name' && hasCompletedOnboarding) setWantsProfile(false);
     setStep(previousStep);
   };
+
+  const disableStepBack = useStepBack(stepIndex > 0, handleBack);
 
   const skipSampleTour = () => {
     if (busy) return;
@@ -664,8 +754,8 @@ export default function OnboardingScreen() {
   const actionLabel =
     step === 'welcome' ? 'Beispielrunde ansehen' :
     isPlanStep && includeProfile ? 'Weiter zum Profil' :
-    isPlanStep ? (guestPlans ? 'Tour planen' : plannerLabel) :
-    step === 'friends' ? plannerLabel :
+    isPlanStep ? (guestPlans ? 'Tour planen' : destinations.planner) :
+    step === 'done' ? destinations[nextDestination] :
     step === 'location' && locationPermission !== 'granted' ? 'Ohne Standort weiter' :
     step === 'booklet' && !hasImportedStamps ? 'Später erfassen' : 'Weiter';
 
@@ -729,8 +819,8 @@ export default function OnboardingScreen() {
         <KeyboardAvoidingView style={styles.flow} behavior={Platform.select({ ios: 'padding', android: 'height' })}>
           <View style={styles.navigation}>
             <Pressable accessibilityRole="button" accessibilityLabel="Vorheriger Schritt"
-              disabled={stepIndex <= 0 || busy} aria-hidden={stepIndex <= 0}
-              onPress={handleBack} style={[styles.backButton, stepIndex <= 0 && styles.hidden]}>
+              disabled={!showsBack || busy} aria-hidden={!showsBack}
+              onPress={handleBack} style={[styles.backButton, !showsBack && styles.hidden]}>
               <Feather name="arrow-left" size={20} color="#284C3B" />
             </Pressable>
             <Text style={styles.stepLabel}>{currentStep.label}</Text>
@@ -744,15 +834,21 @@ export default function OnboardingScreen() {
           </View>
           <Animated.ScrollView ref={scrollRef} style={[styles.stepScroll, stepMotion]} keyboardShouldPersistTaps="handled" bounces={false}
             contentContainerStyle={styles.flowContent}
-            showsVerticalScrollIndicator={false}>
+            onLayout={(event) => measureScroll({ height: event.nativeEvent.layout.height })}
+            onContentSizeChange={(_width, content) => measureScroll({ content })}
+            onScroll={(event) => measureScroll({ offset: event.nativeEvent.contentOffset.y })}
+            scrollEventThrottle={32}
+            showsVerticalScrollIndicator={step === 'newsletter'} testID="onboarding-scroll">
             <View style={step === 'avatar' ? styles.pairedScene : undefined}>
-              <OnboardingBuddy
+              {step === 'done' ? (
+                <Image accessible={false} contentFit="contain" source={require('@/assets/images/buddy/stamp-success-badge.png')} style={styles.doneImage} />
+              ) : <OnboardingBuddy
                 demo={step === 'demo'}
                 stamps={2}
                 hero={step === 'welcome'}
                 cue={step}
                 icon={currentStep.icon}
-              />
+              />}
               {step === 'avatar' ? (
                 <View style={styles.avatarPreview}>
                   {effectiveProfilePicture ? <Image testID="avatar-preview-image" contentFit="cover" source={previewSource} style={styles.previewImage} /> :
@@ -773,7 +869,7 @@ export default function OnboardingScreen() {
               </View>
             ) : null}
             <Text style={styles.flowCopy}>
-              {currentStep.copy}
+              {stepCopy}
             </Text>
 
             {step === 'demo' ? <View style={styles.inputCard}>
@@ -801,7 +897,6 @@ export default function OnboardingScreen() {
                 onSubmitEditing={() => { if (profileName.trim() && canPerformWrites) void handleAdvance(); }} returnKeyType="next"
                 placeholder="Zum Beispiel Alex" placeholderTextColor="#8A968A" style={styles.nameInput} value={profileName} />
             </View> : null}
-            {step === 'name' ? <NewsletterConsentCard place="onboarding" /> : null}
 
             {step === 'avatar' ? <>
               <View style={styles.avatarGrid}>
@@ -849,6 +944,18 @@ export default function OnboardingScreen() {
               {sentRequestItems.length > 0 ? <View style={styles.sentRequestsBox}><Text style={styles.sentRequestsTitle}>Deine Anfragen sind unterwegs</Text><FriendsList items={sentRequestItems} /></View> :
                 <Text style={styles.guidance}>Auch allein beginnt ein gutes Abenteuer. Freunde kannst du jederzeit später hinzufügen.</Text>}
             </View> : null}
+            {step === 'newsletter' ? <View style={styles.inputCard}>
+              {newsletter.consent?.granted ? <Text accessibilityLiveRegion="polite" style={styles.cardTitle}>Du hast dem Newsletter zugestimmt.</Text> : null}
+              {newsletterUnavailable ? (
+                <Text accessibilityLiveRegion="polite" style={styles.cardCopy}>Der Newsletter lässt sich gerade nicht laden. Du findest ihn später im Profil unter „Einstellungen“.</Text>
+              ) : newsletter.text ? <Text style={styles.consentText}>{newsletter.text}</Text>
+                : <ActivityIndicator accessibilityLabel="Der Einwilligungstext wird geladen" color="#315B43" />}
+              {!newsletterUnavailable && newsletter.text ? (
+                <Link accessibilityRole="link" href="/legal/privacy" push style={styles.consentLink}>Datenschutzerklärung und Verantwortlicher</Link>
+              ) : null}
+              {newsletter.saveError ? <Text accessibilityRole="alert" style={styles.errorText}>{newsletter.saveError}</Text> : null}
+              {newsletter.saveError && !newsletter.consent ? <Text style={styles.inputHint}>Du findest sie im Profil unter „Einstellungen“.</Text> : null}
+            </View> : null}
             {step === 'booklet' ? <View style={styles.inputCard}>
               <View style={styles.infoRow}><Feather name="book-open" size={22} color="#315B43" /><View style={styles.permissionBody}>
                 <Text style={styles.cardTitle}>Wanderpass zur Hand?</Text><Text style={styles.cardCopy}>Fotografiere die Seiten, Buddy erkennt deine Stempel und du bestätigst sie.</Text>
@@ -867,24 +974,37 @@ export default function OnboardingScreen() {
             {step === 'welcome' ? <LegalLinks showAccount={false} /> : null}
           </Animated.ScrollView>
           <View style={styles.flowDock}>
-            {planningOffline && <Text style={styles.footerNote}>Nur mit Internetverbindung</Text>}
-            <ActionButton
-              accessibilityHint={planningOffline ? 'Nur mit Internetverbindung' : undefined}
+            {planningOffline && !completionNeedsConnection ? <Text style={styles.footerNote}>{plannerHint}</Text> : null}
+            {answersNewsletter ? (
+              // Equal on purpose: consent must not be nudged, so neither answer is the green main action.
+              <View style={styles.answers}>
+                <ActionButton disabled={busy || !newsletter.consent || !wordingSeen} label={newsletter.isSaving ? 'Wird gespeichert…' : 'Ja, zustimmen'}
+                  onPress={() => void acceptNewsletter()} style={styles.answer} />
+                <ActionButton disabled={busy} label="Nein, danke" onPress={() => void handleAdvance()} style={styles.answer} />
+              </View>
+            ) : <ActionButton
+              accessibilityHint={planningOffline ? plannerHint : completionHint}
               disabled={busy || planningOffline || completionNeedsConnection ||
                 (step === 'name' && !profileName.trim()) ||
                 locationPermission === 'checking'}
               label={isAdvancing ? 'Wird vorbereitet…' : actionLabel}
               onPress={() => void handleAdvance()} variant="primary" style={styles.bottomButton}
-            />
+            />}
             {includeProfile && (step === 'welcome' || step === 'demo') ? (
               <>
                 <ActionButton disabled={busy} label="Beispielrunde überspringen" onPress={skipSampleTour} />
                 <Text style={styles.footerNote}>Eine Runde planen kannst du jederzeit später unter Touren.</Text>
               </>
-            ) : canSkipPlanning ? (
+            ) : step === 'done' && plansNext ? (
               <>
-                <ActionButton disabled={busy || completionNeedsConnection} label="Tour überspringen" onPress={() => void handleAdvance(true)} />
+                <ActionButton accessibilityHint={completionHint} disabled={busy || completionNeedsConnection} label="Tour überspringen" onPress={() => void handleAdvance('stamps')} />
                 <Text style={styles.footerNote}>Eine Runde planen kannst du jederzeit später unter Touren.</Text>
+              </>
+            ) : step === 'done' ? (
+              <>
+                <ActionButton accessibilityHint={plannerHint} disabled={busy || plannerLocked || completionNeedsConnection}
+                  label={hasSavedTour ? 'Weitere Runde planen' : 'Runde planen'} onPress={() => void handleAdvance('planner')} />
+                {plannerLocked && !completionNeedsConnection ? <Text style={styles.footerNote}>{plannerHint}</Text> : null}
               </>
             ) : isPlanStep && isAuthenticated && !includeProfile ? (
               <ActionButton
@@ -897,13 +1017,14 @@ export default function OnboardingScreen() {
             {guestPlans ? (
               <Text style={styles.footerNote}>Planen geht ohne Konto. Zum Speichern deiner Tour meldest du dich danach an.</Text>
             ) : null}
+            {answersNewsletter && newsletter.text && wordingSeen === false ? (
+              <Text style={styles.footerNote}>Zum Zustimmen lies bitte den Text bis zum Ende.</Text>
+            ) : null}
             {step === 'name' && !canPerformWrites ? (
               <Text style={styles.footerNote}>Deinen Namen kannst du nur mit einer Verbindung ändern.</Text>
             ) : null}
             {advanceError ? <Text accessibilityRole="alert" style={styles.errorText}>{advanceError}</Text> : null}
-            {completionNeedsConnection && !planningOffline ? (
-              <Text style={styles.footerNote}>Zum Abschließen brauchst du eine Verbindung.</Text>
-            ) : null}
+            {completionHint ? <Text style={styles.footerNote}>{completionHint}</Text> : null}
           </View>
         </KeyboardAvoidingView>
 
@@ -932,6 +1053,7 @@ const styles = StyleSheet.create({
   compactTitle: { fontSize: 28, lineHeight: 34 },
   pairedScene: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 27 },
   avatarPreview: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#E4E9D9', alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: '#FFFFFF' },
+  doneImage: { height: 200, marginTop: 24 },
   previewImage: { width: '100%', height: '100%', borderRadius: 32 },
   flowTitle: { fontFamily: Fonts.serif, color: '#21382B', fontSize: 32, lineHeight: 39, textAlign: 'center' },
   flowCopy: { color: '#4D604F', fontSize: 15, lineHeight: 23, textAlign: 'center', marginBottom: 6 },
@@ -974,6 +1096,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 21,
   },
+  consentText: { color: '#21382B', fontSize: 15, lineHeight: 23 },
+  consentLink: { color: BuddyColors.link, fontSize: 14, lineHeight: 21, textDecorationLine: 'underline', paddingVertical: 8 },
+  answers: { flexDirection: 'row', gap: 12 },
+  answer: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 58, borderRadius: 22 },
   errorText: {
     color: '#8a2d1f',
     fontSize: 12,

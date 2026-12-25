@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   fetchNewsletterConsent,
   grantNewsletterConsent,
+  HttpStatusError,
   withdrawNewsletterConsent,
   type NewsletterConsent,
   type NewsletterConsentPlace,
@@ -42,14 +43,24 @@ export function useNewsletterConsent(place: NewsletterConsentPlace) {
   });
 
   const consent = available && query.isSuccess && !query.isFetching ? query.data : null;
+  const failure = save.isError && consent?.granted !== save.variables.granted ? save.error : null;
   return {
     consent,
+    /** Last loaded wording; stays readable while the state is checked again. */
+    text: available ? query.data?.text ?? null : null,
     isOffline: !available,
     loadFailed: available && query.isError && !query.isFetching,
     reload: () => void query.refetch(),
     isSaving: save.isPending,
-    change: (granted: boolean) => { if (consent) save.mutate({ granted, shown: consent }); },
-    saveError: save.isError && consent?.granted !== save.variables.granted ? save.error : null,
+    /** Resolves to true once the server confirmed the change. */
+    change: async (granted: boolean) => {
+      if (!consent) return false;
+      return save.mutateAsync({ granted, shown: consent }).then(() => true, () => false);
+    },
+    saveError: !failure ? null
+      : failure instanceof HttpStatusError && failure.status === 409 ? failure.message
+      : consent ? 'Deine Änderung wurde nicht gespeichert. Bitte versuche es noch einmal.'
+      : 'Deine Änderung wurde nicht bestätigt. Bitte prüfe die Einstellung noch einmal.',
     justWithdrawn: !!consent && save.isSuccess && !save.variables.granted,
   };
 }

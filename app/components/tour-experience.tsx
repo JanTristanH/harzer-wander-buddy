@@ -29,7 +29,6 @@ type Props = {
   points: PointOfInterest[];
   title?: string;
   creator?: TourCreator;
-  creatorPicture?: string;
   index?: number;
   total?: number;
   onSelect?: (index: number) => void;
@@ -48,7 +47,7 @@ type Props = {
 };
 
 export function TourExperience({
-  route, points, title, creator, creatorPicture, index = 0, total = 1, onSelect, primaryLabel, onPrimary,
+  route, points, title, creator, index = 0, total = 1, onSelect, primaryLabel, onPrimary,
   busy, disabled, error, notification, onParameters, parametersDisabled, parametersLabel = 'Parameter ändern',
   secondaryLabel, onSecondary, description,
 }: Props) {
@@ -88,7 +87,7 @@ export function TourExperience({
           </Text>
           {creator && (
             <View style={styles.creator}>
-              <FriendAvatar image={creatorPicture} name={creator.name} index={0} size={28} radius={14} testID="tour-creator-avatar" />
+              <FriendAvatar image={creator.picture} name={creator.name} index={0} size={28} radius={14} testID="tour-creator-avatar" />
               <TourCreatorName creator={creator} style={styles.creatorName} />
             </View>
           )}

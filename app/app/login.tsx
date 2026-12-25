@@ -3,8 +3,8 @@ import { INVALID_CREDENTIALS } from '@/lib/login-error';
 import { useMotionPreference } from '@/hooks/motion-preference';
 import { MotionButton } from '@/components/ui/motion';
 import { Image } from 'expo-image';
-import { Link, Redirect, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Link, useFocusEffect, useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
+import React, { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -23,6 +23,7 @@ import { BuddyColors, Design, Fonts } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { appConfig } from '@/lib/config';
 import { readOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
+import { resetTo } from '@/lib/reset-navigation';
 import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
 import { webKeyDown } from '@/lib/web-key-down';
 
@@ -46,6 +47,17 @@ function StaticLoginRedirect() {
       <Text>Weiter zur Anmeldung …</Text>
     </BuddyBackground>
   );
+}
+
+function SignedInRedirect({ href }: { href: Href }) {
+  const router = useRouter();
+  const navigation = useNavigation();
+  useFocusEffect(useCallback(() => {
+    // Signing in ends the guest onboarding: going back must not lead into it again.
+    if (navigation.getState()?.routes.some((route) => route.name === 'onboarding')) resetTo(router, href);
+    else router.replace(href);
+  }, [href, navigation, router]));
+  return null;
 }
 
 function ConfirmationScreen({ email, resendAt, onBack }: { email: string; resendAt: number; onBack: () => void }) {
@@ -138,7 +150,7 @@ function LiveLoginScreen() {
     if (hasCompletedOnboarding && resumePlan === null) {
       return <ActivityIndicator accessibilityLabel="Anmeldung wird abgeschlossen" color="#315B43" />;
     }
-    return <Redirect href={hasCompletedOnboarding && !resumePlan ? '/(tabs)' : '/onboarding'} />;
+    return <SignedInRedirect href={hasCompletedOnboarding && !resumePlan ? '/(tabs)' : '/onboarding'} />;
   }
 
   if (pendingConfirmation && !passwordRecovery) {

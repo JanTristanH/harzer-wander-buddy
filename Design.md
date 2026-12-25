@@ -98,6 +98,8 @@ Der Onboarding-Standard ist eine ruhige Fläche ohne starken Schatten. Die Anmel
 
 **Pro Ansicht genau eine aktive Primäraktion.** Zwei grüne Buttons dürfen nicht um dieselbe Aufmerksamkeit konkurrieren. Der Primärbutton steht für den nächsten entscheidenden Schritt. Zusätzliche Aktionen erhalten den sandfarbenen Sekundärstil; reine Navigation bleibt eine dezente Icon-Aktion.
 
+**Ausnahme Einwilligung:** Fragt eine Ansicht nach einer freiwilligen Einwilligung (Newsletter-Schritt), stehen „Ja“ und „Nein“ als zwei gleich große Sekundärbuttons nebeneinander, ohne Primäraktion. Eine hervorgehobene Zustimmung würde zu ihr drängen.
+
 Im angemeldeten Onboarding liegt die Primäraktion durchgehend im unteren Aktionsbereich:
 
 | Schritt | Primäraktion unten | Zusätzliche Aktion |
@@ -106,7 +108,9 @@ Im angemeldeten Onboarding liegt die Primäraktion durchgehend im unteren Aktion
 | 2 · Name | Weiter | — |
 | 3 · Avatar | Weiter | Eigenes Foto hochladen · sekundär |
 | 4 · Standort | Ohne Standort weiter / Weiter | Standort aktivieren / erneut anfragen · sekundär |
-| 5 · Wanderbuddies | Zur Tourenplanung | Wanderbuddies finden, Tour überspringen · sekundär |
+| 5 · Wanderbuddies | Weiter | Wanderbuddies finden · sekundär |
+| 6 · Newsletter | keine, siehe Ausnahme oben | Ja, zustimmen / Nein, danke · beide sekundär |
+| 7 · Geschafft | Zu deinen Touren / Zur Tourenplanung / Zu den Stempelstellen | Weitere Runde planen / Tour überspringen / Runde planen · sekundär |
 
 Vor der Anmeldung ist „Anmelden“ die aktive Primäraktion; „Los geht’s“ ist gesperrt. Nach der Anmeldung entfällt die Anmeldekarte.
 
