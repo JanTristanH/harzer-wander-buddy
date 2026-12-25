@@ -689,10 +689,12 @@ export default function OnboardingScreen() {
     resetTo(router, '/(tabs)');
   };
 
+  // Nothing leads back into a finished onboarding: the arrow is gone and native back leaves it.
+  const isFinished = step === 'done' && hasCompletedOnboarding;
+  const showsBack = stepIndex > 0 && !isFinished;
   const handleBack = () => {
     if (busy) return;
-    if (step === 'done' && hasCompletedOnboarding) {
-      // Nothing leads back into a finished onboarding.
+    if (isFinished) {
       void handleAdvance(hasSavedTour ? 'tours' : 'stamps');
       return;
     }
@@ -782,8 +784,8 @@ export default function OnboardingScreen() {
         <KeyboardAvoidingView style={styles.flow} behavior={Platform.select({ ios: 'padding', android: 'height' })}>
           <View style={styles.navigation}>
             <Pressable accessibilityRole="button" accessibilityLabel="Vorheriger Schritt"
-              disabled={stepIndex <= 0 || busy} aria-hidden={stepIndex <= 0}
-              onPress={handleBack} style={[styles.backButton, stepIndex <= 0 && styles.hidden]}>
+              disabled={!showsBack || busy} aria-hidden={!showsBack}
+              onPress={handleBack} style={[styles.backButton, !showsBack && styles.hidden]}>
               <Feather name="arrow-left" size={20} color="#284C3B" />
             </Pressable>
             <Text style={styles.stepLabel}>{currentStep.label}</Text>
@@ -1045,7 +1047,7 @@ const styles = StyleSheet.create({
   },
   consentText: { color: '#21382B', fontSize: 15, lineHeight: 23 },
   answers: { flexDirection: 'row', gap: 12 },
-  answer: { flex: 1, minHeight: 58, borderRadius: 22 },
+  answer: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 58, borderRadius: 22 },
   errorText: {
     color: '#8a2d1f',
     fontSize: 12,
