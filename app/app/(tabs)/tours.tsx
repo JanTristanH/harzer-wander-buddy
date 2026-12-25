@@ -36,6 +36,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { getTourCreator, normalizeUserId } from '@/lib/tour-creator';
 import { formatTourElevation } from '@/lib/tour-elevation';
+import { TourCreatorName } from '@/components/tour-creator-name';
 import { TourFilterChips } from '@/components/tour-filter-chips';
 import { TourThumbnail } from '@/components/tour-planner-ui';
 import { hasTourFilters, matchesTourFilters, NO_TOUR_FILTERS, type TourFilters } from '@/lib/tour-filters';
@@ -270,7 +271,7 @@ export function TourCard({
                 testID="tour-card-creator-avatar"
               />
             </View>
-            <Text numberOfLines={1} style={styles.cardCreatorText}>{creator.label}</Text>
+            <TourCreatorName creator={creator} linked={false} style={styles.cardCreatorText} />
           </View>
           <View pointerEvents="none">
             <Text style={styles.cardMeta}>
