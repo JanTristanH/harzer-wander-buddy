@@ -29,6 +29,6 @@ Grenzen: höchstens 10 Hefte je Person, Namen bis 60 Zeichen. Das Primärheft is
 ## Deployment
 
 - Eine neue Tabelle und eine neue Spalte an `Stampings`, bestehende Daten bleiben unverändert. Backend vor der App ausliefern.
-- **Supabase:** danach `backend/hwb/util/secureCapDataApi.sql` erneut anwenden, siehe [Rechteprüfung](data-api-access-review.md).
+- **Supabase:** Das Backend sperrt die Tabelle beim Start selbst für die Data API, siehe [automatische Absicherung](data-api-access-review.md).
 - **Rollback:** Ein älteres Backend startet danach nur mit `DEPLOY_ON_START=false` und zählt dann die Stempel aller Hefte zusammen.
 - **Lokal:** `db.sqlite` ist aktualisiert. Eine vorhandene `db.local.db` löschen, damit sie neu angelegt wird.
