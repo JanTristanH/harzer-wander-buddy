@@ -1,3 +1,4 @@
+import { useSteadyConnectivity } from "@/lib/connectivity";
 import Feather from "@expo/vector-icons/Feather";
 import { useRouter } from "expo-router";
 import React from "react";
@@ -60,6 +61,7 @@ export function SuggestionResults({
 }) {
   const router = useRouter();
   const { save } = useTourSuggestions();
+  const { confirmedOffline } = useSteadyConnectivity();
   const { canPerformWrites, isAuthenticated, isLoading, authError, loginWithProvider } = useAuth();
   const providers = appConfig.authMode === "sso" ? appConfig.supabaseOAuthProviders : [];
   // A guest's round from the onboarding is saved after signing in; it is kept until then.
@@ -156,6 +158,7 @@ export function SuggestionResults({
                 ? () => void skipSaving()
                 : onParameters
           }
+          parametersDisabled={!fromOnboarding && confirmedOffline}
           parametersLabel={fromOnboarding ? "Keine Tour speichern" : undefined}
           secondaryLabel="Tour bearbeiten"
           onSecondary={

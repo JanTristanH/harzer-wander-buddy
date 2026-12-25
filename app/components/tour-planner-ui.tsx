@@ -48,6 +48,7 @@ export function usePlannerColors() {
 
 export function PlannerButton({
   title,
+  accessibilityHint,
   onPress,
   disabled,
   secondary,
@@ -56,6 +57,7 @@ export function PlannerButton({
   loading,
 }: {
   title: string;
+  accessibilityHint?: string;
   onPress: () => void;
   disabled?: boolean;
   secondary?: boolean;
@@ -68,6 +70,7 @@ export function PlannerButton({
     <MotionButton
       accessibilityRole="button"
       accessibilityLabel={title}
+      accessibilityHint={accessibilityHint}
       aria-disabled={Boolean(disabled)}
       accessibilityState={{ disabled: Boolean(disabled), busy: Boolean(loading) }}
       disabled={disabled}
