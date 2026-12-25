@@ -299,8 +299,8 @@ export function buildRouteDirectionArrows(
     if (placed.some((arrow) => arrow.leg === leg && arrow.distance >= from && arrow.distance <= to)) return;
     const middle = (from + to) / 2;
     const slot = slots[leg].reduce((best, value) => Math.abs(value - middle) < Math.abs(best - middle) ? value : best);
-    // Arrows of a short shared section belong in its middle, away from the junction.
-    const usesSlot = Math.abs(slot - middle) <= (to - from) / 4;
+    // Stay away from the ends: next to a junction it would be unclear which way an arrow belongs to.
+    const usesSlot = Math.min(slot - from, to - slot) >= Math.min(2 * ARROW_REACH, (to - from) / 4);
     const preferred = usesSlot ? slot : middle;
     const isWholeLeg = to - from === legs[leg].total - 2 * ARROW_REACH;
     const done = place(leg, preferred, from, to, true) || place(leg, preferred, from, to, false) ||
