@@ -4,7 +4,7 @@ import { Expandable, useStepMotion } from '@/components/ui/motion';
 import Feather from '@expo/vector-icons/Feather';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Location from 'expo-location';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -83,9 +83,13 @@ export default function AutomaticTourScreen() {
     ? ['Start', 'Wandertyp', 'Vorschläge']
     : ['Start', 'Zeit', 'Für wen', 'Vorschläge'];
   const resultStep = stepLabels.length;
+  const leave = (href: Href) => {
+    disableStepBack();
+    resetTo(router, href);
+  };
   // New accounts set up their profile afterwards. Any saved proposal counts, not only the shown one.
   const continueOnboarding = fromOnboarding && isAuthenticated && !hasCompletedOnboarding
-    ? () => resetTo(router, { pathname: '/onboarding', params: {
+    ? () => leave({ pathname: '/onboarding', params: {
         profile: Object.keys(suggestions?.savedTourIds ?? {}).length ? 'saved' : '1',
       } })
     : undefined;
@@ -93,7 +97,7 @@ export default function AutomaticTourScreen() {
     // Guests return to the sample round they came from.
     if (guest) { if (router.canGoBack()) router.back(); else router.replace('/onboarding'); }
     else if (continueOnboarding) continueOnboarding();
-    else if (fromOnboarding || !router.canGoBack()) resetTo(router, '/(tabs)/tours');
+    else if (fromOnboarding || !router.canGoBack()) leave('/(tabs)/tours');
     else router.back();
   };
   const colors = usePlannerColors();
@@ -123,7 +127,7 @@ export default function AutomaticTourScreen() {
 
   // Returning from the sign-in shows the round planned as a guest again.
   const [step, setStep] = useState(() => resume === '1' && suggestions?.results.length ? resultStep : 1);
-  useStepBack(fromOnboarding && (step > 1 || busy || !!continueOnboarding), () => {
+  const disableStepBack = useStepBack(fromOnboarding && (step > 1 || busy || !!continueOnboarding), () => {
     if (busy) setPlanning('idle');
     else if (step > 1) setStep(step - 1);
     else closePlanner();
@@ -343,7 +347,7 @@ export default function AutomaticTourScreen() {
     );
 
   // A relaxed retry starts on this step: let the loading screen finish before it unmounts.
-  if (step === resultStep && planning === 'idle' && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} fromOnboarding={fromOnboarding} providerStarted={providerStarted} onProviderStarted={setProviderStarted} autoSave={autosave === '1' && resume === '1'} onFinish={continueOnboarding} /></Animated.View>;
+  if (step === resultStep && planning === 'idle' && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} fromOnboarding={fromOnboarding} providerStarted={providerStarted} onProviderStarted={setProviderStarted} autoSave={autosave === '1' && resume === '1'} onLeave={leave} onFinish={continueOnboarding} /></Animated.View>;
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <BuddyBackdrop />

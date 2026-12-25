@@ -20,7 +20,8 @@ export function useStepBack(active: boolean, onBack: () => void) {
     });
     return () => subscription.remove();
   }, [active, focused]);
-  return usePreventRemove(Platform.OS === 'ios' && active, ({ data, repeat }) => {
+  // Only the visible screen: one underneath must not hold back the screens above it.
+  return usePreventRemove(Platform.OS === 'ios' && active && focused, ({ data, repeat }) => {
     // Only going back is a step back; redirects such as the account takeover pass.
     if (data.action.type === 'GO_BACK' || data.action.type === 'POP') latest.current();
     else repeat();

@@ -7,7 +7,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -35,7 +35,7 @@ import { OnboardingBuddy } from '@/components/onboarding-buddy';
 import { FriendsList } from '@/components/friends-list';
 import { FriendSearchModal } from '@/components/friend-search-modal';
 import { useFriendSearch } from '@/lib/use-friend-search';
-import { Design, Fonts, LaunchBackground } from '@/constants/theme';
+import { BuddyColors, Design, Fonts, LaunchBackground } from '@/constants/theme';
 import {
   updateCurrentUserProfile,
   uploadProfileImage,
@@ -191,14 +191,21 @@ export default function OnboardingScreen() {
   const newsletter = useNewsletterConsent('onboarding');
   // With large text or on small screens the wording continues below the buttons. Agreeing needs
   // its end on screen once; "Nein" is always possible.
-  const [wordingSeen, setWordingSeen] = useState<boolean | null>(null);
+  const [wording, setWording] = useState<{ text: string; seen: boolean } | null>(null);
+  // A changed wording (see the 409 of the server) has to be read again.
+  const wordingSeen = wording && wording.text === newsletter.text ? wording.seen : null;
   const scrollMetrics = useRef({ offset: 0, height: 0, content: 0 });
   const measureScroll = (change: Partial<typeof scrollMetrics.current>) => {
     const metrics = Object.assign(scrollMetrics.current, change);
-    if (step !== 'newsletter' || !newsletter.text || !metrics.height || !metrics.content) return;
+    const { text } = newsletter;
+    if (step !== 'newsletter' || !text || !metrics.height || !metrics.content) return;
     const atEnd = metrics.offset + metrics.height >= metrics.content - WORDING_END_TOLERANCE;
-    setWordingSeen((seen) => seen || atEnd);
+    setWording((current) => current?.text === text && (current.seen || !atEnd) ? current : { text, seen: atEnd });
   };
+  const measureScrollRef = useRef(measureScroll);
+  measureScrollRef.current = measureScroll;
+  // A new wording of the same height causes no layout event.
+  useEffect(() => { measureScrollRef.current({}); }, [newsletter.text]);
   const friendSearch = useFriendSearch(friendsOverview);
   const { closeSearchModal, setIsSearchModalVisible, sentRequestItems } = friendSearch;
   const [profileName, setProfileName] = useState('');
@@ -259,7 +266,7 @@ export default function OnboardingScreen() {
   // Someone who has a round is done; the planner stays available as the second choice.
   // The own tours also count when the note about the saved round got lost on the way here.
   const hasSavedTour = savedGuestTour ||
-    !!tours?.some((tour) => normalizeUserId(tour.createdBy) === normalizeUserId(claims?.sub));
+    (!!accountId && !!tours?.some((tour) => normalizeUserId(tour.createdBy) === normalizeUserId(accountId)));
   const plansNext = !hasSavedTour && !skipTour;
   const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
   const stepTitle = greetsNewAccount
@@ -928,6 +935,9 @@ export default function OnboardingScreen() {
                 <Text accessibilityLiveRegion="polite" style={styles.cardCopy}>Der Newsletter lässt sich gerade nicht laden. Du findest ihn später im Profil unter „Einstellungen“.</Text>
               ) : newsletter.text ? <Text style={styles.consentText}>{newsletter.text}</Text>
                 : <ActivityIndicator accessibilityLabel="Der Einwilligungstext wird geladen" color="#315B43" />}
+              {!newsletterUnavailable && newsletter.text ? (
+                <Link accessibilityRole="link" href="/legal/privacy" push style={styles.consentLink}>Datenschutzerklärung und Verantwortlicher</Link>
+              ) : null}
               {newsletter.saveError ? <Text accessibilityRole="alert" style={styles.errorText}>{newsletter.saveError}</Text> : null}
               {newsletter.saveError && !newsletter.consent ? <Text style={styles.inputHint}>Du findest sie im Profil unter „Einstellungen“.</Text> : null}
             </View> : null}
@@ -1069,6 +1079,7 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
   consentText: { color: '#21382B', fontSize: 15, lineHeight: 23 },
+  consentLink: { color: BuddyColors.link, fontSize: 14, lineHeight: 21, textDecorationLine: 'underline', paddingVertical: 8 },
   answers: { flexDirection: 'row', gap: 12 },
   answer: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 58, borderRadius: 22 },
   errorText: {

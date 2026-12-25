@@ -1,5 +1,5 @@
 import Feather from "@expo/vector-icons/Feather";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import React from "react";
 import { Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -21,7 +21,6 @@ import { clearOnboardingPlanDraft } from "@/lib/onboarding-plan-draft";
 import { AccountRequiredDialog } from "@/components/account-required-dialog";
 import { BuddyBackdrop } from "@/components/page-shell";
 import { appConfig } from "@/lib/config";
-import { resetTo } from "@/lib/reset-navigation";
 
 // Why a guest signs in: to save the round, or after skipping it.
 export type GuestSignIn = "save" | "skip";
@@ -39,6 +38,7 @@ export function SuggestionResults({
   onParameters,
   fromOnboarding = false,
   autoSave = false,
+  onLeave: leaveFlow,
   onFinish,
   providerStarted = null,
   onProviderStarted,
@@ -52,6 +52,8 @@ export function SuggestionResults({
   fromOnboarding?: boolean;
   // Saves the shown round once, e.g. after a guest signed in to save it.
   autoSave?: boolean;
+  // Opens another screen in place of this one; the planner also closes its flow underneath.
+  onLeave?: (href: Href) => void;
   // Where to continue after saving or skipping; the tour list by default.
   onFinish?: () => void;
   // A social sign-in started from the dialog. The screen owns it and routes on,
@@ -60,6 +62,7 @@ export function SuggestionResults({
   onProviderStarted?: (reason: GuestSignIn | null) => void;
 }) {
   const router = useRouter();
+  const onLeave = leaveFlow ?? router.replace;
   const { save } = useTourSuggestions();
   const { canPerformWrites, isAuthenticated, isLoading, authError, loginWithProvider } = useAuth();
   const providers = appConfig.authMode === "sso" ? appConfig.supabaseOAuthProviders : [];
@@ -70,11 +73,11 @@ export function SuggestionResults({
       ? router.replace("/onboarding" as never)
       : onFinish
         ? onFinish()
-        : resetTo(router, "/tours" as never);
+        : onLeave("/tours");
   const skipSaving = async () => {
     if (guest) return setAskAccount("skip");
     if (onFinish) onFinish();
-    else resetTo(router, "/(tabs)" as never);
+    else onLeave("/(tabs)");
   };
   // Why a guest is asked for an account: to save the round, or after skipping it.
   const [askAccount, setAskAccount] = React.useState<GuestSignIn | null>(null);
@@ -189,7 +192,7 @@ export function SuggestionResults({
               copy: "Mit einem kostenlosen Konto planst und speicherst du Touren und sammelst deine Stempel.",
               onContinueWithout: () => {
                 setAskAccount(null);
-                void discardGuestRound().finally(() => resetTo(router, "/(tabs)" as never));
+                void discardGuestRound().finally(() => onLeave("/(tabs)"));
               },
             }
           : {})}
