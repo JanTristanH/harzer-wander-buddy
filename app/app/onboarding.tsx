@@ -204,8 +204,14 @@ export default function OnboardingScreen() {
   };
   const measureScrollRef = useRef(measureScroll);
   measureScrollRef.current = measureScroll;
-  // A new wording of the same height causes no layout event.
-  useEffect(() => { measureScrollRef.current({}); }, [newsletter.text]);
+  useEffect(() => {
+    // Read a new wording from its start. One of the same height causes no layout event, so
+    // measure again once the layout had time to settle.
+    if (scrollMetrics.current.offset) scrollRef.current?.scrollTo({ y: 0, animated: false });
+    scrollMetrics.current.offset = 0;
+    const timer = setTimeout(() => measureScrollRef.current({}), 100);
+    return () => clearTimeout(timer);
+  }, [newsletter.text]);
   const friendSearch = useFriendSearch(friendsOverview);
   const { closeSearchModal, setIsSearchModalVisible, sentRequestItems } = friendSearch;
   const [profileName, setProfileName] = useState('');

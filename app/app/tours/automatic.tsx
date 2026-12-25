@@ -95,7 +95,10 @@ export default function AutomaticTourScreen() {
     : undefined;
   const closePlanner = () => {
     // Guests return to the sample round they came from.
-    if (guest) { if (router.canGoBack()) router.back(); else router.replace('/onboarding'); }
+    if (guest) {
+      disableStepBack();
+      if (router.canGoBack()) router.back(); else router.replace('/onboarding');
+    }
     else if (continueOnboarding) continueOnboarding();
     else if (fromOnboarding || !router.canGoBack()) leave('/(tabs)/tours');
     else router.back();

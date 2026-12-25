@@ -120,9 +120,10 @@ async function openProfileSetup() {
 }
 
 async function openAvatarStep() {
-  await renderOnboarding();
+  const view = await renderOnboarding();
   await openProfileSetup();
   await advance();
+  return view;
 }
 
 test('guides through separate steps, validates the name and retains edits when going back', async () => {
@@ -636,11 +637,12 @@ test('after saving its guest round a new account continues with the profile and 
 });
 
 async function reachNewsletter() {
-  await openAvatarStep();
+  const view = await openAvatarStep();
   await advance();
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
   await advance();
+  return view;
 }
 
 async function layoutScroll(height: number, content: number) {
@@ -650,7 +652,7 @@ async function layoutScroll(height: number, content: number) {
 }
 
 test('agreeing needs the whole wording on screen once, declining does not', async () => {
-  await reachNewsletter();
+  const view = await reachNewsletter();
   await layoutScroll(400, 900);
   expect(screen.getByRole('button', { name: 'Ja, zustimmen' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Nein, danke' })).toBeEnabled();
@@ -658,6 +660,15 @@ test('agreeing needs the whole wording on screen once, declining does not', asyn
   await fireEvent.scroll(screen.getByTestId('onboarding-scroll'), { nativeEvent: { contentOffset: { y: 480 } } });
   expect(screen.getByRole('button', { name: 'Ja, zustimmen' })).toBeEnabled();
   expect(screen.queryByText('Zum Zustimmen lies bitte den Text bis zum Ende.')).toBeNull();
+  // The server answered "Ja" with a changed wording: it has to be read again.
+  mockNewsletter = { ...openNewsletter, text: 'Neue Fassung' };
+  await view.rerender(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
+      <OnboardingScreen />
+    </SafeAreaProvider>
+  );
+  expect(await screen.findByText('Zum Zustimmen lies bitte den Text bis zum Ende.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Ja, zustimmen' })).toBeDisabled();
 });
 
 test('a saved tour counts even when the note about it got lost', async () => {
