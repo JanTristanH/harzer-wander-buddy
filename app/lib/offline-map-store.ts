@@ -6,12 +6,13 @@ import type { OfflineMapPack, OfflineMapProgress, OfflineMapTarget } from './off
 type OfflineMapState = {
   packs: OfflineMapPack[];
   loaded: boolean;
+  completedDownload: boolean;
   /** Set while a download runs; it continues when the user leaves the screen. */
   download: { name: string; progress: OfflineMapProgress | null } | null;
   error: string | null;
 };
 
-let state: OfflineMapState = { packs: [], loaded: false, download: null, error: null };
+let state: OfflineMapState = { packs: [], loaded: false, completedDownload: false, download: null, error: null };
 let controller: AbortController | null = null;
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
@@ -43,7 +44,7 @@ export async function startOfflineMapDownload(target: OfflineMapTarget) {
       lastPercent = percent;
       update({ download: { name: target.name, progress } });
     });
-    update({ packs: await listOfflineMaps() });
+    update({ packs: await listOfflineMaps(), completedDownload: !current.signal.aborted });
   } catch (cause) {
     if (!current.signal.aborted) {
       update({ error: cause instanceof Error ? cause.message : 'Der Download ist fehlgeschlagen. Bitte erneut versuchen.' });

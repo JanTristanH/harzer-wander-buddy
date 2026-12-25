@@ -1,3 +1,4 @@
+import { useOfflineStampUri } from '@/lib/offline-stamp-images';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { useCarouselEdge } from '@/hooks/use-carousel-edge';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
@@ -451,7 +452,11 @@ function StampDetailContent() {
     setIsPullRefreshing(true);
     void refetch().finally(() => setIsPullRefreshing(false));
   }, [isOffline, refetch]);
-  const ownPhotos = useMemo(() => getOwnStampPhotos(detail?.stamp), [detail?.stamp]);
+  const catalogPhotos = useMemo(() => getOwnStampPhotos(detail?.stamp), [detail?.stamp]);
+  const offlineTitle = useOfflineStampUri(catalogPhotos[0]?.url ?? '', isOffline);
+  const ownPhotos = useMemo(() => offlineTitle
+    ? [{ ...catalogPhotos[0], url: offlineTitle }]
+    : catalogPhotos, [catalogPhotos, offlineTitle]);
   const heroImageUri = ownPhotos[0]?.url ?? '';
   const [selectedHeroIndex, setSelectedHeroIndex] = useState(0);
   // A refresh may shorten the gallery while a later photo is shown.

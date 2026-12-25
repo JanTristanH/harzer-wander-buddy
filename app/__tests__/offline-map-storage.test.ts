@@ -1,3 +1,5 @@
+import { previewUrls, saveImages, deleteImages, shouldOfferImages, cancelImages } from '@/lib/offline-stamp-images';
+import { readFiles, download } from '@/lib/stamp-image-storage';
 import { Directory, File, Paths } from 'expo-file-system';
 import { fetch } from 'expo/fetch';
 import { listOfflineMaps, offlineMapDirectory, removeOfflineMap, saveOfflineMap } from '@/lib/offline-map-storage';
@@ -24,11 +26,14 @@ jest.mock('expo-file-system', () => {
     uri: string;
     constructor(...parts: any[]) { this.uri = uri(parts); }
     get exists() { return nodes.has(this.uri); }
+    get name() { return this.uri.split('/').pop(); }
+    delete() { nodes.delete(this.uri); }
+    moveSync(target: File) { nodes.set(target.uri, nodes.get(this.uri)); this.delete(); this.uri = target.uri; }
     write(data: string | Uint8Array) { nodes.set(this.uri, { data }); }
     get size() { return nodes.get(this.uri)?.data.length ?? 0; }
     async text() { return nodes.get(this.uri).data; }
   }
-  return { Directory, File, Paths: { document: 'file:///documents' }, __reset: () => nodes.clear() };
+  return { Directory, File, Paths: { document: 'file:///documents', availableDiskSpace: 100_000_000 }, __reset: () => nodes.clear() };
 });
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
 const mockFetch = fetch as jest.Mock;
@@ -129,4 +134,52 @@ test('ignores malformed manifests while keeping valid maps available', async () 
     new File(directory, 'complete.json').write(JSON.stringify(corrupt));
   }
   expect(await listOfflineMaps()).toEqual([pack]);
+});
+
+describe('offline stamp previews', () => {
+  const root = 'https://www.harzer-wander-buddy.de/assets/images/stampboxes/';
+  const urls = previewUrls([{ image: root + 'one.jpg' }, { heroImageUrl: root + 'two.png' }]);
+  const data = Uint8Array.from([82, 73, 70, 70, 12, 0, 0, 0, 87, 69, 66, 80, 86, 80, 56, 32, 0, 0, 0, 0]);
+  const ok = { status: 200, ok: true, headers: { get: (name: string) => name === 'etag' ? '"v1"' : null },
+    arrayBuffer: async () => data.buffer };
+
+  test('deduplicates official title images and never requests attachments or external URLs', () => {
+    expect(previewUrls([{ image: root + 'one.jpg' }, { heroImageUrl: root + 'one.jpg' },
+      { image: '/odata/v4/api/Attachments(x)/content' }, { image: 'https://example.com/photo.jpg' },
+      { image: root + '../user.jpg' }, { image: root + 'w256/one.jpg.webp' }]))
+      .toEqual([root + 'w256/one.jpg.webp']);
+  });
+
+  test('offers once, resumes only missing files, validates unchanged assets and removes deleted ones', async () => {
+    expect(await shouldOfferImages()).toBe(true);
+    expect(await shouldOfferImages()).toBe(false);
+    mockFetch.mockResolvedValueOnce(ok).mockRejectedValueOnce(new Error('offline'));
+    await saveImages(urls, false);
+    expect([...readFiles().keys()]).toEqual([urls[0]]);
+    mockFetch.mockClear().mockResolvedValue(ok);
+    await saveImages(urls, false);
+    expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([urls[1]]);
+    expect(readFiles().size).toBe(2);
+    mockFetch.mockResolvedValueOnce({ status: 304 }).mockResolvedValueOnce({ status: 404 });
+    await saveImages(urls, true);
+    expect(mockFetch.mock.calls[1][1].headers['If-None-Match']).toBe('"v1"');
+    expect([...readFiles().keys()]).toEqual([urls[0]]);
+    await deleteImages();
+    expect(readFiles().size).toBe(0);
+    expect(await shouldOfferImages()).toBe(false);
+  });
+
+  test('rejects truncated images, cleans interrupted writes and checks space before requesting', async () => {
+    const signal = new AbortController().signal;
+    mockFetch.mockResolvedValueOnce({ ...ok, arrayBuffer: async () => data.slice(0, -1).buffer });
+    await expect(download(urls[0], undefined, signal)).rejects.toThrow();
+    mockFetch.mockImplementationOnce(async () => { cancelImages(); return ok; });
+    await saveImages(urls, false);
+    expect(readFiles().size).toBe(0);
+    const space = jest.replaceProperty(Paths, 'availableDiskSpace', 1);
+    try {
+      await expect(download(urls[0], undefined, signal)).rejects.toThrow('Speicher');
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    } finally { space.restore(); }
+  });
 });

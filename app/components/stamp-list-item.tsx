@@ -1,3 +1,4 @@
+import { useOfflineStampUri } from '@/lib/offline-stamp-images';
 import { Design } from '@/constants/theme';
 import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
@@ -79,13 +80,14 @@ function StampListItemComponent({
   currentUser,
   groupSize,
 }: StampListItemProps) {
-  const { accessToken, isAuthenticated } = useAuth();
+  const { accessToken, isAuthenticated, isOffline } = useAuth();
   const consumedLongPress = React.useRef(false);
   const showUncollectedArtwork = isAuthenticated && !item.hasVisited;
   const artworkUri = item.heroImageUrl?.trim() || item.image?.trim() || '';
+  const localUri = useOfflineStampUri(artworkUri, isOffline);
   const artworkSource = React.useMemo(
-    () => artworkUri ? buildAuthenticatedImageSource(artworkUri, accessToken, { width: 128 }) : null,
-    [artworkUri, accessToken]
+    () => localUri ? { uri: localUri, cacheKey: localUri } : artworkUri ? buildAuthenticatedImageSource(artworkUri, accessToken, { width: 128 }) : null,
+    [artworkUri, accessToken, localUri]
   );
   const { memberStatuses, resolvedGroupSize, resolvedVisitedCount } = getGroupStampStatus({
     item, groupMembers, currentUser, groupSize,
