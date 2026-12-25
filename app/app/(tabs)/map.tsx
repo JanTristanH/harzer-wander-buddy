@@ -702,7 +702,7 @@ export default function MapScreen() {
   const [remoteSearchResults, setRemoteSearchResults] = useState<PlaceSearchResult[]>([]);
   const [isRemoteSearchLoading, setIsRemoteSearchLoading] = useState(false);
   const [remoteSearchError, setRemoteSearchError] = useState<string | null>(null);
-  const { locationState, handleUserLocationChange, locateMe } = useMapLocation();
+  const { locationState, showsUserLocation, handleUserLocationChange, locateMe } = useMapLocation();
   const [stampType, setStampType] = useState<StampTypeFilter>('auto');
   const [stampTheme, setStampTheme] = useState('');
   const [visitFilter, setVisitFilter] = useState<VisitFilter>('all');
@@ -2433,7 +2433,7 @@ export default function MapScreen() {
         onRegionChange={nativeDetail || (Platform.OS === 'web' && showParking && parkingVisibleAtZoom) ||
           (selectedItem && selectionSheetMode === 'expanded') ? handleRegionChange : undefined}
         showsCompass={false}
-        showsUserLocation={locationState === 'granted'}
+        showsUserLocation={showsUserLocation}
         showsMyLocationButton={false}
         style={StyleSheet.absoluteFill}
         toolbarEnabled={false}>
