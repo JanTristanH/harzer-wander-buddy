@@ -34,8 +34,8 @@ Mit aktivem Warten schlägt der Job auch bei einem EAS-Buildfehler fehl. Ohne
 Warten bestätigt ein grüner Job nur die Annahme der Aufträge. Das Beenden eines
 GitHub-Jobs stoppt bereits gestartete EAS-Builds nicht automatisch.
 Buildstatus, Logs und Installationslinks stehen im EAS-Schritt. Nur mit der
-Option `play_internal` lädt der Workflow den Build in den
-[internen Test bei Google Play](#android-testrelease-bei-google-play). Das GitHub-Environment des gewählten
+Option `play_closed_test` lädt der Workflow den Build in den
+[geschlossenen Test bei Google Play](#android-testrelease-bei-google-play). Das GitHub-Environment des gewählten
 Profils kann zusätzliche Freigaberegeln enthalten.
 
 Android-Production baut mit R8-Code- und Ressourcenoptimierung. Die zum AAB gehörende `mapping.txt` lässt sich
@@ -46,21 +46,21 @@ und Stempelheft-Scan mit dem über Play installierten Build.
 
 ### Android-Testrelease bei Google Play
 
-Ein Build wird einmal hochgeladen, im internen Test geprüft und danach
+Ein Build wird einmal hochgeladen, im geschlossenen Test „Alpha“ geprüft und danach
 unverändert in die nächste Stufe übernommen. Für die Produktion wird nicht neu gebaut.
 
 1. Release bis einschließlich Merge nach `main` durchführen (siehe
    [unten](#release-vorbereiten-und-freigeben)). Google liefert dabei das Backend aus.
 2. **Actions → Native Build → Run workflow**: Branch `main`, Plattform `android`,
-   Profil `production`, **`play_internal` einschalten**. Der Workflow bricht vor dem
+   Profil `production`, **`play_closed_test` einschalten**. Der Workflow bricht vor dem
    Build ab, wenn eine Auswahl nicht passt oder der Google-Cloud-Build des Backends
    für genau diesen Commit nicht erfolgreich abgeschlossen ist. Er wartet immer auf
    Build und Upload. Grün heißt: Google Play hat das Release angenommen.
-3. Die Version ist ohne weiteren Klick für die internen Tester freigegeben. Über
-   den Testlink aus Play installieren und Anmeldung, Karten und Stempelheft-Scan prüfen.
-4. In der Play Console das geprüfte Release unter **Interner Test** mit
-   **Release hochstufen** (Promote release) in den geschlossenen oder offenen Test
-   bzw. die Produktion übernehmen. Alternativ dort ein Release anlegen und das
+3. Die Version geht ohne weiteren Klick an die Tester des geschlossenen Tests, sobald
+   Google sie geprüft hat; das kann dauern. Über den Testlink aus Play installieren und Anmeldung, Karten und Stempelheft-Scan prüfen.
+4. In der Play Console das geprüfte Release unter **Geschlossener Test** mit
+   **Release hochstufen** (Promote release) in den offenen Test bzw. die Produktion
+   übernehmen. Alternativ dort ein Release anlegen und das
    Bundle **aus der Bibliothek hinzufügen**. Das bleibt immer ein bewusster Schritt von Hand.
 
 Scheitert nur der Upload, den Workflow nicht neu starten, denn er würde neu bauen.
@@ -72,12 +72,12 @@ cd app
 npx eas-cli@latest submit --platform android --profile production --id <BUILD-ID>
 ```
 
-`submit.production` in `eas.json` zeigt absichtlich auf den Track `internal`. Auch ein
+`submit.production` in `eas.json` zeigt absichtlich auf den Track `alpha` (geschlossener Test). Auch ein
 lokales `eas submit` landet damit nicht in der Produktion. Die eigentliche Sperre ist
 das Dienstkonto, das in Play nur Testtracks bedienen darf.
 
-Wer am internen Test teilnimmt, erhält nur Versionen aus diesem Track, auch wenn in
-der Produktion eine neuere liegt. Zum Wechsel den Test über den Testlink verlassen.
+Der interne Test wird von der CI nicht beliefert. Wer dort eingetragen ist, erhält
+nur Versionen aus diesem Track; für neue Versionen den internen Test verlassen.
 
 #### Einmalig einrichten
 
@@ -86,10 +86,10 @@ In der Play Console (nur mit Konto-Zugang möglich):
 1. App mit dem Paketnamen `de.nordpfadsolutions.harzerwanderbuddy` anlegen, falls noch
    nicht vorhanden, und Play App Signing akzeptieren. Unter **App-Bundle-Explorer**
    prüfen, ob schon ein Bundle vorhanden ist. Falls nicht, das erste `.aab` aus EAS von
-   Hand in den internen Test laden. Expo beschreibt den ersten Upload inzwischen auch per
+   Hand in den geschlossenen Test laden. Expo beschreibt den ersten Upload inzwischen auch per
    `eas submit`; von Hand fallen fehlende Pflichtangaben aber sofort auf.
-2. Unter **Testen → Interner Test** eine Testerliste anlegen (höchstens 100 Personen)
-   und den Testlink verteilen.
+2. Unter **Testen → Geschlossener Test → Alpha** eine Testerliste und die Länder
+   festlegen und den Testlink verteilen.
 3. Offene Pflichtangaben im Dashboard erledigen. Solange die App dort noch als Entwurf
    gilt, kann Google freigegebene Releases über die API ablehnen.
 4. Unter **Nutzer und Berechtigungen** die E-Mail-Adresse des Dienstkontos einladen.
@@ -98,7 +98,7 @@ In der Play Console (nur mit Konto-Zugang möglich):
    wählen. Expos Anleitung nennt zusätzlich die Produktionsfreigabe; diese **nicht** vergeben.
 5. Bei einem privaten Entwicklerkonto, das nach dem 13. November 2023 erstellt wurde,
    verlangt Google vor der Produktion einen geschlossenen Test mit mindestens 12 Personen
-   über 14 Tage. Der interne Test zählt dafür nicht.
+   über 14 Tage. Dafür zählt der geschlossene Test, nicht der interne.
 
 In Google Cloud (vor Schritt 4) und EAS:
 
