@@ -59,7 +59,8 @@ export type SharedRouteSection = {
   endFraction: number;
 };
 
-/** Compare opposite edges in metres, independently of zoom and vertex sampling.
+/** Tells whether a tour runs out and back on one path; the arrows are laid out by screen distance instead.
+ * Compare opposite edges in metres, independently of zoom and vertex sampling.
  * A minimum overlap and nearly parallel headings avoid treating crossings as returns.
  */
 export function findSharedRouteSections(segments: TourRouteSegment[]): SharedRouteSection[] {
@@ -114,75 +115,229 @@ export function findSharedRouteSections(segments: TourRouteSegment[]): SharedRou
 
 export const DIRECTION_ARROW_STROKES = { outline: 8, color: 4 } as const;
 
-/** Chevron polylines work on both native maps and Leaflet, without marker rotation.
- * Size and spacing follow the viewport so arrows stay legible when zooming.
- * On shared outbound and return sections each direction moves to its own right-hand
- * side of the line, so opposite chevrons never cover each other.
+// All sizes below are screen pixels.
+const ARROW_LENGTH = 8;
+const ARROW_HALF_WIDTH = 6.5;
+/** The arrow follows the route over this distance to both sides, so tiny bends do not turn it off course. */
+const ARROW_REACH = 10;
+const ARROW_SPACING = 100;
+const MAX_ARROWS_PER_LEG = 80;
+/** Shorter legs stay free, their stop markers need the room. */
+const MIN_LEG_LENGTH = 40;
+/** Shorter shared sections have no room for a pair of arrows. */
+const MIN_SHARED_LENGTH = 16;
+/** Half the outlined chevron (10.5 px) plus half the route line (2.5 px). */
+const SIDE_OFFSET = 13;
+/** Two route lines of 5 px look like a single one up to this distance. */
+const MERGED_DISTANCE = 5;
+/** Outlined chevrons fit into a circle of 11.7 px radius, so they never touch at this distance. */
+const MIN_ARROW_DISTANCE = 25;
+const COMFORTABLE_ARROW_DISTANCE = 40;
+const COMFORTABLE_LEG_ARROW_DISTANCE = 60;
+const SEARCH_STEP = 4;
+const MAX_SAMPLES = 4000;
+
+type ScreenPoint = { x: number; y: number };
+type RoutePosition = ScreenPoint & { ux: number; uy: number };
+type PlacedArrow = RoutePosition & { leg: number; distance: number; beside: boolean };
+
+/** A leg in screen pixels with x to the east and y to the north. */
+function createScreenLeg(route: ScreenPoint[]) {
+  const points = route.filter(({ x, y }, index) => !index || x !== route[index - 1].x || y !== route[index - 1].y);
+  const ends = [0];
+  for (let index = 1; index < points.length; index += 1) {
+    ends.push(ends[index - 1] + Math.hypot(points[index].x - points[index - 1].x, points[index].y - points[index - 1].y));
+  }
+  const total = ends[ends.length - 1];
+  const locate = (value: number) => {
+    const distance = Math.max(0, Math.min(total, value));
+    let low = 1;
+    let high = points.length - 1;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (ends[middle] < distance) low = middle + 1;
+      else high = middle;
+    }
+    const start = points[low - 1];
+    const length = ends[low] - ends[low - 1] || 1;
+    const ux = (points[low].x - start.x) / length;
+    const uy = (points[low].y - start.y) / length;
+    const rest = distance - ends[low - 1];
+    return { x: start.x + ux * rest, y: start.y + uy * rest, ux, uy };
+  };
+  const positionAt = (distance: number): RoutePosition => {
+    const position = locate(distance);
+    const from = locate(distance - ARROW_REACH);
+    const to = locate(distance + ARROW_REACH);
+    const reach = Math.hypot(to.x - from.x, to.y - from.y);
+    // Around a turning point both ends nearly meet and say nothing about the direction.
+    return reach > ARROW_REACH
+      ? { x: position.x, y: position.y, ux: (to.x - from.x) / reach, uy: (to.y - from.y) / reach }
+      : position;
+  };
+  return { total, positionAt };
+}
+
+/** Finds how far to the right the nearest route in the opposite direction runs, if one is close by. */
+function createOppositeRouteLookup(legs: ReturnType<typeof createScreenLeg>[], step: number) {
+  const cellSize = Math.max(2 * SIDE_OFFSET, step);
+  const cells = new Map<string, { leg: number; distance: number; position: RoutePosition }[]>();
+  legs.forEach(({ total, positionAt }, leg) => {
+    if (!total) return;
+    const count = Math.ceil(total / step);
+    for (let index = 0; index <= count; index += 1) {
+      const distance = Math.min(total, index * step);
+      const position = positionAt(distance);
+      const key = `${Math.floor(position.x / cellSize)}:${Math.floor(position.y / cellSize)}`;
+      const cell = cells.get(key);
+      if (cell) cell.push({ leg, distance, position });
+      else cells.set(key, [{ leg, distance, position }]);
+    }
+  });
+  return ({ x, y, ux, uy }: RoutePosition): number | null => {
+    const column = Math.floor(x / cellSize);
+    const row = Math.floor(y / cellSize);
+    let nearest: number | null = null;
+    for (let cellX = column - 1; cellX <= column + 1; cellX += 1) {
+      for (let cellY = row - 1; cellY <= row + 1; cellY += 1) {
+        for (const { leg, distance, position } of cells.get(`${cellX}:${cellY}`) ?? []) {
+          if (position.ux * ux + position.uy * uy > 0) continue;
+          const ahead = (position.x - x) * ux + (position.y - y) * uy;
+          if (Math.abs(ahead) > step) continue;
+          // Move the sample level with the requested point before measuring.
+          const level = legs[leg].positionAt(distance + ahead);
+          if (level.ux * ux + level.uy * uy > -0.9) continue;
+          if (Math.abs((level.x - x) * ux + (level.y - y) * uy) > step) continue;
+          const right = (level.x - x) * uy - (level.y - y) * ux;
+          if (Math.abs(right) < 2 * SIDE_OFFSET && (nearest === null || Math.abs(right) < Math.abs(nearest))) nearest = right;
+        }
+      }
+    }
+    return nearest;
+  };
+}
+
+/** Shift to the right of the own line that keeps an arrow clear of the opposite direction. */
+function sideShift(opposite: number | null) {
+  if (opposite === null) return 0;
+  // Lines that look like one: each direction takes its own right-hand side.
+  if (Math.abs(opposite) <= MERGED_DISTANCE) return SIDE_OFFSET + Math.max(0, opposite);
+  // Lines next to each other: both arrows move outwards, as far as they need to.
+  return -Math.sign(opposite) * Math.min(SIDE_OFFSET, 2 * SIDE_OFFSET - Math.abs(opposite));
+}
+
+/** Chevron polylines for every leg. They work on both native maps and Leaflet, without marker rotation.
+ * Size and spacing follow the viewport so arrows stay legible when zooming. All legs are laid out
+ * together, because an arrow has to stay clear of the arrows of every other leg: where two directions
+ * run on one line each moves to its own side, elsewhere arrows slide along the route or are left out.
  */
 export function buildRouteDirectionArrows(
-  coordinates: RouteCoordinate[],
+  segments: TourRouteSegment[],
   latitudeDelta: number,
-  mapHeight: number,
-  sharedSections: SharedRouteSection[] = []
-): RouteCoordinate[][] {
-  if (coordinates.length < 2 || latitudeDelta <= 0 || mapHeight <= 0) return [];
-  const longitudeScale = Math.cos(coordinates[0].latitude * Math.PI / 180);
-  if (longitudeScale < 0.01) return [];
-  const unitsPerPixel = latitudeDelta / mapHeight;
-  const length = unitsPerPixel * 8;
-  const halfWidth = unitsPerPixel * 6.5;
-  const margin = unitsPerPixel * 10;
-  const spacing = unitsPerPixel * 100;
-  // Half the outlined chevron (10.5 px) plus half the route line (2.5 px).
-  const sideOffset = unitsPerPixel * 13;
-  const edges = coordinates.slice(1).map((end, index) => {
-    const start = coordinates[index];
-    const dx = (end.longitude - start.longitude) * longitudeScale;
-    const dy = end.latitude - start.latitude;
-    return { start, dx, dy, length: Math.hypot(dx, dy) };
-  });
-  const total = edges.reduce((sum, edge) => sum + edge.length, 0);
-  // Short legs remain readable without crowding their stop markers.
-  if (total < unitsPerPixel * 40) return [];
-  const pointAt = (distance: number) => {
-    let rest = Math.max(0, Math.min(total, distance));
-    let index = 0;
-    while (index < edges.length - 1 && edges[index].length < rest) rest -= edges[index++].length;
-    const edge = edges[index];
-    const fraction = edge.length ? Math.min(1, rest / edge.length) : 0;
-    return { x: edge.start.longitude * longitudeScale + edge.dx * fraction, y: edge.start.latitude + edge.dy * fraction };
-  };
-  const count = Math.min(80, Math.max(1, Math.floor(total / spacing)));
-  const arrows: RouteCoordinate[][] = [];
-  let edgeIndex = 0;
-  let edgeStart = 0;
-  for (let index = 0; index < count; index += 1) {
-    const distance = total * (index + 0.5) / count;
-    while (edgeIndex < edges.length - 1 && edgeStart + edges[edgeIndex].length < distance) {
-      edgeStart += edges[edgeIndex++].length;
+  mapHeight: number
+): RouteCoordinate[][][] {
+  const none = segments.map(() => []);
+  const origin = segments.find((segment) => segment.coordinates.length)?.coordinates[0];
+  if (!origin || !(latitudeDelta > 0) || !(mapHeight > 0)) return none;
+  const longitudeScale = Math.cos(origin.latitude * Math.PI / 180);
+  if (longitudeScale < 0.01) return none;
+  const pixelsPerDegree = mapHeight / latitudeDelta;
+  const legs = segments.map(({ coordinates }) => createScreenLeg(coordinates.map(({ latitude, longitude }) => ({
+    x: (longitude - origin.longitude) * longitudeScale * pixelsPerDegree,
+    y: (latitude - origin.latitude) * pixelsPerDegree,
+  }))));
+  const step = Math.max(SEARCH_STEP, legs.reduce((sum, { total }) => sum + total, 0) / MAX_SAMPLES);
+  const oppositeRoute = createOppositeRouteLookup(legs, step);
+  let placed: PlacedArrow[] = [];
+
+  /** Places one arrow as close as possible to `preferred` and reports whether there was room. */
+  const place = (leg: number, preferred: number, from: number, to: number, comfortable: boolean) => {
+    const reach = Math.max(preferred - from, to - preferred);
+    for (let shift = 0; shift <= reach; shift += SEARCH_STEP) {
+      for (const distance of shift ? [preferred - shift, preferred + shift] : [preferred]) {
+        if (distance < from || distance > to) continue;
+        const { x, y, ux, uy } = legs[leg].positionAt(distance);
+        const side = sideShift(oppositeRoute({ x, y, ux, uy }));
+        const arrow = { leg, distance, beside: side !== 0, x: x + uy * side, y: y - ux * side, ux, uy };
+        const isFree = placed.every((other) => {
+          const isPair = arrow.beside && other.beside && arrow.ux * other.ux + arrow.uy * other.uy < 0;
+          const needed = !comfortable || isPair ? MIN_ARROW_DISTANCE
+            : other.leg === leg ? COMFORTABLE_LEG_ARROW_DISTANCE : COMFORTABLE_ARROW_DISTANCE;
+          return Math.hypot(other.x - arrow.x, other.y - arrow.y) >= needed;
+        });
+        if (isFree) {
+          placed.push(arrow);
+          return true;
+        }
+      }
     }
-    const edge = edges[edgeIndex];
-    if (!edge.length) continue;
-    const fraction = (distance - edgeStart) / edge.length;
-    // Include the whole chevron at the boundary of a shared section.
-    const isShared = sharedSections.some((section) => section.edgeIndex === edgeIndex &&
-      fraction >= section.startFraction - margin / edge.length &&
-      fraction <= section.endFraction + margin / edge.length);
-    // Follow the route over the length of the chevron, so tiny bends do not turn it off course.
-    const from = pointAt(distance - margin);
-    const to = pointAt(distance + margin);
-    const reach = Math.hypot(to.x - from.x, to.y - from.y);
-    const follows = !isShared && reach > margin;
-    const ux = follows ? (to.x - from.x) / reach : edge.dx / edge.length;
-    const uy = follows ? (to.y - from.y) / reach : edge.dy / edge.length;
-    const side = isShared ? sideOffset : 0;
-    const latitude = edge.start.latitude + edge.dy * fraction - ux * side;
-    const longitude = edge.start.longitude + (edge.dx * fraction + uy * side) / longitudeScale;
+    return false;
+  };
+
+  const slots = legs.map(({ total }) => {
+    if (total < MIN_LEG_LENGTH) return [];
+    const count = Math.min(MAX_ARROWS_PER_LEG, Math.max(1, Math.floor(total / ARROW_SPACING)));
+    return Array.from({ length: count }, (_, index) => total * (index + 0.5) / count);
+  });
+
+  // Every leg and every shared section needs an arrow. The shortest have the least choice and go first.
+  const required = legs.flatMap(({ total, positionAt }, leg) => {
+    if (!slots[leg].length) return [];
+    const sections: { from: number; to: number }[] = [];
+    for (let distance = 0; distance <= total; distance += step) {
+      const opposite = oppositeRoute(positionAt(distance));
+      if (opposite === null || Math.abs(opposite) > MERGED_DISTANCE) continue;
+      const last = sections[sections.length - 1];
+      if (last && distance - last.to <= Math.max(MIN_SHARED_LENGTH, 1.5 * step)) last.to = distance;
+      else sections.push({ from: distance, to: distance });
+    }
+    return [...sections.filter(({ from, to }) => to - from >= MIN_SHARED_LENGTH), { from: 0, to: total }]
+      .map(({ from, to }) => ({ leg, from: Math.max(ARROW_REACH, from), to: Math.min(total - ARROW_REACH, to) }));
+  }).sort((left, right) => (left.to - left.from) - (right.to - right.from));
+  let usedSlots = new Set<string>();
+  const placeRequired = ({ leg, from, to }: typeof required[number]) => {
+    if (placed.some((arrow) => arrow.leg === leg && arrow.distance >= from && arrow.distance <= to)) return;
+    const middle = (from + to) / 2;
+    const slot = slots[leg].reduce((best, value) => Math.abs(value - middle) < Math.abs(best - middle) ? value : best);
+    // Arrows of a short shared section belong in its middle, away from the junction.
+    const usesSlot = Math.abs(slot - middle) <= (to - from) / 4;
+    const preferred = usesSlot ? slot : middle;
+    const isWholeLeg = to - from === legs[leg].total - 2 * ARROW_REACH;
+    const done = place(leg, preferred, from, to, true) || place(leg, preferred, from, to, false) ||
+      // Better close to a stop than not at all.
+      (isWholeLeg && place(leg, preferred, ARROW_LENGTH / 2, legs[leg].total - ARROW_LENGTH / 2, false));
+    if (done && usesSlot) usedSlots.add(`${leg}:${slot}`);
+  };
+  // Legs that found no room go first in the next attempt.
+  const urgent = new Set<number>();
+  let best = { missing: Infinity, placed, usedSlots };
+  for (let attempt = 0; attempt < 4 && best.missing; attempt += 1) {
+    placed = [];
+    usedSlots = new Set();
+    required.filter(({ leg }) => urgent.has(leg)).forEach(placeRequired);
+    required.filter(({ leg }) => !urgent.has(leg)).forEach(placeRequired);
+    const missing = legs.flatMap((_, leg) => slots[leg].length && !placed.some((arrow) => arrow.leg === leg) ? [leg] : []);
+    if (missing.length < best.missing) best = { missing: missing.length, placed, usedSlots };
+    missing.forEach((leg) => urgent.add(leg));
+  }
+  ({ placed, usedSlots } = best);
+  legs.forEach(({ total }, leg) => {
+    const slack = 0.4 * Math.min(ARROW_SPACING, total);
+    for (const slot of slots[leg]) {
+      if (usedSlots.has(`${leg}:${slot}`)) continue;
+      place(leg, slot, Math.max(ARROW_REACH, slot - slack), Math.min(total - ARROW_REACH, slot + slack), true);
+    }
+  });
+
+  const arrows: RouteCoordinate[][][] = segments.map(() => []);
+  for (const { leg, x, y, ux, uy } of placed.sort((left, right) => left.distance - right.distance)) {
     const point = (forward: number, left: number) => ({
-      latitude: latitude + uy * forward + ux * left,
-      longitude: longitude + (ux * forward - uy * left) / longitudeScale,
+      latitude: origin.latitude + (y + uy * forward + ux * left) / pixelsPerDegree,
+      longitude: origin.longitude + (x + ux * forward - uy * left) / (longitudeScale * pixelsPerDegree),
     });
-    arrows.push([point(-length / 2, halfWidth), point(length / 2, 0), point(-length / 2, -halfWidth)]);
+    arrows[leg].push([
+      point(-ARROW_LENGTH / 2, ARROW_HALF_WIDTH), point(ARROW_LENGTH / 2, 0), point(-ARROW_LENGTH / 2, -ARROW_HALF_WIDTH),
+    ]);
   }
   return arrows;
 }

@@ -27,26 +27,24 @@ let routeVersion = 0;
  * use new keys to keep arrows above a leg that was added later.
  */
 export function useRouteDirectionArrows(segments: TourRouteSegment[], latitudeDelta: number, mapHeight: number) {
-  const { version, sharedSections } = useMemo(
-    () => ({ version: ++routeVersion, sharedSections: findSharedRouteSections(segments) }),
+  const { version, hasSharedSections } = useMemo(
+    () => ({ version: ++routeVersion, hasSharedSections: findSharedRouteSections(segments).length > 0 }),
     [segments]
   );
   const arrows = useMemo(() => {
     const raise = Platform.OS === 'ios' ? { miterLimit: DEFAULT_MITER_LIMIT + version } : undefined;
     const webVersion = Platform.OS === 'web' ? `${version}-` : '';
-    return segments.flatMap((segment, segmentIndex) =>
-      buildRouteDirectionArrows(segment.coordinates, latitudeDelta, mapHeight,
-        sharedSections.filter((section) => section.segmentIndex === segmentIndex)
-      ).flatMap((coordinates, arrowIndex) => {
+    return buildRouteDirectionArrows(segments, latitudeDelta, mapHeight).flatMap((legArrows, segmentIndex) =>
+      legArrows.flatMap((coordinates, arrowIndex) => {
         const key = `direction-${webVersion}${segmentIndex}-${arrowIndex}`;
         return [
           <Polyline key={`${key}-outline`} coordinates={coordinates} zIndex={1} {...raise}
             strokeColor="#ffffff" strokeWidth={DIRECTION_ARROW_STROKES.outline} />,
           <Polyline key={key} coordinates={coordinates} zIndex={2} {...raise}
-            strokeColor={TOUR_ROUTE_STYLES[segment.mode].color} strokeWidth={DIRECTION_ARROW_STROKES.color} />,
+            strokeColor={TOUR_ROUTE_STYLES[segments[segmentIndex].mode].color} strokeWidth={DIRECTION_ARROW_STROKES.color} />,
         ];
       })
     );
-  }, [segments, sharedSections, version, latitudeDelta, mapHeight]);
-  return { arrows, hasSharedSections: sharedSections.length > 0 };
+  }, [segments, version, latitudeDelta, mapHeight]);
+  return { arrows, hasSharedSections };
 }
