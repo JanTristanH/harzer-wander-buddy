@@ -20,6 +20,10 @@ const mockSetProfile = jest.fn();
 const mockQueryClient = { prefetchQuery: jest.fn().mockResolvedValue(undefined), setQueryData: jest.fn(), invalidateQueries: jest.fn() };
 const mockClaims = { sub: 'test-user', name: 'Alex', picture: 'https://example.com/old.png' };
 const mockProfile = { id: 'test-user', name: 'Alex', picture: mockClaims.picture };
+let mockOffline = false;
+jest.mock('@/lib/connectivity', () => ({
+  useSteadyConnectivity: () => ({ confirmedOffline: mockOffline }),
+}));
 const mockAuth = { accessToken: 'token', isAuthenticated: true, canPerformWrites: true,
   authError: null as string | null, configError: null as string | null,
   hasCompletedOnboarding: false, currentUserProfile: mockProfile, completeOnboarding: mockComplete, setCurrentUserProfile: mockSetProfile, logout: jest.fn() };
@@ -74,6 +78,7 @@ beforeEach(() => {
   mockProfileParam = undefined;
   mockAuth.authError = null;
   mockAuth.configError = null;
+  mockOffline = false;
   mockAuth.canPerformWrites = true;
   mockAuth.isAuthenticated = true;
   mockAuth.hasCompletedOnboarding = false;
@@ -536,6 +541,17 @@ test('guests are not offered to skip into the profile', async () => {
   await renderOnboarding();
   expect(screen.queryByRole('button', { name: 'Beispielrunde überspringen' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeTruthy();
+});
+
+test('offline guests can browse but cannot start planning', async () => {
+  mockOffline = true;
+  mockAuth.isAuthenticated = false;
+  mockAuth.canPerformWrites = false;
+  await renderOnboarding();
+  await reachPlanStep();
+  expect(screen.getByRole('button', { name: 'Tour planen' })).toBeDisabled();
+  expect(screen.getByText('Nur mit Internetverbindung')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeEnabled();
 });
 
 test('guests open the planner right after the sample round and the draft is saved for continuation', async () => {

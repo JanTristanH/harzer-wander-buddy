@@ -45,6 +45,7 @@ jest.mock("@/lib/config", () => {
   };
 });
 let mockOffline = false;
+let mockBriefOutage = false;
 jest.mock("@/lib/connectivity", () => ({
   useSteadyConnectivity: () => ({ confirmedOffline: mockOffline }),
 }));
@@ -57,8 +58,8 @@ jest.mock("expo-router", () => {
 jest.mock("@/lib/auth", () => ({
   useAuth: () => ({
     isAuthenticated: mockAuthenticated,
-    canPerformWrites: mockAuthenticated,
-    isOffline: false,
+    canPerformWrites: mockAuthenticated && !mockBriefOutage && !mockOffline,
+    isOffline: mockBriefOutage || mockOffline,
     hasCompletedOnboarding: mockCompletedOnboarding,
     isLoading: false,
     authError: null,
@@ -207,6 +208,7 @@ async function openStepTwo() {
 }
 
 beforeEach(() => {
+  mockBriefOutage = false;
   mockOffline = false;
   jest.clearAllMocks();
   mockSelectedFriends = [];
@@ -478,6 +480,12 @@ test("saving stays on the screen, every proposal can be saved, and editing requi
   await waitFor(() =>
     expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy(),
   );
+  mockOffline = true;
+  await screen.rerender(<AutomaticTourScreen />);
+  expect(screen.getByRole("button", { name: /Parameter ändern/ })).toBeDisabled();
+  expect(screen.getByText("Vorschlag 1 von 2")).toBeTruthy();
+  mockOffline = false;
+  await screen.rerender(<AutomaticTourScreen />);
   expect(screen.getByLabelText("Vorheriger Vorschlag")).toBeDisabled();
   const name = "Runde · Am Brocken · 1,2 km";
   expect(screen.getByText(name)).toBeTruthy();
@@ -548,6 +556,11 @@ test("empty planner results stay empty and offer a relaxed search", async () => 
   await fireEvent.press(screen.getByText("Touren finden"));
   expect(screen.getByText(/keine passende Runde gefunden/)).toBeTruthy();
   expect(screen.queryByText("Als Tour speichern")).toBeNull();
+  mockOffline = true;
+  await screen.rerender(<AutomaticTourScreen />);
+  expect(screen.getByRole("button", { name: "Trotzdem etwas vorschlagen" })).toBeDisabled();
+  mockOffline = false;
+  await screen.rerender(<AutomaticTourScreen />);
   // Primary: a relaxed second try; secondary: change the parameters.
   await fireEvent.press(screen.getByText("Trotzdem etwas vorschlagen"));
   await waitFor(() =>
@@ -794,6 +807,10 @@ test.each([true, false])("keeps the plan through an outage (authenticated=%s)", 
   await openStepTwo();
   const calculate = () => screen.getByRole("button", { name: "Touren finden" });
   expect(calculate()).toBeEnabled();
+  mockBriefOutage = true;
+  await screen.rerender(<AutomaticTourScreen />);
+  expect(calculate()).toBeEnabled();
+  mockBriefOutage = false;
   mockOffline = true;
   await screen.rerender(<AutomaticTourScreen />);
   expect(calculate()).toBeDisabled();

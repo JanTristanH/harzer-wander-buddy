@@ -1,4 +1,5 @@
 import { useSteadyConnectivity } from '@/lib/connectivity';
+import { BuddyColors } from "@/constants/theme";
 import React from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Text, View } from "react-native";
@@ -36,8 +37,9 @@ export default function TourProposalScreen() {
       <SafeAreaView style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
         <View style={{ padding: 24, gap: 18 }}>
           <Text>Vorschlag nicht mehr verfügbar</Text>
-          {confirmedOffline && <Text>Nur mit Internetverbindung</Text>}
+          {confirmedOffline && <Text style={{ color: BuddyColors.body }}>Nur mit Internetverbindung</Text>}
           <PlannerButton
+            accessibilityHint={confirmedOffline ? 'Nur mit Internetverbindung' : undefined}
             disabled={confirmedOffline}
             title="Touren finden"
             onPress={() => router.replace("/tours/automatic" as never)}

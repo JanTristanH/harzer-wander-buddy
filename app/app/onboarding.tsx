@@ -158,6 +158,7 @@ export default function OnboardingScreen() {
     accessToken,
     authError,
     canPerformWrites,
+    isOffline,
     currentUserProfile,
     hasCompletedOnboarding,
     isAuthenticated,
@@ -233,14 +234,15 @@ export default function OnboardingScreen() {
   const isPlanStep = step === 'demo';
   const isProfileStep = (PROFILE_STEPS as readonly Step[]).includes(step);
   const completesHere = step === 'friends' || (isPlanStep && !includeProfile);
-  const completionNeedsConnection = completesHere && isAuthenticated && !hasCompletedOnboarding && !canPerformWrites;
+  const { confirmedOffline } = useSteadyConnectivity();
+  const completionNeedsConnection = completesHere && isAuthenticated && !hasCompletedOnboarding &&
+    (confirmedOffline || (!isOffline && !canPerformWrites));
   const isRestoringDraft = isAuthenticated && !draftReady;
   // The last step leads into the planner unless the tour was skipped or already planned.
   const canSkipPlanning = step === 'friends' && !skipTour && !startAtProfile;
   const busy = isProfileSaving || isAdvancing || isLoading || isRestoringDraft;
   const plannerLabel = startAtProfile ? 'Zu deinen Touren' : skipTour ? 'Zu den Stempelstellen' : 'Zur Tourenplanung';
   // Guests plan their first round before signing in and sign in to save it.
-  const { confirmedOffline } = useSteadyConnectivity();
   const planningOffline = confirmedOffline && (canSkipPlanning || (isPlanStep && !includeProfile && !startAtProfile && !skipTour));
   const guestPlans = isPlanStep && !isAuthenticated;
   // Login failures belong to /login. The profile steps also use authError for local save failures.
@@ -867,6 +869,7 @@ export default function OnboardingScreen() {
           <View style={styles.flowDock}>
             {planningOffline && <Text style={styles.footerNote}>Nur mit Internetverbindung</Text>}
             <ActionButton
+              accessibilityHint={planningOffline ? 'Nur mit Internetverbindung' : undefined}
               disabled={busy || planningOffline || completionNeedsConnection ||
                 (step === 'name' && !profileName.trim()) ||
                 locationPermission === 'checking'}
@@ -898,7 +901,7 @@ export default function OnboardingScreen() {
               <Text style={styles.footerNote}>Deinen Namen kannst du nur mit einer Verbindung ändern.</Text>
             ) : null}
             {advanceError ? <Text accessibilityRole="alert" style={styles.errorText}>{advanceError}</Text> : null}
-            {completionNeedsConnection ? (
+            {completionNeedsConnection && !planningOffline ? (
               <Text style={styles.footerNote}>Zum Abschließen brauchst du eine Verbindung.</Text>
             ) : null}
           </View>

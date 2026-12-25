@@ -75,6 +75,7 @@ export function SignInRequiredScreen({
               <PageButton
                 icon="compass"
                 label={previewAction.label}
+                accessibilityLabel={previewAction.disabledReason ? previewAction.label + ' · ' + previewAction.disabledReason : undefined}
                 disabled={!!previewAction.disabledReason}
                 onPress={previewAction.onPress}
                 style={styles.actionButton}
@@ -82,7 +83,7 @@ export function SignInRequiredScreen({
               />
             ) : null}
           </View>
-          {previewAction?.disabledReason && <Text>{previewAction.disabledReason}</Text>}
+          {previewAction?.disabledReason && <Text style={styles.screenBody}>{previewAction.disabledReason}</Text>}
         </View>
         {footer}
       </ScrollView>

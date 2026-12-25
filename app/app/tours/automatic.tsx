@@ -395,6 +395,7 @@ export default function AutomaticTourScreen() {
                     <PlannerButton
                       title="Trotzdem etwas vorschlagen"
                       loading={busy}
+                      accessibilityHint={confirmedOffline ? 'Nur mit Internetverbindung' : undefined}
                       disabled={busy || calculationDisabled}
                       onPress={() => void generate(true)}
                     />
@@ -865,6 +866,7 @@ export default function AutomaticTourScreen() {
             {step === resultStep - 1 ? (
               <PlannerButton
                 sparkle
+                accessibilityHint={confirmedOffline ? 'Nur mit Internetverbindung' : undefined}
                 loading={busy}
                 title={
                   busy

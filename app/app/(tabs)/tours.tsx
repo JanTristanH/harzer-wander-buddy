@@ -752,7 +752,7 @@ export default function ToursTabScreen() {
           <Text style={[styles.cardMeta, { fontSize: 15, lineHeight: 22 }]}>{suggestions?.results.length
             ? `Deine ${suggestions.results.length} Vorschläge vom ${new Date(suggestions.generatedAt).toLocaleDateString('de-DE')}. Jeder Vorschlag lässt sich einzeln ansehen und speichern.`
             : 'Wie viel Zeit hast du? Buddy findet passende Stempelrunden für dich oder deine Wandergruppe.'}</Text>
-          <Pressable accessibilityRole="button" disabled={confirmedOffline} accessibilityState={{ disabled: confirmedOffline }}
+          <Pressable accessibilityRole="button" accessibilityHint={confirmedOffline ? 'Nur mit Internetverbindung' : undefined} disabled={confirmedOffline} accessibilityState={{ disabled: confirmedOffline }}
             onPress={() => router.push('/tours/automatic' as never)}
             style={[styles.buddyAction, confirmedOffline && styles.automationDisabled]}><MaterialIcons name="auto-awesome" size={18} color="#2e6b4b" /><Text style={styles.buddyActionLabel}>Neue Vorschläge finden</Text></Pressable>
           {confirmedOffline && <Text style={styles.cardMeta}>Nur mit Internetverbindung</Text>}
@@ -963,12 +963,13 @@ export default function ToursTabScreen() {
 
       <View pointerEvents="box-none" style={[styles.floatingActions, { bottom: floatingActionBottom }]}>
         <View style={styles.automationRow} pointerEvents="box-none">
-          {confirmedOffline && <Text style={styles.automationHint}>Nur mit Internetverbindung</Text>}
+          {confirmedOffline && <Text pointerEvents="none" accessible={false} style={styles.automationHint}>Nur mit Internetverbindung</Text>}
           <Pressable
             accessibilityRole="button"
             disabled={confirmedOffline}
             accessibilityState={{ disabled: confirmedOffline }}
             accessibilityLabel="Tour automatisch planen"
+            accessibilityHint={confirmedOffline ? 'Nur mit Internetverbindung' : undefined}
             testID="tour-automation-button"
             onPress={() => router.push('/tours/automatic' as never)}
             style={({ pressed }) => [
@@ -1322,9 +1323,9 @@ const styles = StyleSheet.create({
   sortChipLabelActive: {
     color: AppColors.background,
   },
-  automationRow: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
-  automationHint: { flexShrink: 1, backgroundColor: '#fff', color: '#444', padding: 8, borderRadius: 12 },
-  automationDisabled: { opacity: 0.5, backgroundColor: '#ddd' },
+  automationRow: { paddingLeft: 20, flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
+  automationHint: { flexShrink: 1, backgroundColor: AppColors.surface, color: AppColors.textMuted, padding: 8, borderRadius: 12 },
+  automationDisabled: { opacity: 0.5 },
   floatingActions: {
     position: 'absolute',
     alignSelf: 'center',
