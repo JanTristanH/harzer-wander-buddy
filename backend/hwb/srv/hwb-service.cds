@@ -628,6 +628,7 @@ service api @(requires: 'authenticated-user') {
     }
 
     // Own booklets, or those of a mutual friend. The primary booklet comes first.
+    // Further booklets of friends come without visit times.
     function getStampBooklets(userId : String)                         returns many StampBookletSummary;
     type GroupBooklet {
         ID           : UUID;
@@ -636,6 +637,9 @@ service api @(requires: 'authenticated-user') {
         visitedCount : Integer;
         totalCount   : Integer;
     }
+
+    // IDs of the stamps in one booklet of a mutual friend, without any visit data.
+    function getFriendBookletStamps(userId : String, ID : UUID)        returns many String;
 
     // Further booklets, own and of mutual friends, that can join the hiking group. Wherever a
     // group is passed as a list of user IDs, `booklet:<ID>` names such a booklet.

@@ -4775,6 +4775,12 @@ export async function fetchStampBooklets(accessToken: string, userId?: string) {
   return fetchCollection<StampBooklet>(accessToken, `getStampBooklets(userId=${encodeURIComponent(parameter)})`);
 }
 
+/** IDs of the stamps in a friend's booklet; the server shares no visit data. */
+export function fetchFriendBookletStamps(accessToken: string, userId: string, bookletId: string) {
+  return fetchCollection<string>(accessToken,
+    `getFriendBookletStamps(userId=${encodeURIComponent(`'${escapeODataString(userId)}'`)},ID=${encodeURIComponent(bookletId)})`);
+}
+
 export function fetchGroupBooklets(accessToken: string) {
   return fetchCollection<GroupBooklet>(accessToken, 'getGroupBooklets()');
 }

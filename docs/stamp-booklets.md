@@ -14,7 +14,7 @@ Mehrere Hefte sind **optional**: Mit nur einem Heft fragt die App beim Stempeln 
 | Abzeichen | jedes Heft für sich; einmal verdient bleibt verdient, solange das Heft existiert |
 | Heftansicht | das geöffnete Heft |
 
-Freunde sehen Name und Fortschritt aller Hefte. Einzelne Besuche mit Datum sehen sie nur aus dem Primärheft. Nehmen sie ein weiteres Heft in ihre Wandergruppe auf, sehen sie zusätzlich, welche Stempel darin fehlen. Heftnamen werden wie Tournamen moderiert.
+Freunde sehen Name und Fortschritt aller Hefte und welche Stempel darin vorhanden sind oder fehlen. Besuche mit Datum sehen sie nur aus dem Primärheft. Heftnamen werden wie Tournamen moderiert.
 
 ## Weitere Hefte in der Wandergruppe
 
@@ -24,6 +24,14 @@ Unter „Gruppe“ lassen sich neben Freunden auch eigene weitere Hefte und die 
 - Ein Heft ist genau dann sichtbar, wenn seine Besitzerin oder sein Besitzer es ist (gegenseitige Freundschaft, nicht blockiert).
 - In eigene Hefte darf man immer stempeln, in Hefte von Freunden mit deren Stempelberechtigung.
 - Die Auswahl liefert `getGroupBooklets()`; die App lädt sie erst beim Öffnen der Gruppenauswahl.
+
+## Hefte von Freunden ansehen
+
+Hat ein Freund mehrere Hefte, lassen sie sich in seinem Profil unter „Hefte“ antippen. Die Ansicht (`/profile/booklets/<ID>?userId=…`) zeigt je Stempel „Vorhanden“ oder „Fehlt“ und ist schreibgeschützt.
+
+- `getFriendBookletStamps(userId, ID)` liefert nur Stempel-IDs, nach ID sortiert, damit auch die Reihenfolge nichts über die Besuche verrät.
+- Sichtbar sind nur Hefte gegenseitiger Freunde ohne Blockierung. Für verborgene und unbekannte Hefte ist die Antwort gleich (404).
+- `getStampBooklets(userId)` nennt Freunden bei weiteren Heften weder ersten noch letzten Besuch. Ältere App-Versionen zeigen dort deshalb „noch leer“ neben dem richtigen Fortschritt.
 
 ## Datenmodell
 

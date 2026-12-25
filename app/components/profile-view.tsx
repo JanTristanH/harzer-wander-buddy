@@ -142,6 +142,7 @@ export type ProfileViewModel = {
   };
   /** Booklets of a friend; shown when there is more than one. */
   booklets?: StampBooklet[];
+  onBookletPress?: (bookletId: string) => void;
   friendSummary?: {
     name: string;
     subtitle: string;
@@ -845,7 +846,10 @@ export function ProfileView({
 
         {!visitsHidden && data.booklets && data.booklets.length > 1 ? (
           <ProfileSection title="Hefte">
-            {data.booklets.map((booklet) => <StampBookletCard key={booklet.ID} booklet={booklet} />)}
+            {data.booklets.map((booklet) => (
+              <StampBookletCard key={booklet.ID} booklet={booklet}
+                onPress={data.onBookletPress && (() => data.onBookletPress?.(booklet.ID))} />
+            ))}
           </ProfileSection>
         ) : null}
 

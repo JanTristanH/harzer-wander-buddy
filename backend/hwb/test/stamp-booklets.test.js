@@ -82,6 +82,33 @@ test('a second booklet does not affect progress, older clients or friends', asyn
   assert.deepEqual((await ok('StampBooklets', { user: 'friend' })).value.filter(row => row.createdBy === 'alice'), []);
 });
 
+test('mutual friends see which stamps a booklet contains, but no visit data', async () => {
+  const read = (user, owner, ID) => call(`getFriendBookletStamps(userId='${owner}',ID=${ID})`, { user });
+  const [primary, second] = await booklets('friend', 'alice');
+  assert.deepEqual((await read('friend', 'alice', SECOND)).body.value, [uuid(1), uuid(12)]);
+  assert.deepEqual((await read('friend', 'alice', primary.ID)).body.value,
+    [...Array.from({ length: 11 }, (_, index) => uuid(index + 1)), uuid(13)]);
+  assert.ok(primary.firstVisitAt);
+  assert.deepEqual([second.firstVisitAt, second.lastVisitAt], [null, null]);
+  assert.ok((await booklets())[1].firstVisitAt);
+
+  // Shown before it is stored: the friend has not opened the booklets yet.
+  const [unstored] = await booklets('alice', 'friend');
+  assert.equal((await db.run(SELECT.from('hwb.db.StampBooklets').where({ createdBy: 'friend' }))).length, 0);
+  await db.run(INSERT.into('hwb.db.Stampings').entries({ ID: uuid(801), stamp_ID: uuid(3), createdBy: 'friend' }));
+  assert.deepEqual((await read('alice', 'friend', unstored.ID)).body.value, [uuid(3)]);
+  await db.run(DELETE.from('hwb.db.Stampings').where({ ID: uuid(801) }));
+
+  // Hidden, foreign and unknown booklets are indistinguishable.
+  const unknown = await read('friend', 'alice', uuid(999));
+  assert.equal(unknown.status, 404);
+  assert.deepEqual(await read('stranger', 'alice', SECOND), unknown);
+  assert.deepEqual(await read('alice', 'friend', SECOND), unknown);
+  await db.run(INSERT.into('hwb.db.UserBlocks').entries({ fromUser: 'alice', toUser: 'friend' }));
+  assert.deepEqual(await read('friend', 'alice', SECOND), unknown);
+  await db.run(DELETE.from('hwb.db.UserBlocks').where({ fromUser: 'alice' }));
+});
+
 test('foreign and unknown booklets are rejected, stamps cannot be moved', async () => {
   assert.equal((await call('Stampings', { user: 'friend', method: 'POST', data: { stamp: { ID: uuid(1) }, booklet_ID: SECOND } })).status, 404);
   for (const action of ['setPrimaryStampBooklet', 'deleteStampBooklet', 'renameStampBooklet']) {
