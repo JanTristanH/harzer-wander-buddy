@@ -260,8 +260,8 @@ export function TourCard({
               </Text>
             ) : null}
           </View>
-          <View pointerEvents={creator.href ? 'box-none' : 'none'} style={styles.cardCreatorRow}>
-            <View pointerEvents="none" aria-hidden>
+          <View pointerEvents="none" style={styles.cardCreatorRow}>
+            <View aria-hidden>
               <FriendAvatar
                 image={creator.picture}
                 name={creator.name}
@@ -271,7 +271,7 @@ export function TourCard({
                 testID="tour-card-creator-avatar"
               />
             </View>
-            <TourCreatorName creator={creator} style={styles.cardCreatorText} />
+            <TourCreatorName creator={creator} linked={false} style={styles.cardCreatorText} />
           </View>
           <View pointerEvents="none">
             <Text style={styles.cardMeta}>
@@ -1411,7 +1411,6 @@ const styles = StyleSheet.create({
     color: '#5d6f5d',
     fontSize: 12,
     lineHeight: 16,
-    // Taller touch target so the name link is easy to hit without opening the tour.
     paddingVertical: 6,
     flexShrink: 1,
   },

@@ -114,7 +114,7 @@ beforeEach(() => {
 
 afterEach(() => jest.restoreAllMocks());
 
-it('shows the creator photo and retains the linked own-tour label when the image fails', async () => {
+it('shows the creator photo and retains the own-tour label when the image fails', async () => {
   const picture = 'https://example.test/anna.jpg';
   await render(
     <TourCard
@@ -130,7 +130,7 @@ it('shows the creator photo and retains the linked own-tour label when the image
 
   await fireEvent(avatar, 'error');
   expect(screen.getByText('AB', { includeHiddenElements: true })).toBeTruthy();
-  expect(screen.getByText('Anna Berg (Du)').props.href).toBe('/own-profile');
+  expect(screen.getByText('Anna Berg (Du)').props.href).toBeUndefined();
 });
 
 it('shows the fallback and a single Du for an own tour without a display name', async () => {
@@ -259,7 +259,7 @@ it('renders only a window of a long tour list', async () => {
   expect(rendered.length).toBeLessThan(50);
 });
 
-it('shows the creator without "Von" and links only resolvable creators', async () => {
+it('shows the creator without "Von" and without a profile link', async () => {
   mockTours = [
     { ...tour('tour-own', 'Eigene Runde', 'me'), createdByName: 'Lena Harz' },
     { ...tour('tour-other', 'Fremde Runde', 'other'), createdByName: 'Tom Wald' },
@@ -267,9 +267,9 @@ it('shows the creator without "Von" and links only resolvable creators', async (
   await renderScreen();
 
   const own = list('mine').getByText('Lena Harz (Du)', { includeHiddenElements: true });
-  expect(own.props.href).toBe('/own-profile');
+  expect(own.props.href).toBeUndefined();
   const other = list('all').getByText('Tom Wald', { includeHiddenElements: true });
-  expect(other.props.href).toBe('/profile/other');
+  expect(other.props.href).toBeUndefined();
   expect(list('all').queryByText(/^Von:/, { includeHiddenElements: true })).toBeNull();
 });
 
