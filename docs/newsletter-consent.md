@@ -1,12 +1,18 @@
 # Newsletter-Einwilligung
 
-Stand: 23. Dezember 2026. Die App speichert nur die Einwilligung. Es gibt keinen Versand, keinen Dienst und keine Weitergabe von Adressen.
+Stand: 25. Dezember 2026. Die App speichert nur die Einwilligung. Es gibt keinen Versand, keinen Dienst und keine Weitergabe von Adressen.
 
 ## Verhalten
 
-- Onboarding im Schritt „Dein Name“ und Profil unter „Einstellungen“: derselbe Text, derselbe Schalter, nie vorausgewählt. Der Schalter steht über dem Text, im Onboarding direkt unter dem Namensfeld und im Profil als erste Einstellung. „Weiter“ funktioniert unabhängig davon.
-- Zustimmung und Widerruf werden sofort gespeichert. Der Schalter zeigt nur den vom Server bestätigten Stand; er wird nicht offline zwischengespeichert. Offline oder nach einem Ladefehler erscheint im Profil ein Hinweis statt des Schalters, im Onboarding nichts.
+- **Onboarding:** eigener Schritt vor dem Abschluss mit dem vollständigen Text und den Antworten „Ja, zustimmen“ und „Nein, danke“. Beide Knöpfe sind gleich groß und gleich gefärbt, nichts ist vorausgewählt. Nur „Ja“ speichert eine Einwilligung, „Nein“ geht ohne Anfrage an den Server weiter. Passt der Text nicht auf den Bildschirm (große Schrift), wird „Ja“ erst aktiv, wenn sein Ende einmal zu sehen war; „Nein“ geht immer.
+- Der Schritt entfällt, wenn schon eine Zustimmung besteht, keine E-Mail-Adresse hinterlegt ist, das Gerät offline ist oder der Text nicht geladen werden konnte. Er hält das Onboarding nie auf. Bleibt nach „Ja“ offen, ob der Server gespeichert hat, sagt die App das und verweist auf das Profil.
+- **Profil unter „Einstellungen“:** derselbe Text mit einem Schalter als erste Einstellung. Der Schalter zeigt nur den vom Server bestätigten Stand; er wird nicht offline zwischengespeichert. Offline oder nach einem Ladefehler erscheint ein Hinweis statt des Schalters. Die Karte reserviert ihre Höhe schon beim Laden. Dafür enthält `newsletter-consent-card.tsx` einen unsichtbaren Platzhaltertext; bei einer deutlich längeren Fassung auch ihn anpassen.
+- Zustimmung und Widerruf werden sofort gespeichert.
 - Gäste sehen die Einwilligung nicht, der Server lehnt sie ab. Ohne E-Mail-Adresse im Konto ist keine Zustimmung möglich.
+
+## Warum Ja/Nein statt Kontrollkästchen
+
+Verlangt ist eine eindeutige bestätigende Handlung (Art. 4 Nr. 11 DSGVO, Erwägungsgrund 32), keine bestimmte Form. Die [Leitlinien 05/2020 des EDSA](https://www.edpb.europa.eu/node/639_de) nennen das Drücken eines Knopfes und einen Bildschirm mit „Ja“ und „Nein“ ausdrücklich als Weg, sofern der Text die Einwilligung klar benennt (Rn. 96, Beispiel 17). Unzulässig wäre eine Voreinstellung (EuGH, C-673/17 „Planet49“). Das ist eine eigene Einschätzung, keine Rechtsberatung. Für den Versand bleibt die Bestätigung der Adresse nötig, siehe unten.
 
 ## Nachweis
 

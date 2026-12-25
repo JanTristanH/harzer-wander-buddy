@@ -81,6 +81,8 @@ const STEPS = {
 } as const;
 
 type Step = keyof typeof STEPS;
+// The padding below the wording does not have to be scrolled into view.
+const WORDING_END_TOLERANCE = 48;
 const PROFILE_STEPS = ['name', 'avatar', 'location', 'booklet', 'friends', 'newsletter', 'done'] as const;
 
 type LoginClaims = {
@@ -187,6 +189,16 @@ export default function OnboardingScreen() {
   const { data: friendsOverview } = useFriendsOverviewQuery();
   const { data: tours } = useToursOverviewQuery();
   const newsletter = useNewsletterConsent('onboarding');
+  // With large text or on small screens the wording continues below the buttons. Agreeing needs
+  // its end on screen once; "Nein" is always possible.
+  const [wordingSeen, setWordingSeen] = useState<boolean | null>(null);
+  const scrollMetrics = useRef({ offset: 0, height: 0, content: 0 });
+  const measureScroll = (change: Partial<typeof scrollMetrics.current>) => {
+    const metrics = Object.assign(scrollMetrics.current, change);
+    if (step !== 'newsletter' || !newsletter.text || !metrics.height || !metrics.content) return;
+    const atEnd = metrics.offset + metrics.height >= metrics.content - WORDING_END_TOLERANCE;
+    setWordingSeen((seen) => seen || atEnd);
+  };
   const friendSearch = useFriendSearch(friendsOverview);
   const { closeSearchModal, setIsSearchModalVisible, sentRequestItems } = friendSearch;
   const [profileName, setProfileName] = useState('');
@@ -315,6 +327,7 @@ export default function OnboardingScreen() {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
+    scrollMetrics.current.offset = 0;
     if (Platform.OS === 'web' && isFocused && !isRestoringDraft && !isLoading && !launching) {
       // React Native Web renders the heading as a focusable DOM element.
       const frame = requestAnimationFrame(() => headingRef.current?.focus());
@@ -799,15 +812,21 @@ export default function OnboardingScreen() {
           </View>
           <Animated.ScrollView ref={scrollRef} style={[styles.stepScroll, stepMotion]} keyboardShouldPersistTaps="handled" bounces={false}
             contentContainerStyle={styles.flowContent}
-            showsVerticalScrollIndicator={false}>
+            onLayout={(event) => measureScroll({ height: event.nativeEvent.layout.height })}
+            onContentSizeChange={(_width, content) => measureScroll({ content })}
+            onScroll={(event) => measureScroll({ offset: event.nativeEvent.contentOffset.y })}
+            scrollEventThrottle={32}
+            showsVerticalScrollIndicator={step === 'newsletter'} testID="onboarding-scroll">
             <View style={step === 'avatar' ? styles.pairedScene : undefined}>
-              <OnboardingBuddy
+              {step === 'done' ? (
+                <Image accessible={false} contentFit="contain" source={require('@/assets/images/buddy/stamp-success-badge.png')} style={styles.doneImage} />
+              ) : <OnboardingBuddy
                 demo={step === 'demo'}
                 stamps={2}
                 hero={step === 'welcome'}
                 cue={step}
                 icon={currentStep.icon}
-              />
+              />}
               {step === 'avatar' ? (
                 <View style={styles.avatarPreview}>
                   {effectiveProfilePicture ? <Image testID="avatar-preview-image" contentFit="cover" source={previewSource} style={styles.previewImage} /> :
@@ -933,7 +952,7 @@ export default function OnboardingScreen() {
             {answersNewsletter ? (
               // Equal on purpose: consent must not be nudged, so neither answer is the green main action.
               <View style={styles.answers}>
-                <ActionButton disabled={busy || !newsletter.consent} label={newsletter.isSaving ? 'Wird gespeichert…' : 'Ja, gerne'}
+                <ActionButton disabled={busy || !newsletter.consent || !wordingSeen} label={newsletter.isSaving ? 'Wird gespeichert…' : 'Ja, zustimmen'}
                   onPress={() => void acceptNewsletter()} style={styles.answer} />
                 <ActionButton disabled={busy} label="Nein, danke" onPress={() => void handleAdvance()} style={styles.answer} />
               </View>
@@ -967,6 +986,9 @@ export default function OnboardingScreen() {
             ) : null}
             {guestPlans ? (
               <Text style={styles.footerNote}>Planen geht ohne Konto. Zum Speichern deiner Tour meldest du dich danach an.</Text>
+            ) : null}
+            {answersNewsletter && newsletter.text && wordingSeen === false ? (
+              <Text style={styles.footerNote}>Zum Zustimmen lies bitte den Text bis zum Ende.</Text>
             ) : null}
             {step === 'name' && !canPerformWrites ? (
               <Text style={styles.footerNote}>Deinen Namen kannst du nur mit einer Verbindung ändern.</Text>
@@ -1003,6 +1025,7 @@ const styles = StyleSheet.create({
   compactTitle: { fontSize: 28, lineHeight: 34 },
   pairedScene: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 27 },
   avatarPreview: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#E4E9D9', alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: '#FFFFFF' },
+  doneImage: { height: 200, marginTop: 24 },
   previewImage: { width: '100%', height: '100%', borderRadius: 32 },
   flowTitle: { fontFamily: Fonts.serif, color: '#21382B', fontSize: 32, lineHeight: 39, textAlign: 'center' },
   flowCopy: { color: '#4D604F', fontSize: 15, lineHeight: 23, textAlign: 'center', marginBottom: 6 },

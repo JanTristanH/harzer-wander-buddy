@@ -643,6 +643,23 @@ async function reachNewsletter() {
   await advance();
 }
 
+async function layoutScroll(height: number, content: number) {
+  const scroll = screen.getByTestId('onboarding-scroll');
+  await fireEvent(scroll, 'layout', { nativeEvent: { layout: { height } } });
+  await fireEvent(scroll, 'contentSizeChange', 390, content);
+}
+
+test('agreeing needs the whole wording on screen once, declining does not', async () => {
+  await reachNewsletter();
+  await layoutScroll(400, 900);
+  expect(screen.getByRole('button', { name: 'Ja, zustimmen' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Nein, danke' })).toBeEnabled();
+  expect(screen.getByText('Zum Zustimmen lies bitte den Text bis zum Ende.')).toBeTruthy();
+  await fireEvent.scroll(screen.getByTestId('onboarding-scroll'), { nativeEvent: { contentOffset: { y: 480 } } });
+  expect(screen.getByRole('button', { name: 'Ja, zustimmen' })).toBeEnabled();
+  expect(screen.queryByText('Zum Zustimmen lies bitte den Text bis zum Ende.')).toBeNull();
+});
+
 test('a saved tour counts even when the note about it got lost', async () => {
   mockTours = [{ ID: 'round', createdBy: 'TEST-USER' }];
   await reachNewsletter();
@@ -663,9 +680,10 @@ test('the newsletter is asked on its own page and only "Ja" stores a consent', a
 test('"Ja" continues only after the server confirmed it', async () => {
   mockChange.mockResolvedValueOnce(false);
   await reachNewsletter();
-  await advance('Ja, gerne');
+  await layoutScroll(700, 700);
+  await advance('Ja, zustimmen');
   expect(screen.getByRole('header', { name: 'Dürfen wir dir schreiben?' })).toBeTruthy();
-  await advance('Ja, gerne');
+  await advance('Ja, zustimmen');
   expect(mockChange).toHaveBeenCalledTimes(2);
   expect(mockChange).toHaveBeenLastCalledWith(true);
   expect(screen.getByRole('header', { name: 'Geschafft!' })).toBeTruthy();
@@ -685,7 +703,7 @@ test.each([
 test('a wording that is still loading does not hold anyone up', async () => {
   mockNewsletter = { ...openNewsletter, consent: null, text: null };
   await reachNewsletter();
-  expect(screen.getByRole('button', { name: 'Ja, gerne' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Ja, zustimmen' })).toBeDisabled();
   await advance('Nein, danke');
   expect(screen.getByRole('header', { name: 'Geschafft!' })).toBeTruthy();
 });
