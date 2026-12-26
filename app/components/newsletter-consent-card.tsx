@@ -23,17 +23,21 @@ function Reserved({ reserve, style, children }: React.PropsWithChildren<{ reserv
   );
 }
 
-/** Voluntary newsletter consent in the profile. The switch only ever shows the state confirmed by the server. */
+/**
+ * Voluntary newsletter consent in the profile. The last known state shows right away and corrects
+ * itself; the switch stays locked until the server confirmed the state.
+ */
 export function NewsletterConsentCard() {
-  const { consent, text, isOffline, loadFailed, reload, isSaving, change, saveError, justWithdrawn } = useNewsletterConsent('profile');
+  const { consent, lastKnown, text, isOffline, loadFailed, reload, isSaving, change, saveError, justWithdrawn } = useNewsletterConsent('profile');
   const isLoading = !consent && !isOffline && !loadFailed;
+  const shown = consent ?? (isLoading ? lastKnown : null);
 
   const status = isSaving
     ? 'Wird gespeichert…'
-    : consent?.granted
-      ? `Zugestimmt am ${new Date(consent.grantedAt ?? '').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}`
+    : shown?.granted
+      ? `Zugestimmt am ${new Date(shown.grantedAt ?? '').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}`
       : justWithdrawn && !saveError ? 'Deine Einwilligung ist widerrufen.'
-      : isLoading ? 'Wird geladen…' : 'Freiwillig';
+      : isLoading && !shown ? 'Wird geladen…' : 'Freiwillig';
 
   return (
     <PageCard>
@@ -46,14 +50,14 @@ export function NewsletterConsentCard() {
           </Reserved>
         </View>
         <View style={styles.switchSlot}>
-          {consent?.text ? (
+          {shown?.text || (isLoading && !shown) ? (
             <Switch
               accessibilityLabel={SWITCH_LABEL}
-              disabled={isSaving}
+              disabled={isSaving || !consent}
               onValueChange={(granted) => void change(granted)}
               thumbColor={BuddyColors.onPrimary}
               trackColor={{ false: BuddyColors.inputBorderStrong, true: BuddyColors.primary }}
-              value={consent.granted}
+              value={shown?.granted ?? false}
               // react-native-web draws a small switch and its own thumb color while on.
               {...(Platform.OS === 'web' ? { activeThumbColor: BuddyColors.onPrimary, style: styles.webSwitch } : {})}
             />
