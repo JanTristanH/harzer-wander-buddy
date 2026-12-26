@@ -137,6 +137,22 @@ test('global selection deduplicates stamp sets across parking spots and caps at 
   assert.equal(new Set(selected.map((item) => item.stampIds.join())).size, 5);
 });
 
+test('a detour to a parking spot and back to the same stamp never pads a round', () => {
+  // Suggested near Eisdorf: parking, stamp, other parking, same stamp, parking.
+  const edges = [edge('1', 'p', 'a'), edge('2', 'a', 'q'), edge('3', 'q', 'a'), edge('4', 'a', 'p')];
+  assert.deepEqual(calculate({ maxDuration: 40 }, edges, []).map((round) => round.id), ['1;4']);
+});
+
+test('the way back repeats a stop only when no other round with these stamps fills the budget', () => {
+  const edges = [
+    edge('1', 'p', 'a', 25), edge('2', 'a', 'b', 25), edge('3', 'b', 'a', 25), edge('4', 'a', 'p', 25),
+    edge('5', 'b', 'p', 40),
+  ];
+  const both = (list) => calculate({}, list, []).find((round) => round.stampIds.length === 2).id;
+  assert.equal(both(edges), '1;2;5');
+  assert.equal(both(edges.map((leg) => (leg.ID === '5' ? { ...leg, durationSeconds: 10 } : leg))), '1;2;3;4');
+});
+
 test('suggestions fill the time budget and prefer more stamps over the minimum', () => {
   const route = (id, duration, matchingStampCount) => ({
     id, stampIds: [id], matchingStampCount, duration, distance: duration * 70,
