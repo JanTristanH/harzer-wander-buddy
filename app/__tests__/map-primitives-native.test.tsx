@@ -6,6 +6,7 @@ import MapView, { Marker, Polyline } from '@/components/maps/map-primitives.nati
 
 let mockMapsBlocked = false;
 const mockRecord = jest.fn();
+const mockRedraw = jest.fn();
 jest.mock('@/lib/offline-map-storage', () => ({ listOfflineMaps: async () => [] }));
 jest.mock('@/lib/preview-diagnostics', () => ({
   get isPreviewMapBlocked() { return mockMapsBlocked; },
@@ -22,7 +23,8 @@ jest.mock('react-native-maps', () => {
     __esModule: true,
     default: View,
     Marker: React.forwardRef(function MockNativeMarker(props: object, ref: unknown) {
-      return <View {...props} ref={ref} testID="native-marker" />;
+      React.useImperativeHandle(ref, () => ({ redraw: mockRedraw }));
+      return <View {...props} testID="native-marker" />;
     }),
     Polyline: View,
   };
@@ -95,6 +97,31 @@ it('enlarges the parking bitmap on selection and restores it on dismissal', asyn
   expect(image.props.style).toMatchObject({ width: 54 });
   await view.rerender(<Marker {...props} />);
   expect(view.getByTestId('native-marker').props.image).toEqual(baseImage);
+});
+
+it('keeps the normal pin on Android until the enlarged bitmap is drawn', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  const props = { coordinate, image: baseImage, pinType: 'regular' as const };
+  const bitmap = () => view.container.queryAll((node) => Boolean(node.props.source))[0];
+  const view = await render(<Marker {...props} />);
+  for (let selection = 0; selection < 2; selection++) {
+    await view.rerender(<Marker {...props} selected />);
+    const [normal, enlarged] = view.getAllByTestId('native-marker');
+    expect(normal.props.image).toEqual(baseImage);
+    expect(enlarged.props.opacity).toBe(0);
+    mockRedraw.mockClear();
+    await fireEvent(bitmap(), 'load');
+    expect(mockRedraw).toHaveBeenCalledTimes(1);
+    expect(view.getByTestId('native-marker').props.opacity).toBeUndefined();
+    expect(bitmap().props.style).toMatchObject({ width: 54 });
+    await view.rerender(<Marker {...props} />);
+    expect(view.getByTestId('native-marker').props.image).toEqual(baseImage);
+  }
+});
+
+it('never inserts a second marker on iOS', async () => {
+  const view = await render(<Marker coordinate={coordinate} image={baseImage} pinType="regular" selected />);
+  expect(view.getAllByTestId('native-marker')).toHaveLength(1);
 });
 
 // On iOS, a marker that moves its siblings makes React Native reset their native frames.
