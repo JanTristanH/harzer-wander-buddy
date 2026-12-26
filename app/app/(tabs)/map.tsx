@@ -2497,7 +2497,7 @@ export default function MapScreen() {
 
               {Platform.OS === 'web' ? searchResults : null}
             </View>
-            {isAuthenticated ? <GroupSelector testID="map-header-group-selector" /> : null}
+            {isAuthenticated ? <GroupSelector glassBackground testID="map-header-group-selector" /> : null}
           </View>
 
           <View style={styles.secondaryControlsRow} testID="map-secondary-controls-row">
