@@ -1229,7 +1229,6 @@ export default function StampsScreen() {
         <NextGoalCard
           next={nextGoal}
           isComplete={isAlbumComplete}
-          onShowList={(badgeGoal) => router.setParams({ badgeGoal })}
           onShowMap={(badgeGoal) => router.push({ pathname: '/(tabs)/map', params: { badgeGoal, goalRequest: String(Date.now()) } })}
           onOpenAlbum={() => router.push('/profile/badges')}
         />
