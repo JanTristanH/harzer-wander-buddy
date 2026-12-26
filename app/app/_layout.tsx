@@ -190,7 +190,8 @@ export default function RootLayout() {
                   <OfflineVisitStatus>
                     <BookletChoiceProvider>
                     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-                      <Stack screenOptions={{ headerShown: false }}>
+                      {/* iOS asks the native screen, not <StatusBar>, and would follow the system design. */}
+                      <Stack screenOptions={{ headerShown: false, ...(Platform.OS === 'ios' ? { statusBarStyle: 'dark' } : {}) }}>
                         <Stack.Screen name="index" />
                         <Stack.Screen name="onboarding" />
                         <Stack.Screen name="account-link" />

@@ -73,7 +73,8 @@ test('opens a clean photo view, pinches to zoom and resets on reopening', async 
 });
 
 test('shows the cached avatar while loading and offers a retry after an error or a stalled request', async () => {
-  jest.useFakeTimers();
+  // Faking these would let React Native's StatusBar hang Jest on Node 22, see login-screen.test.tsx.
+  jest.useFakeTimers({ doNotFake: ['setImmediate', 'clearImmediate'] });
   await render(
     <ProfileImageViewer uri="/photo.jpg">
       <Text>Avatar</Text>
