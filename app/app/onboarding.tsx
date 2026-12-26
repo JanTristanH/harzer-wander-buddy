@@ -373,8 +373,10 @@ export default function OnboardingScreen() {
   const knownProfileId = matchingCurrentUserProfile?.id;
   const knownName = matchingCurrentUserProfile?.name;
   const knownPicture = knownProfileId ? matchingCurrentUserProfile?.picture ?? '' : claims?.picture ?? '';
+  const lastKnownPicture = useRef('');
   useEffect(() => {
     if (!isAuthenticated) {
+      lastKnownPicture.current = '';
       setProfileName('');
       setProfilePicture(null);
       setSelectedProfileImage(null);
@@ -385,23 +387,31 @@ export default function OnboardingScreen() {
       return;
     }
 
-    if (selectedAvatarRef.current === null) {
-      setOwnPhoto((current) => ({ image: current.image, url: knownPicture || null }));
-    }
+    const previous = lastKnownPicture.current;
+    lastKnownPicture.current = knownPicture;
+    const untouched = selectedAvatarRef.current === null;
+    // A photo kept offline was uploaded meanwhile: go on with its address instead of the copy.
+    const uploaded = isStoredPhoto(previous) && !!knownPicture && !Object.values(DEFAULT_AVATAR_PICTURES).includes(knownPicture);
+    setOwnPhoto((current) => untouched || (uploaded && current.url === previous)
+      ? { image: current.image, url: knownPicture || null } : current);
+    // Another choice that is not saved yet stays.
+    setProfilePicture((current) => untouched || (current === previous && selectedAvatarRef.current !== 'none') ? knownPicture : current);
+  }, [isAuthenticated, knownPicture, knownProfileId]);
 
+  // On its own, so that a new picture does not replace the name being typed.
+  useEffect(() => {
+    if (!isAuthenticated) return;
     setProfileName(
       getInitialProfileName(
         knownName || claims?.name || claims?.nickname || claims?.given_name || ''
       )
     );
-    setProfilePicture(knownPicture);
     setProfileSaveError(null);
   }, [
     claims?.given_name,
     claims?.name,
     claims?.nickname,
     knownName,
-    knownPicture,
     knownProfileId,
     isAuthenticated,
   ]);
@@ -520,10 +530,11 @@ export default function OnboardingScreen() {
       }
 
       const pictureChanged = hasNewSelectedImage || hasPictureChange || selectedAvatarRef.current === 'none';
+      let uploadedUrl: string | null = null;
       // Kept on this device and sent later, a new photo included.
       const saveForLater = async () => {
         if (!saveProfileForLater) throw new NetworkUnavailableError();
-        const photo = selectedProfileImage ? await profileImageToDataUri(selectedProfileImage) : null;
+        const photo = uploadedUrl ?? (selectedProfileImage ? await profileImageToDataUri(selectedProfileImage) : null);
         const picture = pictureChanged ? { picture: photo ?? nextPictureFromState } : {};
         await saveProfileForLater({ ...(hasNameChange ? { name: nextName } : {}), ...picture });
         queryClient.setQueryData<ProfileOverviewData>(queryKeys.profileOverview(claims?.sub),
@@ -553,7 +564,7 @@ export default function OnboardingScreen() {
           (pictureChanged && isStoredPhoto(nextPicture) ? storedPhotoToUpload(nextPicture) : null);
         if (newPhoto) {
           const uploadedImage = await uploadProfileImage(accessToken, newPhoto);
-          nextPicture = uploadedImage.url;
+          nextPicture = uploadedUrl = uploadedImage.url;
           uploadedOwnPhoto = newPhoto === ownPhoto.image || newPhoto.uri === ownPhoto.url;
         }
 
@@ -637,7 +648,7 @@ export default function OnboardingScreen() {
     isAuthenticated,
     logout,
     canPerformWrites,
-    ownPhoto.image,
+    ownPhoto,
     saveProfileForLater,
     sendPendingProfile,
     profileName,

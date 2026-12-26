@@ -485,6 +485,57 @@ test('without a connection an own photo is kept for later and stays selected', a
   expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: 'data:image/webp;base64,AAAA' });
 });
 
+const withProvider = () => (
+  <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
+    <OnboardingScreen />
+  </SafeAreaProvider>
+);
+const storedPhoto = 'data:image/webp;base64,AAAA';
+async function photoUploadedInBackground(view: Awaited<ReturnType<typeof renderOnboarding>>) {
+  mockAuth.canPerformWrites = true;
+  mockAuth.currentUserProfile = { ...mockProfile, picture: 'https://example.com/uploaded.png' };
+  await view.rerender(withProvider());
+}
+
+test('the photo being uploaded in the background keeps the name being typed', async () => {
+  mockAuth.currentUserProfile = { ...mockProfile, picture: storedPhoto };
+  const view = await renderOnboarding();
+  await openProfileSetup();
+  await fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), 'Halb getippt');
+  await photoUploadedInBackground(view);
+  expect(screen.getByLabelText('Dein Anzeigename').props.value).toBe('Halb getippt');
+});
+
+test('the photo being uploaded in the background keeps the figure chosen meanwhile', async () => {
+  mockAuth.currentUserProfile = { ...mockProfile, picture: storedPhoto };
+  const view = await openAvatarStep();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  await photoUploadedInBackground(view);
+  await advance();
+  expect(updateCurrentUserProfile).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ picture: DEFAULT_AVATAR_PICTURES.fox }));
+});
+
+test('a photo uploaded in the background is not uploaded again when chosen once more', async () => {
+  mockAuth.currentUserProfile = { ...mockProfile, picture: storedPhoto };
+  const view = await openAvatarStep();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  await photoUploadedInBackground(view);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  await advance();
+  expect(await screen.findByRole('button', { name: 'Ohne Standort weiter' })).toBeTruthy();
+  expect(uploadProfileImage).not.toHaveBeenCalled();
+});
+
+test('losing the connection after the upload keeps its address instead of the photo', async () => {
+  (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({ canceled: false, assets: [{ uri: 'file:/personal.jpg', fileName: 'personal.jpg', mimeType: 'image/jpeg' }] });
+  await openAvatarStep();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  jest.mocked(updateCurrentUserProfile).mockRejectedValueOnce(new TypeError('Network request failed'));
+  await advance();
+  expect(await screen.findByRole('button', { name: 'Ohne Standort weiter' })).toBeTruthy();
+  expect(mockSaveForLater).toHaveBeenLastCalledWith(expect.objectContaining({ picture: 'https://example.com/new.png' }));
+});
+
 test('returning accounts can still opt into profile setup from the plan step and keep the draft', async () => {
   mockAuth.hasCompletedOnboarding = true;
   await renderOnboarding();
