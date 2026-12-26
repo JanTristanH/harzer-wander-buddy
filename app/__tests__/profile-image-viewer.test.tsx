@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react-native';
+import { act, render, screen, fireEvent } from '@testing-library/react-native';
 import { Text, StyleSheet, PanResponder } from 'react-native';
 import { ProfileImageViewer } from '@/components/profile-image-viewer';
 const mockBuildAuthenticatedImageSource = jest.fn(
@@ -70,4 +70,28 @@ test('opens a clean photo view, pinches to zoom and resets on reopening', async 
   await fireEvent(screen.getByTestId('profile-image-gestures'), 'responderRelease', {});
   expect(StyleSheet.flatten(screen.getByTestId('full-profile-image').props.style).transform).toContainEqual({ scale: 2 });
   jest.restoreAllMocks();
+});
+
+test('shows the cached avatar while loading and offers a retry after an error or a stalled request', async () => {
+  jest.useFakeTimers();
+  await render(
+    <ProfileImageViewer uri="/photo.jpg">
+      <Text>Avatar</Text>
+    </ProfileImageViewer>
+  );
+  await fireEvent.press(screen.getByLabelText('Profilbild groß ansehen'));
+  expect(screen.getByLabelText('Profilbild wird geladen')).toBeTruthy();
+  expect(screen.getByTestId('full-profile-image').props.placeholder).toMatchObject({ uri: '/photo.jpg?w=256' });
+
+  await fireEvent(screen.getByTestId('full-profile-image'), 'error', { error: 'timeout' });
+  expect(screen.queryByLabelText('Profilbild wird geladen')).toBeNull();
+  await fireEvent.press(screen.getByText('Erneut versuchen'));
+  expect(screen.getByLabelText('Profilbild wird geladen')).toBeTruthy();
+
+  await act(async () => { jest.advanceTimersByTime(15_000); });
+  await fireEvent.press(screen.getByText('Erneut versuchen'));
+  await fireEvent(screen.getByTestId('full-profile-image'), 'load', {});
+  expect(screen.queryByLabelText('Profilbild wird geladen')).toBeNull();
+  expect(screen.queryByText('Erneut versuchen')).toBeNull();
+  jest.useRealTimers();
 });
