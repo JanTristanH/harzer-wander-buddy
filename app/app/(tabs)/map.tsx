@@ -1,3 +1,4 @@
+import { useControlGlass } from '@/components/control-glass';
 import { MapSearchResults, useKeyboardHeight } from '@/components/keyboard-viewport';
 import Svg, { Path } from 'react-native-svg';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
@@ -652,6 +653,7 @@ const ParkingMarker = React.memo(function ParkingMarker({ item, onSelect, select
 });
 
 export default function MapScreen() {
+  const glass = useControlGlass();
   const colors = useTheme();
   const styles = useStyles();
   const router = useRouter();
@@ -2458,7 +2460,8 @@ export default function MapScreen() {
           testID="map-top-controls">
           <View style={styles.primaryControlsRow} testID="map-primary-controls-row">
             <View style={styles.searchBarWrap} onLayout={({ nativeEvent }) => setSearchBarWidth(nativeEvent.layout.width)}>
-              <View style={styles.searchBar}>
+              <View style={[styles.searchBar, glass.style]}>
+                {glass.background(styles.searchBar.borderRadius)}
                 <ClearableSearchInput standalone
                   ref={searchInputRef}
                   onBlur={() => {
@@ -2503,8 +2506,9 @@ export default function MapScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={badgeGoal ? `Abzeichenziel ${badgeGoal.name} entfernen` : 'Abzeichenziel entfernen'}
                 onPress={() => chooseBadgeGoal('')}
-                style={({ pressed }) => [styles.goalChip, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.goalChip, glass.style, pressed && styles.pressed]}
                 testID="map-badge-goal-chip">
+                {glass.background(styles.goalChip.borderRadius)}
                 <Feather color={colors.app.primary} name="award" size={14} />
                 <Text numberOfLines={1} style={styles.goalChipLabel}>
                   {badgeGoal ? `Ziel: ${badgeGoal.name}` : goalAlbum.error ? 'Ziel nicht geladen' : 'Ziel wird geladen …'}
@@ -2517,8 +2521,9 @@ export default function MapScreen() {
               accessibilityLabel="Kartenansicht wählen"
               accessibilityState={{ expanded: isMapViewPickerOpen }}
               onPress={() => setIsMapViewPickerOpen(true)}
-              style={({ pressed }) => [styles.mapViewButton, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.mapViewButton, glass.style, pressed && styles.pressed]}
               testID="map-view-button">
+              {glass.background(styles.mapViewButton.borderRadius)}
               <Feather color={colors.app.text} name="layers" size={16} />
             </Pressable>
             <Pressable
@@ -2526,7 +2531,8 @@ export default function MapScreen() {
               accessibilityLabel={activeFilterCount ? `Kartenfilter öffnen, ${activeFilterCount} Filter aktiv` : 'Kartenfilter öffnen'}
               accessibilityState={{ expanded: isFilterOpen }}
               onPress={() => setIsFilterOpen(true)}
-              style={({ pressed }) => [styles.filterButton, pressed && styles.pressed]}>
+              style={({ pressed }) => [styles.filterButton, glass.style, pressed && styles.pressed]}>
+              {glass.background(styles.filterButton.borderRadius)}
               <Feather color={colors.app.text} name="sliders" size={14} />
               <Text style={styles.filterButtonLabel}>Filter</Text>
               {activeFilterCount > 0 && <Text style={styles.filterBadge}>{activeFilterCount}</Text>}
@@ -2538,7 +2544,8 @@ export default function MapScreen() {
 
         {!isMapOrientationDefault ? (
           <View style={[styles.compassControl, { top: topOverlayContentOffset }]} testID="map-orientation-reset">
-            <Pressable accessibilityRole="button" accessibilityLabel="Kartenausrichtung zurücksetzen" onPress={handleResetOrientationPress} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Kartenausrichtung zurücksetzen" onPress={handleResetOrientationPress} style={({ pressed }) => [styles.zoomButton, glass.style, pressed && styles.pressed]}>
+              {glass.background(styles.zoomButton.borderRadius)}
               <Feather color={colors.ink('#2e3a2e')} name="compass" size={18} />
             </Pressable>
           </View>
@@ -2550,7 +2557,8 @@ export default function MapScreen() {
               accessibilityRole="button"
               accessibilityLabel="Offline-Karten öffnen"
               onPress={openOfflineMaps}
-              style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+              style={({ pressed }) => [styles.zoomButton, glass.style, pressed && styles.pressed]}>
+              {glass.background(styles.zoomButton.borderRadius)}
               <Feather color={colors.app.text} name="download-cloud" size={19} />
             </Pressable>
           ) : null}
@@ -2561,16 +2569,19 @@ export default function MapScreen() {
             disabled={locationState === 'loading'}
             onPress={handleLocateMePress}
             style={({ pressed }) => [
-              styles.zoomButton,
+              styles.zoomButton, glass.style,
               locationState === 'loading' && styles.disabledControl,
               pressed && styles.pressed,
             ]}>
+            {glass.background(styles.zoomButton.borderRadius)}
             <Feather color={colors.app.primary} name="crosshair" size={19} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Karte vergrößern" onPress={() => zoomBy(1)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Karte vergrößern" onPress={() => zoomBy(1)} style={({ pressed }) => [styles.zoomButton, glass.style, pressed && styles.pressed]}>
+            {glass.background(styles.zoomButton.borderRadius)}
             <Text style={styles.zoomButtonLabel}>+</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Karte verkleinern" onPress={() => zoomBy(-1)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Karte verkleinern" onPress={() => zoomBy(-1)} style={({ pressed }) => [styles.zoomButton, glass.style, pressed && styles.pressed]}>
+            {glass.background(styles.zoomButton.borderRadius)}
             <Text style={styles.zoomButtonLabel}>−</Text>
           </Pressable>
         </View>

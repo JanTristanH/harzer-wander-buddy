@@ -1,3 +1,4 @@
+import { ControlGlassProvider } from '@/components/control-glass';
 import { MotionPreference } from '@/hooks/motion-preference';
 import { MapResumeTracker } from '@/hooks/use-map-resume';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
@@ -181,6 +182,7 @@ export default function RootLayout() {
   }, [colorScheme]);
 
   return (
+    <ControlGlassProvider>
     <ThemeContext.Provider value={theme}>
     <WebSafeAreaProvider>
     <MotionPreference.Provider value={reduced}>
@@ -250,5 +252,6 @@ export default function RootLayout() {
     </MotionPreference.Provider>
     </WebSafeAreaProvider>
     </ThemeContext.Provider>
+    </ControlGlassProvider>
   );
 }
