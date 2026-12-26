@@ -1,3 +1,4 @@
+import { OnImage } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
@@ -46,7 +47,6 @@ function FlyingStamp({ index, count, elapsed }: { index: number; count: number; 
 }
 
 function ConfettiPiece({ index, elapsed, start, duration }: { index: number; elapsed: SharedValue<number>; start: number; duration: number }) {
-  const colors = useTheme();
   const styles = useStyles();
   const reduced = useReducedMotion();
   const style = useAnimatedStyle(() => {
@@ -60,7 +60,7 @@ function ConfettiPiece({ index, elapsed, start, duration }: { index: number; ela
       ],
     };
   });
-  return <Reanimated.View style={[styles.confetti, { backgroundColor: ['#d2c18f', '#8fd2a4', colors.fill('#f5f3ee')][index % 3] }, style]} />;
+  return <Reanimated.View style={[styles.confetti, { backgroundColor: ['#d2c18f', '#8fd2a4', OnImage][index % 3] }, style]} />;
 }
 
 // A scanned booklet can bring over a hundred stamps at once; more particles only cost frames.

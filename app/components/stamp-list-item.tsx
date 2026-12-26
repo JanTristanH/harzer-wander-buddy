@@ -155,7 +155,7 @@ function StampListItemComponent({
           )
         ) : (
           <LinearGradient accessible={false} colors={cardGradient(index, !!item.hasVisited)} style={[styles.cardArtwork, styles.artworkFallback]}>
-            <Feather color={colors.app.primaryStrong} name="map-pin" size={24} />
+            <Feather color="#24543c" name="map-pin" size={24} />
             <Text selectable={false} style={styles.artworkNumber}>{item.number || 'HWN'}</Text>
           </LinearGradient>
         )}
@@ -244,7 +244,8 @@ const useStyles = themedStyles((colors) => ({
     gap: 4,
   },
   artworkNumber: {
-    color: colors.app.primaryStrong,
+    // The gradient behind it is light in both designs.
+    color: '#24543c',
     fontSize: 13,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
