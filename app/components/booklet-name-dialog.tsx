@@ -8,9 +8,11 @@ import { BuddyColors, Fonts, Layout } from '@/constants/theme';
 const NAME_MAX_LENGTH = 60;
 
 /** Names a new booklet or renames an existing one. The input stays when saving fails. */
-export function BookletNameDialog({ initialName, onCancel, onSave }: {
+export function BookletNameDialog({ initialName, canBePrimary = true, onCancel, onSave }: {
   /** Set when renaming; a new booklet can also become the primary one. */
   initialName?: string;
+  /** False where a new primary booklet makes no sense, such as for a companion. */
+  canBePrimary?: boolean;
   onCancel: () => void;
   onSave: (name: string, isPrimary: boolean) => Promise<void>;
 }) {
@@ -43,7 +45,7 @@ export function BookletNameDialog({ initialName, onCancel, onSave }: {
               onChangeText={setName} placeholder="z. B. Heft mit Mia" placeholderTextColor={BuddyColors.placeholder}
               style={styles.input} value={name} />
           </View>
-          {renaming ? null : (
+          {renaming || !canBePrimary ? null : (
             <View style={styles.switchRow}>
               <View style={styles.switchText}>
                 <Text style={styles.label}>Als Primärheft verwenden</Text>

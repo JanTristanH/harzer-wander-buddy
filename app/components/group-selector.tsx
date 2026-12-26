@@ -15,7 +15,10 @@ import { FriendAvatar } from '@/components/friends-list';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { useAuth } from '@/lib/auth';
+import { AddBookletRow } from '@/components/more-booklets-entry';
+import { MAX_BOOKLETS } from '@/components/new-booklet-dialog';
 import { useHikingGroup } from '@/lib/hiking-group';
+import { GROUP_BOOKLET_PREFIX } from '@/lib/query-invalidation';
 
 export type GroupSelectorProps = {
   testID?: string;
@@ -44,6 +47,9 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
   }
 
   const selectionCount = selectedFriendIds.length;
+  // The primary booklet is not a member, but counts towards the limit.
+  const canAddBooklet = !isLoading && !isLoadingBooklets
+    && members.filter((member) => member.booklet === 'own').length + 1 < MAX_BOOKLETS;
   const buttonAccessibilityLabel =
     selectionCount === 0
       ? 'Wandergruppe auswählen'
@@ -162,6 +168,10 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
                 })}
               </ScrollView>
             )}
+
+            {canAddBooklet ? (
+              <AddBookletRow onCreated={(id) => setDraftIds((ids) => [...ids, `${GROUP_BOOKLET_PREFIX}${id}`])} />
+            ) : null}
 
             <View style={styles.actions}>
               <Pressable

@@ -21,6 +21,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { EmptyState } from '@/components/empty-state';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
 import { FriendsList } from '@/components/friends-list';
+import { CompanionBookletCard } from '@/components/more-booklets-entry';
 import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { FriendSearchModal } from '@/components/friend-search-modal';
@@ -277,25 +278,28 @@ export default function FriendsScreen() {
               style={styles.pager}
               width={pager.width}
               pages={[
-                data && data.friends.length > 0 ? (
-                  <FriendsList
-                    items={data.friends.map((friend) => ({
-                      id: friend.id,
-                      image: friend.picture,
-                      name: friend.name,
-                      onPress: () => router.push(`/profile/${encodeURIComponent(friend.id)}` as never),
-                      subtitle: `${friend.visitedCount} Stempel • ${friend.completionPercent}%`,
-                    }))}
-                  />
-                ) : (
-                  <EmptyState
-                    title="Noch keine Freunde"
-                    body="Sobald du Freunde verbunden hast, erscheinen sie hier mit ihrem Fortschritt."
-                    ctaLabel="Freunde hinzufügen"
-                    image="waitingOnBench"
-                    onCtaPress={() => setIsSearchModalVisible(true)}
-                  />
-                ),
+                <React.Fragment key="friends">
+                  {data && data.friends.length > 0 ? (
+                    <FriendsList
+                      items={data.friends.map((friend) => ({
+                        id: friend.id,
+                        image: friend.picture,
+                        name: friend.name,
+                        onPress: () => router.push(`/profile/${encodeURIComponent(friend.id)}` as never),
+                        subtitle: `${friend.visitedCount} Stempel • ${friend.completionPercent}%`,
+                      }))}
+                    />
+                  ) : (
+                    <EmptyState
+                      title="Noch keine Freunde"
+                      body="Sobald du Freunde verbunden hast, erscheinen sie hier mit ihrem Fortschritt."
+                      ctaLabel="Freunde hinzufügen"
+                      image="waitingOnBench"
+                      onCtaPress={() => setIsSearchModalVisible(true)}
+                    />
+                  )}
+                  <CompanionBookletCard />
+                </React.Fragment>,
                 data && data.incomingRequests.length > 0 ? (
                   <FriendsList
                     items={data.incomingRequests.map((request) => ({
