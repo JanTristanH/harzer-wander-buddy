@@ -535,7 +535,7 @@ function ParkingDetailContent() {
                 onRequestDistance={() => {
                   void handleRequestRouteToParking();
                 }}
-                promptText="Tippe auf den Button, um die Distanz und Höhenmeter von deinem aktuellen Standort zum Parkplatz zu berechnen."
+                promptText="Tippe auf den Button, um die Distanz zu Fuß und die Höhenmeter von deinem aktuellen Standort zum Parkplatz zu berechnen."
                 retryLabel="Erneut versuchen"
                 title="Von aktueller Position"
                 status={
@@ -562,6 +562,7 @@ function ParkingDetailContent() {
                       <Text style={styles.rowTitle}>Aktuelle Position</Text>
                       <Text style={styles.rowMeta}>
                         {formatDistanceMeters(routeToCurrentPosition.distanceMeters, routeToCurrentPosition.isStraightLine)}
+                        {routeToCurrentPosition.isStraightLine === false ? ' zu Fuß' : ''}
                         {formatElevationSummary(
                           routeToCurrentPosition.elevationGainMeters,
                           routeToCurrentPosition.elevationLossMeters
