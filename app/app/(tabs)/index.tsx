@@ -101,6 +101,7 @@ const SCANNER_BUTTON_SCROLL_IDLE_MS = 200;
 const SEARCH_CARD_DELAY_MS = 500;
 // The layout usually arrives by the first time, on a busy device by the second.
 const STICKY_SEARCH_LAYOUT_MS = [50, 150];
+const STICKY_SEARCH_SYNC_MS = 60;
 // Android sends no onScrollEndDrag for a cancelled gesture; never hide the button longer.
 const SCANNER_BUTTON_DRAG_SAFETY_MS = 1500;
 const FAST_SCROLLER_THUMB_HEIGHT = 44;
@@ -449,6 +450,32 @@ export default function StampsScreen() {
       }
     }, delay);
   }, [introHeight, isCardHiddenBySearch, selectionMode, stampRowHeight]);
+  // A shorter list, e.g. after a filter, can take the search bar out of its sticky position with a single
+  // scroll event. React Native ignores that one for touches: chips light up, but slight finger movement
+  // cancels the tap. Any further scroll event corrects it, so add one if the list has come to rest.
+  const wasSearchBarStuck = React.useRef(false);
+  const stickySyncTimeout = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncStickySearchBar = useCallback((offsetY: number) => {
+    if (Platform.OS === 'web') return;
+    const isStuck = offsetY > LIST_TOP_PADDING + introHeight;
+    const hasLeftTop = wasSearchBarStuck.current && !isStuck;
+    wasSearchBarStuck.current = isStuck;
+    if (stickySyncTimeout.current !== null) clearTimeout(stickySyncTimeout.current);
+    stickySyncTimeout.current = null;
+    if (!hasLeftTop) return;
+    const sync = () => {
+      if (isListDragging.current) {
+        stickySyncTimeout.current = setTimeout(sync, STICKY_SEARCH_SYNC_MS);
+        return;
+      }
+      stickySyncTimeout.current = null;
+      listRef.current?.scrollToOffset({ offset: offsetY >= 1 ? offsetY - 1 : offsetY + 1, animated: false });
+    };
+    stickySyncTimeout.current = setTimeout(sync, STICKY_SEARCH_SYNC_MS);
+  }, [introHeight]);
+  useEffect(() => () => {
+    if (stickySyncTimeout.current !== null) clearTimeout(stickySyncTimeout.current);
+  }, []);
   const hideFastScrollerTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const stamps = data?.stamps ?? EMPTY_STAMPS;
   const lastVisited = data?.lastVisited ?? null;
@@ -867,7 +894,7 @@ export default function StampsScreen() {
   const estimatedContentHeight =
     headerHeight + filteredStamps.length * stampRowHeight + LIST_BOTTOM_PADDING;
   const maxScrollY = Math.max(0, Math.max(contentHeight, estimatedContentHeight) - viewportHeight);
-  const hasScrollableList = filteredStamps.length > 0 && maxScrollY > 0;
+  const hasScrollableList = filteredStamps.length > 0 && maxScrollY > 1;
   const trackHeight = FAST_SCROLLER_TRACK_HEIGHT;
   const fastScrollerTopInset = LIST_TOP_PADDING + controlsHeight;
   const previewRatio =
@@ -1714,6 +1741,7 @@ export default function StampsScreen() {
           }}
           onScroll={({ nativeEvent }) => {
             listScrollY.current = nativeEvent.contentOffset.y;
+            syncStickySearchBar(nativeEvent.contentOffset.y);
             markListScrolling();
             if (!isThumbDragging) {
               updatePreviewFromOffset(nativeEvent.contentOffset.y);
@@ -1749,7 +1777,8 @@ export default function StampsScreen() {
               });
             }, 64);
           }}
-          contentContainerStyle={styles.listContent}
+          // Always one point taller than the screen, so syncStickySearchBar can scroll on large displays too.
+          contentContainerStyle={[styles.listContent, { minHeight: viewportHeight + 1 }]}
           initialNumToRender={12}
           maxToRenderPerBatch={12}
           refreshControl={

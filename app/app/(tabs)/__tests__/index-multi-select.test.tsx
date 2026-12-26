@@ -532,6 +532,29 @@ it('takes guests to login instead of enabling unauthenticated selection', async 
   expect(mockCreate).not.toHaveBeenCalled();
 });
 
+it('reports one more scroll position when the shortened list takes the search bar out of its sticky place', async () => {
+  await openScreen();
+  const list = screen.getByTestId('stamp-list');
+  const scroll = (y: number) => fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y } } });
+  const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset').mockImplementation(() => {});
+  // Leaving the top step by step needs no correction.
+  await scroll(900);
+  await scroll(150);
+  await scroll(120);
+  await act(async () => { jest.advanceTimersByTime(200); });
+  expect(scrollToOffset).not.toHaveBeenCalled();
+  // Without it, React Native keeps the touch area of the filters at the former position.
+  await scroll(900);
+  await scroll(100);
+  await act(async () => { jest.advanceTimersByTime(200); });
+  expect(scrollToOffset).toHaveBeenCalledTimes(1);
+  expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 99, animated: false });
+  await scroll(900);
+  await scroll(0);
+  await act(async () => { jest.advanceTimersByTime(200); });
+  expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 1, animated: false });
+});
+
 it('keeps the selection header and its actions outside the scrolling list', async () => {
   await openScreen();
   const list = () => screen.getByTestId('stamp-list');
