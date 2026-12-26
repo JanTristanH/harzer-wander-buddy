@@ -138,6 +138,7 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
   const offlineMap = useOfflineMapRegistry();
   const selected = selectedProp ?? props.accessibilityState?.selected ?? false;
   const innerRef = React.useRef<React.ComponentRef<typeof NativeMarker>>(null);
+  const heldRef = React.useRef<React.ComponentRef<typeof NativeMarker>>(null);
   React.useImperativeHandle(ref, () => innerRef.current as React.ComponentRef<typeof NativeMarker>);
   // Android snapshots the enlarged pin before its bitmap is decoded, which showed only the black outline.
   // Until then the normal pin stays and the enlarged one is invisible. iOS must not insert markers.
@@ -152,6 +153,7 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
       onPress={props.onPress as (() => void) | undefined}>{props.children}</OfflineMarkerEntry>;
   }
   function renderPin(selected: boolean) {
+    const pinRef = selected || !awaitsPin ? innerRef : heldRef;
     const selectedPin = selected && !!pinType;
     const showNotice = noticeBadge && (!selected || selectedPin);
     const width = selectedPin ? geometry.selectedWidth : geometry.outputWidth;
@@ -160,8 +162,9 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
       : !selected && props.children ? typeof appendOnly === 'number' ? appendOnly : geometry.outputHeight : 0;
 
     const showBitmap = () => {
-      innerRef.current?.redraw();
-      if (selectedPin) setIsPinDrawn(true);
+      pinRef.current?.redraw();
+      // The native redraw is queued; the new icon must be in place before the pin becomes visible.
+      if (selected && awaitsPin) requestAnimationFrame(() => setIsPinDrawn(true));
     };
     return (
       <NativeMarker
@@ -169,7 +172,7 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
         // Recreate only the changed native marker to discard stale child snapshots
         // when returning from a bitmap to a custom group marker with tracking off.
         key={selected ? 'selected' : 'normal'}
-        ref={selected || !awaitsPin ? innerRef : undefined}
+        ref={pinRef}
         style={appendOnly ? [props.style, appendOnlyMarkerStyle(contentHeight)] : props.style}
         accessibilityState={{ ...props.accessibilityState, selected }}
         opacity={selected && awaitsPin ? 0 : props.opacity}

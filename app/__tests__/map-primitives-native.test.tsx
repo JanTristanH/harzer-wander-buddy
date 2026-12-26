@@ -7,6 +7,7 @@ import MapView, { Marker, Polyline } from '@/components/maps/map-primitives.nati
 let mockMapsBlocked = false;
 const mockRecord = jest.fn();
 const mockRedraw = jest.fn();
+const mockMounted = jest.fn();
 jest.mock('@/lib/offline-map-storage', () => ({ listOfflineMaps: async () => [] }));
 jest.mock('@/lib/preview-diagnostics', () => ({
   get isPreviewMapBlocked() { return mockMapsBlocked; },
@@ -24,6 +25,7 @@ jest.mock('react-native-maps', () => {
     default: View,
     Marker: React.forwardRef(function MockNativeMarker(props: object, ref: unknown) {
       React.useImperativeHandle(ref, () => ({ redraw: mockRedraw }));
+      React.useEffect(() => { mockMounted(); }, []);
       return <View {...props} testID="native-marker" />;
     }),
     Polyline: View,
@@ -99,23 +101,28 @@ it('enlarges the parking bitmap on selection and restores it on dismissal', asyn
   expect(view.getByTestId('native-marker').props.image).toEqual(baseImage);
 });
 
-it('keeps the normal pin on Android until the enlarged bitmap is drawn', async () => {
+it.each(['load', 'error'])('keeps the normal pin on Android until the enlarged bitmap is drawn (%s)', async (event) => {
   jest.replaceProperty(Platform, 'OS', 'android');
+  jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback) => { callback(0); return 0; });
   const props = { coordinate, image: baseImage, pinType: 'regular' as const };
   const bitmap = () => view.container.queryAll((node) => Boolean(node.props.source))[0];
+  mockMounted.mockClear();
   const view = await render(<Marker {...props} />);
-  for (let selection = 0; selection < 2; selection++) {
+  for (let selection = 1; selection < 3; selection++) {
     await view.rerender(<Marker {...props} selected />);
     const [normal, enlarged] = view.getAllByTestId('native-marker');
     expect(normal.props.image).toEqual(baseImage);
     expect(enlarged.props.opacity).toBe(0);
     mockRedraw.mockClear();
-    await fireEvent(bitmap(), 'load');
+    await fireEvent(bitmap(), event);
     expect(mockRedraw).toHaveBeenCalledTimes(1);
     expect(view.getByTestId('native-marker').props.opacity).toBeUndefined();
     expect(bitmap().props.style).toMatchObject({ width: 54 });
+    // Neither the normal nor the enlarged pin is created again while they are exchanged.
+    expect(mockMounted).toHaveBeenCalledTimes(selection * 2);
     await view.rerender(<Marker {...props} />);
     expect(view.getByTestId('native-marker').props.image).toEqual(baseImage);
+    expect(mockMounted).toHaveBeenCalledTimes(selection * 2 + 1);
   }
 });
 
