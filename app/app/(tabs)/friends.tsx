@@ -1,3 +1,4 @@
+import { useDuoTabs } from '@/hooks/use-duo-tabs';
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -95,6 +96,7 @@ export default function FriendsScreen() {
   const scrollRef = useRef<ScrollViewInstance>(null);
   useScrollToTop(scrollRef);
   const router = useRouter();
+  const duoTabs = useDuoTabs();
   const insets = useSafeAreaInsets();
   const requireSignIn = useRequireSignInAction();
   const { accessToken, canPerformWrites, isAuthenticated, isOffline, logout } = useAuth();
@@ -112,7 +114,7 @@ export default function FriendsScreen() {
   const { setIsSearchModalVisible } = friendSearch;
   const isRefreshing = isFetching && !isPending;
   const blockingError = !data ? error : null;
-  const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom);
+  const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom, duoTabs);
 
   const activeIndex = FILTERS.indexOf(activeFilter);
   const pager = useSwipePager({
@@ -197,7 +199,7 @@ export default function FriendsScreen() {
 
   return (
     <GestureDetector gesture={pager.gesture} touchAction="pan-y">
-      <SafeAreaView edges={['top']} style={styles.safeArea}>
+      <SafeAreaView edges={duoTabs ? ['top', 'left', 'right'] : ['top']} style={styles.safeArea}>
         <BuddyBackdrop />
         <ScrollView
           ref={scrollRef}

@@ -4,6 +4,8 @@ import React from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DuoTabs } from '@/components/duo-tabs';
+import { useHasIosHinge } from '@/hooks/use-duo-tabs';
 import { FloatingBarIcon } from '@/components/floating-bar-icon';
 import { HapticTab } from '@/components/haptic-tab';
 import { FLOATING_BAR_MAX_WIDTH, getMapTabBarBottomMargin, getTabBarBottomMargin, webCenteredBar } from '@/lib/tab-bar-layout';
@@ -14,6 +16,9 @@ export default function TabLayout() {
   const { width } = useWindowDimensions();
   const barWidth = Math.min(width - 32, FLOATING_BAR_MAX_WIDTH);
   const tabBarBottomMargin = getTabBarBottomMargin(insets.bottom);
+
+  const hasIosHinge = useHasIosHinge();
+  if (hasIosHinge) return <DuoTabs />;
 
   return (
     <Tabs

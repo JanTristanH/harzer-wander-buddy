@@ -1,3 +1,4 @@
+import { useDuoTabs } from '@/hooks/use-duo-tabs';
 import { useSteadyConnectivity } from '@/lib/connectivity';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import Feather from '@expo/vector-icons/Feather';
@@ -360,8 +361,9 @@ export default function ToursTabScreen() {
   const buddyPillLayout = useRef({ x: 0, width: 0 });
   const router = useRouter();
   const requireSignIn = useRequireSignInAction();
+  const duoTabs = useDuoTabs();
   const insets = useSafeAreaInsets();
-  const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom);
+  const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom, duoTabs);
   const { width: windowWidth } = useWindowDimensions();
   const { canPerformWrites, isAuthenticated, isOffline } = useAuth();
   const { groupUserIds, selectedFriendIds } = useHikingGroup();
