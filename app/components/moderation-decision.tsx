@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 
 import { PageButton, PageCard } from '@/components/page-shell';
-import { BuddyColors } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import type { ModerationDecision, ModerationMailPreview, RestrictedProfile } from '@/lib/api';
 
 const MIN_REASON = 20;
@@ -16,6 +16,8 @@ export function ModerationDecisionForm({ confirmLabel, disabled, onCancel, onPre
   onPreview: (reason: string) => Promise<ModerationMailPreview>;
   onSubmit: (reason: string) => Promise<void>;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const [reason, setReason] = useState('');
   const [preview, setPreview] = useState<ModerationMailPreview>();
   const [loading, setLoading] = useState(false);
@@ -54,7 +56,7 @@ export function ModerationDecisionForm({ confirmLabel, disabled, onCancel, onPre
           <Text style={styles.label}>Begründung für die betroffene Person</Text>
           <TextInput accessibilityLabel="Begründung für die betroffene Person" editable={!locked} value={reason}
             onChangeText={setReason} multiline maxLength={2000} placeholder="Welcher Inhalt verstößt wogegen?"
-            placeholderTextColor={BuddyColors.placeholder} style={styles.input} />
+            placeholderTextColor={colors.buddy.placeholder} style={styles.input} />
           <Text style={styles.hint}>
             Mindestens {MIN_REASON} Zeichen. Nenne nicht, wer gemeldet hat, und übernimm keinen Text aus der Meldung.
           </Text>
@@ -84,6 +86,7 @@ export function RestrictedProfileList({ profiles, disabled, onLift }: {
   disabled: boolean;
   onLift: (profile: RestrictedProfile, reason: string) => Promise<void>;
 }) {
+  const styles = useStyles();
   const [selected, setSelected] = useState('');
   if (!profiles.length) return <Text style={styles.body}>Keine Konten gesperrt.</Text>;
   return profiles.map(profile => (
@@ -105,6 +108,8 @@ function LiftForm({ disabled, onCancel, onSubmit }: {
   onCancel: () => void;
   onSubmit: (reason: string) => Promise<void>;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   return (
@@ -112,7 +117,7 @@ function LiftForm({ disabled, onCancel, onSubmit }: {
       <Text style={styles.label}>Begründung für die Aufhebung</Text>
       <TextInput accessibilityLabel="Begründung für die Aufhebung" editable={!disabled} value={reason}
         onChangeText={setReason} multiline maxLength={2000} placeholder="Warum wird die Sperre aufgehoben?"
-        placeholderTextColor={BuddyColors.placeholder} style={styles.input} />
+        placeholderTextColor={colors.buddy.placeholder} style={styles.input} />
       <Text style={styles.hint}>
         Mindestens {MIN_REASON} Zeichen. Die Begründung wird gespeichert und steht im Datenexport der Person. Entfernte
         Inhalte werden nicht wiederhergestellt. Die Person erhält keine automatische E-Mail.
@@ -167,6 +172,7 @@ export function ModerationDecisionList({ decisions, disabled, onRetry }: {
   disabled: boolean;
   onRetry: (decision: ModerationDecision) => void;
 }) {
+  const styles = useStyles();
   if (!decisions.length) return <Text style={styles.body}>Noch keine Entscheidungen gespeichert.</Text>;
   return decisions.map(decision => {
     const retryable = ['failed', 'not_configured'].includes(decision.deliveryStatus);
@@ -185,17 +191,17 @@ export function ModerationDecisionList({ decisions, disabled, onRetry }: {
   });
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   form: { gap: 12 },
   card: { gap: 8 },
-  label: { fontSize: 13, fontWeight: '600', color: BuddyColors.titleText },
+  label: { fontSize: 13, fontWeight: '600', color: colors.buddy.titleText },
   input: {
-    color: BuddyColors.titleText, backgroundColor: BuddyColors.input, borderWidth: 1, borderRadius: 16, padding: 16,
-    borderColor: BuddyColors.inputBorderStrong, fontSize: 16, minHeight: 120, textAlignVertical: 'top',
+    color: colors.buddy.titleText, backgroundColor: colors.buddy.input, borderWidth: 1, borderRadius: 16, padding: 16,
+    borderColor: colors.buddy.inputBorderStrong, fontSize: 16, minHeight: 120, textAlignVertical: 'top',
   },
-  mail: { backgroundColor: BuddyColors.input, borderRadius: 16, padding: 16, gap: 12 },
-  subject: { fontSize: 16, lineHeight: 22, fontWeight: '700', color: BuddyColors.titleText },
-  body: { fontSize: 15, lineHeight: 23, color: BuddyColors.body },
-  hint: { fontSize: 13, lineHeight: 20, color: BuddyColors.hint },
-  error: { fontSize: 14, lineHeight: 20, color: BuddyColors.error },
-});
+  mail: { backgroundColor: colors.buddy.input, borderRadius: 16, padding: 16, gap: 12 },
+  subject: { fontSize: 16, lineHeight: 22, fontWeight: '700', color: colors.buddy.titleText },
+  body: { fontSize: 15, lineHeight: 23, color: colors.buddy.body },
+  hint: { fontSize: 13, lineHeight: 20, color: colors.buddy.hint },
+  error: { fontSize: 14, lineHeight: 20, color: colors.buddy.error },
+}));

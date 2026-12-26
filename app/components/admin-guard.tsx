@@ -1,6 +1,7 @@
+import { themedStyles } from '@/hooks/use-theme';
 import { Redirect } from 'expo-router';
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AuthGuard } from '@/components/auth-guard';
 import { BuddyBackdrop } from '@/components/page-shell';
@@ -8,6 +9,7 @@ import { SkeletonBlock } from '@/components/skeleton';
 import { useAdminAccess } from '@/lib/auth';
 
 export function AdminGuard({ children }: React.PropsWithChildren) {
+  const styles = useStyles();
   const { isAdmin, isResolved } = useAdminAccess();
 
   return (
@@ -30,7 +32,7 @@ export function AdminGuard({ children }: React.PropsWithChildren) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   centered: {
     flex: 1,
     alignItems: 'center',
@@ -41,7 +43,7 @@ const styles = StyleSheet.create({
   loadingCard: {
     width: '100%',
     maxWidth: 320,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 18,
     paddingHorizontal: 16,
     paddingVertical: 16,
@@ -52,4 +54,4 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     elevation: 3,
   },
-});
+}));

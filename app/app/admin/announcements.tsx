@@ -1,7 +1,8 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { AdminGuard } from '@/components/admin-guard';
 import { AdminScreen } from '@/components/admin-screen';
@@ -43,6 +44,8 @@ export default function AdminAnnouncementsRoute() {
 }
 
 function AdminAnnouncements() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { accessToken, canPerformWrites, isOffline } = useAuth();
@@ -156,11 +159,11 @@ function AdminAnnouncements() {
               <ChoiceRow choices={platforms} selected={platform} onSelect={setPlatform} />
               <Text style={styles.label}>Zielversion</Text>
               <Text style={styles.copy}>Installationen unter dieser Version erhalten den Hinweis.</Text>
-              <TextInput accessibilityLabel="Zielversion" maxLength={29} onChangeText={setTargetVersion} placeholder="z. B. 1.12.0" style={styles.input} value={targetVersion} />
+              <TextInput placeholderTextColor={colors.placeholder} accessibilityLabel="Zielversion" maxLength={29} onChangeText={setTargetVersion} placeholder="z. B. 1.12.0" style={styles.input} value={targetVersion} />
               {platform !== 'android' ? (
                 <>
                   <Text style={styles.label}>App-Store-Link</Text>
-                  <TextInput accessibilityLabel="App-Store-Link" autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={300} onChangeText={setIosStoreUrl} placeholder="https://apps.apple.com/…" style={styles.input} value={iosStoreUrl} />
+                  <TextInput placeholderTextColor={colors.placeholder} accessibilityLabel="App-Store-Link" autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={300} onChangeText={setIosStoreUrl} placeholder="https://apps.apple.com/…" style={styles.input} value={iosStoreUrl} />
                 </>
               ) : null}
             </>
@@ -184,6 +187,7 @@ function ChoiceRow<T extends string>({ choices, selected, onSelect }: {
   selected: T;
   onSelect: (value: T) => void;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.choices}>
       {choices.map(({ value, label }) => (
@@ -200,22 +204,22 @@ function ChoiceRow<T extends string>({ choices, selected, onSelect }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   content: { alignSelf: 'center', width: '100%', maxWidth: 660, gap: 14, padding: 20, paddingBottom: 40 },
-  title: { color: '#1e2a1e', fontSize: 28, fontWeight: '700' },
-  card: { gap: 10, padding: 16, borderRadius: 18, backgroundColor: '#ffffff' },
-  heading: { color: '#1e2a1e', fontSize: 18, fontWeight: '700' },
-  label: { color: '#1e2a1e', fontWeight: '700' },
-  copy: { color: '#445244', lineHeight: 20 },
-  error: { color: '#9b3024', lineHeight: 20 },
+  title: { color: colors.ink('#1e2a1e'), fontSize: 28, fontWeight: '700' },
+  card: { gap: 10, padding: 16, borderRadius: 18, backgroundColor: colors.fill('#ffffff') },
+  heading: { color: colors.ink('#1e2a1e'), fontSize: 18, fontWeight: '700' },
+  label: { color: colors.ink('#1e2a1e'), fontWeight: '700' },
+  copy: { color: colors.ink('#445244'), lineHeight: 20 },
+  error: { color: colors.ink('#9b3024'), lineHeight: 20 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: '#d6dfd6', borderRadius: 20, paddingHorizontal: 12 },
-  choiceActive: { backgroundColor: '#e5f1e7', borderColor: '#2e6b4b' },
-  input: { minHeight: 44, borderWidth: 1, borderColor: '#d6dfd6', borderRadius: 12, padding: 10, color: '#1e2a1e' },
+  choice: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.line('#d6dfd6'), borderRadius: 20, paddingHorizontal: 12 },
+  choiceActive: { backgroundColor: colors.fill('#e5f1e7'), borderColor: colors.line('#2e6b4b') },
+  input: { minHeight: 44, borderWidth: 1, borderColor: colors.line('#d6dfd6'), borderRadius: 12, padding: 10, color: colors.ink('#1e2a1e') },
   message: { minHeight: 92, textAlignVertical: 'top' },
-  button: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: '#2e6b4b', padding: 10 },
-  outline: { backgroundColor: '#f0f5f0' },
+  button: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.fill('#2e6b4b'), padding: 10 },
+  outline: { backgroundColor: colors.fill('#f0f5f0') },
   disabled: { opacity: 0.5 },
-  primaryText: { color: '#ffffff', fontWeight: '700' },
-  secondaryText: { color: '#2e6b4b', fontWeight: '700' },
-});
+  primaryText: { color: colors.ink('#ffffff'), fontWeight: '700' },
+  secondaryText: { color: colors.ink('#2e6b4b'), fontWeight: '700' },
+}));
