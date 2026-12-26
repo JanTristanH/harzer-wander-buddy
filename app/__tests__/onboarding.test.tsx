@@ -1,7 +1,8 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Alert, BackHandler, Platform } from 'react-native';
+import { Alert, Image, BackHandler, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { manipulateAsync } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import OnboardingScreen from '@/app/onboarding';
@@ -55,6 +56,7 @@ jest.mock('@/lib/guest-tour-suggestions', () => ({
   clearGuestTourSuggestions: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
+jest.mock('expo-image-manipulator', () => ({ manipulateAsync: jest.fn(), SaveFormat: { WEBP: 'webp', JPEG: 'jpeg' } }));
 jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(), launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-location', () => ({ getForegroundPermissionsAsync: jest.fn(), requestForegroundPermissionsAsync: jest.fn() }));
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => mockQueryClient }));
@@ -465,6 +467,22 @@ test('without a connection the name and a figure are kept for later', async () =
   expect(mockSaveForLater).toHaveBeenLastCalledWith(expect.objectContaining({ picture: '' }));
   expect(screen.getByRole('button', { name: 'Ohne Standort weiter' })).toBeTruthy();
   expect(updateCurrentUserProfile).not.toHaveBeenCalled();
+});
+
+test('without a connection an own photo is kept for later and stays selected', async () => {
+  jest.spyOn(Image, 'getSize').mockImplementation(((_uri: string, done: (width: number, height: number) => void) => done(1, 1)) as never);
+  jest.mocked(manipulateAsync).mockResolvedValue({ uri: 'file:/small.webp', width: 1, height: 1, base64: 'AAAA' });
+  (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({ canceled: false, assets: [{ uri: 'file:/personal.jpg', fileName: 'personal.jpg', mimeType: 'image/jpeg' }] });
+  mockAuth.canPerformWrites = false;
+  await openAvatarStep();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  await advance();
+  expect(await screen.findByRole('button', { name: 'Ohne Standort weiter' })).toBeTruthy();
+  expect(mockSaveForLater).toHaveBeenLastCalledWith(expect.objectContaining({ picture: 'data:image/webp;base64,AAAA' }));
+  expect(uploadProfileImage).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
+  expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: 'data:image/webp;base64,AAAA' });
 });
 
 test('returning accounts can still opt into profile setup from the plan step and keep the draft', async () => {

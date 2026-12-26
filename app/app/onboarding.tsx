@@ -45,7 +45,7 @@ import {
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { DEFAULT_AVATAR_PICTURES } from '@/lib/default-avatars';
-import type { UploadableImage } from '@/lib/image-upload';
+import { isStoredPhoto, profileImageToDataUri, storedPhotoToUpload, type UploadableImage } from '@/lib/image-upload';
 import {
   isNetworkUnavailableError,
   NetworkUnavailableError,
@@ -84,7 +84,6 @@ const STEPS = {
 type Step = keyof typeof STEPS;
 // The padding below the wording does not have to be scrolled into view.
 const WORDING_END_TOLERANCE = 48;
-const PHOTO_NEEDS_CONNECTION = 'Dein Foto lässt sich erst mit Internetverbindung hochladen. Wähle bis dahin eine Figur oder „Kein Avatar“.';
 const PROFILE_STEPS = ['name', 'avatar', 'location', 'booklet', 'friends', 'newsletter', 'done'] as const;
 
 type LoginClaims = {
@@ -468,11 +467,6 @@ export default function OnboardingScreen() {
   }, [accessToken, claims?.sub, isAuthenticated, logout, queryClient]);
 
   const handlePickProfileImage = useCallback(async () => {
-    if (!canPerformWrites) {
-      Alert.alert('Offline', 'Ein eigenes Foto kannst du hochladen, sobald du wieder online bist. Bis dahin passt vielleicht eine unserer Figuren.');
-      return;
-    }
-
     const sessionEpoch = sessionEpochRef.current;
     const result = await ImagePicker.launchImageLibraryAsync({
       allowsEditing: true,
@@ -495,7 +489,7 @@ export default function OnboardingScreen() {
     setSelectedAvatar('custom');
     setSelectedProfileImage(image);
     setOwnPhoto((current) => ({ ...current, image }));
-  }, [canPerformWrites]);
+  }, []);
 
   const handleSaveProfile = useCallback((options: SaveProfileOptions = {}): Promise<boolean> => {
     if (profileSavePromiseRef.current) {
@@ -526,18 +520,20 @@ export default function OnboardingScreen() {
       }
 
       const pictureChanged = hasNewSelectedImage || hasPictureChange || selectedAvatarRef.current === 'none';
-      // Kept on this device and sent later. Only a new photo has to wait for the connection.
+      // Kept on this device and sent later, a new photo included.
       const saveForLater = async () => {
-        if (hasNewSelectedImage && step === 'avatar') {
-          setProfileSaveError(PHOTO_NEEDS_CONNECTION);
-          return false;
-        }
-        const picture = pictureChanged && !hasNewSelectedImage ? { picture: nextPictureFromState } : {};
         if (!saveProfileForLater) throw new NetworkUnavailableError();
+        const photo = selectedProfileImage ? await profileImageToDataUri(selectedProfileImage) : null;
+        const picture = pictureChanged ? { picture: photo ?? nextPictureFromState } : {};
         await saveProfileForLater({ ...(hasNameChange ? { name: nextName } : {}), ...picture });
         queryClient.setQueryData<ProfileOverviewData>(queryKeys.profileOverview(claims?.sub),
           (overview) => overview ? { ...overview, name: nextName, ...picture } : overview);
         setProfileName(nextName);
+        if (photo) {
+          setProfilePicture(photo);
+          setSelectedProfileImage(null);
+          setOwnPhoto({ image: null, url: photo });
+        }
         return true;
       };
 
@@ -552,10 +548,13 @@ export default function OnboardingScreen() {
         let nextPicture = nextPictureFromState;
 
         let uploadedOwnPhoto = false;
-        if (selectedProfileImage) {
-          const uploadedImage = await uploadProfileImage(accessToken, selectedProfileImage);
+        // A photo kept offline and chosen again still has to be uploaded.
+        const newPhoto = selectedProfileImage ??
+          (pictureChanged && isStoredPhoto(nextPicture) ? storedPhotoToUpload(nextPicture) : null);
+        if (newPhoto) {
+          const uploadedImage = await uploadProfileImage(accessToken, newPhoto);
           nextPicture = uploadedImage.url;
-          uploadedOwnPhoto = selectedProfileImage === ownPhoto.image;
+          uploadedOwnPhoto = newPhoto === ownPhoto.image || newPhoto.uri === ownPhoto.url;
         }
 
         const updatedProfile = await updateCurrentUserProfile(accessToken, {
@@ -641,7 +640,6 @@ export default function OnboardingScreen() {
     ownPhoto.image,
     saveProfileForLater,
     sendPendingProfile,
-    step,
     profileName,
     profilePicture,
     queryClient,

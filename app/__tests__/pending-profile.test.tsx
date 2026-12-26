@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import React from 'react';
 import { Alert, Pressable, Text } from 'react-native';
 
-import { fetchCurrentUserProfile, HttpStatusError, updateCurrentUserOnboardingCompleted, updateCurrentUserProfile } from '@/lib/api';
+import { fetchCurrentUserProfile, HttpStatusError, updateCurrentUserOnboardingCompleted, updateCurrentUserProfile, uploadProfileImage } from '@/lib/api';
 import { AuthProvider, useAuth } from '@/lib/auth';
 
 let mockOffline = false;
@@ -22,7 +22,7 @@ jest.mock('@/lib/api', () => {
     status: number;
     constructor(status: number, message: string) { super(message); this.status = status; }
   }
-  return { HttpStatusError, fetchCurrentUserProfile: jest.fn(), updateCurrentUserOnboardingCompleted: jest.fn(), updateCurrentUserProfile: jest.fn() };
+  return { HttpStatusError, fetchCurrentUserProfile: jest.fn(), updateCurrentUserOnboardingCompleted: jest.fn(), updateCurrentUserProfile: jest.fn(), uploadProfileImage: jest.fn() };
 });
 jest.mock('@/lib/query-client', () => ({ queryClient: { clear: jest.fn() } }));
 jest.mock('@/lib/query-persistence', () => ({ clearPersistedQueryCache: async () => {} }));
@@ -39,6 +39,7 @@ function Probe() {
     <Pressable onPress={() => later(auth.login('user', 'pw'))}><Text>Login</Text></Pressable>
     <Pressable onPress={() => later(auth.login('other', 'pw'))}><Text>Login other</Text></Pressable>
     <Pressable onPress={() => later(auth.saveProfileForLater?.({ picture: '/fox' }))}><Text>Picture</Text></Pressable>
+    <Pressable onPress={() => later(auth.saveProfileForLater?.({ picture: 'data:image/webp;base64,AAAA' }))}><Text>Photo</Text></Pressable>
     <Pressable onPress={() => auth.setCurrentUserProfile({ ...auth.currentUserProfile!, name: 'Dachs' })}><Text>Saved name online</Text></Pressable>
     <Pressable onPress={() => later(auth.sendPendingProfile?.())}><Text>Send</Text></Pressable>
     <Pressable onPress={() => later(auth.logout())}><Text>Logout</Text></Pressable>
@@ -110,6 +111,7 @@ test('a name the server refuses is dropped with a note, the onboarding stays fin
   await view.rerender(app());
   await expectState('Server/true/sent');
   expect(alert).toHaveBeenCalledTimes(1);
+  expect(alert).toHaveBeenCalledWith('Bitte Profil anpassen', expect.stringContaining('Der Name „Fuchs“ wurde nicht angenommen.'));
   // The figure was fine and is kept, the refused name is not sent again.
   expect(server.picture).toBe('/fox');
   expect(await pendingKeys()).toEqual([]);
@@ -196,4 +198,43 @@ test('several triggers at once transfer every change only once', async () => {
   await press('Send');
   expect(updateCurrentUserOnboardingCompleted).toHaveBeenCalledTimes(1);
   expect(updateCurrentUserProfile).toHaveBeenCalledTimes(1);
+});
+
+test('an own photo survives a restart and is uploaded only once, even if linking it fails first', async () => {
+  const first = await finishOffline();
+  await press('Photo');
+  await first.unmount();
+  const view = await render(app());
+  await expectState('Fuchs/true/pending');
+  expect(uploadProfileImage).not.toHaveBeenCalled();
+  jest.mocked(uploadProfileImage).mockResolvedValue({ id: 'photo', url: 'http://backend/photo' });
+  jest.mocked(updateCurrentUserProfile)
+    .mockImplementationOnce(async (_token, changes) => { Object.assign(server, changes); return null as never; })
+    .mockRejectedValueOnce(new TypeError('Network request failed'));
+  mockOffline = false;
+  await view.rerender(app());
+  await waitFor(() => expect(updateCurrentUserProfile).toHaveBeenCalledTimes(2));
+  await expectState('Fuchs/true/pending');
+  await press('Send');
+  await expectState('Fuchs/true/sent');
+  expect(uploadProfileImage).toHaveBeenCalledTimes(1);
+  expect(uploadProfileImage).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ uri: 'data:image/webp;base64,AAAA', mimeType: 'image/webp' }));
+  expect(server.picture).toBe('http://backend/photo');
+  expect(await pendingKeys()).toEqual([]);
+});
+
+test('a figure chosen while the photo is uploading wins', async () => {
+  const view = await finishOffline();
+  await press('Photo');
+  let release!: () => void;
+  jest.mocked(uploadProfileImage).mockImplementation(() => new Promise((resolve) => { release = () => resolve({ id: 'photo', url: 'http://backend/photo' }); }));
+  mockOffline = false;
+  await view.rerender(app());
+  await waitFor(() => expect(release).toBeDefined());
+  await press('Picture');
+  await act(async () => { release(); });
+  await press('Send');
+  await expectState('Fuchs/true/sent');
+  expect(server.picture).toBe('/fox');
+  expect(updateCurrentUserProfile).not.toHaveBeenCalledWith(expect.any(String), { picture: 'http://backend/photo' }, 'user');
 });

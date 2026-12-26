@@ -6,14 +6,17 @@ import {
   HttpStatusError,
   updateCurrentUserOnboardingCompleted,
   updateCurrentUserProfile,
+  uploadProfileImage,
   type CurrentUserProfileData,
 } from '@/lib/api';
 import type { AuthContextValue } from '@/lib/auth';
 import { appConfig } from '@/lib/config';
+import { isStoredPhoto, storedPhotoToUpload } from '@/lib/image-upload';
 import { registerOfflineCache } from '@/lib/offline-cache-registry';
 import { isNetworkUnavailableError, NetworkUnavailableError } from '@/lib/offline-write';
 
-/** What the onboarding collected without a connection. An empty picture means "no picture". */
+/** What the onboarding collected without a connection. An empty picture means "no
+ * picture", an own photo waits as a data URI until it can be uploaded. */
 export type PendingProfile = { name?: string; picture?: string; onboardingCompleted?: true };
 
 const RETRY_MS = 30_000;
@@ -108,17 +111,26 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
       const { onboardingCompleted } = waiting();
       if (onboardingCompleted) await updateCurrentUserOnboardingCompleted(token, true, account);
       const sent: PendingProfile = onboardingCompleted ? { onboardingCompleted } : {};
-      let refused = false;
+      const refused: string[] = [];
       // One by one, so that a refused name does not take the figure with it.
       for (const field of ['name', 'picture'] as const) {
-        const value = waiting()[field];
+        let value = waiting()[field];
         if (value === undefined) continue;
         sent[field] = value;
         try {
+          if (field === 'picture' && isStoredPhoto(value)) {
+            const photo = value;
+            const { url } = await uploadProfileImage(token, storedPhotoToUpload(photo));
+            // From here on only the link is missing, so a retry does not upload the photo again.
+            await change(account, (latest) => latest.picture === photo ? { ...latest, picture: url } : latest);
+            // Signed out or replaced by another choice during the upload.
+            if (waiting().picture !== url) continue;
+            value = sent.picture = url;
+          }
           await updateCurrentUserProfile(token, { [field]: value }, account);
         } catch (error) {
           if (!isRefused(error)) throw error;
-          refused = true;
+          refused.push(field === 'name' ? `der Name „${value}“` : 'dein Profilbild');
         }
       }
       if (isEmpty(sent)) return;
@@ -128,8 +140,9 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
       if (!saved || (onboardingCompleted && !saved.onboardingCompleted)) return;
       await change(account, (latest) => Object.fromEntries(Object.entries(latest)
         .filter(([key, value]) => sent[key as keyof PendingProfile] !== value)));
-      if (refused && isCurrent()) {
-        Alert.alert('Profil nicht übernommen', 'Dein Name oder Avatar konnte nicht gespeichert werden. Du kannst beides im Profil ändern.');
+      if (refused.length && isCurrent()) {
+        const what = refused.join(' und ');
+        Alert.alert('Bitte Profil anpassen', `${what[0].toUpperCase()}${what.slice(1)} ${refused.length > 1 ? 'wurden' : 'wurde'} nicht angenommen. Bitte ändere das im Profil. Alles andere ist gespeichert.`);
       }
     } catch {
       // Everything stays on the device; the next attempt follows with the timer or connection.
@@ -181,7 +194,9 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
       await saveProfileForLater({ onboardingCompleted: true });
     },
     setCurrentUserProfile: (next, savedPicture = false) => {
-      auth.setCurrentUserProfile(next);
+      // A photo still waiting here is only laid over the profile and must not become part of it.
+      auth.setCurrentUserProfile(next && isStoredPhoto(next.picture)
+        ? { ...next, picture: live.current.auth.currentUserProfile?.picture } : next);
       // Called after a save on the server, which is newer than what waits here. A picture that
       // was not part of that save still has to be sent.
       if (owner && next?.id === owner && (changes.name !== undefined || (savedPicture && changes.picture !== undefined))) {
