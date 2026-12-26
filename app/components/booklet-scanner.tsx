@@ -313,6 +313,8 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
 
   // Reads the photos one after another. A photo that fails does not stop the others.
   async function analyze(items = batch, kept = pages, target = 0) {
+    // A double tap must not start a second run beside the first.
+    if (scan.current) return;
     const run: ScanRun = { batch: items, pages: [], kept, stopped: false };
     scan.current = run;
     const finished: ScanState['finished'] = [];
