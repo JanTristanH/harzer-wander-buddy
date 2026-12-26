@@ -241,7 +241,7 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
           ? 'Die gespeicherte Karte lässt sich nicht öffnen. Lade sie mit Internetverbindung neu.'
           : noNetwork
             ? 'Hier ist keine Karte gespeichert. Ohne Internet siehst du nur deine geladenen Bereiche.'
-            : 'Hier ist keine Karte gespeichert. Wähle unter „Ansicht“ eine andere Karte oder lade diesen Bereich herunter.'}</OfflineMapNotice>
+            : 'Hier ist keine Karte gespeichert. Wähle über das Ebenen-Symbol eine andere Karte oder lade diesen Bereich herunter.'}</OfflineMapNotice>
       ) : null}
       <Pressable
         accessibilityRole="link"

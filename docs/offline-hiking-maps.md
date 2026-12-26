@@ -4,7 +4,7 @@ Die Apps für Android und iOS zeigen heruntergeladene Karten direkt in der Haupt
 
 ## Kartenansicht wählen
 
-Auf der Hauptkarte öffnet „Ansicht“ (neben „Filter“) die Auswahl. Sie wirkt sofort, bleibt auf dem Gerät gespeichert und gilt nur für die Hauptkarte. Tourkarten und die kleine Karte einer Stempelstelle zeigen weiter die Standardkarte oder ohne Netz die Offline-Karte.
+Auf der Hauptkarte öffnet das Ebenen-Symbol neben „Filter“ die Auswahl. Sie wirkt sofort, bleibt auf dem Gerät gespeichert und gilt nur für die Hauptkarte. Tourkarten und die kleine Karte einer Stempelstelle zeigen weiter die Standardkarte oder ohne Netz die Offline-Karte.
 
 | Ansicht | Android | iOS | Web |
 | --- | --- | --- | --- |

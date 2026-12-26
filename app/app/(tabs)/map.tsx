@@ -81,7 +81,6 @@ import { centeredPointRegion, isCoordinateInPaddedRegion, isMapViewportEmpty, ma
 import { canCreateMapVisit, getMapPrimaryActionLabel } from '@/lib/map-stamp-action';
 import {
   isNetworkUnavailableError,
-  OFFLINE_REFRESH_MESSAGE,
   requireOnlineForWrite,
 } from '@/lib/offline-write';
 import { replaceTimelineEntry, upsertTimelineEntry } from '@/lib/profile-timeline';
@@ -2292,23 +2291,6 @@ export default function MapScreen() {
     setIsGroupStampDialogVisible(true);
   }, [selectedItem]);
 
-  const [isManualRefresh, setIsManualRefresh] = useState(false);
-  const handleManualRefresh = useCallback(() => {
-    if (!isOnline) {
-      Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
-      return;
-    }
-
-    setIsManualRefresh(true);
-    void Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.stampsOverview(claims?.sub, groupUserIds),
-      }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.mapData(claims?.sub, groupUserIds) }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.profileOverview(claims?.sub) }),
-    ]).finally(() => setIsManualRefresh(false));
-  }, [claims?.sub, groupUserIds, isOnline, queryClient]);
-
   const showEmptyViewport = isMapReady && data && !isPlaceholderData &&
     !selectedItem && !selectedExternalPlace && !isSearchFocused && !isFilterOpen &&
     emptyViewport && allItems.length > 0;
@@ -2409,10 +2391,10 @@ export default function MapScreen() {
       if (Platform.OS === 'web') setMapSize({ width: layout.width, height: layout.height });
       else setScreenHeight(layout.height);
     }}>
-      {showStartupLoading || isManualRefresh ? (
+      {showStartupLoading ? (
         <View style={[styles.refreshBadge, { top: topOverlayContentOffset }]}>
           <Text style={styles.refreshBadgeText}>
-            {showStartupLoading ? 'Lade Kartenpunkte...' : 'Aktualisiere Kartenpunkte...'}
+            Lade Kartenpunkte...
           </Text>
         </View>
       ) : null}
@@ -2517,19 +2499,14 @@ export default function MapScreen() {
                 <Feather color={Design.color.muted} name="x" size={14} />
               </Pressable>
             ) : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="Karte aktualisieren" disabled={isManualRefresh} onPress={handleManualRefresh} style={({ pressed }) => [styles.quickRefreshButton, pressed && styles.pressed]}>
-              <Feather color={Design.color.ink} name="refresh-cw" size={14} />
-            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Kartenansicht wählen"
               accessibilityState={{ expanded: isMapViewPickerOpen }}
               onPress={() => setIsMapViewPickerOpen(true)}
-              style={({ pressed }) => [styles.filterButton, styles.mapViewButton, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.mapViewButton, pressed && styles.pressed]}
               testID="map-view-button">
               <Feather color={Design.color.ink} name="layers" size={16} />
-              {/* The badge goal needs the width; the icon stays. */}
-              {badgeGoalId ? null : <Text style={styles.filterButtonLabel}>Ansicht</Text>}
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -2964,7 +2941,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   primaryControlsRow: {
-    // Search results open over the refresh and filter buttons below.
+    // Search results open over the map view and filter buttons below.
     zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -3000,11 +2977,6 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 4,
   },
-  mapViewButton: {
-    width: undefined,
-    minWidth: Design.touch,
-    paddingHorizontal: 14,
-  },
   filterBadge: {
     position: 'absolute',
     top: -5,
@@ -3021,7 +2993,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
   },
-  quickRefreshButton: {
+  mapViewButton: {
     width: Design.touch,
     height: Design.touch,
     flexShrink: 0,
