@@ -103,6 +103,22 @@ test('a visit rolled back during the flight ends the animation', async () => {
   expect(highlight()).toBeNull();
 });
 
+test('a second visit rolled back while the first is still highlighted ends its flight', async () => {
+  const view = await stamp(400);
+  await wait(1600);
+  expect(highlightOpacity()).toBe(1);
+  // Both updates arrive in one render, as with the local visit queue.
+  await act(async () => {
+    reveal.show('newer', 0);
+    await view.rerender(tree(['newer', 'new', 'old']));
+  });
+  layout(400);
+  await wait(100);
+  expect(flight()).toBeTruthy();
+  await view.rerender(tree(['new', 'old']));
+  expect(flight()).toBeNull();
+});
+
 test('the server ID takes over without restarting the animation', async () => {
   const view = await stamp(400);
   await wait(450);

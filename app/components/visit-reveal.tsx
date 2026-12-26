@@ -12,8 +12,8 @@ const BADGE_SIZE = 22;
 const HIGHLIGHT_IN_MS = 160;
 const HIGHLIGHT_HOLD_MS = 1800;
 const HIGHLIGHT_OUT_MS = 500;
-// Room at the top of the screen for the success card and the offline message.
-const MESSAGE_SPACE = 200;
+// Room at the top of the screen for the success card, also with a new badge, and the offline message.
+const MESSAGE_SPACE = 260;
 const EDGE_SPACE = 24;
 // Below the middle, so that a taller card with a new badge does not hide the row either.
 const SCROLLED_ROW_POSITION = 0.62;
@@ -42,7 +42,7 @@ export function getRevealOffset({ row, content, viewport, bottomPadding }: {
   // Opening a shorter tab can leave the old offset beyond the end of the content.
   const settled = Math.min(Math.max(0, current), max);
   const rowTop = row.y - content.y;
-  const topSpace = Math.min(MESSAGE_SPACE, viewport.height * 0.4);
+  const topSpace = Math.min(MESSAGE_SPACE, viewport.height * 0.45);
   const isClear = rowTop - settled >= topSpace && rowTop + row.height - settled <= viewport.height - EDGE_SPACE;
   const offset = isClear ? settled : Math.min(max, Math.max(0, rowTop + row.height / 2 - viewport.height * SCROLLED_ROW_POSITION));
   return { current, offset };
@@ -169,7 +169,8 @@ export function useVisitReveal({ visitIds, bottomPadding = 0 }: { visitIds: read
   useEffect(() => {
     if (isPresent) wasPresent.current = true;
     else if (wasPresent.current) cancel();
-  }, [cancel, isPresent]);
+    // A new reveal can replace a present visit with another one, so `isPresent` alone may not change.
+  }, [cancel, ids, isPresent]);
 
   const isActive = ids.length > 0;
   useEffect(() => {
