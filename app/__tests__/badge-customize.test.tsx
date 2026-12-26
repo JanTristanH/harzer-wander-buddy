@@ -92,7 +92,7 @@ jest.mock('react-native-safe-area-context', () => {
   };
 });
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
-jest.mock('@/components/badge-artwork', () => ({ BadgeArtwork: () => null, ProfileAvatar: () => null }));
+jest.mock('@/components/badge-artwork', () => ({ BadgeArtwork: () => null, badgeCrownSpace: () => 0, ProfileAvatar: () => null }));
 jest.mock('@/components/badge-ui', () => {
   const React = require('react');
   const { View, Text, Pressable } = require('react-native');
