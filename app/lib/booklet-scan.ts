@@ -423,8 +423,10 @@ export function cornerBounds(points: Point[], margin = 0.015) {
 
 // `auto` marks a page count still derived from the photo, not chosen by hand.
 // `upright` marks a photo turned by hand, `corners` the pass corners marked by hand.
+// `numbered` marks a first number entered by hand or read from the photo, not just counted on.
 export type Capture = {
   uri: string; first: string; spread: boolean; auto?: boolean; upright?: boolean; aspect?: number; corners?: Point[];
+  numbered?: boolean;
 };
 export type ScanPage = { source: Capture; uri: string; aspect: number; first: number; corners: Point[]; ink: boolean[] };
 
@@ -435,13 +437,15 @@ export function nextFirst(batch: Capture[]) {
   return /^\d{1,3}$/.test(last.first) && Number(last.first) > 0 && next <= 222 ? String(next) : '';
 }
 
+// A spread at the end of the booklet has no numbered fields on its right side.
+const photoSides = (photo: Capture) => photo.spread && Number(photo.first) + 12 <= 222 ? 2 : 1;
+
 // `marked` are the pass corners on the upright photo, when marked by hand.
 export function scanPages(photo: Capture, pixels: PhotoPixels, uri: string, marked?: Point[]): ScanPage[] {
   const first = Number(photo.first);
-  const sides = photo.spread && first + 12 <= 222 ? [0, 1] : [0];
   const found = marked ? passPages(marked, pixels.width / pixels.height, photo.spread ? 2 : 1)
     : bookletCorners(pixels, photo.spread ? 2 : 1);
-  return sides.map(side => {
+  return Array.from({ length: photoSides(photo) }, (_, side) => {
     const corners = found?.[side] ?? (photo.spread ? spreadCorners(pixels, side) : defaultCorners(0, 1));
     return { source: photo, uri, aspect: pixels.width / pixels.height, first: first + side * 12, corners, ink: detectInk(pixels, corners) };
   });
@@ -465,10 +469,32 @@ export function editCapture(batch: Capture[], index: number, patch: Partial<Capt
   const next = [...batch];
   next[index] = { ...batch[index], ...patch };
   for (let i = index + 1; i < next.length; i++) {
-    if (batch[i].first !== nextFirst([batch[i - 1]])) break;
+    if (batch[i].numbered || batch[i].first !== nextFirst([batch[i - 1]])) break;
     const first = nextFirst([next[i - 1]]);
     if (first === next[i].first) break;
     next[i] = { ...next[i], first };
   }
   return next;
+}
+
+// First numbers of all pages of the booklet.
+export const pageStarts = Array.from({ length: Math.ceil(222 / (rows * columns)) }, (_, i) => i * rows * columns + 1);
+
+// Gives a scanned page another first number. The other side of its photo and following photos
+// that were counted on from it move along, with the fields chosen so far. Pages of a photo that
+// gains or loses a side are left out, so the photo is read again.
+export function renumberPage(batch: Capture[], pages: ScanPage[], page: ScanPage, first: number) {
+  const index = batch.indexOf(page.source);
+  const next = editCapture(batch, index, { first: String(Number(page.source.first) + first - page.first), numbered: true })
+    // Counting on past the last stamp gives no number; such photos keep theirs.
+    .map((photo, i) => photo.first ? photo : batch[i]);
+  return {
+    batch: next,
+    pages: pages.flatMap(item => {
+      const source = next[batch.indexOf(item.source)];
+      if (source === item.source) return [item];
+      if (photoSides(source) !== photoSides(item.source)) return [];
+      return [{ ...item, source, first: item.first + Number(source.first) - Number(item.source.first) }];
+    }),
+  };
 }

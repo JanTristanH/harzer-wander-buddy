@@ -8,13 +8,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
 import { BuddyBackdrop, PageButton, PageShell } from '@/components/page-shell';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
-import { cropPass, loadImagePicker, readMarkedPhoto, readPhoto, readUprightPhoto, rotatePhoto } from '@/lib/booklet-photo';
+import { cropPass, loadImagePicker, readMarkedPhoto, readPageNumber, readPhoto, readUprightPhoto, rotatePhoto } from '@/lib/booklet-photo';
 import { useAuth } from '@/lib/auth';
 import { createStampings, type StampBooklet, type Stampbox, type VisitStamping } from '@/lib/api';
 import { useAuthorizedRequest, useBookletVisitsQuery, useStampsOverviewQuery } from '@/lib/queries';
 import {
   bookletPage, bookletSpread, columns, detectInk, editCapture, gridLines, indexBookletStamps, nearestCorner, nextFirst,
-  pageProjection, passGrids, passSpread, rows,
+  pageProjection, pageStarts, passGrids, passSpread, renumberPage, rows,
   scanPages, selectedStamps, turnPoints, validCorners, validPass, type Capture, type PhotoPixels, type Point, type ScanPage,
 } from '@/lib/booklet-scan';
 
@@ -105,19 +105,39 @@ function CornerCanvas({ uri, aspect, points, grids, label, onChange, onDrag }: {
   </View>;
 }
 
-function PageGrid({ page, stamps, saved, onChange }: {
+const pageRange = (first: number) => `${first}–${Math.min(222, first + 11)}`;
+
+function PageGrid({ page, stamps, saved, onChange, onPageChange }: {
   page: ScanPage; stamps: ReadonlyMap<number, Stampbox>; saved: string[]; onChange: (ink: boolean[]) => void;
+  onPageChange: (first: number) => void;
 }) {
+  const [choosing, setChoosing] = useState(false);
+  // The right side of a spread cannot be the first page of the booklet.
+  const starts = pageStarts.filter(first => first >= page.first - Number(page.source.first) + 1);
   const project = pageProjection(page.corners);
   const fields = bookletPage(stamps, page.first);
   return <>
     <View style={styles.header}>
-      <Text style={[styles.grow, styles.label]}>Nr. {page.first}–{Math.min(222, page.first + 11)}</Text>
+      <Text style={styles.label}>Nr. {pageRange(page.first)}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Andere Seite wählen" accessibilityState={{ expanded: choosing }}
+        onPress={() => setChoosing(!choosing)} style={styles.grow}>
+        <Text style={styles.link}>Seite ändern</Text>
+      </Pressable>
       {[true, false].map(value => <Pressable key={String(value)} accessibilityRole="button"
         onPress={() => onChange(page.ink.map(() => value))}>
         <Text style={styles.link}>{value ? 'Alle' : 'Keine'}</Text>
       </Pressable>)}
     </View>
+    {choosing && <>
+      <Text style={styles.copy}>Welche Nummern stehen auf dieser Seite? Deine Auswahl bleibt auf den Feldern.</Text>
+      <View style={styles.starts}>
+        {starts.map(first => <Pressable key={first} accessibilityRole="button" accessibilityLabel={`Nr. ${pageRange(first)}`}
+          accessibilityState={{ selected: first === page.first }} style={[styles.start, first === page.first && styles.startActive]}
+          onPress={() => { setChoosing(false); if (first !== page.first) onPageChange(first); }}>
+          <Text style={styles.startLabel}>{pageRange(first)}</Text>
+        </Pressable>)}
+      </View>
+    </>}
     <View style={styles.grid}>
       {fields.map((s, i) => {
         const known = s && (s.hasVisited || saved.includes(s.ID));
@@ -262,16 +282,16 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     }
   }
 
-  async function analyze() {
+  async function analyze(items = batch, kept = pages, target = 0) {
     const results: ScanPage[] = [];
     let number = 0;
     setMessage('');
-    let current = batch;
+    let current = items;
     try {
       for (let i = 0; i < current.length; i++) {
         let capture = current[i];
         number = i + 1;
-        const previous = pages.filter(item => item.source === capture);
+        const previous = kept.filter(item => item.source === capture);
         if (previous.length) {
           results.push(...previous);
           continue;
@@ -291,11 +311,21 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
             capture = current[i];
           }
         }
-        results.push(...scanPages(capture, photo.pixels, photo.uri, photo.corners));
+        let scanned = scanPages(capture, photo.pixels, photo.uri, photo.corners);
+        if (!capture.numbered) {
+          // An unread number keeps the counted one, which the review asks to compare.
+          const first = await readPageNumber(capture.uri, photo.turns, scanned).catch(() => null);
+          if (first) {
+            current = editCapture(current, i, { first: String(first), numbered: true });
+            capture = current[i];
+            scanned = scanPages(capture, photo.pixels, photo.uri, photo.corners);
+          }
+        }
+        results.push(...scanned);
       }
       setBatch(current);
       setPages(results);
-      go(0);
+      go(target);
     } catch {
       setMessage(`Foto ${number} konnte nicht gelesen werden. Entferne es oder nimm es erneut auf.`);
     } finally {
@@ -305,6 +335,16 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
 
   function updatePage(changes: Partial<ScanPage>) {
     setPages(items => items.map((item, i) => i === index ? { ...item, ...changes } : item));
+  }
+
+  function changePage(first: number) {
+    const next = renumberPage(batch, pages, page, first);
+    if (next.pages.length !== pages.length) {
+      void analyze(next.batch, next.pages, index);
+      return;
+    }
+    setBatch(next.batch);
+    setPages(next.pages);
   }
 
   async function align(corners: Point[]) {
@@ -466,8 +506,8 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           <Action label={batch.length ? 'Weiteres Foto aufnehmen' : 'Foto aufnehmen'} secondary={batch.length > 0} onPress={() => capture(false)} />
           <Action label="Fotos auswählen" secondary onPress={() => capture(true)} />
           {batch.length > 0 && <>
-            <Text style={styles.label}>Prüfe die erste Stempelnummer oben links</Text>
-            <Text style={styles.copy}>Wir zählen pro Einzelseite 12 Stempel weiter, pro Doppelseite 24. Tippe auf das Foto zum Vergrößern oder auf den Seitentyp zum Ändern. Liegt das Raster daneben, setze die vier Ecken des Passes.</Text>
+            <Text style={styles.label}>Erste Stempelnummer oben links</Text>
+            <Text style={styles.copy}>Beim Auswerten lesen wir sie aus dem Foto. Trägst du sie selbst ein, gilt deine Nummer. Tippe auf das Foto zum Vergrößern oder auf den Seitentyp zum Ändern. Liegt das Raster daneben, setze die vier Ecken des Passes.</Text>
             {batch.map((item, i) => <View key={i} style={styles.header}>
               <View>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} vergrößern`} onPress={() => setPreview(i)}>
@@ -490,7 +530,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
               </View>
               <TextInput accessibilityLabel={`Erste Nummer Foto ${i + 1}`} style={styles.input} value={item.first}
                 keyboardType="number-pad" maxLength={3} selectTextOnFocus placeholder="Nr."
-                onChangeText={first => setBatch(editCapture(batch, i, { first }))} />
+                onChangeText={first => setBatch(editCapture(batch, i, { first, numbered: true }))} />
               <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} entfernen`} hitSlop={6}
                 onPress={() => setBatch(batch.filter((_, j) => i !== j))}><Text style={styles.remove}>×</Text></Pressable>
             </View>)}
@@ -507,8 +547,9 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           <Action label="Neu beginnen" secondary disabled={!points.length} onPress={() => setPoints([])} />
           <Action label="Abbrechen" secondary onPress={() => { setPoints(null); setMessage(''); }} />
         </> : page ? <>
-          <Text style={styles.copy}>Tippe auf Felder, um die Auswahl zu ändern. Prüfe bei schrägen Fotos die Zuordnung.</Text>
-          <PageGrid page={page} stamps={stamps} saved={saved} onChange={ink => updatePage({ ink })} />
+          <Text style={styles.copy}>{page.source.numbered ? 'Vergleiche die Nummern mit deinem Heft.'
+            : 'Die Nummern waren im Foto nicht lesbar. Bitte prüfe, ob sie zu deinem Heft passen.'} Tippe auf Felder, um die Auswahl zu ändern.</Text>
+          <PageGrid key={index} page={page} stamps={stamps} saved={saved} onChange={ink => updatePage({ ink })} onPageChange={changePage} />
           <Pressable accessibilityRole="button" onPress={() => setPoints(page.corners)}><Text style={styles.link}>Raster ausrichten</Text></Pressable>
           <Text style={styles.copy}>{selected.length} neue Stempel im Stapel</Text>
         </> : <>
@@ -522,7 +563,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
         </>}
       </KeyboardScrollView>
       {!busy && !points && batch.length > 0 && <View style={styles.footer}>
-        {collecting ? <Action disabled={!ready} label={`${batch.length} ${batch.length === 1 ? 'Foto' : 'Fotos'} auswerten`} onPress={analyze} /> :
+        {collecting ? <Action disabled={!ready} label={`${batch.length} ${batch.length === 1 ? 'Foto' : 'Fotos'} auswerten`} onPress={() => { void analyze(); }} /> :
           <View style={styles.header}>
             <Pressable accessibilityRole="button" onPress={() => { setEditing(false); go(index - 1); }}><Text style={styles.link}>{index === 0 ? 'Fotos' : 'Zurück'}</Text></Pressable>
             <View style={styles.grow}>
@@ -619,6 +660,13 @@ const styles = StyleSheet.create({
   number: { minWidth: 32, color: '#183d2b', fontWeight: '700', fontSize: 16, lineHeight: 23, fontVariant: ['tabular-nums'] },
   hint: { color: '#697361', fontSize: 13, lineHeight: 20 },
   input: { borderWidth: 1, borderColor: '#789683', borderRadius: 12, padding: 10, width: 62, backgroundColor: 'white', fontSize: 18 },
+  starts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  start: {
+    minHeight: 48, width: '22.5%', borderRadius: 12, borderWidth: 1, borderColor: '#789683',
+    backgroundColor: 'white', alignItems: 'center', justifyContent: 'center',
+  },
+  startActive: { backgroundColor: '#e2ecdf', borderColor: '#165735', borderWidth: 2 },
+  startLabel: { color: '#183d2b', fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   grid: { aspectRatio: columns / rows, width: '100%', flexDirection: 'row', flexWrap: 'wrap' },
   field: { overflow: 'hidden', backgroundColor: '#e8e8de', width: '33.3333%', height: '25%', borderWidth: 1, borderColor: '#5558', alignItems: 'flex-start' },
   active: { backgroundColor: '#2d855d30', borderColor: '#165735', borderWidth: 3 },

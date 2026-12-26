@@ -20,6 +20,7 @@ jest.mock('expo-crypto', () => ({ randomUUID: () => `visit-${++mockUuid}` }));
 jest.mock('@/components/zoomable-photo', () => ({ ZoomablePhoto: () => null }));
 jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'View' }));
 let mockTurns = 0;
+let mockNumber: number | null = null;
 let mockMarked: unknown[] = [];
 let mockCropGate: Promise<void> = Promise.resolve();
 jest.mock('@/lib/booklet-photo', () => {
@@ -29,6 +30,7 @@ jest.mock('@/lib/booklet-photo', () => {
       launchImageLibraryAsync: async () => ({ assets: [{ uri: 'photo', width: 3, height: 4 }] }),
     }),
     readPhoto,
+    readPageNumber: async () => mockNumber,
     rotatePhoto: async () => ({ uri: 'turned', width: 4, height: 3 }),
     cropPass: async (uri: string) => {
       await mockCropGate;
@@ -64,6 +66,7 @@ beforeEach(() => {
   mockCreate.mockReset().mockResolvedValue({});
   mockUuid = 0;
   mockTurns = 0;
+  mockNumber = null;
   mockMarked = [];
   mockCropGate = Promise.resolve();
 });
@@ -87,6 +90,48 @@ test('keeps a page count chosen by hand for sideways photos', async () => {
   await fireEvent.press(screen.getByText('Doppelseite'));
   await fireEvent.press(screen.getByText('1 Foto auswerten'));
   expect(await screen.findByText('Seite 1 von 1')).toBeTruthy();
+});
+
+test('starts with the number read from the photo unless one was entered', async () => {
+  mockNumber = 193;
+  await render(<BookletScanner onClose={jest.fn()} />);
+  await fireEvent.press(screen.getByText('Fotos auswählen'));
+  await fireEvent.press(await screen.findByText('1 Foto auswerten'));
+  expect(await screen.findByText('Nr. 193–204')).toBeTruthy();
+  expect(screen.queryByText(/nicht lesbar/)).toBeNull();
+  await fireEvent.press(screen.getByText('Fotos'));
+  await fireEvent.changeText(screen.getByLabelText('Erste Nummer Foto 1'), '25');
+  await fireEvent.press(screen.getByText('1 Foto auswerten'));
+  expect(await screen.findByText('Nr. 25–36')).toBeTruthy();
+});
+
+test('corrects the page during the review and saves its stamps', async () => {
+  await render(<BookletScanner onClose={jest.fn()} />);
+  await fireEvent.press(screen.getByText('Fotos auswählen'));
+  await fireEvent.changeText(await screen.findByLabelText('Erste Nummer Foto 1'), '13');
+  await fireEvent.press(screen.getByText('1 Foto auswerten'));
+  await fireEvent.press(await screen.findByText('Alle'));
+  expect(screen.getByText('0 neue Stempel im Stapel')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Seite ändern'));
+  await fireEvent.press(screen.getByLabelText('Nr. 1–12'));
+  expect(screen.getByText('Nr. 1–12')).toBeTruthy();
+  expect(screen.getByText('2 neue Stempel im Stapel')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Zur Übersicht'));
+  await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+  expect(await screen.findByText('2 neue Stempel wurden gespeichert.')).toBeTruthy();
+});
+
+test('reads the photo again when the corrected page gives it another side', async () => {
+  mockTurns = 1;
+  await render(<BookletScanner onClose={jest.fn()} />);
+  await fireEvent.press(screen.getByText('Fotos auswählen'));
+  await fireEvent.changeText(await screen.findByLabelText('Erste Nummer Foto 1'), '217');
+  await fireEvent.press(screen.getByText('1 Foto auswerten'));
+  expect(await screen.findByText('Seite 1 von 1')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Seite ändern'));
+  await fireEvent.press(screen.getByLabelText('Nr. 193–204'));
+  expect(await screen.findByText('Seite 1 von 2')).toBeTruthy();
+  expect(screen.getByText('Nr. 193–204')).toBeTruthy();
 });
 
 test('lists each selected stamp on its own row in the review', async () => {

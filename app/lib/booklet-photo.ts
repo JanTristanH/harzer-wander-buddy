@@ -1,5 +1,6 @@
 import { toByteArray } from 'base64-js';
-import { bookletTurns, cornerBounds, cornerTurns, turnPoints, type Point } from './booklet-scan';
+import { labelArea, readFirstNumber } from './booklet-number';
+import { bookletTurns, columns, cornerBounds, cornerTurns, pageProjection, rows, turnPoints, type Point } from './booklet-scan';
 
 export const loadImagePicker = () => import('expo-image-picker');
 
@@ -60,5 +61,53 @@ export async function cropPass(uri: string, corners: Point[], aspect: number) {
     return await manipulateAsync(upright.uri, [{ crop }], { format: SaveFormat.JPEG, compress: 0.9 });
   } finally {
     if (upright.uri.startsWith('blob:')) URL.revokeObjectURL(upright.uri);
+  }
+}
+
+// Reads the printed number of the first page in the original photo, on this device. The labels are
+// too small in the reduced photo, so only their surroundings are cut out in full resolution.
+// `turns` brings the photo upright and `sides` are its pages; null if the number is not legible.
+export async function readPageNumber(uri: string, turns: number, sides: { corners: Point[]; ink: boolean[] }[]) {
+  const { ImageManipulator, SaveFormat } = await import('expo-image-manipulator');
+  const { decode } = await import('jpeg-js');
+  const context = ImageManipulator.manipulate(uri);
+  if (turns) context.rotate(turns * 90);
+  const photo = await context.renderAsync();
+  try {
+    return await readFirstNumber(sides, async (side, field) => {
+      const project = pageProjection(sides[side].corners);
+      const left = field % columns + labelArea.left;
+      const top = Math.floor(field / columns) + labelArea.top;
+      const edges = [[left, top], [left + labelArea.width, top], [left, top + labelArea.height], [left + labelArea.width, top + labelArea.height]]
+        .map(([u, v]) => project(u / columns, v / rows));
+      const x1 = Math.max(0, Math.floor(Math.min(...edges.map(p => p.x)) * photo.width) - 1);
+      const y1 = Math.max(0, Math.floor(Math.min(...edges.map(p => p.y)) * photo.height) - 1);
+      const x2 = Math.min(photo.width, Math.ceil(Math.max(...edges.map(p => p.x)) * photo.width) + 1);
+      const y2 = Math.min(photo.height, Math.ceil(Math.max(...edges.map(p => p.y)) * photo.height) + 1);
+      if (x2 - x1 < 8 || y2 - y1 < 8) return () => 0;
+      const crop = await ImageManipulator.manipulate(photo)
+        .crop({ originX: x1, originY: y1, width: x2 - x1, height: y2 - y1 }).renderAsync();
+      const file = await crop.saveAsync({ format: SaveFormat.JPEG, compress: 0.95, base64: true });
+      crop.release();
+      if (file.uri.startsWith('blob:')) URL.revokeObjectURL(file.uri);
+      if (!file.base64) return () => 0;
+      const { data, width, height } = decode(toByteArray(file.base64), { useTArray: true });
+      const light = (x: number, y: number) => {
+        const at = (Math.min(height - 1, Math.max(0, y)) * width + Math.min(width - 1, Math.max(0, x))) * 4;
+        return (data[at] * 3 + data[at + 1] * 6 + data[at + 2]) / 10;
+      };
+      return (x, y) => {
+        const px = x * photo.width - x1 - 0.5;
+        const py = y * photo.height - y1 - 0.5;
+        const ix = Math.floor(px);
+        const iy = Math.floor(py);
+        const fx = px - ix;
+        const fy = py - iy;
+        return (light(ix, iy) * (1 - fx) + light(ix + 1, iy) * fx) * (1 - fy)
+          + (light(ix, iy + 1) * (1 - fx) + light(ix + 1, iy + 1) * fx) * fy;
+      };
+    });
+  } finally {
+    photo.release();
   }
 }
