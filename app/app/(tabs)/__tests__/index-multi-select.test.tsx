@@ -120,7 +120,7 @@ it('shows only missing goal stamps and allows resetting the goal filter',async (
   expect(mockSetParams).toHaveBeenCalledWith({badgeGoal:''});
 });
 
-it('leads from the next badge goal to its missing stamps and the map', async () => {
+it('leads from the next badge goal to the badge album and the map', async () => {
   mockBadgeAlbum.mockReturnValue({ data: { entries: [{ id: 'goethe', name: 'Goethe im Harz', frame: 'goethe', required: [{ id: 'open', visited: false }, { id: 'visited', visited: true }], progress: [{ label: 'Pflichtstellen', current: 1, total: 2 }] }] } });
   await openScreen();
   const goal = within(screen.getByTestId('next-goal-card'));
@@ -131,8 +131,9 @@ it('leads from the next badge goal to its missing stamps and the map', async () 
   expect(goal.getByText('Noch 1 Stempel')).toBeTruthy();
   await fireEvent.press(goal.getByLabelText('Fehlende Stempel auf der Karte zeigen'));
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/(tabs)/map', params: { badgeGoal: 'goethe', goalRequest: expect.any(String) } });
-  await fireEvent.press(goal.getByText('Fehlende Stempel zeigen →'));
-  expect(mockSetParams).toHaveBeenCalledWith({ badgeGoal: 'goethe' });
+  await fireEvent.press(goal.getByText('Alle Abzeichen ansehen →'));
+  expect(mockPush).toHaveBeenCalledWith('/profile/badges');
+  expect(mockSetParams).not.toHaveBeenCalled();
 });
 
 it('shows missing special stamps of a badge goal', async () => {
