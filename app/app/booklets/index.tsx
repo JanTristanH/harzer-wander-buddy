@@ -1,16 +1,18 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Text } from 'react-native';
 
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
 import { MAX_BOOKLETS, NewBookletDialog } from '@/components/new-booklet-dialog';
 import { PageButton, PageShell } from '@/components/page-shell';
 import { StampBookletCard } from '@/components/stamp-booklet-card';
-import { BuddyColors } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { useStampBookletsQuery } from '@/lib/queries';
 
 export default function StampBookletsScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const { canPerformWrites, isAuthenticated } = useAuth();
   const { data: booklets, error, refetch } = useStampBookletsQuery();
@@ -33,7 +35,7 @@ export default function StampBookletsScreen() {
       )) : error ? <>
         <Text accessibilityRole="alert" style={styles.text}>Deine Hefte konnten nicht geladen werden. Prüfe deine Verbindung.</Text>
         <PageButton label="Erneut versuchen" onPress={() => { void refetch(); }} variant="secondary" />
-      </> : <ActivityIndicator accessibilityLabel="Hefte werden geladen" color={BuddyColors.icon} />}
+      </> : <ActivityIndicator accessibilityLabel="Hefte werden geladen" color={colors.buddy.icon} />}
       {booklets ? <>
         <PageButton disabled={!canPerformWrites || full} icon="plus" label="Neues Heft anlegen" variant={single ? 'secondary' : 'primary'} onPress={() => setCreating(true)} />
         {full ? <Text style={styles.text}>Du hast die Höchstzahl von {MAX_BOOKLETS} Heften erreicht.</Text>
@@ -44,6 +46,6 @@ export default function StampBookletsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  text: { color: BuddyColors.body, fontSize: 14, lineHeight: 20, textAlign: 'center' },
-});
+const useStyles = themedStyles((colors) => ({
+  text: { color: colors.buddy.body, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+}));

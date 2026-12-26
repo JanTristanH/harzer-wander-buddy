@@ -12,7 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BadgeButton, badgeStyles as s } from '@/components/badge-ui';
+import { BadgeButton, useBadgeStyles } from '@/components/badge-ui';
 import type { UploadableImage } from '@/lib/image-upload';
 import {
   photoCropLayout,
@@ -31,6 +31,7 @@ export function ProfilePhotoEditor({
   onCancel: () => void;
   onApply: (image: UploadableImage) => void;
 }) {
+  const s = useBadgeStyles();
   const { width } = useWindowDimensions();
   const side = Math.min(360, width - 48);
   const [dimensions, setDimensions] = useState<PhotoDimensions | null>(null);

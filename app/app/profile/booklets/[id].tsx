@@ -1,13 +1,13 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
 import { DetailTabs } from '@/components/detail-tabs';
 import { PageButton, PageShell } from '@/components/page-shell';
 import { bookletPercent } from '@/components/stamp-booklet-card';
-import { BuddyColors } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { HttpStatusError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useFriendBookletStampsQuery, useStampBookletsQuery, useStampsOverviewQuery, useUserProfileOverviewQuery } from '@/lib/queries';
@@ -17,6 +17,8 @@ type Filter = (typeof TABS)[number]['key'];
 
 /** A friend's booklet, read-only: which stamps it contains and which are missing. */
 export default function FriendBookletScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const { id, userId } = useLocalSearchParams<{ id?: string; userId?: string }>();
   const { isAuthenticated, isOffline } = useAuth();
@@ -64,7 +66,7 @@ export default function FriendBookletScreen() {
     const unavailable = Boolean(userId) && !booklets.data && !loading;
     return (
       <PageShell eyebrow={eyebrow} fallbackHref={fallbackHref} title={loading || unavailable ? 'Heft' : 'Heft nicht gefunden'}>
-        {loading ? <ActivityIndicator accessibilityLabel="Heft wird geladen" color={BuddyColors.icon} />
+        {loading ? <ActivityIndicator accessibilityLabel="Heft wird geladen" color={colors.buddy.icon} />
           : unavailable ? failed('Das Heft konnte nicht geladen werden.', [booklets])
             : <Text style={styles.text}>Dieses Heft gibt es nicht mehr oder es ist für dich nicht sichtbar.</Text>}
       </PageShell>
@@ -78,7 +80,7 @@ export default function FriendBookletScreen() {
         ListEmptyComponent={rows
           ? <Text style={styles.text}>{filter === 'collected' ? 'In diesem Heft ist noch kein Stempel.' : 'In diesem Heft fehlt kein Stempel.'}</Text>
           : stampsUnavailable ? failed('Die Stempel konnten nicht geladen werden.', [collected, overview])
-            : <ActivityIndicator accessibilityLabel="Stempel werden geladen" color={BuddyColors.icon} />}
+            : <ActivityIndicator accessibilityLabel="Stempel werden geladen" color={colors.buddy.icon} />}
         ListHeaderComponent={
           <View style={styles.header}>
             <Text style={styles.progress}>
@@ -97,7 +99,7 @@ export default function FriendBookletScreen() {
               onPress={() => router.push(`/stamps/${ID}` as never)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
               <Text style={[styles.number, !isCollected && styles.numberMissing]}>{number || '–'}</Text>
               <Text style={styles.name}>{name}</Text>
-              {isCollected ? <Feather color={BuddyColors.icon} name="check" size={16} /> : null}
+              {isCollected ? <Feather color={colors.buddy.icon} name="check" size={16} /> : null}
               <Text style={[styles.state, isCollected && styles.stateCollected]}>{state}</Text>
             </Pressable>
           );
@@ -108,21 +110,21 @@ export default function FriendBookletScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   fill: { flex: 1 },
   header: { gap: 14, paddingBottom: 14 },
-  progress: { color: BuddyColors.body, fontSize: 15, lineHeight: 22 },
-  text: { paddingVertical: 12, color: BuddyColors.body, fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  progress: { color: colors.buddy.body, fontSize: 15, lineHeight: 22 },
+  text: { paddingVertical: 12, color: colors.buddy.body, fontSize: 15, lineHeight: 22, textAlign: 'center' },
   failed: { gap: 8 },
   listContent: { paddingHorizontal: 28, paddingTop: 8, paddingBottom: 16 },
-  row: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: BuddyColors.border },
+  row: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.buddy.border },
   number: {
     minWidth: 40, paddingHorizontal: 6, paddingVertical: 8, overflow: 'hidden', borderRadius: 12, textAlign: 'center',
-    backgroundColor: BuddyColors.selected, color: BuddyColors.icon, fontSize: 13, fontWeight: '700',
+    backgroundColor: colors.buddy.selected, color: colors.buddy.icon, fontSize: 13, fontWeight: '700',
   },
-  numberMissing: { backgroundColor: BuddyColors.input, color: BuddyColors.hint },
-  name: { flex: 1, color: BuddyColors.titleText, fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  state: { color: BuddyColors.hint, fontSize: 13, lineHeight: 18 },
-  stateCollected: { color: BuddyColors.icon, fontWeight: '700' },
+  numberMissing: { backgroundColor: colors.buddy.input, color: colors.buddy.hint },
+  name: { flex: 1, color: colors.buddy.titleText, fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  state: { color: colors.buddy.hint, fontSize: 13, lineHeight: 18 },
+  stateCollected: { color: colors.buddy.icon, fontWeight: '700' },
   pressed: { opacity: 0.88 },
-});
+}));

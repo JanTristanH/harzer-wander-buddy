@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { BadgeArtwork } from '@/components/badge-artwork';
-import { BadgeButton, badgeStyles as s } from '@/components/badge-ui';
+import { BadgeButton, useBadgeStyles } from '@/components/badge-ui';
 import type { BadgeAlbum } from '@/lib/badge-types';
 
 export function BadgeProfileSection({
@@ -17,6 +17,7 @@ export function BadgeProfileSection({
   userId?: string;
   error?: unknown;
 }) {
+  const s = useBadgeStyles();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const size = Math.min(96, Math.floor((width - 96) / 3) - 6);

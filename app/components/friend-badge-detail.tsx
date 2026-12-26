@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { BadgeArtwork } from '@/components/badge-artwork';
-import { BadgeButton, BadgeLoadState, BadgePage, BadgeProgress, badgeStyles as s } from '@/components/badge-ui';
+import { BadgeButton, BadgeLoadState, BadgePage, BadgeProgress, useBadgeStyles } from '@/components/badge-ui';
 import { useBadgeAlbum } from '@/lib/badges';
 import { useUserProfileOverviewQuery } from '@/lib/queries';
 
@@ -11,6 +11,7 @@ import { useUserProfileOverviewQuery } from '@/lib/queries';
  * chose to show, without visits, progress or dates, so the page explains just the achievement.
  */
 export function FriendBadgeDetail({ badgeId, userId }: { badgeId: string; userId: string }) {
+  const s = useBadgeStyles();
   const router = useRouter();
   const theirs = useBadgeAlbum(userId);
   const mine = useBadgeAlbum();

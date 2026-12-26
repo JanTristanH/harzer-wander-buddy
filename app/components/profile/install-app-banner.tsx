@@ -1,7 +1,8 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import React from 'react';
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, Text, View } from 'react-native';
 
 const ANDROID_APP_INSTALL_URL =
   'https://drive.google.com/drive/folders/1nP3ASQriXBceI7KxaNph6jSPwPgcKXBy';
@@ -20,6 +21,8 @@ function isAndroidWebBrowser() {
 }
 
 export function InstallAppBanner({ visible }: { visible?: boolean }) {
+  const colors = useTheme();
+  const styles = useStyles();
   if (!SHOW_NATIVE_APP_LINK || !visible || !isAndroidWebBrowser()) {
     return null;
   }
@@ -35,17 +38,17 @@ export function InstallAppBanner({ visible }: { visible?: boolean }) {
         <Text style={styles.body}>Nutze die Android-App für die beste Erfahrung.</Text>
       </View>
       <View style={styles.cta}>
-        <Feather color="#f5f3ee" name="external-link" size={16} />
+        <Feather color={colors.ink('#f5f3ee')} name="external-link" size={16} />
       </View>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   banner: {
     minHeight: 76,
     borderRadius: 18,
-    backgroundColor: '#2e6b4b',
+    backgroundColor: colors.fill('#2e6b4b'),
     paddingHorizontal: 14,
     paddingVertical: 12,
     flexDirection: 'row',
@@ -61,7 +64,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 14,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: colors.fill('#f5f3ee'),
     overflow: 'hidden',
   },
   copy: {
@@ -70,13 +73,13 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   title: {
-    color: '#f5f3ee',
+    color: colors.ink('#f5f3ee'),
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   body: {
-    color: '#dfe9dd',
+    color: colors.ink('#dfe9dd'),
     fontSize: 13,
     lineHeight: 18,
   },
@@ -92,4 +95,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.72,
   },
-});
+}));

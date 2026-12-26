@@ -14,6 +14,7 @@ import { FriendsList } from '@/components/friends-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { type useFriendSearch } from '@/lib/use-friend-search';
 
 export function FriendSearchModal({
@@ -23,6 +24,8 @@ export function FriendSearchModal({
   search: ReturnType<typeof useFriendSearch>;
   hint?: string;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const {
     isSearchModalVisible,
@@ -69,13 +72,13 @@ export function FriendSearchModal({
                   onPress={closeSearchModal}
                   style={({ pressed }) => [styles.modalCloseButton, pressed && styles.pressed]}
                 >
-                  <Feather color={AppColors.text} name="x" size={16} />
+                  <Feather color={colors.app.text} name="x" size={16} />
                 </Pressable>
               </View>
 
               <View style={styles.searchInputShell}>
                 <View style={styles.searchInputIconWrap}>
-                  <Feather color={AppColors.textMuted} name="search" size={14} />
+                  <Feather color={colors.app.textMuted} name="search" size={14} />
                 </View>
                 <ClearableSearchInput
                   autoCapitalize="none"
@@ -83,7 +86,7 @@ export function FriendSearchModal({
                   ref={searchInputRef}
                   onChangeText={setSearchQuery}
                   placeholder="Name oder Nutzername suchen"
-                  placeholderTextColor={AppColors.textMuted}
+                  placeholderTextColor={colors.app.textMuted}
                   style={styles.searchInput}
                   value={searchQuery}
                 />
@@ -96,7 +99,7 @@ export function FriendSearchModal({
               >
                 {isSearchLoading ? (
                   <View style={styles.searchStatusWrap}>
-                    <ActivityIndicator color={AppColors.primary} size="small" />
+                    <ActivityIndicator color={colors.app.primary} size="small" />
                   </View>
                 ) : null}
 
@@ -130,7 +133,7 @@ export function FriendSearchModal({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   modalOverlay: {
     ...StyleSheet.absoluteFill,
     justifyContent: 'flex-start',
@@ -140,10 +143,10 @@ const styles = StyleSheet.create({
   searchResultsScroll: { flexGrow: 0, flexShrink: 1 },
   modalBackdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(46,58,46,0.35)',
+    backgroundColor: 'rgba(46, 58, 46, 0.35)',
   },
   modalCard: {
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 22,
     marginHorizontal: 20,
     maxHeight: '100%',
@@ -163,14 +166,14 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   modalTitle: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontFamily: Fonts.serif,
     fontSize: 20,
     lineHeight: 24,
   },
   modalCloseButton: {
     alignItems: 'center',
-    backgroundColor: '#F0E9DD',
+    backgroundColor: colors.fill('#f0e9dd'),
     borderRadius: 8,
     minHeight: Layout.touchTarget,
     justifyContent: 'center',
@@ -178,7 +181,7 @@ const styles = StyleSheet.create({
   },
   searchInputShell: {
     alignItems: 'center',
-    backgroundColor: '#F6F2EA',
+    backgroundColor: colors.fill('#f6f2ea'),
     borderRadius: 14,
     flexDirection: 'row',
     gap: 8,
@@ -194,7 +197,7 @@ const styles = StyleSheet.create({
     width: 14,
   },
   searchInput: {
-    color: AppColors.text,
+    color: colors.app.text,
     flex: 1,
     fontFamily: Fonts.sans,
     fontSize: 14,
@@ -211,11 +214,11 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
   searchStatusText: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 12,
     lineHeight: 16,
     paddingVertical: 8,
   },
   pressed: { opacity: 0.88 },
-});
+}));

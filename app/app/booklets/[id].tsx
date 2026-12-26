@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
@@ -14,7 +14,8 @@ import { RedateVisitsDialog } from '@/components/redate-visits-dialog';
 import { bookletPercent } from '@/components/stamp-booklet-card';
 import { StampBookletMap } from '@/components/stamp-booklet-map';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
-import { BuddyColors, Layout } from '@/constants/theme';
+import { Layout } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { deleteStampBooklet, deleteStamping, renameStampBooklet, setPrimaryStampBooklet, updateStampingDates, type VisitStamping } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { confirmAction } from '@/lib/confirm-action';
@@ -26,6 +27,8 @@ const TABS = [{ key: 'list', label: 'Liste' }, { key: 'map', label: 'Karte' }] a
 const visitTime = (visit: VisitStamping) => visit.visitedAt || visit.createdAt;
 
 export default function StampBookletScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const back = useBuddyBack('/booklets');
   const params = useLocalSearchParams<{ id?: string }>();
@@ -69,7 +72,7 @@ export default function StampBookletScreen() {
     const loading = !bookletsQuery.data && !bookletsQuery.error;
     return (
       <PageShell eyebrow="Meine Hefte" fallbackHref="/booklets" title={loading ? 'Heft' : 'Heft nicht gefunden'}>
-        {loading ? <ActivityIndicator accessibilityLabel="Heft wird geladen" color={BuddyColors.icon} />
+        {loading ? <ActivityIndicator accessibilityLabel="Heft wird geladen" color={colors.buddy.icon} />
           : <Text style={styles.text}>{bookletsQuery.error ? 'Das Heft konnte nicht geladen werden. Prüfe deine Verbindung.' : 'Dieses Heft gibt es nicht mehr.'}</Text>}
       </PageShell>
     );
@@ -148,7 +151,7 @@ export default function StampBookletScreen() {
           ListEmptyComponent={visits
             ? <Text style={styles.text}>In diesem Heft ist noch kein Stempel. Beim Stempeln kannst du es auswählen.</Text>
             : visitsQuery.error ? <Text accessibilityRole="alert" style={styles.text}>Die Stempel konnten nicht geladen werden. Prüfe deine Verbindung.</Text>
-              : <ActivityIndicator accessibilityLabel="Stempel werden geladen" color={BuddyColors.icon} />}
+              : <ActivityIndicator accessibilityLabel="Stempel werden geladen" color={colors.buddy.icon} />}
           ListHeaderComponent={header}
           contentContainerStyle={styles.listContent}
           data={rows}
@@ -168,11 +171,11 @@ export default function StampBookletScreen() {
                 </Pressable>
                 <Pressable accessibilityLabel={`Datum von ${name} ändern`} accessibilityRole="button" disabled={locked}
                   onPress={() => setRedating(visit)} style={[styles.icon, locked && styles.disabled]}>
-                  <Feather color={BuddyColors.icon} name="calendar" size={18} />
+                  <Feather color={colors.buddy.icon} name="calendar" size={18} />
                 </Pressable>
                 <Pressable accessibilityLabel={`Stempel ${name} löschen`} accessibilityRole="button" disabled={locked}
                   onPress={() => confirmRemoval(visit, name)} style={[styles.icon, locked && styles.disabled]}>
-                  <Feather color={BuddyColors.error} name="trash-2" size={18} />
+                  <Feather color={colors.buddy.error} name="trash-2" size={18} />
                 </Pressable>
               </View>
             );
@@ -212,6 +215,7 @@ export default function StampBookletScreen() {
 }
 
 function TextAction({ label, onPress, disabled, danger }: { label: string; onPress: () => void; disabled: boolean; danger?: boolean }) {
+  const styles = useStyles();
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [styles.textAction, disabled && styles.disabled, pressed && styles.pressed]}>
@@ -220,31 +224,31 @@ function TextAction({ label, onPress, disabled, danger }: { label: string; onPre
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   fill: { flex: 1 },
   header: { gap: 14, paddingBottom: 14 },
-  banner: { padding: 14, overflow: 'hidden', borderRadius: 16, backgroundColor: BuddyColors.secondary, color: BuddyColors.onSecondary, fontSize: 14, lineHeight: 20 },
-  stats: { flexDirection: 'row', paddingVertical: 14, borderRadius: 20, backgroundColor: BuddyColors.card },
+  banner: { padding: 14, overflow: 'hidden', borderRadius: 16, backgroundColor: colors.buddy.secondary, color: colors.buddy.onSecondary, fontSize: 14, lineHeight: 20 },
+  stats: { flexDirection: 'row', paddingVertical: 14, borderRadius: 20, backgroundColor: colors.buddy.card },
   stat: { flex: 1, alignItems: 'center', gap: 2 },
-  statValue: { color: BuddyColors.titleText, fontSize: 20, lineHeight: 26, fontWeight: '700' },
-  hint: { color: BuddyColors.hint, fontSize: 13, lineHeight: 18 },
-  text: { paddingVertical: 12, color: BuddyColors.body, fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  statValue: { color: colors.buddy.titleText, fontSize: 20, lineHeight: 26, fontWeight: '700' },
+  hint: { color: colors.buddy.hint, fontSize: 13, lineHeight: 18 },
+  text: { paddingVertical: 12, color: colors.buddy.body, fontSize: 15, lineHeight: 22, textAlign: 'center' },
   listContent: { paddingHorizontal: 28, paddingTop: 8, paddingBottom: 16 },
   mapContent: { flexGrow: 1, paddingHorizontal: 28, paddingTop: 8, paddingBottom: 16 },
   map: { flex: 1, minHeight: 300, overflow: 'hidden', borderRadius: 20 },
-  row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: BuddyColors.border },
+  row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.buddy.border },
   rowMain: { flex: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   number: {
     minWidth: 40, paddingHorizontal: 6, paddingVertical: 8, overflow: 'hidden', borderRadius: 12, textAlign: 'center',
-    backgroundColor: BuddyColors.selected, color: BuddyColors.icon, fontSize: 13, fontWeight: '700',
+    backgroundColor: colors.buddy.selected, color: colors.buddy.icon, fontSize: 13, fontWeight: '700',
   },
-  name: { color: BuddyColors.titleText, fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  name: { color: colors.buddy.titleText, fontSize: 15, lineHeight: 20, fontWeight: '600' },
   icon: { width: 40, height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
   footer: { gap: 4, paddingHorizontal: 28, paddingTop: 12, paddingBottom: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around' },
   textAction: { minHeight: Layout.touchTarget, justifyContent: 'center', paddingHorizontal: 4 },
-  textActionLabel: { color: BuddyColors.onSecondary, fontSize: 14, lineHeight: 18, fontWeight: '600' },
-  danger: { color: BuddyColors.error },
+  textActionLabel: { color: colors.buddy.onSecondary, fontSize: 14, lineHeight: 18, fontWeight: '600' },
+  danger: { color: colors.buddy.error },
   disabled: { opacity: 0.48 },
   pressed: { opacity: 0.88 },
-});
+}));

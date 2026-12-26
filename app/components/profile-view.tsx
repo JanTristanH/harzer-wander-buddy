@@ -1,5 +1,6 @@
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
-import { AppColors, BuddyColors, Layout, Radii } from '@/constants/theme';
+import { Layout, Radii } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
@@ -12,7 +13,6 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   type StyleProp,
   Switch,
   Text,
@@ -297,6 +297,7 @@ function ProfileSection({
 }: React.PropsWithChildren<{
   title: string;
 }>) {
+  const styles = useStyles();
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -314,6 +315,8 @@ function VisitRow({
   index: number;
   onPress?: (stampId: string) => void;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const disabled = !visit.stampId || !onPress;
 
   return (
@@ -328,7 +331,7 @@ function VisitRow({
         </Text>
         <Text style={styles.rowSubtitle}>{formatVisitDate(visit.visitedAt)}</Text>
       </View>
-      {!disabled ? <Feather color="#2e6b4b" name="chevron-right" size={18} /> : null}
+      {!disabled ? <Feather color={colors.ink('#2e6b4b')} name="chevron-right" size={18} /> : null}
     </Pressable>
   );
 }
@@ -344,6 +347,7 @@ function StampComparisonRow({
   profileName: string;
   onPress: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.stampCompareRow, pressed && styles.pressed]}>
       <StampArtwork
@@ -369,6 +373,7 @@ function StampComparisonRow({
 }
 
 function StampComparisonStatus({ name, visited }: { name: string; visited: boolean }) {
+  const styles = useStyles();
   const textStyle = [styles.stampCompareLabel, visited && styles.stampCompareLabelActive];
 
   return (
@@ -391,6 +396,8 @@ function SimpleStampRow({
   index: number;
   onPress: () => void;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.stampCompareRow, pressed && styles.pressed]}>
       <StampArtwork
@@ -407,7 +414,7 @@ function SimpleStampRow({
           {getTrimmedText(item.stamp.description, 'Keine Beschreibung verfügbar.')}
         </Text>
       </View>
-      <Feather color="#2e6b4b" name="chevron-right" size={18} />
+      <Feather color={colors.ink('#2e6b4b')} name="chevron-right" size={18} />
     </Pressable>
   );
 }
@@ -417,6 +424,7 @@ function SkeletonBar({ width }: { width: number | `${number}%` }) {
 }
 
 function SkeletonVisitRow() {
+  const styles = useStyles();
   return (
     <View style={styles.skeletonRow}>
       <SkeletonBlock height={54} radius={18} width={54} />
@@ -429,6 +437,7 @@ function SkeletonVisitRow() {
 }
 
 function SkeletonFriendRow() {
+  const styles = useStyles();
   return (
     <View style={styles.skeletonFriendRow}>
       <SkeletonCircle size={52} tone="muted" />
@@ -441,6 +450,7 @@ function SkeletonFriendRow() {
 }
 
 export function ProfileLoadingState({ label, onBack }: { label: string; onBack?: () => void }) {
+  const styles = useStyles();
   const avatar = useProfileAvatarLayout();
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -499,6 +509,7 @@ export function ProfileErrorState({
   body: string;
   onBack?: () => void;
 }) {
+  const styles = useStyles();
   return (
     <SafeAreaView style={styles.safeArea}>
       <BuddyBackdrop />
@@ -517,6 +528,8 @@ export function ProfileView({
   onBack,
   scrollRef,
 }: React.PropsWithChildren<{ data: ProfileViewModel; onBack?: () => void; scrollRef?: React.Ref<ScrollViewInstance> }>) {
+  const colors = useTheme();
+  const styles = useStyles();
   const badges = useBadgeAlbum(data.badgeUserId);
   const selectedFrame = badges.data?.entries.find(entry => entry.id === badges.data?.selection.frame)?.frame;
   const avatar = useProfileAvatarLayout(selectedFrame);
@@ -602,7 +615,7 @@ export function ProfileView({
             <RefreshControl
               onRefresh={data.onRefresh}
               refreshing={!!data.refreshing}
-              tintColor="#2e6b4b"
+              tintColor={colors.ink('#2e6b4b')}
             />
           ) : undefined
         }
@@ -704,7 +717,7 @@ export function ProfileView({
                         pressed && styles.pressed,
                       ]}>
                       <Feather
-                        color={actionCard.groupSelected ? '#2e6b4b' : '#f5f3ee'}
+                        color={actionCard.groupSelected ? colors.ink('#2e6b4b') : colors.ink('#f5f3ee')}
                         name={actionCard.groupSelected ? 'user-minus' : 'user-plus'}
                         size={18}
                       />
@@ -928,7 +941,7 @@ export function ProfileView({
               <SkeletonVisitRow />
             </>
           ) : (
-            <StampFilterScroll bleed={SECTION_INSET} surface={AppColors.surface}>
+            <StampFilterScroll bleed={SECTION_INSET} surface={colors.app.surface}>
               {data.stampChips.map((chip) => {
                 const active = data.activeStampChip === chip.key;
                 return (
@@ -944,7 +957,7 @@ export function ProfileView({
                       active && styles.countChipSelected,
                       pressed && styles.pressed,
                     ]}>
-                    {active ? <Feather accessible={false} name="check" size={14} color={BuddyColors.accent} /> : null}
+                    {active ? <Feather accessible={false} name="check" size={14} color={colors.buddy.accent} /> : null}
                     <Text
                       numberOfLines={1}
                       style={[
@@ -962,14 +975,14 @@ export function ProfileView({
           {!data.showDeferredSkeletons ? (
             <View style={styles.stampSearchInputShell}>
               <View style={styles.stampSearchInputIconWrap}>
-                <Feather color="#6b7a6b" name="search" size={14} />
+                <Feather color={colors.ink('#6b7a6b')} name="search" size={14} />
               </View>
               <ClearableSearchInput
                 autoCapitalize="none"
                 autoCorrect={false}
                 onChangeText={setStampSearchQuery}
                 placeholder="Stempelstelle suchen"
-                placeholderTextColor="#6b7a6b"
+                placeholderTextColor={colors.ink('#6b7a6b')}
                 style={styles.stampSearchInput}
                 value={stampSearchQuery}
               />
@@ -1041,6 +1054,7 @@ export function ProfileView({
 
         {activeTab === 'settings' ? <NewsletterConsentCard /> : null}
 
+
         {activeTab === 'settings' && hapticSettings ? (
           <ProfileSection title="Vibration">
             <View style={styles.hapticChipRow}>
@@ -1084,14 +1098,14 @@ export function ProfileView({
                   onPress={button.onPress}
                   style={({ pressed }) => [styles.footerRow, index > 0 && styles.footerRowDivider, pressed && styles.pressed]}>
                   <View style={styles.footerIcon}>
-                    <Feather color="#315B43" name={button.icon ?? 'chevron-right'} size={18} />
+                    <Feather color={colors.ink('#315b43')} name={button.icon ?? 'chevron-right'} size={18} />
                   </View>
                   <View style={styles.footerText}>
                     <Text style={styles.footerLabel}>{button.label}</Text>
                     {button.hint ? <Text style={styles.footerHint}>{button.hint}</Text> : null}
                   </View>
                   {button.badge ? <Text style={styles.noticeBadge}>{button.badge}</Text> : null}
-                  <Feather color="#8A968A" name="chevron-right" size={20} />
+                  <Feather color={colors.ink('#8a968a')} name="chevron-right" size={20} />
                 </Pressable>
               ))}
             </View>
@@ -1102,7 +1116,7 @@ export function ProfileView({
                 accessibilityLabel={button.label}
                 onPress={button.onPress}
                 style={({ pressed }) => [styles.dangerButton, pressed && styles.pressed]}>
-                <Feather color="#8A2D1F" name={button.icon ?? 'log-out'} size={18} />
+                <Feather color={colors.ink('#8a2d1f')} name={button.icon ?? 'log-out'} size={18} />
                 <Text style={styles.dangerLabel}>{button.label}</Text>
               </Pressable>
             ))}
@@ -1113,10 +1127,10 @@ export function ProfileView({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: colors.fill('#f5f3ee'),
   },
   scrollView: {
     flex: 1,
@@ -1136,11 +1150,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 24,
     gap: 12,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: colors.fill('#f5f3ee'),
   },
   errorHeader: { paddingHorizontal: 24, paddingTop: 16 },
   helperText: {
-    color: '#5f6e5f',
+    color: colors.ink('#5f6e5f'),
     fontSize: 15,
     lineHeight: 22,
     textAlign: 'center',
@@ -1164,7 +1178,7 @@ const styles = StyleSheet.create({
   },
   loadingStatCard: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: Radii.card,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -1176,14 +1190,14 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   errorTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 22,
     lineHeight: 28,
     fontWeight: '700',
     textAlign: 'center',
   },
   errorBody: {
-    color: '#6b7a6b',
+    color: colors.ink('#6b7a6b'),
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
@@ -1207,7 +1221,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerName: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 24,
     lineHeight: 30,
     fontWeight: '700',
@@ -1216,7 +1230,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   headerMeta: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -1227,14 +1241,14 @@ const styles = StyleSheet.create({
     marginTop: 4,
     backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: '#2e6b4b',
+    borderColor: colors.line('#2e6b4b'),
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 10,
   },
   editButtonLabel: {
     textAlign: 'center',
-    color: '#2e6b4b',
+    color: colors.ink('#2e6b4b'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '700',
@@ -1242,7 +1256,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   statsCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: Radii.card,
     paddingHorizontal: 14,
     paddingVertical: 14,
@@ -1261,18 +1275,18 @@ const styles = StyleSheet.create({
     height: 10,
   },
   statLabel: {
-    color: '#6b7a6b',
+    color: colors.ink('#6b7a6b'),
     fontSize: 12,
     lineHeight: 16,
   },
   statValue: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 18,
     lineHeight: 22,
     fontWeight: '700',
   },
   actionCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: Radii.card,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -1288,7 +1302,7 @@ const styles = StyleSheet.create({
     height: 6,
   },
   actionCardTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '600',
@@ -1304,8 +1318,8 @@ const styles = StyleSheet.create({
     minHeight: 52,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#2e6b4b',
-    backgroundColor: '#f5f3ee',
+    borderColor: colors.line('#2e6b4b'),
+    backgroundColor: colors.fill('#f5f3ee'),
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -1314,22 +1328,22 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   groupButtonPrimary: {
-    backgroundColor: '#2e6b4b',
+    backgroundColor: colors.fill('#2e6b4b'),
   },
   groupButtonLabel: {
-    color: '#2e6b4b',
+    color: colors.ink('#2e6b4b'),
     fontSize: 13,
     lineHeight: 16,
     textAlign: 'center',
     fontWeight: '600',
   },
   groupButtonLabelPrimary: {
-    color: '#f5f3ee',
+    color: colors.ink('#f5f3ee'),
   },
   toggleTile: {
     minHeight: 56,
     borderRadius: 14,
-    backgroundColor: '#e9e2d6',
+    backgroundColor: colors.fill('#e9e2d6'),
     paddingHorizontal: 12,
     paddingVertical: 12,
     flexDirection: 'row',
@@ -1342,26 +1356,26 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   toggleLabel: {
-    color: '#2e3a2e',
+    color: colors.ink('#2e3a2e'),
     fontSize: 13,
     lineHeight: 16,
   },
   toggleHint: {
-    color: '#6b7a6b',
+    color: colors.ink('#6b7a6b'),
     fontSize: 11,
     lineHeight: 14,
   },
   removeButton: {
     minHeight: 56,
     borderRadius: 14,
-    backgroundColor: '#c1a093',
+    backgroundColor: colors.fill('#c1a093'),
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
     paddingVertical: 12,
   },
   removeButtonLabel: {
-    color: '#2e3a2e',
+    color: colors.ink('#2e3a2e'),
     fontSize: 13,
     lineHeight: 16,
     textAlign: 'center',
@@ -1371,29 +1385,29 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 56,
     borderRadius: 14,
-    backgroundColor: '#2e6b4b',
+    backgroundColor: colors.fill('#2e6b4b'),
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
     paddingVertical: 12,
   },
   actionPrimaryButtonMuted: {
-    backgroundColor: '#e9e2d6',
+    backgroundColor: colors.fill('#e9e2d6'),
   },
   actionPrimaryButtonDisabled: {
     opacity: 0.7,
   },
   actionPrimaryLabel: {
-    color: '#f5f3ee',
+    color: colors.ink('#f5f3ee'),
     fontSize: 13,
     lineHeight: 16,
     textAlign: 'center',
   },
   actionPrimaryLabelMuted: {
-    color: '#2e3a2e',
+    color: colors.ink('#2e3a2e'),
   },
   section: {
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: Radii.card,
     paddingHorizontal: SECTION_INSET,
     paddingVertical: 12,
@@ -1405,13 +1419,13 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   sectionTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '600',
   },
   refreshHint: {
-    color: '#4d6d56',
+    color: colors.ink('#4d6d56'),
     fontSize: 13,
     lineHeight: 18,
     marginTop: -6,
@@ -1438,13 +1452,13 @@ const styles = StyleSheet.create({
     height: 34,
     width: 120,
     borderRadius: 999,
-    backgroundColor: '#ece6db',
+    backgroundColor: colors.fill('#ece6db'),
   },
   skeletonChipShort: {
     height: 34,
     width: 88,
     borderRadius: 999,
-    backgroundColor: '#ece6db',
+    backgroundColor: colors.fill('#ece6db'),
   },
   achievementRow: {
     flexDirection: 'row',
@@ -1452,19 +1466,19 @@ const styles = StyleSheet.create({
   },
   achievementCard: {
     flex: 1,
-    backgroundColor: '#f8f6f1',
+    backgroundColor: colors.fill('#f8f6f1'),
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 12,
     gap: 4,
   },
   achievementLabel: {
-    color: '#6b7a6b',
+    color: colors.ink('#6b7a6b'),
     fontSize: 12,
     lineHeight: 16,
   },
   achievementValue: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 15,
     lineHeight: 18,
     fontWeight: '600',
@@ -1473,7 +1487,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#f8f6f1',
+    backgroundColor: colors.fill('#f8f6f1'),
     borderRadius: 14,
     paddingHorizontal: 10,
     paddingVertical: 10,
@@ -1488,19 +1502,19 @@ const styles = StyleSheet.create({
     minWidth: 1,
   },
   rowTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '600',
   },
   rowSubtitle: {
-    color: '#6b7a6b',
+    color: colors.ink('#6b7a6b'),
     fontSize: 12,
     lineHeight: 16,
   },
   stampSearchInputShell: {
     alignItems: 'center',
-    backgroundColor: '#f6f2ea',
+    backgroundColor: colors.fill('#f6f2ea'),
     borderRadius: 14,
     flexDirection: 'row',
     gap: 8,
@@ -1516,14 +1530,14 @@ const styles = StyleSheet.create({
     width: 14,
   },
   stampSearchInput: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     flex: 1,
     fontSize: 12,
     lineHeight: 16,
     padding: 0,
   },
   countChip: {
-    backgroundColor: AppColors.subtle,
+    backgroundColor: colors.app.subtle,
     borderWidth: 1,
     borderColor: 'transparent',
     minHeight: Layout.touchTarget,
@@ -1537,44 +1551,44 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   countChipSelected: {
-    backgroundColor: BuddyColors.selected,
-    borderColor: BuddyColors.accent,
+    backgroundColor: colors.buddy.selected,
+    borderColor: colors.buddy.accent,
   },
   countChipSuccess: {
-    backgroundColor: '#e2eee6',
+    backgroundColor: colors.fill('#e2eee6'),
   },
   countChipSand: {
-    backgroundColor: '#f0e9dd',
+    backgroundColor: colors.fill('#f0e9dd'),
   },
   countChipRose: {
-    backgroundColor: '#caa99b',
+    backgroundColor: colors.fill('#caa99b'),
   },
   countChipBrown: {
-    backgroundColor: '#c1a093',
+    backgroundColor: colors.fill('#c1a093'),
   },
   countChipSubtle: {
-    backgroundColor: '#f6f1e8',
+    backgroundColor: colors.fill('#f6f1e8'),
   },
   countChipLabel: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
   countChipLabelActive: {
-    color: BuddyColors.titleText,
+    color: colors.buddy.titleText,
     fontWeight: '700',
   },
   countChipLabelSuccess: {
-    color: '#2e6b4b',
+    color: colors.ink('#2e6b4b'),
   },
   countChipLabelSand: {
-    color: '#7a6a4a',
+    color: colors.ink('#7a6a4a'),
   },
   countChipLabelRose: {
-    color: '#5e3a33',
+    color: colors.ink('#5e3a33'),
   },
   countChipLabelBrown: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
   },
   hapticChipRow: {
     flexDirection: 'row',
@@ -1584,31 +1598,31 @@ const styles = StyleSheet.create({
   hapticChip: {
     borderRadius: 999,
     borderWidth: 2,
-    borderColor: '#d7cfbb',
-    backgroundColor: '#f2ebde',
+    borderColor: colors.line('#d7cfbb'),
+    backgroundColor: colors.fill('#f2ebde'),
     paddingHorizontal: 14,
     paddingVertical: 9,
   },
   hapticChipActive: {
-    backgroundColor: '#e6eee4',
-    borderColor: '#2e6b4b',
+    backgroundColor: colors.fill('#e6eee4'),
+    borderColor: colors.line('#2e6b4b'),
   },
   hapticChipLabel: {
-    color: '#3d4a3d',
+    color: colors.ink('#3d4a3d'),
     fontSize: 13,
     fontWeight: '700',
   },
   hapticChipLabelActive: {
-    color: '#20291f',
+    color: colors.ink('#20291f'),
   },
   countChipLabelSubtle: {
-    color: '#7a6a4a',
+    color: colors.ink('#7a6a4a'),
   },
   stampCompareRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#f8f6f1',
+    backgroundColor: colors.fill('#f8f6f1'),
     borderRadius: 14,
     paddingHorizontal: 10,
     paddingVertical: 10,
@@ -1632,21 +1646,21 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   stampCompareLabel: {
-    color: '#6b7a6b',
+    color: colors.ink('#6b7a6b'),
     fontSize: 11,
     lineHeight: 14,
   },
   stampCompareLabelActive: {
-    color: '#2e6b4b',
+    color: colors.ink('#2e6b4b'),
     fontWeight: '600',
   },
   emptyText: {
-    color: '#6b7a6b',
+    color: colors.ink('#6b7a6b'),
     fontSize: 12,
     lineHeight: 16,
   },
   visitsHiddenText: {
-    color: BuddyColors.body,
+    color: colors.buddy.body,
     fontSize: 15,
     lineHeight: 23,
   },
@@ -1667,14 +1681,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 14,
-    backgroundColor: '#f0e9dd',
+    backgroundColor: colors.fill('#f0e9dd'),
   },
   expandListButtonTop: {
     marginTop: 0,
     marginBottom: 6,
   },
   expandListLabel: {
-    color: '#2e6b4b',
+    color: colors.ink('#2e6b4b'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
@@ -1694,7 +1708,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   footerList: {
-    backgroundColor: '#FFFFFFCC',
+    backgroundColor: colors.fill('#ffffffcc'),
     borderRadius: 24,
     overflow: 'hidden',
   },
@@ -1708,7 +1722,7 @@ const styles = StyleSheet.create({
   },
   footerRowDivider: {
     borderTopWidth: 1,
-    borderTopColor: '#E1E4D8',
+    borderTopColor: colors.line('#e1e4d8'),
   },
   footerIcon: {
     width: 36,
@@ -1716,18 +1730,18 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#DFE7D4',
+    backgroundColor: colors.fill('#dfe7d4'),
   },
   footerText: {
     flex: 1,
   },
   footerHint: {
-    color: BuddyColors.hint,
+    color: colors.buddy.hint,
     fontSize: 12,
     lineHeight: 17,
   },
   footerLabel: {
-    color: '#21382B',
+    color: colors.ink('#21382b'),
     fontSize: 15,
     lineHeight: 20,
     fontWeight: '600',
@@ -1736,7 +1750,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     borderRadius: 18,
     borderWidth: 2,
-    borderColor: '#E3C5BD',
+    borderColor: colors.line('#e3c5bd'),
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1744,7 +1758,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
   },
   dangerLabel: {
-    color: '#8A2D1F',
+    color: colors.ink('#8a2d1f'),
     fontSize: 14,
     lineHeight: 18,
     fontWeight: '700',
@@ -1752,4 +1766,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.84,
   },
-});
+}));

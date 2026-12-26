@@ -14,13 +14,15 @@ import {
   BadgeLoadState,
   BadgePage,
   BadgeProgress,
-  badgeStyles as s,
+  useBadgeStyles,
 } from '@/components/badge-ui';
 import { FriendBadgeDetail } from '@/components/friend-badge-detail';
-import { BuddyColors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { useBadgeAlbum } from '@/lib/badges';
 
 function Detail() {
+  const s = useBadgeStyles();
+  const colors = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error, refetch } = useBadgeAlbum();
   const router = useRouter();
@@ -90,7 +92,7 @@ function Detail() {
             <BadgeProgress entry={entry} />
           </View>
           {entry.note ? (
-            <View style={[s.card, { backgroundColor: BuddyColors.selected }]}>
+            <View style={[s.card, { backgroundColor: colors.buddy.selected }]}>
               <Text style={s.heading}>Digital für alle</Text>
               <Text style={s.text}>{entry.note}</Text>
             </View>

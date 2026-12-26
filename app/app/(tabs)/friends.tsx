@@ -29,6 +29,7 @@ import { useFriendSearch } from '@/lib/use-friend-search';
 import { BuddyBackdrop } from '@/components/page-shell';
 import { SwipePagerPages, usePagerChipStyles, useSwipePager } from '@/components/swipe-pager';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { acceptPendingFriendshipRequest } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useRequireSignInAction } from '@/lib/auth-actions';
@@ -63,10 +64,12 @@ function FriendFilterChip({
   onPress: () => void;
   position: SharedValue<number>;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   // The green fill follows the finger, so the active tab moves with the swipe.
   const { fill, label: text } = usePagerChipStyles(position, index, {
-    active: AppColors.background,
-    inactive: AppColors.textSecondary,
+    active: colors.app.background,
+    inactive: colors.app.textSecondary,
   });
 
   return (
@@ -87,6 +90,8 @@ function FriendFilterChip({
 }
 
 export default function FriendsScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const scrollRef = useRef<ScrollViewInstance>(null);
   useScrollToTop(scrollRef);
   const router = useRouter();
@@ -215,7 +220,7 @@ export default function FriendsScreen() {
                 })();
               }}
               refreshing={isPullRefreshing}
-              tintColor={AppColors.primary}
+              tintColor={colors.app.primary}
             />
           }
           showsVerticalScrollIndicator={false}>
@@ -353,7 +358,7 @@ export default function FriendsScreen() {
             !canPerformWrites && styles.searchButtonDisabled,
             pressed && styles.pressed,
           ]}>
-          <Feather color={AppColors.background} name="search" size={24} />
+          <Feather color={colors.app.background} name="search" size={24} />
         </Pressable>
         </View>
       ) : null}
@@ -373,10 +378,10 @@ export default function FriendsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   safeArea: {
     flex: 1,
-    backgroundColor: AppColors.background,
+    backgroundColor: colors.app.background,
   },
   content: {
     width: '100%',
@@ -387,7 +392,7 @@ const styles = StyleSheet.create({
     paddingBottom: 160,
   },
   title: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontFamily: Fonts.sans,
     fontWeight: '700',
     fontSize: 24,
@@ -412,7 +417,7 @@ const styles = StyleSheet.create({
   filterChip: {
     minHeight: Layout.touchTarget,
     justifyContent: 'center',
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -420,16 +425,16 @@ const styles = StyleSheet.create({
   },
   filterChipFill: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: AppColors.primary,
+    backgroundColor: colors.app.primary,
   },
   filterChipLabel: {
-    color: AppColors.textSecondary,
+    color: colors.app.textSecondary,
     fontFamily: Fonts.sans,
     fontSize: 12,
     lineHeight: 16,
   },
   filterChipLabelActive: {
-    color: AppColors.background,
+    color: colors.app.background,
     fontWeight: '700',
   },
   centered: {
@@ -446,7 +451,7 @@ const styles = StyleSheet.create({
   },
   loadingFriendCard: {
     alignItems: 'center',
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 18,
     flexDirection: 'row',
     gap: 12,
@@ -463,14 +468,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   helperText: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 14,
     lineHeight: 20,
     marginTop: 12,
   },
   refreshHint: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 14,
     lineHeight: 20,
@@ -481,7 +486,7 @@ const styles = StyleSheet.create({
   },
   searchButton: {
     alignItems: 'center',
-    backgroundColor: AppColors.primary,
+    backgroundColor: colors.app.primary,
     borderRadius: 18,
     height: 52,
     justifyContent: 'center',
@@ -499,4 +504,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.88,
   },
-});
+}));

@@ -1,3 +1,5 @@
+import { OnImage } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { IconSwap } from '@/components/ui/feedback';
 import Feather from '@expo/vector-icons/Feather';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
@@ -9,7 +11,6 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
   View,
   type ScrollViewInstance,
@@ -102,6 +103,8 @@ function findClosestDayKey(targetDate: Date, keys: string[]) {
 }
 
 export default function ProfileTimelineScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const params = useLocalSearchParams<{ userId?: string | string[] }>();
   const userIdParam = Array.isArray(params.userId) ? params.userId[0] : params.userId;
@@ -468,13 +471,13 @@ export default function ProfileTimelineScreen() {
                   </Text>
                   <Text style={styles.rowSubtitle}>{formatVisitDate(visit.visitedAt)}</Text>
                 </View>
-                {!disabled ? <Feather color="#2e6b4b" name="chevron-right" size={18} /> : null}
+                {!disabled ? <Feather color={colors.ink('#2e6b4b')} name="chevron-right" size={18} /> : null}
               </Pressable>
             );
           })}
         </View>
       )),
-    [accessToken, groupedTimeline, offlineUri, pendingJumpDayKey, router, scrollToDayKey]
+    [accessToken, groupedTimeline, offlineUri, pendingJumpDayKey, router, scrollToDayKey, colors, styles]
   );
 
   if (!requestedUserId) {
@@ -541,7 +544,7 @@ export default function ProfileTimelineScreen() {
                 void refetch();
               }}
               refreshing={isFetching && !isPending}
-              tintColor="#2e6b4b"
+              tintColor={colors.ink('#2e6b4b')}
             />
           }
           scrollEventThrottle={16}
@@ -574,10 +577,10 @@ export default function ProfileTimelineScreen() {
                   pressed && groupedTimeline.length > 0 && styles.pressed,
                 ]}>
                 <View style={styles.jumpButtonContent}>
-                  <Feather color="#2e6b4b" name="calendar" size={15} />
+                  <Feather color={colors.ink('#2e6b4b')} name="calendar" size={15} />
                   <Text style={styles.jumpButtonLabel}>{formatJumpDate(selectedDate)}</Text>
                 </View>
-                <IconSwap color="#2e6b4b" name={showDatePicker ? 'chevron-up' : 'chevron-down'} size={16} />
+                <IconSwap color={colors.ink('#2e6b4b')} name={showDatePicker ? 'chevron-up' : 'chevron-down'} size={16} />
               </Pressable>
               {showDatePicker ? (
                 <DateTimePicker
@@ -628,10 +631,10 @@ export default function ProfileTimelineScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f2efe8',
+    backgroundColor: colors.fill('#f2efe8'),
   },
   timelineContainer: {
     flex: 1,
@@ -646,7 +649,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   headerCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -664,18 +667,18 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 18,
     lineHeight: 22,
     fontWeight: '700',
   },
   subtitle: {
-    color: '#4d6d56',
+    color: colors.ink('#4d6d56'),
     fontSize: 12,
     lineHeight: 16,
   },
   jumpCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -687,7 +690,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   jumpTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 14,
     lineHeight: 18,
     fontWeight: '600',
@@ -695,7 +698,7 @@ const styles = StyleSheet.create({
   jumpButton: {
     minHeight: 48,
     borderRadius: 12,
-    backgroundColor: '#f0e9dd',
+    backgroundColor: colors.fill('#f0e9dd'),
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -712,18 +715,18 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   jumpButtonLabel: {
-    color: '#2e6b4b',
+    color: colors.ink('#2e6b4b'),
     fontSize: 13,
     lineHeight: 16,
     fontWeight: '600',
   },
   jumpHint: {
-    color: '#4d6d56',
+    color: colors.ink('#4d6d56'),
     fontSize: 12,
     lineHeight: 16,
   },
   daySection: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -735,7 +738,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   dayLabel: {
-    color: '#4d6d56',
+    color: colors.ink('#4d6d56'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
@@ -744,7 +747,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#f8f6f1',
+    backgroundColor: colors.fill('#f8f6f1'),
     borderRadius: 14,
     paddingHorizontal: 10,
     paddingVertical: 10,
@@ -758,31 +761,31 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 12,
-    backgroundColor: '#dde9df',
+    backgroundColor: colors.fill('#dde9df'),
   },
   rowBody: {
     flex: 1,
     minWidth: 1,
   },
   rowTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '600',
   },
   rowSubtitle: {
-    color: '#6b7a6b',
+    color: colors.ink('#6b7a6b'),
     fontSize: 12,
     lineHeight: 16,
   },
   emptyCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 14,
   },
   emptyText: {
-    color: '#6b7a6b',
+    color: colors.ink('#6b7a6b'),
     fontSize: 12,
     lineHeight: 16,
   },
@@ -806,14 +809,14 @@ const styles = StyleSheet.create({
     height: '100%',
     marginRight: 18,
     borderRadius: 999,
-    backgroundColor: 'rgba(46, 107, 75, 0.2)',
+    backgroundColor: colors.fill('rgba(46, 107, 75, 0.2)'),
   },
   fastScrollerThumb: {
     position: 'absolute',
     left: -4,
     width: 12,
     borderRadius: 999,
-    backgroundColor: '#2e6b4b',
+    backgroundColor: colors.fill('#2e6b4b'),
   },
   fastScrollerTouchArea: {
     position: 'absolute',
@@ -835,7 +838,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   fastScrollerPreviewText: {
-    color: '#f5f3ee',
+    color: OnImage,
     fontSize: 18,
     lineHeight: 24,
     fontWeight: '700',
@@ -843,4 +846,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.84,
   },
-});
+}));

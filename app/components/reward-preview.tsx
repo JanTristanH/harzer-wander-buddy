@@ -1,13 +1,17 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import { Link } from 'expo-router';
 import { BadgeArtwork, ProfileAvatar } from './badge-artwork';
 import { BadgeTitle } from './badge-title';
-import { badgeStyles as s } from './badge-ui';
+import { useBadgeStyles } from './badge-ui';
 import type { BadgeEntry } from '@/lib/badge-types';
 import { useAuth } from '@/lib/auth';
 import { physicalReward, officialLinks } from '@/lib/badge-rewards';
 export function RewardPreview({ entry }: { entry: BadgeEntry }) {
+  const s = useBadgeStyles();
+  const colors = useTheme();
+  const r = useR();
   const { currentUserProfile } = useAuth();
   const state = {
     name: currentUserProfile?.name || 'Dein Profil',
@@ -57,7 +61,7 @@ export function RewardPreview({ entry }: { entry: BadgeEntry }) {
         </Text>
       </View>
       <View accessibilityLabel="Physisches Abzeichen" style={r.physical}>
-        <Text style={[r.kicker, { color: '#786442' }]}>AUCH ZUM ANSTECKEN</Text>
+        <Text style={[r.kicker, { color: colors.ink('#786442') }]}>AUCH ZUM ANSTECKEN</Text>
         <Text style={[s.heading, { fontSize: 21 }]}>{info.heading}</Text>
         <Text style={r.body}>{info.description}</Text>
         {info.booklet ? <Text style={r.body}>{info.booklet}</Text> : null}
@@ -65,7 +69,7 @@ export function RewardPreview({ entry }: { entry: BadgeEntry }) {
           <Text
             style={[
               r.body,
-              { borderLeftWidth: 3, borderColor: '#b19b6e', paddingLeft: 12 },
+              { borderLeftWidth: 3, borderColor: colors.line('#b19b6e'), paddingLeft: 12 },
             ]}
           >
             {info.special}
@@ -83,13 +87,13 @@ export function RewardPreview({ entry }: { entry: BadgeEntry }) {
     </View>
   );
 }
-const r = StyleSheet.create({
+const useR = themedStyles((colors) => ({
   preview: {
     padding: 22,
     borderWidth: 1,
-    borderColor: '#dce2d7',
+    borderColor: colors.line('#dce2d7'),
     borderRadius: 18,
-    backgroundColor: '#f8f9f4',
+    backgroundColor: colors.fill('#f8f9f4'),
     alignItems: 'center',
     gap: 14,
   },
@@ -97,46 +101,46 @@ const r = StyleSheet.create({
     fontSize: 10,
     letterSpacing: 1.3,
     fontWeight: '700',
-    color: '#647064',
+    color: colors.ink('#647064'),
   },
   name: {
     fontSize: 25,
     fontFamily: 'serif',
     fontWeight: '700',
     textAlign: 'center',
-    color: '#20291f',
+    color: colors.ink('#20291f'),
   },
   small: {
     fontSize: 12,
     lineHeight: 19,
-    color: '#647064',
+    color: colors.ink('#647064'),
     textAlign: 'center',
   },
   physical: {
     padding: 20,
     borderWidth: 1,
-    borderColor: '#dfd6be',
+    borderColor: colors.line('#dfd6be'),
     borderRadius: 18,
-    backgroundColor: '#eee9db',
+    backgroundColor: colors.fill('#eee9db'),
     gap: 12,
   },
-  body: { fontSize: 13, lineHeight: 21, color: '#615d4c' },
+  body: { fontSize: 13, lineHeight: 21, color: colors.ink('#615d4c') },
   linkButton: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.fill('#fff'),
     borderWidth: 1,
-    borderColor: '#c3cfc3',
+    borderColor: colors.line('#c3cfc3'),
     borderRadius: 24,
     padding: 14,
     textAlign: 'center',
     fontSize: 13,
     fontWeight: '600',
-    color: '#315B43',
+    color: colors.ink('#315b43'),
   },
   link: {
     fontSize: 12,
-    color: '#315B43',
+    color: colors.ink('#315b43'),
     fontWeight: '600',
     paddingVertical: 8,
     textAlign: 'center',
   },
-});
+}));
