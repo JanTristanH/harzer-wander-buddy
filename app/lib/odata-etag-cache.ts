@@ -1,4 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import { privateStorage } from '@/lib/private-storage';
 import { appConfig } from '@/lib/config';
 
 export const PUBLIC_ETAG_SCOPE = 'public';
@@ -768,6 +769,7 @@ function queuePersistOperation(operation: () => Promise<void>): Promise<void> {
 }
 
 function schedulePersistODataEtagCache(): void {
+  if (Platform.OS === 'web') return;
   cancelPendingPersistTimer();
   const scheduledEpoch = persistEpoch;
   const timer = setTimeout(() => {
@@ -780,7 +782,8 @@ function schedulePersistODataEtagCache(): void {
         return;
       }
       try {
-        const snapshot = odataEtagCache.exportSnapshot();
+        // Reserve room for the GCM envelope and base64 below Android's 2 MiB row limit.
+        const snapshot = odataEtagCache.exportSnapshot((DEFAULT_SNAPSHOT_MAX_BYTES - 1024) * 3 / 4);
         const serialized = JSON.stringify(snapshot);
         if (
           scheduledEpoch !== persistEpoch ||
@@ -788,7 +791,7 @@ function schedulePersistODataEtagCache(): void {
         ) {
           return;
         }
-        await AsyncStorage.setItem(ODATA_ETAG_CACHE_STORAGE_KEY, serialized);
+        await privateStorage.setItem(ODATA_ETAG_CACHE_STORAGE_KEY, serialized);
         if (scheduledEpoch === persistEpoch) {
           storagePurgePending = false;
         }
@@ -815,6 +818,10 @@ export const odataEtagCache = new ODataEtagCache({
 });
 
 export async function hydrateODataEtagCache(): Promise<void> {
+  if (Platform.OS === 'web') {
+    await privateStorage.removeItem(ODATA_ETAG_CACHE_STORAGE_KEY).catch(() => undefined);
+    return;
+  }
   const hydrationEpoch = persistEpoch;
   const tracker = odataEtagCache.beginHydration();
   try {
@@ -825,7 +832,7 @@ export async function hydrateODataEtagCache(): Promise<void> {
     if (hydrationEpoch !== persistEpoch || storagePurgePending || tracker.clearedAll) {
       return;
     }
-    const raw = await AsyncStorage.getItem(ODATA_ETAG_CACHE_STORAGE_KEY);
+    const raw = await privateStorage.getItem(ODATA_ETAG_CACHE_STORAGE_KEY);
     if (!raw || hydrationEpoch !== persistEpoch || storagePurgePending || tracker.clearedAll) {
       return;
     }
@@ -851,11 +858,11 @@ export async function clearPersistedODataEtagCache(): Promise<void> {
   await queuePersistOperation(async () => {
     let purged = false;
     try {
-      await AsyncStorage.removeItem(ODATA_ETAG_CACHE_STORAGE_KEY);
+      await privateStorage.removeItem(ODATA_ETAG_CACHE_STORAGE_KEY);
       purged = true;
     } catch {
       try {
-        await AsyncStorage.setItem(ODATA_ETAG_CACHE_STORAGE_KEY, '{"version":1,"entries":[]}');
+        await privateStorage.setItem(ODATA_ETAG_CACHE_STORAGE_KEY, '{"version":1,"entries":[]}');
         purged = true;
       } catch {
         // Storage purge failed completely; keep storagePurgePending = true so

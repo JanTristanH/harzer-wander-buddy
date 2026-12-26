@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { privateStorage } from '@/lib/private-storage';
 import { Platform } from 'react-native';
 
 import { appConfig } from '@/lib/config';
@@ -13,7 +13,7 @@ const markerKey = (from: string, to: string) =>
   + `>${encodeURIComponent(to)}`;
 
 async function readEntries(key: string): Promise<Entry[] | null> {
-  const raw = await AsyncStorage.getItem(key);
+  const raw = await privateStorage.getItem(key);
   if (!raw) return null;
   const parsed = JSON.parse(raw);
   if (parsed?.version !== 1 || !Array.isArray(parsed.entries)) throw new Error('Offline queue unreadable');
@@ -21,7 +21,7 @@ async function readEntries(key: string): Promise<Entry[] | null> {
 }
 
 const writeEntries = (key: string, entries: Entry[]) =>
-  AsyncStorage.setItem(key, JSON.stringify({ version: 1, entries }));
+  privateStorage.setItem(key, JSON.stringify({ version: 1, entries }));
 
 /** Combines two pending notes for one stamp. Returns null when they do not fit into one note. */
 function combineNotes(target: Entry, source: Entry): Entry | null {
@@ -58,7 +58,7 @@ async function moveQueue(prefix: string, from: string, to: string, kind: 'visits
   await writeEntries(toKey, target);
   // Never delete what could not be merged; it stays on the device for support/recovery.
   if (leftover.length) await writeEntries(fromKey, leftover);
-  else await AsyncStorage.removeItem(fromKey);
+  else await privateStorage.removeItem(fromKey);
 }
 
 async function runMigration(from: string, to: string) {
@@ -74,13 +74,13 @@ async function runMigration(from: string, to: string) {
  */
 export async function migrateOfflineQueues(from: string | null | undefined, to: string | null | undefined) {
   if (Platform.OS === 'web') return;
-  if (from && to && from !== to) await AsyncStorage.setItem(markerKey(from, to), JSON.stringify({ from, to }));
-  const markers = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(MARKER_PREFIX)
+  if (from && to && from !== to) await privateStorage.setItem(markerKey(from, to), JSON.stringify({ from, to }));
+  const markers = (await privateStorage.getAllKeys()).filter((key) => key.startsWith(MARKER_PREFIX)
     && key.startsWith(`${MARKER_PREFIX}${encodeURIComponent(appConfig.backendUrl)}:`));
   for (const key of markers) {
-    const raw = await AsyncStorage.getItem(key);
+    const raw = await privateStorage.getItem(key);
     const pending = raw ? JSON.parse(raw) as { from?: string; to?: string } : null;
     if (pending?.from && pending.to) await runMigration(pending.from, pending.to);
-    await AsyncStorage.removeItem(key);
+    await privateStorage.removeItem(key);
   }
 }

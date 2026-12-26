@@ -1,4 +1,4 @@
-import { createChunkedStorage } from '@/lib/auth-storage';
+import { createChunkedStorage, createWebAuthStorage } from '@/lib/auth-storage';
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'abcdef-1234' }));
 function store() {
   const data = new Map<string, string>();
@@ -51,4 +51,38 @@ it('rejects malformed manifests before reading chunks', async () => {
   const native = store();
   native.data.set('session', JSON.stringify({ generation: 'abc', count: 129 }));
   await expect(createChunkedStorage(native).getItem('session')).rejects.toThrow('Invalid secure session');
+});
+
+it('keeps web credentials out of persistent storage across navigations', async () => {
+  const first = createWebAuthStorage();
+  await first.setItem('session', 'token');
+  expect(await first.getItem('session')).toBe('token');
+  expect(await createWebAuthStorage().getItem('session')).toBeNull();
+  await first.removeItem('session');
+  expect(await first.getItem('session')).toBeNull();
+});
+
+it('shares only expiring PKCE slots across two document channels', async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const data = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => data.get(key), setItem: (key: string, value: string) => data.set(key, value),
+    removeItem: (key: string) => data.delete(key),
+  } });
+  jest.useFakeTimers();
+  try {
+    const first = createWebAuthStorage('first:');
+    const second = createWebAuthStorage('second:');
+    await first.setItem('first:session', 'token');
+    await first.setItem('first:session-flow-test-code-verifier', 'verifier');
+    expect(data.size).toBe(1);
+    expect(await second.getItem('second:session-flow-test-code-verifier')).toBe('verifier');
+    jest.advanceTimersByTime(3600001);
+    expect(await second.getItem('second:session-flow-test-code-verifier')).toBeNull();
+    expect(data.size).toBe(0);
+  } finally {
+    jest.useRealTimers();
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
 });

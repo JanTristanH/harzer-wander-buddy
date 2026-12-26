@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { draftStorage } from '@/lib/private-storage';
 
 import { parseHikingStyle, type HikingStyle } from '@/lib/onboarding-plan';
 
@@ -9,17 +9,17 @@ const draftLifetime = 24 * 60 * 60 * 1000;
 // Guest drafts have no owner so they survive the sign-in handoff. Drafts saved
 // while signed in belong to that account and are never resumed by another one.
 export async function saveOnboardingPlanDraft(draft: OnboardingDraft, ownerId?: string | null) {
-  await AsyncStorage.setItem(draftKey, JSON.stringify({
+  await draftStorage.setItem(draftKey, JSON.stringify({
     ...draft, ...(ownerId ? { ownerId } : {}), expiresAt: Date.now() + draftLifetime,
   }));
 }
 
 export async function clearOnboardingPlanDraft() {
-  await AsyncStorage.removeItem(draftKey);
+  await draftStorage.removeItem(draftKey);
 }
 
 export async function readOnboardingPlanDraft(ownerId?: string | null): Promise<OnboardingDraft | null> {
-  const raw = await AsyncStorage.getItem(draftKey);
+  const raw = await draftStorage.getItem(draftKey);
   if (!raw) return null;
   let draft;
   try {

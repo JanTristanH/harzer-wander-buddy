@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { privateStorage } from '@/lib/private-storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState } from 'react-native';
 
@@ -73,8 +73,8 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
     serialize(async () => {
       if (current.current?.owner !== account) return;
       const changes = update(current.current.changes);
-      if (isEmpty(changes)) await AsyncStorage.removeItem(keyOf(account));
-      else await AsyncStorage.setItem(keyOf(account), JSON.stringify(changes));
+      if (isEmpty(changes)) await privateStorage.removeItem(keyOf(account));
+      else await privateStorage.setItem(keyOf(account), JSON.stringify(changes));
       // Signed out while storing: the queued cleanup removes the entry, so it must not reappear here.
       if (current.current?.owner === account && live.current.owner === account) show({ owner: account, changes });
     }), [serialize, show]);
@@ -83,13 +83,13 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
     if (!owner) { show(null); return; }
     let active = true;
     void serialize(async () => {
-      const raw = await AsyncStorage.getItem(keyOf(owner)).catch(() => null);
+      const raw = await privateStorage.getItem(keyOf(owner)).catch(() => null);
       if (active) show({ owner, changes: parse(raw) });
     });
     // Signing out removes what was not sent yet, like the other offline queues.
     registerOfflineCache({ clear: () => serialize(async () => {
-      const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(keyPrefix()));
-      await AsyncStorage.multiRemove(keys);
+      const keys = (await privateStorage.getAllKeys()).filter((key) => key.startsWith(keyPrefix()));
+      await privateStorage.multiRemove(keys);
       show(null);
     }) });
     return () => { active = false; };
