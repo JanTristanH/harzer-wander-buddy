@@ -72,7 +72,7 @@ export async function readPageNumber(uri: string, turns: number, sides: { corner
   const { decode } = await import('jpeg-js');
   const context = ImageManipulator.manipulate(uri);
   if (turns) context.rotate(turns * 90);
-  const photo = await context.renderAsync();
+  const photo = await context.renderAsync().finally(() => context.release());
   try {
     return await readFirstNumber(sides, async (side, field) => {
       const project = pageProjection(sides[side].corners);
@@ -85,10 +85,9 @@ export async function readPageNumber(uri: string, turns: number, sides: { corner
       const x2 = Math.min(photo.width, Math.ceil(Math.max(...edges.map(p => p.x)) * photo.width) + 1);
       const y2 = Math.min(photo.height, Math.ceil(Math.max(...edges.map(p => p.y)) * photo.height) + 1);
       if (x2 - x1 < 8 || y2 - y1 < 8) return () => 0;
-      const crop = await ImageManipulator.manipulate(photo)
-        .crop({ originX: x1, originY: y1, width: x2 - x1, height: y2 - y1 }).renderAsync();
-      const file = await crop.saveAsync({ format: SaveFormat.JPEG, compress: 0.95, base64: true });
-      crop.release();
+      const cutout = ImageManipulator.manipulate(photo).crop({ originX: x1, originY: y1, width: x2 - x1, height: y2 - y1 });
+      const crop = await cutout.renderAsync().finally(() => cutout.release());
+      const file = await crop.saveAsync({ format: SaveFormat.JPEG, compress: 0.95, base64: true }).finally(() => crop.release());
       if (file.uri.startsWith('blob:')) URL.revokeObjectURL(file.uri);
       if (!file.base64) return () => 0;
       const { data, width, height } = decode(toByteArray(file.base64), { useTArray: true });

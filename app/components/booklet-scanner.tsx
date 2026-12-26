@@ -15,7 +15,7 @@ import { useAuthorizedRequest, useBookletVisitsQuery, useStampsOverviewQuery } f
 import {
   bookletPage, bookletSpread, columns, detectInk, editCapture, gridLines, indexBookletStamps, nearestCorner, nextFirst,
   pageProjection, pageStarts, passGrids, passSpread, renumberPage, rows,
-  scanPages, selectedStamps, turnPoints, validCorners, validPass, type Capture, type PhotoPixels, type Point, type ScanPage,
+  scanPages, selectedStamps, turnPoints, validCorners, updateCapture, validPass, type Capture, type PhotoPixels, type Point, type ScanPage,
 } from '@/lib/booklet-scan';
 
 function Action({ label, onPress, disabled, secondary }: {
@@ -307,7 +307,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           const spread = photo.corners ? passSpread(photo.corners, photo.pixels.width / photo.pixels.height)
             : bookletSpread(photo.pixels) || (photo.turns % 2 ? !capture.spread : capture.spread);
           if (spread !== capture.spread) {
-            current = editCapture(current, i, { spread, auto: false });
+            current = updateCapture(current, i, { spread, auto: false });
             capture = current[i];
           }
         }
@@ -316,7 +316,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           // An unread number keeps the counted one, which the review asks to compare.
           const first = await readPageNumber(capture.uri, photo.turns, scanned).catch(() => null);
           if (first) {
-            current = editCapture(current, i, { first: String(first), numbered: true });
+            current = updateCapture(current, i, { first: String(first), numbered: true });
             capture = current[i];
             scanned = scanPages(capture, photo.pixels, photo.uri, photo.corners);
           }

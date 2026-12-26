@@ -480,14 +480,18 @@ export function editCapture(batch: Capture[], index: number, patch: Partial<Capt
 // First numbers of all pages of the booklet.
 export const pageStarts = Array.from({ length: Math.ceil(222 / (rows * columns)) }, (_, i) => i * rows * columns + 1);
 
+// Changes a photo while its pages are read. Counting on past the last stamp gives no number;
+// such following photos keep theirs instead of losing it.
+export function updateCapture(batch: Capture[], index: number, patch: Partial<Capture>) {
+  return editCapture(batch, index, patch).map((photo, i) => photo.first ? photo : batch[i]);
+}
+
 // Gives a scanned page another first number. The other side of its photo and following photos
 // that were counted on from it move along, with the fields chosen so far. Pages of a photo that
 // gains or loses a side are left out, so the photo is read again.
 export function renumberPage(batch: Capture[], pages: ScanPage[], page: ScanPage, first: number) {
   const index = batch.indexOf(page.source);
-  const next = editCapture(batch, index, { first: String(Number(page.source.first) + first - page.first), numbered: true })
-    // Counting on past the last stamp gives no number; such photos keep theirs.
-    .map((photo, i) => photo.first ? photo : batch[i]);
+  const next = updateCapture(batch, index, { first: String(Number(page.source.first) + first - page.first), numbered: true });
   return {
     batch: next,
     pages: pages.flatMap(item => {

@@ -20,7 +20,7 @@ jest.mock('expo-crypto', () => ({ randomUUID: () => `visit-${++mockUuid}` }));
 jest.mock('@/components/zoomable-photo', () => ({ ZoomablePhoto: () => null }));
 jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'View' }));
 let mockTurns = 0;
-let mockNumber: number | null = null;
+let mockNumbers: (number | null)[] = [];
 let mockMarked: unknown[] = [];
 let mockCropGate: Promise<void> = Promise.resolve();
 jest.mock('@/lib/booklet-photo', () => {
@@ -30,7 +30,7 @@ jest.mock('@/lib/booklet-photo', () => {
       launchImageLibraryAsync: async () => ({ assets: [{ uri: 'photo', width: 3, height: 4 }] }),
     }),
     readPhoto,
-    readPageNumber: async () => mockNumber,
+    readPageNumber: async () => mockNumbers.shift() ?? null,
     rotatePhoto: async () => ({ uri: 'turned', width: 4, height: 3 }),
     cropPass: async (uri: string) => {
       await mockCropGate;
@@ -66,7 +66,7 @@ beforeEach(() => {
   mockCreate.mockReset().mockResolvedValue({});
   mockUuid = 0;
   mockTurns = 0;
-  mockNumber = null;
+  mockNumbers = [];
   mockMarked = [];
   mockCropGate = Promise.resolve();
 });
@@ -93,7 +93,7 @@ test('keeps a page count chosen by hand for sideways photos', async () => {
 });
 
 test('starts with the number read from the photo unless one was entered', async () => {
-  mockNumber = 193;
+  mockNumbers = [193];
   await render(<BookletScanner onClose={jest.fn()} />);
   await fireEvent.press(screen.getByText('Fotos auswählen'));
   await fireEvent.press(await screen.findByText('1 Foto auswerten'));
@@ -103,6 +103,19 @@ test('starts with the number read from the photo unless one was entered', async 
   await fireEvent.changeText(screen.getByLabelText('Erste Nummer Foto 1'), '25');
   await fireEvent.press(screen.getByText('1 Foto auswerten'));
   expect(await screen.findByText('Nr. 25–36')).toBeTruthy();
+});
+
+test('keeps the number of a photo that cannot be counted on past the last stamp', async () => {
+  mockNumbers = [217, null];
+  await render(<BookletScanner onClose={jest.fn()} />);
+  await fireEvent.press(screen.getByText('Fotos auswählen'));
+  await screen.findByText('1 Foto auswerten');
+  await fireEvent.press(screen.getByText('Fotos auswählen'));
+  await fireEvent.press(await screen.findByText('2 Fotos auswerten'));
+  expect(await screen.findByText('Nr. 217–222')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Nächste Seite'));
+  expect(screen.getByText('Nr. 13–24')).toBeTruthy();
+  expect(screen.getByText(/nicht lesbar/)).toBeTruthy();
 });
 
 test('corrects the page during the review and saves its stamps', async () => {
