@@ -27,7 +27,7 @@ const CLOSE_MS = 800;
 /** The native splash may only leave once its copy is drawn; a start never waits longer for it. */
 const PICTURE_TIMEOUT_MS = 400;
 /** Building the first screen can block the UI thread; the circle would jump over the lost time. */
-const CALM_MS = 80;
+const CALM_MS = 48;
 const CALM_TIMEOUT_MS = 600;
 
 // The transition turns this picture into the first frame of the welcome picture. Its size,
@@ -165,7 +165,7 @@ export function LaunchScreenHost() {
       animation.start(({ finished }) => {
         if (!finished) return;
         const now = Date.now();
-        if (now - started > CALM_MS * 1.6 && now < deadline) closeWhenCalm();
+        if (now - started > CALM_MS * 2 && now < deadline) closeWhenCalm();
         else animation = close();
       });
     };
