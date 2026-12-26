@@ -1,7 +1,7 @@
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type ScrollViewInstance, type ViewInstance } from 'react-native';
+import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import { IconSwap } from '@/components/ui/feedback';
 import Svg, { Line, Polygon } from 'react-native-svg';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
 import { CompletionConfetti, useCompletionConfetti } from '@/components/completion-confetti';
+import { announce, BookletScanProgress, type ScanState } from '@/components/booklet-scan-progress';
 import { BuddyBackdrop, PageButton, PageShell } from '@/components/page-shell';
 import { StampSelectionCelebration } from '@/components/stamp-selection-feedback';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
@@ -110,6 +111,11 @@ function CornerCanvas({ uri, aspect, points, grids, label, onChange, onDrag }: {
     </View>)}
   </View>;
 }
+
+const countInk = (pages: ScanPage[]) => pages.reduce((sum, page) => sum + page.ink.filter(Boolean).length, 0);
+
+/** A running analysis with the photos and pages it has changed so far. */
+type ScanRun = { batch: Capture[]; pages: ScanPage[]; kept: ScanPage[]; stopped: boolean };
 
 const pageRange = (first: number) => `${first}–${Math.min(222, first + 11)}`;
 
@@ -218,6 +224,10 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   const [editing, setEditing] = useState(false);
   const [points, setPoints] = useState<Point[] | null>(null);
   const [busy, setBusy] = useState('');
+  const [progress, setProgress] = useState<ScanState | null>(null);
+  const scan = useRef<ScanRun | null>(null);
+  // Photos the last analysis could not read, until they are changed.
+  const [failures, setFailures] = useState<Capture[]>([]);
   const [message, setMessage] = useState('');
   const [finished, setFinished] = useState(false);
   const [saved, setSaved] = useState<string[]>([]);
@@ -235,6 +245,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      if (scan.current) scan.current.stopped = true;
       blobs.forEach(uri => URL.revokeObjectURL(uri));
     };
   }, []);
@@ -300,55 +311,98 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     }
   }
 
+  // Reads the photos one after another. A photo that fails does not stop the others.
   async function analyze(items = batch, kept = pages, target = 0) {
-    const results: ScanPage[] = [];
-    let number = 0;
+    const run: ScanRun = { batch: items, pages: [], kept, stopped: false };
+    scan.current = run;
+    const finished: ScanState['finished'] = [];
+    const failed: number[] = [];
     setMessage('');
-    let current = items;
-    try {
-      for (let i = 0; i < current.length; i++) {
-        let capture = current[i];
-        number = i + 1;
-        const previous = kept.filter(item => item.source === capture);
-        if (previous.length) {
-          results.push(...previous);
-          continue;
-        }
-        setBusy(`Foto ${i + 1} von ${current.length} auswerten …`);
-        const photo: { uri: string; pixels: PhotoPixels; turns: number; corners?: Point[] } = capture.corners
-          ? await readMarkedPhoto(capture.uri, capture.corners)
-          : capture.upright ? { ...await readPhoto(capture.uri), turns: 0 } : await readUprightPhoto(capture.uri);
-        if (photo.uri.startsWith('blob:')) urls.current.add(photo.uri);
-        if (capture.auto) {
-          // A spread in a portrait photo is still a spread. The paper check only adds spreads:
-          // a light table below a spread could pass for the rest of a single page.
-          const spread = photo.corners ? passSpread(photo.corners, photo.pixels.width / photo.pixels.height)
-            : bookletSpread(photo.pixels) || (photo.turns % 2 ? !capture.spread : capture.spread);
-          if (spread !== capture.spread) {
-            current = updateCapture(current, i, { spread, auto: false });
-            capture = current[i];
-          }
-        }
-        let scanned = scanPages(capture, photo.pixels, photo.uri, photo.corners);
-        if (!capture.numbered) {
-          // An unread number keeps the counted one, which the review asks to compare.
-          const first = await readPageNumber(capture.uri, photo.turns, scanned).catch(() => null);
-          if (first) {
-            current = updateCapture(current, i, { first: String(first), numbered: true });
-            capture = current[i];
-            scanned = scanPages(capture, photo.pixels, photo.uri, photo.corners);
-          }
-        }
-        results.push(...scanned);
+    setFailures([]);
+    for (let i = 0; i < run.batch.length; i++) {
+      const number = i + 1;
+      const previous = kept.filter(item => item.source === run.batch[i]);
+      try {
+        const scanned = previous.length ? previous : await scanPhoto(run, i, { number, total: run.batch.length, finished: [...finished] });
+        if (run.stopped) return;
+        run.pages.push(...scanned);
+        const { numbered } = scanned[0].source;
+        finished.push({ number, found: countInk(scanned), range: numbered
+          ? `Nr. ${scanned[0].first}–${Math.min(222, scanned[scanned.length - 1].first + 11)}` : undefined });
+      } catch {
+        if (run.stopped) return;
+        failed.push(i);
+        finished.push({ number, found: 0, failed: true });
       }
-      setBatch(current);
-      setPages(results);
-      go(target);
-    } catch {
-      setMessage(`Foto ${number} konnte nicht gelesen werden. Entferne es oder nimm es erneut auf.`);
-    } finally {
-      setBusy('');
     }
+    scan.current = null;
+    setProgress(null);
+    if (!failed.length) {
+      setBatch(run.batch);
+      setPages(run.pages);
+      go(target);
+      return;
+    }
+    keepScanned(run);
+    if (collecting) setFailures(failed.map(i => run.batch[i]));
+    const names = failed.map(i => i + 1).join(', ').replace(/, (\d+)$/, ' und $1');
+    const text = failed.length === 1 ? `Foto ${names} konnte nicht gelesen werden. Entferne es oder nimm es erneut auf.`
+      : `Foto ${names} konnten nicht gelesen werden. Entferne sie oder nimm sie erneut auf.`;
+    setMessage(text);
+    announce(text);
+  }
+
+  async function scanPhoto(run: ScanRun, i: number, state: Pick<ScanState, 'number' | 'total' | 'finished'>) {
+    let capture = run.batch[i];
+    const update = (patch: Partial<Capture>) => {
+      run.batch = updateCapture(run.batch, i, patch);
+      capture = run.batch[i];
+    };
+    const shown = { ...state, uri: capture.uri, reading: !capture.numbered, fields: 0 };
+    setProgress(shown);
+    const photo: { uri: string; pixels: PhotoPixels; turns: number; corners?: Point[] } = capture.corners
+      ? await readMarkedPhoto(capture.uri, capture.corners)
+      : capture.upright ? { ...await readPhoto(capture.uri), turns: 0 } : await readUprightPhoto(capture.uri);
+    if (photo.uri.startsWith('blob:')) {
+      if (mounted.current) urls.current.add(photo.uri);
+      else URL.revokeObjectURL(photo.uri);
+    }
+    if (run.stopped) return [];
+    if (capture.auto) {
+      // A spread in a portrait photo is still a spread. The paper check only adds spreads:
+      // a light table below a spread could pass for the rest of a single page.
+      const spread = photo.corners ? passSpread(photo.corners, photo.pixels.width / photo.pixels.height)
+        : bookletSpread(photo.pixels) || (photo.turns % 2 ? !capture.spread : capture.spread);
+      if (spread !== capture.spread) update({ spread, auto: false });
+    }
+    const scanned = scanPages(capture, photo.pixels, photo.uri, photo.corners);
+    if (capture.numbered) return scanned;
+    const found = countInk(scanned);
+    // An unread number keeps the counted one, which the review asks to compare.
+    const first = await readPageNumber(capture.uri, photo.turns, scanned, fields => {
+      if (run.stopped) throw new Error();
+      setProgress({ ...shown, found, fields });
+    }).catch(() => null);
+    if (run.stopped || !first) return scanned;
+    update({ first: String(first), numbered: true });
+    return scanPages(capture, photo.pixels, photo.uri, photo.corners);
+  }
+
+  // Photos read so far need no second pass. A page read again during the review stays as it was.
+  function keepScanned(run: ScanRun) {
+    if (!collecting) return;
+    setBatch(run.batch);
+    setPages([...run.pages, ...run.kept.filter(item => run.batch.includes(item.source) && !run.pages.includes(item))]);
+  }
+
+  // Returns at once; the step still running ends in the background without any effect.
+  function cancelScan() {
+    const run = scan.current;
+    if (!run) return;
+    run.stopped = true;
+    scan.current = null;
+    keepScanned(run);
+    setProgress(null);
   }
 
   function updatePage(changes: Partial<ScanPage>) {
@@ -499,20 +553,25 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     <FinishedPage count={saved.length} booklet={booklet} onClose={onClose} />
   </Modal>;
 
-  return <Modal visible onRequestClose={() => { if (!busy) onClose(); }} animationType="slide">
+  return <Modal visible onRequestClose={() => { if (progress) cancelScan(); else if (!busy) onClose(); }} animationType="slide">
     <SafeAreaView style={styles.screen}>
       <BuddyBackdrop />
       <KeyboardScrollView ref={scroll} contentContainerStyle={[styles.content, page && !points && styles.review]} keyboardShouldPersistTaps="handled" scrollEnabled={!dragging}>
         <View style={styles.header}>
           <Text style={styles.title}>{collecting ? 'Stempelheft erfassen' : page ? `Seite ${index + 1} von ${pages.length}` : 'Auswahl prüfen'}</Text>
-          {data && page && !points ? <Pressable accessibilityRole="button" disabled={!!busy} onPress={() => go(pages.length)} hitSlop={8}>
+          {progress ? <Pressable accessibilityRole="button" onPress={cancelScan} hitSlop={8}>
+            <Text style={styles.link}>Abbrechen</Text>
+          </Pressable> : data && page && !points ? <Pressable accessibilityRole="button" disabled={!!busy} onPress={() => go(pages.length)} hitSlop={8}>
             <Text style={styles.link}>Fertig</Text>
           </Pressable> : <Pressable accessibilityRole="button" disabled={!!busy} onPress={onClose} hitSlop={8}>
             <Text style={styles.link}>Schließen</Text>
           </Pressable>}
         </View>
         {!!message && <Text accessibilityLiveRegion="polite" style={styles.copy}>{message}</Text>}
-        {busy ? <Text accessibilityLiveRegion="polite" style={styles.label}>{busy}</Text> : collecting ? <>
+        {progress ? <BookletScanProgress {...progress} /> : busy ? <View style={styles.header}>
+          <ActivityIndicator color={colors.buddy.accent} />
+          <Text accessibilityLiveRegion="polite" style={styles.label}>{busy}</Text>
+        </View> : collecting ? <>
           <Text style={styles.copy}>Fotografiere nacheinander einzelne Seiten im Hochformat oder Doppelseiten im Querformat. Fülle das Bild möglichst gerade aus.</Text>
           <Action label={batch.length ? 'Weiteres Foto aufnehmen' : 'Foto aufnehmen'} secondary={batch.length > 0} onPress={() => capture(false)} />
           <Action label="Fotos auswählen" secondary onPress={() => capture(true)} />
@@ -534,7 +593,8 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
               </View>
               <View style={styles.grow}>
                 <Text style={{ color: colors.ink('#000000') }}>Foto {i + 1}</Text>
-                <Text style={styles.hint}>{item.corners ? 'Ecken gesetzt' : 'Ecken automatisch'}</Text>
+                {failures.includes(item) ? <Text style={styles.failure}>Nicht lesbar</Text>
+                  : <Text style={styles.hint}>{item.corners ? 'Ecken gesetzt' : 'Ecken automatisch'}</Text>}
                 <Pressable accessibilityRole="button" onPress={() => setBatch(editCapture(batch, i, { spread: !item.spread, auto: false }))}>
                   <Text style={styles.link}>{item.spread ? 'Doppelseite' : 'Einzelseite'}</Text>
                 </Pressable>
@@ -575,7 +635,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           {!canPerformWrites && <Text style={styles.copy}>Zum Speichern brauchst du eine Internetverbindung.</Text>}
         </>}
       </KeyboardScrollView>
-      {!busy && !points && batch.length > 0 && <View style={styles.footer}>
+      {!busy && !progress && !points && batch.length > 0 && <View style={styles.footer}>
         {collecting ? <Action disabled={!ready} label={`${batch.length} ${batch.length === 1 ? 'Foto' : 'Fotos'} auswerten`} onPress={() => { void analyze(); }} /> :
           <View style={styles.header}>
             <Pressable accessibilityRole="button" onPress={() => { setEditing(false); go(index - 1); }}><Text style={styles.link}>{index === 0 ? 'Fotos' : 'Zurück'}</Text></Pressable>
@@ -691,6 +751,7 @@ const useStyles = themedStyles((colors) => ({
   row: { flexDirection: 'row', gap: 10, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line('#d9dfd4') },
   number: { minWidth: 32, color: colors.ink('#183d2b'), fontWeight: '700', fontSize: 16, lineHeight: 23, fontVariant: ['tabular-nums'] },
   hint: { color: colors.ink('#697361'), fontSize: 13, lineHeight: 20 },
+  failure: { color: colors.buddy.error, fontSize: 13, lineHeight: 20, fontWeight: '600' },
   input: { borderWidth: 1, borderColor: colors.line('#789683'), borderRadius: 12, padding: 10, width: 62, backgroundColor: colors.fill('#ffffff'), color: colors.ink('#000000'), fontSize: 18 },
   starts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   start: {
