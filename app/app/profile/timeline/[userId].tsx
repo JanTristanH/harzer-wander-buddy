@@ -22,6 +22,7 @@ import { BuddyBackdrop } from '@/components/page-shell';
 import { StampImage } from '@/components/stamp-image';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
+import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { groupTimelineEntriesByDay, trimTimelineEntries } from '@/lib/profile-timeline';
 import { useProfileOverviewQuery, useUserProfileOverviewQuery } from '@/lib/queries';
 
@@ -106,7 +107,8 @@ export default function ProfileTimelineScreen() {
   const userIdParam = Array.isArray(params.userId) ? params.userId[0] : params.userId;
   const requestedUserId = userIdParam ? decodeURIComponent(userIdParam) : '';
   const claims = useIdTokenClaims<TimelineClaims>();
-  const { accessToken } = useAuth();
+  const { accessToken, isOffline } = useAuth();
+  const offlineUri = useOfflineStampResolver(isOffline);
   const isSelf = requestedUserId === 'self' || (Boolean(claims?.sub) && requestedUserId === claims?.sub);
   const selfProfileQuery = useProfileOverviewQuery();
   const userProfileQuery = useUserProfileOverviewQuery(
@@ -454,7 +456,7 @@ export default function ProfileTimelineScreen() {
                   <StampImage
                     cachePolicy="disk"
                     contentFit="cover"
-                    source={buildAuthenticatedImageSource(visit.heroImageUrl, accessToken, { width: 128 })}
+                    source={buildAuthenticatedImageSource(offlineUri(visit.heroImageUrl) ?? visit.heroImageUrl, accessToken, { width: 128 })}
                     style={styles.rowArtwork}
                   />
                 ) : (
@@ -472,7 +474,7 @@ export default function ProfileTimelineScreen() {
           })}
         </View>
       )),
-    [accessToken, groupedTimeline, pendingJumpDayKey, router, scrollToDayKey]
+    [accessToken, groupedTimeline, offlineUri, pendingJumpDayKey, router, scrollToDayKey]
   );
 
   if (!requestedUserId) {

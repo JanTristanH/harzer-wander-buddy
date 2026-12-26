@@ -10,6 +10,7 @@ import { StampImage } from '@/components/stamp-image';
 import { StampPressStage } from '@/components/stamp-press-stage';
 import { useAuth } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
+import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { webCenteredBar } from '@/lib/tab-bar-layout';
 
 type MarkerKind = 'visited-stamp' | 'open-stamp' | 'parking';
@@ -54,11 +55,12 @@ export function MapSelectionSheet({
   onToggleExpand?: () => void;
   onHeightChange?: (height: number) => void;
 }) {
-  const { accessToken, isAuthenticated } = useAuth();
+  const { accessToken, isAuthenticated, isOffline } = useAuth();
+  const offlineUri = useOfflineStampResolver(isOffline);
   const isCompact = mode === 'compact';
   const isInteractive = Boolean(onDetailsPress);
   const imageSource = item.imageUrl
-    ? buildAuthenticatedImageSource(item.imageUrl, accessToken, { width: 128 })
+    ? buildAuthenticatedImageSource(offlineUri(item.imageUrl) ?? item.imageUrl, accessToken, { width: 128 })
     : null;
   const handleSheetPress = isCompact ? onToggleExpand : onDetailsPress;
   const showGroupAction = Boolean(groupActionLabel);

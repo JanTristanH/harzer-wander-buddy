@@ -106,7 +106,7 @@ export function canonicalGroupSignature(currentUserId?: string, groupUserIds?: r
   return userIds.length > 0 ? userIds.join(',') : 'none';
 }
 
-type StampsOverviewData = {
+export type StampsOverviewData = {
   stamps: Stampbox[];
   lastVisited: LatestVisitedStamp | null;
 };

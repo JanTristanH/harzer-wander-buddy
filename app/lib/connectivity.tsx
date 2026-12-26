@@ -66,6 +66,13 @@ export function useConnectivity() {
   return context;
 }
 
+/** Online without mobile data or another metered connection. Unknown counts as metered. */
+export function useUnmeteredConnection() {
+  const netInfo = useNetInfo();
+  return isStateOnline(netInfo) && netInfo.type !== 'cellular'
+    && netInfo.details?.isConnectionExpensive === false;
+}
+
 const OFFLINE_AFTER_MS = 1500;
 const ONLINE_AFTER_MS = 6000;
 
