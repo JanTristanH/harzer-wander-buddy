@@ -56,7 +56,7 @@ import { fetchStampsOverviewData, queryKeys, useFriendsOverviewQuery, useToursOv
 import { resetTo } from '@/lib/reset-navigation';
 import { normalizeUserId } from '@/lib/tour-creator';
 import { useStepBack } from '@/hooks/use-step-back';
-import { GrainOverlay } from '@/components/page-shell';
+import { BackButton, GrainOverlay } from '@/components/page-shell';
 import {
   clearOnboardingPlanDraft,
   readOnboardingPlanDraft,
@@ -818,11 +818,7 @@ export default function OnboardingScreen() {
       <SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={styles.safeArea}>
         <KeyboardAvoidingView style={styles.flow} behavior={Platform.select({ ios: 'padding', android: 'height' })}>
           <View style={styles.navigation}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Vorheriger Schritt"
-              disabled={!showsBack || busy} aria-hidden={!showsBack}
-              onPress={handleBack} style={[styles.backButton, !showsBack && styles.hidden]}>
-              <Feather name="arrow-left" size={20} color="#284C3B" />
-            </Pressable>
+            <BackButton disabled={busy} hidden={!showsBack} label="Vorheriger Schritt" onPress={handleBack} />
             <Text style={styles.stepLabel}>{currentStep.label}</Text>
             <View style={styles.navigationSpacer} />
           </View>
@@ -1042,10 +1038,8 @@ const styles = StyleSheet.create({
   noAvatarButton: { minHeight: 52, borderWidth: 2, borderColor: '#E1E4D8', borderRadius: 18, backgroundColor: '#e8dfcf', padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   flow: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
   navigation: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingTop: 12 },
-  backButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: '#E7EBDD' },
   stepLabel: { color: '#315B43', fontWeight: '600', fontSize: 14 },
   navigationSpacer: { width: 48 },
-  hidden: { opacity: 0 },
   progressRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 28, marginTop: 18 },
   progressSegment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: '#DCE1D4' },
   progressActive: { backgroundColor: '#41664A' },

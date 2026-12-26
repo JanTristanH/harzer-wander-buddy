@@ -53,7 +53,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { SectionCard } from '@/components/section-card';
 import { AppColors } from '@/constants/theme';
-import { BuddyBackdrop } from '@/components/page-shell';
+import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import { LockedGuestRows } from '@/components/auth-locked-state';
 import { CurrentPositionDistanceSection } from '@/components/current-position-distance-section';
 import { DetailTabs, type DetailTab } from '@/components/detail-tabs';
@@ -347,9 +347,7 @@ function StampDetailLoadingState({ onBack }: { onBack: () => void }) {
       <BuddyBackdrop />
       <ScrollView contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         <View style={styles.loadingHero}>
-          <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
-            <Feather color={AppColors.text} name="arrow-left" size={18} />
-          </Pressable>
+          <BackButton onPress={onBack} />
           <View style={styles.heroBadge}>
             <Text style={styles.heroBadgeText}>Stempelstelle</Text>
           </View>
@@ -1974,9 +1972,7 @@ function StampDetailContent() {
                   ]}
                 />
               ) : null}
-              <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={handleBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
-                <Feather color={AppColors.text} name="arrow-left" size={18} />
-              </Pressable>
+              <BackButton onPress={handleBack} />
 
               <View style={[styles.topRightActions, fontScale >= 1.5 && styles.topRightActionsLargeText]}>
                 {isGuest ? null : (
@@ -2872,14 +2868,6 @@ const styles = StyleSheet.create({
   },
   heroImagePressablePressed: {
     backgroundColor: 'rgba(245, 243, 238, 0.08)',
-  },
-  topButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: 'rgba(240,233,221,0.96)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   topButtonPressed: {
     opacity: 0.88,

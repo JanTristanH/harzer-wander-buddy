@@ -17,6 +17,7 @@ import {
 import { AdminImageCompression } from '@/components/admin-image-compression';
 import { AdminGuard } from '@/components/admin-guard';
 import { AdminScreen } from '@/components/admin-screen';
+import { BackButton } from '@/components/page-shell';
 import {
   addElevationToAllTravelTimes,
   calculateTravelTimesNNearestNeighbors,
@@ -167,13 +168,7 @@ export default function AdminHomeScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View style={styles.headerRow}>
-            <Pressable
-              accessibilityLabel="Zurück"
-              accessibilityRole="button"
-              onPress={() => router.back()}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-              <Feather color="#1e2a1e" name="arrow-left" size={16} />
-            </Pressable>
+            <BackButton onPress={() => router.back()} />
             <View style={styles.headerCopy}>
               <Text style={styles.title}>Admin</Text>
               <Text style={styles.subtitle}>Stempelstellen, Parkplätze und Backend-Jobs zentral verwalten.</Text>
@@ -322,15 +317,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     alignItems: 'flex-start',
-  },
-  backButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: '#f0e9dd',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
   },
   headerCopy: {
     flex: 1,

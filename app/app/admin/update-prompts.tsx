@@ -7,6 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from
 import { AdminGuard } from '@/components/admin-guard';
 import { AdminScreen } from '@/components/admin-screen';
 import { UpdatePromptCard, UpdatePromptDialog } from '@/components/app-update-prompt-host';
+import { BackButton } from '@/components/page-shell';
 import {
   deleteAppUpdatePrompt,
   fetchAdminAppUpdatePrompts,
@@ -203,10 +204,7 @@ function AdminUpdatePrompts() {
   return (
     <AdminScreen>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
-          <Feather name="arrow-left" size={18} color="#2e6b4b" />
-          <Text style={styles.linkText}>Admin</Text>
-        </Pressable>
+        <BackButton onPress={() => router.back()} />
         <Text accessibilityRole="header" style={styles.title}>Update-Aufforderungen</Text>
         <Text style={styles.copy}>
           Fordere Nutzer bestimmter App-Versionen zum Update auf. Erzwungene Aufforderungen sperren die App, bis das Update installiert ist.
@@ -404,7 +402,6 @@ function ChoiceRow<T extends string>({ choices, selected, onSelect }: {
 
 const styles = StyleSheet.create({
   content: { alignSelf: 'center', width: '100%', maxWidth: 660, gap: 14, padding: 20, paddingBottom: 40 },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, alignSelf: 'flex-start' },
   title: { color: '#1e2a1e', fontSize: 28, fontWeight: '700' },
   card: { gap: 10, padding: 16, borderRadius: 18, backgroundColor: '#ffffff' },
   heading: { color: '#1e2a1e', fontSize: 18, fontWeight: '700' },

@@ -50,7 +50,7 @@ import { usePointsOfInterestQuery } from '@/lib/queries';
 import { resetTo } from '@/lib/reset-navigation';
 import { validateTimeBudget } from '@/lib/tour-automation';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
-import { BuddyBackdrop } from '@/components/page-shell';
+import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 
 type Coordinate = { latitude: number; longitude: number };
 type Start = Coordinate & { name: string };
@@ -378,16 +378,11 @@ export default function AutomaticTourScreen() {
         behavior={Platform.select({ ios: 'padding', android: 'height' })}>
         <View style={styles.container}>
           <View style={styles.nav}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                step > 1 ? 'Vorheriger Schritt' : guest ? 'Zurück zur Beispielrunde' : 'Zurück zu Touren'
-              }
+            <BackButton
               disabled={busy}
+              label={step > 1 ? 'Vorheriger Schritt' : guest ? 'Zurück zur Beispielrunde' : 'Zurück zu Touren'}
               onPress={() => (step > 1 ? setStep(step - 1) : closePlanner())}
-              style={ui.iconButton}>
-              <Feather name="chevron-left" size={24} color={colors.accent} />
-            </Pressable>
+            />
             <Text style={[styles.premium, { color: colors.secondary }]}>
               <MaterialIcons name="auto-awesome" size={14} /> TOURENAUTOMATIK
             </Text>

@@ -20,7 +20,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { SectionCard } from '@/components/section-card';
 import { AppColors } from '@/constants/theme';
-import { BuddyBackdrop } from '@/components/page-shell';
+import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import { LockedGuestRows } from '@/components/auth-locked-state';
 import { CurrentPositionDistanceSection } from '@/components/current-position-distance-section';
 import { DetailOverflowMenu } from '@/components/detail-overflow-menu';
@@ -123,9 +123,7 @@ function ParkingDetailLoadingState({ isGuest, onBack }: { isGuest: boolean; onBa
       <BuddyBackdrop />
       <ScrollView contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         <View style={styles.loadingHero}>
-          <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
-            <Feather color={AppColors.text} name="arrow-left" size={18} />
-          </Pressable>
+          <BackButton onPress={onBack} />
           <View style={styles.heroBadge}>
             <Text style={styles.heroBadgeText}>Parkplatz</Text>
           </View>
@@ -392,9 +390,7 @@ function ParkingDetailContent() {
             </>
           ) : null}
 
-          <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={handleBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
-            <Feather color={AppColors.text} name="arrow-left" size={18} />
-          </Pressable>
+          <BackButton onPress={handleBack} />
 
           {isAdmin ? (
             <View style={styles.topRightActions}>
@@ -725,14 +721,6 @@ const styles = StyleSheet.create({
   heroImageOverlay: {
     ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(22, 28, 22, 0.22)',
-  },
-  topButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: 'rgba(240,233,221,0.96)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   topButtonPressed: {
     opacity: 0.88,
