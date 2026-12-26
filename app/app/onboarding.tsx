@@ -1029,7 +1029,7 @@ export default function OnboardingScreen() {
         </KeyboardAvoidingView>
 
         {scanning && <BookletScanner onClose={() => setScanning(false)} onSaved={() => setHasImportedStamps(true)} />}
-        <FriendSearchModal search={friendSearch} hint="Profile kannst du nach dem Onboarding in der Freunde-Ansicht oeffnen." />
+        <FriendSearchModal search={friendSearch} hint="Profile kannst du nach dem Onboarding in der Freunde-Ansicht öffnen." />
       </SafeAreaView>
     </LinearGradient>
   );

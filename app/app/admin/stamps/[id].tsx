@@ -465,7 +465,7 @@ export default function AdminStampEditorScreen() {
     const latitude = toNullableNumber(latitudeText);
     const longitude = toNullableNumber(longitudeText);
     if (latitude === null || longitude === null) {
-      throw new Error('Latitude und Longitude muessen gueltige Zahlen sein.');
+      throw new Error('Latitude und Longitude müssen gültige Zahlen sein.');
     }
 
     if (latitude < -90 || latitude > 90) {
@@ -576,7 +576,7 @@ export default function AdminStampEditorScreen() {
       };
 
       if (!hasMeaningfulStampChange(editedStamp, updatePayload)) {
-        Alert.alert('Keine Aenderung', 'Es wurden keine Unterschiede erkannt.');
+        Alert.alert('Keine Änderung', 'Es wurden keine Unterschiede erkannt.');
         return;
       }
 
@@ -601,7 +601,7 @@ export default function AdminStampEditorScreen() {
 
       if (nextError instanceof HttpStatusError) {
         if (nextError.status === 403) {
-          Alert.alert('Keine Berechtigung', 'Nur Admins duerfen Stempelstellen bearbeiten.');
+          Alert.alert('Keine Berechtigung', 'Nur Admins dürfen Stempelstellen bearbeiten.');
           return;
         }
 

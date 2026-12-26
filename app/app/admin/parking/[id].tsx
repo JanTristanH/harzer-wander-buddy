@@ -318,7 +318,7 @@ export default function AdminParkingEditorScreen() {
     const latitude = toNullableNumber(latitudeText);
     const longitude = toNullableNumber(longitudeText);
     if (latitude === null || longitude === null) {
-      throw new Error('Latitude und Longitude muessen gueltige Zahlen sein.');
+      throw new Error('Latitude und Longitude müssen gültige Zahlen sein.');
     }
 
     if (latitude < -90 || latitude > 90) {
@@ -399,7 +399,7 @@ export default function AdminParkingEditorScreen() {
       };
 
       if (!hasMeaningfulParkingChange(editedParking, updatePayload)) {
-        Alert.alert('Keine Aenderung', 'Es wurden keine Unterschiede erkannt.');
+        Alert.alert('Keine Änderung', 'Es wurden keine Unterschiede erkannt.');
         return;
       }
 
@@ -424,7 +424,7 @@ export default function AdminParkingEditorScreen() {
 
       if (nextError instanceof HttpStatusError) {
         if (nextError.status === 403) {
-          Alert.alert('Keine Berechtigung', 'Nur Admins duerfen Parkplätze bearbeiten.');
+          Alert.alert('Keine Berechtigung', 'Nur Admins dürfen Parkplätze bearbeiten.');
           return;
         }
 
@@ -465,12 +465,12 @@ export default function AdminParkingEditorScreen() {
     }
 
     Alert.alert(
-      'Parkplatz loeschen',
-      'Der Parkplatz und seine zugehoerigen Routen werden entfernt. Dies kann nicht rueckgaengig gemacht werden.',
+      'Parkplatz löschen',
+      'Der Parkplatz und seine zugehörigen Routen werden entfernt. Dies kann nicht rückgängig gemacht werden.',
       [
         { text: 'Abbrechen', style: 'cancel' },
         {
-          text: 'Loeschen',
+          text: 'Löschen',
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -478,7 +478,7 @@ export default function AdminParkingEditorScreen() {
               try {
                 await deleteSpotWithRoutes(accessToken, parkingIdParam);
                 await invalidateAdminQueries();
-                Alert.alert('Geloescht', 'Parkplatz inklusive Routen wurde entfernt.', [
+                Alert.alert('Gelöscht', 'Parkplatz inklusive Routen wurde entfernt.', [
                   {
                     text: 'OK',
                     onPress: () => router.replace('/admin/parking' as never),
@@ -496,12 +496,12 @@ export default function AdminParkingEditorScreen() {
                 }
 
                 if (nextError instanceof HttpStatusError && nextError.status === 403) {
-                  Alert.alert('Keine Berechtigung', 'Nur Admins duerfen Parkplätze loeschen.');
+                  Alert.alert('Keine Berechtigung', 'Nur Admins dürfen Parkplätze löschen.');
                   return;
                 }
 
                 Alert.alert(
-                  'Fehler beim Loeschen',
+                  'Fehler beim Löschen',
                   nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
                 );
               } finally {
@@ -747,7 +747,7 @@ export default function AdminParkingEditorScreen() {
                   ) : (
                     <>
                       <Feather color="#fff5f3" name="trash-2" size={15} />
-                      <Text style={styles.destructiveButtonLabel}>Parkplatz mit Routen loeschen</Text>
+                      <Text style={styles.destructiveButtonLabel}>Parkplatz mit Routen löschen</Text>
                     </>
                   )}
                 </Pressable>

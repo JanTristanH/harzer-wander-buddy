@@ -478,7 +478,7 @@ export default function ProfileTimelineScreen() {
   if (!requestedUserId) {
     return (
       <ProfileErrorState
-        body="Keine Benutzer-ID uebergeben."
+        body="Keine Benutzer-ID übergeben."
         title="Besuche konnten nicht geladen werden"
       />
     );

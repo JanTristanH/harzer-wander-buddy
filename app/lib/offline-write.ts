@@ -1,5 +1,5 @@
 export const OFFLINE_WRITE_BLOCKED_MESSAGE =
-  'Du bist offline. Diese Aktion ist nur mit Internetverbindung verfuegbar.';
+  'Du bist offline. Diese Aktion ist nur mit Internetverbindung verfügbar.';
 
 export const OFFLINE_REFRESH_MESSAGE =
   'Du bist offline. Es werden lokal gespeicherte Daten angezeigt.';

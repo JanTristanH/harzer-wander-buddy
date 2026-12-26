@@ -362,9 +362,9 @@ test('onboarding shows persisted requests with the shared recall action', async 
   await advance('Ohne Standort weiter');
   await advance('Später erfassen');
   expect(screen.getByText('Wanderbuddy')).toBeTruthy();
-  await fireEvent.press(screen.getByText('Zurueckrufen'));
-  const confirmation = jest.mocked(Alert.alert).mock.calls.find((call) => call[0] === 'Anfrage zurueckrufen?');
-  await act(async () => { confirmation![2]!.find((button) => button.text === 'Zurueckrufen')!.onPress!(); });
+  await fireEvent.press(screen.getByText('Zurückrufen'));
+  const confirmation = jest.mocked(Alert.alert).mock.calls.find((call) => call[0] === 'Anfrage zurückrufen?');
+  await act(async () => { confirmation![2]!.find((button) => button.text === 'Zurückrufen')!.onPress!(); });
   expect(removeFriendship).toHaveBeenCalledWith('token', 'friendship');
 });
 

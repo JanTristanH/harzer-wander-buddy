@@ -16,7 +16,7 @@
       "infoPlist": {
         "GIDClientID": "896279336322-ab43rojcarv63ps10shukh3svouhrorh.apps.googleusercontent.com",
         "ITSAppUsesNonExemptEncryption": false,
-        "NSLocationWhenInUseUsageDescription": "Harzer Wanderbuddy verwendet deinen Standort fuer Karte, Entfernungen und nahe Parkplaetze.",
+        "NSLocationWhenInUseUsageDescription": "Harzer Wanderbuddy verwendet deinen Standort für Karte, Entfernungen und nahe Parkplätze.",
         "NSPhotoLibraryUsageDescription": "Wähle ein Profilbild oder Fotos deines Wanderpasses aus."
       }
     },
@@ -53,7 +53,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Harzer Wanderbuddy verwendet deinen Standort fuer Karte, Entfernungen und nahe Parkplaetze.",
+          "locationWhenInUsePermission": "Harzer Wanderbuddy verwendet deinen Standort für Karte, Entfernungen und nahe Parkplätze.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
           "locationFullAccuracyPermission": false,

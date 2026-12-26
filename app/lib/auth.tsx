@@ -207,7 +207,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     } catch (error) {
       if (revision !== sessionRevision.current) return;
       setAuthError(error instanceof Error && error.name === 'UnauthorizedError'
-        ? INVALID_CREDENTIALS : 'Anmeldung fehlgeschlagen. Bitte Backend und Zugangsdaten pruefen.');
+        ? INVALID_CREDENTIALS : 'Anmeldung fehlgeschlagen. Bitte Backend und Zugangsdaten prüfen.');
     } finally {
       if (revision === sessionRevision.current) setIsLoading(false);
     }

@@ -1839,7 +1839,7 @@ function TourEditor() {
       await Linking.openURL(url);
     } catch (nextError) {
       Alert.alert(
-        'Google Maps konnte nicht geoeffnet werden',
+        'Google Maps konnte nicht geöffnet werden',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
     }
@@ -1924,7 +1924,7 @@ function TourEditor() {
 
           if (nextError.status === 422) {
             setLastSaveErrorCode(422);
-            return failRouteSave('Route unvollstaendig berechenbar');
+            return failRouteSave('Route unvollständig berechenbar');
           }
 
           return failRouteSave(getReadableHttpErrorMessage(nextError) || 'Speichern fehlgeschlagen');
@@ -2231,13 +2231,13 @@ function TourEditor() {
 
   async function handleStartNavigation(item: TourMapItem) {
     if (!item.latitude || !item.longitude) {
-      Alert.alert('Navigation nicht moeglich', 'Diese Stempelstelle hat keine Koordinaten.');
+      Alert.alert('Navigation nicht möglich', 'Diese Stempelstelle hat keine Koordinaten.');
       return;
     }
 
     const url = buildGoogleMapsDirectionsUrl([`${item.latitude},${item.longitude}`]);
     if (!url) {
-      Alert.alert('Navigation nicht moeglich', 'Diese Stempelstelle hat keine gueltige Route.');
+      Alert.alert('Navigation nicht möglich', 'Diese Stempelstelle hat keine gültige Route.');
       return;
     }
 
