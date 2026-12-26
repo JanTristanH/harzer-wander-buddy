@@ -1,5 +1,5 @@
 import { useSteadyConnectivity } from '@/lib/connectivity';
-import { BuddyColors } from "@/constants/theme";
+import { useTheme } from '@/hooks/use-theme';
 import React from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Text, View } from "react-native";
@@ -10,6 +10,7 @@ import { SignInRequiredScreen } from "@/components/auth-locked-state";
 import { useAuth } from "@/lib/auth";
 import { useTourSuggestions } from "@/lib/tour-suggestions";
 export default function TourProposalScreen() {
+  const colors = useTheme();
   const { confirmedOffline } = useSteadyConnectivity();
   const router = useRouter();
   const params = useLocalSearchParams<{ session?: string; index?: string }>();
@@ -34,10 +35,10 @@ export default function TourProposalScreen() {
     !suggestions.results[index]
   )
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.fill('#f5f3ee') }}>
         <View style={{ padding: 24, gap: 18 }}>
-          <Text>Vorschlag nicht mehr verfügbar</Text>
-          {confirmedOffline && <Text style={{ color: BuddyColors.body }}>Nur mit Internetverbindung</Text>}
+          <Text style={{ color: colors.ink('#000000') }}>Vorschlag nicht mehr verfügbar</Text>
+          {confirmedOffline && <Text style={{ color: colors.buddy.body }}>Nur mit Internetverbindung</Text>}
           <PlannerButton
             accessibilityHint={confirmedOffline ? 'Nur mit Internetverbindung' : undefined}
             disabled={confirmedOffline}

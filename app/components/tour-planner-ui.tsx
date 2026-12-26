@@ -22,7 +22,7 @@ import MapView, {
 import { fullMapLatitudeDelta, useRouteDirectionArrows } from '@/components/maps/route-direction-arrows';
 import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
 import { buildTourRouteSegments, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
-import { BuddyColors } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
 import { geometry } from '@/lib/map-marker-style';
 import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
@@ -39,10 +39,11 @@ export const ROUTE_ORDER_BADGE_COLOR = '#2f7dd7';
 const ORDER_BADGE_TRACKS_VIEW_CHANGES_MS = 250;
 
 export function usePlannerColors() {
+  const colors = useTheme();
   return {
-    background: '#f5f3ee', surface: '#ffffff', text: BuddyColors.titleText,
-    secondary: BuddyColors.hint, accent: BuddyColors.link, button: BuddyColors.primary,
-    soft: BuddyColors.selected, border: '#c7d2c3',
+    background: colors.fill('#f5f3ee'), surface: colors.fill('#ffffff'), text: colors.buddy.titleText,
+    secondary: colors.buddy.hint, accent: colors.buddy.link, button: colors.buddy.primary,
+    soft: colors.buddy.selected, border: colors.line('#c7d2c3'), onButton: colors.ink('#ffffff'),
   };
 }
 
@@ -65,7 +66,8 @@ export function PlannerButton({
   sparkle?: boolean;
   loading?: boolean;
 }) {
-  const colors = usePlannerColors();
+  const ui = usePlannerStyles();
+  const planner = usePlannerColors();
   return (
     <MotionButton
       accessibilityRole="button"
@@ -78,12 +80,12 @@ export function PlannerButton({
       testID={testID}
       style={[
         ui.button,
-        { backgroundColor: secondary ? colors.soft : colors.button },
+        { backgroundColor: secondary ? planner.soft : planner.button },
         disabled && { opacity: 0.5 },
       ]}>
       <View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10}}>
-        {loading ? <ActivityIndicator color={secondary?colors.accent:'#ffffff'} size="small"/> : sparkle ? <MaterialIcons name="auto-awesome" size={21} color={secondary?colors.accent:'#ffffff'}/> : null}
-        <Text style={[ui.buttonText,{color:secondary?colors.accent:'#ffffff'}]}>{title}</Text>
+        {loading ? <ActivityIndicator color={secondary?planner.accent:planner.onButton} size="small"/> : sparkle ? <MaterialIcons name="auto-awesome" size={21} color={secondary?planner.accent:planner.onButton}/> : null}
+        <Text style={[ui.buttonText,{color:secondary?planner.accent:planner.onButton}]}>{title}</Text>
       </View>
     </MotionButton>
   );
@@ -98,7 +100,8 @@ export function PlannerStepper({
   labels?: readonly string[];
   onStepPress?: (step: number) => void;
 }) {
-  const colors = usePlannerColors();
+  const ui = usePlannerStyles();
+  const planner = usePlannerColors();
   return (
     <View style={ui.stepper} accessibilityLabel={`Schritt ${step} von ${labels.length}`}>
       {labels.map((label, index) => {
@@ -113,7 +116,7 @@ export function PlannerStepper({
                   ui.connector,
                   {
                     backgroundColor:
-                      number <= step ? colors.accent : colors.border,
+                      number <= step ? planner.accent : planner.border,
                   },
                 ]}
               />
@@ -134,15 +137,15 @@ export function PlannerStepper({
                   ui.stepDot,
                   {
                     borderColor:
-                      active || complete ? colors.accent : colors.border,
-                    backgroundColor: complete ? colors.accent : 'transparent',
+                      active || complete ? planner.accent : planner.border,
+                    backgroundColor: complete ? planner.accent : 'transparent',
                   },
                 ]}>
                 {complete ? (
-                  <Feather name="check" size={15} color={colors.background} />
+                  <Feather name="check" size={15} color={planner.background} />
                 ) : active ? (
                   <View
-                    style={[ui.dotCenter, { backgroundColor: colors.accent }]}
+                    style={[ui.dotCenter, { backgroundColor: planner.accent }]}
                   />
                 ) : null}
               </View>
@@ -150,7 +153,7 @@ export function PlannerStepper({
                 style={[
                   ui.stepLabel,
                   {
-                    color: active || complete ? colors.text : colors.secondary,
+                    color: active || complete ? planner.text : planner.secondary,
                     fontWeight: active ? '700' : '400',
                   },
                 ]}>
@@ -174,6 +177,7 @@ export function TourThumbnail({
   image?: string;
   size?: number;
 }) {
+  const colors = useTheme();
   // Offline, overloaded or not yet renderable: fall back to the route SVG and retry
   // the same URL later (switching back remounts the image and loads it again).
   const [failedImage, setFailedImage] = useState<string | null>(null);
@@ -209,8 +213,8 @@ export function TourThumbnail({
               bottom: 0,
               paddingHorizontal: 3,
               borderTopLeftRadius: 4,
-              backgroundColor: 'rgba(255,255,255,0.75)',
-              color: '#4f5a49',
+              backgroundColor: colors.fill('rgba(255, 255, 255, 0.75)'),
+              color: colors.ink('#4f5a49'),
               fontSize: 6,
               lineHeight: 8,
             }}>
@@ -235,11 +239,11 @@ export function TourThumbnail({
         width: size,
         height: size,
         borderRadius: 14,
-        backgroundColor: '#e6eee4',
+        backgroundColor: colors.fill('#e6eee4'),
         alignItems: 'center',
         justifyContent: 'center',
       }}>
-      <Feather name="map" color="#2e6b4b" size={28} />
+      <Feather name="map" color={colors.ink('#2e6b4b')} size={28} />
     </View>
   );
 }
@@ -268,6 +272,8 @@ export function TourRouteMap({
   /** Show the route order (A, B, …) above each stop like the tour editor. */
   showOrderBadges?: boolean;
 }) {
+  const colors = useTheme();
+  const ui = usePlannerStyles();
   const ref = useRef<MapViewRef | null>(null);
   const { height } = useWindowDimensions();
   const [latitudeDelta, setLatitudeDelta] = useState(.02);
@@ -372,8 +378,8 @@ export function TourRouteMap({
   if (!coordinates.length)
     return (
       <View style={ui.noMap}>
-        <Feather name="map" size={36} color="#2e6b4b" />
-        <Text>Kartenverlauf nicht verfügbar</Text>
+        <Feather name="map" size={36} color={colors.ink('#2e6b4b')} />
+        <Text style={{ color: colors.ink('#000000') }}>Kartenverlauf nicht verfügbar</Text>
       </View>
     );
   const latitudes = coordinates.map((point) => point.latitude),
@@ -484,7 +490,7 @@ export function TourRouteMap({
               zIndex={30}>
               <View collapsable={false} pointerEvents="none" style={ui.orderBadgeWrap}>
                 <View testID="tour-map-order-badge" style={ui.orderBadge}>
-                  <Feather color="#f5f3ee" name="map-pin" size={9} />
+                  <Feather color={colors.ink('#f5f3ee')} name="map-pin" size={9} />
                   <Text style={ui.orderBadgeLabel}>{orderLabels.get(point.ID)}</Text>
                 </View>
               </View>
@@ -516,13 +522,13 @@ export function TourRouteMap({
         accessibilityRole="button"
         accessibilityLabel="Ganze Route anzeigen"
         style={ui.fitButton}>
-        <Feather name="maximize" size={20} color="#2e6b4b" />
+        <Feather name="maximize" size={20} color={colors.ink('#2e6b4b')} />
       </Pressable>
     </View>
   );
 }
 
-export const ui = StyleSheet.create({
+export const usePlannerStyles = themedStyles((colors) => ({
   button: {
     minHeight: 54,
     paddingVertical: 15,
@@ -562,19 +568,20 @@ export const ui = StyleSheet.create({
   title: { fontSize: 26, fontWeight: '700', letterSpacing: -0.6 },
   body: { fontSize: 15, lineHeight: 22 },
   metrics: { fontSize: 17, lineHeight: 26 },
-  map: { height: 310, backgroundColor: '#dfe7d8', overflow: 'hidden' },
+  map: { height: 310, backgroundColor: colors.fill('#dfe7d8'), overflow: 'hidden' },
   noMap: {
     height: 180,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
-    backgroundColor: '#e6eee4',
+    backgroundColor: colors.fill('#e6eee4'),
   },
+  // Belongs to the map, which is light in both designs, like the route colors it explains.
   routeLegend: {
     position: 'absolute',
     top: 12,
     left: 0,
-    backgroundColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     gap: 3,
@@ -588,7 +595,7 @@ export const ui = StyleSheet.create({
     right: 12,
     width: 44,
     height: 44,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
@@ -598,12 +605,12 @@ export const ui = StyleSheet.create({
     height: 30,
     borderRadius: 15,
     borderWidth: 2,
-    borderColor: '#fff',
+    borderColor: colors.line('#ffffff'),
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 5,
   },
-  markerText: { color: '#fff', fontWeight: '700', fontSize: 12 },
+  markerText: { color: colors.ink('#fff'), fontWeight: '700', fontSize: 12 },
   // Same geometry as the tour editor's in-tour marker badge.
   orderBadgeWrap: {
     width: 58,
@@ -626,7 +633,7 @@ export const ui = StyleSheet.create({
     gap: 2,
   },
   orderBadgeLabel: {
-    color: '#f5f3ee',
+    color: colors.ink('#f5f3ee'),
     fontSize: 8,
     lineHeight: 10,
     fontWeight: '700',
@@ -636,7 +643,7 @@ export const ui = StyleSheet.create({
     width: 34,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#c7d2c3',
+    backgroundColor: colors.fill('#c7d2c3'),
     alignSelf: 'center',
     marginTop: -9,
     marginBottom: 2,
@@ -656,4 +663,4 @@ export const ui = StyleSheet.create({
     borderRadius: 15,
     borderWidth: 1,
   },
-});
+}));

@@ -1,7 +1,8 @@
 import { MapSearchResults, useKeyboardHeight } from '@/components/keyboard-viewport';
 import Svg, { Path } from 'react-native-svg';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
-import { BuddyColors, Design } from '@/constants/theme';
+import { Design } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
 import {
   badgeGoalOptions, badgeGoalStampIds, initialBadgeGoalFit, isBadgeGoalFitPending, isBadgeGoalFitReady, matchesBadgeGoal, requestBadgeGoalFit,
@@ -572,6 +573,8 @@ const StampMarker = React.memo(function StampMarker({
   onSelect: (item: MarkerItem) => void;
   selected?: boolean;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const label = normalizeStampMarkerToken(stampItem.number) || '--';
   const { baseKind, hasNotice, visualKind } = stampMarkerAppearance(stampItem, isGroupActive, groupSize);
   const image = getPreGeneratedMapMarkerImageSource({ kind: visualKind, label });
@@ -605,8 +608,8 @@ const StampMarker = React.memo(function StampMarker({
         <View collapsable={false} style={styles.generatedGroupMarker}>
           {!image && Platform.OS !== 'web' && (
             <Svg width={geometry.outputWidth} height={geometry.outputHeight} style={StyleSheet.absoluteFill} viewBox={`0 0 ${geometry.width} ${geometry.height}`}>
-              <Path d={geometry.pinPath} fill={fill} stroke="#fff" strokeWidth={2} />
-              {stampItem.special && <Path d={geometry.starPath} fill="#fff" />}
+              <Path d={geometry.pinPath} fill={fill} stroke={colors.ink('#fff')} strokeWidth={2} />
+              {stampItem.special && <Path d={geometry.starPath} fill={colors.fill('#fff')} />}
             </Svg>
           )}
           {image && <Image resizeMode="stretch" source={image} style={styles.generatedGroupMarkerBackground} />}
@@ -646,6 +649,8 @@ const ParkingMarker = React.memo(function ParkingMarker({ item, onSelect, select
 });
 
 export default function MapScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const requireSignIn = useRequireSignInAction();
   const queryClient = useQueryClient();
@@ -2473,7 +2478,7 @@ export default function MapScreen() {
                   accessibilityLabel="Stempelstellen und Parkplätze suchen"
                   returnKeyType="search"
                   placeholder={isAuthenticated ? "Stempel oder Ort" : "Stempel oder Parkplatz suchen"}
-                  placeholderTextColor={Design.color.muted}
+                  placeholderTextColor={colors.app.textMuted}
                   style={styles.searchInput}
                   value={searchQuery}
                 />
@@ -2492,11 +2497,11 @@ export default function MapScreen() {
                 onPress={() => chooseBadgeGoal('')}
                 style={({ pressed }) => [styles.goalChip, pressed && styles.pressed]}
                 testID="map-badge-goal-chip">
-                <Feather color={Design.color.brand} name="award" size={14} />
+                <Feather color={colors.app.primary} name="award" size={14} />
                 <Text numberOfLines={1} style={styles.goalChipLabel}>
                   {badgeGoal ? `Ziel: ${badgeGoal.name}` : goalAlbum.error ? 'Ziel nicht geladen' : 'Ziel wird geladen …'}
                 </Text>
-                <Feather color={Design.color.muted} name="x" size={14} />
+                <Feather color={colors.app.textMuted} name="x" size={14} />
               </Pressable>
             ) : null}
             <Pressable
@@ -2506,7 +2511,7 @@ export default function MapScreen() {
               onPress={() => setIsMapViewPickerOpen(true)}
               style={({ pressed }) => [styles.mapViewButton, pressed && styles.pressed]}
               testID="map-view-button">
-              <Feather color={Design.color.ink} name="layers" size={16} />
+              <Feather color={colors.app.text} name="layers" size={16} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -2514,7 +2519,7 @@ export default function MapScreen() {
               accessibilityState={{ expanded: isFilterOpen }}
               onPress={() => setIsFilterOpen(true)}
               style={({ pressed }) => [styles.filterButton, pressed && styles.pressed]}>
-              <Feather color={Design.color.ink} name="sliders" size={14} />
+              <Feather color={colors.app.text} name="sliders" size={14} />
               <Text style={styles.filterButtonLabel}>Filter</Text>
               {activeFilterCount > 0 && <Text style={styles.filterBadge}>{activeFilterCount}</Text>}
             </Pressable>
@@ -2526,7 +2531,7 @@ export default function MapScreen() {
         {!isMapOrientationDefault ? (
           <View style={[styles.compassControl, { top: topOverlayContentOffset }]} testID="map-orientation-reset">
             <Pressable accessibilityRole="button" accessibilityLabel="Kartenausrichtung zurücksetzen" onPress={handleResetOrientationPress} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
-              <Feather color="#2e3a2e" name="compass" size={18} />
+              <Feather color={colors.ink('#2e3a2e')} name="compass" size={18} />
             </Pressable>
           </View>
         ) : null}
@@ -2538,7 +2543,7 @@ export default function MapScreen() {
               accessibilityLabel="Offline-Karten öffnen"
               onPress={openOfflineMaps}
               style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
-              <Feather color={Design.color.ink} name="download-cloud" size={19} />
+              <Feather color={colors.app.text} name="download-cloud" size={19} />
             </Pressable>
           ) : null}
           <Pressable
@@ -2552,7 +2557,7 @@ export default function MapScreen() {
               locationState === 'loading' && styles.disabledControl,
               pressed && styles.pressed,
             ]}>
-            <Feather color={Design.color.brand} name="crosshair" size={19} />
+            <Feather color={colors.app.primary} name="crosshair" size={19} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Karte vergrößern" onPress={() => zoomBy(1)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
             <Text style={styles.zoomButtonLabel}>+</Text>
@@ -2734,7 +2739,7 @@ export default function MapScreen() {
                   <>
                     <Text style={styles.filterSectionLabel}>Abzeichenziel</Text>
                     {goalAlbum.data ? (
-                      <StampFilterScroll surface={Design.color.surface} bleed={FILTER_POPOVER_INSET}>
+                      <StampFilterScroll surface={colors.app.surface} bleed={FILTER_POPOVER_INSET}>
                         {[{ id: '', name: 'Kein Ziel' }, ...badgeGoalChoices].map((entry) => {
                           const isActive = badgeGoalId === entry.id;
                           return (
@@ -2813,10 +2818,10 @@ export default function MapScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   screen: {
     flex: 1,
-    backgroundColor: '#e7ebde',
+    backgroundColor: colors.fill('#e7ebde'),
   },
   refreshBadge: {
     position: 'absolute',
@@ -2825,7 +2830,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: 'rgba(245,243,238,0.96)',
+    backgroundColor: colors.fill('rgba(245, 243, 238, 0.96)'),
     shadowColor: '#141e14',
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -2833,7 +2838,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   refreshBadgeText: {
-    color: Design.color.brand,
+    color: colors.app.primary,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -2853,7 +2858,7 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 4,
     paddingVertical: 4,
-    backgroundColor: 'rgba(255,250,240,0.94)',
+    backgroundColor: colors.fill('rgba(255, 250, 240, 0.94)'),
     shadowColor: '#141e14',
     shadowOpacity: 0.08,
     shadowRadius: 8,
@@ -2862,7 +2867,7 @@ const styles = StyleSheet.create({
   },
   emptyBannerText: {
     flex: 1,
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -2870,7 +2875,7 @@ const styles = StyleSheet.create({
     minHeight: Design.touch,
     justifyContent: 'center',
     paddingHorizontal: 12,
-    backgroundColor: BuddyColors.secondary,
+    backgroundColor: colors.buddy.secondary,
     borderRadius: 999,
   },
   filterDoneButton: {
@@ -2878,12 +2883,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 18,
     paddingVertical: 8,
-    backgroundColor: BuddyColors.primary,
+    backgroundColor: colors.buddy.primary,
     borderRadius: 14,
   },
   filterDoneLabel: {
     textAlign: 'center',
-    color: BuddyColors.onPrimary,
+    color: colors.buddy.onPrimary,
     fontWeight: '600',
   },
   filterActions: {
@@ -2897,12 +2902,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 10,
     paddingVertical: 8,
-    backgroundColor: BuddyColors.secondary,
+    backgroundColor: colors.buddy.secondary,
     borderRadius: 14,
   },
   resetLabel: {
     textAlign: 'center',
-    color: BuddyColors.onSecondary,
+    color: colors.buddy.onSecondary,
     fontWeight: '600',
   },
   mapBanner: {
@@ -2913,7 +2918,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    backgroundColor: 'rgba(255,250,240,0.97)',
+    backgroundColor: colors.fill('rgba(255, 250, 240, 0.97)'),
     shadowColor: '#141e14',
     shadowOpacity: 0.1,
     shadowRadius: 14,
@@ -2921,13 +2926,13 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   mapBannerTitle: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   errorBannerBody: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 13,
     lineHeight: 18,
     marginTop: 4,
@@ -2964,7 +2969,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     flexDirection: 'row',
     gap: 6,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 16,
     minHeight: Design.touch,
     paddingHorizontal: 16,
@@ -2986,9 +2991,9 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: Design.color.surface,
-    backgroundColor: Design.color.brand,
-    color: Design.color.onBrand,
+    borderColor: colors.app.surface,
+    backgroundColor: colors.app.primary,
+    color: colors.app.onPrimary,
     fontSize: 12,
     fontWeight: '700',
     textAlign: 'center',
@@ -2997,7 +3002,7 @@ const styles = StyleSheet.create({
     width: Design.touch,
     height: Design.touch,
     flexShrink: 0,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
@@ -3010,7 +3015,7 @@ const styles = StyleSheet.create({
   searchBar: {
     minHeight: Design.touch,
     justifyContent: 'center',    width: '100%',
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 18,
     paddingHorizontal: 16,
     paddingVertical: 10,
@@ -3022,7 +3027,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     width: '100%',
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 22,
     padding: 0,
@@ -3032,7 +3037,7 @@ const styles = StyleSheet.create({
     top: SEARCH_RESULTS_TOP,
     left: 0,
     right: 0,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 18,
     paddingVertical: 6,
     shadowColor: '#141e14',
@@ -3042,7 +3047,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   searchSectionTitle: {
-    color: '#5f6f5f',
+    color: colors.ink('#5f6f5f'),
     fontSize: 11,
     lineHeight: 14,
     fontWeight: '700',
@@ -3058,18 +3063,18 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   searchResultTitle: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
   },
   searchResultMeta: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 11,
     lineHeight: 14,
   },
   searchStatusText: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
     paddingHorizontal: 14,
@@ -3083,7 +3088,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    backgroundColor: 'rgba(255,250,240,0.97)',
+    backgroundColor: colors.fill('rgba(255, 250, 240, 0.97)'),
     shadowColor: '#141e14',
     shadowOpacity: 0.12,
     shadowRadius: 20,
@@ -3092,32 +3097,32 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   externalPlaceTitle: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 15,
     lineHeight: 20,
     fontWeight: '700',
   },
   externalPlaceMeta: {
-    color: '#627262',
+    color: colors.ink('#627262'),
     fontSize: 12,
     lineHeight: 16,
   },
   externalPlaceButton: {
     borderRadius: 12,
-    backgroundColor: '#f2e6d8',
+    backgroundColor: colors.fill('#f2e6d8'),
     paddingHorizontal: 12,
     paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   externalPlaceButtonLabel: {
-    color: '#6b4d31',
+    color: colors.ink('#6b4d31'),
     fontSize: 13,
     lineHeight: 17,
     fontWeight: '700',
   },
   filterButtonLabel: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
@@ -3135,7 +3140,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#141e14',
@@ -3148,7 +3153,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   zoomButtonLabel: {
-    color: '#2e3a2e',
+    color: colors.ink('#2e3a2e'),
     fontSize: 24,
     lineHeight: 28,
   },
@@ -3170,7 +3175,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginTop: (geometry.badgeY - geometry.badgeHeight / 2) * geometry.outputHeight / geometry.height,
     lineHeight: geometry.badgeHeight * geometry.outputHeight / geometry.height,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 999,
     color: geometry.textColor,
     fontWeight: '700',
@@ -3179,7 +3184,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 22,
     paddingHorizontal: 14,
     paddingTop: 12,
@@ -3195,7 +3200,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 4,
     borderRadius: 999,
-    backgroundColor: '#d8ded6',
+    backgroundColor: colors.fill('#d8ded6'),
     alignSelf: 'center',
   },
   detailRow: {
@@ -3213,13 +3218,13 @@ const styles = StyleSheet.create({
     minWidth: 1,
   },
   detailTitle: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   detailDescription: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -3229,13 +3234,13 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   detailBadgeVisited: {
-    backgroundColor: '#deebe2',
+    backgroundColor: colors.fill('#deebe2'),
   },
   detailBadgeOpen: {
-    backgroundColor: '#f0e7e0',
+    backgroundColor: colors.fill('#f0e7e0'),
   },
   detailBadgeParking: {
-    backgroundColor: '#e3effc',
+    backgroundColor: colors.fill('#e3effc'),
   },
   detailBadgeText: {
     fontSize: 12,
@@ -3243,16 +3248,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   detailBadgeTextVisited: {
-    color: Design.color.brand,
+    color: colors.app.primary,
   },
   detailBadgeTextOpen: {
-    color: '#7d5f52',
+    color: colors.ink('#7d5f52'),
   },
   detailBadgeTextParking: {
-    color: '#2f7dd7',
+    color: colors.ink('#2f7dd7'),
   },
   detailMeta: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -3262,7 +3267,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   detailAction: {
-    backgroundColor: Design.color.brand,
+    backgroundColor: colors.app.primary,
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 10,
@@ -3270,21 +3275,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   detailActionLabel: {
-    color: Design.color.canvas,
+    color: colors.app.background,
     fontSize: 13,
     lineHeight: 16,
     fontWeight: '500',
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20,30,20,0.16)',
+    backgroundColor: 'rgba(20, 30, 20, 0.16)',
   },
   filterPopoverArea: {
     position: 'absolute',
   },
   filterPopover: {
     maxHeight: '100%',
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 22,
     paddingHorizontal: FILTER_POPOVER_INSET,
     paddingVertical: 16,
@@ -3305,13 +3310,13 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   filterTitle: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   filterSectionLabel: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
@@ -3326,7 +3331,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     borderRadius: 999,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     paddingHorizontal: 12,
     shadowColor: '#141e14',
     shadowOffset: { width: 0, height: 8 },
@@ -3336,7 +3341,7 @@ const styles = StyleSheet.create({
   },
   goalChipLabel: {
     flexShrink: 1,
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -3348,27 +3353,27 @@ const styles = StyleSheet.create({
   filterChip: {
     minHeight: Design.touch,
     justifyContent: 'center',    borderRadius: 999,
-    backgroundColor: '#f2f0ea',
+    backgroundColor: colors.fill('#f2f0ea'),
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   filterChipActive: {
-    backgroundColor: Design.color.brand,
+    backgroundColor: colors.app.primary,
   },
   filterChipDisabled: {
     opacity: 0.5,
   },
   filterChipLabel: {
-    color: '#4a574a',
+    color: colors.ink('#4a574a'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
   },
   filterChipLabelActive: {
-    color: Design.color.canvas,
+    color: colors.app.background,
   },
   filterChipLabelDisabled: {
-    color: '#8b957f',
+    color: colors.ink('#8b957f'),
   },
   toggleList: {
     gap: 10,
@@ -3385,13 +3390,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   toggleLabel: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 14,
     lineHeight: 18,
     fontWeight: '600',
   },
   toggleHint: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -3399,18 +3404,18 @@ const styles = StyleSheet.create({
     width: 48,
     height: 28,
     borderRadius: 999,
-    backgroundColor: '#d5ddd4',
+    backgroundColor: colors.fill('#d5ddd4'),
     padding: 3,
     justifyContent: 'center',
   },
   togglePillActive: {
-    backgroundColor: Design.color.brand,
+    backgroundColor: colors.app.primary,
   },
   toggleThumb: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
   },
   toggleThumbActive: {
     alignSelf: 'flex-end',
@@ -3418,4 +3423,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.85,
   },
-});
+}));
