@@ -9,7 +9,7 @@ jest.mock('expo-router/react-navigation', () => ({
   useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(() => mockFocused ? effect() : undefined, [effect, mockFocused]),
 }));
 
-const slides = ['Fortschritt', 'Sammelziel'].map(label => ({ key: label, label, content: <Text>{label}</Text> }));
+const slides = ['Fortschritt', 'Sammelziel'].map(label => ({ key: label, label, tone: 'light' as const, content: <Text>{label}</Text> }));
 let memory: { current: HeroCarouselMemory };
 let visible = true;
 const isVisible = () => visible;
