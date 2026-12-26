@@ -1,7 +1,8 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { IconSwap } from '@/components/ui/feedback';
 import Feather from '@expo/vector-icons/Feather';
 import { useRef, type ComponentRef } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
 import { hikingStyleIds, hikingStyles, type HikingStyle, type HikingStyleSelection } from '@/lib/onboarding-plan';
 import { webKeyDown } from '@/lib/web-key-down';
@@ -21,6 +22,8 @@ export function HikingStyleChoices({ selected, inline, disabled, onSelect, allow
   /** The tour planner needs a time budget, so it hides "Ohne Vorgaben starten". */
   allowNone?: boolean;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const choices = allowNone ? allChoices : hikingStyleIds;
   const optionRefs = useRef<Partial<Record<HikingStyleSelection, ComponentRef<typeof Pressable> | null>>>({});
   const keyboardProps = (index: number) => ({
@@ -61,12 +64,12 @@ export function HikingStyleChoices({ selected, inline, disabled, onSelect, allow
               disabled={disabled}
               onPress={() => onSelect(id)}
               style={({ pressed }) => [styles.choiceButton, id === 'none' && styles.skipButton, pressed && styles.pressed]}>
-              <View style={styles.icon}><Feather name={icon} size={19} color="#315B43" /></View>
+              <View style={styles.icon}><Feather name={icon} size={19} color={colors.ink('#315b43')} /></View>
               <View style={styles.body}>
                 <Text style={styles.title}>{title}</Text>
                 {id === 'none' ? null : <Text style={styles.description}>{description}</Text>}
               </View>
-              <IconSwap name={checked ? 'check-circle' : 'circle'} size={20} color="#41664A" />
+              <IconSwap name={checked ? 'check-circle' : 'circle'} size={20} color={colors.ink('#41664a')} />
             </Pressable>
             {showDetails ? (
               <Text nativeID={`onboarding-preset-${id}`} aria-live="polite" accessibilityLiveRegion="polite" style={styles.inlineDetails}>
@@ -80,24 +83,24 @@ export function HikingStyleChoices({ selected, inline, disabled, onSelect, allow
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   choices: { gap: 8 },
-  choice: { backgroundColor: '#FFFEF9', borderColor: '#D6DEC9', borderWidth: 1, borderRadius: 17 },
-  selected: { backgroundColor: '#E8EFDF', borderColor: '#41664A' },
+  choice: { backgroundColor: colors.fill('#fffef9'), borderColor: colors.line('#d6dec9'), borderWidth: 1, borderRadius: 17 },
+  selected: { backgroundColor: colors.fill('#e8efdf'), borderColor: colors.line('#41664a') },
   choiceButton: {
     minHeight: 62, paddingHorizontal: 12, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 11,
   },
   skipButton: { minHeight: 48, paddingVertical: 5 },
   pressed: { opacity: 0.7 },
   icon: {
-    width: 37, height: 37, borderRadius: 12, backgroundColor: '#DEE8D6',
+    width: 37, height: 37, borderRadius: 12, backgroundColor: colors.fill('#dee8d6'),
     justifyContent: 'center', alignItems: 'center',
   },
   body: { flex: 1, gap: 3 },
-  title: { color: '#233D30', fontSize: 15, fontWeight: '700' },
-  description: { color: '#4D604F', fontSize: 13, lineHeight: 18 },
+  title: { color: colors.ink('#233d30'), fontSize: 15, fontWeight: '700' },
+  description: { color: colors.ink('#4d604f'), fontSize: 13, lineHeight: 18 },
   inlineDetails: {
-    color: '#294D3B', fontSize: 13, fontWeight: '600', lineHeight: 18,
-    marginHorizontal: 12, paddingTop: 7, paddingBottom: 9, borderTopWidth: 1, borderColor: '#C4D3B9',
+    color: colors.ink('#294d3b'), fontSize: 13, fontWeight: '600', lineHeight: 18,
+    marginHorizontal: 12, paddingTop: 7, paddingBottom: 9, borderTopWidth: 1, borderColor: colors.line('#c4d3b9'),
   },
-});
+}));

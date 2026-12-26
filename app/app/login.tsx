@@ -10,7 +10,6 @@ import {
   Animated,
   Platform,
   Pressable,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -19,7 +18,8 @@ import {
 import { LegalLinks } from '@/components/legal-links';
 import { BackButton, BuddyBackground, PageButton, PageCard, PageShell, useBuddyBack } from '@/components/page-shell';
 import { ProviderLogo, providerName } from '@/components/provider-logo';
-import { BuddyColors, Design, Fonts } from '@/constants/theme';
+import { Design, Fonts } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { appConfig } from '@/lib/config';
 import { readOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
@@ -41,10 +41,11 @@ export default function LoginScreen() {
 }
 
 function StaticLoginRedirect() {
+  const colors = useTheme();
   useEffect(() => { openLiveAppLogin(); }, []);
   return (
     <BuddyBackground>
-      <Text>Weiter zur Anmeldung …</Text>
+      <Text style={{ color: colors.ink('#000000') }}>Weiter zur Anmeldung …</Text>
     </BuddyBackground>
   );
 }
@@ -61,6 +62,7 @@ function SignedInRedirect({ href }: { href: Href }) {
 }
 
 function ConfirmationScreen({ email, resendAt, onBack }: { email: string; resendAt: number; onBack: () => void }) {
+  const styles = useStyles();
   const { resendConfirmation, isLoading, authError, authNotice } = useAuth();
   const [now, setNow] = useState(Date.now);
   const seconds = Math.max(0, Math.ceil((resendAt - now) / 1000));
@@ -95,6 +97,8 @@ function ConfirmationScreen({ email, resendAt, onBack }: { email: string; resend
 }
 
 function LiveLoginScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const { pendingConfirmation, clearAuthFeedback, authError, configError, currentUserProfile, hasCompletedOnboarding, isAuthenticated, isLoading, login, signup, resetPassword, updatePassword, passwordRecovery, authNotice, loginWithProvider } =
     useAuth();
 
@@ -148,7 +152,7 @@ function LiveLoginScreen() {
 
   if (signedIn) {
     if (hasCompletedOnboarding && resumePlan === null) {
-      return <ActivityIndicator accessibilityLabel="Anmeldung wird abgeschlossen" color="#315B43" />;
+      return <ActivityIndicator accessibilityLabel="Anmeldung wird abgeschlossen" color={colors.ink('#315b43')} />;
     }
     return <SignedInRedirect href={hasCompletedOnboarding && !resumePlan ? '/(tabs)' : '/onboarding'} />;
   }
@@ -266,7 +270,7 @@ function LiveLoginScreen() {
                         if (mode === 'login') setEdited(true);
                         setPasswords(previous => ({ ...previous, [mode]: value }));
                       }}
-                      style={[styles.input, invalid && { borderColor: '#b42318' }]} />
+                      style={[styles.input, invalid && { borderColor: colors.line('#b42318') }]} />
                   </Animated.View>
                 </View>
                 {isSignup ? (
@@ -376,62 +380,62 @@ function LiveLoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   scrollContent: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 12, paddingBottom: 32 },
   column: { width: '100%', maxWidth: 480, alignSelf: 'center', gap: 24 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   logo: { width: 64, height: 64, borderRadius: 16 },
-  brandName: { flexShrink: 1, color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 24, lineHeight: 28 },
+  brandName: { flexShrink: 1, color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 24, lineHeight: 28 },
   tabList: {
-    flexDirection: 'row', gap: 4, padding: 4, backgroundColor: BuddyColors.secondary, borderRadius: 18,
+    flexDirection: 'row', gap: 4, padding: 4, backgroundColor: colors.buddy.secondary, borderRadius: 18,
   },
   tab: {
     flex: 1, minHeight: Design.touch, alignItems: 'center', justifyContent: 'center',
     paddingHorizontal: 8, paddingVertical: 8, borderRadius: 14, borderWidth: 2, borderColor: 'transparent',
   },
-  selectedTab: { backgroundColor: BuddyColors.selected, borderColor: BuddyColors.accent },
+  selectedTab: { backgroundColor: colors.buddy.selected, borderColor: colors.buddy.accent },
   pressedTab: { opacity: 0.88 },
-  tabLabel: { color: BuddyColors.onSecondary, fontSize: 15, textAlign: 'center' },
-  selectedTabLabel: { color: BuddyColors.titleText, fontWeight: '700' },
+  tabLabel: { color: colors.buddy.onSecondary, fontSize: 15, textAlign: 'center' },
+  selectedTabLabel: { color: colors.buddy.titleText, fontWeight: '700' },
   formSection: { gap: 20 },
   hiddenPanel: { display: 'none' },
   section: { gap: 14 },
-  heading: { color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 24, lineHeight: 30 },
+  heading: { color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 24, lineHeight: 30 },
   providerButton: {
-    minHeight: 56, borderRadius: 18, borderWidth: 2, borderColor: BuddyColors.accent, backgroundColor: '#FFFFFF',
+    minHeight: 56, borderRadius: 18, borderWidth: 2, borderColor: colors.buddy.accent, backgroundColor: colors.fill('#ffffff'),
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18,
   },
   providerLogo: { width: 28, alignItems: 'center', justifyContent: 'center' },
-  providerLabel: { flex: 1, color: BuddyColors.accent, fontSize: 16, lineHeight: 22, fontWeight: '600', textAlign: 'center', marginRight: 28 },
-  divider: { color: BuddyColors.eyebrow, fontSize: 12, fontWeight: '700', letterSpacing: 2, marginTop: 4 },
-  panel: { backgroundColor: BuddyColors.selected, borderRadius: 24, padding: 20, gap: 16 },
+  providerLabel: { flex: 1, color: colors.buddy.accent, fontSize: 16, lineHeight: 22, fontWeight: '600', textAlign: 'center', marginRight: 28 },
+  divider: { color: colors.buddy.eyebrow, fontSize: 12, fontWeight: '700', letterSpacing: 2, marginTop: 4 },
+  panel: { backgroundColor: colors.buddy.selected, borderRadius: 24, padding: 20, gap: 16 },
   fields: { gap: 12 },
   field: { gap: 6 },
-  fieldLabel: { color: BuddyColors.titleText, fontSize: 13, fontWeight: '600' },
+  fieldLabel: { color: colors.buddy.titleText, fontSize: 13, fontWeight: '600' },
   input: {
-    minHeight: 56, borderWidth: 1, borderColor: BuddyColors.inputBorderStrong, borderRadius: 16, backgroundColor: '#FFFFFF',
-    paddingHorizontal: 16, paddingVertical: 14, color: BuddyColors.titleText, fontSize: 17,
+    minHeight: 56, borderWidth: 1, borderColor: colors.buddy.inputBorderStrong, borderRadius: 16, backgroundColor: colors.fill('#ffffff'),
+    paddingHorizontal: 16, paddingVertical: 14, color: colors.buddy.titleText, fontSize: 17,
   },
   forgotLink: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
-  forgotLabel: { color: BuddyColors.titleText, fontSize: 15, textDecorationLine: 'underline' },
-  copy: { color: BuddyColors.body, fontSize: 14, lineHeight: 21 },
-  errorText: { color: BuddyColors.error, fontSize: 13, lineHeight: 19 },
+  forgotLabel: { color: colors.buddy.titleText, fontSize: 15, textDecorationLine: 'underline' },
+  copy: { color: colors.buddy.body, fontSize: 14, lineHeight: 21 },
+  errorText: { color: colors.buddy.error, fontSize: 13, lineHeight: 19 },
   disabled: { opacity: 0.48 },
   noteCard: {
     borderRadius: 24,
-    backgroundColor: 'rgba(233, 226, 214, 0.86)',
+    backgroundColor: colors.fill('rgba(233, 226, 214, 0.86)'),
     paddingHorizontal: 18,
     paddingVertical: 16,
     gap: 8,
   },
-  noteTitle: { color: '#263127', fontSize: 14, lineHeight: 18, fontWeight: '700' },
-  noteCopy: { color: '#5a6655', fontSize: 12, lineHeight: 18 },
+  noteTitle: { color: colors.ink('#263127'), fontSize: 14, lineHeight: 18, fontWeight: '700' },
+  noteCopy: { color: colors.ink('#5a6655'), fontSize: 12, lineHeight: 18 },
   noteLink: {
     minHeight: Design.touch,
     paddingVertical: 14,
-    color: '#2f6d49',
+    color: colors.ink('#2f6d49'),
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '700',
   },
-});
+}));

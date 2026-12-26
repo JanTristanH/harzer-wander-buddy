@@ -1,3 +1,4 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type ScrollViewInstance, type ViewInstance } from 'react-native';
@@ -24,6 +25,7 @@ import {
 function Action({ label, onPress, disabled, secondary }: {
   label: string; onPress: () => void; disabled?: boolean; secondary?: boolean;
 }) {
+  const styles = useStyles();
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
     style={[styles.button, secondary && styles.secondary, disabled && styles.disabled]}>
     <Text style={[styles.white, secondary && styles.label]}>{label}</Text>
@@ -38,6 +40,7 @@ function CornerCanvas({ uri, aspect, points, grids, label, onChange, onDrag }: {
   uri: string; aspect: number; points: Point[]; grids: Point[][]; label: string;
   onChange: (points: Point[]) => void; onDrag: (active: boolean) => void;
 }) {
+  const styles = useStyles();
   const canvas = useRef<ViewInstance>(null);
   const frame = useRef({ width: 0, height: 0 });
   const dragged = useRef(-1);
@@ -114,6 +117,8 @@ function PageGrid({ page, stamps, saved, onChange, onPageChange }: {
   page: ScanPage; stamps: ReadonlyMap<number, Stampbox>; saved: string[]; onChange: (ink: boolean[]) => void;
   onPageChange: (first: number) => void;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const [choosing, setChoosing] = useState(false);
   // The grid takes the height left on the screen, so a correct page needs no scrolling.
   const [space, setSpace] = useState<{ width: number; height: number }>();
@@ -129,7 +134,7 @@ function PageGrid({ page, stamps, saved, onChange, onPageChange }: {
       <Pressable accessibilityRole="button" accessibilityLabel="Andere Seite wählen" accessibilityState={{ expanded: choosing }}
         onPress={() => setChoosing(!choosing)} style={styles.expand}>
         <Text style={styles.link}>Seite ändern</Text>
-        <IconSwap name={choosing ? 'chevron-up' : 'chevron-down'} size={18} color="#315b43" />
+        <IconSwap name={choosing ? 'chevron-up' : 'chevron-down'} size={18} color={colors.ink('#315b43')} />
       </Pressable>
       {[true, false].map(value => <Pressable key={String(value)} accessibilityRole="button"
         onPress={() => onChange(page.ink.map(() => value))}>
@@ -196,6 +201,8 @@ function withVisits(stamps: Stampbox[], visits: VisitStamping[]) {
 export function BookletScanner({ onClose, onSaved, booklet }: {
   onClose: () => void; onSaved?: () => void; booklet?: Pick<StampBooklet, 'ID' | 'name'>;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const { canPerformWrites } = useAuth();
   const { data, refetch, isError } = useScanStamps(booklet?.ID);
   const request = useAuthorizedRequest();
@@ -526,13 +533,13 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
                 </Pressable>
               </View>
               <View style={styles.grow}>
-                <Text>Foto {i + 1}</Text>
+                <Text style={{ color: colors.ink('#000000') }}>Foto {i + 1}</Text>
                 <Text style={styles.hint}>{item.corners ? 'Ecken gesetzt' : 'Ecken automatisch'}</Text>
                 <Pressable accessibilityRole="button" onPress={() => setBatch(editCapture(batch, i, { spread: !item.spread, auto: false }))}>
                   <Text style={styles.link}>{item.spread ? 'Doppelseite' : 'Einzelseite'}</Text>
                 </Pressable>
               </View>
-              <TextInput accessibilityLabel={`Erste Nummer Foto ${i + 1}`} style={styles.input} value={item.first}
+              <TextInput placeholderTextColor={colors.placeholder} accessibilityLabel={`Erste Nummer Foto ${i + 1}`} style={styles.input} value={item.first}
                 keyboardType="number-pad" maxLength={3} selectTextOnFocus placeholder="Nr."
                 onChangeText={first => setBatch(editCapture(batch, i, { first, numbered: true }))} />
               <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} entfernen`} hitSlop={6}
@@ -632,6 +639,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
 
 /** Confirms the saved stamps with the celebration of the stamp list and confetti across the page. */
 function FinishedPage({ count, booklet, onClose }: { count: number; booklet?: Pick<StampBooklet, 'name'>; onClose: () => void }) {
+  const styles = useStyles();
   const { isVisible, play, progress } = useCompletionConfetti();
   const summary = count === 0 ? 'Alle ausgewählten Stempel waren schon in deiner Liste.'
     : count === 1 ? '1 neuer Stempel wurde gespeichert.'
@@ -647,6 +655,7 @@ function FinishedPage({ count, booklet, onClose }: { count: number; booklet?: Pi
 }
 
 function StampList({ items }: { items: Stampbox[] }) {
+  const styles = useStyles();
   if (!items.length) return <Text style={styles.copy}>Keine neuen Stempel</Text>;
   return <View>
     {items.map(s => <View key={s.ID} testID={`stamp-row-${s.ID}`} style={styles.row}>
@@ -656,40 +665,40 @@ function StampList({ items }: { items: Stampbox[] }) {
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   grow: { flex: 1 },
   celebration: { height: 260 },
-  footer: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 14, borderTopWidth: 1, borderColor: '#d9dfd4' },
-  secondary: { backgroundColor: '#e2ecdf' },
-  turn: { textAlign: 'center', color: '#315b43', paddingVertical: 12, fontWeight: '600' },
+  footer: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 14, borderTopWidth: 1, borderColor: colors.line('#d9dfd4') },
+  secondary: { backgroundColor: colors.fill('#e2ecdf') },
+  turn: { textAlign: 'center', color: colors.ink('#315b43'), paddingVertical: 12, fontWeight: '600' },
   preview: { flex: 1, padding: 14, gap: 10 },
-  thumb: { width: 96, height: 96, borderRadius: 8, backgroundColor: '#eee' },
-  remove: { fontSize: 26, padding: 6, color: '#734236' },
-  known: { backgroundColor: '#ffffffaa' },
+  thumb: { width: 96, height: 96, borderRadius: 8, backgroundColor: colors.fill('#eee') },
+  remove: { fontSize: 26, padding: 6, color: colors.ink('#734236') },
+  known: { backgroundColor: colors.fill('#ffffffaa') },
   dot: {
-    position: 'absolute', width: 22, height: 22, margin: -11, borderRadius: 11, borderWidth: 2, borderColor: 'white',
+    position: 'absolute', width: 22, height: 22, margin: -11, borderRadius: 11, borderWidth: 2, borderColor: '#ffffff',
     backgroundColor: '#185434', alignItems: 'center', justifyContent: 'center',
   },
-  dotLabel: { color: 'white', fontSize: 11, fontWeight: '700' },
-  summary: { backgroundColor: 'white', padding: 14, borderRadius: 14, gap: 6 },
-  screen: { flex: 1, backgroundColor: '#faf9f2' },
+  dotLabel: { color: '#ffffff', fontSize: 11, fontWeight: '700' },
+  summary: { backgroundColor: colors.fill('#ffffff'), padding: 14, borderRadius: 14, gap: 6 },
+  screen: { flex: 1, backgroundColor: colors.fill('#faf9f2') },
   content: { padding: 20, gap: 14, maxWidth: 520, width: '100%', alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { flex: 1, color: '#183d2b', fontSize: 24, fontWeight: '700' },
-  link: { color: '#315b43', fontWeight: '700', paddingVertical: 12 },
-  copy: { color: '#365444', fontSize: 16, lineHeight: 23 },
-  label: { color: '#183d2b', fontWeight: '600', fontSize: 16 },
-  row: { flexDirection: 'row', gap: 10, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#d9dfd4' },
-  number: { minWidth: 32, color: '#183d2b', fontWeight: '700', fontSize: 16, lineHeight: 23, fontVariant: ['tabular-nums'] },
-  hint: { color: '#697361', fontSize: 13, lineHeight: 20 },
-  input: { borderWidth: 1, borderColor: '#789683', borderRadius: 12, padding: 10, width: 62, backgroundColor: 'white', fontSize: 18 },
+  title: { flex: 1, color: colors.ink('#183d2b'), fontSize: 24, fontWeight: '700' },
+  link: { color: colors.ink('#315b43'), fontWeight: '700', paddingVertical: 12 },
+  copy: { color: colors.ink('#365444'), fontSize: 16, lineHeight: 23 },
+  label: { color: colors.ink('#183d2b'), fontWeight: '600', fontSize: 16 },
+  row: { flexDirection: 'row', gap: 10, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line('#d9dfd4') },
+  number: { minWidth: 32, color: colors.ink('#183d2b'), fontWeight: '700', fontSize: 16, lineHeight: 23, fontVariant: ['tabular-nums'] },
+  hint: { color: colors.ink('#697361'), fontSize: 13, lineHeight: 20 },
+  input: { borderWidth: 1, borderColor: colors.line('#789683'), borderRadius: 12, padding: 10, width: 62, backgroundColor: colors.fill('#ffffff'), color: colors.ink('#000000'), fontSize: 18 },
   starts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   start: {
-    minHeight: 48, width: '22.5%', borderRadius: 12, borderWidth: 1, borderColor: '#789683',
-    backgroundColor: 'white', alignItems: 'center', justifyContent: 'center',
+    minHeight: 48, width: '22.5%', borderRadius: 12, borderWidth: 1, borderColor: colors.line('#789683'),
+    backgroundColor: colors.fill('#ffffff'), alignItems: 'center', justifyContent: 'center',
   },
-  startActive: { backgroundColor: '#e2ecdf', borderColor: '#165735', borderWidth: 2 },
-  startLabel: { color: '#183d2b', fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  startActive: { backgroundColor: colors.fill('#e2ecdf'), borderColor: colors.line('#165735'), borderWidth: 2 },
+  startLabel: { color: colors.ink('#183d2b'), fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   review: { flexGrow: 1, paddingVertical: 12, gap: 8 },
   wrap: { flexWrap: 'wrap', rowGap: 0 },
   expand: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -700,9 +709,9 @@ const styles = StyleSheet.create({
   grid: { position: 'absolute', aspectRatio: columns / rows, flexDirection: 'row', flexWrap: 'wrap' },
   field: { overflow: 'hidden', backgroundColor: '#e8e8de', width: '33.3333%', height: '25%', borderWidth: 1, borderColor: '#5558', alignItems: 'flex-start' },
   active: { backgroundColor: '#2d855d30', borderColor: '#165735', borderWidth: 3 },
-  tag: { backgroundColor: 'white', padding: 3, fontWeight: '600', fontSize: 12 },
-  checked: { backgroundColor: '#165735', color: 'white' },
-  button: { backgroundColor: '#315b43', padding: 15, borderRadius: 16, alignItems: 'center' },
+  tag: { backgroundColor: '#ffffff', color: '#000000', padding: 3, fontWeight: '600', fontSize: 12 },
+  checked: { backgroundColor: '#165735', color: '#ffffff' },
+  button: { backgroundColor: colors.fill('#315b43'), padding: 15, borderRadius: 16, alignItems: 'center' },
   disabled: { opacity: 0.5 },
-  white: { fontWeight: '700', color: 'white', fontSize: 16 },
-});
+  white: { fontWeight: '700', color: colors.ink('#ffffff'), fontSize: 16 },
+}));
