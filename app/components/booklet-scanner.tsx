@@ -6,7 +6,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
+import { CompletionConfetti, useCompletionConfetti } from '@/components/completion-confetti';
 import { BuddyBackdrop, PageButton, PageShell } from '@/components/page-shell';
+import { StampSelectionCelebration } from '@/components/stamp-selection-feedback';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
 import { cropPass, loadImagePicker, readMarkedPhoto, readPhoto, readUprightPhoto, rotatePhoto } from '@/lib/booklet-photo';
 import { useAuth } from '@/lib/auth';
@@ -436,17 +438,10 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     }
   }
 
-  if (finished) {
-    const summary = saved.length === 0 ? 'Alle ausgewählten Stempel waren schon in deiner Liste.'
-      : saved.length === 1 ? '1 neuer Stempel wurde gespeichert.'
-        : `${saved.length} neue Stempel wurden gespeichert.`;
-    return <Modal visible onRequestClose={onClose} animationType="slide">
-      <PageShell eyebrow={booklet?.name ?? 'Stempelheft'} title={saved.length ? 'Stempel gespeichert' : 'Schon gesammelt'}
-        subtitle={summary} onBack={onClose} maxWidth={520}>
-        <PageButton label={booklet ? 'Zum Heft' : 'Zur Stempelliste'} onPress={onClose} variant="primary" />
-      </PageShell>
-    </Modal>;
-  }
+  // The same modal as below, so the review turns into this page instead of closing first.
+  if (finished) return <Modal visible onRequestClose={onClose} animationType="slide">
+    <FinishedPage count={saved.length} booklet={booklet} onClose={onClose} />
+  </Modal>;
 
   return <Modal visible onRequestClose={() => { if (!busy) onClose(); }} animationType="slide">
     <SafeAreaView style={styles.screen}>
@@ -583,6 +578,22 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   </Modal>;
 }
 
+/** Confirms the saved stamps with the celebration of the stamp list and confetti across the page. */
+function FinishedPage({ count, booklet, onClose }: { count: number; booklet?: Pick<StampBooklet, 'name'>; onClose: () => void }) {
+  const { isVisible, play, progress } = useCompletionConfetti();
+  const summary = count === 0 ? 'Alle ausgewählten Stempel waren schon in deiner Liste.'
+    : count === 1 ? '1 neuer Stempel wurde gespeichert.'
+      : `${count} neue Stempel wurden gespeichert.`;
+  return <>
+    <PageShell eyebrow={booklet?.name ?? 'Stempelheft'} title={count ? 'Stempel gespeichert' : 'Schon gesammelt'}
+      subtitle={summary} onBack={onClose} maxWidth={520}>
+      {count > 0 && <View style={styles.celebration}><StampSelectionCelebration count={count} newStamps onSeal={play} /></View>}
+      <PageButton label={booklet ? 'Zum Heft' : 'Zur Stempelliste'} onPress={onClose} variant="primary" />
+    </PageShell>
+    <CompletionConfetti progress={progress} visible={isVisible} />
+  </>;
+}
+
 function StampList({ items }: { items: Stampbox[] }) {
   if (!items.length) return <Text style={styles.copy}>Keine neuen Stempel</Text>;
   return <View>
@@ -595,6 +606,7 @@ function StampList({ items }: { items: Stampbox[] }) {
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
+  celebration: { height: 260 },
   footer: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 14, borderTopWidth: 1, borderColor: '#d9dfd4' },
   secondary: { backgroundColor: '#e2ecdf' },
   turn: { textAlign: 'center', color: '#315b43', paddingVertical: 12, fontWeight: '600' },

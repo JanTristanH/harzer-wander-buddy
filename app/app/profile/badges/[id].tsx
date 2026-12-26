@@ -16,6 +16,7 @@ import {
   BadgeProgress,
   badgeStyles as s,
 } from '@/components/badge-ui';
+import { FriendBadgeDetail } from '@/components/friend-badge-detail';
 import { BuddyColors } from '@/constants/theme';
 import { useBadgeAlbum } from '@/lib/badges';
 
@@ -24,6 +25,7 @@ function Detail() {
   const { data, error, refetch } = useBadgeAlbum();
   const router = useRouter();
   const entry = data?.entries.find((e) => e.id === id);
+  const isFeatured = !!entry && !!data?.selection.featured.includes(entry.id);
   const missing = entry?.required.filter((stamp) => !stamp.visited) ?? [];
   const claims = useIdTokenClaims<{ sub?: string }>();
   const request = useAuthorizedRequest();
@@ -63,6 +65,25 @@ function Detail() {
               </Text>
             ) : null}
           </View>
+          {entry.unlocked ? (
+            <>
+              {isFeatured ? (
+                <Text style={[s.text, { textAlign: 'center' }]}>
+                  Dieses Abzeichen ist in deinem Profil zu sehen.
+                </Text>
+              ) : null}
+              <BadgeButton
+                onPress={() =>
+                  router.push({
+                    pathname: '/profile/badges/customize',
+                    params: { badge: entry.id },
+                  })
+                }
+              >
+                {isFeatured ? 'Profil bearbeiten' : 'Abzeichen im Profil anzeigen'}
+              </BadgeButton>
+            </>
+          ) : null}
           <View style={s.card}>
             <Text style={s.heading}>Voraussetzung</Text>
             <Text style={s.text}>{entry.condition}</Text>
@@ -142,7 +163,7 @@ function Detail() {
           )}
           {entry.unlocked ? (
             <View style={s.card}>
-              <Text style={s.heading}>Im Profil verwenden</Text>
+              <Text style={s.heading}>Titel und Rahmen</Text>
               {entry.titles.length ? (
                 <Text style={s.text}>
                   Titel: {entry.titles.map((t) => t.label).join(' / ')}
@@ -152,16 +173,6 @@ function Detail() {
                   Dieses Abzeichen verleiht einen Rahmen, keinen Personentitel.
                 </Text>
               )}
-              <BadgeButton
-                onPress={() =>
-                  router.push({
-                    pathname: '/profile/badges/customize',
-                    params: { badge: entry.id },
-                  })
-                }
-              >
-                Abzeichen im Profil anzeigen
-              </BadgeButton>
               {entry.titles.length ? (
                 <BadgeButton
                   secondary
@@ -230,10 +241,15 @@ function Detail() {
     </BadgePage>
   );
 }
+function BadgeDetail() {
+  const { id, userId } = useLocalSearchParams<{ id: string; userId?: string }>();
+  const me = useIdTokenClaims<{ sub?: string }>()?.sub;
+  return userId && userId !== me ? <FriendBadgeDetail badgeId={id} userId={userId} /> : <Detail />;
+}
 export default function BadgeDetailScreen() {
   return (
     <AuthGuard>
-      <Detail />
+      <BadgeDetail />
     </AuthGuard>
   );
 }

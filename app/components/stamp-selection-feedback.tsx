@@ -57,18 +57,35 @@ function ConfettiPiece({ index, elapsed, start, duration }: { index: number; ela
   return <Reanimated.View style={[styles.confetti, { backgroundColor: ['#d2c18f', '#8fd2a4', '#f5f3ee'][index % 3] }, style]} />;
 }
 
-/** Celebrates a fully saved selection, including visits stored locally. */
-export function StampSelectionCelebration({ count, onFinish }: { count: number; onFinish: () => void }) {
+// A scanned booklet can bring over a hundred stamps at once; more particles only cost frames.
+const MAX_FLIGHTS = 40;
+
+/**
+ * Celebrates a fully saved selection, including visits stored locally. The seal fades out at the
+ * end, or stays as the message of a page with `newStamps`.
+ */
+export function StampSelectionCelebration({ count, onFinish, onSeal, newStamps = false }: {
+  count: number; onFinish?: () => void; onSeal?: () => void; newStamps?: boolean;
+}) {
   const reduced = useReducedMotion();
   const elapsed = useSharedValue(0);
   const { sealStartMs, durationMs } = stampSelectionTiming(count);
+  const flights = Math.min(count, MAX_FLIGHTS);
   useEffect(() => {
     elapsed.set(withTiming(durationMs, { duration: reduced ? 200 : durationMs, easing: Easing.linear }));
+  }, [durationMs, elapsed, reduced]);
+  useEffect(() => {
+    if (!onFinish) return;
     const timer = setTimeout(onFinish, reduced ? 900 : durationMs + 150);
     return () => clearTimeout(timer);
-  }, [durationMs, elapsed, onFinish, reduced]);
+  }, [durationMs, onFinish, reduced]);
+  useEffect(() => {
+    if (!onSeal || reduced) return;
+    const timer = setTimeout(onSeal, sealStartMs);
+    return () => clearTimeout(timer);
+  }, [onSeal, reduced, sealStartMs]);
   const seal = useAnimatedStyle(() => ({
-    opacity: reduced ? 1 : interpolate(elapsed.get(), [0, sealStartMs, sealStartMs + STAMP_SEAL_ENTER_MS, durationMs - STAMP_SEAL_EXIT_MS, durationMs], [0, 0, 1, 1, 0]),
+    opacity: reduced ? 1 : interpolate(elapsed.get(), [0, sealStartMs, sealStartMs + STAMP_SEAL_ENTER_MS, durationMs - STAMP_SEAL_EXIT_MS, durationMs], [0, 0, 1, 1, newStamps ? 1 : 0]),
     transform: [
       { scale: reduced ? 1 : interpolate(elapsed.get(), [0, sealStartMs, sealStartMs + STAMP_SEAL_ENTER_MS, durationMs], [1.08, 1.08, 1, 1]) },
       { rotate: reduced ? '0deg' : '-8deg' },
@@ -76,12 +93,12 @@ export function StampSelectionCelebration({ count, onFinish }: { count: number; 
   }));
   return (
     <View pointerEvents="none" style={styles.celebration} testID="stamp-selection-celebration" accessible={false} importantForAccessibility="no-hide-descendants">
-      {Array.from({ length: count }, (_, index) => <FlyingStamp key={index} index={index} count={count} elapsed={elapsed} />)}
+      {Array.from({ length: flights }, (_, index) => <FlyingStamp key={index} index={index} count={flights} elapsed={elapsed} />)}
       <Reanimated.View style={[styles.seal, seal]}>
         <Image source={successBuddyBadge} contentFit="contain" accessible={false} style={styles.successBadge} testID="stamp-success-buddy-badge" />
         <View style={styles.sealText}>
           <Text style={styles.sealTitle}>Ein Stück weiter!</Text>
-          <Text style={styles.sealCopy}>{count} {count === 1 ? 'Besuch' : 'Besuche'} gestempelt</Text>
+          <Text style={styles.sealCopy}>{newStamps ? `${count} ${count === 1 ? 'neuer' : 'neue'} Stempel` : `${count} ${count === 1 ? 'Besuch' : 'Besuche'} gestempelt`}</Text>
         </View>
       </Reanimated.View>
       {Array.from({ length: 18 }, (_, index) => <ConfettiPiece key={index} index={index} elapsed={elapsed} start={sealStartMs} duration={durationMs - sealStartMs} />)}
