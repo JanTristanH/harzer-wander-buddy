@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { PageButton } from '@/components/page-shell';
 import { DialogCard } from '@/components/ui/motion';
@@ -36,7 +36,7 @@ export function BookletNameDialog({ initialName, canBePrimary = true, onCancel, 
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={() => { if (!busy) onCancel(); }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
+      <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <DialogCard accessibilityViewIsModal style={styles.card}>
           <Text accessibilityRole="header" style={styles.title}>{renaming ? 'Heft umbenennen' : 'Neues Heft'}</Text>
           <View style={styles.field}>
