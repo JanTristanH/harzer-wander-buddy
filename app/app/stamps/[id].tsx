@@ -52,7 +52,8 @@ import { GestureDetector, type GestureType, type LegacyComposedGesture } from 'r
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SectionCard } from '@/components/section-card';
-import { AppColors } from '@/constants/theme';
+import { AppColors, OnImage } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import { LockedGuestRows } from '@/components/auth-locked-state';
 import { CurrentPositionDistanceSection } from '@/components/current-position-distance-section';
@@ -182,6 +183,7 @@ function BottomDockContainer({
   contentStyle: StyleProp<ViewStyle>;
   scrollable: boolean;
 }) {
+  const styles = useStyles();
   if (scrollable) {
     return (
       <ScrollView contentContainerStyle={contentStyle} showsVerticalScrollIndicator style={{ flexGrow: 0, maxHeight: '45%' }}>
@@ -317,6 +319,7 @@ function SkeletonLine({
 }
 
 function SkeletonRow() {
+  const styles = useStyles();
   return (
     <View style={styles.skeletonRow}>
       <View style={styles.skeletonBadge} />
@@ -330,6 +333,7 @@ function SkeletonRow() {
 
 /** Text-sized placeholder: renders invisible sample text so the block matches the real line height. */
 function SkeletonText({ sample, textStyle, style }: { sample: string; textStyle: StyleProp<TextStyle>; style?: StyleProp<ViewStyle> }) {
+  const styles = useStyles();
   return (
     <View
       accessibilityElementsHidden
@@ -342,6 +346,7 @@ function SkeletonText({ sample, textStyle, style }: { sample: string; textStyle:
 }
 
 function StampDetailLoadingState({ onBack }: { onBack: () => void }) {
+  const styles = useStyles();
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
       <BuddyBackdrop />
@@ -377,6 +382,8 @@ function AndroidHeaderGesture({ children, gesture }: React.PropsWithChildren<{ g
 }
 
 function StampDetailContent() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const params = useLocalSearchParams<{
     id?: string | string[];
@@ -1933,7 +1940,7 @@ function StampDetailContent() {
               <RefreshControl
                 onRefresh={handleRefresh}
                 refreshing={isPullRefreshing}
-                tintColor={AppColors.primary}
+                tintColor={colors.app.primary}
               />
             ) : undefined
           }
@@ -1978,7 +1985,7 @@ function StampDetailContent() {
                 {isGuest ? null : (
                   <ConfirmPulse value={visited} style={[styles.statusPill, visited ? styles.statusPillVisited : styles.statusPillOpen]}>
                     <IconSwap
-                      color={visited ? AppColors.primary : '#7a6a4a'}
+                      color={visited ? colors.app.primary : colors.ink('#7a6a4a')}
                       name={visited ? 'check' : 'x'}
                       size={11}
                     />
@@ -1996,7 +2003,7 @@ function StampDetailContent() {
                   accessibilityRole="button"
                   onPress={handleShare}
                   style={({ pressed }) => [styles.shareHeaderButton, pressed && styles.topButtonPressed]}>
-                  <Feather color="#3a4f84" name="share-2" size={14} />
+                  <Feather color={colors.ink('#3a4f84')} name="share-2" size={14} />
                   <Text style={styles.shareHeaderButtonLabel}>Teilen</Text>
                 </Pressable>
                 {isAdmin ? (
@@ -2108,7 +2115,7 @@ function StampDetailContent() {
                       {routeToCurrentPosition ? (
                         <View style={styles.routeSummaryCard}>
                           <View style={[styles.rowBadge, styles.rowBadgeRoute]}>
-                            <Feather color="#b56928" name="map-pin" size={14} />
+                            <Feather color={colors.ink('#b56928')} name="map-pin" size={14} />
                           </View>
                           <View style={styles.rowBody}>
                             <Text style={styles.rowTitle}>Aktuelle Position</Text>
@@ -2142,7 +2149,7 @@ function StampDetailContent() {
                               styles.sectionActionPressed,
                             ]}>
                             <Feather
-                              color={AppColors.textSecondary}
+                              color={colors.app.textSecondary}
                               name={routeToCurrentPositionQuery.isFetching ? 'refresh-cw' : 'rotate-cw'}
                               size={14}
                             />
@@ -2179,7 +2186,7 @@ function StampDetailContent() {
                                 {formatElevationSummary(parking.elevationGainMeters, parking.elevationLossMeters)}
                               </Text>
                             </View>
-                            <Feather color="#8b957f" name="chevron-right" size={18} />
+                            <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} />
                           </Pressable>
                         ))
                       ) : (
@@ -2227,7 +2234,7 @@ function StampDetailContent() {
                                 {formatElevationSummary(neighbor.elevationGainMeters, neighbor.elevationLossMeters)}
                               </Text>
                             </View>
-                            <Feather color="#8b957f" name="chevron-right" size={18} />
+                            <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} />
                           </Pressable>
                         ))
                       ) : (
@@ -2298,7 +2305,7 @@ function StampDetailContent() {
                                         ? formatEditableVisitDate(visitDrafts[visit.ID])
                                         : 'Zeit wählen'}
                                     </Text>
-                                    <Feather color="#637062" name="calendar" size={16} />
+                                    <Feather color={colors.ink('#637062')} name="calendar" size={16} />
                                   </Pressable>
                                   <Pressable
                                     disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
@@ -2453,7 +2460,7 @@ function StampDetailContent() {
         </Animated.ScrollView>
         </AndroidHeaderGesture>
         {!stretchyHeader.usesNativeBounce && isPullRefreshing ? (
-          <ActivityIndicator color={AppColors.primary} style={styles.refreshIndicator} />
+          <ActivityIndicator color={colors.app.primary} style={styles.refreshIndicator} />
         ) : null}
       </KeyboardViewport>
 
@@ -2474,7 +2481,7 @@ function StampDetailContent() {
                 styles.secondaryButtonWithIcon,
                 pressed && styles.secondaryButtonPressed,
               ]}>
-              <Feather color={AppColors.textSecondary} name="navigation" size={16} />
+              <Feather color={colors.app.textSecondary} name="navigation" size={16} />
               <Text style={styles.secondaryButtonLabel}>Navigation starten</Text>
             </Pressable>
             <Pressable
@@ -2487,7 +2494,7 @@ function StampDetailContent() {
                 styles.secondaryButtonWithIcon,
                 pressed && styles.secondaryButtonPressed,
               ]}>
-              <Feather color={AppColors.textSecondary} name="map-pin" size={16} />
+              <Feather color={colors.app.textSecondary} name="map-pin" size={16} />
               <Text style={styles.secondaryButtonLabel}>Auf Karte anzeigen</Text>
             </Pressable>
           </View>
@@ -2501,7 +2508,7 @@ function StampDetailContent() {
                 (!accessToken || !canPerformWrites) && styles.primaryButtonDisabled,
                 pressed && canPerformWrites && styles.secondaryButtonPressed,
               ]}>
-              <Feather color="#59483f" name="users" size={16} />
+              <Feather color={colors.ink('#59483f')} name="users" size={16} />
               <Text style={styles.groupStampButtonLabel}>Für Gruppe stempeln</Text>
             </Pressable>
           ) : null}
@@ -2527,7 +2534,7 @@ function StampDetailContent() {
                   ]}>
                   {/* Touches on the label must report their position within the button, where the stamp lands. */}
                   <View pointerEvents="none" style={styles.primaryButtonContent}>
-                    <IconSwap color={AppColors.background} name={visited ? 'refresh-cw' : 'check-circle'} size={16} />
+                    <IconSwap color={colors.app.background} name={visited ? 'refresh-cw' : 'check-circle'} size={16} />
                     <Text style={styles.primaryButtonLabel}>
                       {isGuest
                         ? 'Anmelden zum Stempeln'
@@ -2616,7 +2623,7 @@ function StampDetailContent() {
                     activeCarouselIndex <= 0 && styles.webCarouselNavButtonDisabled,
                     pressed && activeCarouselIndex > 0 && styles.topButtonPressed,
                   ]}>
-                  <Feather color={AppColors.background} name="chevron-left" size={18} />
+                  <Feather color={OnImage} name="chevron-left" size={18} />
                   <Text style={styles.webCarouselNavButtonLabel}>Zurück</Text>
                 </Pressable>
 
@@ -2629,7 +2636,7 @@ function StampDetailContent() {
                     pressed && activeCarouselIndex < carouselImages.length - 1 && styles.topButtonPressed,
                   ]}>
                   <Text style={styles.webCarouselNavButtonLabel}>Weiter</Text>
-                  <Feather color={AppColors.background} name="chevron-right" size={18} />
+                  <Feather color={OnImage} name="chevron-right" size={18} />
                 </Pressable>
               </View>
 
@@ -2743,7 +2750,7 @@ function StampDetailContent() {
               hitSlop={14}
               onPress={closeImageCarousel}
               style={({ pressed }) => [styles.carouselCloseButton, pressed && styles.topButtonPressed]}>
-              <Feather color={AppColors.background} name="x" size={18} />
+              <Feather color={OnImage} name="x" size={18} />
             </Pressable>
             {showNearbyCarouselPill ? (
               <View style={styles.carouselNearbyPill}>
@@ -2767,8 +2774,8 @@ function StampDetailContent() {
                 display="spinner"
                 mode="datetime"
                 onChange={handlePickerChange}
-                textColor={AppColors.text}
-                themeVariant="light"
+                textColor={colors.app.text}
+                themeVariant={colors.scheme}
                 value={pickerState.value}
               />
               <View style={styles.modalActions}>
@@ -2814,10 +2821,10 @@ export default function StampDetailScreen() {
   return <StampDetailContent key={`${claims?.sub ?? 'guest'}:${params.id}`} />;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   safeArea: {
     flex: 1,
-    backgroundColor: AppColors.background,
+    backgroundColor: colors.app.background,
   },
   scrollContent: {
     paddingBottom: 24,
@@ -2835,7 +2842,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     padding: 8,
     borderRadius: 20,
-    backgroundColor: AppColors.background,
+    backgroundColor: colors.app.background,
   },
   loadingContent: {
     paddingBottom: 40,
@@ -2844,7 +2851,7 @@ const styles = StyleSheet.create({
     height: 240,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
-    backgroundColor: '#d5cfbf',
+    backgroundColor: colors.fill('#d5cfbf'),
     overflow: 'hidden',
     paddingHorizontal: 18,
     paddingTop: 16,
@@ -2891,7 +2898,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: 48,
     borderRadius: 10,
-    backgroundColor: '#edf2fc',
+    backgroundColor: colors.fill('#edf2fc'),
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -2905,7 +2912,7 @@ const styles = StyleSheet.create({
   },
   shareHeaderButtonLabel: {
     flexShrink: 1,
-    color: '#3a4f84',
+    color: colors.ink('#3a4f84'),
     fontSize: 12,
     fontWeight: '700',
   },
@@ -2921,26 +2928,26 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   statusPillVisited: {
-    backgroundColor: '#e2eee6',
+    backgroundColor: colors.fill('#e2eee6'),
   },
   statusPillOpen: {
-    backgroundColor: '#f0e9dd',
+    backgroundColor: colors.fill('#f0e9dd'),
   },
   statusPillLabel: {
     flexShrink: 1,
     fontSize: 12,
   },
   statusPillLabelVisited: {
-    color: AppColors.primary,
+    color: colors.app.primary,
   },
   statusPillLabelOpen: {
-    color: '#71592f',
+    color: colors.ink('#71592f'),
   },
   heroBadge: {
     position: 'absolute',
     left: 20,
     bottom: 16,
-    backgroundColor: AppColors.background,
+    backgroundColor: colors.app.background,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -2950,7 +2957,7 @@ const styles = StyleSheet.create({
     right: 20,
   },
   heroBadgeText: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontSize: 12,
   },
   heroCaptionWrap: {
@@ -2959,7 +2966,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   heroCaptionBody: {
-    color: '#5a675a',
+    color: colors.ink('#5a675a'),
     fontSize: 13,
     textAlign: 'center',
   },
@@ -2969,11 +2976,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   heroCaptionStrong: {
-    color: AppColors.textSecondary,
+    color: colors.app.textSecondary,
     fontWeight: '700',
   },
   heroCaptionLink: {
-    color: '#2f7dd7',
+    color: colors.ink('#2f7dd7'),
     textDecorationLine: 'underline',
   },
   body: {
@@ -2990,7 +2997,7 @@ const styles = StyleSheet.create({
   skeletonText: {
     alignSelf: 'flex-start',
     borderRadius: 999,
-    backgroundColor: '#E6E0D4',
+    backgroundColor: colors.fill('#e6e0d4'),
   },
   skeletonTextLabel: {
     color: 'transparent',
@@ -2999,19 +3006,19 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontSize: 24,
     lineHeight: 30,
     fontFamily: 'serif',
     ...Platform.select({ web: { textWrap: 'balance' } }),
   },
   description: {
-    color: '#445244',
+    color: colors.ink('#445244'),
     fontSize: 14,
     marginTop: 8,
   },
   groupSummary: {
-    color: '#445244',
+    color: colors.ink('#445244'),
     fontSize: 13,
   },
   groupMemberList: {
@@ -3025,16 +3032,16 @@ const styles = StyleSheet.create({
   },
   groupMemberName: {
     flex: 1,
-    color: AppColors.text,
+    color: colors.app.text,
     fontSize: 13,
   },
   groupMemberStatus: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 12,
   },
   sectionAction: {
     borderRadius: 999,
-    backgroundColor: AppColors.actionSurface,
+    backgroundColor: colors.app.actionSurface,
     paddingHorizontal: 14,
     minHeight: 48,
     justifyContent: 'center',
@@ -3043,7 +3050,7 @@ const styles = StyleSheet.create({
     opacity: 0.82,
   },
   sectionActionLabel: {
-    color: AppColors.primary,
+    color: colors.app.primary,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -3068,22 +3075,22 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   rowBadgeStamp: {
-    backgroundColor: '#e2eee6',
+    backgroundColor: colors.fill('#e2eee6'),
   },
   rowBadgeParking: {
-    backgroundColor: '#e3effc',
+    backgroundColor: colors.fill('#e3effc'),
   },
   rowBadgeRoute: {
-    backgroundColor: '#f7e8db',
+    backgroundColor: colors.fill('#f7e8db'),
   },
   rowBadgeLabel: {
     fontSize: 12,
   },
   rowBadgeLabelStamp: {
-    color: AppColors.primary,
+    color: colors.app.primary,
   },
   rowBadgeLabelParking: {
-    color: '#2f7dd7',
+    color: colors.ink('#2f7dd7'),
     fontWeight: '700',
   },
   rowBody: {
@@ -3098,7 +3105,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 10,
-    backgroundColor: AppColors.actionSurface,
+    backgroundColor: colors.app.actionSurface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3106,11 +3113,11 @@ const styles = StyleSheet.create({
     opacity: 0.55,
   },
   rowTitle: {
-    color: '#111111',
+    color: colors.ink('#111111'),
     fontSize: 13,
   },
   rowMeta: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 12,
   },
   simpleItem: {
@@ -3125,7 +3132,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 8,
-    backgroundColor: '#ece6db',
+    backgroundColor: colors.fill('#ece6db'),
   },
   skeletonColumn: {
     flex: 1,
@@ -3143,14 +3150,14 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 48,
     borderRadius: 12,
-    backgroundColor: AppColors.background,
+    backgroundColor: colors.app.background,
     paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   visitPickerLabel: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontSize: 13,
   },
   visitActionButton: {
@@ -3164,22 +3171,22 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   visitDeleteButton: {
-    backgroundColor: '#efe6d8',
+    backgroundColor: colors.fill('#efe6d8'),
   },
   visitActionDisabled: {
     opacity: 0.5,
   },
   visitDeleteLabel: {
-    color: '#6f5e40',
+    color: colors.ink('#6f5e40'),
     fontSize: 12,
     fontWeight: '600',
   },
   simpleItemTitle: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 12,
   },
   emptySectionText: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 12,
   },
   emptyNearbyStampsState: {
@@ -3196,9 +3203,9 @@ const styles = StyleSheet.create({
   bottomDock: {
     paddingHorizontal: 18,
     paddingTop: 12,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: colors.fill('#f5f3ee'),
     borderTopWidth: 1,
-    borderColor: '#d7dfd3',
+    borderColor: colors.line('#d7dfd3'),
     overflow: 'visible',
   },
   bottomDockStatic: {
@@ -3216,7 +3223,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingVertical: 12,
     borderRadius: 14,
-    backgroundColor: '#e9e2d6',
+    backgroundColor: colors.fill('#e9e2d6'),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3233,14 +3240,14 @@ const styles = StyleSheet.create({
   },
   secondaryButtonLabel: {
     flexShrink: 1,
-    color: AppColors.textSecondary,
+    color: colors.app.textSecondary,
     fontSize: 13,
     textAlign: 'center',
   },
   groupStampButton: {
     minHeight: 45,
     borderRadius: 14,
-    backgroundColor: '#f0e5d7',
+    backgroundColor: colors.fill('#f0e5d7'),
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -3249,7 +3256,7 @@ const styles = StyleSheet.create({
   },
   groupStampButtonLabel: {
     flexShrink: 1,
-    color: '#59483f',
+    color: colors.ink('#59483f'),
     fontSize: 13,
     fontWeight: '600',
   },
@@ -3259,7 +3266,7 @@ const styles = StyleSheet.create({
   },
   primaryButtonShadow: {
     borderRadius: 14,
-    backgroundColor: AppColors.primary,
+    backgroundColor: colors.app.primary,
     shadowColor: '#132217',
     shadowOffset: { width: 0, height: 9 },
     shadowOpacity: 0.28,
@@ -3276,7 +3283,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingVertical: 12,
     borderRadius: 14,
-    backgroundColor: AppColors.primary,
+    backgroundColor: colors.app.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3287,7 +3294,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   primaryButtonDisabled: {
-    backgroundColor: '#7aa287',
+    backgroundColor: colors.fill('#7aa287'),
   },
   primaryButtonPressed: {
     opacity: 0.92,
@@ -3295,7 +3302,7 @@ const styles = StyleSheet.create({
   },
   primaryButtonLabel: {
     flexShrink: 1,
-    color: AppColors.background,
+    color: colors.app.background,
     fontSize: 13,
     textAlign: 'center',
   },
@@ -3332,7 +3339,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   webCarouselFallbackTitle: {
-    color: AppColors.background,
+    color: OnImage,
     fontSize: 15,
     fontWeight: '600',
     textAlign: 'center',
@@ -3376,7 +3383,7 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   webCarouselNavButtonLabel: {
-    color: AppColors.background,
+    color: OnImage,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -3399,7 +3406,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   carouselCounterLabel: {
-    color: AppColors.background,
+    color: OnImage,
     fontSize: 13,
     fontWeight: '600',
     backgroundColor: 'rgba(29, 38, 31, 0.88)',
@@ -3450,7 +3457,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   carouselCaptionTitle: {
-    color: AppColors.background,
+    color: OnImage,
     fontSize: 16,
     fontWeight: '600',
     textAlign: 'center',
@@ -3471,7 +3478,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   carouselCaptionStrong: {
-    color: AppColors.background,
+    color: OnImage,
     fontWeight: '700',
   },
   carouselCaptionLink: {
@@ -3484,7 +3491,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalCard: {
-    backgroundColor: AppColors.discoverySurface,
+    backgroundColor: colors.app.discoverySurface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
@@ -3493,7 +3500,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   modalTitle: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontSize: 18,
     fontWeight: '700',
     textAlign: 'center',
@@ -3510,18 +3517,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modalButtonPrimary: {
-    backgroundColor: AppColors.primary,
+    backgroundColor: colors.app.primary,
   },
   modalButtonSecondary: {
-    backgroundColor: '#e9e2d6',
+    backgroundColor: colors.fill('#e9e2d6'),
   },
   modalButtonPrimaryLabel: {
-    color: AppColors.background,
+    color: colors.app.background,
     fontSize: 13,
     fontWeight: '600',
   },
   modalButtonSecondaryLabel: {
-    color: AppColors.textSecondary,
+    color: colors.app.textSecondary,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -3533,19 +3540,19 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   helperText: {
-    color: '#496149',
+    color: colors.ink('#496149'),
     fontSize: 15,
     textAlign: 'center',
   },
   errorTitle: {
-    color: '#3d2a15',
+    color: colors.ink('#3d2a15'),
     fontSize: 22,
     fontWeight: '800',
     textAlign: 'center',
   },
   errorBody: {
-    color: '#655d4a',
+    color: colors.ink('#655d4a'),
     fontSize: 15,
     textAlign: 'center',
   },
-});
+}));

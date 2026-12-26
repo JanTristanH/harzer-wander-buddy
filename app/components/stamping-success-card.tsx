@@ -1,3 +1,4 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import React from 'react';
 import { Image } from 'expo-image';
@@ -38,6 +39,8 @@ export function StampingSuccessCard({ feedback, friendVisitCount = 0, savedVisit
   onClose(): void;
   onAlbum(): void;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const { height } = useWindowDimensions();
   const badge = feedback?.newBadges[0];
   const title = badge ? `${badge.name} freigeschaltet!`
@@ -47,11 +50,11 @@ export function StampingSuccessCard({ feedback, friendVisitCount = 0, savedVisit
   return <View style={styles.card} testID="stamping-success-card">
     <View style={styles.header}>
       <View style={styles.heading}>
-        <Feather name={badge ? 'award' : 'check-circle'} size={22} color="#2e6b4b" />
+        <Feather name={badge ? 'award' : 'check-circle'} size={22} color={colors.ink('#2e6b4b')} />
         <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.title}>{title}</Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Erfolg schließen" onPress={onClose} style={styles.close}>
-        <Feather name="x" size={22} color="#2e6b4b" />
+        <Feather name="x" size={22} color={colors.ink('#2e6b4b')} />
       </Pressable>
     </View>
     <ScrollView style={{ maxHeight: height * 0.4 }} contentContainerStyle={styles.body}>
@@ -87,16 +90,16 @@ export function StampingSuccessCard({ feedback, friendVisitCount = 0, savedVisit
   </View>;
 }
 
-const styles = StyleSheet.create({
-  card: { width: '100%', maxWidth: 430, alignSelf: 'center', backgroundColor: '#f2f6e9', borderColor: '#b9c9a8', borderWidth: 1, borderRadius: 20, padding: 12, elevation: 12, boxShadow: '0 8px 28px rgba(22,42,25,0.18)' },
+const useStyles = themedStyles((colors) => ({
+  card: { width: '100%', maxWidth: 430, alignSelf: 'center', backgroundColor: colors.fill('#f2f6e9'), borderColor: colors.line('#b9c9a8'), borderWidth: 1, borderRadius: 20, padding: 12, elevation: 12, boxShadow: '0 8px 28px rgba(22,42,25,0.18)' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   heading: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
-  title: { flex: 1, color: '#214d36', fontSize: 18, lineHeight: 24, fontWeight: '700' },
+  title: { flex: 1, color: colors.ink('#214d36'), fontSize: 18, lineHeight: 24, fontWeight: '700' },
   close: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   body: { gap: 8, paddingHorizontal: 4, paddingBottom: 4 },
   milestone: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  progress: { color: '#214d36', fontSize: 17, lineHeight: 24, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  text: { color: '#3c513d', fontSize: 14, lineHeight: 21 },
-  primary: { alignSelf: 'flex-start', marginTop: 4, minHeight: 48, borderRadius: 12, backgroundColor: '#2e6b4b', paddingHorizontal: 14, justifyContent: 'center' },
-  primaryText: { color: '#fff', fontSize: 14, fontWeight: '700' },
-});
+  progress: { color: colors.ink('#214d36'), fontSize: 17, lineHeight: 24, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  text: { color: colors.ink('#3c513d'), fontSize: 14, lineHeight: 21 },
+  primary: { alignSelf: 'flex-start', marginTop: 4, minHeight: 48, borderRadius: 12, backgroundColor: colors.fill('#2e6b4b'), paddingHorizontal: 14, justifyContent: 'center' },
+  primaryText: { color: colors.ink('#fff'), fontSize: 14, fontWeight: '700' },
+}));

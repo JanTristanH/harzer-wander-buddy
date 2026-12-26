@@ -1,9 +1,11 @@
+import { themedStyles } from '@/hooks/use-theme';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Stampbox } from '@/lib/api';
 import { isSpecialStamp, stampThemes, stampThemeLabels } from '@/lib/stamp-catalog';
 
 export function StampCatalogInfo({ stamp }: { stamp: Stampbox }) {
+  const styles = useStyles();
   if (!isSpecialStamp(stamp)) return null;
   const themes = stampThemes(stamp);
   return <View style={styles.card}>
@@ -15,8 +17,8 @@ export function StampCatalogInfo({ stamp }: { stamp: Stampbox }) {
     {stamp.availability === 'withdrawn' ? <Text style={styles.body}>Laut offizieller Meldung entfallen. Frühere Besuche bleiben erhalten.</Text> : null}
   </View>;
 }
-const styles = StyleSheet.create({
-  card: { backgroundColor: '#f2edf8', borderRadius: 14, padding: 14, gap: 8 },
-  title: { color: '#5b3285', fontWeight: '700', lineHeight: 21 },
-  body: { color: '#5f5469', lineHeight: 21 },
-});
+const useStyles = themedStyles((colors) => ({
+  card: { backgroundColor: colors.fill('#f2edf8'), borderRadius: 14, padding: 14, gap: 8 },
+  title: { color: colors.ink('#5b3285'), fontWeight: '700', lineHeight: 21 },
+  body: { color: colors.ink('#5f5469'), lineHeight: 21 },
+}));
