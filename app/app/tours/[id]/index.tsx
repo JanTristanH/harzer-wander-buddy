@@ -2457,8 +2457,8 @@ function TourEditor() {
         controlsAtTop
         mapPadding={{ top: 0, right: 0, bottom: sheetHeight, left: 0 }}
         ref={mapRef}
-        // The dark Apple map would swallow the green route.
-        userInterfaceStyle={colors.scheme === 'dark' ? 'light' : undefined}
+        // A dark map would swallow the green route.
+        userInterfaceStyle="light"
         initialRegion={routeRegion}
         onMapReady={() => setIsMapReady(true)}
         onPress={(event) => {

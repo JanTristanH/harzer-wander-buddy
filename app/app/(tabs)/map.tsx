@@ -608,8 +608,8 @@ const StampMarker = React.memo(function StampMarker({
         <View collapsable={false} style={styles.generatedGroupMarker}>
           {!image && Platform.OS !== 'web' && (
             <Svg width={geometry.outputWidth} height={geometry.outputHeight} style={StyleSheet.absoluteFill} viewBox={`0 0 ${geometry.width} ${geometry.height}`}>
-              <Path d={geometry.pinPath} fill={fill} stroke={colors.ink('#fff')} strokeWidth={2} />
-              {stampItem.special && <Path d={geometry.starPath} fill={colors.fill('#fff')} />}
+              <Path d={geometry.pinPath} fill={fill} stroke="#fff" strokeWidth={2} />
+              {stampItem.special && <Path d={geometry.starPath} fill="#fff" />}
             </Svg>
           )}
           {image && <Image resizeMode="stretch" source={image} style={styles.generatedGroupMarkerBackground} />}
@@ -3175,7 +3175,7 @@ const useStyles = themedStyles((colors) => ({
     overflow: 'hidden',
     marginTop: (geometry.badgeY - geometry.badgeHeight / 2) * geometry.outputHeight / geometry.height,
     lineHeight: geometry.badgeHeight * geometry.outputHeight / geometry.height,
-    backgroundColor: colors.fill('#ffffff'),
+    backgroundColor: '#ffffff',
     borderRadius: 999,
     color: geometry.textColor,
     fontWeight: '700',

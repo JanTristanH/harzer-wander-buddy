@@ -22,6 +22,7 @@ import MapView, {
 import { fullMapLatitudeDelta, useRouteDirectionArrows } from '@/components/maps/route-direction-arrows';
 import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
 import { buildTourRouteSegments, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
+import { OnImage } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
 import { geometry } from '@/lib/map-marker-style';
@@ -490,7 +491,7 @@ export function TourRouteMap({
               zIndex={30}>
               <View collapsable={false} pointerEvents="none" style={ui.orderBadgeWrap}>
                 <View testID="tour-map-order-badge" style={ui.orderBadge}>
-                  <Feather color={colors.ink('#f5f3ee')} name="map-pin" size={9} />
+                  <Feather color={OnImage} name="map-pin" size={9} />
                   <Text style={ui.orderBadgeLabel}>{orderLabels.get(point.ID)}</Text>
                 </View>
               </View>
@@ -605,12 +606,12 @@ export const usePlannerStyles = themedStyles((colors) => ({
     height: 30,
     borderRadius: 15,
     borderWidth: 2,
-    borderColor: colors.line('#ffffff'),
+    borderColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 5,
   },
-  markerText: { color: colors.ink('#fff'), fontWeight: '700', fontSize: 12 },
+  markerText: { color: '#fff', fontWeight: '700', fontSize: 12 },
   // Same geometry as the tour editor's in-tour marker badge.
   orderBadgeWrap: {
     width: 58,
@@ -633,7 +634,7 @@ export const usePlannerStyles = themedStyles((colors) => ({
     gap: 2,
   },
   orderBadgeLabel: {
-    color: colors.ink('#f5f3ee'),
+    color: OnImage,
     fontSize: 8,
     lineHeight: 10,
     fontWeight: '700',
