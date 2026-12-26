@@ -57,7 +57,7 @@ beforeEach(async () => {
   mockOffline = false;
   mockSession = null;
   seen = [];
-  Object.assign(server, { name: 'Server', onboardingCompleted: false });
+  Object.assign(server, { name: 'Server', picture: '', onboardingCompleted: false });
   jest.mocked(fetchCurrentUserProfile).mockImplementation(async () => ({ ...server, roles: [] }));
   jest.mocked(updateCurrentUserOnboardingCompleted).mockImplementation(async () => { server.onboardingCompleted = true; return null as never; });
   jest.mocked(updateCurrentUserProfile).mockImplementation(async (_token, changes) => { Object.assign(server, changes); return null as never; });
@@ -104,11 +104,15 @@ test('a failed transfer keeps everything for the next attempt', async () => {
 test('a name the server refuses is dropped with a note, the onboarding stays finished', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const view = await finishOffline();
-  jest.mocked(updateCurrentUserProfile).mockRejectedValue(new HttpStatusError(400, 'refused'));
+  await press('Picture');
+  jest.mocked(updateCurrentUserProfile).mockRejectedValueOnce(new HttpStatusError(400, 'refused'));
   mockOffline = false;
   await view.rerender(app());
   await expectState('Server/true/sent');
   expect(alert).toHaveBeenCalledTimes(1);
+  // The figure was fine and is kept, the refused name is not sent again.
+  expect(server.picture).toBe('/fox');
+  expect(await pendingKeys()).toEqual([]);
   alert.mockRestore();
 });
 

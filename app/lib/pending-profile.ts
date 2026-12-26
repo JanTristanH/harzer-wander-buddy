@@ -107,18 +107,21 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
       if (!token) return;
       const { onboardingCompleted } = waiting();
       if (onboardingCompleted) await updateCurrentUserOnboardingCompleted(token, true, account);
-      const { onboardingCompleted: _completed, ...profileChanges } = waiting();
-      const sent: PendingProfile = { ...profileChanges, ...(onboardingCompleted ? { onboardingCompleted } : {}) };
-      if (isEmpty(sent)) return;
+      const sent: PendingProfile = onboardingCompleted ? { onboardingCompleted } : {};
       let refused = false;
-      if (!isEmpty(profileChanges)) {
+      // One by one, so that a refused name does not take the figure with it.
+      for (const field of ['name', 'picture'] as const) {
+        const value = waiting()[field];
+        if (value === undefined) continue;
+        sent[field] = value;
         try {
-          await updateCurrentUserProfile(token, profileChanges, account);
+          await updateCurrentUserProfile(token, { [field]: value }, account);
         } catch (error) {
           if (!isRefused(error)) throw error;
           refused = true;
         }
       }
+      if (isEmpty(sent)) return;
       // Load the saved profile first, so that the old one never shows up in between.
       const saved = isCurrent() ? await live.current.auth.preloadCurrentUserProfile() : null;
       // An outdated answer would lead back into the finished onboarding.
