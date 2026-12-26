@@ -26,6 +26,7 @@ import { PreviewDiagnosticsBridge } from '@/components/preview-diagnostics-bridg
 import { ThemeContext, useChosenTheme } from '@/hooks/use-theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { useLegacyAccountOffer } from '@/lib/legacy-account';
+import { isColdStart } from '@/lib/cold-start';
 import { ConnectivityProvider, configureQueryOnlineManager } from '@/lib/connectivity';
 import { CoreOfflineSyncBridge } from '@/lib/startup-sync';
 import { StampImageDownloadBridge } from '@/lib/stamp-image-download';
@@ -193,8 +194,13 @@ export default function RootLayout() {
                   <OfflineVisitStatus>
                     <BookletChoiceProvider>
                     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-                      {/* iOS asks the native screen, not <StatusBar>, and would follow the system design. */}
-                      <Stack screenOptions={{ headerShown: false, ...(Platform.OS === 'ios' ? { statusBarStyle } : {}) }}>
+                      {/* iOS asks the native screen, not <StatusBar>, and would follow the system design.
+                          The first screen must not slide in below the closing launch picture. */}
+                      <Stack screenOptions={() => ({
+                        headerShown: false,
+                        animation: isColdStart() ? 'none' : 'default',
+                        ...(Platform.OS === 'ios' ? { statusBarStyle } : {}),
+                      })}>
                         <Stack.Screen name="index" />
                         <Stack.Screen name="onboarding" />
                         <Stack.Screen name="account-link" />
