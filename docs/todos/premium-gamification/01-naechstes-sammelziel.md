@@ -5,8 +5,8 @@ Status: Startkarte umgesetzt, native Abnahme offen · Priorität: P1 · Aufwand:
 Umsetzung 24.12.2026: Fortschritt und nächstes Sammelziel teilen sich einen seitlich
 wischbaren Kopfbereich (`app/components/hero-carousel.tsx`). Das Ziel ist das offene Abzeichen,
 dem die wenigsten Stempel fehlen (`app/lib/next-goal.ts`, `app/components/next-goal-card.tsx`).
-Bei Gleichstand gilt die Reihenfolge des Albums. Ein Tipp führt zur gefilterten Liste, das
-Kartensymbol zur Karte. Die Karten wechseln alle 8 Sekunden, bis jemand selbst wischt; bei
+Bei Gleichstand gilt die Reihenfolge des Albums. Ein Tipp führt zum Abzeichenalbum, das
+Kartensymbol zu den fehlenden Stempeln auf der Karte. Die Karten wechseln alle 8 Sekunden, bis jemand selbst wischt; bei
 reduzierter Bewegung oder aktivem Screenreader wechseln sie nicht von selbst.
 Die Fortschrittskarte führt weiterhin zur Timeline und zeigt Gästen die Anmeldung.
 [Screenshots](../../screenshots/naechstes-sammelziel/)

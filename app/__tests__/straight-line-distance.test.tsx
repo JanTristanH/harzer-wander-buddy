@@ -50,17 +50,17 @@ test.each([
   [
     'online as walking route',
     false,
-    { distanceMeters: 5400, durationSeconds: 4860, elevationGainMeters: 120, elevationLossMeters: 80 },
-    '5,4 km • ↑120 m ↓80 m',
+    { distanceMeters: 5400, durationSeconds: 4860, elevationGainMeters: 120, elevationLossMeters: 80, isStraightLine: false },
+    '5,4 km zu Fuß • ↑120 m ↓80 m',
   ],
   [
     'online as walking route without elevation when that is unknown',
     false,
-    { distanceMeters: 5300, durationSeconds: 4860, elevationGainMeters: null, elevationLossMeters: null },
-    '5,3 km',
+    { distanceMeters: 5300, durationSeconds: 4860, elevationGainMeters: null, elevationLossMeters: null, isStraightLine: false },
+    '5,3 km zu Fuß',
   ],
   [
-    'online as walking route with a measured elevation of 0 m',
+    'online without a mode when an older backend does not name it, and with a measured elevation of 0 m',
     false,
     { distanceMeters: 5300, durationSeconds: 4860, elevationGainMeters: 0, elevationLossMeters: 0 },
     '5,3 km • ↑0 m ↓0 m',

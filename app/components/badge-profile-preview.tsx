@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
-import { BadgeArtwork, ProfileAvatar } from './badge-artwork';
+import { BadgeArtwork, badgeCrownSpace, ProfileAvatar } from './badge-artwork';
 import { BadgeTitle } from './badge-title';
 import { badgeTitle, type BadgeAlbum } from '@/lib/badge-types';
 export function BadgeProfilePreview({
@@ -125,8 +125,10 @@ export function BadgeProfilePreview({
               <View
                 style={[
                   s.circle,
-                  { width: artSize + 8, height: entry ? undefined : artSize + 8, borderWidth: entry ? 0 : 1 },
-                  !entry && { borderStyle: 'dashed' },
+                  entry
+                    ? { width: artSize + 8, borderWidth: 0 }
+                    // Same size and position as the medal of a filled slot, which reserves space for a crown.
+                    : { width: artSize, height: artSize, marginTop: badgeCrownSpace(artSize), borderStyle: 'dashed' },
                 ]}
               >
                 {entry ? (

@@ -11,8 +11,10 @@ import {
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useAuthorizedRequest } from '@/lib/queries';
 
-// Never persisted (see query-persistence.ts): only a state the server confirmed is shown.
+// Persisted per account and cleared on logout with the other queries. A stored state is only for
+// display until the server confirmed it again; it never enables a change.
 export const newsletterConsentKey = ['newsletter-consent'] as const;
+const sessionStartedAt = Date.now();
 
 export function useNewsletterConsent(place: NewsletterConsentPlace) {
   const { isAuthenticated, isOffline } = useAuth();
@@ -27,7 +29,6 @@ export function useNewsletterConsent(place: NewsletterConsentPlace) {
     enabled: available,
     queryFn: () => authorizedRequest(fetchNewsletterConsent),
     staleTime: 0,
-    gcTime: 0,
   });
   const save = useMutation<NewsletterConsent, Error, { granted: boolean; shown: NewsletterConsent }>({
     // Fail right away instead of sending a consent later, once the connection returns.
@@ -36,16 +37,20 @@ export function useNewsletterConsent(place: NewsletterConsentPlace) {
       granted ? grantNewsletterConsent(token, shown, place) : withdrawNewsletterConsent(token, place)),
     onSuccess: async (consent) => {
       await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData(queryKey, consent);
+      // A logout during the request already cleared this account's state; do not store it again.
+      if (queryClient.getQueryState(queryKey)) queryClient.setQueryData(queryKey, consent);
     },
     // The server may have saved the change although the response got lost.
     onError: () => queryClient.invalidateQueries({ queryKey }),
   });
 
-  const consent = available && query.isSuccess && !query.isFetching ? query.data : null;
+  const consent = available && query.isSuccess && query.fetchStatus === 'idle'
+    && query.dataUpdatedAt >= sessionStartedAt ? query.data : null;
   const failure = save.isError && consent?.granted !== save.variables.granted ? save.error : null;
   return {
     consent,
+    /** Last known state, possibly from an earlier session. Only for display. */
+    lastKnown: available ? query.data ?? null : null,
     /** Last loaded wording; stays readable while the state is checked again. */
     text: available ? query.data?.text ?? null : null,
     isOffline: !available,

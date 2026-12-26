@@ -10,11 +10,10 @@ import type { NextGoal } from '@/lib/next-goal';
 const stampCount = (count: number) => `${count} Stempel`;
 
 /** Points to the badge that needs the fewest further stamps. */
-export function NextGoalCard({ next, isComplete, onShowList, onShowMap, onOpenAlbum }: {
+export function NextGoalCard({ next, isComplete, onShowMap, onOpenAlbum }: {
   /** Null while the goal is loading. */
   next: NextGoal | null;
   isComplete: boolean;
-  onShowList: (goalId: string) => void;
   onShowMap: (goalId: string) => void;
   onOpenAlbum: () => void;
 }) {
@@ -35,9 +34,9 @@ export function NextGoalCard({ next, isComplete, onShowList, onShowMap, onOpenAl
   return (
     <View style={styles.slide} testID="next-goal-card">
       <MotionButton
-        accessibilityLabel={`Nächstes Sammelziel: ${goal.name}. ${collected} von ${stampCount(total)}, noch ${remaining}. Fehlende Stempel zeigen`}
+        accessibilityLabel={`Nächstes Sammelziel: ${goal.name}. ${collected} von ${stampCount(total)}, noch ${remaining}. Alle Abzeichen ansehen`}
         accessibilityRole="button"
-        onPress={() => onShowList(goal.id)}
+        onPress={onOpenAlbum}
         style={styles.card}>
         <View style={styles.row}>
           <View accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden>
@@ -55,7 +54,7 @@ export function NextGoalCard({ next, isComplete, onShowList, onShowMap, onOpenAl
             </View>
             <Text style={styles.count}>{collected ? `Noch ${stampCount(remaining)}` : `${stampCount(total)} bis ${goal.name}`}</Text>
           </View>
-          <Text style={styles.action}>Fehlende Stempel zeigen →</Text>
+          <Text style={styles.action}>Alle Abzeichen ansehen →</Text>
         </View>
       </MotionButton>
       {/* Beside the card button, not inside it: nested buttons are invalid on the web. */}
