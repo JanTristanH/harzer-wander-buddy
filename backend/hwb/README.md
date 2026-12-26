@@ -42,7 +42,7 @@ keeps its old schema. Delete it to start again from the updated `db.sqlite` seed
 - The profiles `memory`, `development` and `production` are available and can be selected using the `--profile` flag
   - `development` is selected as default with a persistent database
   - to get dummy data, rename the folder `DoNotDeploy-data` to `data` and run `cds deploy`
-  - to configure `production` the postgres location, you can use the `.cdsrc.json` file. `postgres.cdsrc.json` contains the connection details if a container is run from the `pg.yml` file. (`docker-compose -f pg.yml up -d`)
+  - `production` takes the PostgreSQL connection from environment variables, see [Database](#database). `devPostgres.cdsrc.json` contains the connection details if a container is run from the `pg.yml` file. (`docker-compose -f pg.yml up -d`)
 - building and publishing the final docker container is handled via github actions via tags
 
 ## React Native Web via CAP
@@ -94,7 +94,41 @@ You must also provide an API key in `app/frontendhwb/index.html` to load the Goo
 
 ## Database
 
-This project is configured to run with a postgres.
+Production runs on PostgreSQL. The repository contains no address or login data; set
+them as environment variables in the deployment:
+
+| Variable | Required | Value |
+| --- | --- | --- |
+| `CDS_REQUIRES_DB_CREDENTIALS_HOST` | yes | Host name of the database |
+| `CDS_REQUIRES_DB_CREDENTIALS_USER` | yes | Database user |
+| `CDS_REQUIRES_DB_CREDENTIALS_PASSWORD` | yes | Password, preferably from a secret store. A purely numeric password is not supported, because CAP parses it as a number. |
+| `CDS_REQUIRES_DB_CREDENTIALS_PORT` | no | Default `5432` from `.cdsrc.json` |
+| `CDS_REQUIRES_DB_CREDENTIALS_DATABASE` | no | Default `postgres` from `.cdsrc.json` |
+
+If host, user or password is missing, server start, schema deployment and the account
+deletion job stop before connecting and name the missing variables. There is no
+fallback to localhost or `PG*` variables.
+
+The notation `cds.requires.db.[production].credentials.host` (used in
+`docker-compose.yml`) also works. If both are set for the same value, it **takes
+precedence** over `CDS_REQUIRES_DB_CREDENTIALS_*`.
+
+The TLS option `ssl.rejectUnauthorized` stays in `.cdsrc.json`: CAP lowercases
+`CDS_*` names, but `pg` only honours the camelCase spelling. CAP merges the file with
+the variables. For a PostgreSQL without TLS set `CDS_REQUIRES_DB_CREDENTIALS_SSL=false`.
+
+For local use of the `production` profile, the ignored `.cdsrc-private.json` works too.
+
+### Cloud Run: set variables first, then deploy
+
+1. Add the required variables to the running service (**Edit & deploy new revision →
+   Variables & Secrets**), and to the account deletion job if it exists. Keep all other
+   variables; with `gcloud`, use `--update-env-vars` / `--update-secrets`, not `--set-env-vars`.
+2. Check that the new revision of the **current** image starts and answers requests.
+3. Only then deploy an image without credentials in `.cdsrc.json` (merge to `main`).
+
+Without step 1 the new revision does not start. To roll back, send traffic to the
+previous revision; the variables can stay.
 
 ## Export live data as CSV
 

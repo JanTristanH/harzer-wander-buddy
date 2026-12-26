@@ -85,11 +85,19 @@ jobs:
             for (const name of ["bear", "fox", "lynx"]) assert.ok(fs.existsSync(`catalogue/avatars/${name}.webp`));
             assert.ok(fs.existsSync("app/rnweb/index.html"));
             // Supabase pooler: pg only honours the camelCase option from .cdsrc.json.
-            assert.equal(require("@sap/cds").env.requires.db.credentials.ssl.rejectUnauthorized, false);
+            const { credentials } = require("@sap/cds").env.requires.db;
+            assert.equal(credentials.ssl.rejectUnauthorized, false);
+            for (const key of ["host", "user", "password"]) assert.equal(credentials[key], undefined, key);
             require("sharp")({create: {width: 2, height: 2, channels: 3, background: "red"}})
               .webp().toBuffer().then(buffer => assert.ok(buffer.length > 0))
               .catch(error => { console.error(error); process.exitCode = 1; });
           '
+      - name: Refuse production startup without database configuration
+        run: |
+          if output=$(docker run --rm --network none harzer-wander-buddy:ci 2>&1); then
+            echo "Startup succeeded without database configuration"; exit 1
+          fi
+          grep -F 'Database configuration missing' <<< "$output"
       # Pull postgres:16-alpine through Google's mirror to avoid Docker Hub 429s under parallel CI runs.
       - name: Pull PostgreSQL image through mirror.gcr.io
         if: needs.changes.outputs.docker_legacy != 'true'
