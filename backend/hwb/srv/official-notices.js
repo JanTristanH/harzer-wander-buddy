@@ -1,4 +1,4 @@
-const { load } = require("cheerio");
+const { parse } = require("parse5");
 const { createHash } = require("node:crypto");
 const SOURCE_URL = "https://www.harzer-wandernadel.de/defektmeldungen/";
 const { canonicalCatalogKey, isSpecialStamp } = require('./special-stamp-identity');
@@ -16,22 +16,33 @@ function nameKey(text) {
     .toLocaleLowerCase("de")
     .replace(/[^\p{L}\p{N}]/gu, "");
 }
+// Walk in document order without recursion, skipping navigation and form content.
+function* descendants(root) {
+  const stack = [...(root.childNodes || [])].reverse();
+  while (stack.length) {
+    const node = stack.pop();
+    if (/^(script|style|nav|footer|form)$/.test(node.tagName)) continue;
+    yield node;
+    for (let i = (node.childNodes?.length || 0) - 1; i >= 0; i--) stack.push(node.childNodes[i]);
+  }
+}
+
 function parseOfficialNotices(html, stamps) {
-  const $ = load(html);
-  $("script, style, nav, footer, form").remove();
   let active = false;
   let foundHeading = false;
   let sectionKind = "defect";
   let specialSection = false;
   const entries = [];
-  $("h1,h2,h3,h4,li,p").each((_, element) => {
-    const text = normalize($(element).text());
+  for (const element of descendants(parse(html))) {
+    if (!/^(h[1-4]|li|p)$/.test(element.tagName)) continue;
+    const children = [...descendants(element)];
+    const text = normalize(children.map(node => node.nodeName === "#text" ? node.value : "").join(""));
     if (
       /^h[1-4]$/.test(element.tagName) &&
       /^Aktuell gemeldete Defekte$/i.test(text)
     ) {
       active = foundHeading = true;
-      return;
+      continue;
     }
     if (/^Defekt melden$/i.test(text) || /^Auf dieser Seite/.test(text))
       active = false;
@@ -47,13 +58,14 @@ function parseOfficialNotices(html, stamps) {
     if (
       !active ||
       element.tagName !== "li" ||
-      $(element).find("li").length ||
+      children.some(node => node.tagName === "li") ||
       !text
     )
-      return;
+      continue;
     if (text.length > 2000)
       throw new Error("Quelleneintrag ist unerwartet lang.");
-    if ($(element).find('a[href^="#"]').length) return;
+    if (children.some(node => node.tagName === "a" &&
+      node.attrs.some(attr => attr.name === "href" && attr.value.startsWith("#")))) continue;
     const numbers = [
       ...new Set(
         [
@@ -97,7 +109,7 @@ function parseOfficialNotices(html, stamps) {
         stamp_ID: candidates.length === 1 ? candidates[0].ID : null,
         stampName: candidates.length === 1 ? candidates[0].name : null,
       });
-  });
+  }
   // A redesign, challenge page or empty result must never clear existing warnings.
   if (!foundHeading || !entries.length)
     throw new Error(

@@ -1,5 +1,5 @@
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { privateStorage } from '@/lib/private-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -70,7 +70,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
     setSnapshot({ entries: [], syncing: false });
     setUploaded([]);
     if (!nativeUserId) { setQueue(null); return; }
-    const next = new OfflineVisitQueue(AsyncStorage,
+    const next = new OfflineVisitQueue(privateStorage,
       `hwb-offline-visits-v1:${encodeURIComponent(appConfig.backendUrl)}:${encodeURIComponent(nativeUserId)}`, nativeUserId);
     setQueue(next);
     activeQueue.current = next;

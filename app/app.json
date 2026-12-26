@@ -21,6 +21,7 @@
       }
     },
     "android": {
+      "allowBackup": false,
       "package": "de.nordpfadsolutions.harzerwanderbuddy",
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",

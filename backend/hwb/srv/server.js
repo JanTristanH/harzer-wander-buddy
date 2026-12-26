@@ -12,6 +12,17 @@ const { isImmutableRnWebAsset, precompressedStatic } = require('./rnweb-static')
 require("dotenv").config({ quiet: true });
 
 
+// Only the Expo Router hydration flag may run inline.
+const hydrationHash = require("node:crypto").createHash("sha256")
+  .update("globalThis.__EXPO_ROUTER_HYDRATE__=true;").digest("base64");
+const contentPolicy = [
+  "default-src 'self'", "frame-ancestors 'self'", "base-uri 'none'", "object-src 'none'",
+  "form-action 'self'", "frame-src 'none'",
+  `script-src 'self' 'sha256-${hydrationHash}'`, "style-src 'self' 'unsafe-inline'",
+  "worker-src 'self' blob:", "font-src 'self' data:", "img-src 'self' https: blob: data:",
+  "media-src 'self' blob: data:", "connect-src 'self' https://*.supabase.co https://*.openfreemap.org https://*.openstreetmap.org blob: data:",
+].join("; ");
+
 const isLocalBasic = cds.env.profiles.includes('dev-basic');
 if (isLocalBasic && cds.env.profiles.includes('production')) {
   throw new Error('dev-basic cannot be combined with production');
@@ -204,7 +215,9 @@ cds.on("bootstrap", (app) => {
     },
   }));
   app.use((req, res, next) => {
-    res.setHeader("Content-Security-Policy", "frame-ancestors 'self'");
+    res.setHeader("Content-Security-Policy", contentPolicy);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
     next();
   });

@@ -391,20 +391,22 @@ describe('query-persistence (Native per-query files)', () => {
   });
 });
 
-describe('query-persistence (Web AsyncStorage fallback)', () => {
+describe('query-persistence (Web)', () => {
   beforeEach(async () => {
     Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
     await clearPersistedQueryCache();
     jest.clearAllMocks();
   });
 
-  it('persists, restores, and clears via AsyncStorage on web without touching offline queues', async () => {
+  it('purges legacy web data and never persists new snapshots', async () => {
     mockAsyncStorage.__store.set('hwb-offline-visit-queue-v1', '{"entries":[{"id":"v1"}]}');
+    mockAsyncStorage.__store.set(LEGACY_CACHE_KEY, 'old');
+    expect(await queryPersister.restoreClient()).toBeUndefined();
     const webClient = buildPerTourClient(3, 50, 'web-v1');
     await persistNow(webClient);
 
-    expect(mockAsyncStorage.__store.has(LEGACY_CACHE_KEY)).toBe(true);
-    expect(await queryPersister.restoreClient()).toEqual(webClient);
+    expect(mockAsyncStorage.__store.has(LEGACY_CACHE_KEY)).toBe(false);
+    expect(await queryPersister.restoreClient()).toBeUndefined();
 
     await clearPersistedQueryCache();
     expect(await queryPersister.restoreClient()).toBeUndefined();

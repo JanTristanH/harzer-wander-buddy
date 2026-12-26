@@ -73,13 +73,45 @@ export function createChunkedStorage(store: { getItemAsync(k: string): Promise<s
     }),
   };
 }
-export const authStorage = Platform.OS === 'web' ? {
-  getItem: async (key: string) => typeof localStorage === 'undefined' ? null : localStorage.getItem(key),
-  setItem: async (key: string, value: string) => { localStorage.setItem(key, value); },
-  removeItem: async (key: string) => { if (typeof localStorage !== 'undefined') localStorage.removeItem(key); },
-} : createChunkedStorage(SecureStore);
+// Keep credentials in the current document only. Email links may open in a
+// new tab, so only the short-lived PKCE verifier must survive navigation.
+// Supabase uses its storage key as a BroadcastChannel name. Each document
+// needs its own channel so another tab cannot replace the in-memory user.
+export const documentPrefix = Platform.OS === 'web' ? `tab-${Math.random().toString(36).slice(2)}:` : '';
+
+export function createWebAuthStorage(prefix = documentPrefix) {
+  const verifierKey = (key: string) => key.startsWith(prefix) ? key.slice(prefix.length) : key;
+  const values = new Map<string, string>();
+  return {
+    async getItem(key: string) {
+      if (!key.endsWith('-code-verifier')) return values.get(key) ?? null;
+      const raw = typeof localStorage !== 'undefined' && localStorage.getItem(verifierKey(key));
+      if (!raw) return null;
+      const { expires, value } = JSON.parse(raw) ?? {};
+      if (expires > Date.now() && typeof value === 'string') return value;
+      localStorage.removeItem(verifierKey(key));
+      return null;
+    },
+    async setItem(key: string, value: string) {
+      if (key.endsWith('-code-verifier')) {
+        localStorage.setItem(verifierKey(key), JSON.stringify({ value, expires: Date.now() + 3600000 }));
+      } else values.set(key, value);
+    },
+    async removeItem(key: string) {
+      values.delete(key);
+      if (key.endsWith('-code-verifier')) localStorage.removeItem(verifierKey(key));
+    },
+  };
+}
+
+export const authStorage = Platform.OS === 'web' ? createWebAuthStorage() : createChunkedStorage(SecureStore);
 
 export async function clearLegacyAuthStorage() {
+  if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('hwb-supabase-') && !key.endsWith('-code-verifier')) localStorage.removeItem(key);
+    }
+  }
   // Retired Auth0 credentials cannot be reused for this provider. Never read or log them.
   for (const key of ['hwb-auth-token-response', 'hwb-auth-token-response-metadata',
     'hwb-auth-token-response-access-token', 'hwb-auth-token-response-id-token',

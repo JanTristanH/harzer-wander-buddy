@@ -14,9 +14,12 @@ Keine Data-API- oder Storage-Migration. Profilbilder bleiben CAP-Medien.
 
 Web/native: E-Mail/Passwort, Registrierung mit Bestätigung, Reset-Link und neues
 Passwort, lokaler/globaler Logout, SDK-Refresh und AppState-Anbindung. E-Mail-
-PKCE-Links müssen auf dem anfordernden Gerät/Browser geöffnet werden. Browser
-speichert Sessions in localStorage, native ausschließlich in SecureStore, in
-kleinen Unicode-sicheren Chunks mit atomarem Manifest. Bestehende Auth0-Tokens
+PKCE-Links müssen auf dem anfordernden Gerät/Browser geöffnet werden. Die Web-App
+hält die Sitzung nur im Arbeitsspeicher. Nach einem vollständigen Neuladen
+ist eine neue Anmeldung nötig. Nur der PKCE-Verifier übersteht den Wechsel
+in einen anderen Tab über localStorage und ist höchstens eine Stunde nutzbar.
+Native Sitzungen liegen in SecureStore in kleinen Unicode-sicheren Chunks
+mit atomarem Manifest. Bestehende Auth0-Tokens
 werden nicht als Supabase-Sitzungen übernommen. Alte Clients benötigen einen
 Update-/Wiederanmeldehinweis bei der Umstellung.
 
