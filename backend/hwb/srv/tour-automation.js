@@ -243,7 +243,7 @@ function searchRounds(graph, matching, params) {
   const closed = [];
   let layer = [{
     parent: null, step: null, point: start, car: start, legs: 0, duration: 0, distance: 0,
-    stampCount: 0, matchCount: 0, hashA: 0, hashB: 0, score: 0,
+    revisits: 0, stampCount: 0, matchCount: 0, hashA: 0, hashB: 0, score: 0,
   }];
   while (layer.length) {
     const next = [];
@@ -269,17 +269,23 @@ function searchRounds(graph, matching, params) {
         const neededDistance = distance + way.distance[step.to];
         if (neededDistance > maxDistance || legs + way.steps[step.to] > maxDepth) continue;
         let isNew = step.stamp >= 0;
-        let used = false;
-        for (let past = state; past.step; past = past.parent) {
-          if (past.step === step) {
-            used = true;
+        let useless = false;
+        let revisited = false;
+        for (let past = state; past; past = past.parent) {
+          // Coming back to a point without a new stamp since then is a detour that only
+          // pads the time, such as from a stamp to a parking spot and back.
+          if (past.step === step || (past.point === step.to && past.stampCount === state.stampCount)) {
+            useless = true;
             break;
           }
-          if (past.step.stamp === step.stamp) isNew = false;
+          // Every hike ends at its car, which is no repeated stop.
+          if (past.point === step.to && step.to !== car) revisited = true;
+          if (past.step?.stamp === step.stamp) isNew = false;
         }
-        if (used) continue;
+        if (useless) continue;
         const child = {
           parent: state, step, point: step.to, car, legs, duration, distance,
+          revisits: state.revisits + (revisited ? 1 : 0),
           stampCount: state.stampCount + (isNew ? 1 : 0),
           matchCount: state.matchCount + (isNew && matching[step.stamp] ? 1 : 0),
           hashA: isNew ? (state.hashA ^ mix(step.stamp, 1)) >>> 0 : state.hashA,
@@ -304,7 +310,9 @@ function searchRounds(graph, matching, params) {
       layer = strongestStates(next, layerLimit);
     } else layer = next;
   }
-  return { rounds: describeRounds(closed, graph.stampKeys, allowDriveInRoute), searchLimited };
+  const fills = (round) =>
+    fillsBudget(round, params.targetDuration ?? maxDuration, params.targetDistance ?? maxDistance);
+  return { rounds: describeRounds(closed, graph.stampKeys, allowDriveInRoute, fills), searchLimited };
 }
 
 function strongestStates(states, limit) {
@@ -337,11 +345,13 @@ function revisitsParking(state, step) {
   return false;
 }
 
-// One round per set of stamps: the one that uses most of the time. With car legs
+// One round per set of stamps: if possible one that fills the budget, then the one with
+// the fewest repeated stops, then the one that uses most of the time. With car legs
 // the best one without an open drive is kept as well, in case a direct drive fails.
-function describeRounds(closed, stampKeys, allowDriveInRoute) {
+function describeRounds(closed, stampKeys, allowDriveInRoute, fills) {
   const best = new Map();
-  const uses = (a, b) => a.duration - b.duration || b.distance - a.distance;
+  const uses = (a, b) => fills(a) - fills(b) || b.revisits - a.revisits ||
+    a.duration - b.duration || b.distance - a.distance;
   const keep = (key, state) => {
     const known = best.get(key);
     if (!known || uses(state, known) > 0) best.set(key, state);
