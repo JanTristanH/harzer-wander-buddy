@@ -67,7 +67,9 @@ export async function cropPass(uri: string, corners: Point[], aspect: number) {
 // Reads the printed number of the first page in the original photo, on this device. The labels are
 // too small in the reduced photo, so only their surroundings are cut out in full resolution.
 // `turns` brings the photo upright and `sides` are its pages; null if the number is not legible.
-export async function readPageNumber(uri: string, turns: number, sides: { corners: Point[]; ink: boolean[] }[]) {
+// `onField` as in readFirstNumber.
+export async function readPageNumber(uri: string, turns: number, sides: { corners: Point[]; ink: boolean[] }[],
+  onField?: (count: number) => void) {
   const { ImageManipulator, SaveFormat } = await import('expo-image-manipulator');
   const { decode } = await import('jpeg-js');
   const context = ImageManipulator.manipulate(uri);
@@ -105,7 +107,7 @@ export async function readPageNumber(uri: string, turns: number, sides: { corner
         return (light(ix, iy) * (1 - fx) + light(ix + 1, iy) * fx) * (1 - fy)
           + (light(ix, iy + 1) * (1 - fx) + light(ix + 1, iy + 1) * fx) * fy;
       };
-    });
+    }, onField);
   } finally {
     photo.release();
   }

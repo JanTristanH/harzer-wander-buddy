@@ -22,6 +22,10 @@ jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'View
 let mockTurns = 0;
 let mockNumbers: (number | null)[] = [];
 let mockMarked: unknown[] = [];
+// Holds a photo while its numbers are read, by the count of numbers read before.
+let mockNumberGates: Promise<void>[] = [];
+let mockUnreadable: number[] = [];
+let mockPhotoCount = 0;
 let mockCropGate: Promise<void> = Promise.resolve();
 jest.mock('@/lib/booklet-photo', () => {
   const readPhoto = async () => ({ uri: 'photo', pixels: { width: 3, height: 4, data: new Uint8Array(48) } });
@@ -30,13 +34,21 @@ jest.mock('@/lib/booklet-photo', () => {
       launchImageLibraryAsync: async () => ({ assets: [{ uri: 'photo', width: 3, height: 4 }] }),
     }),
     readPhoto,
-    readPageNumber: async () => mockNumbers.shift() ?? null,
+    readPageNumber: async (_uri: string, _turns: number, _sides: unknown, onField: (count: number) => void) => {
+      onField(1);
+      await mockNumberGates.shift();
+      onField(2);
+      return mockNumbers.shift() ?? null;
+    },
     rotatePhoto: async () => ({ uri: 'turned', width: 4, height: 3 }),
     cropPass: async (uri: string) => {
       await mockCropGate;
       return { uri: `crop-of-${uri}`, width: 2, height: 1 };
     },
-    readUprightPhoto: async () => ({ ...await readPhoto(), turns: mockTurns }),
+    readUprightPhoto: async () => {
+      if (mockUnreadable.includes(++mockPhotoCount)) throw new Error();
+      return { ...await readPhoto(), turns: mockTurns };
+    },
     readMarkedPhoto: async (uri: string, corners: unknown) => {
       mockMarked.push(corners);
       return { ...await readPhoto(), turns: 0, corners };
@@ -68,6 +80,9 @@ beforeEach(() => {
   mockTurns = 0;
   mockNumbers = [];
   mockMarked = [];
+  mockNumberGates = [];
+  mockUnreadable = [];
+  mockPhotoCount = 0;
   mockCropGate = Promise.resolve();
 });
 
@@ -325,4 +340,76 @@ test('saves into the opened booklet and skips only stamps already in it', async 
   expect(await screen.findByText('1 neuer Stempel wurde gespeichert.')).toBeTruthy();
   expect(mockCreate.mock.calls[0][1]).toEqual([{ id: 'visit-1', stampId: '2', bookletId: 'second' }]);
   expect(screen.getByText('Zum Heft')).toBeTruthy();
+});
+
+function gate() {
+  let open!: () => void;
+  mockNumberGates.push(new Promise(resolve => { open = resolve; }));
+  return () => act(async () => { open(); });
+}
+
+async function addPhotos(count: number) {
+  await render(<BookletScanner onClose={jest.fn()} />);
+  for (let i = 1; i <= count; i++) {
+    await fireEvent.press(screen.getByText('Fotos auswählen'));
+    await screen.findByText(i === 1 ? '1 Foto auswerten' : `${i} Fotos auswerten`);
+  }
+  await fireEvent.press(screen.getByText(count === 1 ? '1 Foto auswerten' : `${count} Fotos auswerten`));
+}
+
+test('shows the steps of a single photo without a photo count', async () => {
+  const finish = gate();
+  await addPhotos(1);
+  expect(await screen.findByText('Nummern werden gelesen …')).toBeTruthy();
+  expect(screen.getByText('Foto wird ausgewertet')).toBeTruthy();
+  expect(screen.getByText('Foto vorbereitet')).toBeTruthy();
+  expect(screen.getByText('0 Stempel erkannt')).toBeTruthy();
+  expect(screen.getByText('Feld 1')).toBeTruthy();
+  expect(screen.queryByRole('progressbar')).toBeNull();
+  await finish();
+  expect(await screen.findByText('Seite 1 von 1')).toBeTruthy();
+});
+
+test('counts the photos and lists the results of finished ones', async () => {
+  mockNumbers = [25, null];
+  const finish = [gate(), gate()];
+  await addPhotos(2);
+  expect(await screen.findByText('Foto 1 von 2')).toBeTruthy();
+  expect(screen.getByRole('progressbar').props['aria-valuenow'] ?? screen.getByRole('progressbar').props.accessibilityValue.now).toBe(0);
+  await finish[0]();
+  expect(await screen.findByText('Foto 2 von 2')).toBeTruthy();
+  expect(screen.getByText(/Foto 1 · Nr. 25–36 · 0 Stempel erkannt/)).toBeTruthy();
+  await finish[1]();
+  expect(await screen.findByText('Seite 1 von 2')).toBeTruthy();
+});
+
+test('reads the other photos when one fails and keeps their pages', async () => {
+  mockUnreadable = [2];
+  mockNumbers = [25, 49];
+  await addPhotos(3);
+  expect(await screen.findByText('Foto 2 konnte nicht gelesen werden. Entferne es oder nimm es erneut auf.')).toBeTruthy();
+  expect(screen.getAllByText('Nicht lesbar')).toHaveLength(1);
+  await fireEvent.press(screen.getByLabelText('Foto 2 entfernen'));
+  await fireEvent.press(screen.getByText('2 Fotos auswerten'));
+  expect(await screen.findByText('Nr. 25–36')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Nächste Seite'));
+  expect(screen.getByText('Nr. 49–60')).toBeTruthy();
+  expect(mockPhotoCount).toBe(3);
+});
+
+test('cancels at once, ignores the rest and keeps finished photos', async () => {
+  mockNumbers = [25, 49, 73];
+  const finish = [gate(), gate()];
+  await addPhotos(2);
+  await finish[0]();
+  await screen.findByText('Foto 2 von 2');
+  await fireEvent.press(screen.getByText('Abbrechen'));
+  expect(screen.getByText('2 Fotos auswerten')).toBeTruthy();
+  expect(screen.getByLabelText('Erste Nummer Foto 1').props.value).toBe('25');
+  await finish[1]();
+  expect(screen.getByText('2 Fotos auswerten')).toBeTruthy();
+  await fireEvent.press(screen.getByText('2 Fotos auswerten'));
+  expect(await screen.findByText('Seite 1 von 2')).toBeTruthy();
+  // The first photo was not read again.
+  expect(mockPhotoCount).toBe(3);
 });
