@@ -17,6 +17,7 @@ import DateTimePicker, {
 import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -2568,6 +2569,7 @@ function StampDetailContent() {
         presentationStyle="fullScreen"
         statusBarTranslucent
         visible={isImageCarouselVisible}>
+        <StatusBar style="light" />
         <View style={styles.carouselScreen}>
           {isWebCarousel ? (
             <View style={styles.webCarouselContent}>

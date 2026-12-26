@@ -1,6 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
+import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PageButton } from '@/components/page-shell';
@@ -90,6 +91,7 @@ export function ProfileImageViewer({ uri, children }: { uri?: string; children: 
         {children}
       </Pressable>
       <Modal visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}>
+        <StatusBar style="light" />
         <SafeAreaView style={styles.page}>
           <View style={styles.controls}>
             <Pressable
