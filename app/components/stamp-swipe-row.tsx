@@ -1,7 +1,8 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import { resistedOffset } from '@/hooks/use-carousel-edge';
 import { useEffect, type PropsWithChildren } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -20,6 +21,8 @@ type Props = PropsWithChildren<{
 }>;
 
 export function StampSwipeRow({ children, enabled, open, dimmed = false, onOpenChange, onStamp, onRemove, testID }: Props) {
+  const colors = useTheme();
+  const styles = useStyles();
   const width = useSharedValue(0);
   const offset = useSharedValue(0);
   const focus = useSharedValue(1);
@@ -93,7 +96,7 @@ export function StampSwipeRow({ children, enabled, open, dimmed = false, onOpenC
       ) : null}
       {enabled && canStamp ? (
         <Animated.View pointerEvents="none" style={[styles.fullSwipe, fullSwipeBackground]}>
-          <Feather name="check" size={24} color="#fff" />
+          <Feather name="check" size={24} color={colors.ink('#fff')} />
         </Animated.View>
       ) : null}
       <GestureDetector gesture={pan} touchAction="pan-y">
@@ -110,6 +113,8 @@ function SwipeAction({ label, icon, kind, open, onPress }: {
   open: boolean;
   onPress?: () => void;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   // Closed actions stay out of reach for touch, keyboard (RN Web keeps tabindex) and
   // screen readers; the card offers the same actions as accessibility actions.
   const disabled = !open || !onPress;
@@ -123,14 +128,14 @@ function SwipeAction({ label, icon, kind, open, onPress }: {
       onPress={onPress}
       style={styles.action}>
       <View style={[styles.bubble, onPress ? styles[kind] : styles.disabledBubble]}>
-        <Feather name={icon} size={22} color={onPress ? '#fff' : '#666b62'} />
+        <Feather name={icon} size={22} color={onPress ? colors.ink('#fff') : colors.ink('#666b62')} />
       </View>
       <Text style={[styles.label, !onPress && styles.disabledLabel]}>{label}</Text>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   row: { flex: 1, overflow: 'hidden', borderRadius: 18 },
   card: { flex: 1 },
   actionsReveal: {
@@ -151,13 +156,13 @@ const styles = StyleSheet.create({
   },
   action: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 76 },
   bubble: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  stamp: { backgroundColor: '#2e6b4b' },
+  stamp: { backgroundColor: colors.fill('#2e6b4b') },
   remove: { backgroundColor: '#9a3c30' },
-  disabledBubble: { backgroundColor: '#e1e0da' },
-  label: { color: '#283b2e', fontSize: 12, lineHeight: 14, minHeight: 28, fontWeight: '600', textAlign: 'center' },
-  disabledLabel: { color: '#666b62' },
+  disabledBubble: { backgroundColor: colors.fill('#e1e0da') },
+  label: { color: colors.ink('#283b2e'), fontSize: 12, lineHeight: 14, minHeight: 28, fontWeight: '600', textAlign: 'center' },
+  disabledLabel: { color: colors.ink('#666b62') },
   fullSwipe: {
     position: 'absolute', top: 0, bottom: 0, right: 0,
-    backgroundColor: '#2e6b4b', alignItems: 'flex-end', justifyContent: 'center', paddingRight: 26,
+    backgroundColor: colors.fill('#2e6b4b'), alignItems: 'flex-end', justifyContent: 'center', paddingRight: 26,
   },
-});
+}));

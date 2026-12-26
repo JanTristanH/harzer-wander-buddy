@@ -1,5 +1,6 @@
+import { themedStyles } from '@/hooks/use-theme';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { GroupMemberStatusAvatar } from '@/components/group-member-status-avatar';
 import type { Stampbox } from '@/lib/api';
@@ -74,6 +75,7 @@ export function getGroupStampStatus({
 }
 
 export function GroupStampStatus({ accessible = true, ...props }: GroupStampStatusProps) {
+  const styles = useStyles();
   const { memberStatuses, resolvedGroupSize, resolvedVisitedCount } = getGroupStampStatus(props);
   const groupProgressState =
     resolvedVisitedCount === resolvedGroupSize
@@ -133,7 +135,7 @@ export function GroupStampStatus({ accessible = true, ...props }: GroupStampStat
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   groupProgress: {
     gap: 6,
   },
@@ -144,13 +146,13 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   groupProgressPillComplete: {
-    backgroundColor: '#e2eee6',
+    backgroundColor: colors.fill('#e2eee6'),
   },
   groupProgressPillPartial: {
-    backgroundColor: '#fff1cc',
+    backgroundColor: colors.fill('#fff1cc'),
   },
   groupProgressPillOpen: {
-    backgroundColor: '#f5e2df',
+    backgroundColor: colors.fill('#f5e2df'),
   },
   groupProgressLabel: {
     fontSize: 12,
@@ -158,13 +160,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   groupProgressLabelComplete: {
-    color: '#2e6b4b',
+    color: colors.ink('#2e6b4b'),
   },
   groupProgressLabelPartial: {
-    color: '#805f12',
+    color: colors.ink('#805f12'),
   },
   groupProgressLabelOpen: {
-    color: '#8a4b43',
+    color: colors.ink('#8a4b43'),
   },
   memberStatusRow: {
     flexDirection: 'row',
@@ -178,12 +180,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#e6e8e2',
+    backgroundColor: colors.fill('#e6e8e2'),
   },
   memberOverflowLabel: {
-    color: '#5c6a5d',
+    color: colors.ink('#5c6a5d'),
     fontSize: 9,
     lineHeight: 11,
     fontWeight: '800',
   },
-});
+}));

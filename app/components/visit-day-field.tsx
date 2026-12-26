@@ -3,7 +3,7 @@ import React from 'react';
 import { Platform } from 'react-native';
 
 import { PageButton } from '@/components/page-shell';
-import { BuddyColors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { formatVisitDay } from '@/lib/redate-visits';
 
 export type VisitDayFieldProps = {
@@ -13,12 +13,13 @@ export type VisitDayFieldProps = {
 };
 
 export function VisitDayField({ value, onChange }: VisitDayFieldProps) {
+  const colors = useTheme();
   const day = value ?? new Date();
   if (Platform.OS === 'ios') {
     return (
       <DateTimePicker display="spinner" locale="de-DE" maximumDate={new Date()} mode="date"
         onChange={(_, date) => { if (date) onChange(date); }}
-        textColor={BuddyColors.titleText} themeVariant="light" value={day} />
+        textColor={colors.buddy.titleText} themeVariant={colors.scheme} value={day} />
     );
   }
   // The dialog is opened imperatively: the component would reopen it with the old day on every re-render.

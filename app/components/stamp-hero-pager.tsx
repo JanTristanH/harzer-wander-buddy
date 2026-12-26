@@ -1,3 +1,4 @@
+import { themedStyles } from '@/hooks/use-theme';
 import { Image } from 'expo-image';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
@@ -16,6 +17,7 @@ type Props = {
 
 /** Swipes through the own photos of a stamp. A single photo stays a plain, tappable image. */
 export function StampHeroPager({ photos, accessToken, index, onIndexChange, onOpen, onTitlePhotoLoad }: Props) {
+  const styles = useStyles();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const [width, setWidth] = useState(0);
   const indexRef = useRef(index);
@@ -74,9 +76,9 @@ export function StampHeroPager({ photos, accessToken, index, onIndexChange, onOp
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   page: { height: '100%', overflow: 'hidden' },
   unmeasured: { width: '100%' },
   overlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(22, 28, 22, 0.22)' },
   overlayPressed: { backgroundColor: 'rgba(22, 28, 22, 0.14)' },
-});
+}));

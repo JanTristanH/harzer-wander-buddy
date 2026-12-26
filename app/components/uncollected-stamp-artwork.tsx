@@ -1,3 +1,4 @@
+import { useTheme } from '@/hooks/use-theme';
 import { Image } from 'expo-image';
 import React, { type ComponentProps, useCallback, useEffect, useState } from 'react';
 import { Platform, type ImageStyle, type StyleProp, View } from 'react-native';
@@ -35,6 +36,7 @@ export function UncollectedStampArtwork({
   source: Exclude<AuthenticatedImageSource, string>;
   style: StyleProp<ImageStyle>;
 }) {
+  const colors = useTheme();
   const { uri, cacheKey, headers } = source;
   const [cachedImage, setCachedImage] = useState<{ uri: string; originalUri: string } | null>(null);
   const [failedWebUri, setFailedWebUri] = useState<string | null>(null);
@@ -99,5 +101,5 @@ export function UncollectedStampArtwork({
       style={style as ComponentProps<typeof FilterImage>['style']}
       testID="stamp-artwork-uncollected"
     />
-  ) : <View style={[style, { backgroundColor: '#e1e1e1' }]} />;
+  ) : <View style={[style, { backgroundColor: colors.fill('#e1e1e1') }]} />;
 }

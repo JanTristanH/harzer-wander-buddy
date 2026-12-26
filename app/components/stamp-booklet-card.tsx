@@ -1,10 +1,11 @@
 import Feather from '@expo/vector-icons/Feather';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { MotionButton } from '@/components/ui/motion';
-import { AppColors, Radii } from '@/constants/theme';
+import { OnImage, Radii } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import type { StampBooklet } from '@/lib/api';
 
 export function bookletPercent({ visitedCount, totalCount }: Pick<StampBooklet, 'visitedCount' | 'totalCount'>) {
@@ -18,6 +19,8 @@ export function StampBookletCard({ booklet, showRole = true, onPress }: {
   showRole?: boolean;
   onPress?: () => void;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const isPrimary = showRole && booklet.isPrimary;
   const { name, visitedCount, totalCount, firstVisitAt } = booklet;
   const progress = `${visitedCount} von ${totalCount} Stempeln`;
@@ -25,11 +28,11 @@ export function StampBookletCard({ booklet, showRole = true, onPress }: {
     ? `seit ${new Date(firstVisitAt).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}`
     // Friends' further booklets come without dates.
     : visitedCount ? null : 'noch leer';
-  const content = <LinearGradient colors={AppColors.progressGradient} style={styles.card}>
+  const content = <LinearGradient colors={colors.app.progressGradient} style={styles.card}>
     <View style={styles.row}>
       <Text style={styles.name}>{name}</Text>
       {isPrimary ? <Text style={styles.pill}>Primärheft</Text> : null}
-      {onPress ? <Feather color={AppColors.background} name="chevron-right" size={20} /> : null}
+      {onPress ? <Feather color={OnImage} name="chevron-right" size={20} /> : null}
     </View>
     <View style={styles.track}><View style={[styles.bar, { width: `${bookletPercent(booklet)}%` }]} /></View>
     <View style={styles.row}>
@@ -46,18 +49,18 @@ export function StampBookletCard({ booklet, showRole = true, onPress }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   card: {
-    gap: 10, padding: 18, borderWidth: 1, borderColor: 'rgba(0,0,0,0.12)', borderTopColor: 'rgba(255,255,255,0.24)', borderRadius: 24,
+    gap: 10, padding: 18, borderWidth: 1, borderColor: 'rgba(0, 0, 0, 0.12)', borderTopColor: 'rgba(255, 255, 255, 0.24)', borderRadius: 24,
   },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   grow: { flexGrow: 1 },
-  name: { flex: 1, minWidth: 120, color: AppColors.background, fontSize: 18, lineHeight: 24, fontWeight: '700' },
+  name: { flex: 1, minWidth: 120, color: OnImage, fontSize: 18, lineHeight: 24, fontWeight: '700' },
   pill: {
     paddingHorizontal: 10, paddingVertical: 4, overflow: 'hidden', borderRadius: Radii.pill,
-    backgroundColor: AppColors.background, color: AppColors.primaryStrong, fontSize: 12, fontWeight: '700',
+    backgroundColor: OnImage, color: '#24543c', fontSize: 12, fontWeight: '700',
   },
-  track: { height: 8, overflow: 'hidden', borderRadius: Radii.pill, backgroundColor: 'rgba(255,255,255,0.25)' },
-  bar: { height: '100%', borderRadius: Radii.pill, backgroundColor: AppColors.background },
-  hint: { color: AppColors.background, fontSize: 13, lineHeight: 18 },
-});
+  track: { height: 8, overflow: 'hidden', borderRadius: Radii.pill, backgroundColor: 'rgba(255, 255, 255, 0.25)' },
+  bar: { height: '100%', borderRadius: Radii.pill, backgroundColor: OnImage },
+  hint: { color: OnImage, fontSize: 13, lineHeight: 18 },
+}));

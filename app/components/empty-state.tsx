@@ -26,7 +26,7 @@ export function EmptyState({
   onCtaPress?: () => void;
 }) {
   const styles = useStyles();
-  const { app } = useTheme();
+  const { ink } = useTheme();
   return (
     <View style={[styles.emptyCard, variant === 'discovery' && styles.discoveryCard, style]}>
       <Text style={[styles.emptyTitle, variant === 'discovery' ? styles.discoveryTitle : styles.defaultFont]}>
@@ -47,7 +47,7 @@ export function EmptyState({
           accessibilityLabel={ctaLabel}
           onPress={onCtaPress}
           style={({ pressed }) => [styles.emptyCtaButton, pressed && styles.pressed]}>
-          <Feather color={app.background} name={ctaIconName ?? 'search'} size={16} />
+          <Feather color={ink('#f5f3ee')} name={ctaIconName ?? 'search'} size={16} />
           <Text style={styles.emptyCtaLabel}>{ctaLabel}</Text>
         </Pressable>
       ) : null}
@@ -55,7 +55,7 @@ export function EmptyState({
   );
 }
 
-const useStyles = themedStyles(({ app }) => ({
+const useStyles = themedStyles(({ app, ink }) => ({
   emptyCard: {
     backgroundColor: app.surface,
     borderRadius: Radii.card,
@@ -98,7 +98,7 @@ const useStyles = themedStyles(({ app }) => ({
   },
   emptyCtaLabel: {
     fontFamily: Fonts.sans,
-    color: app.background,
+    color: ink('#f5f3ee'),
     fontSize: 13,
     fontWeight: '700',
     lineHeight: 18,
