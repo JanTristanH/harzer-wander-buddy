@@ -1,6 +1,6 @@
 import {
-  bookletSpread, bookletTurns, bookletPage, cornerBounds, cornerTurns, nearestCorner, passGrids, detectInk, editCapture, indexBookletStamps, nextFirst, pageProjection,
-  passSpread, scanPages, selectedStamps, turnPoints, validCorners, validPass, type PhotoPixels,
+  bookletSpread, bookletTurns, bookletPage, cornerBounds, cornerTurns, nearestCorner, passGrids, detectInk, editCapture, indexBookletStamps, nextFirst, pageProjection, renumberPage,
+  passSpread, scanPages, selectedStamps, turnPoints, validCorners, validPass, type Capture, type PhotoPixels,
 } from '@/lib/booklet-scan';
 
 // An opened booklet on a dark cloth, covering only the middle of the photo:
@@ -134,6 +134,24 @@ test('updates following page numbers up to a manually specified start', () => {
   expect(next.map(item => item.first)).toEqual(['49', '61', '133']);
   expect(nextFirst(next)).toBe('157');
   expect(next[2]).toBe(batch[2]);
+});
+
+test('moves a scanned page with the other side of its photo and the photos counted on from it', () => {
+  const photo = (first: string, spread = false): Capture => ({ uri: first, first, spread });
+  const scan = (batch: Capture[]) => batch.flatMap(source => [0, 12].slice(0, source.spread ? 2 : 1).map(offset => (
+    { source, uri: source.uri, aspect: 1, first: Number(source.first) + offset, corners: [], ink: [offset > 0] })));
+  const batch = [photo('1', true), photo('25'), photo('109')];
+  const pages = scan(batch);
+  const moved = renumberPage(batch, pages, pages[1], 205);
+  expect(moved.batch.map(item => item.first)).toEqual(['193', '217', '109']);
+  expect(moved.pages.map(item => item.first)).toEqual([193, 205, 217, 109]);
+  expect(moved.pages.map(item => item.ink)).toEqual(pages.map(item => item.ink));
+  expect(moved.pages.every((item, i) => item.source === moved.batch[[0, 0, 1, 2][i]])).toBe(true);
+
+  // Following photos keep their number when there is none left to count on to.
+  expect(renumberPage(batch, pages, pages[0], 205).batch.map(item => item.first)).toEqual(['205', '25', '109']);
+  // The right side is empty behind the last page, so the photo has to be read again.
+  expect(renumberPage(batch, pages, pages[0], 217).pages.map(item => item.first)).toEqual([25, 109]);
 });
 
 test('keeps duplicates, visited stamps and successful partial writes out of a retry', () => {
