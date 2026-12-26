@@ -311,7 +311,7 @@ function BuddyRoutePreview({ svg }: { svg?: string }) {
     <Svg width={100} height={100} viewBox="0 0 320 240" accessibilityLabel="Routenverlauf">
       <Polyline points={points} fill="none" stroke={colors.buddy.icon} strokeWidth={8}
         strokeLinecap="round" strokeLinejoin="round" />
-      <Circle cx={x} cy={y} r={13} fill={colors.buddy.primary} stroke={colors.ink('#ffffff')} strokeWidth={4} />
+      <Circle cx={x} cy={y} r={13} fill={colors.buddy.primary} stroke={colors.fill('#ffffff')} strokeWidth={4} />
     </Svg>
   );
 }
