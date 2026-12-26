@@ -5,12 +5,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useRef, useState, type ComponentProps } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BuddyIllustration } from '@/components/buddy-illustration';
 import { MotionButton } from '@/components/ui/motion';
 import { AppColors, Fonts, Layout, Radii, Spacing } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { linkLegacyAccount, type LegacyAccountCandidate } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useLegacyAccountOffer } from '@/lib/legacy-account';
@@ -27,15 +28,18 @@ const buddyCelebrating = require('@/assets/images/buddy/stamp-success-badge.png'
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 function Stat({ icon, label }: { icon: ComponentProps<typeof Feather>['name']; label: string }) {
+  const colors = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.stat}>
-      <Feather color={AppColors.primary} name={icon} size={15} />
+      <Feather color={colors.app.primary} name={icon} size={15} />
       <Text style={styles.statLabel}>{label}</Text>
     </View>
   );
 }
 
 function LegacyAvatar({ name, picture }: { name?: string | null; picture?: string | null }) {
+  const styles = useStyles();
   const { accessToken } = useAuth();
   const [failedPicture, setFailedPicture] = useState<string | null>(null);
   const showPicture = !!picture && failedPicture !== picture;
@@ -61,6 +65,8 @@ function LegacyAvatar({ name, picture }: { name?: string | null; picture?: strin
 function Button({ label, onPress, variant, disabled, busy }: {
   label: string; onPress: () => void; variant: 'primary' | 'secondary'; disabled?: boolean; busy?: boolean;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const primary = variant === 'primary';
   return (
     <MotionButton
@@ -70,13 +76,15 @@ function Button({ label, onPress, variant, disabled, busy }: {
       disabled={disabled}
       onPress={onPress}
       style={[styles.button, primary ? styles.buttonPrimary : styles.buttonSecondary, disabled && styles.buttonDisabled]}>
-      {busy ? <ActivityIndicator color={AppColors.onPrimary} size="small" /> : null}
+      {busy ? <ActivityIndicator color={colors.app.onPrimary} size="small" /> : null}
       <Text style={[styles.buttonLabel, primary ? styles.buttonLabelPrimary : styles.buttonLabelSecondary]}>{label}</Text>
     </MotionButton>
   );
 }
 
 export default function AccountLinkScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { from } = useLocalSearchParams<{ from?: string }>();
@@ -185,7 +193,7 @@ export default function AccountLinkScreen() {
     ) : (
       <>
         <BuddyIllustration pose="telescope" style={styles.buddy} />
-        <ActivityIndicator accessibilityLabel="Konto wird gesucht" color={AppColors.primary} />
+        <ActivityIndicator accessibilityLabel="Konto wird gesucht" color={colors.app.primary} />
       </>
     );
   } else {
@@ -250,9 +258,9 @@ export default function AccountLinkScreen() {
   }
 
   return (
-    <LinearGradient colors={['#f7f5ef', '#f1eee5', '#ece7dc']} style={styles.gradient}>
+    <LinearGradient colors={[colors.fill('#f7f5ef'), colors.fill('#f1eee5'), colors.fill('#ece7dc')]} style={styles.gradient}>
       <GrainOverlay />
-      <StatusBar style="dark" />
+      <StatusBar style={colors.scheme === 'dark' ? 'light' : 'dark'} />
       <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
         <ScrollView bounces={false} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           {body}
@@ -262,7 +270,7 @@ export default function AccountLinkScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   gradient: { flex: 1 },
   safeArea: { flex: 1 },
   content: {
@@ -278,7 +286,7 @@ const styles = StyleSheet.create({
   },
   buddy: { height: 200, width: 200 },
   eyebrow: {
-    color: '#61705f',
+    color: colors.ink('#61705f'),
     fontFamily: Fonts.sans,
     fontSize: 12,
     fontWeight: '700',
@@ -287,7 +295,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   title: {
-    color: '#11100d',
+    color: colors.ink('#11100d'),
     fontFamily: Fonts.sans,
     fontSize: 28,
     fontWeight: '700',
@@ -296,7 +304,7 @@ const styles = StyleSheet.create({
   },
   welcomeName: {
     alignSelf: 'stretch',
-    color: AppColors.primaryStrong,
+    color: colors.app.primaryStrong,
     fontFamily: Fonts.sans,
     fontSize: 18,
     fontWeight: '700',
@@ -304,7 +312,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   copy: {
-    color: '#5a6655',
+    color: colors.ink('#5a6655'),
     fontFamily: Fonts.sans,
     fontSize: 16,
     lineHeight: 24,
@@ -312,7 +320,7 @@ const styles = StyleSheet.create({
   },
   card: {
     alignSelf: 'stretch',
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: Radii.discovery,
     elevation: 3,
     gap: Spacing.lg,
@@ -325,7 +333,7 @@ const styles = StyleSheet.create({
   cardHeader: { alignItems: 'center', flexDirection: 'row', gap: Spacing.md },
   avatar: {
     alignItems: 'center',
-    backgroundColor: AppColors.subtle,
+    backgroundColor: colors.app.subtle,
     borderRadius: Radii.pill,
     height: 48,
     justifyContent: 'center',
@@ -333,23 +341,23 @@ const styles = StyleSheet.create({
     width: 48,
   },
   avatarImage: { height: '100%', width: '100%' },
-  avatarLetter: { color: AppColors.primary, fontFamily: Fonts.sans, fontSize: 20, fontWeight: '700' },
+  avatarLetter: { color: colors.app.primary, fontFamily: Fonts.sans, fontSize: 20, fontWeight: '700' },
   cardHeaderText: { flex: 1, gap: 2, minWidth: 0 },
-  cardName: { color: AppColors.text, fontFamily: Fonts.sans, fontSize: 18, fontWeight: '700', lineHeight: 24 },
-  cardHint: { color: AppColors.textMuted, fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18 },
+  cardName: { color: colors.app.text, fontFamily: Fonts.sans, fontSize: 18, fontWeight: '700', lineHeight: 24 },
+  cardHint: { color: colors.app.textMuted, fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18 },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   stat: {
     alignItems: 'center',
-    backgroundColor: AppColors.actionSurface,
+    backgroundColor: colors.app.actionSurface,
     borderRadius: Radii.pill,
     flexDirection: 'row',
     gap: 6,
     paddingHorizontal: Spacing.md,
     paddingVertical: 7,
   },
-  statLabel: { color: AppColors.textSecondary, fontFamily: Fonts.sans, fontSize: 13, fontWeight: '600', lineHeight: 18 },
-  note: { color: AppColors.textMuted, fontFamily: Fonts.sans, fontSize: 14, lineHeight: 20, textAlign: 'center' },
-  error: { color: '#932f29', fontFamily: Fonts.sans, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  statLabel: { color: colors.app.textSecondary, fontFamily: Fonts.sans, fontSize: 13, fontWeight: '600', lineHeight: 18 },
+  note: { color: colors.app.textMuted, fontFamily: Fonts.sans, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  error: { color: colors.ink('#932f29'), fontFamily: Fonts.sans, fontSize: 14, lineHeight: 20, textAlign: 'center' },
   actions: { alignSelf: 'stretch', gap: Spacing.md },
   button: {
     alignItems: 'center',
@@ -360,11 +368,11 @@ const styles = StyleSheet.create({
     minHeight: Layout.touchTarget + 4,
     paddingHorizontal: Spacing.xl,
   },
-  buttonPrimary: { backgroundColor: AppColors.primary },
-  buttonSecondary: { backgroundColor: 'transparent', borderColor: AppColors.border, borderWidth: 1 },
+  buttonPrimary: { backgroundColor: colors.app.primary },
+  buttonSecondary: { backgroundColor: 'transparent', borderColor: colors.app.border, borderWidth: 1 },
   buttonDisabled: { opacity: 0.5 },
   buttonLabel: { fontFamily: Fonts.sans, fontSize: 16, fontWeight: '700', lineHeight: 22, textAlign: 'center' },
-  buttonLabelPrimary: { color: AppColors.onPrimary },
-  buttonLabelSecondary: { color: AppColors.primaryStrong },
-  footnote: { color: '#61705f', fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18, textAlign: 'center' },
-});
+  buttonLabelPrimary: { color: colors.app.onPrimary },
+  buttonLabelSecondary: { color: colors.app.primaryStrong },
+  footnote: { color: colors.ink('#61705f'), fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18, textAlign: 'center' },
+}));
