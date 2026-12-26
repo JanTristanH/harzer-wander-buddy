@@ -128,7 +128,7 @@ function SwipeAction({ label, icon, kind, open, onPress }: {
       onPress={onPress}
       style={styles.action}>
       <View style={[styles.bubble, onPress ? styles[kind] : styles.disabledBubble]}>
-        <Feather name={icon} size={22} color={onPress ? colors.ink('#fff') : colors.ink('#666b62')} />
+        <Feather name={icon} size={22} color={!onPress ? colors.ink('#666b62') : kind === 'remove' ? '#fff' : colors.ink('#fff')} />
       </View>
       <Text style={[styles.label, !onPress && styles.disabledLabel]}>{label}</Text>
     </Pressable>
