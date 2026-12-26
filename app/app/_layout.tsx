@@ -28,6 +28,7 @@ import { AuthProvider, useAuth } from '@/lib/auth';
 import { useLegacyAccountOffer } from '@/lib/legacy-account';
 import { ConnectivityProvider, configureQueryOnlineManager } from '@/lib/connectivity';
 import { CoreOfflineSyncBridge } from '@/lib/startup-sync';
+import { StampImageDownloadBridge } from '@/lib/stamp-image-download';
 import { HikingGroupProvider } from '@/lib/hiking-group';
 import { queryPersistOptions } from '@/lib/query-persistence';
 import { queryClient } from '@/lib/query-client';
@@ -222,6 +223,7 @@ export default function RootLayout() {
                     <PreviewDiagnosticsBridge />
                     <QueryFocusBridge />
                     <CoreOfflineSyncBridge />
+                    {Platform.OS === 'web' ? null : <StampImageDownloadBridge />}
                     <OnboardingRouteSync />
                     <MapResumeTracker />
                   </OfflineVisitStatus>

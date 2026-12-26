@@ -1,3 +1,5 @@
+import { act, renderHook } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { previewKey, previewUrls, saveImages, deleteImages, shouldOfferImages, cancelImages } from '@/lib/offline-stamp-images';
 import { readFiles, download } from '@/lib/stamp-image-storage';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -205,5 +207,84 @@ describe('offline stamp previews', () => {
       await expect(download(urls[0], undefined, signal)).rejects.toThrow('Speicher');
       expect(mockFetch).toHaveBeenCalledTimes(2);
     } finally { space.restore(); }
+  });
+
+  describe('automatic download', () => {
+    // Every test is a fresh app start on the same device.
+    const restart = () => {
+      let next!: typeof import('@/lib/offline-stamp-images');
+      const device = ['react', 'expo-file-system', 'expo/fetch', '@react-native-async-storage/async-storage']
+        .map(name => [name, require(name)] as const);
+      jest.isolateModules(() => {
+        for (const [name, shared] of device) jest.doMock(name, () => shared);
+        next = require('@/lib/offline-stamp-images');
+      });
+      return next;
+    };
+    beforeEach(async () => {
+      await AsyncStorage.clear();
+      await saveImages(urls.slice(0, 1), false); // Switches it on again after a deletion.
+      mockReset();
+      mockFetch.mockReset().mockResolvedValue(ok);
+    });
+
+    test('first start loads every image once, one at a time', async () => {
+      const app = restart();
+      let running = 0;
+      mockFetch.mockImplementation(async () => {
+        expect(++running).toBe(1);
+        await Promise.resolve();
+        running--;
+        return ok;
+      });
+      await Promise.all([app.autoSaveImages(urls, new AbortController()), app.autoSaveImages(urls, new AbortController())]);
+      expect(mockFetch.mock.calls.map(([url]) => url)).toEqual(urls);
+      await app.autoSaveImages(urls, new AbortController());
+      await restart().autoSaveImages(urls, new AbortController());
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    test('continues after an interruption and keeps images outside its own list', async () => {
+      const first = restart();
+      const request = new AbortController();
+      mockFetch.mockResolvedValueOnce(ok).mockImplementationOnce(async () => { request.abort(); return ok; });
+      await first.autoSaveImages(urls, request);
+      expect([...readFiles().keys()]).toEqual([previewKey(urls[0])]);
+      mockFetch.mockClear();
+      await restart().autoSaveImages(urls.slice(1), new AbortController());
+      expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([urls[1]]);
+      expect(readFiles().size).toBe(2);
+    });
+
+    test('stays silent without a connection or free space and tries again later', async () => {
+      const app = restart();
+      const view = await renderHook(() => app.useOfflineStampImages());
+      mockFetch.mockRejectedValue(new Error('offline'));
+      await act(() => app.autoSaveImages(urls, new AbortController()));
+      const space = jest.replaceProperty(Paths, 'availableDiskSpace', 1);
+      try { await act(() => app.autoSaveImages(urls, new AbortController())); } finally { space.restore(); }
+      expect(view.result.current).toMatchObject({ error: null, progress: null });
+      mockFetch.mockResolvedValue(ok);
+      await act(() => app.autoSaveImages(urls, new AbortController()));
+      expect(readFiles().size).toBe(2);
+    });
+
+    test('deleting stops a running download and lasts until a download by hand', async () => {
+      const app = restart();
+      let deletion: Promise<void> | undefined;
+      mockFetch.mockResolvedValueOnce(ok).mockImplementationOnce(async () => { deletion = app.deleteImages(); return ok; });
+      await app.autoSaveImages(urls, new AbortController());
+      await deletion;
+      expect(readFiles().size).toBe(0);
+      mockFetch.mockClear();
+      await app.autoSaveImages(urls, new AbortController());
+      const next = restart();
+      await next.autoSaveImages(urls, new AbortController());
+      expect(await next.shouldOfferImages()).toBe(false);
+      expect(mockFetch).not.toHaveBeenCalled();
+      await next.saveImages(urls.slice(0, 1), false);
+      await restart().autoSaveImages(urls, new AbortController());
+      expect(readFiles().size).toBe(2);
+    });
   });
 });

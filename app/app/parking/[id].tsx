@@ -29,6 +29,7 @@ import { StampImage } from '@/components/stamp-image';
 import { useAdminAccess, useAuth } from '@/lib/auth';
 import { useRequireSignInAction } from '@/lib/auth-actions';
 import { buildAuthenticatedImageSource } from '@/lib/images';
+import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { useParkingDetailQuery, useRouteToStampFromPositionQuery } from '@/lib/queries';
 
 const WEBSITE_BASE_URL = 'https://www.harzer-wander-buddy.de';
@@ -167,6 +168,7 @@ function ParkingDetailContent() {
   }>();
   const insets = useSafeAreaInsets();
   const { accessToken, isAuthenticated, isOffline } = useAuth();
+  const offlineUri = useOfflineStampResolver(isOffline);
   const requireSignIn = useRequireSignInAction();
   const { isAdmin } = useAdminAccess();
   const parkingId = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -454,7 +456,7 @@ function ParkingDetailContent() {
                         <StampImage
                           cachePolicy="disk"
                           contentFit="cover"
-                          source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
+                          source={buildAuthenticatedImageSource(offlineUri(neighbor.heroImageUrl) ?? neighbor.heroImageUrl, accessToken, { width: 128 })}
                           style={styles.rowArtwork}
                         />
                       ) : (

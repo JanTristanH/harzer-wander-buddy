@@ -42,6 +42,7 @@ import { StampImage } from '@/components/stamp-image';
 import { useAuth } from '@/lib/auth';
 import type { HapticStrength } from '@/lib/haptics-preferences';
 import { buildAuthenticatedImageSource } from '@/lib/images';
+import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import type { ProfileVisitEntry, StampBooklet, Stampbox } from '@/lib/api';
 
 type HeaderAction =
@@ -258,14 +259,15 @@ function StampArtwork({
   imageUri?: string;
   style: StyleProp<ImageStyle>;
 }) {
-  const { accessToken } = useAuth();
+  const { accessToken, isOffline } = useAuth();
+  const offlineUri = useOfflineStampResolver(isOffline);
 
   if (imageUri) {
     return (
       <StampImage
         cachePolicy="disk"
         contentFit="cover"
-        source={buildAuthenticatedImageSource(imageUri, accessToken, { width: 128 })}
+        source={buildAuthenticatedImageSource(offlineUri(imageUri) ?? imageUri, accessToken, { width: 128 })}
         style={style}
       />
     );
