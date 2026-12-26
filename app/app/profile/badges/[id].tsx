@@ -16,6 +16,7 @@ import {
   BadgeProgress,
   badgeStyles as s,
 } from '@/components/badge-ui';
+import { FriendBadgeDetail } from '@/components/friend-badge-detail';
 import { BuddyColors } from '@/constants/theme';
 import { useBadgeAlbum } from '@/lib/badges';
 
@@ -230,10 +231,15 @@ function Detail() {
     </BadgePage>
   );
 }
+function BadgeDetail() {
+  const { id, userId } = useLocalSearchParams<{ id: string; userId?: string }>();
+  const me = useIdTokenClaims<{ sub?: string }>()?.sub;
+  return userId && userId !== me ? <FriendBadgeDetail badgeId={id} userId={userId} /> : <Detail />;
+}
 export default function BadgeDetailScreen() {
   return (
     <AuthGuard>
-      <Detail />
+      <BadgeDetail />
     </AuthGuard>
   );
 }

@@ -778,7 +778,7 @@ export function ProfileView({
         )}
 
         {activeTab === 'overview' && <>
-        <BadgeProfileSection album={badges.data} error={badges.error} own={data.mode === 'self'} />
+        <BadgeProfileSection album={badges.data} error={badges.error} own={data.mode === 'self'} userId={data.badgeUserId} />
         {data.achievements && data.achievements.length > 0 ? (
           <ProfileSection title="Erfolge & Meilensteine">
             <View style={styles.achievementRow}>
