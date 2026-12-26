@@ -1,5 +1,5 @@
 import React from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { dehydrate, hydrate, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { NewsletterConsentCard } from '@/components/newsletter-consent-card';
 import { fetchNewsletterConsent, grantNewsletterConsent, withdrawNewsletterConsent } from '@/lib/api';
@@ -19,7 +19,13 @@ let client: QueryClient;
 const show = () => render(
   <QueryClientProvider client={client}><NewsletterConsentCard /></QueryClientProvider>
 );
-const toggle = () => screen.findByRole('switch', { name: 'Newsletter per E-Mail' });
+async function loadedClient(state: typeof off | typeof on) {
+  await client.fetchQuery({ queryKey: ['newsletter-consent', 'user'], queryFn: () => state });
+  return client;
+}
+const NAME = 'Newsletter per E-Mail';
+/** The switch once the server confirmed the state. */
+const toggle = () => screen.findByRole('switch', { name: NAME, disabled: false });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -39,7 +45,7 @@ test('is off by default, shows only the confirmed state and withdraws with the s
 
   await fireEvent(await toggle(), 'valueChange', true);
   await screen.findByText('Wird gespeichert…');
-  expect((await toggle()).props.value).toBe(false);
+  expect(screen.getByRole('switch', { name: NAME, disabled: true }).props.value).toBe(false);
   await act(async () => confirm(on));
   await waitFor(async () => expect((await toggle()).props.value).toBe(true));
   expect(grantNewsletterConsent).toHaveBeenCalledWith('token', off, 'profile');
@@ -86,10 +92,46 @@ test('without a confirmed state there is no switch', async () => {
   expect(screen.queryByRole('switch')).toBeNull();
 });
 
-test('the consent is never written to the offline cache', async () => {
+test('the stored state shows right away but stays locked until the server corrected it', async () => {
+  const stored = dehydrate(await loadedClient(on), queryPersistOptions.dehydrateOptions);
+  // Written by an earlier app session.
+  stored.queries[0].state.dataUpdatedAt -= 60_000;
+  client.clear();
+  hydrate(client, stored);
+  let answer!: (value: typeof off) => void;
+  jest.mocked(fetchNewsletterConsent).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+
   await show();
-  await toggle();
-  const query = client.getQueryCache().find({ queryKey: ['newsletter-consent', 'user'] })!;
-  expect(query.state.status).toBe('success');
-  expect(queryPersistOptions.dehydrateOptions.shouldDehydrateQuery(query)).toBe(false);
+  const locked = screen.getByRole('switch', { name: NAME, disabled: true });
+  expect(locked.props.value).toBe(true);
+  expect(screen.getByText('Zugestimmt am 22. Dezember 2026')).toBeTruthy();
+  expect(screen.queryByText('Wird geladen…')).toBeNull();
+  await fireEvent(locked, 'valueChange', false);
+  await fireEvent(locked, 'valueChange', true);
+  expect(withdrawNewsletterConsent).not.toHaveBeenCalled();
+  expect(grantNewsletterConsent).not.toHaveBeenCalled();
+
+  await act(async () => answer(off));
+  await waitFor(async () => expect((await toggle()).props.value).toBe(false));
+  expect(grantNewsletterConsent).not.toHaveBeenCalled();
+});
+
+test('a stored state never shows for another account', async () => {
+  client.setQueryData(['newsletter-consent', 'other'], on);
+  jest.mocked(fetchNewsletterConsent).mockReturnValue(new Promise(() => {}));
+  await show();
+  expect(screen.getByRole('switch', { name: NAME, disabled: true }).props.value).toBe(false);
+  expect(screen.getByText('Wird geladen…')).toBeTruthy();
+  expect(screen.queryByText(on.text)).toBeNull();
+});
+
+test('an answer that arrives after the logout stores nothing', async () => {
+  let confirm!: (value: typeof on) => void;
+  jest.mocked(grantNewsletterConsent).mockReturnValue(new Promise((resolve) => { confirm = resolve; }));
+  const view = await show();
+  await fireEvent(await toggle(), 'valueChange', true);
+  await view.unmount();
+  client.clear();
+  await act(async () => confirm(on));
+  expect(client.getQueryCache().getAll()).toEqual([]);
 });
