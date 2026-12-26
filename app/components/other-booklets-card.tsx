@@ -1,14 +1,17 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useRouter } from 'expo-router';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { SectionCard } from '@/components/section-card';
-import { AppColors, Layout } from '@/constants/theme';
+import { Layout } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useStampBookletsQuery, useStampVisitsByBookletQuery } from '@/lib/queries';
 
 /** Shows whether a stamp is also in the booklets that do not count for progress. Hidden with a single booklet. */
 export function OtherBookletsCard({ stampId }: { stampId: string }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const { data: booklets } = useStampBookletsQuery();
   const others = booklets?.filter((booklet) => !booklet.isPrimary) ?? [];
@@ -29,7 +32,7 @@ export function OtherBookletsCard({ stampId }: { stampId: string }) {
               <Text style={styles.name}>{booklet.name}</Text>
               <Text style={styles.hint}>{status}</Text>
             </View>
-            <Feather color={visitedAt ? AppColors.primary : AppColors.textMuted} name={visitedAt ? 'check' : 'minus'} size={18} />
+            <Feather color={visitedAt ? colors.app.primary : colors.app.textMuted} name={visitedAt ? 'check' : 'minus'} size={18} />
           </Pressable>
         );
       })}
@@ -37,10 +40,10 @@ export function OtherBookletsCard({ stampId }: { stampId: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   row: { minHeight: Layout.touchTarget, flexDirection: 'row', alignItems: 'center', gap: 12 },
   body: { flex: 1, gap: 2 },
-  name: { color: AppColors.text, fontSize: 14, lineHeight: 18, fontWeight: '600' },
-  hint: { color: AppColors.textMuted, fontSize: 12, lineHeight: 17 },
+  name: { color: colors.app.text, fontSize: 14, lineHeight: 18, fontWeight: '600' },
+  hint: { color: colors.app.textMuted, fontSize: 12, lineHeight: 17 },
   pressed: { opacity: 0.88 },
-});
+}));

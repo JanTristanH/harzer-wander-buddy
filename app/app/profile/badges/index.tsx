@@ -9,12 +9,14 @@ import {
   BadgeLoadState,
   BadgePage,
   BadgeProgress,
-  badgeStyles as s,
+  useBadgeStyles,
 } from '@/components/badge-ui';
-import { BuddyColors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { useBadgeAlbum } from '@/lib/badges';
 
 function Album() {
+  const s = useBadgeStyles();
+  const colors = useTheme();
   const router = useRouter();
   const { data, error, refetch } = useBadgeAlbum();
   const [filter, setFilter] = useState('Alle');
@@ -64,7 +66,7 @@ function Album() {
                 onPress={() => setFilter(label)}
                 style={[s.chip, filter === label && s.selected]}
               >
-                <Text style={[s.text, filter === label && { color: BuddyColors.titleText, fontWeight: '700' }]}>
+                <Text style={[s.text, filter === label && { color: colors.buddy.titleText, fontWeight: '700' }]}>
                   {label}
                 </Text>
               </Pressable>

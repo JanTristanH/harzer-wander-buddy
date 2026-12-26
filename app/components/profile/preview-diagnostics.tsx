@@ -1,9 +1,11 @@
+import { themedStyles } from '@/hooks/use-theme';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Share, Text, View } from 'react-native';
 
 import { clearPreviewLogs, isPreviewBuild, previewBuildDetails, readPreviewLogs, type PreviewLogEntry } from '@/lib/preview-diagnostics';
 
 export function PreviewDiagnostics() {
+  const styles = useStyles();
   const [visible, setVisible] = useState(false);
   const [entries, setEntries] = useState<PreviewLogEntry[]>([]);
   const [error, setError] = useState('');
@@ -66,19 +68,19 @@ export function PreviewDiagnostics() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#f3f5ee', paddingTop: 36 },
+const useStyles = themedStyles((colors) => ({
+  screen: { flex: 1, backgroundColor: colors.fill('#f3f5ee'), paddingTop: 36 },
   header: { paddingHorizontal: 18, gap: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
-  title: { color: '#1e2a1e', fontSize: 22, fontWeight: '600' },
+  title: { color: colors.ink('#1e2a1e'), fontSize: 22, fontWeight: '600' },
   content: { padding: 18, paddingBottom: 36, gap: 16 },
-  button: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, backgroundColor: '#e4ebde', justifyContent: 'center' },
-  buttonText: { color: '#244c36', fontWeight: '600' },
-  build: { color: '#1e2a1e', fontSize: 14, lineHeight: 22 },
-  notice: { color: '#4d5d4d', fontSize: 14, lineHeight: 21 },
+  button: { minHeight: 44, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, backgroundColor: colors.fill('#e4ebde'), justifyContent: 'center' },
+  buttonText: { color: colors.ink('#244c36'), fontWeight: '600' },
+  build: { color: colors.ink('#1e2a1e'), fontSize: 14, lineHeight: 22 },
+  notice: { color: colors.ink('#4d5d4d'), fontSize: 14, lineHeight: 21 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  entry: { padding: 12, borderRadius: 12, gap: 6, backgroundColor: '#ffffff' },
-  timestamp: { color: '#667566', fontSize: 11 },
-  event: { color: '#244c36', fontSize: 14, fontWeight: '600' },
-  detail: { color: '#354535', fontSize: 12, lineHeight: 18 },
-  error: { color: '#9a3333', fontSize: 14 },
-});
+  entry: { padding: 12, borderRadius: 12, gap: 6, backgroundColor: colors.fill('#ffffff') },
+  timestamp: { color: colors.ink('#667566'), fontSize: 11 },
+  event: { color: colors.ink('#244c36'), fontSize: 14, fontWeight: '600' },
+  detail: { color: colors.ink('#354535'), fontSize: 12, lineHeight: 18 },
+  error: { color: colors.ink('#9a3333'), fontSize: 14 },
+}));

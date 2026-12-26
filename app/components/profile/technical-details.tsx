@@ -1,3 +1,4 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { IconSwap } from '@/components/ui/feedback';
 import { Expandable } from '@/components/ui/motion';
 import Feather from '@expo/vector-icons/Feather';
@@ -5,12 +6,14 @@ import { nativeBuildVersion } from 'expo-application';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import React, { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
 import { useServerInfoQuery } from '@/lib/queries';
 import { PreviewDiagnostics } from './preview-diagnostics';
 
 export function TechnicalDetails() {
+  const colors = useTheme();
+  const styles = useStyles();
   const [expanded, setExpanded] = useState(false);
   const { data: serverInfo, isFetching, isError } = useServerInfoQuery(expanded);
   const serverUnavailable = isFetching ? 'Wird geladen…' : 'Nicht verfügbar';
@@ -57,9 +60,9 @@ export function TechnicalDetails() {
         accessibilityState={{ expanded }}
         onPress={() => setExpanded((current) => !current)}
         style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}>
-        <Feather color="#6b7a6b" name="info" size={18} />
+        <Feather color={colors.ink('#6b7a6b')} name="info" size={18} />
         <Text style={styles.title}>Technische Details</Text>
-        <IconSwap color="#6b7a6b" name={expanded ? 'chevron-up' : 'chevron-down'} size={20} />
+        <IconSwap color={colors.ink('#6b7a6b')} name={expanded ? 'chevron-up' : 'chevron-down'} size={20} />
       </Pressable>
       <Expandable open={expanded}>
         <View style={styles.details}>
@@ -78,9 +81,9 @@ export function TechnicalDetails() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   card: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 4,
@@ -93,14 +96,14 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '600',
   },
   details: { paddingBottom: 8, gap: 12 },
   row: { gap: 3 },
-  label: { color: '#6b7a6b', fontSize: 12, lineHeight: 16 },
-  value: { color: '#1e2a1e', fontSize: 14, lineHeight: 20, flexShrink: 1 },
+  label: { color: colors.ink('#6b7a6b'), fontSize: 12, lineHeight: 16 },
+  value: { color: colors.ink('#1e2a1e'), fontSize: 14, lineHeight: 20, flexShrink: 1 },
   pressed: { opacity: 0.84 },
-});
+}));

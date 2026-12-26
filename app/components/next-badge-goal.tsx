@@ -1,10 +1,13 @@
+import { useTheme } from '@/hooks/use-theme';
 import React from 'react';
 import { Pressable, View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { BadgeArtwork } from './badge-artwork';
-import { BadgeProgress, badgeStyles as s } from './badge-ui';
+import { BadgeProgress, useBadgeStyles } from './badge-ui';
 import type { BadgeAlbum } from '@/lib/badge-types';
 export function NextBadgeGoal({ album }: { album: BadgeAlbum }) {
+  const s = useBadgeStyles();
+  const colors = useTheme();
   const router = useRouter();
   const entry = album.entries.find((e) => !e.unlocked);
   return (
@@ -19,7 +22,7 @@ export function NextBadgeGoal({ album }: { album: BadgeAlbum }) {
       }}
       style={({ pressed }) => [
         s.card,
-        { backgroundColor: '#e9ebdf', gap: 14, opacity: pressed ? 0.88 : 1 },
+        { backgroundColor: colors.fill('#e9ebdf'), gap: 14, opacity: pressed ? 0.88 : 1 },
       ]}
     >
       <Text
@@ -27,7 +30,7 @@ export function NextBadgeGoal({ album }: { album: BadgeAlbum }) {
           fontSize: 11,
           letterSpacing: 1.2,
           fontWeight: '700',
-          color: '#315B43',
+          color: colors.ink('#315b43'),
         }}
       >
         {entry ? 'DEIN NÄCHSTES ZIEL' : 'ALLE ZIELE ERREICHT'}

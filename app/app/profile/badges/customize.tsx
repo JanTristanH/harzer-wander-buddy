@@ -12,8 +12,8 @@ import {
 import { AuthGuard } from '@/components/auth-guard';
 import { BadgeArtwork } from '@/components/badge-artwork';
 import { BadgeProfilePreview } from '@/components/badge-profile-preview';
-import { BuddyColors } from '@/constants/theme';
-import { BadgeButton, BadgeLoadState, BadgePage, badgeStyles as s } from '@/components/badge-ui';
+import { useTheme } from '@/hooks/use-theme';
+import { BadgeButton, BadgeLoadState, BadgePage, useBadgeStyles } from '@/components/badge-ui';
 import { saveBadgeProfile, updateCurrentUserProfile, uploadProfileImage } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useBadgeAlbum } from '@/lib/badges';
@@ -56,6 +56,8 @@ function PickerBackdropContent({ children }: { children: React.ReactNode }) {
 }
 
 function Customize() {
+  const s = useBadgeStyles();
+  const colors = useTheme();
   const { data, error, refetch } = useBadgeAlbum();
   const { badge, picker: initialPicker, slot } = useLocalSearchParams<{
     badge?: string;
@@ -282,9 +284,9 @@ function Customize() {
                   aria-checked={selection.title === title.id}
                   onPress={() => change({ title: title.id })}
                   accessibilityLabel={title.label}
-                  style={[s.chip, { maxWidth: '100%', borderWidth: 2, borderColor: selection.title === title.id ? BuddyColors.accent : 'transparent' }, selection.title === title.id && { backgroundColor: BuddyColors.selected }]}
+                  style={[s.chip, { maxWidth: '100%', borderWidth: 2, borderColor: selection.title === title.id ? colors.buddy.accent : 'transparent' }, selection.title === title.id && { backgroundColor: colors.buddy.selected }]}
                 >
-                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[s.text, selection.title === title.id && { color: BuddyColors.icon, fontWeight: '700' }]}>{selection.title === title.id ? '✓ ' : ''}{title.label}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[s.text, selection.title === title.id && { color: colors.buddy.icon, fontWeight: '700' }]}>{selection.title === title.id ? '✓ ' : ''}{title.label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -302,7 +304,7 @@ function Customize() {
                   width: '100%',
                   maxWidth: 600,
                   maxHeight: '85%',
-                  backgroundColor: '#F7F5EF',
+                  backgroundColor: colors.fill('#f7f5ef'),
                   borderRadius: 22,
                 }}
                 contentContainerStyle={{ padding: 22, gap: 16 }}
@@ -315,7 +317,7 @@ function Customize() {
                     onPress={closePicker}
                     style={{ padding: 10 }}
                   >
-                    <Feather name="x" size={22} />
+                    <Feather color={colors.ink('#000000')} name="x" size={22} />
                   </Pressable>
                 </View>
                 {frames ? (
@@ -342,7 +344,7 @@ function Customize() {
                             width: 90,
                             padding: 7,
                             borderWidth: selection.frame === e.id ? 2 : 1,
-                            borderColor: selection.frame === e.id ? BuddyColors.accent : BuddyColors.border,
+                            borderColor: selection.frame === e.id ? colors.buddy.accent : colors.buddy.border,
                             borderRadius: 14,
                             alignItems: 'center',
                             gap: 6,
@@ -350,7 +352,7 @@ function Customize() {
                           }}
                         >
                           <BadgeArtwork frame={e.frame} locked={!e.unlocked} size={66} />
-                          <Text style={{ fontSize: 11, textAlign: 'center' }}>{e.name}</Text>
+                          <Text style={{ color: colors.ink('#000000'), fontSize: 11, textAlign: 'center' }}>{e.name}</Text>
                         </Pressable>
                       )
                     )}
@@ -385,11 +387,11 @@ function Customize() {
                               alignItems: 'center',
                               padding: 12,
                               gap: 8,
-                              backgroundColor: BuddyColors.tile,
+                              backgroundColor: colors.buddy.tile,
                               borderRadius: 20,
                               borderWidth:
                                 picker !== null && selection.featured[picker] === entry.id ? 2 : 1,
-                              borderColor: BuddyColors.accent,
+                              borderColor: colors.buddy.accent,
                               opacity: entry.unlocked ? 1 : 0.4,
                             }}
                           >
@@ -397,7 +399,7 @@ function Customize() {
                             <Text style={[s.text, { fontSize: 13, textAlign: 'center' }]}>
                               {entry.name}
                             </Text>
-                            <Text style={{ fontSize: 14, fontWeight: '700', color: entry.unlocked ? BuddyColors.icon : '#647064', backgroundColor: entry.unlocked ? '#e6eee4' : '#eceae2', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, overflow: 'hidden' }}>
+                            <Text style={{ fontSize: 14, fontWeight: '700', color: entry.unlocked ? colors.buddy.icon : colors.ink('#647064'), backgroundColor: entry.unlocked ? colors.fill('#e6eee4') : colors.fill('#eceae2'), paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, overflow: 'hidden' }}>
                               {picker !== null && selection.featured[picker] === entry.id
                                 ? '✓ Auf diesem Platz'
                                 : entry.unlocked

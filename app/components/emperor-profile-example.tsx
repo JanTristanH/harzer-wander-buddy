@@ -1,8 +1,9 @@
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 
 import { ProfileAvatar } from '@/components/badge-artwork';
 import { BadgeTitle } from '@/components/badge-title';
-import { BuddyColors, Fonts } from '@/constants/theme';
+import { Fonts } from '@/constants/theme';
+import { themedStyles } from '@/hooks/use-theme';
 import { profileFrameLayout } from '@/lib/profile-frame-geometry';
 
 const AVATAR_SIZE = 100;
@@ -11,6 +12,7 @@ const frame = profileFrameLayout('emperor', AVATAR_SIZE);
 
 /** Invented profile that shows new hikers what collecting every stamp leads to. */
 export function EmperorProfileExample() {
+  const styles = useStyles();
   const { fontScale } = useWindowDimensions();
   return (
     <View style={styles.card}>
@@ -34,12 +36,12 @@ export function EmperorProfileExample() {
   );
 }
 
-const styles = StyleSheet.create({
-  card: { gap: 12, padding: 20, borderRadius: 24, backgroundColor: BuddyColors.card },
+const useStyles = themedStyles((colors) => ({
+  card: { gap: 12, padding: 20, borderRadius: 24, backgroundColor: colors.buddy.card },
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
   identity: { flexGrow: 1, flexShrink: 1, gap: 4 },
-  eyebrow: { color: BuddyColors.eyebrow, fontSize: 11, fontWeight: '700', letterSpacing: 2 },
-  name: { color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 20, lineHeight: 26 },
+  eyebrow: { color: colors.buddy.eyebrow, fontSize: 11, fontWeight: '700', letterSpacing: 2 },
+  name: { color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 20, lineHeight: 26 },
   title: { flexDirection: 'row' },
-  copy: { color: BuddyColors.body, fontSize: 13, lineHeight: 20 },
-});
+  copy: { color: colors.buddy.body, fontSize: 13, lineHeight: 20 },
+}));
