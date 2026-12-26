@@ -46,6 +46,7 @@ import { MapSelectionSheet } from '@/components/map-selection-sheet';
 import { GroupSelector } from '@/components/group-selector';
 import { GroupStampDialog } from '@/components/group-stamp-dialog';
 import MapView, { Marker, type MapViewRef, type Region } from '@/components/maps/map-primitives';
+import { MapStatusBarScrim } from '@/components/maps/map-status-bar-scrim';
 import { MapViewPicker } from '@/components/maps/map-view-picker';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { useMapLocation } from '@/hooks/use-map-location';
@@ -2441,6 +2442,7 @@ export default function MapScreen() {
         toolbarEnabled={false}>
         {mapMarkers}
       </MapView>
+      <MapStatusBarScrim />
 
       <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.overlayUiLayer]}>
         <View

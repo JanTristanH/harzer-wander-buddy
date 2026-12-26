@@ -179,9 +179,9 @@ Im Profil unter „Einstellungen“ gibt es die Auswahl „System“, „Hell“
 - Text auf `primary` immer mit `onPrimary` färben, nie mit festem Weiß. Jeder `Text` braucht eine Farbe, sonst ist er schwarz.
 - Auf Fotos und Verläufen gilt in beiden Designs `OnImage`. Abzeichen, Marker und Illustrationen haben feste Farben.
 - Karten mit Route und kleine Kartenausschnitte bleiben hell, damit Route und Legende erkennbar sind. Google Maps, Web- und Offline-Karten sind immer hell. Nur die große Apple-Karte wird dunkel.
-- Der Startbildschirm bleibt hell: Er folgt nur dem System, nicht der Auswahl in der App.
+- Der Startbildschirm ist immer hell, unabhängig von System und Auswahl.
 - Neue dunkle Werte in die Kontrastprüfung in `app/__tests__/theme.test.tsx` aufnehmen (mindestens 4,5:1 für Text).
-- Statusleiste: `useStatusBarStyle()` verwenden. Schwarze Vollbildansichten setzen `<StatusBar style="light" />`.
+- Statusleiste: `useStatusBarStyle()` verwenden. Schwarze Vollbildansichten setzen `<StatusBar style="light" />`. Helle Karten bis zum oberen Rand brauchen `MapStatusBarScrim`.
 
 ## 9. Referenzen
 

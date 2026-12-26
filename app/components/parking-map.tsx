@@ -4,6 +4,7 @@ import { Modal, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import MapView, { Marker, type Region } from '@/components/maps/map-primitives';
+import { MapStatusBarScrim } from '@/components/maps/map-status-bar-scrim';
 import { PlannerButton } from '@/components/tour-planner-ui';
 import { Radii, Spacing } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
@@ -198,6 +199,7 @@ export function ParkingMap({ suggestions, points, isOffline, onChoose }: Parking
             userInterfaceStyle="light">
             {renderMarkers(true, detailed)}
           </MapView>
+          <MapStatusBarScrim />
           <Pressable
             accessibilityLabel="Karte schließen"
             accessibilityRole="button"
