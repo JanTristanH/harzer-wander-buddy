@@ -202,6 +202,7 @@ Die recherchierten Beispiele dienen als Muster für den Ablauf. Layout, Texte un
 - Ungültige Zugangsdaten lösen eine kurze horizontale Bewegung am Passwortfeld aus. Die Fehlermeldung bleibt auch ohne Bewegung verständlich.
 - Gesten übernehmen beim Loslassen die Geschwindigkeit. Bildgalerien federn an den Rändern zurück. Gezoomte Bilder lassen sich unabhängig davon verschieben.
 - Bestätigte Zustände pulsieren einmal auf 112 % (`ConfirmPulse`, 300 ms), etwa „Besucht“ oder eine wachsende Gruppe. Beim Laden, beim Zurücknehmen und bei reduzierter Bewegung bleibt der Puls aus.
+- Nach dem Stempeln in der Detailansicht öffnet sich „Meine Besuche“. Sobald der Stempel abhebt, fliegt ein Häkchen in 700 ms vom Knopf zum neuen Besuch, dessen Zeile danach rund 2 Sekunden hervorgehoben ist (`useVisitReveal`). Liegt sie außerhalb des Bildes oder unter der Erfolgskarte, scrollt die Ansicht mit; eigenes Scrollen hat Vorrang. Bei reduzierter Bewegung entfällt der Flug, die Zeile steht sofort im Bild und ist hervorgehoben.
 - Wechselt ein Icon seinen Zustand, blendet `IconSwap` in 180 ms über. Im Web kommt eine leichte Unschärfe dazu; React Native kann Ansichten auf iOS nicht weichzeichnen, dort bleibt es bei Deckkraft und Größe.
 - Mehr Inhalt erscheint in derselben Fläche statt in einer neuen: `Expandable` für Abschnitte, `ResizeTransition` für Karten wie die Kartenauswahl (220 ms). Der Inhalt wird dabei maskiert.
 - Wischzeilen geben am Ende mit wachsendem Widerstand nach. Solange eine Zeile ihre Aktionen zeigt, treten die anderen auf 60 % Deckkraft zurück.

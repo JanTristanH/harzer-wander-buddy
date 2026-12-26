@@ -20,6 +20,8 @@ const STAMP_IMPACT_MS = 110;
 const STAMP_BUTTON_PRESS_DELAY_MS = 390;
 const STAMP_BUTTON_PRESS_MS = 70;
 const STAMP_CONTACT_HOLD_MS = 120;
+/** From touching the button until the stamp starts to lift off after a short tap. */
+export const STAMP_LIFT_OFF_MS = STAMP_DROP_IN_MS + STAMP_IMPACT_MS + STAMP_CONTACT_HOLD_MS;
 const STAMP_PEEL_MS = 150;
 const STAMP_EXIT_MS = 320;
 const STAMP_BUTTON_RELEASE_MS = 260;
