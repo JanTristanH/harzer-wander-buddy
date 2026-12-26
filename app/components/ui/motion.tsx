@@ -91,9 +91,12 @@ export function Expandable({ open, children }: React.PropsWithChildren<{ open: b
   if (!mounted) return null;
   return <Animated.View aria-hidden={!open} pointerEvents={open ? 'auto' : 'none'}
     style={{ overflow: 'hidden', height: reduced ? undefined : Animated.multiply(progress, height) }}>
-    <Animated.View style={{ flexShrink: 0 }} onLayout={event => setHeight(event.nativeEvent.layout.height)}>
+    {/* In flow, native layout limits the content to the height of its parent. That starts at 0, so it
+        would measure 0 and never open. Out of flow it keeps its natural height. */}
+    <View style={reduced ? undefined : { position: 'absolute', top: 0, left: 0, right: 0 }}
+      onLayout={event => setHeight(event.nativeEvent.layout.height)}>
       {children}
-    </Animated.View>
+    </View>
   </Animated.View>;
 }
 
