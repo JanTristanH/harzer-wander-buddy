@@ -298,7 +298,10 @@ sich auf die Anzahl passender Stempel im gewählten Modus.
 
 Die höchstens fünf Vorschläge werden nach passenden Stempeln absteigend, dann
 nach Dauer und Gehstrecke aufsteigend sortiert. Vorschläge mit derselben
-Stempelmenge werden zusammengefasst. `stampCount` zählt alle unterschiedlichen
+Stempelmenge werden zusammengefasst. Vorschläge füllen mindestens 85 % der Zeit.
+Gibt es bis zu einer Stunde Wanderzeit davon weniger als drei, folgen dahinter
+kürzere Runden aus der Nähe mit anderen Stempeln, die mindestens die halbe Zeit
+nutzen. Erreicht keine Runde die 85 %, kommen die längsten zuerst. `stampCount` zählt alle unterschiedlichen
 Stempel der Route; `matchingStampCount` zählt die zum Modus passenden und
 `newStampCountForUser` die für den aktuellen Nutzer neuen Stempel.
 `AverageGroupStampings` ist die durchschnittliche Anzahl bereits vorhandener
