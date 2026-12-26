@@ -1,7 +1,8 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Alert, BackHandler, Platform } from 'react-native';
+import { Alert, Image, BackHandler, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { manipulateAsync } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import OnboardingScreen from '@/app/onboarding';
@@ -19,6 +20,7 @@ let mockRequestedVariant: string | undefined;
 let mockProfileParam: string | undefined;
 const mockComplete = jest.fn();
 const mockSetProfile = jest.fn();
+const mockSaveForLater = jest.fn().mockResolvedValue(undefined);
 const mockQueryClient = { prefetchQuery: jest.fn().mockResolvedValue(undefined), setQueryData: jest.fn(), invalidateQueries: jest.fn() };
 const mockClaims = { sub: 'test-user', name: 'Alex', picture: 'https://example.com/old.png' };
 const mockProfile = { id: 'test-user', name: 'Alex', picture: mockClaims.picture };
@@ -28,7 +30,7 @@ jest.mock('@/lib/connectivity', () => ({
 }));
 const mockAuth = { accessToken: 'token', isAuthenticated: true, canPerformWrites: true,
   authError: null as string | null, configError: null as string | null,
-  hasCompletedOnboarding: false, currentUserProfile: mockProfile, completeOnboarding: mockComplete, setCurrentUserProfile: mockSetProfile, logout: jest.fn() };
+  hasCompletedOnboarding: false, currentUserProfile: mockProfile, completeOnboarding: mockComplete, setCurrentUserProfile: mockSetProfile, saveProfileForLater: mockSaveForLater, logout: jest.fn() };
 
 // jest-expo otherwise maps every bundled WebP to the same module ID.
 jest.mock('@/assets/images/avatars/lynx.webp', () => 101);
@@ -54,6 +56,7 @@ jest.mock('@/lib/guest-tour-suggestions', () => ({
   clearGuestTourSuggestions: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
+jest.mock('expo-image-manipulator', () => ({ manipulateAsync: jest.fn(), SaveFormat: { WEBP: 'webp', JPEG: 'jpeg' } }));
 jest.mock('expo-image-picker', () => ({ requestMediaLibraryPermissionsAsync: jest.fn(), launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-location', () => ({ getForegroundPermissionsAsync: jest.fn(), requestForegroundPermissionsAsync: jest.fn() }));
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => mockQueryClient }));
@@ -451,11 +454,86 @@ test('a lost session during a profile step returns to the start instead of stran
   expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeTruthy();
 });
 
-test('offline new accounts see why the name cannot be changed', async () => {
+test('without a connection the name and a figure are kept for later', async () => {
   mockAuth.canPerformWrites = false;
   await renderOnboarding();
   await advance('Beispielrunde überspringen');
-  expect(screen.getByText('Deinen Namen kannst du nur mit einer Verbindung ändern.')).toBeTruthy();
+  expect(screen.getByText('Du bist offline. Wir merken uns deine Angaben und übertragen sie später.')).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), 'Fuchs');
+  await advance();
+  expect(mockSaveForLater).toHaveBeenLastCalledWith({ name: 'Fuchs' });
+  await fireEvent.press(screen.getByRole('radio', { name: 'Kein Avatar' }));
+  await advance();
+  expect(mockSaveForLater).toHaveBeenLastCalledWith(expect.objectContaining({ picture: '' }));
+  expect(screen.getByRole('button', { name: 'Ohne Standort weiter' })).toBeTruthy();
+  expect(updateCurrentUserProfile).not.toHaveBeenCalled();
+});
+
+test('without a connection an own photo is kept for later and stays selected', async () => {
+  jest.spyOn(Image, 'getSize').mockImplementation(((_uri: string, done: (width: number, height: number) => void) => done(1, 1)) as never);
+  jest.mocked(manipulateAsync).mockResolvedValue({ uri: 'file:/small.webp', width: 1, height: 1, base64: 'AAAA' });
+  (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({ canceled: false, assets: [{ uri: 'file:/personal.jpg', fileName: 'personal.jpg', mimeType: 'image/jpeg' }] });
+  mockAuth.canPerformWrites = false;
+  await openAvatarStep();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  await advance();
+  expect(await screen.findByRole('button', { name: 'Ohne Standort weiter' })).toBeTruthy();
+  expect(mockSaveForLater).toHaveBeenLastCalledWith(expect.objectContaining({ picture: 'data:image/webp;base64,AAAA' }));
+  expect(uploadProfileImage).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
+  expect(screen.getByRole('radio', { name: 'Eigenes Foto' })).toBeChecked();
+  expect(screen.getByLabelText('Dein eigenes Foto').props.source).toEqual({ uri: 'data:image/webp;base64,AAAA' });
+});
+
+const withProvider = () => (
+  <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
+    <OnboardingScreen />
+  </SafeAreaProvider>
+);
+const storedPhoto = 'data:image/webp;base64,AAAA';
+async function photoUploadedInBackground(view: Awaited<ReturnType<typeof renderOnboarding>>) {
+  mockAuth.canPerformWrites = true;
+  mockAuth.currentUserProfile = { ...mockProfile, picture: 'https://example.com/uploaded.png' };
+  await view.rerender(withProvider());
+}
+
+test('the photo being uploaded in the background keeps the name being typed', async () => {
+  mockAuth.currentUserProfile = { ...mockProfile, picture: storedPhoto };
+  const view = await renderOnboarding();
+  await openProfileSetup();
+  await fireEvent.changeText(screen.getByLabelText('Dein Anzeigename'), 'Halb getippt');
+  await photoUploadedInBackground(view);
+  expect(screen.getByLabelText('Dein Anzeigename').props.value).toBe('Halb getippt');
+});
+
+test('the photo being uploaded in the background keeps the figure chosen meanwhile', async () => {
+  mockAuth.currentUserProfile = { ...mockProfile, picture: storedPhoto };
+  const view = await openAvatarStep();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  await photoUploadedInBackground(view);
+  await advance();
+  expect(updateCurrentUserProfile).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ picture: DEFAULT_AVATAR_PICTURES.fox }));
+});
+
+test('a photo uploaded in the background is not uploaded again when chosen once more', async () => {
+  mockAuth.currentUserProfile = { ...mockProfile, picture: storedPhoto };
+  const view = await openAvatarStep();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  await photoUploadedInBackground(view);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  await advance();
+  expect(await screen.findByRole('button', { name: 'Ohne Standort weiter' })).toBeTruthy();
+  expect(uploadProfileImage).not.toHaveBeenCalled();
+});
+
+test('losing the connection after the upload keeps its address instead of the photo', async () => {
+  (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({ canceled: false, assets: [{ uri: 'file:/personal.jpg', fileName: 'personal.jpg', mimeType: 'image/jpeg' }] });
+  await openAvatarStep();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Eigenes Foto' }));
+  jest.mocked(updateCurrentUserProfile).mockRejectedValueOnce(new TypeError('Network request failed'));
+  await advance();
+  expect(await screen.findByRole('button', { name: 'Ohne Standort weiter' })).toBeTruthy();
+  expect(mockSaveForLater).toHaveBeenLastCalledWith(expect.objectContaining({ picture: 'https://example.com/new.png' }));
 });
 
 test('returning accounts can still opt into profile setup from the plan step and keep the draft', async () => {
@@ -576,7 +654,9 @@ test('offline guests can browse but cannot start planning', async () => {
   await reachPlanStep();
   expect(screen.getByRole('button', { name: 'Tour planen' })).toBeDisabled();
   expect(screen.getByText('Nur mit Internetverbindung')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Ohne Konto stöbern' })).toBeEnabled();
+  expect(screen.getAllByRole('button', { name: 'Ohne Konto stöbern' })).toHaveLength(1);
+  await advance('Ohne Konto stöbern');
+  expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
 });
 
 test('guests open the planner right after the sample round and the draft is saved for continuation', async () => {
@@ -705,7 +785,7 @@ test('a finished onboarding can be left offline while the way into the planner i
     expect(planner).toBeDisabled();
     expect(planner.props.accessibilityHint).toBe('Nur mit Internetverbindung');
     expect(screen.getAllByText('Nur mit Internetverbindung')).toHaveLength(1);
-    await advance('Tour überspringen');
+    await advance('Zu den Stempelstellen');
     expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
   } finally {
     mockComplete.mockReset();
