@@ -35,6 +35,7 @@ const LABEL_SIZE = geometry.fontSize * geometry.outputWidth / geometry.width;
 type SurfaceProps = Omit<React.ComponentProps<typeof MapView>, 'ref'> & {
   packs: OfflineMapPack[];
   interactive: boolean;
+  noNetwork: boolean;
   attributionPlacement?: 'bottom-right' | 'below-zoom';
   attributionBottomOffset?: number;
 };
@@ -126,11 +127,11 @@ function PositionReporter({ onChange }: { onChange: NonNullable<SurfaceProps['on
 }
 
 /**
- * Draws a map screen from saved tiles while there is no network. It takes the props and
+ * Draws a map screen from saved tiles, without network or because the user chose it. It takes the props and
  * offers the ref methods of the online map that the app uses.
  */
 export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(function OfflineMapSurface({
-  packs, interactive, attributionPlacement, attributionBottomOffset, children, style, initialRegion, mapPadding,
+  packs, interactive, noNetwork, attributionPlacement, attributionBottomOffset, children, style, initialRegion, mapPadding,
   showsUserLocation, onUserLocationChange, onMapReady, onPress, onRegionChange, onRegionChangeComplete,
 }, ref) {
   const [registry] = useState(() => new OfflineMapRegistry());
@@ -238,7 +239,9 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
       {interactive && (failed || !covered) ? (
         <OfflineMapNotice>{failed
           ? 'Die gespeicherte Karte lässt sich nicht öffnen. Lade sie mit Internetverbindung neu.'
-          : 'Hier ist keine Karte gespeichert. Ohne Internet siehst du nur deine geladenen Bereiche.'}</OfflineMapNotice>
+          : noNetwork
+            ? 'Hier ist keine Karte gespeichert. Ohne Internet siehst du nur deine geladenen Bereiche.'
+            : 'Hier ist keine Karte gespeichert. Wähle über das Ebenen-Symbol eine andere Karte oder lade diesen Bereich herunter.'}</OfflineMapNotice>
       ) : null}
       <Pressable
         accessibilityRole="link"

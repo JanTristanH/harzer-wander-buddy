@@ -31,7 +31,7 @@ export default function OfflineMapsScreen() {
     <PageCard><Text style={{ fontSize: 15, lineHeight: 23, color: BuddyColors.body }}>Offline-Karten gibt es in den Apps für Android und iOS.</Text></PageCard>
   </PageShell>;
   return <PageShell eyebrow="Profil" title={title}
-    subtitle="Lade die Karte vor deiner Wanderung. Ohne Internet erscheint sie automatisch in der Karte und bei deinen Touren.">
+    subtitle="Lade die Karte vor deiner Wanderung. Ohne Internet erscheint sie automatisch in der Karte und bei deinen Touren. Mit Internet wählst du sie auf der Karte über das Ebenen-Symbol neben „Filter“.">
     <OfflineMapManager packs={packs} download={download} loading={!loaded} offline={offline} error={error} currentArea={currentArea}
       onDownload={target => { void startOfflineMapDownload(target); }} onDelete={confirmDelete} onCancel={cancelOfflineMapDownload}>
       <OfflineStampCard completed={completedDownload} offline={offline} />

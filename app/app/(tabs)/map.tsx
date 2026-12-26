@@ -45,6 +45,7 @@ import { MapSelectionSheet } from '@/components/map-selection-sheet';
 import { GroupSelector } from '@/components/group-selector';
 import { GroupStampDialog } from '@/components/group-stamp-dialog';
 import MapView, { Marker, type MapViewRef, type Region } from '@/components/maps/map-primitives';
+import { MapViewPicker } from '@/components/maps/map-view-picker';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { useMapLocation } from '@/hooks/use-map-location';
 import {
@@ -75,11 +76,11 @@ import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerIm
 import { selectMapMarker } from '@/lib/map-marker-selection';
 import { geometry, resolveMapMarkerLabelStyle } from '@/lib/map-marker-style';
 import { getLastMapRegion, rememberMapRegion } from '@/lib/map-resume';
+import { useMapViewPreference } from '@/lib/map-view-preference';
 import { centeredPointRegion, isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, nearestMarkerTargets, planNearestMarkerView, withMarkerMargin } from '@/lib/map-viewport';
 import { canCreateMapVisit, getMapPrimaryActionLabel } from '@/lib/map-stamp-action';
 import {
   isNetworkUnavailableError,
-  OFFLINE_REFRESH_MESSAGE,
   requireOnlineForWrite,
 } from '@/lib/offline-write';
 import { replaceTimelineEntry, upsertTimelineEntry } from '@/lib/profile-timeline';
@@ -713,6 +714,8 @@ export default function MapScreen() {
     stampType !== 'auto', stampTheme !== '', visitFilter !== 'all', !showStamps, !showParking, badgeGoalId !== '',
   ].filter(Boolean).length;
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const mapView = useMapViewPreference();
+  const [isMapViewPickerOpen, setIsMapViewPickerOpen] = useState(false);
   const requestedBadgeGoal = Array.isArray(params.badgeGoal) ? params.badgeGoal[0] : params.badgeGoal;
   // Changes with every jump from a badge, so the same goal applies again after it was removed here.
   const badgeGoalRequest = Array.isArray(params.goalRequest) ? params.goalRequest[0] : params.goalRequest;
@@ -1527,6 +1530,16 @@ export default function MapScreen() {
   );
   const topOverlayContentOffset =
     insets.top + MAP_TOP_CONTROLS_TOP + topControlsHeight + MAP_TOP_CONTROLS_CLEARANCE;
+  const popoverAreaStyle = {
+    top: topOverlayContentOffset, right: filterPopoverRight, bottom: insets.bottom + FILTER_POPOVER_BOTTOM_GAP, width: filterPopoverWidth,
+  };
+
+  function openOfflineMaps() {
+    router.push({
+      pathname: '/offline-maps',
+      params: { latitude: String(region.latitude), longitude: String(region.longitude) },
+    } as never);
+  }
 
   const syncMapOrientation = useCallback(async () => {
     if (!mapRef.current) {
@@ -2278,23 +2291,6 @@ export default function MapScreen() {
     setIsGroupStampDialogVisible(true);
   }, [selectedItem]);
 
-  const [isManualRefresh, setIsManualRefresh] = useState(false);
-  const handleManualRefresh = useCallback(() => {
-    if (!isOnline) {
-      Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
-      return;
-    }
-
-    setIsManualRefresh(true);
-    void Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.stampsOverview(claims?.sub, groupUserIds),
-      }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.mapData(claims?.sub, groupUserIds) }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.profileOverview(claims?.sub) }),
-    ]).finally(() => setIsManualRefresh(false));
-  }, [claims?.sub, groupUserIds, isOnline, queryClient]);
-
   const showEmptyViewport = isMapReady && data && !isPlaceholderData &&
     !selectedItem && !selectedExternalPlace && !isSearchFocused && !isFilterOpen &&
     emptyViewport && allItems.length > 0;
@@ -2395,10 +2391,10 @@ export default function MapScreen() {
       if (Platform.OS === 'web') setMapSize({ width: layout.width, height: layout.height });
       else setScreenHeight(layout.height);
     }}>
-      {showStartupLoading || isManualRefresh ? (
+      {showStartupLoading ? (
         <View style={[styles.refreshBadge, { top: topOverlayContentOffset }]}>
           <Text style={styles.refreshBadgeText}>
-            {showStartupLoading ? 'Lade Kartenpunkte...' : 'Aktualisiere Kartenpunkte...'}
+            Lade Kartenpunkte...
           </Text>
         </View>
       ) : null}
@@ -2413,6 +2409,7 @@ export default function MapScreen() {
         attributionBottomOffset={attributionBottomOffset}
         ref={mapRef}
         initialRegion={initialRegion}
+        mapView={mapView}
         mapPadding={appleLogoPadding}
         onMapReady={() => {
           setIsMapReady(true);
@@ -2502,8 +2499,14 @@ export default function MapScreen() {
                 <Feather color={Design.color.muted} name="x" size={14} />
               </Pressable>
             ) : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="Karte aktualisieren" disabled={isManualRefresh} onPress={handleManualRefresh} style={({ pressed }) => [styles.quickRefreshButton, pressed && styles.pressed]}>
-              <Feather color={Design.color.ink} name="refresh-cw" size={14} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Kartenansicht wählen"
+              accessibilityState={{ expanded: isMapViewPickerOpen }}
+              onPress={() => setIsMapViewPickerOpen(true)}
+              style={({ pressed }) => [styles.mapViewButton, pressed && styles.pressed]}
+              testID="map-view-button">
+              <Feather color={Design.color.ink} name="layers" size={16} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -2533,10 +2536,7 @@ export default function MapScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Offline-Karten öffnen"
-              onPress={() => router.push({
-                pathname: '/offline-maps',
-                params: { latitude: String(region.latitude), longitude: String(region.longitude) },
-              } as never)}
+              onPress={openOfflineMaps}
               style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
               <Feather color={Design.color.ink} name="download-cloud" size={19} />
             </Pressable>
@@ -2675,12 +2675,17 @@ export default function MapScreen() {
         />
       ) : null}
 
+      <MapViewPicker
+        areaStyle={popoverAreaStyle}
+        onClose={() => setIsMapViewPickerOpen(false)}
+        onOpenOfflineMaps={openOfflineMaps}
+        visible={isMapViewPickerOpen}
+      />
+
       <Modal accessibilityLabel="Kartenfilter" animationType="fade" onRequestClose={() => setIsFilterOpen(false)} transparent visible={isFilterOpen}>
         <View style={styles.modalBackdrop}>
           <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={() => setIsFilterOpen(false)} style={StyleSheet.absoluteFill} />
-          <View testID="map-filter-area" pointerEvents="box-none" style={[styles.filterPopoverArea, {
-            top: topOverlayContentOffset, right: filterPopoverRight, bottom: insets.bottom + FILTER_POPOVER_BOTTOM_GAP, width: filterPopoverWidth,
-          }]}>
+          <View testID="map-filter-area" pointerEvents="box-none" style={[styles.filterPopoverArea, popoverAreaStyle]}>
             <View style={styles.filterPopover}>
               <Text accessibilityRole="header" style={styles.filterTitle}>Kartenfilter</Text>
               <ScrollView testID="map-filter-options" persistentScrollbar style={styles.filterBody} contentContainerStyle={styles.filterBodyContent}>
@@ -2936,7 +2941,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   primaryControlsRow: {
-    // Search results open over the refresh and filter buttons below.
+    // Search results open over the map view and filter buttons below.
     zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -2988,7 +2993,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
   },
-  quickRefreshButton: {
+  mapViewButton: {
     width: Design.touch,
     height: Design.touch,
     flexShrink: 0,
