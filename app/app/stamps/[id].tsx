@@ -536,7 +536,7 @@ function StampDetailContent() {
         setNoteDraft(normalizedNote);
         return true;
       }
-      requireOnlineForWrite(canPerformWrites, 'Notizen koennen nur online gespeichert werden.');
+      requireOnlineForWrite(canPerformWrites, 'Notizen können nur online gespeichert werden.');
 
       const savedNote = await upsertStampNote(accessToken!, stampId, normalizedNote);
       const persistedNote = {
@@ -659,7 +659,7 @@ function StampDetailContent() {
     handleAttemptNavigateAway(() => {
       void (async () => {
         if (!detail?.stamp.latitude || !detail?.stamp.longitude) {
-          Alert.alert('Navigation nicht moeglich', 'Diese Stempelstelle hat keine Koordinaten.');
+          Alert.alert('Navigation nicht möglich', 'Diese Stempelstelle hat keine Koordinaten.');
           return;
         }
 
@@ -1286,7 +1286,7 @@ function StampDetailContent() {
     }
 
     try {
-      requireOnlineForWrite(canPerformWrites, 'Besuche können nur online geloescht werden.');
+      requireOnlineForWrite(canPerformWrites, 'Besuche können nur online gelöscht werden.');
       setBusyVisitId(stampingId);
       await deleteStamping(accessToken, stampingId);
       offlineVisits.clearConfirmation?.(stampingId);
@@ -1314,7 +1314,7 @@ function StampDetailContent() {
 
   function confirmDeleteVisit(stampingId: string) {
     if (!canPerformWrites) {
-      Alert.alert('Offline', 'Besuche können nur online geloescht werden.');
+      Alert.alert('Offline', 'Besuche können nur online gelöscht werden.');
       return;
     }
 
@@ -1772,7 +1772,7 @@ function StampDetailContent() {
   const showLeaveDialog = useCallback((onDiscard: () => void, onSave: () => void) => {
     Alert.alert(
       'Änderungen speichern?',
-      'Du hast ungespeicherte Änderungen. Moechtest du speichern oder verwerfen?',
+      'Du hast ungespeicherte Änderungen. Möchtest du speichern oder verwerfen?',
       [
         { text: 'Abbrechen', style: 'cancel' },
         { text: 'Verwerfen', style: 'destructive', onPress: onDiscard },
@@ -2299,7 +2299,7 @@ function StampDetailContent() {
                                     <Text style={styles.visitPickerLabel}>
                                       {visitDrafts[visit.ID]
                                         ? formatEditableVisitDate(visitDrafts[visit.ID])
-                                        : 'Zeit waehlen'}
+                                        : 'Zeit wählen'}
                                     </Text>
                                     <Feather color="#637062" name="calendar" size={16} />
                                   </Pressable>

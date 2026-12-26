@@ -2059,7 +2059,7 @@ export default function MapScreen() {
       await Linking.openURL(url);
     } catch (nextError) {
       Alert.alert(
-        'Google Maps konnte nicht geoeffnet werden',
+        'Google Maps konnte nicht geöffnet werden',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
     }
@@ -2078,7 +2078,7 @@ export default function MapScreen() {
       await Linking.openURL(url);
     } catch (nextError) {
       Alert.alert(
-        'Google Maps konnte nicht geoeffnet werden',
+        'Google Maps konnte nicht geöffnet werden',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
     }

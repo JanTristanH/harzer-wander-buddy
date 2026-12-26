@@ -203,7 +203,7 @@ function ParkingDetailContent() {
 
   async function handleStartNavigation() {
     if (!detail?.parking.latitude || !detail?.parking.longitude) {
-      Alert.alert('Navigation nicht moeglich', 'Dieser Parkplatz hat keine Koordinaten.');
+      Alert.alert('Navigation nicht möglich', 'Dieser Parkplatz hat keine Koordinaten.');
       return;
     }
 
@@ -281,7 +281,7 @@ function ParkingDetailContent() {
       });
     } catch (nextError) {
       Alert.alert(
-        'Teilen nicht moeglich',
+        'Teilen nicht möglich',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
     }

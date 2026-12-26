@@ -64,7 +64,7 @@ export function FriendSearchModal({
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>Freunde finden</Text>
                 <Pressable
-                  accessibilityLabel="Suche schliessen"
+                  accessibilityLabel="Suche schließen"
                   accessibilityRole="button"
                   onPress={closeSearchModal}
                   style={({ pressed }) => [styles.modalCloseButton, pressed && styles.pressed]}

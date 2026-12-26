@@ -4006,12 +4006,12 @@ export async function fetchProfileOverview(
     achievements: [
       {
         id: 'forest-runner',
-        label: 'Waldlaeufer',
+        label: 'Waldläufer',
         value: `${visitedCount} Stempel`,
       },
       {
         id: 'early-starter',
-        label: 'Fruehstarter',
+        label: 'Frühstarter',
         value: `${myStampings.length} Besuche`,
       },
     ],
@@ -4223,7 +4223,7 @@ export async function fetchUserProfileOverview(
     achievements: [
       {
         id: 'forest-runner',
-        label: 'Waldlaeufer',
+        label: 'Waldläufer',
         value: `${targetVisitedCount} Stempel`,
       },
       {
@@ -4918,7 +4918,7 @@ export async function syncOfflineStamping(
   entry: { id: string; stamp: { ID: string }; visitedAt: string; bookletId?: string },
 ) {
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(entry.id) || !Number.isFinite(Date.parse(entry.visitedAt))) {
-    throw new HttpStatusError(400, 'Ungueltiger lokaler Besuch.');
+    throw new HttpStatusError(400, 'Ungültiger lokaler Besuch.');
   }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15_000);

@@ -104,7 +104,7 @@ export default function AdminStampListScreen() {
                   styles.filterChipLabel,
                   validToFilter === 'validToday' && styles.filterChipLabelActive,
                 ]}>
-                Gueltig heute
+                Gültig heute
               </Text>
             </Pressable>
             <Pressable
@@ -178,7 +178,7 @@ export default function AdminStampListScreen() {
                       {normalizedQuery
                         ? `Keine Treffer für "${query.trim()}".`
                         : validToFilter === 'validToday'
-                          ? 'Heute ist kein Eintrag gueltig.'
+                          ? 'Heute ist kein Eintrag gültig.'
                           : 'Lege die erste Stempelstelle an.'}
                     </Text>
                   </View>

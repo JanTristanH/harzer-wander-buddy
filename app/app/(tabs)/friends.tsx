@@ -154,7 +154,7 @@ export default function FriendsScreen() {
         }
 
         Alert.alert(
-          'Anfrage konnte nicht bestaetigt werden',
+          'Anfrage konnte nicht bestätigt werden',
           nextError instanceof Error ? nextError.message : 'Unknown error'
         );
       } finally {
@@ -173,7 +173,7 @@ export default function FriendsScreen() {
       });
     } catch (nextError) {
       Alert.alert(
-        'Teilen nicht moeglich',
+        'Teilen nicht möglich',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
     }
@@ -303,7 +303,7 @@ export default function FriendsScreen() {
                       image: request.picture,
                       name: request.name,
                       onPress: () => router.push(`/profile/${encodeURIComponent(request.userId)}` as never),
-                      subtitle: 'Moechte mit dir wandern',
+                      subtitle: 'Möchte mit dir wandern',
                       actionLabel: acceptingPendingRequestId === request.pendingRequestId ? '...' : 'Annehmen',
                       actionDisabled:
                         acceptingPendingRequestId === request.pendingRequestId || !canPerformWrites,

@@ -255,7 +255,7 @@ export default function FriendProfileScreen() {
                       await refetch();
                       await invalidateRelationshipQueries();
                     } catch (nextError) {
-                      await handleMutationError(nextError, 'Anfrage konnte nicht bestaetigt werden');
+                      await handleMutationError(nextError, 'Anfrage konnte nicht bestätigt werden');
                     } finally {
                       setIsMutating(false);
                     }
@@ -275,8 +275,8 @@ export default function FriendProfileScreen() {
                     }
 
                     Alert.alert(
-                      'Anfrage zurueckrufen?',
-                      'Diese gesendete Freundschaftsanfrage wird zurueckgezogen.',
+                      'Anfrage zurückrufen?',
+                      'Diese gesendete Freundschaftsanfrage wird zurückgezogen.',
                       [
                         {
                           text: 'Abbrechen',
@@ -296,7 +296,7 @@ export default function FriendProfileScreen() {
                               } catch (nextError) {
                                 await handleMutationError(
                                   nextError,
-                                  'Anfrage konnte nicht zurueckgerufen werden'
+                                  'Anfrage konnte nicht zurückgerufen werden'
                                 );
                               } finally {
                                 setIsMutating(false);
@@ -392,7 +392,7 @@ export default function FriendProfileScreen() {
   }, [accessToken, activeFilter, addFriend, booklets, canPerformWrites, data, goBack, handleMutationError, invalidateRelationshipQueries, isAdmin, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds, userId]);
 
   if (!userId) {
-    return <ProfileErrorState body="Keine Benutzer-ID uebergeben." onBack={goBack} title="Profil konnte nicht geladen werden" />;
+    return <ProfileErrorState body="Keine Benutzer-ID übergeben." onBack={goBack} title="Profil konnte nicht geladen werden" />;
   }
 
   if (!isAuthenticated && !isLoading) {

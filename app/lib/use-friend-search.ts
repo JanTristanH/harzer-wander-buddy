@@ -196,15 +196,15 @@ export function useFriendSearch(
       }
 
       Alert.alert(
-        'Anfrage zurueckrufen?',
-        'Diese gesendete Freundschaftsanfrage wird zurueckgezogen.',
+        'Anfrage zurückrufen?',
+        'Diese gesendete Freundschaftsanfrage wird zurückgezogen.',
         [
           {
             text: 'Abbrechen',
             style: 'cancel',
           },
           {
-            text: 'Zurueckrufen',
+            text: 'Zurückrufen',
             style: 'destructive',
             onPress: () => {
               void (async () => {
@@ -234,7 +234,7 @@ export function useFriendSearch(
                   }
 
                   Alert.alert(
-                    'Anfrage konnte nicht zurueckgerufen werden',
+                    'Anfrage konnte nicht zurückgerufen werden',
                     nextError instanceof Error ? nextError.message : 'Unknown error'
                   );
                 } finally {
@@ -327,7 +327,7 @@ export function useFriendSearch(
       name: request.name,
       onPress: onProfilePress ? () => onProfilePress(request.userId) : undefined,
       subtitle: 'Anfrage gesendet',
-      actionLabel: isRecalling ? '...' : 'Zurueckrufen',
+      actionLabel: isRecalling ? '...' : 'Zurückrufen',
       actionMuted: true,
       actionDisabled: !recallFriendshipId || isRecalling || !canPerformWrites,
       onActionPress: () => {
