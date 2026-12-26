@@ -39,3 +39,32 @@ it('keeps a duplicate retryable when the session expires during verification', a
   global.fetch = jest.fn().mockResolvedValueOnce(response(400, {})).mockResolvedValueOnce(response(401, {}));
   await expect(syncOfflineStamping('token', 'alice', entry)).rejects.toHaveProperty('name', 'UnauthorizedError');
 });
+
+describe('when the remembered booklet no longer exists', () => {
+  const primary = { ...entry, bookletId: 'old-primary' };
+  const bodies = (mock: jest.Mock) => mock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(init.body));
+
+  it('saves the same visit into the current primary booklet', async () => {
+    const fetchMock = jest.fn().mockResolvedValueOnce(response(404, {})).mockResolvedValueOnce(response(201, existing)); global.fetch = fetchMock;
+    await syncOfflineStamping('token', 'alice', primary);
+    const visit = { ID: entry.id, stamp: { ID: 'stamp' }, visitedAt: entry.visitedAt };
+    expect(bodies(fetchMock)).toEqual([{ ...visit, booklet_ID: 'old-primary' }, visit]);
+  });
+
+  it('acknowledges the visit if an earlier attempt had already saved it', async () => {
+    global.fetch = jest.fn().mockResolvedValueOnce(response(404, {})).mockResolvedValueOnce(response(400, {})).mockResolvedValueOnce(response(200, existing));
+    await expect(syncOfflineStamping('token', 'alice', primary)).resolves.toBeUndefined();
+  });
+
+  it('still reports a missing stamp', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(response(404, {})); global.fetch = fetchMock;
+    await expect(syncOfflineStamping('token', 'alice', primary)).rejects.toMatchObject({ status: 404 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('never moves a visit out of another booklet the user chose', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(response(404, {})); global.fetch = fetchMock;
+    await expect(syncOfflineStamping('token', 'alice', { ...primary, otherBooklet: true })).rejects.toMatchObject({ status: 404 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

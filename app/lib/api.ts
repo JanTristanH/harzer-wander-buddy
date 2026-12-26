@@ -4915,7 +4915,7 @@ export async function syncOfficialNotices(accessToken: string, preview: boolean)
 export async function syncOfflineStamping(
   accessToken: string,
   userId: string,
-  entry: { id: string; stamp: { ID: string }; visitedAt: string; bookletId?: string },
+  entry: { id: string; stamp: { ID: string }; visitedAt: string; bookletId?: string; otherBooklet?: boolean },
 ) {
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(entry.id) || !Number.isFinite(Date.parse(entry.visitedAt))) {
     throw new HttpStatusError(400, 'Ungültiger lokaler Besuch.');
@@ -4924,12 +4924,19 @@ export async function syncOfflineStamping(
   const timeout = setTimeout(() => controller.abort(), 15_000);
   try {
     try {
-      await mutateOData<VisitStamping | null>(accessToken, buildUrl('Stampings'), {
+      const send = (bookletId?: string) => mutateOData<VisitStamping | null>(accessToken, buildUrl('Stampings'), {
         method: 'POST', signal: controller.signal,
         headers: { Prefer: 'return=minimal' },
         body: JSON.stringify({ ID: entry.id, stamp: { ID: entry.stamp.ID }, visitedAt: entry.visitedAt,
-          ...(entry.bookletId ? { booklet_ID: entry.bookletId } : {}) }),
+          ...(bookletId ? { booklet_ID: bookletId } : {}) }),
       });
+      try { await send(entry.bookletId); }
+      catch (error) {
+        // The remembered primary booklet may be gone, for example after an account takeover.
+        // Without an ID the server uses the current one; a missing stamp is rejected again.
+        if (!(error instanceof HttpStatusError) || error.status !== 404 || !entry.bookletId || entry.otherBooklet) throw error;
+        await send();
+      }
     } catch (error) {
       // CAP/SQLite reports duplicate keys as 400; PostgreSQL may report 409.
       if (!(error instanceof HttpStatusError) || ![400, 409].includes(error.status)) throw error;
