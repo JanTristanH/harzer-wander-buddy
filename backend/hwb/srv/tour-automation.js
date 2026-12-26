@@ -16,6 +16,12 @@ const OVERLAP_PENALTY = 0.5;
 // A suggestion should fill the walking time the user asked for. Routes below
 // this share of the budget only appear when no route reaches it.
 const MIN_BUDGET_SHARE = 0.85;
+// For a short walk (the app's shortest hiking style) few rounds reach that share.
+// Shorter ones then follow until this many suggestions are on offer.
+const SHORT_WALK = 60 * 60;
+const SHORT_WALK_SUGGESTIONS = 3;
+// They still use at least half the time, as relaxation at most doubles it.
+const MIN_SHORTER_SHARE = 0.5;
 // A farther start must gain at least this much time to be worth the trip.
 const MIN_WIDER_GAIN_SHARE = 0.1;
 // Suggestions from farther starts that only gain stamps; the others stay nearby.
@@ -98,6 +104,26 @@ function selectRoutes(routes, { maxDuration, maxDistance, limit = 5, shown = [] 
   return selected;
 }
 
+// Adds shorter rounds with other stamps behind too few suggestions for a short walk.
+// Rounds with an open drive are left out: they are not worth a paid request.
+function addShorterRounds(selected, routes, { maxDuration, maxDistance }) {
+  const missing = SHORT_WALK_SUGGESTIONS - selected.length;
+  if (maxDuration > SHORT_WALK || !selected.length || missing <= 0) return selected;
+  const offered = new Set(selected.flatMap((route) => route.stampIds));
+  const shorter = routes
+    .filter((route) => !route.openDrives && !fillsBudget(route, maxDuration, maxDistance)
+      && route.duration >= maxDuration * MIN_SHORTER_SHARE)
+    .sort(compareShortRoutes);
+  const added = [];
+  for (const route of shorter) {
+    if (added.length === missing) break;
+    if (route.stampIds.every((id) => offered.has(id))) continue;
+    added.push(route);
+    for (const id of route.stampIds) offered.add(id);
+  }
+  return [...selected, ...added];
+}
+
 // Prepares graph and stampings once; the returned search runs for any number of
 // starts. It holds the data of one request and must not outlive it.
 function createRouteSearch(edges, stampings, groupUserIds, currentUserId, regularKeys) {
@@ -132,10 +158,11 @@ function createRouteSearch(edges, stampings, groupUserIds, currentUserId, regula
       maxDuration: params.targetDuration ?? params.maxDuration,
       maxDistance: params.targetDistance ?? params.maxDistance,
     };
-    const results = selectRoutes(rounds, target);
+    const suggest = (pool) => addShorterRounds(selectRoutes(pool, target), pool, target);
+    const results = suggest(rounds);
     // Rounds without an open drive stay available in case a direct drive fails.
     const ready = params.allowDriveInRoute
-      ? selectRoutes(rounds.filter((round) => !round.openDrives), target)
+      ? suggest(rounds.filter((round) => !round.openDrives))
       : [];
     return { results: [...new Set([...results, ...ready])].map(describe), searchLimited };
   };
@@ -524,7 +551,9 @@ async function planRounds(params, parking, search, { guest, directDrive = async 
     }
     // The best round nearby always stays available after the longer ones.
     const farther = await selectFarther();
-    const candidates = [...farther, ...await select(nearby, 5 - farther.length, { shown: farther })];
+    const suggested = [...farther, ...await select(nearby, 5 - farther.length, { shown: farther })];
+    const candidates = addShorterRounds(suggested, nearby.map((route) => finished.get(route) ?? route),
+      { maxDuration: targetDuration, maxDistance: params.maxDistance });
     return { candidates, attempt: used, searchLimited };
   }
   return { candidates: [], attempt: {}, searchLimited };

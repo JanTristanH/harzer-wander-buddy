@@ -610,3 +610,36 @@ test('one prepared search serves several starts without mixing them', () => {
   const ids = (startId) => search({ ...params, startId }).results.map((route) => route.id);
   assert.deepEqual([ids('p'), ids('q'), ids('p'), ids('unknown')], [['1;2'], ['3;4'], ['1;2'], []]);
 });
+
+// As measured near Eisdorf: one round fills the hour, the others take 25 to 42 minutes.
+const loop = (stamp, minutes) => [
+  edge(`${stamp}1`, 'p', stamp, minutes * 30),
+  edge(`${stamp}2`, stamp, 'p', minutes * 30),
+];
+const planFrom = async (edges, maxDuration) => (await planRounds({ ...params, maxDuration }, [{ NeighborsID: 'p' }],
+  async (search) => findRoutes(search, edges, [], ['alice'], 'alice', stampKeysFor(edges))
+)).candidates.map((route) => route.stampIds.join('+'));
+
+test('a short walk with too few filling rounds also offers shorter ones behind them', async () => {
+  const edges = [...loop('pond', 59), ...loop('cliff', 42), ...loop('tower', 40), ...loop('hut', 35)];
+  assert.deepEqual(await planFrom(edges, 3600), ['pond', 'cliff', 'tower']);
+  // Less than half the time is no sensible use of it.
+  assert.deepEqual(await planFrom([...loop('pond', 59), ...loop('cliff', 29)], 3600), ['pond']);
+  // Neither is a part of a round that is already on offer.
+  const part = [...loop('cliff', 42), edge('x', 'cliff', 'pond', 600), edge('y', 'pond', 'p', 1500)];
+  assert.deepEqual(await planFrom(part, 3600), ['cliff+pond']);
+});
+
+test('enough filling rounds, longer walks and missing rounds get no shorter suggestions', async () => {
+  const enough = [...loop('a', 59), ...loop('b', 58), ...loop('c', 57), ...loop('short', 42)];
+  assert.deepEqual(await planFrom(enough, 3600), ['a', 'b', 'c']);
+  assert.deepEqual(await planFrom([...loop('long', 119), ...loop('short', 84)], 7200), ['long']);
+  assert.deepEqual(await planFrom(loop('far', 61), 3600), []);
+});
+
+test('shorter rounds never cost a request for a direct drive', async () => {
+  const edges = [...loop('pond', 59), drive('1', 'p', 'q', 60), drive('2', 'q', 'r', 60),
+    edge('3', 'r', 'cliff', 1200), edge('4', 'cliff', 'r', 1200, { toPoiType: 'parking' })];
+  const result = await planDrives(edges, { 'p>r': 60 }, { maxDuration: 3600 });
+  assert.deepEqual([result.ids, result.calls], [['pond1;pond2'], []]);
+});
