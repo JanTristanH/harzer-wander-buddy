@@ -3,7 +3,8 @@ import { useFocusEffect } from 'expo-router/react-navigation';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Dimensions, Platform, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 
-import { AppColors, BuddyColors, Radii } from '@/constants/theme';
+import { Radii } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 
 export const HERO_AUTO_ADVANCE_MS = 8000;
 // Longest time an animated move may take before positions count as a swipe again.
@@ -40,6 +41,7 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
   bleed: number;
   isVisible: () => boolean;
 }) {
+  const styles = useStyles();
   const scrollRef = useRef<ScrollViewInstance>(null);
   // Known before the first frame, so that the remembered card shows at once. The cards span the
   // window on phones; the layout corrects it beside a notch.
@@ -229,6 +231,8 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
 
 /** The next card below the current one; decorative, the cards themselves scroll above it. */
 function StackEdge({ tone, reducedMotion }: { tone: HeroSlide['tone']; reducedMotion: boolean }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const dark = useRef(new Animated.Value(tone === 'dark' ? 1 : 0)).current;
   useEffect(() => {
     const animation = Animated.timing(dark, {
@@ -240,7 +244,7 @@ function StackEdge({ tone, reducedMotion }: { tone: HeroSlide['tone']; reducedMo
   return (
     <View pointerEvents="none" style={styles.edge}>
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: dark }]}>
-        <LinearGradient colors={AppColors.progressGradient} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={colors.app.progressGradient} style={StyleSheet.absoluteFill} />
       </Animated.View>
     </View>
   );
@@ -267,7 +271,7 @@ function useScreenReader() {
   return enabled;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   scroll: { marginVertical: -SHADOW_SPACE },
   content: { paddingVertical: SHADOW_SPACE },
   // The web wraps every page in a snapping view, so stretching alone does not equal the heights.
@@ -277,12 +281,12 @@ const styles = StyleSheet.create({
   edge: {
     position: 'absolute', top: -STACK_EDGE, bottom: STACK_EDGE, left: 14, right: 14, overflow: 'hidden',
     // Darker than the white card itself, which would hardly stand out against the page.
-    borderRadius: Radii.card, backgroundColor: BuddyColors.illustration,
+    borderRadius: Radii.card, backgroundColor: colors.buddy.illustration,
   },
   // The first dot lines up with the text of the cards.
   dots: { position: 'absolute', bottom: 8, left: 13, flexDirection: 'row' },
   dotTarget: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: BuddyColors.primary, opacity: 0.4 },
-  dotOnDark: { backgroundColor: AppColors.onPrimary, opacity: 0.5 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.buddy.primary, opacity: 0.4 },
+  dotOnDark: { backgroundColor: '#ffffff', opacity: 0.5 },
   dotActive: { width: 16, opacity: 1 },
-});
+}));

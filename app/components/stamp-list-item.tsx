@@ -1,11 +1,11 @@
 import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
-import { Design } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import Feather from '@expo/vector-icons/Feather';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Platform, Pressable, Text, View, type ViewStyle } from 'react-native';
 
 import { GroupStampStatus, getGroupStampStatus } from '@/components/group-stamp-status';
 import { StampImage } from '@/components/stamp-image';
@@ -80,6 +80,8 @@ function StampListItemComponent({
   currentUser,
   groupSize,
 }: StampListItemProps) {
+  const colors = useTheme();
+  const styles = useStyles();
   const { accessToken, isAuthenticated, isOffline } = useAuth();
   const consumedLongPress = React.useRef(false);
   const showUncollectedArtwork = isAuthenticated && !item.hasVisited;
@@ -153,7 +155,7 @@ function StampListItemComponent({
           )
         ) : (
           <LinearGradient accessible={false} colors={cardGradient(index, !!item.hasVisited)} style={[styles.cardArtwork, styles.artworkFallback]}>
-            <Feather color={Design.color.brandDeep} name="map-pin" size={24} />
+            <Feather color="#24543c" name="map-pin" size={24} />
             <Text selectable={false} style={styles.artworkNumber}>{item.number || 'HWN'}</Text>
           </LinearGradient>
         )}
@@ -170,7 +172,7 @@ function StampListItemComponent({
           <View style={styles.cardMetaRow}>
             <ConfirmPulse value={!!item.hasVisited} style={[styles.statePill, item.hasVisited ? styles.statePillVisited : styles.statePillOpen]}>
               <IconSwap
-                color={item.hasVisited ? Design.color.brand : Design.color.warning}
+                color={item.hasVisited ? colors.app.primary : colors.app.warning}
                 name={item.hasVisited ? 'check' : 'circle'}
                 size={11}
               />
@@ -192,7 +194,7 @@ function StampListItemComponent({
           </View>
         </View>
 
-        <IconSwap color={selected ? '#2e6b4b' : '#8b957f'} name={selectionMode ? selected ? 'check-square' : 'square' : 'chevron-right'} size={selectionMode ? 24 : 18} style={styles.cardChevron} />
+        <IconSwap color={selected ? colors.ink('#2e6b4b') : colors.ink('#8b957f')} name={selectionMode ? selected ? 'check-square' : 'square' : 'chevron-right'} size={selectionMode ? 24 : 18} style={styles.cardChevron} />
       </View>
 
       {groupActive ? (
@@ -210,19 +212,19 @@ function StampListItemComponent({
 
 export const StampListItem = React.memo(StampListItemComponent);
 
-const styles = StyleSheet.create({
-  cardSelectable: { borderColor: 'rgba(46,107,75,0.22)' },
-  cardSelected: { borderColor: '#2e6b4b', backgroundColor: '#edf5ee' },
+const useStyles = themedStyles((colors) => ({
+  cardSelectable: { borderColor: colors.line('rgba(46, 107, 75, 0.22)') },
+  cardSelected: { borderColor: colors.line('#2e6b4b'), backgroundColor: colors.fill('#edf5ee') },
   card: {
     flex: 1,
     minHeight: 100,
     gap: 12,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 18,
     paddingHorizontal: 8,
     paddingVertical: 12,
     borderWidth: 2,
-    borderColor: Design.color.border,
+    borderColor: colors.app.border,
   },
   cardWithGroup: {
     minHeight: 152,
@@ -242,7 +244,8 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   artworkNumber: {
-    color: Design.color.brandDeep,
+    // The gradient behind it is light in both designs.
+    color: '#24543c',
     fontSize: 13,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
@@ -257,13 +260,13 @@ const styles = StyleSheet.create({
     minWidth: 1,
   },
   cardTitle: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '600',
   },
   cardDescription: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 13,
     lineHeight: 16,
   },
@@ -283,23 +286,23 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   statePillVisited: {
-    backgroundColor: '#e2eee6',
+    backgroundColor: colors.fill('#e2eee6'),
   },
   statePillOpen: {
-    backgroundColor: '#f0e9dd',
+    backgroundColor: colors.fill('#f0e9dd'),
   },
   statePillLabel: {
     fontSize: 12,
     lineHeight: 16,
   },
   statePillLabelVisited: {
-    color: Design.color.brand,
+    color: colors.app.primary,
   },
   statePillLabelOpen: {
-    color: Design.color.warning,
+    color: colors.app.warning,
   },
   distanceLabel: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
     fontVariant: ['tabular-nums'],
@@ -308,11 +311,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   distanceCaption: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 11,
     lineHeight: 13,
   },
   cardChevron: {
     flexShrink: 0,
   },
-});
+}));

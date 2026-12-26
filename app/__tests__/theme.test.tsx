@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, render, screen } from '@testing-library/react-native';
 import { StyleSheet, Text } from 'react-native';
 
+import { DarkFill, DarkInk } from '@/constants/dark-colors';
 import { Themes, type Theme } from '@/constants/theme';
 import { ThemeContext, themedStyles, useChosenTheme } from '@/hooks/use-theme';
 import { setAppearancePreference } from '@/lib/appearance-preference';
@@ -74,4 +75,14 @@ test.each<[string, (theme: Theme) => [string[], string[]]]>([
   for (const front of fronts) for (const back of backs) {
     expect({ front, back, ok: contrast(front, rgb(back, page)) >= 4.5 }).toEqual({ front, back, ok: true });
   }
+});
+
+test('every dark counterpart of a text color is readable on cards or on action buttons', () => {
+  // Light tracks and hands of the time dial, not text.
+  const drawings = ['#a4b5a0', '#c7d2c3'];
+  const card = rgb(DarkFill['#ffffff']);
+  const action = rgb(DarkFill['#2e6b4b']);
+  const unreadable = Object.entries(DarkInk).filter(([light, dark]) => !drawings.includes(light)
+    && contrast(dark, card) < 4.5 && contrast(dark, action) < 4.5);
+  expect(unreadable).toEqual([]);
 });

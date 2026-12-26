@@ -1,6 +1,8 @@
+import { OnImage } from '@/constants/theme';
+import { themedStyles } from '@/hooks/use-theme';
 import React, { useEffect, useRef } from 'react';
 import { DialogCard } from '@/components/ui/motion';
-import { AccessibilityInfo, Platform, Animated, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, Animated, Text, View } from 'react-native';
 
 type StampingSuccessToastProps = {
   message: string;
@@ -17,6 +19,7 @@ export function StampingSuccessToast({
   visible,
   durationMs = 2400,
 }: StampingSuccessToastProps) {
+  const styles = useStyles();
   const progress = useRef(new Animated.Value(1)).current;
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onHideRef = useRef(onHide);
@@ -87,7 +90,7 @@ export function StampingSuccessToast({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   container: {
     position: 'absolute',
     left: 16,
@@ -107,7 +110,7 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   message: {
-    color: '#f5f3ee',
+    color: OnImage,
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
@@ -122,6 +125,6 @@ const styles = StyleSheet.create({
   timerBar: {
     height: '100%',
     borderRadius: 999,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: OnImage,
   },
-});
+}));

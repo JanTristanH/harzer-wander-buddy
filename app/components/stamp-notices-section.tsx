@@ -1,8 +1,8 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import React, { useEffect, useState } from "react";
 import {
   Linking,
   Pressable,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -23,6 +23,8 @@ export function StampNoticesSection({
   stampId: string;
   value?: string;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const notices = parseActiveNotices(value);
   const { accessToken } = useAuth();
   const { isOffline } = useConnectivity();
@@ -175,7 +177,7 @@ export function StampNoticesSection({
                 onPress={() => setKind(item)}
                 style={[styles.button, kind === item && styles.selected]}
               >
-                <Text>{noticeKindLabels[item]}</Text>
+                <Text style={{ color: colors.ink('#000000') }}>{noticeKindLabels[item]}</Text>
               </Pressable>
             ))}
           </View>
@@ -184,7 +186,7 @@ export function StampNoticesSection({
             multiline
             maxLength={2000}
             placeholder="Was ist passiert? Seit wann? Welcher Zugang ist betroffen?"
-            placeholderTextColor="#a5aaa2"
+            placeholderTextColor={colors.ink('#a5aaa2')}
             value={message}
             onChangeText={setMessage}
             style={[styles.input, !message && styles.placeholder]}
@@ -213,40 +215,40 @@ export function StampNoticesSection({
     </View>
   );
 }
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   section: { gap: 12, paddingVertical: 18 },
-  heading: { color: "#1e2a1e", fontSize: 19, fontWeight: "700" },
+  heading: { color: colors.ink('#1e2a1e'), fontSize: 19, fontWeight: "700" },
   warning: {
-    backgroundColor: "#fff4d7",
-    borderColor: "#e5bb62",
+    backgroundColor: colors.fill('#fff4d7'),
+    borderColor: colors.line('#e5bb62'),
     borderWidth: 1,
     borderRadius: 14,
     padding: 14,
     gap: 7,
   },
-  warningTitle: { color: "#75400d", fontWeight: "700", fontSize: 16 },
-  body: { color: "#3e483c", fontSize: 14, lineHeight: 21 },
-  meta: { color: "#64705f", fontSize: 12, lineHeight: 18 },
-  link: { color: "#2e6b4b", fontWeight: "600", fontSize: 14 },
+  warningTitle: { color: colors.ink('#75400d'), fontWeight: "700", fontSize: 16 },
+  body: { color: colors.ink('#3e483c'), fontSize: 14, lineHeight: 21 },
+  meta: { color: colors.ink('#64705f'), fontSize: 12, lineHeight: 18 },
+  link: { color: colors.ink('#2e6b4b'), fontWeight: "600", fontSize: 14 },
   button: {
     alignSelf: "flex-start",
     borderRadius: 10,
-    backgroundColor: "#e8eee3",
+    backgroundColor: colors.fill('#e8eee3'),
     padding: 12,
   },
   selected: {
-    backgroundColor: "#c6dbb8",
+    backgroundColor: colors.fill('#c6dbb8'),
     borderWidth: 1,
-    borderColor: "#2e6b4b",
+    borderColor: colors.line('#2e6b4b'),
   },
   placeholder: { fontStyle: "italic" },
   input: {
     minHeight: 100,
     borderWidth: 1,
-    borderColor: "#aebca6",
+    borderColor: colors.line('#aebca6'),
     padding: 12,
     borderRadius: 10,
-    color: "#1e2a1e",
-    backgroundColor: "#fff",
+    color: colors.ink('#1e2a1e'),
+    backgroundColor: colors.fill('#fff'),
   },
-});
+}));

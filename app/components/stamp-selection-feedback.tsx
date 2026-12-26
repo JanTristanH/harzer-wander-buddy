@@ -1,3 +1,5 @@
+import { OnImage } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import React, { useEffect } from 'react';
@@ -15,6 +17,7 @@ const easeOut = Easing.bezier(0.23, 1, 0.32, 1);
 
 /** An absolute, childless fill leaves the button label and touch bounds unchanged. */
 export function StampSelectionFill({ progress }: { progress: number }) {
+  const styles = useStyles();
   const fill = useSharedValue(0);
   useEffect(() => {
     fill.set(withTiming(progress, { duration: 1100, easing: easeOut }));
@@ -24,6 +27,8 @@ export function StampSelectionFill({ progress }: { progress: number }) {
 }
 
 function FlyingStamp({ index, count, elapsed }: { index: number; count: number; elapsed: SharedValue<number> }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const laneCount = Math.min(count, 3);
   const startX = ((index % laneCount) - (laneCount - 1) / 2) * 88;
@@ -38,10 +43,11 @@ function FlyingStamp({ index, count, elapsed }: { index: number; count: number; 
       ],
     };
   });
-  return <Reanimated.View testID="stamp-flying-visit" style={[styles.flyingStamp, style]}><Feather name="check" size={24} color="#2e6b4b" /></Reanimated.View>;
+  return <Reanimated.View testID="stamp-flying-visit" style={[styles.flyingStamp, style]}><Feather name="check" size={24} color={colors.ink('#2e6b4b')} /></Reanimated.View>;
 }
 
 function ConfettiPiece({ index, elapsed, start, duration }: { index: number; elapsed: SharedValue<number>; start: number; duration: number }) {
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const style = useAnimatedStyle(() => {
     const t = Math.max(0, Math.min(1, (elapsed.get() - start) / duration));
@@ -54,7 +60,7 @@ function ConfettiPiece({ index, elapsed, start, duration }: { index: number; ela
       ],
     };
   });
-  return <Reanimated.View style={[styles.confetti, { backgroundColor: ['#d2c18f', '#8fd2a4', '#f5f3ee'][index % 3] }, style]} />;
+  return <Reanimated.View style={[styles.confetti, { backgroundColor: ['#d2c18f', '#8fd2a4', OnImage][index % 3] }, style]} />;
 }
 
 // A scanned booklet can bring over a hundred stamps at once; more particles only cost frames.
@@ -67,6 +73,7 @@ const MAX_FLIGHTS = 40;
 export function StampSelectionCelebration({ count, onFinish, onSeal, newStamps = false }: {
   count: number; onFinish?: () => void; onSeal?: () => void; newStamps?: boolean;
 }) {
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const elapsed = useSharedValue(0);
   const { sealStartMs, durationMs } = stampSelectionTiming(count);
@@ -106,15 +113,15 @@ export function StampSelectionCelebration({ count, onFinish, onSeal, newStamps =
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   fill: { position: 'absolute', top: 0, bottom: 0, left: 0, backgroundColor: '#66934d' },
   // No zIndex needed: as the last child it already draws on top of the progress card.
   celebration: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  flyingStamp: { position: 'absolute', width: 44, height: 44, borderRadius: 22, backgroundColor: '#dfe9cc', alignItems: 'center', justifyContent: 'center' },
-  seal: { padding: 10, borderRadius: 20, borderWidth: 1, borderColor: '#2e6b4b', backgroundColor: '#edf5ee', flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
+  flyingStamp: { position: 'absolute', width: 44, height: 44, borderRadius: 22, backgroundColor: colors.fill('#dfe9cc'), alignItems: 'center', justifyContent: 'center' },
+  seal: { padding: 10, borderRadius: 20, borderWidth: 1, borderColor: colors.line('#2e6b4b'), backgroundColor: colors.fill('#edf5ee'), flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
   successBadge: { width: 104, height: 104 },
   sealText: { flexShrink: 1, gap: 4 },
-  sealTitle: { color: '#2e6b4b', fontSize: 18, fontWeight: '700' },
-  sealCopy: { color: '#42664d', fontSize: 12 },
+  sealTitle: { color: colors.ink('#2e6b4b'), fontSize: 18, fontWeight: '700' },
+  sealCopy: { color: colors.ink('#42664d'), fontSize: 12 },
   confetti: { position: 'absolute', width: 5, height: 9, borderRadius: 1 },
-});
+}));

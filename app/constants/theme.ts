@@ -1,5 +1,7 @@
 import { Platform } from 'react-native';
 
+import { DarkFill, DarkInk, DarkLine } from '@/constants/dark-colors';
+
 const tintColorLight = '#0a7ea4';
 const tintColorDark = '#189726';
 
@@ -121,12 +123,28 @@ export type Theme = {
   scheme: ColorScheme;
   app: Palette<typeof AppColors>;
   buddy: Palette<typeof BuddyColors>;
+  /** For inputs that keep the platform's own placeholder color in the light design. */
+  placeholder: string | undefined;
+  /** Text and icons: a light value and its dark counterpart from dark-colors.ts. */
+  ink: (light: keyof typeof DarkInk) => string;
+  /** Surfaces, see `ink`. */
+  fill: (light: keyof typeof DarkFill) => string;
+  /** Borders and dividers, see `ink`. */
+  line: (light: keyof typeof DarkLine) => string;
 };
 
+const same = (light: string) => light;
+
 export const Themes: Record<ColorScheme, Theme> = {
-  light: { scheme: 'light', app: AppColors, buddy: BuddyColors },
-  dark: { scheme: 'dark', app: DarkAppColors, buddy: DarkBuddyColors },
+  light: { scheme: 'light', app: AppColors, buddy: BuddyColors, placeholder: undefined, ink: same, fill: same, line: same },
+  dark: {
+    scheme: 'dark', app: DarkAppColors, buddy: DarkBuddyColors, placeholder: DarkBuddyColors.placeholder,
+    ink: (light) => DarkInk[light], fill: (light) => DarkFill[light], line: (light) => DarkLine[light],
+  },
 };
+
+/** Text, icons and bars on photos, dark overlays and the progress gradient; the same in both designs. */
+export const OnImage = '#f5f3ee';
 
 /** Matches the native splash background in app.json. */
 export const LaunchBackground = '#e8e7de';

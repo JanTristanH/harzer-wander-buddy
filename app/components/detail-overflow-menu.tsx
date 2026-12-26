@@ -1,4 +1,5 @@
 import { Design } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewInstance } from 'react-native';
@@ -20,6 +21,8 @@ type DetailOverflowMenuProps = {
 const MENU_MARGIN = 12;
 
 export function DetailOverflowMenu({ actions }: DetailOverflowMenuProps) {
+  const colors = useTheme();
+  const styles = useStyles();
   const trigger = useRef<ViewInstance>(null);
   const [anchor, setAnchor] = useState<{ bottom: number; right: number } | null>(null);
   const { width, height } = useWindowDimensions();
@@ -75,7 +78,7 @@ export function DetailOverflowMenu({ actions }: DetailOverflowMenuProps) {
           pressed && styles.headerButtonPressed,
           pressed && !reducedMotion && styles.pressedScale,
         ]}>
-        <Feather color="#2e3a2e" name="more-vertical" size={16} />
+        <Feather color={colors.ink('#2e3a2e')} name="more-vertical" size={16} />
       </Pressable>
 
       <Modal accessibilityLabel="Aktionen" onRequestClose={closeMenu} transparent visible={anchor !== null}>
@@ -107,7 +110,7 @@ export function DetailOverflowMenu({ actions }: DetailOverflowMenuProps) {
                     action.disabled && styles.overflowActionButtonDisabled,
                     pressed && !action.disabled && styles.headerButtonPressed,
                   ]}>
-                  <Feather color={action.disabled ? '#98a398' : '#2e6b4b'} name={action.icon} size={15} />
+                  <Feather color={action.disabled ? colors.ink('#98a398') : colors.ink('#2e6b4b')} name={action.icon} size={15} />
                   <Text
                     style={[
                       styles.overflowActionLabel,
@@ -125,14 +128,14 @@ export function DetailOverflowMenu({ actions }: DetailOverflowMenuProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   overflowHeaderButton: {
     width: Design.touch,
     height: Design.touch,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(20,30,20,0.10)',
-    backgroundColor: '#eef4ee',
+    borderColor: colors.line('rgba(20, 30, 20, 0.10)'),
+    backgroundColor: colors.fill('#eef4ee'),
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#141e14',
@@ -142,23 +145,23 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   headerButtonPressed: {
-    backgroundColor: '#dde9de',
-    borderTopColor: 'rgba(255,255,255,0.75)',
+    backgroundColor: colors.fill('#dde9de'),
+    borderTopColor: colors.line('rgba(255, 255, 255, 0.75)'),
   },
   pressedScale: {
     transform: [{ scale: 0.94 }],
   },
   overflowModalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20,30,20,0.16)',
+    backgroundColor: 'rgba(20, 30, 20, 0.16)',
   },
   overflowPopover: {
     position: 'absolute',
     transformOrigin: 'right top',
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(20,30,20,0.10)',
+    borderColor: colors.line('rgba(20, 30, 20, 0.10)'),
     ...Platform.select({
       web: { boxShadow: '0 1px 3px rgba(20,30,20,0.10), 0 6px 12px rgba(20,30,20,0.10), 0 16px 26px rgba(20,30,20,0.09)' },
       default: { shadowColor: '#141e14', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.16, shadowRadius: 16, elevation: 6 },
@@ -169,7 +172,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   overflowTitle: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
@@ -184,19 +187,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#eef7f0',
+    backgroundColor: colors.fill('#eef7f0'),
   },
   overflowActionButtonDisabled: {
-    backgroundColor: '#f1f4f1',
+    backgroundColor: colors.fill('#f1f4f1'),
   },
   overflowActionLabel: {
     flexShrink: 1,
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 13,
     lineHeight: 16,
     fontWeight: '600',
   },
   overflowActionLabelDisabled: {
-    color: '#98a398',
+    color: colors.ink('#98a398'),
   },
-});
+}));
