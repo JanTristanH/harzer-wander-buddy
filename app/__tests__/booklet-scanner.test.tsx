@@ -1,12 +1,14 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { BookletScanner } from '@/components/booklet-scanner';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 
 const mockStamps = ['1', '2'].map(number => ({ ID: number, number, name: `Stempel ${number}` }));
 const mockBookletVisits = [{ ID: 'visit', stamp_ID: '1' }];
 const mockRefetch = jest.fn();
 const mockCreate = jest.fn();
 
+jest.mock('@/lib/haptics-preferences', () => ({ triggerHaptic: jest.fn() }));
 jest.mock('@/lib/auth', () => ({ useAuth: () => ({ canPerformWrites: true }) }));
 jest.mock('@/lib/queries', () => ({
   useStampsOverviewQuery: () => ({ data: { stamps: mockStamps }, refetch: mockRefetch }),
@@ -74,6 +76,7 @@ async function review(booklet?: { ID: string; name: string }) {
 }
 
 beforeEach(() => {
+  jest.mocked(triggerHaptic).mockClear();
   mockRefetch.mockReset().mockResolvedValue({ data: { stamps: mockStamps } });
   mockCreate.mockReset().mockResolvedValue({});
   mockUuid = 0;
@@ -182,6 +185,8 @@ test('saves the selection in one batch and keeps it after a failed attempt', asy
   await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
   expect(await screen.findByText('2 neue Stempel wurden gespeichert.')).toBeTruthy();
   expect(screen.getByText('2 neue Stempel', { includeHiddenElements: true })).toBeTruthy();
+  // The finished scan, the failed attempt and the saved stamps are felt once each.
+  expect(jest.mocked(triggerHaptic).mock.calls).toEqual([['success'], ['error'], ['success']]);
   // The retry reuses the visit IDs, so a lost success cannot create duplicates.
   const attempt = [{ id: 'visit-1', stampId: '1' }, { id: 'visit-2', stampId: '2' }];
   expect(mockCreate.mock.calls.map(call => call[1])).toEqual([attempt, attempt]);
@@ -389,6 +394,7 @@ test('reads the other photos when one fails and keeps their pages', async () => 
   await addPhotos(3);
   expect(await screen.findByText('Foto 2 konnte nicht gelesen werden. Entferne es oder nimm es erneut auf.')).toBeTruthy();
   expect(screen.getAllByText('Nicht lesbar')).toHaveLength(1);
+  expect(jest.mocked(triggerHaptic).mock.calls).toEqual([['error']]);
   await fireEvent.press(screen.getByLabelText('Foto 2 entfernen'));
   await fireEvent.press(screen.getByText('2 Fotos auswerten'));
   expect(await screen.findByText('Nr. 25–36')).toBeTruthy();

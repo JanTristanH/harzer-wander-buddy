@@ -1,5 +1,7 @@
 import { Alert, Platform } from 'react-native';
 
+import { triggerHaptic } from '@/lib/haptics-preferences';
+
 type ConfirmActionOptions = {
   title: string;
   message: string;
@@ -32,7 +34,10 @@ export function confirmAction({
     {
       text: confirmText,
       style: destructive ? 'destructive' : 'default',
-      onPress: onConfirm,
+      onPress: () => {
+        if (destructive) void triggerHaptic('deleteConfirmed');
+        onConfirm();
+      },
     },
   ]);
 }

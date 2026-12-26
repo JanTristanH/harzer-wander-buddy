@@ -17,6 +17,7 @@ import { BadgeButton, BadgeLoadState, BadgePage, useBadgeStyles } from '@/compon
 import { saveBadgeProfile, updateCurrentUserProfile, uploadProfileImage } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useBadgeAlbum } from '@/lib/badges';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import type { UploadableImage } from '@/lib/image-upload';
 import { ProfilePhotoEditor } from '@/components/profile-photo-editor';
 import { ProfileImageViewer } from '@/components/profile-image-viewer';
@@ -187,9 +188,11 @@ function Customize() {
       const result = await request((token) => saveBadgeProfile(token, { ...selection, featured }));
       await client.invalidateQueries({ queryKey: ['badgeAlbum'] });
       setSelection(result.selection);
+      void triggerHaptic('success');
       disableLeaveGuard();
       router.replace('/(tabs)/profile');
     } catch (nextError) {
+      void triggerHaptic('error');
       const detail =
         nextError instanceof Error
           ? nextError.message

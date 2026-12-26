@@ -1,6 +1,7 @@
 import { IconSwap } from '@/components/ui/feedback';
 import { DialogCard, MotionButton } from '@/components/ui/motion';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -193,6 +194,7 @@ export function GroupStampDialog({
         friendIds: selectedStampFriendIds,
         includeCurrentUser: shouldIncludeCurrentUser,
       });
+      void triggerHaptic('success');
       if (currentUserProfile?.id) {
         const raw = typeof result === 'string' ? result : (result as { value?: unknown })?.value;
         let confirmed: { eventId?: string; ownVisitIds?: string[]; friendVisitCount?: number } = {};
@@ -207,6 +209,7 @@ export function GroupStampDialog({
       await onSuccess();
       onClose();
     } catch (nextError) {
+      void triggerHaptic('error');
       if (
         isOffline ||
         isNetworkUnavailableError(nextError) ||

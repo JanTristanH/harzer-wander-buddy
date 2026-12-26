@@ -19,6 +19,7 @@ import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { deleteStampBooklet, deleteStamping, renameStampBooklet, setPrimaryStampBooklet, updateStampingDates, type VisitStamping } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { confirmAction } from '@/lib/confirm-action';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { useAuthorizedRequest, useBookletVisitsQuery, useStampBookletsQuery, useStampsOverviewQuery } from '@/lib/queries';
 import { formatVisitDay, redateVisits } from '@/lib/redate-visits';
@@ -78,13 +79,15 @@ export default function StampBookletScreen() {
     );
   }
 
-  async function run(action: (token: string) => Promise<unknown>, done: string, failed: string) {
+  async function run(action: (token: string) => Promise<unknown>, done: string, failed: string, success = false) {
     setBusy(true);
     try {
       await authorizedRequest(action);
+      if (success) void triggerHaptic('success');
       showToast(done);
       return true;
     } catch (error) {
+      void triggerHaptic('error');
       showToast(error instanceof Error && error.message ? `${failed} ${error.message}` : failed);
       return false;
     } finally {
@@ -101,7 +104,7 @@ export default function StampBookletScreen() {
     message: 'Fortschritt, Karte und Freundesvergleich zeigen dann dieses Heft. Verdiente Abzeichen und deine anderen Hefte bleiben erhalten.',
     confirmText: 'Festlegen',
     onConfirm: () => { void run((token) => setPrimaryStampBooklet(token, booklet.ID),
-      `„${booklet.name}“ ist jetzt dein Primärheft.`, 'Das Primärheft konnte nicht gewechselt werden.'); },
+      `„${booklet.name}“ ist jetzt dein Primärheft.`, 'Das Primärheft konnte nicht gewechselt werden.', true); },
   });
   const confirmDelete = () => confirmAction({
     title: `„${booklet.name}“ löschen?`,
@@ -204,7 +207,7 @@ export default function StampBookletScreen() {
           onSave={(day) => {
             setRedating(null);
             const changes = redateVisits([{ id: redating.ID, visitedAt: visitTime(redating) || new Date().toISOString() }], day);
-            void run((token) => updateStampingDates(token, changes), `Auf den ${formatVisitDay(day)} umdatiert.`, 'Das Datum konnte nicht gespeichert werden.');
+            void run((token) => updateStampingDates(token, changes), `Auf den ${formatVisitDay(day)} umdatiert.`, 'Das Datum konnte nicht gespeichert werden.', true);
           }} />
       ) : null}
       {scanning ? <BookletScanner booklet={booklet} onClose={() => setScanning(false)} /> : null}

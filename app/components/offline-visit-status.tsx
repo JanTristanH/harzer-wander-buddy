@@ -9,6 +9,7 @@ import { Fonts } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { useConnectivity } from '@/lib/connectivity';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import type { OfflineNote } from '@/lib/offline-note-queue';
 import { useOfflineNotes } from '@/lib/offline-notes';
 import type { OfflineVisit } from '@/lib/offline-visit-queue';
@@ -162,7 +163,7 @@ export function OfflineVisitStatus({ children }: React.PropsWithChildren) {
     onOpenNote={(id) => router.push(`/stamps/${encodeURIComponent(id)}` as never)}
     onDiscard={(id) => Alert.alert('Lokalen Besuch verwerfen?', 'Dieser nicht übertragene Besuch wird nur von diesem Gerät entfernt.', [
       { text: 'Abbrechen', style: 'cancel' },
-      { text: 'Verwerfen', style: 'destructive', onPress: () => { void visits.discard(id); } },
+      { text: 'Verwerfen', style: 'destructive', onPress: () => { void triggerHaptic('deleteConfirmed'); void visits.discard(id); } },
     ])}>
     <WindowInsetsContext.Provider value={insets}>{children}</WindowInsetsContext.Provider>
   </OfflineVisitStatusContent>;

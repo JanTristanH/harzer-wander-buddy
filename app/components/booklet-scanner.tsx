@@ -16,6 +16,7 @@ import { ZoomablePhoto } from '@/components/zoomable-photo';
 import { cropPass, loadImagePicker, readMarkedPhoto, readPageNumber, readPhoto, readUprightPhoto, rotatePhoto } from '@/lib/booklet-photo';
 import { useAuth } from '@/lib/auth';
 import { createStampings, type StampBooklet, type Stampbox, type VisitStamping } from '@/lib/api';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useAuthorizedRequest, useBookletVisitsQuery, useStampsOverviewQuery } from '@/lib/queries';
 import {
   bookletPage, bookletSpread, columns, detectInk, editCapture, gridLines, indexBookletStamps, nearestCorner, nextFirst,
@@ -339,6 +340,8 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     }
     scan.current = null;
     setProgress(null);
+    // Reading a page again during the review is a correction, not a finished scan.
+    if (failed.length || collecting) void triggerHaptic(failed.length ? 'error' : 'success');
     if (!failed.length) {
       setBatch(run.batch);
       setPages(run.pages);
@@ -540,7 +543,9 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
         setSaved(ids => [...ids, ...confirmed]);
         onSaved?.();
       }
-      if (confirmed && pending.length && confirmed.length === pending.length) complete();
+      const allSaved = !!confirmed && pending.length > 0 && confirmed.length === pending.length;
+      if (!allSaved) void triggerHaptic('error');
+      if (allSaved) complete();
       else if (!confirmed) setMessage('Ob die Stempel gespeichert wurden, ist unklar. Versuche es erneut, doppelte Stempel entstehen dabei nicht.');
       else if (confirmed.length) setMessage(`${confirmed.length} gespeichert, die übrigen nicht. Bitte prüfe sie und versuche es erneut.`);
       else setMessage('Es wurde nichts gespeichert. Bitte prüfe die Auswahl und versuche es erneut.');
@@ -703,6 +708,8 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
 function FinishedPage({ count, booklet, onClose }: { count: number; booklet?: Pick<StampBooklet, 'name'>; onClose: () => void }) {
   const styles = useStyles();
   const { isVisible, play, progress } = useCompletionConfetti();
+  const hasNew = count > 0;
+  useEffect(() => { if (hasNew) void triggerHaptic('success'); }, [hasNew]);
   const summary = count === 0 ? 'Alle ausgewählten Stempel waren schon in deiner Liste.'
     : count === 1 ? '1 neuer Stempel wurde gespeichert.'
       : `${count} neue Stempel wurden gespeichert.`;

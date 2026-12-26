@@ -43,12 +43,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { MapSelectionSheet } from '@/components/map-selection-sheet';
+import { getStampLandingDelay } from '@/components/stamp-press-stage';
 import { GroupSelector } from '@/components/group-selector';
 import { GroupStampDialog } from '@/components/group-stamp-dialog';
 import MapView, { Marker, type MapViewRef, type Region } from '@/components/maps/map-primitives';
 import { MapStatusBarScrim } from '@/components/maps/map-status-bar-scrim';
 import { MapViewPicker } from '@/components/maps/map-view-picker';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useMapLocation } from '@/hooks/use-map-location';
 import {
   createStamping,
@@ -1636,8 +1638,10 @@ export default function MapScreen() {
       setIsStamping(true);
       try {
         await offlineVisits.record(localStamp);
+        void triggerHaptic('success', getStampLandingDelay());
         setIsStampSuccessToastVisible(isOffline);
       } catch (error) {
+        void triggerHaptic('error');
         Alert.alert('Besuch nicht gespeichert', error instanceof Error ? error.message : 'Bitte erneut versuchen.');
       } finally { setIsStamping(false); }
       return;
@@ -1841,6 +1845,7 @@ export default function MapScreen() {
         };
       });
 
+      void triggerHaptic('success', getStampLandingDelay());
       const createdStamping = await createStamping(accessToken, stampId);
       if (createdStamping.ID && claims?.sub) publishStampingSuccess({ owner: claims.sub, visitIds: [createdStamping.ID] });
       const persistedVisitTimestamp =
@@ -1971,6 +1976,7 @@ export default function MapScreen() {
 
     } catch (nextError) {
       rollbackOptimisticUpdates();
+      void triggerHaptic('error');
       if (isNetworkUnavailableError(nextError)) {
         Alert.alert('Offline', nextError.message);
         return;

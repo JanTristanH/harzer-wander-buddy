@@ -3,6 +3,7 @@ import { Alert, Text } from 'react-native';
 import { PageButton, PageCard } from '@/components/page-shell';
 import { themedStyles } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useGuestFilteredStampsOverviewQuery, useFilteredStampsOverviewQuery } from '@/lib/queries';
 import { cancelImages, deleteImages, previewKey, previewUrls, saveImages, shouldOfferImages, useOfflineStampImages } from '@/lib/offline-stamp-images';
 
@@ -35,7 +36,7 @@ export function StampDownload({ completed, offline, urls, fetching, retry }: {
   function confirmDelete() {
     Alert.alert('Stempelbilder löschen?', 'Die Offline-Karten bleiben gespeichert. Die App lädt danach keine Stempelbilder mehr automatisch.', [
       { text: 'Abbrechen', style: 'cancel' },
-      { text: 'Löschen', style: 'destructive', onPress: () => { void deleteImages(); } },
+      { text: 'Löschen', style: 'destructive', onPress: () => { void triggerHaptic('deleteConfirmed'); void deleteImages(); } },
     ]);
   }
   return <PageCard>
