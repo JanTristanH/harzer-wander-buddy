@@ -15,14 +15,15 @@ export function FriendBadgeDetail({ badgeId, userId }: { badgeId: string; userId
   const theirs = useBadgeAlbum(userId);
   const mine = useBadgeAlbum();
   const { data: profile } = useUserProfileOverviewQuery(userId);
-  const name = profile?.name.trim().split(' ')[0] || 'Diese Person';
+  const firstName = profile?.name.trim().split(' ')[0];
+  const name = firstName || 'Diese Person';
   const entry = theirs.data?.entries.find((e) => e.id === badgeId);
   const own = mine.data?.entries.find((e) => e.id === badgeId);
   const others = theirs.data?.selection.featured.flatMap((id) =>
     id === badgeId ? [] : theirs.data.entries.filter((e) => e.id === id)) ?? [];
 
   return (
-    <BadgePage title={profile ? `Abzeichen von ${name}` : 'Abzeichen'}>
+    <BadgePage title={firstName ? `Abzeichen von ${firstName}` : 'Abzeichen'}>
       {!theirs.data ? (
         <BadgeLoadState error={theirs.error} loadingText="Abzeichen werden geladen …" retry={() => void theirs.refetch()} />
       ) : !entry ? (
