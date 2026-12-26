@@ -181,9 +181,11 @@ export function BadgePage({
 export function BadgeLoadState({
   error,
   retry,
+  loadingText = 'Deine Abzeichen werden geladen …',
 }: {
   error?: unknown;
   retry: () => void;
+  loadingText?: string;
 }) {
   const { isOffline } = useAuth();
   return (
@@ -203,7 +205,7 @@ export function BadgeLoadState({
       ) : (
         <>
           <ActivityIndicator color={BuddyColors.icon} />
-          <Text style={badgeStyles.text}>Deine Abzeichen werden geladen …</Text>
+          <Text style={badgeStyles.text}>{loadingText}</Text>
         </>
       )}
     </View>
