@@ -324,7 +324,7 @@ export default function AutomaticTourScreen() {
   const planStatus = (
     <>
       {fromOnboarding && !style ? null : (
-        <Text style={[styles.note, bodyStyle]}>{`${fromOnboarding && style ? hikingStyles[style].title : `${minutes} Min.`} · ${start?.name ?? ''}${audience === 'group' ? ` · ${group.selectedFriendIds.length + 1} Personen` : ' · Nur du'}`}</Text>
+        <Text style={[styles.note, bodyStyle]}>{`${fromOnboarding && style ? hikingStyles[style].title : `${minutes} Min.`} · ${start?.name ?? ''}${audience === 'group' ? ` · ${group.selectedFriendIds.length + 1} in der Gruppe` : ' · Nur du'}`}</Text>
       )}
       {generation.error ? planError : null}
       {busy ? (
@@ -759,7 +759,7 @@ export default function AutomaticTourScreen() {
                       <Text style={[styles.note, bodyStyle]}>
                         {value === 'solo'
                           ? 'Neue Stempel für mich entdecken.'
-                          : 'Gemeinsam mit Freunden sammeln.'}
+                          : 'Gemeinsam mit Freunden oder weiteren Heften sammeln.'}
                       </Text>
                     </View>
                     <IconSwap
@@ -814,8 +814,8 @@ export default function AutomaticTourScreen() {
                       </View>
                       {!group.selectedFriendIds.length ? (
                         <Text style={[styles.note, bodyStyle]}>
-                          Wähle mindestens einen Freund aus oder plane mit „Nur
-                          ich“.
+                          Wähle mindestens einen Freund oder ein weiteres Heft
+                          aus oder plane mit „Nur ich“.
                         </Text>
                       ) : null}
                     </View>

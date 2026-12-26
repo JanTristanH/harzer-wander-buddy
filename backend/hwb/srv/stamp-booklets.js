@@ -15,6 +15,46 @@ const primaryVisits = where => ({
   ...where, and: { 'booklet_ID': null, or: { 'booklet.primaryOf': { '!=': null } } },
 });
 
+// A hiking group consists of people, named by user ID and counted with their primary booklet,
+// and of further booklets, named with this prefix.
+const GROUP_PREFIX = 'booklet:';
+
+/**
+ * Members named by a client, as `{ id, owner, booklet }`. A booklet that has become primary
+ * stands for its owner, so nobody counts twice. Deleted booklets have no owner.
+ * Does not check permissions.
+ */
+async function resolveGroupMembers(tx, ids) {
+  const unique = [...new Set(ids.map(id => String(id ?? '').trim()).filter(Boolean))];
+  const bookletIds = unique.filter(id => id.startsWith(GROUP_PREFIX)).map(id => id.slice(GROUP_PREFIX.length));
+  const rows = bookletIds.length
+    ? await tx.run(cds.ql.SELECT.from(BOOKLETS).columns('ID', 'createdBy', 'primaryOf').where({ ID: { in: bookletIds } })) : [];
+  const byId = new Map(rows.map(row => [GROUP_PREFIX + row.ID, row]));
+  const members = unique.map(id => {
+    if (!id.startsWith(GROUP_PREFIX)) return { id, owner: id };
+    const row = byId.get(id);
+    return row?.primaryOf ? { id: row.createdBy, owner: row.createdBy, booklet: row.ID }
+      : { id, owner: row?.createdBy, booklet: id.slice(GROUP_PREFIX.length) };
+  });
+  return [...new Map(members.map(member => [member.id, member])).values()];
+}
+
+// Group members whose visits the current user may see. A booklet is as visible as its owner.
+async function visibleGroupMemberIds(req, ids) {
+  const members = (await resolveGroupMembers(cds.tx(req), ids)).filter(member => member.owner);
+  const owners = new Set(await require('./community-safety').visibleStampingOwnerIds(req, members.map(member => member.owner)));
+  return members.filter(member => owners.has(member.owner)).map(member => member.id);
+}
+
+// Visits in the group's further booklets, one row per stamp and with the member ID as `createdBy`.
+async function groupBookletVisits(memberIds) {
+  const ids = memberIds.filter(id => id.startsWith(GROUP_PREFIX)).map(id => id.slice(GROUP_PREFIX.length));
+  if (!ids.length) return [];
+  const rows = await cds.ql.SELECT.distinct.from(STAMPINGS).columns('booklet_ID', 'stamp_ID')
+    .where({ booklet_ID: { in: ids }, stamp_ID: { '!=': null } });
+  return rows.map(row => ({ stamp_ID: row.stamp_ID, createdBy: GROUP_PREFIX + row.booklet_ID }));
+}
+
 // The same ID on every call, so a friend's booklet can be shown before it is stored.
 const defaultBookletId = userId => uuidv5(userId, DEFAULT_NAMESPACE);
 
@@ -119,7 +159,41 @@ function register(service) {
     if (!booklets.some(booklet => booklet.primaryOf)) {
       booklets.push({ ID: defaultBookletId(userId), name: DEFAULT_NAME, primaryOf: userId });
     }
-    return summarize(tx, userId, booklets);
+    const summaries = await summarize(tx, userId, booklets);
+    // Friends see visit times from the primary booklet only.
+    return own ? summaries
+      : summaries.map(row => row.isPrimary ? row : { ...row, firstVisitAt: null, lastVisitAt: null });
+  });
+
+  service.on('getFriendBookletStamps', async req => {
+    const tx = cds.tx(req);
+    const { userId, ID } = req.data;
+    const [friend] = userId ? await require('./community-safety').mutualFriendIds(req, [userId]) : [];
+    const primaryId = friend && ((await primaryBookletIds(tx, [friend])).get(friend) ?? defaultBookletId(friend));
+    const visible = friend && ID && (ID === primaryId
+      || await tx.run(SELECT.one.from(BOOKLETS).columns('ID').where({ ID, createdBy: friend })));
+    // The same answer for hidden and unknown booklets, so it does not reveal which ones exist.
+    if (!visible) return req.reject(404, 'Dieses Heft gibt es nicht mehr oder es ist für dich nicht sichtbar.');
+    const booklet = ID === primaryId ? { booklet_ID: null, or: { booklet_ID: ID } } : { booklet_ID: ID };
+    // Sorted by stamp: any other order could reveal when the stamps were collected.
+    const rows = await tx.run(SELECT.distinct.from(STAMPINGS).columns('stamp_ID')
+      .where({ createdBy: friend, stamp_ID: { '!=': null }, and: booklet }).orderBy('stamp_ID'));
+    return rows.map(row => row.stamp_ID);
+  });
+
+  // Everything besides the friends themselves that can join the hiking group.
+  service.on('getGroupBooklets', async req => {
+    const tx = cds.tx(req);
+    const owners = [req.user.id, ...await require('./community-safety').mutualFriendIds(req)];
+    const booklets = await tx.run(SELECT.from(BOOKLETS).columns('ID', 'name', 'createdBy')
+      .where({ createdBy: { in: owners }, primaryOf: null }).orderBy('createdAt', 'ID'));
+    if (!booklets.length) return [];
+    const stamps = await tx.run(SELECT.from('hwb.db.Stampboxes').columns('ID', 'number', 'stampType', 'catalogKey'));
+    const { keys, visitedByUser } = indexTourStampProgress(stamps,
+      await groupBookletVisits(booklets.map(booklet => GROUP_PREFIX + booklet.ID)));
+    const totalCount = new Set(keys.values()).size;
+    return booklets.map(({ ID, name, createdBy }) => ({ ID, name, ownerId: createdBy,
+      visitedCount: visitedByUser.get(GROUP_PREFIX + ID)?.size || 0, totalCount }));
   });
 
   service.on('createStampBooklet', async req => {
@@ -174,4 +248,4 @@ function register(service) {
   });
 }
 
-module.exports = { register, primaryVisits, primaryBookletIds, otherBookletVisitIds, mergeBooklets };
+module.exports = { register, resolveGroupMembers, visibleGroupMemberIds, groupBookletVisits, primaryVisits, primaryBookletIds, otherBookletVisitIds, mergeBooklets };

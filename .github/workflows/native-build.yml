@@ -17,9 +17,14 @@ on:
         description: Wait for EAS to finish (otherwise only queue builds)
         type: boolean
         default: true
+      play_closed_test:
+        description: Upload to Google Play closed testing (Alpha) (only main / android / production; always waits)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  checks: read
 
 concurrency:
   group: native-build-${{ github.ref }}-${{ inputs.profile }}-${{ inputs.platform }}
@@ -38,8 +43,26 @@ jobs:
       CI: '1'
       BUILD_PLATFORM: ${{ inputs.platform }}
       BUILD_PROFILE: ${{ inputs.profile }}
-      WAIT_FOR_BUILD: ${{ inputs.wait }}
+      WAIT_FOR_BUILD: ${{ inputs.wait || inputs.play_closed_test }}
+      PLAY_CLOSED_TEST: ${{ inputs.play_closed_test }}
     steps:
+      - name: Check Google Play upload conditions
+        if: inputs.play_closed_test
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$BUILD_PLATFORM" != android ] || [ "$BUILD_PROFILE" != production ]; then
+            echo '::error::Google Play upload requires branch main, platform android and profile production.'
+            exit 1
+          fi
+          # The Cloud Build trigger on main deploys the backend. Testers must not get the app first.
+          backend=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?app_id=10529" \
+            --jq '.check_runs[0].conclusion // "missing or still running"')
+          if [ "$backend" != success ]; then
+            echo "::error::Backend deployment (Google Cloud Build) for $GITHUB_SHA: $backend. Start again once it has succeeded."
+            exit 1
+          fi
       - name: Check Expo token
         working-directory: .
         env:
@@ -68,11 +91,16 @@ jobs:
           if [ "$WAIT_FOR_BUILD" = true ]; then
             wait_flag=--wait
           fi
+          submit_flags=()
+          if [ "$PLAY_CLOSED_TEST" = true ]; then
+            submit_flags=(--auto-submit-with-profile production)
+          fi
           eas build \
             --platform "$BUILD_PLATFORM" \
             --profile "$BUILD_PROFILE" \
             --non-interactive \
-            "$wait_flag"
+            "$wait_flag" \
+            "${submit_flags[@]}"
       - name: Build summary
         if: always()
         working-directory: .
@@ -85,6 +113,7 @@ jobs:
             echo "- Platform: $BUILD_PLATFORM"
             echo "- Commit: $GITHUB_SHA"
             echo "- Waited for EAS: $WAIT_FOR_BUILD"
+            echo "- Google Play closed testing upload: $PLAY_CLOSED_TEST"
             echo "- GitHub job result: $BUILD_RESULT"
             echo '- Build details, logs and installation links are printed by EAS in the Build on EAS step.'
             echo '- Without waiting, success only confirms that EAS accepted the build request.'

@@ -103,7 +103,7 @@ test('a failed feedback lookup acknowledges the saved visit without fabricating 
 test('friend-only confirmation keeps personal progress separate', async () => {
   await render(<StampingSuccessHost />);
   await act(() => publishStampingSuccess({ owner: 'alice', visitIds: [], eventId: 'group-1', friendVisitCount: 2 }));
-  await waitFor(() => expect(screen.getByText('2 Besuche für Freunde gespeichert.')).toBeTruthy());
+  await waitFor(() => expect(screen.getByText('2 Besuche für die Gruppe gespeichert.')).toBeTruthy());
   expect(fetchStampingFeedback).not.toHaveBeenCalled();
 });
 

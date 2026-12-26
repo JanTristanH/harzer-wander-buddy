@@ -2417,7 +2417,7 @@ function StampDetailContent() {
                         </>
                       ) : (
                         <Text style={styles.emptySectionText}>
-                          Wähle Freunde aus, um den gemeinsamen Fortschritt zu sehen.
+                          Wähle Freunde oder weitere Hefte aus, um den gemeinsamen Fortschritt zu sehen.
                         </Text>
                       )}
                     </SectionCard>

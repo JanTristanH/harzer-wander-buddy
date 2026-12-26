@@ -334,6 +334,7 @@ export default function FriendProfileScreen() {
                 },
               },
       booklets,
+      onBookletPress: (id) => router.push({ pathname: '/profile/booklets/[id]', params: { id, userId } } as never),
       latestVisits: data.latestVisits,
       latestVisitsEmptyText: 'Dieses Profil hat noch keine Besuche.',
       onVisitPress: (stampId) => router.push(`/stamps/${stampId}` as never),

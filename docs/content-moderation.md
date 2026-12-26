@@ -140,7 +140,7 @@ Die Moderationsfelder sind über OData nicht schreibbar: `Users` legt nur `ID`, 
 - **Erster Start:** Der Server verknüpft bestehende hochgeladene Profilbilder als freigegeben. Erst danach sind sie für andere wieder abrufbar. Kurz nach dem Start können fremde Profilbilder deshalb einmal nicht laden.
 - **Sichtbarkeit:** Hochgeladene Bilder, die kein aktuelles Profilbild sind (z. B. ältere Profilbilder), sind ab jetzt nur noch für ihre Eigentümer sichtbar.
 - **App-Versionen:** Ältere Apps senden weiterhin die volle Upload-URL. Der Server kanonisiert sie, und die Einreichung funktioniert unverändert.
-- **Entscheidungen per E-Mail:** Neue Tabelle `ModerationDecisions`, bestehende Tabellen bleiben unverändert. Ältere App-Versionen senden keine Begründung; Moderation und Ablehnung antworten dort mit HTTP 400 und dem Hinweis, die App zu aktualisieren. Freigaben funktionieren weiter. Nach dem Deployment `backend/hwb/util/secureCapDataApi.sql` ausführen und prüfen, damit die neue Tabelle nicht über die Supabase Data API lesbar ist.
+- **Entscheidungen per E-Mail:** Neue Tabelle `ModerationDecisions`, bestehende Tabellen bleiben unverändert. Ältere App-Versionen senden keine Begründung; Moderation und Ablehnung antworten dort mit HTTP 400 und dem Hinweis, die App zu aktualisieren. Freigaben funktionieren weiter. Das Backend sperrt die neue Tabelle beim Start selbst für die Supabase Data API ([automatische Absicherung](data-api-access-review.md)).
 - **Reihenfolge:** Erst das Backend, dann die neue App-Version ausliefern. Ein älteres Backend kennt die festen Avatar-IDs nicht.
 
 ## Offene Punkte
