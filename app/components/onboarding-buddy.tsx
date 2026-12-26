@@ -1,4 +1,5 @@
 import Feather from '@expo/vector-icons/Feather';
+import { Asset } from 'expo-asset';
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, Text, View, type ViewInstance } from 'react-native';
@@ -89,6 +90,14 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
   useEffect(() => {
     if (hero) return () => launchHandoff.heroGone();
   }, [hero]);
+
+  // On the web the animations are downloads; without this the previous step's bear stays until they arrive.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || hero || demo || reducedMotion) return;
+    const { telescope, onBenchWithLetter } = buddyIllustrations;
+    void Image.prefetch([telescope, onBenchWithLetter]
+      .map(({ animation }) => Asset.fromModule(animation).uri)).catch(() => {});
+  }, [demo, hero, reducedMotion]);
 
   const animated = icon === 'map-pin' || icon === 'compass' ? buddyIllustrations.telescope
     : icon === 'users' ? buddyIllustrations.onBenchWithLetter
