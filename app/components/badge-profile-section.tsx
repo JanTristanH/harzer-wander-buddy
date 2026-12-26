@@ -8,10 +8,13 @@ import type { BadgeAlbum } from '@/lib/badge-types';
 export function BadgeProfileSection({
   album,
   own,
+  userId,
   error,
 }: {
   album?: BadgeAlbum;
   own: boolean;
+  /** Owner of another profile; their badges open with an explanation of what they achieved. */
+  userId?: string;
   error?: unknown;
 }) {
   const router = useRouter();
@@ -89,7 +92,7 @@ export function BadgeProfileSection({
                   key={id}
                   accessibilityRole="button"
                   accessibilityLabel={`${entry?.name || 'Abzeichen'} ansehen`}
-                  onPress={() => router.push(`/profile/badges/${encodeURIComponent(id)}` as never)}
+                  onPress={() => router.push({ pathname: '/profile/badges/[id]', params: { id, ...(own ? {} : { userId }) } })}
                   style={{ flex: 1, minWidth: 0, alignItems: 'center', gap: 8 }}
                 >
                   {content}

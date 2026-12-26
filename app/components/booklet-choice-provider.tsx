@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PageButton } from '@/components/page-shell';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
-import { BuddyColors, Fonts, Layout } from '@/constants/theme';
+import { Fonts, Layout } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { createStampings, type StampBooklet, type Stampbox } from '@/lib/api';
 import { BookletChoiceContext, type BookletChoice } from '@/lib/booklet-choice';
 import { useOfflineVisits } from '@/lib/offline-visits';
@@ -94,6 +95,8 @@ export function BookletChoiceSheet({ booklets, stamps, onCancel, onConfirm }: {
   onCancel: () => void;
   onConfirm: (booklets: StampBooklet[]) => void;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [chosenIds, setChosenIds] = useState(() => booklets.filter((booklet) => booklet.isPrimary).map((booklet) => booklet.ID));
   const single = stamps.length === 1 ? stamps[0] : undefined;
@@ -128,7 +131,7 @@ export function BookletChoiceSheet({ booklets, stamps, onCancel, onConfirm }: {
                   onPress={() => setChosenIds((ids) => checked ? ids.filter((id) => id !== booklet.ID) : [...ids, booklet.ID])}
                   style={[styles.row, checked && styles.rowChecked]}>
                   <View style={[styles.box, checked && styles.boxChecked]}>
-                    {checked ? <Feather color={BuddyColors.onPrimary} name="check" size={14} /> : null}
+                    {checked ? <Feather color={colors.buddy.onPrimary} name="check" size={14} /> : null}
                   </View>
                   <View style={styles.rowBody}>
                     <Text style={styles.name}>{booklet.name}</Text>
@@ -147,26 +150,26 @@ export function BookletChoiceSheet({ booklets, stamps, onCancel, onConfirm }: {
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(46,58,46,0.35)' },
+const useStyles = themedStyles((colors) => ({
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(46, 58, 46, 0.35)' },
   sheet: {
     width: '100%', maxWidth: 560, maxHeight: '85%', alignSelf: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 22,
-    borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: BuddyColors.gradient[0],
+    borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: colors.buddy.gradient[0],
   },
-  title: { color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 24, lineHeight: 30 },
+  title: { color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 24, lineHeight: 30 },
   scroll: { flexGrow: 0 },
   list: { gap: 8 },
   row: {
     minHeight: Layout.touchTarget, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14,
-    borderWidth: 1, borderColor: BuddyColors.border, borderRadius: 18, backgroundColor: BuddyColors.card,
+    borderWidth: 1, borderColor: colors.buddy.border, borderRadius: 18, backgroundColor: colors.buddy.card,
   },
-  rowChecked: { backgroundColor: BuddyColors.selected, borderColor: BuddyColors.accent },
+  rowChecked: { backgroundColor: colors.buddy.selected, borderColor: colors.buddy.accent },
   rowBody: { flex: 1, gap: 2 },
   box: {
     width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 2,
-    borderColor: BuddyColors.inputBorderStrong, borderRadius: 7,
+    borderColor: colors.buddy.inputBorderStrong, borderRadius: 7,
   },
-  boxChecked: { borderColor: BuddyColors.accent, backgroundColor: BuddyColors.accent },
-  name: { color: BuddyColors.titleText, fontSize: 16, lineHeight: 20, fontWeight: '700' },
-  hint: { color: BuddyColors.hint, fontSize: 13, lineHeight: 18 },
-});
+  boxChecked: { borderColor: colors.buddy.accent, backgroundColor: colors.buddy.accent },
+  name: { color: colors.buddy.titleText, fontSize: 16, lineHeight: 20, fontWeight: '700' },
+  hint: { color: colors.buddy.hint, fontSize: 13, lineHeight: 18 },
+}));

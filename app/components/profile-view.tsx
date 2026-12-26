@@ -42,6 +42,7 @@ import { StampImage } from '@/components/stamp-image';
 import { useAuth } from '@/lib/auth';
 import type { HapticStrength } from '@/lib/haptics-preferences';
 import { buildAuthenticatedImageSource } from '@/lib/images';
+import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import type { ProfileVisitEntry, StampBooklet, Stampbox } from '@/lib/api';
 
 type HeaderAction =
@@ -258,14 +259,15 @@ function StampArtwork({
   imageUri?: string;
   style: StyleProp<ImageStyle>;
 }) {
-  const { accessToken } = useAuth();
+  const { accessToken, isOffline } = useAuth();
+  const offlineUri = useOfflineStampResolver(isOffline);
 
   if (imageUri) {
     return (
       <StampImage
         cachePolicy="disk"
         contentFit="cover"
-        source={buildAuthenticatedImageSource(imageUri, accessToken, { width: 128 })}
+        source={buildAuthenticatedImageSource(offlineUri(imageUri) ?? imageUri, accessToken, { width: 128 })}
         style={style}
       />
     );
@@ -613,13 +615,7 @@ export function ProfileView({
           {onBack && <View style={styles.headerActions}><BackButton onPress={onBack} /></View>}
           {data.headerAction?.type === 'back' ? (
             <View style={styles.headerActions}>
-              <Pressable
-                accessibilityLabel="Zurück"
-                accessibilityRole="button"
-                onPress={data.headerAction.onPress}
-                style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-                <Feather color="#1e2a1e" name="arrow-left" size={16} />
-              </Pressable>
+              <BackButton onPress={data.headerAction.onPress} />
               {children}
             </View>
           ) : null}
@@ -778,7 +774,7 @@ export function ProfileView({
         )}
 
         {activeTab === 'overview' && <>
-        <BadgeProfileSection album={badges.data} error={badges.error} own={data.mode === 'self'} />
+        <BadgeProfileSection album={badges.data} error={badges.error} own={data.mode === 'self'} userId={data.badgeUserId} />
         {data.achievements && data.achievements.length > 0 ? (
           <ProfileSection title="Erfolge & Meilensteine">
             <View style={styles.achievementRow}>
@@ -1204,15 +1200,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
-  },
-  backButton: {
-    width: Layout.touchTarget,
-    height: Layout.touchTarget,
-    borderRadius: 8,
-    backgroundColor: '#f0e9dd',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
   },
   headerBody: {
     flex: 1,

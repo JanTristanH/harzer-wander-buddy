@@ -1,4 +1,3 @@
-import Feather from '@expo/vector-icons/Feather';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -6,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 
 import { AdminGuard } from '@/components/admin-guard';
 import { AdminScreen } from '@/components/admin-screen';
+import { BackButton } from '@/components/page-shell';
 import { fetchAppAnnouncement, HttpStatusError, publishAppAnnouncement, withdrawAppAnnouncement } from '@/lib/api';
 import { androidStoreUrl, appAnnouncementKey, isAppVersion, type AppAnnouncementInput } from '@/lib/app-announcement';
 import { useAuth } from '@/lib/auth';
@@ -111,10 +111,7 @@ function AdminAnnouncements() {
   return (
     <AdminScreen>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
-          <Feather name="arrow-left" size={18} color="#2e6b4b" />
-          <Text style={styles.secondaryText}>Admin</Text>
-        </Pressable>
+        <BackButton onPress={() => router.back()} />
         <Text accessibilityRole="header" style={styles.title}>App-Mitteilungen</Text>
 
         <View style={styles.card}>
@@ -205,7 +202,6 @@ function ChoiceRow<T extends string>({ choices, selected, onSelect }: {
 
 const styles = StyleSheet.create({
   content: { alignSelf: 'center', width: '100%', maxWidth: 660, gap: 14, padding: 20, paddingBottom: 40 },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, alignSelf: 'flex-start' },
   title: { color: '#1e2a1e', fontSize: 28, fontWeight: '700' },
   card: { gap: 10, padding: 16, borderRadius: 18, backgroundColor: '#ffffff' },
   heading: { color: '#1e2a1e', fontSize: 18, fontWeight: '700' },

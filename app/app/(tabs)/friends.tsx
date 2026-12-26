@@ -21,6 +21,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { EmptyState } from '@/components/empty-state';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
 import { FriendsList } from '@/components/friends-list';
+import { CompanionBookletCard } from '@/components/more-booklets-entry';
 import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { FriendSearchModal } from '@/components/friend-search-modal';
@@ -154,7 +155,7 @@ export default function FriendsScreen() {
         }
 
         Alert.alert(
-          'Anfrage konnte nicht bestaetigt werden',
+          'Anfrage konnte nicht bestätigt werden',
           nextError instanceof Error ? nextError.message : 'Unknown error'
         );
       } finally {
@@ -173,7 +174,7 @@ export default function FriendsScreen() {
       });
     } catch (nextError) {
       Alert.alert(
-        'Teilen nicht moeglich',
+        'Teilen nicht möglich',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
     }
@@ -277,25 +278,28 @@ export default function FriendsScreen() {
               style={styles.pager}
               width={pager.width}
               pages={[
-                data && data.friends.length > 0 ? (
-                  <FriendsList
-                    items={data.friends.map((friend) => ({
-                      id: friend.id,
-                      image: friend.picture,
-                      name: friend.name,
-                      onPress: () => router.push(`/profile/${encodeURIComponent(friend.id)}` as never),
-                      subtitle: `${friend.visitedCount} Stempel • ${friend.completionPercent}%`,
-                    }))}
-                  />
-                ) : (
-                  <EmptyState
-                    title="Noch keine Freunde"
-                    body="Sobald du Freunde verbunden hast, erscheinen sie hier mit ihrem Fortschritt."
-                    ctaLabel="Freunde hinzufügen"
-                    image="waitingOnBench"
-                    onCtaPress={() => setIsSearchModalVisible(true)}
-                  />
-                ),
+                <React.Fragment key="friends">
+                  {data && data.friends.length > 0 ? (
+                    <FriendsList
+                      items={data.friends.map((friend) => ({
+                        id: friend.id,
+                        image: friend.picture,
+                        name: friend.name,
+                        onPress: () => router.push(`/profile/${encodeURIComponent(friend.id)}` as never),
+                        subtitle: `${friend.visitedCount} Stempel • ${friend.completionPercent}%`,
+                      }))}
+                    />
+                  ) : (
+                    <EmptyState
+                      title="Noch keine Freunde"
+                      body="Sobald du Freunde verbunden hast, erscheinen sie hier mit ihrem Fortschritt."
+                      ctaLabel="Freunde hinzufügen"
+                      image="waitingOnBench"
+                      onCtaPress={() => setIsSearchModalVisible(true)}
+                    />
+                  )}
+                  <CompanionBookletCard />
+                </React.Fragment>,
                 data && data.incomingRequests.length > 0 ? (
                   <FriendsList
                     items={data.incomingRequests.map((request) => ({
@@ -303,7 +307,7 @@ export default function FriendsScreen() {
                       image: request.picture,
                       name: request.name,
                       onPress: () => router.push(`/profile/${encodeURIComponent(request.userId)}` as never),
-                      subtitle: 'Moechte mit dir wandern',
+                      subtitle: 'Möchte mit dir wandern',
                       actionLabel: acceptingPendingRequestId === request.pendingRequestId ? '...' : 'Annehmen',
                       actionDisabled:
                         acceptingPendingRequestId === request.pendingRequestId || !canPerformWrites,

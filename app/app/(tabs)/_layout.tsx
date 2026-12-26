@@ -1,4 +1,4 @@
-import { Design } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
@@ -9,6 +9,7 @@ import { HapticTab } from '@/components/haptic-tab';
 import { FLOATING_BAR_MAX_WIDTH, getMapTabBarBottomMargin, getTabBarBottomMargin, webCenteredBar } from '@/lib/tab-bar-layout';
 
 export default function TabLayout() {
+  const { app } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const barWidth = Math.min(width - 32, FLOATING_BAR_MAX_WIDTH);
@@ -20,10 +21,10 @@ export default function TabLayout() {
         headerShown: false,
         tabBarButton: HapticTab,
         tabBarLabelPosition: 'below-icon',
-        tabBarActiveTintColor: Design.color.brand,
-        tabBarInactiveTintColor: Design.color.muted,
+        tabBarActiveTintColor: app.primary,
+        tabBarInactiveTintColor: app.textMuted,
         tabBarStyle: {
-          backgroundColor: Design.color.surface,
+          backgroundColor: app.surface,
           borderTopWidth: 0,
           height: 72,
           paddingTop: 6,
@@ -34,7 +35,7 @@ export default function TabLayout() {
           marginBottom: route.name === 'map' ? getMapTabBarBottomMargin(insets.bottom) : tabBarBottomMargin,
           borderRadius: 24,
           position: 'absolute',
-          shadowColor: '#141e14',
+          shadowColor: app.shadow,
           shadowOffset: { width: 0, height: 8 },
           shadowOpacity: 0.08,
           shadowRadius: 18,

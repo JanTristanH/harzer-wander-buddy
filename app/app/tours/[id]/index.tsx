@@ -59,6 +59,7 @@ import { confirmAction } from '@/lib/confirm-action';
 import { clearNewTourDraft, isNewTourDraft } from '@/lib/new-tour-drafts';
 import { StampImage } from '@/components/stamp-image';
 import { buildAuthenticatedImageSource } from '@/lib/images';
+import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { buildTourRouteSegments, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
 import { useHikingGroup } from '@/lib/hiking-group';
@@ -825,6 +826,7 @@ function resolveMapItemImageSource(
 function TourEditor() {
   const router = useRouter();
   const { accessToken, canPerformWrites, isOffline, logout } = useAuth();
+  const offlineUri = useOfflineStampResolver(isOffline);
   const claims = useIdTokenClaims<{ sub?: string }>();
   const { groupUserIds, selectedFriendIds } = useHikingGroup();
   const currentUserId = claims?.sub;
@@ -1226,8 +1228,11 @@ function TourEditor() {
     return resolveRouteOrderLabel(positions);
   }, [draftPoiStats.positionsById, selectedMapItem]);
   const selectedMapItemImageSource = useMemo<ExpoImageSource | null>(
-    () => resolveMapItemImageSource(selectedMapItem?.imageUrl, accessToken),
-    [accessToken, selectedMapItem?.imageUrl]
+    () => {
+      const imageUrl = selectedMapItem?.imageUrl;
+      return resolveMapItemImageSource(imageUrl && (offlineUri(imageUrl) ?? imageUrl), accessToken);
+    },
+    [accessToken, offlineUri, selectedMapItem?.imageUrl]
   );
   const routeLegMetricsByArrivalIndex = useMemo(
     () => buildLegMetricsByArrivalIndex(draftPoiIds, livePathEntries),
@@ -1839,7 +1844,7 @@ function TourEditor() {
       await Linking.openURL(url);
     } catch (nextError) {
       Alert.alert(
-        'Google Maps konnte nicht geoeffnet werden',
+        'Google Maps konnte nicht geöffnet werden',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
     }
@@ -1924,7 +1929,7 @@ function TourEditor() {
 
           if (nextError.status === 422) {
             setLastSaveErrorCode(422);
-            return failRouteSave('Route unvollstaendig berechenbar');
+            return failRouteSave('Route unvollständig berechenbar');
           }
 
           return failRouteSave(getReadableHttpErrorMessage(nextError) || 'Speichern fehlgeschlagen');
@@ -2231,13 +2236,13 @@ function TourEditor() {
 
   async function handleStartNavigation(item: TourMapItem) {
     if (!item.latitude || !item.longitude) {
-      Alert.alert('Navigation nicht moeglich', 'Diese Stempelstelle hat keine Koordinaten.');
+      Alert.alert('Navigation nicht möglich', 'Diese Stempelstelle hat keine Koordinaten.');
       return;
     }
 
     const url = buildGoogleMapsDirectionsUrl([`${item.latitude},${item.longitude}`]);
     if (!url) {
-      Alert.alert('Navigation nicht moeglich', 'Diese Stempelstelle hat keine gueltige Route.');
+      Alert.alert('Navigation nicht möglich', 'Diese Stempelstelle hat keine gültige Route.');
       return;
     }
 

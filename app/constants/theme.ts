@@ -1,10 +1,12 @@
 import { Platform } from 'react-native';
 
+import { DarkFill, DarkInk, DarkLine } from '@/constants/dark-colors';
+
 const tintColorLight = '#0a7ea4';
 const tintColorDark = '#189726';
 
-// Fixed palette used by the existing branded screens. Keep the adaptive
-// Colors below separate until those screens support dark mode end to end.
+// Light values. Screens read colors through useTheme()/themedStyles() so they follow the chosen
+// design; direct AppColors/BuddyColors access marks a screen that is not migrated and stays light.
 export const AppColors = {
   background: '#f5f3ee',
   surface: '#ffffff',
@@ -22,6 +24,9 @@ export const AppColors = {
   shadow: '#141e14',
   actionSurface: '#eef4ef',
   discoverySurface: '#fffaf0',
+  skeleton: '#E6E0D4',
+  skeletonMuted: '#ECE6DA',
+  skeletonStrong: '#DDD5C7',
 } as const;
 
 // Buddy design language from Design.md (onboarding). Used by page shells and
@@ -50,7 +55,96 @@ export const BuddyColors = {
   illustration: '#DFE7D4',
   error: '#8A2D1F',
   link: '#2F6B49',
+  cardTitle: '#263127',
+  label: '#36503C',
+  lockedText: '#445244',
+  dialog: '#FFFFFF',
+  backdrop: 'rgba(20, 30, 20, 0.58)',
 } as const;
+
+type Palette<T> = { readonly [K in keyof T]: T[K] extends string ? string : readonly [string, string, string] };
+
+// In the dark design actions are light green with dark text: the same `primary` has to stay
+// readable both as a button surface and as text or icon color on dark cards.
+const DarkAppColors: Palette<typeof AppColors> = {
+  background: '#171c18',
+  surface: '#232a24',
+  primary: '#8cc59b',
+  text: '#e8ede3',
+  textSecondary: '#d3dccf',
+  textMuted: '#a9b7a6',
+  primaryStrong: '#a8d8b4',
+  progressGradient: ['#1e4230', '#2e5f43', '#5c4f33'],
+  border: '#3a443c',
+  warning: '#dcc08a',
+  onPrimary: '#12241a',
+  subtle: '#2b342c',
+  shadow: '#000000',
+  actionSurface: '#2a352d',
+  discoverySurface: '#2b2a22',
+  skeleton: '#303830',
+  skeletonMuted: '#2a312b',
+  skeletonStrong: '#3a433b',
+};
+
+const DarkBuddyColors: Palette<typeof BuddyColors> = {
+  gradient: ['#1B211C', '#181E19', '#151A16'],
+  card: '#262E27E6',
+  tile: '#2A332BCC',
+  selected: '#34452F',
+  titleText: '#E8EDE3',
+  icon: '#9CCBA8',
+  backIcon: '#CFE0CF',
+  backSurface: '#2E3A2F',
+  primary: '#8CC59B',
+  onPrimary: '#12241A',
+  secondary: '#3B3A30',
+  onSecondary: '#ECE6D8',
+  body: '#B9C5B6',
+  hint: '#A9B5A5',
+  eyebrow: '#A9B5A5',
+  accent: '#8CC59B',
+  border: '#3A443C',
+  input: '#1C231D',
+  inputBorderStrong: '#76897A',
+  placeholder: '#94A192',
+  illustration: '#33402F',
+  error: '#F2A999',
+  link: '#9CD0AB',
+  cardTitle: '#E3E9DE',
+  label: '#C3D3C4',
+  lockedText: '#BDC9BA',
+  dialog: '#262E27',
+  backdrop: 'rgba(0, 0, 0, 0.66)',
+};
+
+export type ColorScheme = 'light' | 'dark';
+export type Theme = {
+  scheme: ColorScheme;
+  app: Palette<typeof AppColors>;
+  buddy: Palette<typeof BuddyColors>;
+  /** For inputs that keep the platform's own placeholder color in the light design. */
+  placeholder: string | undefined;
+  /** Text and icons: a light value and its dark counterpart from dark-colors.ts. */
+  ink: (light: keyof typeof DarkInk) => string;
+  /** Surfaces, see `ink`. */
+  fill: (light: keyof typeof DarkFill) => string;
+  /** Borders and dividers, see `ink`. */
+  line: (light: keyof typeof DarkLine) => string;
+};
+
+const same = (light: string) => light;
+
+export const Themes: Record<ColorScheme, Theme> = {
+  light: { scheme: 'light', app: AppColors, buddy: BuddyColors, placeholder: undefined, ink: same, fill: same, line: same },
+  dark: {
+    scheme: 'dark', app: DarkAppColors, buddy: DarkBuddyColors, placeholder: DarkBuddyColors.placeholder,
+    ink: (light) => DarkInk[light], fill: (light) => DarkFill[light], line: (light) => DarkLine[light],
+  },
+};
+
+/** Text, icons and bars on photos, dark overlays and the progress gradient; the same in both designs. */
+export const OnImage = '#f5f3ee';
 
 /** Matches the native splash background in app.json. */
 export const LaunchBackground = '#e8e7de';

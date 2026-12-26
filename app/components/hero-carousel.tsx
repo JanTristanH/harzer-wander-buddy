@@ -1,8 +1,10 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from 'expo-router/react-navigation';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Dimensions, Platform, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Dimensions, Platform, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 
-import { BuddyColors } from '@/constants/theme';
+import { Radii } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 
 export const HERO_AUTO_ADVANCE_MS = 8000;
 // Longest time an animated move may take before positions count as a swipe again.
@@ -11,8 +13,14 @@ const OWN_MOVE_MS = 1000;
 const SHADOW_SPACE = 20;
 // Browsers report no end of a scroll; moving the cards earlier would interrupt a swipe.
 const WEB_REST_MS = 100;
+// Height of the next card that shows above the current one.
+const STACK_EDGE = 8;
+const STACK_FADE_MS = 200;
+/** Bottom padding of a card that leaves room for the dots inside it. */
+export const HERO_DOTS_SPACE = 34;
 
-export type HeroSlide = { key: string; label: string; content: React.ReactNode };
+/** `tone` is the background of the card: green or white. */
+export type HeroSlide = { key: string; label: string; tone: 'dark' | 'light'; content: React.ReactNode };
 /** Lives in the screen: the carousel unmounts while searching or selecting. */
 export type HeroCarouselMemory = { index: number; isAutomatic: boolean };
 
@@ -20,7 +28,8 @@ export type HeroCarouselMemory = { index: number; isAutomatic: boolean };
  * Swipeable cards of equal height. They change on their own until the user picks one, and never
  * with reduced motion or a screen reader.
  *
- * Several cards form a circle: a copy of the last one precedes the first, and a copy of the first
+ * Several cards look like a stack: the edge of the next one shows above, the dots lie on the card.
+ * They form a circle: a copy of the last one precedes the first, and a copy of the first
  * one follows the last. Once a copy rests in view, the carousel jumps to the identical real card.
  * Pages count the copies, indexes do not.
  */
@@ -32,6 +41,7 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
   bleed: number;
   isVisible: () => boolean;
 }) {
+  const styles = useStyles();
   const scrollRef = useRef<ScrollViewInstance>(null);
   // Known before the first frame, so that the remembered card shows at once. The cards span the
   // window on phones; the layout corrects it beside a notch.
@@ -156,7 +166,8 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
   );
 
   return (
-    <View>
+    <View style={count > 1 && styles.stack}>
+      {count > 1 ? <StackEdge reducedMotion={reducedMotion} tone={slides[(current + 1) % count].tone} /> : null}
       <ScrollView
         // Pulling past a copy would show the empty space behind it.
         bounces={false}
@@ -194,14 +205,14 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
         {isCircle ? renderCopy(slides[0], 'after') : null}
       </ScrollView>
       {count > 1 ? (
-        <View style={styles.dots}>
+        <View pointerEvents="box-none" style={styles.dots}>
           {slides.map((slide, position) => (
             <Pressable
               accessibilityLabel={`${slide.label}, Karte ${position + 1} von ${count}`}
               accessibilityRole="button"
               accessibilityState={{ selected: position === current }}
               aria-current={position === current}
-              hitSlop={{ top: 8, bottom: 8 }}
+              hitSlop={{ top: 12, bottom: 8 }}
               key={slide.key}
               onPress={() => {
                 stopAutomatic();
@@ -209,11 +220,32 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
                 moveTo(position + 1, !reducedMotion);
               }}
               style={styles.dotTarget}>
-              <View style={[styles.dot, position === current && styles.dotActive]} />
+              <View style={[styles.dot, slides[current].tone === 'dark' && styles.dotOnDark, position === current && styles.dotActive]} />
             </Pressable>
           ))}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** The next card below the current one; decorative, the cards themselves scroll above it. */
+function StackEdge({ tone, reducedMotion }: { tone: HeroSlide['tone']; reducedMotion: boolean }) {
+  const colors = useTheme();
+  const styles = useStyles();
+  const dark = useRef(new Animated.Value(tone === 'dark' ? 1 : 0)).current;
+  useEffect(() => {
+    const animation = Animated.timing(dark, {
+      toValue: tone === 'dark' ? 1 : 0, duration: reducedMotion ? 0 : STACK_FADE_MS, useNativeDriver: Platform.OS !== 'web',
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [dark, reducedMotion, tone]);
+  return (
+    <View pointerEvents="none" style={styles.edge}>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: dark }]}>
+        <LinearGradient colors={colors.app.progressGradient} style={StyleSheet.absoluteFill} />
+      </Animated.View>
     </View>
   );
 }
@@ -239,14 +271,22 @@ function useScreenReader() {
   return enabled;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   scroll: { marginVertical: -SHADOW_SPACE },
   content: { paddingVertical: SHADOW_SPACE },
   // The web wraps every page in a snapping view, so stretching alone does not equal the heights.
   slide: { flexGrow: 1 },
   unmeasured: { width: '100%' },
-  dots: { flexDirection: 'row', justifyContent: 'center', marginTop: 4, marginBottom: -8 },
-  dotTarget: { minWidth: 44, height: 28, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: BuddyColors.eyebrow, opacity: 0.4 },
-  dotActive: { width: 22, backgroundColor: BuddyColors.primary, opacity: 1 },
-});
+  stack: { marginTop: STACK_EDGE },
+  edge: {
+    position: 'absolute', top: -STACK_EDGE, bottom: STACK_EDGE, left: 14, right: 14, overflow: 'hidden',
+    // Darker than the white card itself, which would hardly stand out against the page.
+    borderRadius: Radii.card, backgroundColor: colors.buddy.illustration,
+  },
+  // The first dot lines up with the text of the cards.
+  dots: { position: 'absolute', bottom: 8, left: 13, flexDirection: 'row' },
+  dotTarget: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.buddy.primary, opacity: 0.4 },
+  dotOnDark: { backgroundColor: '#ffffff', opacity: 0.5 },
+  dotActive: { width: 16, opacity: 1 },
+}));

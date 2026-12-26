@@ -387,7 +387,7 @@ test("autosave of an older guest proposal waits for the catalogue when no title 
   mockLoadingPoints = false;
   await screen.rerender(<AutomaticTourScreen />);
   await waitFor(() => expect(mockSave).toHaveBeenCalledWith(
-    expect.objectContaining({ name: "Runde · Am Brocken · 1,2 km" })
+    expect.objectContaining({ name: "Bärentour · Am Brocken" })
   ));
 });
 
@@ -492,7 +492,7 @@ test("saving stays on the screen, every proposal can be saved, and editing requi
   mockOffline = false;
   await screen.rerender(<AutomaticTourScreen />);
   expect(screen.getByLabelText("Vorheriger Vorschlag")).toBeDisabled();
-  const name = "Runde · Am Brocken · 1,2 km";
+  const name = "Bärentour · Am Brocken";
   expect(screen.getByText(name)).toBeTruthy();
   await fireEvent.press(screen.getByText("Als Tour speichern"));
   expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({ name }));

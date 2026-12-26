@@ -1,0 +1,88 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, render, screen } from '@testing-library/react-native';
+import { StyleSheet, Text } from 'react-native';
+
+import { DarkFill, DarkInk } from '@/constants/dark-colors';
+import { Themes, type Theme } from '@/constants/theme';
+import { ThemeContext, themedStyles, useChosenTheme } from '@/hooks/use-theme';
+import { setAppearancePreference } from '@/lib/appearance-preference';
+
+let mockSystem: 'light' | 'dark' = 'light';
+jest.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => mockSystem }));
+
+const useStyles = themedStyles(({ buddy }) => ({ text: { color: buddy.body } }));
+function Label() {
+  return <Text style={useStyles().text}>Text</Text>;
+}
+function App() {
+  return <ThemeContext.Provider value={useChosenTheme()}><Label /></ThemeContext.Provider>;
+}
+const color = () => StyleSheet.flatten(screen.getByText('Text').props.style).color;
+
+test('stays light in the dark system design until someone chooses otherwise', async () => {
+  mockSystem = 'dark';
+  await render(<App />);
+  expect(color()).toBe(Themes.light.buddy.body);
+
+  await act(() => setAppearancePreference('system'));
+  expect(color()).toBe(Themes.dark.buddy.body);
+  await act(() => setAppearancePreference('light'));
+  expect(color()).toBe(Themes.light.buddy.body);
+
+  mockSystem = 'light';
+  await act(() => setAppearancePreference('dark'));
+  expect(color()).toBe(Themes.dark.buddy.body);
+  expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('@hwb:appearance', 'dark');
+});
+
+type Rgb = [number, number, number];
+/** Blends a translucent #RRGGBBAA color over an opaque background. */
+function rgb(hex: string, over: Rgb = [0, 0, 0]): Rgb {
+  const channel = (index: number) => parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16);
+  const alpha = hex.length === 9 ? channel(3) / 255 : 1;
+  return [0, 1, 2].map((index) => channel(index) * alpha + over[index] * (1 - alpha)) as Rgb;
+}
+function luminance(value: Rgb) {
+  const [r, g, b] = value.map((channel) => {
+    const c = channel / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrast(front: string, back: Rgb) {
+  const [high, low] = [luminance(rgb(front)), luminance(back)].sort((a, b) => b - a);
+  return (high + 0.05) / (low + 0.05);
+}
+
+// WCAG 1.4.3: normal text needs 4.5:1 on every surface it appears on.
+test.each<[string, (theme: Theme) => [string[], string[]]]>([
+  ['Buddy text', ({ buddy }) => [
+    [buddy.titleText, buddy.cardTitle, buddy.body, buddy.hint, buddy.label, buddy.lockedText, buddy.link, buddy.icon, buddy.error, buddy.accent],
+    [buddy.gradient[0], buddy.card, buddy.tile, buddy.dialog],
+  ]],
+  ['input text', ({ buddy }) => [[buddy.titleText, buddy.placeholder], [buddy.input]]],
+  ['selected tile', ({ buddy }) => [[buddy.titleText, buddy.icon, buddy.body], [buddy.selected]]],
+  ['buttons', ({ buddy }) => [[buddy.onPrimary], [buddy.primary, buddy.error]]],
+  ['secondary button', ({ buddy }) => [[buddy.onSecondary], [buddy.secondary]]],
+  ['app text', ({ app }) => [
+    [app.text, app.textSecondary, app.textMuted, app.primary, app.primaryStrong, app.warning],
+    [app.background, app.surface, app.subtle, app.actionSurface, app.discoverySurface],
+  ]],
+  ['app buttons', ({ app }) => [[app.onPrimary, app.background], [app.primary]]],
+])('dark %s is readable', (_name, pick) => {
+  const [fronts, backs] = pick(Themes.dark);
+  const page = rgb(Themes.dark.buddy.gradient[0]);
+  for (const front of fronts) for (const back of backs) {
+    expect({ front, back, ok: contrast(front, rgb(back, page)) >= 4.5 }).toEqual({ front, back, ok: true });
+  }
+});
+
+test('every dark counterpart of a text color is readable on cards or on action buttons', () => {
+  // Light tracks and hands of the time dial, not text.
+  const drawings = ['#a4b5a0', '#c7d2c3'];
+  const card = rgb(DarkFill['#ffffff']);
+  const action = rgb(DarkFill['#2e6b4b']);
+  const unreadable = Object.entries(DarkInk).filter(([light, dark]) => !drawings.includes(light)
+    && contrast(dark, card) < 4.5 && contrast(dark, action) < 4.5);
+  expect(unreadable).toEqual([]);
+});

@@ -82,3 +82,9 @@ test('scrolling inside the list keeps the sheet open', async () => {
   await pullList(-200);
   expect(sheetHeight()).toBe(full);
 });
+
+// Android: https://github.com/react/react-native/issues/60018
+test('the summary keeps its native view while the sheet measures itself', async () => {
+  await openSheet();
+  expect(screen.getByTestId('tour-sheet-summary').props.collapsable).toBe(false);
+});

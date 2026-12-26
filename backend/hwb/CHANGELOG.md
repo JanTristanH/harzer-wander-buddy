@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.9.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.8.0...cap-v3.9.0) (2026-12-26)
+
+
+### Features
+
+* **app:** Bilder der Stempelstellen automatisch für unterwegs speichern ([#522](https://github.com/JanTristanH/harzer-wander-buddy/issues/522)) ([ac55a2a](https://github.com/JanTristanH/harzer-wander-buddy/commit/ac55a2a8804b07aca58c77bc31c8960465386af4))
+* **cap:** Bei kurzer Wanderzeit auch kürzere Runden vorschlagen ([#515](https://github.com/JanTristanH/harzer-wander-buddy/issues/515)) ([39cbe03](https://github.com/JanTristanH/harzer-wander-buddy/commit/39cbe031d672c983a080f90610bb45f5e9fda6bd))
+
+
+### Bug Fixes
+
+* **cap:** Tourenvorschläge ohne unnötige doppelte Stopps ([#505](https://github.com/JanTristanH/harzer-wander-buddy/issues/505)) ([14a8c03](https://github.com/JanTristanH/harzer-wander-buddy/commit/14a8c0396b8e071e75c72190660fbd3ae74efd29))
+
 ## [3.8.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.7.0...cap-v3.8.0) (2026-12-25)
 
 

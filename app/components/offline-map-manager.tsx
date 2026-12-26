@@ -1,9 +1,9 @@
 import Feather from '@expo/vector-icons/Feather';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { PageButton, PageCard } from '@/components/page-shell';
 import { MotionButton } from '@/components/ui/motion';
-import { BuddyColors } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { boundsAround, HARZ_TARGET, OFFLINE_MAP_AREAS, OFFLINE_MAP_MAX_ZOOM, offlineMapKey, packMaxZoom,
   type OfflineMapPack, type OfflineMapProgress, type OfflineMapTarget } from '@/lib/offline-maps';
 
@@ -15,6 +15,8 @@ export function OfflineMapManager({ children, packs, download, loading, offline,
   loading: boolean; offline: boolean; error: string | null; currentArea?: OfflineMapTarget;
   onDownload: (target: OfflineMapTarget) => void; onDelete: (pack: OfflineMapPack) => void; onCancel: () => void;
 }) {
+  const styles = useStyles();
+  const { buddy } = useTheme();
   const blocked = !!download || loading || offline;
   const progress = download?.progress;
   const saved = new Set(packs.map(offlineMapKey));
@@ -50,22 +52,22 @@ export function OfflineMapManager({ children, packs, download, loading, offline,
     {areas.length && !hasHarz ? <Text accessibilityRole="header" style={styles.heading}>Nur einen Bereich laden</Text> : null}
     {hasHarz ? null : areas.map(area => <MotionButton key={offlineMapKey(area)} accessibilityRole="button" disabled={blocked}
       onPress={() => onDownload(area)} style={[styles.area, blocked && styles.disabled]}>
-      <Feather color={BuddyColors.icon} name="download" size={18} />
+      <Feather color={buddy.icon} name="download" size={18} />
       <Text style={styles.areaLabel}>{area.name} herunterladen</Text>
     </MotionButton>)}
     <Text style={styles.note}>Ein Bereich ist etwa 10 × 10 km groß. Die Karten zeigen Wege, Wälder, Gewässer, Orte und Gipfel, aber keine Höhenlinien. Sie bleiben auf diesem Gerät.</Text>
     <Text style={styles.note}>© OpenStreetMap-Mitwirkende · OpenMapTiles · OpenFreeMap</Text>
   </View>;
 }
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ buddy }) => ({
   content: { gap: 16 },
-  heading: { fontSize: 17, lineHeight: 22, fontWeight: '700', color: BuddyColors.titleText },
-  body: { fontSize: 14, lineHeight: 21, color: BuddyColors.body },
-  note: { fontSize: 13, lineHeight: 20, color: BuddyColors.hint },
-  error: { color: BuddyColors.error, fontSize: 14, lineHeight: 21 },
+  heading: { fontSize: 17, lineHeight: 22, fontWeight: '700', color: buddy.titleText },
+  body: { fontSize: 14, lineHeight: 21, color: buddy.body },
+  note: { fontSize: 13, lineHeight: 20, color: buddy.hint },
+  error: { color: buddy.error, fontSize: 14, lineHeight: 21 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   rowButton: { flexGrow: 1 },
-  area: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, borderRadius: 18, backgroundColor: BuddyColors.tile, borderWidth: 2, borderColor: BuddyColors.border },
-  areaLabel: { color: BuddyColors.icon, fontWeight: '600', fontSize: 14, flexShrink: 1 },
+  area: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, borderRadius: 18, backgroundColor: buddy.tile, borderWidth: 2, borderColor: buddy.border },
+  areaLabel: { color: buddy.icon, fontWeight: '600', fontSize: 14, flexShrink: 1 },
   disabled: { opacity: 0.48 },
-});
+}));

@@ -1,21 +1,24 @@
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type ScrollViewInstance, type ViewInstance } from 'react-native';
+import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type ScrollViewInstance, type ViewInstance } from 'react-native';
+import { IconSwap } from '@/components/ui/feedback';
 import Svg, { Line, Polygon } from 'react-native-svg';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
+import { CompletionConfetti, useCompletionConfetti } from '@/components/completion-confetti';
 import { BuddyBackdrop, PageButton, PageShell } from '@/components/page-shell';
+import { StampSelectionCelebration } from '@/components/stamp-selection-feedback';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
-import { cropPass, loadImagePicker, readMarkedPhoto, readPhoto, readUprightPhoto, rotatePhoto } from '@/lib/booklet-photo';
+import { cropPass, loadImagePicker, readMarkedPhoto, readPageNumber, readPhoto, readUprightPhoto, rotatePhoto } from '@/lib/booklet-photo';
 import { useAuth } from '@/lib/auth';
 import { createStampings, type StampBooklet, type Stampbox, type VisitStamping } from '@/lib/api';
 import { useAuthorizedRequest, useBookletVisitsQuery, useStampsOverviewQuery } from '@/lib/queries';
 import {
   bookletPage, bookletSpread, columns, detectInk, editCapture, gridLines, indexBookletStamps, nearestCorner, nextFirst,
-  pageProjection, passGrids, passSpread, rows,
-  scanPages, selectedStamps, turnPoints, validCorners, validPass, type Capture, type PhotoPixels, type Point, type ScanPage,
+  pageProjection, pageStarts, passGrids, passSpread, renumberPage, rows,
+  scanPages, selectedStamps, turnPoints, validCorners, updateCapture, validPass, type Capture, type PhotoPixels, type Point, type ScanPage,
 } from '@/lib/booklet-scan';
 
 function Action({ label, onPress, disabled, secondary }: {
@@ -105,40 +108,68 @@ function CornerCanvas({ uri, aspect, points, grids, label, onChange, onDrag }: {
   </View>;
 }
 
-function PageGrid({ page, stamps, saved, onChange }: {
+const pageRange = (first: number) => `${first}–${Math.min(222, first + 11)}`;
+
+function PageGrid({ page, stamps, saved, onChange, onPageChange }: {
   page: ScanPage; stamps: ReadonlyMap<number, Stampbox>; saved: string[]; onChange: (ink: boolean[]) => void;
+  onPageChange: (first: number) => void;
 }) {
+  const [choosing, setChoosing] = useState(false);
+  // The grid takes the height left on the screen, so a correct page needs no scrolling.
+  const [space, setSpace] = useState<{ width: number; height: number }>();
+  const { fontScale } = useWindowDimensions();
+  const width = space && Math.min(space.width, space.height * columns / rows);
+  // The right side of a spread cannot be the first page of the booklet.
+  const starts = pageStarts.filter(first => first >= page.first - Number(page.source.first) + 1);
   const project = pageProjection(page.corners);
   const fields = bookletPage(stamps, page.first);
   return <>
-    <View style={styles.header}>
-      <Text style={[styles.grow, styles.label]}>Nr. {page.first}–{Math.min(222, page.first + 11)}</Text>
+    <View style={[styles.header, styles.wrap]}>
+      <Text style={styles.label}>Nr. {pageRange(page.first)}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Andere Seite wählen" accessibilityState={{ expanded: choosing }}
+        onPress={() => setChoosing(!choosing)} style={styles.expand}>
+        <Text style={styles.link}>Seite ändern</Text>
+        <IconSwap name={choosing ? 'chevron-up' : 'chevron-down'} size={18} color="#315b43" />
+      </Pressable>
       {[true, false].map(value => <Pressable key={String(value)} accessibilityRole="button"
         onPress={() => onChange(page.ink.map(() => value))}>
         <Text style={styles.link}>{value ? 'Alle' : 'Keine'}</Text>
       </Pressable>)}
     </View>
-    <View style={styles.grid}>
-      {fields.map((s, i) => {
-        const known = s && (s.hasVisited || saved.includes(s.ID));
-        const active = s && !known && page.ink[i];
-        const u = (i % columns + 0.5) / columns;
-        const v = (Math.floor(i / columns) + 0.5) / rows;
-        const center = project(u, v);
-        const dx = project(u + 0.5 / columns, v).x - project(u - 0.5 / columns, v).x;
-        const dy = project(u, v + 0.5 / rows).y - project(u, v - 0.5 / rows).y;
-        return <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: !!active }}
-          accessibilityLabel={s ? `${s.number} ${s.name}${known ? ', schon da' : ''}` : 'Nicht verfügbar'}
-          disabled={!s || known} style={styles.field}
-          onPress={() => onChange(page.ink.map((value, j) => i === j ? !value : value))}>
-          {s && <Image source={{ uri: page.uri }} resizeMode="stretch" style={{
-            position: 'absolute', width: `${100 / dx}%`, height: `${100 / dy}%`,
-            left: `${50 - center.x * 100 / dx}%`, top: `${50 - center.y * 100 / dy}%`,
-          }} />}
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, active && styles.active, known && styles.known]} />
-          <Text style={[styles.tag, active && styles.checked]}>{s ? `${active ? '✓ ' : ''}${s.number}${known ? ' · Schon da' : ''}` : '–'}</Text>
-        </Pressable>;
-      })}
+    {choosing && <>
+      <Text style={styles.copy}>Welche Nummern stehen auf dieser Seite? Deine Auswahl bleibt auf den Feldern.</Text>
+      <View style={styles.starts}>
+        {starts.map(first => <Pressable key={first} accessibilityRole="button" accessibilityLabel={`Nr. ${pageRange(first)}`}
+          accessibilityState={{ selected: first === page.first }} style={[styles.start, first === page.first && styles.startActive]}
+          onPress={() => { setChoosing(false); if (first !== page.first) onPageChange(first); }}>
+          <Text style={styles.startLabel}>{pageRange(first)}</Text>
+        </Pressable>)}
+      </View>
+    </>}
+    <View style={[styles.gridSpace, { minHeight: 240 * Math.max(1, fontScale) }, space && { maxHeight: space.width * rows / columns }]}
+      onLayout={e => setSpace(e.nativeEvent.layout)}>
+      <View style={[styles.grid, width ? { width } : styles.unmeasured]}>
+        {fields.map((s, i) => {
+          const known = s && (s.hasVisited || saved.includes(s.ID));
+          const active = s && !known && page.ink[i];
+          const u = (i % columns + 0.5) / columns;
+          const v = (Math.floor(i / columns) + 0.5) / rows;
+          const center = project(u, v);
+          const dx = project(u + 0.5 / columns, v).x - project(u - 0.5 / columns, v).x;
+          const dy = project(u, v + 0.5 / rows).y - project(u, v - 0.5 / rows).y;
+          return <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: !!active }}
+            accessibilityLabel={s ? `${s.number} ${s.name}${known ? ', schon da' : ''}` : 'Nicht verfügbar'}
+            disabled={!s || known} style={styles.field}
+            onPress={() => onChange(page.ink.map((value, j) => i === j ? !value : value))}>
+            {s && <Image source={{ uri: page.uri }} resizeMode="stretch" style={{
+              position: 'absolute', width: `${100 / dx}%`, height: `${100 / dy}%`,
+              left: `${50 - center.x * 100 / dx}%`, top: `${50 - center.y * 100 / dy}%`,
+            }} />}
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, active && styles.active, known && styles.known]} />
+            <Text style={[styles.tag, active && styles.checked]}>{s ? `${active ? '✓ ' : ''}${s.number}${known ? ' · Schon da' : ''}` : '–'}</Text>
+          </Pressable>;
+        })}
+      </View>
     </View>
   </>;
 }
@@ -262,16 +293,16 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     }
   }
 
-  async function analyze() {
+  async function analyze(items = batch, kept = pages, target = 0) {
     const results: ScanPage[] = [];
     let number = 0;
     setMessage('');
-    let current = batch;
+    let current = items;
     try {
       for (let i = 0; i < current.length; i++) {
         let capture = current[i];
         number = i + 1;
-        const previous = pages.filter(item => item.source === capture);
+        const previous = kept.filter(item => item.source === capture);
         if (previous.length) {
           results.push(...previous);
           continue;
@@ -287,15 +318,25 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           const spread = photo.corners ? passSpread(photo.corners, photo.pixels.width / photo.pixels.height)
             : bookletSpread(photo.pixels) || (photo.turns % 2 ? !capture.spread : capture.spread);
           if (spread !== capture.spread) {
-            current = editCapture(current, i, { spread, auto: false });
+            current = updateCapture(current, i, { spread, auto: false });
             capture = current[i];
           }
         }
-        results.push(...scanPages(capture, photo.pixels, photo.uri, photo.corners));
+        let scanned = scanPages(capture, photo.pixels, photo.uri, photo.corners);
+        if (!capture.numbered) {
+          // An unread number keeps the counted one, which the review asks to compare.
+          const first = await readPageNumber(capture.uri, photo.turns, scanned).catch(() => null);
+          if (first) {
+            current = updateCapture(current, i, { first: String(first), numbered: true });
+            capture = current[i];
+            scanned = scanPages(capture, photo.pixels, photo.uri, photo.corners);
+          }
+        }
+        results.push(...scanned);
       }
       setBatch(current);
       setPages(results);
-      go(0);
+      go(target);
     } catch {
       setMessage(`Foto ${number} konnte nicht gelesen werden. Entferne es oder nimm es erneut auf.`);
     } finally {
@@ -305,6 +346,16 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
 
   function updatePage(changes: Partial<ScanPage>) {
     setPages(items => items.map((item, i) => i === index ? { ...item, ...changes } : item));
+  }
+
+  function changePage(first: number) {
+    const next = renumberPage(batch, pages, page, first);
+    if (next.pages.length !== pages.length) {
+      void analyze(next.batch, next.pages, index);
+      return;
+    }
+    setBatch(next.batch);
+    setPages(next.pages);
   }
 
   async function align(corners: Point[]) {
@@ -436,22 +487,15 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     }
   }
 
-  if (finished) {
-    const summary = saved.length === 0 ? 'Alle ausgewählten Stempel waren schon in deiner Liste.'
-      : saved.length === 1 ? '1 neuer Stempel wurde gespeichert.'
-        : `${saved.length} neue Stempel wurden gespeichert.`;
-    return <Modal visible onRequestClose={onClose} animationType="slide">
-      <PageShell eyebrow={booklet?.name ?? 'Stempelheft'} title={saved.length ? 'Stempel gespeichert' : 'Schon gesammelt'}
-        subtitle={summary} onBack={onClose} maxWidth={520}>
-        <PageButton label={booklet ? 'Zum Heft' : 'Zur Stempelliste'} onPress={onClose} variant="primary" />
-      </PageShell>
-    </Modal>;
-  }
+  // The same modal as below, so the review turns into this page instead of closing first.
+  if (finished) return <Modal visible onRequestClose={onClose} animationType="slide">
+    <FinishedPage count={saved.length} booklet={booklet} onClose={onClose} />
+  </Modal>;
 
   return <Modal visible onRequestClose={() => { if (!busy) onClose(); }} animationType="slide">
     <SafeAreaView style={styles.screen}>
       <BuddyBackdrop />
-      <KeyboardScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" scrollEnabled={!dragging}>
+      <KeyboardScrollView ref={scroll} contentContainerStyle={[styles.content, page && !points && styles.review]} keyboardShouldPersistTaps="handled" scrollEnabled={!dragging}>
         <View style={styles.header}>
           <Text style={styles.title}>{collecting ? 'Stempelheft erfassen' : page ? `Seite ${index + 1} von ${pages.length}` : 'Auswahl prüfen'}</Text>
           {data && page && !points ? <Pressable accessibilityRole="button" disabled={!!busy} onPress={() => go(pages.length)} hitSlop={8}>
@@ -466,8 +510,8 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           <Action label={batch.length ? 'Weiteres Foto aufnehmen' : 'Foto aufnehmen'} secondary={batch.length > 0} onPress={() => capture(false)} />
           <Action label="Fotos auswählen" secondary onPress={() => capture(true)} />
           {batch.length > 0 && <>
-            <Text style={styles.label}>Prüfe die erste Stempelnummer oben links</Text>
-            <Text style={styles.copy}>Wir zählen pro Einzelseite 12 Stempel weiter, pro Doppelseite 24. Tippe auf das Foto zum Vergrößern oder auf den Seitentyp zum Ändern. Liegt das Raster daneben, setze die vier Ecken des Passes.</Text>
+            <Text style={styles.label}>Erste Stempelnummer oben links</Text>
+            <Text style={styles.copy}>Beim Auswerten lesen wir sie aus dem Foto. Trägst du sie selbst ein, gilt deine Nummer. Tippe auf das Foto zum Vergrößern oder auf den Seitentyp zum Ändern. Liegt das Raster daneben, setze die vier Ecken des Passes.</Text>
             {batch.map((item, i) => <View key={i} style={styles.header}>
               <View>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} vergrößern`} onPress={() => setPreview(i)}>
@@ -490,7 +534,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
               </View>
               <TextInput accessibilityLabel={`Erste Nummer Foto ${i + 1}`} style={styles.input} value={item.first}
                 keyboardType="number-pad" maxLength={3} selectTextOnFocus placeholder="Nr."
-                onChangeText={first => setBatch(editCapture(batch, i, { first }))} />
+                onChangeText={first => setBatch(editCapture(batch, i, { first, numbered: true }))} />
               <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} entfernen`} hitSlop={6}
                 onPress={() => setBatch(batch.filter((_, j) => i !== j))}><Text style={styles.remove}>×</Text></Pressable>
             </View>)}
@@ -507,10 +551,13 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           <Action label="Neu beginnen" secondary disabled={!points.length} onPress={() => setPoints([])} />
           <Action label="Abbrechen" secondary onPress={() => { setPoints(null); setMessage(''); }} />
         </> : page ? <>
-          <Text style={styles.copy}>Tippe auf Felder, um die Auswahl zu ändern. Prüfe bei schrägen Fotos die Zuordnung.</Text>
-          <PageGrid page={page} stamps={stamps} saved={saved} onChange={ink => updatePage({ ink })} />
-          <Pressable accessibilityRole="button" onPress={() => setPoints(page.corners)}><Text style={styles.link}>Raster ausrichten</Text></Pressable>
-          <Text style={styles.copy}>{selected.length} neue Stempel im Stapel</Text>
+          <Text style={styles.copy}>{page.source.numbered ? 'Stimmt alles? Tippe auf Felder zum Ändern.'
+            : 'Die Nummern waren im Foto nicht lesbar. Bitte prüfe, ob sie zu deinem Heft passen.'}</Text>
+          <PageGrid key={index} page={page} stamps={stamps} saved={saved} onChange={ink => updatePage({ ink })} onPageChange={changePage} />
+          <View style={styles.header}>
+            <Pressable accessibilityRole="button" onPress={() => setPoints(page.corners)}><Text style={styles.link}>Raster ausrichten</Text></Pressable>
+            <Text style={[styles.hint, styles.count]}>{selected.length} neue Stempel im Stapel</Text>
+          </View>
         </> : <>
           <Text style={styles.copy}>Prüfe die Zuordnung vor dem Speichern. Doppelte und bereits gesammelte Stempel werden übersprungen.</Text>
           {pages.map((item, i) => <Pressable key={i} accessibilityRole="button" onPress={() => { go(i); setEditing(true); }} style={styles.summary}>
@@ -522,7 +569,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
         </>}
       </KeyboardScrollView>
       {!busy && !points && batch.length > 0 && <View style={styles.footer}>
-        {collecting ? <Action disabled={!ready} label={`${batch.length} ${batch.length === 1 ? 'Foto' : 'Fotos'} auswerten`} onPress={analyze} /> :
+        {collecting ? <Action disabled={!ready} label={`${batch.length} ${batch.length === 1 ? 'Foto' : 'Fotos'} auswerten`} onPress={() => { void analyze(); }} /> :
           <View style={styles.header}>
             <Pressable accessibilityRole="button" onPress={() => { setEditing(false); go(index - 1); }}><Text style={styles.link}>{index === 0 ? 'Fotos' : 'Zurück'}</Text></Pressable>
             <View style={styles.grow}>
@@ -583,6 +630,22 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   </Modal>;
 }
 
+/** Confirms the saved stamps with the celebration of the stamp list and confetti across the page. */
+function FinishedPage({ count, booklet, onClose }: { count: number; booklet?: Pick<StampBooklet, 'name'>; onClose: () => void }) {
+  const { isVisible, play, progress } = useCompletionConfetti();
+  const summary = count === 0 ? 'Alle ausgewählten Stempel waren schon in deiner Liste.'
+    : count === 1 ? '1 neuer Stempel wurde gespeichert.'
+      : `${count} neue Stempel wurden gespeichert.`;
+  return <>
+    <PageShell eyebrow={booklet?.name ?? 'Stempelheft'} title={count ? 'Stempel gespeichert' : 'Schon gesammelt'}
+      subtitle={summary} onBack={onClose} maxWidth={520}>
+      {count > 0 && <View style={styles.celebration}><StampSelectionCelebration count={count} newStamps onSeal={play} /></View>}
+      <PageButton label={booklet ? 'Zum Heft' : 'Zur Stempelliste'} onPress={onClose} variant="primary" />
+    </PageShell>
+    <CompletionConfetti progress={progress} visible={isVisible} />
+  </>;
+}
+
 function StampList({ items }: { items: Stampbox[] }) {
   if (!items.length) return <Text style={styles.copy}>Keine neuen Stempel</Text>;
   return <View>
@@ -595,6 +658,7 @@ function StampList({ items }: { items: Stampbox[] }) {
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
+  celebration: { height: 260 },
   footer: { width: '100%', maxWidth: 520, alignSelf: 'center', padding: 14, borderTopWidth: 1, borderColor: '#d9dfd4' },
   secondary: { backgroundColor: '#e2ecdf' },
   turn: { textAlign: 'center', color: '#315b43', paddingVertical: 12, fontWeight: '600' },
@@ -619,7 +683,21 @@ const styles = StyleSheet.create({
   number: { minWidth: 32, color: '#183d2b', fontWeight: '700', fontSize: 16, lineHeight: 23, fontVariant: ['tabular-nums'] },
   hint: { color: '#697361', fontSize: 13, lineHeight: 20 },
   input: { borderWidth: 1, borderColor: '#789683', borderRadius: 12, padding: 10, width: 62, backgroundColor: 'white', fontSize: 18 },
-  grid: { aspectRatio: columns / rows, width: '100%', flexDirection: 'row', flexWrap: 'wrap' },
+  starts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  start: {
+    minHeight: 48, width: '22.5%', borderRadius: 12, borderWidth: 1, borderColor: '#789683',
+    backgroundColor: 'white', alignItems: 'center', justifyContent: 'center',
+  },
+  startActive: { backgroundColor: '#e2ecdf', borderColor: '#165735', borderWidth: 2 },
+  startLabel: { color: '#183d2b', fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  review: { flexGrow: 1, paddingVertical: 12, gap: 8 },
+  wrap: { flexWrap: 'wrap', rowGap: 0 },
+  expand: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  count: { flex: 1, textAlign: 'right' },
+  gridSpace: { flexGrow: 1, flexShrink: 0, flexBasis: 0, alignItems: 'center' },
+  unmeasured: { width: 180, opacity: 0 },
+  // Out of the flow, so its own size never keeps the space from shrinking.
+  grid: { position: 'absolute', aspectRatio: columns / rows, flexDirection: 'row', flexWrap: 'wrap' },
   field: { overflow: 'hidden', backgroundColor: '#e8e8de', width: '33.3333%', height: '25%', borderWidth: 1, borderColor: '#5558', alignItems: 'flex-start' },
   active: { backgroundColor: '#2d855d30', borderColor: '#165735', borderWidth: 3 },
   tag: { backgroundColor: 'white', padding: 3, fontWeight: '600', fontSize: 12 },

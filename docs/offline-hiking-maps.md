@@ -2,11 +2,29 @@
 
 Die Apps für Android und iOS zeigen heruntergeladene Karten direkt in der Hauptkarte, auf Tourkarten und in der kleinen Karte einer Stempelstelle. Eine eigene Offline-Ansicht gibt es nicht. Verwaltet werden die Karten unter „Offline-Karten“ (Kartenansicht oder Profil): laden, Fortschritt, abbrechen, aktualisieren, löschen.
 
+## Kartenansicht wählen
+
+Auf der Hauptkarte öffnet das Ebenen-Symbol neben „Filter“ die Auswahl. Sie wirkt sofort, bleibt auf dem Gerät gespeichert und gilt nur für die Hauptkarte. Tourkarten und die kleine Karte einer Stempelstelle zeigen weiter die Standardkarte oder ohne Netz die Offline-Karte.
+
+| Ansicht | Android | iOS | Web |
+| --- | --- | --- | --- |
+| Standard | Google Maps | Apple Maps | OpenFreeMap / OpenStreetMap in vier Stilen |
+| Satellit (mit Orts- und Straßennamen) | Google Maps `hybrid` | Apple Maps `hybrid` | nicht verfügbar |
+| Gelände (Relief und Höhenlinien) | Google Maps `terrain` | nicht verfügbar | nicht verfügbar |
+| Offline-Karte | gespeicherte Karte | gespeicherte Karte | nicht verfügbar |
+
+- Googles Geländekarte zeigt Höhenlinien nur in mittleren Zoomstufen. Nah herangezoomt bleibt die Schattierung (geprüft am 26.12.2026).
+- Apple Maps hat keinen Geländetyp. `react-native-maps` würde bei `terrain` auf iOS ohne Hinweis die Standardkarte zeigen, deshalb fehlt der Eintrag dort.
+- Im Web gilt dieselbe Einstellung wie unter „Profil → Erweiterte Einstellungen → Kartenstil“, also auch für Tourkarten.
+- **Auswahl und Automatik:** Gespeichert wird nur, was jemand antippt (`lib/map-view-preference.ts`). Ohne Netz springt eine gespeicherte Karte ein; danach kehrt die gewählte Ansicht zurück. Eine bewusst gewählte Offline-Karte bleibt auch mit Internet.
+- Ohne gespeicherte Karte führt „Offline-Karte“ zum Download. Satellit und Gelände sind ohne Netz gesperrt und begründet.
+- Wird die letzte Karte gelöscht, erscheint wieder Standard. Nach einem neuen Download gilt die Auswahl „Offline-Karte“ weiter.
+
 ## Wann die Offline-Karte erscheint
 
 | Zustand | Karte |
 | --- | --- |
-| Internet erreichbar | Google Maps (Android) oder Apple Maps (iOS), unverändert |
+| Internet erreichbar | Gewählte Ansicht, ab Werk Google Maps (Android) oder Apple Maps (iOS) |
 | Kein Internet, mindestens eine Karte gespeichert | Gespeicherte Kacheln, gezeichnet mit MapLibre |
 | Kein Internet, Ausschnitt nicht gespeichert | Graue Fläche, Marker und Hinweis |
 | Kein Internet, keine Karte gespeichert | Google/Apple mit Hinweis |
@@ -43,9 +61,16 @@ Die Quellenangabe (OpenStreetMap, OpenMapTiles, OpenFreeMap) steht sichtbar auf 
 
 - Ortssuche, neue Routen und das Bearbeiten von Touren brauchen Internet.
 - Eine Tour ist nur verfügbar, wenn sie in den letzten 14 Tagen geladen wurde.
-- Höhenlinien und Satellitenbilder sind nicht enthalten.
+- Höhenlinien und Satellitenbilder sind in den gespeicherten Karten nicht enthalten.
 - VoiceOver und TalkBack erreichen einzelne Marker auf der Offline-Karte nicht. Die Punkte lassen sich über die Kartensuche auswählen.
 - Tragen in einer Gruppe viele Marker eigene Nummern, erscheinen sie bei dichter Lage erst beim Hineinzoomen.
+
+## Prüfung der Kartenansicht am 26. Dezember 2026
+
+- **Android 15 (Preview-APK, Emulator mit Hardware-Grafik), angemeldet:** alle vier Ansichten, Neustart und Flugmodus. Ausschnitt, ausgewählter Marker, Filter und eigener Standort blieben erhalten.
+- **iPhone 17 (Simulator, iOS 27.2, Release-Bundle), ohne Anmeldung:** Standard, Satellit, Offline-Karte und Neustart. Den Netzverlust gab das Test-Bundle vor.
+- **Standort auf Android:** In jeder Ansicht fragt die App nur bei sichtbarer Karte Positionen ab. Nach dem Wechsel zum Profil, auch nach Ab- und Wiederanmeldung, und im Hintergrund war laut `dumpsys location` und Play-Diensten keine Anfrage mehr aktiv.
+- **Offen:** echte Geräte.
 
 ## Prüfung am 22. Dezember 2026
 
@@ -57,11 +82,19 @@ Die Quellenangabe (OpenStreetMap, OpenMapTiles, OpenFreeMap) steht sichtbar auf 
 
 ## Stempelbilder (iOS und Android)
 
-Nach dem ersten erfolgreichen Kartendownload bietet „Offline-Karten“ die öffentlichen Titelbilder einmal pro Gerät an. „Nein, danke“ schließt das Angebot. Die Verwaltung bleibt auch ohne Karte erreichbar. Bilder und Karten haben getrennte Fortschrittsanzeigen, Abbrüche und Löschaktionen.
+Die Titelbilder der Stempelstellen 1 bis 222 lädt die App von selbst (`lib/stamp-image-download.ts`):
+
+- **Umfang:** 222 Bilder, 2.799.148 Byte (rund 2,8 MB), im Mittel 12,6 kB. Gemessen am 26. Dezember 2026 an den ausgelieferten 256-px-Vorschauen der Website, ohne HTTP-Overhead.
+- **Start:** acht Sekunden, nachdem der Katalog vorliegt und die App im Vordergrund ist. Ein Bild nach dem anderen.
+- **Netz:** nur ohne mobile Daten und ohne andere getaktete Verbindung (NetInfo `isConnectionExpensive`). Ein unbekannter Zustand zählt als getaktet.
+- **Unterbrechung:** Netzwechsel, Hintergrund und drei Fehler in Folge beenden den Lauf ohne Meldung. Der nächste ergänzt nur fehlende Bilder. „Abbrechen“ gilt bis zum nächsten App-Start.
+- **Löschen:** schaltet das automatische Laden dauerhaft aus, ein Download von Hand wieder ein.
+
+Sonderstempel und der Download über mobile Daten bleiben eine Aktion von Hand. Nach dem ersten erfolgreichen Kartendownload bietet „Offline-Karten“ die öffentlichen Titelbilder einmal pro Gerät an. „Nein, danke“ schließt das Angebot. Die Verwaltung bleibt auch ohne Karte erreichbar. Bilder und Karten haben getrennte Fortschrittsanzeigen, Abbrüche und Löschaktionen.
 
 Ein gemeinsames Paket umfasst die eindeutigen Titelbilder aller aktuell gültigen Stempelstellen mit Website-Vorschau. Das vermeidet doppelte Downloads bei überlappenden Ausschnitten und deckt die ganze Liste ab. Messung mit dem Website-Generator (Stand a9fb0e8, Sharp, 256 px, WebP-Qualität 75) über alle 276 Quelldateien: 3.385.886 statt 81.579.079 Byte. Die Schätzung rechnet mit rund 12,3 kB pro fehlendem Bild, ohne HTTP-Overhead. Katalogumfang und Dateigrößen variieren. Der belegte Speicher zeigt die tatsächlichen Bildbytes.
 
 - Nur Website-Titelbilder, keine Anhänge, zusätzlichen Galeriefotos oder Nutzerfotos. Der Katalog enthält den Bildnachweis auch für erstmals offline geöffnete Details. Online stehen die normalen Auflösungen zur Verfügung.
 - Der normale Disk-Cache von expo-image kann verdrängt werden. Explizit geladene Vorschauen liegen deshalb wie die Karten im Dokumentverzeichnis. Sie sind öffentlich und bleiben bei Abmeldung auf dem Gerät. Die App verwendet dafür keine Zugangsdaten.
 - Bei Abbruch, Netzverlust und Wechsel in den Hintergrund bleiben vollständige Bilder erhalten. Die App prüft die WebP-Länge vor dem Umbenennen und verwirft temporäre Dateien beim nächsten Einlesen. Unter 10 MB freiem Speicher stoppt der Download.
-- „Fortsetzen“ ergänzt fehlende Dateien. „Bilder aktualisieren“ prüft gespeicherte Dateien mit If-None-Match, ersetzt Änderungen und entfernt entfallene URLs sowie Antworten mit 404 oder 410. Die Prüfung ist manuell, damit keine unerwarteten mobilen Downloads entstehen.
+- „Fehlende Bilder laden“ ergänzt fehlende Dateien. „Bilder aktualisieren“ prüft gespeicherte Dateien mit If-None-Match, ersetzt Änderungen und entfernt entfallene URLs sowie Antworten mit 404 oder 410. Diese Prüfung ist manuell, damit keine unerwarteten mobilen Downloads entstehen.

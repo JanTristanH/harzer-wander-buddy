@@ -20,6 +20,7 @@ import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { AdminGuard } from '@/components/admin-guard';
 import { AdminScreen } from '@/components/admin-screen';
 import { AdminStampPhotosEditor } from '@/components/admin-stamp-photos-editor';
+import { BackButton } from '@/components/page-shell';
 import { SkeletonBlock } from '@/components/skeleton';
 import {
   createStampbox,
@@ -465,7 +466,7 @@ export default function AdminStampEditorScreen() {
     const latitude = toNullableNumber(latitudeText);
     const longitude = toNullableNumber(longitudeText);
     if (latitude === null || longitude === null) {
-      throw new Error('Latitude und Longitude muessen gueltige Zahlen sein.');
+      throw new Error('Latitude und Longitude müssen gültige Zahlen sein.');
     }
 
     if (latitude < -90 || latitude > 90) {
@@ -576,7 +577,7 @@ export default function AdminStampEditorScreen() {
       };
 
       if (!hasMeaningfulStampChange(editedStamp, updatePayload)) {
-        Alert.alert('Keine Aenderung', 'Es wurden keine Unterschiede erkannt.');
+        Alert.alert('Keine Änderung', 'Es wurden keine Unterschiede erkannt.');
         return;
       }
 
@@ -601,7 +602,7 @@ export default function AdminStampEditorScreen() {
 
       if (nextError instanceof HttpStatusError) {
         if (nextError.status === 403) {
-          Alert.alert('Keine Berechtigung', 'Nur Admins duerfen Stempelstellen bearbeiten.');
+          Alert.alert('Keine Berechtigung', 'Nur Admins dürfen Stempelstellen bearbeiten.');
           return;
         }
 
@@ -663,13 +664,7 @@ export default function AdminStampEditorScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View style={styles.headerRow}>
-            <Pressable
-              accessibilityLabel="Zurück"
-              accessibilityRole="button"
-              onPress={() => router.back()}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-              <Feather color="#1e2a1e" name="arrow-left" size={16} />
-            </Pressable>
+            <BackButton onPress={() => router.back()} />
             <View style={styles.headerCopy}>
               <Text style={styles.title}>
                 {isCreateMode ? 'Neue Stempelstelle' : 'Stempelstelle bearbeiten'}
@@ -937,15 +932,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     alignItems: 'flex-start',
-  },
-  backButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: '#f0e9dd',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
   },
   headerCopy: {
     flex: 1,

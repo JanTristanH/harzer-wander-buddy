@@ -612,7 +612,8 @@ export type RouteToStampFromPositionData = {
   durationSeconds: number | null;
   elevationGainMeters: number | null;
   elevationLossMeters: number | null;
-  // Missing in responses of older backends, which do not tell routes and straight lines apart.
+  // False for a calculated walking route. Missing in responses of older backends, which do not tell
+  // routes and straight lines apart.
   isStraightLine?: boolean;
 };
 
@@ -3913,6 +3914,7 @@ export async function fetchRouteToStampFromPosition(
     // Unknown elevation stays null, so it is not shown as a measured 0 m.
     elevationGainMeters: toFiniteNumber(result?.elevationGainMeters),
     elevationLossMeters: toFiniteNumber(result?.elevationLossMeters),
+    ...(result?.isStraightLine === false && { isStraightLine: false }),
   } satisfies RouteToStampFromPositionData;
 }
 
@@ -4004,12 +4006,12 @@ export async function fetchProfileOverview(
     achievements: [
       {
         id: 'forest-runner',
-        label: 'Waldlaeufer',
+        label: 'Waldläufer',
         value: `${visitedCount} Stempel`,
       },
       {
         id: 'early-starter',
-        label: 'Fruehstarter',
+        label: 'Frühstarter',
         value: `${myStampings.length} Besuche`,
       },
     ],
@@ -4221,7 +4223,7 @@ export async function fetchUserProfileOverview(
     achievements: [
       {
         id: 'forest-runner',
-        label: 'Waldlaeufer',
+        label: 'Waldläufer',
         value: `${targetVisitedCount} Stempel`,
       },
       {
@@ -4916,7 +4918,7 @@ export async function syncOfflineStamping(
   entry: { id: string; stamp: { ID: string }; visitedAt: string; bookletId?: string },
 ) {
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(entry.id) || !Number.isFinite(Date.parse(entry.visitedAt))) {
-    throw new HttpStatusError(400, 'Ungueltiger lokaler Besuch.');
+    throw new HttpStatusError(400, 'Ungültiger lokaler Besuch.');
   }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15_000);

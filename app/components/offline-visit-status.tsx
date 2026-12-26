@@ -5,7 +5,8 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { useRouter } from 'expo-router';
 
 import { OfflineBanner } from '@/components/offline-banner';
-import { AppColors, Fonts } from '@/constants/theme';
+import { Fonts } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { useConnectivity } from '@/lib/connectivity';
 import type { OfflineNote } from '@/lib/offline-note-queue';
@@ -17,6 +18,7 @@ import { WindowInsetsContext } from '@/lib/window-insets';
 type Props = React.PropsWithChildren<{
   entries: readonly OfflineVisit[];
   noteEntries?: readonly OfflineNote[];
+  profilePending?: boolean;
   syncing: boolean;
   isOffline: boolean;
   storageError: string | null;
@@ -31,14 +33,16 @@ type Props = React.PropsWithChildren<{
 }>;
 
 // Shared production view, also used by the reproducible browser preview.
-export function OfflineVisitStatusContent({ entries, noteEntries = [], syncing, isOffline, storageError, noteStorageError,
+export function OfflineVisitStatusContent({ entries, noteEntries = [], profilePending = false, syncing, isOffline, storageError, noteStorageError,
   visible = true, topInset = 0, bottomInset = 0, onRetry, onDiscard, onOpenNote, scope, children }: Props) {
+  const colors = useTheme();
+  const styles = useStyles();
   const [expanded, setExpanded] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [retryMessage, setRetryMessage] = useState<string | null>(null);
   const offlineRef = useRef(isOffline);
   offlineRef.current = isOffline;
-  const count = entries.length + noteEntries.length;
+  const count = entries.length + noteEntries.length + Number(profilePending);
   const failedCount = entries.filter((entry) => entry.status === 'failed').length;
   const hasProblem = Boolean(storageError || noteStorageError || failedCount || noteEntries.some((e) => e.status !== 'pending'));
   const showStatus = visible && (isOffline || count > 0 || hasProblem);
@@ -75,10 +79,10 @@ export function OfflineVisitStatusContent({ entries, noteEntries = [], syncing, 
             <Text accessibilityRole="header" style={styles.title}>Synchronisierungsstatus</Text>
             <Text style={styles.copy}>{count ? `${count} ${count === 1 ? 'Änderung' : 'Änderungen'} auf diesem Gerät gespeichert` : storageError || noteStorageError ? 'Lokaler Speicher nicht verfügbar' : 'Keine gespeicherten Änderungen ausstehend'}</Text>
             <View style={styles.connection}>
-              <Feather name={isOffline ? 'cloud-off' : 'refresh-cw'} color={AppColors.primary} size={22} />
+              <Feather name={isOffline ? 'cloud-off' : 'refresh-cw'} color={colors.app.primary} size={22} />
               <View style={styles.connectionCopy}>
                 <Text style={styles.rowTitle}>{isOffline ? 'Keine Internetverbindung' : busy ? 'Synchronisierung läuft …' : 'Internetverbindung vorhanden'}</Text>
-                <Text style={styles.copy}>{isOffline ? 'Gespeicherte Änderungen bleiben erhalten und werden bei Verbindung synchronisiert.' : 'Ausstehende Besuche und Notizen werden automatisch übertragen.'}</Text>
+                <Text style={styles.copy}>{isOffline ? 'Gespeicherte Änderungen bleiben erhalten und werden bei Verbindung synchronisiert.' : 'Ausstehende Änderungen werden automatisch übertragen.'}</Text>
               </View>
             </View>
             {storageError || noteStorageError ? <>
@@ -87,8 +91,15 @@ export function OfflineVisitStatusContent({ entries, noteEntries = [], syncing, 
               {noteStorageError ? <Text selectable style={styles.error}>{noteStorageError}</Text> : null}
             </> : null}
             {failedCount > 0 ? <Text accessibilityRole="alert" style={styles.error}>Einige Besuche wurden vom Server nicht angenommen. Sie bleiben gespeichert. Bitte erneut versuchen oder nach Prüfung verwerfen.</Text> : null}
+            {profilePending ? <View style={styles.row}>
+              <Feather name="user" size={22} color={colors.app.primary} />
+              <View style={styles.connectionCopy}>
+                <Text style={styles.rowTitle}>Dein Profil</Text>
+                <Text style={styles.saved}>Übertragung ausstehend</Text>
+              </View>
+            </View> : null}
             {entries.map((entry) => <View key={entry.id} style={styles.row}>
-              <Feather name="map-pin" size={22} color={AppColors.primary} />
+              <Feather name="map-pin" size={22} color={colors.app.primary} />
               <View style={styles.connectionCopy}>
                 <Text style={styles.rowTitle}>Besuch · {entry.stamp.number ? `${entry.stamp.number} · ` : ''}{entry.stamp.name}</Text>
                 <Text style={styles.copy}>{new Date(entry.visitedAt).toLocaleString('de-DE')}</Text>
@@ -99,7 +110,7 @@ export function OfflineVisitStatusContent({ entries, noteEntries = [], syncing, 
               </View>
             </View>)}
             {noteEntries.map((entry) => <View key={entry.stampId} style={styles.row}>
-              <Feather name="file-text" size={22} color={AppColors.primary} />
+              <Feather name="file-text" size={22} color={colors.app.primary} />
               <View style={styles.connectionCopy}>
                 <Text style={styles.rowTitle}>Notiz · {entries.find((visit) => visit.stamp.ID === entry.stampId)?.stamp.name ?? 'Stempelstelle'}</Text>
                 <Text numberOfLines={2} style={styles.copy}>{entry.note || 'Notiz geleert'}</Text>
@@ -113,7 +124,7 @@ export function OfflineVisitStatusContent({ entries, noteEntries = [], syncing, 
             {retryMessage ? <Text accessibilityRole="alert" style={styles.copy}>{retryMessage}</Text> : null}
           </ScrollView>
           <Pressable accessibilityRole="button" accessibilityLabel={busy ? 'Synchronisierung läuft' : 'Jetzt synchronisieren'} disabled={busy} onPress={() => { void retry(); }} style={[styles.primary, busy && styles.disabled]}>
-            <Feather name="refresh-cw" size={20} color="#fff" />
+            <Feather name="refresh-cw" size={20} color={colors.ink('#fff')} />
             <Text style={styles.primaryText}>{busy ? 'Synchronisierung läuft …' : 'Jetzt synchronisieren'}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" onPress={() => setExpanded(false)} style={styles.secondary}><Text style={styles.saved}>Schließen</Text></Pressable>
@@ -126,11 +137,12 @@ export function OfflineVisitStatusContent({ entries, noteEntries = [], syncing, 
 export function OfflineVisitStatus({ children }: React.PropsWithChildren) {
   const visits = useOfflineVisits();
   const notes = useOfflineNotes();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, pendingProfile, sendPendingProfile } = useAuth();
+  const profilePending = !!pendingProfile;
   const { isOffline, isReady } = useConnectivity();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const count = visits.entries.length + notes.entries.length;
+  const count = visits.entries.length + notes.entries.length + Number(profilePending);
   // Successful online uploads should finish quietly. Show prolonged pending work,
   // offline work and errors, rather than flashing a banner for every online stamp.
   const [waiting, setWaiting] = useState(false);
@@ -142,11 +154,11 @@ export function OfflineVisitStatus({ children }: React.PropsWithChildren) {
   }, [count, isOffline, isAuthenticated]);
   const hasProblem = Boolean(visits.storageError || notes.storageError || visits.entries.some((e) => e.status === 'failed') || notes.entries.some((e) => e.status !== 'pending'));
   const visible = isAuthenticated && isReady !== false && (isOffline || waiting || hasProblem);
-  return <OfflineVisitStatusContent entries={visits.entries} noteEntries={notes.entries} syncing={visits.syncing || notes.syncing}
+  return <OfflineVisitStatusContent entries={visits.entries} noteEntries={notes.entries} profilePending={profilePending} syncing={visits.syncing || notes.syncing}
     storageError={visits.storageError} noteStorageError={notes.storageError} isOffline={isOffline} visible={visible}
     topInset={insets.top} bottomInset={insets.bottom}
     scope={`${isAuthenticated}:${visits.userId ?? ''}`}
-    onRetry={async () => { await Promise.all([visits.isNative ? visits.retry() : undefined, notes.isNative ? notes.retry() : undefined]); }}
+    onRetry={async () => { await Promise.all([visits.isNative ? visits.retry() : undefined, notes.isNative ? notes.retry() : undefined, sendPendingProfile?.()]); }}
     onOpenNote={(id) => router.push(`/stamps/${encodeURIComponent(id)}` as never)}
     onDiscard={(id) => Alert.alert('Lokalen Besuch verwerfen?', 'Dieser nicht übertragene Besuch wird nur von diesem Gerät entfernt.', [
       { text: 'Abbrechen', style: 'cancel' },
@@ -156,27 +168,27 @@ export function OfflineVisitStatus({ children }: React.PropsWithChildren) {
   </OfflineVisitStatusContent>;
 }
 
-const styles = StyleSheet.create({
-  layout: { flex: 1, backgroundColor: AppColors.background },
+const useStyles = themedStyles((colors) => ({
+  layout: { flex: 1, backgroundColor: colors.app.background },
   content: { flex: 1 },
   statusSpace: { paddingHorizontal: 24, paddingBottom: 8 },
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20,30,25,0.35)' },
-  sheet: { maxHeight: '85%', padding: 24, paddingTop: 12, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: AppColors.background },
-  handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#c9c9c2', alignSelf: 'center', marginBottom: 16 },
-  title: { fontFamily: Fonts.serif, fontSize: 26, lineHeight: 32, color: AppColors.text },
-  copy: { color: AppColors.textSecondary, fontSize: 14, lineHeight: 21 },
-  connection: { flexDirection: 'row', gap: 12, padding: 16, borderRadius: 18, backgroundColor: '#eeeadd', marginVertical: 8 },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20, 30, 25, 0.35)' },
+  sheet: { maxHeight: '85%', padding: 24, paddingTop: 12, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: colors.app.background },
+  handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.fill('#c9c9c2'), alignSelf: 'center', marginBottom: 16 },
+  title: { fontFamily: Fonts.serif, fontSize: 26, lineHeight: 32, color: colors.app.text },
+  copy: { color: colors.app.textSecondary, fontSize: 14, lineHeight: 21 },
+  connection: { flexDirection: 'row', gap: 12, padding: 16, borderRadius: 18, backgroundColor: colors.fill('#eeeadd'), marginVertical: 8 },
   connectionCopy: { flex: 1, gap: 4 },
-  hint: { color: AppColors.textMuted, fontSize: 12, lineHeight: 18, marginVertical: 8 },
+  hint: { color: colors.app.textMuted, fontSize: 12, lineHeight: 18, marginVertical: 8 },
   list: { flexGrow: 0, marginBottom: 16 },
   sheetContent: { gap: 10 },
-  row: { flexDirection: 'row', gap: 12, backgroundColor: AppColors.surface, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#e3e6dd' },
-  rowTitle: { color: AppColors.text, fontSize: 15, fontWeight: '700' },
-  saved: { color: AppColors.primary, fontSize: 13, lineHeight: 19 },
-  error: { color: '#8a2d1f', fontSize: 13, lineHeight: 19 },
+  row: { flexDirection: 'row', gap: 12, backgroundColor: colors.app.surface, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: colors.line('#e3e6dd') },
+  rowTitle: { color: colors.app.text, fontSize: 15, fontWeight: '700' },
+  saved: { color: colors.app.primary, fontSize: 13, lineHeight: 19 },
+  error: { color: colors.ink('#8a2d1f'), fontSize: 13, lineHeight: 19 },
   discard: { alignSelf: 'flex-start', paddingVertical: 10, minHeight: 44 },
-  primary: { flexDirection: 'row', gap: 12, backgroundColor: AppColors.primary, borderRadius: 16, alignItems: 'center', justifyContent: 'center', padding: 15, minHeight: 48 },
-  primaryText: { color: '#fff', fontWeight: '700', fontSize: 15, flexShrink: 1 },
+  primary: { flexDirection: 'row', gap: 12, backgroundColor: colors.app.primary, borderRadius: 16, alignItems: 'center', justifyContent: 'center', padding: 15, minHeight: 48 },
+  primaryText: { color: colors.ink('#fff'), fontWeight: '700', fontSize: 15, flexShrink: 1 },
   secondary: { alignItems: 'center', padding: 15, minHeight: 44 },
   disabled: { opacity: 0.6 },
-});
+}));

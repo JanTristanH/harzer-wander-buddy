@@ -51,7 +51,8 @@ jest.mock('@/lib/supabase', () => ({ supabaseStorageKey: 'session-key', getSupab
   signInWithIdToken: mockIdToken,
   signInWithOAuth: mockOAuth,
 } }) }));
-jest.mock('@/lib/api', () => ({ fetchCurrentUserProfile: jest.fn() }));
+jest.mock('@/lib/api', () => ({ fetchCurrentUserProfile: jest.fn(), updateCurrentUserOnboardingCompleted: jest.fn(async () => { mockCompleted = true; }) }));
+let mockCompleted = false;
 jest.mock('@/lib/query-client', () => ({ queryClient: { cancelQueries: jest.fn(async () => {}), clear: jest.fn() } }));
 jest.mock('@/lib/query-persistence', () => ({ clearPersistedQueryCache: jest.fn(async () => {}) }));
 jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
@@ -500,4 +501,32 @@ it('keeps new users in onboarding across token refreshes without reloading a fre
   expect(hook.result.current.isLoading).toBe(false);
   expect(hook.result.current.hasCompletedOnboarding).toBe(false);
   expect(fetchCurrentUserProfile).toHaveBeenCalledTimes(1);
+});
+
+it('an older profile request finishing after the reconnect does not reopen an onboarding finished offline', async () => {
+  mockCompleted = false;
+  mockOffline = true; mockSession = session('alice');
+  mockStorage.set('session-key', JSON.stringify(mockSession));
+  mockStorage.set('hwb-supabase-cache-owner', 'https://test.supabase.co|alice');
+  mockStorage.set(profileKey('alice'), JSON.stringify({ id: 'internal-alice', name: 'Alice', onboardingCompleted: false }));
+  const hook = await renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+  await act(async () => { await hook.result.current.completeOnboarding(); });
+  expect(hook.result.current.hasCompletedOnboarding).toBe(true);
+
+  // The first request after reconnecting reads the profile before the completion is stored.
+  let answerFirst!: () => void;
+  (fetchCurrentUserProfile as jest.Mock).mockImplementation(async () => ({ id: 'internal-alice', name: 'Alice', onboardingCompleted: mockCompleted }));
+  (fetchCurrentUserProfile as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => {
+    answerFirst = () => resolve({ id: 'internal-alice', name: 'Alice', onboardingCompleted: false });
+  }));
+  mockOffline = false;
+  await hook.rerender({});
+  await waitFor(() => expect(answerFirst).toBeDefined());
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+  expect(hook.result.current.hasCompletedOnboarding).toBe(true);
+  await act(async () => { answerFirst(); await new Promise((resolve) => setTimeout(resolve, 50)); });
+  await waitFor(() => expect(hook.result.current.pendingProfile).toBeNull());
+  expect(hook.result.current.hasCompletedOnboarding).toBe(true);
+  expect(JSON.parse(mockStorage.get(profileKey('alice'))!).profile.onboardingCompleted).toBe(true);
 });

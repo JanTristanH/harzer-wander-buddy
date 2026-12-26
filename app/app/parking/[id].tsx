@@ -20,7 +20,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { SectionCard } from '@/components/section-card';
 import { AppColors } from '@/constants/theme';
-import { BuddyBackdrop } from '@/components/page-shell';
+import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import { LockedGuestRows } from '@/components/auth-locked-state';
 import { CurrentPositionDistanceSection } from '@/components/current-position-distance-section';
 import { DetailOverflowMenu } from '@/components/detail-overflow-menu';
@@ -29,6 +29,7 @@ import { StampImage } from '@/components/stamp-image';
 import { useAdminAccess, useAuth } from '@/lib/auth';
 import { useRequireSignInAction } from '@/lib/auth-actions';
 import { buildAuthenticatedImageSource } from '@/lib/images';
+import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { useParkingDetailQuery, useRouteToStampFromPositionQuery } from '@/lib/queries';
 
 const WEBSITE_BASE_URL = 'https://www.harzer-wander-buddy.de';
@@ -122,9 +123,7 @@ function ParkingDetailLoadingState({ isGuest, onBack }: { isGuest: boolean; onBa
       <BuddyBackdrop />
       <ScrollView contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         <View style={styles.loadingHero}>
-          <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
-            <Feather color={AppColors.text} name="arrow-left" size={18} />
-          </Pressable>
+          <BackButton onPress={onBack} />
           <View style={styles.heroBadge}>
             <Text style={styles.heroBadgeText}>Parkplatz</Text>
           </View>
@@ -167,6 +166,7 @@ function ParkingDetailContent() {
   }>();
   const insets = useSafeAreaInsets();
   const { accessToken, isAuthenticated, isOffline } = useAuth();
+  const offlineUri = useOfflineStampResolver(isOffline);
   const requireSignIn = useRequireSignInAction();
   const { isAdmin } = useAdminAccess();
   const parkingId = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -203,7 +203,7 @@ function ParkingDetailContent() {
 
   async function handleStartNavigation() {
     if (!detail?.parking.latitude || !detail?.parking.longitude) {
-      Alert.alert('Navigation nicht moeglich', 'Dieser Parkplatz hat keine Koordinaten.');
+      Alert.alert('Navigation nicht möglich', 'Dieser Parkplatz hat keine Koordinaten.');
       return;
     }
 
@@ -281,7 +281,7 @@ function ParkingDetailContent() {
       });
     } catch (nextError) {
       Alert.alert(
-        'Teilen nicht moeglich',
+        'Teilen nicht möglich',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
     }
@@ -390,9 +390,7 @@ function ParkingDetailContent() {
             </>
           ) : null}
 
-          <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={handleBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
-            <Feather color={AppColors.text} name="arrow-left" size={18} />
-          </Pressable>
+          <BackButton onPress={handleBack} />
 
           {isAdmin ? (
             <View style={styles.topRightActions}>
@@ -454,7 +452,7 @@ function ParkingDetailContent() {
                         <StampImage
                           cachePolicy="disk"
                           contentFit="cover"
-                          source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
+                          source={buildAuthenticatedImageSource(offlineUri(neighbor.heroImageUrl) ?? neighbor.heroImageUrl, accessToken, { width: 128 })}
                           style={styles.rowArtwork}
                         />
                       ) : (
@@ -535,7 +533,7 @@ function ParkingDetailContent() {
                 onRequestDistance={() => {
                   void handleRequestRouteToParking();
                 }}
-                promptText="Tippe auf den Button, um die Distanz und Höhenmeter von deinem aktuellen Standort zum Parkplatz zu berechnen."
+                promptText="Tippe auf den Button, um die Distanz zu Fuß und die Höhenmeter von deinem aktuellen Standort zum Parkplatz zu berechnen."
                 retryLabel="Erneut versuchen"
                 title="Von aktueller Position"
                 status={
@@ -562,6 +560,7 @@ function ParkingDetailContent() {
                       <Text style={styles.rowTitle}>Aktuelle Position</Text>
                       <Text style={styles.rowMeta}>
                         {formatDistanceMeters(routeToCurrentPosition.distanceMeters, routeToCurrentPosition.isStraightLine)}
+                        {routeToCurrentPosition.isStraightLine === false ? ' zu Fuß' : ''}
                         {formatElevationSummary(
                           routeToCurrentPosition.elevationGainMeters,
                           routeToCurrentPosition.elevationLossMeters
@@ -722,14 +721,6 @@ const styles = StyleSheet.create({
   heroImageOverlay: {
     ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(22, 28, 22, 0.22)',
-  },
-  topButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: 'rgba(240,233,221,0.96)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   topButtonPressed: {
     opacity: 0.88,

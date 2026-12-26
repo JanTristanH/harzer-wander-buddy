@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import MapView, { Marker, Polyline } from '@/components/maps/map-primitives.native';
 import { ConnectivityProvider } from '@/lib/connectivity';
+import type { MapViewChoice } from '@/lib/map-view-preference';
 import { boundsAround } from '@/lib/offline-maps';
 
 let mockNet = { isConnected: true, isInternetReachable: true };
@@ -32,9 +33,9 @@ const moved = { latitude: 51.8, longitude: 10.61, latitudeDelta: 0.02, longitude
 const onPress = jest.fn();
 const onMapPress = jest.fn();
 const onRegionChange = jest.fn();
-const screen = (selected = false, region = initialRegion) => (
+const screen = (selected = false, region = initialRegion, mapView?: MapViewChoice) => (
   <ConnectivityProvider>
-    <MapView initialRegion={region} onPress={onMapPress} onRegionChange={onRegionChange}>
+    <MapView initialRegion={region} mapView={mapView} onPress={onMapPress} onRegionChange={onRegionChange}>
       <Polyline coordinates={[initialRegion, moved]} zIndex={1} strokeColor="#ffffff" strokeWidth={7} />
       <Polyline coordinates={[initialRegion, moved]} strokeColor="#2e6b4b" strokeWidth={5} />
       <Marker coordinate={moved} image={{ uri: 'pin.png' }} onPress={onPress} selected={selected} pinType="regular" />
@@ -141,4 +142,53 @@ it('explains an empty map without network and without a saved area', async () =>
   await wait(1500);
   expect(view.getByTestId('online-map')).toBeTruthy();
   expect(view.getByTestId('offline-map-notice')).toBeTruthy();
+});
+
+it('changes the online map type without replacing the map or its markers', async () => {
+  const view = await render(screen());
+  const map = view.getByTestId('online-map');
+  expect(map.props.mapType).toBe('standard');
+  for (const [mapView, mapType] of [['satellite', 'hybrid'], ['terrain', 'terrain']] as const) {
+    await view.rerender(screen(false, initialRegion, mapView));
+    expect(view.getByTestId('online-map')).toBe(map);
+    expect(map.props.mapType).toBe(mapType);
+  }
+});
+
+it('keeps a chosen offline map when the network returns, at the same region', async () => {
+  const view = await render(screen());
+  await fireEvent(view.getByTestId('online-map'), 'regionChangeComplete', moved, {});
+  await view.rerender(screen(true, initialRegion, 'offline'));
+  await fireEvent(view.getByTestId('offline-map-surface'), 'layout', { nativeEvent: { layout: { width: 400, height: 800 } } });
+  await wait(0);
+  expect(view.getByTestId('camera').props.initialViewState.center).toEqual([expect.closeTo(moved.longitude), expect.closeTo(moved.latitude)]);
+  expect(features(view, 'hwb-pins')[0].properties.selected).toBe(true);
+
+  mockNet = { isConnected: false, isInternetReachable: false };
+  await view.rerender(screen(true, initialRegion, 'offline'));
+  await wait(1500);
+  mockNet = { isConnected: true, isInternetReachable: true };
+  await view.rerender(screen(true, initialRegion, 'offline'));
+  await wait(6000);
+  expect(view.getByTestId('offline-map-surface')).toBeTruthy();
+  await view.rerender(screen(true));
+  expect(view.getByTestId('online-map').props.initialRegion).toEqual(moved);
+});
+
+it('returns to the chosen satellite map after the network was gone', async () => {
+  const view = await render(screen(false, initialRegion, 'satellite'));
+  mockNet = { isConnected: false, isInternetReachable: false };
+  await view.rerender(screen(false, initialRegion, 'satellite'));
+  await wait(1500);
+  expect(view.getByTestId('offline-map-surface')).toBeTruthy();
+  mockNet = { isConnected: true, isInternetReachable: true };
+  await view.rerender(screen(false, initialRegion, 'satellite'));
+  await wait(6000);
+  expect(view.getByTestId('online-map').props.mapType).toBe('hybrid');
+});
+
+it('shows the standard map when the chosen offline map was deleted', async () => {
+  mockPacks = [];
+  const view = await render(screen(false, initialRegion, 'offline'));
+  expect(view.getByTestId('online-map').props.mapType).toBe('standard');
 });

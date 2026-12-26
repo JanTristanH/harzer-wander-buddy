@@ -201,7 +201,10 @@ export function TourSheet({ ref, map, label, summary, children, footer, contentK
               </Pressable>
             </Animated.View>
           </GestureDetector>
-          <View {...detailProps} style={styles.summary}>{summary(false)}</View>
+          {/* `collapsed` flips while the first heights are measured. Without collapsable={false}, Android
+              drops and recreates this view each time, which can blank the whole app
+              (https://github.com/react/react-native/issues/60018). */}
+          <View {...detailProps} collapsable={false} testID="tour-sheet-summary" style={styles.summary}>{summary(false)}</View>
         </View>
         <GestureDetector key={contentKey} gesture={listGesture}>
           <Animated.ScrollView

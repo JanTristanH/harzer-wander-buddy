@@ -1,11 +1,43 @@
 import Feather from '@expo/vector-icons/Feather';
+import { Asset } from 'expo-asset';
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, Text, View, type ViewInstance } from 'react-native';
 
+import { buddyIllustrations } from '@/components/buddy-illustration';
 import { launchHandoff } from '@/components/launch-handoff';
 
 const bear = require('@/assets/images/buddy/portrait.png');
+
+const STAMP_ONE = { x: 113, y: 27 };
+const STAMP_TWO = { x: 223, y: 75 };
+
+// Buddy's way along the dashed loop below: clockwise from just above the flag, past both
+// stamps and back along the lower line. `at` is the share of the way up to each point.
+const LOOP = (() => {
+  const radius = 35;
+  const arc = (x: number, from: number, to: number) =>
+    Array.from({ length: (to - from) / 15 + 1 }, (_, i) => {
+      const angle = ((from + i * 15) * Math.PI) / 180;
+      return { x: x + radius * Math.sin(angle), y: 62 - radius * Math.cos(angle) };
+    });
+  const points = [...arc(58, -45, 0), STAMP_ONE, ...arc(188, 0, 180), ...arc(58, 180, 315)];
+  const way = [0];
+  for (let i = 1; i < points.length; i++) {
+    way.push(way[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
+  }
+  return points.map((point, i) => ({ ...point, at: way[i] / way[way.length - 1] }));
+})();
+
+const loopX = { inputRange: LOOP.map(({ at }) => at), outputRange: LOOP.map(({ x }) => x) };
+const loopY = { inputRange: loopX.inputRange, outputRange: LOOP.map(({ y }) => y) };
+
+// A stamp pops when Buddy passes it.
+function stampPop({ x, y }: { x: number; y: number }) {
+  const distance = (point: { x: number; y: number }) => Math.hypot(point.x - x, point.y - y);
+  const { at } = LOOP.reduce((best, point) => (distance(point) < distance(best) ? point : best));
+  return { inputRange: [0, at, at + 0.1, 1], outputRange: [0.8, 0.8, 1.35, 1] };
+}
 
 type Props = {
   icon: ComponentProps<typeof Feather>['name'];
@@ -45,7 +77,7 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
 
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: demo ? 1800 : 550,
+      duration: demo ? 2600 : 550,
       easing: demo ? Easing.inOut(Easing.sin) : Easing.out(Easing.cubic),
       useNativeDriver: Platform.OS !== 'web',
     });
@@ -59,10 +91,20 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
     if (hero) return () => launchHandoff.heroGone();
   }, [hero]);
 
-  const illustration = icon === 'map-pin' || icon === 'compass' ? require('@/assets/images/buddy/telescope.png')
+  // On the web the animations are downloads; without this the previous step's bear stays until they arrive.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || hero || demo || reducedMotion) return;
+    const { telescope, onBenchWithLetter } = buddyIllustrations;
+    void Image.prefetch([telescope, onBenchWithLetter]
+      .map(({ animation }) => Asset.fromModule(animation).uri)).catch(() => {});
+  }, [demo, hero, reducedMotion]);
+
+  const animated = icon === 'map-pin' || icon === 'compass' ? buddyIllustrations.telescope
+    : icon === 'users' ? buddyIllustrations.onBenchWithLetter
+    : icon === 'edit-3' ? buddyIllustrations.emptyNotebook
+    : null;
+  const still = animated ? animated.poster
     : icon === 'coffee' ? require('@/assets/images/buddy/coffee.png')
-    : icon === 'users' ? require('@/assets/images/buddy/onBenchWithLetter.png')
-    : icon === 'edit-3' ? require('@/assets/images/buddy/emptyNotebook.png')
     : icon === 'award' ? require('@/assets/images/buddy/stamp-success-badge.png')
     : bear;
 
@@ -91,16 +133,16 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
           <View style={styles.routeLoop} />
           <View style={[styles.landmark, styles.start]}><Feather name="flag" size={14} color="#315B43" /></View>
           <Animated.View style={[styles.landmark, styles.stampOne, {
-            transform: [{ scale: progress.interpolate({ inputRange: [0, 0.32, 0.42, 1], outputRange: [0.8, 0.8, 1.35, 1] }) }],
+            transform: [{ scale: progress.interpolate(stampPop(STAMP_ONE)) }],
           }]}><Feather name="award" size={14} color="#315B43" /></Animated.View>
           {stamps > 1 ? <Animated.View style={[styles.landmark, styles.stampTwo, {
-            transform: [{ scale: progress.interpolate({ inputRange: [0, 0.64, 0.74, 1], outputRange: [0.8, 0.8, 1.35, 1] }) }],
+            transform: [{ scale: progress.interpolate(stampPop(STAMP_TWO)) }],
           }]}><Feather name="award" size={14} color="#315B43" /></Animated.View> : null}
           <Text style={styles.startLabel}>Start & Rückweg</Text>
           <Text style={styles.stampLabel}>{stamps === 1 ? '1 Stempelstelle' : '2 Stempelstellen'}</Text>
           <Animated.View style={[styles.routeBuddy, { transform: [
-            { translateX: progress.interpolate({ inputRange: [0, 0.32, 0.64, 1], outputRange: [0, 87, 172, 0] }) },
-            { translateY: progress.interpolate({ inputRange: [0, 0.32, 0.64, 1], outputRange: [0, -18, 19, 0] }) },
+            { translateX: progress.interpolate(loopX) },
+            { translateY: progress.interpolate(loopY) },
           ] }]}>
             <Image source={bear} contentFit="contain" style={styles.routeBear} />
           </Animated.View>
@@ -114,7 +156,13 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
               { scale: progress.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0.86, 1.05, 1] }) },
             ],
           }}>
-            <Image source={illustration} contentFit="contain" style={styles.bear} />
+            <Image
+              source={animated && !reducedMotion ? animated.animation : still}
+              placeholder={still}
+              placeholderContentFit="contain"
+              contentFit="contain"
+              style={styles.bear}
+            />
             <Animated.View style={[styles.badge, {
               transform: [{ scale: progress.interpolate({ inputRange: [0, 0.4, 0.8, 1], outputRange: [0, 0, 1.15, 1] }) }],
             }]}>
@@ -146,7 +194,8 @@ const styles = StyleSheet.create({
   stampTwo: { left: 210, top: 62 },
   startLabel: { position: 'absolute', left: 7, bottom: 12, color: '#315B43', fontSize: 11 },
   stampLabel: { position: 'absolute', right: 7, bottom: 12, color: '#315B43', fontSize: 11 },
-  routeBuddy: { position: 'absolute', left: 8, top: 21 },
+  // Centred on the point of the loop that the translation gives.
+  routeBuddy: { position: 'absolute', left: -18, top: -18 },
   routeBear: { width: 36, height: 36 },
   bear: { width: 102, height: 77 },
   welcome: { width: 260, height: 190 },

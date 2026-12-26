@@ -92,7 +92,7 @@ jest.mock('react-native-safe-area-context', () => {
   };
 });
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
-jest.mock('@/components/badge-artwork', () => ({ BadgeArtwork: () => null, ProfileAvatar: () => null }));
+jest.mock('@/components/badge-artwork', () => ({ BadgeArtwork: () => null, badgeCrownSpace: () => 0, ProfileAvatar: () => null }));
 jest.mock('@/components/badge-ui', () => {
   const React = require('react');
   const { View, Text, Pressable } = require('react-native');
@@ -183,7 +183,7 @@ test('selects a badge through a plus slot and saves inline name with real profil
   expect(mockSetProfile).toHaveBeenCalledWith({
     ...mockProfile,
     name: 'Bergfreundin',
-  });
+  }, false);
   expect(mockRouter.replace).toHaveBeenCalledWith('/(tabs)/profile');
 });
 test('keeps the badge picker inside the window safe area even when the screen sees no inset', async () => {

@@ -2,7 +2,7 @@
 
 Wer mehr als ein Stempelheft führt, legt im Profil unter „Stempel“ → „Meine Hefte“ weitere an. Genau eines ist das **Primärheft**. Nicht zu verwechseln mit den Themenheften (`ThemeCollections`), einem gemeinsamen Katalog.
 
-Mehrere Hefte sind **optional**: Mit nur einem Heft fragt die App beim Stempeln nichts, zeigt keine Heftrollen und bietet weitere Hefte nur als letzten, als optional markierten Eintrag im Profil an. Das Onboarding erwähnt sie nicht.
+Mehrere Hefte sind **optional**: Mit nur einem Heft fragt die App beim Stempeln nichts, zeigt keine Heftrollen und bietet weitere Hefte nur zurückhaltend an: als letzten, als optional markierten Eintrag im Profil, als letzte Zeile der Gruppenauswahl und, solange es nur ein Heft gibt, als Karte unter der Freundesliste. Das Onboarding erwähnt sie nicht.
 
 ## Was welches Heft bestimmt
 
@@ -23,6 +23,7 @@ Unter „Gruppe“ lassen sich neben Freunden auch eigene weitere Hefte und die 
 - In allen Gruppenlisten (`groupFilterStampings`, `sGroupUserIds`, `stampedUserIds`) steht ein Heft als `booklet:<ID>` neben den Nutzer-IDs. Personen bleiben Nutzer-IDs. Ein so genanntes Primärheft zählt als seine Person, damit niemand doppelt zählt.
 - Ein Heft ist genau dann sichtbar, wenn seine Besitzerin oder sein Besitzer es ist (gegenseitige Freundschaft, nicht blockiert).
 - In eigene Hefte darf man immer stempeln, in Hefte von Freunden mit deren Stempelberechtigung.
+- Ein in der Gruppenauswahl angelegtes Heft ist dort gleich ausgewählt; die übrige Auswahl bleibt erhalten. Es kann dort nicht Primärheft werden.
 - Die Auswahl liefert `getGroupBooklets()`; die App lädt sie erst beim Öffnen der Gruppenauswahl.
 
 ## Hefte von Freunden ansehen

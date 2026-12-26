@@ -118,7 +118,7 @@ test("back returns to the existing tour list without replacing it", async () => 
 test("back also preserves the list while the tour is loading", async () => {
   mockLoading = true;
   await render(<TourScreen />);
-  await fireEvent.press(screen.getByText("Zurück zu Touren"));
+  await fireEvent.press(screen.getByLabelText("Zurück zu Touren"));
   expect(mockBack).toHaveBeenCalledTimes(1);
   expect(mockReplace).not.toHaveBeenCalled();
 });

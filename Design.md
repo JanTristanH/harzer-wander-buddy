@@ -78,7 +78,8 @@ Alle Größen sind React-Native-Layoutwerte, also logische Einheiten; im Web ent
 - Vertikale Inhaltsabstände: überwiegend 16; eng zusammengehörige Elemente 4–8.
 - Inhaltskarten: 20 Innenabstand, 16 Abstand zwischen ihren Elementen.
 - Kachelraster: 12 Abstand; Avatar-Kacheln je 47 % breit für zwei Spalten.
-- Navigation oben: 24 horizontaler Außenabstand, 44 × 44 Zurück-Aktion.
+- Navigation oben: 24 horizontaler Außenabstand. Zurück ist überall `BackButton` aus `app/components/page-shell.tsx`: rund, 48 × 48, Pfeil nach links, ohne Text.
+- Der Pfeil führt eine Seite oder einen Schritt zurück. Was über einer Seite liegt (Dialog, Auswahl, Bild) oder einen ganzen Ablauf beendet, schließt mit einem X.
 - Fortschritt: 4 hohe Segmente mit 6 Abstand; bereits erreichte Segmente sind grün.
 - Aktionsbereich unten: 28 horizontal, 12 oben, 10 Abstand zum Hilfstext; unten mindestens 16 oder der größere Safe-Area-Inset.
 
@@ -166,7 +167,17 @@ Für jede überarbeitete Ansicht:
 8. Zugängliche Labels, Rollen, Zustände und ausreichende Kontraste prüfen. Die dokumentierten Farben ersetzen keine Kontrastprüfung der konkreten Kombination.
 9. Screenshots der tatsächlichen Ansicht aufnehmen und im PR einbinden.
 
-Langfristig können gemeinsame Farben, Abstände, Typografiestile und Buttonvarianten aus den lokal definierten Styles extrahiert werden. Diese Datei beschreibt die visuelle Richtung; eine technische Migration des gesamten Themes ist ein eigener Schritt. Für Dark Mode sind bisher keine entsprechenden neuen Tokens definiert.
+Langfristig können gemeinsame Farben, Abstände, Typografiestile und Buttonvarianten aus den lokal definierten Styles extrahiert werden. Diese Datei beschreibt die visuelle Richtung; eine technische Migration des gesamten Themes ist ein eigener Schritt. Die dunklen Farben beschreibt der Abschnitt „Dunkles Design“.
+
+## Dunkles Design
+
+Hell bleibt die Vorgabe. Das dunkle Design entsteht bereichsweise; die Auswahl „System / Hell / Dunkel“ erscheint erst, wenn alle Hauptseiten umgestellt sind.
+
+- Farben stehen als Rollen in `app/constants/theme.ts`, jeweils mit hellem und dunklem Wert. Komponenten lesen sie über `themedStyles(({ app, buddy }) => …)` für Stile und `useTheme()` für Icons und Verläufe (`app/hooks/use-theme.ts`). Direkte Zugriffe auf `AppColors` und `BuddyColors` bleiben hell und kennzeichnen Ansichten, die noch umzustellen sind.
+- Dunkle Flächen sind Waldgrün statt Schwarz, Karten etwas heller als der Hintergrund. Aktionen sind hellgrün mit dunklem Text (`primary` / `onPrimary`), damit dieselbe Farbe auch als Text und Icon auf dunklen Karten lesbar ist.
+- Text auf `primary` immer mit `onPrimary` färben, nie mit festem Weiß.
+- Neue dunkle Werte in die Kontrastprüfung in `app/__tests__/theme.test.tsx` aufnehmen (mindestens 4,5:1 für Text).
+- Statusleiste: `useStatusBarStyle()` verwenden. Schwarze Vollbildansichten setzen `<StatusBar style="light" />`.
 
 ## 9. Referenzen
 
@@ -182,7 +193,7 @@ Die recherchierten Beispiele dienen als Muster für den Ablauf. Layout, Texte un
 - Hauptaktionen reagieren beim Drücken in 100 ms mit einer Skalierung auf 97 % und kehren in 150 ms zurück. Deaktivierte Aktionen bleiben ruhig.
 - Dialogkarten blenden in 180 ms von 97 % auf volle Größe ein. Die Stempelprägung behält ihre eigene Bewegung. Der Stempel setzt auch bei kurzem Tippen erst sichtbar auf (rund 400 ms, mit Haptik beim Aufsetzen) und hebt danach ab.
 - Beim Schrittwechsel kommt der Inhalt in 240 ms von rechts, beim Zurückgehen von links. Der Weg beträgt 28 Punkte. Navigation und Fortschrittsanzeige bleiben stehen.
-- Der Ladebildschirm setzt den nativen Splash unverändert fort (`app/components/launch-screen.tsx`). Beim ersten Start bleibt das Bild stehen, Begrüßung und „Los geht’s“ blenden in 240 ms ein, danach blendet das Bild in 240 ms zum Willkommensschritt über. Alle anderen Starts gehen ohne zusätzliche Animation weiter.
+- Der Ladebildschirm setzt den nativen Splash unverändert fort (`app/components/launch-screen.tsx`). Beim ersten Start bleibt das Bild stehen, Begrüßung und „Los geht’s“ blenden in 240 ms ein, danach blendet das Bild in 240 ms zum Willkommensschritt über. Bei allen anderen Kaltstarts schließt sich die Fläche in 800 ms als Kreis um Buddy, der bis zuletzt ruhig stehen bleibt und sich dann auflöst. Die Ansicht darunter steht schon fertig und ist sofort bedienbar, sie schiebt sich nicht zusätzlich herein. Bei reduzierter Bewegung blendet das Bild in 240 ms über. Im Web gilt das nur für die Startadresse, nicht für direkt geöffnete Seiten.
 - Aufklappbare Inhalte wechseln in 200 ms zur gemessenen Höhe. Für reine Positionswechsel verwenden wir Translationen.
 - Ungültige Zugangsdaten lösen eine kurze horizontale Bewegung am Passwortfeld aus. Die Fehlermeldung bleibt auch ohne Bewegung verständlich.
 - Gesten übernehmen beim Loslassen die Geschwindigkeit. Bildgalerien federn an den Rändern zurück. Gezoomte Bilder lassen sich unabhängig davon verschieben.

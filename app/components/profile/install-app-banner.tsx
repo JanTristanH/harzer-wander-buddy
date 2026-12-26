@@ -6,6 +6,9 @@ import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-nati
 const ANDROID_APP_INSTALL_URL =
   'https://drive.google.com/drive/folders/1nP3ASQriXBceI7KxaNph6jSPwPgcKXBy';
 
+/** Temporarily off. Set to true to offer the native app in the web version again. */
+const SHOW_NATIVE_APP_LINK: boolean = false;
+
 const appIcon = require('@/assets/images/icon.png');
 
 function isAndroidWebBrowser() {
@@ -17,7 +20,7 @@ function isAndroidWebBrowser() {
 }
 
 export function InstallAppBanner({ visible }: { visible?: boolean }) {
-  if (!visible || !isAndroidWebBrowser()) {
+  if (!SHOW_NATIVE_APP_LINK || !visible || !isAndroidWebBrowser()) {
     return null;
   }
 

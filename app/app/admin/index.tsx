@@ -17,6 +17,7 @@ import {
 import { AdminImageCompression } from '@/components/admin-image-compression';
 import { AdminGuard } from '@/components/admin-guard';
 import { AdminScreen } from '@/components/admin-screen';
+import { BackButton } from '@/components/page-shell';
 import {
   addElevationToAllTravelTimes,
   calculateTravelTimesNNearestNeighbors,
@@ -55,7 +56,7 @@ export default function AdminHomeScreen() {
       }
 
       if (error instanceof HttpStatusError && error.status === 403) {
-        Alert.alert('Keine Berechtigung', 'Nur Admins duerfen diese Backend-Jobs starten.');
+        Alert.alert('Keine Berechtigung', 'Nur Admins dürfen diese Backend-Jobs starten.');
         return true;
       }
 
@@ -97,7 +98,7 @@ export default function AdminHomeScreen() {
     }
 
     if (neighborCount === null) {
-      Alert.alert('Ungueltiger Wert', 'Bitte eine positive Anzahl an Nachbarn eingeben.');
+      Alert.alert('Ungültiger Wert', 'Bitte eine positive Anzahl an Nachbarn eingeben.');
       return;
     }
 
@@ -112,7 +113,7 @@ export default function AdminHomeScreen() {
       await refreshMissingCount();
       Alert.alert(
         'Berechnung gestartet',
-        `${createdCount} TravelTimes wurden für die ${neighborCount} naechsten Nachbarn berechnet.`
+        `${createdCount} TravelTimes wurden für die ${neighborCount} nächsten Nachbarn berechnet.`
       );
     } catch (error) {
       if (await handleServiceError(error)) {
@@ -142,7 +143,7 @@ export default function AdminHomeScreen() {
     try {
       const responseMessage = await addElevationToAllTravelTimes(accessToken);
       await refreshMissingCount();
-      Alert.alert('Hoehenmeter aktualisiert', responseMessage || 'Der Backend-Call wurde ausgefuehrt.');
+      Alert.alert('Höhenmeter aktualisiert', responseMessage || 'Der Backend-Call wurde ausgeführt.');
     } catch (error) {
       if (await handleServiceError(error)) {
         return;
@@ -167,13 +168,7 @@ export default function AdminHomeScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View style={styles.headerRow}>
-            <Pressable
-              accessibilityLabel="Zurück"
-              accessibilityRole="button"
-              onPress={() => router.back()}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-              <Feather color="#1e2a1e" name="arrow-left" size={16} />
-            </Pressable>
+            <BackButton onPress={() => router.back()} />
             <View style={styles.headerCopy}>
               <Text style={styles.title}>Admin</Text>
               <Text style={styles.subtitle}>Stempelstellen, Parkplätze und Backend-Jobs zentral verwalten.</Text>
@@ -229,7 +224,7 @@ export default function AdminHomeScreen() {
               style={({ pressed }) => [styles.navCard, pressed && styles.pressed]}>
               <View style={styles.navCopy}>
                 <Text style={styles.navTitle}>Parkplätze</Text>
-                <Text style={styles.navBody}>Parkplätze anlegen, bearbeiten und mitsamt Routen loeschen.</Text>
+                <Text style={styles.navBody}>Parkplätze anlegen, bearbeiten und mitsamt Routen löschen.</Text>
               </View>
               <Feather color="#2e6b4b" name="chevron-right" size={18} />
             </Pressable>
@@ -241,7 +236,7 @@ export default function AdminHomeScreen() {
 
           <View style={styles.sectionCard}>
             <Text style={styles.sectionTitle}>TravelTime Service</Text>
-            <Text style={styles.fieldLabel}>Naechste Nachbarn (`n`)</Text>
+            <Text style={styles.fieldLabel}>Nächste Nachbarn (`n`)</Text>
             <TextInput
               keyboardType="number-pad"
               onChangeText={setNeighborCountText}
@@ -265,7 +260,7 @@ export default function AdminHomeScreen() {
                 void refreshMissingCount();
               }}
               style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
-              <Text style={styles.secondaryButtonLabel}>Fehlende Routen neu zaehlen</Text>
+              <Text style={styles.secondaryButtonLabel}>Fehlende Routen neu zählen</Text>
             </Pressable>
 
             <Pressable
@@ -301,7 +296,7 @@ export default function AdminHomeScreen() {
               {isAddingElevation ? (
                 <ActivityIndicator color="#2e6b4b" size="small" />
               ) : (
-                <Text style={styles.secondaryButtonLabel}>Hoehenmeter zu allen Routen hinzufügen</Text>
+                <Text style={styles.secondaryButtonLabel}>Höhenmeter zu allen Routen hinzufügen</Text>
               )}
             </Pressable>
           </View>
@@ -322,15 +317,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     alignItems: 'flex-start',
-  },
-  backButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: '#f0e9dd',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
   },
   headerCopy: {
     flex: 1,

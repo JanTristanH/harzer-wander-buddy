@@ -18,10 +18,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BadgeButton } from '@/components/badge-ui';
 import { ProfileErrorState, ProfileLoadingState } from '@/components/profile-view';
-import { BuddyBackdrop } from '@/components/page-shell';
+import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import { StampImage } from '@/components/stamp-image';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
+import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { groupTimelineEntriesByDay, trimTimelineEntries } from '@/lib/profile-timeline';
 import { useProfileOverviewQuery, useUserProfileOverviewQuery } from '@/lib/queries';
 
@@ -106,7 +107,8 @@ export default function ProfileTimelineScreen() {
   const userIdParam = Array.isArray(params.userId) ? params.userId[0] : params.userId;
   const requestedUserId = userIdParam ? decodeURIComponent(userIdParam) : '';
   const claims = useIdTokenClaims<TimelineClaims>();
-  const { accessToken } = useAuth();
+  const { accessToken, isOffline } = useAuth();
+  const offlineUri = useOfflineStampResolver(isOffline);
   const isSelf = requestedUserId === 'self' || (Boolean(claims?.sub) && requestedUserId === claims?.sub);
   const selfProfileQuery = useProfileOverviewQuery();
   const userProfileQuery = useUserProfileOverviewQuery(
@@ -454,7 +456,7 @@ export default function ProfileTimelineScreen() {
                   <StampImage
                     cachePolicy="disk"
                     contentFit="cover"
-                    source={buildAuthenticatedImageSource(visit.heroImageUrl, accessToken, { width: 128 })}
+                    source={buildAuthenticatedImageSource(offlineUri(visit.heroImageUrl) ?? visit.heroImageUrl, accessToken, { width: 128 })}
                     style={styles.rowArtwork}
                   />
                 ) : (
@@ -472,13 +474,13 @@ export default function ProfileTimelineScreen() {
           })}
         </View>
       )),
-    [accessToken, groupedTimeline, pendingJumpDayKey, router, scrollToDayKey]
+    [accessToken, groupedTimeline, offlineUri, pendingJumpDayKey, router, scrollToDayKey]
   );
 
   if (!requestedUserId) {
     return (
       <ProfileErrorState
-        body="Keine Benutzer-ID uebergeben."
+        body="Keine Benutzer-ID übergeben."
         title="Besuche konnten nicht geladen werden"
       />
     );
@@ -551,13 +553,7 @@ export default function ProfileTimelineScreen() {
             }}
             style={styles.topControlsWrap}>
             <View style={styles.headerCard}>
-              <Pressable
-                accessibilityLabel="Zurück"
-                accessibilityRole="button"
-                onPress={() => router.back()}
-                style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-                <Feather color="#1e2a1e" name="arrow-left" size={16} />
-              </Pressable>
+              <BackButton onPress={() => router.back()} />
               <View style={styles.headerBody}>
                 <Text style={styles.title}>Besuchsverlauf</Text>
                 <Text style={styles.subtitle}>{profileName} • Alle Besuche</Text>
@@ -662,14 +658,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 18,
     elevation: 2,
-  },
-  backButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f0e9dd',
   },
   headerBody: {
     flex: 1,

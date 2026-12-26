@@ -1,5 +1,6 @@
 import { KeyboardViewport } from '@/components/keyboard-viewport';
-import { AppColors, BuddyColors, Design } from '@/constants/theme';
+import { AppColors, Design, OnImage } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { BuddyBackdrop, GrainOverlay } from '@/components/page-shell';
 import { filterFeedback, StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { matchesStampType, regularStampCounts, stampThemes, matchesStampTheme, SPECIAL_STAMP_COLOR, type StampTypeFilter } from '@/lib/stamp-catalog';
@@ -28,7 +29,6 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
   View,
   useWindowDimensions,
@@ -58,7 +58,7 @@ import { formatVisitDay, planRedate, redateVisits, type RedatePlan } from '@/lib
 import { useBadgeAlbum } from '@/lib/badges';
 import { badgeGoalStampIds, matchesBadgeGoal } from '@/lib/badge-goal';
 import { hasReachedAllBadges, nextBadgeGoal } from '@/lib/next-goal';
-import { HeroCarousel, type HeroCarouselMemory, type HeroSlide } from '@/components/hero-carousel';
+import { HERO_DOTS_SPACE, HeroCarousel, type HeroCarouselMemory, type HeroSlide } from '@/components/hero-carousel';
 import { NextGoalCard } from '@/components/next-goal-card';
 import { useFilteredStampsOverviewQuery, useGuestFilteredStampsOverviewQuery } from '@/lib/queries';
 import { isStaticWebsite, openStaticStampArticle } from '@/lib/static-website';
@@ -93,12 +93,17 @@ const KNOWN_STAMP_ROW_HEIGHT = 136;
 const DEFAULT_INTRO_HEIGHT = 180;
 const DEFAULT_CONTROLS_HEIGHT = 124;
 const STAMP_LIST_START_INDEX = 2;
+const STICKY_CONTROLS = [1];
+const STICKY_WHILE_SELECTING = [0];
 const GROUP_STAMP_ROW_HEIGHT = 208;
+// Above the one point, rounded to physical pixels, that a short list can always scroll.
+const MIN_FAST_SCROLL_DISTANCE = 4;
 const FAST_SCROLLER_HIDE_DELAY_MS = 850;
 const SCANNER_BUTTON_SCROLL_IDLE_MS = 200;
 const SEARCH_CARD_DELAY_MS = 500;
 // The layout usually arrives by the first time, on a busy device by the second.
 const STICKY_SEARCH_LAYOUT_MS = [50, 150];
+const STICKY_SEARCH_SYNC_MS = 60;
 // Android sends no onScrollEndDrag for a cancelled gesture; never hide the button longer.
 const SCANNER_BUTTON_DRAG_SAFETY_MS = 1500;
 const FAST_SCROLLER_THUMB_HEIGHT = 44;
@@ -215,6 +220,7 @@ function StampProgress({ count, fill, isAuthenticated, totalCount, visitedCount 
   totalCount: number;
   visitedCount: number;
 }) {
+  const styles = useStyles();
   const animatedVisitedCount = React.useSyncExternalStore(count.subscribe, count.get, count.get);
   const [progressTrackWidth, setProgressTrackWidth] = useState(0);
   const progressPercent = totalCount > 0 ? Math.round((animatedVisitedCount / totalCount) * 100) : 0;
@@ -246,6 +252,8 @@ function StampProgress({ count, fill, isAuthenticated, totalCount, visitedCount 
 }
 
 export default function StampsScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const initiallyReduced = useReducedMotion();
   const reducedMotion = useReduceMotion(initiallyReduced);
@@ -447,6 +455,38 @@ export default function StampsScreen() {
       }
     }, delay);
   }, [introHeight, isCardHiddenBySearch, selectionMode, stampRowHeight]);
+  // A shorter list, e.g. after a filter, can take the search bar out of its sticky position with a single
+  // scroll event. React Native ignores that one for touches: chips light up, but slight finger movement
+  // cancels the tap. Any further scroll event corrects it, so add one if the list has come to rest.
+  const wasSearchBarStuck = React.useRef(false);
+  const stickySyncTimeout = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncStickySearchBar = useCallback((offsetY: number) => {
+    if (Platform.OS === 'web') return;
+    const isStuck = offsetY > LIST_TOP_PADDING + introHeight;
+    const hasLeftTop = wasSearchBarStuck.current && !isStuck;
+    wasSearchBarStuck.current = isStuck;
+    if (stickySyncTimeout.current !== null) clearTimeout(stickySyncTimeout.current);
+    stickySyncTimeout.current = null;
+    if (!hasLeftTop) return;
+    const sync = () => {
+      if (isListDragging.current) {
+        stickySyncTimeout.current = setTimeout(sync, STICKY_SEARCH_SYNC_MS);
+        return;
+      }
+      stickySyncTimeout.current = null;
+      if (offsetY >= 1) {
+        listRef.current?.scrollToOffset({ offset: offsetY - 1, animated: false });
+      } else {
+        listRef.current?.scrollToOffset({ offset: 1, animated: false });
+        // Back to the very top, where pulling down refreshes the list.
+        listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      }
+    };
+    stickySyncTimeout.current = setTimeout(sync, STICKY_SEARCH_SYNC_MS);
+  }, [introHeight]);
+  useEffect(() => () => {
+    if (stickySyncTimeout.current !== null) clearTimeout(stickySyncTimeout.current);
+  }, []);
   const hideFastScrollerTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const stamps = data?.stamps ?? EMPTY_STAMPS;
   const lastVisited = data?.lastVisited ?? null;
@@ -516,7 +556,7 @@ export default function StampsScreen() {
       testID="stamp-start-selection">
       <Text style={styles.headerSelectionLabel}>{selectionMode ? 'Abbrechen' : 'Auswählen'}</Text>
     </Pressable>
-  ), [cancelSelection, isAuthenticated, isBulkBusy, selectionMode, startSelection]);
+  ), [cancelSelection, isAuthenticated, isBulkBusy, selectionMode, startSelection, styles]);
 
   const selectedStamps = stamps.filter((stamp) => selectedIds.includes(stamp.ID));
   const stampableCount = selectedStamps.length;
@@ -865,7 +905,7 @@ export default function StampsScreen() {
   const estimatedContentHeight =
     headerHeight + filteredStamps.length * stampRowHeight + LIST_BOTTOM_PADDING;
   const maxScrollY = Math.max(0, Math.max(contentHeight, estimatedContentHeight) - viewportHeight);
-  const hasScrollableList = filteredStamps.length > 0 && maxScrollY > 0;
+  const hasScrollableList = filteredStamps.length > 0 && maxScrollY > MIN_FAST_SCROLL_DISTANCE;
   const trackHeight = FAST_SCROLLER_TRACK_HEIGHT;
   const fastScrollerTopInset = LIST_TOP_PADDING + controlsHeight;
   const previewRatio =
@@ -1170,7 +1210,7 @@ export default function StampsScreen() {
           </View>
 
         </View>
-  ), [selectedIds, cancelSelection, isBulkBusy, canPerformWrites, canStamp, canRemove, hasPendingSelection, offlineVisits.canRecord, stampableCount, removableCount, applyStampAction, prepareRemoval, prepareRedate, isRedating, stampProgress]);
+  ), [selectedIds, cancelSelection, isBulkBusy, canPerformWrites, canStamp, canRemove, hasPendingSelection, offlineVisits.canRecord, stampableCount, removableCount, applyStampAction, prepareRemoval, prepareRedate, isRedating, stampProgress, styles]);
 
   // The title row and the selection toolbar sit above the list so that
   // "Auswählen" and the bulk actions stay reachable while scrolling.
@@ -1193,9 +1233,11 @@ export default function StampsScreen() {
 
   const renderIntro = useCallback(() => {
     const isAlbumComplete = hasReachedAllBadges(goalAlbum.data);
+    const hasGoalCard = isAuthenticated && !goalParams.badgeGoal && (nextGoal || isAlbumComplete || goalAlbum.isLoading);
     const slides: HeroSlide[] = [{
       key: 'progress',
       label: 'Dein Fortschritt',
+      tone: 'dark',
       content: (
         <Pressable
           testID="stamp-progress-hero"
@@ -1203,8 +1245,8 @@ export default function StampsScreen() {
           onPress={() => router.push((isAuthenticated ? '/profile/timeline/self' : '/login') as never)}
           style={({ pressed }) => [styles.progressSlide, pressed && !reducedMotion && styles.progressCardPressed]}>
           {({ pressed }) => <LinearGradient
-            colors={AppColors.progressGradient}
-            style={[styles.progressCard, pressed && styles.progressCardPressedEdge]}>
+            colors={colors.app.progressGradient}
+            style={[styles.progressCard, hasGoalCard && styles.progressCardWithDots, pressed && styles.progressCardPressedEdge]}>
             <Text style={styles.progressEyebrow}>{isAuthenticated ? 'Dein Fortschritt' : 'Dein digitaler Stempelpass'}</Text>
             <StampProgress
               count={animatedCount}
@@ -1222,14 +1264,14 @@ export default function StampsScreen() {
         </Pressable>
       ),
     }];
-    if (isAuthenticated && !goalParams.badgeGoal && (nextGoal || isAlbumComplete || goalAlbum.isLoading)) slides.push({
+    if (hasGoalCard) slides.push({
       key: 'goal',
       label: 'Nächstes Sammelziel',
+      tone: 'light',
       content: (
         <NextGoalCard
           next={nextGoal}
           isComplete={isAlbumComplete}
-          onShowList={(badgeGoal) => router.setParams({ badgeGoal })}
           onShowMap={(badgeGoal) => router.push({ pathname: '/(tabs)/map', params: { badgeGoal, goalRequest: String(Date.now()) } })}
           onOpenAlbum={() => router.push('/profile/badges')}
         />
@@ -1248,6 +1290,8 @@ export default function StampsScreen() {
     </View>
     );
   }, [
+    colors,
+    styles,
     selectionMode, isCardHiddenBySearch, celebrationCount, finishCelebration,
     goalAlbum.data,
     goalAlbum.isLoading,
@@ -1266,8 +1310,8 @@ export default function StampsScreen() {
 
   const renderControls = useCallback(() => (
     <View style={styles.controlsContent}>
-      {goalParams.badgeGoal ? <Pressable accessibilityRole="button" accessibilityLabel="Zielfilter entfernen" onPress={() => router.setParams({badgeGoal:''})} style={{padding:12,backgroundColor:'#e8eee5',borderRadius:14}}>
-        <Text style={{color:'#2e6b4b',fontSize:15}}>{badgeGoal ? `Ziel: ${badgeGoal.name}` : goalAlbum.error ? 'Ziel konnte nicht geladen werden' : 'Ziel wird geladen …'} · Filter entfernen ×</Text>
+      {goalParams.badgeGoal ? <Pressable accessibilityRole="button" accessibilityLabel="Zielfilter entfernen" onPress={() => router.setParams({badgeGoal:''})} style={{padding:12,backgroundColor:colors.fill('#e8eee5'),borderRadius:14}}>
+        <Text style={{color:colors.ink('#2e6b4b'),fontSize:15}}>{badgeGoal ? `Ziel: ${badgeGoal.name}` : goalAlbum.error ? 'Ziel konnte nicht geladen werden' : 'Ziel wird geladen …'} · Filter entfernen ×</Text>
       </Pressable> : null}
       <View
         // Touches in the search itself do not end it.
@@ -1275,7 +1319,7 @@ export default function StampsScreen() {
         onTouchEnd={(event) => event.stopPropagation()}
         style={[styles.searchShell, isSearchFocused && styles.searchShellFocused]}>
         <View style={styles.searchIconWrap}>
-          <Feather color="#6d7d6e" name="search" size={14} />
+          <Feather color={colors.ink('#6d7d6e')} name="search" size={14} />
         </View>
         <ClearableSearchInput
           ref={searchInput}
@@ -1288,7 +1332,7 @@ export default function StampsScreen() {
             setSwipedStampId(null);
           }}
           placeholder="Suche nach Nummer oder Ort"
-          placeholderTextColor={Design.color.muted}
+          placeholderTextColor={colors.app.textMuted}
           style={styles.searchInput}
           value={query}
         />
@@ -1348,7 +1392,7 @@ export default function StampsScreen() {
         </Text>
       ) : null}
     </View>
-  ), [activeFilter, reducedMotion, isSearchFocused, locationState, query, visibleFilters, goalParams.badgeGoal, badgeGoal, goalAlbum.error, router, stamps, stampType, shownType, chooseStampType, stampTheme]);
+  ), [activeFilter, reducedMotion, isSearchFocused, locationState, query, visibleFilters, goalParams.badgeGoal, badgeGoal, goalAlbum.error, router, stamps, stampType, shownType, chooseStampType, stampTheme, colors, styles]);
 
   const renderListItem = useCallback(
     ({ item }: { item: ListEntry }) => {
@@ -1361,7 +1405,7 @@ export default function StampsScreen() {
                 Math.abs(current - nextHeight) < 0.5 ? current : nextHeight
               );
             }}
-            style={styles.introWrap}>
+            style={!selectionMode && styles.introWrap}>
             {renderIntro()}
           </View>
         );
@@ -1376,7 +1420,7 @@ export default function StampsScreen() {
                 Math.abs(current - nextHeight) < 0.5 ? current : nextHeight
               );
             }}
-            style={styles.controlsWrap}>
+            style={[styles.controlsWrap, selectionMode && styles.controlsWrapSelecting]}>
             {/* Sticky over scrolling rows, so it keeps an opaque grain surface. */}
             <GrainOverlay />
             {renderControls()}
@@ -1460,6 +1504,7 @@ export default function StampsScreen() {
       );
     },
     [
+      styles,
       canReset,
       chooseStampType,
       onlySpecialsMatch,
@@ -1555,7 +1600,7 @@ export default function StampsScreen() {
               </View>
               {renderSelectionButton(true)}
             </View>
-            <LinearGradient colors={AppColors.progressGradient} style={styles.loadingProgressCard}>
+            <LinearGradient colors={colors.app.progressGradient} style={styles.loadingProgressCard}>
               <SkeletonBlock height={14} radius={7} width="34%" />
               <SkeletonBlock height={24} radius={12} tone="strong" width="64%" />
               <SkeletonBlock height={8} radius={999} tone="muted" width="100%" />
@@ -1566,12 +1611,12 @@ export default function StampsScreen() {
           <View style={styles.loadingControls}>
             <View style={styles.searchShell}>
               <View style={styles.searchIconWrap}>
-                <Feather color="#6d7d6e" name="search" size={14} />
+                <Feather color={colors.ink('#6d7d6e')} name="search" size={14} />
               </View>
               <ClearableSearchInput
                 editable={false}
                 placeholder="Suche nach Nummer oder Ort"
-                placeholderTextColor={Design.color.muted}
+                placeholderTextColor={colors.app.textMuted}
                 style={styles.searchInput}
                 value=""
               />
@@ -1677,7 +1722,7 @@ export default function StampsScreen() {
                 setRemovalPlan([]);
                 void applyStampAction(removalPlan.map((place) => place.stampId), removalPlan);
               }} style={styles.selectionButton}>
-                <Text style={[styles.selectionButtonText, { color: '#9a3c30' }]}>Jetzt entfernen</Text>
+                <Text style={[styles.selectionButtonText, { color: colors.ink('#9a3c30') }]}>Jetzt entfernen</Text>
               </Pressable>
             </View>
           </View>
@@ -1713,6 +1758,7 @@ export default function StampsScreen() {
           }}
           onScroll={({ nativeEvent }) => {
             listScrollY.current = nativeEvent.contentOffset.y;
+            syncStickySearchBar(nativeEvent.contentOffset.y);
             markListScrolling();
             if (!isThumbDragging) {
               updatePreviewFromOffset(nativeEvent.contentOffset.y);
@@ -1748,14 +1794,15 @@ export default function StampsScreen() {
               });
             }, 64);
           }}
-          contentContainerStyle={styles.listContent}
+          // Always one point taller than the screen, so syncStickySearchBar can scroll on large displays too.
+          contentContainerStyle={[styles.listContent, Platform.OS !== 'web' && { minHeight: viewportHeight + 1 }]}
           initialNumToRender={12}
           maxToRenderPerBatch={12}
           refreshControl={
             <RefreshControl
               onRefresh={handlePullToRefresh}
               refreshing={isPullRefreshing}
-              tintColor={Design.color.brand}
+              tintColor={colors.app.primary}
             />
           }
           scrollEventThrottle={16}
@@ -1763,7 +1810,9 @@ export default function StampsScreen() {
           // Toggling them for the selection mode switched clipping at runtime and crashed the app
           // when leaving the selection. Keep clipping off in both modes.
           removeClippedSubviews={false}
-          stickyHeaderIndices={selectionMode ? undefined : [1]}
+          // ScrollView only follows the scroll position while a sticky header exists. Without one during the
+          // selection, the search bar came back at the position from before it. The empty intro takes over.
+          stickyHeaderIndices={selectionMode ? STICKY_WHILE_SELECTING : STICKY_CONTROLS}
           updateCellsBatchingPeriod={50}
           windowSize={9}
           scrollIndicatorInsets={{ bottom: 160 }}
@@ -1799,7 +1848,7 @@ export default function StampsScreen() {
               { bottom: getFloatingActionBottomOffset(insets.bottom) - insets.bottom },
               pressed && { opacity: 0.8 },
             ]}>
-            <MaterialIcons name="auto-awesome" size={25} color="#2e6b4b" />
+            <MaterialIcons name="auto-awesome" size={25} color={colors.ink('#2e6b4b')} />
           </Pressable>
         ) : null}
         <CompletionConfetti visible={isCompletionConfettiVisible} progress={completionConfettiProgress} />
@@ -1811,25 +1860,25 @@ export default function StampsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  confirmOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.35)' },
-  confirmCard: { width: '100%', maxWidth: 420, padding: 24, borderRadius: 22, backgroundColor: '#f5f3ee', gap: 20 },
+const useStyles = themedStyles((colors) => ({
+  confirmOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: 'rgba(0, 0, 0, 0.35)' },
+  confirmCard: { width: '100%', maxWidth: 420, padding: 24, borderRadius: 22, backgroundColor: colors.fill('#f5f3ee'), gap: 20 },
   headerTitleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  headerSelectionButton: { minHeight: 40, minWidth: 86, alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderWidth: 1, borderColor: '#d9e2d9', borderRadius: 999 },
-  headerSelectionLabel: { color: '#5c745f', fontSize: 12, fontWeight: '600' },
-  selectionToolbar: { padding: 12, gap: 6, justifyContent: 'center', borderRadius: 22, backgroundColor: '#e2eee6', zIndex: 20 },
+  headerSelectionButton: { minHeight: 40, minWidth: 86, alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderWidth: 1, borderColor: colors.line('#d9e2d9'), borderRadius: 999 },
+  headerSelectionLabel: { color: colors.ink('#5c745f'), fontSize: 12, fontWeight: '600' },
+  selectionToolbar: { padding: 12, gap: 6, justifyContent: 'center', borderRadius: 22, backgroundColor: colors.fill('#e2eee6'), zIndex: 20 },
   selectionTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   fixedHeader: { width: '100%', maxWidth: Design.contentWidth, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 4 },
-  stampPrimary: { backgroundColor: '#2e6b4b', minHeight: 48, overflow: 'hidden', justifyContent: 'center', flexGrow: 1, alignItems: 'center' },
-  stampPrimaryText: { color: '#ffffff' },
-  selectionCount: { color: '#1e2a1e', fontSize: 18, fontWeight: '700' },
+  stampPrimary: { backgroundColor: colors.fill('#2e6b4b'), minHeight: 48, overflow: 'hidden', justifyContent: 'center', flexGrow: 1, alignItems: 'center' },
+  stampPrimaryText: { color: colors.ink('#ffffff') },
+  selectionCount: { color: colors.ink('#1e2a1e'), fontSize: 18, fontWeight: '700' },
   selectionActions: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
-  selectionButton: { justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: '#ffffff' },
-  selectionButtonText: { color: '#2e6b4b', fontWeight: '600', fontSize: 14 },
+  selectionButton: { justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.fill('#ffffff') },
+  selectionButtonText: { color: colors.ink('#2e6b4b'), fontWeight: '600', fontSize: 14 },
   selectionDisabled: { opacity: 0.4 },
   safeArea: {
     flex: 1,
-    backgroundColor: Design.color.canvas,
+    backgroundColor: colors.app.background,
   },
   listContainer: {
     flex: 1,
@@ -1850,7 +1899,7 @@ const styles = StyleSheet.create({
     borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#e0ecdc',
+    backgroundColor: colors.fill('#e0ecdc'),
     shadowColor: AppColors.shadow,
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.2,
@@ -1893,7 +1942,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderRadius: 18,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.fill('#ffffff'),
     paddingHorizontal: 12,
     paddingVertical: 12,
     shadowColor: '#141e14',
@@ -1917,7 +1966,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: CONTROLS_INSET,
     paddingTop: 8,
     paddingBottom: 12,
-    backgroundColor: BuddyColors.gradient[0],
+    backgroundColor: colors.buddy.gradient[0],
+  },
+  // Replaces the bottom padding of the intro, which has no height during the selection.
+  controlsWrapSelecting: {
+    paddingTop: 20,
   },
   controlsContent: {
     gap: 12,
@@ -1932,13 +1985,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   title: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 22,
     lineHeight: 28,
     fontWeight: '700',
   },
   totalLabel: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -1953,28 +2006,29 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     gap: 10,
     borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.12)',
-    borderTopColor: 'rgba(255,255,255,0.24)',
+    borderColor: 'rgba(0, 0, 0, 0.12)',
+    borderTopColor: 'rgba(255, 255, 255, 0.24)',
     ...Platform.select({
       web: { boxShadow: '0 1px 2px rgba(20,30,20,0.12), 0 5px 12px rgba(20,30,20,0.10), 0 13px 24px rgba(20,30,20,0.07)' },
       default: { shadowColor: '#141e14', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.18, shadowRadius: 14, elevation: 6 },
     }),
   },
+  progressCardWithDots: { paddingBottom: HERO_DOTS_SPACE },
   progressCardPressed: {
     transform: [{ scale: 0.98 }],
   },
   progressCardPressedEdge: {
-    borderTopColor: 'rgba(255,255,255,0.60)',
+    borderTopColor: 'rgba(255, 255, 255, 0.60)',
   },
   progressEyebrow: {
-    color: Design.color.canvas,
+    color: OnImage,
     fontSize: 12,
     lineHeight: 16,
     letterSpacing: 1,
     textTransform: 'uppercase',
   },
   progressTitle: {
-    color: Design.color.canvas,
+    color: OnImage,
     fontSize: 22,
     lineHeight: 28,
     fontWeight: '700',
@@ -1991,35 +2045,35 @@ const styles = StyleSheet.create({
     minWidth: 32,
     height: 8,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.25)',
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
     overflow: 'hidden',
   },
   progressFill: {
     height: 8,
     borderRadius: 999,
-    backgroundColor: Design.color.canvas,
+    backgroundColor: OnImage,
   },
   progressPercent: {
-    color: Design.color.canvas,
+    color: OnImage,
     fontSize: 12,
     lineHeight: 16,
     fontVariant: ['tabular-nums'],
   },
   progressHint: {
-    color: Design.color.canvas,
+    color: OnImage,
     fontSize: 12,
     lineHeight: 16,
   },
   searchShell: {
     minHeight: Design.touch,
     borderWidth: 1,
-    borderColor: Design.color.border,
+    borderColor: colors.app.border,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 16,
     shadowColor: '#141e14',
     shadowOffset: { width: 0, height: 6 },
@@ -2028,8 +2082,8 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   searchShellFocused: {
-    borderColor: Design.color.brand,
-    outlineColor: Design.color.brand,
+    borderColor: colors.app.primary,
+    outlineColor: colors.app.primary,
     outlineWidth: 2,
     outlineStyle: 'solid',
   },
@@ -2050,7 +2104,7 @@ const styles = StyleSheet.create({
   searchInput: {
     outlineWidth: 0,
     flex: 1,
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 22,
     paddingVertical: 0,
@@ -2069,36 +2123,36 @@ const styles = StyleSheet.create({
     minHeight: Design.touch,
     paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   filterPillActive: {
-    backgroundColor: Design.color.brand,
+    backgroundColor: colors.app.primary,
   },
-  filterDivider: { width: 1, height: 24, backgroundColor: 'rgba(46,107,75,0.25)' },
+  filterDivider: { width: 1, height: 24, backgroundColor: colors.fill('rgba(46, 107, 75, 0.25)') },
   specialFilterPill: {
-    backgroundColor: '#f0e9f8',
+    backgroundColor: colors.fill('#f0e9f8'),
   },
   specialFilterPillActive: {
-    backgroundColor: SPECIAL_STAMP_COLOR,
+    backgroundColor: colors.fill(SPECIAL_STAMP_COLOR),
   },
   specialFilterLabel: {
-    color: SPECIAL_STAMP_COLOR,
+    color: colors.ink(SPECIAL_STAMP_COLOR),
     fontWeight: '600',
   },
   filterPillLabel: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontWeight: '600',
     fontSize: 14,
     lineHeight: 16,
   },
   filterPillLabelActive: {
-    color: Design.color.canvas,
+    color: colors.app.background,
   },
   filterHint: {
-    color: '#7f6a43',
+    color: colors.ink('#7f6a43'),
     fontSize: 12,
     lineHeight: 16,
     paddingHorizontal: 4,
@@ -2111,26 +2165,26 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   helperText: {
-    color: '#496149',
+    color: colors.ink('#496149'),
     fontSize: 15,
     lineHeight: 22,
     textAlign: 'center',
   },
   errorTitle: {
-    color: '#3d2a15',
+    color: colors.ink('#3d2a15'),
     fontSize: 22,
     lineHeight: 28,
     fontWeight: '800',
     textAlign: 'center',
   },
   errorBody: {
-    color: '#655d4a',
+    color: colors.ink('#655d4a'),
     fontSize: 15,
     lineHeight: 22,
     textAlign: 'center',
   },
   emptyState: {
-    backgroundColor: '#fffaf0',
+    backgroundColor: colors.fill('#fffaf0'),
     borderRadius: 22,
     padding: 20,
     gap: 8,
@@ -2143,25 +2197,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: Design.touch,
     paddingHorizontal: 16,
-    backgroundColor: Design.color.brand,
+    backgroundColor: colors.app.primary,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(20,30,20,0.12)',
+    borderColor: colors.line('rgba(20, 30, 20, 0.12)'),
     ...Platform.select({
       web: { boxShadow: '0 1px 2px rgba(20,30,20,0.14), 0 4px 10px rgba(20,30,20,0.10)' },
       default: { elevation: 3, shadowColor: '#141e14', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.14, shadowRadius: 6 },
     }),
   },
-  resetLabel: { textAlign: 'center', color: Design.color.onBrand, fontWeight: '700', fontSize: 14, lineHeight: 20 },
+  resetLabel: { textAlign: 'center', color: colors.app.onPrimary, fontWeight: '700', fontSize: 14, lineHeight: 20 },
   emptyTitle: {
-    color: '#2e3a2e',
+    color: colors.ink('#2e3a2e'),
     fontSize: 18,
     lineHeight: 24,
     fontWeight: '700',
     textAlign: 'center',
   },
   emptyCopy: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
@@ -2191,14 +2245,14 @@ const styles = StyleSheet.create({
     height: FAST_SCROLLER_TRACK_HEIGHT,
     marginRight: 12,
     borderRadius: 999,
-    backgroundColor: 'rgba(46, 107, 75, 0.18)',
+    backgroundColor: colors.fill('rgba(46, 107, 75, 0.18)'),
   },
   fastScrollerThumb: {
     position: 'absolute',
     left: -4,
     width: 12,
     borderRadius: 999,
-    backgroundColor: Design.color.brand,
+    backgroundColor: colors.app.primary,
   },
   fastScrollerTouchArea: {
     position: 'absolute',
@@ -2221,9 +2275,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   fastScrollerPreviewText: {
-    color: '#f5f3ee',
+    color: OnImage,
     fontSize: 21,
     lineHeight: 27,
     fontWeight: '700',
   },
-});
+}));

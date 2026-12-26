@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, Text, View } from 'react-native';
 
 import { PageButton } from '@/components/page-shell';
 import { DialogCard } from '@/components/ui/motion';
 import { VisitDayField } from '@/components/visit-day-field';
-import { BuddyColors, Fonts } from '@/constants/theme';
+import { Fonts } from '@/constants/theme';
+import { themedStyles } from '@/hooks/use-theme';
 import { formatVisitDay, redateVisits, type RedatePlan } from '@/lib/redate-visits';
 
 type Props = {
@@ -16,6 +17,7 @@ type Props = {
 
 /** Asks for one new day for all visits of the plan and names everything that stays unchanged. */
 export function RedateVisitsDialog({ plan, disabled, onCancel, onSave }: Props) {
+  const styles = useStyles();
   const times = plan.visits.map((visit) => Date.parse(visit.visitedAt));
   const first = formatVisitDay(new Date(Math.min(...times)));
   const last = formatVisitDay(new Date(Math.max(...times)));
@@ -56,13 +58,13 @@ export function RedateVisitsDialog({ plan, disabled, onCancel, onSave }: Props) 
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(46,58,46,0.35)' },
-  card: { width: '100%', maxWidth: 420, maxHeight: '100%', borderRadius: 22, backgroundColor: BuddyColors.gradient[0] },
+const useStyles = themedStyles((colors) => ({
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(46, 58, 46, 0.35)' },
+  card: { width: '100%', maxWidth: 420, maxHeight: '100%', borderRadius: 22, backgroundColor: colors.buddy.gradient[0] },
   content: { padding: 24, gap: 16 },
-  title: { color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 28, lineHeight: 34 },
-  body: { color: BuddyColors.body, fontSize: 15, lineHeight: 23 },
-  hint: { color: BuddyColors.hint, fontSize: 13, lineHeight: 20 },
+  title: { color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 28, lineHeight: 34 },
+  body: { color: colors.buddy.body, fontSize: 15, lineHeight: 23 },
+  hint: { color: colors.buddy.hint, fontSize: 13, lineHeight: 20 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   action: { flexGrow: 1 },
-});
+}));

@@ -13,13 +13,21 @@ type State = {
   ready: boolean;
   progress: { done: number; total: number } | null;
   error: string | null;
+  /** Null until read. Deleting the images turns it off, downloading them by hand on again. */
+  auto: boolean | null;
 };
 
 const offeredKey = 'offline-stamp-images-offered-v1';
+const autoOffKey = 'offline-stamp-images-auto-off-v1';
+const noFiles: State['files'] = new Map();
 const listeners = new Set<() => void>();
-let state: State = { files: new Map(), ready: false, progress: null, error: null };
+let state: State = { files: new Map(), ready: false, progress: null, error: null, auto: null };
 let loading: Promise<void> | undefined;
 let controller: AbortController | undefined;
+let autoRun: Promise<void> | undefined;
+let autoPaused = false;
+/** Saved or missing on the server. Not requested again before the next app start. */
+const autoHandled = new Set<string>();
 
 function update(next: Partial<State>) {
   state = { ...state, ...next };
@@ -33,8 +41,12 @@ const snapshot = () => state;
 
 function load() {
   if (Platform.OS === 'web') return;
-  return loading ??= Promise.resolve().then(() => {
+  return loading ??= Promise.resolve().then(async () => {
     update({ files: storage.readFiles(), ready: true });
+    if (state.auto !== null) return;
+    const off = await AsyncStorage.getItem(autoOffKey).catch(() => 'unknown');
+    // Deleting or downloading meanwhile already decided it.
+    if (state.auto === null && off !== 'unknown') update({ auto: off === null });
   }).catch(() => {
     loading = undefined;
     update({ error: 'Gespeicherte Bilder konnten nicht gelesen werden.' });
@@ -47,7 +59,9 @@ export function useOfflineStampImages() {
 }
 
 export function useOfflineStampResolver(offline: boolean) {
-  const { files } = useOfflineStampImages();
+  useEffect(() => { void load(); }, []);
+  // Online lists must not render again for every downloaded image.
+  const files = useSyncExternalStore(subscribe, () => offline ? state.files : noFiles, () => noFiles);
   return useCallback((original: string) => {
     const url = offline && files.size ? stampPreviewUrl(original) : null;
     return url ? files.get(previewKey(url))?.uri : undefined;
@@ -66,11 +80,41 @@ export async function shouldOfferImages() {
   return !controller && !state.files.size;
 }
 
-export function cancelImages() { controller?.abort(); }
+export function cancelImages() {
+  if (autoRun) autoPaused = true;
+  controller?.abort();
+}
+
+async function stopAutoRun() {
+  if (!autoRun) return;
+  controller?.abort();
+  await autoRun;
+}
 
 export async function saveImages(urls: string[], refresh: boolean) {
+  await stopAutoRun();
   if (controller || !urls.length) return;
-  const current = controller = new AbortController();
+  autoPaused = false;
+  update({ auto: true });
+  await download(urls, refresh, controller = new AbortController(), false);
+}
+
+/**
+ * Completes missing images without being asked and never reports a problem: whatever is
+ * missing is tried again on the next call. `request` belongs to the caller, who aborts it
+ * when the connection or the app state no longer allows a download.
+ */
+export async function autoSaveImages(urls: string[], request: AbortController) {
+  await load();
+  if (!state.ready || !state.auto || autoPaused || controller || request.signal.aborted) return;
+  const missing = urls.filter(url => !autoHandled.has(url) && !state.files.has(previewKey(url)));
+  if (!missing.length) return;
+  controller = request;
+  autoRun = download(missing, false, request, true).finally(() => { autoRun = undefined; });
+  await autoRun;
+}
+
+async function download(urls: string[], refresh: boolean, current: AbortController, auto: boolean) {
   const subscription = AppState.addEventListener('change', status => {
     if (status === 'background') current.abort();
   });
@@ -79,7 +123,10 @@ export async function saveImages(urls: string[], refresh: boolean) {
   try {
     await load();
     if (!state.ready) return;
-    await AsyncStorage.setItem(offeredKey, '1');
+    if (!auto) {
+      await AsyncStorage.setItem(offeredKey, '1');
+      await AsyncStorage.removeItem(autoOffKey);
+    }
     const files = new Map(state.files);
     const wanted = new Set(urls.map(previewKey));
     let missing = false;
@@ -95,6 +142,7 @@ export async function saveImages(urls: string[], refresh: boolean) {
           consecutiveFailures = 0;
           if (saved) files.set(key, saved);
           else { files.delete(key); missing = true; }
+          if (auto) autoHandled.add(url);
         } catch (error) {
           if (current.signal.aborted) return;
           // A reachable network does not guarantee a reachable image host.
@@ -106,13 +154,14 @@ export async function saveImages(urls: string[], refresh: boolean) {
       done++;
       if (urls.length < 5 || done % 5 === 0) update({ progress: { done, total: urls.length }, files: new Map(files) });
     }
-    if (!current.signal.aborted) {
+    // An automatic run only knows part of the images and must not remove the others.
+    if (!current.signal.aborted && !auto) {
       for (const [key, file] of files) if (!wanted.has(key)) storage.remove(file);
       if (failed) update({ error: 'Einige Bilder konnten nicht geladen werden. Prüfe Verbindung und Speicherplatz.' });
       else if (missing) update({ error: 'Einige Bilder sind auf dem Server nicht verfügbar.' });
     }
   } catch (error) {
-    if (!current.signal.aborted) update({ error: error instanceof RangeError ? error.message :
+    if (!current.signal.aborted && !auto) update({ error: error instanceof RangeError ? error.message :
       'Download unterbrochen. Prüfe Verbindung und Speicherplatz. Fertige Bilder bleiben erhalten.' });
   } finally {
     subscription.remove();
@@ -124,6 +173,12 @@ export async function saveImages(urls: string[], refresh: boolean) {
 }
 
 export async function deleteImages() {
+  if (controller && !autoRun) return;
+  update({ auto: false });
+  await stopAutoRun();
+  autoHandled.clear();
+  // Also after a restart: neither download the images again nor offer them.
+  await AsyncStorage.multiSet([[autoOffKey, '1'], [offeredKey, '1']]).catch(() => {});
   if (controller) return;
   try {
     storage.clear();

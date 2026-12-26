@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Design } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { SPECIAL_STAMP_COLOR, stampThemeLabels, type StampTypeFilter } from '@/lib/stamp-catalog';
@@ -13,9 +14,14 @@ const releaseTransition = Platform.select({
   } as ViewStyle,
 });
 
+const pressedStyles = StyleSheet.create({
+  fade: { opacity: 0.85 },
+  scale: { opacity: 0.85, transform: [{ scale: 0.97 }] },
+});
+
 export function filterFeedback(pressed: boolean, reducedMotion: boolean) {
   if (!pressed) return reducedMotion ? undefined : releaseTransition;
-  return reducedMotion ? styles.pressed : styles.pressedScale;
+  return reducedMotion ? pressedStyles.fade : pressedStyles.scale;
 }
 
 export function StampCatalogFilters({ type, theme, themes, onTypeChange, onThemeChange, automatic = false, themeOnly = false, includeBadgeRelevant = false, bleed = 0 }: {
@@ -23,8 +29,10 @@ export function StampCatalogFilters({ type, theme, themes, onTypeChange, onTheme
   onTypeChange: (type: StampTypeFilter) => void; onThemeChange: (theme: string) => void;
   automatic?: boolean; themeOnly?: boolean; includeBadgeRelevant?: boolean; bleed?: number;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const reducedMotion = useReduceMotion();
-  const surface = automatic ? Design.color.surface : Design.color.canvas;
+  const surface = automatic ? colors.app.surface : colors.app.background;
   function chip(key: string, label: string, selected: boolean, onPress: () => void) {
     return <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected }}
       accessibilityLabel={label} onPress={onPress} aria-pressed={selected}
@@ -80,7 +88,10 @@ export function filterEdgeStrength({ offset, viewport, content, inset = 0 }: { o
  * Horizontal chip row. The row bleeds `bleed` px into the parent's padding so chips are clipped at the outer edge,
  * and a soft fade in the background colour appears only on the side that can still scroll.
  */
-export function StampFilterScroll({ children, surface = Design.color.canvas, bleed = 0 }: React.PropsWithChildren<{ surface?: string; bleed?: number }>) {
+export function StampFilterScroll({ children, surface: givenSurface, bleed = 0 }: React.PropsWithChildren<{ surface?: string; bleed?: number }>) {
+  const colors = useTheme();
+  const styles = useStyles();
+  const surface = givenSurface ?? colors.app.background;
   const fadeColors = [transparentVersion(surface, 0), transparentVersion(surface, 0.55), surface] as const;
   // With bleed the fade mostly covers the outer padding, so fully visible chip labels keep their contrast.
   const fadeWidth = bleed ? Math.min(FILTER_EDGE_FADE, bleed + 12) : FILTER_EDGE_FADE;
@@ -115,7 +126,7 @@ export function StampFilterScroll({ children, surface = Design.color.canvas, ble
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   filterEdge: {
     position: 'absolute',
     top: 0,
@@ -125,10 +136,8 @@ const styles = StyleSheet.create({
   filterEdgeRight: { right: 0 },
   container: { gap: 8, marginVertical: 10 },
   filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, paddingHorizontal: FILTER_ROW_PADDING },
-  caption: { color: '#695479', fontSize: 12 },
-  pressed: { opacity: 0.85 },
-  pressedScale: { opacity: 0.85, transform: [{ scale: 0.97 }] },
-  chip: { minHeight: Design.touch, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 9, borderWidth: 1, borderColor: 'rgba(76,55,105,0.18)', borderRadius: 999, backgroundColor: '#faf8fd' },
-  selected: { backgroundColor: SPECIAL_STAMP_COLOR, borderColor: SPECIAL_STAMP_COLOR },
-  label: { color: '#4c3769', fontSize: 13, lineHeight: 18, fontWeight: '600' }, selectedLabel: { color: '#fff' },
-});
+  caption: { color: colors.ink('#695479'), fontSize: 12 },
+  chip: { minHeight: Design.touch, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 9, borderWidth: 1, borderColor: colors.line('rgba(76, 55, 105, 0.18)'), borderRadius: 999, backgroundColor: colors.fill('#faf8fd') },
+  selected: { backgroundColor: colors.fill(SPECIAL_STAMP_COLOR), borderColor: colors.fill(SPECIAL_STAMP_COLOR) },
+  label: { color: colors.ink('#4c3769'), fontSize: 13, lineHeight: 18, fontWeight: '600' }, selectedLabel: { color: colors.ink('#fff') },
+}));

@@ -173,14 +173,14 @@ test('recalls persisted requests only after confirmation using the friendship id
       initialProps: { data: overview },
     }
   );
-  expect(result.current.sentRequestItems[0].actionLabel).toBe('Zurueckrufen');
+  expect(result.current.sentRequestItems[0].actionLabel).toBe('Zurückrufen');
   await act(() => {
     result.current.sentRequestItems[0].onActionPress();
   });
   expect(removeFriendship).not.toHaveBeenCalled();
   const buttons = jest.mocked(Alert.alert).mock.calls[0][2]!;
   await act(async () => {
-    buttons.find((button) => button.text === 'Zurueckrufen')!.onPress!();
+    buttons.find((button) => button.text === 'Zurückrufen')!.onPress!();
   });
   expect(removeFriendship).toHaveBeenCalledWith('token', 'friendship');
   expect(mockInvalidate).toHaveBeenCalledTimes(2);
