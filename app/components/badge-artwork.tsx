@@ -68,7 +68,7 @@ const crownedRings: Record<string, { canvas: number; left: number; top: number; 
   prince: { canvas: 420, left: 14, top: 30, width: 402, height: 378 },
 };
 
-function badgeCrownSpace(size: number) {
+export function badgeCrownSpace(size: number) {
   // Reserve the crown's full overhang for every frame, so neighbouring rings
   // share a baseline and callers cannot collide with content above the badge.
   return Math.ceil(size * crownedRings.king.top / crownedRings.king.height) + 4;
