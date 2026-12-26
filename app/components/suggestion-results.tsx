@@ -8,6 +8,7 @@ import { TourExperience } from "@/components/tour-experience";
 import { TourHeader } from "@/components/tour-header";
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from "@/lib/auth";
+import { triggerHaptic } from "@/lib/haptics-preferences";
 import { usePointsOfInterestQuery } from "@/lib/queries";
 import { routeName, suggestionNote } from "@/lib/tour-automation";
 import {
@@ -185,7 +186,7 @@ export function SuggestionResults({
                 name,
                 sessionId: suggestions.sessionId,
               })
-              .catch(() => {});
+              .then(() => triggerHaptic("success"), () => triggerHaptic("error"));
           }}
         />
       </View>

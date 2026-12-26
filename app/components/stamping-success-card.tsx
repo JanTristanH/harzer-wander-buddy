@@ -3,6 +3,7 @@ import Feather from '@expo/vector-icons/Feather';
 import React from 'react';
 import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import type { StampingFeedback } from '@/lib/stamping-feedback';
 import { BadgeArtwork } from './badge-artwork';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -40,6 +41,8 @@ export function StampingSuccessCard({ feedback, friendVisitCount = 0, savedVisit
   onAlbum(): void;
 }) {
   const colors = useTheme();
+  const hasNewBadge = !!feedback?.newBadges.length;
+  React.useEffect(() => { if (hasNewBadge) void triggerHaptic('badgeEarned'); }, [hasNewBadge]);
   const styles = useStyles();
   const { height } = useWindowDimensions();
   const badge = feedback?.newBadges[0];

@@ -1434,6 +1434,7 @@ function TourEditor() {
             return;
           }
 
+          void triggerHaptic('error');
           Alert.alert(
             'Tour konnte nicht verworfen werden',
             nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
@@ -2078,7 +2079,10 @@ function TourEditor() {
       }
 
       const didSave = await performSave(draftPoiIds, { manual: true });
-      if (!didSave) return;
+      if (!didSave) {
+        void triggerHaptic('error');
+        return;
+      }
     }
 
     // Finishing does not blur the name field, so its autosave may still be waiting.
@@ -2097,12 +2101,14 @@ function TourEditor() {
       } catch (nextError) {
         // The route is saved; a failed suggestion only keeps the default name.
         if (!isUnnamed) {
+          void triggerHaptic('error');
           Alert.alert('Name konnte nicht gespeichert werden', nextError instanceof Error ? nextError.message : 'Unbekannter Fehler');
           return;
         }
       }
     }
 
+    if (isUnfinishedNewTour) void triggerHaptic('success');
     exitEditMode();
   }, [
     canPerformWrites,

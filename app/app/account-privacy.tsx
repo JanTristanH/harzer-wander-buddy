@@ -8,6 +8,7 @@ import { Fonts } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { deleteMyAccount, exportMyData } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useLegacyAccountOffer } from '@/lib/legacy-account';
 
 export default function AccountPrivacyScreen() {
@@ -54,6 +55,7 @@ export default function AccountPrivacyScreen() {
       }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Die Aktion ist fehlgeschlagen. Bitte versuche es erneut.';
+      void triggerHaptic('error');
       if (action === 'delete') setDeleteError(errorMessage);
       else setMessage(errorMessage);
     } finally { setBusy(false); }
@@ -115,6 +117,7 @@ export default function AccountPrivacyScreen() {
             <Text style={styles.text}>Du wirst abgemeldet. Die Löschung deines Anmeldekontos wird automatisch verarbeitet und bei einem Dienstausfall erneut versucht.</Text>
             <PageButton label="Abbrechen" onPress={closeDeletionDialog} variant="secondary" />
             <PageButton disabled={deleteDisabled} label="Jetzt endgültig löschen" onPress={() => {
+              void triggerHaptic('deleteConfirmed');
               closeDeletionDialog();
               void run('delete');
             }} variant="danger" />

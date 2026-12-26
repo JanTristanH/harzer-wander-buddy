@@ -1,4 +1,5 @@
 import { useSteadyConnectivity } from '@/lib/connectivity';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import Feather from '@expo/vector-icons/Feather';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -625,6 +626,7 @@ export default function ToursTabScreen() {
 
       handleOpenTour(created);
     } catch (nextError) {
+      void triggerHaptic('error');
       if (isNetworkUnavailableError(nextError)) {
         showMessage('Offline', nextError.message);
         return;

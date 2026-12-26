@@ -69,7 +69,7 @@ import { GroupStampDialog } from '@/components/group-stamp-dialog';
 import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { SkeletonBlock } from '@/components/skeleton';
 import { StampHeroPager } from '@/components/stamp-hero-pager';
-import { STAMP_LIFT_OFF_MS, StampPressStage } from '@/components/stamp-press-stage';
+import { getStampLandingDelay, STAMP_LIFT_OFF_MS, StampPressStage } from '@/components/stamp-press-stage';
 import { StampMiniMap } from '@/components/stamp-mini-map';
 import { StampNoteSection } from '@/components/stamp-note-section';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
@@ -95,6 +95,7 @@ import { useRequireSignInAction } from '@/lib/auth-actions';
 import { StampImage } from '@/components/stamp-image';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { confirmAction } from '@/lib/confirm-action';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useHikingGroup } from '@/lib/hiking-group';
 import {
   isNetworkUnavailableError,
@@ -580,6 +581,7 @@ function StampDetailContent() {
       });
       return true;
     } catch (nextError) {
+      void triggerHaptic('error');
       if (isNetworkUnavailableError(nextError)) {
         Alert.alert('Offline', nextError.message);
         return false;
@@ -947,6 +949,7 @@ function StampDetailContent() {
   }
 
   function revealVisit(visitId: string) {
+    void triggerHaptic('success', getStampLandingDelay());
     // The visit is listed in its own tab. The check takes off once the stamp has lifted off the button.
     handleSelectTab('visits');
     visitReveal.show(visitId, Math.max(0, stampPressedAtRef.current + STAMP_LIFT_OFF_MS - Date.now()));
@@ -972,6 +975,7 @@ function StampDetailContent() {
         revealVisit(await offlineVisits.record(localStamp));
         setIsStampSuccessToastVisible(isOffline);
       } catch (error) {
+        void triggerHaptic('error');
         Alert.alert('Besuch nicht gespeichert', error instanceof Error ? error.message : 'Bitte erneut versuchen.');
       } finally { setIsStamping(false); }
       return;
@@ -1279,6 +1283,7 @@ function StampDetailContent() {
 
     } catch (nextError) {
       rollbackOptimisticUpdates();
+      void triggerHaptic('error');
       if (isNetworkUnavailableError(nextError)) {
         Alert.alert('Offline', nextError.message);
         return;
@@ -1320,6 +1325,7 @@ function StampDetailContent() {
       removeVisitFromCaches(stampingId);
       await refreshAfterVisitMutation();
     } catch (nextError) {
+      void triggerHaptic('error');
       if (isNetworkUnavailableError(nextError)) {
         Alert.alert('Offline', nextError.message);
         return;
@@ -1375,8 +1381,10 @@ function StampDetailContent() {
       }));
       const updatedStamping = await updateStamping(accessToken, stampingId, nextVisitedAt);
       updateVisitDateCaches(stampingId, updatedStamping.visitedAt || nextVisitedAt);
+      void triggerHaptic('success');
       await refreshAfterVisitMutation();
     } catch (nextError) {
+      void triggerHaptic('error');
       if (isNetworkUnavailableError(nextError)) {
         Alert.alert('Offline', nextError.message);
         return;

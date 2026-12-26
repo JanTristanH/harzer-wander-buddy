@@ -603,7 +603,7 @@ it.each([true, false])('celebrates a locally saved selection without refetching 
     expect(mockCreate).not.toHaveBeenCalled();
     expect(mockInvalidate).not.toHaveBeenCalled();
     expect(confirmed).not.toHaveBeenCalled();
-    expect(mockHaptic).toHaveBeenCalledWith('poiAdded');
+    expect(mockHaptic).toHaveBeenCalledWith('success');
     expect(screen.getByTestId('stamp-selection-celebration', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.queryAllByText('1 Besuch auf diesem Gerät gespeichert.')).toHaveLength(isOffline ? 1 : 0);
   } finally {
@@ -631,7 +631,7 @@ it('reports a local write failure without celebrating or refetching', async () =
   await fireEvent.press(screen.getByRole('button', { name: 'Stempeln' }));
   expect(record).toHaveBeenCalled();
   expect(screen.getByText(/1 fehlgeschlagen/)).toBeTruthy();
-  expect(mockHaptic).not.toHaveBeenCalledWith('poiAdded');
+  expect(mockHaptic.mock.calls).toEqual([['error']]);
   expect(mockInvalidate).not.toHaveBeenCalled();
 });
 
