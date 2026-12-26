@@ -39,6 +39,7 @@ export const DarkInk = {
   '#a12b25': red, '#a13e2e': red, '#a13e36': red, '#a33226': red, '#ac3427': red,
   '#615d4c': amber, '#6b4d14': amber, '#6b4d31': amber, '#6b5a35': amber, '#786442': amber, '#7d5f52': amber,
   '#68458f': purple,
+  '#233d30': text, '#294d3b': soft, '#7a5f34': amber,
 } as const;
 
 const page = '#171c18';
@@ -88,6 +89,7 @@ export const DarkFill = {
   '#963829': red, '#e7e2d8': '#303830', '#dce1d4': '#465048', '#d5ddd4': '#465048', '#d8ded6': '#465048', '#c7d2c3': '#56655a',
   '#b8c7bb': inactive, '#6f8c79': '#4f6f59',
   '#315b43': green, '#397b52': green, '#41664a': green, 'rgba(46, 107, 75, 0.2)': 'rgba(140, 197, 155, 0.22)',
+  '#fffef9': surface, '#e8efdf': greenTint, '#dee8d6': greenSelected, '#f3d9b6': '#5c4a2c',
 } as const;
 
 const soften = '#3a443c';
@@ -111,4 +113,5 @@ export const DarkLine = {
   '#165735': green, '#41664a': green,
   '#b19b6e': amberLine, '#efd9b7': amberLine,
   '#9b3024': red, '#b42318': red, '#e3c5bd': '#6b4238', '#e3c8c2': '#6b4238',
+  '#b9c9ac': soften, '#c4d3b9': soften, '#d6dec9': soften, '#6a8a65': '#5f8f6c', '#f7f5ef': '#1b211c',
 } as const;
