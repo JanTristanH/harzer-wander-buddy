@@ -8,9 +8,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { launchHandoff } from '@/components/launch-handoff';
 import { PageButton } from '@/components/page-shell';
-import { BuddyColors, Fonts, LaunchBackground } from '@/constants/theme';
+import { BuddyColors, Fonts, LaunchBackground, Themes } from '@/constants/theme';
 import { useMotionPreference } from '@/hooks/motion-preference';
 import { endColdStart, isColdStart } from '@/lib/cold-start';
+import { ThemeContext } from '@/hooks/use-theme';
 
 const transition = require('@/assets/images/buddy/launch-transition.webp');
 const native = Platform.OS !== 'web';
@@ -85,7 +86,7 @@ function DelayedSpinner() {
  * guests (`/onboarding?intro=1`) leave it with "Los geht’s"; for everyone else the picture
  * closes to a circle around Buddy, with the opened screen already usable below.
  */
-export function LaunchScreenHost() {
+function LaunchScreen() {
   const router = useRouter();
   const rootSegment = (useSegments() as string[])[0];
   const { intro } = useGlobalSearchParams<{ intro?: string }>();
@@ -320,6 +321,11 @@ export function LaunchScreenHost() {
       </Animated.View>
     </View>
   );
+}
+
+/** Always light, like the native splash it continues. */
+export function LaunchScreenHost() {
+  return <ThemeContext.Provider value={Themes.light}><LaunchScreen /></ThemeContext.Provider>;
 }
 
 const styles = StyleSheet.create({

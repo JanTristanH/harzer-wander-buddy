@@ -33,6 +33,7 @@ import { BadgeProfileSection } from '@/components/badge-profile-section';
 import { useBadgeAlbum } from '@/lib/badges';
 import { badgeTitle } from '@/lib/badge-types';
 import { AdvancedSettings } from '@/components/profile/advanced-settings';
+import { AppearanceSettings } from '@/components/profile/appearance-settings';
 import { InstallAppBanner } from '@/components/profile/install-app-banner';
 import { TechnicalDetails } from '@/components/profile/technical-details';
 import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
@@ -1054,6 +1055,7 @@ export function ProfileView({
 
         {activeTab === 'settings' ? <NewsletterConsentCard /> : null}
 
+        {activeTab === 'settings' ? <ProfileSection title="Design"><AppearanceSettings /></ProfileSection> : null}
 
         {activeTab === 'settings' && hapticSettings ? (
           <ProfileSection title="Vibration">
