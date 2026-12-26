@@ -4006,7 +4006,7 @@ export async function fetchProfileOverview(
     achievements: [
       {
         id: 'forest-runner',
-        label: 'Waldlaeufer',
+        label: 'Waldläufer',
         value: `${visitedCount} Stempel`,
       },
       {
@@ -4223,7 +4223,7 @@ export async function fetchUserProfileOverview(
     achievements: [
       {
         id: 'forest-runner',
-        label: 'Waldlaeufer',
+        label: 'Waldläufer',
         value: `${targetVisitedCount} Stempel`,
       },
       {
