@@ -18,7 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BadgeButton } from '@/components/badge-ui';
 import { ProfileErrorState, ProfileLoadingState } from '@/components/profile-view';
-import { BuddyBackdrop } from '@/components/page-shell';
+import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import { StampImage } from '@/components/stamp-image';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
@@ -553,13 +553,7 @@ export default function ProfileTimelineScreen() {
             }}
             style={styles.topControlsWrap}>
             <View style={styles.headerCard}>
-              <Pressable
-                accessibilityLabel="Zurück"
-                accessibilityRole="button"
-                onPress={() => router.back()}
-                style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-                <Feather color="#1e2a1e" name="arrow-left" size={16} />
-              </Pressable>
+              <BackButton onPress={() => router.back()} />
               <View style={styles.headerBody}>
                 <Text style={styles.title}>Besuchsverlauf</Text>
                 <Text style={styles.subtitle}>{profileName} • Alle Besuche</Text>
@@ -664,14 +658,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 18,
     elevation: 2,
-  },
-  backButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f0e9dd',
   },
   headerBody: {
     flex: 1,

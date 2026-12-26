@@ -13,7 +13,7 @@ import { BuddyColors } from "@/constants/theme";
 import { TourGpxExport } from "@/components/tour-gpx-export";
 import { GroupSelector } from "@/components/group-selector";
 import { SignInRequiredScreen } from "@/components/auth-locked-state";
-import { BuddyBackdrop } from "@/components/page-shell";
+import { BuddyBackdrop, BuddyBackground } from "@/components/page-shell";
 import { TourExperience } from "@/components/tour-experience";
 import { TourHeader } from "@/components/tour-header";
 import {
@@ -64,22 +64,12 @@ function SavedTour({ id }: { id: string }) {
     );
   if (!data)
     return (
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          padding: 24,
-          backgroundColor: "#f5f3ee",
-        }}
-      >
-        <Text>{error ? "Tour nicht gefunden." : "Tour wird geladen …"}</Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={goBack}
-        >
-          <Text>Zurück zu Touren</Text>
-        </Pressable>
-      </View>
+      <BuddyBackground>
+        <TourHeader title="Deine Tour" backLabel="Zurück zu Touren" onBack={goBack} />
+        <View style={{ flex: 1, justifyContent: "center", padding: 24 }}>
+          <Text>{error ? "Tour nicht gefunden." : "Tour wird geladen …"}</Text>
+        </View>
+      </BuddyBackground>
     );
   const t = data.tour;
   const route: HikingRouteResult = {

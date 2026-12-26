@@ -19,9 +19,20 @@ export function useBuddyBack(fallbackHref: string = '/(tabs)/profile') {
   };
 }
 
-export function BackButton({ onPress, label = 'Zurück' }: { onPress: () => void; label?: string }) {
+/**
+ * The only control for going back one page or step. Closing something that lies on top of a page
+ * (dialog, sheet, picture) uses an "x" instead.
+ */
+export function BackButton({ onPress, label = 'Zurück', disabled, hidden }: {
+  onPress: () => void;
+  label?: string;
+  disabled?: boolean;
+  /** Keeps the space of the button, e.g. on the first step. */
+  hidden?: boolean;
+}) {
   return (
-    <MotionButton accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.backButton}>
+    <MotionButton accessibilityRole="button" accessibilityLabel={label} aria-hidden={hidden} disabled={disabled || hidden}
+      onPress={onPress} style={[styles.backButton, hidden && styles.backButtonHidden]}>
       <Feather color={BuddyColors.backIcon} name="arrow-left" size={20} />
     </MotionButton>
   );
@@ -164,6 +175,7 @@ const styles = StyleSheet.create({
     width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
     backgroundColor: BuddyColors.backSurface,
   },
+  backButtonHidden: { opacity: 0 },
   eyebrow: {
     color: BuddyColors.eyebrow, fontSize: 11, fontWeight: '700', letterSpacing: 2, textTransform: 'uppercase',
   },

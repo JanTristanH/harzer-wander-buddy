@@ -615,13 +615,7 @@ export function ProfileView({
           {onBack && <View style={styles.headerActions}><BackButton onPress={onBack} /></View>}
           {data.headerAction?.type === 'back' ? (
             <View style={styles.headerActions}>
-              <Pressable
-                accessibilityLabel="Zurück"
-                accessibilityRole="button"
-                onPress={data.headerAction.onPress}
-                style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-                <Feather color="#1e2a1e" name="arrow-left" size={16} />
-              </Pressable>
+              <BackButton onPress={data.headerAction.onPress} />
               {children}
             </View>
           ) : null}
@@ -1206,15 +1200,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 16,
-  },
-  backButton: {
-    width: Layout.touchTarget,
-    height: Layout.touchTarget,
-    borderRadius: 8,
-    backgroundColor: '#f0e9dd',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
   },
   headerBody: {
     flex: 1,

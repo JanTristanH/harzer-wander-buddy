@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { AdminGuard } from '@/components/admin-guard';
 import { AdminRoleControl } from '@/components/admin-role';
 import { AdminScreen } from '@/components/admin-screen';
+import { BackButton } from '@/components/page-shell';
 import { searchAdminProfiles, type AdminProfile } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
@@ -14,9 +15,7 @@ export default function AdminRolesScreen() {
     <AdminGuard>
       <AdminScreen>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 14 }}>
-          <Pressable accessibilityRole="button" onPress={() => router.back()}>
-            <Text style={styles.link}>‹ Zurück</Text>
-          </Pressable>
+          <BackButton onPress={() => router.back()} />
           <Text style={styles.title}>{userId ? 'Adminrechte verwalten' : 'Admins verwalten'}</Text>
           {userId ? <AdminRoleControl key={userId} userId={userId} /> : <ProfileSearch />}
         </ScrollView>

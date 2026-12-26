@@ -78,7 +78,8 @@ Alle Größen sind React-Native-Layoutwerte, also logische Einheiten; im Web ent
 - Vertikale Inhaltsabstände: überwiegend 16; eng zusammengehörige Elemente 4–8.
 - Inhaltskarten: 20 Innenabstand, 16 Abstand zwischen ihren Elementen.
 - Kachelraster: 12 Abstand; Avatar-Kacheln je 47 % breit für zwei Spalten.
-- Navigation oben: 24 horizontaler Außenabstand, 44 × 44 Zurück-Aktion.
+- Navigation oben: 24 horizontaler Außenabstand. Zurück ist überall `BackButton` aus `app/components/page-shell.tsx`: rund, 48 × 48, Pfeil nach links, ohne Text.
+- Der Pfeil führt eine Seite oder einen Schritt zurück. Was über einer Seite liegt (Dialog, Auswahl, Bild) oder einen ganzen Ablauf beendet, schließt mit einem X.
 - Fortschritt: 4 hohe Segmente mit 6 Abstand; bereits erreichte Segmente sind grün.
 - Aktionsbereich unten: 28 horizontal, 12 oben, 10 Abstand zum Hilfstext; unten mindestens 16 oder der größere Safe-Area-Inset.
 

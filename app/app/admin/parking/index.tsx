@@ -14,6 +14,7 @@ import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { AdminGuard } from '@/components/admin-guard';
 import { AdminScreen } from '@/components/admin-screen';
 import { AdminPoiListItem } from '@/components/admin-poi-list-item';
+import { BackButton } from '@/components/page-shell';
 import { SkeletonBlock } from '@/components/skeleton';
 import { useMapDataQuery } from '@/lib/queries';
 
@@ -55,13 +56,7 @@ export default function AdminParkingListScreen() {
       <AdminScreen>
         <View style={styles.content}>
           <View style={styles.headerRow}>
-            <Pressable
-              accessibilityLabel="Zurück"
-              accessibilityRole="button"
-              onPress={() => router.back()}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-              <Feather color="#1e2a1e" name="arrow-left" size={16} />
-            </Pressable>
+            <BackButton onPress={() => router.back()} />
             <View style={styles.headerCopy}>
               <Text style={styles.title}>Admin: Parkplätze</Text>
               <Text style={styles.subtitle}>Neue Parkplätze anlegen und bestehende pflegen.</Text>
@@ -167,15 +162,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     alignItems: 'flex-start',
-  },
-  backButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: '#f0e9dd',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
   },
   headerCopy: {
     flex: 1,
