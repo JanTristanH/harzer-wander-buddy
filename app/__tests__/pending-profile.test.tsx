@@ -37,6 +37,10 @@ function Probe() {
   return <>
     <Text testID="state">{state}</Text>
     <Pressable onPress={() => later(auth.login('user', 'pw'))}><Text>Login</Text></Pressable>
+    <Pressable onPress={() => later(auth.login('other', 'pw'))}><Text>Login other</Text></Pressable>
+    <Pressable onPress={() => later(auth.saveProfileForLater?.({ picture: '/fox' }))}><Text>Picture</Text></Pressable>
+    <Pressable onPress={() => auth.setCurrentUserProfile({ ...auth.currentUserProfile!, name: 'Dachs' })}><Text>Saved name online</Text></Pressable>
+    <Pressable onPress={() => later(auth.sendPendingProfile?.())}><Text>Send</Text></Pressable>
     <Pressable onPress={() => later(auth.logout())}><Text>Logout</Text></Pressable>
     <Pressable onPress={() => later(auth.saveProfileForLater?.({ name: 'Fuchs' }))}><Text>Name</Text></Pressable>
     <Pressable onPress={() => later(auth.completeOnboarding())}><Text>Complete</Text></Pressable>
@@ -122,4 +126,70 @@ test('signing out removes what was not sent', async () => {
   await press('Logout');
   await act(async () => {});
   expect(await pendingKeys()).toEqual([]);
+});
+
+test('changes of one account are neither shown nor sent for another one', async () => {
+  const view = await finishOffline();
+  mockOffline = false;
+  jest.mocked(updateCurrentUserOnboardingCompleted).mockRejectedValue(new TypeError('Network request failed'));
+  await view.rerender(app());
+  await waitFor(() => expect(updateCurrentUserOnboardingCompleted).toHaveBeenCalled());
+  jest.mocked(updateCurrentUserOnboardingCompleted).mockClear();
+  // Switching without signing out, as after an expired session.
+  jest.mocked(fetchCurrentUserProfile).mockImplementation(async () => ({ id: 'other', name: 'Other', picture: '', onboardingCompleted: false, roles: [] }));
+  await press('Login other');
+  await expectState('Other/false/sent');
+  await press('Send');
+  expect(updateCurrentUserOnboardingCompleted).not.toHaveBeenCalled();
+  expect(updateCurrentUserProfile).not.toHaveBeenCalled();
+  // The first account finds its entries again.
+  expect(await pendingKeys()).toHaveLength(1);
+});
+
+test('a name saved online meanwhile wins, the figure chosen offline is still sent', async () => {
+  const view = await finishOffline();
+  await press('Picture');
+  let release!: () => void;
+  jest.mocked(updateCurrentUserOnboardingCompleted).mockImplementation(() => new Promise((resolve) => {
+    release = () => { server.onboardingCompleted = true; resolve(null as never); };
+  }));
+  mockOffline = false;
+  await view.rerender(app());
+  await waitFor(() => expect(release).toBeDefined());
+  server.name = 'Dachs';
+  await press('Saved name online');
+  await act(async () => { release(); });
+  await expectState('Dachs/true/sent');
+  expect(updateCurrentUserProfile).toHaveBeenCalledTimes(1);
+  expect(updateCurrentUserProfile).toHaveBeenCalledWith(expect.any(String), { picture: '/fox' }, 'user');
+  expect(server).toMatchObject({ name: 'Dachs', picture: '/fox' });
+});
+
+test('signing out during a transfer sends nothing more and leaves nothing behind for the next sign-in', async () => {
+  const view = await finishOffline();
+  let release!: () => void;
+  jest.mocked(updateCurrentUserOnboardingCompleted).mockImplementation(() => new Promise((resolve) => { release = () => resolve(null as never); }));
+  mockOffline = false;
+  await view.rerender(app());
+  await waitFor(() => expect(release).toBeDefined());
+  await press('Logout');
+  await act(async () => { release(); });
+  expect(updateCurrentUserProfile).not.toHaveBeenCalled();
+  expect(await pendingKeys()).toEqual([]);
+  seen = [];
+  await press('Login');
+  await expectState('Server/false/sent');
+  expect(seen.some((state) => state.includes('/true/') || state.endsWith('pending'))).toBe(false);
+});
+
+test('several triggers at once transfer every change only once', async () => {
+  const view = await finishOffline();
+  mockOffline = false;
+  await view.rerender(app());
+  await press('Send');
+  await press('Send');
+  await expectState('Fuchs/true/sent');
+  await press('Send');
+  expect(updateCurrentUserOnboardingCompleted).toHaveBeenCalledTimes(1);
+  expect(updateCurrentUserProfile).toHaveBeenCalledTimes(1);
 });

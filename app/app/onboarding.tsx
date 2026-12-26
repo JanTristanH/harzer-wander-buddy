@@ -174,6 +174,7 @@ export default function OnboardingScreen() {
     isLoading,
     logout,
     saveProfileForLater,
+    sendPendingProfile,
     setCurrentUserProfile,
   } = useAuth();
   // Without a connection the entries wait on this device. That needs to know the account.
@@ -546,6 +547,8 @@ export default function OnboardingScreen() {
       try {
         if (!canPerformWrites) return await saveForLater();
 
+        // Entries made offline a moment ago are older and must not arrive after this save.
+        await sendPendingProfile?.();
         let nextPicture = nextPictureFromState;
 
         let uploadedOwnPhoto = false;
@@ -568,7 +571,7 @@ export default function OnboardingScreen() {
           roles: matchingCurrentUserProfile?.roles,
         };
 
-        setCurrentUserProfile(resolvedProfile);
+        setCurrentUserProfile(resolvedProfile, pictureChanged);
         queryClient.setQueryData<ProfileOverviewData>(
           queryKeys.profileOverview(claims?.sub),
           (currentProfileOverview) =>
@@ -637,6 +640,7 @@ export default function OnboardingScreen() {
     canPerformWrites,
     ownPhoto.image,
     saveProfileForLater,
+    sendPendingProfile,
     step,
     profileName,
     profilePicture,

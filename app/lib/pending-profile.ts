@@ -58,7 +58,7 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
   const live = useRef({ auth, owner });
   live.current = { auth, owner };
   const writes = useRef<Promise<unknown>>(Promise.resolve());
-  const sending = useRef(false);
+  const sending = useRef<Promise<void> | null>(null);
 
   const serialize = useCallback(<T,>(work: () => Promise<T>): Promise<T> => {
     const next = writes.current.then(work);
@@ -72,7 +72,8 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
       const changes = update(current.current.changes);
       if (isEmpty(changes)) await AsyncStorage.removeItem(keyOf(account));
       else await AsyncStorage.setItem(keyOf(account), JSON.stringify(changes));
-      show({ owner: account, changes });
+      // Signed out while storing: the queued cleanup removes the entry, so it must not reappear here.
+      if (current.current?.owner === account && live.current.owner === account) show({ owner: account, changes });
     }), [serialize, show]);
 
   useEffect(() => {
@@ -86,6 +87,7 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
     registerOfflineCache({ clear: () => serialize(async () => {
       const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(keyPrefix()));
       await AsyncStorage.multiRemove(keys);
+      show(null);
     }) });
     return () => { active = false; };
   }, [owner, serialize, show]);
@@ -94,19 +96,22 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
   const changes = owner && stored?.owner === owner ? stored.changes : NOTHING;
   const hasPending = !isEmpty(changes);
 
-  const send = useCallback(async () => {
-    const pending = current.current;
-    if (!pending || isEmpty(pending.changes) || sending.current || live.current.auth.isOffline) return;
-    const { owner: account, changes: sent } = pending;
-    const isCurrent = () => live.current.owner === account;
-    sending.current = true;
+  const transfer = useCallback(async () => {
+    const account = current.current?.owner;
+    if (!account) return;
+    const isCurrent = () => live.current.owner === account && current.current?.owner === account;
+    // Read right before each request: a newer save or a sign-out may have removed changes meanwhile.
+    const waiting = () => isCurrent() ? current.current!.changes : NOTHING;
     try {
       const token = await live.current.auth.getValidAccessToken();
-      if (!token || !isCurrent()) return;
-      if (sent.onboardingCompleted) await updateCurrentUserOnboardingCompleted(token, true, account);
-      const { onboardingCompleted: _completed, ...profileChanges } = sent;
+      if (!token) return;
+      const { onboardingCompleted } = waiting();
+      if (onboardingCompleted) await updateCurrentUserOnboardingCompleted(token, true, account);
+      const { onboardingCompleted: _completed, ...profileChanges } = waiting();
+      const sent: PendingProfile = { ...profileChanges, ...(onboardingCompleted ? { onboardingCompleted } : {}) };
+      if (isEmpty(sent)) return;
       let refused = false;
-      if (!isEmpty(profileChanges) && isCurrent()) {
+      if (!isEmpty(profileChanges)) {
         try {
           await updateCurrentUserProfile(token, profileChanges, account);
         } catch (error) {
@@ -115,7 +120,9 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
         }
       }
       // Load the saved profile first, so that the old one never shows up in between.
-      if (!isCurrent() || !(await live.current.auth.preloadCurrentUserProfile())) return;
+      const saved = isCurrent() ? await live.current.auth.preloadCurrentUserProfile() : null;
+      // An outdated answer would lead back into the finished onboarding.
+      if (!saved || (onboardingCompleted && !saved.onboardingCompleted)) return;
       await change(account, (latest) => Object.fromEntries(Object.entries(latest)
         .filter(([key, value]) => sent[key as keyof PendingProfile] !== value)));
       if (refused && isCurrent()) {
@@ -123,18 +130,23 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
       }
     } catch {
       // Everything stays on the device; the next attempt follows with the timer or connection.
-    } finally {
-      sending.current = false;
     }
   }, [change]);
+  // Callers share a running transfer, so whoever waits for it can save newer values afterwards.
+  const send = useCallback(async () => {
+    if (!current.current || isEmpty(current.current.changes) || live.current.auth.isOffline) return;
+    sending.current ??= transfer().finally(() => { sending.current = null; });
+    await sending.current;
+  }, [transfer]);
 
   useEffect(() => {
-    if (!hasPending || auth.isOffline) return;
-    void send();
+    // After reconnecting the session is confirmed first; before that there is no valid token.
+    if (!hasPending || auth.isOffline || auth.isLoading) return;
+    void (sending.current ?? Promise.resolve()).then(send);
     const timer = setInterval(() => { void send(); }, RETRY_MS);
     const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') void send(); });
     return () => { clearInterval(timer); subscription.remove(); };
-  }, [auth.isOffline, hasPending, send]);
+  }, [auth.isLoading, auth.isOffline, hasPending, send]);
 
   const saveProfileForLater = useCallback(async (next: PendingProfile) => {
     const account = live.current.owner;
@@ -165,11 +177,13 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
       }
       await saveProfileForLater({ onboardingCompleted: true });
     },
-    setCurrentUserProfile: (next) => {
+    setCurrentUserProfile: (next, savedPicture = false) => {
       auth.setCurrentUserProfile(next);
-      // Called after a save on the server, which is newer than what waits here.
-      if (owner && next?.id === owner && (changes.name !== undefined || changes.picture !== undefined)) {
-        void change(owner, ({ onboardingCompleted }) => onboardingCompleted ? { onboardingCompleted } : {}).catch(() => {});
+      // Called after a save on the server, which is newer than what waits here. A picture that
+      // was not part of that save still has to be sent.
+      if (owner && next?.id === owner && (changes.name !== undefined || (savedPicture && changes.picture !== undefined))) {
+        void change(owner, ({ name: _name, picture, ...rest }) =>
+          picture !== undefined && !savedPicture ? { ...rest, picture } : rest).catch(() => {});
       }
     },
   };

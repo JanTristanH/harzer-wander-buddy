@@ -74,7 +74,7 @@ export type AuthContextValue = {
   logoutEverywhere: () => Promise<void>;
   resetApp: () => Promise<void>;
   preloadCurrentUserProfile: () => Promise<CurrentUserProfileData | null>;
-  setCurrentUserProfile: (profile: CurrentUserProfileData | null) => void;
+  setCurrentUserProfile: (profile: CurrentUserProfileData | null, savedPicture?: boolean) => void;
   /** Profile changes made without a connection, see usePendingProfile. */
   pendingProfile?: PendingProfile | null;
   saveProfileForLater?: (changes: PendingProfile) => Promise<void>;
@@ -271,6 +271,8 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     new Map<string, { startedSeq: number; promise: Promise<CurrentUserProfileData> }>()
   );
   const revision = useRef(0);
+  // Counts deliberate reloads, so that a request started before one cannot restore older data.
+  const profileReloads = useRef(0);
   const missing = getMissingConfig();
   const configError = missing.length ? `Anmeldung konfigurieren: ${missing.join(', ')}` : null;
   const redirectUri = Platform.OS === 'web'
@@ -352,15 +354,22 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     setSession(next);
     setProfile(cached);
     if (offline.current || (canUseCache && Number.isFinite(snapshot.fetchedAt) && Date.now() - snapshot.fetchedAt < PROFILE_STALE_TIME)) return;
+    const reloads = profileReloads.current;
     try {
       const { profile, bindingSeq } = await fetchVerifiedProfile(next.access_token);
-      if (turn !== revision.current || live.current?.user.id !== next.user.id) return;
+      if (turn !== revision.current || live.current?.user.id !== next.user.id || reloads !== profileReloads.current) return;
       // A takeover on another device changed the internal ID of this login.
       // Keep the previous ID persisted until pending offline queues have moved, so a retry can find them.
       const from = pendingMigrationFrom.current ?? cached?.id ?? null;
       const migrated = await migrateOfflineQueues(from, profile.id).then(() => true, () => false);
       pendingMigrationFrom.current = migrated ? null : from;
+      if (reloads !== profileReloads.current) return;
       if (migrated) await storeProfile(next.user.id, profile);
+      if (reloads !== profileReloads.current && live.current?.user.id === next.user.id) {
+        // Reloaded while storing: put the newer profile back.
+        if (liveProfile.current) await storeProfile(next.user.id, liveProfile.current);
+        return;
+      }
       if (turn !== revision.current || live.current?.user.id !== next.user.id) {
         if (!live.current || live.current.user.id !== next.user.id) {
           void authStorage.removeItem(profileKey(next.user.id)).catch(() => undefined);
@@ -503,8 +512,11 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     if (!ownerId) return null;
     const token = await resolveValidAccessToken(turn, ownerId);
     if (!token || turn !== revision.current || live.current?.user.id !== ownerId) return null;
+    // Called after changes on the server: never join a request that started before them.
+    profileRequests.current.delete(token);
     const { profile, bindingSeq } = await fetchVerifiedProfile(token);
     if (turn !== revision.current || live.current?.user.id !== ownerId) return null;
+    profileReloads.current += 1;
     const from = pendingMigrationFrom.current ?? liveProfile.current?.id ?? null;
     const migrated = await migrateOfflineQueues(from, profile.id).then(() => true, () => false);
     pendingMigrationFrom.current = migrated ? null : from;
@@ -530,7 +542,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     if (old) await authStorage.removeItem(profileKey(old.user.id));
     await clearOfflineCaches();
     const keys = await AsyncStorage.getAllKeys();
-    await AsyncStorage.multiRemove(keys.filter(key => key.startsWith('hwb-offline-notes-v1:') || key.startsWith('hwb-offline-visits-v1:')));
+    await AsyncStorage.multiRemove(keys.filter(key => key.startsWith('hwb-offline-notes-v1:') || key.startsWith('hwb-offline-visits-v1:') || key.startsWith('hwb-pending-profile-v1:')));
     const error = offline.current ? null : (await getSupabase().auth.signOut({ scope: 'local' })).error;
     await authStorage.removeItem(supabaseStorageKey);
     if (error) setError('Abmeldung beim Anmeldedienst fehlgeschlagen. Bitte erneut versuchen.');

@@ -65,6 +65,7 @@ function Customize() {
   const {
     currentUserProfile,
     preloadCurrentUserProfile,
+    sendPendingProfile,
     setCurrentUserProfile,
     canPerformWrites,
     isOffline,
@@ -160,6 +161,8 @@ function Customize() {
       if (selectedImage || name.trim() !== (currentUserProfile?.name || '').trim()) {
         if (!currentUserProfile)
           throw new Error('Profildaten fehlen. Bitte lade das Profil erneut.');
+        // Changes from an offline onboarding are older and must not arrive after this save.
+        await sendPendingProfile?.();
         const upload = selectedImage
           ? await request((token) => uploadProfileImage(token, selectedImage))
           : null;
@@ -171,7 +174,7 @@ function Customize() {
           ...currentUserProfile,
           name: updated.name || name.trim(),
           picture: updated.picture || upload?.url || currentUserProfile.picture,
-        });
+        }, !!upload);
         setSelectedImage(null);
         nameSaved = true;
         await client.invalidateQueries({
