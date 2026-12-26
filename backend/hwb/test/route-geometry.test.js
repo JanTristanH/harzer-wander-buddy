@@ -6,6 +6,7 @@ const { DatabaseSync } = require('node:sqlite');
 const {
   compactCoordinatesResult,
   compactPositionString,
+  createTravelTimeCompactor,
   roundCoordinate,
 } = require('../srv/route-geometry');
 
@@ -75,6 +76,49 @@ test('returns malformed inputs or strings with fewer than 2 points unchanged', (
   for (const input of cases) {
     assert.equal(compactPositionString(input), input);
   }
+});
+
+test('shared geometry uses exact content and leaves custom compaction independent', (t) => {
+  const compact = createTravelTimeCompactor();
+  const raw = '10.123456;51;0;11;51;0;12;51;0';
+  const expected = compactPositionString(raw);
+  assert.equal(compact(raw), expected);
+  const split = t.mock.method(String.prototype, 'split');
+  assert.equal(compact(Buffer.from(raw).toString()), expected);
+  assert.equal(split.mock.callCount(), 0);
+  assert.equal(compact(raw + ';'), expected + ';');
+  assert.equal(compact(raw.replace('12;51', '13;51')), '10.12346;51;0;13;51;0');
+  assert.equal(compactPositionString(raw, { precision: 6, toleranceMeters: 0 }), raw);
+  assert.equal(compact(raw), expected);
+});
+
+test('shared geometry evicts oldest entries under either limit', (t) => {
+  const split = t.mock.method(String.prototype, 'split');
+  const a = '10.0;51;0;11;51;0';
+  const b = '11.0;51;0;12;51;0';
+  const size = 2 * (a.length + compactPositionString(a).length);
+  for (const limits of [{ maxEntries: 1 }, { maxBytes: size }]) {
+    const compact = createTravelTimeCompactor(limits);
+    compact(a);
+    compact(b);
+    split.mock.resetCalls();
+    assert.equal(compact(b), '11;51;0;12;51;0');
+    assert.equal(split.mock.callCount(), 0);
+    assert.equal(compact(a), '10;51;0;11;51;0');
+    assert.equal(split.mock.callCount(), 1);
+  }
+});
+
+test('invalid and oversized inputs cannot displace shared geometry', (t) => {
+  const compact = createTravelTimeCompactor({ maxEntries: 1 });
+  const raw = '10.0;51;0;11;51;0';
+  compact(raw);
+  for (const input of [null, undefined, '10;51;0', '10;51;0;NaN;51;0', ' '.repeat(32768) + raw]) {
+    assert.equal(compact(input), compactPositionString(input));
+  }
+  const split = t.mock.method(String.prototype, 'split');
+  assert.equal(compact(raw), '10;51;0;11;51;0');
+  assert.equal(split.mock.callCount(), 0);
 });
 
 test('significantly shrinks real TravelTimes.positionString rows from db.sqlite while keeping valid triples', async (t) => {

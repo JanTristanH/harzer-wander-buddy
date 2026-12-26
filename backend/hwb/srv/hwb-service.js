@@ -21,7 +21,7 @@ const tourAutomation = require('./tour-automation');
 const { createTourPreview } = require('./tour-preview');
 const { isDriveTravelMode, sumTourElevation, isTourElevationIncomplete } = require('./tour-elevation');
 const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
-const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
+const { compactPositionString, compactTravelTimeGeometry, compactCoordinatesResult } = require('./route-geometry');
 const { GoogleMapsBudgetExceeded, reserveGoogleMapsRequest } = require('./google-maps-budget');
 
 const MAX_REQUESTS_PER_CALL = process.env.MAX_REQUESTS_PER_CALL ? process.env.MAX_REQUESTS_PER_CALL : 1000;
@@ -374,7 +374,7 @@ function compactTravelTimesResult(results) {
   const rows = Array.isArray(results) ? results : [results];
   for (const row of rows) {
     if (row && typeof row.positionString === 'string') {
-      row.positionString = compactPositionString(row.positionString);
+      row.positionString = compactTravelTimeGeometry(row.positionString);
     }
   }
   return results;
@@ -385,7 +385,7 @@ function compactTourLinksResult(results) {
   const rows = Array.isArray(results) ? results : [results];
   for (const row of rows) {
     if (row?.travelTime && typeof row.travelTime.positionString === 'string') {
-      row.travelTime.positionString = compactPositionString(row.travelTime.positionString);
+      row.travelTime.positionString = compactTravelTimeGeometry(row.travelTime.positionString);
     }
   }
   return results;
@@ -895,7 +895,7 @@ async function handleTourByPOIList(req, options = { persist: true }) {
       .columns('ID', 'positionString')
       .where({ ID: { in: aTravelTimesWithPositionString.map(route => route.ID) } });
     const geometryById = new Map(
-      geometries.map(route => [route.ID, compactPositionString(route.positionString)])
+      geometries.map(route => [route.ID, compactTravelTimeGeometry(route.positionString)])
     );
     aTravelTimesWithPositionString = aTravelTimesWithPositionString.map(route => ({
       ...route, positionString: geometryById.get(route.ID)
@@ -1219,7 +1219,7 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
     .columns('ID', 'positionString', 'elevationGain', 'elevationLoss')
     .where({ ID: { in: ids } }) : [];
   const geometryById = new Map(
-    geometry.map(edge => [edge.ID, { ...edge, positionString: compactPositionString(edge.positionString) }])
+    geometry.map(edge => [edge.ID, { ...edge, positionString: compactTravelTimeGeometry(edge.positionString) }])
   );
   // Rounds start at the nearest parking spot. The trip there is not part of the
   // walking time, so the app tells far-away starts (e.g. Berlin) how far it is.
