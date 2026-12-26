@@ -1,6 +1,7 @@
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type GestureResponderEvent, type ScrollViewInstance, type ViewInstance } from 'react-native';
+import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type ScrollViewInstance, type ViewInstance } from 'react-native';
+import { IconSwap } from '@/components/ui/feedback';
 import Svg, { Line, Polygon } from 'react-native-svg';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -112,16 +113,21 @@ function PageGrid({ page, stamps, saved, onChange, onPageChange }: {
   onPageChange: (first: number) => void;
 }) {
   const [choosing, setChoosing] = useState(false);
+  // The grid takes the height left on the screen, so a correct page needs no scrolling.
+  const [space, setSpace] = useState<{ width: number; height: number }>();
+  const { fontScale } = useWindowDimensions();
+  const width = space && Math.min(space.width, space.height * columns / rows);
   // The right side of a spread cannot be the first page of the booklet.
   const starts = pageStarts.filter(first => first >= page.first - Number(page.source.first) + 1);
   const project = pageProjection(page.corners);
   const fields = bookletPage(stamps, page.first);
   return <>
-    <View style={styles.header}>
+    <View style={[styles.header, styles.wrap]}>
       <Text style={styles.label}>Nr. {pageRange(page.first)}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Andere Seite wählen" accessibilityState={{ expanded: choosing }}
-        onPress={() => setChoosing(!choosing)} style={styles.grow}>
+        onPress={() => setChoosing(!choosing)} style={styles.expand}>
         <Text style={styles.link}>Seite ändern</Text>
+        <IconSwap name={choosing ? 'chevron-up' : 'chevron-down'} size={18} color="#315b43" />
       </Pressable>
       {[true, false].map(value => <Pressable key={String(value)} accessibilityRole="button"
         onPress={() => onChange(page.ink.map(() => value))}>
@@ -138,27 +144,30 @@ function PageGrid({ page, stamps, saved, onChange, onPageChange }: {
         </Pressable>)}
       </View>
     </>}
-    <View style={styles.grid}>
-      {fields.map((s, i) => {
-        const known = s && (s.hasVisited || saved.includes(s.ID));
-        const active = s && !known && page.ink[i];
-        const u = (i % columns + 0.5) / columns;
-        const v = (Math.floor(i / columns) + 0.5) / rows;
-        const center = project(u, v);
-        const dx = project(u + 0.5 / columns, v).x - project(u - 0.5 / columns, v).x;
-        const dy = project(u, v + 0.5 / rows).y - project(u, v - 0.5 / rows).y;
-        return <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: !!active }}
-          accessibilityLabel={s ? `${s.number} ${s.name}${known ? ', schon da' : ''}` : 'Nicht verfügbar'}
-          disabled={!s || known} style={styles.field}
-          onPress={() => onChange(page.ink.map((value, j) => i === j ? !value : value))}>
-          {s && <Image source={{ uri: page.uri }} resizeMode="stretch" style={{
-            position: 'absolute', width: `${100 / dx}%`, height: `${100 / dy}%`,
-            left: `${50 - center.x * 100 / dx}%`, top: `${50 - center.y * 100 / dy}%`,
-          }} />}
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, active && styles.active, known && styles.known]} />
-          <Text style={[styles.tag, active && styles.checked]}>{s ? `${active ? '✓ ' : ''}${s.number}${known ? ' · Schon da' : ''}` : '–'}</Text>
-        </Pressable>;
-      })}
+    <View style={[styles.gridSpace, { minHeight: 240 * Math.max(1, fontScale) }, space && { maxHeight: space.width * rows / columns }]}
+      onLayout={e => setSpace(e.nativeEvent.layout)}>
+      <View style={[styles.grid, width ? { width } : styles.unmeasured]}>
+        {fields.map((s, i) => {
+          const known = s && (s.hasVisited || saved.includes(s.ID));
+          const active = s && !known && page.ink[i];
+          const u = (i % columns + 0.5) / columns;
+          const v = (Math.floor(i / columns) + 0.5) / rows;
+          const center = project(u, v);
+          const dx = project(u + 0.5 / columns, v).x - project(u - 0.5 / columns, v).x;
+          const dy = project(u, v + 0.5 / rows).y - project(u, v - 0.5 / rows).y;
+          return <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: !!active }}
+            accessibilityLabel={s ? `${s.number} ${s.name}${known ? ', schon da' : ''}` : 'Nicht verfügbar'}
+            disabled={!s || known} style={styles.field}
+            onPress={() => onChange(page.ink.map((value, j) => i === j ? !value : value))}>
+            {s && <Image source={{ uri: page.uri }} resizeMode="stretch" style={{
+              position: 'absolute', width: `${100 / dx}%`, height: `${100 / dy}%`,
+              left: `${50 - center.x * 100 / dx}%`, top: `${50 - center.y * 100 / dy}%`,
+            }} />}
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, active && styles.active, known && styles.known]} />
+            <Text style={[styles.tag, active && styles.checked]}>{s ? `${active ? '✓ ' : ''}${s.number}${known ? ' · Schon da' : ''}` : '–'}</Text>
+          </Pressable>;
+        })}
+      </View>
     </View>
   </>;
 }
@@ -491,7 +500,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   return <Modal visible onRequestClose={() => { if (!busy) onClose(); }} animationType="slide">
     <SafeAreaView style={styles.screen}>
       <BuddyBackdrop />
-      <KeyboardScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" scrollEnabled={!dragging}>
+      <KeyboardScrollView ref={scroll} contentContainerStyle={[styles.content, page && !points && styles.review]} keyboardShouldPersistTaps="handled" scrollEnabled={!dragging}>
         <View style={styles.header}>
           <Text style={styles.title}>{collecting ? 'Stempelheft erfassen' : page ? `Seite ${index + 1} von ${pages.length}` : 'Auswahl prüfen'}</Text>
           {data && page && !points ? <Pressable accessibilityRole="button" disabled={!!busy} onPress={() => go(pages.length)} hitSlop={8}>
@@ -547,11 +556,13 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           <Action label="Neu beginnen" secondary disabled={!points.length} onPress={() => setPoints([])} />
           <Action label="Abbrechen" secondary onPress={() => { setPoints(null); setMessage(''); }} />
         </> : page ? <>
-          <Text style={styles.copy}>{page.source.numbered ? 'Vergleiche die Nummern mit deinem Heft.'
-            : 'Die Nummern waren im Foto nicht lesbar. Bitte prüfe, ob sie zu deinem Heft passen.'} Tippe auf Felder, um die Auswahl zu ändern.</Text>
+          <Text style={styles.copy}>{page.source.numbered ? 'Stimmt alles? Tippe auf Felder zum Ändern.'
+            : 'Die Nummern waren im Foto nicht lesbar. Bitte prüfe, ob sie zu deinem Heft passen.'}</Text>
           <PageGrid key={index} page={page} stamps={stamps} saved={saved} onChange={ink => updatePage({ ink })} onPageChange={changePage} />
-          <Pressable accessibilityRole="button" onPress={() => setPoints(page.corners)}><Text style={styles.link}>Raster ausrichten</Text></Pressable>
-          <Text style={styles.copy}>{selected.length} neue Stempel im Stapel</Text>
+          <View style={styles.header}>
+            <Pressable accessibilityRole="button" onPress={() => setPoints(page.corners)}><Text style={styles.link}>Raster ausrichten</Text></Pressable>
+            <Text style={[styles.hint, styles.count]}>{selected.length} neue Stempel im Stapel</Text>
+          </View>
         </> : <>
           <Text style={styles.copy}>Prüfe die Zuordnung vor dem Speichern. Doppelte und bereits gesammelte Stempel werden übersprungen.</Text>
           {pages.map((item, i) => <Pressable key={i} accessibilityRole="button" onPress={() => { go(i); setEditing(true); }} style={styles.summary}>
@@ -667,7 +678,14 @@ const styles = StyleSheet.create({
   },
   startActive: { backgroundColor: '#e2ecdf', borderColor: '#165735', borderWidth: 2 },
   startLabel: { color: '#183d2b', fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  grid: { aspectRatio: columns / rows, width: '100%', flexDirection: 'row', flexWrap: 'wrap' },
+  review: { flexGrow: 1, paddingVertical: 12, gap: 8 },
+  wrap: { flexWrap: 'wrap', rowGap: 0 },
+  expand: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  count: { flex: 1, textAlign: 'right' },
+  gridSpace: { flexGrow: 1, flexShrink: 0, flexBasis: 0, alignItems: 'center' },
+  unmeasured: { width: 180, opacity: 0 },
+  // Out of the flow, so its own size never keeps the space from shrinking.
+  grid: { position: 'absolute', aspectRatio: columns / rows, flexDirection: 'row', flexWrap: 'wrap' },
   field: { overflow: 'hidden', backgroundColor: '#e8e8de', width: '33.3333%', height: '25%', borderWidth: 1, borderColor: '#5558', alignItems: 'flex-start' },
   active: { backgroundColor: '#2d855d30', borderColor: '#165735', borderWidth: 3 },
   tag: { backgroundColor: 'white', padding: 3, fontWeight: '600', fontSize: 12 },

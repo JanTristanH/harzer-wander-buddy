@@ -125,6 +125,8 @@ test('corrects the page during the review and saves its stamps', async () => {
   await fireEvent.press(screen.getByText('1 Foto auswerten'));
   await fireEvent.press(await screen.findByText('Alle'));
   expect(screen.getByText('0 neue Stempel im Stapel')).toBeTruthy();
+  // Only the recognized page shows until the others are asked for.
+  expect(screen.queryByLabelText('Nr. 1–12')).toBeNull();
   await fireEvent.press(screen.getByText('Seite ändern'));
   await fireEvent.press(screen.getByLabelText('Nr. 1–12'));
   expect(screen.getByText('Nr. 1–12')).toBeTruthy();
