@@ -167,7 +167,17 @@ Für jede überarbeitete Ansicht:
 8. Zugängliche Labels, Rollen, Zustände und ausreichende Kontraste prüfen. Die dokumentierten Farben ersetzen keine Kontrastprüfung der konkreten Kombination.
 9. Screenshots der tatsächlichen Ansicht aufnehmen und im PR einbinden.
 
-Langfristig können gemeinsame Farben, Abstände, Typografiestile und Buttonvarianten aus den lokal definierten Styles extrahiert werden. Diese Datei beschreibt die visuelle Richtung; eine technische Migration des gesamten Themes ist ein eigener Schritt. Für Dark Mode sind bisher keine entsprechenden neuen Tokens definiert.
+Langfristig können gemeinsame Farben, Abstände, Typografiestile und Buttonvarianten aus den lokal definierten Styles extrahiert werden. Diese Datei beschreibt die visuelle Richtung; eine technische Migration des gesamten Themes ist ein eigener Schritt. Die dunklen Farben beschreibt der Abschnitt „Dunkles Design“.
+
+## Dunkles Design
+
+Hell bleibt die Vorgabe. Das dunkle Design entsteht bereichsweise; die Auswahl „System / Hell / Dunkel“ erscheint erst, wenn alle Hauptseiten umgestellt sind.
+
+- Farben stehen als Rollen in `app/constants/theme.ts`, jeweils mit hellem und dunklem Wert. Komponenten lesen sie über `themedStyles(({ app, buddy }) => …)` für Stile und `useTheme()` für Icons und Verläufe (`app/hooks/use-theme.ts`). Direkte Zugriffe auf `AppColors` und `BuddyColors` bleiben hell und kennzeichnen Ansichten, die noch umzustellen sind.
+- Dunkle Flächen sind Waldgrün statt Schwarz, Karten etwas heller als der Hintergrund. Aktionen sind hellgrün mit dunklem Text (`primary` / `onPrimary`), damit dieselbe Farbe auch als Text und Icon auf dunklen Karten lesbar ist.
+- Text auf `primary` immer mit `onPrimary` färben, nie mit festem Weiß.
+- Neue dunkle Werte in die Kontrastprüfung in `app/__tests__/theme.test.tsx` aufnehmen (mindestens 4,5:1 für Text).
+- Statusleiste: `useStatusBarStyle()` verwenden. Schwarze Vollbildansichten setzen `<StatusBar style="light" />`.
 
 ## 9. Referenzen
 

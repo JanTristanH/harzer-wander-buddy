@@ -1,9 +1,10 @@
 import Feather from '@expo/vector-icons/Feather';
 import type { ComponentProps } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { BuddyIllustration, type BuddyPose } from '@/components/buddy-illustration';
-import { AppColors, Fonts, Radii, Spacing } from '@/constants/theme';
+import { Fonts, Radii, Spacing } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 
 export function EmptyState({
   title,
@@ -24,6 +25,8 @@ export function EmptyState({
   ctaIconName?: ComponentProps<typeof Feather>['name'];
   onCtaPress?: () => void;
 }) {
+  const styles = useStyles();
+  const { app } = useTheme();
   return (
     <View style={[styles.emptyCard, variant === 'discovery' && styles.discoveryCard, style]}>
       <Text style={[styles.emptyTitle, variant === 'discovery' ? styles.discoveryTitle : styles.defaultFont]}>
@@ -44,7 +47,7 @@ export function EmptyState({
           accessibilityLabel={ctaLabel}
           onPress={onCtaPress}
           style={({ pressed }) => [styles.emptyCtaButton, pressed && styles.pressed]}>
-          <Feather color={AppColors.background} name={ctaIconName ?? 'search'} size={16} />
+          <Feather color={app.background} name={ctaIconName ?? 'search'} size={16} />
           <Text style={styles.emptyCtaLabel}>{ctaLabel}</Text>
         </Pressable>
       ) : null}
@@ -52,27 +55,27 @@ export function EmptyState({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ app }) => ({
   emptyCard: {
-    backgroundColor: AppColors.surface,
+    backgroundColor: app.surface,
     borderRadius: Radii.card,
     paddingHorizontal: 18,
     paddingVertical: 18,
-    shadowColor: AppColors.shadow,
+    shadowColor: app.shadow,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.06,
     shadowRadius: 16,
     elevation: 2,
   },
   emptyTitle: {
-    color: AppColors.text,
+    color: app.text,
     fontSize: 16,
     fontWeight: '700',
     lineHeight: 20,
     marginBottom: 6,
   },
   emptyBody: {
-    color: AppColors.textMuted,
+    color: app.textMuted,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -85,7 +88,7 @@ const styles = StyleSheet.create({
   emptyCtaButton: {
     alignItems: 'center',
     alignSelf: 'center',
-    backgroundColor: AppColors.primary,
+    backgroundColor: app.primary,
     borderRadius: Radii.pill,
     flexDirection: 'row',
     gap: Spacing.sm,
@@ -95,13 +98,13 @@ const styles = StyleSheet.create({
   },
   emptyCtaLabel: {
     fontFamily: Fonts.sans,
-    color: AppColors.background,
+    color: app.background,
     fontSize: 13,
     fontWeight: '700',
     lineHeight: 18,
   },
   discoveryCard: {
-    backgroundColor: AppColors.discoverySurface,
+    backgroundColor: app.discoverySurface,
     borderRadius: Radii.discovery,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.xl,
@@ -110,7 +113,7 @@ const styles = StyleSheet.create({
     elevation: 0,
   },
   discoveryTitle: {
-    color: AppColors.textSecondary,
+    color: app.textSecondary,
     fontSize: 18,
     lineHeight: 24,
     textAlign: 'center',
@@ -124,4 +127,4 @@ const styles = StyleSheet.create({
   discoveryIllustration: { marginBottom: 0 },
   pressed: { opacity: 0.85 },
   defaultFont: { fontFamily: Fonts.sans },
-});
+}));

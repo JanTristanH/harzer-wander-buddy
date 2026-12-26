@@ -1,20 +1,11 @@
 import React, { useEffect } from 'react';
 import { Animated, Easing, Platform, type StyleProp, StyleSheet, type ViewStyle } from 'react-native';
 import { useMotionPreference } from '@/hooks/motion-preference';
+import { useTheme } from '@/hooks/use-theme';
 
 type SkeletonTone = 'base' | 'muted' | 'strong';
 
-function resolveToneColor(tone: SkeletonTone) {
-  switch (tone) {
-    case 'muted':
-      return '#ECE6DA';
-    case 'strong':
-      return '#DDD5C7';
-    case 'base':
-    default:
-      return '#E6E0D4';
-  }
-}
+const TONES = { base: 'skeleton', muted: 'skeletonMuted', strong: 'skeletonStrong' } as const;
 
 // All blocks on screen share one loop, so they breathe in sync and cost one animation.
 const breath = new Animated.Value(1);
@@ -55,6 +46,7 @@ export function SkeletonBlock({
   tone?: SkeletonTone;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { app } = useTheme();
   const breathing = useBreath();
   return (
     <Animated.View
@@ -64,7 +56,7 @@ export function SkeletonBlock({
           width,
           height,
           borderRadius: radius,
-          backgroundColor: resolveToneColor(tone),
+          backgroundColor: app[TONES[tone]],
         },
         style,
         breathing,

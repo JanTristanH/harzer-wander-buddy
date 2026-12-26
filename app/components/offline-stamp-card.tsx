@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, StyleSheet, Text } from 'react-native';
+import { Alert, Text } from 'react-native';
 import { PageButton, PageCard } from '@/components/page-shell';
-import { BuddyColors } from '@/constants/theme';
+import { themedStyles } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { useGuestFilteredStampsOverviewQuery, useFilteredStampsOverviewQuery } from '@/lib/queries';
 import { cancelImages, deleteImages, previewKey, previewUrls, saveImages, shouldOfferImages, useOfflineStampImages } from '@/lib/offline-stamp-images';
@@ -22,6 +22,7 @@ export function OfflineStampCard({ completed, offline }: { completed: boolean; o
 export function StampDownload({ completed, offline, urls, fetching, retry }: {
   completed: boolean; offline: boolean; urls: string[]; fetching: boolean; retry: () => void;
 }) {
+  const styles = useStyles();
   const { files, progress, error, auto } = useOfflineStampImages();
   const [offer, setOffer] = useState(false);
   const bytes = [...files.values()].reduce((sum, file) => sum + file.bytes, 0);
@@ -66,9 +67,9 @@ export function StampDownload({ completed, offline, urls, fetching, retry }: {
     </>}
   </PageCard>;
 }
-const styles = StyleSheet.create({
-  heading: { fontSize: 17, lineHeight: 22, fontWeight: '700', color: BuddyColors.titleText },
-  body: { fontSize: 14, lineHeight: 21, color: BuddyColors.body },
-  note: { fontSize: 13, lineHeight: 20, color: BuddyColors.hint },
-  error: { fontSize: 14, color: BuddyColors.error },
-});
+const useStyles = themedStyles(({ buddy }) => ({
+  heading: { fontSize: 17, lineHeight: 22, fontWeight: '700', color: buddy.titleText },
+  body: { fontSize: 14, lineHeight: 21, color: buddy.body },
+  note: { fontSize: 13, lineHeight: 20, color: buddy.hint },
+  error: { fontSize: 14, color: buddy.error },
+}));

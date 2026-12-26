@@ -1,7 +1,8 @@
 import type { PropsWithChildren, ReactNode } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions, type ViewProps } from 'react-native';
+import { Text, View, useWindowDimensions, type ViewProps } from 'react-native';
 
-import { AppColors, Radii, Spacing } from '@/constants/theme';
+import { Radii, Spacing } from '@/constants/theme';
+import { themedStyles } from '@/hooks/use-theme';
 
 type SectionCardProps = PropsWithChildren<ViewProps & {
   title: string;
@@ -10,6 +11,7 @@ type SectionCardProps = PropsWithChildren<ViewProps & {
 
 /** Shared detail section; callers compose content and optional header actions. */
 export function SectionCard({ title, action, children, style, ...props }: SectionCardProps) {
+  const styles = useStyles();
   const { fontScale } = useWindowDimensions();
   return (
     <View {...props} style={[styles.card, style]}>
@@ -22,14 +24,14 @@ export function SectionCard({ title, action, children, style, ...props }: Sectio
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ app }) => ({
   card: {
-    backgroundColor: AppColors.surface,
+    backgroundColor: app.surface,
     borderRadius: Radii.card,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.md,
     gap: Spacing.sm,
-    shadowColor: AppColors.shadow,
+    shadowColor: app.shadow,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.08,
     shadowRadius: 18,
@@ -47,9 +49,9 @@ const styles = StyleSheet.create({
   },
   title: {
     flexShrink: 1,
-    color: AppColors.text,
+    color: app.text,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '600',
   },
-});
+}));

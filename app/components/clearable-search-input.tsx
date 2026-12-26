@@ -1,7 +1,8 @@
-import { AppColors, Layout } from '@/constants/theme';
+import { Layout } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import React, { forwardRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, type TextInputProps, View, type TextInputInstance } from 'react-native';
+import { Platform, Pressable, TextInput, type TextInputProps, View, type TextInputInstance } from 'react-native';
 
 type ClearableSearchInputProps = TextInputProps & {
   /** Inputs outside an existing horizontal search shell keep their natural width. */
@@ -10,6 +11,8 @@ type ClearableSearchInputProps = TextInputProps & {
 
 export const ClearableSearchInput = forwardRef<TextInputInstance, ClearableSearchInputProps>(
   function ClearableSearchInput({ standalone = false, style, value, onChangeText, editable, onFocus, onBlur, ...props }, ref) {
+    const styles = useStyles();
+    const { app } = useTheme();
     const input = React.useRef<TextInputInstance>(null);
     React.useImperativeHandle(ref, () => input.current!);
     const [focused, setFocused] = useState(false);
@@ -37,7 +40,7 @@ export const ClearableSearchInput = forwardRef<TextInputInstance, ClearableSearc
               input.current?.focus();
             }}
             style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}>
-            <Feather color={AppColors.textMuted} name="x" size={18} />
+            <Feather color={app.textMuted} name="x" size={18} />
           </Pressable>
         ) : null}
       </View>
@@ -45,7 +48,7 @@ export const ClearableSearchInput = forwardRef<TextInputInstance, ClearableSearc
   }
 );
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ app }) => ({
   container: {
     flex: 1,
     minWidth: 0,
@@ -55,7 +58,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   focused: {
-    outlineColor: AppColors.primary,
+    outlineColor: app.primary,
     outlineWidth: 2,
     outlineStyle: 'solid',
     borderRadius: 4,
@@ -82,4 +85,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.55,
   },
-});
+}));

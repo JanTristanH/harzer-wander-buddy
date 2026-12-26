@@ -2,10 +2,10 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { buildAuthenticatedImageSource } from '@/lib/images';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { PageButton, PageCard, PageShell } from '@/components/page-shell';
-import { BuddyColors } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { blockUser, fetchMyBlocks, fetchSafetyProfiles, reportUser, unblockUser } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { clearPersistedQueryCache } from '@/lib/query-persistence';
@@ -17,6 +17,8 @@ function profileName(id: string, name?: string) {
 }
 
 export default function CommunitySafetyScreen() {
+  const styles = useStyles();
+  const { buddy } = useTheme();
   const params = useLocalSearchParams<{ userId?: string }>();
   const router = useRouter();
   const { accessToken, currentUserProfile, isAuthenticated, isOffline, getValidAccessToken } = useAuth();
@@ -126,14 +128,14 @@ export default function CommunitySafetyScreen() {
           {renderProfile(target)}
           <PageButton disabled={busy} label="Profil wechseln" variant="secondary" onPress={() => { search(''); setReason(''); }} />
         </> : <>
-          <TextInput accessibilityLabel="Profil suchen" editable={!locked} value={query} onChangeText={search} placeholder="Nach Namen suchen" placeholderTextColor={BuddyColors.placeholder} style={styles.input} />
+          <TextInput accessibilityLabel="Profil suchen" editable={!locked} value={query} onChangeText={search} placeholder="Nach Namen suchen" placeholderTextColor={buddy.placeholder} style={styles.input} />
           {hint ? <Text style={styles.hint}>{hint}</Text> : null}
           {profiles.map(profile => <Pressable key={profile.ID} disabled={locked} accessibilityRole="button"
             onPress={() => setTarget(profile)}>{renderProfile(profile)}</Pressable>)}
         </>}
         {mode === 'report' ? <>
           <Text style={styles.label}>Grund der Meldung</Text>
-          <TextInput accessibilityLabel="Grund der Meldung" editable={!busy} value={reason} onChangeText={setReason} multiline maxLength={2000} placeholder="Inhalt und Grund der Meldung" placeholderTextColor={BuddyColors.placeholder} style={[styles.input, styles.multiline]} />
+          <TextInput accessibilityLabel="Grund der Meldung" editable={!busy} value={reason} onChangeText={setReason} multiline maxLength={2000} placeholder="Inhalt und Grund der Meldung" placeholderTextColor={buddy.placeholder} style={[styles.input, styles.multiline]} />
           <PageButton disabled={locked || !target || !reason.trim()} icon="flag" label="Inhalt melden" onPress={() => void run('report')} />
         </> : <PageButton disabled={locked || !target} icon="slash" label="Profil blockieren" onPress={() => void run('block')} />}
       </PageCard>
@@ -149,15 +151,15 @@ export default function CommunitySafetyScreen() {
     <Text style={styles.hint}>Kontakt zum Betreiber: info@harzer-wander-buddy.de</Text>
   </PageShell>;
 }
-const styles = StyleSheet.create({
-  cardTitle: { fontSize: 16, lineHeight: 20, fontWeight: '700', color: '#263127' },
-  label: { color: '#36503C', fontSize: 13, fontWeight: '600' },
-  text: { fontSize: 15, lineHeight: 23, color: BuddyColors.body },
-  hint: { fontSize: 13, lineHeight: 20, color: BuddyColors.hint },
-  input: { color: BuddyColors.titleText, backgroundColor: BuddyColors.input, borderWidth: 1, borderColor: BuddyColors.inputBorderStrong, borderRadius: 16, padding: 16, fontSize: 16, minHeight: 52 },
+const useStyles = themedStyles(({ buddy }) => ({
+  cardTitle: { fontSize: 16, lineHeight: 20, fontWeight: '700', color: buddy.cardTitle },
+  label: { color: buddy.label, fontSize: 13, fontWeight: '600' },
+  text: { fontSize: 15, lineHeight: 23, color: buddy.body },
+  hint: { fontSize: 13, lineHeight: 20, color: buddy.hint },
+  input: { color: buddy.titleText, backgroundColor: buddy.input, borderWidth: 1, borderColor: buddy.inputBorderStrong, borderRadius: 16, padding: 16, fontSize: 16, minHeight: 52 },
   multiline: { minHeight: 110, textAlignVertical: 'top' },
   profile: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
-  option: { flex: 1, backgroundColor: BuddyColors.input, padding: 14, borderRadius: 16 },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: BuddyColors.input, textAlign: 'center', lineHeight: 44, color: BuddyColors.titleText },
+  option: { flex: 1, backgroundColor: buddy.input, padding: 14, borderRadius: 16 },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: buddy.input, textAlign: 'center', lineHeight: 44, color: buddy.titleText },
   blockRow: { gap: 8 },
-});
+}));
