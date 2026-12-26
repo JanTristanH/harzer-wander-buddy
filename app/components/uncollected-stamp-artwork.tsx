@@ -1,7 +1,7 @@
 import { useTheme } from '@/hooks/use-theme';
 import { Image } from 'expo-image';
 import React, { type ComponentProps, useCallback, useEffect, useState } from 'react';
-import { Platform, type ImageStyle, type StyleProp, View } from 'react-native';
+import { Platform, StyleSheet, type ImageStyle, type StyleProp, View } from 'react-native';
 import { FilterImage } from 'react-native-svg/filter-image';
 
 import {
@@ -91,6 +91,17 @@ export function UncollectedStampArtwork({
     ? (useWebFallback ? fallbackSource : source)
     : uri.startsWith('file://') ? { uri } : cachedImage?.originalUri === uri ? { uri: cachedImage.uri } : null;
 
+  if (Platform.OS === 'ios' && filteredSource) {
+    // The SVG filter draws every picture on the UI thread and held up the start by half a second.
+    // Blending with grey removes the colors while compositing instead.
+    return (
+      <View style={[style, styles.isolated]}>
+        <Image contentFit="cover" source={filteredSource} style={StyleSheet.absoluteFill} testID="stamp-artwork-uncollected" />
+        <View style={[StyleSheet.absoluteFill, styles.desaturate]} />
+      </View>
+    );
+  }
+
   return filteredSource ? (
     <FilterImage
       filters={[{ name: 'feColorMatrix', type: 'saturate', values: [0] }]}
@@ -103,3 +114,8 @@ export function UncollectedStampArtwork({
     />
   ) : <View style={[style, { backgroundColor: colors.fill('#e1e1e1') }]} />;
 }
+
+const styles = StyleSheet.create({
+  isolated: { isolation: 'isolate', overflow: 'hidden' },
+  desaturate: { backgroundColor: '#808080', mixBlendMode: 'saturation' },
+});
