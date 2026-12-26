@@ -10,10 +10,10 @@ Auf der Hauptkarte öffnet „Ansicht“ (neben „Filter“) die Auswahl. Sie w
 | --- | --- | --- | --- |
 | Standard | Google Maps | Apple Maps | OpenFreeMap / OpenStreetMap in vier Stilen |
 | Satellit (mit Orts- und Straßennamen) | Google Maps `hybrid` | Apple Maps `hybrid` | nicht verfügbar |
-| Gelände (Relief) | Google Maps `terrain` | nicht verfügbar | nicht verfügbar |
+| Gelände (Relief und Höhenlinien) | Google Maps `terrain` | nicht verfügbar | nicht verfügbar |
 | Offline-Karte | gespeicherte Karte | gespeicherte Karte | nicht verfügbar |
 
-- Googles Geländekarte zeigt Berge und Täler als Schattierung. Höhenlinien waren im Test am 26.12.2026 im Harz in keiner Zoomstufe zu sehen, die Auswahl verspricht sie deshalb nicht.
+- Googles Geländekarte zeigt Höhenlinien nur in mittleren Zoomstufen. Nah herangezoomt bleibt die Schattierung (geprüft am 26.12.2026).
 - Apple Maps hat keinen Geländetyp. `react-native-maps` würde bei `terrain` auf iOS ohne Hinweis die Standardkarte zeigen, deshalb fehlt der Eintrag dort.
 - Im Web gilt dieselbe Einstellung wie unter „Profil → Erweiterte Einstellungen → Kartenstil“, also auch für Tourkarten.
 - **Auswahl und Automatik:** Gespeichert wird nur, was jemand antippt (`lib/map-view-preference.ts`). Ohne Netz springt eine gespeicherte Karte ein; danach kehrt die gewählte Ansicht zurück. Eine bewusst gewählte Offline-Karte bleibt auch mit Internet.
