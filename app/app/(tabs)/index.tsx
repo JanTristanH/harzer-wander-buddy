@@ -93,12 +93,17 @@ const KNOWN_STAMP_ROW_HEIGHT = 136;
 const DEFAULT_INTRO_HEIGHT = 180;
 const DEFAULT_CONTROLS_HEIGHT = 124;
 const STAMP_LIST_START_INDEX = 2;
+const STICKY_CONTROLS = [1];
+const STICKY_WHILE_SELECTING = [0];
 const GROUP_STAMP_ROW_HEIGHT = 208;
+// Above the one point, rounded to physical pixels, that a short list can always scroll.
+const MIN_FAST_SCROLL_DISTANCE = 4;
 const FAST_SCROLLER_HIDE_DELAY_MS = 850;
 const SCANNER_BUTTON_SCROLL_IDLE_MS = 200;
 const SEARCH_CARD_DELAY_MS = 500;
 // The layout usually arrives by the first time, on a busy device by the second.
 const STICKY_SEARCH_LAYOUT_MS = [50, 150];
+const STICKY_SEARCH_SYNC_MS = 60;
 // Android sends no onScrollEndDrag for a cancelled gesture; never hide the button longer.
 const SCANNER_BUTTON_DRAG_SAFETY_MS = 1500;
 const FAST_SCROLLER_THUMB_HEIGHT = 44;
@@ -447,6 +452,38 @@ export default function StampsScreen() {
       }
     }, delay);
   }, [introHeight, isCardHiddenBySearch, selectionMode, stampRowHeight]);
+  // A shorter list, e.g. after a filter, can take the search bar out of its sticky position with a single
+  // scroll event. React Native ignores that one for touches: chips light up, but slight finger movement
+  // cancels the tap. Any further scroll event corrects it, so add one if the list has come to rest.
+  const wasSearchBarStuck = React.useRef(false);
+  const stickySyncTimeout = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncStickySearchBar = useCallback((offsetY: number) => {
+    if (Platform.OS === 'web') return;
+    const isStuck = offsetY > LIST_TOP_PADDING + introHeight;
+    const hasLeftTop = wasSearchBarStuck.current && !isStuck;
+    wasSearchBarStuck.current = isStuck;
+    if (stickySyncTimeout.current !== null) clearTimeout(stickySyncTimeout.current);
+    stickySyncTimeout.current = null;
+    if (!hasLeftTop) return;
+    const sync = () => {
+      if (isListDragging.current) {
+        stickySyncTimeout.current = setTimeout(sync, STICKY_SEARCH_SYNC_MS);
+        return;
+      }
+      stickySyncTimeout.current = null;
+      if (offsetY >= 1) {
+        listRef.current?.scrollToOffset({ offset: offsetY - 1, animated: false });
+      } else {
+        listRef.current?.scrollToOffset({ offset: 1, animated: false });
+        // Back to the very top, where pulling down refreshes the list.
+        listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      }
+    };
+    stickySyncTimeout.current = setTimeout(sync, STICKY_SEARCH_SYNC_MS);
+  }, [introHeight]);
+  useEffect(() => () => {
+    if (stickySyncTimeout.current !== null) clearTimeout(stickySyncTimeout.current);
+  }, []);
   const hideFastScrollerTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const stamps = data?.stamps ?? EMPTY_STAMPS;
   const lastVisited = data?.lastVisited ?? null;
@@ -865,7 +902,7 @@ export default function StampsScreen() {
   const estimatedContentHeight =
     headerHeight + filteredStamps.length * stampRowHeight + LIST_BOTTOM_PADDING;
   const maxScrollY = Math.max(0, Math.max(contentHeight, estimatedContentHeight) - viewportHeight);
-  const hasScrollableList = filteredStamps.length > 0 && maxScrollY > 0;
+  const hasScrollableList = filteredStamps.length > 0 && maxScrollY > MIN_FAST_SCROLL_DISTANCE;
   const trackHeight = FAST_SCROLLER_TRACK_HEIGHT;
   const fastScrollerTopInset = LIST_TOP_PADDING + controlsHeight;
   const previewRatio =
@@ -1360,7 +1397,7 @@ export default function StampsScreen() {
                 Math.abs(current - nextHeight) < 0.5 ? current : nextHeight
               );
             }}
-            style={styles.introWrap}>
+            style={!selectionMode && styles.introWrap}>
             {renderIntro()}
           </View>
         );
@@ -1375,7 +1412,7 @@ export default function StampsScreen() {
                 Math.abs(current - nextHeight) < 0.5 ? current : nextHeight
               );
             }}
-            style={styles.controlsWrap}>
+            style={[styles.controlsWrap, selectionMode && styles.controlsWrapSelecting]}>
             {/* Sticky over scrolling rows, so it keeps an opaque grain surface. */}
             <GrainOverlay />
             {renderControls()}
@@ -1712,6 +1749,7 @@ export default function StampsScreen() {
           }}
           onScroll={({ nativeEvent }) => {
             listScrollY.current = nativeEvent.contentOffset.y;
+            syncStickySearchBar(nativeEvent.contentOffset.y);
             markListScrolling();
             if (!isThumbDragging) {
               updatePreviewFromOffset(nativeEvent.contentOffset.y);
@@ -1747,7 +1785,8 @@ export default function StampsScreen() {
               });
             }, 64);
           }}
-          contentContainerStyle={styles.listContent}
+          // Always one point taller than the screen, so syncStickySearchBar can scroll on large displays too.
+          contentContainerStyle={[styles.listContent, Platform.OS !== 'web' && { minHeight: viewportHeight + 1 }]}
           initialNumToRender={12}
           maxToRenderPerBatch={12}
           refreshControl={
@@ -1762,7 +1801,9 @@ export default function StampsScreen() {
           // Toggling them for the selection mode switched clipping at runtime and crashed the app
           // when leaving the selection. Keep clipping off in both modes.
           removeClippedSubviews={false}
-          stickyHeaderIndices={selectionMode ? undefined : [1]}
+          // ScrollView only follows the scroll position while a sticky header exists. Without one during the
+          // selection, the search bar came back at the position from before it. The empty intro takes over.
+          stickyHeaderIndices={selectionMode ? STICKY_WHILE_SELECTING : STICKY_CONTROLS}
           updateCellsBatchingPeriod={50}
           windowSize={9}
           scrollIndicatorInsets={{ bottom: 160 }}
@@ -1917,6 +1958,10 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 12,
     backgroundColor: BuddyColors.gradient[0],
+  },
+  // Replaces the bottom padding of the intro, which has no height during the selection.
+  controlsWrapSelecting: {
+    paddingTop: 20,
   },
   controlsContent: {
     gap: 12,
