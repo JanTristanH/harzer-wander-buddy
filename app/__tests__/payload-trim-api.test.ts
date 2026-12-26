@@ -75,7 +75,7 @@ describe('OData payload trimming', () => {
     expect(await load({ ...known, isStraightLine: true })).toEqual({
       distanceMeters: 3892, durationSeconds: null, elevationGainMeters: null, elevationLossMeters: null, isStraightLine: true,
     });
-    expect(await load({ ...known, isStraightLine: false })).toEqual(known);
+    expect(await load({ ...known, isStraightLine: false })).toEqual({ ...known, isStraightLine: false });
     // Backends released before the field do not send it.
     expect(await load(known)).toEqual(known);
   });
@@ -86,7 +86,9 @@ describe('OData payload trimming', () => {
         jsonResponse({ distanceMeters: 5400, durationSeconds: 4860, ...elevation, isStraightLine: false })) as typeof fetch;
       return fetchRouteToStampFromPosition('access-token', { stampId: 'torfhaus', latitude: 51.8, longitude: 10.5 });
     };
-    const unknown = { distanceMeters: 5400, durationSeconds: 4860, elevationGainMeters: null, elevationLossMeters: null };
+    const unknown = {
+      distanceMeters: 5400, durationSeconds: 4860, elevationGainMeters: null, elevationLossMeters: null, isStraightLine: false,
+    };
 
     expect(await load({ elevationGainMeters: null, elevationLossMeters: null })).toEqual(unknown);
     expect(await load({})).toEqual(unknown);

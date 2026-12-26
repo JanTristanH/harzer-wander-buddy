@@ -612,7 +612,8 @@ export type RouteToStampFromPositionData = {
   durationSeconds: number | null;
   elevationGainMeters: number | null;
   elevationLossMeters: number | null;
-  // Missing in responses of older backends, which do not tell routes and straight lines apart.
+  // False for a calculated walking route. Missing in responses of older backends, which do not tell
+  // routes and straight lines apart.
   isStraightLine?: boolean;
 };
 
@@ -3913,6 +3914,7 @@ export async function fetchRouteToStampFromPosition(
     // Unknown elevation stays null, so it is not shown as a measured 0 m.
     elevationGainMeters: toFiniteNumber(result?.elevationGainMeters),
     elevationLossMeters: toFiniteNumber(result?.elevationLossMeters),
+    ...(result?.isStraightLine === false && { isStraightLine: false }),
   } satisfies RouteToStampFromPositionData;
 }
 
