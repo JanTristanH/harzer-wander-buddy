@@ -23,7 +23,7 @@ type Option = {
 const NATIVE_OPTIONS: Record<MapViewChoice, Pick<Option, 'label' | 'description' | 'icon'>> = {
   standard: { label: 'Standard', description: 'Straßen, Orte und Wege', icon: 'map' },
   satellite: { label: 'Satellit', description: 'Luftbilder mit Orts- und Straßennamen', icon: 'globe' },
-  terrain: { label: 'Gelände', description: 'Höhenlinien, Berge und Täler', icon: 'triangle' },
+  terrain: { label: 'Gelände', description: 'Berge und Täler mit Schattierung', icon: 'triangle' },
   offline: { label: 'Offline-Karte', description: 'Deine gespeicherte Karte, braucht kein Internet', icon: 'download-cloud' },
 };
 

@@ -10,9 +10,10 @@ Auf der Hauptkarte öffnet „Ansicht“ (neben „Filter“) die Auswahl. Sie w
 | --- | --- | --- | --- |
 | Standard | Google Maps | Apple Maps | OpenFreeMap / OpenStreetMap in vier Stilen |
 | Satellit (mit Orts- und Straßennamen) | Google Maps `hybrid` | Apple Maps `hybrid` | nicht verfügbar |
-| Gelände (Höhenlinien) | Google Maps `terrain` | nicht verfügbar | nicht verfügbar |
+| Gelände (Relief) | Google Maps `terrain` | nicht verfügbar | nicht verfügbar |
 | Offline-Karte | gespeicherte Karte | gespeicherte Karte | nicht verfügbar |
 
+- Googles Geländekarte zeigt Berge und Täler als Schattierung. Höhenlinien waren im Test am 26.12.2026 im Harz in keiner Zoomstufe zu sehen, die Auswahl verspricht sie deshalb nicht.
 - Apple Maps hat keinen Geländetyp. `react-native-maps` würde bei `terrain` auf iOS ohne Hinweis die Standardkarte zeigen, deshalb fehlt der Eintrag dort.
 - Im Web gilt dieselbe Einstellung wie unter „Profil → Erweiterte Einstellungen → Kartenstil“, also auch für Tourkarten.
 - **Auswahl und Automatik:** Gespeichert wird nur, was jemand antippt (`lib/map-view-preference.ts`). Ohne Netz springt eine gespeicherte Karte ein; danach kehrt die gewählte Ansicht zurück. Eine bewusst gewählte Offline-Karte bleibt auch mit Internet.
@@ -63,6 +64,13 @@ Die Quellenangabe (OpenStreetMap, OpenMapTiles, OpenFreeMap) steht sichtbar auf 
 - Höhenlinien und Satellitenbilder sind in den gespeicherten Karten nicht enthalten.
 - VoiceOver und TalkBack erreichen einzelne Marker auf der Offline-Karte nicht. Die Punkte lassen sich über die Kartensuche auswählen.
 - Tragen in einer Gruppe viele Marker eigene Nummern, erscheinen sie bei dichter Lage erst beim Hineinzoomen.
+
+## Prüfung der Kartenansicht am 26. Dezember 2026
+
+- **Android 15 (Preview-APK, Emulator mit Hardware-Grafik), angemeldet:** alle vier Ansichten, Neustart und Flugmodus. Ausschnitt, ausgewählter Marker, Filter und eigener Standort blieben erhalten.
+- **iPhone 17 (Simulator, iOS 27.2, Release-Bundle), ohne Anmeldung:** Standard, Satellit, Offline-Karte und Neustart. Den Netzverlust gab das Test-Bundle vor.
+- **Standort auf Android:** In jeder Ansicht fragt die App nur bei sichtbarer Karte Positionen ab. Nach dem Wechsel zum Profil, auch nach Ab- und Wiederanmeldung, und im Hintergrund war laut `dumpsys location` und Play-Diensten keine Anfrage mehr aktiv.
+- **Offen:** echte Geräte.
 
 ## Prüfung am 22. Dezember 2026
 
