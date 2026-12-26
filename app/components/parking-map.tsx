@@ -1,11 +1,12 @@
 import Feather from '@expo/vector-icons/Feather';
 import React, { useMemo, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import MapView, { Marker, type Region } from '@/components/maps/map-primitives';
 import { PlannerButton } from '@/components/tour-planner-ui';
-import { AppColors, BuddyColors, Radii, Spacing } from '@/constants/theme';
+import { Radii, Spacing } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
 import {
   getPreGeneratedMapMarkerFallbackImageSource,
@@ -71,6 +72,8 @@ type ParkingMapProps = {
 
 /** Small still map of all parking spots. It opens a large one, where a spot can be chosen as the start. */
 export function ParkingMap({ suggestions, points, isOffline, onChoose }: ParkingMapProps) {
+  const colors = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { packs } = useOfflineMaps();
   const { data: overview } = useStampsOverviewQuery();
@@ -92,7 +95,7 @@ export function ParkingMap({ suggestions, points, isOffline, onChoose }: Parking
   if (!hasSavedMap && (isOffline || isPreviewMapBlocked)) {
     return (
       <View style={styles.unavailable}>
-        <Feather color={BuddyColors.icon} name={isOffline ? 'wifi-off' : 'map'} size={22} />
+        <Feather color={colors.buddy.icon} name={isOffline ? 'wifi-off' : 'map'} size={22} />
         <Text style={styles.unavailableText}>
           {isOffline
             ? 'Die Karte ist offline nicht verfügbar.'
@@ -179,7 +182,7 @@ export function ParkingMap({ suggestions, points, isOffline, onChoose }: Parking
           onPress={open}
           style={styles.open}>
           <View style={styles.expand}>
-            <Feather color={BuddyColors.icon} name="maximize-2" size={18} />
+            <Feather color={colors.buddy.icon} name="maximize-2" size={18} />
           </View>
         </Pressable>
       </View>
@@ -200,7 +203,7 @@ export function ParkingMap({ suggestions, points, isOffline, onChoose }: Parking
             accessibilityRole="button"
             onPress={close}
             style={[styles.close, { top: insets.top + 12 }]}>
-            <Feather color={BuddyColors.icon} name="minimize-2" size={20} />
+            <Feather color={colors.buddy.icon} name="minimize-2" size={20} />
           </Pressable>
           <View accessibilityLiveRegion="polite" style={[styles.panel, { paddingBottom: insets.bottom + 16 }]}>
             {selected ? (
@@ -224,12 +227,12 @@ export function ParkingMap({ suggestions, points, isOffline, onChoose }: Parking
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   frame: {
     height: MAP_HEIGHT,
     borderRadius: Radii.sm,
     overflow: 'hidden',
-    backgroundColor: BuddyColors.illustration,
+    backgroundColor: colors.buddy.illustration,
   },
   map: { height: '100%', width: '100%' },
   open: {
@@ -252,10 +255,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#c7d2c3',
-    backgroundColor: '#ffffff',
+    borderColor: colors.line('#c7d2c3'),
+    backgroundColor: colors.fill('#ffffff'),
   },
-  full: { flex: 1, backgroundColor: BuddyColors.illustration },
+  full: { flex: 1, backgroundColor: colors.buddy.illustration },
   fullMap: { flex: 1, width: '100%' },
   close: {
     position: 'absolute',
@@ -267,19 +270,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#c7d2c3',
-    backgroundColor: '#ffffff',
+    borderColor: colors.line('#c7d2c3'),
+    backgroundColor: colors.fill('#ffffff'),
   },
-  panel: { paddingHorizontal: 24, paddingTop: 16, gap: 10, backgroundColor: '#ffffff' },
-  name: { color: '#1e2a1e', fontSize: 18, lineHeight: 24, fontWeight: '600' },
-  hint: { color: AppColors.textMuted, fontSize: 15, lineHeight: 21 },
+  panel: { paddingHorizontal: 24, paddingTop: 16, gap: 10, backgroundColor: colors.fill('#ffffff') },
+  name: { color: colors.ink('#1e2a1e'), fontSize: 18, lineHeight: 24, fontWeight: '600' },
+  hint: { color: colors.app.textMuted, fontSize: 15, lineHeight: 21 },
   unavailable: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: Spacing.md,
     padding: Spacing.lg,
     borderRadius: Radii.sm,
-    backgroundColor: BuddyColors.input,
+    backgroundColor: colors.buddy.input,
   },
-  unavailableText: { flex: 1, color: AppColors.textMuted, fontSize: 13, lineHeight: 20 },
-});
+  unavailableText: { flex: 1, color: colors.app.textMuted, fontSize: 13, lineHeight: 20 },
+}));

@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { BuddyColors } from '@/constants/theme';
+import { themedStyles } from '@/hooks/use-theme';
 
 export type TourSheetPosition = 'peek' | 'middle' | 'full';
 export type TourSheetRef = { moveTo: (position: TourSheetPosition) => void };
@@ -41,6 +42,7 @@ export type TourSheetProps = {
  * It reaches the bottom edge of the screen and keeps its actions above the safe area.
  */
 export function TourSheet({ ref, map, label, summary, children, footer, contentKey, hidden = false }: TourSheetProps) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [height, setHeight] = useState(700);
   const [visible, setVisible] = useState(350);
@@ -234,25 +236,25 @@ export function TourSheet({ ref, map, label, summary, children, footer, contentK
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: { flex: 1, overflow: 'hidden' },
   sheet: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
     borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    backgroundColor: '#fff', elevation: 10,
+    backgroundColor: colors.fill('#fff'), elevation: 10,
     shadowColor: BuddyColors.titleText, shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.12, shadowRadius: 16,
   },
   hidden: { opacity: 0 },
   handle: { minHeight: 48, padding: 12, alignItems: 'center', justifyContent: 'center' },
-  grabber: { width: 42, height: 4, borderRadius: 4, backgroundColor: '#c7d2c3', marginBottom: 8 },
-  label: { fontSize: 12, color: BuddyColors.hint },
+  grabber: { width: 42, height: 4, borderRadius: 4, backgroundColor: colors.fill('#c7d2c3'), marginBottom: 8 },
+  label: { fontSize: 12, color: colors.buddy.hint },
   summary: { paddingHorizontal: 22 },
   content: { paddingHorizontal: 22, paddingBottom: 20 },
   // Above the sheet (elevation 10 on Android), so the actions stay in place while it moves.
   footer: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
     paddingHorizontal: 22, paddingTop: 12, gap: 6,
-    borderTopWidth: StyleSheet.hairlineWidth, borderColor: BuddyColors.border,
-    backgroundColor: '#fff', elevation: 11,
+    borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.buddy.border,
+    backgroundColor: colors.fill('#fff'), elevation: 11,
   },
-});
+}));

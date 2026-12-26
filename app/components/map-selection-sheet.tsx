@@ -1,9 +1,9 @@
 import { ResizeTransition } from '@/components/ui/motion';
-import { Design } from '@/constants/theme';
+import { themedStyles } from '@/hooks/use-theme';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, Text, View } from 'react-native';
 
 import { GroupStampStatus, type GroupStampStatusProps } from '@/components/group-stamp-status';
 import { StampImage } from '@/components/stamp-image';
@@ -55,6 +55,7 @@ export function MapSelectionSheet({
   onToggleExpand?: () => void;
   onHeightChange?: (height: number) => void;
 }) {
+  const styles = useStyles();
   const { accessToken, isAuthenticated, isOffline } = useAuth();
   const offlineUri = useOfflineStampResolver(isOffline);
   const isCompact = mode === 'compact';
@@ -207,13 +208,13 @@ export function MapSelectionSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   bottomSheet: {
     position: 'absolute',
     left: 16,
     right: 16,
     ...webCenteredBar,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 22,
     shadowColor: '#141e14',
     shadowOffset: { width: 0, height: 10 },
@@ -234,7 +235,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 4,
     borderRadius: 999,
-    backgroundColor: '#d8ded6',
+    backgroundColor: colors.fill('#d8ded6'),
     alignSelf: 'center',
   },
   detailRow: {
@@ -255,13 +256,13 @@ const styles = StyleSheet.create({
     minWidth: 1,
   },
   detailTitle: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   detailDescription: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -271,13 +272,13 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   detailBadgeVisited: {
-    backgroundColor: '#deebe2',
+    backgroundColor: colors.fill('#deebe2'),
   },
   detailBadgeOpen: {
-    backgroundColor: '#f0e7e0',
+    backgroundColor: colors.fill('#f0e7e0'),
   },
   detailBadgeParking: {
-    backgroundColor: '#e3effc',
+    backgroundColor: colors.fill('#e3effc'),
   },
   detailBadgeText: {
     fontSize: 12,
@@ -285,13 +286,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   detailBadgeTextVisited: {
-    color: Design.color.brand,
+    color: colors.app.primary,
   },
   detailBadgeTextOpen: {
-    color: '#7d5f52',
+    color: colors.ink('#7d5f52'),
   },
   detailBadgeTextParking: {
-    color: '#2f7dd7',
+    color: colors.ink('#2f7dd7'),
   },
   detailMetaRow: {
     flexDirection: 'row',
@@ -299,7 +300,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   detailMeta: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -318,7 +319,7 @@ const styles = StyleSheet.create({
   },
   primaryAction: {
     flex: 1,
-    backgroundColor: Design.color.brand,
+    backgroundColor: colors.app.primary,
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 10,
@@ -326,10 +327,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryActionDisabled: {
-    backgroundColor: '#b8c7bb',
+    backgroundColor: colors.fill('#b8c7bb'),
   },
   primaryActionLabel: {
-    color: Design.color.canvas,
+    color: colors.app.background,
     fontSize: 13,
     lineHeight: 16,
     fontWeight: '600',
@@ -337,7 +338,7 @@ const styles = StyleSheet.create({
   groupAction: {
     flex: 1,
     minWidth: 110,
-    backgroundColor: '#e9e2d6',
+    backgroundColor: colors.fill('#e9e2d6'),
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 10,
@@ -348,7 +349,7 @@ const styles = StyleSheet.create({
     opacity: 0.55,
   },
   groupActionLabel: {
-    color: '#59483f',
+    color: colors.ink('#59483f'),
     fontSize: 13,
     lineHeight: 16,
     fontWeight: '600',
@@ -356,7 +357,7 @@ const styles = StyleSheet.create({
   },
   detailAction: {
     flex: 1,
-    backgroundColor: '#eef3ed',
+    backgroundColor: colors.fill('#eef3ed'),
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 10,
@@ -364,7 +365,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   detailActionLabel: {
-    color: Design.color.brand,
+    color: colors.app.primary,
     fontSize: 13,
     lineHeight: 16,
     fontWeight: '600',
@@ -372,4 +373,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.85,
   },
-});
+}));

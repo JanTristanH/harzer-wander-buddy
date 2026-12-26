@@ -2,7 +2,7 @@ import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Animated, View } from 'react-native';
 
 import type { TourSheetProps } from '@/components/tour-sheet';
-import { BuddyColors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { useMotionPreference } from '@/hooks/motion-preference';
 
 export type { TourSheetPosition, TourSheetProps, TourSheetRef } from '@/components/tour-sheet';
@@ -11,6 +11,7 @@ export type { TourSheetPosition, TourSheetProps, TourSheetRef } from '@/componen
 export function TourSheet({
   ref, map, label, summary, children, footer, contentKey, hideContentWhenCompact = false, hidden = false,
 }: TourSheetProps) {
+  const colors = useTheme();
   const reduced = useMotionPreference();
   const root = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -79,7 +80,7 @@ export function TourSheet({
       data-testid="tour-map-sheet"
       style={{
         flex: '1 1 0', minHeight: 0, width: '100%', position: 'relative', overflow: 'hidden',
-        background: '#e7eddc', fontFamily: 'system-ui,sans-serif', color: BuddyColors.titleText,
+        background: colors.fill('#e7eddc'), fontFamily: 'system-ui,sans-serif', color: colors.buddy.titleText,
       }}>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' }}>
         {map({ sheetHeight: middle })}
@@ -93,7 +94,7 @@ export function TourSheet({
           height: contentHidden ? 'auto' : bounded(sheet),
           // Long summaries, e.g. with a warning, grow the sheet instead of pushing the actions out.
           minHeight: contentHidden ? bounded(sheet) : 'min-content', maxHeight: '100%',
-          background: '#fff', borderRadius: '28px 28px 0 0', boxShadow: '0 -5px 25px #243e2526',
+          background: colors.fill('#fff'), borderRadius: '28px 28px 0 0', boxShadow: '0 -5px 25px #243e2526',
           display: 'flex', flexDirection: 'column', overflow: 'hidden',
           visibility: hidden ? 'hidden' : undefined,
         }}>
@@ -155,10 +156,10 @@ export function TourSheet({
               return old < max - 30 ? max : middle;
             });
           }}>
-          <div style={{ width: 42, height: 4, borderRadius: 4, background: '#c7d2c3', margin: '0 auto 9px' }} />
+          <div style={{ width: 42, height: 4, borderRadius: 4, background: colors.line('#c7d2c3'), margin: '0 auto 9px' }} />
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 12 }}>
-            <span style={{ fontWeight: 700, color: BuddyColors.link }}>{label}</span>
-            <span style={{ color: BuddyColors.hint }}>Tour & Stationen {expanded ? '⌄' : '⌃'}</span>
+            <span style={{ fontWeight: 700, color: colors.buddy.link }}>{label}</span>
+            <span style={{ color: colors.buddy.hint }}>Tour & Stationen {expanded ? '⌄' : '⌃'}</span>
           </div>
         </div>
         <div data-testid="tour-sheet-summary" style={{ flexShrink: 0, padding: '0 22px' }}><View>{summary(compact)}</View></div>
@@ -175,7 +176,7 @@ export function TourSheet({
         <footer
           style={{
             flexShrink: 0, padding: '10px 22px max(12px, env(safe-area-inset-bottom))',
-            borderTop: `1px solid ${BuddyColors.border}`, background: '#fff',
+            borderTop: `1px solid ${colors.buddy.border}`, background: colors.fill('#fff'),
             display: 'flex', flexDirection: 'column', gap: 6,
           }}>
           {footer(compact)}

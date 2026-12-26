@@ -1,3 +1,4 @@
+import { useTheme } from '@/hooks/use-theme';
 import { triggerHaptic } from "@/lib/haptics-preferences";
 import Svg, { Circle, Line } from "react-native-svg";
 import React, { useEffect, useRef } from "react";
@@ -33,6 +34,7 @@ type Props = {
  * under the finger as soon as it reaches the ring.
  */
 export function TimeDial({ minutes, onInteract, onChange }: Props) {
+  const colors = useTheme();
   const value = snapDialMinutes(Number(minutes) || 60);
   const raw = useSharedValue(value),
     last = useSharedValue<number | null>(null),
@@ -132,7 +134,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
             cy={107}
             r={97}
             fill="none"
-            stroke="#c7d2c3"
+            stroke={colors.ink('#c7d2c3')}
             strokeWidth={19}
           />
           <AnimatedCircle
@@ -140,7 +142,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
             cy={107}
             r={97}
             fill="none"
-            stroke="#1e563d"
+            stroke={colors.ink('#1e563d')}
             strokeWidth={19}
             strokeLinecap="round"
             strokeDasharray={[circumference, circumference]}
@@ -155,7 +157,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
               y1={26}
               x2={107}
               y2={index % 5 === 0 ? 34 : 31}
-              stroke="#a4b5a0"
+              stroke={colors.ink('#a4b5a0')}
               strokeWidth={index % 5 === 0 ? 2 : 1}
               rotation={index * 12}
               origin="107,107"
@@ -176,12 +178,12 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
           style={{
             fontSize: value % 60 ? 19 : 32,
             fontWeight: "700",
-            color: "#1e2a1e",
+            color: colors.ink('#1e2a1e'),
           }}
         >
           {dialMinutesLabel(value)}
         </Text>
-        <Text style={{ marginTop: 7, fontSize: 11, color: "#596553" }}>
+        <Text style={{ marginTop: 7, fontSize: 11, color: colors.ink('#596553') }}>
           Drehen für eigene Zeit
         </Text>
       </View>

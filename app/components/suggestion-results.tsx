@@ -6,7 +6,7 @@ import { Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { TourExperience } from "@/components/tour-experience";
 import { TourHeader } from "@/components/tour-header";
-import { BuddyColors } from "@/constants/theme";
+import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from "@/lib/auth";
 import { usePointsOfInterestQuery } from "@/lib/queries";
 import { routeName, suggestionNote } from "@/lib/tour-automation";
@@ -62,6 +62,7 @@ export function SuggestionResults({
   providerStarted?: GuestSignIn | null;
   onProviderStarted?: (reason: GuestSignIn | null) => void;
 }) {
+  const colors = useTheme();
   const router = useRouter();
   const onLeave = leaveFlow ?? router.replace;
   const { save } = useTourSuggestions();
@@ -102,7 +103,7 @@ export function SuggestionResults({
   }, [autoSave, canPerformWrites, guest, name, route, save, savedId, suggestions.sessionId, waitingForName]);
   if (!route) return null;
   return (
-    <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
+    <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: colors.fill('#f5f3ee') }}>
       <BuddyBackdrop />
       <View
         style={{ flex: 1, maxWidth: 720, width: "100%", alignSelf: "center" }}
@@ -123,7 +124,7 @@ export function SuggestionResults({
               justifyContent: "center",
             }}
           >
-            <Feather name="x" size={22} color={BuddyColors.titleText} />
+            <Feather name="x" size={22} color={colors.buddy.titleText} />
           </Pressable>
         </TourHeader>
         <TourExperience

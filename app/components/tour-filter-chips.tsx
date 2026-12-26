@@ -1,8 +1,9 @@
 import Feather from '@expo/vector-icons/Feather';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { filterFeedback, StampFilterScroll } from '@/components/stamp-catalog-filters';
-import { BuddyColors, Design } from '@/constants/theme';
+import { Design } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { TOUR_DURATION_FILTERS, type TourFilters } from '@/lib/tour-filters';
 
@@ -13,6 +14,8 @@ export function TourFilterChips({ bleed, filters, onChange }: {
   /** Receives an updater, so two quick taps never overwrite each other. */
   onChange: (update: (current: TourFilters) => TourFilters) => void;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const reducedMotion = useReduceMotion();
 
   function chip(key: string, label: string, accessibilityLabel: string, selected: boolean, toggle: (current: TourFilters) => TourFilters) {
@@ -26,7 +29,7 @@ export function TourFilterChips({ bleed, filters, onChange }: {
         onPress={() => onChange(toggle)}
         style={({ pressed }) => [styles.touchArea, filterFeedback(pressed, reducedMotion)]}>
         <View style={[styles.chip, selected && styles.chipActive]}>
-          {selected ? <Feather color={BuddyColors.accent} name="check" size={14} /> : null}
+          {selected ? <Feather color={colors.buddy.accent} name="check" size={14} /> : null}
           <Text style={[styles.label, selected && styles.labelActive]}>{label}</Text>
         </View>
       </Pressable>
@@ -35,7 +38,7 @@ export function TourFilterChips({ bleed, filters, onChange }: {
 
   return (
     <View accessibilityLabel="Touren eingrenzen" role="group" style={styles.group}>
-      <StampFilterScroll bleed={bleed} surface={BuddyColors.gradient[0]}>
+      <StampFilterScroll bleed={bleed} surface={colors.buddy.gradient[0]}>
         {chip('new-stamps', 'Neue Stempel', 'Neue Stempel für mich', filters.newStampsOnly, (current) => ({
           ...current,
           newStampsOnly: !current.newStampsOnly,
@@ -51,7 +54,7 @@ export function TourFilterChips({ bleed, filters, onChange }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   // The chips are lower than their touch area; pull the row closer so the gaps look even.
   group: { marginVertical: -8 },
   touchArea: { minHeight: Design.touch, justifyContent: 'center' },
@@ -63,9 +66,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: BuddyColors.inputBorderStrong,
+    borderColor: colors.buddy.inputBorderStrong,
   },
-  chipActive: { backgroundColor: BuddyColors.selected, borderColor: BuddyColors.accent },
-  label: { color: BuddyColors.body, fontSize: 12, lineHeight: 16 },
-  labelActive: { color: BuddyColors.titleText, fontWeight: '700' },
-});
+  chipActive: { backgroundColor: colors.buddy.selected, borderColor: colors.buddy.accent },
+  label: { color: colors.buddy.body, fontSize: 12, lineHeight: 16 },
+  labelActive: { color: colors.buddy.titleText, fontWeight: '700' },
+}));

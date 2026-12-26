@@ -3,7 +3,8 @@ import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
 import { geometry } from '@/lib/map-marker-style';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
-import { BuddyColors, Fonts, Layout } from '@/constants/theme';
+import { BuddyColors, Fonts, Layout, OnImage, Themes, type Theme } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { TourHeader } from '@/components/tour-header';
 import { ROUTE_ORDER_BADGE_COLOR } from '@/components/tour-planner-ui';
 import TourScreen from '@/components/tour-screen';
@@ -199,6 +200,7 @@ type PopMetricValueProps = {
 };
 
 function PopMetricValue({ value, numericValue, textStyle }: PopMetricValueProps) {
+  const styles = useStyles();
   const [displayValue, setDisplayValue] = useState(value);
   const popScale = useRef(new RNAnimated.Value(1)).current;
   const popTranslateY = useRef(new RNAnimated.Value(0)).current;
@@ -309,6 +311,7 @@ function formatStraightLineDistance(distanceKm: number) {
 
 // Long addresses are shortened, the distance always stays readable.
 function SearchResultMeta({ label, distanceKm }: { label: string; distanceKm: number }) {
+  const styles = useStyles();
   return (
     <View style={styles.searchResultMetaRow}>
       <Text numberOfLines={1} style={[styles.searchResultMeta, styles.searchResultMetaLabel]}>{label}</Text>
@@ -824,6 +827,8 @@ function resolveMapItemImageSource(
 }
 
 function TourEditor() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const { accessToken, canPerformWrites, isOffline, logout } = useAuth();
   const offlineUri = useOfflineStampResolver(isOffline);
@@ -2452,6 +2457,8 @@ function TourEditor() {
         controlsAtTop
         mapPadding={{ top: 0, right: 0, bottom: sheetHeight, left: 0 }}
         ref={mapRef}
+        // A dark map would swallow the green route.
+        userInterfaceStyle="light"
         initialRegion={routeRegion}
         onMapReady={() => setIsMapReady(true)}
         onPress={(event) => {
@@ -2491,7 +2498,7 @@ function TourEditor() {
             {...(Platform.OS === 'web' ? {
               selected: normalizedSelectedMapItemId === state.id.toLowerCase(),
               // The web map draws no overlay badges, so stops of the tour carry their order in the pin.
-              pinColor: state.overlayKind === 'badge' ? BuddyColors.titleText : geometry.colors[state.baseImageKind],
+              pinColor: state.overlayKind === 'badge' ? colors.buddy.titleText : geometry.colors[state.baseImageKind],
               children: <Text>{state.overlayKind === 'badge' ? state.routeOrderLabel : state.baseImageLabel}</Text>,
             } : {})}
             accessibilityLabel={`${state.item.markerLabel} • ${state.item.name}${parseActiveNotices(state.item.activeNotices).length ? ". Aktuelle Sperrung oder Meldung" : ""}`}
@@ -2546,7 +2553,7 @@ function TourEditor() {
               zIndex={markerBadgeZIndex(state.kind, isSelected)}>
               <View collapsable={false} pointerEvents="none" style={styles.markerOverlayWrap}>
                 <View style={styles.poiInTourMarkerBadge}>
-                  <Feather color="#f5f3ee" name="map-pin" size={9} />
+                  <Feather color={OnImage} name="map-pin" size={9} />
                   <Text style={styles.poiInTourMarkerBadgeLabel}>{state.routeOrderLabel ?? '--'}</Text>
                 </View>
               </View>
@@ -2568,7 +2575,7 @@ function TourEditor() {
 
       <View pointerEvents="box-none" style={styles.mapOverlay}>
         <View style={styles.search}>
-          <Feather color={BuddyColors.placeholder} name="search" size={18} />
+          <Feather color={colors.buddy.placeholder} name="search" size={18} />
           <ClearableSearchInput
             onBlur={() => {
               if (searchBlurTimeoutRef.current) {
@@ -2595,7 +2602,7 @@ function TourEditor() {
             }}
             accessibilityLabel="Tourpunkte suchen"
             placeholder="Stempel, Parkplatz oder Ort suchen"
-            placeholderTextColor={BuddyColors.placeholder}
+            placeholderTextColor={colors.buddy.placeholder}
             returnKeyType="search"
             style={styles.searchInput}
             value={poiSearchQuery}
@@ -2655,7 +2662,7 @@ function TourEditor() {
                   accessibilityRole="progressbar"
                   accessibilityLabel="Route wird aktualisiert"
                   style={[styles.mapHint, styles.mapHintRow]}>
-                  <ActivityIndicator color={BuddyColors.primary} size="small" />
+                  <ActivityIndicator color={colors.buddy.primary} size="small" />
                   <Text style={styles.mapHintLabel}>Route wird aktualisiert …</Text>
                 </View>
               ) : null}
@@ -2678,14 +2685,14 @@ function TourEditor() {
             </View>
             <View style={styles.zoomControls}>
               <Pressable accessibilityRole="button" accessibilityLabel="Tourkarte vergrößern" onPress={() => handleZoomBy(0.65)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
-                <Feather color={BuddyColors.icon} name="plus" size={20} />
+                <Feather color={colors.buddy.icon} name="plus" size={20} />
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Tourkarte verkleinern" onPress={() => handleZoomBy(1.55)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
-                <Feather color={BuddyColors.icon} name="minus" size={20} />
+                <Feather color={colors.buddy.icon} name="minus" size={20} />
               </Pressable>
               {hasRoute ? (
                 <Pressable accessibilityRole="button" accessibilityLabel="Ganze Route anzeigen" onPress={showWholeRoute} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
-                  <Feather color={BuddyColors.icon} name="maximize" size={18} />
+                  <Feather color={colors.buddy.icon} name="maximize" size={18} />
                 </Pressable>
               ) : null}
             </View>
@@ -2727,13 +2734,13 @@ function TourEditor() {
                   onSubmitEditing={() => void handleSubmitRename()}
                   accessibilityLabel="Tourname"
                   placeholder="Tourname"
-                  placeholderTextColor={BuddyColors.placeholder}
+                  placeholderTextColor={colors.buddy.placeholder}
                   returnKeyType="done"
                   selectTextOnFocus={isUnfinishedNewTour && tourNameDraft === NEW_TOUR_DEFAULT_NAME}
                   style={styles.nameInput}
                   value={tourNameDraft}
                 />
-                <Feather color={BuddyColors.hint} name="edit-2" size={15} />
+                <Feather color={colors.buddy.hint} name="edit-2" size={15} />
               </View>
               {hasRoute ? (
                 <View style={styles.metricsRow}>
@@ -2763,7 +2770,7 @@ function TourEditor() {
                     accessibilityLabel="Letzte Änderung rückgängig machen"
                     onPress={undoLastChange}
                     style={({ pressed }) => [styles.undoButton, pressed && styles.pressed]}>
-                    <Feather color={BuddyColors.link} name="rotate-ccw" size={14} />
+                    <Feather color={colors.buddy.link} name="rotate-ccw" size={14} />
                     <Text style={styles.undoLabel}>Rückgängig</Text>
                   </Pressable>
                 </View>
@@ -2951,13 +2958,15 @@ function TourEditor() {
 }
 
 function AddStopButton({ name, onPress }: { name: string; onPress: () => void }) {
+  const colors = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${name} direkt hinzufügen`}
       onPress={onPress}
       style={({ pressed }) => [styles.addStop, pressed && styles.pressed]}>
-      <Feather color={BuddyColors.icon} name="plus" size={20} />
+      <Feather color={colors.buddy.icon} name="plus" size={20} />
     </Pressable>
   );
 }
@@ -2969,6 +2978,8 @@ function StopAction({ icon, label, danger, disabled, onPress }: {
   disabled?: boolean;
   onPress: () => void;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityLabel={label}
@@ -2977,60 +2988,61 @@ function StopAction({ icon, label, danger, disabled, onPress }: {
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.stopAction, disabled && styles.disabled, pressed && styles.pressed]}>
-      <Feather color={danger ? BuddyColors.error : BuddyColors.icon} name={icon} size={18} />
+      <Feather color={danger ? colors.buddy.error : colors.buddy.icon} name={icon} size={18} />
     </Pressable>
   );
 }
 
-const floating = {
-  backgroundColor: '#ffffff',
+const floating = (colors: Theme) => ({
+  backgroundColor: colors.fill('#ffffff'),
   shadowColor: BuddyColors.titleText,
   shadowOffset: { width: 0, height: 4 },
   shadowOpacity: 0.12,
   shadowRadius: 12,
   elevation: 4,
-} as const;
+} as const);
 
-const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#f5f3ee' },
+const useStyles = themedStyles((colors) => ({
+  safeArea: { flex: 1, backgroundColor: colors.fill('#f5f3ee') },
   column: { flex: 1, width: '100%', maxWidth: Layout.contentWidth, alignSelf: 'center' },
   loading: { flex: 1, paddingHorizontal: 16, paddingTop: 12, gap: 14 },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 10 },
-  errorTitle: { color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 22, lineHeight: 28, textAlign: 'center' },
-  errorBody: { color: BuddyColors.body, fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  errorTitle: { color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 22, lineHeight: 28, textAlign: 'center' },
+  errorBody: { color: colors.buddy.body, fontSize: 15, lineHeight: 22, textAlign: 'center' },
   pressed: { opacity: 0.7 },
   disabled: { opacity: 0.3 },
 
-  map: { flex: 1, backgroundColor: '#e7ebde' },
+  map: { flex: 1, backgroundColor: colors.fill('#e7ebde') },
   mapOverlay: { position: 'absolute', top: SEARCH_BAR_TOP, left: 12, right: 12, gap: 8 },
   search: {
-    ...floating, minHeight: Layout.touchTarget, borderRadius: 24, paddingHorizontal: 16,
+    ...floating(colors), minHeight: Layout.touchTarget, borderRadius: 24, paddingHorizontal: 16,
     flexDirection: 'row', alignItems: 'center', gap: 10,
   },
-  searchInput: { flex: 1, color: BuddyColors.titleText, fontSize: 16, paddingVertical: 12 },
+  searchInput: { flex: 1, color: colors.buddy.titleText, fontSize: 16, paddingVertical: 12 },
   searchResults: {
-    ...floating, borderRadius: 20, paddingVertical: 6,
+    ...floating(colors), borderRadius: 20, paddingVertical: 6,
     ...(Platform.OS === 'web' ? { overflow: 'scroll' } : null),
   },
   searchSectionTitle: {
-    color: BuddyColors.eyebrow, fontSize: 11, lineHeight: 14, fontWeight: '700', letterSpacing: 1,
+    color: colors.buddy.eyebrow, fontSize: 11, lineHeight: 14, fontWeight: '700', letterSpacing: 1,
     textTransform: 'uppercase', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4,
   },
   searchResultRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
   searchResultCopy: { flex: 1, minWidth: 0, flexDirection: 'column', alignItems: 'flex-start', gap: 2, paddingVertical: 10 },
-  searchResultTitle: { color: BuddyColors.titleText, fontSize: 14, lineHeight: 19, fontWeight: '600' },
+  searchResultTitle: { color: colors.buddy.titleText, fontSize: 14, lineHeight: 19, fontWeight: '600' },
   searchResultMetaRow: { flexDirection: 'row', gap: 4 },
   searchResultMetaLabel: { flexShrink: 1 },
   searchResultMetaDistance: { flexShrink: 0 },
-  searchResultMeta: { color: BuddyColors.body, fontSize: 12, lineHeight: 17 },
-  searchStatusText: { color: BuddyColors.body, fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingVertical: 10 },
+  searchResultMeta: { color: colors.buddy.body, fontSize: 12, lineHeight: 17 },
+  searchStatusText: { color: colors.buddy.body, fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingVertical: 10 },
   mapControls: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   // The web attribution sits below the search field.
   mapHints: { flexShrink: 1, alignItems: 'flex-start', gap: 6, marginTop: Platform.OS === 'web' ? 44 : 0 },
-  mapHint: { ...floating, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, gap: 4 },
+  // Belongs to the map, which is light in both designs, like the route colors it explains.
+  mapHint: { ...floating(Themes.light), borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, gap: 4 },
   mapHintRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   mapHintLabel: { color: BuddyColors.body, fontSize: 12, fontWeight: '600' },
-  zoomControls: { ...floating, borderRadius: 24 },
+  zoomControls: { ...floating(colors), borderRadius: 24 },
   zoomButton: { width: Layout.touchTarget, height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
 
   markerOverlayWrap: { width: 58, height: 62, alignItems: 'center', justifyContent: 'flex-end' },
@@ -3041,38 +3053,38 @@ const styles = StyleSheet.create({
     position: 'absolute', top: 2, right: 1, minWidth: 22, borderRadius: 999, backgroundColor: ROUTE_ORDER_BADGE_COLOR,
     paddingHorizontal: 5, paddingVertical: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2,
   },
-  poiInTourMarkerBadgeLabel: { color: '#f5f3ee', fontSize: 8, lineHeight: 10, fontWeight: '700' },
+  poiInTourMarkerBadgeLabel: { color: OnImage, fontSize: 8, lineHeight: 10, fontWeight: '700' },
 
   summary: { gap: 6, paddingBottom: 8 },
   nameField: {
     flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: Layout.touchTarget, paddingHorizontal: 14,
-    borderRadius: 16, backgroundColor: BuddyColors.input, borderWidth: 1, borderColor: BuddyColors.inputBorderStrong,
+    borderRadius: 16, backgroundColor: colors.buddy.input, borderWidth: 1, borderColor: colors.buddy.inputBorderStrong,
   },
-  nameInput: { flex: 1, minWidth: 0, color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 20, paddingVertical: 8 },
+  nameInput: { flex: 1, minWidth: 0, color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 20, paddingVertical: 8 },
   metricsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
-  metrics: { color: BuddyColors.body, fontSize: 16, lineHeight: 22 },
-  metricValueText: { fontWeight: '700', color: BuddyColors.titleText },
-  body: { color: BuddyColors.body, fontSize: 13, lineHeight: 18 },
-  details: { color: BuddyColors.hint, fontSize: 13, lineHeight: 20, marginTop: 14 },
-  warning: { borderRadius: 16, backgroundColor: '#fff6ea', borderWidth: 1, borderColor: '#efd9b7', padding: 12, gap: 4 },
-  warningTitle: { color: '#6b4d14', fontSize: 14, lineHeight: 18, fontWeight: '700' },
-  warningBody: { color: '#6b5a35', fontSize: 13, lineHeight: 18 },
+  metrics: { color: colors.buddy.body, fontSize: 16, lineHeight: 22 },
+  metricValueText: { fontWeight: '700', color: colors.buddy.titleText },
+  body: { color: colors.buddy.body, fontSize: 13, lineHeight: 18 },
+  details: { color: colors.buddy.hint, fontSize: 13, lineHeight: 20, marginTop: 14 },
+  warning: { borderRadius: 16, backgroundColor: colors.fill('#fff6ea'), borderWidth: 1, borderColor: colors.line('#efd9b7'), padding: 12, gap: 4 },
+  warningTitle: { color: colors.ink('#6b4d14'), fontSize: 14, lineHeight: 18, fontWeight: '700' },
+  warningBody: { color: colors.ink('#6b5a35'), fontSize: 13, lineHeight: 18 },
   changeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  changeLabel: { flex: 1, minWidth: 0, color: BuddyColors.link, fontSize: 13, lineHeight: 18 },
+  changeLabel: { flex: 1, minWidth: 0, color: colors.buddy.link, fontSize: 13, lineHeight: 18 },
   undoButton: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 8 },
-  undoLabel: { color: BuddyColors.link, fontSize: 13, fontWeight: '700' },
-  sectionTitle: { color: BuddyColors.titleText, fontSize: 15, lineHeight: 20, fontWeight: '700' },
+  undoLabel: { color: colors.buddy.link, fontSize: 13, fontWeight: '700' },
+  sectionTitle: { color: colors.buddy.titleText, fontSize: 15, lineHeight: 20, fontWeight: '700' },
   nearby: { gap: 8, marginBottom: 14 },
   nearbyList: { gap: 8 },
   nearbyCard: {
     maxWidth: 240, flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 14, paddingRight: 4,
-    borderRadius: 18, backgroundColor: BuddyColors.selected,
+    borderRadius: 18, backgroundColor: colors.buddy.selected,
   },
   nearbyCopy: { flexShrink: 1, minHeight: 52, justifyContent: 'center' },
-  nearbyTitle: { color: BuddyColors.titleText, fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  nearbyMeta: { color: BuddyColors.body, fontSize: 12, lineHeight: 16 },
+  nearbyTitle: { color: colors.buddy.titleText, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  nearbyMeta: { color: colors.buddy.body, fontSize: 12, lineHeight: 16 },
   addStop: {
-    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: BuddyColors.selected,
+    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.buddy.selected,
   },
   stopActions: { flexDirection: 'row' },
   stopAction: { width: 40, height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
@@ -3080,17 +3092,17 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', gap: 10 },
   footerButton: { flex: 1 },
 
-  selectionCard: { ...floating, position: 'absolute', left: 12, right: 12, borderRadius: 24, padding: 14, gap: 10, elevation: 12 },
+  selectionCard: { ...floating(colors), position: 'absolute', left: 12, right: 12, borderRadius: 24, padding: 14, gap: 10, elevation: 12 },
   selectionHeader: { flexDirection: 'row', alignItems: 'center' },
   selectionInfo: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
   selectionArtwork: { width: 56, height: 56, borderRadius: 16 },
   selectionCopy: { flex: 1, minWidth: 0, gap: 2 },
-  selectionTitle: { color: BuddyColors.titleText, fontSize: 16, lineHeight: 20, fontWeight: '700' },
+  selectionTitle: { color: colors.buddy.titleText, fontSize: 16, lineHeight: 20, fontWeight: '700' },
 
-  dialogBackdrop: { flex: 1, backgroundColor: 'rgba(46,58,46,0.35)', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  dialog: { width: '100%', maxWidth: 350, borderRadius: 22, backgroundColor: '#ffffff', padding: 20, gap: 12 },
+  dialogBackdrop: { flex: 1, backgroundColor: 'rgba(46, 58, 46, 0.35)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  dialog: { width: '100%', maxWidth: 350, borderRadius: 22, backgroundColor: colors.fill('#ffffff'), padding: 20, gap: 12 },
   dialogCancel: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-});
+}));
 
 export default function TourDetailScreen() {
   return <TourScreen Editor={TourEditor} />;

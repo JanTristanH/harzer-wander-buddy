@@ -1,3 +1,4 @@
+import { useTheme } from '@/hooks/use-theme';
 import React, { useRef, useState } from "react";
 import {
   dialAngle,
@@ -17,6 +18,7 @@ type Props = {
 };
 /** One turn = one hour. Pointer capture keeps touch and mouse drags on the dial. */
 export function TimeDial({ minutes, onInteract, onChange }: Props) {
+  const colors = useTheme();
   const numeric = Number(minutes);
   const value =
     Number.isFinite(numeric) &&
@@ -156,7 +158,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
           cy="107"
           r="97"
           fill="none"
-          stroke="#c7d2c3"
+          stroke={colors.ink('#c7d2c3')}
           strokeWidth="19"
         />
         <circle
@@ -164,7 +166,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
           cy="107"
           r="97"
           fill="none"
-          stroke="#1e563d"
+          stroke={colors.ink('#1e563d')}
           strokeWidth="19"
           strokeLinecap="round"
           strokeDasharray={`${ring * fraction} ${ring}`}
@@ -177,7 +179,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
             y1="26"
             x2="107"
             y2={i % 5 === 0 ? 34 : 31}
-            stroke="#a4b5a0"
+            stroke={colors.ink('#a4b5a0')}
             strokeWidth={i % 5 === 0 ? 2 : 1}
             transform={`rotate(${i * 12} 107 107)`}
           />
@@ -199,7 +201,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
           justifyContent: "center",
           gap: 7,
           pointerEvents: "none",
-          color: "#1e2a1e",
+          color: colors.ink('#1e2a1e'),
           fontFamily: "system-ui, sans-serif",
         }}
       >
@@ -214,7 +216,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
         >
           {dialMinutesLabel(value)}
         </span>
-        <span style={{ color: "#596553", fontSize: 11 }}>
+        <span style={{ color: colors.ink('#596553'), fontSize: 11 }}>
           Drehen für eigene Zeit
         </span>
       </div>
