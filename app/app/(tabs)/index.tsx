@@ -93,6 +93,8 @@ const KNOWN_STAMP_ROW_HEIGHT = 136;
 const DEFAULT_INTRO_HEIGHT = 180;
 const DEFAULT_CONTROLS_HEIGHT = 124;
 const STAMP_LIST_START_INDEX = 2;
+const STICKY_CONTROLS = [1];
+const STICKY_WHILE_SELECTING = [0];
 const GROUP_STAMP_ROW_HEIGHT = 208;
 const FAST_SCROLLER_HIDE_DELAY_MS = 850;
 const SCANNER_BUTTON_SCROLL_IDLE_MS = 200;
@@ -1360,7 +1362,7 @@ export default function StampsScreen() {
                 Math.abs(current - nextHeight) < 0.5 ? current : nextHeight
               );
             }}
-            style={styles.introWrap}>
+            style={!selectionMode && styles.introWrap}>
             {renderIntro()}
           </View>
         );
@@ -1375,7 +1377,7 @@ export default function StampsScreen() {
                 Math.abs(current - nextHeight) < 0.5 ? current : nextHeight
               );
             }}
-            style={styles.controlsWrap}>
+            style={[styles.controlsWrap, selectionMode && styles.controlsWrapSelecting]}>
             {/* Sticky over scrolling rows, so it keeps an opaque grain surface. */}
             <GrainOverlay />
             {renderControls()}
@@ -1762,7 +1764,9 @@ export default function StampsScreen() {
           // Toggling them for the selection mode switched clipping at runtime and crashed the app
           // when leaving the selection. Keep clipping off in both modes.
           removeClippedSubviews={false}
-          stickyHeaderIndices={selectionMode ? undefined : [1]}
+          // ScrollView only follows the scroll position while a sticky header exists. Without one during the
+          // selection, the search bar came back at the position from before it. The empty intro takes over.
+          stickyHeaderIndices={selectionMode ? STICKY_WHILE_SELECTING : STICKY_CONTROLS}
           updateCellsBatchingPeriod={50}
           windowSize={9}
           scrollIndicatorInsets={{ bottom: 160 }}
@@ -1917,6 +1921,10 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 12,
     backgroundColor: BuddyColors.gradient[0],
+  },
+  // Replaces the bottom padding of the intro, which has no height during the selection.
+  controlsWrapSelecting: {
+    paddingTop: 20,
   },
   controlsContent: {
     gap: 12,

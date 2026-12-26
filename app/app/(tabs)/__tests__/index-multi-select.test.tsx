@@ -548,7 +548,8 @@ it('keeps the selection header and its actions outside the scrolling list', asyn
   await scroll(800);
   await fireEvent.press(within(header()).getByLabelText('Stempelstellen auswählen'));
 
-  expect(list().props.stickyHeaderIndices ?? []).toEqual([]);
+  // Without any sticky header the list loses its scroll position and misplaces the search bar afterwards.
+  expect(list().props.stickyHeaderIndices).toEqual([0]);
   expect(within(header()).getByTestId('stamp-selection-toolbar')).toBeTruthy();
   expect(within(list()).queryByTestId('stamp-selection-toolbar')).toBeNull();
   expect(screen.getAllByTestId('stamp-selection-toolbar')).toHaveLength(1);
