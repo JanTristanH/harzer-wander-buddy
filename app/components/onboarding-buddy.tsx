@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, Text, View, type ViewInstance } from 'react-native';
 
+import { buddyIllustrations } from '@/components/buddy-illustration';
 import { launchHandoff } from '@/components/launch-handoff';
 
 const bear = require('@/assets/images/buddy/portrait.png');
@@ -89,10 +90,12 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
     if (hero) return () => launchHandoff.heroGone();
   }, [hero]);
 
-  const illustration = icon === 'map-pin' || icon === 'compass' ? require('@/assets/images/buddy/telescope.png')
+  const animated = icon === 'map-pin' || icon === 'compass' ? buddyIllustrations.telescope
+    : icon === 'users' ? buddyIllustrations.onBenchWithLetter
+    : icon === 'edit-3' ? buddyIllustrations.emptyNotebook
+    : null;
+  const still = animated ? animated.poster
     : icon === 'coffee' ? require('@/assets/images/buddy/coffee.png')
-    : icon === 'users' ? require('@/assets/images/buddy/onBenchWithLetter.png')
-    : icon === 'edit-3' ? require('@/assets/images/buddy/emptyNotebook.png')
     : icon === 'award' ? require('@/assets/images/buddy/stamp-success-badge.png')
     : bear;
 
@@ -144,7 +147,13 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
               { scale: progress.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0.86, 1.05, 1] }) },
             ],
           }}>
-            <Image source={illustration} contentFit="contain" style={styles.bear} />
+            <Image
+              source={animated && !reducedMotion ? animated.animation : still}
+              placeholder={still}
+              placeholderContentFit="contain"
+              contentFit="contain"
+              style={styles.bear}
+            />
             <Animated.View style={[styles.badge, {
               transform: [{ scale: progress.interpolate({ inputRange: [0, 0.4, 0.8, 1], outputRange: [0, 0, 1.15, 1] }) }],
             }]}>
