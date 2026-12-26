@@ -202,24 +202,31 @@ test('already stamped rounds say so, differently for solo and group searches', (
   expect(group).toContain('Diese Runde liegt komplett in eurem schon gesammelten Gebiet.');
 });
 
-test('proposal names keep distinct landmarks in route order and the walking distance', () => {
+test('proposal names keep distinct landmarks in route order without the walking distance', () => {
   const first = route().path[0];
   const second = { ...first, rank: 2, travelTime: { ...first.travelTime, fromPoi: 'stamp-1', toPoi: 'stamp-2' } };
   const proposal = { ...route(), path: [second, first] };
   const stamp = { ID: 'stamp-1', poiType: 'stamp', name: 'Wolfswarte (NPH)' };
   const next = { ...stamp, ID: 'stamp-2', name: 'Burg (Ruine)' };
-  expect(routeName(proposal, [next, stamp])).toBe('Runde · Wolfswarte – Burg (Ruine) · 4,2 km');
-  expect(routeName(proposal, [stamp, { ...next, name: 'Wolfswarte' }])).toBe('Runde · Wolfswarte · 4,2 km');
+  expect(routeName(proposal, [next, stamp])).toBe('Hexenrunde · Wolfswarte – Burg (Ruine)');
+  expect(routeName(proposal, [stamp, { ...next, name: 'Wolfswarte' }])).toBe('Hexenrunde · Wolfswarte');
   const landmark = 'W'.repeat(75);
   expect(routeName(proposal, [{ ...stamp, name: landmark }, next])).toContain(landmark);
   const long = routeName(proposal, [stamp, next].map(point => ({ ...point, name: point.name.repeat(20) })));
   expect(long.length).toBeLessThanOrEqual(120);
-  expect(long).toMatch(/… – Burg.*… · 4,2 km$/);
+  expect(long).toMatch(/… – Burg.*…$/);
 });
 
-test('missing points use the start or distance unless a guest already chose the title', () => {
+test('missing points use the start or a plain name unless a guest already chose the title', () => {
   const parking = { ID: 'spot-far', poiType: 'parking', name: 'Torfhaus (NPH)' };
-  expect(routeName(route(), [parking])).toBe('Runde · Torfhaus · 4,2 km');
-  expect(routeName(route(), [])).toBe('Harzrunde · 4,2 km');
+  expect(routeName(route(), [parking])).toBe('Hexenrunde · Torfhaus');
+  expect(routeName(route(), [])).toBe('Harzrunde');
   expect(routeName({ ...route(), suggestedName: 'Runde · Wolfswarte · 4,2 km' }, [])).toBe('Runde · Wolfswarte · 4,2 km');
+});
+
+test('proposals start with different words, and each one keeps its own', () => {
+  const parking = { ID: 'spot-far', poiType: 'parking', name: 'Torfhaus' };
+  const names = () => Array.from({ length: 5 }, (_, i) => routeName({ ...route(), id: `leg-${i}` }, [parking]));
+  expect(new Set(names()).size).toBeGreaterThan(1);
+  expect(names()).toEqual(names());
 });

@@ -108,6 +108,20 @@ function placeName(name: string) {
   return name.trim().replace(/\s*\(NPH\)$/i, '').trim();
 }
 
+// Openings of proposal names. They must fit any round, whatever its length or landscape.
+const TOUR_NAME_OPENINGS = [
+  'Stempelrunde', 'Streifzug', 'Bärentour', 'Hexenrunde', 'Entdeckertour',
+  'Buddy-Runde', 'Stempelsause', 'Frischluftrunde', 'Harzabenteuer', 'Wanderglück',
+];
+
+// The same proposal keeps its opening everywhere and whenever it is shown again.
+function nameOpening(routeId: string) {
+  let hash = 0;
+  for (let i = 0; i < routeId.length; i++) hash = (Math.imul(hash, 31) + routeId.charCodeAt(i)) >>> 0;
+  return TOUR_NAME_OPENINGS[hash % TOUR_NAME_OPENINGS.length];
+}
+
+/** Name a proposal is saved under. The distance is shown next to it and not part of the name. */
 export function routeName(route: HikingRouteResult, points: PointOfInterest[]) {
   if (route.suggestedName) return route.suggestedName;
 
@@ -120,20 +134,19 @@ export function routeName(route: HikingRouteResult, points: PointOfInterest[]) {
   const places = stamps.length > 1
     ? [stamps[0], stamps[stamps.length - 1]]
     : [stamps[0] || placeName(start?.point.name ?? '')].filter(Boolean);
-  const distance = route.distance && route.distance > 0 ? ` · ${formatTourDistance(route.distance)}` : '';
-  if (!places.length) return `Harzrunde${distance}`;
+  if (!places.length) return 'Harzrunde';
 
-  // Keep both landmarks and the distance within the tour editor's 120 characters.
-  const prefix = 'Runde · ';
+  // Keep both landmarks within the tour editor's 120 characters.
+  const prefix = `${nameOpening(route.id)} · `;
   const separator = ' – ';
-  const available = 120 - prefix.length - distance.length - (places.length - 1) * separator.length;
+  const available = 120 - prefix.length - (places.length - 1) * separator.length;
   const labels = places.map((place, index) => {
     const otherLength = places[1 - index]?.length ?? 0;
     const limit = available - Math.min(otherLength, Math.ceil(available / 2));
     return place.length <= limit ? place
       : place.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + '…';
   });
-  return prefix + labels.join(separator) + distance;
+  return prefix + labels.join(separator);
 }
 
 export function formatTourDuration(seconds: number | null) {
