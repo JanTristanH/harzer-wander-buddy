@@ -96,6 +96,8 @@ const STAMP_LIST_START_INDEX = 2;
 const STICKY_CONTROLS = [1];
 const STICKY_WHILE_SELECTING = [0];
 const GROUP_STAMP_ROW_HEIGHT = 208;
+// Above the one point, rounded to physical pixels, that a short list can always scroll.
+const MIN_FAST_SCROLL_DISTANCE = 4;
 const FAST_SCROLLER_HIDE_DELAY_MS = 850;
 const SCANNER_BUTTON_SCROLL_IDLE_MS = 200;
 const SEARCH_CARD_DELAY_MS = 500;
@@ -469,7 +471,13 @@ export default function StampsScreen() {
         return;
       }
       stickySyncTimeout.current = null;
-      listRef.current?.scrollToOffset({ offset: offsetY >= 1 ? offsetY - 1 : offsetY + 1, animated: false });
+      if (offsetY >= 1) {
+        listRef.current?.scrollToOffset({ offset: offsetY - 1, animated: false });
+      } else {
+        listRef.current?.scrollToOffset({ offset: 1, animated: false });
+        // Back to the very top, where pulling down refreshes the list.
+        listRef.current?.scrollToOffset({ offset: 0, animated: false });
+      }
     };
     stickySyncTimeout.current = setTimeout(sync, STICKY_SEARCH_SYNC_MS);
   }, [introHeight]);
@@ -894,7 +902,7 @@ export default function StampsScreen() {
   const estimatedContentHeight =
     headerHeight + filteredStamps.length * stampRowHeight + LIST_BOTTOM_PADDING;
   const maxScrollY = Math.max(0, Math.max(contentHeight, estimatedContentHeight) - viewportHeight);
-  const hasScrollableList = filteredStamps.length > 0 && maxScrollY > 1;
+  const hasScrollableList = filteredStamps.length > 0 && maxScrollY > MIN_FAST_SCROLL_DISTANCE;
   const trackHeight = FAST_SCROLLER_TRACK_HEIGHT;
   const fastScrollerTopInset = LIST_TOP_PADDING + controlsHeight;
   const previewRatio =
@@ -1778,7 +1786,7 @@ export default function StampsScreen() {
             }, 64);
           }}
           // Always one point taller than the screen, so syncStickySearchBar can scroll on large displays too.
-          contentContainerStyle={[styles.listContent, { minHeight: viewportHeight + 1 }]}
+          contentContainerStyle={[styles.listContent, Platform.OS !== 'web' && { minHeight: viewportHeight + 1 }]}
           initialNumToRender={12}
           maxToRenderPerBatch={12}
           refreshControl={

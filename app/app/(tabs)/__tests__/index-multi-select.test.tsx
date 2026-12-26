@@ -552,7 +552,8 @@ it('reports one more scroll position when the shortened list takes the search ba
   await scroll(900);
   await scroll(0);
   await act(async () => { jest.advanceTimersByTime(200); });
-  expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 1, animated: false });
+  expect(scrollToOffset).toHaveBeenNthCalledWith(2, { offset: 1, animated: false });
+  expect(scrollToOffset).toHaveBeenLastCalledWith({ offset: 0, animated: false });
 });
 
 it('keeps the selection header and its actions outside the scrolling list', async () => {
