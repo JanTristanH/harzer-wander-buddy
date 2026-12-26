@@ -32,6 +32,7 @@ const mockStretchyHeader = {
   didPull: { current: false },
   gesture: {},
   onScroll: jest.fn(),
+  scrollRef: jest.fn(),
   onScrollBeginDrag: jest.fn(),
   onScrollEndDrag: jest.fn(),
 };

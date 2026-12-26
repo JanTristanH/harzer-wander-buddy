@@ -2,6 +2,7 @@ import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { useCarouselEdge } from '@/hooks/use-carousel-edge';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
+import { useVisitReveal, VisitFlightLayer, VisitHighlight } from '@/components/visit-reveal';
 import { StampCatalogInfo } from '@/components/stamp-catalog-info';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { StampNoticesSection } from '@/components/stamp-notices-section';
@@ -38,6 +39,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   Share,
   StyleSheet,
   Text,
@@ -67,7 +69,7 @@ import { GroupStampDialog } from '@/components/group-stamp-dialog';
 import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { SkeletonBlock } from '@/components/skeleton';
 import { StampHeroPager } from '@/components/stamp-hero-pager';
-import { StampPressStage } from '@/components/stamp-press-stage';
+import { STAMP_LIFT_OFF_MS, StampPressStage } from '@/components/stamp-press-stage';
 import { StampMiniMap } from '@/components/stamp-mini-map';
 import { StampNoteSection } from '@/components/stamp-note-section';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
@@ -140,6 +142,7 @@ const CAROUSEL_PAN_THRESHOLD = 2;
 const WEB_CAROUSEL_MIN_HEIGHT = 320;
 const WEBSITE_BASE_URL = 'https://www.harzer-wander-buddy.de';
 const STAMP_NOTE_MAX_LENGTH = 500;
+const SCROLL_BOTTOM_PADDING = 24;
 const STAMP_OVERVIEW_FILTERS_TO_SYNC_AFTER_VISIT: StampOverviewFilter[] = [
   'validToday',
   'all',
@@ -475,6 +478,15 @@ function StampDetailContent() {
   const heroHeight = !heroImageUri ? 144 : getStampHeroHeight(windowWidth, windowHeight,
     heroImageSize?.uri === heroImageUri ? heroImageSize : undefined);
   const stretchyHeader = useStretchyHeader(heroHeight, handleRefresh, isPullRefreshing);
+  const visitIds = useMemo(() => detail?.myVisits.map((visit) => visit.ID) ?? [], [detail?.myVisits]);
+  const visitReveal = useVisitReveal({ visitIds, bottomPadding: SCROLL_BOTTOM_PADDING });
+  const { scrollRef: revealScrollRef } = visitReveal;
+  const { scrollRef: headerScrollRef } = stretchyHeader;
+  const setScrollRef = useCallback((view: ScrollViewInstance | null) => {
+    revealScrollRef.current = view;
+    headerScrollRef(view);
+  }, [headerScrollRef, revealScrollRef]);
+  const stampPressedAtRef = useRef(0);
   const promptSignIn = useCallback(
     (message?: string) => {
       requireSignIn(message);
@@ -934,6 +946,12 @@ function StampDetailContent() {
     });
   }
 
+  function revealVisit(visitId: string) {
+    // The visit is listed in its own tab. The check takes off once the stamp has lifted off the button.
+    handleSelectTab('visits');
+    visitReveal.show(visitId, Math.max(0, stampPressedAtRef.current + STAMP_LIFT_OFF_MS - Date.now()));
+  }
+
   async function handleStampVisit() {
     if (isGuest) {
       promptSignIn('Melde dich an, um Besuche an Stempelstellen zu speichern.');
@@ -951,7 +969,7 @@ function StampDetailContent() {
       if (!localStamp) return;
       setIsStamping(true);
       try {
-        await offlineVisits.record(localStamp);
+        revealVisit(await offlineVisits.record(localStamp));
         setIsStampSuccessToastVisible(isOffline);
       } catch (error) {
         Alert.alert('Besuch nicht gespeichert', error instanceof Error ? error.message : 'Bitte erneut versuchen.');
@@ -1055,6 +1073,8 @@ function StampDetailContent() {
           myNote: null,
         };
       });
+
+      revealVisit(optimisticVisitId);
 
       queryClient.setQueryData<MapData>(mapDataKey, (currentMapData) => {
         if (!currentMapData) {
@@ -1167,6 +1187,7 @@ function StampDetailContent() {
         visitedAt: createdStamping.visitedAt || persistedVisitTimestamp,
         createdAt: createdStamping.createdAt || persistedVisitTimestamp,
       };
+      visitReveal.addId(persistedVisit.ID);
       const persistedLastVisited: LatestVisitedStamp = {
         ...optimisticLastVisited,
         visitedAt: persistedVisit.visitedAt,
@@ -1378,6 +1399,7 @@ function StampDetailContent() {
   function handleSelectTab(tab: StampDetailTab) {
     // The note field stays mounted while hidden and would keep the keyboard open.
     Keyboard.dismiss();
+    visitReveal.cancel();
     setActiveTab(tab);
   }
 
@@ -1928,7 +1950,8 @@ function StampDetailContent() {
         <Animated.ScrollView
           automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
-          ref={stretchyHeader.scrollRef}
+          ref={setScrollRef}
+          onScrollBeginDrag={visitReveal.onUserScroll}
           alwaysBounceVertical
           bounces
           contentContainerStyle={styles.scrollContent}
@@ -1945,7 +1968,7 @@ function StampDetailContent() {
             ) : undefined
           }
           showsVerticalScrollIndicator={false}>
-          <Animated.View style={stretchyHeader.contentStyle}>
+          <Animated.View ref={visitReveal.contentRef} collapsable={false} style={stretchyHeader.contentStyle}>
             <View style={[styles.hero, { height: heroHeight }]}>
               <Animated.View style={[styles.heroBackground, stretchyHeader.backgroundStyle]}>
                 <LinearGradient colors={heroGradient(visited)} style={StyleSheet.absoluteFill}>
@@ -2286,7 +2309,14 @@ function StampDetailContent() {
                           ))
                         ) : detail.myVisits.length > 0 ? (
                           detail.myVisits.map((visit) => (
-                            <View key={visit.ID} style={styles.visitCard}>
+                            <View
+                              key={visit.ID}
+                              ref={visitReveal.isRevealed(visit.ID) ? visitReveal.rowRef : undefined}
+                              collapsable={false}
+                              style={styles.visitCard}>
+                              {visitReveal.isRevealed(visit.ID) ? (
+                                <VisitHighlight reveal={visitReveal} showBadge={!isEditingVisits} />
+                              ) : null}
                               {isEditingVisits ? (
                                 <View style={styles.visitInlineRow}>
                                   <Pressable
@@ -2515,6 +2545,8 @@ function StampDetailContent() {
           <StampPressStage enabled={!isStamping && (isGuest || canRecordVisit)} style={styles.primaryStampStage}>
             {({ buttonAnimatedStyle, isTouchActive, onPressIn, onPressOut }) => (
               <Animated.View
+                ref={visitReveal.buttonRef}
+                collapsable={false}
                 style={[
                   styles.primaryButtonShadow,
                   isTouchActive && styles.primaryButtonShadowPressed,
@@ -2525,7 +2557,10 @@ function StampDetailContent() {
                   accessibilityLabel={isGuest ? 'Anmelden zum Stempeln' : isStamping ? 'Stemple...' : visited ? 'Erneut stempeln' : 'Besuch stempeln'}
                   disabled={isStamping || (!isGuest && !canRecordVisit)}
                   onPress={handlePrimaryStampButtonPress}
-                  onPressIn={onPressIn}
+                  onPressIn={(event) => {
+                    stampPressedAtRef.current = Date.now();
+                    onPressIn(event);
+                  }}
                   onPressOut={onPressOut}
                   style={({ pressed }) => [
                     styles.primaryButton,
@@ -2551,6 +2586,7 @@ function StampDetailContent() {
           </StampPressStage>
         </View>
       </BottomDockContainer>
+      <VisitFlightLayer reveal={visitReveal} />
 
       <GroupStampDialog
         currentUserAlreadyStamped={visited}
@@ -2827,7 +2863,7 @@ const useStyles = themedStyles((colors) => ({
     backgroundColor: colors.app.background,
   },
   scrollContent: {
-    paddingBottom: 24,
+    paddingBottom: SCROLL_BOTTOM_PADDING,
     width: '100%',
     maxWidth: 720,
     alignSelf: 'center',
