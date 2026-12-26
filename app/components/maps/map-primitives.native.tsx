@@ -14,6 +14,7 @@ import { OfflineLineEntry, OfflineMarkerEntry, useOfflineMapRegistry } from '@/c
 import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
 import { useSteadyConnectivity } from '@/lib/connectivity';
 import { SELECTED_MARKER_Z_INDEX } from '@/lib/map-marker-selection';
+import { shownMapView, type MapViewChoice } from '@/lib/map-view-preference';
 import { useOfflineMaps } from '@/lib/offline-map-store';
 import { isPreviewMapBlocked, recordPreviewEvent } from '@/lib/preview-diagnostics';
 
@@ -27,8 +28,12 @@ type NativeMapViewProps = React.ComponentProps<typeof MapView> & {
   controlsAtTop?: boolean;
   /** `false` turns the map into a still preview without gestures. */
   interactive?: boolean;
+  /** Map chosen by the user. Without network a saved map still takes over. */
+  mapView?: MapViewChoice;
 };
 
+/** Satellite images come with place and road names, so that hikers keep their bearings. */
+const MAP_TYPES = { standard: 'standard', satellite: 'hybrid', terrain: 'terrain' } as const;
 const SWITCH_QUIET_MS = 2500;
 
 const isSameView = (a: Region, b: Region) =>
@@ -46,13 +51,14 @@ const STILL_MAP_PROPS = {
 } as const;
 
 /**
- * Online the map comes from Google or Apple. Without network, and with at least one saved
- * area, the same screen is drawn from local tiles. The region survives the change.
+ * Online the map comes from Google or Apple. Without network or on request, and with at least one
+ * saved area, the same screen is drawn from local tiles. The region survives the change.
  */
-const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMapView(props, ref) {
+const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMapView({ mapView = 'standard', ...props }, ref) {
   const { packs, loaded } = useOfflineMaps();
   const { offline: disconnected, confirmedOffline: noNetwork } = useSteadyConnectivity();
-  const offline = noNetwork && packs.length > 0;
+  const shown = shownMapView(mapView, { noNetwork, hasPacks: packs.length > 0 });
+  const offline = shown === 'offline';
   // Apple Maps does not report the region it starts with.
   const lastRegion = useRef<Region | null>(props.initialRegion ?? null);
   const [mode, setMode] = useState<{ offline: boolean; region: Region | null }>({ offline, region: null });
@@ -82,7 +88,7 @@ const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMap
   };
   if (!mode.offline || !packs.length) {
     return <>
-      <NativeMapView ref={ref} {...mapProps} />
+      <NativeMapView ref={ref} {...mapProps} mapType={MAP_TYPES[shown === 'offline' ? 'standard' : shown]} />
       {noNetwork && loaded && props.interactive !== false ? (
         <OfflineMapNotice>Ohne Internet kann die Karte leer bleiben. Lade vor der nächsten Wanderung unter „Offline-Karten“ den Harz herunter.</OfflineMapNotice>
       ) : null}
@@ -91,7 +97,7 @@ const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMap
   // Loaded on demand: the online map must not pay for the second renderer.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { OfflineMapSurface } = require('./offline-map-surface') as typeof import('./offline-map-surface');
-  return <OfflineMapSurface ref={ref} {...mapProps} interactive={props.interactive ?? true} packs={packs} />;
+  return <OfflineMapSurface ref={ref} {...mapProps} interactive={props.interactive ?? true} noNetwork={noNetwork} packs={packs} />;
 });
 
 const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function NativeMapView(

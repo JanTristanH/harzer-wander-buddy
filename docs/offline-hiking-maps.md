@@ -2,11 +2,28 @@
 
 Die Apps für Android und iOS zeigen heruntergeladene Karten direkt in der Hauptkarte, auf Tourkarten und in der kleinen Karte einer Stempelstelle. Eine eigene Offline-Ansicht gibt es nicht. Verwaltet werden die Karten unter „Offline-Karten“ (Kartenansicht oder Profil): laden, Fortschritt, abbrechen, aktualisieren, löschen.
 
+## Kartenansicht wählen
+
+Auf der Hauptkarte öffnet „Ansicht“ (neben „Filter“) die Auswahl. Sie wirkt sofort, bleibt auf dem Gerät gespeichert und gilt nur für die Hauptkarte. Tourkarten und die kleine Karte einer Stempelstelle zeigen weiter die Standardkarte oder ohne Netz die Offline-Karte.
+
+| Ansicht | Android | iOS | Web |
+| --- | --- | --- | --- |
+| Standard | Google Maps | Apple Maps | OpenFreeMap / OpenStreetMap in vier Stilen |
+| Satellit (mit Orts- und Straßennamen) | Google Maps `hybrid` | Apple Maps `hybrid` | nicht verfügbar |
+| Gelände (Höhenlinien) | Google Maps `terrain` | nicht verfügbar | nicht verfügbar |
+| Offline-Karte | gespeicherte Karte | gespeicherte Karte | nicht verfügbar |
+
+- Apple Maps hat keinen Geländetyp. `react-native-maps` würde bei `terrain` auf iOS ohne Hinweis die Standardkarte zeigen, deshalb fehlt der Eintrag dort.
+- Im Web gilt dieselbe Einstellung wie unter „Profil → Erweiterte Einstellungen → Kartenstil“, also auch für Tourkarten.
+- **Auswahl und Automatik:** Gespeichert wird nur, was jemand antippt (`lib/map-view-preference.ts`). Ohne Netz springt eine gespeicherte Karte ein; danach kehrt die gewählte Ansicht zurück. Eine bewusst gewählte Offline-Karte bleibt auch mit Internet.
+- Ohne gespeicherte Karte führt „Offline-Karte“ zum Download. Satellit und Gelände sind ohne Netz gesperrt und begründet.
+- Wird die letzte Karte gelöscht, erscheint wieder Standard. Nach einem neuen Download gilt die Auswahl „Offline-Karte“ weiter.
+
 ## Wann die Offline-Karte erscheint
 
 | Zustand | Karte |
 | --- | --- |
-| Internet erreichbar | Google Maps (Android) oder Apple Maps (iOS), unverändert |
+| Internet erreichbar | Gewählte Ansicht, ab Werk Google Maps (Android) oder Apple Maps (iOS) |
 | Kein Internet, mindestens eine Karte gespeichert | Gespeicherte Kacheln, gezeichnet mit MapLibre |
 | Kein Internet, Ausschnitt nicht gespeichert | Graue Fläche, Marker und Hinweis |
 | Kein Internet, keine Karte gespeichert | Google/Apple mit Hinweis |
@@ -43,7 +60,7 @@ Die Quellenangabe (OpenStreetMap, OpenMapTiles, OpenFreeMap) steht sichtbar auf 
 
 - Ortssuche, neue Routen und das Bearbeiten von Touren brauchen Internet.
 - Eine Tour ist nur verfügbar, wenn sie in den letzten 14 Tagen geladen wurde.
-- Höhenlinien und Satellitenbilder sind nicht enthalten.
+- Höhenlinien und Satellitenbilder sind in den gespeicherten Karten nicht enthalten.
 - VoiceOver und TalkBack erreichen einzelne Marker auf der Offline-Karte nicht. Die Punkte lassen sich über die Kartensuche auswählen.
 - Tragen in einer Gruppe viele Marker eigene Nummern, erscheinen sie bei dichter Lage erst beim Hineinzoomen.
 

@@ -45,6 +45,7 @@ import { MapSelectionSheet } from '@/components/map-selection-sheet';
 import { GroupSelector } from '@/components/group-selector';
 import { GroupStampDialog } from '@/components/group-stamp-dialog';
 import MapView, { Marker, type MapViewRef, type Region } from '@/components/maps/map-primitives';
+import { MapViewPicker } from '@/components/maps/map-view-picker';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { useMapLocation } from '@/hooks/use-map-location';
 import {
@@ -75,6 +76,7 @@ import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerIm
 import { selectMapMarker } from '@/lib/map-marker-selection';
 import { geometry, resolveMapMarkerLabelStyle } from '@/lib/map-marker-style';
 import { getLastMapRegion, rememberMapRegion } from '@/lib/map-resume';
+import { useMapViewPreference } from '@/lib/map-view-preference';
 import { centeredPointRegion, isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, nearestMarkerTargets, planNearestMarkerView, withMarkerMargin } from '@/lib/map-viewport';
 import { canCreateMapVisit, getMapPrimaryActionLabel } from '@/lib/map-stamp-action';
 import {
@@ -713,6 +715,8 @@ export default function MapScreen() {
     stampType !== 'auto', stampTheme !== '', visitFilter !== 'all', !showStamps, !showParking, badgeGoalId !== '',
   ].filter(Boolean).length;
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const mapView = useMapViewPreference();
+  const [isMapViewPickerOpen, setIsMapViewPickerOpen] = useState(false);
   const requestedBadgeGoal = Array.isArray(params.badgeGoal) ? params.badgeGoal[0] : params.badgeGoal;
   // Changes with every jump from a badge, so the same goal applies again after it was removed here.
   const badgeGoalRequest = Array.isArray(params.goalRequest) ? params.goalRequest[0] : params.goalRequest;
@@ -1527,6 +1531,16 @@ export default function MapScreen() {
   );
   const topOverlayContentOffset =
     insets.top + MAP_TOP_CONTROLS_TOP + topControlsHeight + MAP_TOP_CONTROLS_CLEARANCE;
+  const popoverAreaStyle = {
+    top: topOverlayContentOffset, right: filterPopoverRight, bottom: insets.bottom + FILTER_POPOVER_BOTTOM_GAP, width: filterPopoverWidth,
+  };
+
+  function openOfflineMaps() {
+    router.push({
+      pathname: '/offline-maps',
+      params: { latitude: String(region.latitude), longitude: String(region.longitude) },
+    } as never);
+  }
 
   const syncMapOrientation = useCallback(async () => {
     if (!mapRef.current) {
@@ -2413,6 +2427,7 @@ export default function MapScreen() {
         attributionBottomOffset={attributionBottomOffset}
         ref={mapRef}
         initialRegion={initialRegion}
+        mapView={mapView}
         mapPadding={appleLogoPadding}
         onMapReady={() => {
           setIsMapReady(true);
@@ -2507,6 +2522,17 @@ export default function MapScreen() {
             </Pressable>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel="Kartenansicht wählen"
+              accessibilityState={{ expanded: isMapViewPickerOpen }}
+              onPress={() => setIsMapViewPickerOpen(true)}
+              style={({ pressed }) => [styles.filterButton, styles.mapViewButton, pressed && styles.pressed]}
+              testID="map-view-button">
+              <Feather color={Design.color.ink} name="layers" size={16} />
+              {/* The badge goal needs the width; the icon stays. */}
+              {badgeGoalId ? null : <Text style={styles.filterButtonLabel}>Ansicht</Text>}
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
               accessibilityLabel={activeFilterCount ? `Kartenfilter öffnen, ${activeFilterCount} Filter aktiv` : 'Kartenfilter öffnen'}
               accessibilityState={{ expanded: isFilterOpen }}
               onPress={() => setIsFilterOpen(true)}
@@ -2533,10 +2559,7 @@ export default function MapScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Offline-Karten öffnen"
-              onPress={() => router.push({
-                pathname: '/offline-maps',
-                params: { latitude: String(region.latitude), longitude: String(region.longitude) },
-              } as never)}
+              onPress={openOfflineMaps}
               style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
               <Feather color={Design.color.ink} name="download-cloud" size={19} />
             </Pressable>
@@ -2675,12 +2698,17 @@ export default function MapScreen() {
         />
       ) : null}
 
+      <MapViewPicker
+        areaStyle={popoverAreaStyle}
+        onClose={() => setIsMapViewPickerOpen(false)}
+        onOpenOfflineMaps={openOfflineMaps}
+        visible={isMapViewPickerOpen}
+      />
+
       <Modal accessibilityLabel="Kartenfilter" animationType="fade" onRequestClose={() => setIsFilterOpen(false)} transparent visible={isFilterOpen}>
         <View style={styles.modalBackdrop}>
           <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={() => setIsFilterOpen(false)} style={StyleSheet.absoluteFill} />
-          <View testID="map-filter-area" pointerEvents="box-none" style={[styles.filterPopoverArea, {
-            top: topOverlayContentOffset, right: filterPopoverRight, bottom: insets.bottom + FILTER_POPOVER_BOTTOM_GAP, width: filterPopoverWidth,
-          }]}>
+          <View testID="map-filter-area" pointerEvents="box-none" style={[styles.filterPopoverArea, popoverAreaStyle]}>
             <View style={styles.filterPopover}>
               <Text accessibilityRole="header" style={styles.filterTitle}>Kartenfilter</Text>
               <ScrollView testID="map-filter-options" persistentScrollbar style={styles.filterBody} contentContainerStyle={styles.filterBodyContent}>
@@ -2971,6 +2999,11 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 20,
     elevation: 4,
+  },
+  mapViewButton: {
+    width: undefined,
+    minWidth: Design.touch,
+    paddingHorizontal: 14,
   },
   filterBadge: {
     position: 'absolute',
