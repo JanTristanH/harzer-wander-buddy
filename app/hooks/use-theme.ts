@@ -1,5 +1,5 @@
-import { createContext, useContext } from 'react';
-import { StyleSheet } from 'react-native';
+import { createContext, useContext, useEffect } from 'react';
+import { Appearance, Platform, StyleSheet } from 'react-native';
 
 import { Themes, type Theme } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -13,7 +13,21 @@ export const ThemeContext = createContext<Theme>(Themes.light);
 export function useChosenTheme(): Theme {
   const system = useColorScheme() === 'dark' ? 'dark' : 'light';
   const choice = useAppearancePreference();
-  return Themes[choice === 'system' ? system : choice];
+  const theme = Themes[choice === 'unset' ? 'light' : choice === 'system' ? system : choice];
+
+  // Keyboards, system dialogs, date pickers and Apple Maps.
+  useEffect(() => {
+    if (Platform.OS !== 'web' && choice !== 'unset') Appearance.setColorScheme(choice === 'system' ? 'auto' : choice);
+  }, [choice]);
+
+  // Scrollbars, form controls and the area behind the page when it overscrolls.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const page = document.documentElement.style;
+    page.colorScheme = theme.scheme;
+    page.backgroundColor = document.body.style.backgroundColor = theme.buddy.gradient[0];
+  }, [theme]);
+  return theme;
 }
 
 export function useTheme() {

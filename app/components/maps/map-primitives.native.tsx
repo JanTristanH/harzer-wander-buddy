@@ -116,7 +116,7 @@ const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function Nat
       </View>
     );
   }
-  // Android maps would otherwise follow the dark system theme, while the app itself is always light.
+  // Google Maps stays light in both designs: the legacy renderer has no dark map.
   return <MapView ref={ref} userInterfaceStyle={Platform.OS === 'android' ? 'light' : undefined} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props} onMapReady={(event) => {
     void recordPreviewEvent('map.ready');
     props.onMapReady?.(event);
