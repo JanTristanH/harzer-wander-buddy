@@ -58,7 +58,7 @@ import { formatVisitDay, planRedate, redateVisits, type RedatePlan } from '@/lib
 import { useBadgeAlbum } from '@/lib/badges';
 import { badgeGoalStampIds, matchesBadgeGoal } from '@/lib/badge-goal';
 import { hasReachedAllBadges, nextBadgeGoal } from '@/lib/next-goal';
-import { HeroCarousel, type HeroCarouselMemory, type HeroSlide } from '@/components/hero-carousel';
+import { HERO_DOTS_SPACE, HeroCarousel, type HeroCarouselMemory, type HeroSlide } from '@/components/hero-carousel';
 import { NextGoalCard } from '@/components/next-goal-card';
 import { useFilteredStampsOverviewQuery, useGuestFilteredStampsOverviewQuery } from '@/lib/queries';
 import { isStaticWebsite, openStaticStampArticle } from '@/lib/static-website';
@@ -1230,9 +1230,11 @@ export default function StampsScreen() {
 
   const renderIntro = useCallback(() => {
     const isAlbumComplete = hasReachedAllBadges(goalAlbum.data);
+    const hasGoalCard = isAuthenticated && !goalParams.badgeGoal && (nextGoal || isAlbumComplete || goalAlbum.isLoading);
     const slides: HeroSlide[] = [{
       key: 'progress',
       label: 'Dein Fortschritt',
+      tone: 'dark',
       content: (
         <Pressable
           testID="stamp-progress-hero"
@@ -1241,7 +1243,7 @@ export default function StampsScreen() {
           style={({ pressed }) => [styles.progressSlide, pressed && !reducedMotion && styles.progressCardPressed]}>
           {({ pressed }) => <LinearGradient
             colors={AppColors.progressGradient}
-            style={[styles.progressCard, pressed && styles.progressCardPressedEdge]}>
+            style={[styles.progressCard, hasGoalCard && styles.progressCardWithDots, pressed && styles.progressCardPressedEdge]}>
             <Text style={styles.progressEyebrow}>{isAuthenticated ? 'Dein Fortschritt' : 'Dein digitaler Stempelpass'}</Text>
             <StampProgress
               count={animatedCount}
@@ -1259,9 +1261,10 @@ export default function StampsScreen() {
         </Pressable>
       ),
     }];
-    if (isAuthenticated && !goalParams.badgeGoal && (nextGoal || isAlbumComplete || goalAlbum.isLoading)) slides.push({
+    if (hasGoalCard) slides.push({
       key: 'goal',
       label: 'Nächstes Sammelziel',
+      tone: 'light',
       content: (
         <NextGoalCard
           next={nextGoal}
@@ -2004,6 +2007,7 @@ const styles = StyleSheet.create({
       default: { shadowColor: '#141e14', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.18, shadowRadius: 14, elevation: 6 },
     }),
   },
+  progressCardWithDots: { paddingBottom: HERO_DOTS_SPACE },
   progressCardPressed: {
     transform: [{ scale: 0.98 }],
   },

@@ -3,8 +3,9 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { BadgeArtwork } from '@/components/badge-artwork';
+import { HERO_DOTS_SPACE } from '@/components/hero-carousel';
 import { MotionButton } from '@/components/ui/motion';
-import { BuddyColors, Layout, Radii } from '@/constants/theme';
+import { AppColors, BuddyColors, Layout, Radii } from '@/constants/theme';
 import type { NextGoal } from '@/lib/next-goal';
 
 const stampCount = (count: number) => `${count} Stempel`;
@@ -75,11 +76,13 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     padding: 16,
+    paddingBottom: HERO_DOTS_SPACE,
     gap: 8,
     borderRadius: Radii.card,
     borderWidth: 1,
     borderColor: BuddyColors.border,
-    backgroundColor: BuddyColors.card,
+    // Opaque, so the card below does not shine through.
+    backgroundColor: AppColors.surface,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   copy: { flex: 1, gap: 2 },
@@ -94,7 +97,7 @@ const styles = StyleSheet.create({
   action: { color: BuddyColors.body, fontSize: 12, lineHeight: 16 },
   map: {
     position: 'absolute',
-    bottom: 16,
+    bottom: HERO_DOTS_SPACE,
     right: 16,
     width: Layout.touchTarget,
     height: Layout.touchTarget,
