@@ -1,15 +1,18 @@
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Keyboard, Modal, Platform, ScrollView, Share, StyleSheet, Text, TextInput } from 'react-native';
+import { Keyboard, Modal, Platform, ScrollView, Share, Text, TextInput } from 'react-native';
 import { LegalLinks } from '@/components/legal-links';
 import { PageButton, PageCard, PageShell } from '@/components/page-shell';
 import { DialogCard } from '@/components/ui/motion';
-import { BuddyColors, Fonts } from '@/constants/theme';
+import { Fonts } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { deleteMyAccount, exportMyData } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useLegacyAccountOffer } from '@/lib/legacy-account';
 
 export default function AccountPrivacyScreen() {
+  const styles = useStyles();
+  const { buddy } = useTheme();
   const { isAuthenticated, isOffline, getValidAccessToken, logout } = useAuth();
   const router = useRouter();
   const [confirmation, setConfirmation] = useState('');
@@ -86,7 +89,7 @@ export default function AccountPrivacyScreen() {
         <Text accessibilityRole="header" style={styles.cardTitle}>Konto endgültig löschen</Text>
         <Text style={styles.text}>Die Löschung ist endgültig. Exportiere deine Daten vorher, wenn du sie behalten möchtest.</Text>
         <Text style={styles.hint}>Gib zur Bestätigung LÖSCHEN ein. Weitere Informationen zu Sicherungskopien und Löschfristen findest du in der Datenschutzerklärung.</Text>
-        <TextInput accessibilityLabel="Bestätigung der Kontolöschung" autoCapitalize="characters" autoCorrect={false} value={confirmation} onChangeText={setConfirmation} editable={!busy} placeholder="LÖSCHEN" placeholderTextColor={BuddyColors.placeholder} style={styles.input} />
+        <TextInput accessibilityLabel="Bestätigung der Kontolöschung" autoCapitalize="characters" autoCorrect={false} value={confirmation} onChangeText={setConfirmation} editable={!busy} placeholder="LÖSCHEN" placeholderTextColor={buddy.placeholder} style={styles.input} />
         <PageButton disabled={deleteDisabled} label={busy ? 'Wird verarbeitet…' : 'Konto endgültig löschen'} onPress={() => {
           Keyboard.dismiss();
           setConfirmingDeletion(true);
@@ -121,14 +124,14 @@ export default function AccountPrivacyScreen() {
     </Modal>
   </PageShell>;
 }
-const styles = StyleSheet.create({
-  cardTitle: { fontSize: 16, lineHeight: 20, fontWeight: '700', color: '#263127' },
-  text: { fontSize: 15, lineHeight: 23, color: BuddyColors.body },
-  hint: { fontSize: 13, lineHeight: 20, color: BuddyColors.hint },
-  error: { fontSize: 15, lineHeight: 23, color: BuddyColors.error },
-  dialogBackdrop: { flex: 1, backgroundColor: 'rgba(20, 30, 20, 0.58)' },
+const useStyles = themedStyles(({ buddy }) => ({
+  cardTitle: { fontSize: 16, lineHeight: 20, fontWeight: '700', color: buddy.cardTitle },
+  text: { fontSize: 15, lineHeight: 23, color: buddy.body },
+  hint: { fontSize: 13, lineHeight: 20, color: buddy.hint },
+  error: { fontSize: 15, lineHeight: 23, color: buddy.error },
+  dialogBackdrop: { flex: 1, backgroundColor: buddy.backdrop },
   dialogCenter: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  dialogCard: { width: '100%', maxWidth: 420, backgroundColor: '#fff', borderRadius: 22, padding: 24, gap: 12 },
-  dialogTitle: { color: BuddyColors.titleText, fontFamily: Fonts.serif, fontSize: 22, lineHeight: 28 },
-  input: { color: BuddyColors.titleText, backgroundColor: BuddyColors.input, borderWidth: 1, borderColor: BuddyColors.inputBorderStrong, borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
-});
+  dialogCard: { width: '100%', maxWidth: 420, backgroundColor: buddy.dialog, borderRadius: 22, padding: 24, gap: 12 },
+  dialogTitle: { color: buddy.titleText, fontFamily: Fonts.serif, fontSize: 22, lineHeight: 28 },
+  input: { color: buddy.titleText, backgroundColor: buddy.input, borderWidth: 1, borderColor: buddy.inputBorderStrong, borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
+}));

@@ -1,10 +1,11 @@
 import Feather from '@expo/vector-icons/Feather';
 import React, { type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import { BuddyIllustration } from '@/components/buddy-illustration';
 import { BackButton, BuddyBackground, PageButton, useBuddyBack } from '@/components/page-shell';
-import { AppColors, BuddyColors, Design, Fonts } from '@/constants/theme';
+import { Fonts } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 
 export function LockedGuestRows({
   body = 'Melde dich an, um diese Details freizuschalten.',
@@ -16,11 +17,13 @@ export function LockedGuestRows({
   /** Omit where the screen already offers a sign-in action. */
   onSignIn?: () => void;
 }) {
+  const styles = useStyles();
+  const { app } = useTheme();
   return (
     <View style={styles.lockedRowsWrap}>
       <View style={styles.lockedOverlay}>
         <View style={styles.lockIcon}>
-          <Feather color={AppColors.primary} name="lock" size={15} />
+          <Feather color={app.primary} name="lock" size={15} />
         </View>
         <Text style={styles.lockedText}>{body}</Text>
         {onSignIn ? <PageButton label={ctaLabel} onPress={onSignIn} variant="secondary" /> : null}
@@ -50,6 +53,7 @@ export function SignInRequiredScreen({
   /** Extra content below the card, e.g. legal links. */
   footer?: ReactNode;
 }) {
+  const styles = useStyles();
   const goBack = useBuddyBack(fallbackHref);
   return (
     <BuddyBackground bottomInset={false}>
@@ -91,7 +95,7 @@ export function SignInRequiredScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ app, buddy }) => ({
   lockedRowsWrap: {
     position: 'relative',
     overflow: 'hidden',
@@ -104,7 +108,7 @@ const styles = StyleSheet.create({
   lockedRow: {
     minHeight: 58,
     borderRadius: 14,
-    backgroundColor: Design.color.subtle,
+    backgroundColor: app.subtle,
     paddingHorizontal: 10,
     paddingVertical: 8,
     flexDirection: 'row',
@@ -128,10 +132,10 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: BuddyColors.selected,
+    backgroundColor: buddy.selected,
   },
   lockedText: {
-    color: '#445244',
+    color: buddy.lockedText,
     fontSize: 13,
     lineHeight: 18,
     textAlign: 'center',
@@ -152,7 +156,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     borderRadius: 24,
-    backgroundColor: BuddyColors.card,
+    backgroundColor: buddy.card,
     paddingHorizontal: 24,
     paddingVertical: 28,
     alignItems: 'center',
@@ -164,17 +168,17 @@ const styles = StyleSheet.create({
   },
   screenTitle: {
     fontFamily: Fonts.serif,
-    color: BuddyColors.titleText,
+    color: buddy.titleText,
     fontSize: 28,
     lineHeight: 34,
     textAlign: 'center',
   },
   screenBody: {
-    color: BuddyColors.body,
+    color: buddy.body,
     fontSize: 15,
     lineHeight: 23,
     textAlign: 'center',
   },
   actions: { alignSelf: 'stretch', gap: 10, marginTop: 8 },
   actionButton: { alignSelf: 'stretch' },
-});
+}));

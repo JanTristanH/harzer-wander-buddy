@@ -23,7 +23,7 @@ import { AppUpdatePromptHost } from '@/components/app-update-prompt-host';
 import { BookletChoiceProvider } from '@/components/booklet-choice-provider';
 import { OfflineVisitStatus } from '@/components/offline-visit-status';
 import { PreviewDiagnosticsBridge } from '@/components/preview-diagnostics-bridge';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { ThemeContext, useChosenTheme } from '@/hooks/use-theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { useLegacyAccountOffer } from '@/lib/legacy-account';
 import { ConnectivityProvider, configureQueryOnlineManager } from '@/lib/connectivity';
@@ -163,7 +163,9 @@ function AppAnnouncementSession() {
 }
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
+  const theme = useChosenTheme();
+  const colorScheme = theme.scheme;
+  const statusBarStyle = colorScheme === 'dark' ? 'light' : 'dark';
   const reduced = useReduceMotion();
   const previousScheme = React.useRef(colorScheme);
   React.useLayoutEffect(() => {
@@ -178,6 +180,7 @@ export default function RootLayout() {
   }, [colorScheme]);
 
   return (
+    <ThemeContext.Provider value={theme}>
     <WebSafeAreaProvider>
     <MotionPreference.Provider value={reduced}>
     <PersistQueryClientProvider client={queryClient} persistOptions={queryPersistOptions}>
@@ -191,7 +194,7 @@ export default function RootLayout() {
                     <BookletChoiceProvider>
                     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
                       {/* iOS asks the native screen, not <StatusBar>, and would follow the system design. */}
-                      <Stack screenOptions={{ headerShown: false, ...(Platform.OS === 'ios' ? { statusBarStyle: 'dark' } : {}) }}>
+                      <Stack screenOptions={{ headerShown: false, ...(Platform.OS === 'ios' ? { statusBarStyle } : {}) }}>
                         <Stack.Screen name="index" />
                         <Stack.Screen name="onboarding" />
                         <Stack.Screen name="account-link" />
@@ -217,7 +220,7 @@ export default function RootLayout() {
                         <Stack.Screen name="admin/parking/index" />
                         <Stack.Screen name="admin/parking/[id]" />
                       </Stack>
-                      <StatusBar style="dark" />
+                      <StatusBar style={statusBarStyle} />
                     </ThemeProvider>
                     </BookletChoiceProvider>
                     <WebDocumentBehavior />
@@ -240,5 +243,6 @@ export default function RootLayout() {
     </PersistQueryClientProvider>
     </MotionPreference.Provider>
     </WebSafeAreaProvider>
+    </ThemeContext.Provider>
   );
 }

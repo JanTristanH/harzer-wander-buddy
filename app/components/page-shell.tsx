@@ -8,7 +8,8 @@ import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'r
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MotionButton } from '@/components/ui/motion';
-import { BuddyColors, Fonts } from '@/constants/theme';
+import { Fonts } from '@/constants/theme';
+import { themedStyles, useStatusBarStyle, useTheme } from '@/hooks/use-theme';
 
 /** Returns to the previous screen, or to a stable route when the page was opened directly. */
 export function useBuddyBack(fallbackHref: string = '/(tabs)/profile') {
@@ -30,10 +31,12 @@ export function BackButton({ onPress, label = 'Zurück', disabled, hidden }: {
   /** Keeps the space of the button, e.g. on the first step. */
   hidden?: boolean;
 }) {
+  const styles = useStyles();
+  const { buddy } = useTheme();
   return (
     <MotionButton accessibilityRole="button" accessibilityLabel={label} aria-hidden={hidden} disabled={disabled || hidden}
       onPress={onPress} style={[styles.backButton, hidden && styles.backButtonHidden]}>
-      <Feather color={BuddyColors.backIcon} name="arrow-left" size={20} />
+      <Feather color={buddy.backIcon} name="arrow-left" size={20} />
     </MotionButton>
   );
 }
@@ -42,6 +45,7 @@ const grainTexture = require('@/assets/images/texture/grain.png');
 
 /** Fine paper grain over a background gradient; purely decorative and ignores touches. */
 export function GrainOverlay() {
+  const styles = useStyles();
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Image accessible={false} resizeMode="repeat" source={grainTexture} style={styles.grain} />
@@ -54,8 +58,9 @@ export function GrainOverlay() {
  * Render it as the first child of a screen's root view; later siblings draw on top.
  */
 export function BuddyBackdrop() {
+  const { buddy } = useTheme();
   return (
-    <LinearGradient colors={[...BuddyColors.gradient]} pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <LinearGradient colors={[...buddy.gradient]} pointerEvents="none" style={StyleSheet.absoluteFill}>
       <GrainOverlay />
     </LinearGradient>
   );
@@ -63,10 +68,13 @@ export function BuddyBackdrop() {
 
 /** Warm gradient page background with grain and safe areas; the base for every Buddy screen. */
 export function BuddyBackground({ children, bottomInset = true }: PropsWithChildren<{ bottomInset?: boolean }>) {
+  const styles = useStyles();
+  const { buddy } = useTheme();
+  const statusBarStyle = useStatusBarStyle();
   return (
-    <LinearGradient colors={[...BuddyColors.gradient]} style={styles.fill}>
+    <LinearGradient colors={[...buddy.gradient]} style={styles.fill}>
       <GrainOverlay />
-      <StatusBar style="dark" />
+      <StatusBar style={statusBarStyle} />
       <SafeAreaView edges={bottomInset ? ['top', 'right', 'bottom', 'left'] : ['top', 'right', 'left']} style={styles.fill}>
         {children}
       </SafeAreaView>
@@ -95,6 +103,7 @@ type PageShellProps = PropsWithChildren<{
 export function PageShell({
   title, eyebrow, subtitle, fallbackHref, onBack, footer, scroll = true, maxWidth = 640, children,
 }: PageShellProps) {
+  const styles = useStyles();
   const defaultBack = useBuddyBack(fallbackHref);
   const header = (
     <View style={styles.titleBlock}>
@@ -127,6 +136,7 @@ export function PageShell({
 }
 
 export function PageCard({ children, style }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) {
+  const styles = useStyles();
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
@@ -143,8 +153,10 @@ export function PageButton({
   /** Set for disclosure buttons so assistive tech announces the open state. */
   expanded?: boolean;
 }) {
+  const styles = useStyles();
+  const { buddy } = useTheme();
   const filled = variant !== 'secondary';
-  const textColor = variant === 'secondary' ? BuddyColors.onSecondary : BuddyColors.onPrimary;
+  const textColor = variant === 'secondary' ? buddy.onSecondary : buddy.onPrimary;
   return (
     <MotionButton
       accessibilityLabel={accessibilityLabel}
@@ -166,33 +178,34 @@ export function PageButton({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ buddy, scheme }) => ({
   fill: { flex: 1 },
-  grain: { height: '100%', width: '100%' },
+  // The light specks of the texture stand out much more on a dark page.
+  grain: { height: '100%', width: '100%', opacity: scheme === 'dark' ? 0.3 : 1 },
   column: { flex: 1, width: '100%', alignSelf: 'center' },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 24, paddingTop: 12 },
   backButton: {
     width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: BuddyColors.backSurface,
+    backgroundColor: buddy.backSurface,
   },
   backButtonHidden: { opacity: 0 },
   eyebrow: {
-    color: BuddyColors.eyebrow, fontSize: 11, fontWeight: '700', letterSpacing: 2, textTransform: 'uppercase',
+    color: buddy.eyebrow, fontSize: 11, fontWeight: '700', letterSpacing: 2, textTransform: 'uppercase',
   },
   content: { paddingHorizontal: 28, paddingTop: 20, paddingBottom: 32, gap: 16 },
   staticHeader: { paddingHorizontal: 28, paddingTop: 20, paddingBottom: 8 },
   titleBlock: { gap: 8 },
-  title: { fontFamily: Fonts.serif, color: BuddyColors.titleText, fontSize: 28, lineHeight: 34 },
-  subtitle: { color: BuddyColors.body, fontSize: 15, lineHeight: 23 },
-  card: { padding: 20, backgroundColor: BuddyColors.card, borderRadius: 24, gap: 16 },
+  title: { fontFamily: Fonts.serif, color: buddy.titleText, fontSize: 28, lineHeight: 34 },
+  subtitle: { color: buddy.body, fontSize: 15, lineHeight: 23 },
+  card: { padding: 20, backgroundColor: buddy.card, borderRadius: 24, gap: 16 },
   button: {
     minHeight: 52, borderRadius: 18, paddingHorizontal: 18, paddingVertical: 12, flexDirection: 'row',
     alignItems: 'center', justifyContent: 'center', gap: 8,
   },
-  buttonPrimary: { backgroundColor: BuddyColors.primary },
-  buttonSecondary: { backgroundColor: BuddyColors.secondary },
-  buttonDanger: { backgroundColor: BuddyColors.error },
+  buttonPrimary: { backgroundColor: buddy.primary },
+  buttonSecondary: { backgroundColor: buddy.secondary },
+  buttonDanger: { backgroundColor: buddy.error },
   buttonDisabled: { opacity: 0.48 },
   buttonLabel: { flexShrink: 1, fontSize: 14, lineHeight: 18, fontWeight: '600', textAlign: 'center' },
   buttonLabelFilled: { fontWeight: '700' },
-});
+}));
