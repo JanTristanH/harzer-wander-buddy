@@ -152,6 +152,20 @@ describe('GroupStampDialog', () => {
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['is still running', () => new Promise<void>(() => undefined)],
+    ['fails', () => Promise.reject(new Error('Network request failed'))],
+  ])('closes after the saved stamp although the reload %s', async (_state, reload) => {
+    const { invalidateQueries, props } = await renderDialog();
+    invalidateQueries.mockImplementation(reload);
+    await fireEvent.press(screen.getByTestId('group-stamp-confirm'));
+
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+    expect(props.onSuccess).toHaveBeenCalledTimes(1);
+    expect(invalidateQueries).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('group-stamp-error')).toBeNull();
+  });
+
   it('allows a self-only visit when no selected friend is permitted', async () => {
     mockGroupState = buildGroupState(
       [

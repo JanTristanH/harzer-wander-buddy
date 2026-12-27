@@ -9,6 +9,7 @@ import { markVisitCelebrated, publishStampingSuccess } from '@/lib/stamping-feed
 import { useBookletChoice } from '@/lib/booklet-choice';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
+import { shiftCachedVisitCount } from '@/lib/visit-count-cache';
 import Feather from '@expo/vector-icons/Feather';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -597,6 +598,7 @@ export default function StampsScreen() {
     setToastVisible(false);
     const failedIds: string[] = [];
     const confirmedIds: string[] = [];
+    const confirmedChanges: [stampId: string, delta: number][] = [];
     let completed = 0;
     let removedVisits = 0;
     try {
@@ -607,6 +609,7 @@ export default function StampsScreen() {
               await deleteStamping(accessToken, visitId);
               offlineVisits.clearConfirmation?.(visitId);
               removedVisits++;
+              confirmedChanges.push([stampId, -1]);
             }
           } else {
             const stamp = stamps.find((item) => item.ID === stampId);
@@ -617,6 +620,7 @@ export default function StampsScreen() {
               if (showSelectionProgress) markVisitCelebrated(visitId);
             } else {
               const visit = await createStamping(accessToken, stampId);
+              confirmedChanges.push([stampId, 1]);
               if (visit.ID) {
                 confirmedIds.push(visit.ID);
                 if (showSelectionProgress) markVisitCelebrated(visit.ID);
@@ -641,8 +645,10 @@ export default function StampsScreen() {
         publishStampingSuccess({ owner: currentUserProfile.id, visitIds: confirmedIds });
       }
       // Local visits already overlay the cache. Sync refreshes it after acknowledgement.
-      if (removedVisits > 0 || (!remove && !offlineVisits.canRecord && completed > 0)) {
-        await invalidateVisitQueries(queryClient);
+      if (confirmedChanges.length > 0) {
+        // Show the saved state at once and reload in the background; a failed reload is no failed action.
+        confirmedChanges.forEach(([stampId, delta]) => shiftCachedVisitCount(queryClient, currentUserProfile?.id, stampId, delta));
+        invalidateVisitQueries(queryClient).catch(() => undefined);
       }
       if (!mounted.current) return;
       if (!remove && completed > 0 && failedIds.length === 0) {

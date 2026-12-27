@@ -242,6 +242,68 @@ describe('OData payload trimming', () => {
     }
   });
 
+  describe('detail requests', () => {
+    const visit = { stampingId: 'v1', friendId: 'bob', visitedAt: '2026-06-01T10:00:00Z' };
+    function mockDetailFetch(friendVisits: () => Response) {
+      const requests: { path: string; url: URL; body?: string }[] = [];
+      global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        const path = url.pathname.split('/').at(-1)!;
+        requests.push({ path, url, body: init?.body as string | undefined });
+        if (path === 'getStampFriendVisits') return friendVisits();
+        if (path === 'Stampboxes') return jsonResponse({ value: [{ ID: 'stamp-1', name: 'Brocken' }] });
+        if (path === 'ParkingSpots') return jsonResponse({ value: [{ ID: 'parking-1', name: 'Torfhaus' }] });
+        if (path === 'MyFriends') {
+          return jsonResponse({ value: ['bob', 'carl'].map((ID) => ({ ID, name: ID, status: 'accepted' })) });
+        }
+        if (path === 'Stampings') {
+          return jsonResponse({ value: [{ ID: 'v1', createdBy: 'bob', stamp_ID: 'stamp-1', visitedAt: visit.visitedAt }] });
+        }
+        return jsonResponse({ value: [] });
+      }) as typeof fetch;
+      return requests;
+    }
+
+    it('starts every request at once and asks no second time for friends without a visit', async () => {
+      const requests = mockDetailFetch(() => jsonResponse({ value: JSON.stringify([visit]) }));
+      const pending = fetchStampDetail('access-token', 'stamp-1', 'alice');
+      const startedAtOnce = requests.length;
+      const detail = await pending;
+
+      expect(requests).toHaveLength(startedAtOnce);
+      expect(requests.some(({ path }) => path === 'Stampings')).toBe(false);
+      const visits = requests.filter(({ path }) => path === 'getStampFriendVisits');
+      // An empty list means "all friends" for every backend version.
+      expect(visits.map(({ body }) => JSON.parse(body!))).toEqual([{ sStampId: 'stamp-1', sGroupUserIds: '' }]);
+      expect(detail.friendVisits).toMatchObject([{ id: 'v1', name: 'bob', createdAt: visit.visitedAt }]);
+      const routes = requests.find(({ path }) => path === 'TravelTimes');
+      expect(routes?.url.searchParams.get('$filter')).toBe('fromPoi eq stamp-1');
+
+      const parkingRequests = mockDetailFetch(() => jsonResponse({}, 500));
+      const pendingParking = fetchParkingDetail('access-token', 'parking-1');
+      const parkingStartedAtOnce = parkingRequests.length;
+      await pendingParking;
+      expect(parkingRequests).toHaveLength(parkingStartedAtOnce);
+    });
+
+    it.each([
+      ['fails', () => jsonResponse({}, 500)],
+      ['is unusable', () => jsonResponse({ value: '' })],
+    ])('reads friend visits directly when the action %s', async (_case, friendVisits) => {
+      const requests = mockDetailFetch(friendVisits);
+      const detail = await fetchStampDetail('access-token', 'stamp-1', 'alice');
+      expect(requests.filter(({ path }) => path === 'Stampings')).toHaveLength(1);
+      expect(detail.friendVisits).toMatchObject([{ id: 'v1', name: 'bob' }]);
+    });
+
+    it('sends no friend request without friends', async () => {
+      const requests = mockDetailFetch(() => jsonResponse({}, 500));
+      const detail = await fetchStampDetail('access-token', 'stamp-1', 'alice', undefined, []);
+      expect(requests.some(({ path }) => ['getStampFriendVisits', 'Stampings'].includes(path))).toBe(false);
+      expect(detail.friendVisits).toEqual([]);
+    });
+  });
+
   it('derives PointsOfInterest matching OData orderBy asc parity (historical/future stamps, string order, ties)', () => {
     const validTodayStamps: Stampbox[] = [
       {

@@ -23,7 +23,7 @@ const mockGoalParams: { badgeGoal?: string } = {};
 const mockBadgeAlbum = jest.fn();
 const mockSetParams = jest.fn();
 const mockAuth = jest.fn();
-const mockClient = { invalidateQueries: mockInvalidate };
+const mockClient = { invalidateQueries: mockInvalidate, getQueriesData: () => [] };
 const mockGroup = { groupUserIds: [], selectedFriendIds: [], selectedMembers: [] };
 const mockStamps: { ID: string; number: string; name: string; hasVisited: boolean; stampType?: string }[] = [
   { ID: 'open', number: '2', name: 'Scharfenstein', hasVisited: false },
@@ -461,6 +461,21 @@ it('stamps every selected place including existing visits and exits selection', 
   unsubscribe();
   await act(async () => { jest.advanceTimersByTime(2500); });
   expect(screen.queryByText('2 Besuche gestempelt.')).toBeNull();
+});
+
+it('reports removed and stamped visits without waiting for the reload', async () => {
+  mockInvalidate.mockReturnValue(new Promise(() => undefined));
+  mockVisits.mockResolvedValue(new Map([['visited', ['visit-1']]]));
+  await openScreen();
+  await hold('visited');
+  await fireEvent.press(screen.getByText('Entfernen (1)'));
+  await fireEvent.press(screen.getByText('Jetzt entfernen'));
+  expect(screen.getByText('1 Besuch entfernt.')).toBeTruthy();
+  await hold('open');
+  await fireEvent.press(screen.getByText('Stempeln (1)'));
+  await act(async () => { jest.advanceTimersByTime(1250); });
+  expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
+  expect(mockInvalidate).toHaveBeenCalledTimes(2);
 });
 
 it('keeps visits when cancelled and removes all own visits after confirmation', async () => {

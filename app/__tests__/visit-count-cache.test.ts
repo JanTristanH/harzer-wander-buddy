@@ -6,6 +6,7 @@ import {
   getVisitSkeletonCount,
   MAX_DETAIL_VISITS,
   shiftCachedVisitCount,
+  showConfirmedVisit,
 } from '@/lib/visit-count-cache';
 
 const USER = 'user-1';
@@ -45,6 +46,20 @@ test('caps skeleton rows at the number of visits the detail loads', () => {
   expect(getVisitSkeletonCount(0)).toBe(1);
   expect(getVisitSkeletonCount(3)).toBe(3);
   expect(getVisitSkeletonCount(201)).toBe(MAX_DETAIL_VISITS);
+});
+
+test('a confirmed visit shows in lists, on the map and in the open detail before any reload', () => {
+  const client = createClient();
+  const detailKey = queryKeys.stampDetail(USER, OTHER.ID, ['friend-1']);
+  client.setQueryData(detailKey, { stamp: OTHER, myVisits: [] });
+  showConfirmedVisit(client, USER, OTHER.ID);
+
+  expect(countsFor(client, OTHER.ID)).toEqual([1, 1, 1, 1, 1]);
+  const map = client.getQueryData<{ stamps: Stampbox[] }>(queryKeys.mapData(USER));
+  expect(map?.stamps[1]).toMatchObject({ hasVisited: true, kind: 'visited-stamp' });
+  expect(map?.stamps[0]).toBe(STAMP);
+  expect(client.getQueryData(detailKey)).toMatchObject({ stamp: { hasVisited: true } });
+  expect(client.getQueryData(queryKeys.stampDetail(USER, STAMP.ID))).toBeUndefined();
 });
 
 test('a successful stamping raises the count in every cached list, including filtered and group lists', () => {
