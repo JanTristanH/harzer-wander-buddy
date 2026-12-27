@@ -397,7 +397,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     const shown = { ...state, uri: capture.uri, reading: !capture.numbered, fields: 0 };
     setProgress(shown);
     const photo: { uri: string; pixels: PhotoPixels; turns: number; corners?: Point[] } = capture.corners
-      ? await readMarkedPhoto(capture.uri, capture.corners)
+      ? await readMarkedPhoto(capture.uri, capture.corners, capture.aspect)
       : capture.upright ? { ...await readPhoto(capture.uri), turns: 0 } : await readUprightPhoto(capture.uri);
     if (photo.uri.startsWith('blob:')) {
       if (mounted.current) urls.current.add(photo.uri);
