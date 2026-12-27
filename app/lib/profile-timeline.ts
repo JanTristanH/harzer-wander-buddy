@@ -40,7 +40,10 @@ function startOfLastSevenDays(date: Date) {
 }
 
 function compareEntriesDescending(left: ProfileVisitEntry, right: ProfileVisitEntry) {
-  return entryTimestamp(right) - entryTimestamp(left);
+  const a = entryTimestamp(left);
+  const b = entryTimestamp(right);
+  if (!Number.isFinite(a)) return Number.isFinite(b) ? 1 : 0;
+  return Number.isFinite(b) ? b - a : -1;
 }
 
 export function sortTimelineEntries(entries?: ProfileVisitEntry[] | null) {
