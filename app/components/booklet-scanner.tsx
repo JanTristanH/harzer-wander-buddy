@@ -1,5 +1,4 @@
 import { themedStyles, useTheme } from '@/hooks/use-theme';
-import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import { IconSwap } from '@/components/ui/feedback';
@@ -392,6 +391,9 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
       run.batch = updateCapture(run.batch, i, patch);
       capture = run.batch[i];
     };
+    // Guess from the photo before, whose number may have been read by now.
+    const counted = !capture.numbered && i > 0 && nextFirst([run.batch[i - 1]]);
+    if (counted && counted !== capture.first) update({ first: counted });
     const shown = { ...state, uri: capture.uri, reading: !capture.numbered, fields: 0 };
     setProgress(shown);
     const photo: { uri: string; pixels: PhotoPixels; turns: number; corners?: Point[] } = capture.corners
@@ -608,7 +610,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   return <Modal visible onRequestClose={() => { if (progress) cancelScan(); else if (!busy) onClose(); }} animationType="slide">
     <SafeAreaView style={styles.screen}>
       <BuddyBackdrop />
-      <KeyboardScrollView ref={scroll} contentContainerStyle={[styles.content, page && !points && styles.review]} keyboardShouldPersistTaps="handled" scrollEnabled={!dragging}>
+      <ScrollView ref={scroll} contentContainerStyle={[styles.content, page && !points && styles.review]} scrollEnabled={!dragging}>
         <View style={styles.header}>
           <Text style={styles.title}>{collecting ? 'Stempelheft erfassen' : page ? `Seite ${index + 1} von ${pages.length}` : 'Auswahl prüfen'}</Text>
           {progress ? <Pressable accessibilityRole="button" onPress={cancelScan} hitSlop={8}>
@@ -681,7 +683,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           </Pressable>)}
           {!canPerformWrites && <Text style={styles.copy}>Zum Speichern brauchst du eine Internetverbindung.</Text>}
         </>}
-      </KeyboardScrollView>
+      </ScrollView>
       {!busy && !progress && !points && batch.length > 0 && <View style={styles.footer}>
         {collecting ? <Action label={`${batch.length} ${batch.length === 1 ? 'Foto' : 'Fotos'} auswerten`} onPress={() => { void analyze(); }} /> :
           <View style={styles.header}>

@@ -165,6 +165,14 @@ test('asks for the page of an unread photo before the selection can be saved', a
   expect(screen.getByText('Auswahl prüfen')).toBeTruthy();
 });
 
+test('guesses an unread number from the photo before', async () => {
+  mockNumbers = [205, 133, null];
+  await addPhotos(3);
+  await screen.findByText('Seite 1 von 3');
+  await fireEvent.press(screen.getByText('Fertig'));
+  expect(screen.getByText('Vermutlich Nr. 145–156')).toBeTruthy();
+});
+
 test('reads a photo added after the last page of the booklet', async () => {
   mockNumbers = [217, 25];
   await render(<BookletScanner onClose={jest.fn()} />);
