@@ -63,7 +63,9 @@ function numberPatch(number: number): Patch {
   return { width, height: word.height, data };
 }
 
-// Best normalized correlation of a template within a range of positions.
+// Best normalized correlation of a template within a range of positions. Runs for thousands of
+// positions per label: summed areas give the brightness below the template at once, and only the
+// inked pixels of the template, about a third, count for the product.
 function match(patch: Patch, template: Patch, x0: number, x1: number, y0: number, y1: number) {
   const { width: w, height: h, data: t } = template;
   const n = w * h;
@@ -71,23 +73,47 @@ function match(patch: Patch, template: Patch, x0: number, x1: number, y0: number
   for (let i = 0; i < n; i++) meanT += t[i] / n;
   let normT = 0;
   for (let i = 0; i < n; i++) normT += (t[i] - meanT) ** 2;
+  const offsets: number[] = [];
+  const weights: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (!t[i]) continue;
+    offsets.push(Math.floor(i / w) * patch.width + i % w);
+    weights.push(t[i]);
+  }
+  const left = Math.max(0, x0);
+  const top = Math.max(0, y0);
+  const right = Math.min(patch.width - w, x1);
+  const bottom = Math.min(patch.height - h, y1);
   let best = { score: -1, x: 0, y: 0 };
-  for (let y = Math.max(0, y0); y <= Math.min(patch.height - h, y1); y++) {
-    for (let x = Math.max(0, x0); x <= Math.min(patch.width - w, x1); x++) {
-      let sum = 0;
-      let squares = 0;
-      let product = 0;
-      for (let v = 0; v < h; v++) {
-        const row = (y + v) * patch.width + x;
-        for (let u = 0; u < w; u++) {
-          const p = patch.data[row + u];
-          sum += p;
-          squares += p * p;
-          product += p * t[v * w + u];
-        }
+  if (right < left || bottom < top) return best;
+  // Sums of all pixels above and to the left, within the searched part of the patch.
+  const stride = right - left + w + 1;
+  const sums = new Float64Array(stride * (bottom - top + h + 1));
+  const squares = new Float64Array(sums.length);
+  for (let i = stride, y = top; i < sums.length; i += stride, y++) {
+    let sum = 0;
+    let square = 0;
+    for (let u = 1; u < stride; u++) {
+      const p = patch.data[y * patch.width + left + u - 1];
+      sum += p;
+      square += p * p;
+      sums[i + u] = sums[i + u - stride] + sum;
+      squares[i + u] = squares[i + u - stride] + square;
+    }
+  }
+  const below = h * stride;
+  for (let y = top; y <= bottom; y++) {
+    for (let x = left; x <= right; x++) {
+      const i = (y - top) * stride + x - left;
+      const sum = sums[i + below + w] - sums[i + below] - sums[i + w] + sums[i];
+      const norm = squares[i + below + w] - squares[i + below] - squares[i + w] + squares[i] - sum * sum / n;
+      let score = 0;
+      if (norm > n) {
+        const start = y * patch.width + x;
+        let product = 0;
+        for (let k = 0; k < offsets.length; k++) product += patch.data[start + offsets[k]] * weights[k];
+        score = (product - sum * meanT) / Math.sqrt(norm * normT);
       }
-      const norm = squares - sum * sum / n;
-      const score = norm > n ? (product - sum * meanT) / Math.sqrt(norm * normT) : 0;
       if (score > best.score) best = { score, x, y };
     }
   }

@@ -39,3 +39,13 @@ test('reads a spread from both sides and gives no number without labels', async 
   const blank = page(193, false);
   expect(await readFirstNumber([{ corners, ink }], async () => blank)).toBeNull();
 });
+
+test('reads a dark, slanted page but gives no number for a blurred one', async () => {
+  const light = page(109);
+  const slanted = corners.map(({ x, y }) => ({ x, y: y + x * 0.05 }));
+  expect(await readFirstNumber([{ corners: slanted, ink }], async () => (x, y) => light(x, y - x * 0.05) / 10)).toBe(109);
+  const steps = [-6, -4, -2, 0, 2, 4, 6].map(step => step / size);
+  const blurred = (x: number, y: number) => steps.reduce((sum, dx) =>
+    sum + steps.reduce((column, dy) => column + light(x + dx, y + dy), 0), 0) / steps.length ** 2;
+  expect(await readFirstNumber([{ corners, ink }], async () => blurred)).toBeNull();
+});
