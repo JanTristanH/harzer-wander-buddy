@@ -1,5 +1,7 @@
 import NetInfo, { type NetInfoState, useNetInfo } from '@react-native-community/netinfo';
 import { onlineManager } from '@tanstack/react-query';
+import { Platform } from 'react-native';
+import { appConfig } from '@/lib/config';
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 type ConnectivityContextValue = {
@@ -25,6 +27,15 @@ function isStateOnline(state: NetInfoState | null | undefined) {
 export function configureQueryOnlineManager() {
   if (hasConfiguredOnlineManager) {
     return;
+  }
+
+  if (Platform.OS === 'web') {
+    // The production CSP blocks NetInfo's default Google probe.
+    NetInfo.configure({
+      reachabilityUrl: `${appConfig.backendUrl.replace(/\/+$/, '')}/health`,
+      reachabilityMethod: 'HEAD',
+      reachabilityTest: async response => response.status === 200,
+    });
   }
 
   onlineManager.setEventListener((setOnline) => {
