@@ -1153,7 +1153,9 @@ async function fetchCollection<T>(
     const payload = await fetchOData<ODataCollection<T>>(accessToken, buildUrl(entitySet, query), controller.signal);
     return payload.value ?? [];
   } catch (error) {
-    if (controller.signal.aborted) throw new Error('Die Verbindung ist zu langsam. Bitte versuche es später erneut.');
+    if (controller.signal.aborted) {
+      throw Object.assign(new Error('Die Verbindung ist zu langsam. Bitte versuche es später erneut.'), { name: 'TimeoutError' });
+    }
     throw error;
   } finally {
     clearTimeout(timeout);
@@ -3121,17 +3123,37 @@ export async function fetchTourPath(accessToken: string, tourId: string) {
 
   // A failed refresh must reject so React Query retains an existing offline path.
   // Only a successful empty response represents a tour with no route segments.
-  const rows = await fetchCollection<TourPathRow>(accessToken, 'Tour2TravelTime', [
+  const rows = await fetchTourPathRows(accessToken, `tour_ID eq ${normalizedTourId}`, 600);
+  return rows.map(row => normalizeTourPathEntry(row)).sort((left, right) => left.rank - right.rank);
+}
+
+function fetchTourPathRows(accessToken: string, filter: string, top: number) {
+  return fetchCollection<TourPathRow>(accessToken, 'Tour2TravelTime', [
     ['$select', 'tour_ID,travelTime_ID,rank'],
-    ['$filter', `tour_ID eq ${normalizedTourId}`],
+    ['$filter', filter],
     [
       '$expand',
       'travelTime($select=ID,positionString,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss)',
     ],
     ['$orderby', 'rank asc'],
-    ['$top', 600],
+    ['$top', top],
   ]);
-  return rows.map(row => normalizeTourPathEntry(row)).sort((left, right) => left.rank - right.rank);
+}
+
+// CAP cuts every response off after 1,000 rows.
+const TOUR_PATHS_ROW_LIMIT = 1000;
+
+/** Loads the paths of several tours at once. Every requested tour gets an entry, also without segments. */
+export async function fetchTourPaths(accessToken: string, tourIds: string[]) {
+  const rows = await fetchTourPathRows(accessToken, `tour_ID in (${tourIds.join(',')})`, TOUR_PATHS_ROW_LIMIT);
+  // A full response may lack segments of any tour in it.
+  if (rows.length >= TOUR_PATHS_ROW_LIMIT) {
+    throw Object.assign(new Error('Too many route segments for one request'), { name: 'TruncatedResponseError' });
+  }
+  const paths = new Map<string, TourPathEntry[]>(tourIds.map(id => [id, []]));
+  for (const entry of rows.map(row => normalizeTourPathEntry(row))) paths.get(entry.tour_ID)?.push(entry);
+  for (const path of paths.values()) path.sort((left, right) => left.rank - right.rank);
+  return paths;
 }
 
 export async function fetchTransientTourByIdListTravelTimes(

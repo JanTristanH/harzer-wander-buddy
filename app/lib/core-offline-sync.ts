@@ -2,7 +2,7 @@ import { privateStorage } from '@/lib/private-storage';
 import { type QueryClient } from '@tanstack/react-query';
 
 import {
-  buildPointsOfInterestFromCatalog, fetchCurrentUserProfile, fetchMapData, fetchProfileOverview, fetchTourPath, fetchTours, type Tour,
+  buildPointsOfInterestFromCatalog, fetchCurrentUserProfile, fetchMapData, fetchProfileOverview, fetchTourPaths, fetchTours, type Tour, type TourPathEntry,
 } from '@/lib/api';
 import {
   CORE_QUERY_STALE_TIME, fetchSharedFriendsOverview, fetchSharedInactiveStampPois, fetchSharedParkingSpots,
@@ -12,6 +12,8 @@ import {
 const CORE_SYNC_METADATA_KEY = 'hwb-core-offline-sync-v1';
 const CORE_SYNC_SCHEMA_VERSION = 2;
 const TOUR_PREFETCH_CONCURRENCY = 2;
+// A tour has at most 63 segments, so a bundle stays below the 1,000 rows of one response.
+const TOUR_PREFETCH_BUNDLE_SIZE = 15;
 // The overview lists every tour; route details are only prepared for the newest ones.
 const TOUR_PREFETCH_LIMIT = 250;
 // A single lost request is skipped; several in a row mean the connection is gone.
@@ -45,6 +47,13 @@ function hasUnchangedPath(cached: TourDetailData, tour: Tour) {
     && cached.tour.totalElevationGain === tour.totalElevationGain
     && cached.tour.totalElevationLoss === tour.totalElevationLoss
     && cached.tour.elevationIncomplete === tour.elevationIncomplete;
+}
+
+/** Smaller bundles help against a broken tour or a too large response, not without connection, sign-in or capacity. */
+function canSplitBundle(error: unknown) {
+  const { name, status } = (error ?? {}) as { name?: string; status?: number };
+  return name === 'TimeoutError' || name === 'TruncatedResponseError'
+    || (status !== undefined && status !== 401 && status !== 429 && status !== 503);
 }
 
 const inFlight = new WeakMap<QueryClient, Map<string, Promise<void>>>();
@@ -168,28 +177,73 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
     const prefetchTours = (tours ?? []).slice(0, TOUR_PREFETCH_LIMIT);
     let next = 0;
     let failuresInARow = 0;
-    await Promise.all(Array.from({ length: Math.min(TOUR_PREFETCH_CONCURRENCY, prefetchTours.length) }, async () => {
-      while (next < prefetchTours.length && failuresInARow < TOUR_PREFETCH_MAX_FAILURES_IN_A_ROW && isSyncCurrent()) {
-        const tour = prefetchTours[next++];
-        const queryKey = queryKeys.tourDetail(userId, tour.ID);
-        const cached = client.getQueryState<TourDetailData>(queryKey);
-        const overviewState = client.getQueryState(overviewKey);
-        // An edit during this sync outdates `tours`; then the path must come from the server.
-        const overviewCurrent = overviewState?.dataUpdatedAt === overviewLoadedAt && !overviewState?.isInvalidated;
-        if (!params.force && overviewCurrent && cached?.data && cached.fetchStatus === 'idle'
-          && Date.now() - cached.dataUpdatedAt < TOUR_PATH_REUSE_MS && hasUnchangedPath(cached.data, tour)) {
-          // Keep the time the path was loaded, so repeated reuse cannot extend its age.
-          if (cached.isInvalidated || Date.now() - cached.dataUpdatedAt >= staleTime) {
-            client.setQueryData<TourDetailData>(queryKey, { tour, path: cached.data.path }, { updatedAt: cached.dataUpdatedAt });
-          }
-          continue;
+    let lastFailure: unknown;
+    const canLoadTours = () => failuresInARow < TOUR_PREFETCH_MAX_FAILURES_IN_A_ROW && isSyncCurrent();
+
+    const needsPath = (tour: Tour) => {
+      const queryKey = queryKeys.tourDetail(userId, tour.ID);
+      const cached = client.getQueryState<TourDetailData>(queryKey);
+      if (params.force || !cached?.data) return true;
+      const age = Date.now() - cached.dataUpdatedAt;
+      const fresh = !cached.isInvalidated && age < staleTime;
+      const overviewState = client.getQueryState(overviewKey);
+      // An edit during this sync outdates `tours`; then the path must come from the server.
+      const overviewCurrent = overviewState?.dataUpdatedAt === overviewLoadedAt && !overviewState?.isInvalidated;
+      if (overviewCurrent && cached.fetchStatus === 'idle' && age < TOUR_PATH_REUSE_MS && hasUnchangedPath(cached.data, tour)) {
+        // Keep the time the path was loaded, so repeated reuse cannot extend its age.
+        if (!fresh) client.setQueryData<TourDetailData>(queryKey, { tour, path: cached.data.path }, { updatedAt: cached.dataUpdatedAt });
+        return false;
+      }
+      return !fresh;
+    };
+
+    // Returns the paths that could be loaded. Halving a failed bundle isolates the tours that fail on their own.
+    const loadPaths = async (tourIds: string[]): Promise<Map<string, TourPathEntry[]>> => {
+      if (!canLoadTours()) return new Map();
+      try {
+        const paths = await fetchTourPaths(params.accessToken, tourIds);
+        failuresInARow = 0;
+        return paths;
+      } catch (error) {
+        lastFailure = error;
+        if (tourIds.length === 1 || !canSplitBundle(error)) {
+          failuresInARow++;
+          return new Map();
         }
-        const loaded = await attempt(client.fetchQuery<TourDetailData>({
-          queryKey, staleTime,
-          // The overview already contains exactly the fields fetched by fetchTourById.
-          queryFn: async () => ({ tour, path: await fetchTourPath(params.accessToken, tour.ID) }),
-        }));
-        failuresInARow = loaded ? 0 : failuresInARow + 1;
+        const middle = Math.ceil(tourIds.length / 2);
+        const first = await loadPaths(tourIds.slice(0, middle));
+        return new Map([...first, ...await loadPaths(tourIds.slice(middle))]);
+      }
+    };
+
+    const prefetchBundle = async (bundle: Tour[]) => {
+      const loaded: Awaited<ReturnType<typeof loadPaths>> = new Map();
+      let request: Promise<void> | undefined;
+      // Shared by all tours of the bundle; a retry only requests the ones still missing.
+      const load = () => request ??= loadPaths(bundle.map(tour => tour.ID).filter(id => !loaded.has(id))).then(paths => {
+        for (const [id, path] of paths) loaded.set(id, path);
+      }).finally(() => { request = undefined; });
+      await Promise.all(bundle.map(tour => attempt(client.fetchQuery<TourDetailData>({
+        queryKey: queryKeys.tourDetail(userId, tour.ID), staleTime,
+        // The overview already contains exactly the fields fetched by fetchTourById.
+        queryFn: async () => {
+          // Another tour's retry may already have loaded this path.
+          if (!loaded.has(tour.ID)) await load();
+          const path = loaded.get(tour.ID);
+          if (!path) throw lastFailure ?? new Error('Offline sync stopped');
+          return { tour, path };
+        },
+      }))));
+    };
+
+    await Promise.all(Array.from({ length: TOUR_PREFETCH_CONCURRENCY }, async () => {
+      while (next < prefetchTours.length && canLoadTours()) {
+        const bundle: Tour[] = [];
+        while (next < prefetchTours.length && bundle.length < TOUR_PREFETCH_BUNDLE_SIZE) {
+          const tour = prefetchTours[next++];
+          if (needsPath(tour)) bundle.push(tour);
+        }
+        await prefetchBundle(bundle);
       }
     }));
     if (!isSyncCurrent()) return;
