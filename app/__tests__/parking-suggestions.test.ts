@@ -34,3 +34,20 @@ test('the search also finds a spot by its nearest stamp', () => {
   expect(ids('brock')).toEqual(['p9']);
   expect(ids('PARKPLATZ')).toEqual(['p9', 'p57']);
 });
+
+test('ignores non-finite coordinates and handles a missing regular stamp', () => {
+  const suggestions = buildParkingSuggestions([
+    { ...points[0], latitude: NaN }, { ...points[4], longitude: Infinity }, points[3],
+  ], null);
+  expect(suggestions).toEqual([{ point: points[3], nearestStamp: null, stampKm: Infinity, distanceKm: null }]);
+});
+
+test('keeps the first equidistant stamp and accounts for longitude scale', () => {
+  const parking = { ...points[3], latitude: 60, longitude: 10 };
+  const east = { ...points[0], latitude: 60, longitude: 11 };
+  const west = { ...points[1], latitude: 60, longitude: 9 };
+  const north = { ...points[0], latitude: 60.75, longitude: 10 };
+  for (const [first, second] of [[east, west], [west, east]]) {
+    expect(buildParkingSuggestions([north, first, second, parking], null)[0].nearestStamp).toBe(first);
+  }
+});

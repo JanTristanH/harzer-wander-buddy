@@ -4,7 +4,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import { ROUTE_ORDER_BADGE_COLOR } from '@/components/tour-planner-ui';
-import { BuddyColors } from '@/constants/theme';
+import { OnImage } from '@/constants/theme';
+import { themedStyles } from '@/hooks/use-theme';
 
 /** One stop of a tour, identical in the tour view, the suggestions and the editor. */
 export function TourStopRow({ order, title, notices, status, leg, accessibilityLabel, onPress, actions }: {
@@ -18,6 +19,7 @@ export function TourStopRow({ order, title, notices, status, leg, accessibilityL
   /** Editing controls next to the stop. */
   actions?: ReactNode;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.row}>
       <Pressable
@@ -27,7 +29,7 @@ export function TourStopRow({ order, title, notices, status, leg, accessibilityL
         onPress={onPress}
         style={({ pressed }) => [styles.main, pressed && styles.pressed]}>
         <View testID="tour-stop-order-badge" style={styles.badge}>
-          <Feather color={BuddyColors.onPrimary} name="map-pin" size={10} />
+          <Feather color={OnImage} name="map-pin" size={10} />
           <Text style={styles.badgeLabel}>{order}</Text>
         </View>
         <View style={styles.copy}>
@@ -42,10 +44,10 @@ export function TourStopRow({ order, title, notices, status, leg, accessibilityL
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#d7dfd3',
+    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line('#d7dfd3'),
   },
   main: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 12 },
   pressed: { opacity: 0.7 },
@@ -53,9 +55,9 @@ const styles = StyleSheet.create({
     minWidth: 32, marginTop: 1, borderRadius: 999, backgroundColor: ROUTE_ORDER_BADGE_COLOR,
     paddingHorizontal: 7, paddingVertical: 3, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3,
   },
-  badgeLabel: { color: BuddyColors.onPrimary, fontSize: 12, lineHeight: 15, fontWeight: '700' },
+  badgeLabel: { color: OnImage, fontSize: 12, lineHeight: 15, fontWeight: '700' },
   copy: { flex: 1, minWidth: 0 },
-  title: { fontSize: 14, lineHeight: 19, color: BuddyColors.titleText, fontWeight: '600' },
-  meta: { fontSize: 12, lineHeight: 16, color: BuddyColors.hint, marginTop: 2 },
-  leg: { fontSize: 12, lineHeight: 16, color: BuddyColors.body, marginTop: 2 },
-});
+  title: { fontSize: 14, lineHeight: 19, color: colors.buddy.titleText, fontWeight: '600' },
+  meta: { fontSize: 12, lineHeight: 16, color: colors.buddy.hint, marginTop: 2 },
+  leg: { fontSize: 12, lineHeight: 16, color: colors.buddy.body, marginTop: 2 },
+}));

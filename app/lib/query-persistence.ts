@@ -5,7 +5,7 @@ import {
   type DehydratedState,
   type Query,
 } from '@tanstack/react-query';
-import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
+import { isEncrypted, seal, unseal } from '@/lib/private-storage';
 import type { PersistedClient, Persister } from '@tanstack/react-query-persist-client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { appAnnouncementKey } from '@/lib/app-announcement';
@@ -21,7 +21,7 @@ const QUERY_PERSISTENCE_INDEX_POINTER_KEY = `${QUERY_PERSISTENCE_STORAGE_KEY}:in
 const QUERY_PERSISTENCE_DIRECTORY_NAME = 'react-query-cache-v1';
 const QUERY_PERSISTENCE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 const QUERY_PERSISTENCE_THROTTLE_MS = 1000;
-const FILE_IO_CONCURRENCY = 32;
+const FILE_IO_CONCURRENCY = 8;
 
 type DehydratedQuery = DehydratedState['queries'][number];
 
@@ -175,29 +175,6 @@ async function removeAllPersistedCache(): Promise<void> {
   }
 }
 
-function createWebPersister(epoch: number): Persister {
-  return createAsyncStoragePersister({
-    storage: {
-      getItem: async key => {
-        if (epoch !== cacheEpoch) return null;
-        return AsyncStorage.getItem(key);
-      },
-      setItem: (key, value) =>
-        queueStorageWrite(async () => {
-          if (epoch !== cacheEpoch) return;
-          await AsyncStorage.setItem(key, value);
-        }),
-      removeItem: key =>
-        queueStorageWrite(async () => {
-          if (epoch !== cacheEpoch) return;
-          await AsyncStorage.removeItem(key);
-        }),
-    },
-    key: QUERY_PERSISTENCE_STORAGE_KEY,
-    throttleTime: QUERY_PERSISTENCE_THROTTLE_MS,
-  });
-}
-
 function createNativeFilePersister(epoch: number): Persister {
   let persistedEntries = new Map<string, PersistedEntryRecord>();
   let activeIndexFileName: string | null = null;
@@ -209,11 +186,13 @@ function createNativeFilePersister(epoch: number): Persister {
 
     if (!indexFileName) {
       const legacy = await readLegacyAsyncStorageCache();
+      if (legacy && epoch === cacheEpoch) await persistSnapshot(legacy).catch(() => undefined);
       return epoch === cacheEpoch ? legacy : undefined;
     }
 
     const cacheDir = getCacheDirectory();
-    const indexJson = await new File(cacheDir, indexFileName).text();
+    const rawIndex = await new File(cacheDir, indexFileName).text();
+    const indexJson = await unseal(indexFileName, rawIndex);
     if (epoch !== cacheEpoch) return undefined;
 
     const index = JSON.parse(indexJson) as PersistedQueryIndex;
@@ -228,7 +207,7 @@ function createNativeFilePersister(epoch: number): Persister {
     if (entryIds.length > 0) {
       const entries = await runInBatches(entryIds, FILE_IO_CONCURRENCY, async entryId => {
         try {
-          return [entryId, JSON.parse(await new File(cacheDir, entryFileName(entryId)).text())] as const;
+          return [entryId, JSON.parse(await unseal(entryId, await new File(cacheDir, entryFileName(entryId)).text()))] as const;
         } catch {
           // One unreadable file must not cost the whole offline copy; the next sync reloads it.
           return undefined;
@@ -256,10 +235,8 @@ function createNativeFilePersister(epoch: number): Persister {
       restoredEntries.set(entry.queryHash, { data, entryId });
     }
 
-    persistedEntries = restoredEntries;
     activeIndexFileName = indexFileName;
-
-    return {
+    const restored = {
       timestamp: index.timestamp,
       buster: index.buster,
       clientState: {
@@ -267,6 +244,10 @@ function createNativeFilePersister(epoch: number): Persister {
         queries,
       },
     };
+    if (isEncrypted(rawIndex)) persistedEntries = restoredEntries;
+    // Keep the readable old snapshot if there is not enough space for migration.
+    else await persistSnapshot(restored).catch(() => undefined);
+    return epoch === cacheEpoch ? restored : undefined;
   };
 
   const persistSnapshot = (client: PersistedClient) =>
@@ -346,12 +327,12 @@ function createNativeFilePersister(epoch: number): Persister {
         await runInBatches(newEntries, FILE_IO_CONCURRENCY, async ({ entryId, serialized }) => {
           const file = new File(cacheDir, entryFileName(entryId));
           writtenFiles.push(file);
-          await file.write(serialized);
+          await file.write(await seal(entryId, serialized));
         });
 
         const nextIndexFile = new File(cacheDir, nextIndexFileName);
         writtenFiles.push(nextIndexFile);
-        await nextIndexFile.write(indexJson);
+        await nextIndexFile.write(await seal(nextIndexFileName, indexJson));
 
         await AsyncStorage.setItem(QUERY_PERSISTENCE_INDEX_POINTER_KEY, nextIndexFileName);
       } catch (error) {
@@ -404,7 +385,11 @@ function createNativeFilePersister(epoch: number): Persister {
 
 function createQueryPersister(epoch: number): Persister {
   return Platform.OS === 'web'
-    ? createWebPersister(epoch)
+    ? {
+        persistClient: async () => {},
+        restoreClient: async () => { await removeAllPersistedCache(); return undefined; },
+        removeClient: clearPersistedQueryCache,
+      }
     : createNativeFilePersister(epoch);
 }
 

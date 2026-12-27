@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { fetchStampingFeedback } from '@/lib/api';
@@ -8,7 +7,7 @@ import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { isVisitCelebrated, subscribeStampingSuccess, type StampingFeedback } from '@/lib/stamping-feedback';
 import { STAMP_SELECTION_FILL_MS, stampSelectionTiming } from '@/lib/stamp-selection-motion';
 import { DialogCard } from './ui/motion';
-import { StampingSuccessCard } from './stamping-success-card';
+import { StampingSuccessCard, useOpenBadges } from './stamping-success-card';
 
 function isBackground() { return AppState.currentState === 'background'; }
 
@@ -16,7 +15,7 @@ export function StampingSuccessHost() {
   const auth = useAuth();
   const claimOwner = useIdTokenClaims<{ sub?: string }>()?.sub;
   const owner = auth.isAuthenticated ? claimOwner : undefined;
-  const router = useRouter();
+  const openBadges = useOpenBadges();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const live = useRef({ auth, owner });
@@ -50,13 +49,13 @@ export function StampingSuccessHost() {
           // encourage another POST. Existing local/status UI remains available.
         }
         if (!active || live.current.owner !== owner || isBackground()) return;
-        if (feedback && !feedback.visitCount && !friends) return;
+        if (event.badgesOnly ? !feedback?.newBadges.length : feedback && !feedback.visitCount && !friends) return;
         void queryClient.invalidateQueries({ queryKey: ['badgeAlbum', owner] });
         const show = () => {
           if (!active || live.current.owner !== owner || isBackground()) return;
           setCard(previous => ({ owner, feedback, friends, saved: ids.length, run: (previous?.run ?? 0) + 1 }));
         };
-        if (!ids.length || friends || !ids.every(isVisitCelebrated)) return show();
+        if (event.badgesOnly || !ids.length || friends || !ids.every(isVisitCelebrated)) return show();
         // One message at a time: a new badge follows once the celebration is over.
         // The timer runs outside the queue, so it neither delays nor loses to the next visit.
         if (feedback?.newBadges.length) {
@@ -82,6 +81,6 @@ export function StampingSuccessHost() {
   if (!card || !auth.isAuthenticated || card.owner !== owner) return null;
   return <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top + 10, left: 12, right: 12, zIndex: 1000, elevation: 20 }}>
     <DialogCard key={card.run}><StampingSuccessCard feedback={card.feedback} friendVisitCount={card.friends} savedVisitCount={card.saved}
-      onClose={() => setCard(null)} onAlbum={() => { setCard(null); router.push('/profile/badges' as never); }} /></DialogCard>
+      onClose={() => setCard(null)} onBadges={openBadges && (badges => { setCard(null); openBadges(badges); })} /></DialogCard>
   </View>;
 }

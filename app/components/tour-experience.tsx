@@ -1,13 +1,14 @@
 import { useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
 import { FriendAvatar } from '@/components/friends-list';
 import { TourCreatorName } from '@/components/tour-creator-name';
 import { PlannerButton, TourRouteMap } from '@/components/tour-planner-ui';
 import { TourSheet } from '@/components/tour-sheet';
 import { TourStopRow } from '@/components/tour-stop-row';
-import { BuddyColors, Fonts } from '@/constants/theme';
+import { Fonts } from '@/constants/theme';
+import { themedStyles } from '@/hooks/use-theme';
 import type { HikingRouteResult, PointOfInterest } from '@/lib/api';
 import { useStampsOverviewQuery } from '@/lib/queries';
 import {
@@ -51,6 +52,7 @@ export function TourExperience({
   busy, disabled, error, notification, onParameters, parametersDisabled, parametersLabel = 'Parameter ändern',
   secondaryLabel, onSecondary, description,
 }: Props) {
+  const styles = useStyles();
   const router = useRouter();
   const stops = routeStopEntries(route, points);
   const { data: stampsOverview } = useStampsOverviewQuery();
@@ -155,6 +157,7 @@ export function TourExperience({
 function PagerButton({ label, symbol, disabled, onPress }: {
   label: string; symbol: string; disabled: boolean; onPress: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -168,6 +171,7 @@ function PagerButton({ label, symbol, disabled, onPress }: {
 }
 
 function FooterLink({ label, onPress, disabled = false }: { label?: string; disabled?: boolean; onPress: () => void }) {
+  const styles = useStyles();
   return (
     <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} accessibilityState={{ disabled }} style={[styles.link, disabled && { opacity: 0.5 }]}>
       <Text style={styles.linkLabel}>{label}</Text>
@@ -175,32 +179,32 @@ function FooterLink({ label, onPress, disabled = false }: { label?: string; disa
   );
 }
 
-const styles = StyleSheet.create({
-  title: { fontFamily: Fonts.serif, fontSize: 24, lineHeight: 30, color: BuddyColors.titleText },
+const useStyles = themedStyles((colors) => ({
+  title: { fontFamily: Fonts.serif, fontSize: 24, lineHeight: 30, color: colors.buddy.titleText },
   titleCompact: { fontSize: 19, lineHeight: 24 },
   creator: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-  creatorName: { flexShrink: 1, color: BuddyColors.body },
-  metrics: { fontSize: 16, color: BuddyColors.body, marginVertical: 8 },
+  creatorName: { flexShrink: 1, color: colors.buddy.body },
+  metrics: { fontSize: 16, color: colors.buddy.body, marginVertical: 8 },
   pager: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    borderWidth: 1, borderColor: BuddyColors.border, borderRadius: 14, marginBottom: 8,
+    borderWidth: 1, borderColor: colors.buddy.border, borderRadius: 14, marginBottom: 8,
   },
   arrow: {
-    width: 56, height: 48, borderRadius: 13, backgroundColor: BuddyColors.secondary,
+    width: 56, height: 48, borderRadius: 13, backgroundColor: colors.buddy.secondary,
     alignItems: 'center', justifyContent: 'center',
   },
   disabled: { opacity: 0.35 },
-  chevron: { fontSize: 32, lineHeight: 36, color: BuddyColors.onSecondary },
+  chevron: { fontSize: 32, lineHeight: 36, color: colors.buddy.onSecondary },
   position: {
     flexShrink: 1, textAlign: 'center', fontSize: 16, fontWeight: '600',
-    fontVariant: ['tabular-nums'], color: BuddyColors.titleText,
+    fontVariant: ['tabular-nums'], color: colors.buddy.titleText,
   },
-  details: { color: BuddyColors.hint, marginVertical: 12 },
-  body: { color: BuddyColors.hint, lineHeight: 20 },
-  section: { fontSize: 17, fontWeight: '700', color: BuddyColors.titleText, marginVertical: 12 },
+  details: { color: colors.buddy.hint, marginVertical: 12 },
+  body: { color: colors.buddy.hint, lineHeight: 20 },
+  section: { fontSize: 17, fontWeight: '700', color: colors.buddy.titleText, marginVertical: 12 },
   group: { marginTop: 12 },
-  notification: { color: BuddyColors.link, fontSize: 12 },
-  error: { color: BuddyColors.error },
+  notification: { color: colors.buddy.link, fontSize: 12 },
+  error: { color: colors.buddy.error },
   link: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  linkLabel: { color: BuddyColors.link, fontWeight: '600' },
-});
+  linkLabel: { color: colors.buddy.link, fontWeight: '600' },
+}));

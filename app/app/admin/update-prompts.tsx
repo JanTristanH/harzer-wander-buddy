@@ -1,8 +1,9 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 
 import { AdminGuard } from '@/components/admin-guard';
 import { AdminScreen } from '@/components/admin-screen';
@@ -99,6 +100,8 @@ export default function AdminUpdatePromptsRoute() {
 }
 
 function AdminUpdatePrompts() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { accessToken, canPerformWrites, isOffline } = useAuth();
@@ -250,7 +253,7 @@ function AdminUpdatePrompts() {
           <ChoiceRow choices={platforms} selected={draft.platform} onSelect={platform => update({ platform })} />
 
           <Text style={styles.label}>Versionen</Text>
-          <TextInput
+          <TextInput placeholderTextColor={colors.placeholder}
             accessibilityLabel="Versionsbereich"
             autoCapitalize="none"
             autoCorrect={false}
@@ -266,7 +269,7 @@ function AdminUpdatePrompts() {
               : 'Ungültiger Versionsbereich. Beispiele: 1.8.0, <1.10.0, 1.2.0 - 1.4.5, 1.8 || 1.9.0'}
           </Text>
           <View style={styles.inline}>
-            <TextInput
+            <TextInput placeholderTextColor={colors.placeholder}
               accessibilityLabel="Version testen"
               autoCapitalize="none"
               autoCorrect={false}
@@ -289,7 +292,7 @@ function AdminUpdatePrompts() {
           <TextInput accessibilityLabel="Nachricht" maxLength={1000} multiline onChangeText={message => update({ message })} style={[styles.input, styles.message]} value={draft.message} />
 
           <Text style={styles.label}>Bild (optional)</Text>
-          <TextInput
+          <TextInput placeholderTextColor={colors.placeholder}
             accessibilityLabel="Bild-URL"
             autoCapitalize="none"
             autoCorrect={false}
@@ -305,7 +308,7 @@ function AdminUpdatePrompts() {
           </Text>
 
           <Text style={styles.label}>Link zum Update</Text>
-          <TextInput
+          <TextInput placeholderTextColor={colors.placeholder}
             accessibilityLabel="Update-Link"
             autoCapitalize="none"
             autoCorrect={false}
@@ -317,7 +320,7 @@ function AdminUpdatePrompts() {
             value={draft.actionUrl}
           />
           <Text style={styles.label}>Button-Beschriftung</Text>
-          <TextInput accessibilityLabel="Button-Beschriftung" maxLength={40} onChangeText={actionLabel => update({ actionLabel })} placeholder={defaultUpdateActionLabel} style={styles.input} value={draft.actionLabel} />
+          <TextInput placeholderTextColor={colors.placeholder} accessibilityLabel="Button-Beschriftung" maxLength={40} onChangeText={actionLabel => update({ actionLabel })} placeholder={defaultUpdateActionLabel} style={styles.input} value={draft.actionLabel} />
 
           <View style={styles.switchRow}>
             <View style={styles.rowCopy}>
@@ -354,6 +357,7 @@ function AdminUpdatePrompts() {
 }
 
 function Tag({ text, tone = 'default' }: { text: string; tone?: 'default' | 'danger' | 'muted' }) {
+  const styles = useStyles();
   return (
     <View style={[styles.tag, tone === 'danger' && styles.tagDanger, tone === 'muted' && styles.tagMuted]}>
       <Text style={[styles.tagText, tone === 'danger' && styles.tagTextDanger, tone === 'muted' && styles.tagTextMuted]}>{text}</Text>
@@ -367,6 +371,8 @@ function IconButton({ label, icon, disabled, onPress }: {
   disabled?: boolean;
   onPress: () => void;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityLabel={label}
@@ -374,7 +380,7 @@ function IconButton({ label, icon, disabled, onPress }: {
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.iconButton, (pressed || disabled) && styles.disabled]}>
-      <Feather color="#2e6b4b" name={icon} size={18} />
+      <Feather color={colors.ink('#2e6b4b')} name={icon} size={18} />
     </Pressable>
   );
 }
@@ -384,6 +390,7 @@ function ChoiceRow<T extends string>({ choices, selected, onSelect }: {
   selected: T;
   onSelect: (value: T) => void;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.choices}>
       {choices.map(({ value, label }) => (
@@ -400,41 +407,41 @@ function ChoiceRow<T extends string>({ choices, selected, onSelect }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   content: { alignSelf: 'center', width: '100%', maxWidth: 660, gap: 14, padding: 20, paddingBottom: 40 },
-  title: { color: '#1e2a1e', fontSize: 28, fontWeight: '700' },
-  card: { gap: 10, padding: 16, borderRadius: 18, backgroundColor: '#ffffff' },
-  heading: { color: '#1e2a1e', fontSize: 18, fontWeight: '700' },
-  label: { color: '#1e2a1e', fontWeight: '700' },
-  copy: { color: '#445244', lineHeight: 20 },
-  meta: { color: '#5d6b5d', fontSize: 13, lineHeight: 18 },
-  match: { color: '#2e6b4b', fontSize: 13, fontWeight: '700' },
-  error: { color: '#9b3024', fontSize: 13, lineHeight: 18 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#e3e8e3' },
-  rowSelected: { borderColor: '#2e6b4b', backgroundColor: '#f3f8f4' },
+  title: { color: colors.ink('#1e2a1e'), fontSize: 28, fontWeight: '700' },
+  card: { gap: 10, padding: 16, borderRadius: 18, backgroundColor: colors.fill('#ffffff') },
+  heading: { color: colors.ink('#1e2a1e'), fontSize: 18, fontWeight: '700' },
+  label: { color: colors.ink('#1e2a1e'), fontWeight: '700' },
+  copy: { color: colors.ink('#445244'), lineHeight: 20 },
+  meta: { color: colors.ink('#5d6b5d'), fontSize: 13, lineHeight: 18 },
+  match: { color: colors.ink('#2e6b4b'), fontSize: 13, fontWeight: '700' },
+  error: { color: colors.ink('#9b3024'), fontSize: 13, lineHeight: 18 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.line('#e3e8e3') },
+  rowSelected: { borderColor: colors.line('#2e6b4b'), backgroundColor: colors.fill('#f3f8f4') },
   rowCopy: { flex: 1, gap: 4 },
   rowActions: { flexDirection: 'row', gap: 4 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  tag: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: '#e5f1e7' },
-  tagDanger: { backgroundColor: '#fbe9e4' },
-  tagMuted: { backgroundColor: '#eceeec' },
-  tagText: { color: '#2e6b4b', fontSize: 12, fontWeight: '700' },
-  tagTextDanger: { color: '#9b3024' },
-  tagTextMuted: { color: '#5d6b5d' },
+  tag: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: colors.fill('#e5f1e7') },
+  tagDanger: { backgroundColor: colors.fill('#fbe9e4') },
+  tagMuted: { backgroundColor: colors.fill('#eceeec') },
+  tagText: { color: colors.ink('#2e6b4b'), fontSize: 12, fontWeight: '700' },
+  tagTextDanger: { color: colors.ink('#9b3024') },
+  tagTextMuted: { color: colors.ink('#5d6b5d') },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: '#d6dfd6', borderRadius: 20, paddingHorizontal: 12 },
-  choiceActive: { backgroundColor: '#e5f1e7', borderColor: '#2e6b4b' },
-  input: { minHeight: 44, borderWidth: 1, borderColor: '#d6dfd6', borderRadius: 12, padding: 10, color: '#1e2a1e' },
-  inputError: { borderColor: '#9b3024' },
+  choice: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.line('#d6dfd6'), borderRadius: 20, paddingHorizontal: 12 },
+  choiceActive: { backgroundColor: colors.fill('#e5f1e7'), borderColor: colors.line('#2e6b4b') },
+  input: { minHeight: 44, borderWidth: 1, borderColor: colors.line('#d6dfd6'), borderRadius: 12, padding: 10, color: colors.ink('#1e2a1e') },
+  inputError: { borderColor: colors.line('#9b3024') },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   inlineInput: { flex: 1 },
   message: { minHeight: 110, textAlignVertical: 'top' },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   previewFrame: { alignItems: 'center', padding: 16, borderRadius: 16, backgroundColor: 'rgba(20, 30, 20, 0.62)' },
-  button: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: '#2e6b4b', padding: 10 },
-  outline: { backgroundColor: '#f0f5f0' },
+  button: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.fill('#2e6b4b'), padding: 10 },
+  outline: { backgroundColor: colors.fill('#f0f5f0') },
   disabled: { opacity: 0.5 },
-  primaryText: { color: '#ffffff', fontWeight: '700' },
-  linkText: { color: '#2e6b4b', fontWeight: '700' },
-});
+  primaryText: { color: colors.ink('#ffffff'), fontWeight: '700' },
+  linkText: { color: colors.ink('#2e6b4b'), fontWeight: '700' },
+}));

@@ -1,9 +1,9 @@
 import Feather from '@expo/vector-icons/Feather';
 import React from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 
 import MapView, { Marker, type Region } from '@/components/maps/map-primitives';
-import { BuddyColors } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import type { Stampbox } from '@/lib/api';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
 import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
@@ -18,10 +18,12 @@ const MARKER_ANCHOR = { x: 0.5, y: 1 };
 export function StampBookletMap({ stamps, isOffline, onStampPress }: {
   stamps: Stampbox[]; isOffline: boolean; onStampPress: (stampId: string) => void;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   if (isOffline || isPreviewMapBlocked) {
     return (
       <View style={styles.unavailable}>
-        <Feather color={BuddyColors.icon} name={isOffline ? 'wifi-off' : 'map'} size={22} />
+        <Feather color={colors.buddy.icon} name={isOffline ? 'wifi-off' : 'map'} size={22} />
         <Text style={styles.hint}>
           {isOffline ? 'Die Karte dieses Hefts ist offline nicht verfügbar. Die Liste zeigt alle Stempel.'
             : 'Die Karte ist in dieser App-Version nicht verfügbar.'}
@@ -57,8 +59,8 @@ export function StampBookletMap({ stamps, isOffline, onStampPress }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   map: { width: '100%', height: '100%' },
-  unavailable: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, backgroundColor: BuddyColors.input },
-  hint: { color: BuddyColors.hint, fontSize: 14, lineHeight: 20, textAlign: 'center' },
-});
+  unavailable: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, backgroundColor: colors.buddy.input },
+  hint: { color: colors.buddy.hint, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+}));

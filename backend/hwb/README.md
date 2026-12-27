@@ -382,6 +382,14 @@ Speichern über die bestehende Touren-API.
 
 - Authentication (createdBy) https://community.sap.com/t5/technology-blogs-by-members/cap-demystify-user-authentication/ba-p/13488676
 
+## Supabase database TLS
+
+The production profile in `.cdsrc.json` trusts the public Supabase Root 2021 CA
+for PostgreSQL only. Before it expires on 2031-04-26 or when changing poolers,
+refresh `credentials.ssl.ca` from the project's [Database Settings](https://supabase.com/docs/guides/platform/ssl-enforcement).
+Verify the chain and hostname with the new CA before deployment. The container
+check requires at least 30 days of remaining validity.
+
 ## Roles and Supabase Auth
 
 Only server-controlled `app_metadata.roles` grants `admin`/`moderator`.

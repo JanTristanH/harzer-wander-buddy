@@ -1,5 +1,34 @@
 # Changelog
 
+## [2.11.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.10.0...app-v2.11.0) (2026-12-27)
+
+
+### Features
+
+* **app:** Beim Heftscan keine Startnummer mehr abfragen ([#545](https://github.com/JanTristanH/harzer-wander-buddy/issues/545)) ([d1fbf00](https://github.com/JanTristanH/harzer-wander-buddy/commit/d1fbf005642bc228c94616f64e36afd89147f044))
+* **app:** Beim Heftscan zeigen, was gerade passiert ([#537](https://github.com/JanTristanH/harzer-wander-buddy/issues/537)) ([4b44fdd](https://github.com/JanTristanH/harzer-wander-buddy/commit/4b44fddeac70a955b7050643efdfac4d15eb3b43))
+* **app:** Dunkle Farben für Adminseiten vorbereiten ([#532](https://github.com/JanTristanH/harzer-wander-buddy/issues/532)) ([bc94d9d](https://github.com/JanTristanH/harzer-wander-buddy/commit/bc94d9d73acbce73443c6020624f7cdc4b441105))
+* **app:** Dunkle Farben für Anmeldung, Onboarding und Heftscan vorbereiten ([#531](https://github.com/JanTristanH/harzer-wander-buddy/issues/531)) ([0277bc1](https://github.com/JanTristanH/harzer-wander-buddy/commit/0277bc1510c29432f137db51deb91f5224757ae4))
+* **app:** Dunkle Farben für Profil, Freunde und Abzeichen vorbereiten ([#529](https://github.com/JanTristanH/harzer-wander-buddy/issues/529)) ([7da0f83](https://github.com/JanTristanH/harzer-wander-buddy/commit/7da0f83faae5079dd49f81d013a791f441bba87d))
+* **app:** Dunkle Farben für Touren und Karte vorbereiten ([#530](https://github.com/JanTristanH/harzer-wander-buddy/issues/530)) ([f1e8d92](https://github.com/JanTristanH/harzer-wander-buddy/commit/f1e8d92eaa4c7b90b156dada445f2eeb117c8a42))
+* **app:** Häkchen nach dem Stempeln zum neuen Besuch fliegen lassen ([#540](https://github.com/JanTristanH/harzer-wander-buddy/issues/540)) ([f5ed634](https://github.com/JanTristanH/harzer-wander-buddy/commit/f5ed6341a0d584b70c1f7d6474fbf7722b4b2a29))
+* **app:** Liquid Glass für Navigation und Kartensteuerung auf iOS nutzen ([#539](https://github.com/JanTristanH/harzer-wander-buddy/issues/539)) ([1ead476](https://github.com/JanTristanH/harzer-wander-buddy/commit/1ead476bfea44ac7502d38f4f626fbe4b4d9b309))
+* **app:** Navigation und Karte an das iPhone Duo anpassen ([#544](https://github.com/JanTristanH/harzer-wander-buddy/issues/544)) ([9a590ec](https://github.com/JanTristanH/harzer-wander-buddy/commit/9a590ec2cb45ac5bbb694c7370b7b557e80d8661))
+* **app:** Neue Abzeichen nach dem Heftscan melden ([#541](https://github.com/JanTristanH/harzer-wander-buddy/issues/541)) ([bde06de](https://github.com/JanTristanH/harzer-wander-buddy/commit/bde06de90d319cb63c855cf03ac49f46149b9b6a))
+* **app:** Stempeln, neue Abzeichen und Fehler spürbar machen ([#543](https://github.com/JanTristanH/harzer-wander-buddy/issues/543)) ([060660b](https://github.com/JanTristanH/harzer-wander-buddy/commit/060660b95668eb1a2d833fb4b9784ab4cdf7bf01))
+* **app:** Zwischen hellem und dunklem Design wählen ([#536](https://github.com/JanTristanH/harzer-wander-buddy/issues/536)) ([4627368](https://github.com/JanTristanH/harzer-wander-buddy/commit/4627368103b8cf0eb8f00a79fa40b0071cd5df10))
+
+
+### Bug Fixes
+
+* **app:** Besuche nach einem Wechsel des Stempelhefts zuverlässig übertragen ([#538](https://github.com/JanTristanH/harzer-wander-buddy/issues/538)) ([a6fe474](https://github.com/JanTristanH/harzer-wander-buddy/commit/a6fe474e1eb792b09b142942014508c06b5b52a6))
+* **app:** Sitzungen, Offline-Daten und Datenbankverbindung absichern ([#542](https://github.com/JanTristanH/harzer-wander-buddy/issues/542)) ([b7d0fa6](https://github.com/JanTristanH/harzer-wander-buddy/commit/b7d0fa685e9b3d878b3123f94b33f1e5c378ab59))
+
+
+### Performance Improvements
+
+* **app:** Parkplatzvorschläge bei der Tourenplanung schneller berechnen ([#546](https://github.com/JanTristanH/harzer-wander-buddy/issues/546)) ([1afae4f](https://github.com/JanTristanH/harzer-wander-buddy/commit/1afae4f506bf763624e460d5c8317d167a3423a7))
+
 ## [2.10.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.9.0...app-v2.10.0) (2026-12-26)
 
 

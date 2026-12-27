@@ -1,9 +1,10 @@
+import { themedStyles } from '@/hooks/use-theme';
 import { DialogCard } from '@/components/ui/motion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
 import { nativeApplicationVersion } from 'expo-application';
 import { useEffect, useState } from 'react';
-import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { fetchAppAnnouncement } from '@/lib/api';
 import { androidStoreUrl, appAnnouncementKey, appliesToApp, type AppAnnouncement } from '@/lib/app-announcement';
@@ -57,6 +58,7 @@ function AnnouncementDialog({ announcement, onDismiss }: {
   announcement: AppAnnouncement;
   onDismiss: () => void;
 }) {
+  const styles = useStyles();
   const [linkFailed, setLinkFailed] = useState(false);
   const required = announcement.mode === 'required';
   const storeUrl = announcement.mode === 'info'
@@ -109,16 +111,16 @@ function AnnouncementDialog({ announcement, onDismiss }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   backdrop: { flex: 1, backgroundColor: 'rgba(20, 30, 20, 0.58)', padding: 24 },
   scroll: { flex: 1 },
   center: { flexGrow: 1, justifyContent: 'center', alignItems: 'center' },
-  card: { width: '100%', maxWidth: 420, backgroundColor: '#ffffff', borderRadius: 22, padding: 24, gap: 12 },
-  title: { color: '#1e2a1e', fontSize: 22, lineHeight: 28, fontWeight: '700' },
-  body: { color: '#445244', fontSize: 16, lineHeight: 23 },
-  error: { color: '#9b3024', fontSize: 14, lineHeight: 20 },
-  primary: { alignItems: 'center', justifyContent: 'center', minHeight: 44, padding: 10, borderRadius: 22, backgroundColor: '#2e6b4b' },
-  primaryText: { color: '#ffffff', fontWeight: '700' },
+  card: { width: '100%', maxWidth: 420, backgroundColor: colors.fill('#ffffff'), borderRadius: 22, padding: 24, gap: 12 },
+  title: { color: colors.ink('#1e2a1e'), fontSize: 22, lineHeight: 28, fontWeight: '700' },
+  body: { color: colors.ink('#445244'), fontSize: 16, lineHeight: 23 },
+  error: { color: colors.ink('#9b3024'), fontSize: 14, lineHeight: 20 },
+  primary: { alignItems: 'center', justifyContent: 'center', minHeight: 44, padding: 10, borderRadius: 22, backgroundColor: colors.fill('#2e6b4b') },
+  primaryText: { color: colors.ink('#ffffff'), fontWeight: '700' },
   secondary: { alignItems: 'center', justifyContent: 'center', minHeight: 44, padding: 10 },
-  secondaryText: { color: '#2e6b4b', fontWeight: '700' },
-});
+  secondaryText: { color: colors.ink('#2e6b4b'), fontWeight: '700' },
+}));

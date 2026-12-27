@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { PageButton } from '@/components/page-shell';
 import { StampImage } from '@/components/stamp-image';
-import { BuddyColors } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import {
   createStampPhotoDraft,
@@ -24,6 +24,8 @@ type Props = {
 
 /** Ordered list of own photos. The first entry is the title photo. */
 export function AdminStampPhotosEditor({ drafts, onChange, accessToken, disabled = false, supportsGallery = true }: Props) {
+  const colors = useTheme();
+  const styles = useStyles();
   const update = (key: string, change: Partial<StampPhotoDraft>) =>
     onChange(drafts.map((draft) => (draft.key === key ? { ...draft, ...change } : draft)));
 
@@ -53,7 +55,7 @@ export function AdminStampPhotosEditor({ drafts, onChange, accessToken, disabled
                     source={buildAuthenticatedImageSource(url, accessToken, { width: 256 })}
                     style={StyleSheet.absoluteFill}
                   />
-                ) : <Feather color={BuddyColors.icon} name="image" size={20} />}
+                ) : <Feather color={colors.buddy.icon} name="image" size={20} />}
               </View>
               <Text style={styles.photoName}>{name}</Text>
               <IconAction disabled={disabled || index === 0} icon="arrow-up" label={`${name} nach vorne`}
@@ -73,7 +75,7 @@ export function AdminStampPhotosEditor({ drafts, onChange, accessToken, disabled
               keyboardType="url"
               onChangeText={(value) => update(draft.key, { url: value })}
               placeholder="https://..."
-              placeholderTextColor={BuddyColors.placeholder}
+              placeholderTextColor={colors.buddy.placeholder}
               style={styles.input}
               value={draft.url}
             />
@@ -85,7 +87,7 @@ export function AdminStampPhotosEditor({ drafts, onChange, accessToken, disabled
               multiline
               onChangeText={(value) => update(draft.key, { caption: value })}
               placeholder="z. B. Motiv und Bildnachweis"
-              placeholderTextColor={BuddyColors.placeholder}
+              placeholderTextColor={colors.buddy.placeholder}
               style={[styles.input, styles.caption]}
               textAlignVertical="top"
               value={draft.caption}
@@ -125,6 +127,8 @@ function IconAction({ icon, label, onPress, disabled, danger = false }: {
   disabled: boolean;
   danger?: boolean;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityLabel={label}
@@ -133,17 +137,17 @@ function IconAction({ icon, label, onPress, disabled, danger = false }: {
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.iconAction, disabled && styles.disabled, pressed && styles.pressed]}>
-      <Feather color={danger ? BuddyColors.error : BuddyColors.icon} name={icon} size={20} />
+      <Feather color={danger ? colors.buddy.error : colors.buddy.icon} name={icon} size={20} />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  card: { borderRadius: 18, backgroundColor: '#ffffff', padding: 14, gap: 12 },
-  title: { color: BuddyColors.titleText, fontSize: 16, lineHeight: 20, fontWeight: '700' },
-  hint: { color: BuddyColors.hint, fontSize: 13, lineHeight: 20 },
-  photo: { borderRadius: 16, borderWidth: 1, borderColor: BuddyColors.border, padding: 12, gap: 8 },
-  titlePhoto: { borderColor: BuddyColors.accent, backgroundColor: BuddyColors.selected },
+const useStyles = themedStyles((colors) => ({
+  card: { borderRadius: 18, backgroundColor: colors.fill('#ffffff'), padding: 14, gap: 12 },
+  title: { color: colors.buddy.titleText, fontSize: 16, lineHeight: 20, fontWeight: '700' },
+  hint: { color: colors.buddy.hint, fontSize: 13, lineHeight: 20 },
+  photo: { borderRadius: 16, borderWidth: 1, borderColor: colors.buddy.border, padding: 12, gap: 8 },
+  titlePhoto: { borderColor: colors.buddy.accent, backgroundColor: colors.buddy.selected },
   photoHeader: { flexDirection: 'row', alignItems: 'center' },
   preview: {
     width: 64,
@@ -152,23 +156,23 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: BuddyColors.illustration,
+    backgroundColor: colors.buddy.illustration,
   },
-  photoName: { flex: 1, marginLeft: 12, color: BuddyColors.titleText, fontSize: 15, fontWeight: '700' },
+  photoName: { flex: 1, marginLeft: 12, color: colors.buddy.titleText, fontSize: 15, fontWeight: '700' },
   iconAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.3 },
   pressed: { opacity: 0.7 },
-  label: { color: BuddyColors.onSecondary, fontSize: 13, fontWeight: '600' },
+  label: { color: colors.buddy.onSecondary, fontSize: 13, fontWeight: '600' },
   input: {
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: BuddyColors.inputBorderStrong,
-    backgroundColor: '#ffffff',
+    borderColor: colors.buddy.inputBorderStrong,
+    backgroundColor: colors.fill('#ffffff'),
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: BuddyColors.titleText,
+    color: colors.buddy.titleText,
     fontSize: 14,
   },
   caption: { minHeight: 64 },
-});
+}));

@@ -2,17 +2,17 @@ import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import React from 'react';
 import {
   ActivityIndicator,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { BackButton, BuddyBackground, useBuddyBack } from '@/components/page-shell';
 import { MotionButton } from '@/components/ui/motion';
-import { BuddyColors, Fonts } from '@/constants/theme';
+import { Fonts } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import type { BadgeEntry } from '@/lib/badge-types';
 
-export const badgeStyles = StyleSheet.create({
+export const useBadgeStyles = themedStyles((colors) => ({
   page: { flex: 1 },
   content: {
     paddingHorizontal: 28,
@@ -34,7 +34,7 @@ export const badgeStyles = StyleSheet.create({
     alignSelf: 'center',
   },
   eyebrow: {
-    color: BuddyColors.eyebrow,
+    color: colors.buddy.eyebrow,
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 2,
@@ -44,16 +44,16 @@ export const badgeStyles = StyleSheet.create({
     fontSize: 28,
     lineHeight: 34,
     fontFamily: Fonts.serif,
-    color: BuddyColors.titleText,
+    color: colors.buddy.titleText,
   },
   heading: {
     fontSize: 18,
     lineHeight: 24,
     fontWeight: '700',
-    color: BuddyColors.titleText,
+    color: colors.buddy.titleText,
   },
-  text: { fontSize: 15, lineHeight: 23, color: BuddyColors.body },
-  card: { padding: 20, borderRadius: 24, backgroundColor: BuddyColors.card, gap: 16 },
+  text: { fontSize: 15, lineHeight: 23, color: colors.buddy.body },
+  card: { padding: 20, borderRadius: 24, backgroundColor: colors.buddy.card, gap: 16 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -65,41 +65,41 @@ export const badgeStyles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 12,
     borderRadius: 18,
-    backgroundColor: BuddyColors.primary,
+    backgroundColor: colors.buddy.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   buttonText: {
-    color: BuddyColors.onPrimary,
+    color: colors.buddy.onPrimary,
     fontWeight: '700',
     fontSize: 14,
     lineHeight: 18,
     textAlign: 'center',
   },
-  secondary: { backgroundColor: BuddyColors.secondary },
-  secondaryText: { color: BuddyColors.onSecondary, fontWeight: '600' },
+  secondary: { backgroundColor: colors.buddy.secondary },
+  secondaryText: { color: colors.buddy.onSecondary, fontWeight: '600' },
   chip: {
     borderRadius: 18,
-    backgroundColor: BuddyColors.tile,
+    backgroundColor: colors.buddy.tile,
     borderWidth: 2,
-    borderColor: BuddyColors.border,
+    borderColor: colors.buddy.border,
     paddingHorizontal: 16,
     paddingVertical: 12,
     minHeight: 44,
   },
-  selected: { backgroundColor: BuddyColors.selected, borderColor: BuddyColors.accent },
+  selected: { backgroundColor: colors.buddy.selected, borderColor: colors.buddy.accent },
   status: {
     alignSelf: 'center',
     borderRadius: 20,
-    backgroundColor: BuddyColors.selected,
+    backgroundColor: colors.buddy.selected,
     paddingHorizontal: 14,
     paddingVertical: 7,
   },
-  mutedStatus: { backgroundColor: '#EBEEE5' },
-  notice: { backgroundColor: BuddyColors.secondary, padding: 14, borderRadius: 16, color: BuddyColors.onSecondary },
+  mutedStatus: { backgroundColor: colors.fill('#ebeee5') },
+  notice: { backgroundColor: colors.buddy.secondary, padding: 14, borderRadius: 16, color: colors.buddy.onSecondary },
   divider: {
     borderBottomWidth: 1,
-    borderBottomColor: BuddyColors.border,
+    borderBottomColor: colors.buddy.border,
     paddingVertical: 10,
   },
   center: { alignItems: 'center', gap: 14 },
@@ -107,10 +107,10 @@ export const badgeStyles = StyleSheet.create({
     paddingHorizontal: 28,
     paddingTop: 12,
     paddingBottom: 16,
-    backgroundColor: '#F3EFE6',
+    backgroundColor: colors.fill('#f3efe6'),
   },
   footerInner: { maxWidth: 594, width: '100%', alignSelf: 'center', gap: 10 },
-});
+}));
 export function BadgeButton({
   children,
   onPress,
@@ -122,6 +122,7 @@ export function BadgeButton({
   secondary?: boolean;
   disabled?: boolean;
 }) {
+  const badgeStyles = useBadgeStyles();
   return (
     <MotionButton
       accessibilityRole="button"
@@ -148,6 +149,7 @@ export function BadgePage({
   children,
   footer,
 }: React.PropsWithChildren<{ title: string; eyebrow?: string; footer?: React.ReactNode }>) {
+  const badgeStyles = useBadgeStyles();
   const goBack = useBuddyBack('/(tabs)/profile');
   const { isOffline } = useAuth();
   return (
@@ -187,6 +189,8 @@ export function BadgeLoadState({
   retry: () => void;
   loadingText?: string;
 }) {
+  const badgeStyles = useBadgeStyles();
+  const colors = useTheme();
   const { isOffline } = useAuth();
   return (
     <View style={badgeStyles.card}>
@@ -204,7 +208,7 @@ export function BadgeLoadState({
         </>
       ) : (
         <>
-          <ActivityIndicator color={BuddyColors.icon} />
+          <ActivityIndicator color={colors.buddy.icon} />
           <Text style={badgeStyles.text}>{loadingText}</Text>
         </>
       )}
@@ -218,6 +222,8 @@ export function BadgeProgress({
   entry: BadgeEntry;
   compact?: boolean;
 }) {
+  const badgeStyles = useBadgeStyles();
+  const colors = useTheme();
   return (
     <View style={{ gap: 10 }}>
       {entry.progress.map((progress) => (
@@ -240,7 +246,7 @@ export function BadgeProgress({
           <View
             style={{
               height: 7,
-              backgroundColor: '#DCE1D4',
+              backgroundColor: colors.fill('#dce1d4'),
               borderRadius: 5,
               overflow: 'hidden',
             }}
@@ -249,7 +255,7 @@ export function BadgeProgress({
               style={{
                 height: 7,
                 width: `${Math.min(100, (progress.current / progress.total) * 100)}%`,
-                backgroundColor: BuddyColors.accent,
+                backgroundColor: colors.buddy.accent,
               }}
             />
           </View>

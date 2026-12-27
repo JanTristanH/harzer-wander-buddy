@@ -94,14 +94,17 @@ function match(patch: Patch, template: Patch, x0: number, x1: number, y0: number
   return best;
 }
 
-function samplePatch(light: PhotoLight, corners: Point[], field: number, scale: number): Patch {
+// With `word`, the expected position of the word, only the pixels compared around it are filled in.
+function samplePatch(light: PhotoLight, corners: Point[], field: number, scale: number, word?: { x: number; y: number }): Patch {
   const project = pageProjection(corners);
   const size = fieldWidth * scale;
   const width = Math.round(labelArea.width * size);
   const height = Math.round(labelArea.height * size);
   const data = new Float32Array(width * height);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
+  const [x0, x1] = word ? [Math.max(0, word.x - 4), Math.min(width, word.x + numberStart + 42)] : [0, width];
+  const [y0, y1] = word ? [Math.max(0, word.y - 5), Math.min(height, word.y + glyphs.height + 5)] : [0, height];
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
       const p = project((field % columns + labelArea.left + x / size) / columns,
         (Math.floor(field / columns) + labelArea.top + y / size) / rows);
       data[y * width + x] = light(p.x, p.y);
@@ -121,9 +124,9 @@ function readLabel(light: PhotoLight, corners: Point[], field: number) {
   let label = { score: -1, x: 0, y: 0, patch: null as Patch | null };
   for (const fine of fineScales) {
     const scale = found.scale * fine;
-    const patch = samplePatch(light, corners, field, scale);
     const x = Math.round(found.x * 2 * fine);
     const y = Math.round(found.y * 2 * fine);
+    const patch = samplePatch(light, corners, field, scale, { x, y });
     const at = match(patch, word, x - 3, x + 3, y - 3, y + 3);
     if (at.score > label.score) label = { ...at, patch };
   }
@@ -136,10 +139,12 @@ function readLabel(light: PhotoLight, corners: Point[], field: number) {
 /**
  * First number of the photographed page or spread, or null if the labels do not clearly say so.
  * `sides` are the pages from left to right; `loadLight` gives the photo around the label of a field.
+ * `onField` hears the count of each field before it is read and can stop the reading by throwing.
  */
 export async function readFirstNumber(
   sides: { corners: Point[]; ink: boolean[] }[],
-  loadLight: (side: number, field: number) => Promise<PhotoLight>
+  loadLight: (side: number, field: number) => Promise<PhotoLight>,
+  onField?: (count: number) => void
 ) {
   // Free fields first, because stamps and dates often cover the label, and all sides in turn.
   const fields = sides.flatMap(({ ink }, side) => ink.map((marked, field) => ({ side, field, marked })))
@@ -147,7 +152,8 @@ export async function readFirstNumber(
     .slice(0, maxLabels);
   const totals = pageStarts.map(() => 0);
   let labels = 0;
-  for (const { side, field } of fields) {
+  for (const [i, { side, field }] of fields.entries()) {
+    onField?.(i + 1);
     const scores = readLabel(await loadLight(side, field), sides[side].corners, field);
     if (!scores) continue;
     labels++;

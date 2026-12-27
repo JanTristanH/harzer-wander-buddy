@@ -5,6 +5,11 @@ import { GroupSelector } from '@/components/group-selector';
 import { CompanionBookletCard } from '@/components/more-booklets-entry';
 import type { HikingGroupMember } from '@/lib/hiking-group';
 
+const mockBackground = jest.fn(() => null);
+jest.mock('@/components/control-glass', () => ({
+  useControlGlass: () => ({ enabled: true, style: { backgroundColor: 'transparent' }, background: mockBackground }),
+}));
+
 const mockPush = jest.fn();
 const mockCreate = jest.fn();
 const mockAddFriend = jest.fn();
@@ -49,6 +54,14 @@ beforeEach(() => {
 });
 
 describe('group selection', () => {
+  it('only replaces the group button fill when the map opts in', async () => {
+    const view = await render(<GroupSelector />);
+    expect(mockBackground).not.toHaveBeenCalled();
+    await view.rerender(<GroupSelector glassBackground />);
+    expect(mockBackground).toHaveBeenCalledWith(999);
+    expect(screen.getByTestId('group-selector-button')).toHaveStyle({ backgroundColor: 'transparent' });
+  });
+
   it('selects a new booklet and keeps the members chosen before', async () => {
     await render(<GroupSelector />);
     await fireEvent.press(screen.getByTestId('group-selector-button'));

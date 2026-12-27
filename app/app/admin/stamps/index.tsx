@@ -1,3 +1,4 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
@@ -5,7 +6,6 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -29,6 +29,8 @@ function normalizeSearchValue(value: unknown) {
 }
 
 export default function AdminStampListScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [validToFilter, setValidToFilter] = useState<AdminValidToFilter>('validToday');
@@ -69,18 +71,18 @@ export default function AdminStampListScreen() {
           <Pressable
             onPress={() => router.push('/admin/stamps/new' as never)}
             style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
-            <Feather color="#f5f3ee" name="plus" size={15} />
+            <Feather color={colors.ink('#f5f3ee')} name="plus" size={15} />
             <Text style={styles.primaryButtonLabel}>Neue Stempelstelle</Text>
           </Pressable>
 
           <View style={styles.searchWrap}>
-            <Feather color="#6b7a6b" name="search" size={14} />
+            <Feather color={colors.ink('#6b7a6b')} name="search" size={14} />
             <ClearableSearchInput
               autoCapitalize="none"
               autoCorrect={false}
               onChangeText={setQuery}
               placeholder="Nach Nummer, Titel oder Beschreibung suchen"
-              placeholderTextColor="#6b7a6b"
+              placeholderTextColor={colors.ink('#6b7a6b')}
               style={styles.searchInput}
               value={query}
             />
@@ -144,7 +146,7 @@ export default function AdminStampListScreen() {
                     })();
                   }}
                   refreshing={isPullRefreshing}
-                  tintColor="#2e6b4b"
+                  tintColor={colors.ink('#2e6b4b')}
                 />
               }
               renderItem={({ index, item }) => (
@@ -189,7 +191,7 @@ export default function AdminStampListScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   content: {
     flex: 1,
     paddingHorizontal: 20,
@@ -206,28 +208,28 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   title: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 27,
     lineHeight: 33,
     fontWeight: '700',
     fontFamily: 'serif',
   },
   subtitle: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 13,
     lineHeight: 18,
   },
   primaryButton: {
     minHeight: 46,
     borderRadius: 999,
-    backgroundColor: '#2e6b4b',
+    backgroundColor: colors.fill('#2e6b4b'),
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
     gap: 8,
   },
   primaryButtonLabel: {
-    color: '#f5f3ee',
+    color: colors.ink('#f5f3ee'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '700',
@@ -237,7 +239,7 @@ const styles = StyleSheet.create({
   searchWrap: {
     minHeight: 44,
     borderRadius: 14,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -245,7 +247,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 14,
     lineHeight: 20,
     paddingVertical: 10,
@@ -257,22 +259,22 @@ const styles = StyleSheet.create({
   filterChip: {
     minHeight: 34,
     borderRadius: 999,
-    backgroundColor: '#e7e2d8',
+    backgroundColor: colors.fill('#e7e2d8'),
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   filterChipActive: {
-    backgroundColor: '#2e6b4b',
+    backgroundColor: colors.fill('#2e6b4b'),
   },
   filterChipLabel: {
-    color: '#6b7a6b',
+    color: colors.ink('#6b7a6b'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '700',
   },
   filterChipLabelActive: {
-    color: '#f5f3ee',
+    color: colors.ink('#f5f3ee'),
   },
   listContent: {
     paddingBottom: 180,
@@ -282,46 +284,46 @@ const styles = StyleSheet.create({
     opacity: 0.84,
   },
   refreshHint: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 12,
     lineHeight: 16,
   },
   errorCard: {
     borderRadius: 16,
-    backgroundColor: '#f8ebe8',
+    backgroundColor: colors.fill('#f8ebe8'),
     borderWidth: 1,
-    borderColor: '#e3c8c2',
+    borderColor: colors.line('#e3c8c2'),
     paddingHorizontal: 12,
     paddingVertical: 12,
     gap: 6,
   },
   errorTitle: {
-    color: '#6d2f2a',
+    color: colors.ink('#6d2f2a'),
     fontSize: 15,
     lineHeight: 20,
     fontWeight: '700',
   },
   errorBody: {
-    color: '#8a4a42',
+    color: colors.ink('#8a4a42'),
     fontSize: 13,
     lineHeight: 18,
   },
   emptyCard: {
     marginTop: 8,
     borderRadius: 16,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     paddingHorizontal: 14,
     paddingVertical: 14,
     gap: 6,
   },
   emptyTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 15,
     lineHeight: 20,
     fontWeight: '700',
   },
   emptyBody: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 13,
     lineHeight: 18,
   },
@@ -329,4 +331,4 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 6,
   },
-});
+}));

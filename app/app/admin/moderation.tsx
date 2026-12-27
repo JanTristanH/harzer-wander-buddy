@@ -5,7 +5,8 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { ModerationDecisionForm, ModerationDecisionList, RestrictedProfileList } from '@/components/moderation-decision';
 import { PageButton, PageCard, PageShell } from '@/components/page-shell';
-import { BuddyColors, Fonts } from '@/constants/theme';
+import { Fonts } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useAuth, useAdminAccess } from '@/lib/auth';
 import {
   closeReport,
@@ -28,6 +29,7 @@ type Report = Awaited<ReturnType<typeof fetchContentReports>>[number];
 type LoadState = 'loading' | 'loaded' | 'failed';
 
 export default function ModerationScreen() {
+  const styles = useStyles();
   const { getValidAccessToken, isOffline } = useAuth();
   const { isAdmin } = useAdminAccess();
   const [pictures, setPictures] = useState<PendingProfilePicture[]>([]);
@@ -162,6 +164,8 @@ function PicturePreview({ entry, disabled, rejecting, onApprove, onReject, child
   onApprove: () => void;
   onReject: () => void;
 }>) {
+  const colors = useTheme();
+  const styles = useStyles();
   const { accessToken } = useAuth();
   const [state, setState] = useState<LoadState>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -179,7 +183,7 @@ function PicturePreview({ entry, disabled, rejecting, onApprove, onReject, child
           onLoad={() => setState('loaded')}
           onError={() => setState('failed')}
         />
-        {state === 'loading' ? <ActivityIndicator color={BuddyColors.icon} /> : null}
+        {state === 'loading' ? <ActivityIndicator color={colors.buddy.icon} /> : null}
         {state === 'failed' ? (
           <Text accessibilityRole="alert" style={styles.error}>
             Das Bild konnte nicht geladen werden. Ohne geprüftes Bild ist keine Freigabe möglich.
@@ -207,19 +211,19 @@ function PicturePreview({ entry, disabled, rejecting, onApprove, onReject, child
   );
 }
 
-const styles = StyleSheet.create({
-  section: { fontFamily: Fonts.serif, fontSize: 22, lineHeight: 28, color: BuddyColors.titleText, marginTop: 8 },
+const useStyles = themedStyles((colors) => ({
+  section: { fontFamily: Fonts.serif, fontSize: 22, lineHeight: 28, color: colors.buddy.titleText, marginTop: 8 },
   card: { gap: 12 },
   preview: {
     aspectRatio: 1, width: '100%', maxWidth: 360, alignSelf: 'center', borderRadius: 16, overflow: 'hidden',
-    backgroundColor: BuddyColors.illustration, alignItems: 'center', justifyContent: 'center', padding: 16,
+    backgroundColor: colors.buddy.illustration, alignItems: 'center', justifyContent: 'center', padding: 16,
   },
-  cardTitle: { fontSize: 16, lineHeight: 20, fontWeight: '700', color: BuddyColors.titleText },
-  body: { fontSize: 15, lineHeight: 23, color: BuddyColors.body },
-  hint: { fontSize: 13, lineHeight: 20, color: BuddyColors.hint },
-  error: { fontSize: 14, lineHeight: 20, color: BuddyColors.error, textAlign: 'center' },
-  message: { fontSize: 14, lineHeight: 20, color: BuddyColors.titleText },
-  link: { fontSize: 14, fontWeight: '600', color: BuddyColors.link },
+  cardTitle: { fontSize: 16, lineHeight: 20, fontWeight: '700', color: colors.buddy.titleText },
+  body: { fontSize: 15, lineHeight: 23, color: colors.buddy.body },
+  hint: { fontSize: 13, lineHeight: 20, color: colors.buddy.hint },
+  error: { fontSize: 14, lineHeight: 20, color: colors.buddy.error, textAlign: 'center' },
+  message: { fontSize: 14, lineHeight: 20, color: colors.buddy.titleText },
+  link: { fontSize: 14, fontWeight: '600', color: colors.buddy.link },
   actions: { flexDirection: 'row', gap: 12 },
   action: { flex: 1 },
-});
+}));

@@ -9,7 +9,7 @@ import {
   buildTourShareUrl,
 } from "@/lib/tour-links";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { BuddyColors } from "@/constants/theme";
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { TourGpxExport } from "@/components/tour-gpx-export";
 import { GroupSelector } from "@/components/group-selector";
 import { SignInRequiredScreen } from "@/components/auth-locked-state";
@@ -22,6 +22,7 @@ import {
   useDeleteTourMutation,
 } from "@/lib/queries";
 import { useAuth, useIdTokenClaims } from "@/lib/auth";
+import { triggerHaptic } from "@/lib/haptics-preferences";
 import { useHikingGroup } from "@/lib/hiking-group";
 import { getTourCreator, normalizeUserId } from "@/lib/tour-creator";
 import { routeStops } from "@/lib/tour-automation";
@@ -35,6 +36,8 @@ export default function TourScreen({ Editor }: { Editor: React.ComponentType }) 
   );
 }
 function SavedTour({ id }: { id: string }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const { width, fontScale } = useWindowDimensions();
   const { isAuthenticated, canPerformWrites, currentUserProfile } = useAuth();
@@ -67,7 +70,7 @@ function SavedTour({ id }: { id: string }) {
       <BuddyBackground>
         <TourHeader title="Deine Tour" backLabel="Zurück zu Touren" onBack={goBack} />
         <View style={{ flex: 1, justifyContent: "center", padding: 24 }}>
-          <Text>{error ? "Tour nicht gefunden." : "Tour wird geladen …"}</Text>
+          <Text style={{ color: colors.ink('#000000') }}>{error ? "Tour nicht gefunden." : "Tour wird geladen …"}</Text>
         </View>
       </BuddyBackground>
     );
@@ -113,7 +116,7 @@ function SavedTour({ id }: { id: string }) {
       );
   };
   return (
-    <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: "#f5f3ee" }}>
+    <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: colors.fill('#f5f3ee') }}>
       <BuddyBackdrop />
       <View
         style={{ flex: 1, maxWidth: 720, width: "100%", alignSelf: "center" }}
@@ -126,7 +129,7 @@ function SavedTour({ id }: { id: string }) {
             onPress={shareTour}
             style={styles.shareButton}
           >
-            <Feather color={BuddyColors.onSecondary} name="share-2" size={14} />
+            <Feather color={colors.buddy.onSecondary} name="share-2" size={14} />
             {width >= 430 * fontScale && (
               <Text style={styles.shareLabel}>Teilen</Text>
             )}
@@ -145,7 +148,7 @@ function SavedTour({ id }: { id: string }) {
               justifyContent: "center",
             }}
           >
-            <Feather name="more-horizontal" size={22} color={BuddyColors.link} />
+            <Feather name="more-horizontal" size={22} color={colors.buddy.link} />
           </Pressable>
         </TourHeader>
         <TourExperience
@@ -185,7 +188,7 @@ function SavedTour({ id }: { id: string }) {
             accessibilityViewIsModal
             style={{
               flex: 1,
-              backgroundColor: "rgba(20,35,24,.35)",
+              backgroundColor: 'rgba(20, 35, 24, .35)',
               justifyContent: "center",
               alignItems: "center",
               padding: 24,
@@ -199,7 +202,7 @@ function SavedTour({ id }: { id: string }) {
             />
             <View
               style={{
-                backgroundColor: "#fff",
+                backgroundColor: colors.fill('#fff'),
                 padding: 24,
                 borderRadius: 24,
                 width: "100%",
@@ -208,13 +211,13 @@ function SavedTour({ id }: { id: string }) {
               }}
             >
               <Text
-                style={{ fontSize: 21, fontWeight: "700", color: "#1e2a1e" }}
+                style={{ fontSize: 21, fontWeight: "700", color: colors.ink('#1e2a1e') }}
               >
                 {confirm ? "Tour löschen?" : "Touraktionen"}
               </Text>
               {confirm ? (
                 <>
-                  <Text style={{ lineHeight: 22, color: "#596553" }}>
+                  <Text style={{ lineHeight: 22, color: colors.ink('#596553') }}>
                     „{t.name}“ wird aus deinen gespeicherten Touren entfernt.
                   </Text>
                   <Action
@@ -227,10 +230,12 @@ function SavedTour({ id }: { id: string }) {
                     danger
                     disabled={remove.isPending}
                     onPress={() => {
+                      void triggerHaptic('deleteConfirmed');
                       void remove
                         .mutateAsync()
                         .then(() => router.replace("/tours" as never))
                         .catch(() => {
+                          void triggerHaptic('error');
                           setMenu(false);
                         });
                     }}
@@ -296,7 +301,9 @@ function Action({
   danger?: boolean;
   disabled?: boolean;
 }) {
-  const color = danger ? BuddyColors.error : BuddyColors.icon;
+  const colors = useTheme();
+  const styles = useStyles();
+  const color = danger ? colors.buddy.error : colors.buddy.icon;
   return (
     <Pressable
       accessibilityLabel={accessibilityLabel ?? label}
@@ -321,19 +328,19 @@ function Action({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   shareButton: {
     minWidth: 48,
     minHeight: 48,
     paddingHorizontal: 10,
     borderRadius: 24,
-    backgroundColor: BuddyColors.secondary,
+    backgroundColor: colors.buddy.secondary,
     alignItems: "center",
     justifyContent: "center",
     flexDirection: "row",
     gap: 6,
   },
-  shareLabel: { color: BuddyColors.onSecondary, fontSize: 12, fontWeight: "700" },
+  shareLabel: { color: colors.buddy.onSecondary, fontSize: 12, fontWeight: "700" },
   action: {
     minHeight: 48,
     paddingHorizontal: 8,
@@ -341,4 +348,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
-});
+}));

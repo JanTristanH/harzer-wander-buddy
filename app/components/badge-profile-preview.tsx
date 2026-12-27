@@ -1,11 +1,10 @@
-import { BuddyColors } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import React from 'react';
 import {
   View,
   Text,
   TextInput,
   Pressable,
-  StyleSheet,
   useWindowDimensions,
 } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
@@ -35,6 +34,8 @@ export function BadgeProfilePreview({
   onFrame?: () => void;
   onAvatar?: () => void;
 }) {
+  const colors = useTheme();
+  const s = useS();
   const { width } = useWindowDimensions();
   const artSize = Math.min(96, Math.floor((width - 100) / 3) - 8);
   return (
@@ -62,7 +63,7 @@ export function BadgeProfilePreview({
         />
         {editable ? (
           <View style={s.avatarAction}>
-            <Feather name="edit-2" size={13} color="#596a4d" />
+            <Feather name="edit-2" size={13} color={colors.ink('#596a4d')} />
             <Text style={s.avatarLabel}>
               Profilbild {picture ? 'ändern' : 'wählen'}
             </Text>
@@ -74,16 +75,16 @@ export function BadgeProfilePreview({
           accessibilityRole="button"
           disabled={offline}
           onPress={onFrame}
-          style={{ paddingHorizontal: 16, paddingVertical: 12, borderRadius: 22, backgroundColor: BuddyColors.tile }}
+          style={{ paddingHorizontal: 16, paddingVertical: 12, borderRadius: 22, backgroundColor: colors.buddy.tile }}
         >
-          <Text style={{ color: BuddyColors.icon, fontWeight: '600' }}>
+          <Text style={{ color: colors.buddy.icon, fontWeight: '600' }}>
             {album.selection.frame ? 'Rahmen ändern' : 'Rahmen wählen'}
           </Text>
         </Pressable>
       ) : null}
       {editable ? (
         <View style={s.nameRow}>
-          <TextInput
+          <TextInput placeholderTextColor={colors.placeholder}
             accessibilityLabel="Anzeigename"
             placeholder="Dein Name"
             editable={!offline}
@@ -92,7 +93,7 @@ export function BadgeProfilePreview({
             onChangeText={onName}
             style={s.nameInput}
           />
-          <Feather name="edit-2" size={16} color="#788777" />
+          <Feather name="edit-2" size={16} color={colors.ink('#788777')} />
         </View>
       ) : (
         <Text style={s.name}>{name}</Text>
@@ -134,11 +135,11 @@ export function BadgeProfilePreview({
                 {entry ? (
                   <BadgeArtwork entry={entry} size={artSize} />
                 ) : (
-                  <Feather name="plus" size={27} color="#7b8972" />
+                  <Feather name="plus" size={27} color={colors.ink('#7b8972')} />
                 )}
                 {entry && onSlot ? (
                   <View style={s.pencil}>
-                    <Feather name="edit-2" size={11} color="#596a4d" />
+                    <Feather name="edit-2" size={11} color={colors.ink('#596a4d')} />
                   </View>
                 ) : null}
               </View>
@@ -157,11 +158,11 @@ export function BadgeProfilePreview({
     </View>
   );
 }
-const s = StyleSheet.create({
+const useS = themedStyles((colors) => ({
   card: {
     padding: 22,
     borderRadius: 20,
-    backgroundColor: '#fff',
+    backgroundColor: colors.fill('#fff'),
     alignItems: 'center',
     gap: 12,
   },
@@ -169,7 +170,7 @@ const s = StyleSheet.create({
     fontFamily: 'serif',
     fontWeight: '700',
     fontSize: 28,
-    color: '#20291f',
+    color: colors.ink('#20291f'),
     textAlign: 'center',
   },
   nameRow: {
@@ -183,21 +184,21 @@ const s = StyleSheet.create({
     fontFamily: 'serif',
     fontWeight: '700',
     fontSize: 27,
-    color: '#20291f',
+    color: colors.ink('#20291f'),
     textAlign: 'center',
     minWidth: 0,
     flex: 1,
     padding: 5,
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e6dc',
+    borderBottomColor: colors.line('#e2e6dc'),
   },
-  meta: { fontSize: 13, color: '#647064', textAlign: 'center' },
+  meta: { fontSize: 13, color: colors.ink('#647064'), textAlign: 'center' },
   slots: { flexDirection: 'row', width: '100%', gap: 8, marginTop: 10 },
   slot: { flex: 1, minWidth: 0, alignItems: 'center', gap: 10 },
   circle: {
     width: 84,
     borderWidth: 1,
-    borderColor: '#b7c3ac',
+    borderColor: colors.line('#b7c3ac'),
     borderRadius: 50,
     alignItems: 'center',
     justifyContent: 'center',
@@ -212,22 +213,22 @@ const s = StyleSheet.create({
   },
   avatarLabel: {
     fontSize: 12,
-    color: '#596a4d',
+    color: colors.ink('#596a4d'),
   },
   pencil: {
     position: 'absolute',
     right: 0,
     bottom: 0,
-    backgroundColor: '#fff',
+    backgroundColor: colors.fill('#fff'),
     borderWidth: 1,
-    borderColor: '#c8d1bf',
+    borderColor: colors.line('#c8d1bf'),
     width: 24,
     height: 24,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  slotLabel: { fontSize: 11, color: '#647064', textAlign: 'center' },
-  filledLabel: { fontSize: 13, fontWeight: '600', color: '#20291f' },
-  hint: { fontSize: 12, color: '#788777', textAlign: 'center', lineHeight: 18 },
-});
+  slotLabel: { fontSize: 11, color: colors.ink('#647064'), textAlign: 'center' },
+  filledLabel: { fontSize: 13, fontWeight: '600', color: colors.ink('#20291f') },
+  hint: { fontSize: 12, color: colors.ink('#788777'), textAlign: 'center', lineHeight: 18 },
+}));

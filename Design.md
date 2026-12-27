@@ -171,13 +171,17 @@ Langfristig können gemeinsame Farben, Abstände, Typografiestile und Buttonvari
 
 ## Dunkles Design
 
-Hell bleibt die Vorgabe. Das dunkle Design entsteht bereichsweise; die Auswahl „System / Hell / Dunkel“ erscheint erst, wenn alle Hauptseiten umgestellt sind.
+Im Profil unter „Einstellungen“ gibt es die Auswahl „System“, „Hell“ und „Dunkel“. Vorgabe ist „Hell“.
 
-- Farben stehen als Rollen in `app/constants/theme.ts`, jeweils mit hellem und dunklem Wert. Komponenten lesen sie über `themedStyles(({ app, buddy }) => …)` für Stile und `useTheme()` für Icons und Verläufe (`app/hooks/use-theme.ts`). Direkte Zugriffe auf `AppColors` und `BuddyColors` bleiben hell und kennzeichnen Ansichten, die noch umzustellen sind.
+- Farben stehen als Rollen in `app/constants/theme.ts`, jeweils mit hellem und dunklem Wert. Komponenten lesen sie über `themedStyles((colors) => …)` für Stile und `useTheme()` für Icons und Verläufe (`app/hooks/use-theme.ts`). `AppColors` und `BuddyColors` nicht direkt verwenden: Sie bleiben immer hell.
+- Ältere helle Einzelwerte haben ihre dunkle Entsprechung in `app/constants/dark-colors.ts`, getrennt nach Verwendung: `colors.ink()` für Text und Icons, `colors.fill()` für Flächen, `colors.line()` für Linien. Für Neues zuerst die Rollen in `colors.buddy` nehmen.
 - Dunkle Flächen sind Waldgrün statt Schwarz, Karten etwas heller als der Hintergrund. Aktionen sind hellgrün mit dunklem Text (`primary` / `onPrimary`), damit dieselbe Farbe auch als Text und Icon auf dunklen Karten lesbar ist.
-- Text auf `primary` immer mit `onPrimary` färben, nie mit festem Weiß.
+- Text auf `primary` immer mit `onPrimary` färben, nie mit festem Weiß. Jeder `Text` braucht eine Farbe, sonst ist er schwarz.
+- Auf Fotos und Verläufen gilt in beiden Designs `OnImage`. Abzeichen, Marker und Illustrationen haben feste Farben.
+- Karten mit Route und kleine Kartenausschnitte bleiben hell, damit Route und Legende erkennbar sind. Google Maps, Web- und Offline-Karten sind immer hell. Nur die große Apple-Karte wird dunkel.
+- Der Startbildschirm ist immer hell, unabhängig von System und Auswahl.
 - Neue dunkle Werte in die Kontrastprüfung in `app/__tests__/theme.test.tsx` aufnehmen (mindestens 4,5:1 für Text).
-- Statusleiste: `useStatusBarStyle()` verwenden. Schwarze Vollbildansichten setzen `<StatusBar style="light" />`.
+- Statusleiste: `useStatusBarStyle()` verwenden. Schwarze Vollbildansichten setzen `<StatusBar style="light" />`. Helle Karten bis zum oberen Rand brauchen `MapStatusBarScrim`.
 
 ## 9. Referenzen
 
@@ -198,10 +202,12 @@ Die recherchierten Beispiele dienen als Muster für den Ablauf. Layout, Texte un
 - Ungültige Zugangsdaten lösen eine kurze horizontale Bewegung am Passwortfeld aus. Die Fehlermeldung bleibt auch ohne Bewegung verständlich.
 - Gesten übernehmen beim Loslassen die Geschwindigkeit. Bildgalerien federn an den Rändern zurück. Gezoomte Bilder lassen sich unabhängig davon verschieben.
 - Bestätigte Zustände pulsieren einmal auf 112 % (`ConfirmPulse`, 300 ms), etwa „Besucht“ oder eine wachsende Gruppe. Beim Laden, beim Zurücknehmen und bei reduzierter Bewegung bleibt der Puls aus.
+- Nach dem Stempeln in der Detailansicht öffnet sich „Meine Besuche“. Sobald der Stempel abhebt, fliegt ein Häkchen in 700 ms vom Knopf zum neuen Besuch, dessen Zeile danach rund 2 Sekunden hervorgehoben ist (`useVisitReveal`). Liegt sie außerhalb des Bildes oder unter der Erfolgskarte, scrollt die Ansicht mit; eigenes Scrollen hat Vorrang. Bei reduzierter Bewegung entfällt der Flug, die Zeile steht sofort im Bild und ist hervorgehoben.
 - Wechselt ein Icon seinen Zustand, blendet `IconSwap` in 180 ms über. Im Web kommt eine leichte Unschärfe dazu; React Native kann Ansichten auf iOS nicht weichzeichnen, dort bleibt es bei Deckkraft und Größe.
 - Mehr Inhalt erscheint in derselben Fläche statt in einer neuen: `Expandable` für Abschnitte, `ResizeTransition` für Karten wie die Kartenauswahl (220 ms). Der Inhalt wird dabei maskiert.
 - Wischzeilen geben am Ende mit wachsendem Widerstand nach. Solange eine Zeile ihre Aktionen zeigt, treten die anderen auf 60 % Deckkraft zurück.
 - Ladeplatzhalter atmen gemeinsam zwischen 100 % und 55 % Deckkraft.
 - Bedienelemente sind mindestens 48 × 48 groß (`Layout.touchTarget`). Stehen mehrere Icon-Aktionen eng nebeneinander, sind 40 in der Breite erlaubt, ohne überlappendes `hitSlop`.
 - Im Web erscheint der erste Kartenhinweis nach 450 ms. Beim direkten Wechsel innerhalb von 400 ms entfällt die Wartezeit. Farbwechsel erfolgen ohne Zwischenfarben.
+- Vibrationen laufen immer über `triggerHaptic` (`app/lib/haptics-preferences.ts`) und zeigen das Ergebnis einer Aktion: `success` beim Stempeln und Speichern, `error` bei Fehlschlag und beim Zurückrollen, `badgeEarned` für ein neues Abzeichen, `deleteConfirmed` nach dem Bestätigen einer Löschung. Meldungen innerhalb einer Sekunde sind nur einmal spürbar, ein Fehler kommt immer durch. Beim Stempeln wartet `success` mit `getStampLandingDelay()`, bis der Stempel aufsetzt. Scrollen, einfaches Antippen, automatisches Speichern und die Häkchenlandung bleiben still. Eine Übertragung im Hintergrund ist nur bei einem abgelehnten Besuch spürbar.
 - Bei reduzierter Bewegung bleiben Inhalte unmittelbar bedienbar. Druckfeedback erfolgt über Deckkraft, Fehler über Text und Farbe.

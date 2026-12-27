@@ -97,7 +97,7 @@ jest.mock('@/components/badge-ui', () => {
   const React = require('react');
   const { View, Text, Pressable } = require('react-native');
   return {
-    badgeStyles: {},
+    useBadgeStyles: () => ({}),
     BadgePage: ({ children, footer }: any) => (
       <View>
         {children}

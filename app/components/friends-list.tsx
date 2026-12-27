@@ -1,9 +1,10 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { AppColors, Fonts, Layout } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 
@@ -36,6 +37,7 @@ export function FriendAvatar({
   radius?: number;
   testID?: string;
 }) {
+  const styles = useStyles();
   const { accessToken } = useAuth();
   const avatarStyle = {
     borderRadius: radius,
@@ -91,6 +93,8 @@ function FriendsListRow({
   item: FriendsListItem;
   index: number;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.friendCard}>
       <Pressable
@@ -120,7 +124,7 @@ function FriendsListRow({
         </Pressable>
       ) : item.onPress ? (
         <Pressable accessibilityLabel={`${item.name} öffnen`} accessibilityRole="button" onPress={item.onPress} style={({ pressed }) => [styles.chevronButton, pressed && styles.pressed]}>
-          <Feather color={AppColors.primary} name="chevron-right" size={18} />
+          <Feather color={colors.app.primary} name="chevron-right" size={18} />
         </Pressable>
       ) : null}
     </View>
@@ -128,6 +132,7 @@ function FriendsListRow({
 }
 
 export function FriendsList({ items }: { items: FriendsListItem[] }) {
+  const styles = useStyles();
   return (
     <View style={styles.cardsColumn}>
       {items.map((item, index) => (
@@ -137,13 +142,13 @@ export function FriendsList({ items }: { items: FriendsListItem[] }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   cardsColumn: {
     gap: 16,
   },
   friendCard: {
     alignItems: 'center',
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 18,
     flexDirection: 'row',
     gap: 12,
@@ -169,6 +174,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarFallbackLabel: {
+    // Like the pastel behind it the same in both designs.
     color: '#405044',
     fontFamily: Fonts.sans,
     fontWeight: '800',
@@ -177,7 +183,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   friendName: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontFamily: Fonts.sans,
     fontSize: 16,
     fontWeight: '700',
@@ -185,7 +191,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   friendMeta: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 12,
     lineHeight: 16,
@@ -195,25 +201,25 @@ const styles = StyleSheet.create({
     minWidth: Layout.touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: AppColors.primary,
+    backgroundColor: colors.app.primary,
     borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
   inlineActionButtonMuted: {
-    backgroundColor: '#E9E2D6',
+    backgroundColor: colors.fill('#e9e2d6'),
   },
   inlineActionButtonDisabled: {
     opacity: 0.7,
   },
   inlineActionLabel: {
-    color: AppColors.background,
+    color: colors.app.background,
     fontFamily: Fonts.sans,
     fontSize: 12,
     lineHeight: 16,
   },
   inlineActionLabelMuted: {
-    color: AppColors.textSecondary,
+    color: colors.app.textSecondary,
   },
   chevronButton: {
     alignItems: 'center',
@@ -224,4 +230,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.88,
   },
-});
+}));

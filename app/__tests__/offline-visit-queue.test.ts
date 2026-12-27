@@ -94,3 +94,16 @@ it('rejects well-formed JSON with corrupt visit fields without replacing it', as
   await expect(new OfflineVisitQueue(disk, 'alice').load()).rejects.toThrow();
   expect(disk.values.get('alice')).toBe(raw);
 });
+
+it('tries visits stuck on a missing primary booklet again after a restart, but no other rejected visit', async () => {
+  const disk = storage();
+  const stuck = { ...visit(), bookletId: 'old-primary', status: 'failed' as const };
+  const other = { ...visit(2), bookletId: 'second', otherBooklet: true, status: 'failed' as const };
+  const rejected = { ...visit(3), status: 'failed' as const };
+  disk.values.set('alice', JSON.stringify({ version: 1, entries: [stuck, other, rejected] }));
+  const queue = new OfflineVisitQueue(disk, 'alice'); await queue.load();
+  const send = jest.fn(async (_entry: OfflineVisit) => true);
+  await queue.flush(send, () => true, () => true);
+  expect(send.mock.calls.map(([entry]) => entry.id)).toEqual([stuck.id]);
+  expect(queue.entries).toEqual([other, rejected]);
+});

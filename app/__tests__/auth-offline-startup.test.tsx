@@ -530,3 +530,15 @@ it('an older profile request finishing after the reconnect does not reopen an on
   expect(hook.result.current.hasCompletedOnboarding).toBe(true);
   expect(JSON.parse(mockStorage.get(profileKey('alice'))!).profile.onboardingCompleted).toBe(true);
 });
+
+it('erases the session even if cache cleanup and remote sign-out fail', async () => {
+  mockSession = session('alice');
+  const hook = await renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(hook.result.current.currentUserProfile?.id).toBe('internal-alice'));
+  mockStorage.set('session-key', JSON.stringify(mockSession));
+  (queryClient.cancelQueries as jest.Mock).mockRejectedValueOnce(new Error('cache'));
+  mockSignOut.mockRejectedValueOnce(new Error('network'));
+  await act(async () => { await hook.result.current.logout(); });
+  expect(mockStorage.has('session-key')).toBe(false);
+  expect(hook.result.current.authError).toContain('unvollständig');
+});

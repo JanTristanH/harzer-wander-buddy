@@ -11,6 +11,7 @@ import { Fonts, Layout } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { createStampings, type StampBooklet, type Stampbox } from '@/lib/api';
 import { BookletChoiceContext, type BookletChoice } from '@/lib/booklet-choice';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { useAuthorizedRequest, useStampBookletsQuery, useStampVisitsByBookletQuery } from '@/lib/queries';
 import { invalidateBookletQueries } from '@/lib/query-invalidation';
@@ -50,7 +51,10 @@ export function BookletChoiceProvider({ children }: React.PropsWithChildren) {
 
   // Reports success at once and corrects it only if saving fails.
   async function saveOthers(stamps: readonly Stampbox[], others: StampBooklet[], quiet: boolean) {
-    if (!quiet) showToast(`In ${quoted(others)} gestempelt.`);
+    if (!quiet) {
+      void triggerHaptic('success');
+      showToast(`In ${quoted(others)} gestempelt.`);
+    }
     try {
       if (offlineVisits.canRecord) {
         for (const booklet of others) for (const stamp of stamps) await offlineVisits.record(stamp, booklet.ID);
@@ -61,6 +65,7 @@ export function BookletChoiceProvider({ children }: React.PropsWithChildren) {
         await authorizedRequest((token) => createStampings(token, visits));
       }
     } catch {
+      void triggerHaptic('error');
       showToast(`In ${quoted(others)} konnte nicht gestempelt werden. Bitte erneut versuchen.`);
     }
     await invalidateBookletQueries(queryClient);

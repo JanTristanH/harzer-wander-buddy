@@ -1,3 +1,4 @@
+import { useControlGlass } from '@/components/control-glass';
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import Feather from '@expo/vector-icons/Feather';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -31,11 +32,13 @@ export function BackButton({ onPress, label = 'Zurück', disabled, hidden }: {
   /** Keeps the space of the button, e.g. on the first step. */
   hidden?: boolean;
 }) {
+  const glass = useControlGlass();
   const styles = useStyles();
   const { buddy } = useTheme();
   return (
     <MotionButton accessibilityRole="button" accessibilityLabel={label} aria-hidden={hidden} disabled={disabled || hidden}
-      onPress={onPress} style={[styles.backButton, hidden && styles.backButtonHidden]}>
+      onPress={onPress} style={[styles.backButton, glass.style, hidden && styles.backButtonHidden]}>
+      {glass.background(styles.backButton.borderRadius)}
       <Feather color={buddy.backIcon} name="arrow-left" size={20} />
     </MotionButton>
   );

@@ -5,7 +5,7 @@ import * as AuthSession from 'expo-auth-session';
 import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { privateStorage } from '@/lib/private-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { hasAdminRole } from '@/lib/admin-access';
@@ -280,7 +280,12 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     : AuthSession.makeRedirectUri({ scheme: 'harzerwanderbuddyapp', path: 'auth/callback' });
   const clearCaches = useCallback(async () => {
     clearVerifiedAuthScopes();
-    await queryClient.cancelQueries(); queryClient.clear(); await clearPersistedQueryCache();
+    try {
+      await queryClient.cancelQueries();
+    } finally {
+      queryClient.clear();
+      await clearPersistedQueryCache();
+    }
   }, []);
   const bindSessionEtagScope = useCallback((
     accessToken: string | null | undefined,
@@ -536,16 +541,32 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     const old = live.current;
     signedOut.current = true;
     live.current = null; liveProfile.current = null; ++revision.current; setLoading(false); setSession(null); setProfile(null); setRecovery(false);
-    await clearCaches();
-    await clearOnboardingPlanDraft().catch(() => {});
-    await clearGuestTourSuggestions().catch(() => {});
-    if (old) await authStorage.removeItem(profileKey(old.user.id));
-    await clearOfflineCaches();
-    const keys = await AsyncStorage.getAllKeys();
-    await AsyncStorage.multiRemove(keys.filter(key => key.startsWith('hwb-offline-notes-v1:') || key.startsWith('hwb-offline-visits-v1:') || key.startsWith('hwb-pending-profile-v1:')));
-    const error = offline.current ? null : (await getSupabase().auth.signOut({ scope: 'local' })).error;
-    await authStorage.removeItem(supabaseStorageKey);
-    if (error) setError('Abmeldung beim Anmeldedienst fehlgeschlagen. Bitte erneut versuchen.');
+    const revokeSession = async () => {
+      try {
+        if (!offline.current) {
+          const { error } = await getSupabase().auth.signOut({ scope: 'local' });
+          if (error) setError('Abmeldung beim Anmeldedienst fehlgeschlagen. Bitte erneut versuchen.');
+        }
+      } finally {
+        await authStorage.removeItem(supabaseStorageKey);
+      }
+    };
+    const clearQueues = async () => {
+      try {
+        await clearOfflineCaches();
+      } finally {
+        const keys = await privateStorage.getAllKeys();
+        await privateStorage.multiRemove(keys.filter(key => key.startsWith('hwb-offline-notes-v1:')
+          || key.startsWith('hwb-offline-visits-v1:') || key.startsWith('hwb-pending-profile-v1:')));
+      }
+    };
+    const results = await Promise.allSettled([
+      revokeSession(), clearCaches(), clearOnboardingPlanDraft(), clearGuestTourSuggestions(),
+      old && authStorage.removeItem(profileKey(old.user.id)), clearQueues(),
+    ]);
+    if (results.some(result => result.status === 'rejected')) {
+      setError('Abmeldung unvollständig. Bitte erneut versuchen.');
+    }
   }, [clearCaches]);
   const value: AuthContextValue = {
     accessToken: session?.access_token ?? null, idToken: null, refreshToken: session?.refresh_token ?? null,

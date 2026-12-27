@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { useControlGlass } from '@/components/control-glass';
 import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { FriendAvatar } from '@/components/friends-list';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
@@ -23,9 +24,12 @@ import { GROUP_BOOKLET_PREFIX } from '@/lib/query-invalidation';
 
 export type GroupSelectorProps = {
   testID?: string;
+  glassBackground?: boolean;
 };
 
-export function GroupSelector({ testID = 'group-selector-button' }: GroupSelectorProps) {
+export function GroupSelector({ testID = 'group-selector-button', glassBackground = false }: GroupSelectorProps) {
+  const glass = useControlGlass();
+  const showGlass = glassBackground && glass.enabled;
   const colors = useTheme();
   const styles = useStyles();
   const { isAuthenticated } = useAuth();
@@ -67,8 +71,9 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
         accessibilityRole="button"
         accessibilityState={{ expanded: isVisible }}
         onPress={() => { loadBooklets(); setDraftIds([...selectedFriendIds]); setIsVisible(true); }}
-        style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.trigger, showGlass && glass.style, showGlass && styles.glassBorder, pressed && styles.pressed]}
         testID={testID}>
+        {showGlass && glass.background(styles.trigger.borderRadius)}
         <Feather color={colors.app.primary} name="users" size={16} />
         <Text style={styles.triggerLabel}>Gruppe</Text>
         {selectionCount > 0 ? (
@@ -226,6 +231,7 @@ const useStyles = themedStyles((colors) => ({
     paddingHorizontal: 8,
     paddingVertical: 7,
   },
+  glassBorder: { borderColor: 'transparent' },
   triggerLabel: {
     color: colors.app.textSecondary,
     fontFamily: Fonts.sans,

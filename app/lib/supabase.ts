@@ -1,10 +1,10 @@
 import 'react-native-url-polyfill/auto';
 import { createClient, processLock } from '@supabase/supabase-js';
 import { Platform } from 'react-native';
-import { authStorage } from '@/lib/auth-storage';
+import { authStorage, documentPrefix } from '@/lib/auth-storage';
 import { appConfig } from '@/lib/config';
 
-export const supabaseStorageKey = `hwb-supabase-session-${(appConfig.supabaseUrl || '').replace(/[^a-zA-Z0-9.-]/g, '-')}`;
+export const supabaseStorageKey = `${documentPrefix}hwb-supabase-session-${(appConfig.supabaseUrl || '').replace(/[^a-zA-Z0-9.-]/g, '-')}`;
 
 const TOKEN_REFRESH_TIMEOUT_MS = 10_000;
 // Supabase shares one running refresh between all callers. Without a limit, a request lost in a

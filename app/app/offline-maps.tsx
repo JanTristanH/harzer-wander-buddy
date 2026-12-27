@@ -6,6 +6,7 @@ import { OfflineMapManager } from '@/components/offline-map-manager';
 import { PageCard, PageShell } from '@/components/page-shell';
 import { useTheme } from '@/hooks/use-theme';
 import { useSteadyConnectivity } from '@/lib/connectivity';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import { cancelOfflineMapDownload, deleteOfflineMap, startOfflineMapDownload, useOfflineMaps } from '@/lib/offline-map-store';
 import { boundsAround, type OfflineMapPack, type OfflineMapTarget } from '@/lib/offline-maps';
 
@@ -25,7 +26,7 @@ export default function OfflineMapsScreen() {
   function confirmDelete(pack: OfflineMapPack) {
     Alert.alert('Offline-Karte löschen?', `${pack.name} wird von diesem Gerät entfernt.`, [
       { text: 'Abbrechen', style: 'cancel' },
-      { text: 'Löschen', style: 'destructive', onPress: () => { void deleteOfflineMap(pack); } },
+      { text: 'Löschen', style: 'destructive', onPress: () => { void triggerHaptic('deleteConfirmed'); void deleteOfflineMap(pack); } },
     ]);
   }
   if (Platform.OS === 'web') return <PageShell eyebrow="Profil" title={title}>

@@ -1,6 +1,7 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useIsFocused } from 'expo-router/react-navigation';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native';
 
 import { compressExistingImages, HttpStatusError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -9,6 +10,8 @@ type Status = 'idle' | 'running' | 'paused' | 'complete' | 'error';
 const emptyTotals = { compressed: 0, skipped: 0, failed: 0, bytesSaved: 0 };
 
 export function AdminImageCompression() {
+  const colors = useTheme();
+  const styles = useStyles();
   const isFocused = useIsFocused();
   const { accessToken, canPerformWrites, isOffline, logout } = useAuth();
   const [status, setStatus] = useState<Status>('idle');
@@ -107,7 +110,7 @@ export function AdminImageCompression() {
       </Text>
       <View style={styles.status} accessibilityLiveRegion="polite">
         <Text style={styles.statusLabel}>{labels[status]}</Text>
-        {status === 'running' && <ActivityIndicator color="#2e6b4b" />}
+        {status === 'running' && <ActivityIndicator color={colors.ink('#2e6b4b')} />}
       </View>
       {status !== 'idle' && (
         <View style={styles.summary}>
@@ -140,16 +143,16 @@ export function AdminImageCompression() {
   );
 }
 
-const styles = StyleSheet.create({
-  card: { borderRadius: 18, backgroundColor: '#ffffff', padding: 14, gap: 10 },
-  title: { color: '#1e2a1e', fontSize: 16, lineHeight: 20, fontWeight: '700' },
-  body: { color: '#657464', fontSize: 13, lineHeight: 19 },
-  status: { backgroundColor: '#eef2eb', padding: 12, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  statusLabel: { color: '#2f3f2f', fontSize: 13, fontWeight: '600', flex: 1 },
+const useStyles = themedStyles((colors) => ({
+  card: { borderRadius: 18, backgroundColor: colors.fill('#ffffff'), padding: 14, gap: 10 },
+  title: { color: colors.ink('#1e2a1e'), fontSize: 16, lineHeight: 20, fontWeight: '700' },
+  body: { color: colors.ink('#657464'), fontSize: 13, lineHeight: 19 },
+  status: { backgroundColor: colors.fill('#eef2eb'), padding: 12, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  statusLabel: { color: colors.ink('#2f3f2f'), fontSize: 13, fontWeight: '600', flex: 1 },
   summary: { gap: 6 },
-  saved: { color: '#2e6b4b', fontSize: 18, fontWeight: '700' },
-  error: { color: '#a33226', fontSize: 13, lineHeight: 19 },
-  button: { minHeight: 48, borderRadius: 24, backgroundColor: '#2e6b4b', alignItems: 'center', justifyContent: 'center', padding: 12 },
-  buttonLabel: { color: '#f5f3ee', fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  saved: { color: colors.ink('#2e6b4b'), fontSize: 18, fontWeight: '700' },
+  error: { color: colors.ink('#a33226'), fontSize: 13, lineHeight: 19 },
+  button: { minHeight: 48, borderRadius: 24, backgroundColor: colors.fill('#2e6b4b'), alignItems: 'center', justifyContent: 'center', padding: 12 },
+  buttonLabel: { color: colors.ink('#f5f3ee'), fontSize: 13, fontWeight: '700', textAlign: 'center' },
   disabled: { opacity: 0.5 },
-});
+}));

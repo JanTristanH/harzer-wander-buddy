@@ -2,7 +2,7 @@ import { BookletScanner } from '@/components/booklet-scanner';
 import { useIsFocused, useScrollToTop } from 'expo-router/react-navigation';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
-import { Alert, Platform, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Alert, Platform, View, type ScrollViewInstance } from 'react-native';
 
 import { LegalLinks } from '@/components/legal-links';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
@@ -13,7 +13,7 @@ import {
   type ProfileViewModel,
 } from '@/components/profile-view';
 import { BuddyBackdrop, useBuddyBack } from '@/components/page-shell';
-import { AppColors } from '@/constants/theme';
+import { themedStyles } from '@/hooks/use-theme';
 import { useAdminAccess, useAuth, useIdTokenClaims } from '@/lib/auth';
 import {
   DEFAULT_HAPTIC_STRENGTH,
@@ -36,6 +36,7 @@ type ProfileClaims = {
 const emptyVisitedIllustration = require('@/assets/images/buddy/emptyNotebook.png');
 
 export default function OwnProfileScreen({ showBack = false }: { showBack?: boolean }) {
+  const styles = useStyles();
   const router = useRouter();
   const back = useBuddyBack('/(tabs)/tours');
   const onBack = showBack ? back : undefined;
@@ -294,7 +295,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
   return <><ProfileView data={viewModel} onBack={onBack} scrollRef={scrollRef} />{scanning && <BookletScanner onClose={() => setScanning(false)} />}</>;
 }
 
-const styles = StyleSheet.create({
-  stateWrap: { flex: 1, backgroundColor: AppColors.background },
+const useStyles = themedStyles((colors) => ({
+  stateWrap: { flex: 1, backgroundColor: colors.app.background },
   legalWrap: { paddingHorizontal: 24, paddingBottom: 100 },
-});
+}));

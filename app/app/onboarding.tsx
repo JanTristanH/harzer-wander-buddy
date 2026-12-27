@@ -19,7 +19,6 @@ import {
   Platform,
   Pressable,
   Animated,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -36,7 +35,8 @@ import { OnboardingBuddy } from '@/components/onboarding-buddy';
 import { FriendsList } from '@/components/friends-list';
 import { FriendSearchModal } from '@/components/friend-search-modal';
 import { useFriendSearch } from '@/lib/use-friend-search';
-import { BuddyColors, Design, Fonts, LaunchBackground } from '@/constants/theme';
+import { Fonts, LaunchBackground } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import {
   updateCurrentUserProfile,
   uploadProfileImage,
@@ -124,6 +124,7 @@ function ActionButton({
   style,
   ...props
 }: ActionButtonProps) {
+  const styles = useStyles();
   return (
     <MotionButton
       accessibilityRole="button"
@@ -148,6 +149,8 @@ function ActionButton({
 }
 
 export default function OnboardingScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const [scanning, setScanning] = useState(false);
   const [hasImportedStamps, setHasImportedStamps] = useState(false);
@@ -844,15 +847,15 @@ export default function OnboardingScreen() {
   if (isRestoringDraft || isLoading) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator accessibilityLabel="Deine Runde wird vorbereitet" color="#315B43" />
+        <ActivityIndicator accessibilityLabel="Deine Runde wird vorbereitet" color={colors.ink('#315b43')} />
       </View>
     );
   }
 
   return (
-    <LinearGradient colors={['#f7f5ef', '#f3efe6', '#f0ebe1']} style={styles.gradient}>
+    <LinearGradient colors={[colors.fill('#f7f5ef'), colors.fill('#f3efe6'), colors.fill('#f0ebe1')]} style={styles.gradient}>
       <GrainOverlay />
-      <StatusBar style="dark" />
+      <StatusBar style={colors.scheme === 'dark' ? 'light' : 'dark'} />
       <SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={styles.safeArea}>
         <KeyboardAvoidingView style={styles.flow} behavior={Platform.select({ ios: 'padding', android: 'height' })}>
           <View style={styles.navigation}>
@@ -886,7 +889,7 @@ export default function OnboardingScreen() {
               {step === 'avatar' ? (
                 <View style={styles.avatarPreview}>
                   {effectiveProfilePicture ? <Image testID="avatar-preview-image" contentFit="cover" source={previewSource} style={styles.previewImage} /> :
-                    <Feather name="user" size={28} color="#496850" />}
+                    <Feather name="user" size={28} color={colors.ink('#496850')} />}
                 </View>
               ) : null}
             </View>
@@ -898,7 +901,7 @@ export default function OnboardingScreen() {
             </Text>
             {greetsNewAccount ? (
               <View style={styles.signedInNote}>
-                <Feather name="check-circle" size={18} color="#2e6b4b" />
+                <Feather name="check-circle" size={18} color={colors.ink('#2e6b4b')} />
                 <Text style={styles.savedNote}>Deine Anmeldung hat geklappt.</Text>
               </View>
             ) : null}
@@ -913,7 +916,7 @@ export default function OnboardingScreen() {
                 { icon: 'bookmark', text: 'Runde ansehen und speichern' },
               ].map((item, index) => (
                 <View key={item.text} style={styles.infoRow}>
-                  <Feather name={item.icon as 'map-pin'} size={20} color="#315B43" />
+                  <Feather name={item.icon as 'map-pin'} size={20} color={colors.ink('#315b43')} />
                   <Text style={styles.cardCopy}>{`${index + 1}. ${item.text}`}</Text>
                 </View>
               ))}
@@ -929,7 +932,7 @@ export default function OnboardingScreen() {
               <TextInput accessibilityLabel="Dein Anzeigename" autoCapitalize="words" maxLength={80}
                 editable={!busy && canEditProfile} onChangeText={(value) => { setProfileName(value); setProfileSaveError(null); }}
                 onSubmitEditing={() => { if (profileName.trim() && canEditProfile) void handleAdvance(); }} returnKeyType="next"
-                placeholder="Zum Beispiel Alex" placeholderTextColor="#8A968A" style={styles.nameInput} value={profileName} />
+                placeholder="Zum Beispiel Alex" placeholderTextColor={colors.ink('#8a968a')} style={styles.nameInput} value={profileName} />
             </View> : null}
 
             {step === 'avatar' ? <>
@@ -945,9 +948,9 @@ export default function OnboardingScreen() {
                     onPress={() => avatar.id === 'custom' ? selectOwnPhoto(selected) : selectAvatar(avatar.id)} style={[styles.avatarOption, selected && styles.avatarOptionSelected]}>
                     {avatar.source ? <Image accessibilityLabel="" accessible={false} source={avatar.source} contentFit="cover" style={styles.choiceImage} /> :
                       ownPhotoSource ? <Image accessibilityLabel="Dein eigenes Foto" source={ownPhotoSource} contentFit="cover" style={styles.choiceImage} /> :
-                      <View style={styles.noneAvatar}><Feather name="camera" size={35} color="#788779" /></View>}
+                      <View style={styles.noneAvatar}><Feather name="camera" size={35} color={colors.ink('#788779')} /></View>}
                     <Text style={[styles.avatarLabel, selected && styles.avatarLabelSelected]}>{avatar.label}</Text>
-                    {selected ? <View style={styles.selectionCheck}><Feather name="check" size={14} color="white" /></View> : null}
+                    {selected ? <View style={styles.selectionCheck}><Feather name="check" size={14} color={colors.ink('#ffffff')} /></View> : null}
                   </Pressable>;
                 })}
               </View>
@@ -956,13 +959,13 @@ export default function OnboardingScreen() {
                 disabled={busy || !canEditProfile} onPress={() => selectAvatar('none')}
                 style={[styles.noAvatarButton, (selectedAvatar === 'none' || !effectiveProfilePicture) && styles.avatarOptionSelected]}>
                 <Text style={styles.avatarLabel}>Kein Avatar</Text>
-                {selectedAvatar === 'none' || !effectiveProfilePicture ? <Feather name="check" size={18} color="#41664A" /> : null}
+                {selectedAvatar === 'none' || !effectiveProfilePicture ? <Feather name="check" size={18} color={colors.ink('#41664a')} /> : null}
               </Pressable>
               <Text style={styles.guidance}>Dein Avatar ist für andere angemeldete Nutzer auffindbar.</Text>
             </> : null}
 
             {step === 'location' ? <View style={styles.inputCard}>
-              <View style={styles.infoRow}><Feather name="compass" size={22} color="#315B43" /><View style={styles.permissionBody}>
+              <View style={styles.infoRow}><Feather name="compass" size={22} color={colors.ink('#315b43')} /><View style={styles.permissionBody}>
                 <Text style={styles.cardTitle}>Orientierung unterwegs</Text><Text style={styles.cardCopy}>Entfernungen auf einen Blick – direkt auf deiner Karte.</Text>
               </View></View>
               <ActionButton disabled={locationPermission === 'checking' || locationPermission === 'granted'}
@@ -983,7 +986,7 @@ export default function OnboardingScreen() {
               {newsletterUnavailable ? (
                 <Text accessibilityLiveRegion="polite" style={styles.cardCopy}>Der Newsletter lässt sich gerade nicht laden. Du findest ihn später im Profil unter „Einstellungen“.</Text>
               ) : newsletter.text ? <Text style={styles.consentText}>{newsletter.text}</Text>
-                : <ActivityIndicator accessibilityLabel="Der Einwilligungstext wird geladen" color="#315B43" />}
+                : <ActivityIndicator accessibilityLabel="Der Einwilligungstext wird geladen" color={colors.ink('#315b43')} />}
               {!newsletterUnavailable && newsletter.text ? (
                 <Link accessibilityRole="link" href="/legal/privacy" push style={styles.consentLink}>Datenschutzerklärung und Verantwortlicher</Link>
               ) : null}
@@ -991,7 +994,7 @@ export default function OnboardingScreen() {
               {newsletter.saveError && !newsletter.consent ? <Text style={styles.inputHint}>Du findest sie im Profil unter „Einstellungen“.</Text> : null}
             </View> : null}
             {step === 'booklet' ? <View style={styles.inputCard}>
-              <View style={styles.infoRow}><Feather name="book-open" size={22} color="#315B43" /><View style={styles.permissionBody}>
+              <View style={styles.infoRow}><Feather name="book-open" size={22} color={colors.ink('#315b43')} /><View style={styles.permissionBody}>
                 <Text style={styles.cardTitle}>Wanderpass zur Hand?</Text><Text style={styles.cardCopy}>Fotografiere die Seiten, Buddy erkennt deine Stempel und du bestätigst sie.</Text>
               </View></View>
               <ActionButton disabled={busy || !canPerformWrites} label="Stempelheft per Kamera erfassen"
@@ -1079,41 +1082,41 @@ export default function OnboardingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   launch: { flex: 1, backgroundColor: LaunchBackground },
-  loading: { flex: 1, justifyContent: 'center', backgroundColor: '#F7F5EF' },
+  loading: { flex: 1, justifyContent: 'center', backgroundColor: colors.fill('#f7f5ef') },
   stepScroll: { flex: 1, minHeight: 0 },
-  noAvatarButton: { minHeight: 52, borderWidth: 2, borderColor: '#E1E4D8', borderRadius: 18, backgroundColor: '#e8dfcf', padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  noAvatarButton: { minHeight: 52, borderWidth: 2, borderColor: colors.line('#e1e4d8'), borderRadius: 18, backgroundColor: colors.fill('#e8dfcf'), padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   flow: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
   navigation: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, paddingTop: 12 },
-  stepLabel: { color: '#315B43', fontWeight: '600', fontSize: 14 },
+  stepLabel: { color: colors.ink('#315b43'), fontWeight: '600', fontSize: 14 },
   navigationSpacer: { width: 48 },
   progressRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 28, marginTop: 18 },
-  progressSegment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: '#DCE1D4' },
-  progressActive: { backgroundColor: '#41664A' },
+  progressSegment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.fill('#dce1d4') },
+  progressActive: { backgroundColor: colors.fill('#41664a') },
   flowContent: { paddingHorizontal: 28, paddingTop: 20, paddingBottom: 24, gap: 16 },
   compactTitle: { fontSize: 28, lineHeight: 34 },
   pairedScene: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 27 },
-  avatarPreview: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#E4E9D9', alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: '#FFFFFF' },
+  avatarPreview: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.fill('#e4e9d9'), alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: colors.line('#ffffff') },
   doneImage: { height: 200, marginTop: 24 },
   previewImage: { width: '100%', height: '100%', borderRadius: 32 },
-  flowTitle: { fontFamily: Fonts.serif, color: '#21382B', fontSize: 32, lineHeight: 39, textAlign: 'center' },
-  flowCopy: { color: '#4D604F', fontSize: 15, lineHeight: 23, textAlign: 'center', marginBottom: 6 },
-  guidance: { color: '#697361', fontSize: 13, lineHeight: 20, textAlign: 'center' },
-  inputCard: { padding: 20, backgroundColor: '#FFFFFFCC', borderRadius: 24, gap: 16 },
-  inputLabel: { color: '#36503C', fontSize: 13, fontWeight: '600' },
-  nameInput: { color: '#21382B', backgroundColor: '#F4F6ED', borderWidth: 1, borderColor: '#7F9373', borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
-  inputHint: { color: '#6C7666', fontSize: 12, lineHeight: 18 },
+  flowTitle: { fontFamily: Fonts.serif, color: colors.ink('#21382b'), fontSize: 32, lineHeight: 39, textAlign: 'center' },
+  flowCopy: { color: colors.ink('#4d604f'), fontSize: 15, lineHeight: 23, textAlign: 'center', marginBottom: 6 },
+  guidance: { color: colors.ink('#697361'), fontSize: 13, lineHeight: 20, textAlign: 'center' },
+  inputCard: { padding: 20, backgroundColor: colors.fill('#ffffffcc'), borderRadius: 24, gap: 16 },
+  inputLabel: { color: colors.ink('#36503c'), fontSize: 13, fontWeight: '600' },
+  nameInput: { color: colors.ink('#21382b'), backgroundColor: colors.fill('#f4f6ed'), borderWidth: 1, borderColor: colors.line('#7f9373'), borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
+  inputHint: { color: colors.ink('#6c7666'), fontSize: 12, lineHeight: 18 },
   avatarGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between' },
-  avatarOption: { width: '47%', borderWidth: 2, borderColor: '#E1E4D8', borderRadius: 24, padding: 12, alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF99' },
-  avatarOptionSelected: { borderColor: '#41664A', backgroundColor: '#E7EDDE' },
+  avatarOption: { width: '47%', borderWidth: 2, borderColor: colors.line('#e1e4d8'), borderRadius: 24, padding: 12, alignItems: 'center', gap: 8, backgroundColor: colors.fill('#ffffff99') },
+  avatarOptionSelected: { borderColor: colors.line('#41664a'), backgroundColor: colors.fill('#e7edde') },
   choiceImage: { width: 82, height: 82, borderRadius: 41 },
-  noneAvatar: { width: 82, height: 82, borderRadius: 41, backgroundColor: '#EBEEE5', alignItems: 'center', justifyContent: 'center' },
-  avatarLabel: { color: '#64725E', fontSize: 14 },
-  avatarLabelSelected: { color: '#315B43', fontWeight: '700' },
-  selectionCheck: { position: 'absolute', top: 10, right: 10, backgroundColor: '#41664A', width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  noneAvatar: { width: 82, height: 82, borderRadius: 41, backgroundColor: colors.fill('#ebeee5'), alignItems: 'center', justifyContent: 'center' },
+  avatarLabel: { color: colors.ink('#64725e'), fontSize: 14 },
+  avatarLabelSelected: { color: colors.ink('#315b43'), fontWeight: '700' },
+  selectionCheck: { position: 'absolute', top: 10, right: 10, backgroundColor: colors.fill('#41664a'), width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   infoRow: { flexDirection: 'row', gap: 14, alignItems: 'center' },
-  flowDock: { flexShrink: 0, paddingHorizontal: 28, paddingTop: 12, paddingBottom: 16, gap: 10, backgroundColor: '#F3EFE6' },
+  flowDock: { flexShrink: 0, paddingHorizontal: 28, paddingTop: 12, paddingBottom: 16, gap: 10, backgroundColor: colors.fill('#f3efe6') },
   gradient: {
     flex: 1,
   },
@@ -1121,29 +1124,29 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   cardTitle: {
-    color: '#263127',
+    color: colors.ink('#263127'),
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   signedInNote: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   savedNote: {
-    color: '#2e6b4b',
+    color: colors.ink('#2e6b4b'),
     fontSize: 14,
     fontWeight: '600',
     lineHeight: 20,
   },
   cardCopy: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 14,
     lineHeight: 21,
   },
-  consentText: { color: '#21382B', fontSize: 15, lineHeight: 23 },
-  consentLink: { color: BuddyColors.link, fontSize: 14, lineHeight: 21, textDecorationLine: 'underline', paddingVertical: 8 },
+  consentText: { color: colors.ink('#21382b'), fontSize: 15, lineHeight: 23 },
+  consentLink: { color: colors.buddy.link, fontSize: 14, lineHeight: 21, textDecorationLine: 'underline', paddingVertical: 8 },
   answers: { flexDirection: 'row', gap: 12 },
   answer: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 58, borderRadius: 22 },
   errorText: {
-    color: '#8a2d1f',
+    color: colors.ink('#8a2d1f'),
     fontSize: 12,
     lineHeight: 18,
     marginTop: -2,
@@ -1158,10 +1161,10 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   actionButtonPrimary: {
-    backgroundColor: '#397b52',
+    backgroundColor: colors.fill('#397b52'),
   },
   actionButtonSecondary: {
-    backgroundColor: '#e8dfcf',
+    backgroundColor: colors.fill('#e8dfcf'),
   },
   actionButtonDisabled: {
     opacity: 0.7,
@@ -1173,10 +1176,10 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   actionButtonLabelPrimary: {
-    color: '#f5f3ee',
+    color: colors.ink('#f5f3ee'),
   },
   actionButtonLabelSecondary: {
-    color: '#374337',
+    color: colors.ink('#374337'),
   },
   permissionBody: {
     flex: 1,
@@ -1184,13 +1187,13 @@ const styles = StyleSheet.create({
   },
   sentRequestsBox: {
     marginTop: 6,
-    backgroundColor: '#f8f6f1',
+    backgroundColor: colors.fill('#f8f6f1'),
     borderRadius: 18,
     padding: 14,
     gap: 10,
   },
   sentRequestsTitle: {
-    color: '#263127',
+    color: colors.ink('#263127'),
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '700',
@@ -1201,10 +1204,10 @@ const styles = StyleSheet.create({
     borderRadius: 22,
   },
   footerNote: {
-    color: '#4D604F',
+    color: colors.ink('#4d604f'),
     fontSize: 12,
     lineHeight: 17,
     textAlign: 'center',
     paddingHorizontal: 10,
   },
-});
+}));

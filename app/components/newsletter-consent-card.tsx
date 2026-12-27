@@ -1,9 +1,10 @@
 import React from 'react';
-import { Platform, StyleSheet, Switch, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { Platform, Switch, Text, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { PageButton, PageCard } from '@/components/page-shell';
 import { SkeletonBlock } from '@/components/skeleton';
-import { BuddyColors } from '@/constants/theme';
+import { OnImage } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useNewsletterConsent } from '@/lib/newsletter-consent';
 
 const SWITCH_LABEL = 'Newsletter per E-Mail';
@@ -15,6 +16,7 @@ const RESERVED_TEXT = 'Ja, Harzer Wanderbuddy darf mir den Newsletter mit Inform
 
 /** Takes at least the height of `reserve`, so its content can change without moving the page. */
 function Reserved({ reserve, style, children }: React.PropsWithChildren<{ reserve: string; style: StyleProp<TextStyle> }>) {
+  const styles = useStyles();
   return (
     <View style={styles.reserved}>
       <Text accessibilityElementsHidden aria-hidden importantForAccessibility="no" style={[style, styles.reserve]}>{reserve}</Text>
@@ -28,6 +30,8 @@ function Reserved({ reserve, style, children }: React.PropsWithChildren<{ reserv
  * itself; the switch stays locked until the server confirmed the state.
  */
 export function NewsletterConsentCard() {
+  const colors = useTheme();
+  const styles = useStyles();
   const { consent, lastKnown, text, isOffline, loadFailed, reload, isSaving, change, saveError, justWithdrawn } = useNewsletterConsent('profile');
   const isLoading = !consent && !isOffline && !loadFailed;
   const shown = consent ?? (isLoading ? lastKnown : null);
@@ -55,11 +59,11 @@ export function NewsletterConsentCard() {
               accessibilityLabel={SWITCH_LABEL}
               disabled={isSaving || !consent}
               onValueChange={(granted) => void change(granted)}
-              thumbColor={BuddyColors.onPrimary}
-              trackColor={{ false: BuddyColors.inputBorderStrong, true: BuddyColors.primary }}
+              thumbColor={OnImage}
+              trackColor={{ false: colors.buddy.inputBorderStrong, true: colors.buddy.primary }}
               value={shown?.granted ?? false}
               // react-native-web draws a small switch and its own thumb color while on.
-              {...(Platform.OS === 'web' ? { activeThumbColor: BuddyColors.onPrimary, style: styles.webSwitch } : {})}
+              {...(Platform.OS === 'web' ? { activeThumbColor: OnImage, style: styles.webSwitch } : {})}
             />
           ) : null}
         </View>
@@ -87,18 +91,18 @@ export function NewsletterConsentCard() {
   );
 }
 
-const styles = StyleSheet.create({
-  text: { fontSize: 14, lineHeight: 21, color: BuddyColors.body },
+const useStyles = themedStyles((colors) => ({
+  text: { fontSize: 14, lineHeight: 21, color: colors.buddy.body },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 48 },
   labels: { flex: 1 },
-  label: { fontSize: 15, lineHeight: 21, fontWeight: '600', color: BuddyColors.titleText },
+  label: { fontSize: 15, lineHeight: 21, fontWeight: '600', color: colors.buddy.titleText },
   // Fits the switch of every platform.
   switchSlot: { width: 64, minHeight: 48, alignItems: 'flex-end', justifyContent: 'center' },
   webSwitch: { width: 56, height: 28 },
-  hint: { fontSize: 13, lineHeight: 20, color: BuddyColors.hint },
-  error: { fontSize: 13, lineHeight: 20, color: BuddyColors.error },
+  hint: { fontSize: 13, lineHeight: 20, color: colors.buddy.hint },
+  error: { fontSize: 13, lineHeight: 20, color: colors.buddy.error },
   reserved: { flexDirection: 'row', alignItems: 'flex-start' },
   reserve: { width: '100%', flexShrink: 0, opacity: 0, userSelect: 'none' },
   overReserve: { width: '100%', flexShrink: 0, marginLeft: '-100%', gap: 16 },
   loading: { gap: 10, paddingTop: 4 },
-});
+}));

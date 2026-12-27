@@ -1,6 +1,7 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { getAdminRole, setAdminRole, type AdminRole } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
@@ -10,6 +11,8 @@ export function AdminRoleControl({ userId }: { userId: string }) {
 }
 
 function RoleEditor({ userId, onRetry }: { userId: string; onRetry: () => void }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const { accessToken, canPerformWrites, isOffline } = useAuth();
   const [role, setRole] = useState<AdminRole>();
   const [confirm, setConfirm] = useState(false);
@@ -48,17 +51,17 @@ function RoleEditor({ userId, onRetry }: { userId: string; onRetry: () => void }
   const action = role?.enabled ? 'Adminrechte entziehen' : 'Zum Admin ernennen';
   return (
     <View style={styles.card}>
-      {!online ? <Text>Adminrechte können nur online verwaltet werden.</Text> : error ? (
+      {!online ? <Text style={{ color: colors.ink('#000000') }}>Adminrechte können nur online verwaltet werden.</Text> : error ? (
         <>
-          <Text accessibilityRole="alert">{error}</Text>
+          <Text accessibilityRole="alert" style={{ color: colors.ink('#000000') }}>{error}</Text>
           <Pressable accessibilityRole="button" onPress={onRetry}>
             <Text style={styles.link}>Erneut prüfen</Text>
           </Pressable>
         </>
-      ) : !role || saving ? <ActivityIndicator color="#2e6b4b" /> : (
+      ) : !role || saving ? <ActivityIndicator color={colors.ink('#2e6b4b')} /> : (
         <>
           <Text style={styles.title}>{role.enabled ? 'Admin' : 'Mitglied'} · {role.email || role.subject}</Text>
-          {confirm && <Text>{role.enabled
+          {confirm && <Text style={{ color: colors.ink('#000000') }}>{role.enabled
             ? 'Dieses Konto verliert den Zugriff auf den Adminbereich.'
             : 'Dieses Konto erhält vollen Adminzugriff und kann auch anderen Personen Adminrechte geben oder entziehen.'}</Text>}
           <Pressable accessibilityRole="button" style={[styles.button, role.enabled && styles.remove]}
@@ -74,11 +77,11 @@ function RoleEditor({ userId, onRetry }: { userId: string; onRetry: () => void }
   );
 }
 
-const styles = StyleSheet.create({
-  card: { backgroundColor: '#fff', padding: 16, borderRadius: 16, gap: 12, marginVertical: 8 },
-  title: { color: '#1e2a1e', fontWeight: '700' },
-  button: { backgroundColor: '#2e6b4b', padding: 13, borderRadius: 12 },
-  remove: { backgroundColor: '#963829' },
-  label: { color: 'white', fontWeight: '700', textAlign: 'center' },
-  link: { color: '#2e6b4b', fontWeight: '700', padding: 10, textAlign: 'center' },
-});
+const useStyles = themedStyles((colors) => ({
+  card: { backgroundColor: colors.fill('#fff'), padding: 16, borderRadius: 16, gap: 12, marginVertical: 8 },
+  title: { color: colors.ink('#1e2a1e'), fontWeight: '700' },
+  button: { backgroundColor: colors.fill('#2e6b4b'), padding: 13, borderRadius: 12 },
+  remove: { backgroundColor: colors.fill('#963829') },
+  label: { color: colors.ink('#ffffff'), fontWeight: '700', textAlign: 'center' },
+  link: { color: colors.ink('#2e6b4b'), fontWeight: '700', padding: 10, textAlign: 'center' },
+}));

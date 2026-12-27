@@ -1,10 +1,11 @@
 import Feather from '@expo/vector-icons/Feather';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { StampImage } from '@/components/stamp-image';
 import { AppColors } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import type { ParkingSpot, Stampbox } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
@@ -25,6 +26,8 @@ export function AdminPoiListItem({
   metaLabel?: string | null;
   onPress: () => void;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const { accessToken } = useAuth();
   const artworkUri = item.heroImageUrl?.trim() || item.image?.trim() || '';
   const artworkSource = artworkUri
@@ -55,18 +58,18 @@ export function AdminPoiListItem({
         </View>
       </View>
 
-      <Feather color="#8b957f" name="chevron-right" size={18} style={styles.cardChevron} />
+      <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} style={styles.cardChevron} />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   card: {
     height: 100,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -89,13 +92,13 @@ const styles = StyleSheet.create({
     minWidth: 1,
   },
   cardTitle: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '600',
   },
   cardDescription: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -108,22 +111,22 @@ const styles = StyleSheet.create({
   },
   statePill: {
     borderRadius: 999,
-    backgroundColor: '#e5efe7',
+    backgroundColor: colors.fill('#e5efe7'),
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
   statePillLabel: {
-    color: AppColors.primary,
+    color: colors.app.primary,
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '700',
   },
   distanceLabel: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
   cardChevron: {
     flexShrink: 0,
   },
-});
+}));

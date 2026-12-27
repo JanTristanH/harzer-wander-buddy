@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { privateStorage } from '@/lib/private-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -38,7 +38,7 @@ export function NativeOfflineNotesProvider({ children }: React.PropsWithChildren
     if (!owner) { queues.current.clear(); setState({ ready: false, error: null }); return; }
     let entry = queues.current.get(owner);
     if (!entry) {
-      const queue = new OfflineNoteQueue(AsyncStorage,
+      const queue = new OfflineNoteQueue(privateStorage,
         `hwb-offline-notes-v1:${encodeURIComponent(appConfig.backendUrl)}:${encodeURIComponent(owner)}`);
       entry = { queue, loaded: queue.load() }; queues.current.set(owner, entry);
     }

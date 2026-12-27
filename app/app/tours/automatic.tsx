@@ -1,3 +1,4 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useSteadyConnectivity } from '@/lib/connectivity';
 import { useIsFocused } from 'expo-router/react-navigation';
 import { IconSwap } from '@/components/ui/feedback';
@@ -37,7 +38,7 @@ import { SignInRequiredScreen } from '@/components/auth-locked-state';
 import {
   PlannerButton,
   PlannerStepper,
-  ui,
+  usePlannerStyles,
   usePlannerColors,
 } from '@/components/tour-planner-ui';
 import type { PointOfInterest } from '@/lib/api';
@@ -72,6 +73,9 @@ async function readKnownPosition(): Promise<Coordinate | null> {
 }
 
 export default function AutomaticTourScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
+  const ui = usePlannerStyles();
   const { confirmedOffline } = useSteadyConnectivity();
   const router = useRouter();
   const { onboarding, resume, autosave } = useLocalSearchParams<{ onboarding?: string; resume?: string; autosave?: string }>();
@@ -105,7 +109,7 @@ export default function AutomaticTourScreen() {
     else if (fromOnboarding || !router.canGoBack()) leave('/(tabs)/tours');
     else router.back();
   };
-  const colors = usePlannerColors();
+  const planner = usePlannerColors();
   const group = useHikingGroup();
   const { data: points = NO_POINTS, isPending: pointsPending } =
     usePointsOfInterestQuery();
@@ -307,8 +311,8 @@ export default function AutomaticTourScreen() {
       /* The error is rendered next to the action; parameters stay intact. */
     }
   };
-  const bodyStyle = { color: colors.secondary };
-  const panel = { backgroundColor: colors.surface, borderColor: colors.border };
+  const bodyStyle = { color: planner.secondary };
+  const panel = { backgroundColor: planner.surface, borderColor: planner.border };
   // The relaxed search came back empty too, so repeating it cannot help.
   const relaxedEmpty = !!suggestions?.parameters.ensureResult && !suggestions.results.length;
   const emptyText = fromOnboarding
@@ -329,7 +333,7 @@ export default function AutomaticTourScreen() {
       {generation.error ? planError : null}
       {busy ? (
         <View style={styles.row} accessibilityLiveRegion="polite">
-          <ActivityIndicator color={colors.accent} />
+          <ActivityIndicator color={planner.accent} />
           <Text style={[styles.body, bodyStyle]}>Passende Stempel und Rückwege werden geprüft …</Text>
         </View>
       ) : null}
@@ -349,16 +353,16 @@ export default function AutomaticTourScreen() {
   // Signing in clears the guest's suggestions before the kept round is adopted.
   if (providerStarted && (isAuthenticated || !suggestions?.results.length))
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background, justifyContent: 'center' }]}>
+      <SafeAreaView style={[styles.safe, { backgroundColor: planner.background, justifyContent: 'center' }]}>
         <BuddyBackdrop />
-        <ActivityIndicator accessibilityLabel="Anmeldung wird abgeschlossen" color={colors.accent} />
+        <ActivityIndicator accessibilityLabel="Anmeldung wird abgeschlossen" color={planner.accent} />
       </SafeAreaView>
     );
 
   // A relaxed retry starts on this step: let the loading screen finish before it unmounts.
   if (step === resultStep && planning === 'idle' && suggestions?.results.length) return <Animated.View style={[{ flex: 1 }, stepMotion]}><SuggestionResults suggestions={suggestions} index={index} onSelect={setIndex} onBack={() => setStep(resultStep - 1)} onParameters={() => setStep(2)} fromOnboarding={fromOnboarding} providerStarted={providerStarted} onProviderStarted={setProviderStarted} autoSave={autosave === '1' && resume === '1'} onLeave={leave} onFinish={continueOnboarding} /></Animated.View>;
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: planner.background }]}>
       <BuddyBackdrop />
       {focused && planning !== 'idle' && (
         <BuddyLoading
@@ -383,7 +387,7 @@ export default function AutomaticTourScreen() {
               label={step > 1 ? 'Vorheriger Schritt' : guest ? 'Zurück zur Beispielrunde' : 'Zurück zu Touren'}
               onPress={() => (step > 1 ? setStep(step - 1) : closePlanner())}
             />
-            <Text style={[styles.premium, { color: colors.secondary }]}>
+            <Text style={[styles.premium, { color: planner.secondary }]}>
               <MaterialIcons name="auto-awesome" size={14} /> TOURENAUTOMATIK
             </Text>
             <Pressable
@@ -391,7 +395,7 @@ export default function AutomaticTourScreen() {
               accessibilityLabel="Tourenautomatik schließen"
               onPress={closePlanner}
               style={ui.iconButton}>
-              <Feather name="x" size={22} color={colors.text} />
+              <Feather name="x" size={22} color={planner.text} />
             </Pressable>
           </View>
           <PlannerStepper
@@ -401,7 +405,7 @@ export default function AutomaticTourScreen() {
           />
           {step === resultStep && (
             <Animated.View style={[{ padding: 24, gap: 16 }, stepMotion]}>
-              <Text style={{ color: colors.text }}>{emptyText}</Text>
+              <Text style={{ color: planner.text }}>{emptyText}</Text>
               {generation.error ? planError : null}
               {fromOnboarding ? (
                 <PlannerButton title="Anderen Wandertyp wählen" onPress={() => setStep(2)} />
@@ -436,26 +440,26 @@ export default function AutomaticTourScreen() {
             showsVerticalScrollIndicator={false}>
             {step === 1 ? (
               <View ref={contentRef} style={styles.content}>
-                <Text style={[styles.heading, { color: colors.text }]}>
+                <Text style={[styles.heading, { color: planner.text }]}>
                   Wo startest du?
                 </Text>
                 <Text style={[styles.body, bodyStyle]}>
                   Wähle deinen Standort oder einen Parkplatz. Dort beginnt und endet deine Runde.
                 </Text>
                 <View style={[styles.panel, panel]}>
-                  <Text style={[styles.label, { color: colors.text }]}>
+                  <Text style={[styles.label, { color: planner.text }]}>
                     Startpunkt
                   </Text>
                   {start ? (
                     <View style={styles.row}>
-                      <Feather name="map-pin" color={colors.accent} size={20} />
+                      <Feather name="map-pin" color={planner.accent} size={20} />
                       <Text
-                        style={[styles.body, { color: colors.text, flex: 1 }]}>
+                        style={[styles.body, { color: planner.text, flex: 1 }]}>
                         {start.name}
                       </Text>
                       <Feather
                         name="check-circle"
-                        color={colors.accent}
+                        color={planner.accent}
                         size={20}
                       />
                     </View>
@@ -476,8 +480,8 @@ export default function AutomaticTourScreen() {
                     accessibilityState={{ expanded: parkingMapOpen }}
                     onPress={toggleParkingMap}
                     style={styles.mapToggle}>
-                    <Feather name="map" size={18} color={colors.accent} />
-                    <Text style={[styles.body, { color: colors.accent }]}>
+                    <Feather name="map" size={18} color={planner.accent} />
+                    <Text style={[styles.body, { color: planner.accent }]}>
                       {parkingMapOpen ? 'Karte ausblenden' : 'Parkplätze auf der Karte zeigen'}
                     </Text>
                   </Pressable>
@@ -493,13 +497,13 @@ export default function AutomaticTourScreen() {
                     ref={searchRef}
                     accessibilityLabel="Parkplatz suchen"
                     placeholder="Oder Parkplatz suchen"
-                    placeholderTextColor={colors.secondary}
+                    placeholderTextColor={planner.secondary}
                     value={startSearch}
                     onChangeText={setStartSearch}
                     onFocus={openParking}
                     style={[
                       styles.input,
-                      { borderColor: colors.border, color: colors.text },
+                      { borderColor: planner.border, color: planner.text },
                     ]}
                   />
                   {parking.length && showParking ? (
@@ -518,9 +522,9 @@ export default function AutomaticTourScreen() {
                         longitude: suggestion.point.longitude,
                       })}
                       style={styles.parkingRow}>
-                      <Feather name="map-pin" size={18} color={colors.accent} />
+                      <Feather name="map-pin" size={18} color={planner.accent} />
                       <View style={{ flex: 1 }}>
-                        <Text style={[styles.body, { color: colors.text }]}>
+                        <Text style={[styles.body, { color: planner.text }]}>
                           {suggestion.point.name}
                         </Text>
                         <Text style={[styles.note, bodyStyle]}>
@@ -550,7 +554,7 @@ export default function AutomaticTourScreen() {
             ) : null}
             {step === 2 && !fromOnboarding ? (
               <View style={styles.content}>
-                <Text style={[styles.heading, { color: colors.text }]}>
+                <Text style={[styles.heading, { color: planner.text }]}>
                   Wie viel Zeit hast du?
                 </Text>
                 <Text style={[styles.body, bodyStyle]}>
@@ -576,8 +580,8 @@ export default function AutomaticTourScreen() {
                         {
                           backgroundColor:
                             !customTime && minutes === String(value)
-                              ? colors.button
-                              : colors.surface,
+                              ? planner.button
+                              : planner.surface,
                         },
                       ]}>
                       <Text
@@ -585,8 +589,8 @@ export default function AutomaticTourScreen() {
                           fontSize: 15,
                           color:
                             !customTime && minutes === String(value)
-                              ? '#ffffff'
-                              : colors.text,
+                              ? colors.ink('#ffffff')
+                              : planner.text,
                         }}>
                         {value / 60} Std.
                       </Text>
@@ -600,14 +604,14 @@ export default function AutomaticTourScreen() {
                       styles.timeChip,
                       {
                         backgroundColor: customTime
-                          ? colors.button
-                          : colors.surface,
+                          ? planner.button
+                          : planner.surface,
                       },
                     ]}>
                     <Text
                       style={{
                         fontSize: 15,
-                        color: customTime ? '#ffffff' : colors.text,
+                        color: customTime ? colors.ink('#ffffff') : planner.text,
                       }}>
                       Eigene
                     </Text>
@@ -629,18 +633,18 @@ export default function AutomaticTourScreen() {
                     setAdvanced(!advanced);
                   }}
                   style={styles.optionsToggle}>
-                  <Text style={[styles.body, { color: colors.accent }]}>
+                  <Text style={[styles.body, { color: planner.accent }]}>
                     Weitere Optionen
                   </Text>
                   <IconSwap
                     name={advanced ? 'chevron-up' : 'chevron-down'}
                     size={18}
-                    color={colors.accent}
+                    color={planner.accent}
                   />
                 </Pressable>
                 <Expandable open={advanced}>
                   <View style={[styles.panel, panel]}>
-                    <Text style={[styles.label, { color: colors.text }]}>
+                    <Text style={[styles.label, { color: planner.text }]}>
                       Maximale Gehstrecke in km
                     </Text>
                     <TextInput
@@ -650,7 +654,7 @@ export default function AutomaticTourScreen() {
                       onChangeText={setMaxKm}
                       style={[
                         styles.input,
-                        { color: colors.text, borderColor: colors.border },
+                        { color: planner.text, borderColor: planner.border },
                       ]}
                     />
                     {!validDistance ? (
@@ -660,7 +664,7 @@ export default function AutomaticTourScreen() {
                     ) : null}
                     <View style={styles.row}>
                       <Text
-                        style={[styles.body, { color: colors.text, flex: 1 }]}>
+                        style={[styles.body, { color: planner.text, flex: 1 }]}>
                         Mindestens {minStamps} passende Stempel
                       </Text>
                       <Pressable
@@ -668,7 +672,7 @@ export default function AutomaticTourScreen() {
                         accessibilityLabel="Weniger passende Stempel"
                         onPress={() => setMinStamps(Math.max(1, minStamps - 1))}
                         style={ui.iconButton}>
-                        <Feather name="minus" size={20} color={colors.accent} />
+                        <Feather name="minus" size={20} color={planner.accent} />
                       </Pressable>
                       <Pressable
                         accessibilityRole="button"
@@ -677,12 +681,12 @@ export default function AutomaticTourScreen() {
                           setMinStamps(Math.min(20, minStamps + 1))
                         }
                         style={ui.iconButton}>
-                        <Feather name="plus" size={20} color={colors.accent} />
+                        <Feather name="plus" size={20} color={planner.accent} />
                       </Pressable>
                     </View>
                     {guest ? null : <View style={styles.row}>
                       <Text
-                        style={[styles.body, { color: colors.text, flex: 1 }]}>
+                        style={[styles.body, { color: planner.text, flex: 1 }]}>
                         Fahrten zwischen Parkplätzen erlauben
                       </Text>
                       <Switch
@@ -698,7 +702,7 @@ export default function AutomaticTourScreen() {
             ) : null}
             {step === 2 && fromOnboarding ? (
               <View style={styles.content}>
-                <Text style={[styles.heading, { color: colors.text }]}>
+                <Text style={[styles.heading, { color: planner.text }]}>
                   Wie willst du heute wandern?
                 </Text>
                 <Text style={[styles.body, bodyStyle]}>
@@ -716,14 +720,14 @@ export default function AutomaticTourScreen() {
             ) : null}
             {step === 3 && !fromOnboarding ? (
               <View style={styles.content}>
-                <Text style={[styles.heading, { color: colors.text }]}>
+                <Text style={[styles.heading, { color: planner.text }]}>
                   Für wen planst du?
                 </Text>
                 <Text style={[styles.body, bodyStyle]}>
                   Allein unterwegs oder gemeinsam neue Stempel sammeln.
                 </Text>
                 {group.isLoading && audience === null ? (
-                  <ActivityIndicator color={colors.accent} />
+                  <ActivityIndicator color={planner.accent} />
                 ) : null}
                 {(['solo', 'group'] as const).map((value) => (
                   <Pressable
@@ -737,18 +741,18 @@ export default function AutomaticTourScreen() {
                       styles.choice,
                       {
                         backgroundColor:
-                          audience === value ? colors.soft : colors.surface,
+                          audience === value ? planner.soft : planner.surface,
                         borderColor:
-                          audience === value ? colors.accent : colors.border,
+                          audience === value ? planner.accent : planner.border,
                       },
                     ]}>
                     <Feather
                       name={value === 'solo' ? 'user' : 'users'}
                       size={26}
-                      color={colors.accent}
+                      color={planner.accent}
                     />
                     <View style={{ flex: 1, gap: 5 }}>
-                      <Text style={[styles.label, { color: colors.text }]}>
+                      <Text style={[styles.label, { color: planner.text }]}>
                         {value === 'solo' ? 'Nur ich' : 'Mit Gruppe'}
                       </Text>
                       <Text style={[styles.note, bodyStyle]}>
@@ -760,14 +764,14 @@ export default function AutomaticTourScreen() {
                     <IconSwap
                       name={audience === value ? 'check-circle' : 'circle'}
                       size={22}
-                      color={colors.accent}
+                      color={planner.accent}
                     />
                   </Pressable>
                 ))}
                 {audience === 'solo' ? (
                   <View
-                    style={[styles.panel, { backgroundColor: colors.soft }]}>
-                    <Text style={[styles.label, { color: colors.text }]}>
+                    style={[styles.panel, { backgroundColor: planner.soft }]}>
+                    <Text style={[styles.label, { color: planner.text }]}>
                       Deine fehlenden Stempel
                     </Text>
                     <Text style={[styles.body, bodyStyle]}>
@@ -782,14 +786,14 @@ export default function AutomaticTourScreen() {
                         <Text
                           style={[
                             styles.label,
-                            { color: colors.text, flex: 1 },
+                            { color: planner.text, flex: 1 },
                           ]}>
                           Deine Wandergruppe
                         </Text>
                         <GroupSelector />
                       </View>
                       <View style={[styles.row, { flexWrap: 'wrap' }]}>
-                        <Text style={[styles.body, { color: colors.text }]}>
+                        <Text style={[styles.body, { color: planner.text }]}>
                           Du
                         </Text>
                         {group.selectedMembers.map((member, n) => (
@@ -801,7 +805,7 @@ export default function AutomaticTourScreen() {
                               size={32}
                               radius={16}
                             />
-                            <Text style={[styles.note, { color: colors.text }]}>
+                            <Text style={[styles.note, { color: planner.text }]}>
                               {member.name}
                             </Text>
                           </View>
@@ -826,20 +830,20 @@ export default function AutomaticTourScreen() {
                           styles.choice,
                           {
                             backgroundColor:
-                              groupMode === mode ? colors.soft : colors.surface,
+                              groupMode === mode ? planner.soft : planner.surface,
                             borderColor:
                               groupMode === mode
-                                ? colors.accent
-                                : colors.border,
+                                ? planner.accent
+                                : planner.border,
                           },
                         ]}>
                         <IconSwap
                           name={groupMode === mode ? 'check-circle' : 'circle'}
                           size={22}
-                          color={colors.accent}
+                          color={planner.accent}
                         />
                         <View style={{ flex: 1, gap: 5 }}>
-                          <Text style={[styles.label, { color: colors.text }]}>
+                          <Text style={[styles.label, { color: planner.text }]}>
                             {mode === 'missing_all'
                               ? 'Fehlt allen'
                               : 'Fehlt mindestens einer Person'}
@@ -859,7 +863,7 @@ export default function AutomaticTourScreen() {
             ) : null}
           </Animated.ScrollView>
           {/* On small phones, the button and the keyboard would leave no room for the suggestions. */}
-          {step === 1 && keyboardOpen ? null : <View style={[styles.footer, { backgroundColor: colors.background }]}>
+          {step === 1 && keyboardOpen ? null : <View style={[styles.footer, { backgroundColor: planner.background }]}>
             {confirmedOffline ? (
               <Text style={[styles.note, bodyStyle]}>
                 Zum Berechnen und Speichern brauchst du eine Internetverbindung.
@@ -911,7 +915,7 @@ export default function AutomaticTourScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   safe: { flex: 1 },
   container: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center' },
   nav: {
@@ -998,7 +1002,7 @@ const styles = StyleSheet.create({
     minHeight: 90,
   },
   footer: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 12, gap: 8 },
-  error: { color: '#ac3427', fontSize: 15, lineHeight: 23 },
+  error: { color: colors.ink('#ac3427'), fontSize: 15, lineHeight: 23 },
   mapToggle: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 },
   parkingRow: {
     minHeight: 48,
@@ -1009,4 +1013,4 @@ const styles = StyleSheet.create({
   },
   member: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   saved: { paddingHorizontal: 24, fontSize: 15, lineHeight: 23 },
-});
+}));

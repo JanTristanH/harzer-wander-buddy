@@ -39,6 +39,7 @@ export const DarkInk = {
   '#a12b25': red, '#a13e2e': red, '#a13e36': red, '#a33226': red, '#ac3427': red,
   '#615d4c': amber, '#6b4d14': amber, '#6b4d31': amber, '#6b5a35': amber, '#786442': amber, '#7d5f52': amber,
   '#68458f': purple,
+  '#233d30': text, '#294d3b': soft, '#7a5f34': amber,
 } as const;
 
 const page = '#171c18';
@@ -76,7 +77,7 @@ export const DarkFill = {
   'rgba(245, 243, 238, 0.72)': 'rgba(23, 28, 24, 0.72)', 'rgba(245, 243, 238, 0.96)': 'rgba(35, 42, 36, 0.96)',
   'rgba(255, 250, 240, 0.94)': 'rgba(35, 42, 36, 0.94)', 'rgba(255, 250, 240, 0.97)': 'rgba(35, 42, 36, 0.97)',
   'rgba(255, 255, 255, 0.75)': 'rgba(35, 42, 36, 0.8)',
-  '#eee': raised, '#eee9db': raised, '#eef2ea': raised, '#eef2eb': raised, '#eef3ed': raised, '#ecf2ea': raised, '#eceeec': raised,
+  '#e8e7df': raised, '#eee': raised, '#eee9db': raised, '#eef2ea': raised, '#eef2eb': raised, '#eef3ed': raised, '#ecf2ea': raised, '#eceeec': raised,
   '#ebeee5': raised, '#e8eee2': raised, '#e7ebde': raised, '#e7eddc': raised, '#e6eee4': raised, '#e4ebde': raised,
   '#e4e9d9': raised, '#dfe7d8': raised, '#dfe7d4': '#33402f', '#f3f5ee': raised, '#f3f8f4': raised, '#f0f5f0': raised,
   '#f2f0ea': raised, '#f2efe8': raised, '#f6f1e8': raised, '#f6f2ea': raised,
@@ -88,6 +89,7 @@ export const DarkFill = {
   '#963829': red, '#e7e2d8': '#303830', '#dce1d4': '#465048', '#d5ddd4': '#465048', '#d8ded6': '#465048', '#c7d2c3': '#56655a',
   '#b8c7bb': inactive, '#6f8c79': '#4f6f59',
   '#315b43': green, '#397b52': green, '#41664a': green, 'rgba(46, 107, 75, 0.2)': 'rgba(140, 197, 155, 0.22)',
+  '#fffef9': surface, '#e8efdf': greenTint, '#dee8d6': greenSelected, '#f3d9b6': '#5c4a2c',
 } as const;
 
 const soften = '#3a443c';
@@ -111,4 +113,5 @@ export const DarkLine = {
   '#165735': green, '#41664a': green,
   '#b19b6e': amberLine, '#efd9b7': amberLine,
   '#9b3024': red, '#b42318': red, '#e3c5bd': '#6b4238', '#e3c8c2': '#6b4238',
+  '#b9c9ac': soften, '#c4d3b9': soften, '#d6dec9': soften, '#6a8a65': '#5f8f6c', '#f7f5ef': '#1b211c',
 } as const;

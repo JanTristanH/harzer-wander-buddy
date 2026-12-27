@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 
 import { AnimatedStamp, ANIMATED_STAMP_WIDTH } from '@/components/animated-stamp';
-import { triggerHaptic } from '@/lib/haptics-preferences';
 
 // 0.58 to 0.64 is the contact phase: the stamp rests on the button without sliding.
 const STAMP_KEYFRAMES = [0, 0.38, 0.58, 0.64, 0.78, 1];
@@ -20,6 +19,14 @@ const STAMP_IMPACT_MS = 110;
 const STAMP_BUTTON_PRESS_DELAY_MS = 390;
 const STAMP_BUTTON_PRESS_MS = 70;
 const STAMP_CONTACT_HOLD_MS = 120;
+/** From touching the button until the stamp starts to lift off after a short tap. */
+export const STAMP_LIFT_OFF_MS = STAMP_DROP_IN_MS + STAMP_IMPACT_MS + STAMP_CONTACT_HOLD_MS;
+// Only one stamp is pressed at a time.
+let stampLandsAt = 0;
+/** Time left until the pressed stamp touches the button. Zero without the animation. */
+export function getStampLandingDelay() {
+  return Math.min(STAMP_DROP_IN_MS + STAMP_IMPACT_MS, Math.max(0, stampLandsAt - Date.now()));
+}
 const STAMP_PEEL_MS = 150;
 const STAMP_EXIT_MS = 320;
 const STAMP_BUTTON_RELEASE_MS = 260;
@@ -118,6 +125,7 @@ function useStampPressAnimation({
         ? event.nativeEvent.locationX
         : ANIMATED_STAMP_WIDTH / 2;
 
+      stampLandsAt = Date.now() + STAMP_DROP_IN_MS + STAMP_IMPACT_MS;
       setIsTouchActive(true);
       stopStampAnimations();
       const press = { active: true, landed: false, released: false };
@@ -158,7 +166,6 @@ function useStampPressAnimation({
         }
 
         press.landed = true;
-        void triggerHaptic('selectionChange').catch(() => {});
         if (press.released) liftStamp();
       });
     },

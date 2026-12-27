@@ -2,7 +2,8 @@ import Feather from '@expo/vector-icons/Feather';
 import React, { useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { BuddyColors, Design } from '@/constants/theme';
+import { Design } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { useSteadyConnectivity } from '@/lib/connectivity';
 import { MAP_STYLE_OPTIONS, setMapStylePreference, useMapStylePreference } from '@/lib/map-style-preferences';
@@ -85,6 +86,8 @@ function OptionList({ areaStyle, onClose, onOpenOfflineMaps, options, hint, mana
   hint?: string;
   manageOffline?: boolean;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -116,7 +119,7 @@ function OptionList({ areaStyle, onClose, onOpenOfflineMaps, options, hint, mana
             <Text accessibilityRole="header" style={styles.title}>Kartenansicht</Text>
             <Pressable accessibilityLabel="Kartenansicht schließen" accessibilityRole="button" onPress={onClose}
               style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
-              <Feather color={Design.color.ink} name="x" size={20} />
+              <Feather color={colors.app.text} name="x" size={20} />
             </Pressable>
           </View>
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
@@ -133,14 +136,14 @@ function OptionList({ areaStyle, onClose, onOpenOfflineMaps, options, hint, mana
                   onPress={() => { void select(option); }}
                   style={({ pressed }) => [styles.option, option.checked && styles.optionChecked, pressed && styles.pressed]}
                   testID={`map-view-${option.key}`}>
-                  <Feather color={option.disabled ? BuddyColors.hint : BuddyColors.accent} name={option.icon} size={20} />
+                  <Feather color={option.disabled ? colors.buddy.hint : colors.buddy.accent} name={option.icon} size={20} />
                   <View style={styles.copy}>
                     <Text style={[styles.label, option.disabled && styles.labelDisabled]}>{option.label}</Text>
                     <Text style={styles.description}>{option.description}</Text>
                   </View>
                   {option.checked ? (
-                    <View style={styles.check}><Feather color="#ffffff" name="check" size={13} /></View>
-                  ) : option.choose ? null : <Feather color={BuddyColors.accent} name="chevron-right" size={18} />}
+                    <View style={styles.check}><Feather color={colors.ink('#ffffff')} name="check" size={13} /></View>
+                  ) : option.choose ? null : <Feather color={colors.buddy.accent} name="chevron-right" size={18} />}
                 </Pressable>
               ))}
             </View>
@@ -158,30 +161,30 @@ function OptionList({ areaStyle, onClose, onOpenOfflineMaps, options, hint, mana
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(20,30,20,0.16)' },
+const useStyles = themedStyles((colors) => ({
+  backdrop: { flex: 1, backgroundColor: 'rgba(20, 30, 20, 0.16)' },
   area: { position: 'absolute' },
   popover: {
-    maxHeight: '100%', padding: 16, gap: 8, borderRadius: 22, backgroundColor: Design.color.surface,
+    maxHeight: '100%', padding: 16, gap: 8, borderRadius: 22, backgroundColor: colors.app.surface,
     shadowColor: '#141e14', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.16, shadowRadius: 28, elevation: 6,
   },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { flex: 1, color: Design.color.ink, fontSize: 16, lineHeight: 20, fontWeight: '700' },
+  title: { flex: 1, color: colors.app.text, fontSize: 16, lineHeight: 20, fontWeight: '700' },
   close: { width: Design.touch, height: Design.touch, margin: -12, alignItems: 'center', justifyContent: 'center' },
   body: { flexGrow: 0, flexShrink: 1 },
   bodyContent: { gap: 8 },
   option: {
     minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 8,
-    borderRadius: 16, borderWidth: 2, borderColor: BuddyColors.border,
+    borderRadius: 16, borderWidth: 2, borderColor: colors.buddy.border,
   },
-  optionChecked: { borderColor: BuddyColors.accent, backgroundColor: BuddyColors.selected },
+  optionChecked: { borderColor: colors.buddy.accent, backgroundColor: colors.buddy.selected },
   copy: { flex: 1, gap: 2 },
-  label: { color: Design.color.ink, fontSize: 14, lineHeight: 18, fontWeight: '700' },
-  labelDisabled: { color: BuddyColors.hint },
-  description: { color: BuddyColors.body, fontSize: 12, lineHeight: 16 },
-  check: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: BuddyColors.accent },
-  error: { color: BuddyColors.error, fontSize: 13, lineHeight: 18 },
-  manage: { minHeight: Design.touch, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: BuddyColors.secondary },
-  manageLabel: { color: BuddyColors.onSecondary, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  label: { color: colors.app.text, fontSize: 14, lineHeight: 18, fontWeight: '700' },
+  labelDisabled: { color: colors.buddy.hint },
+  description: { color: colors.buddy.body, fontSize: 12, lineHeight: 16 },
+  check: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.buddy.accent },
+  error: { color: colors.buddy.error, fontSize: 13, lineHeight: 18 },
+  manage: { minHeight: Design.touch, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.buddy.secondary },
+  manageLabel: { color: colors.buddy.onSecondary, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   pressed: { opacity: 0.88 },
-});
+}));

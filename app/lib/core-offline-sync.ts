@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { privateStorage } from '@/lib/private-storage';
 import { type QueryClient } from '@tanstack/react-query';
 
 import {
@@ -31,7 +31,7 @@ type CoreOfflineSyncParams = {
 
 export async function readCoreOfflineSyncMetadata() {
   try {
-    const raw = await AsyncStorage.getItem(CORE_SYNC_METADATA_KEY);
+    const raw = await privateStorage.getItem(CORE_SYNC_METADATA_KEY);
     return raw ? JSON.parse(raw) as CoreOfflineSyncMetadata : null;
   } catch { return null; }
 }
@@ -194,7 +194,7 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
     }));
     if (!isSyncCurrent()) return;
     if (failures.length) throw failures[0];
-    await AsyncStorage.setItem(CORE_SYNC_METADATA_KEY, JSON.stringify({
+    await privateStorage.setItem(CORE_SYNC_METADATA_KEY, JSON.stringify({
       schemaVersion: CORE_SYNC_SCHEMA_VERSION, userId, lastSyncAt: new Date().toISOString(),
     } satisfies CoreOfflineSyncMetadata));
   } catch (error) {

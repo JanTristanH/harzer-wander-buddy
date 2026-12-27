@@ -12,6 +12,10 @@ Es gibt immer nur eine Erfolgsmeldung. Die Karte zeigt Titel, Fortschritt und n�
 
 Bei der Mehrfachauswahl ist die Feier in der Liste („N Besuche gestempelt“) die Erfolgsmeldung. Die Liste merkt die Besuche dafür mit `markVisitCelebrated` vor; der Host zeigt nach der Serverbestätigung keine zweite Meldung. Schaltet die Auswahl ein Abzeichen frei, folgt dessen Karte nach dem Ende der Feier.
 
+Beim Heftscan zeigt die Abschlussseite dieselbe Karte selbst, unterhalb des Buttons und erst nach dem Ende der Feier. Sie fragt `getStampingFeedback` neben der Feier ab, das Speichern wartet nicht darauf. Schließt jemand die Seite vorher, scheitert die Abfrage oder bricht der Scan nach einem teilweisen Speichern ab, übernimmt der Host mit `badgesOnly`: Er meldet dann nur neue Abzeichen, nie die Stempel selbst.
+
+Mehrere Abzeichen stehen in einer Karte („4 neue Abzeichen freigeschaltet!“). „Abzeichen ansehen“ öffnet bei einem Abzeichen dessen Seite mit „Abzeichen im Profil anzeigen“, bei mehreren das Album. Im Onboarding fehlt die Aktion, weil jede andere Seite dorthin zurückführt.
+
 ## Nachweise
 
 - Backendtests: Wiederholung, Sonderstempel, neue Abzeichen, unbekannte IDs, Eigentümerschaft und Gastzugriff; Gruppenrechte und kompatible Altaktion.
