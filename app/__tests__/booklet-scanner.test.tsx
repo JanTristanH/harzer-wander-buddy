@@ -101,7 +101,7 @@ beforeEach(() => {
   mockOnboarded = true;
   mockUuid = 0;
   mockTurns = 0;
-  mockNumbers = [];
+  mockNumbers = [1];
   mockMarked = [];
   mockNumberGates = [];
   mockUnreadable = [];
@@ -130,20 +130,18 @@ test('keeps a page count chosen by hand for sideways photos', async () => {
   expect(await screen.findByText('Seite 1 von 1')).toBeTruthy();
 });
 
-test('starts with the number read from the photo unless one was entered', async () => {
+test('takes the number from the photo without asking for it', async () => {
   mockNumbers = [193];
   await render(<BookletScanner onClose={jest.fn()} />);
   await fireEvent.press(screen.getByText('Fotos auswählen'));
   await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   expect(await screen.findByText('Nr. 193–204')).toBeTruthy();
   expect(screen.queryByText(/nicht lesbar/)).toBeNull();
-  await fireEvent.press(screen.getByText('Fotos'));
-  await fireEvent.changeText(screen.getByLabelText('Erste Nummer Foto 1'), '25');
-  await fireEvent.press(screen.getByText('1 Foto auswerten'));
-  expect(await screen.findByText('Nr. 25–36')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Zur Übersicht'));
+  expect(screen.getByText('Auswahl prüfen')).toBeTruthy();
 });
 
-test('keeps the number of a photo that cannot be counted on past the last stamp', async () => {
+test('asks for the page of an unread photo before the selection can be saved', async () => {
   mockNumbers = [217, null];
   await render(<BookletScanner onClose={jest.fn()} />);
   await fireEvent.press(screen.getByText('Fotos auswählen'));
@@ -151,16 +149,39 @@ test('keeps the number of a photo that cannot be counted on past the last stamp'
   await fireEvent.press(screen.getByText('Fotos auswählen'));
   await fireEvent.press(await screen.findByText('2 Fotos auswerten'));
   expect(await screen.findByText('Nr. 217–222')).toBeTruthy();
-  await fireEvent.press(screen.getByText('Nächste Seite'));
-  expect(screen.getByText('Nr. 13–24')).toBeTruthy();
+  // The button at the top leads to the open page instead of past it.
+  await fireEvent.press(screen.getByText('Fertig'));
+  expect(screen.getByText('Seite 2 von 2')).toBeTruthy();
   expect(screen.getByText(/nicht lesbar/)).toBeTruthy();
+  expect(screen.getByText('Vermutlich Nr. 13–24')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Fertig'));
+  await fireEvent.press(screen.getByText('Zur Übersicht'));
+  expect(screen.getByText('Seite 2 von 2')).toBeTruthy();
+  // Confirming the guess is enough.
+  await fireEvent.press(screen.getByLabelText('Nr. 13–24'));
+  expect(screen.getByText('Nr. 13–24')).toBeTruthy();
+  expect(screen.queryByLabelText('Nr. 1–12')).toBeNull();
+  await fireEvent.press(screen.getByText('Zur Übersicht'));
+  expect(screen.getByText('Auswahl prüfen')).toBeTruthy();
+});
+
+test('reads a photo added after the last page of the booklet', async () => {
+  mockNumbers = [217, 25];
+  await render(<BookletScanner onClose={jest.fn()} />);
+  await fireEvent.press(screen.getByText('Fotos auswählen'));
+  await fireEvent.press(await screen.findByText('1 Foto auswerten'));
+  await fireEvent.press(await screen.findByText('Fotos'));
+  await fireEvent.press(screen.getByText('Fotos auswählen'));
+  await fireEvent.press(await screen.findByText('2 Fotos auswerten'));
+  await fireEvent.press(await screen.findByText('Nächste Seite'));
+  expect(screen.getByText('Nr. 25–36')).toBeTruthy();
 });
 
 test('corrects the page during the review and saves its stamps', async () => {
+  mockNumbers = [13];
   await render(<BookletScanner onClose={jest.fn()} />);
   await fireEvent.press(screen.getByText('Fotos auswählen'));
-  await fireEvent.changeText(await screen.findByLabelText('Erste Nummer Foto 1'), '13');
-  await fireEvent.press(screen.getByText('1 Foto auswerten'));
+  await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   await fireEvent.press(await screen.findByText('Alle'));
   expect(screen.getByText('0 neue Stempel im Stapel')).toBeTruthy();
   // Only the recognized page shows until the others are asked for.
@@ -176,10 +197,10 @@ test('corrects the page during the review and saves its stamps', async () => {
 
 test('reads the photo again when the corrected page gives it another side', async () => {
   mockTurns = 1;
+  mockNumbers = [217];
   await render(<BookletScanner onClose={jest.fn()} />);
   await fireEvent.press(screen.getByText('Fotos auswählen'));
-  await fireEvent.changeText(await screen.findByLabelText('Erste Nummer Foto 1'), '217');
-  await fireEvent.press(screen.getByText('1 Foto auswerten'));
+  await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   expect(await screen.findByText('Seite 1 von 1')).toBeTruthy();
   await fireEvent.press(screen.getByText('Seite ändern'));
   await fireEvent.press(screen.getByLabelText('Nr. 193–204'));
@@ -431,7 +452,6 @@ test('cancels at once, ignores the rest and keeps finished photos', async () => 
   await screen.findByText('Foto 2 von 2');
   await fireEvent.press(screen.getByText('Abbrechen'));
   expect(screen.getByText('2 Fotos auswerten')).toBeTruthy();
-  expect(screen.getByLabelText('Erste Nummer Foto 1').props.value).toBe('25');
   await finish[1]();
   expect(screen.getByText('2 Fotos auswerten')).toBeTruthy();
   await fireEvent.press(screen.getByText('2 Fotos auswerten'));
