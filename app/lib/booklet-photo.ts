@@ -34,13 +34,17 @@ export async function readUprightPhoto(uri: string) {
   return { ...await readPhoto(uri, turns), turns };
 }
 
-// Turn the photo so the top edge of the marked pass corners is at the top.
-export async function readMarkedPhoto(uri: string, corners: Point[]) {
-  const photo = await readPhoto(uri);
-  const turns = cornerTurns(corners, photo.pixels.width / photo.pixels.height);
-  if (!turns) return { ...photo, turns, corners };
+// Turn the photo so the top edge of the marked pass corners is at the top. The known `aspect` of the
+// photo tells the turn before decoding it; the decoded photo is the judge if the two differ.
+export async function readMarkedPhoto(uri: string, corners: Point[], aspect?: number, read = readPhoto) {
+  const expected = aspect ? cornerTurns(corners, aspect) : 0;
+  const photo = await read(uri, expected);
+  const { width, height } = photo.pixels;
+  const turns = cornerTurns(corners, expected % 2 ? height / width : width / height);
+  const upright = { turns, corners: turnPoints(corners, turns) };
+  if (turns === expected) return { ...photo, ...upright };
   if (photo.uri.startsWith('blob:')) URL.revokeObjectURL(photo.uri);
-  return { ...await readPhoto(uri, turns), turns, corners: turnPoints(corners, turns) };
+  return { ...await read(uri, turns), ...upright };
 }
 
 // Upright photo cropped to the marked pass, for the preview.

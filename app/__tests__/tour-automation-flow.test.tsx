@@ -12,6 +12,7 @@ import { useRouter } from "expo-router";
 import { MotionPreference } from "@/hooks/motion-preference";
 import TourProposalScreen from "@/app/tours/proposal";
 import AutomaticTourScreen from "@/app/tours/automatic";
+import * as parkingSuggestions from "@/lib/parking-suggestions";
 import type { TourSuggestions } from "@/lib/tour-suggestions";
 
 let mockFocused = true;
@@ -664,6 +665,23 @@ describe("parking suggestions", () => {
     await fireEvent(screen.getByLabelText("Parkplatz suchen"), "blur");
     await fireEvent.press(screen.getByText("Parkplatz am Wald"));
     expect(await screen.findByText("Wie viel Zeit hast du?")).toBeTruthy();
+  });
+
+  it("builds the list once when the position stays unknown and ignores a late one", async () => {
+    const build = jest.spyOn(parkingSuggestions, "buildParkingSuggestions");
+    permission.mockResolvedValue({ granted: true, status: "granted" } as Location.LocationPermissionResponse);
+    let resolvePosition: (position: Location.LocationObject) => void = () => {};
+    lastKnown.mockReturnValue(new Promise((resolve) => { resolvePosition = resolve; }));
+    await render(<AutomaticTourScreen />);
+    await fireEvent(screen.getByLabelText("Parkplatz suchen"), "focus");
+    expect(screen.getByText("Parkplätze werden geladen …")).toBeTruthy();
+    expect(build).not.toHaveBeenCalled();
+    expect(await screen.findByText("Parkplätze nach Stempelnummer", {}, { timeout: 4000 })).toBeTruthy();
+    expect(screen.queryByText("Parkplätze werden geladen …")).toBeNull();
+    await act(async () => resolvePosition({ coords: { latitude: 51.81, longitude: 10.6 } } as Location.LocationObject));
+    expect(screen.getByText("Parkplätze nach Stempelnummer")).toBeTruthy();
+    expect(build).toHaveBeenCalledTimes(1);
+    build.mockRestore();
   });
 
   it("reads the position only once when the map is closed again before it is known", async () => {

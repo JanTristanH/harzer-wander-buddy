@@ -208,8 +208,9 @@ export default function AutomaticTourScreen() {
   const showParking = parkingOpen || startSearch.trim().length > 0;
   const needsParking = showParking || parkingMapOpen;
   const allParking = React.useMemo(
-    () => needsParking ? buildParkingSuggestions(points, knownPosition) : [],
-    [knownPosition, needsParking, points]
+    // List and map stay hidden until the position is known or given up.
+    () => needsParking && !readingPosition ? buildParkingSuggestions(points, knownPosition) : [],
+    [knownPosition, needsParking, points, readingPosition]
   );
   const matchingParking = filterParkingSuggestions(allParking, startSearch);
   const parkingLoading = (pointsPending && !isOffline) || readingPosition;
