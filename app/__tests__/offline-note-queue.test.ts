@@ -61,3 +61,17 @@ it('rejects corrupt/unknown persisted state without overwriting it', async () =>
   const { queue, storage } = setup(); storage.getItem.mockResolvedValueOnce('{"version":2,"entries":[]}');
   await expect(queue.load()).rejects.toThrow('beschädigt'); expect(storage.setItem).not.toHaveBeenCalled();
 });
+
+it('sends the latest saved text when a waiting note changes during another upload', async () => {
+  const { queue } = setup();
+  await queue.save('one', 'first', null);
+  await queue.save('two', 'obsolete', base);
+  const sent: string[] = [];
+  await queue.flush(async entry => {
+    sent.push(entry.note);
+    if (entry.stampId === 'one') await queue.save('two', 'neu', base);
+    return { conflict: false, current: updated };
+  }, () => true);
+  expect(sent).toEqual(['first', 'neu']);
+  expect(queue.entries).toEqual([]);
+});

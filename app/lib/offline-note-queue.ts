@@ -71,8 +71,11 @@ export class OfflineNoteQueue {
     // One attempt per note per pass. Errors wait for reconnect/foreground/interval/manual retry.
     const attempts = this.entries.filter((e) => e.status !== 'conflict');
     try {
-      for (const entry of attempts) {
+      for (const attempt of attempts) {
         if (!active()) break;
+        // A waiting note may have been edited or cleared during the previous upload.
+        const entry = this.entries.find(e => e.stampId === attempt.stampId);
+        if (!entry || entry.status === 'conflict') continue;
         let result: NoteSyncResult | undefined;
         try { result = await send(entry); }
         catch {
