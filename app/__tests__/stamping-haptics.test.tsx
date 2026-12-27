@@ -141,7 +141,7 @@ test('only a card with a new badge is felt, and only once', async () => {
   };
   const badge = { id: 'bronze', name: 'Bronze', category: 'Leistungsabzeichen', frame: 'bronze', icon: 'feather' as const, condition: '8 Stempel', unlocked: true, acquiredAt: null, titles: [], progress: [], required: [] };
   const card = (newBadges: StampingFeedback['newBadges']) =>
-    <StampingSuccessCard feedback={{ ...feedback, newBadges }} onClose={jest.fn()} onAlbum={jest.fn()} />;
+    <StampingSuccessCard feedback={{ ...feedback, newBadges }} onClose={jest.fn()} />;
   const view = await render(card([]));
   expect(Haptics.impactAsync).not.toHaveBeenCalled();
   await view.rerender(card([badge]));

@@ -2,20 +2,31 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { BookletScanner } from '@/components/booklet-scanner';
 import { triggerHaptic } from '@/lib/haptics-preferences';
+import { subscribeStampingSuccess } from '@/lib/stamping-feedback';
 
 const mockStamps = ['1', '2'].map(number => ({ ID: number, number, name: `Stempel ${number}` }));
 const mockBookletVisits = [{ ID: 'visit', stamp_ID: '1' }];
 const mockRefetch = jest.fn();
 const mockCreate = jest.fn();
+const mockFeedback = jest.fn();
+const mockPush = jest.fn();
 
 jest.mock('@/lib/haptics-preferences', () => ({ triggerHaptic: jest.fn() }));
-jest.mock('@/lib/auth', () => ({ useAuth: () => ({ canPerformWrites: true }) }));
+let mockOnboarded = true;
+jest.mock('@/lib/auth', () => ({
+  useAuth: () => ({ canPerformWrites: true, hasCompletedOnboarding: mockOnboarded }),
+  useIdTokenClaims: () => ({ sub: 'alice' }),
+}));
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('@/lib/queries', () => ({
   useStampsOverviewQuery: () => ({ data: { stamps: mockStamps }, refetch: mockRefetch }),
   useBookletVisitsQuery: () => ({ data: mockBookletVisits, refetch: async () => ({ data: mockBookletVisits }) }),
   useAuthorizedRequest: () => (callback: (token: string) => unknown) => callback('test'),
 }));
-jest.mock('@/lib/api', () => ({ createStampings: (...args: unknown[]) => mockCreate(...args) }));
+jest.mock('@/lib/api', () => ({
+  createStampings: (...args: unknown[]) => mockCreate(...args),
+  fetchStampingFeedback: (...args: unknown[]) => mockFeedback(...args),
+}));
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: jest.fn() }) }));
 let mockUuid = 0;
 jest.mock('expo-crypto', () => ({ randomUUID: () => `visit-${++mockUuid}` }));
@@ -65,6 +76,12 @@ async function touch(canvas: ReturnType<typeof screen.getByLabelText>, x: number
   await fireEvent(canvas, 'responderRelease', {});
 }
 
+const badge = (id: string, name: string) => ({ id, name, category: 'Leistungsabzeichen', frame: id, icon: 'feather' as const, condition: '', unlocked: true, acquiredAt: null, titles: [], progress: [], required: [] });
+const feedback = (...newBadges: ReturnType<typeof badge>[]) => ({
+  visitIds: ['visit-1', 'visit-2'], visitCount: 2, beforeCount: 6, afterCount: 8, newPlaces: 2, repeatCount: 0,
+  places: [], visitedAt: null, newBadges, nextGoal: null,
+});
+
 async function review(booklet?: { ID: string; name: string }) {
   const close = jest.fn();
   await render(<BookletScanner booklet={booklet} onClose={close} />);
@@ -79,6 +96,9 @@ beforeEach(() => {
   jest.mocked(triggerHaptic).mockClear();
   mockRefetch.mockReset().mockResolvedValue({ data: { stamps: mockStamps } });
   mockCreate.mockReset().mockResolvedValue({});
+  mockFeedback.mockReset().mockResolvedValue(feedback());
+  mockPush.mockReset();
+  mockOnboarded = true;
   mockUuid = 0;
   mockTurns = 0;
   mockNumbers = [];
@@ -418,4 +438,99 @@ test('cancels at once, ignores the rest and keeps finished photos', async () => 
   expect(await screen.findByText('Seite 1 von 2')).toBeTruthy();
   // The first photo was not read again.
   expect(mockPhotoCount).toBe(3);
+});
+
+describe('new badges', () => {
+  const published = jest.fn();
+  let unsubscribe: () => void;
+  beforeEach(() => {
+    // React Native's StatusBar clears its immediate on unmount, after the real timers are back.
+    // Given a fake one, the clearImmediate of Node 22 corrupts its queue and the run never ends.
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'clearImmediate'] });
+    published.mockReset();
+    unsubscribe = subscribeStampingSuccess(published);
+  });
+  afterEach(() => {
+    unsubscribe();
+    jest.useRealTimers();
+  });
+
+  async function saveStamps() {
+    const close = jest.fn();
+    const view = await render(<BookletScanner onClose={close} />);
+    await fireEvent.press(screen.getByText('Fotos auswählen'));
+    await fireEvent.press(await screen.findByText('1 Foto auswerten'));
+    await fireEvent.press(await screen.findByText('Alle'));
+    await fireEvent.press(screen.getByText('Zur Übersicht'));
+    await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+    await screen.findByText('2 neue Stempel wurden gespeichert.');
+    return { close, view };
+  }
+  const haptics = () => jest.mocked(triggerHaptic).mock.calls.map(([event]) => event);
+  const celebrate = () => act(async () => { await jest.advanceTimersByTimeAsync(5000); });
+
+  test('one badge follows the celebration and leads to its page', async () => {
+    mockFeedback.mockResolvedValue(feedback(badge('bronze', 'Bronze')));
+    const { close, view } = await saveStamps();
+    expect(mockFeedback).toHaveBeenCalledWith('test', ['visit-1', 'visit-2']);
+    await act(async () => { await jest.advanceTimersByTimeAsync(2000); });
+    expect(screen.queryByText('Bronze freigeschaltet!')).toBeNull();
+    // The finished scan and the saved stamps; the badge is felt with its card and only once.
+    expect(haptics()).toEqual(['success', 'success']);
+    await celebrate();
+    expect(screen.getByText('Bronze freigeschaltet!')).toBeTruthy();
+    expect(haptics()).toEqual(['success', 'success', 'badgeEarned']);
+    await fireEvent.press(screen.getByText('Abzeichen ansehen'));
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith('/profile/badges/bronze');
+    await view.unmount();
+    expect(published).not.toHaveBeenCalled();
+  });
+
+  test('several badges share one message that leads to the album', async () => {
+    mockFeedback.mockResolvedValue(feedback(badge('bronze', 'Bronze'), badge('silver', 'Silber'), badge('gold', 'Gold')));
+    await saveStamps();
+    await celebrate();
+    expect(screen.getAllByTestId('stamping-success-card')).toHaveLength(1);
+    expect(screen.getByText('3 neue Abzeichen freigeschaltet!')).toBeTruthy();
+    expect(screen.getByText('Neu im digitalen Album: Bronze, Silber, Gold.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Abzeichen ansehen'));
+    expect(mockPush).toHaveBeenCalledWith('/profile/badges');
+  });
+
+  test('nothing is reported when all badges were there before', async () => {
+    const { view } = await saveStamps();
+    await celebrate();
+    expect(screen.queryByTestId('stamping-success-card')).toBeNull();
+    await view.unmount();
+    expect(published).not.toHaveBeenCalled();
+  });
+
+  test('leaving the celebration early hands the badges to the global message', async () => {
+    mockFeedback.mockResolvedValue(feedback(badge('bronze', 'Bronze')));
+    const { view } = await saveStamps();
+    await view.unmount();
+    expect(published).toHaveBeenCalledWith({ owner: 'alice', visitIds: ['visit-1', 'visit-2'], badgesOnly: true });
+    // The global card brings its own haptic.
+    expect(haptics()).toEqual(['success', 'success']);
+  });
+
+  test('a failed check leaves the scan successful and is repeated after closing', async () => {
+    mockFeedback.mockRejectedValue(new Error('offline'));
+    const { view } = await saveStamps();
+    await celebrate();
+    expect(screen.getByText('Stempel gespeichert')).toBeTruthy();
+    expect(screen.queryByTestId('stamping-success-card')).toBeNull();
+    await view.unmount();
+    expect(published).toHaveBeenCalledTimes(1);
+  });
+
+  test('the onboarding reports badges without a way out of it', async () => {
+    mockOnboarded = false;
+    mockFeedback.mockResolvedValue(feedback(badge('bronze', 'Bronze')));
+    await saveStamps();
+    await celebrate();
+    expect(screen.getByText('Bronze freigeschaltet!')).toBeTruthy();
+    expect(screen.queryByText('Abzeichen ansehen')).toBeNull();
+  });
 });

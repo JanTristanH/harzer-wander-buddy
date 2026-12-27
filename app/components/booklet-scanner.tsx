@@ -1,6 +1,6 @@
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import { IconSwap } from '@/components/ui/feedback';
 import Svg, { Line, Polygon } from 'react-native-svg';
@@ -12,11 +12,14 @@ import { CompletionConfetti, useCompletionConfetti } from '@/components/completi
 import { announce, BookletScanProgress, type ScanState } from '@/components/booklet-scan-progress';
 import { BuddyBackdrop, PageButton, PageShell } from '@/components/page-shell';
 import { StampSelectionCelebration } from '@/components/stamp-selection-feedback';
+import { StampingSuccessCard, useOpenBadges } from '@/components/stamping-success-card';
+import { DialogCard } from '@/components/ui/motion';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
 import { cropPass, loadImagePicker, readMarkedPhoto, readPageNumber, readPhoto, readUprightPhoto, rotatePhoto } from '@/lib/booklet-photo';
-import { useAuth } from '@/lib/auth';
-import { createStampings, type StampBooklet, type Stampbox, type VisitStamping } from '@/lib/api';
 import { triggerHaptic } from '@/lib/haptics-preferences';
+import { useAuth, useIdTokenClaims } from '@/lib/auth';
+import { publishStampingSuccess, type StampingFeedback } from '@/lib/stamping-feedback';
+import { createStampings, fetchStampingFeedback, type StampBooklet, type Stampbox, type VisitStamping } from '@/lib/api';
 import { useAuthorizedRequest, useBookletVisitsQuery, useStampsOverviewQuery } from '@/lib/queries';
 import {
   bookletPage, bookletSpread, columns, detectInk, editCapture, gridLines, indexBookletStamps, nearestCorner, nextFirst,
@@ -211,6 +214,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   const colors = useTheme();
   const styles = useStyles();
   const { canPerformWrites } = useAuth();
+  const owner = useIdTokenClaims<{ sub?: string }>()?.sub;
   const { data, refetch, isError } = useScanStamps(booklet?.ID);
   const request = useAuthorizedRequest();
   const client = useQueryClient();
@@ -241,12 +245,24 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   // Turns off page scrolling while a corner is dragged.
   const [dragging, setDragging] = useState(false);
   const visitIds = useRef(new Map<string, string>());
+  const [feedback, setFeedback] = useState<StampingFeedback | null>(null);
+  const [celebrated, setCelebrated] = useState(false);
+  const finishCelebration = useCallback(() => setCelebrated(true), []);
+  // What the global message still has to report once the scanner is closed: badges of visits
+  // sent to the server that this page has not shown, e.g. because it was left early.
+  const unreported = useRef<{ owner: string; visitIds: string[] } | null>(null);
+  // Without new stamps there is no celebration to wait for.
+  const showBadges = !!feedback?.newBadges.length && (celebrated || !saved.length);
+  useEffect(() => {
+    if (showBadges || feedback?.newBadges.length === 0) unreported.current = null;
+  }, [feedback, showBadges]);
   useEffect(() => {
     const blobs = urls.current;
     mounted.current = true;
     return () => {
       mounted.current = false;
       if (scan.current) scan.current.stopped = true;
+      if (unreported.current) publishStampingSuccess({ ...unreported.current, badgesOnly: true });
       blobs.forEach(uri => URL.revokeObjectURL(uri));
     };
   }, []);
@@ -493,7 +509,20 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     return id;
   }
 
+  // Runs beside the celebration. A failure changes nothing about the saved stamps.
+  async function loadBadges() {
+    const ids = unreported.current?.visitIds;
+    if (!ids) return;
+    try {
+      const result = await request(token => fetchStampingFeedback(token, ids));
+      if (mounted.current) setFeedback(result);
+    } catch {
+      // Closing the scanner asks once more.
+    }
+  }
+
   function complete() {
+    void loadBadges();
     setPages([]);
     setBatch([]);
     setFinished(true);
@@ -531,6 +560,8 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
       if (pending.length) {
         setBusy(`${pending.length} Stempel speichern …`);
         const visits = pending.map(stamp => ({ id: visitId(stamp.ID), stampId: stamp.ID, ...(booklet && { bookletId: booklet.ID }) }));
+        // The server ignores IDs it did not save, so a lost response or a failed attempt is safe here.
+        if (owner) unreported.current = { owner, visitIds: [...visitIds.current.values()] };
         await request(token => createStampings(token, visits));
         setSaved(ids => [...ids, ...visits.map(visit => visit.stampId)]);
         onSaved?.();
@@ -557,7 +588,8 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
 
   // The same modal as below, so the review turns into this page instead of closing first.
   if (finished) return <Modal visible onRequestClose={onClose} animationType="slide">
-    <FinishedPage count={saved.length} booklet={booklet} onClose={onClose} />
+    <FinishedPage count={saved.length} booklet={booklet} onClose={onClose} onCelebrated={finishCelebration}
+      feedback={showBadges ? feedback : null} />
   </Modal>;
 
   return <Modal visible onRequestClose={() => { if (progress) cancelScan(); else if (!busy) onClose(); }} animationType="slide">
@@ -705,8 +737,11 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
 }
 
 /** Confirms the saved stamps with the celebration of the stamp list and confetti across the page. */
-function FinishedPage({ count, booklet, onClose }: { count: number; booklet?: Pick<StampBooklet, 'name'>; onClose: () => void }) {
+function FinishedPage({ count, booklet, feedback, onCelebrated, onClose }: {
+  count: number; booklet?: Pick<StampBooklet, 'name'>; feedback: StampingFeedback | null; onCelebrated: () => void; onClose: () => void;
+}) {
   const styles = useStyles();
+  const openBadges = useOpenBadges();
   const { isVisible, play, progress } = useCompletionConfetti();
   const hasNew = count > 0;
   useEffect(() => { if (hasNew) void triggerHaptic('success'); }, [hasNew]);
@@ -716,8 +751,14 @@ function FinishedPage({ count, booklet, onClose }: { count: number; booklet?: Pi
   return <>
     <PageShell eyebrow={booklet?.name ?? 'Stempelheft'} title={count ? 'Stempel gespeichert' : 'Schon gesammelt'}
       subtitle={summary} onBack={onClose} maxWidth={520}>
-      {count > 0 && <View style={styles.celebration}><StampSelectionCelebration count={count} newStamps onSeal={play} /></View>}
+      {count > 0 && <View style={styles.celebration}><StampSelectionCelebration count={count} newStamps onSeal={play} onFinish={onCelebrated} /></View>}
       <PageButton label={booklet ? 'Zum Heft' : 'Zur Stempelliste'} onPress={onClose} variant="primary" />
+      {/* Below the button, so nothing moves under the finger when the badges arrive. */}
+      <View accessibilityLiveRegion="polite">
+        {feedback && <DialogCard>
+          <StampingSuccessCard feedback={feedback} onBadges={openBadges && (badges => { onClose(); openBadges(badges); })} />
+        </DialogCard>}
+      </View>
     </PageShell>
     <CompletionConfetti progress={progress} visible={isVisible} />
   </>;
