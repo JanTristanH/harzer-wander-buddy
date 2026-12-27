@@ -21,12 +21,21 @@ function straightLineKm(from: Coordinate, to: Coordinate) {
 }
 
 const isLocated = (point: PointOfInterest): point is LocatedPoint =>
-  point.latitude !== undefined && point.longitude !== undefined;
+  Number.isFinite(point.latitude) && Number.isFinite(point.longitude);
 
 /** Stamps 1 to 222 with a position; the parking spots are named after them. */
 export function regularStampPoints(points: PointOfInterest[]) {
   return points.filter(isLocated).filter((point) =>
     point.poiType === 'stamp' && !isSpecialStamp({ number: point.stampNumber ?? '' }));
+}
+
+// Chord length on the unit sphere increases with great-circle distance.
+// Project each point once so the inner loop only needs arithmetic.
+function unitVector(point: Coordinate) {
+  const lat = point.latitude * Math.PI / 180;
+  const lon = point.longitude * Math.PI / 180;
+  const radius = Math.cos(lat);
+  return { x: radius * Math.cos(lon), y: radius * Math.sin(lon), z: Math.sin(lat) };
 }
 
 /**
@@ -35,17 +44,28 @@ export function regularStampPoints(points: PointOfInterest[]) {
  * nearest regular stamp tells them apart.
  */
 export function buildParkingSuggestions(points: PointOfInterest[], origin: Coordinate | null): ParkingSuggestion[] {
-  const stamps = regularStampPoints(points);
+  const tieTolerance = 1e-14;
+  const stamps = regularStampPoints(points).map(stamp => ({ stamp, vector: unitVector(stamp) }));
   return points
     .filter(isLocated)
     .filter((point) => point.poiType === 'parking')
     .map((point) => {
+      const position = unitVector(point);
       let nearestStamp: LocatedPoint | null = null;
-      let stampKm = Infinity;
-      for (const stamp of stamps) {
-        const km = straightLineKm(point, stamp);
-        if (km < stampKm) { nearestStamp = stamp; stampKm = km; }
+      let best = Infinity;
+      for (const { stamp, vector: { x, y, z } } of stamps) {
+        const squared = (position.x - x) ** 2 + (position.y - y) ** 2 + (position.z - z) ** 2;
+        if (squared > best + tieTolerance) continue;
+        // Resolve near ties with the original metric, keeping the first exact match.
+        const closer = nearestStamp && squared >= best - tieTolerance
+          ? straightLineKm(point, stamp) < straightLineKm(point, nearestStamp)
+          : squared < best;
+        if (closer) {
+          nearestStamp = stamp;
+          best = squared;
+        }
       }
+      const stampKm = nearestStamp ? straightLineKm(point, nearestStamp) : Infinity;
       return { point, nearestStamp, stampKm, distanceKm: origin ? straightLineKm(origin, point) : null };
     })
     .sort((left, right) =>
