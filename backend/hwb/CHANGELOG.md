@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.9.1](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.9.0...cap-v3.9.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **app:** Sitzungen, Offline-Daten und Datenbankverbindung absichern ([#542](https://github.com/JanTristanH/harzer-wander-buddy/issues/542)) ([b7d0fa6](https://github.com/JanTristanH/harzer-wander-buddy/commit/b7d0fa685e9b3d878b3123f94b33f1e5c378ab59))
+
 ## [3.9.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.8.0...cap-v3.9.0) (2026-12-26)
 
 
