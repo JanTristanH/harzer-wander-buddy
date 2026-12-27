@@ -444,7 +444,9 @@ describe('new badges', () => {
   const published = jest.fn();
   let unsubscribe: () => void;
   beforeEach(() => {
-    jest.useFakeTimers();
+    // React Native's StatusBar clears its immediate on unmount, after the real timers are back.
+    // Given a fake one, the clearImmediate of Node 22 corrupts its queue and the run never ends.
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'clearImmediate'] });
     published.mockReset();
     unsubscribe = subscribeStampingSuccess(published);
   });
