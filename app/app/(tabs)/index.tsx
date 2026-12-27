@@ -1,3 +1,4 @@
+import { useDuoTabs } from '@/hooks/use-duo-tabs';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { AppColors, Design, OnImage } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
@@ -269,6 +270,7 @@ export default function StampsScreen() {
   const offlineVisits = useOfflineVisits();
   const bookletChoice = useBookletChoice();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
+  const duoTabs = useDuoTabs();
   const insets = useSafeAreaInsets();
   const [isBookletScannerOpen, setIsBookletScannerOpen] = useState(false);
   const [isListScrolling, setIsListScrolling] = useState(false);
@@ -1849,7 +1851,7 @@ export default function StampsScreen() {
             onPress={() => setIsBookletScannerOpen(true)}
             style={({ pressed }) => [
               styles.bookletScanButton,
-              { bottom: getFloatingActionBottomOffset(insets.bottom) - insets.bottom },
+              { bottom: getFloatingActionBottomOffset(insets.bottom, duoTabs) - insets.bottom },
               pressed && { opacity: 0.8 },
             ]}>
             <MaterialIcons name="auto-awesome" size={25} color={colors.ink('#2e6b4b')} />

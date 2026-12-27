@@ -48,6 +48,7 @@ import { getStampLandingDelay } from '@/components/stamp-press-stage';
 import { GroupSelector } from '@/components/group-selector';
 import { GroupStampDialog } from '@/components/group-stamp-dialog';
 import MapView, { Marker, type MapViewRef, type Region } from '@/components/maps/map-primitives';
+import { useDuoTabs } from '@/hooks/use-duo-tabs';
 import { MapStatusBarScrim } from '@/components/maps/map-status-bar-scrim';
 import { MapViewPicker } from '@/components/maps/map-view-picker';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
@@ -91,7 +92,7 @@ import {
 import { replaceTimelineEntry, upsertTimelineEntry } from '@/lib/profile-timeline';
 import { queryKeys, useGuestMapDataQuery, useMapDataQuery, useStampDetailQuery } from '@/lib/queries';
 import { cancelStampListQueries, shiftCachedVisitCount } from '@/lib/visit-count-cache';
-import { FLOATING_BAR_MAX_WIDTH, getAppleLogoMapPadding, getMapSheetBottomOffset, webCenteredBar } from '@/lib/tab-bar-layout';
+import { FLOATING_BAR_MAX_WIDTH, getAppleLogoMapPadding, getDuoMapColumn, getMapSheetBottomOffset, webCenteredBar } from '@/lib/tab-bar-layout';
 
 type MarkerKind = MapStamp['kind'] | MapParkingSpot['kind'];
 
@@ -673,6 +674,7 @@ export default function MapScreen() {
   const isGroupActive = selectedFriendIds.length > 0;
   const { isOnline } = useConnectivity();
   const claims = useIdTokenClaims<AuthClaims>();
+  const duoTabs = useDuoTabs();
   const insets = useSafeAreaInsets();
   const appleLogoPadding = useMemo(
     () => Platform.OS === 'ios' ? getAppleLogoMapPadding(insets.bottom) : undefined,
@@ -1516,7 +1518,7 @@ export default function MapScreen() {
     return `Stempel: ${nearestCounterpart.title} • ${infoText}`;
   }, [nearestCounterpart, nearestRouteMetrics]);
 
-  const sheetBottomOffset = getMapSheetBottomOffset(insets.bottom);
+  const sheetBottomOffset = getMapSheetBottomOffset(insets.bottom, duoTabs);
   const externalSheetHeight = selectedExternalPlace ? 136 : 0;
   const zoomControlsBottomOffset =
     sheetBottomOffset +
@@ -1532,12 +1534,14 @@ export default function MapScreen() {
       : error && !data
         ? sheetBottomOffset + errorBannerHeight + ZOOM_CONTROLS_GAP
         : undefined;
-  const filterPopoverWidth = useMemo(() => Math.min(300, Math.max(windowWidth - 32, 0)), [windowWidth]);
-  // Keep the popover under the filter button, which sits in the centered column on wide web screens.
-  const filterPopoverRight = Math.max(
-    insets.right + 16,
-    Platform.OS === 'web' ? (windowWidth - FLOATING_BAR_MAX_WIDTH) / 2 : 0
-  );
+  // Keep the search, popovers and selection on one side of the fold in a wide window.
+  const duoColumn = duoTabs
+    ? getDuoMapColumn(windowWidth, windowHeight, insets.left, insets.right)
+    : undefined;
+  const filterPopoverWidth = Math.min(300, duoColumn?.maxWidth ?? Math.max(windowWidth - 32, 0));
+  const filterPopoverRight = duoColumn
+    ? windowWidth - insets.left - 16 - duoColumn.maxWidth
+    : Math.max(insets.right + 16, Platform.OS === 'web' ? (windowWidth - FLOATING_BAR_MAX_WIDTH) / 2 : 0);
   const topOverlayContentOffset =
     insets.top + MAP_TOP_CONTROLS_TOP + topControlsHeight + MAP_TOP_CONTROLS_CLEARANCE;
   const popoverAreaStyle = {
@@ -2452,11 +2456,11 @@ export default function MapScreen() {
       </MapView>
       <MapStatusBarScrim />
 
-      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.overlayUiLayer]}>
+      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.overlayUiLayer, duoTabs && { left: insets.left, right: insets.right }]}>
         <View
           pointerEvents="box-none"
           onLayout={({ nativeEvent }) => setTopControlsHeight(nativeEvent.layout.height)}
-          style={[styles.topControls, { top: insets.top + MAP_TOP_CONTROLS_TOP }]}
+          style={[styles.topControls, duoColumn, { top: insets.top + MAP_TOP_CONTROLS_TOP }]}
           testID="map-top-controls">
           <View style={styles.primaryControlsRow} testID="map-primary-controls-row">
             <View style={styles.searchBarWrap} onLayout={({ nativeEvent }) => setSearchBarWidth(nativeEvent.layout.width)}>
@@ -2588,6 +2592,7 @@ export default function MapScreen() {
 
         {selectedItem ? (
           <MapSelectionSheet
+            maxWidth={duoColumn?.maxWidth}
             bottomOffset={sheetBottomOffset}
             mode={selectionSheetMode}
             item={{
@@ -2642,7 +2647,7 @@ export default function MapScreen() {
           />
         ) : null}
         {!selectedItem && selectedExternalPlace ? (
-          <View style={[styles.externalPlaceSheet, { bottom: sheetBottomOffset }]}>
+          <View style={[styles.externalPlaceSheet, duoColumn, { bottom: sheetBottomOffset }]}>
             <Text numberOfLines={1} style={styles.externalPlaceTitle}>
               {selectedExternalPlace.name}
             </Text>
