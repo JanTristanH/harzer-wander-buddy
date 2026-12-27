@@ -218,6 +218,15 @@ test('a retry within the sync only requests the tours still missing', async () =
   expect(await AsyncStorage.getItem(metadataKey)).not.toBeNull();
 });
 
+test('tours retrying one after another share the bundle loaded by the first retry', async () => {
+  let retries = 0;
+  client.setDefaultOptions({ queries: { retry: 1, retryDelay: () => 10 * ++retries } });
+  (fetchTourPaths as jest.Mock).mockRejectedValueOnce(new TypeError('Network request failed'));
+  await runCoreOfflineSync(params());
+  expect(requestedTours()).toEqual([tours.map(tour => tour.ID), tours.map(tour => tour.ID)]);
+  expect(await AsyncStorage.getItem(metadataKey)).not.toBeNull();
+});
+
 test('gives up quickly when the server rejects every tour', async () => {
   (fetchTours as jest.Mock).mockResolvedValue(manyTours);
   (fetchTourPaths as jest.Mock).mockRejectedValue(Object.assign(new Error('down'), { status: 500 }));

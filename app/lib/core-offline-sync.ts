@@ -217,18 +217,19 @@ async function syncCore(params: CoreOfflineSyncParams, userId: string) {
     };
 
     const prefetchBundle = async (bundle: Tour[]) => {
-      const missing = new Set(bundle.map(tour => tour.ID));
-      let request: ReturnType<typeof loadPaths> | undefined;
+      const loaded: Awaited<ReturnType<typeof loadPaths>> = new Map();
+      let request: Promise<void> | undefined;
       // Shared by all tours of the bundle; a retry only requests the ones still missing.
-      const load = () => request ??= loadPaths([...missing]).then(paths => {
-        for (const id of paths.keys()) missing.delete(id);
-        return paths;
+      const load = () => request ??= loadPaths(bundle.map(tour => tour.ID).filter(id => !loaded.has(id))).then(paths => {
+        for (const [id, path] of paths) loaded.set(id, path);
       }).finally(() => { request = undefined; });
       await Promise.all(bundle.map(tour => attempt(client.fetchQuery<TourDetailData>({
         queryKey: queryKeys.tourDetail(userId, tour.ID), staleTime,
         // The overview already contains exactly the fields fetched by fetchTourById.
         queryFn: async () => {
-          const path = (await load()).get(tour.ID);
+          // Another tour's retry may already have loaded this path.
+          if (!loaded.has(tour.ID)) await load();
+          const path = loaded.get(tour.ID);
           if (!path) throw lastFailure ?? new Error('Offline sync stopped');
           return { tour, path };
         },
