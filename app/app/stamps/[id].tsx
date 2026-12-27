@@ -2600,11 +2600,7 @@ function StampDetailContent() {
         currentUserAlreadyStamped={visited}
         includeCurrentUser={!visited}
         onClose={() => setIsGroupStampDialogVisible(false)}
-        onSuccess={() => {
-          setIsGroupStampDialogVisible(false);
-
-          void refetch();
-        }}
+        onSuccess={() => setIsGroupStampDialogVisible(false)}
         stampId={stamp.ID}
         stampName={`${stamp.number || '--'} • ${stamp.name}`}
         visible={isGroupStampDialogVisible}

@@ -124,6 +124,10 @@ test('friend visit details are limited to mutual friends', async () => {
   const { status, body } = await post('getStampFriendVisits', { sStampId: STAMP, sGroupUserIds: 'friend,oneway,pending' });
   assert.equal(status, 200, JSON.stringify(body));
   assert.deepEqual(JSON.parse(body.value).map(visit => visit.friendId), ['friend']);
+  // The app asks for all friends this way.
+  const all = await post('getStampFriendVisits', { sStampId: STAMP, sGroupUserIds: '' });
+  assert.equal(all.status, 200, JSON.stringify(all.body));
+  assert.deepEqual(JSON.parse(all.body.value).map(visit => visit.friendId), ['friend']);
 });
 
 test('getBadgeAlbum respects blocks and removes stale selections for non-friends too', async () => {

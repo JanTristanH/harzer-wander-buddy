@@ -2693,11 +2693,7 @@ export default function MapScreen() {
           currentUserAlreadyStamped={selectedItem.kind === 'visited-stamp'}
           includeCurrentUser={selectedItem.kind === 'open-stamp'}
           onClose={() => setIsGroupStampDialogVisible(false)}
-          onSuccess={() => {
-            setIsGroupStampDialogVisible(false);
-
-            void authenticatedMapQuery.refetch();
-          }}
+          onSuccess={() => setIsGroupStampDialogVisible(false)}
           stampId={selectedItem.stampId}
           stampName={selectedItem.title}
           visible={isGroupStampDialogVisible}
