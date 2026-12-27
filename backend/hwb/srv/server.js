@@ -297,6 +297,8 @@ cds.on("bootstrap", (app) => {
   });
 });
 
+// Not on 'connect': the production start connects before this file is loaded.
+cds.on('served', () => require('./db-round-trips').rememberCollation(cds.db));
 cds.on('served', () => require('./account-privacy').startAccountDeletionWorker());
 cds.on('served', () => require('./moderation-decisions').startModerationMailWorker());
 module.exports = cds.server;
