@@ -158,6 +158,16 @@ describe('profile progress follows the visited flag', () => {
       queryKeys.profileOverview(USER)
     );
 
+  test('a special stamp updates its visits without advancing regular progress', () => {
+    const client = profileClient({ ...OTHER, ID: 'special', stampType: 'special' }, 1);
+    const rollback = shiftCachedVisitCount(client, USER, 'special', 1);
+    expect(countsFor(client, 'special').at(-1)).toBe(1);
+    expect(profile(client)).toMatchObject({ visitedCount: 1, openCount: 3, completionPercent: 25 });
+    rollback();
+    expect(countsFor(client, 'special').at(-1)).toBe(0);
+    expect(profile(client)?.visitedCount).toBe(1);
+  });
+
   test('a first visit counts the stamp as visited', () => {
     const client = profileClient({ ...OTHER, ID: 'stamp-3', hasVisited: false, myVisitCount: 0 }, 1);
 

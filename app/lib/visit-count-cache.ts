@@ -1,5 +1,6 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
+import { isSpecialStamp } from '@/lib/stamp-catalog';
 import type { MapData, Stampbox, StampDetailData } from '@/lib/api';
 
 /** Maximum number of own visits the stamp detail loads and shows. */
@@ -84,7 +85,7 @@ function applyVisitCountDelta(queryClient: QueryClient, queryKey: QueryKey, stam
 
         // Keep the visited flag in step with the count so every list agrees.
         const hasVisited = myVisitCount > 0;
-        visitedDelta = Number(hasVisited) - Number(Boolean(stamp.hasVisited));
+        visitedDelta = isSpecialStamp(stamp) ? 0 : Number(hasVisited) - Number(Boolean(stamp.hasVisited));
         return { ...stamp, myVisitCount, hasVisited };
       }),
     };
