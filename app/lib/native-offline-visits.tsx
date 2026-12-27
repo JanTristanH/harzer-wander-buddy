@@ -9,6 +9,7 @@ import { HttpStatusError, syncOfflineStamping, type StampBooklet, type Stampbox 
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { appConfig } from '@/lib/config';
 import { useConnectivity } from '@/lib/connectivity';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import { OfflineVisitQueue, type OfflineVisit } from '@/lib/offline-visit-queue';
 import { OfflineVisitsContext } from '@/lib/offline-visits';
 import { queryKeys } from '@/lib/queries';
@@ -90,6 +91,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
     // Returning to the same account creates a new queue with the same storage key.
     const isCurrent = () => activeQueue.current === queue && live.current.userId === owner;
     const sent: OfflineVisit[] = [];
+    let rejected = false;
     try {
       await queue.flush(async (entry) => {
         if (!isCurrent()) return false;
@@ -105,10 +107,15 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
         setUploaded((previous) => [...previous.filter((item) => item.id !== entry.id), entry]);
         return true;
       }, () => live.current.isOnline && isCurrent() && AppState.currentState !== 'background',
-      (error) => isCurrent() && error instanceof HttpStatusError && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status));
+      (error) => {
+        const permanent = isCurrent() && error instanceof HttpStatusError && error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status);
+        rejected ||= permanent;
+        return permanent;
+      });
     } catch {
       if (isCurrent()) setStorageError(STORE_ERROR);
     }
+    if (rejected && isCurrent()) void triggerHaptic('error');
     if (!sent.length || !isCurrent()) return;
     const counted = sent.filter((entry) => !entry.otherBooklet);
     if (counted.length) publishStampingSuccess({ owner, visitIds: counted.map((entry) => entry.id) });

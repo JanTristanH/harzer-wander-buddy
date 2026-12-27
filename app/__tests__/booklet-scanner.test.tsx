@@ -1,19 +1,32 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { BookletScanner } from '@/components/booklet-scanner';
+import { triggerHaptic } from '@/lib/haptics-preferences';
+import { subscribeStampingSuccess } from '@/lib/stamping-feedback';
 
 const mockStamps = ['1', '2'].map(number => ({ ID: number, number, name: `Stempel ${number}` }));
 const mockBookletVisits = [{ ID: 'visit', stamp_ID: '1' }];
 const mockRefetch = jest.fn();
 const mockCreate = jest.fn();
+const mockFeedback = jest.fn();
+const mockPush = jest.fn();
 
-jest.mock('@/lib/auth', () => ({ useAuth: () => ({ canPerformWrites: true }) }));
+jest.mock('@/lib/haptics-preferences', () => ({ triggerHaptic: jest.fn() }));
+let mockOnboarded = true;
+jest.mock('@/lib/auth', () => ({
+  useAuth: () => ({ canPerformWrites: true, hasCompletedOnboarding: mockOnboarded }),
+  useIdTokenClaims: () => ({ sub: 'alice' }),
+}));
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('@/lib/queries', () => ({
   useStampsOverviewQuery: () => ({ data: { stamps: mockStamps }, refetch: mockRefetch }),
   useBookletVisitsQuery: () => ({ data: mockBookletVisits, refetch: async () => ({ data: mockBookletVisits }) }),
   useAuthorizedRequest: () => (callback: (token: string) => unknown) => callback('test'),
 }));
-jest.mock('@/lib/api', () => ({ createStampings: (...args: unknown[]) => mockCreate(...args) }));
+jest.mock('@/lib/api', () => ({
+  createStampings: (...args: unknown[]) => mockCreate(...args),
+  fetchStampingFeedback: (...args: unknown[]) => mockFeedback(...args),
+}));
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: jest.fn() }) }));
 let mockUuid = 0;
 jest.mock('expo-crypto', () => ({ randomUUID: () => `visit-${++mockUuid}` }));
@@ -63,6 +76,12 @@ async function touch(canvas: ReturnType<typeof screen.getByLabelText>, x: number
   await fireEvent(canvas, 'responderRelease', {});
 }
 
+const badge = (id: string, name: string) => ({ id, name, category: 'Leistungsabzeichen', frame: id, icon: 'feather' as const, condition: '', unlocked: true, acquiredAt: null, titles: [], progress: [], required: [] });
+const feedback = (...newBadges: ReturnType<typeof badge>[]) => ({
+  visitIds: ['visit-1', 'visit-2'], visitCount: 2, beforeCount: 6, afterCount: 8, newPlaces: 2, repeatCount: 0,
+  places: [], visitedAt: null, newBadges, nextGoal: null,
+});
+
 async function review(booklet?: { ID: string; name: string }) {
   const close = jest.fn();
   await render(<BookletScanner booklet={booklet} onClose={close} />);
@@ -74,11 +93,15 @@ async function review(booklet?: { ID: string; name: string }) {
 }
 
 beforeEach(() => {
+  jest.mocked(triggerHaptic).mockClear();
   mockRefetch.mockReset().mockResolvedValue({ data: { stamps: mockStamps } });
   mockCreate.mockReset().mockResolvedValue({});
+  mockFeedback.mockReset().mockResolvedValue(feedback());
+  mockPush.mockReset();
+  mockOnboarded = true;
   mockUuid = 0;
   mockTurns = 0;
-  mockNumbers = [];
+  mockNumbers = [1];
   mockMarked = [];
   mockNumberGates = [];
   mockUnreadable = [];
@@ -107,20 +130,18 @@ test('keeps a page count chosen by hand for sideways photos', async () => {
   expect(await screen.findByText('Seite 1 von 1')).toBeTruthy();
 });
 
-test('starts with the number read from the photo unless one was entered', async () => {
+test('takes the number from the photo without asking for it', async () => {
   mockNumbers = [193];
   await render(<BookletScanner onClose={jest.fn()} />);
   await fireEvent.press(screen.getByText('Fotos auswählen'));
   await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   expect(await screen.findByText('Nr. 193–204')).toBeTruthy();
   expect(screen.queryByText(/nicht lesbar/)).toBeNull();
-  await fireEvent.press(screen.getByText('Fotos'));
-  await fireEvent.changeText(screen.getByLabelText('Erste Nummer Foto 1'), '25');
-  await fireEvent.press(screen.getByText('1 Foto auswerten'));
-  expect(await screen.findByText('Nr. 25–36')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Zur Übersicht'));
+  expect(screen.getByText('Auswahl prüfen')).toBeTruthy();
 });
 
-test('keeps the number of a photo that cannot be counted on past the last stamp', async () => {
+test('asks for the page of an unread photo before the selection can be saved', async () => {
   mockNumbers = [217, null];
   await render(<BookletScanner onClose={jest.fn()} />);
   await fireEvent.press(screen.getByText('Fotos auswählen'));
@@ -128,16 +149,47 @@ test('keeps the number of a photo that cannot be counted on past the last stamp'
   await fireEvent.press(screen.getByText('Fotos auswählen'));
   await fireEvent.press(await screen.findByText('2 Fotos auswerten'));
   expect(await screen.findByText('Nr. 217–222')).toBeTruthy();
-  await fireEvent.press(screen.getByText('Nächste Seite'));
-  expect(screen.getByText('Nr. 13–24')).toBeTruthy();
+  // The button at the top leads to the open page instead of past it.
+  await fireEvent.press(screen.getByText('Fertig'));
+  expect(screen.getByText('Seite 2 von 2')).toBeTruthy();
   expect(screen.getByText(/nicht lesbar/)).toBeTruthy();
+  expect(screen.getByText('Vermutlich Nr. 13–24')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Fertig'));
+  await fireEvent.press(screen.getByText('Zur Übersicht'));
+  expect(screen.getByText('Seite 2 von 2')).toBeTruthy();
+  // Confirming the guess is enough.
+  await fireEvent.press(screen.getByLabelText('Nr. 13–24'));
+  expect(screen.getByText('Nr. 13–24')).toBeTruthy();
+  expect(screen.queryByLabelText('Nr. 1–12')).toBeNull();
+  await fireEvent.press(screen.getByText('Zur Übersicht'));
+  expect(screen.getByText('Auswahl prüfen')).toBeTruthy();
+});
+
+test('guesses an unread number from the photo before', async () => {
+  mockNumbers = [205, 133, null];
+  await addPhotos(3);
+  await screen.findByText('Seite 1 von 3');
+  await fireEvent.press(screen.getByText('Fertig'));
+  expect(screen.getByText('Vermutlich Nr. 145–156')).toBeTruthy();
+});
+
+test('reads a photo added after the last page of the booklet', async () => {
+  mockNumbers = [217, 25];
+  await render(<BookletScanner onClose={jest.fn()} />);
+  await fireEvent.press(screen.getByText('Fotos auswählen'));
+  await fireEvent.press(await screen.findByText('1 Foto auswerten'));
+  await fireEvent.press(await screen.findByText('Fotos'));
+  await fireEvent.press(screen.getByText('Fotos auswählen'));
+  await fireEvent.press(await screen.findByText('2 Fotos auswerten'));
+  await fireEvent.press(await screen.findByText('Nächste Seite'));
+  expect(screen.getByText('Nr. 25–36')).toBeTruthy();
 });
 
 test('corrects the page during the review and saves its stamps', async () => {
+  mockNumbers = [13];
   await render(<BookletScanner onClose={jest.fn()} />);
   await fireEvent.press(screen.getByText('Fotos auswählen'));
-  await fireEvent.changeText(await screen.findByLabelText('Erste Nummer Foto 1'), '13');
-  await fireEvent.press(screen.getByText('1 Foto auswerten'));
+  await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   await fireEvent.press(await screen.findByText('Alle'));
   expect(screen.getByText('0 neue Stempel im Stapel')).toBeTruthy();
   // Only the recognized page shows until the others are asked for.
@@ -153,10 +205,10 @@ test('corrects the page during the review and saves its stamps', async () => {
 
 test('reads the photo again when the corrected page gives it another side', async () => {
   mockTurns = 1;
+  mockNumbers = [217];
   await render(<BookletScanner onClose={jest.fn()} />);
   await fireEvent.press(screen.getByText('Fotos auswählen'));
-  await fireEvent.changeText(await screen.findByLabelText('Erste Nummer Foto 1'), '217');
-  await fireEvent.press(screen.getByText('1 Foto auswerten'));
+  await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   expect(await screen.findByText('Seite 1 von 1')).toBeTruthy();
   await fireEvent.press(screen.getByText('Seite ändern'));
   await fireEvent.press(screen.getByLabelText('Nr. 193–204'));
@@ -182,6 +234,8 @@ test('saves the selection in one batch and keeps it after a failed attempt', asy
   await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
   expect(await screen.findByText('2 neue Stempel wurden gespeichert.')).toBeTruthy();
   expect(screen.getByText('2 neue Stempel', { includeHiddenElements: true })).toBeTruthy();
+  // The finished scan, the failed attempt and the saved stamps are felt once each.
+  expect(jest.mocked(triggerHaptic).mock.calls).toEqual([['success'], ['error'], ['success']]);
   // The retry reuses the visit IDs, so a lost success cannot create duplicates.
   const attempt = [{ id: 'visit-1', stampId: '1' }, { id: 'visit-2', stampId: '2' }];
   expect(mockCreate.mock.calls.map(call => call[1])).toEqual([attempt, attempt]);
@@ -389,6 +443,7 @@ test('reads the other photos when one fails and keeps their pages', async () => 
   await addPhotos(3);
   expect(await screen.findByText('Foto 2 konnte nicht gelesen werden. Entferne es oder nimm es erneut auf.')).toBeTruthy();
   expect(screen.getAllByText('Nicht lesbar')).toHaveLength(1);
+  expect(jest.mocked(triggerHaptic).mock.calls).toEqual([['error']]);
   await fireEvent.press(screen.getByLabelText('Foto 2 entfernen'));
   await fireEvent.press(screen.getByText('2 Fotos auswerten'));
   expect(await screen.findByText('Nr. 25–36')).toBeTruthy();
@@ -405,11 +460,105 @@ test('cancels at once, ignores the rest and keeps finished photos', async () => 
   await screen.findByText('Foto 2 von 2');
   await fireEvent.press(screen.getByText('Abbrechen'));
   expect(screen.getByText('2 Fotos auswerten')).toBeTruthy();
-  expect(screen.getByLabelText('Erste Nummer Foto 1').props.value).toBe('25');
   await finish[1]();
   expect(screen.getByText('2 Fotos auswerten')).toBeTruthy();
   await fireEvent.press(screen.getByText('2 Fotos auswerten'));
   expect(await screen.findByText('Seite 1 von 2')).toBeTruthy();
   // The first photo was not read again.
   expect(mockPhotoCount).toBe(3);
+});
+
+describe('new badges', () => {
+  const published = jest.fn();
+  let unsubscribe: () => void;
+  beforeEach(() => {
+    // React Native's StatusBar clears its immediate on unmount, after the real timers are back.
+    // Given a fake one, the clearImmediate of Node 22 corrupts its queue and the run never ends.
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'clearImmediate'] });
+    published.mockReset();
+    unsubscribe = subscribeStampingSuccess(published);
+  });
+  afterEach(() => {
+    unsubscribe();
+    jest.useRealTimers();
+  });
+
+  async function saveStamps() {
+    const close = jest.fn();
+    const view = await render(<BookletScanner onClose={close} />);
+    await fireEvent.press(screen.getByText('Fotos auswählen'));
+    await fireEvent.press(await screen.findByText('1 Foto auswerten'));
+    await fireEvent.press(await screen.findByText('Alle'));
+    await fireEvent.press(screen.getByText('Zur Übersicht'));
+    await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
+    await screen.findByText('2 neue Stempel wurden gespeichert.');
+    return { close, view };
+  }
+  const haptics = () => jest.mocked(triggerHaptic).mock.calls.map(([event]) => event);
+  const celebrate = () => act(async () => { await jest.advanceTimersByTimeAsync(5000); });
+
+  test('one badge follows the celebration and leads to its page', async () => {
+    mockFeedback.mockResolvedValue(feedback(badge('bronze', 'Bronze')));
+    const { close, view } = await saveStamps();
+    expect(mockFeedback).toHaveBeenCalledWith('test', ['visit-1', 'visit-2']);
+    await act(async () => { await jest.advanceTimersByTimeAsync(2000); });
+    expect(screen.queryByText('Bronze freigeschaltet!')).toBeNull();
+    // The finished scan and the saved stamps; the badge is felt with its card and only once.
+    expect(haptics()).toEqual(['success', 'success']);
+    await celebrate();
+    expect(screen.getByText('Bronze freigeschaltet!')).toBeTruthy();
+    expect(haptics()).toEqual(['success', 'success', 'badgeEarned']);
+    await fireEvent.press(screen.getByText('Abzeichen ansehen'));
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith('/profile/badges/bronze');
+    await view.unmount();
+    expect(published).not.toHaveBeenCalled();
+  });
+
+  test('several badges share one message that leads to the album', async () => {
+    mockFeedback.mockResolvedValue(feedback(badge('bronze', 'Bronze'), badge('silver', 'Silber'), badge('gold', 'Gold')));
+    await saveStamps();
+    await celebrate();
+    expect(screen.getAllByTestId('stamping-success-card')).toHaveLength(1);
+    expect(screen.getByText('3 neue Abzeichen freigeschaltet!')).toBeTruthy();
+    expect(screen.getByText('Neu im digitalen Album: Bronze, Silber, Gold.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Abzeichen ansehen'));
+    expect(mockPush).toHaveBeenCalledWith('/profile/badges');
+  });
+
+  test('nothing is reported when all badges were there before', async () => {
+    const { view } = await saveStamps();
+    await celebrate();
+    expect(screen.queryByTestId('stamping-success-card')).toBeNull();
+    await view.unmount();
+    expect(published).not.toHaveBeenCalled();
+  });
+
+  test('leaving the celebration early hands the badges to the global message', async () => {
+    mockFeedback.mockResolvedValue(feedback(badge('bronze', 'Bronze')));
+    const { view } = await saveStamps();
+    await view.unmount();
+    expect(published).toHaveBeenCalledWith({ owner: 'alice', visitIds: ['visit-1', 'visit-2'], badgesOnly: true });
+    // The global card brings its own haptic.
+    expect(haptics()).toEqual(['success', 'success']);
+  });
+
+  test('a failed check leaves the scan successful and is repeated after closing', async () => {
+    mockFeedback.mockRejectedValue(new Error('offline'));
+    const { view } = await saveStamps();
+    await celebrate();
+    expect(screen.getByText('Stempel gespeichert')).toBeTruthy();
+    expect(screen.queryByTestId('stamping-success-card')).toBeNull();
+    await view.unmount();
+    expect(published).toHaveBeenCalledTimes(1);
+  });
+
+  test('the onboarding reports badges without a way out of it', async () => {
+    mockOnboarded = false;
+    mockFeedback.mockResolvedValue(feedback(badge('bronze', 'Bronze')));
+    await saveStamps();
+    await celebrate();
+    expect(screen.getByText('Bronze freigeschaltet!')).toBeTruthy();
+    expect(screen.queryByText('Abzeichen ansehen')).toBeNull();
+  });
 });

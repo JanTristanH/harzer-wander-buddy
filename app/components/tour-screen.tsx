@@ -22,6 +22,7 @@ import {
   useDeleteTourMutation,
 } from "@/lib/queries";
 import { useAuth, useIdTokenClaims } from "@/lib/auth";
+import { triggerHaptic } from "@/lib/haptics-preferences";
 import { useHikingGroup } from "@/lib/hiking-group";
 import { getTourCreator, normalizeUserId } from "@/lib/tour-creator";
 import { routeStops } from "@/lib/tour-automation";
@@ -229,10 +230,12 @@ function SavedTour({ id }: { id: string }) {
                     danger
                     disabled={remove.isPending}
                     onPress={() => {
+                      void triggerHaptic('deleteConfirmed');
                       void remove
                         .mutateAsync()
                         .then(() => router.replace("/tours" as never))
                         .catch(() => {
+                          void triggerHaptic('error');
                           setMenu(false);
                         });
                     }}

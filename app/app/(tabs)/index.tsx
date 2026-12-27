@@ -650,7 +650,7 @@ export default function StampsScreen() {
           setCelebrationCount(completed);
           listRef.current?.scrollToOffset({ offset: 0, animated: false });
         }
-        void triggerHaptic('poiAdded').catch(() => {});
+        void triggerHaptic('success');
       }
       if (selectionMode) {
         setSelectedIds(failedIds);
@@ -658,6 +658,7 @@ export default function StampsScreen() {
       }
       setRemovalPlan([]);
       if (failedIds.length > 0) {
+        void triggerHaptic('error');
         showBulkToast(`${completed} erledigt. ${failedIds.length} fehlgeschlagen. Bitte erneut versuchen.`);
       } else if (remove) {
         showBulkToast(`${removedVisits} ${removedVisits === 1 ? 'Besuch' : 'Besuche'} entfernt.`);
@@ -736,11 +737,13 @@ export default function StampsScreen() {
     const targetIds = selectedIds;
     setIsRedating(true);
     cancelSelection();
+    void triggerHaptic('success');
     showBulkToast(`${changes.length} ${changes.length === 1 ? 'Besuch' : 'Besuche'} auf den ${formatVisitDay(day)} umdatiert.`);
     try {
       await updateStampingDates(accessToken, changes);
     } catch (nextError) {
       if (!mounted.current || currentUserId.current !== owner) return;
+      void triggerHaptic('error');
       showBulkToast('Das Datum konnte nicht gespeichert werden. Bitte erneut versuchen.');
       if (nextError instanceof Error && nextError.name === 'UnauthorizedError') {
         await logout();
@@ -1721,6 +1724,7 @@ export default function StampsScreen() {
                 <Text style={styles.selectionButtonText}>Behalten</Text>
               </Pressable>
               <Pressable accessibilityRole="button" disabled={isBulkBusy || !canRemove || removalPlan.some((place) => pendingStampIds.has(place.stampId))} onPress={() => {
+                void triggerHaptic('deleteConfirmed');
                 setRemovalPlan([]);
                 void applyStampAction(removalPlan.map((place) => place.stampId), removalPlan);
               }} style={styles.selectionButton}>

@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 export type HapticStrength = 'off' | 'strong';
-export type HapticEvent = 'poiAdded' | 'tabChange' | 'selectionChange' | 'dialChange' | 'dialMark';
+/** The result of an action. Of several results reported together, only one is felt. */
+type HapticOutcome = 'success' | 'error' | 'badgeEarned' | 'deleteConfirmed';
+export type HapticEvent = 'poiAdded' | 'tabChange' | 'selectionChange' | 'dialChange' | 'dialMark' | HapticOutcome;
 
 const HAPTIC_STRENGTH_STORAGE_KEY = '@hwb:haptic-strength';
 export const DEFAULT_HAPTIC_STRENGTH: HapticStrength = 'strong';
@@ -83,18 +85,57 @@ async function safeSelectionAsync() {
   }
 }
 
-export async function triggerHaptic(event: HapticEvent) {
+const OUTCOME_WINDOW_MS = 1000;
+const outcomes: readonly HapticEvent[] = ['success', 'error', 'badgeEarned', 'deleteConfirmed'];
+let lastOutcome: { event: HapticEvent; at: number } | null = null;
+
+/** Only an error may follow another outcome at once, and it replaces one that is still waiting. */
+function claimOutcome(event: HapticEvent, delayMs: number) {
+  const now = performance.now();
+  if (lastOutcome && now - lastOutcome.at < OUTCOME_WINDOW_MS && (event !== 'error' || lastOutcome.event === 'error')) {
+    return null;
+  }
+  lastOutcome = { event, at: now + delayMs };
+  return lastOutcome;
+}
+
+/** Never rejects: an action must not fail because the device cannot vibrate. */
+export async function triggerHaptic(event: HapticEvent, delayMs = 0) {
   if (Platform.OS === 'web') {
     return;
   }
 
-  const strength = await loadHapticStrengthPreference();
+  try {
+    const isOutcome = outcomes.includes(event);
+    const outcome = isOutcome ? claimOutcome(event, delayMs) : null;
+    if (isOutcome && !outcome) return;
+    if (delayMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+    const strength = await loadHapticStrengthPreference();
+    if (strength === 'off') return;
+    if (isOutcome && (lastOutcome !== outcome || AppState.currentState === 'background')) return;
+    await play(event);
+  } catch {
+    // The device cannot vibrate.
+  }
+}
 
-  if (strength === 'off') {
+async function play(event: HapticEvent) {
+  if (event === 'error') {
+    await safeNotificationAsync(Haptics.NotificationFeedbackType.Error);
     return;
   }
 
-  if (event === 'poiAdded') {
+  if (event === 'deleteConfirmed') {
+    await safeNotificationAsync(Haptics.NotificationFeedbackType.Warning);
+    return;
+  }
+
+  if (event === 'badgeEarned') {
+    await safeImpactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    return;
+  }
+
+  if (event === 'poiAdded' || event === 'success') {
     await safeNotificationAsync(Haptics.NotificationFeedbackType.Success);
     return;
   }

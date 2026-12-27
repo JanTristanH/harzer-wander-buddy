@@ -6,6 +6,7 @@ import React from 'react';
 import { Platform } from 'react-native';
 
 import { fetchMapData, fetchStampboxes, HttpStatusError, syncOfflineStamping, type MapData, type Stampbox } from '@/lib/api';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import { NativeOfflineVisitsProvider } from '@/lib/native-offline-visits';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { queryKeys, useFilteredStampsOverviewQuery, useMapDataQuery } from '@/lib/queries';
@@ -18,6 +19,7 @@ jest.mock('@/lib/auth', () => ({
   useAuth: () => ({ accessToken: 'token', isAuthenticated: Boolean(mockUser), getValidAccessToken: mockToken }),
   useIdTokenClaims: () => ({ sub: mockUser }),
 }));
+jest.mock('@/lib/haptics-preferences', () => ({ triggerHaptic: jest.fn() }));
 jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOnline: mockOnline }) }));
 jest.mock('@/lib/config', () => ({ appConfig: { backendUrl: 'https://backend.test' } }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => `11111111-1111-4111-8111-${String(++mockNumber).padStart(12, '0')}` }));
@@ -60,6 +62,8 @@ it('records offline, restores on remount and uploads with the same visit time on
   expect(mockSync).toHaveBeenCalledWith('token-for-alice', 'alice', original);
   await waitFor(() => expect(confirmation).toHaveBeenCalledWith({ owner: 'alice', visitIds: [original.id] }));
   expect(confirmation).toHaveBeenCalledTimes(1);
+  // A sync in the background stays silent.
+  expect(triggerHaptic).not.toHaveBeenCalled();
   unsubscribe();
 });
 
@@ -277,6 +281,7 @@ it('keeps a rejected visit available for retry without marking either view visit
   mockOnline = true;
   await view.rerender({});
   await waitFor(() => expect(view.result.current.visits.entries[0]?.status).toBe('failed'));
+  await waitFor(() => expect(jest.mocked(triggerHaptic).mock.calls).toEqual([['error']]));
   expect(view.result.current.list.data?.stamps[0].hasVisited).toBe(false);
   expect(view.result.current.map.data?.stamps[0].hasVisited).toBe(false);
   expect(mockSync).toHaveBeenCalledTimes(1);

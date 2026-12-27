@@ -1,7 +1,6 @@
 import { themedStyles, useTheme } from '@/hooks/use-theme';
-import { KeyboardScrollView } from '@/components/keyboard-viewport';
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type ScrollViewInstance, type ViewInstance } from 'react-native';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import { IconSwap } from '@/components/ui/feedback';
 import Svg, { Line, Polygon } from 'react-native-svg';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -12,13 +11,17 @@ import { CompletionConfetti, useCompletionConfetti } from '@/components/completi
 import { announce, BookletScanProgress, type ScanState } from '@/components/booklet-scan-progress';
 import { BuddyBackdrop, PageButton, PageShell } from '@/components/page-shell';
 import { StampSelectionCelebration } from '@/components/stamp-selection-feedback';
+import { StampingSuccessCard, useOpenBadges } from '@/components/stamping-success-card';
+import { DialogCard } from '@/components/ui/motion';
 import { ZoomablePhoto } from '@/components/zoomable-photo';
 import { cropPass, loadImagePicker, readMarkedPhoto, readPageNumber, readPhoto, readUprightPhoto, rotatePhoto } from '@/lib/booklet-photo';
-import { useAuth } from '@/lib/auth';
-import { createStampings, type StampBooklet, type Stampbox, type VisitStamping } from '@/lib/api';
+import { triggerHaptic } from '@/lib/haptics-preferences';
+import { useAuth, useIdTokenClaims } from '@/lib/auth';
+import { publishStampingSuccess, type StampingFeedback } from '@/lib/stamping-feedback';
+import { createStampings, fetchStampingFeedback, type StampBooklet, type Stampbox, type VisitStamping } from '@/lib/api';
 import { useAuthorizedRequest, useBookletVisitsQuery, useStampsOverviewQuery } from '@/lib/queries';
 import {
-  bookletPage, bookletSpread, columns, detectInk, editCapture, gridLines, indexBookletStamps, nearestCorner, nextFirst,
+  bookletPage, bookletSpread, columns, detectInk, gridLines, indexBookletStamps, nearestCorner, nextFirst,
   pageProjection, pageStarts, passGrids, passSpread, renumberPage, rows,
   scanPages, selectedStamps, turnPoints, validCorners, updateCapture, validPass, type Capture, type PhotoPixels, type Point, type ScanPage,
 } from '@/lib/booklet-scan';
@@ -125,7 +128,10 @@ function PageGrid({ page, stamps, saved, onChange, onPageChange }: {
 }) {
   const colors = useTheme();
   const styles = useStyles();
-  const [choosing, setChoosing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  // A number that was not read is only a guess, so the page has to be chosen first.
+  const { numbered } = page.source;
+  const choosing = expanded || !numbered;
   // The grid takes the height left on the screen, so a correct page needs no scrolling.
   const [space, setSpace] = useState<{ width: number; height: number }>();
   const { fontScale } = useWindowDimensions();
@@ -136,12 +142,12 @@ function PageGrid({ page, stamps, saved, onChange, onPageChange }: {
   const fields = bookletPage(stamps, page.first);
   return <>
     <View style={[styles.header, styles.wrap]}>
-      <Text style={styles.label}>Nr. {pageRange(page.first)}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Andere Seite wählen" accessibilityState={{ expanded: choosing }}
-        onPress={() => setChoosing(!choosing)} style={styles.expand}>
+      <Text style={styles.label}>{numbered ? '' : 'Vermutlich '}Nr. {pageRange(page.first)}</Text>
+      {numbered && <Pressable accessibilityRole="button" accessibilityLabel="Andere Seite wählen" accessibilityState={{ expanded: choosing }}
+        onPress={() => setExpanded(!expanded)} style={styles.expand}>
         <Text style={styles.link}>Seite ändern</Text>
         <IconSwap name={choosing ? 'chevron-up' : 'chevron-down'} size={18} color={colors.ink('#315b43')} />
-      </Pressable>
+      </Pressable>}
       {[true, false].map(value => <Pressable key={String(value)} accessibilityRole="button"
         onPress={() => onChange(page.ink.map(() => value))}>
         <Text style={styles.link}>{value ? 'Alle' : 'Keine'}</Text>
@@ -150,11 +156,14 @@ function PageGrid({ page, stamps, saved, onChange, onPageChange }: {
     {choosing && <>
       <Text style={styles.copy}>Welche Nummern stehen auf dieser Seite? Deine Auswahl bleibt auf den Feldern.</Text>
       <View style={styles.starts}>
-        {starts.map(first => <Pressable key={first} accessibilityRole="button" accessibilityLabel={`Nr. ${pageRange(first)}`}
-          accessibilityState={{ selected: first === page.first }} style={[styles.start, first === page.first && styles.startActive]}
-          onPress={() => { setChoosing(false); if (first !== page.first) onPageChange(first); }}>
-          <Text style={styles.startLabel}>{pageRange(first)}</Text>
-        </Pressable>)}
+        {starts.map(first => {
+          const chosen = !!numbered && first === page.first;
+          return <Pressable key={first} accessibilityRole="button" accessibilityLabel={`Nr. ${pageRange(first)}`}
+            accessibilityState={{ selected: chosen }} style={[styles.start, chosen && styles.startActive]}
+            onPress={() => { setExpanded(false); if (!chosen) onPageChange(first); }}>
+            <Text style={styles.startLabel}>{pageRange(first)}</Text>
+          </Pressable>;
+        })}
       </View>
     </>}
     <View style={[styles.gridSpace, { minHeight: 240 * Math.max(1, fontScale) }, space && { maxHeight: space.width * rows / columns }]}
@@ -210,6 +219,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   const colors = useTheme();
   const styles = useStyles();
   const { canPerformWrites } = useAuth();
+  const owner = useIdTokenClaims<{ sub?: string }>()?.sub;
   const { data, refetch, isError } = useScanStamps(booklet?.ID);
   const request = useAuthorizedRequest();
   const client = useQueryClient();
@@ -240,19 +250,32 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   // Turns off page scrolling while a corner is dragged.
   const [dragging, setDragging] = useState(false);
   const visitIds = useRef(new Map<string, string>());
+  const [feedback, setFeedback] = useState<StampingFeedback | null>(null);
+  const [celebrated, setCelebrated] = useState(false);
+  const finishCelebration = useCallback(() => setCelebrated(true), []);
+  // What the global message still has to report once the scanner is closed: badges of visits
+  // sent to the server that this page has not shown, e.g. because it was left early.
+  const unreported = useRef<{ owner: string; visitIds: string[] } | null>(null);
+  // Without new stamps there is no celebration to wait for.
+  const showBadges = !!feedback?.newBadges.length && (celebrated || !saved.length);
+  useEffect(() => {
+    if (showBadges || feedback?.newBadges.length === 0) unreported.current = null;
+  }, [feedback, showBadges]);
   useEffect(() => {
     const blobs = urls.current;
     mounted.current = true;
     return () => {
       mounted.current = false;
       if (scan.current) scan.current.stopped = true;
+      if (unreported.current) publishStampingSuccess({ ...unreported.current, badgesOnly: true });
       blobs.forEach(uri => URL.revokeObjectURL(uri));
     };
   }, []);
   const page = pages[index];
   const stamps = useMemo(() => indexBookletStamps(data?.stamps ?? []), [data?.stamps]);
   const selected = selectedStamps(pages, stamps, saved);
-  const ready = batch.length > 0 && batch.every(p => /^\d{1,3}$/.test(p.first) && +p.first >= 1 && +p.first <= 222);
+  // Pages with a guessed number must be chosen before anything can be saved.
+  const guessed = !!page && !page.source.numbered;
 
   function go(next: number) {
     if (next === pages.length || next < 0) setEditing(false);
@@ -260,6 +283,12 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     setPoints(null);
     setMessage('');
     scroll.current?.scrollTo({ y: 0, animated: false });
+  }
+
+  // Leaves the review for the final selection, or for the first page that still has to be chosen.
+  function finishReview() {
+    const open = pages.findIndex(item => !item.source.numbered);
+    go(open < 0 ? pages.length : open);
   }
 
   async function capture(gallery: boolean) {
@@ -278,7 +307,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
       const next = [...batch];
       for (const asset of result.assets) {
         next.push({
-          uri: asset.uri, spread: asset.width >= asset.height, auto: true, first: nextFirst(next),
+          uri: asset.uri, spread: asset.width >= asset.height, auto: true, first: nextFirst(next) || '1',
           aspect: asset.width && asset.height ? asset.width / asset.height : undefined,
         });
       }
@@ -299,7 +328,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
       const corners = batch[i].corners && turnPoints(batch[i].corners!, 1);
       const aspect = photo.width / photo.height;
       // A photo turned by hand stays as turned; marked corners turn with it and keep the page count.
-      setBatch(editCapture(batch, i, {
+      setBatch(updateCapture(batch, i, {
         uri: photo.uri, spread: corners ? passSpread(corners, aspect) : photo.width >= photo.height, auto: true,
         upright: true, aspect, corners,
       }));
@@ -339,6 +368,8 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     }
     scan.current = null;
     setProgress(null);
+    // Reading a page again during the review is a correction, not a finished scan.
+    if (failed.length || collecting) void triggerHaptic(failed.length ? 'error' : 'success');
     if (!failed.length) {
       setBatch(run.batch);
       setPages(run.pages);
@@ -360,6 +391,9 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
       run.batch = updateCapture(run.batch, i, patch);
       capture = run.batch[i];
     };
+    // Guess from the photo before, whose number may have been read by now.
+    const counted = !capture.numbered && i > 0 && nextFirst([run.batch[i - 1]]);
+    if (counted && counted !== capture.first) update({ first: counted });
     const shown = { ...state, uri: capture.uri, reading: !capture.numbered, fields: 0 };
     setProgress(shown);
     const photo: { uri: string; pixels: PhotoPixels; turns: number; corners?: Point[] } = capture.corners
@@ -380,7 +414,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     const scanned = scanPages(capture, photo.pixels, photo.uri, photo.corners);
     if (capture.numbered) return scanned;
     const found = countInk(scanned);
-    // An unread number keeps the counted one, which the review asks to compare.
+    // An unread number keeps the counted one as a guess, which the review asks to confirm.
     const first = await readPageNumber(capture.uri, photo.turns, scanned, fields => {
       if (run.stopped) throw new Error();
       setProgress({ ...shown, found, fields });
@@ -475,7 +509,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
       return;
     }
     // Marked corners show the page count; a later tap on the page type still overrides it.
-    setBatch(editCapture(batch, marking.index, { corners: points, spread: passSpread(points, aspect), auto: true }));
+    setBatch(updateCapture(batch, marking.index, { corners: points, spread: passSpread(points, aspect), auto: true }));
     void showPass(batch[marking.index].uri, points, aspect);
     setMarking(null);
   }
@@ -490,7 +524,20 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     return id;
   }
 
+  // Runs beside the celebration. A failure changes nothing about the saved stamps.
+  async function loadBadges() {
+    const ids = unreported.current?.visitIds;
+    if (!ids) return;
+    try {
+      const result = await request(token => fetchStampingFeedback(token, ids));
+      if (mounted.current) setFeedback(result);
+    } catch {
+      // Closing the scanner asks once more.
+    }
+  }
+
   function complete() {
+    void loadBadges();
     setPages([]);
     setBatch([]);
     setFinished(true);
@@ -528,6 +575,8 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
       if (pending.length) {
         setBusy(`${pending.length} Stempel speichern …`);
         const visits = pending.map(stamp => ({ id: visitId(stamp.ID), stampId: stamp.ID, ...(booklet && { bookletId: booklet.ID }) }));
+        // The server ignores IDs it did not save, so a lost response or a failed attempt is safe here.
+        if (owner) unreported.current = { owner, visitIds: [...visitIds.current.values()] };
         await request(token => createStampings(token, visits));
         setSaved(ids => [...ids, ...visits.map(visit => visit.stampId)]);
         onSaved?.();
@@ -540,7 +589,9 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
         setSaved(ids => [...ids, ...confirmed]);
         onSaved?.();
       }
-      if (confirmed && pending.length && confirmed.length === pending.length) complete();
+      const allSaved = !!confirmed && pending.length > 0 && confirmed.length === pending.length;
+      if (!allSaved) void triggerHaptic('error');
+      if (allSaved) complete();
       else if (!confirmed) setMessage('Ob die Stempel gespeichert wurden, ist unklar. Versuche es erneut, doppelte Stempel entstehen dabei nicht.');
       else if (confirmed.length) setMessage(`${confirmed.length} gespeichert, die übrigen nicht. Bitte prüfe sie und versuche es erneut.`);
       else setMessage('Es wurde nichts gespeichert. Bitte prüfe die Auswahl und versuche es erneut.');
@@ -552,19 +603,20 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
 
   // The same modal as below, so the review turns into this page instead of closing first.
   if (finished) return <Modal visible onRequestClose={onClose} animationType="slide">
-    <FinishedPage count={saved.length} booklet={booklet} onClose={onClose} />
+    <FinishedPage count={saved.length} booklet={booklet} onClose={onClose} onCelebrated={finishCelebration}
+      feedback={showBadges ? feedback : null} />
   </Modal>;
 
   return <Modal visible onRequestClose={() => { if (progress) cancelScan(); else if (!busy) onClose(); }} animationType="slide">
     <SafeAreaView style={styles.screen}>
       <BuddyBackdrop />
-      <KeyboardScrollView ref={scroll} contentContainerStyle={[styles.content, page && !points && styles.review]} keyboardShouldPersistTaps="handled" scrollEnabled={!dragging}>
+      <ScrollView ref={scroll} contentContainerStyle={[styles.content, page && !points && styles.review]} scrollEnabled={!dragging}>
         <View style={styles.header}>
           <Text style={styles.title}>{collecting ? 'Stempelheft erfassen' : page ? `Seite ${index + 1} von ${pages.length}` : 'Auswahl prüfen'}</Text>
           {progress ? <Pressable accessibilityRole="button" onPress={cancelScan} hitSlop={8}>
             <Text style={styles.link}>Abbrechen</Text>
-          </Pressable> : data && page && !points ? <Pressable accessibilityRole="button" disabled={!!busy} onPress={() => go(pages.length)} hitSlop={8}>
-            <Text style={styles.link}>Fertig</Text>
+          </Pressable> : data && page && !points ? <Pressable accessibilityRole="button" disabled={!!busy || guessed} onPress={finishReview} hitSlop={8}>
+            <Text style={[styles.link, guessed && styles.disabled]}>Fertig</Text>
           </Pressable> : <Pressable accessibilityRole="button" disabled={!!busy} onPress={onClose} hitSlop={8}>
             <Text style={styles.link}>Schließen</Text>
           </Pressable>}
@@ -578,8 +630,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           <Action label={batch.length ? 'Weiteres Foto aufnehmen' : 'Foto aufnehmen'} secondary={batch.length > 0} onPress={() => capture(false)} />
           <Action label="Fotos auswählen" secondary onPress={() => capture(true)} />
           {batch.length > 0 && <>
-            <Text style={styles.label}>Erste Stempelnummer oben links</Text>
-            <Text style={styles.copy}>Beim Auswerten lesen wir sie aus dem Foto. Trägst du sie selbst ein, gilt deine Nummer. Tippe auf das Foto zum Vergrößern oder auf den Seitentyp zum Ändern. Liegt das Raster daneben, setze die vier Ecken des Passes.</Text>
+            <Text style={styles.copy}>Die Stempelnummern lesen wir beim Auswerten aus dem Foto. Tippe auf das Foto zum Vergrößern oder auf den Seitentyp zum Ändern. Liegt das Raster daneben, setze die vier Ecken des Passes.</Text>
             {batch.map((item, i) => <View key={i} style={styles.header}>
               <View>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} vergrößern`} onPress={() => setPreview(i)}>
@@ -597,17 +648,13 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
                 <Text style={{ color: colors.ink('#000000') }}>Foto {i + 1}</Text>
                 {failures.includes(item) ? <Text style={styles.failure}>Nicht lesbar</Text>
                   : <Text style={styles.hint}>{item.corners ? 'Ecken gesetzt' : 'Ecken automatisch'}</Text>}
-                <Pressable accessibilityRole="button" onPress={() => setBatch(editCapture(batch, i, { spread: !item.spread, auto: false }))}>
+                <Pressable accessibilityRole="button" onPress={() => setBatch(updateCapture(batch, i, { spread: !item.spread, auto: false }))}>
                   <Text style={styles.link}>{item.spread ? 'Doppelseite' : 'Einzelseite'}</Text>
                 </Pressable>
               </View>
-              <TextInput placeholderTextColor={colors.placeholder} accessibilityLabel={`Erste Nummer Foto ${i + 1}`} style={styles.input} value={item.first}
-                keyboardType="number-pad" maxLength={3} selectTextOnFocus placeholder="Nr."
-                onChangeText={first => setBatch(editCapture(batch, i, { first, numbered: true }))} />
               <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} entfernen`} hitSlop={6}
                 onPress={() => setBatch(batch.filter((_, j) => i !== j))}><Text style={styles.remove}>×</Text></Pressable>
             </View>)}
-            {!ready && <Text style={styles.copy}>Trage für jedes Foto eine Startnummer von 1 bis 222 ein.</Text>}
           </>}
           <Text style={styles.copy}>Deine Fotos bleiben auf diesem Gerät.</Text>
         </> : !data ? (isError ? <Action label="Stempelliste erneut laden" onPress={() => void refetch()} /> :
@@ -621,7 +668,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           <Action label="Abbrechen" secondary onPress={() => { setPoints(null); setMessage(''); }} />
         </> : page ? <>
           <Text style={styles.copy}>{page.source.numbered ? 'Stimmt alles? Tippe auf Felder zum Ändern.'
-            : 'Die Nummern waren im Foto nicht lesbar. Bitte prüfe, ob sie zu deinem Heft passen.'}</Text>
+            : 'Die Nummern waren im Foto nicht lesbar. Wähle die passende Seite, dann geht es weiter.'}</Text>
           <PageGrid key={index} page={page} stamps={stamps} saved={saved} onChange={ink => updatePage({ ink })} onPageChange={changePage} />
           <View style={styles.header}>
             <Pressable accessibilityRole="button" onPress={() => setPoints(page.corners)}><Text style={styles.link}>Raster ausrichten</Text></Pressable>
@@ -636,13 +683,14 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           </Pressable>)}
           {!canPerformWrites && <Text style={styles.copy}>Zum Speichern brauchst du eine Internetverbindung.</Text>}
         </>}
-      </KeyboardScrollView>
+      </ScrollView>
       {!busy && !progress && !points && batch.length > 0 && <View style={styles.footer}>
-        {collecting ? <Action disabled={!ready} label={`${batch.length} ${batch.length === 1 ? 'Foto' : 'Fotos'} auswerten`} onPress={() => { void analyze(); }} /> :
+        {collecting ? <Action label={`${batch.length} ${batch.length === 1 ? 'Foto' : 'Fotos'} auswerten`} onPress={() => { void analyze(); }} /> :
           <View style={styles.header}>
             <Pressable accessibilityRole="button" onPress={() => { setEditing(false); go(index - 1); }}><Text style={styles.link}>{index === 0 ? 'Fotos' : 'Zurück'}</Text></Pressable>
             <View style={styles.grow}>
-              {page ? <Action label={editing || index + 1 === pages.length ? 'Zur Übersicht' : 'Nächste Seite'} onPress={() => go(editing ? pages.length : index + 1)} /> :
+              {page ? <Action label={editing || index + 1 === pages.length ? 'Zur Übersicht' : 'Nächste Seite'} disabled={guessed}
+                onPress={() => { if (editing || index + 1 === pages.length) finishReview(); else go(index + 1); }} /> :
                 <Action label={`${selected.length} mit heutigem Datum speichern`} disabled={!canPerformWrites || !selected.length} onPress={() => { void save(); }} />}
             </View>
           </View>}
@@ -659,7 +707,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
             </View>
             <ZoomablePhoto key={batch[preview].uri} uri={batch[preview].uri} accessibilityLabel={`Foto ${preview + 1} in Großansicht`} />
             {!!message && <Text accessibilityLiveRegion="polite" style={styles.copy}>{message}</Text>}
-            <Text style={styles.label}>{batch[preview].spread ? 'Doppelseite' : 'Einzelseite'} · Nr. {batch[preview].first || '–'}</Text>
+            <Text style={styles.label}>{batch[preview].spread ? 'Doppelseite' : 'Einzelseite'}{batch[preview].numbered && ` · Nr. ab ${batch[preview].first}`}</Text>
             <Text style={styles.hint}>Doppeltippen oder mit zwei Fingern vergrößern, dann verschieben.</Text>
             <Action label={busy || '↻ Drehen'} secondary disabled={!!busy} onPress={() => rotate(preview)} />
             <Action label="⌗ Ecken des Passes setzen" secondary disabled={!!busy}
@@ -689,7 +737,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
             <Action label="Ecken übernehmen" disabled={marking.points.length < 4 || !markedAspect} onPress={confirmCorners} />
             <Action label="Neu beginnen" secondary disabled={!marking.points.length} onPress={() => setMarking({ index: marking.index, points: [] })} />
             {batch[marking.index].corners && <Action label="Ecken automatisch erkennen" secondary onPress={() => {
-              setBatch(editCapture(batch, marking.index, { corners: undefined }));
+              setBatch(updateCapture(batch, marking.index, { corners: undefined }));
               setMarking(null);
             }} />}
           </ScrollView>
@@ -700,17 +748,28 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
 }
 
 /** Confirms the saved stamps with the celebration of the stamp list and confetti across the page. */
-function FinishedPage({ count, booklet, onClose }: { count: number; booklet?: Pick<StampBooklet, 'name'>; onClose: () => void }) {
+function FinishedPage({ count, booklet, feedback, onCelebrated, onClose }: {
+  count: number; booklet?: Pick<StampBooklet, 'name'>; feedback: StampingFeedback | null; onCelebrated: () => void; onClose: () => void;
+}) {
   const styles = useStyles();
+  const openBadges = useOpenBadges();
   const { isVisible, play, progress } = useCompletionConfetti();
+  const hasNew = count > 0;
+  useEffect(() => { if (hasNew) void triggerHaptic('success'); }, [hasNew]);
   const summary = count === 0 ? 'Alle ausgewählten Stempel waren schon in deiner Liste.'
     : count === 1 ? '1 neuer Stempel wurde gespeichert.'
       : `${count} neue Stempel wurden gespeichert.`;
   return <>
     <PageShell eyebrow={booklet?.name ?? 'Stempelheft'} title={count ? 'Stempel gespeichert' : 'Schon gesammelt'}
       subtitle={summary} onBack={onClose} maxWidth={520}>
-      {count > 0 && <View style={styles.celebration}><StampSelectionCelebration count={count} newStamps onSeal={play} /></View>}
+      {count > 0 && <View style={styles.celebration}><StampSelectionCelebration count={count} newStamps onSeal={play} onFinish={onCelebrated} /></View>}
       <PageButton label={booklet ? 'Zum Heft' : 'Zur Stempelliste'} onPress={onClose} variant="primary" />
+      {/* Below the button, so nothing moves under the finger when the badges arrive. */}
+      <View accessibilityLiveRegion="polite">
+        {feedback && <DialogCard>
+          <StampingSuccessCard feedback={feedback} onBadges={openBadges && (badges => { onClose(); openBadges(badges); })} />
+        </DialogCard>}
+      </View>
     </PageShell>
     <CompletionConfetti progress={progress} visible={isVisible} />
   </>;
@@ -754,7 +813,6 @@ const useStyles = themedStyles((colors) => ({
   number: { minWidth: 32, color: colors.ink('#183d2b'), fontWeight: '700', fontSize: 16, lineHeight: 23, fontVariant: ['tabular-nums'] },
   hint: { color: colors.ink('#697361'), fontSize: 13, lineHeight: 20 },
   failure: { color: colors.buddy.error, fontSize: 13, lineHeight: 20, fontWeight: '600' },
-  input: { borderWidth: 1, borderColor: colors.line('#789683'), borderRadius: 12, padding: 10, width: 62, backgroundColor: colors.fill('#ffffff'), color: colors.ink('#000000'), fontSize: 18 },
   starts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   start: {
     minHeight: 48, width: '22.5%', borderRadius: 12, borderWidth: 1, borderColor: colors.line('#789683'),
