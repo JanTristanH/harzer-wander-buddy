@@ -2137,7 +2137,7 @@ function TourEditor() {
     offeredParkingStarts.add(item.ID);
     confirmAction({
       title: 'Auch hier starten?',
-      message: `Deine Tour endet jetzt am Parkplatz „${item.name}“. Soll sie dort auch beginnen?`,
+      message: `Deine Tour endet jetzt hier: ${item.name}. Soll sie dort auch beginnen?`,
       confirmText: 'Ja',
       cancelText: 'Nein',
       onConfirm: () => {
@@ -2743,8 +2743,8 @@ function TourEditor() {
                     onPress={() => handleTourNameChange(suggestedTourName)}
                     // Leaving a cleared field restores its name, which would remove this button before the click.
                     {...(Platform.OS === 'web' ? { onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault() } : {})}
-                    style={({ pressed }) => [styles.undoButton, pressed && styles.pressed]}>
-                    <Text style={styles.undoLabel}>Übernehmen</Text>
+                    style={({ pressed }) => [styles.takeName, pressed && styles.pressed]}>
+                    <Feather color={colors.buddy.icon} name="check" size={18} />
                   </Pressable>
                 ) : (
                   <Feather color={colors.buddy.hint} name="edit-2" size={15} />
@@ -3070,7 +3070,11 @@ const useStyles = themedStyles((colors) => ({
     flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: Layout.touchTarget, paddingHorizontal: 14,
     borderRadius: 16, backgroundColor: colors.buddy.input, borderWidth: 1, borderColor: colors.buddy.inputBorderStrong,
   },
-  nameInput: { flex: 1, minWidth: 0, color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 20, paddingVertical: 8 },
+  nameInput: { flex: 1, minWidth: 0, color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 20, paddingVertical: 8, textOverflow: 'ellipsis' },
+  takeName: {
+    width: 44, height: 44, marginRight: -8, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.buddy.selected,
+  },
   metricsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   metrics: { color: colors.buddy.body, fontSize: 16, lineHeight: 22 },
   metricValueText: { fontWeight: '700', color: colors.buddy.titleText },

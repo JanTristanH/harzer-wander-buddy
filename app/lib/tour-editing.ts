@@ -112,17 +112,15 @@ export function suggestTourName(stopIds: string[], stops: (TourStop | null)[]) {
   const places = stamps.length ? stamps : namesOf(true);
   if (!places.length) return null;
 
-  const loop = isRoundTrip(stopIds);
   if (places.length === 1) {
-    const prefix = loop ? 'Rundtour · ' : 'Tour · ';
+    const prefix = isRoundTrip(stopIds) ? 'Rundtour · ' : 'Tour · ';
     return prefix + shortenPlace(places[0], TOUR_NAME_LENGTH - prefix.length);
   }
-  const prefix = loop ? 'Rundtour · ' : '';
   const first = places[0];
   const last = places[places.length - 1];
-  const available = TOUR_NAME_LENGTH - prefix.length - 3;
+  const available = TOUR_NAME_LENGTH - 3;
   const half = Math.floor(available / 2);
-  return `${prefix}${shortenPlace(first, Math.max(half, available - last.length))} – ${shortenPlace(last, Math.max(half, available - first.length))}`;
+  return `${shortenPlace(first, Math.max(half, available - last.length))} – ${shortenPlace(last, Math.max(half, available - first.length))}`;
 }
 
 /**

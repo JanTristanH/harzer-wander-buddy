@@ -34,7 +34,7 @@ test('suggested names follow the stops', () => {
   expect(nameOf(stamp('Brocken'))).toBe('Tour · Brocken');
   expect(nameOf(stamp('Brocken'), stamp('Achtermann'), stamp('Wolfswarte (NPH)'))).toBe('Brocken – Wolfswarte');
   expect(nameOf(lot, stamp('Brocken'), lot)).toBe('Rundtour · Brocken');
-  expect(nameOf(lot, stamp('Brocken'), stamp('Achtermann'), lot)).toBe('Rundtour · Brocken – Achtermann');
+  expect(nameOf(lot, stamp('Brocken'), stamp('Achtermann'), lot)).toBe('Brocken – Achtermann');
   // Two different places can share a name.
   expect(nameOf(stamp('Bismarckturm'), { ...stamp('Bismarckturm'), ID: 'other' })).toBe('Tour · Bismarckturm');
 });
