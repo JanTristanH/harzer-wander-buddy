@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Keyboard, Modal, Platform, ScrollView, Share, Text, TextInput } from 'react-native';
 import { LegalLinks } from '@/components/legal-links';
 import { PageButton, PageCard, PageShell } from '@/components/page-shell';
@@ -7,6 +7,7 @@ import { DialogCard } from '@/components/ui/motion';
 import { Fonts } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { deleteMyAccount, exportMyData } from '@/lib/api';
+import { hasAppleIdentity, MANUAL_APPLE_REVOCATION_HINT, requestAppleAuthorizationCode, supportsNativeAppleSignIn } from '@/lib/apple-auth';
 import { useAuth } from '@/lib/auth';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useLegacyAccountOffer } from '@/lib/legacy-account';
@@ -23,6 +24,14 @@ export default function AccountPrivacyScreen() {
   const [deleteError, setDeleteError] = useState('');
   const [deleteResult, setDeleteResult] = useState('');
   const { offer: legacyAccount } = useLegacyAccountOffer({ active: isAuthenticated });
+  const [manualAppleRevocation, setManualAppleRevocation] = useState(false);
+  useEffect(() => {
+    let active = true;
+    if (isAuthenticated && !supportsNativeAppleSignIn()) {
+      void hasAppleIdentity().then(linked => { if (active) setManualAppleRevocation(linked); }).catch(() => undefined);
+    }
+    return () => { active = false; };
+  }, [isAuthenticated]);
   async function run(action: 'export' | 'delete') {
     if (busy || isOffline) return;
     setBusy(true);
@@ -32,7 +41,17 @@ export default function AccountPrivacyScreen() {
       const token = await getValidAccessToken();
       if (!token) throw new Error('Bitte melde dich erneut an.');
       if (action === 'delete') {
-        const result = await deleteMyAccount(token);
+        // Apple verlangt beim Löschen den Widerruf des Apple-Tokens. Dafür bestätigt
+        // der Nutzer seine Apple-ID einmal; das Backend widerruft das Token.
+        // Ohne iOS gibt es keinen Code; das Backend löscht trotzdem und der Hinweis
+        // zum manuellen Widerruf steht schon über dem Löschbutton.
+        const nativeApple = supportsNativeAppleSignIn() && await hasAppleIdentity();
+        const appleCode = nativeApple ? await requestAppleAuthorizationCode() : null;
+        if (nativeApple && !appleCode) {
+          setDeleteError('Kontolöschung abgebrochen. Bestätige deine Apple-ID, um dein Konto zu löschen.');
+          return;
+        }
+        const result = await deleteMyAccount(token, appleCode);
         setConfirmation('');
         try {
           await logout({ discardOfflineData: true });
@@ -90,6 +109,7 @@ export default function AccountPrivacyScreen() {
       <PageCard>
         <Text accessibilityRole="header" style={styles.cardTitle}>Konto endgültig löschen</Text>
         <Text style={styles.text}>Die Löschung ist endgültig. Exportiere deine Daten vorher, wenn du sie behalten möchtest.</Text>
+        {manualAppleRevocation ? <Text style={styles.text}>{MANUAL_APPLE_REVOCATION_HINT}</Text> : null}
         <Text style={styles.hint}>Gib zur Bestätigung LÖSCHEN ein. Weitere Informationen zu Sicherungskopien und Löschfristen findest du in der Datenschutzerklärung.</Text>
         <TextInput accessibilityLabel="Bestätigung der Kontolöschung" autoCapitalize="characters" autoCorrect={false} value={confirmation} onChangeText={setConfirmation} editable={!busy} placeholder="LÖSCHEN" placeholderTextColor={buddy.placeholder} style={styles.input} />
         <PageButton disabled={deleteDisabled} label={busy ? 'Wird verarbeitet…' : 'Konto endgültig löschen'} onPress={() => {
