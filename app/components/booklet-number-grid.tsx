@@ -11,7 +11,7 @@ import type { Stampbox, VisitStamping } from '@/lib/api';
 import { formatVisitDay } from '@/lib/redate-visits';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
 
-export type NumberField = { stamp: Stampbox; label: string; /** Places sharing the number, e.g. after a move. */ ids: string[]; visitCount: number };
+export type NumberField = { stamp: Stampbox; label: string; /** Places sharing the number, e.g. after a move. */ places: Stampbox[]; visitCount: number };
 
 const GAP = 8;
 const MIN_TILE_WIDTH = 50;
@@ -25,15 +25,15 @@ export function numberFields(stamps: readonly Stampbox[], visits: readonly Visit
   for (const stamp of stamps) {
     const visitCount = counts.get(stamp.ID) ?? 0;
     if (isSpecialStamp(stamp)) {
-      special.push({ stamp, label: stamp.name, ids: [stamp.ID], visitCount });
+      special.push({ stamp, label: stamp.name, places: [stamp], visitCount });
       continue;
     }
     const number = Number(stamp.number);
     const field = regular.get(number);
     if (field) {
-      field.ids.push(stamp.ID);
+      field.places.push(stamp);
       field.visitCount += visitCount;
-    } else regular.set(number, { stamp, label: String(number), ids: [stamp.ID], visitCount });
+    } else regular.set(number, { stamp, label: String(number), places: [stamp], visitCount });
   }
   return {
     regular: [...regular].sort(([a], [b]) => a - b).map(([, field]) => field),
@@ -132,7 +132,7 @@ export function BookletNumberGrid({ stamps, visits, header, day, disabled, onDay
 
 type FieldProps = { field: NumberField; disabled: boolean; onPress: (field: NumberField) => void };
 const sameField = (a: FieldProps, b: FieldProps) => a.disabled === b.disabled && a.onPress === b.onPress &&
-  a.field.stamp === b.field.stamp && a.field.visitCount === b.field.visitCount && a.field.ids.length === b.field.ids.length;
+  a.field.stamp === b.field.stamp && a.field.visitCount === b.field.visitCount && a.field.places.length === b.field.places.length;
 
 function visitHint(count: number) { return count > 1 ? `, ${count} Besuche` : ''; }
 

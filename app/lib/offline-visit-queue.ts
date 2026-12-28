@@ -64,6 +64,8 @@ export class OfflineVisitQueue {
       // start; a visit the server still rejects becomes visible as failed again.
       this.entries = parsed.entries.map((entry: OfflineVisit) =>
         entry.status === 'failed' && entry.bookletId && !entry.otherBooklet ? { ...entry, status: 'pending' } : entry);
+      // The app may have closed before the answer to an upload arrived.
+      for (const entry of this.entries) this.attempted.add(entry.id);
       this.notify();
     });
   }

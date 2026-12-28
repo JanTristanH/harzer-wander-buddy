@@ -13,7 +13,7 @@ const visits = [{ ID: 'v1', stamp_ID: 'a2' }, { ID: 'v2', stamp_ID: 'b' }, { ID:
 
 test('one field per number, also when a place moved, and special stamps apart', () => {
   const { regular, special } = numberFields(stamps, visits);
-  expect(regular.map(({ label, ids, visitCount }) => [label, ids, visitCount])).toEqual([['1', ['a', 'a2'], 1], ['2', ['b'], 2]]);
+  expect(regular.map(({ label, places, visitCount }) => [label, places.map((place) => place.ID), visitCount])).toEqual([['1', ['a', 'a2'], 1], ['2', ['b'], 2]]);
   expect(special.map((field) => field.label)).toEqual(['Grenzturm']);
 });
 
@@ -32,5 +32,5 @@ test('tells state, name and repeated visits without color and reports the tapped
   expect(screen.queryByRole('checkbox', { name: 'Sonderstempel Grenzturm' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Sonderstempel, 0 von 1 gestempelt' }));
   await fireEvent.press(screen.getByRole('checkbox', { name: 'Sonderstempel Grenzturm', checked: false }));
-  expect(onToggle).toHaveBeenCalledWith(expect.objectContaining({ ids: ['s'], visitCount: 0 }));
+  expect(onToggle).toHaveBeenCalledWith(expect.objectContaining({ places: [stamps[3]], visitCount: 0 }));
 });

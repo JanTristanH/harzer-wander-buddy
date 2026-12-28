@@ -5,7 +5,7 @@ import { randomUUID } from 'expo-crypto';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { createStampings, HttpStatusError, syncOfflineStamping, type StampBooklet, type Stampbox } from '@/lib/api';
+import { createStampings, HttpStatusError, syncOfflineStamping, type StampBooklet, type Stampbox, type VisitStamping } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { appConfig } from '@/lib/config';
 import { useConnectivity } from '@/lib/connectivity';
@@ -139,6 +139,15 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
       }
       return next;
     });
+    // The same for the visits of a booklet: a saved stamp that looks open would be set a second time.
+    for (const bookletId of new Set(sent.map((entry) => entry.bookletId))) {
+      const queryKey = queryKeys.bookletVisits(userId, bookletId);
+      if (!queryClient.getQueryState(queryKey)?.isInvalidated) continue;
+      queryClient.setQueryData<VisitStamping[]>(queryKey, (visits) => visits && [...visits, ...sent
+        .filter((entry) => entry.bookletId === bookletId && !deletedIds.current.has(entry.id) && !visits.some((visit) => visit.ID === entry.id))
+        .map((entry) => ({ ID: entry.id, stamp_ID: entry.stamp.ID, visitedAt: entry.visitedAt }))]);
+      void queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
+    }
     setUploaded((previous) => previous.filter((item) => !sentIds.has(item.id)));
   }, [queryClient, queue, reportQuick, stopReload, userId]);
 

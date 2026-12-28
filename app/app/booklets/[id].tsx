@@ -175,7 +175,7 @@ export default function StampBookletScreen() {
         <BookletNumberGrid day={day} disabled={checking || !quick.ready || (!canPerformWrites && !offlineVisits.isNative)} header={header}
           onDayChange={setDay} stamps={stamps} visits={visits}
           onToggle={(field) => {
-            if (quick.toggle(field.stamp, field.ids, day) !== 'repeated') return;
+            if (quick.toggle(field.places, day) !== 'repeated') return;
             confirmAction({
               title: `${stampLabel(field.stamp)}: ${field.visitCount} Besuche`,
               message: `${field.stamp.name} ist in diesem Heft mehrmals gestempelt. In der Liste siehst du jeden Besuch mit Datum und kannst ihn einzeln löschen.`,

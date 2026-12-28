@@ -4689,19 +4689,29 @@ export async function createStampings(
   })), 'Der Server hat nicht alle Stempel bestätigt.', signal);
 }
 
-/** Deletes own visits in one request. Visits that are already gone count as deleted. */
-export async function deleteStampings(accessToken: string, ids: string[]) {
+/**
+ * Deletes own visits in one request and returns the IDs the server refused to delete.
+ * Visits that are already gone count as deleted. Throws if the outcome is unknown.
+ */
+export async function deleteStampings(accessToken: string, ids: string[]): Promise<string[]> {
   try {
     await mutateAtomicBatch(accessToken, ids.map((id) => ({ method: 'DELETE', url: `Stampings(${id})` })),
       'Der Server hat nicht alle Löschungen bestätigt.');
+    return [];
   } catch (error) {
     if (!(error instanceof HttpStatusError)) throw error;
-    // One visit deleted elsewhere rejects the whole request.
-    for (const id of ids) {
-      try { await deleteStamping(accessToken, id); }
-      catch (single) { if (!(single instanceof HttpStatusError) || single.status !== 404) throw single; }
+    if (error.status >= 500) return ids;
+  }
+  // One visit deleted elsewhere rejects the whole request.
+  const refused: string[] = [];
+  for (const id of ids) {
+    try { await deleteStamping(accessToken, id); }
+    catch (error) {
+      if (!(error instanceof HttpStatusError)) throw error;
+      if (error.status !== 404) refused.push(id);
     }
   }
+  return refused;
 }
 
 /** Moves several visits in one OData $batch; either every visit gets its new time or none does. */
@@ -4916,7 +4926,7 @@ export async function syncOfficialNotices(accessToken: string, preview: boolean)
 export async function syncOfflineStamping(
   accessToken: string,
   userId: string,
-  entry: { id: string; stamp: { ID: string }; visitedAt: string; bookletId?: string; otherBooklet?: boolean },
+  entry: { id: string; stamp: { ID: string }; visitedAt: string; bookletId?: string; otherBooklet?: boolean; quick?: boolean },
 ) {
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(entry.id) || !Number.isFinite(Date.parse(entry.visitedAt))) {
     throw new HttpStatusError(400, 'Ungültiger lokaler Besuch.');
@@ -4935,7 +4945,7 @@ export async function syncOfflineStamping(
       catch (error) {
         // The remembered primary booklet may be gone, for example after an account takeover.
         // Without an ID the server uses the current one; a missing stamp is rejected again.
-        if (!(error instanceof HttpStatusError) || error.status !== 404 || !entry.bookletId || entry.otherBooklet) throw error;
+        if (!(error instanceof HttpStatusError) || error.status !== 404 || !entry.bookletId || entry.otherBooklet || entry.quick) throw error;
         await send();
       }
     } catch (error) {

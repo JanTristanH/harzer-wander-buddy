@@ -14,14 +14,17 @@ import { formatVisitDay } from '@/lib/redate-visits';
 /** How long a removal waits before it reaches the server; taking it back until then changes nothing there. */
 export const REMOVAL_DELAY_MS = 5000;
 
+/** After a lost connection, when it is unclear whether the server has deleted the visits. */
+const REMOVAL_RETRY_MS = 15_000;
+
 export type BookletVisit = VisitStamping & { pendingSync?: boolean };
 export type RemovedVisit = {
   visit: BookletVisit;
   stamp: Stampbox;
   /** Set since the booklet was opened. */
   fresh: boolean;
-  /** Was not uploaded yet, so the server alone cannot bring it back. */
-  waiting: boolean;
+  /** The server may not have it (any more), so undoing sends it again. */
+  resend: boolean;
 };
 
 export const visitTime = (visit: VisitStamping) => visit.visitedAt || visit.createdAt;
@@ -94,25 +97,29 @@ export function useQuickBookletStamps(booklet: StampBooklet | undefined, serverV
     work.current = work.current.then(step).catch(() => undefined);
   }
 
-  function save(visit: BookletVisit, stamp: Stampbox) {
-    if (!quick || !booklet) return Promise.resolve();
-    return quick.record({ id: visit.ID, stamp, visitedAt: visitTime(visit) || new Date().toISOString() }, booklet).catch(() => {
+  async function save(visit: BookletVisit, stamp: Stampbox) {
+    if (!quick || !booklet) return false;
+    try {
+      await quick.record({ id: visit.ID, stamp, visitedAt: visitTime(visit) || new Date().toISOString() }, booklet);
+      return true;
+    } catch {
       added.delete(visit.ID);
       render();
       void triggerHaptic('error');
       notify(`${stampLabel(stamp)} konnte nicht gespeichert werden. Bitte erneut versuchen.`);
-    });
+      return false;
+    }
   }
 
   function add(stamp: Stampbox, day: Date | null) {
     const visit: BookletVisit = { ID: randomUUID(), stamp_ID: stamp.ID, visitedAt: quickVisitTime(day), pendingSync: true };
     fresh.add(visit.ID);
     added.set(visit.ID, visit);
-    // A visit the server rejected earlier makes room for the new one.
-    for (const entry of queued.waiting) {
-      if (entry.status === 'failed' && entry.stamp.ID === stamp.ID) void quick?.withdraw(entry.id).catch(() => undefined);
-    }
-    void save(visit, stamp);
+    // A stamp rejected in this overview earlier makes room for the new one.
+    const failed = queued.waiting.filter((entry) => entry.quick && entry.status === 'failed' && entry.stamp.ID === stamp.ID);
+    void save(visit, stamp).then((stored) => {
+      if (stored) for (const entry of failed) void quick?.withdraw(entry.id).catch(() => undefined);
+    });
     render();
   }
 
@@ -123,7 +130,7 @@ export function useQuickBookletStamps(booklet: StampBooklet | undefined, serverV
       return;
     }
     added.delete(visit.ID);
-    removed.set(visit.ID, { visit, stamp, fresh: fresh.has(visit.ID), waiting });
+    removed.set(visit.ID, { visit, stamp, fresh: fresh.has(visit.ID), resend: waiting });
     if (waiting) {
       inOrder(async () => {
         const unsent = await quick?.withdraw(visit.ID);
@@ -133,38 +140,49 @@ export function useQuickBookletStamps(booklet: StampBooklet | undefined, serverV
     render();
   }
 
-  function deleteLater(id: string) {
+  function deleteLater(id: string, delay = REMOVAL_DELAY_MS) {
     deleting.add(id);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => latest.current.sendRemovals(), REMOVAL_DELAY_MS);
+    timer.current = setTimeout(() => latest.current.sendRemovals(), delay);
   }
 
   function sendRemovals() {
     clearTimeout(timer.current);
-    if (!deleting.size) return;
+    // Without a connection they wait for the next one.
+    if (!deleting.size || !canPerformWrites) return;
     const ids = [...deleting];
     deleting.clear();
+    for (const id of ids) {
+      const item = removed.get(id);
+      if (item) item.resend = true;
+    }
     inOrder(async () => {
+      let refused: string[];
       try {
-        await authorizedRequest((token) => deleteStampings(token, ids));
-        quick?.deleted(ids);
+        refused = await authorizedRequest((token) => deleteStampings(token, ids));
       } catch {
-        const back = ids.flatMap((id) => removed.get(id) ?? []);
-        ids.forEach((id) => removed.delete(id));
+        // Whether the server deleted them is unknown. Deleting again is harmless.
+        for (const id of ids) if (removed.has(id)) deleteLater(id, REMOVAL_RETRY_MS);
+        return;
+      }
+      const done = ids.filter((id) => !refused.includes(id));
+      if (done.length) quick?.deleted(done);
+      if (refused.length) {
+        const back = refused.flatMap((id) => removed.get(id) ?? []);
+        refused.forEach((id) => removed.delete(id));
         render();
         void triggerHaptic('error');
         if (back.length) notify(back.length === 1 ? `${stampLabel(back[0].stamp)} konnte nicht entfernt werden.` : `${back.length} Stempel konnten nicht entfernt werden.`);
-        // A lost answer may hide a finished removal.
         void queryClient.invalidateQueries({ queryKey: queryKeys.bookletVisits(userId, booklet?.ID) });
       }
     });
   }
 
   /** Brings a removed visit back with its own date. */
-  function restore({ visit, stamp, waiting }: RemovedVisit) {
+  function restore({ visit, stamp, resend }: RemovedVisit) {
     removed.delete(visit.ID);
     // Not deleted yet: the server still has it unchanged.
-    if (!deleting.delete(visit.ID) || waiting) {
+    if (!deleting.delete(visit.ID) || resend) {
       restored.add(visit.ID);
       added.set(visit.ID, visit);
       // With its old ID, so a visit that is still there after all is recognized and not doubled.
@@ -173,25 +191,37 @@ export function useQuickBookletStamps(booklet: StampBooklet | undefined, serverV
     render();
   }
 
+  /** Without the delay for undoing. Stamps still being taken back become removals first. */
+  function flushRemovals() {
+    sendRemovals();
+    return work.current.then(() => { sendRemovals(); return work.current; });
+  }
+
   // Opening the booklet again at once must not show removed stamps until the data is reloaded.
   function leave() {
-    sendRemovals();
     if (removed.size) {
       queryClient.setQueryData<VisitStamping[]>(queryKeys.bookletVisits(userId, booklet?.ID),
         (visits) => visits?.filter((visit) => !removed.has(visit.ID)));
     }
-    void work.current.then(() => quick?.finish());
+    void flushRemovals().then(() => {
+      clearTimeout(timer.current);
+      // Removals that did not reach the server are given up: show what it really has.
+      if (deleting.size) void queryClient.invalidateQueries({ queryKey: queryKeys.bookletVisits(userId, booklet?.ID) });
+      quick?.finish();
+    });
   }
 
-  const latest = useRef({ sendRemovals, leave });
-  latest.current = { sendRemovals, leave };
+  const latest = useRef({ sendRemovals, flushRemovals, leave });
+  latest.current = { sendRemovals, flushRemovals, leave };
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => { if (state === 'background') latest.current.sendRemovals(); });
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'background') void latest.current.flushRemovals(); });
     return () => {
       subscription.remove();
       latest.current.leave();
     };
   }, []);
+
+  useEffect(() => { if (canPerformWrites) latest.current.sendRemovals(); }, [canPerformWrites]);
 
   const undoable = () => [...removed.values()].filter((item) => !item.fresh);
   return {
@@ -201,21 +231,22 @@ export function useQuickBookletStamps(booklet: StampBooklet | undefined, serverV
     /** Older visits that can still be brought back, the last removed one at the end. */
     undoable: undoable(),
     restore,
-    /** Sets the stamp, or removes its only visit. Several visits are never removed. */
-    toggle(stamp: Stampbox, sameNumber: readonly string[], day: Date | null): 'done' | 'repeated' {
-      const visits = currentVisits()?.filter((visit) => sameNumber.includes(visit.stamp_ID ?? ''));
+    /** Sets the stamp of a number, or removes its only visit. Several visits are never removed. */
+    toggle(places: readonly Stampbox[], day: Date | null): 'done' | 'repeated' {
+      const placeOf = (visit: BookletVisit) => places.find((place) => place.ID === visit.stamp_ID);
+      const visits = currentVisits()?.filter(placeOf);
       if (!visits || !quick?.ready) return 'done';
       if (visits.length > 1) return 'repeated';
       if (visits.length) {
-        remove(visits[0], stamp);
+        remove(visits[0], placeOf(visits[0])!);
         return 'done';
       }
-      const previous = undoable().filter((item) => sameNumber.includes(item.visit.stamp_ID ?? '')).at(-1);
+      const previous = undoable().filter((item) => placeOf(item.visit)).at(-1);
       if (previous) {
         restore(previous);
         const time = visitTime(previous.visit);
-        notify(`${stampLabel(stamp)} ist wieder da${time ? `, besucht am ${formatVisitDay(new Date(time))}` : ''}.`);
-      } else add(stamp, day);
+        notify(`${stampLabel(previous.stamp)} ist wieder da${time ? `, besucht am ${formatVisitDay(new Date(time))}` : ''}.`);
+      } else add(places[0], day);
       return 'done';
     },
   };
