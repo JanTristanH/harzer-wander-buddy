@@ -82,7 +82,8 @@ export class OfflineVisitQueue {
     this.withdrawn.delete(entry.id);
     return this.serialize(async () => {
       if (!this.entries.some((item) => item.id === entry.id)) {
-        await this.save([...this.entries, entry]);
+        // A visit that is set again may have reached the server before it was taken back.
+        await this.save([...this.entries, this.attempted.has(entry.id) ? { ...entry, attempted: true } : entry]);
       }
     });
   }

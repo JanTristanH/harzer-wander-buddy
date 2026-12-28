@@ -235,7 +235,8 @@ export function useQuickBookletStamps(booklet: StampBooklet | undefined, serverV
       latest.current.sendRemovals();
     };
     window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
+    // Leaving the booklet sends the removals; the warning stays until they are through.
+    return () => { void work.current.then(() => window.removeEventListener('beforeunload', warn)); };
   }, [deleting]);
 
   useEffect(() => { if (canPerformWrites) latest.current.sendRemovals(); }, [canPerformWrites]);
