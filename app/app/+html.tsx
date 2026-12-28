@@ -5,16 +5,18 @@ import { Themes } from '@/constants/theme';
 import { APPEARANCE_KEY } from '@/lib/appearance-preference';
 
 // Static pages are light. In the dark design they stay hidden until the app has applied it, except for the
-// launch picture, which is always light. The timeout shows the page even if the app never starts.
+// launch picture, which is always light. A system change meanwhile or an app that never starts must not keep the page hidden.
 const DARK_START_STYLE = `html[data-dark-start], html[data-dark-start] body { background-color: ${Themes.dark.buddy.gradient[0]}; }
 html[data-dark-start] body { visibility: hidden; }
 html[data-dark-start] [data-testid="launch-screen"] { visibility: visible; }`;
 const DARK_START_SCRIPT = `(function () {
-  var page = document.documentElement, choice = null;
+  var page = document.documentElement, choice = null, system = matchMedia('(prefers-color-scheme: dark)');
   try { choice = localStorage.getItem('${APPEARANCE_KEY}'); } catch (error) {}
-  if (choice === 'light' || (choice !== 'dark' && !matchMedia('(prefers-color-scheme: dark)').matches)) return;
+  if (choice === 'light' || (choice !== 'dark' && !system.matches)) return;
   page.dataset.darkStart = '';
-  setTimeout(function () { delete page.dataset.darkStart; }, 5000);
+  function show() { delete page.dataset.darkStart; }
+  system.addEventListener('change', show, { once: true });
+  setTimeout(show, 5000);
 })();`;
 
 export default function Html({ children }: PropsWithChildren) {
