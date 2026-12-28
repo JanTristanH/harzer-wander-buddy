@@ -335,7 +335,7 @@ svg.leaflet-zoom-animated { will-change: transform; }
 ${WEB_MAP_MARKER_CSS}
 .leaflet-container.hwb-map-dark { background: ${DARK_WEB_MAP_BACKGROUND}; }
 /* OpenStreetMap has no dark tiles. Inverting them and turning the hue back keeps forests green and water blue. */
-.hwb-map-dark .hwb-raster-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.85); }
+.hwb-map-dark .hwb-raster-tiles { filter: invert(1) hue-rotate(180deg) saturate(0.7) contrast(0.88); }
 .hwb-map-dark .hwb-map-attribution { background: rgba(23, 28, 24, 0.92); border-color: ${Themes.dark.app.border}; }
 .hwb-map-dark .hwb-map-attribution-toggle { background: ${Themes.dark.app.surface}; color: ${Themes.dark.app.primary}; }
 .hwb-map-dark .hwb-map-attribution-content { color: ${Themes.dark.app.textSecondary}; }
