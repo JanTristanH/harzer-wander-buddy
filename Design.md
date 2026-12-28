@@ -171,7 +171,7 @@ Langfristig können gemeinsame Farben, Abstände, Typografiestile und Buttonvari
 
 ## Dunkles Design
 
-Im Profil unter „Einstellungen“ gibt es die Auswahl „System“, „Hell“ und „Dunkel“, für Gäste direkt im gesperrten Profil. Vorgabe ist „Hell“.
+Im Profil unter „Einstellungen“ gibt es die Auswahl „System“, „Hell“ und „Dunkel“, für Gäste direkt im gesperrten Profil. Vorgabe ist „System“.
 
 Das Onboarding bietet dieselbe Auswahl im Willkommensschritt als drei Kacheln mit kleiner Vorschau an („Hell“, „Dunkel“, „Wie das Gerät“, `AppearanceTiles`). Antippen wirkt sofort. Wer nichts antippt, behält die Vorgabe oder die frühere Wahl. Ab 1,4-facher Schriftgröße stehen die Kacheln untereinander.
 

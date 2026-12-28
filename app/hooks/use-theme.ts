@@ -13,11 +13,11 @@ export const ThemeContext = createContext<Theme>(Themes.light);
 export function useChosenTheme(): Theme {
   const system = useColorScheme() === 'dark' ? 'dark' : 'light';
   const choice = useAppearancePreference();
-  const theme = Themes[choice === 'unset' ? 'light' : choice === 'system' ? system : choice];
+  const theme = Themes[choice === 'system' ? system : choice];
 
   // Keyboards, system dialogs, date pickers and Apple Maps.
   useEffect(() => {
-    if (Platform.OS !== 'web' && choice !== 'unset') Appearance.setColorScheme(choice === 'system' ? 'auto' : choice);
+    if (Platform.OS !== 'web') Appearance.setColorScheme(choice === 'system' ? 'auto' : choice);
   }, [choice]);
 
   // Scrollbars, form controls and the area behind the page when it overscrolls.

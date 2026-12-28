@@ -14,11 +14,11 @@ function Tiles() {
 }
 const checked = (name: string) => screen.getByRole('radio', { name }).props.accessibilityState.checked;
 
-test('offers light by default, applies a choice to native parts and keeps it', async () => {
+test('follows the system by default, applies a choice to native parts and keeps it', async () => {
   const setColorScheme = jest.spyOn(Appearance, 'setColorScheme').mockImplementation(() => {});
   const view = await render(<Settings />);
-  expect(checked('Hell')).toBe(true);
-  expect(setColorScheme).not.toHaveBeenCalled();
+  expect(checked('System')).toBe(true);
+  expect(setColorScheme).toHaveBeenLastCalledWith('auto');
 
   await fireEvent.press(screen.getByRole('radio', { name: 'Dunkel' }));
   await waitFor(() => expect(checked('Dunkel')).toBe(true));
@@ -33,11 +33,11 @@ test('offers light by default, applies a choice to native parts and keeps it', a
 });
 
 test('the onboarding tiles show an earlier choice, store only a tap and report a failed one', async () => {
-  await setAppearancePreference('system');
+  await setAppearancePreference('dark');
   jest.mocked(AsyncStorage.setItem).mockClear();
   await render(<Tiles />);
   expect(screen.getByLabelText('Wie soll die App aussehen?')).toBeTruthy();
-  expect(checked('Wie das Gerät')).toBe(true);
+  expect(checked('Dunkel')).toBe(true);
   expect(AsyncStorage.setItem).not.toHaveBeenCalled();
 
   await fireEvent.press(screen.getByRole('radio', { name: 'Hell' }));

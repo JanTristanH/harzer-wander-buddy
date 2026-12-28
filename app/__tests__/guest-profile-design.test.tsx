@@ -19,6 +19,6 @@ jest.mock('@/lib/queries', () => ({
 // The onboarding promises guests that the profile can change the design.
 test('guests can change the design in the locked profile', async () => {
   await render(<OwnProfileScreen />);
-  expect(screen.getByRole('radio', { name: 'Hell' })).toBeChecked();
+  expect(screen.getByRole('radio', { name: 'System' })).toBeChecked();
   expect(screen.getByRole('button', { name: 'Anmelden' })).toBeTruthy();
 });

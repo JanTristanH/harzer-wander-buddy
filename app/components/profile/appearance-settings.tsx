@@ -24,8 +24,7 @@ const STACKED_FONT_SCALE = 1.4;
 
 function useAppearanceChoice() {
   const styles = useStyles();
-  const stored = useAppearancePreference();
-  const current = stored === 'unset' ? 'light' : stored;
+  const current = useAppearancePreference();
   const [failed, setFailed] = useState(false);
 
   async function choose(choice: AppearanceChoice) {

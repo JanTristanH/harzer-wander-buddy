@@ -194,7 +194,7 @@ test.each([
   mockAuth.isAuthenticated = isAuthenticated;
   mockAuth.hasCompletedOnboarding = hasCompletedOnboarding;
   await renderOnboarding();
-  expect(await screen.findByRole('radio', { name: 'Hell' })).toBeChecked();
+  expect(await screen.findByRole('radio', { name: 'Wie das Gerät' })).toBeChecked();
   expect(screen.getAllByRole('radio')).toHaveLength(3);
   await reachPlanStep();
   expect(screen.queryAllByRole('radio')).toHaveLength(0);
