@@ -8,6 +8,7 @@ export type QuickVisits = {
   ready: boolean;
   /** Resolves once the visit is stored on this device; the upload follows bundled. */
   record(visit: { id: string; stamp: Stampbox; visitedAt: string }, booklet: Pick<StampBooklet, 'ID' | 'isPrimary'>): Promise<void>;
+  mayBeSent(id: string): boolean;
   /** See `OfflineVisitQueue.withdraw`. */
   withdraw(id: string): Promise<boolean>;
   /** Forgets visits deleted on the server and reloads the visit data once stamping pauses. */

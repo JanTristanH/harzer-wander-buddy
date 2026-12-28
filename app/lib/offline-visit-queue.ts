@@ -11,6 +11,8 @@ export type OfflineVisit = {
   otherBooklet?: boolean;
   /** Set in the number overview of a booklet: sent in bundles and saved without a celebration. */
   quick?: boolean;
+  /** Set on `quick` visits before their first upload, so a restart does not forget that the server may have them. */
+  attempted?: boolean;
   status: 'pending' | 'failed';
 };
 
@@ -65,7 +67,7 @@ export class OfflineVisitQueue {
       this.entries = parsed.entries.map((entry: OfflineVisit) =>
         entry.status === 'failed' && entry.bookletId && !entry.otherBooklet ? { ...entry, status: 'pending' } : entry);
       // The app may have closed before the answer to an upload arrived.
-      for (const entry of this.entries) this.attempted.add(entry.id);
+      for (const entry of this.entries) if (!entry.quick || entry.attempted) this.attempted.add(entry.id);
       this.notify();
     });
   }
@@ -94,6 +96,9 @@ export class OfflineVisitQueue {
     if (this.syncing) return;
     return this.serialize(() => this.save(this.entries.filter((entry) => entry.id !== id)));
   }
+
+  /** Whether the server may have received the visit. */
+  mayBeSent(id: string) { return this.attempted.has(id); }
 
   /**
    * Takes a visit back, also while an upload is running. Resolves with false if the server may
@@ -139,7 +144,11 @@ export class OfflineVisitQueue {
         const entry = waiting[0];
         if (!entry) break;
         const bundle = bundling && entry.quick ? waiting.filter((item) => item.quick).slice(0, BUNDLE_SIZE) : [];
-        (bundle.length > 1 ? bundle : [entry]).forEach((item) => this.attempted.add(item.id));
+        const uploading = new Set((bundle.length > 1 ? bundle : [entry]).map((item) => item.id));
+        uploading.forEach((id) => this.attempted.add(id));
+        if (entry.quick && waiting.some((item) => uploading.has(item.id) && !item.attempted)) {
+          await this.serialize(() => this.save(this.entries.map((item) => uploading.has(item.id) ? { ...item, attempted: true } : item)));
+        }
         if (sendBundle && bundle.length > 1) {
           const result = await sendBundle(bundle);
           if (result === 'stopped') break;

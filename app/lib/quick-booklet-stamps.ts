@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useMemo, useReducer, useRef } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { deleteStampings, type StampBooklet, type Stampbox, type VisitStamping } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
@@ -56,6 +56,8 @@ export function useQuickBookletStamps(booklet: StampBooklet | undefined, serverV
   const restored = useRef(new Set<string>()).current;
   const deleting = useRef(new Set<string>()).current;
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** Deletions the server has not answered yet. */
+  const running = useRef(0);
   // Everything that has to happen in order: taking back an upload, deleting, restoring.
   const work = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -125,7 +127,7 @@ export function useQuickBookletStamps(booklet: StampBooklet | undefined, serverV
 
   function remove(visit: BookletVisit, stamp: Stampbox) {
     const waiting = added.has(visit.ID) || queued.waiting.some((entry) => entry.id === visit.ID);
-    if (!waiting && !canPerformWrites) {
+    if (!canPerformWrites && (!waiting || quick?.mayBeSent(visit.ID))) {
       notify('Zum Entfernen übertragener Stempel brauchst du eine Internetverbindung.');
       return;
     }
@@ -158,12 +160,15 @@ export function useQuickBookletStamps(booklet: StampBooklet | undefined, serverV
     }
     inOrder(async () => {
       let refused: string[];
+      running.current += 1;
       try {
         refused = await authorizedRequest((token) => deleteStampings(token, ids));
       } catch {
         // Whether the server deleted them is unknown. Deleting again is harmless.
         for (const id of ids) if (removed.has(id)) deleteLater(id, REMOVAL_RETRY_MS);
         return;
+      } finally {
+        running.current -= 1;
       }
       const done = ids.filter((id) => !refused.includes(id));
       if (done.length) quick?.deleted(done);
@@ -221,6 +226,18 @@ export function useQuickBookletStamps(booklet: StampBooklet | undefined, serverV
     };
   }, []);
 
+  // Reloading or closing the tab right after a removal would drop it.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window.addEventListener !== 'function') return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!deleting.size && !running.current) return;
+      event.preventDefault();
+      latest.current.sendRemovals();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [deleting]);
+
   useEffect(() => { if (canPerformWrites) latest.current.sendRemovals(); }, [canPerformWrites]);
 
   const undoable = () => [...removed.values()].filter((item) => !item.fresh);
@@ -241,9 +258,13 @@ export function useQuickBookletStamps(booklet: StampBooklet | undefined, serverV
         remove(visits[0], placeOf(visits[0])!);
         return 'done';
       }
-      const previous = undoable().filter((item) => placeOf(item.visit)).at(-1);
+      // A stamp set here just now only makes way for a new one if another day was chosen meanwhile.
+      const sameDay = (visit: BookletVisit) =>
+        new Date(visitTime(visit) ?? 0).toDateString() === new Date(quickVisitTime(day)).toDateString();
+      const previous = [...removed.values()].filter((item) => placeOf(item.visit) && (!item.fresh || sameDay(item.visit))).at(-1);
       if (previous) {
         restore(previous);
+        if (previous.fresh) return 'done';
         const time = visitTime(previous.visit);
         notify(`${stampLabel(previous.stamp)} ist wieder da${time ? `, besucht am ${formatVisitDay(new Date(time))}` : ''}.`);
       } else add(places[0], day);

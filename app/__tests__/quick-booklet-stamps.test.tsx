@@ -204,7 +204,25 @@ it('finds the visit of a moved number at either place and restores it there', as
   expect([...mockServer.values()]).toEqual([old]);
 });
 
-it('deletes a stamp taken back after a restart when the earlier upload had reached the server', async () => {
+it('uses the same visit when a stamp is taken back and set again before the deletion', async () => {
+  const { tap, wait, shown } = await open();
+  await act(async () => { tap(1); });
+  await wait(6000);
+  const [visit] = mockServer.values();
+  await act(async () => { tap(1); });
+  await wait(1000);
+  await act(async () => { tap(1); });
+  await wait(10_000);
+  expect([...mockServer.values()]).toEqual([visit]);
+  expect(shown()).toEqual(['stamp-1']);
+  expect(deleteStampings).not.toHaveBeenCalled();
+  // Another chosen day means a new visit.
+  await act(async () => { tap(1); tap(1, new Date(2020, 4, 1)); });
+  await wait(10_000);
+  expect([...mockServer.values()].map((item) => item.visitedAt?.slice(0, 10))).toEqual(['2020-05-01']);
+});
+
+it('takes back a possibly saved stamp after a restart only online, one never sent also offline', async () => {
   jest.mocked(syncOfflineStamping).mockImplementationOnce(async (_, __, visit) => {
     mockServer.set(visit.id, { ID: visit.id, stamp_ID: visit.stamp.ID, visitedAt: visit.visitedAt });
     await new Promise(() => undefined);
@@ -215,12 +233,19 @@ it('deletes a stamp taken back after a restart when the earlier upload had reach
   await first.view.unmount();
   expect(saved()).toEqual(['stamp-1']);
   mockOnline = false;
+  const second = await open();
+  await act(async () => { second.tap(1); second.tap(2); });
+  await second.wait(100);
+  expect(second.shown()).toEqual(['stamp-1', 'stamp-2']);
+  expect(notify).toHaveBeenCalledWith(expect.stringContaining('Internetverbindung'));
+  await second.view.unmount();
   const { view, tap, wait, shown } = await open();
+  await act(async () => { tap(2); });
+  await wait(100);
   expect(shown()).toEqual(['stamp-1']);
-  await act(async () => { tap(1); });
-  await wait(1000);
   mockOnline = true;
   await view.rerender({ shown: true });
+  await act(async () => { tap(1); });
   await wait(REMOVAL_DELAY_MS + 5000);
   expect(saved()).toEqual([]);
   expect(shown()).toEqual([]);

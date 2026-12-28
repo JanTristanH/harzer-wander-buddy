@@ -309,6 +309,7 @@ export function NativeOfflineVisitsProvider({ children }: React.PropsWithChildre
       await store((current) => current.add({ id, stamp, visitedAt, bookletId: booklet.ID, quick: true, status: 'pending',
         ...(booklet.isPrimary ? {} : { otherBooklet: true }) }));
     },
+    mayBeSent: (id) => Boolean(queue?.mayBeSent(id)),
     withdraw: (id) => store((current) => current.withdraw(id)),
     deleted(ids) {
       for (const id of ids) {

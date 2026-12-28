@@ -4700,14 +4700,16 @@ export async function deleteStampings(accessToken: string, ids: string[]): Promi
     return [];
   } catch (error) {
     if (!(error instanceof HttpStatusError)) throw error;
-    if (error.status >= 500) return ids;
+    // Only a 500 is the server's own answer; a gateway or an incomplete answer leaves it open.
+    if (error.status > 500) throw error;
+    if (error.status === 500) return ids;
   }
   // One visit deleted elsewhere rejects the whole request.
   const refused: string[] = [];
   for (const id of ids) {
     try { await deleteStamping(accessToken, id); }
     catch (error) {
-      if (!(error instanceof HttpStatusError)) throw error;
+      if (!(error instanceof HttpStatusError) || error.status > 500) throw error;
       if (error.status !== 404) refused.push(id);
     }
   }
