@@ -1,9 +1,10 @@
+import { confirmAction, showMessage } from '@/lib/confirm-action';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker, type MapPressEvent, type Region } from 'react-native-maps';
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
@@ -352,7 +353,7 @@ export default function AdminParkingEditorScreen() {
     }
 
     if (!canPerformWrites || isOffline) {
-      Alert.alert('Offline', 'Admin-Änderungen sind nur online verfügbar.');
+      showMessage('Offline', 'Admin-Änderungen sind nur online verfügbar.');
       return;
     }
 
@@ -366,18 +367,13 @@ export default function AdminParkingEditorScreen() {
         const createdParking = await createParkingSpot(accessToken, nextPayload);
         await invalidateAdminQueries();
 
-        Alert.alert('Gespeichert', 'Neuer Parkplatz wurde angelegt.', [
-          {
-            text: 'OK',
-            onPress: () => {
-              if (createdParking?.ID) {
-                router.replace(`/admin/parking/${createdParking.ID}` as never);
-              } else {
-                router.back();
-              }
-            },
-          },
-        ]);
+        showMessage('Gespeichert', 'Neuer Parkplatz wurde angelegt.', () => {
+          if (createdParking?.ID) {
+            router.replace(`/admin/parking/${createdParking.ID}` as never);
+          } else {
+            router.back();
+          }
+        });
         return;
       }
 
@@ -403,21 +399,16 @@ export default function AdminParkingEditorScreen() {
       };
 
       if (!hasMeaningfulParkingChange(editedParking, updatePayload)) {
-        Alert.alert('Keine Änderung', 'Es wurden keine Unterschiede erkannt.');
+        showMessage('Keine Änderung', 'Es wurden keine Unterschiede erkannt.');
         return;
       }
 
       await updateParkingSpot(accessToken, parkingIdParam, updatePayload);
       await invalidateAdminQueries();
-      Alert.alert('Gespeichert', 'Parkplatz wurde aktualisiert.', [
-        {
-          text: 'OK',
-          onPress: () => router.back(),
-        },
-      ]);
+      showMessage('Gespeichert', 'Parkplatz wurde aktualisiert.', () => router.back());
     } catch (nextError) {
       if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
+        showMessage('Offline', nextError.message);
         return;
       }
 
@@ -428,12 +419,12 @@ export default function AdminParkingEditorScreen() {
 
       if (nextError instanceof HttpStatusError) {
         if (nextError.status === 403) {
-          Alert.alert('Keine Berechtigung', 'Nur Admins dürfen Parkplätze bearbeiten.');
+          showMessage('Keine Berechtigung', 'Nur Admins dürfen Parkplätze bearbeiten.');
           return;
         }
 
         if (nextError.status === 405) {
-          Alert.alert(
+          showMessage(
             'Backend nicht freigeschaltet',
             'Das Backend erlaubt diese Aktion aktuell noch nicht.'
           );
@@ -441,7 +432,7 @@ export default function AdminParkingEditorScreen() {
         }
       }
 
-      Alert.alert('Fehler beim Speichern', nextError instanceof Error ? nextError.message : 'Unbekannter Fehler');
+      showMessage('Fehler beim Speichern', nextError instanceof Error ? nextError.message : 'Unbekannter Fehler');
     } finally {
       setIsSaving(false);
     }
@@ -464,58 +455,48 @@ export default function AdminParkingEditorScreen() {
     }
 
     if (!canPerformWrites || isOffline) {
-      Alert.alert('Offline', 'Admin-Änderungen sind nur online verfügbar.');
+      showMessage('Offline', 'Admin-Änderungen sind nur online verfügbar.');
       return;
     }
 
-    Alert.alert(
-      'Parkplatz löschen',
-      'Der Parkplatz und seine zugehörigen Routen werden entfernt. Dies kann nicht rückgängig gemacht werden.',
-      [
-        { text: 'Abbrechen', style: 'cancel' },
-        {
-          text: 'Löschen',
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setIsDeleting(true);
-              try {
-                await deleteSpotWithRoutes(accessToken, parkingIdParam);
-                await invalidateAdminQueries();
-                Alert.alert('Gelöscht', 'Parkplatz inklusive Routen wurde entfernt.', [
-                  {
-                    text: 'OK',
-                    onPress: () => router.replace('/admin/parking' as never),
-                  },
-                ]);
-              } catch (nextError) {
-                if (isNetworkUnavailableError(nextError)) {
-                  Alert.alert('Offline', nextError.message);
-                  return;
-                }
+    confirmAction({
+      title: 'Parkplatz löschen',
+      message: 'Der Parkplatz und seine zugehörigen Routen werden entfernt. Dies kann nicht rückgängig gemacht werden.',
+      confirmText: 'Löschen',
+      destructive: true,
+      onConfirm: () => {
+        void (async () => {
+          setIsDeleting(true);
+          try {
+            await deleteSpotWithRoutes(accessToken, parkingIdParam);
+            await invalidateAdminQueries();
+            showMessage('Gelöscht', 'Parkplatz inklusive Routen wurde entfernt.', () => router.replace('/admin/parking' as never));
+          } catch (nextError) {
+            if (isNetworkUnavailableError(nextError)) {
+              showMessage('Offline', nextError.message);
+              return;
+            }
 
-                if (nextError instanceof Error && nextError.name === 'UnauthorizedError') {
-                  await logout();
-                  return;
-                }
+            if (nextError instanceof Error && nextError.name === 'UnauthorizedError') {
+              await logout();
+              return;
+            }
 
-                if (nextError instanceof HttpStatusError && nextError.status === 403) {
-                  Alert.alert('Keine Berechtigung', 'Nur Admins dürfen Parkplätze löschen.');
-                  return;
-                }
+            if (nextError instanceof HttpStatusError && nextError.status === 403) {
+              showMessage('Keine Berechtigung', 'Nur Admins dürfen Parkplätze löschen.');
+              return;
+            }
 
-                Alert.alert(
-                  'Fehler beim Löschen',
-                  nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
-                );
-              } finally {
-                setIsDeleting(false);
-              }
-            })();
-          },
-        },
-      ]
-    );
+            showMessage(
+              'Fehler beim Löschen',
+              nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
+            );
+          } finally {
+            setIsDeleting(false);
+          }
+        })();
+      },
+    });
   }, [
     accessToken,
     canPerformWrites,
