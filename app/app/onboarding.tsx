@@ -31,6 +31,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmperorProfileExample } from '@/components/emperor-profile-example';
 import { LegalLinks } from '@/components/legal-links';
+import { AppearanceTiles } from '@/components/profile/appearance-settings';
 import { OnboardingBuddy } from '@/components/onboarding-buddy';
 import { FriendsList } from '@/components/friends-list';
 import { FriendSearchModal } from '@/components/friend-search-modal';
@@ -908,6 +909,7 @@ export default function OnboardingScreen() {
             <Text style={styles.flowCopy}>
               {stepCopy}
             </Text>
+            {step === 'welcome' ? <AppearanceTiles /> : null}
 
             {step === 'demo' ? <View style={styles.inputCard}>
               {[
