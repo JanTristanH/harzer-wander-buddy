@@ -1736,6 +1736,7 @@ function TourEditor() {
   }, [routeCoordinates, routeMapHeight, stopCoordinates]);
 
   const handleZoomBy = useCallback((factor: number) => {
+    void triggerHaptic('mapControl');
     const map = mapRef.current;
     if (!map) {
       return;
@@ -2454,6 +2455,7 @@ function TourEditor() {
       style={styles.map}>
       <MapView
         controlsAtTop
+        paddingFromScreenEdge
         mapPadding={{ top: 0, right: 0, bottom: sheetHeight, left: 0 }}
         ref={mapRef}
         initialRegion={routeRegion}

@@ -5,7 +5,7 @@ import { AppState, Platform } from 'react-native';
 export type HapticStrength = 'off' | 'strong';
 /** The result of an action. Of several results reported together, only one is felt. */
 type HapticOutcome = 'success' | 'error' | 'badgeEarned' | 'deleteConfirmed';
-export type HapticEvent = 'poiAdded' | 'tabChange' | 'selectionChange' | 'dialChange' | 'dialMark' | HapticOutcome;
+export type HapticEvent = 'poiAdded' | 'tabChange' | 'selectionChange' | 'dialChange' | 'dialMark' | 'mapControl' | HapticOutcome;
 
 const HAPTIC_STRENGTH_STORAGE_KEY = '@hwb:haptic-strength';
 export const DEFAULT_HAPTIC_STRENGTH: HapticStrength = 'strong';
@@ -147,6 +147,6 @@ async function play(event: HapticEvent) {
   }
 
   await safeImpactAsync(
-    event === 'dialMark' ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium,
+    event === 'dialMark' || event === 'mapControl' ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium,
   );
 }

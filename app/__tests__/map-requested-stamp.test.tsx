@@ -9,6 +9,7 @@ import { geometry } from '@/lib/map-marker-style';
 const mockAnimateToRegion = jest.fn();
 const mockFitToCoordinates = jest.fn();
 const mockRecord = jest.fn();
+const mockHaptic = jest.fn(async (_event: string) => undefined);
 const mockStampDetailQuery = jest.fn();
 let mockGroup: { groupUserIds: string[]; selectedFriendIds: string[]; selectedMembers: object[] };
 let mockPlaceholder = false;
@@ -51,6 +52,7 @@ jest.mock('@/lib/auth', () => {
 });
 jest.mock('@/lib/auth-actions', () => ({ useRequireSignInAction: () => jest.fn() }));
 jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => ({ data: undefined }) }));
+jest.mock('@/lib/haptics-preferences', () => ({ triggerHaptic: (event: string) => mockHaptic(event) }));
 jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOnline: mockIsOnline }) }));
 jest.mock('@/lib/hiking-group', () => ({ useHikingGroup: () => mockGroup }));
 jest.mock('@/lib/offline-visits', () => ({ useOfflineVisits: () => ({ isNative: false, canRecord: true, record: mockRecord }) }));
@@ -100,6 +102,16 @@ describe('Map jump to a requested stamp', () => {
 
     await fireEvent.press(screen.getByText('Besuch registrieren'));
     await waitFor(() => expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ ID: 'oker' })));
+  });
+
+  it('answers zooming and locating with a light vibration', async () => {
+    mockParams = {};
+    await render(<MapScreen />);
+    for (const label of ['Karte vergrößern', 'Karte verkleinern', 'Standort freigeben und anzeigen']) {
+      mockHaptic.mockClear();
+      await fireEvent.press(screen.getByLabelText(label));
+      expect(mockHaptic.mock.calls).toEqual([['mapControl']]);
+    }
   });
 
   it('does not load details for a stamp that is already on the map', async () => {
