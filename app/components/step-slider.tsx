@@ -49,7 +49,8 @@ export function StepSlider({ label, value, values, format, onChange, testID }: S
     .onFinalize(() => {
       if (dragging.get()) settle();
     });
-  const tap = Gesture.Tap().onEnd((event) => {
+  // Android would otherwise accept a short vertical swipe as a tap.
+  const tap = Gesture.Tap().maxDeltaY(10).onEnd((event) => {
     moveTo(event.x);
     settle();
   });
