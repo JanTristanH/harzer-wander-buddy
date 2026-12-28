@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Platform } from 'react-native';
@@ -577,6 +578,23 @@ it('an older profile request finishing after the reconnect does not reopen an on
   await waitFor(() => expect(hook.result.current.pendingProfile).toBeNull());
   expect(hook.result.current.hasCompletedOnboarding).toBe(true);
   expect(JSON.parse(mockStorage.get(profileKey('alice'))!).profile.onboardingCompleted).toBe(true);
+});
+
+it('keeps unsent offline entries when the session ends and removes them on a deliberate sign-out', async () => {
+  const keys = ['hwb-offline-visits-v1:b:internal-alice', 'hwb-offline-notes-v1:b:internal-alice', 'hwb-pending-profile-v1:b:internal-alice'];
+  for (const key of keys) await AsyncStorage.setItem(key, 'entry');
+  const remaining = async () => (await AsyncStorage.getAllKeys()).filter(key => keys.includes(key));
+  mockSession = session('alice');
+  const first = await renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(first.result.current.currentUserProfile?.id).toBe('internal-alice'));
+  await act(async () => { await first.result.current.logout(); });
+  expect(first.result.current.isAuthenticated).toBe(false);
+  expect(await remaining()).toHaveLength(3);
+  await first.unmount();
+  const second = await renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(second.result.current.currentUserProfile?.id).toBe('internal-alice'));
+  await act(async () => { await second.result.current.logoutEverywhere(); });
+  expect(await remaining()).toEqual([]);
 });
 
 it('erases the session even if cache cleanup and remote sign-out fail', async () => {

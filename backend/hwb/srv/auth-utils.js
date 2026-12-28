@@ -1,4 +1,5 @@
 const cds = require("@sap/cds");
+const { describeFailure } = require('./background-tasks');
 
 const DEBUG = cds.debug("cds-supabase");
 const EXTERNAL_USER_CACHE_TTL_MS = Number(process.env.EXTERNAL_USER_CACHE_TTL_MS || 5 * 60 * 1000);
@@ -153,11 +154,11 @@ async function upsertExternalUser(claims = {}) {
     if (!entry) return false;
     // Not awaited: the copy must not delay the login.
     if (importPicture) require('./profile-pictures').importProviderPicture(claims.sub, claims.picture)
-      .catch(() => console.error('Provider picture import failed'));
+      .catch(error => console.error('Provider picture import failed:', describeFailure(error)));
     setCachedExternalUserClaims(claims.sub, pickProfileClaimsFromExternalUser(entry));
     return true;
-  } catch {
-    console.error("External user synchronisation failed");
+  } catch (error) {
+    console.error("External user synchronisation failed:", describeFailure(error));
     return false;
   }
 }

@@ -247,6 +247,7 @@ function registerAccountPrivacy(service) {
   service.on('deleteMyAccount', async req => {
     if (req.data.confirmation !== 'DELETE') return req.reject(400, 'Bitte bestätige die endgültige Kontolöschung.');
     const externalIdentity = !cds.env.profiles.includes('dev-basic') && cds.env.requires.auth?.kind !== 'mocked';
+<<<<<<< HEAD
     if (externalIdentity && !deletionConfigured()) return req.reject(503,
       'Die Kontolöschung ist vorübergehend nicht verfügbar. Bitte versuche es später erneut.');
     // Sign in with Apple: Verknüpfung serverseitig aus Supabase bestimmen und das
@@ -260,6 +261,11 @@ function registerAccountPrivacy(service) {
       } catch (error) {
         return req.reject(error.status || 502, error.message);
       }
+=======
+    if (externalIdentity && !deletionConfigured()) {
+      console.error('[account-deletion] Rejected: check SUPABASE_URL, SUPABASE_SECRET_KEY and SUPABASE_ACCOUNT_DELETION_MODE.');
+      return req.reject(503, 'Die Kontolöschung ist vorübergehend nicht verfügbar. Bitte versuche es später erneut.');
+>>>>>>> origin/develop
     }
     await eraseMyData(cds.tx(req), req.user.id, externalIdentity);
     require('./image-cache').invalidateImageCachesAfterCommit(req);

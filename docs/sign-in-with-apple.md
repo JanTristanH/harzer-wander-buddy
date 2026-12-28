@@ -87,7 +87,8 @@ können ihre E-Mail-Adresse über Apples private Relay-Adresse verbergen.
 7. **Google Cloud → Clients:** OAuth-Clients für iOS sind an die Bundle-ID
    gebunden. Für `de.nordpfadsolutions.harzerwanderbuddy` einen iOS-Client anlegen
    und dessen ID in `app/app.json` als `GIDClientID` sowie umgekehrt
-   (`com.googleusercontent.apps.…`) als `ios.scheme` eintragen.
+   (`com.googleusercontent.apps.…`) als `ios.scheme` eintragen. Seit 28.12.2026
+   erledigt (Client „HWB iOS (nordpfadsolutions)“).
 
 ## Abnahme auf TestFlight
 

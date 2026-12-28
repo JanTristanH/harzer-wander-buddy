@@ -43,6 +43,7 @@ function emailRequestError(code: string | undefined, fallback: string) {
   return fallback;
 }
 type SessionMode = 'online' | 'offline_grace';
+type LogoutOptions = { discardOfflineData?: boolean };
 export type AuthContextValue = {
   accessToken: string | null;
   idToken: string | null;
@@ -71,7 +72,11 @@ export type AuthContextValue = {
   completeWebRedirectAuth: () => Promise<boolean>;
   getValidAccessToken: () => Promise<string | null>;
   completeOnboarding: () => Promise<void>;
-  logout: () => Promise<void>;
+  /**
+   * Keeps unsent visits, notes and profile changes on this device for the next sign-in with the
+   * same account. Only pass `discardOfflineData` when the person deliberately signs out.
+   */
+  logout: (options?: LogoutOptions) => Promise<void>;
   logoutEverywhere: () => Promise<void>;
   resetApp: () => Promise<void>;
   preloadCurrentUserProfile: () => Promise<CurrentUserProfileData | null>;
@@ -91,6 +96,16 @@ function profileKey(id: string) {
 
 function storeProfile(id: string, profile: CurrentUserProfileData, fetchedAt = Date.now()) {
   return authStorage.setItem(profileKey(id), JSON.stringify({ profile, fetchedAt }));
+}
+
+async function discardOfflineQueues() {
+  try {
+    await clearOfflineCaches();
+  } finally {
+    const keys = await privateStorage.getAllKeys();
+    await privateStorage.multiRemove(keys.filter(key => key.startsWith('hwb-offline-notes-v1:')
+      || key.startsWith('hwb-offline-visits-v1:') || key.startsWith('hwb-pending-profile-v1:')));
+  }
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -186,7 +201,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     setCurrentUserProfile(profile);
     return profile;
   }, [accessToken]);
-  const logout = useCallback(async () => {
+  const logout = useCallback(async ({ discardOfflineData = false }: LogoutOptions = {}) => {
     sessionRevision.current += 1;
     setIsLoading(false);
     setAccessToken(null);
@@ -196,7 +211,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     await clearBasicAuthSession();
     await clearOnboardingPlanDraft().catch(() => {});
     await clearGuestTourSuggestions().catch(() => {});
-    await clearOfflineCaches();
+    if (discardOfflineData) await discardOfflineQueues();
     await clearPersistedQueryCache();
   }, []);
   const login = useCallback(async (username = '', password = '') => {
@@ -212,6 +227,8 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
       if (revision !== sessionRevision.current) return;
       await saveBasicAuthSession({ token, profile });
       if (revision !== sessionRevision.current) return;
+      // Queues survive a forced sign-out: never move them to the next account.
+      pendingMigrationFrom.current = null;
       setCurrentUserProfile(profile);
       setAccessToken(token);
     } catch (error) {
@@ -238,7 +255,8 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     currentUserProfile, hasCompletedOnboarding: currentUserProfile?.onboardingCompleted ?? false,
     isAuthenticated: !!accessToken, isLoading, clearAuthFeedback, authError, configError: null,
     login, signup, completeWebRedirectAuth, getValidAccessToken,
-    completeOnboarding, logout, logoutEverywhere: logout, resetApp: logout,
+    completeOnboarding, logout,
+    logoutEverywhere: () => logout({ discardOfflineData: true }), resetApp: () => logout({ discardOfflineData: true }),
     preloadCurrentUserProfile, setCurrentUserProfile: updateCurrentUserProfileState,
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -327,6 +345,8 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     if (previous !== owner) {
       live.current = null;
       liveProfile.current = null;
+      // Queues survive a forced sign-out: never move them to the next account.
+      pendingMigrationFrom.current = null;
       setSession(null);
       setProfile(null);
       await clearCaches();
@@ -539,7 +559,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     setProfile(profile);
     return profile;
   }, [bindSessionEtagScope, fetchVerifiedProfile, resolveValidAccessToken]);
-  const logout = useCallback(async () => {
+  const logout = useCallback(async ({ discardOfflineData = false }: LogoutOptions = {}) => {
     const old = live.current;
     signedOut.current = true;
     live.current = null; liveProfile.current = null; ++revision.current; setLoading(false); setSession(null); setProfile(null); setRecovery(false);
@@ -553,18 +573,9 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
         await authStorage.removeItem(supabaseStorageKey);
       }
     };
-    const clearQueues = async () => {
-      try {
-        await clearOfflineCaches();
-      } finally {
-        const keys = await privateStorage.getAllKeys();
-        await privateStorage.multiRemove(keys.filter(key => key.startsWith('hwb-offline-notes-v1:')
-          || key.startsWith('hwb-offline-visits-v1:') || key.startsWith('hwb-pending-profile-v1:')));
-      }
-    };
     const results = await Promise.allSettled([
       revokeSession(), clearCaches(), clearOnboardingPlanDraft(), clearGuestTourSuggestions(),
-      old && authStorage.removeItem(profileKey(old.user.id)), clearQueues(),
+      old && authStorage.removeItem(profileKey(old.user.id)), discardOfflineData && discardOfflineQueues(),
     ]);
     if (results.some(result => result.status === 'rejected')) {
       setError('Abmeldung unvollständig. Bitte erneut versuchen.');
@@ -665,9 +676,9 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     resetApp: async () => {
       const token = await getValidAccessToken();
       if (token) await updateCurrentUserOnboardingCompleted(token, false);
-      await logout();
+      await logout({ discardOfflineData: true });
     },
-    logoutEverywhere: async () => { const { error } = await getSupabase().auth.signOut({ scope: 'global' }); if (error) { setError('Globale Abmeldung fehlgeschlagen.'); return; } await logout(); },
+    logoutEverywhere: async () => { const { error } = await getSupabase().auth.signOut({ scope: 'global' }); if (error) { setError('Globale Abmeldung fehlgeschlagen.'); return; } await logout({ discardOfflineData: true }); },
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

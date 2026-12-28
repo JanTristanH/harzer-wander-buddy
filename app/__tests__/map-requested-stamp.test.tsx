@@ -1,13 +1,16 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import React from 'react';
+import { Platform } from 'react-native';
 
 import MapScreen from '@/app/(tabs)/map';
 import { fetchRouteMetrics } from '@/lib/api';
+import { geometry } from '@/lib/map-marker-style';
 
 const mockAnimateToRegion = jest.fn();
 const mockFitToCoordinates = jest.fn();
 const mockRecord = jest.fn();
 const mockStampDetailQuery = jest.fn();
+let mockGroup: { groupUserIds: string[]; selectedFriendIds: string[]; selectedMembers: object[] };
 let mockPlaceholder = false;
 let mockIsOnline = true;
 let mockMapPadding: object | undefined;
@@ -36,7 +39,7 @@ jest.mock('@/components/maps/map-primitives', () => {
     return <View>{children}</View>;
   });
   MockMap.displayName = 'MockMap';
-  return { __esModule: true, default: MockMap, Marker: () => null };
+  return { __esModule: true, default: MockMap, Marker: ({ identifier, children }: { identifier?: string; children?: React.ReactNode }) => <View testID={`marker-${identifier}`}>{children}</View> };
 });
 jest.mock('@/lib/api', () => ({
   fetchRouteMetrics: jest.fn(() => new Promise(() => undefined)),
@@ -49,10 +52,7 @@ jest.mock('@/lib/auth', () => {
 jest.mock('@/lib/auth-actions', () => ({ useRequireSignInAction: () => jest.fn() }));
 jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => ({ data: undefined }) }));
 jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOnline: mockIsOnline }) }));
-jest.mock('@/lib/hiking-group', () => {
-  const group = { groupUserIds: [], selectedFriendIds: [], selectedMembers: [] };
-  return { useHikingGroup: () => group };
-});
+jest.mock('@/lib/hiking-group', () => ({ useHikingGroup: () => mockGroup }));
 jest.mock('@/lib/offline-visits', () => ({ useOfflineVisits: () => ({ isNative: false, canRecord: true, record: mockRecord }) }));
 jest.mock('@/lib/queries', () => {
   const result = {
@@ -86,6 +86,7 @@ const relocated = { ID: 'oker', number: '149', name: 'Kleine Oker', latitude: 51
 describe('Map jump to a requested stamp', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGroup = { groupUserIds: [], selectedFriendIds: [], selectedMembers: [] };
     mockPlaceholder = false;
     mockIsOnline = true;
     mockStampDetailQuery.mockImplementation((id?: string) => ({ data: id === 'oker' ? { stamp: relocated } : undefined }));
@@ -168,5 +169,21 @@ describe('Map jump to a requested stamp', () => {
     // MapKit adds both paddings, so the overview must keep the same total inset.
     expect(mockMapPadding).toEqual({ top: 0, right: 16, bottom: 0, left: 16 });
     expect(mockFitToCoordinates.mock.calls[0][1].edgePadding).toEqual({ top: 180, right: 64, bottom: 128, left: 32 });
+  });
+
+  // Android snapshots the marker before an image child is loaded, which left only the number on the map.
+  it('draws the pin of a group stamp on Android without an image that loads later', async () => {
+    const platform = jest.replaceProperty(Platform, 'OS', 'android');
+    mockParams = {};
+    mockGroup = { groupUserIds: ['user', 'friend'], selectedFriendIds: ['friend'], selectedMembers: [] };
+    try {
+      const view = await render(<MapScreen />);
+      const marker = view.getByTestId('marker-stamp:herzweg');
+      expect(within(marker).getByText('149')).toBeTruthy();
+      expect(marker.queryAll((node) => Boolean(node.props.source))).toHaveLength(0);
+      expect(marker.queryAll((node) => node.props.d === geometry.pinPath)).not.toHaveLength(0);
+    } finally {
+      platform.restore();
+    }
   });
 });

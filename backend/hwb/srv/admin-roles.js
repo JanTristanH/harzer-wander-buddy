@@ -1,5 +1,5 @@
 const cds = require('@sap/cds');
-const { adminClient, UUID, resolveIdentity } = require('./supabase-auth');
+const { AuthRejected, adminClient, UUID, resolveIdentity } = require('./supabase-auth');
 const { SELECT } = cds.ql;
 const profiles = 'hwb.db.ExternalUsers';
 
@@ -32,7 +32,10 @@ function registerAdminRoles(service, client = adminClient, transaction = req => 
         (write && subject !== req.data.subject)) return req.reject(409, 'Keine eindeutige Supabase-Zuordnung.');
     let identity;
     try { identity = await resolveIdentity(tx, subject); }
-    catch { return req.reject(409, 'Kontozuordnung nicht verfügbar.'); }
+    catch (error) {
+      if (!(error instanceof AuthRejected)) throw error;
+      return req.reject(409, 'Kontozuordnung nicht verfügbar.');
+    }
     if (identity !== targetUser) return req.reject(409, 'Kontozuordnung geändert.');
 
     const admin = client().auth.admin;

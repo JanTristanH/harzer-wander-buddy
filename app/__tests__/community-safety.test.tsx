@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import CommunitySafetyScreen from '@/app/community-safety';
-import { blockUser, reportUser } from '@/lib/api';
+import { blockUser, fetchMyBlocks, reportUser } from '@/lib/api';
 
 const mockAuth = { isAuthenticated: true, getValidAccessToken: async () => 'token' };
 jest.mock('@/lib/auth', () => ({ useAuth: () => mockAuth }));
@@ -9,7 +9,7 @@ jest.mock('expo-router', () => ({ useRouter: () => ({}), useLocalSearchParams: (
 jest.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ cancelQueries: jest.fn(), clear: jest.fn() }) }));
 jest.mock('@/lib/query-persistence', () => ({ clearPersistedQueryCache: jest.fn() }));
 jest.mock('@/lib/api', () => ({
-  fetchMyBlocks: async () => [{ toUser: 'blocked-id', name: 'Max' }],
+  fetchMyBlocks: jest.fn(async () => [{ toUser: 'blocked-id', name: 'Max' }]),
   fetchSafetyProfiles: async () => [{ ID: 'target-id', name: 'Lina', picture: 'https://example.test/fox.png' }],
   reportUser: jest.fn(),
   blockUser: jest.fn(),
@@ -41,4 +41,11 @@ it.each(['Melden', 'Blockieren'])('%s behält das Profil nur bei einem Fehler', 
   expect(screen.getByLabelText('Profil suchen').props.value).toBe('');
   expect(screen.queryByDisplayValue('Grund')).toBeNull();
   expect(screen.queryByText('Profil wechseln')).toBeNull();
+});
+
+it('zeigt einen Ladefehler der Blockierungen statt „keine“', async () => {
+  jest.mocked(fetchMyBlocks).mockRejectedValueOnce(new Error('503'));
+  await render(<CommunitySafetyScreen />);
+  await screen.findByText('Blockierungen konnten nicht geladen werden.');
+  expect(screen.queryByText('Keine Blockierungen.')).toBeNull();
 });

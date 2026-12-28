@@ -29,10 +29,12 @@ jest.mock('@/lib/query-persistence', () => ({ clearPersistedQueryCache: async ()
 
 const server = { id: 'user', name: 'Server', picture: '', onboardingCompleted: false };
 let seen: string[] = [];
+let savers: Record<string, ReturnType<typeof useAuth>['saveProfileForLater']> = {};
 function Probe() {
   const auth = useAuth();
   const state = auth.isLoading ? 'loading' : `${auth.currentUserProfile?.name}/${auth.hasCompletedOnboarding}/${auth.pendingProfile ? 'pending' : 'sent'}`;
   seen.push(state);
+  if (state.endsWith('/sent') && auth.currentUserProfile) savers[auth.currentUserProfile.id] ??= auth.saveProfileForLater;
   const later = (work?: Promise<unknown>) => { void work?.catch(() => {}); };
   return <>
     <Text testID="state">{state}</Text>
@@ -42,7 +44,8 @@ function Probe() {
     <Pressable onPress={() => later(auth.saveProfileForLater?.({ picture: 'data:image/webp;base64,AAAA' }))}><Text>Photo</Text></Pressable>
     <Pressable onPress={() => auth.setCurrentUserProfile({ ...auth.currentUserProfile!, name: 'Dachs' })}><Text>Saved name online</Text></Pressable>
     <Pressable onPress={() => later(auth.sendPendingProfile?.())}><Text>Send</Text></Pressable>
-    <Pressable onPress={() => later(auth.logout())}><Text>Logout</Text></Pressable>
+    <Pressable onPress={() => later(auth.logoutEverywhere())}><Text>Logout</Text></Pressable>
+    <Pressable onPress={() => later(auth.logout())}><Text>Session expired</Text></Pressable>
     <Pressable onPress={() => later(auth.saveProfileForLater?.({ name: 'Fuchs' }))}><Text>Name</Text></Pressable>
     <Pressable onPress={() => later(auth.completeOnboarding())}><Text>Complete</Text></Pressable>
   </>;
@@ -58,6 +61,7 @@ beforeEach(async () => {
   mockOffline = false;
   mockSession = null;
   seen = [];
+  savers = {};
   Object.assign(server, { name: 'Server', picture: '', onboardingCompleted: false });
   jest.mocked(fetchCurrentUserProfile).mockImplementation(async () => ({ ...server, roles: [] }));
   jest.mocked(updateCurrentUserOnboardingCompleted).mockImplementation(async () => { server.onboardingCompleted = true; return null as never; });
@@ -134,6 +138,18 @@ test('signing out removes what was not sent', async () => {
   expect(await pendingKeys()).toEqual([]);
 });
 
+test('an expired session keeps what was not sent and the same account sends it after signing in again', async () => {
+  const view = await finishOffline();
+  await press('Session expired');
+  await act(async () => {});
+  expect(await pendingKeys()).toHaveLength(1);
+  mockOffline = false;
+  await view.rerender(app());
+  await press('Login');
+  await expectState('Fuchs/true/sent');
+  expect(server).toMatchObject({ name: 'Fuchs', onboardingCompleted: true });
+});
+
 test('changes of one account are neither shown nor sent for another one', async () => {
   const view = await finishOffline();
   mockOffline = false;
@@ -150,6 +166,20 @@ test('changes of one account are neither shown nor sent for another one', async 
   expect(updateCurrentUserProfile).not.toHaveBeenCalled();
   // The first account finds its entries again.
   expect(await pendingKeys()).toHaveLength(1);
+});
+
+test('a request of the previous account that fails late stores nothing for the next one', async () => {
+  await render(app());
+  await press('Login');
+  await expectState('Server/false/sent');
+  await press('Session expired');
+  Object.assign(server, { id: 'other', name: 'Other' });
+  try {
+    await press('Login other');
+    await expectState('Other/false/sent');
+    await expect(savers.user!({ name: 'Fuchs' })).rejects.toThrow();
+    expect(await pendingKeys()).toEqual([]);
+  } finally { server.id = 'user'; }
 });
 
 test('a name saved online meanwhile wins, the figure chosen offline is still sent', async () => {
