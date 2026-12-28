@@ -158,6 +158,16 @@ describe('profile progress follows the visited flag', () => {
       queryKeys.profileOverview(USER)
     );
 
+  test('a special stamp updates its visits without advancing regular progress', () => {
+    const client = profileClient({ ...OTHER, ID: 'special', stampType: 'special' }, 1);
+    const rollback = shiftCachedVisitCount(client, USER, 'special', 1);
+    expect(countsFor(client, 'special').at(-1)).toBe(1);
+    expect(profile(client)).toMatchObject({ visitedCount: 1, openCount: 3, completionPercent: 25 });
+    rollback();
+    expect(countsFor(client, 'special').at(-1)).toBe(0);
+    expect(profile(client)?.visitedCount).toBe(1);
+  });
+
   test('a first visit counts the stamp as visited', () => {
     const client = profileClient({ ...OTHER, ID: 'stamp-3', hasVisited: false, myVisitCount: 0 }, 1);
 
@@ -184,4 +194,17 @@ describe('profile progress follows the visited flag', () => {
 
     expect(profile(client)).toMatchObject({ visitedCount: 2, openCount: 2, completionPercent: 50 });
   });
+});
+
+test('visiting a relocated duplicate and rolling back do not change regular progress', () => {
+  const client = newClient();
+  const key = queryKeys.profileOverview(USER);
+  client.setQueryData(key, {
+    stamps: [STAMP, { ...OTHER, number: '01' }],
+    totalCount: 2, visitedCount: 1, openCount: 1, completionPercent: 50,
+  });
+  const rollback = shiftCachedVisitCount(client, USER, OTHER.ID, 1);
+  expect(client.getQueryData(key)).toMatchObject({ visitedCount: 1, completionPercent: 50 });
+  rollback();
+  expect(client.getQueryData(key)).toMatchObject({ visitedCount: 1, completionPercent: 50 });
 });

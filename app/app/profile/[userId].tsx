@@ -86,26 +86,9 @@ export default function FriendProfileScreen() {
       return null;
     }
 
-    const comparisonTotalCount = data.stampComparisons.length;
-    const comparisonVisitedCount = data.stampComparisons.reduce(
-      (count, item) => count + (item.userVisited ? 1 : 0),
-      0
-    );
-    const comparisonSharedCount = data.stampComparisons.reduce(
-      (count, item) => count + (item.meVisited && item.userVisited ? 1 : 0),
-      0
-    );
-    const comparisonBuckets = {
-      shared: comparisonSharedCount,
-      friendOnly: data.stampComparisons.filter((item) => !item.meVisited && item.userVisited).length,
-      meOnly: data.stampComparisons.filter((item) => item.meVisited && !item.userVisited).length,
-      neither: data.stampComparisons.filter((item) => !item.meVisited && !item.userVisited).length,
-    };
-    const visitedCount = comparisonTotalCount > 0 ? comparisonVisitedCount : data.visitedCount;
-    const completionPercent =
-      comparisonTotalCount > 0 ? Math.round((comparisonVisitedCount / comparisonTotalCount) * 100) : data.completionPercent;
-    const sharedVisitedCount = comparisonTotalCount > 0 ? comparisonSharedCount : data.sharedVisitedCount;
-    const stampBuckets = comparisonTotalCount > 0 ? comparisonBuckets : data.stampBuckets;
+    // Progress is based on unique regular numbers. The comparison also lists specials.
+    const { visitedCount, completionPercent, sharedVisitedCount, stampBuckets } = data;
+    const comparisonVisitedCount = stampBuckets.shared + stampBuckets.friendOnly;
 
     const filteredStamps = data.stampComparisons.filter((item) => {
       if (activeFilter === 'visited') {
@@ -338,7 +321,7 @@ export default function FriendProfileScreen() {
         emptyText: 'Dieses Profil zeigt noch keine Freunde.',
       },
       stampChips: [
-        { key: 'visited', label: `Besucht ${visitedCount}`, tone: 'success' },
+        { key: 'visited', label: `Besucht ${comparisonVisitedCount}`, tone: 'success' },
         { key: 'shared', label: `Gemeinsam ${stampBuckets.shared}`, tone: 'success' },
         { key: 'neither', label: `Keiner ${stampBuckets.neither}`, tone: 'subtle' },
         { key: 'friendOnly', label: `Nur ${firstName} ${stampBuckets.friendOnly}`, tone: 'sand' },
