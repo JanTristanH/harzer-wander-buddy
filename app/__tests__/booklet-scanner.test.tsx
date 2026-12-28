@@ -224,7 +224,7 @@ test('saves the selection in one batch and keeps it after a failed attempt', asy
   // The retry reuses the visit IDs, so a lost success cannot create duplicates.
   const attempt = [{ id: 'visit-1', stampId: '1' }, { id: 'visit-2', stampId: '2' }];
   expect(mockCreate.mock.calls.map(call => call[1])).toEqual([attempt, attempt]);
-  expect(screen.queryByText('Foto aufnehmen')).toBeNull();
+  expect(screen.queryByText('Fotos aufnehmen')).toBeNull();
   expect(close).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByText('Zur Stempelliste'));
   expect(close).toHaveBeenCalledTimes(1);

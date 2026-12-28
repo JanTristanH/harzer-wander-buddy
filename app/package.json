@@ -41,6 +41,7 @@
     "expo-asset": "~58.0.21",
     "expo-auth-session": "~58.0.21",
     "expo-build-properties": "~58.0.12",
+    "expo-camera": "~58.0.15",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-dev-client": "~58.0.23",
@@ -100,6 +101,15 @@
     "typescript": "~6.0.3"
   },
   "private": true,
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-camera"
+        ]
+      }
+    }
+  },
   "hwbProfiles": {
     "dev-basic": {
       "description": "Lokale HTTP Basic Auth mit Loginformular; CAP und Expo separat starten.",
