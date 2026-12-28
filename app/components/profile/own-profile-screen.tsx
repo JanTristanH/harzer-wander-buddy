@@ -98,6 +98,8 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
       matchingCurrentUserProfile?.name || data.name || claims?.name || claims?.sub || 'Profil';
     const profilePicture = matchingCurrentUserProfile?.picture || data.picture || claims?.picture;
 
+    // Filter labels count list rows, including specials. The header tracks regular progress.
+    const listedVisits = data.stamps.filter(stamp => stamp.hasVisited).length;
     const filteredStamps = data.stamps.filter((stamp) => {
       if (activeStampFilter === 'visited') {
         return !!stamp.hasVisited;
@@ -109,7 +111,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
 
       return true;
     });
-    const isVisitedEmptyState = activeStampFilter === 'visited' && data.visitedCount === 0;
+    const isVisitedEmptyState = activeStampFilter === 'visited' && listedVisits === 0;
     const timelinePreview = buildTimelinePreview(data.stampings);
     const timelineTargetUserId = claims?.sub || 'self';
     const bookletsButton = {
@@ -157,9 +159,9 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
         emptyText: 'Noch keine Freunde.',
       },
       stampChips: [
-        { key: 'visited', label: `Besucht: ${data.visitedCount}`, tone: 'success' },
-        { key: 'missing', label: `Unbesucht: ${data.openCount}`, tone: 'rose' },
-        { key: 'all', label: `Alle: ${data.totalCount}`, tone: 'sand' },
+        { key: 'visited', label: `Besucht: ${listedVisits}`, tone: 'success' },
+        { key: 'missing', label: `Unbesucht: ${data.stamps.length - listedVisits}`, tone: 'rose' },
+        { key: 'all', label: `Alle: ${data.stamps.length}`, tone: 'sand' },
       ],
       activeStampChip: activeStampFilter,
       onSelectStampChip: (key) => setActiveStampFilter(key as StampFilter),
