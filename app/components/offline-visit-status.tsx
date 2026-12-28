@@ -147,12 +147,14 @@ export function OfflineVisitStatus({ children }: React.PropsWithChildren) {
   // Successful online uploads should finish quietly. Show prolonged pending work,
   // offline work and errors, rather than flashing a banner for every online stamp.
   const [waiting, setWaiting] = useState(false);
+  // Stamps of the number overview wait for each other first, and the banner would move the numbers under the finger.
+  const onlyQuick = visits.entries.length === count && visits.entries.every((entry) => entry.quick);
   useEffect(() => {
     setWaiting(false);
     if (isOffline || !count) return;
-    const timer = setTimeout(() => setWaiting(true), 2500);
+    const timer = setTimeout(() => setWaiting(true), onlyQuick ? 10_000 : 2500);
     return () => clearTimeout(timer);
-  }, [count, isOffline, isAuthenticated]);
+  }, [count, isOffline, isAuthenticated, onlyQuick]);
   const hasProblem = Boolean(visits.storageError || notes.storageError || visits.entries.some((e) => e.status === 'failed') || notes.entries.some((e) => e.status !== 'pending'));
   const visible = isAuthenticated && isReady !== false && (isOffline || waiting || hasProblem);
   return <OfflineVisitStatusContent entries={visits.entries} noteEntries={notes.entries} profilePending={profilePending} syncing={visits.syncing || notes.syncing}

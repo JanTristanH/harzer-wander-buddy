@@ -221,14 +221,17 @@ export default function StampBookletScreen() {
         />
       )}
       {quick.undoable.length ? <UndoBar onUndo={quick.restore} removed={quick.undoable} /> : null}
-      <View style={styles.footer}>
-        {booklet.isPrimary ? null : <PageButton disabled={locked} label="Als Primärheft festlegen" onPress={confirmPrimary} />}
-        <View style={styles.actions}>
-          <TextAction disabled={locked} label="Umbenennen" onPress={() => setRenaming(true)} />
-          <TextAction disabled={locked} label="Per Kamera erfassen" onPress={() => setScanning(true)} />
-          {booklet.isPrimary ? null : <TextAction danger disabled={locked} label="Löschen" onPress={confirmDelete} />}
+      {/* In the overview the bar takes this place, so it never covers the number just tapped. */}
+      {tab === 'numbers' && quick.undoable.length ? null : (
+        <View style={styles.footer}>
+          {booklet.isPrimary ? null : <PageButton disabled={locked} label="Als Primärheft festlegen" onPress={confirmPrimary} />}
+          <View style={styles.actions}>
+            <TextAction disabled={locked} label="Umbenennen" onPress={() => setRenaming(true)} />
+            <TextAction disabled={locked} label="Per Kamera erfassen" onPress={() => setScanning(true)} />
+            {booklet.isPrimary ? null : <TextAction danger disabled={locked} label="Löschen" onPress={confirmDelete} />}
+          </View>
         </View>
-      </View>
+      )}
       {renaming ? (
         <BookletNameDialog initialName={booklet.name} onCancel={() => setRenaming(false)} onSave={async (name) => {
           await authorizedRequest((token) => renameStampBooklet(token, booklet.ID, name));
@@ -302,7 +305,7 @@ const useStyles = themedStyles((colors) => ({
   name: { color: colors.buddy.titleText, fontSize: 15, lineHeight: 20, fontWeight: '600' },
   icon: { width: 40, height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
   undo: {
-    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, marginHorizontal: 28, marginTop: 8, paddingHorizontal: 14,
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, marginHorizontal: 28, marginVertical: 8, paddingHorizontal: 14,
     borderRadius: 16, backgroundColor: colors.buddy.secondary,
   },
   undoText: { flexGrow: 1, flexShrink: 1, flexBasis: 160, paddingVertical: 8, color: colors.buddy.onSecondary, fontSize: 14, lineHeight: 20 },
