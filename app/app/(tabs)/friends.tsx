@@ -1,3 +1,4 @@
+import { showMessage } from '@/lib/confirm-action';
 import { useDuoTabs } from '@/hooks/use-duo-tabs';
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
@@ -5,7 +6,6 @@ import { useRouter } from 'expo-router';
 import { useScrollToTop } from 'expo-router/react-navigation';
 import React, { useCallback, useRef, useState } from 'react';
 import {
-  Alert,
   Pressable,
   RefreshControl,
   Share,
@@ -152,7 +152,7 @@ export default function FriendsScreen() {
         ]);
       } catch (nextError) {
         if (isNetworkUnavailableError(nextError)) {
-          Alert.alert('Offline', nextError.message);
+          showMessage('Offline', nextError.message);
           return;
         }
 
@@ -161,7 +161,7 @@ export default function FriendsScreen() {
           return;
         }
 
-        Alert.alert(
+        showMessage(
           'Anfrage konnte nicht bestätigt werden',
           nextError instanceof Error ? nextError.message : 'Unknown error'
         );
@@ -180,7 +180,7 @@ export default function FriendsScreen() {
         url: appInviteUrl,
       });
     } catch (nextError) {
-      Alert.alert(
+      showMessage(
         'Teilen nicht möglich',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
@@ -212,7 +212,7 @@ export default function FriendsScreen() {
                   setIsPullRefreshing(true);
                   try {
                     if (isOffline) {
-                      Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
+                      showMessage('Offline', OFFLINE_REFRESH_MESSAGE);
                       return;
                     }
                     await refetch();
