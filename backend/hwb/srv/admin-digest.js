@@ -1,8 +1,8 @@
-// Daily mail to the admin about content that waits for a review (docs/content-moderation.md).
+// Daily mail to all admins about content that waits for a review (docs/content-moderation.md).
 //
 // - A time trigger outside of the app calls the route once a day; without open work no mail is sent.
 // - The mail contains counts and links only: no names, pictures, texts or IDs.
-// - Resend's idempotency key is the day in Berlin, so repeated calls never send a second mail.
+// - Resend's idempotency key is the day in Berlin and the admin, so repeated calls never send a second mail.
 const crypto = require('node:crypto');
 const cds = require('@sap/cds');
 const { failureKind, withRetry } = require('./background-tasks');
@@ -21,9 +21,18 @@ const QUEUES = [
     one: 'Hinweis zu Stempelstellen', many: 'Hinweise zu Stempelstellen', url: ADMIN_URL },
 ];
 
-function digestConfig(env = process.env, mail = mailConfig(env)) {
-  const to = (env.ADMIN_DIGEST_TO || '').split(',').map(address => address.trim()).filter(Boolean);
-  return mail && to.length ? { ...mail, to } : null;
+/** All accounts with the admin role and a confirmed address. The role lives in Supabase Auth only. */
+async function adminRecipients(client = require('./supabase-auth').adminClient()) {
+  const admins = [];
+  // Until a page is empty: the library reads only the first digit of `nextPage`.
+  for (let page = 1; ; page++) {
+    const { data, error } = await client.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw new Error('lookup');
+    if (!data.users.length) break;
+    admins.push(...data.users.filter(user => user.email && user.email_confirmed_at
+      && Array.isArray(user.app_metadata?.roles) && user.app_metadata.roles.includes('admin')));
+  }
+  return admins.map(({ id, email }) => ({ id, email }));
 }
 
 async function openWork(db) {
@@ -49,17 +58,27 @@ function renderDigest(work) {
   });
 }
 
-/** Resolves to `nothing_open`, `sent`, `already_sent`, `not_configured` or the error of the provider. */
-async function sendDigest({ config = digestConfig(), send = sendWithResend, now = new Date() } = {}) {
+/** Resolves to `nothing_open`, `sent`, `already_sent`, `not_configured` or a fixed error. */
+async function sendDigest({ config = mailConfig(), recipients = adminRecipients, send = sendWithResend, now = new Date() } = {}) {
   if (!config) return 'not_configured';
   const db = await cds.connect.to('db');
   const work = await withRetry(() => openWork(db));
   if (!work.length) return 'nothing_open';
+  let admins;
+  try { admins = await recipients(); } catch { return 'lookup_failed'; }
+  if (!admins.length) return 'no_recipient';
   const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(now);
-  const { error } = await send(config, { to: config.to, key: `admin-digest/${day}`, mail: renderDigest(work) });
-  // Same day, but other counts: today's mail went out already.
-  if (error === 'idempotency_conflict') return 'already_sent';
-  return error || 'sent';
+  const mail = renderDigest(work);
+  let sent = 0, failure;
+  // One mail each, so that admins do not see each other's address. After a failure the trigger calls
+  // again; whoever got today's mail already keeps the same key and gets no second one.
+  for (const { id, email } of admins) {
+    const { error } = await send(config, { to: email, key: `admin-digest/${day}/${id}`, mail });
+    if (!error) sent += 1;
+    // Same day, but other counts: this mail went out already.
+    else if (error !== 'idempotency_conflict') failure = error;
+  }
+  return failure || (sent ? 'sent' : 'already_sent');
 }
 
 const digest = value => crypto.createHash('sha256').update(value).digest();
@@ -88,4 +107,4 @@ function registerAdminDigestRoute(app, { run = sendDigest, secret = () => proces
   });
 }
 
-module.exports = { digestConfig, sendDigest, registerAdminDigestRoute };
+module.exports = { adminRecipients, sendDigest, registerAdminDigestRoute };

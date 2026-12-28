@@ -128,7 +128,7 @@ async function sendWithResend({ apiKey, from }, { to, key, mail }) {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json',
         'User-Agent': 'hwb-backend', 'Idempotency-Key': key },
-      body: JSON.stringify({ from, to: [to].flat(), reply_to: operator.email, ...mail }),
+      body: JSON.stringify({ from, to: [to], reply_to: operator.email, ...mail }),
     });
   } catch { return { error: 'no_response', retry: true }; }
   const body = await response.json().catch(() => ({}));
