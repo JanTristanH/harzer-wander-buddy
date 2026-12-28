@@ -4,9 +4,11 @@ import { Platform, Text, useWindowDimensions, View } from 'react-native';
 import { AppleSignInButton } from '@/components/apple-sign-in-button';
 import { ProviderLogo, providerName } from '@/components/provider-logo';
 import { MotionButton } from '@/components/ui/motion';
-import { Layout } from '@/constants/theme';
 import { themedStyles } from '@/hooks/use-theme';
 import { APPLE_PROVIDER } from '@/lib/apple-auth';
+
+// Same as PageButton: Apple's button must not be smaller than any other sign-in option.
+const HEIGHT = 52;
 
 const actions = {
   continue: { verb: 'fortfahren', apple: 'CONTINUE' },
@@ -27,7 +29,7 @@ export function ProviderButtons({ providers, action, disabled, onProvider }: {
   const styles = useStyles();
   const { fontScale } = useWindowDimensions();
   const ios = Platform.OS === 'ios';
-  const height = ios ? Math.round(Layout.touchTarget * Math.min(Math.max(fontScale, 1), 1.4)) : Layout.touchTarget;
+  const height = ios ? Math.round(HEIGHT * Math.min(Math.max(fontScale, 1), 1.4)) : HEIGHT;
   const fontSize = ios ? height * 0.4 : 16;
   const { verb, apple } = actions[action];
   return (

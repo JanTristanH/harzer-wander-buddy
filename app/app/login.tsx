@@ -245,6 +245,20 @@ function LiveLoginScreen() {
             nativeID={showTabs ? `account-panel-${tab}` : undefined}
             aria-labelledby={showTabs ? `account-tab-${tab}` : undefined}
             style={styles.formSection}>
+            {providers.length ? (
+              <View style={styles.section}>
+                <ProviderButtons
+                  action={tab}
+                  disabled={blocked}
+                  onProvider={(provider) => {
+                    beginAction();
+                    void loginWithProvider?.(provider);
+                  }}
+                  providers={providers}
+                />
+                <OrDivider />
+              </View>
+            ) : null}
             <View style={styles.panel}>
               <Text accessibilityRole="header" style={styles.heading}>
                 {passwordRecovery ? 'Neues Passwort festlegen' : isSignup ? 'Dein neues Konto' : isBasic ? 'Mit Nutzernamen anmelden' : 'Mit deiner E-Mail-Adresse anmelden'}
@@ -321,22 +335,6 @@ function LiveLoginScreen() {
                 variant="primary"
               />
             </View>
-
-            {providers.length ? (
-              <View style={styles.section}>
-                <OrDivider />
-                <Text accessibilityRole="header" style={styles.heading}>{isSignup ? 'Mit Social Account registrieren' : 'Mit Social Account anmelden'}</Text>
-                <ProviderButtons
-                  action={tab}
-                  disabled={blocked}
-                  onProvider={(provider) => {
-                    beginAction();
-                    void loginWithProvider?.(provider);
-                  }}
-                  providers={providers}
-                />
-              </View>
-            ) : null}
 
             {isSignup ? (
               <Text style={styles.copy}>Bestehende Konten: Deine bisherigen App-Daten bleiben erhalten. Nach der erneuten Registrierung muss der Support die Kontozuordnung anhand eines Besitznachweises bestätigen. Gleiche E-Mail-Adressen werden nicht automatisch verknüpft.</Text>

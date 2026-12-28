@@ -1,6 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PageButton } from '@/components/page-shell';
 import { OrDivider, ProviderButtons } from '@/components/provider-buttons';
@@ -37,10 +38,11 @@ export function AccountRequiredDialog({
 }) {
   const colors = useTheme();
   const styles = useStyles();
+  const insets = useSafeAreaInsets();
   const social = providers.length > 0 && !!onProvider;
   return (
     <Modal animationType="none" onRequestClose={onClose} transparent visible={visible}>
-      <View style={styles.overlay}>
+      <View style={[styles.overlay, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
         <DialogBackdrop />
         <Pressable accessibilityLabel="Hinweis schließen" onPress={onClose} style={StyleSheet.absoluteFill} />
         <DialogCard accessibilityViewIsModal style={styles.card}>
@@ -50,26 +52,28 @@ export function AccountRequiredDialog({
               <Feather name="x" size={18} color={colors.ink('#1e2a1e')} />
             </Pressable>
           </View>
-          <Text style={styles.copy}>{copy}</Text>
-          {social ? (
-            <>
-              <ProviderButtons action="continue" disabled={providerBusy} onProvider={onProvider} providers={providers} />
-              {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-              <OrDivider />
-            </>
-          ) : error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-          <PageButton label={social ? 'Mit E-Mail registrieren' : 'Registrieren'} onPress={() => onChoose('signup')} />
-          <Pressable accessibilityRole="button" onPress={() => onChoose('login')} style={styles.quiet}>
-            <Text style={styles.quietLabel}>Ich habe schon ein Konto</Text>
-          </Pressable>
-          {onContinueWithout ? (
-            <Pressable accessibilityRole="button" onPress={onContinueWithout} style={styles.quiet}>
-              <Text style={styles.quietLabel}>Ohne Konto weiter</Text>
+          <ScrollView alwaysBounceVertical={false} contentContainerStyle={styles.content} style={styles.scroll}>
+            <Text style={styles.copy}>{copy}</Text>
+            {social ? (
+              <>
+                <ProviderButtons action="continue" disabled={providerBusy} onProvider={onProvider} providers={providers} />
+                {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+                <OrDivider />
+              </>
+            ) : error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+            <PageButton label={social ? 'Mit E-Mail registrieren' : 'Registrieren'} onPress={() => onChoose('signup')} />
+            <Pressable accessibilityRole="button" onPress={() => onChoose('login')} style={styles.quiet}>
+              <Text style={styles.quietLabel}>Ich habe schon ein Konto</Text>
             </Pressable>
-          ) : null}
-          {social ? (
-            <Text style={styles.privacy}>Dein Profilname und Profilbild sind für andere angemeldete Nutzer auffindbar.</Text>
-          ) : null}
+            {onContinueWithout ? (
+              <Pressable accessibilityRole="button" onPress={onContinueWithout} style={styles.quiet}>
+                <Text style={styles.quietLabel}>Ohne Konto weiter</Text>
+              </Pressable>
+            ) : null}
+            {social ? (
+              <Text style={styles.privacy}>Dein Profilname und Profilbild sind für andere angemeldete Nutzer auffindbar.</Text>
+            ) : null}
+          </ScrollView>
         </DialogCard>
       </View>
     </Modal>
@@ -79,13 +83,15 @@ export function AccountRequiredDialog({
 const useStyles = themedStyles((colors) => ({
   overlay: { ...StyleSheet.absoluteFill, justifyContent: 'center', paddingHorizontal: 20 },
   card: {
-    alignSelf: 'center', width: '100%', maxWidth: 520, gap: 14, padding: 20,
+    alignSelf: 'center', width: '100%', maxWidth: 520, maxHeight: '100%', gap: 14, padding: 20,
     ...dialogSurface(colors), borderRadius: 22,
     shadowColor: '#141E14', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.2, shadowRadius: 24, elevation: 8,
   },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   title: { flex: 1, color: colors.ink('#1e2a1e'), fontFamily: Fonts.serif, fontSize: 21, lineHeight: 26 },
   close: { width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill('#f0e9dd') },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  content: { gap: 14 },
   copy: { color: colors.ink('#667466'), fontFamily: Fonts.sans, fontSize: 15, lineHeight: 22 },
   error: { color: colors.ink('#8a2d1f'), fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18 },
   privacy: { color: colors.ink('#667466'), fontFamily: Fonts.sans, fontSize: 12, lineHeight: 17 },
