@@ -20,9 +20,61 @@ Zeig eine ausgewählte Stempelstelle mit „Besuch registrieren“ direkt auf de
 
 16 der 35 kritischen Texte stammen aus 2022. Unter den sieben aus 2025 und 2026 nennen drei den Preis und zwei fehlende Stempelstellen. Vor Veröffentlichung deshalb auch die Kartenabdeckung prüfen. Aus den Berichten lässt sich keine aktuelle Fehlerquote ableiten.
 
+## Originalzitate je Beschwerde
+
+### Umständliches Stempeln (8)
+
+> „Warum muss ich erst eine Challenge anlegen? 🤷🏼‍♂️ Manchmal kommt man auch ganz spontan an eine Stempelstelle vorbei.“
+
+1 Stern · 25.03.2022 · [Harz, Rezension 8493467782](https://apps.apple.com/de/app/id573529806?see-all=reviews)
+
+> „Wer will schon minutenlang mit dem Handy in der Hand in der schönen Natur rumstehen.“
+
+1 Stern · 02.04.2022 · [Harz, Rezension 8525973513](https://apps.apple.com/de/app/id573529806?see-all=reviews)
+
+### Abos und Zusatzkosten (7)
+
+> „Ohne Abo geht gar nichts“
+
+1 Stern · 24.10.2022 · [KartoGuide Harz, Rezension 9218168842](https://apps.apple.com/de/app/id1609939897?see-all=reviews)
+
+> „Einige Funktionen sind nochmal hinter einer zusätzlichen Paywall...“
+
+2 Sterne · 22.02.2026 · [Harzer Wandernadel Community, Rezension 13778076120](https://apps.apple.com/de/app/id1620616675?see-all=reviews)
+
+### Verlorene Stempel und fehlendes Nachstempeln (7)
+
+> „Schade, 2 Jahre um sonst und 80 Stempel weg“
+
+2 Sterne · 07.11.2023 · [Harzer Wandernadel Community, Rezension 10560928708](https://apps.apple.com/de/app/id1620616675?see-all=reviews)
+
+> „Besonders ärgerlich ist, dass man alle bereits erreichten Stempel nochmal besuchen muss, denn das nachstempeln ist hier nicht möglich.“
+
+1 Stern · 28.03.2022 · [Harz, Rezension 8507424895](https://apps.apple.com/de/app/id573529806?see-all=reviews)
+
+### Routenplanung mit Stempelstellen (6)
+
+> „Wie z.B. Routen anhand von Stempelstellen erstellen.“
+
+2 Sterne · 22.02.2026 · [Harzer Wandernadel Community, Rezension 13778076120](https://apps.apple.com/de/app/id1620616675?see-all=reviews)
+
+> „Stempelstellen kann man anzeigen lassen, geht man dann zur Routenplanung, sind sie weg.“
+
+2 Sterne · 27.01.2022 · [Harz, Rezension 8288830415](https://apps.apple.com/de/app/id573529806?see-all=reviews)
+
+### Unklarer Sammelfortschritt (5)
+
+> „Was habe ich geschafft, was ist offen !“
+
+2 Sterne · 19.04.2022 · [Harz, Rezension 8584759413](https://apps.apple.com/de/app/id573529806?see-all=reviews)
+
+> „Ich finde keine Übersicht meiner erreichten Stempel. Man muss sich mühsam durchtippen.“
+
+1 Stern · 28.03.2022 · [Harz, Rezension 8507424895](https://apps.apple.com/de/app/id573529806?see-all=reviews)
+
 ## Texte und Motive für den App Store
 
-Die Zitate sind kurze Originalausschnitte. Die fett gesetzten Zeilen sind Entwürfe für die Screenshots. Geprüft am [Quellstand 2e7e8a39](https://github.com/JanTristanH/harzer-wander-buddy/tree/2e7e8a3929f74240dd1fb22c74f94bb13450225c) für angemeldete Nutzer, ohne iPhone-Praxistest.
+Die fett gesetzten Zeilen sind Entwürfe für die Screenshots. Geprüft am [Quellstand 2e7e8a39](https://github.com/JanTristanH/harzer-wander-buddy/tree/2e7e8a3929f74240dd1fb22c74f94bb13450225c) für angemeldete Nutzer, ohne iPhone-Praxistest.
 
 | Wortlaut und Review-ID | Headline | Was im Bild zu sehen sein sollte |
 | --- | --- | --- |
