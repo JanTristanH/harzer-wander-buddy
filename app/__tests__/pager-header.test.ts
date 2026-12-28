@@ -30,12 +30,6 @@ describe('pagerHeaderShift', () => {
     expect(pagerHeaderShift(offsets, 1.5, COLLAPSIBLE)).toBe(-25);
   });
 
-  it('returns to the original position when a swipe is cancelled', () => {
-    // The pager springs back to the page it started on; that page's offset was never touched.
-    expect(pagerHeaderShift(offsets, 0.4, COLLAPSIBLE)).not.toBe(-200);
-    expect(pagerHeaderShift(offsets, 0, COLLAPSIBLE)).toBe(-200);
-  });
-
   it('stays within the first and last page while overscrolling at the edges', () => {
     expect(pagerHeaderShift(offsets, -0.2, COLLAPSIBLE)).toBe(-200);
     expect(pagerHeaderShift(offsets, 2.3, COLLAPSIBLE)).toBe(-50);

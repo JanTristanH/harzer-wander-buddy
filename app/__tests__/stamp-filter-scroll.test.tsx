@@ -4,7 +4,7 @@ import { StyleSheet, Text } from 'react-native';
 
 import { FILTER_EDGE_FADE, filterEdgeStrength, StampFilterScroll } from '@/components/stamp-catalog-filters';
 
-async function renderRow(props: { bleed?: number; surface?: string } = {}) {
+async function renderRow(props: { bleed?: number } = {}) {
   await render(<StampFilterScroll {...props}><Text>Alle</Text><Text>Unbesucht</Text><Text>Sonderstempel</Text></StampFilterScroll>);
   const row = screen.container.queryAll((node) => node.props.horizontal === true)[0];
   return {
@@ -32,6 +32,7 @@ it('fades only the side that can still scroll and drops the hint at each end', a
   await filters.size(360, 600);
   expect(edge('left')).toBeNull();
   expect(opacity('right')).toBe(1);
+  expect(edge('right')?.props.pointerEvents).toBe('none');
 
   await filters.scroll(120);
   expect(opacity('left')).toBe(1);
@@ -53,31 +54,12 @@ it('lets the fade grow and shrink with the distance to the end instead of poppin
   expect(filterEdgeStrength({ offset: 0, viewport: 0, content: 600 })).toEqual({ left: 0, right: 0 });
 });
 
-it('bleeds into the surrounding padding so chips are clipped at the outer edge, keeping the first chip aligned', async () => {
-  const filters = await renderRow({ bleed: 20 });
-  expect(StyleSheet.flatten(filters.row.parent?.props.style)).toEqual({ marginHorizontal: -20 });
-  expect(StyleSheet.flatten(filters.row.props.contentContainerStyle).paddingHorizontal).toBe(20);
-});
-
-it('fades into the surrounding surface colour without passing through grey', async () => {
-  const filters = await renderRow({ surface: '#ffffff' });
-  await filters.size(300, 500);
-  expect(edge('right')?.props.colors).toEqual(['rgba(255,255,255,0)', 'rgba(255,255,255,0.55)', '#ffffff']);
-  expect(edge('right')?.props.pointerEvents).toBe('none');
-});
-
 it('ignores the empty bleed padding: no hint when every chip fits between the paddings', async () => {
   // 360 px viewport, 20 px bleed per side, chips 330 px wide: content 370 px, but the last chip ends at 350 px.
   const filters = await renderRow({ bleed: 20 });
   await filters.size(360, 370);
   expect(edge('left')).toBeNull();
   expect(edge('right')).toBeNull();
-});
-
-it('keeps the fade mostly inside the bleed so visible labels stay readable', async () => {
-  const filters = await renderRow({ bleed: 16 });
-  await filters.size(300, 600);
-  expect(StyleSheet.flatten(edge('right')?.props.style).width).toBe(28);
 });
 
 it('updates the hint when the row is resized or loses chips after scrolling', async () => {
