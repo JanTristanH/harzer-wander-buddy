@@ -25,6 +25,8 @@ export function useChosenTheme(): Theme {
     if (Platform.OS !== 'web') return;
     const page = document.documentElement.style;
     page.colorScheme = theme.scheme;
+    // The static page waited for this, see app/+html.tsx.
+    if (theme.scheme === 'dark') delete document.documentElement.dataset.darkStart;
     page.backgroundColor = document.body.style.backgroundColor = theme.buddy.gradient[0];
   }, [theme]);
   return theme;

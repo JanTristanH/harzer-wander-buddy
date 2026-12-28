@@ -181,7 +181,8 @@ Das Onboarding bietet dieselbe Auswahl im Willkommensschritt als drei Kacheln mi
 - Text auf `primary` immer mit `onPrimary` färben, nie mit festem Weiß. Jeder `Text` braucht eine Farbe, sonst ist er schwarz.
 - Auf Fotos und Verläufen gilt in beiden Designs `OnImage`. Abzeichen, Marker und Illustrationen haben feste Farben.
 - Karten mit Route und kleine Kartenausschnitte bleiben hell, damit Route und Legende erkennbar sind. Google Maps, Web- und Offline-Karten sind immer hell. Nur die große Apple-Karte wird dunkel.
-- Der Startbildschirm ist immer hell, unabhängig von System und Auswahl.
+- Der Startbildschirm ist immer hell, unabhängig von System und Auswahl, mit dunklen Symbolen in der Statusleiste.
+- Im Web ist das statische HTML hell. Im dunklen Design bleibt es verborgen, bis die App das Design gesetzt hat (`app/app/+html.tsx`).
 - Neue dunkle Werte in die Kontrastprüfung in `app/__tests__/theme.test.tsx` aufnehmen (mindestens 4,5:1 für Text).
 - Statusleiste: `useStatusBarStyle()` verwenden. Schwarze Vollbildansichten setzen `<StatusBar style="light" />`. Helle Karten bis zum oberen Rand brauchen `MapStatusBarScrim`.
 
