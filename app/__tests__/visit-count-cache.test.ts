@@ -195,3 +195,16 @@ describe('profile progress follows the visited flag', () => {
     expect(profile(client)).toMatchObject({ visitedCount: 2, openCount: 2, completionPercent: 50 });
   });
 });
+
+test('visiting a relocated duplicate and rolling back do not change regular progress', () => {
+  const client = newClient();
+  const key = queryKeys.profileOverview(USER);
+  client.setQueryData(key, {
+    stamps: [STAMP, { ...OTHER, number: '01' }],
+    totalCount: 2, visitedCount: 1, openCount: 1, completionPercent: 50,
+  });
+  const rollback = shiftCachedVisitCount(client, USER, OTHER.ID, 1);
+  expect(client.getQueryData(key)).toMatchObject({ visitedCount: 1, completionPercent: 50 });
+  rollback();
+  expect(client.getQueryData(key)).toMatchObject({ visitedCount: 1, completionPercent: 50 });
+});

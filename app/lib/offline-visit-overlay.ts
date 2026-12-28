@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 
 import type { MapData, ProfileOverviewData, Stampbox, StampDetailData, UserProfileOverviewData, VisitStamping } from '@/lib/api';
 import type { OfflineVisit } from '@/lib/offline-visit-queue';
-import { isSpecialStamp, regularStampCounts } from '@/lib/stamp-catalog';
+import { comparisonProgress, updatedStampProgress } from '@/lib/stamp-progress';
 import { useOfflineVisits } from '@/lib/offline-visits';
 
 type Overview = { stamps: Stampbox[]; lastVisited: { stampId: string; visitedAt?: string; stampNumber?: string; stampName: string } | null };
@@ -77,11 +77,8 @@ export function overlayOfflineVisits<T>(data: T | undefined, kind: OverlayKind, 
   if (kind === 'profile') {
     const original = data as unknown as ProfileOverviewData;
     const stamps = original.stamps.map((stamp) => markStamp(stamp, entries, userId));
-    const addedPlaces = regularStampCounts(stamps).visited - regularStampCounts(original.stamps).visited;
-    const visitedCount = Math.min(original.totalCount, original.visitedCount + addedPlaces);
     const stampings = timeline(entries, original.stampings ?? original.latestVisits);
-    return { ...original, stamps, visitedCount, openCount: Math.max(0, original.totalCount - visitedCount),
-      completionPercent: original.totalCount ? Math.round(visitedCount / original.totalCount * 100) : 0,
+    return { ...original, stamps, ...updatedStampProgress(original, stamps),
       stampings, latestVisits: stampings.slice(0, 3),
     } as T;
   }
@@ -90,23 +87,13 @@ export function overlayOfflineVisits<T>(data: T | undefined, kind: OverlayKind, 
     const pending = entries.some((entry) => entry.stamp.ID === comparison.stamp.ID);
     return pending ? { ...comparison, meVisited: true, ...(original.userId === userId ? { userVisited: true } : {}) } : comparison;
   });
-  const stampBuckets = {
-    shared: stampComparisons.filter((item) => item.meVisited && item.userVisited).length,
-    friendOnly: stampComparisons.filter((item) => !item.meVisited && item.userVisited).length,
-    meOnly: stampComparisons.filter((item) => item.meVisited && !item.userVisited).length,
-    neither: stampComparisons.filter((item) => !item.meVisited && !item.userVisited).length,
-  };
+  const { stampBuckets, sharedVisitedCount, totalCount, visitedCount, completionPercent } = comparisonProgress(stampComparisons);
   const own = original.userId === userId;
   const stampings = own ? timeline(entries, original.stampings ?? original.latestVisits) : original.stampings;
-  // Comparison buckets include specials, but progress counts unique regular numbers.
-  const regular = stampComparisons.filter(item => !isSpecialStamp(item.stamp));
-  const distinct = (items: typeof regular) => new Set(items.map(item => Number(item.stamp.number))).size;
-  const total = distinct(regular);
-  const visitedCount = distinct(regular.filter(item => item.userVisited));
-  const sharedVisitedCount = distinct(regular.filter(item => item.meVisited && item.userVisited));
   return { ...original, stampComparisons, stampBuckets, sharedVisitedCount,
-    ...(own ? { stampings, latestVisits: stampings.slice(0, 3), visitedCount: total ? visitedCount : original.visitedCount,
-      completionPercent: total ? Math.round(visitedCount / total * 100) : original.completionPercent } : {}),
+    ...(own ? { stampings, latestVisits: stampings.slice(0, 3),
+      ...(totalCount ? { visitedCount, completionPercent } : {}),
+    } : {}),
   } as T;
 }
 
