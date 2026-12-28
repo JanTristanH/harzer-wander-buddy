@@ -132,7 +132,7 @@ Antworten und Beschwerden gehen an die Betreiberadresse aus `legal-content.js`. 
 
 ## Hinweis für App Review
 
-> User-generated content is limited to profile names, profile pictures and tour names. Names are checked by a server-side word filter before they are saved. Users can pick one of three built-in avatars, which are served from our own files. All other new profile pictures, including pictures imported from Sign in with Apple/Google, are only visible to other users after an administrator has approved them; until then the image file itself is not accessible to other users. Users can report and block other profiles from the profile page ("Melden oder blockieren"). Reports and pending pictures are reviewed at least daily in the in-app admin moderation screen; offending content is removed and the account is restricted within 24 hours.
+> User-generated content is limited to profile names, profile pictures and tour names. Names are checked by a server-side word filter before they are saved. Users can pick one of three built-in avatars, which are served from our own files. All other new profile pictures, including pictures imported from Sign in with Apple/Google, are only visible to other users after an administrator has approved them; until then the image file itself is not accessible to other users. Users can report and block other profiles from the profile page ("Melden oder blockieren"). Reports and pending pictures are reviewed at least daily in the in-app admin moderation screen; we aim to remove offending content and restrict the account within 24 hours.
 
 ## API und Rechte
 
