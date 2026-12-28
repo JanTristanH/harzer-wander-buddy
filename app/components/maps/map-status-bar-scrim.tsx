@@ -1,12 +1,15 @@
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMapScheme } from '@/hooks/use-map-scheme';
 import { useTheme } from '@/hooks/use-theme';
+import type { MapViewChoice } from '@/lib/map-view-preference';
 
-/** Google, offline and web maps stay light; the light status bar symbols of the dark design need a dark ground there. */
-export function MapStatusBarScrim() {
+/** Satellite, terrain and maps kept light need a dark ground for the light status bar symbols of the dark design. */
+export function MapStatusBarScrim({ mapView }: { mapView?: MapViewChoice }) {
   const colors = useTheme();
   const { top } = useSafeAreaInsets();
-  if (colors.scheme !== 'dark') return null;
+  const mapScheme = useMapScheme(mapView);
+  if (colors.scheme !== 'dark' || mapScheme === 'dark') return null;
   return <View pointerEvents="none" style={[styles.scrim, { height: top }]} testID="map-status-bar-scrim" />;
 }
 

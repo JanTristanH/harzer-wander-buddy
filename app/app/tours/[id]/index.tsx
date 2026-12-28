@@ -4,6 +4,7 @@ import { geometry } from '@/lib/map-marker-style';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
 import { BuddyColors, Fonts, Layout, OnImage, Themes, type Theme } from '@/constants/theme';
+import { useMapScheme } from '@/hooks/use-map-scheme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { TourHeader } from '@/components/tour-header';
 import { ROUTE_ORDER_BADGE_COLOR } from '@/components/tour-planner-ui';
@@ -61,7 +62,7 @@ import { StampImage } from '@/components/stamp-image';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { triggerHaptic } from '@/lib/haptics-preferences';
-import { buildTourRouteSegments, derivePoiSequence, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
+import { buildTourRouteSegments, derivePoiSequence, TOUR_ROUTE_COLORS, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
 import { useHikingGroup } from '@/lib/hiking-group';
 import {
   getPreGeneratedMapMarkerFallbackImageSource,
@@ -1074,6 +1075,8 @@ function TourEditor() {
     [livePathEntries, draftPoiIds]
   );
   const routeCoordinates = useMemo(() => routeSegments.flatMap((segment) => segment.coordinates), [routeSegments]);
+  const mapScheme = useMapScheme();
+  const routeColors = TOUR_ROUTE_COLORS[mapScheme];
   const { arrows: routeDirectionArrows, hasSharedSections } =
     useRouteDirectionArrows(routeSegments, arrowLatitudeDelta, routeMapHeight);
   const stopCoordinates = useMemo(
@@ -2428,8 +2431,6 @@ function TourEditor() {
         controlsAtTop
         mapPadding={{ top: 0, right: 0, bottom: sheetHeight, left: 0 }}
         ref={mapRef}
-        // A dark map would swallow the green route.
-        userInterfaceStyle="light"
         initialRegion={routeRegion}
         onMapReady={() => setIsMapReady(true)}
         onPress={(event) => {
@@ -2454,7 +2455,7 @@ function TourEditor() {
         <AppendOnlyMapChildren>
         {routeSegments.map((segment, index) => (
           <Polyline key={`route-${index}`} coordinates={segment.coordinates}
-            strokeColor={TOUR_ROUTE_STYLES[segment.mode].color} strokeWidth={5} />
+            strokeColor={routeColors[segment.mode]} strokeWidth={5} />
         ))}
         {routeDirectionArrows}
 
@@ -2632,23 +2633,23 @@ function TourEditor() {
                   accessibilityLiveRegion="polite"
                   accessibilityRole="progressbar"
                   accessibilityLabel="Route wird aktualisiert"
-                  style={[styles.mapHint, styles.mapHintRow]}>
-                  <ActivityIndicator color={colors.buddy.primary} size="small" />
-                  <Text style={styles.mapHintLabel}>Route wird aktualisiert …</Text>
+                  style={[styles.mapHint, mapScheme === 'dark' && styles.mapHintDark, styles.mapHintRow]}>
+                  <ActivityIndicator color={Themes[mapScheme].buddy.primary} size="small" />
+                  <Text style={[styles.mapHintLabel, mapScheme === 'dark' && styles.mapHintLabelDark]}>Route wird aktualisiert …</Text>
                 </View>
               ) : null}
               {routeSegments.length > 0 ? (
-                <View style={styles.mapHint}>
+                <View style={[styles.mapHint, mapScheme === 'dark' && styles.mapHintDark]}>
                   {(['walk', 'drive'] as const).filter((mode) => routeSegments.some((segment) => segment.mode === mode)).map((mode) => (
                     <View key={mode} style={styles.mapHintRow}>
-                      <Feather name="arrow-right" color={TOUR_ROUTE_STYLES[mode].color} size={16} />
-                      <Text style={styles.mapHintLabel}>{TOUR_ROUTE_STYLES[mode].label}</Text>
+                      <Feather name="arrow-right" color={routeColors[mode]} size={16} />
+                      <Text style={[styles.mapHintLabel, mapScheme === 'dark' && styles.mapHintLabelDark]}>{TOUR_ROUTE_STYLES[mode].label}</Text>
                     </View>
                   ))}
                   {hasSharedSections ? (
                     <View style={styles.mapHintRow}>
-                      <Feather name="repeat" color={BuddyColors.body} size={14} />
-                      <Text style={styles.mapHintLabel}>Hin und zurück</Text>
+                      <Feather name="repeat" color={Themes[mapScheme].buddy.body} size={14} />
+                      <Text style={[styles.mapHintLabel, mapScheme === 'dark' && styles.mapHintLabelDark]}>Hin und zurück</Text>
                     </View>
                   ) : null}
                 </View>
@@ -3009,10 +3010,12 @@ const useStyles = themedStyles((colors) => ({
   mapControls: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   // The web attribution sits below the search field.
   mapHints: { flexShrink: 1, alignItems: 'flex-start', gap: 6, marginTop: Platform.OS === 'web' ? 44 : 0 },
-  // Belongs to the map, which is light in both designs, like the route colors it explains.
+  // Follows the map like the route colors it explains; the map can stay light in the dark design.
   mapHint: { ...floating(Themes.light), borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, gap: 4 },
+  mapHintDark: { backgroundColor: Themes.dark.fill('#ffffff') },
   mapHintRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   mapHintLabel: { color: BuddyColors.body, fontSize: 12, fontWeight: '600' },
+  mapHintLabelDark: { color: Themes.dark.buddy.body },
   zoomControls: { ...floating(colors), borderRadius: 24 },
   zoomButton: { width: Layout.touchTarget, height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
 

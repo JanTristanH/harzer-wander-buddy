@@ -1,6 +1,9 @@
 import { act, render } from '@testing-library/react-native';
 import React from 'react';
+import { Platform } from 'react-native';
 
+import { Themes } from '@/constants/theme';
+import { ThemeContext } from '@/hooks/use-theme';
 import { loadWebMaplibre } from '@/lib/load-web-maplibre';
 import { setMapStylePreference } from '@/lib/map-style-preferences';
 import MapView, { Marker } from '@/components/maps/map-primitives.web';
@@ -296,9 +299,45 @@ describe('web map primitives', () => {
     await act(async () => { await setMapStylePreference('standard'); });
   });
 
+  it('follows the dark design with the readable dark style and returns to the light one', async () => {
+    const web = jest.replaceProperty(Platform, 'OS', 'web');
+    const basemapIn = (theme: typeof Themes.light) => <ThemeContext.Provider value={theme}><MapView /></ThemeContext.Provider>;
+    const layerProps = () => {
+      const { children } = mockMapContainer.mock.lastCall![0] as { children: React.ReactNode };
+      return React.Children.toArray(children).find(child => React.isValidElement(child) && typeof child.type === 'function' &&
+        child.type.name === 'OpenFreeMapLayer') as React.ReactElement<{ styleId: string; scheme: string }>;
+    };
+    const setStyle = jest.fn();
+    mockMaplibreGL.mockImplementationOnce(() => ({ addTo: jest.fn(() => ({ remove: jest.fn(), getMaplibreMap: () => ({ setStyle }) })) }));
+    await setMapStylePreference('standard');
+    const view = await render(basemapIn(Themes.dark));
+    expect((mockMapContainer.mock.lastCall![0] as { className: string }).className).toContain('hwb-map-dark');
+    const layer = await render(layerProps());
+    await act(async () => {});
+    expect(mockMaplibreGL).toHaveBeenLastCalledWith(expect.objectContaining({ style: 'https://tiles.openfreemap.org/styles/fiord' }));
+    const [url, { transformStyle }] = setStyle.mock.lastCall!;
+    expect(url).toBe('https://tiles.openfreemap.org/styles/fiord');
+    const path = { id: 'highway_path', type: 'line', source: 'map', 'source-layer': 'transportation', paint: { 'line-color': '#456' } };
+    const water = { id: 'water', type: 'fill', source: 'map', 'source-layer': 'water', paint: { 'fill-color': '#38435C' } };
+    const { layers } = transformStyle(undefined, { version: 8, sources: {}, layers: [path, water] });
+    expect(layers[0].paint['line-color']).not.toBe('#456');
+    expect(layers[1]).toBe(water);
+
+    await view.rerender(basemapIn(Themes.light));
+    await layer.rerender(layerProps());
+    expect(setStyle).toHaveBeenLastCalledWith('https://tiles.openfreemap.org/styles/liberty', expect.anything());
+
+    // „Hell“ is a light map by name.
+    await act(async () => { await setMapStylePreference('light'); });
+    await view.rerender(basemapIn(Themes.dark));
+    expect(layerProps().props.scheme).toBe('light');
+    await act(async () => { await setMapStylePreference('standard'); });
+    web.restore();
+  });
+
   it('moves the credits above whatever covers the map bottom and back', async () => {
     const values = new Map<string, string>();
-    const container = { style: {
+    const container = { classList: { toggle: jest.fn() }, style: {
       setProperty: (name: string, value: string) => values.set(name, value),
       removeProperty: (name: string) => values.delete(name),
     } };

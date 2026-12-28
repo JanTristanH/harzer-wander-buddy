@@ -1,5 +1,7 @@
 import { showMessage } from '@/lib/confirm-action';
+import { useMapScheme } from '@/hooks/use-map-scheme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
+import { nativeMapStyleProps } from '@/lib/native-map-style';
 import Feather from '@expo/vector-icons/Feather';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useQueryClient } from '@tanstack/react-query';
@@ -210,6 +212,7 @@ function hasMeaningfulStampChange(current: Stampbox, nextPayload: Parameters<typ
 
 export default function AdminStampEditorScreen() {
   const colors = useTheme();
+  const mapScheme = useMapScheme();
   const styles = useStyles();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
@@ -795,6 +798,7 @@ export default function AdminStampEditorScreen() {
 
                 <View style={styles.mapCard}>
                   <MapView
+                    {...nativeMapStyleProps(mapScheme)}
                     initialRegion={mapRegion}
                     onPress={handleMapPress}
                     ref={mapRef}

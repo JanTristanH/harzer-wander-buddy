@@ -2,8 +2,9 @@ import React, { useMemo } from 'react';
 import { Platform } from 'react-native';
 
 import { Polyline } from '@/components/maps/map-primitives';
+import { useMapScheme } from '@/hooks/use-map-scheme';
 import {
-  buildRouteDirectionArrows, DIRECTION_ARROW_STROKES, findSharedRouteSections, TOUR_ROUTE_STYLES,
+  buildRouteDirectionArrows, DIRECTION_ARROW_STROKES, findSharedRouteSections, TOUR_ROUTE_COLORS,
   type TourRouteSegment,
 } from '@/lib/tour-route';
 
@@ -27,6 +28,7 @@ let routeVersion = 0;
  * use new keys to keep arrows above a leg that was added later.
  */
 export function useRouteDirectionArrows(segments: TourRouteSegment[], latitudeDelta: number, mapHeight: number) {
+  const colors = TOUR_ROUTE_COLORS[useMapScheme()];
   const { version, hasSharedSections } = useMemo(
     () => ({ version: ++routeVersion, hasSharedSections: findSharedRouteSections(segments).length > 0 }),
     [segments]
@@ -39,12 +41,12 @@ export function useRouteDirectionArrows(segments: TourRouteSegment[], latitudeDe
         const key = `direction-${webVersion}${segmentIndex}-${arrowIndex}`;
         return [
           <Polyline key={`${key}-outline`} coordinates={coordinates} zIndex={1} {...raise}
-            strokeColor="#ffffff" strokeWidth={DIRECTION_ARROW_STROKES.outline} />,
+            strokeColor={colors.arrowEdge} strokeWidth={DIRECTION_ARROW_STROKES.outline} />,
           <Polyline key={key} coordinates={coordinates} zIndex={2} {...raise}
-            strokeColor={TOUR_ROUTE_STYLES[segments[segmentIndex].mode].color} strokeWidth={DIRECTION_ARROW_STROKES.color} />,
+            strokeColor={colors[segments[segmentIndex].mode]} strokeWidth={DIRECTION_ARROW_STROKES.color} />,
         ];
       })
     );
-  }, [segments, version, latitudeDelta, mapHeight]);
+  }, [segments, version, latitudeDelta, mapHeight, colors]);
   return { arrows, hasSharedSections };
 }
