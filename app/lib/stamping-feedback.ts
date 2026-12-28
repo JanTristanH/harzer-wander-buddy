@@ -18,7 +18,14 @@ export type ConfirmedStamping = {
   visitIds: string[];
   eventId?: string;
   friendVisitCount?: number;
+  /** The saved visits were already reported elsewhere, so only new badges are news. */
+  badgesOnly?: boolean;
 };
+
+// Visits a view already celebrated itself. The host then only adds new badges.
+const celebratedVisitIds = new Set<string>();
+export function markVisitCelebrated(visitId: string) { celebratedVisitIds.add(visitId); }
+export function isVisitCelebrated(visitId: string) { return celebratedVisitIds.has(visitId); }
 
 const listeners = new Set<(event: ConfirmedStamping) => void>();
 export function subscribeStampingSuccess(listener: (event: ConfirmedStamping) => void) {

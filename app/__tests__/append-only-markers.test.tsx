@@ -11,35 +11,35 @@ const pins = (ids: string, selected?: string) =>
 afterEach(() => jest.restoreAllMocks());
 
 // iOS crashes when a marker mounted before others is removed again.
-it('adds new and reselected markers behind the mounted ones', () => {
-  const { result, rerender } = renderHook(
+it('adds new and reselected markers behind the mounted ones', async () => {
+  const { result, rerender } = await renderHook(
     ({ markers }: { markers: ReturnType<typeof pins> }) => useAppendOnlyMarkers(markers).map(({ key }) => key).join(''),
     { initialProps: { markers: pins('abc') } }
   );
   expect(result.current).toBe('abc');
 
-  rerender({ markers: pins('abc', 'a') });
+  await rerender({ markers: pins('abc', 'a') });
   expect(result.current).toBe('bca');
 
   // The map window adds x and drops b while a stays selected.
-  rerender({ markers: pins('axc', 'a') });
+  await rerender({ markers: pins('axc', 'a') });
   expect(result.current).toBe('cax');
 
-  rerender({ markers: pins('axc') });
+  await rerender({ markers: pins('axc') });
   expect(result.current).toBe('cxa');
 });
 
-it('keeps the given order on Android', () => {
+it('keeps the given order on Android', async () => {
   jest.replaceProperty(Platform, 'OS', 'android');
-  const { result, rerender } = renderHook(
+  const { result, rerender } = await renderHook(
     ({ markers }: { markers: ReturnType<typeof pins> }) => useAppendOnlyMarkers(markers).map(({ key }) => key).join(''),
     { initialProps: { markers: pins('abc') } }
   );
-  rerender({ markers: pins('xabc', 'a') });
+  await rerender({ markers: pins('xabc', 'a') });
   expect(result.current).toBe('xabc');
 });
 
-it('keeps one order across routes, arrows and markers of a tour map', () => {
+it('keeps one order across routes, arrows and markers of a tour map', async () => {
   const Item = ({ name }: { name: string; accessibilityState?: { selected: boolean } }) => <Text>{name}</Text>;
   const map = (arrows: string[], selected?: string) => (
     <AppendOnlyMapChildren>
@@ -49,15 +49,15 @@ it('keeps one order across routes, arrows and markers of a tour map', () => {
       {selected ? <Item name="place" /> : null}
     </AppendOnlyMapChildren>
   );
-  const view = render(map(['arrow1']));
+  const view = await render(map(['arrow1']));
   const names = () => view.getAllByText(/./).map(({ props }) => props.children).join(' ');
   expect(names()).toBe('route arrow1 stop1 stop2');
 
   // Zooming in adds arrows, selecting recreates the stop.
-  view.rerender(map(['arrow1', 'arrow2']));
+  await view.rerender(map(['arrow1', 'arrow2']));
   expect(names()).toBe('route arrow1 stop1 stop2 arrow2');
-  view.rerender(map(['arrow1', 'arrow2'], 'stop1'));
+  await view.rerender(map(['arrow1', 'arrow2'], 'stop1'));
   expect(names()).toBe('route arrow1 stop2 arrow2 stop1 place');
-  view.rerender(map(['arrow1']));
+  await view.rerender(map(['arrow1']));
   expect(names()).toBe('route arrow1 stop2 stop1');
 });

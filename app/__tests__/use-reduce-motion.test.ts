@@ -13,13 +13,17 @@ describe('system reduced-motion preference', () => {
       change = listener;
       return { remove };
     });
-    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
-    const { result, unmount } = renderHook(useReduceMotion);
+    let resolveRead: (value: boolean) => void = () => {};
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockReturnValue(new Promise((resolve) => {
+      resolveRead = resolve;
+    }));
+    const { result, unmount } = await renderHook(useReduceMotion);
     expect(result.current).toBe(true);
+    await act(async () => resolveRead(false));
     await waitFor(() => expect(result.current).toBe(false));
-    act(() => change(true));
+    await act(() => change(true));
     expect(result.current).toBe(true);
-    unmount();
+    await unmount();
     expect(remove).toHaveBeenCalled();
   });
 
@@ -33,8 +37,8 @@ describe('system reduced-motion preference', () => {
     jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockReturnValue(new Promise((resolve) => {
       resolveRead = resolve;
     }));
-    const { result } = renderHook(useReduceMotion);
-    act(() => change(true));
+    const { result } = await renderHook(useReduceMotion);
+    await act(() => change(true));
     await act(async () => resolveRead(false));
     expect(result.current).toBe(true);
   });

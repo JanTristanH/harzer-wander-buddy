@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, type ViewProps } from 'react-native';
+import { View, type ViewProps, type ViewInstance } from 'react-native';
 
 export type LatLng = {
   latitude: number;
@@ -21,15 +21,15 @@ type MapViewProps = ViewProps & {
   children?: React.ReactNode;
 };
 
-const MapView = React.forwardRef<View, MapViewProps>(function MapView(props, ref) {
+const MapView = React.forwardRef<ViewInstance, MapViewProps>(function MapView(props, ref) {
   return <View ref={ref} {...props} />;
 });
 
-export const Marker = React.forwardRef<View, ViewProps>(function Marker(props, ref) {
+export const Marker = React.forwardRef<ViewInstance, ViewProps>(function Marker(props, ref) {
   return <View ref={ref} {...props} />;
 });
 
-export const Polyline = React.forwardRef<View, ViewProps>(function Polyline(props, ref) {
+export const Polyline = React.forwardRef<ViewInstance, ViewProps>(function Polyline(props, ref) {
   return <View ref={ref} {...props} />;
 });
 

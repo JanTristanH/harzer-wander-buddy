@@ -3,8 +3,8 @@ import React from 'react';
 
 import StampsScreen from '@/app/(tabs)/index';
 import { triggerHaptic } from '@/lib/haptics-preferences';
-jest.mock('@react-navigation/native', () => ({
-  ...jest.requireActual('@react-navigation/native'),
+jest.mock('expo-router/react-navigation', () => ({
+  ...jest.requireActual('expo-router/react-navigation'),
   // Focus = mounted, blur = unmounted; the screens render without a navigator.
   useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(effect, [effect]),
   useScrollToTop: jest.fn(),
@@ -60,47 +60,47 @@ describe('Main list selection', () => {
   });
 
   it('distinguishes a filtered result from an empty visit history and resets all filters', async () => {
-    render(<StampsScreen />);
-    fireEvent.press(screen.getByText('Besucht'));
+    await render(<StampsScreen />);
+    await fireEvent.press(screen.getByText('Besucht'));
     expect(screen.getByText('Noch keine Stempelstellen besucht')).toBeTruthy();
-    fireEvent.changeText(screen.getByPlaceholderText('Suche nach Nummer oder Ort'), 'xyz');
-    fireEvent.press(screen.getByText('Sonderstempel'));
-    fireEvent.press(screen.getByText('Abzeichenrelevant'));
+    await fireEvent.changeText(screen.getByPlaceholderText('Suche nach Nummer oder Ort'), 'xyz');
+    await fireEvent.press(screen.getByText('Sonderstempel'));
+    await fireEvent.press(screen.getByText('Abzeichenrelevant'));
     expect(screen.getByText('Keine passenden Stempelstellen')).toBeTruthy();
-    fireEvent.press(screen.getByText('Suche und Filter zurücksetzen'));
+    await fireEvent.press(screen.getByText('Suche und Filter zurücksetzen'));
     expect(await screen.findByTestId('stamp-list-item-brocken')).toBeTruthy();
     expect(screen.queryByText('Abzeichenrelevant')).toBeNull();
     expect(screen.queryByText('Suche und Filter zurücksetzen')).toBeNull();
   });
 
   it('keeps selection while searching for and selecting other stamps', async () => {
-    render(<StampsScreen />);
+    await render(<StampsScreen />);
     const search = screen.getByPlaceholderText('Suche nach Nummer oder Ort');
-    fireEvent(screen.getByTestId('stamp-list-item-brocken'), 'longPress');
+    await fireEvent(screen.getByTestId('stamp-list-item-brocken'), 'longPress');
     expect(screen.getByText('1 ausgewählt')).toBeTruthy();
 
-    fireEvent.changeText(search, 'Torfhaus');
+    await fireEvent.changeText(search, 'Torfhaus');
     expect(screen.getByText('1 ausgewählt')).toBeTruthy();
     expect(screen.queryByTestId('stamp-list-item-brocken')).toBeNull();
-    fireEvent.press(screen.getByTestId('stamp-list-item-torfhaus'));
+    await fireEvent.press(screen.getByTestId('stamp-list-item-torfhaus'));
     expect(screen.getByText('2 ausgewählt')).toBeTruthy();
 
-    fireEvent.changeText(search, 'kein Treffer');
+    await fireEvent.changeText(search, 'kein Treffer');
     expect(screen.getByText('2 ausgewählt')).toBeTruthy();
-    fireEvent.changeText(search, '');
+    await fireEvent.changeText(search, '');
     expect(screen.getByTestId('stamp-list-item-brocken')).toBeChecked();
     expect(screen.getByTestId('stamp-list-item-torfhaus')).toBeChecked();
-    fireEvent.press(screen.getByTestId('stamp-list-item-brocken'));
+    await fireEvent.press(screen.getByTestId('stamp-list-item-brocken'));
     expect(screen.getByText('1 ausgewählt')).toBeTruthy();
     expect(triggerHaptic).toHaveBeenCalledTimes(3);
     expect(triggerHaptic).toHaveBeenLastCalledWith('selectionChange');
     // Let the initial location permission request settle.
     await screen.findByText('1 ausgewählt');
-    fireEvent.press(screen.getByTestId('stamp-list-item-torfhaus'));
+    await fireEvent.press(screen.getByTestId('stamp-list-item-torfhaus'));
     expect(screen.queryByTestId('stamp-selection-toolbar')).toBeNull();
     expect(screen.getByTestId('stamp-list-item-torfhaus').props.accessibilityRole).toBe('button');
 
-    fireEvent(screen.getByTestId('stamp-list-item-brocken'), 'longPress');
+    await fireEvent(screen.getByTestId('stamp-list-item-brocken'), 'longPress');
     expect(screen.getByText('1 ausgewählt')).toBeTruthy();
     expect(screen.getByTestId('stamp-list-item-brocken')).toBeChecked();
     expect(screen.getByTestId('stamp-list-item-torfhaus')).not.toBeChecked();

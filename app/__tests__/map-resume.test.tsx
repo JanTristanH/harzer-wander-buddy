@@ -30,12 +30,12 @@ const signIn = (id: string | null) => {
   mockAuth = { isLoading: false, isAuthenticated: id !== null, currentUserProfile: id ? { id } : null };
 };
 
-function startApp() {
+async function startApp() {
   mockSegments = [];
-  const view = render(<MapResumeTracker />);
+  const view = await render(<MapResumeTracker />);
   return {
-    open(...segments: string[]) { mockSegments = segments; view.rerender(<MapResumeTracker />); },
-    async kill() { await act(async () => { await mockResume.saveMapResume(); }); view.unmount(); restartApp(); },
+    async open(...segments: string[]) { mockSegments = segments; await view.rerender(<MapResumeTracker />); },
+    async kill() { await act(async () => { await mockResume.saveMapResume(); }); await view.unmount(); restartApp(); },
   };
 }
 
@@ -49,8 +49,8 @@ beforeEach(async () => {
 afterEach(() => jest.restoreAllMocks());
 
 async function leaveOnMap() {
-  const app = startApp();
-  app.open('(tabs)', 'map');
+  const app = await startApp();
+  await app.open('(tabs)', 'map');
   mockResume.rememberMapRegion(BROCKEN);
   await app.kill();
 }
@@ -77,11 +77,11 @@ test.each([[24 * HOUR - 1, true], [24 * HOUR, false], [-1, false]])(
 
 test('the 24 hours count from leaving the app', async () => {
   const listener = jest.spyOn(AppState, 'addEventListener');
-  const app = startApp();
-  app.open('(tabs)', 'map');
+  const app = await startApp();
+  await app.open('(tabs)', 'map');
   mockResume.rememberMapRegion(BROCKEN);
   now.mockReturnValue(1_010 * HOUR);
-  act(() => listener.mock.calls[0][1]('background'));
+  await act(() => listener.mock.calls[0][1]('background'));
   await app.kill();
   now.mockReturnValue(1_030 * HOUR);
   expect(await mockResume.resumeMapRegion('anna')).toBe(true);
@@ -89,10 +89,10 @@ test('the 24 hours count from leaving the app', async () => {
 
 test.each([[['(tabs)']], [['(tabs)', 'tours']], [['stamps', '[id]']], [['auth', 'callback']]])(
   'starts normally when %j was open last', async (segments) => {
-    const app = startApp();
-    app.open('(tabs)', 'map');
+    const app = await startApp();
+    await app.open('(tabs)', 'map');
     mockResume.rememberMapRegion(BROCKEN);
-    app.open(...segments);
+    await app.open(...segments);
     // A camera animation may still settle behind the new screen.
     mockResume.rememberMapRegion(BROCKEN);
     await app.kill();
@@ -102,8 +102,8 @@ test.each([[['(tabs)']], [['(tabs)', 'tours']], [['stamps', '[id]']], [['auth', 
 
 test('a start on another screen discards the stored map', async () => {
   await leaveOnMap();
-  const app = startApp();
-  app.open('stamps', '[id]');
+  const app = await startApp();
+  await app.open('stamps', '[id]');
   await app.kill();
   expect(await mockResume.resumeMapRegion('anna')).toBe(false);
 });
@@ -114,11 +114,11 @@ test('another account never gets the region, neither after a restart nor in memo
   expect(mockResume.getLastMapRegion()).toBeNull();
 
   restartApp();
-  const app = startApp();
-  app.open('(tabs)', 'map');
+  const app = await startApp();
+  await app.open('(tabs)', 'map');
   mockResume.rememberMapRegion(BROCKEN);
   signIn(null);
-  app.open('(tabs)', 'map');
+  await app.open('(tabs)', 'map');
   expect(mockResume.getLastMapRegion()).toBeNull();
   await app.kill();
   expect(await AsyncStorage.getAllKeys()).toEqual([]);
@@ -134,16 +134,16 @@ test('ignores damaged records', async () => {
 
 test('redirecting to the start route after logout cannot restore the previous map', async () => {
   await leaveOnMap();
-  const app = startApp();
-  app.open('auth', 'logout');
-  app.open();
+  const app = await startApp();
+  await app.open('auth', 'logout');
+  await app.open();
   expect(await mockResume.resumeMapRegion('anna')).toBe(false);
   expect(mockResume.getLastMapRegion()).toBeNull();
 });
 
 test.each(['account switch', 'navigation'])('discards a delayed map read after %s', async (change) => {
   await leaveOnMap();
-  const app = startApp();
+  const app = await startApp();
   const stored = await AsyncStorage.getItem('@hwb:map-resume');
   let finishRead!: (value: string | null) => void;
   const delayed = new Promise<string | null>(resolve => { finishRead = resolve; });
@@ -152,9 +152,9 @@ test.each(['account switch', 'navigation'])('discards a delayed map read after %
   await Promise.resolve();
   if (change === 'account switch') {
     signIn('ben');
-    app.open();
+    await app.open();
   } else {
-    app.open('stamps', '[id]');
+    await app.open('stamps', '[id]');
   }
   finishRead(stored);
   expect(await resume).toBe(false);

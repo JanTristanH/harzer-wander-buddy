@@ -11,6 +11,9 @@ wechseln beim Auswählen ihren Platz. Separate Sortierpfeile entfallen. Titel un
 wählbar. Eine leere Auswahl und „Kein Titel“ sind erlaubt; es wird nichts
 automatisch durch den höchsten Rang ersetzt. „Wanderer“ ist ein frei wählbarer
 Basistitel. Fremde Profile zeigen ausschließlich die aktive Auswahl ihres Besitzers.
+Ein Abzeichen aus einem fremden Profil öffnet eine eigene Ansicht: was die Person dafür
+gesammelt hat (die Voraussetzung, ohne Besuche, Fortschritt oder Datum) und getrennt davon der
+eigene Stand.
 
 | Abzeichen | Voraussetzung | Rahmen | Personentitel |
 | --- | --- | --- | --- |

@@ -1,16 +1,19 @@
-import { AppColors, Layout } from '@/constants/theme';
+import { Layout } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import React, { forwardRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
+import { Platform, Pressable, TextInput, type TextInputProps, View, type TextInputInstance } from 'react-native';
 
 type ClearableSearchInputProps = TextInputProps & {
   /** Inputs outside an existing horizontal search shell keep their natural width. */
   standalone?: boolean;
 };
 
-export const ClearableSearchInput = forwardRef<TextInput, ClearableSearchInputProps>(
+export const ClearableSearchInput = forwardRef<TextInputInstance, ClearableSearchInputProps>(
   function ClearableSearchInput({ standalone = false, style, value, onChangeText, editable, onFocus, onBlur, ...props }, ref) {
-    const input = React.useRef<TextInput>(null);
+    const styles = useStyles();
+    const { app } = useTheme();
+    const input = React.useRef<TextInputInstance>(null);
     React.useImperativeHandle(ref, () => input.current!);
     const [focused, setFocused] = useState(false);
     const canClear = Boolean(value?.length) && editable !== false && Boolean(onChangeText);
@@ -37,7 +40,7 @@ export const ClearableSearchInput = forwardRef<TextInput, ClearableSearchInputPr
               input.current?.focus();
             }}
             style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}>
-            <Feather color={AppColors.textMuted} name="x" size={18} />
+            <Feather color={app.textMuted} name="x" size={18} />
           </Pressable>
         ) : null}
       </View>
@@ -45,7 +48,7 @@ export const ClearableSearchInput = forwardRef<TextInput, ClearableSearchInputPr
   }
 );
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ app }) => ({
   container: {
     flex: 1,
     minWidth: 0,
@@ -55,7 +58,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   focused: {
-    outlineColor: AppColors.primary,
+    outlineColor: app.primary,
     outlineWidth: 2,
     outlineStyle: 'solid',
     borderRadius: 4,
@@ -68,10 +71,11 @@ const styles = StyleSheet.create({
     paddingRight: Layout.touchTarget,
   },
   clearButton: {
-    position: 'absolute',
-    right: 0,
-    top: '50%',
-    marginTop: -Layout.touchTarget / 2,
+    // Centered by the row and without taking up space: `top: '50%'` landed too low in short fields.
+    alignSelf: 'center',
+    flexShrink: 0,
+    marginLeft: -Layout.touchTarget,
+    marginVertical: -Layout.touchTarget / 2,
     height: Layout.touchTarget,
     width: Layout.touchTarget,
     minHeight: Layout.touchTarget,
@@ -81,4 +85,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.55,
   },
-});
+}));

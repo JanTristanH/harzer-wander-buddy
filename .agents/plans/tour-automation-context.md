@@ -30,8 +30,8 @@ Der aktuelle Stand von `origin/develop` (`e1737a5`) wurde integriert.
 - Backend: `srv/tour-automation.js`, `srv/tour-preview.js`, Änderungen in
   `hwb-service.js`, `hwb-service.cds`, `db/schema.cds` und API-Dokumentation.
 - Backend optimiert innerhalb des vorhandenen Wegegraphen, zweier Startparkplätze
-  und der gewählten Segmenttiefe. Grenze: 100.000 Suchzustände pro Startparkplatz;
-  `searchLimited` wird angezeigt. App verwendet maximal 16 Segmente.
+  und der gewählten Segmenttiefe. Grenze: 2.000 Teilrunden je Etappe und Startparkplatz (100 mit Autofahrten);
+  `searchLimited` wird angezeigt. App verwendet maximal 24 Segmente.
 - Rückgabe entspricht Touren: sortierte `travelTime_ID`-/`rank`-Links mit
   eingebettetem `travelTime`, Geometrie und Metriken. Das ist eine Änderung des
   bisherigen Rückgabevertrags von `calculateHikingRoute`.

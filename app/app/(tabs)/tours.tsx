@@ -1,9 +1,13 @@
+import { useDuoTabs } from '@/hooks/use-duo-tabs';
+import { useSteadyConnectivity } from '@/lib/connectivity';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import Feather from '@expo/vector-icons/Feather';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useScrollToTop } from '@react-navigation/native';
+import { webKeyDown } from '@/lib/web-key-down';
+import { useScrollToTop } from 'expo-router/react-navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -19,6 +23,8 @@ import {
   useWindowDimensions,
   View,
   type LayoutChangeEvent,
+  type ScrollViewInstance,
+  type ViewInstance,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -31,6 +37,7 @@ import Svg, { Circle, Polyline } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getTourCreator, normalizeUserId } from '@/lib/tour-creator';
+import { formatTourElevation } from '@/lib/tour-elevation';
 import { TourCreatorName } from '@/components/tour-creator-name';
 import { TourFilterChips } from '@/components/tour-filter-chips';
 import { TourThumbnail } from '@/components/tour-planner-ui';
@@ -41,7 +48,8 @@ import { EmptyState } from '@/components/empty-state';
 import { FriendAvatar } from '@/components/friends-list';
 import { SwipePagerPages, usePagerChipStyles, useSwipePager } from '@/components/swipe-pager';
 import { BuddyBackdrop, GrainOverlay, PageButton } from '@/components/page-shell';
-import { AppColors, BuddyColors, Layout, Radii } from '@/constants/theme';
+import { AppColors, Layout, Radii } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { GroupSelector } from '@/components/group-selector';
 import { SkeletonBlock } from '@/components/skeleton';
@@ -59,6 +67,7 @@ import {
 } from '@/lib/offline-write';
 import { getFloatingActionBottomOffset } from '@/lib/tab-bar-layout';
 import { headerNeedsSurface, pagerHeaderShift } from '@/lib/pager-header';
+import { showMessage } from '@/lib/confirm-action';
 import { useCreateTourMutation, useToursOverviewQuery, usePointsOfInterestQuery } from '@/lib/queries';
 
 type FilterKey = 'mine' | 'buddy' | 'all';
@@ -96,13 +105,15 @@ function TourFilterPill({
   onKeyDown: (event: KeyboardEvent) => void;
   onLayout: (event: LayoutChangeEvent) => void;
   onPress: () => void;
-  pillRef: (element: View | null) => void;
+  pillRef: (element: ViewInstance | null) => void;
   position: SharedValue<number>;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   // The green fill follows the finger, so the active filter moves with the swipe.
   const { fill, label: text } = usePagerChipStyles(position, index, {
-    active: AppColors.background,
-    inactive: '#526452',
+    active: colors.app.background,
+    inactive: colors.ink('#526452'),
   });
 
   return (
@@ -115,7 +126,7 @@ function TourFilterPill({
       aria-controls={`tours-panel-${filterKey}`}
       aria-selected={active}
       // One tab stop for the whole filter row; the arrow keys move between the filters.
-      {...(Platform.OS === 'web' ? { onKeyDown } : {})}
+      {...(Platform.OS === 'web' ? { onKeyDown: webKeyDown(onKeyDown) } : {})}
       tabIndex={Platform.OS === 'web' ? (active ? 0 : -1) : undefined}
       onLayout={onLayout}
       onPress={onPress}
@@ -150,6 +161,8 @@ function TourFilterList({
   renderItem: (item: ToursPageItem) => React.ReactElement;
   testID: string;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
       offset.set(event.contentOffset.y);
@@ -164,14 +177,14 @@ function TourFilterList({
       contentContainerStyle={[styles.listContent, { paddingTop: contentInset }]}
       data={items}
       keyExtractor={(item) => item.key}
-      ListFooterComponent={footer}
+      ListFooterComponent={footer ?? undefined}
       onScroll={onScroll}
       refreshControl={
         <RefreshControl
           onRefresh={onRefresh}
           progressViewOffset={contentInset}
           refreshing={refreshing}
-          tintColor={AppColors.primary}
+          tintColor={colors.app.primary}
         />
       }
       renderItem={({ item }) => renderItem(item)}
@@ -213,14 +226,6 @@ function formatDuration(durationSeconds: number | null) {
   return `${hours}:${String(minutes).padStart(2, '0')} h`;
 }
 
-function formatElevation(value: number | null) {
-  if (value === null || !Number.isFinite(value)) {
-    return '-- m';
-  }
-
-  return `${Math.round(value)} m`;
-}
-
 export function TourCard({
   groupActive,
   item,
@@ -232,7 +237,10 @@ export function TourCard({
   onPress: () => void;
   normalizedCurrentUserId: string | null;
 }) {
-  const creator = getTourCreator(item, normalizedCurrentUserId);
+  const colors = useTheme();
+  const styles = useStyles();
+  const { currentUserProfile } = useAuth();
+  const creator = getTourCreator(item, normalizedCurrentUserId, currentUserProfile);
 
   return (
     <View style={styles.card}>
@@ -249,7 +257,7 @@ export function TourCard({
         <View pointerEvents="box-none" style={{ flex: 1, gap: 5 }}>
           <View pointerEvents="none" style={styles.cardHeaderRow}>
             <Text numberOfLines={1} style={styles.cardTitle}>{item.name}</Text>
-            <Feather color="#8b957f" name="chevron-right" size={18} style={styles.cardChevronIcon} />
+            <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} style={styles.cardChevronIcon} />
           </View>
           <View pointerEvents="none" style={{ gap: 5 }}>
             <Text style={styles.cardMeta}>
@@ -261,10 +269,10 @@ export function TourCard({
               </Text>
             ) : null}
           </View>
-          <View pointerEvents={creator.href ? 'box-none' : 'none'} style={styles.cardCreatorRow}>
-            <View pointerEvents="none" aria-hidden>
+          <View pointerEvents="none" style={styles.cardCreatorRow}>
+            <View aria-hidden>
               <FriendAvatar
-                image={item.createdByPicture}
+                image={creator.picture}
                 name={creator.name}
                 index={0}
                 size={20}
@@ -272,7 +280,7 @@ export function TourCard({
                 testID="tour-card-creator-avatar"
               />
             </View>
-            <TourCreatorName creator={creator} style={styles.cardCreatorText} />
+            <TourCreatorName creator={creator} linked={false} style={styles.cardCreatorText} />
           </View>
           <View pointerEvents="none">
             <Text style={styles.cardMeta}>
@@ -283,7 +291,7 @@ export function TourCard({
       </View>
       <View pointerEvents="none" style={styles.cardFooterRow}>
         <Text style={styles.cardFooterText}>
-          {`↑${formatElevation(item.totalElevationGain)} • ↓${formatElevation(item.totalElevationLoss)}`}
+          {formatTourElevation(item)}
         </Text>
         <Text style={styles.cardFooterDate}>
           {item.createdAt ? new Date(item.createdAt).toLocaleDateString('de-DE') : ''}
@@ -294,6 +302,7 @@ export function TourCard({
 }
 
 function BuddyRoutePreview({ svg }: { svg?: string }) {
+  const colors = useTheme();
   // createTourPreview already projects the route into a 320 × 240 viewBox.
   // Draw only its line, without the grid or an SVG data URI in expo-image.
   const points = svg?.match(/<polyline\b[^>]*\bpoints="(\d+,\d+(?: \d+,\d+)+)"/)?.[1];
@@ -302,14 +311,16 @@ function BuddyRoutePreview({ svg }: { svg?: string }) {
   const [x, y] = points.split(' ', 1)[0].split(',');
   return (
     <Svg width={100} height={100} viewBox="0 0 320 240" accessibilityLabel="Routenverlauf">
-      <Polyline points={points} fill="none" stroke={BuddyColors.icon} strokeWidth={8}
+      <Polyline points={points} fill="none" stroke={colors.buddy.icon} strokeWidth={8}
         strokeLinecap="round" strokeLinejoin="round" />
-      <Circle cx={x} cy={y} r={13} fill={BuddyColors.primary} stroke="white" strokeWidth={4} />
+      <Circle cx={x} cy={y} r={13} fill={colors.buddy.primary} stroke={colors.fill('#ffffff')} strokeWidth={4} />
     </Svg>
   );
 }
 
 function BuddySuggestionCard({ route, name, saved, onPress }: { route: HikingRouteResult; name: string; saved: boolean; onPress: () => void }) {
+  const colors = useTheme();
+  const styles = useStyles();
   return <View style={styles.cardRow}><Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
     <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
       <BuddyRoutePreview svg={route.previewSvg} />
@@ -318,12 +329,15 @@ function BuddySuggestionCard({ route, name, saved, onPress }: { route: HikingRou
         <Text style={styles.cardMeta}>{formatTourDuration(route.duration)} · {formatTourDistance(route.distance)}</Text>
         <Text style={styles.cardGroupProgress}>{route.matchingStampCount} passende Stempel · Für dich {route.newStampCountForUser ?? 0} neu</Text>
         <Text style={styles.cardMeta}>{saved ? '✓ Gespeichert · Details ansehen' : 'Vorschlag ansehen und speichern'}</Text>
-      </View><Feather name="chevron-right" size={20} color="#2e6b4b" />
+      </View><Feather name="chevron-right" size={20} color={colors.ink('#2e6b4b')} />
     </View>
   </Pressable></View>;
 }
 
 export default function ToursTabScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
+  const { confirmedOffline } = useSteadyConnectivity();
   const mineListRef = useRef<FlatList<ToursPageItem>>(null);
   const buddyListRef = useRef<FlatList<ToursPageItem>>(null);
   const allListRef = useRef<FlatList<ToursPageItem>>(null);
@@ -342,14 +356,15 @@ export default function ToursTabScreen() {
       }),
   });
   useScrollToTop(scrollToTopRef);
-  const pillRefs = useRef<(View | null)[]>([]);
-  const filterScrollRef = useRef<ScrollView>(null);
+  const pillRefs = useRef<(ViewInstance | null)[]>([]);
+  const filterScrollRef = useRef<ScrollViewInstance>(null);
   const filterScrollWidth = useRef(0);
   const buddyPillLayout = useRef({ x: 0, width: 0 });
   const router = useRouter();
   const requireSignIn = useRequireSignInAction();
+  const duoTabs = useDuoTabs();
   const insets = useSafeAreaInsets();
-  const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom);
+  const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom, duoTabs);
   const { width: windowWidth } = useWindowDimensions();
   const { canPerformWrites, isAuthenticated, isOffline } = useAuth();
   const { groupUserIds, selectedFriendIds } = useHikingGroup();
@@ -379,7 +394,7 @@ export default function ToursTabScreen() {
   });
   const { suggestions } = useTourSuggestions();
   const { data: pointsOfInterest = [] } = usePointsOfInterestQuery();
-  const createTourMutation = useCreateTourMutation();
+  const createTourMutation = useCreateTourMutation({ groupUserIds });
   const isCreateDisabled = createTourMutation.isPending || !canPerformWrites;
   const tours = useMemo(() => data ?? [], [data]);
   const sortPopoverWidth = useMemo(() => Math.min(300, Math.max(windowWidth - 32, 0)), [windowWidth]);
@@ -448,7 +463,7 @@ export default function ToursTabScreen() {
     const named = (suggestions?.results ?? []).map((route, index) => ({
       route,
       index,
-      name: routeName(route, pointsOfInterest, index),
+      name: routeName(route, pointsOfInterest),
     }));
     const matching = named.filter(
       ({ name, route }) => matchesTourFilters(route, tourFilters) && (!normalized || name.toLowerCase().includes(normalized))
@@ -613,12 +628,13 @@ export default function ToursTabScreen() {
 
       handleOpenTour(created);
     } catch (nextError) {
+      void triggerHaptic('error');
       if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
+        showMessage('Offline', nextError.message);
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Tour konnte nicht erstellt werden',
         nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
       );
@@ -635,6 +651,7 @@ export default function ToursTabScreen() {
         title={isStaticWebsite ? 'Touren sind mit Konto verfügbar' : 'Deine erste Stempelrunde'}
         previewAction={isStaticWebsite ? undefined : {
           label: 'Tourenplanung ausprobieren',
+          disabledReason: confirmedOffline ? 'Nur mit Internetverbindung' : undefined,
           onPress: () => router.push('/onboarding'),
         }}
       />
@@ -664,7 +681,7 @@ export default function ToursTabScreen() {
                 isCreateDisabled && styles.quickstartCardDisabled,
                 pressed && styles.pressed,
               ]}>
-              <LinearGradient colors={[AppColors.primaryStrong, AppColors.primary]} style={styles.quickstartCard}>
+              <LinearGradient colors={[colors.app.primaryStrong, colors.app.primary]} style={styles.quickstartCard}>
                 <Text style={styles.quickstartEyebrow}>Schnellstart</Text>
                 <Text style={styles.quickstartTitle}>Neue Tour planen</Text>
                 <Text style={styles.quickstartBody}>Stempel und Orte auswählen und deine Route planen.</Text>
@@ -673,17 +690,17 @@ export default function ToursTabScreen() {
 
             <View style={styles.loadingSearchRow}>
               <View style={styles.searchShell}>
-                <Feather color="#6d7d6e" name="search" size={14} />
+                <Feather color={colors.ink('#6d7d6e')} name="search" size={14} />
                 <ClearableSearchInput
                   editable={false}
                   placeholder="Suche nach Tourname"
-                  placeholderTextColor="#7b8776"
+                  placeholderTextColor={colors.ink('#7b8776')}
                   style={styles.searchInput}
                   value=""
                 />
               </View>
               <View style={[styles.sortButton, styles.loadingDisabledControl]}>
-                <MaterialIcons name="sort" size={24} color="black" />
+                <MaterialIcons name="sort" size={24} color={colors.ink('#000000')} />
                 <Text style={styles.sortButtonLabel}>Sortieren</Text>
               </View>
             </View>
@@ -752,7 +769,10 @@ export default function ToursTabScreen() {
           <Text style={[styles.cardMeta, { fontSize: 15, lineHeight: 22 }]}>{suggestions?.results.length
             ? `Deine ${suggestions.results.length} Vorschläge vom ${new Date(suggestions.generatedAt).toLocaleDateString('de-DE')}. Jeder Vorschlag lässt sich einzeln ansehen und speichern.`
             : 'Wie viel Zeit hast du? Buddy findet passende Stempelrunden für dich oder deine Wandergruppe.'}</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.push('/tours/automatic' as never)} style={styles.buddyAction}><MaterialIcons name="auto-awesome" size={18} color="#2e6b4b" /><Text style={styles.buddyActionLabel}>Neue Vorschläge finden</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityHint={confirmedOffline ? 'Nur mit Internetverbindung' : undefined} disabled={confirmedOffline} accessibilityState={{ disabled: confirmedOffline }}
+            onPress={() => router.push('/tours/automatic' as never)}
+            style={[styles.buddyAction, confirmedOffline && styles.automationDisabled]}><MaterialIcons name="auto-awesome" size={18} color={colors.ink('#2e6b4b')} /><Text style={styles.buddyActionLabel}>Neue Vorschläge finden</Text></Pressable>
+          {confirmedOffline && <Text style={styles.cardMeta}>Nur mit Internetverbindung</Text>}
       </View></View>;
     }
     if (item.type === 'suggestion') {
@@ -889,7 +909,7 @@ export default function ToursTabScreen() {
                   isCreateDisabled && styles.quickstartCardDisabled,
                   pressed && styles.pressed,
                 ]}>
-                <LinearGradient colors={[AppColors.primaryStrong, AppColors.primary]} style={styles.quickstartCard}>
+                <LinearGradient colors={[colors.app.primaryStrong, colors.app.primary]} style={styles.quickstartCard}>
                   <Text style={styles.quickstartEyebrow}>Schnellstart</Text>
                   <Text style={styles.quickstartTitle}>Neue Tour planen</Text>
                   <Text style={styles.quickstartBody}>Stempel und Orte auswählen und deine Route planen.</Text>
@@ -900,11 +920,11 @@ export default function ToursTabScreen() {
             <View style={styles.stickyControlsWrap}>
               <View style={styles.searchRow}>
                 <View style={styles.searchShell}>
-                  <Feather color="#6d7d6e" name="search" size={14} />
+                  <Feather color={colors.ink('#6d7d6e')} name="search" size={14} />
                   <ClearableSearchInput
                     onChangeText={setQuery}
                     placeholder="Suche nach Tourname"
-                    placeholderTextColor="#7b8776"
+                    placeholderTextColor={colors.ink('#7b8776')}
                     style={styles.searchInput}
                     value={query}
                   />
@@ -913,7 +933,7 @@ export default function ToursTabScreen() {
                 <Pressable
                   onPress={() => setIsSortOpen(true)}
                   style={({ pressed }) => [styles.sortButton, pressed && styles.pressed]}>
-                  <MaterialIcons name="sort" size={24} color="black" />
+                  <MaterialIcons name="sort" size={24} color={colors.ink('#000000')} />
                   <Text style={styles.sortButtonLabel}>Sortieren</Text>
                 </Pressable>
               </View>
@@ -959,18 +979,28 @@ export default function ToursTabScreen() {
       </View>
 
       <View pointerEvents="box-none" style={[styles.floatingActions, { bottom: floatingActionBottom }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Tour automatisch planen"
-          testID="tour-automation-button"
-          onPress={() => router.push('/tours/automatic' as never)}
-          style={({ pressed }) => [
-            styles.floatingAddButton,
-            { borderRadius: 26, backgroundColor: '#e0ecdc' },
-            pressed && styles.pressed,
-          ]}>
-          <MaterialIcons name="auto-awesome" size={25} color="#2e6b4b" />
-        </Pressable>
+        <View style={styles.automationRow} pointerEvents="box-none">
+          {confirmedOffline && (
+            <View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" style={styles.automationHint}>
+              <Text style={{ color: colors.app.textMuted }}>Nur mit Internetverbindung</Text>
+            </View>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            disabled={confirmedOffline}
+            accessibilityState={{ disabled: confirmedOffline }}
+            accessibilityLabel={confirmedOffline ? 'Tour automatisch planen · Nur mit Internetverbindung' : 'Tour automatisch planen'}
+            testID="tour-automation-button"
+            onPress={() => router.push('/tours/automatic' as never)}
+            style={({ pressed }) => [
+              styles.floatingAddButton,
+              { borderRadius: 26, backgroundColor: colors.fill('#e0ecdc') },
+              confirmedOffline && styles.automationDisabled,
+              pressed && styles.pressed,
+            ]}>
+            <MaterialIcons name="auto-awesome" size={25} color={colors.ink('#2e6b4b')} />
+          </Pressable>
+        </View>
         {tours.length > 0 ? (
           <Pressable
             accessibilityRole="button"
@@ -982,7 +1012,7 @@ export default function ToursTabScreen() {
               isCreateDisabled && styles.floatingAddButtonDisabled,
               pressed && styles.pressed,
             ]}>
-            <Feather color={AppColors.background} name="plus" size={24} />
+            <Feather color={colors.app.background} name="plus" size={24} />
           </Pressable>
         ) : null}
       </View>
@@ -1041,10 +1071,10 @@ const tourCardPressedShadow = Platform.select({
   default: { boxShadow: '0 6px 18px rgba(20,30,20,0.18)' },
 });
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   safeArea: {
     flex: 1,
-    backgroundColor: AppColors.background,
+    backgroundColor: colors.app.background,
   },
   listContent: {
     width: '100%',
@@ -1087,7 +1117,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   loadingTourCard: {
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -1105,13 +1135,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontSize: 24,
     lineHeight: 30,
     fontWeight: '700',
   },
   totalLabel: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -1130,20 +1160,20 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   quickstartEyebrow: {
-    color: AppColors.background,
+    color: colors.app.background,
     fontSize: 12,
     lineHeight: 16,
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
   quickstartTitle: {
-    color: AppColors.background,
+    color: colors.app.background,
     fontSize: 22,
     lineHeight: 28,
     fontWeight: '700',
   },
   quickstartBody: {
-    color: AppColors.background,
+    color: colors.app.background,
     fontSize: 12,
     lineHeight: 16,
     opacity: 0.9,
@@ -1156,7 +1186,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 16,
     shadowColor: AppColors.shadow,
     shadowOffset: { width: 0, height: 6 },
@@ -1171,7 +1201,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    color: AppColors.textSecondary,
+    color: colors.app.textSecondary,
     fontSize: 16,
     lineHeight: 22,
     paddingVertical: 0,
@@ -1192,12 +1222,12 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    backgroundColor: '#ebe5d7',
+    backgroundColor: colors.fill('#ebe5d7'),
     overflow: 'hidden',
   },
   filterPillFill: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: AppColors.primary,
+    ...StyleSheet.absoluteFill,
+    backgroundColor: colors.app.primary,
   },
   pagerArea: {
     flex: 1,
@@ -1215,22 +1245,22 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   headerSurface: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: BuddyColors.gradient[0],
+    ...StyleSheet.absoluteFill,
+    backgroundColor: colors.buddy.gradient[0],
   },
   filterPillActive: {
-    backgroundColor: AppColors.primary,
+    backgroundColor: colors.app.primary,
   },
   filterPillPressed: {
     opacity: 0.85,
   },
   filterPillLabel: {
-    color: '#526452',
+    color: colors.ink('#526452'),
     fontSize: 12,
     lineHeight: 16,
   },
   filterPillLabelActive: {
-    color: AppColors.background,
+    color: colors.app.background,
     fontWeight: '700',
   },
   sortButton: {
@@ -1238,7 +1268,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     flexDirection: 'row',
     gap: 6,
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 16,
     minHeight: Layout.touchTarget,
     paddingHorizontal: 14,
@@ -1252,20 +1282,20 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   sortButtonLabel: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20,30,20,0.16)',
+    backgroundColor: 'rgba(20, 30, 20, 0.16)',
   },
   sortPopover: {
     position: 'absolute',
     right: 16,
     width: 300,
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: Radii.card,
     paddingHorizontal: 16,
     paddingVertical: 16,
@@ -1277,13 +1307,13 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   sortTitle: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   sortSectionLabel: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
@@ -1297,22 +1327,25 @@ const styles = StyleSheet.create({
   },
   sortChip: {
     borderRadius: 999,
-    backgroundColor: '#f2f0ea',
+    backgroundColor: colors.fill('#f2f0ea'),
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   sortChipActive: {
-    backgroundColor: AppColors.primary,
+    backgroundColor: colors.app.primary,
   },
   sortChipLabel: {
-    color: '#4a574a',
+    color: colors.ink('#4a574a'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
   },
   sortChipLabelActive: {
-    color: AppColors.background,
+    color: colors.app.background,
   },
+  automationRow: { paddingLeft: 20, flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
+  automationHint: { flexShrink: 1, backgroundColor: colors.app.surface, padding: 8, borderRadius: 12 },
+  automationDisabled: { opacity: 0.5 },
   floatingActions: {
     position: 'absolute',
     alignSelf: 'center',
@@ -1324,7 +1357,7 @@ const styles = StyleSheet.create({
   },
   floatingAddButton: {
     alignItems: 'center',
-    backgroundColor: AppColors.primary,
+    backgroundColor: colors.app.primary,
     borderRadius: 18,
     height: 52,
     justifyContent: 'center',
@@ -1338,23 +1371,23 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   buddyAction: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  buddyActionLabel: { color: '#2e6b4b', fontSize: 16, fontWeight: '600' },
+  buddyActionLabel: { color: colors.ink('#2e6b4b'), fontSize: 16, fontWeight: '600' },
   cardRow: {
     paddingHorizontal: 20,
     paddingBottom: 12,
   },
   card: {
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 12,
     ...tourCardShadow,
     gap: 6,
   },
-  cardOpenAction: { ...StyleSheet.absoluteFillObject, borderRadius: 18 },
+  cardOpenAction: { ...StyleSheet.absoluteFill, borderRadius: 18 },
   cardPressed: {
-    backgroundColor: '#ecf2ea',
-    borderColor: AppColors.primary,
+    backgroundColor: colors.fill('#ecf2ea'),
+    borderColor: colors.app.primary,
     borderWidth: 1,
     ...tourCardPressedShadow,
     transform: [{ scale: 0.99 }],
@@ -1365,7 +1398,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     flex: 1,
-    color: AppColors.text,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
@@ -1375,14 +1408,14 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   cardMeta: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
   cardGroupProgress: {
     alignSelf: 'flex-start',
-    color: '#805f12',
-    backgroundColor: '#fff1cc',
+    color: colors.ink('#805f12'),
+    backgroundColor: colors.fill('#fff1cc'),
     borderRadius: 999,
     paddingHorizontal: 9,
     paddingVertical: 4,
@@ -1391,10 +1424,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   cardCreatorText: {
-    color: '#5d6f5d',
+    color: colors.ink('#5d6f5d'),
     fontSize: 12,
     lineHeight: 16,
-    // Taller touch target so the name link is easy to hit without opening the tour.
     paddingVertical: 6,
     flexShrink: 1,
   },
@@ -1410,12 +1442,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   cardFooterDate: {
-    color: '#445244',
+    color: colors.ink('#445244'),
     fontSize: 11,
     lineHeight: 14,
   },
   mapAttribution: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 11,
     lineHeight: 15,
     paddingHorizontal: 20,
@@ -1424,17 +1456,17 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
   },
   cardFooterText: {
-    color: '#445244',
+    color: colors.ink('#445244'),
     fontSize: 12,
     lineHeight: 16,
   },
   cardFooterTextMuted: {
-    color: '#8b957f',
+    color: colors.ink('#8b957f'),
     fontSize: 11,
     lineHeight: 14,
   },
   refreshHint: {
-    color: '#4d6d56',
+    color: colors.ink('#4d6d56'),
     fontSize: 13,
   },
   centered: {
@@ -1445,20 +1477,20 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   helperText: {
-    color: '#496149',
+    color: colors.ink('#496149'),
     fontSize: 15,
     lineHeight: 22,
     textAlign: 'center',
   },
   errorTitle: {
-    color: '#3d2a15',
+    color: colors.ink('#3d2a15'),
     fontSize: 22,
     lineHeight: 28,
     fontWeight: '800',
     textAlign: 'center',
   },
   errorBody: {
-    color: '#655d4a',
+    color: colors.ink('#655d4a'),
     fontSize: 15,
     lineHeight: 22,
     textAlign: 'center',
@@ -1473,4 +1505,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.85,
   },
-});
+}));

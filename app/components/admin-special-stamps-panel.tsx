@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { initializeSpecialStamps, type SpecialStampInitialization, type UnlocatedSpecialStamp } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { PageButton } from '@/components/page-shell';
-import { BuddyColors } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 
 const NOTICES_URL = 'https://www.harzer-wandernadel.de/defektmeldungen/';
 
@@ -37,6 +37,8 @@ export function unlocatedDbStatus(stamp: Pick<UnlocatedSpecialStamp, 'stampId'>,
 }
 
 function UnlocatedList({ stamps, conflictKeys }: { stamps: UnlocatedSpecialStamp[]; conflictKeys: Set<string> }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const [linkError, setLinkError] = useState('');
   function openSource(url: string) {
@@ -72,10 +74,10 @@ function UnlocatedList({ stamps, conflictKeys }: { stamps: UnlocatedSpecialStamp
             <Text style={styles.rowTitle}>{label}</Text>
             <Text style={[styles.rowMeta, dbStatus?.startsWith('Konflikt') && styles.rowConflict]}>{meta}</Text>
           </View>
-          {openable ? <Feather color={BuddyColors.icon} name="chevron-right" size={18} /> : null}
+          {openable ? <Feather color={colors.buddy.icon} name="chevron-right" size={18} /> : null}
         </Pressable>
         <Pressable accessibilityLabel={`Quelle zu ${stamp.name} öffnen`} accessibilityRole="link" hitSlop={8} onPress={() => openSource(stamp.sourceUrl)} style={styles.sourceLink}>
-          <Feather color={BuddyColors.link} name="external-link" size={14} />
+          <Feather color={colors.buddy.link} name="external-link" size={14} />
           <Text style={styles.sourceText}>Quelle</Text>
         </Pressable>
       </View>;
@@ -84,6 +86,7 @@ function UnlocatedList({ stamps, conflictKeys }: { stamps: UnlocatedSpecialStamp
 }
 
 export function AdminSpecialStampsPanel() {
+  const styles = useStyles();
   const { accessToken, isOffline, canPerformWrites } = useAuth();
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -128,22 +131,22 @@ export function AdminSpecialStampsPanel() {
     {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
   </View>;
 }
-const styles = StyleSheet.create({
-  card: { borderRadius: 18, padding: 18, backgroundColor: '#fff', gap: 12 },
-  title: { fontSize: 18, fontWeight: '700', color: '#4c3769' }, body: { color: '#525c55', lineHeight: 21 },
-  button: { borderRadius: 12, padding: 14, backgroundColor: '#f0eaf7' }, link: { color: '#68458f', fontWeight: '700' },
-  primary: { backgroundColor: '#7851a9' }, primaryText: { color: '#fff', fontWeight: '700' },
-  disabled: { opacity: 0.5 }, error: { color: '#a13e36' },
+const useStyles = themedStyles((colors) => ({
+  card: { borderRadius: 18, padding: 18, backgroundColor: colors.fill('#fff'), gap: 12 },
+  title: { fontSize: 18, fontWeight: '700', color: colors.ink('#4c3769') }, body: { color: colors.ink('#525c55'), lineHeight: 21 },
+  button: { borderRadius: 12, padding: 14, backgroundColor: colors.fill('#f0eaf7') }, link: { color: colors.ink('#68458f'), fontWeight: '700' },
+  primary: { backgroundColor: colors.fill('#7851a9') }, primaryText: { color: colors.ink('#fff'), fontWeight: '700' },
+  disabled: { opacity: 0.5 }, error: { color: colors.ink('#a13e36') },
   list: { gap: 8 },
-  hint: { color: BuddyColors.hint, fontSize: 13, lineHeight: 20 },
-  inlineLink: { color: BuddyColors.link, fontWeight: '700', textDecorationLine: 'underline' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16, borderWidth: 1, borderColor: BuddyColors.border, backgroundColor: BuddyColors.tile, paddingRight: 10 },
+  hint: { color: colors.buddy.hint, fontSize: 13, lineHeight: 20 },
+  inlineLink: { color: colors.buddy.link, fontWeight: '700', textDecorationLine: 'underline' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.buddy.border, backgroundColor: colors.buddy.tile, paddingRight: 10 },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingLeft: 12, minHeight: 48 },
   rowCopy: { flex: 1, gap: 2 },
-  rowTitle: { color: BuddyColors.titleText, fontWeight: '600' },
-  rowMeta: { color: BuddyColors.hint, fontSize: 12, lineHeight: 18 },
-  rowConflict: { color: BuddyColors.error },
+  rowTitle: { color: colors.buddy.titleText, fontWeight: '600' },
+  rowMeta: { color: colors.buddy.hint, fontSize: 12, lineHeight: 18 },
+  rowConflict: { color: colors.buddy.error },
   sourceLink: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 4 },
-  sourceText: { color: BuddyColors.link, fontWeight: '700' },
+  sourceText: { color: colors.buddy.link, fontWeight: '700' },
   pressed: { opacity: 0.88 },
-});
+}));

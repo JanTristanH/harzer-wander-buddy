@@ -3,7 +3,7 @@ import React from 'react';
 
 import { StampNoteSection } from '@/components/stamp-note-section';
 
-function setup(overrides: Partial<React.ComponentProps<typeof StampNoteSection>> = {}) {
+async function setup(overrides: Partial<React.ComponentProps<typeof StampNoteSection>> = {}) {
   const onChangeNote = jest.fn();
   const onSave = jest.fn();
   const props: React.ComponentProps<typeof StampNoteSection> = {
@@ -17,28 +17,28 @@ function setup(overrides: Partial<React.ComponentProps<typeof StampNoteSection>>
     onSave,
     ...overrides,
   };
-  render(<StampNoteSection {...props} />);
+  await render(<StampNoteSection {...props} />);
   return { onChangeNote, onSave, props };
 }
 
-it('explains pending sync and offers a retry after an upload error', () => {
+it('explains pending sync and offers a retry after an upload error', async () => {
   const onRetry = jest.fn();
-  setup({ syncStatus: 'Auf Gerät gespeichert · Synchronisierung ausstehend', onRetry });
+  await setup({ syncStatus: 'Auf Gerät gespeichert · Synchronisierung ausstehend', onRetry });
   expect(screen.getByText(/Auf Gerät gespeichert/)).toBeTruthy();
-  fireEvent.press(screen.getByText('Synchronisierung erneut versuchen'));
+  await fireEvent.press(screen.getByText('Synchronisierung erneut versuchen'));
   expect(onRetry).toHaveBeenCalledTimes(1);
 });
-it('shows the remote version and explicit conflict choices', () => {
+it('shows the remote version and explicit conflict choices', async () => {
   const onResolve = jest.fn();
-  setup({ syncStatus: 'Konflikt', remoteNote: 'Zweites Gerät', onResolve });
+  await setup({ syncStatus: 'Konflikt', remoteNote: 'Zweites Gerät', onResolve });
   expect(screen.getByText('Andere Fassung: Zweites Gerät')).toBeTruthy();
-  fireEvent.press(screen.getByText('Meine gespeicherte Fassung übernehmen'));
-  fireEvent.press(screen.getByText('Andere Fassung übernehmen'));
+  await fireEvent.press(screen.getByText('Meine gespeicherte Fassung übernehmen'));
+  await fireEvent.press(screen.getByText('Andere Fassung übernehmen'));
   expect(onResolve.mock.calls).toEqual([['local'], ['remote']]);
 });
-it('protects unsaved edits from conflict resolution until saved', () => {
-  const onResolve = jest.fn(); setup({ remoteNote: '', isDirty: true, onResolve });
-  fireEvent.press(screen.getByText('Andere Fassung übernehmen'));
+it('protects unsaved edits from conflict resolution until saved', async () => {
+  const onResolve = jest.fn(); await setup({ remoteNote: '', isDirty: true, onResolve });
+  await fireEvent.press(screen.getByText('Andere Fassung übernehmen'));
   expect(onResolve).not.toHaveBeenCalled();
   expect(screen.getByText('Änderungen vor der Auswahl speichern.')).toBeTruthy();
 });

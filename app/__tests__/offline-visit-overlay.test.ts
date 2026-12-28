@@ -30,3 +30,8 @@ it('does not duplicate acknowledged IDs in details or timeline during refetch', 
   const empty = { stamp, myVisits: [] } as unknown as StampDetailData;
   expect(overlayOfflineVisits(empty, 'detail', [entry], { userId: 'alice' })?.myVisits[0]).toMatchObject({ ID: entry.id, pendingSync: true, visitedAt: entry.visitedAt });
 });
+
+it('ignores stamps outside the primary booklet', () => {
+  const original = { stamps: [stamp], lastVisited: null };
+  expect(overlayOfflineVisits(original, 'stamps', [{ ...entry, bookletId: 'second', otherBooklet: true }], { userId: 'alice' })).toBe(original);
+});

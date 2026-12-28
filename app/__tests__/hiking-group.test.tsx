@@ -32,7 +32,11 @@ jest.mock('@/lib/auth', () => ({
   useIdTokenClaims: () => mockClaims,
 }));
 
+let mockBooklets: { ID: string; name: string; ownerId: string; visitedCount: number; totalCount: number }[] | undefined;
+const mockGroupBookletsQuery = jest.fn((enabled: boolean) => ({ data: enabled ? mockBooklets : undefined, isLoading: false }));
+
 jest.mock('@/lib/queries', () => ({
+  useGroupBookletsQuery: (enabled: boolean) => mockGroupBookletsQuery(enabled),
   useFriendsOverviewQuery: () => mockFriendsQuery,
 }));
 
@@ -53,6 +57,7 @@ function GroupHarness() {
     addFriend,
     clearGroup,
     groupUserIds,
+    loadBooklets,
     members,
     removeFriend,
     selectedFriendIds,
@@ -73,6 +78,9 @@ function GroupHarness() {
       <Pressable onPress={() => toggleFriend('friend-2')} testID="toggle-friend-2" />
       <Pressable onPress={() => removeFriend('friend-1')} testID="remove-friend-1" />
       <Pressable onPress={clearGroup} testID="clear-group" />
+      <Pressable onPress={loadBooklets} testID="load-booklets" />
+      <Pressable onPress={() => addFriend('booklet:dog')} testID="add-dog" />
+      <Text testID="members">{members.map((member) => `${member.name}:${member.isAllowedToStampForFriend}`).join(',')}</Text>
     </>
   );
 }
@@ -96,6 +104,7 @@ describe('HikingGroupProvider', () => {
       currentUserProfile: { id: 'user-1' },
     };
     mockClaims = { sub: 'user-1' };
+    mockBooklets = undefined;
     mockFriendsQuery = {
       data: {
         currentUserId: 'user-1',
@@ -106,34 +115,53 @@ describe('HikingGroupProvider', () => {
     };
   });
 
-  it('keeps only accepted overview friends selectable and adds self only to groupUserIds', () => {
-    renderGroup();
+  it('offers further booklets, own and of friends, and drops a deleted one', async () => {
+    mockFriendsQuery.data!.friends[1].isAllowedToStampForFriend = false;
+    mockBooklets = [
+      { ID: 'dog', name: 'Bello', ownerId: 'user-1', visitedCount: 3, totalCount: 222 },
+      { ID: 'cat', name: 'Kind', ownerId: 'friend-2', visitedCount: 1, totalCount: 222 },
+      { ID: 'gone', name: 'Fremd', ownerId: 'former-friend', visitedCount: 1, totalCount: 222 },
+    ];
+    const view = await renderGroup();
+    expect(readText('member-ids')).toBe('friend-1,friend-2');
+    await fireEvent.press(screen.getByTestId('load-booklets'));
+    expect(readText('members')).toBe('Bello:true,Anna:true,Berta:false,Kind (Berta):false');
+    await fireEvent.press(screen.getByTestId('add-dog'));
+    expect(readText('group-user-ids')).toBe('user-1,booklet:dog');
+
+    mockBooklets = [];
+    await view.rerender(<HikingGroupProvider><GroupHarness /></HikingGroupProvider>);
+    await waitFor(() => expect(readText('selected-friend-ids')).toBe(''));
+  });
+
+  it('keeps only accepted overview friends selectable and adds self only to groupUserIds', async () => {
+    await renderGroup();
 
     expect(readText('selected-friend-ids')).toBe('');
     expect(readText('group-user-ids')).toBe('user-1');
     expect(readText('member-ids')).toBe('friend-1,friend-2');
 
-    fireEvent.press(screen.getByTestId('add-unknown'));
+    await fireEvent.press(screen.getByTestId('add-unknown'));
     expect(readText('selected-friend-ids')).toBe('');
 
-    fireEvent.press(screen.getByTestId('add-friend-1'));
-    fireEvent.press(screen.getByTestId('toggle-friend-2'));
+    await fireEvent.press(screen.getByTestId('add-friend-1'));
+    await fireEvent.press(screen.getByTestId('toggle-friend-2'));
 
     expect(readText('selected-friend-ids')).toBe('friend-1,friend-2');
     expect(readText('selected-member-ids')).toBe('friend-1,friend-2');
     expect(readText('group-user-ids')).toBe('user-1,friend-1,friend-2');
 
-    fireEvent.press(screen.getByTestId('remove-friend-1'));
+    await fireEvent.press(screen.getByTestId('remove-friend-1'));
     expect(readText('selected-friend-ids')).toBe('friend-2');
 
-    fireEvent.press(screen.getByTestId('clear-group'));
+    await fireEvent.press(screen.getByTestId('clear-group'));
     expect(readText('selected-friend-ids')).toBe('');
     expect(readText('group-user-ids')).toBe('user-1');
   });
 
   it('resets the transient selection when the authenticated user changes', async () => {
-    const view = renderGroup();
-    fireEvent.press(screen.getByTestId('add-friend-1'));
+    const view = await renderGroup();
+    await fireEvent.press(screen.getByTestId('add-friend-1'));
     expect(readText('selected-friend-ids')).toBe('friend-1');
 
     mockAuthState = {
@@ -149,7 +177,7 @@ describe('HikingGroupProvider', () => {
       isPending: false,
       isFetching: false,
     };
-    view.rerender(
+    await view.rerender(
       <HikingGroupProvider>
         <GroupHarness />
       </HikingGroupProvider>
@@ -163,8 +191,8 @@ describe('HikingGroupProvider', () => {
   });
 
   it('clears selection and implicit self on logout', async () => {
-    const view = renderGroup();
-    fireEvent.press(screen.getByTestId('toggle-friend-2'));
+    const view = await renderGroup();
+    await fireEvent.press(screen.getByTestId('toggle-friend-2'));
     expect(readText('group-user-ids')).toBe('user-1,friend-2');
 
     mockAuthState = {
@@ -177,7 +205,7 @@ describe('HikingGroupProvider', () => {
       isPending: false,
       isFetching: false,
     };
-    view.rerender(
+    await view.rerender(
       <HikingGroupProvider>
         <GroupHarness />
       </HikingGroupProvider>

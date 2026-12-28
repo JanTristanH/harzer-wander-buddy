@@ -124,6 +124,8 @@ async function reviewProfilePicture(req) {
   if (!req.user.is('admin')) return req.reject(403, 'Administrator access required');
   const { SELECT, UPDATE } = cds.ql;
   const { userId, picture, hash, approve } = req.data;
+  const decisions = require('./moderation-decisions');
+  const reason = approve ? null : decisions.validReason(req, req.data.reason);
   const tx = cds.tx(req);
   const user = await tx.run(SELECT.one.from(USERS).where({ ID: userId }).forUpdate());
   if (!user) return req.reject(404, 'Profil nicht gefunden.');
@@ -134,6 +136,7 @@ async function reviewProfilePicture(req) {
   if (!id || user.pendingPicture !== picture || user.pendingPictureHash !== hash) return changed();
   const bytes = await contentOf(tx, id);
   if (approve && (!bytes || sha256(bytes) !== hash)) return changed();
+  let notice = '';
   if (approve) {
     await tx.run(UPDATE(USERS).set({ picture: user.pendingPicture, pictureAttachment: id, ...PENDING_CLEARED })
       .where({ ID: userId }));
@@ -141,10 +144,11 @@ async function reviewProfilePicture(req) {
   } else {
     await tx.run(UPDATE(USERS).set(PENDING_CLEARED).where({ ID: userId }));
     await deleteIfUnreferenced(tx, req, id, userId);
+    notice = await decisions.recordDecision(req, { targetUser: userId, measure: 'picture_rejected', reason, affected: ['Eingereichtes Profilbild'] });
   }
   require('./image-cache').invalidateImageCachesAfterCommit(req);
   require('./auth-utils').clearExternalUserCaches(userId);
-  return approve ? 'Profilbild freigegeben.' : 'Profilbild abgelehnt und gelöscht.';
+  return approve ? 'Profilbild freigegeben.' : `Profilbild abgelehnt und gelöscht. ${notice}`;
 }
 
 // The owner sees the own picture while it waits for review; nobody else does.

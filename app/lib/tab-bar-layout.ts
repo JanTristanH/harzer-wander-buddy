@@ -26,7 +26,8 @@ export function getTabBarBottomMargin(bottomInset: number) {
   return Math.max(DEFAULT_BOTTOM_MARGIN, bottomInset);
 }
 
-export function getFloatingActionBottomOffset(bottomInset: number) {
+export function getFloatingActionBottomOffset(bottomInset: number, nativeTabs = false) {
+  if (nativeTabs) return bottomInset + FLOATING_ACTION_GAP;
   return getTabBarBottomMargin(bottomInset) + TAB_BAR_HEIGHT + FLOATING_ACTION_GAP;
 }
 
@@ -38,7 +39,9 @@ export function getMapTabBarBottomMargin(bottomInset: number) {
     : margin;
 }
 
-export function getMapSheetBottomOffset(bottomInset: number) {
+export function getMapSheetBottomOffset(bottomInset: number, nativeTabs = false) {
+  // Native tab bars are already included in the safe area. Keep MapKit credits clear.
+  if (nativeTabs) return bottomInset + APPLE_LOGO_HEIGHT + APPLE_LOGO_MARGIN + MAP_SHEET_GAP;
   return getMapTabBarBottomMargin(bottomInset) + TAB_BAR_HEIGHT + MAP_SHEET_GAP;
 }
 
@@ -51,4 +54,11 @@ export function getAppleLogoMapPadding(bottomInset: number) {
   const bottom = getMapTabBarBottomMargin(bottomInset) - bottomInset
     - APPLE_LOGO_GAP - APPLE_LOGO_HEIGHT - APPLE_LOGO_MARGIN;
   return { top: 0, right: APPLE_LOGO_SIDE_PADDING, bottom, left: APPLE_LOGO_SIDE_PADDING };
+}
+
+export function getDuoMapColumn(width: number, height: number, left: number, right: number) {
+  const available = width - left - right;
+  // A narrow window (including Split View) needs its full usable width.
+  const column = width > height && available >= 720 ? width / 2 - left : available;
+  return { maxWidth: Math.max(0, Math.min(FLOATING_BAR_MAX_WIDTH, column - 32)) };
 }

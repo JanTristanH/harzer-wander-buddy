@@ -1,14 +1,13 @@
 import React from 'react';
 import {
   Pressable,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 
 import { SectionCard } from '@/components/section-card';
-import { AppColors } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 
 type StampNoteSectionProps = {
   syncStatus?: string;
@@ -36,6 +35,8 @@ export function StampNoteSection({
   onChangeNote,
   onSave,
 }: StampNoteSectionProps) {
+  const colors = useTheme();
+  const styles = useStyles();
   return (
       <SectionCard
         title="Meine Notiz"
@@ -61,7 +62,7 @@ export function StampNoteSection({
             multiline
             onChangeText={onChangeNote}
             placeholder={'Deine persönliche Notiz zu diesem Stempel\n(z. B. Erinnerung, Tipp oder 3-stelliger Defektcode)'}
-            placeholderTextColor="#8b957f"
+            placeholderTextColor={colors.ink('#8b957f')}
             style={styles.noteInput}
             textAlignVertical="top"
             value={noteDraft}
@@ -97,10 +98,10 @@ export function StampNoteSection({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   sectionAction: {
     borderRadius: 999,
-    backgroundColor: AppColors.actionSurface,
+    backgroundColor: colors.app.actionSurface,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
@@ -108,7 +109,7 @@ const styles = StyleSheet.create({
     opacity: 0.82,
   },
   sectionActionLabel: {
-    color: AppColors.primary,
+    color: colors.app.primary,
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
@@ -123,14 +124,14 @@ const styles = StyleSheet.create({
   noteInputContainer: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#e3e9df',
-    backgroundColor: '#f9faf7',
+    borderColor: colors.line('#e3e9df'),
+    backgroundColor: colors.fill('#f9faf7'),
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
   noteInput: {
     minHeight: 92,
-    color: '#233023',
+    color: colors.ink('#233023'),
     fontSize: 14,
     lineHeight: 20,
     padding: 0,
@@ -142,17 +143,17 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   noteErrorText: {
-    color: '#8a3d2f',
+    color: colors.ink('#8a3d2f'),
     fontSize: 12,
     lineHeight: 16,
     flex: 1,
   },
   noteCountText: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
   noteCountTextError: {
-    color: '#8a3d2f',
+    color: colors.ink('#8a3d2f'),
   },
-});
+}));

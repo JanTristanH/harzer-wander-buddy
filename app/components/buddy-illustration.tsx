@@ -3,7 +3,8 @@ import { Image, type ImageProps } from 'expo-image';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useRefocusCount } from '@/hooks/use-refocus-count';
 
-const illustrations = {
+/** Every animation starts and ends on its poster. */
+export const buddyIllustrations = {
   telescope: {
     poster: require('@/assets/images/buddy/telescope.png'),
     animation: require('@/assets/images/buddy/telescope-animation.webp'),
@@ -26,13 +27,13 @@ const illustrations = {
   },
 };
 
-export type BuddyPose = keyof typeof illustrations;
+export type BuddyPose = keyof typeof buddyIllustrations;
 
 export function BuddyIllustration({ pose, style }: { pose: BuddyPose; style: ImageProps['style'] }) {
   const reduced = useReduceMotion();
   // Remount on every return to the screen so the one-shot animation plays again.
   const refocusCount = useRefocusCount();
-  const { poster, animation } = illustrations[pose];
+  const { poster, animation } = buddyIllustrations[pose];
   return (
     <Image
       key={reduced ? pose : `${pose}-${refocusCount}`}

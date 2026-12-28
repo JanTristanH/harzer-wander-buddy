@@ -1,7 +1,9 @@
-import { KeyboardViewport } from '@/components/keyboard-viewport';
+import { useControlGlass } from '@/components/control-glass';
+import { MapSearchResults, useKeyboardHeight } from '@/components/keyboard-viewport';
 import Svg, { Path } from 'react-native-svg';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
-import { BuddyColors, Design } from '@/constants/theme';
+import { Design } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { StampCatalogFilters, StampFilterScroll } from '@/components/stamp-catalog-filters';
 import {
   badgeGoalOptions, badgeGoalStampIds, initialBadgeGoalFit, isBadgeGoalFitPending, isBadgeGoalFitReady, matchesBadgeGoal, requestBadgeGoalFit,
@@ -14,17 +16,19 @@ import { isSpecialStamp, stampThemes, type StampTypeFilter } from '@/lib/stamp-c
 import { specialMarkerVisualKind } from '@/lib/group-marker';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { parseActiveNotices } from '@/lib/stamp-notices';
+import { useBookletChoice } from '@/lib/booklet-choice';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
 import Feather from '@expo/vector-icons/Feather';
 import { isStaticWebsite, openStaticStampArticle } from '@/lib/static-website';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect } from 'expo-router/react-navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Image,
+  Keyboard,
   Linking,
   Modal,
   Platform,
@@ -32,18 +36,23 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
+  type TextInputInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { MapSelectionSheet } from '@/components/map-selection-sheet';
+import { getStampLandingDelay } from '@/components/stamp-press-stage';
 import { GroupSelector } from '@/components/group-selector';
 import { GroupStampDialog } from '@/components/group-stamp-dialog';
 import MapView, { Marker, type MapViewRef, type Region } from '@/components/maps/map-primitives';
+import { useDuoTabs } from '@/hooks/use-duo-tabs';
+import { MapStatusBarScrim } from '@/components/maps/map-status-bar-scrim';
+import { MapViewPicker } from '@/components/maps/map-view-picker';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useMapLocation } from '@/hooks/use-map-location';
 import {
   createStamping,
@@ -69,21 +78,21 @@ import {
   type StampMarkerVisualKind,
 } from '@/lib/group-marker';
 import { useHikingGroup } from '@/lib/hiking-group';
-import { getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
+import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { selectMapMarker } from '@/lib/map-marker-selection';
 import { geometry, resolveMapMarkerLabelStyle } from '@/lib/map-marker-style';
 import { getLastMapRegion, rememberMapRegion } from '@/lib/map-resume';
+import { useMapViewPreference } from '@/lib/map-view-preference';
 import { centeredPointRegion, isCoordinateInPaddedRegion, isMapViewportEmpty, markerWindowRegion, markersInWindow, nearestMarkerTargets, planNearestMarkerView, withMarkerMargin } from '@/lib/map-viewport';
 import { canCreateMapVisit, getMapPrimaryActionLabel } from '@/lib/map-stamp-action';
 import {
   isNetworkUnavailableError,
-  OFFLINE_REFRESH_MESSAGE,
   requireOnlineForWrite,
 } from '@/lib/offline-write';
 import { replaceTimelineEntry, upsertTimelineEntry } from '@/lib/profile-timeline';
 import { queryKeys, useGuestMapDataQuery, useMapDataQuery, useStampDetailQuery } from '@/lib/queries';
 import { cancelStampListQueries, shiftCachedVisitCount } from '@/lib/visit-count-cache';
-import { FLOATING_BAR_MAX_WIDTH, getAppleLogoMapPadding, getMapSheetBottomOffset, webCenteredBar } from '@/lib/tab-bar-layout';
+import { FLOATING_BAR_MAX_WIDTH, getAppleLogoMapPadding, getDuoMapColumn, getMapSheetBottomOffset, webCenteredBar } from '@/lib/tab-bar-layout';
 
 type MarkerKind = MapStamp['kind'] | MapParkingSpot['kind'];
 
@@ -161,6 +170,7 @@ const CAMERA_MIN_ZOOM = 2;
 const CAMERA_MAX_ZOOM = 19;
 const MAP_EDGE_PADDING = { top: 180, right: 80, bottom: 128, left: 48 };
 const MAP_TOP_CONTROLS_TOP = 12;
+const SEARCH_RESULTS_TOP = 52;
 // Two rows of touch targets and their gap; the measured height replaces it after layout.
 const MAP_TOP_CONTROLS_HEIGHT = 2 * Design.touch + 10;
 const MAP_TOP_CONTROLS_CLEARANCE = 12;
@@ -322,8 +332,8 @@ function haversineDistanceKm(from: Coordinate, to: Coordinate) {
   return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function formatDistance(distanceKm: number) {
-  return `${distanceKm.toFixed(1).replace('.', ',')} km`;
+function formatDistance(distanceKm: number, isStraightLine = false) {
+  return `${distanceKm.toFixed(1).replace('.', ',')} km${isStraightLine ? ' Luftlinie' : ''}`;
 }
 
 function formatDuration(durationMinutes: number | null) {
@@ -346,23 +356,6 @@ function formatElevationSummary(elevationGainMeters: number | null, elevationLos
   }
 
   return parts.length > 0 ? ` • ${parts.join(' ')}` : '';
-}
-
-function estimateDurationMinutes(distanceKm: number | null) {
-  if (distanceKm === null || !Number.isFinite(distanceKm)) {
-    return null;
-  }
-
-  return Math.max(1, Math.round((distanceKm / 4) * 60));
-}
-
-function createOfflineRouteMetrics(distanceKm: number | null) {
-  return {
-    distanceKm,
-    durationMinutes: estimateDurationMinutes(distanceKm),
-    elevationGainMeters: null,
-    elevationLossMeters: null,
-  } satisfies RouteMetrics;
 }
 
 function markStampVisitedInStampsOverview(
@@ -585,6 +578,8 @@ const StampMarker = React.memo(function StampMarker({
   onSelect: (item: MarkerItem) => void;
   selected?: boolean;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const label = normalizeStampMarkerToken(stampItem.number) || '--';
   const { baseKind, hasNotice, visualKind } = stampMarkerAppearance(stampItem, isGroupActive, groupSize);
   const image = getPreGeneratedMapMarkerImageSource({ kind: visualKind, label });
@@ -602,6 +597,7 @@ const StampMarker = React.memo(function StampMarker({
     <Marker
       accessibilityLabel={accessibilityLabel}
       noticeBadge={hasNotice}
+      offlinePin={{ image: image ?? getPreGeneratedMapMarkerFallbackImageSource(visualKind), label: showLabel ? label : undefined }}
       anchor={MARKER_ANCHOR}
       coordinate={stampItem.coordinate}
       identifier={identifier}
@@ -658,6 +654,9 @@ const ParkingMarker = React.memo(function ParkingMarker({ item, onSelect, select
 });
 
 export default function MapScreen() {
+  const glass = useControlGlass();
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const requireSignIn = useRequireSignInAction();
   const queryClient = useQueryClient();
@@ -669,19 +668,24 @@ export default function MapScreen() {
   }>();
   const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, isOffline, logout } = useAuth();
   const offlineVisits = useOfflineVisits();
+  const bookletChoice = useBookletChoice();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
   const { groupUserIds, selectedFriendIds, selectedMembers } = useHikingGroup();
   const isGroupActive = selectedFriendIds.length > 0;
   const { isOnline } = useConnectivity();
   const claims = useIdTokenClaims<AuthClaims>();
+  const duoTabs = useDuoTabs();
   const insets = useSafeAreaInsets();
   const appleLogoPadding = useMemo(
     () => Platform.OS === 'ios' ? getAppleLogoMapPadding(insets.bottom) : undefined,
     [insets.bottom]
   );
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  // On Android the window height leaves out system bars that the map covers.
+  const [screenHeight, setScreenHeight] = useState(windowHeight);
+  const [searchBarWidth, setSearchBarWidth] = useState(0);
   const mapRef = useRef<MapViewRef | null>(null);
-  const searchInputRef = useRef<TextInput | null>(null);
+  const searchInputRef = useRef<TextInputInstance | null>(null);
   const requestedStampId = Array.isArray(params.stampId) ? params.stampId[0] : params.stampId;
   const requestedParkingId = Array.isArray(params.parkingId) ? params.parkingId[0] : params.parkingId;
   const [initialRegion] = useState(() => getLastMapRegion() ?? HARZ_REGION);
@@ -707,10 +711,11 @@ export default function MapScreen() {
   const [selectedExternalPlace, setSelectedExternalPlace] = useState<PlaceSearchResult | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const keyboardHeight = useKeyboardHeight();
   const [remoteSearchResults, setRemoteSearchResults] = useState<PlaceSearchResult[]>([]);
   const [isRemoteSearchLoading, setIsRemoteSearchLoading] = useState(false);
   const [remoteSearchError, setRemoteSearchError] = useState<string | null>(null);
-  const { locationState, handleUserLocationChange, locateMe } = useMapLocation();
+  const { locationState, showsUserLocation, handleUserLocationChange, locateMe } = useMapLocation();
   const [stampType, setStampType] = useState<StampTypeFilter>('auto');
   const [stampTheme, setStampTheme] = useState('');
   const [visitFilter, setVisitFilter] = useState<VisitFilter>('all');
@@ -721,6 +726,8 @@ export default function MapScreen() {
     stampType !== 'auto', stampTheme !== '', visitFilter !== 'all', !showStamps, !showParking, badgeGoalId !== '',
   ].filter(Boolean).length;
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const mapView = useMapViewPreference();
+  const [isMapViewPickerOpen, setIsMapViewPickerOpen] = useState(false);
   const requestedBadgeGoal = Array.isArray(params.badgeGoal) ? params.badgeGoal[0] : params.badgeGoal;
   // Changes with every jump from a badge, so the same goal applies again after it was removed here.
   const badgeGoalRequest = Array.isArray(params.goalRequest) ? params.goalRequest[0] : params.goalRequest;
@@ -1022,6 +1029,11 @@ export default function MapScreen() {
   const handleMarkerPress = useCallback(
     (item: MarkerItem) => {
       lastMarkerPressAtRef.current = Date.now();
+      // The keyboard would cover the sheet of the pressed marker.
+      if (Platform.OS !== 'web') {
+        setIsSearchFocused(false);
+        Keyboard.dismiss();
+      }
       setSelectedExternalPlace(null);
       const isSameSelectedItem = selectedItemIdRef.current === item.id;
       if (!isSameSelectedItem) {
@@ -1435,7 +1447,6 @@ export default function MapScreen() {
     }
 
     if (!isOnline || !accessToken) {
-      setNearestRouteMetrics(createOfflineRouteMetrics(nearestCounterpart.distanceKm));
       return () => {
         isMounted = false;
       };
@@ -1459,11 +1470,7 @@ export default function MapScreen() {
 
         setNearestRouteMetrics(metrics);
       } catch {
-        if (!isMounted) {
-          return;
-        }
-
-        setNearestRouteMetrics(createOfflineRouteMetrics(counterpart.distanceKm));
+        // Without route metrics the straight-line distance stays visible.
       }
     }
 
@@ -1479,7 +1486,10 @@ export default function MapScreen() {
       return null;
     }
 
-    const distanceKm = nearestRouteMetrics?.distanceKm ?? nearestCounterpart.distanceKm;
+    const distanceText = formatDistance(
+      nearestRouteMetrics?.distanceKm ?? nearestCounterpart.distanceKm,
+      !nearestRouteMetrics || nearestRouteMetrics.isStraightLine
+    );
     const elevationGainMeters = nearestRouteMetrics?.elevationGainMeters ?? null;
     const elevationLossMeters = nearestRouteMetrics?.elevationLossMeters ?? null;
     const durationText =
@@ -1497,18 +1507,18 @@ export default function MapScreen() {
       }
 
       const distanceAndHm =
-        hmParts.length > 0 ? `${formatDistance(distanceKm)} • ${hmParts.join(' ')}` : formatDistance(distanceKm);
+        hmParts.length > 0 ? `${distanceText} • ${hmParts.join(' ')}` : distanceText;
       return `Parken: ${distanceAndHm} • ${nearestCounterpart.title}`;
     }
 
-    const infoText = `${formatDistance(distanceKm)}${durationText}${formatElevationSummary(
+    const infoText = `${distanceText}${durationText}${formatElevationSummary(
       elevationGainMeters,
       elevationLossMeters
     )}`;
     return `Stempel: ${nearestCounterpart.title} • ${infoText}`;
   }, [nearestCounterpart, nearestRouteMetrics]);
 
-  const sheetBottomOffset = getMapSheetBottomOffset(insets.bottom);
+  const sheetBottomOffset = getMapSheetBottomOffset(insets.bottom, duoTabs);
   const externalSheetHeight = selectedExternalPlace ? 136 : 0;
   const zoomControlsBottomOffset =
     sheetBottomOffset +
@@ -1524,14 +1534,26 @@ export default function MapScreen() {
       : error && !data
         ? sheetBottomOffset + errorBannerHeight + ZOOM_CONTROLS_GAP
         : undefined;
-  const filterPopoverWidth = useMemo(() => Math.min(300, Math.max(windowWidth - 32, 0)), [windowWidth]);
-  // Keep the popover under the filter button, which sits in the centered column on wide web screens.
-  const filterPopoverRight = Math.max(
-    insets.right + 16,
-    Platform.OS === 'web' ? (windowWidth - FLOATING_BAR_MAX_WIDTH) / 2 : 0
-  );
+  // Keep the search, popovers and selection on one side of the fold in a wide window.
+  const duoColumn = duoTabs
+    ? getDuoMapColumn(windowWidth, windowHeight, insets.left, insets.right)
+    : undefined;
+  const filterPopoverWidth = Math.min(300, duoColumn?.maxWidth ?? Math.max(windowWidth - 32, 0));
+  const filterPopoverRight = duoColumn
+    ? windowWidth - insets.left - 16 - duoColumn.maxWidth
+    : Math.max(insets.right + 16, Platform.OS === 'web' ? (windowWidth - FLOATING_BAR_MAX_WIDTH) / 2 : 0);
   const topOverlayContentOffset =
     insets.top + MAP_TOP_CONTROLS_TOP + topControlsHeight + MAP_TOP_CONTROLS_CLEARANCE;
+  const popoverAreaStyle = {
+    top: topOverlayContentOffset, right: filterPopoverRight, bottom: insets.bottom + FILTER_POPOVER_BOTTOM_GAP, width: filterPopoverWidth,
+  };
+
+  function openOfflineMaps() {
+    router.push({
+      pathname: '/offline-maps',
+      params: { latitude: String(region.latitude), longitude: String(region.longitude) },
+    } as never);
+  }
 
   const syncMapOrientation = useCallback(async () => {
     if (!mapRef.current) {
@@ -1613,14 +1635,19 @@ export default function MapScreen() {
       return;
     }
 
+    const chosenStamp = stamps?.find((stamp) => stamp.ID === selectedItem.stampId);
+    if (bookletChoice.hasChoice && chosenStamp && await bookletChoice.chooseBooklets([chosenStamp]) !== 'primary') return;
+
     if (offlineVisits.canRecord) {
       const localStamp = stamps?.find((stamp) => stamp.ID === selectedItem.stampId);
       if (!localStamp) return;
       setIsStamping(true);
       try {
         await offlineVisits.record(localStamp);
+        void triggerHaptic('success', getStampLandingDelay());
         setIsStampSuccessToastVisible(isOffline);
       } catch (error) {
+        void triggerHaptic('error');
         Alert.alert('Besuch nicht gespeichert', error instanceof Error ? error.message : 'Bitte erneut versuchen.');
       } finally { setIsStamping(false); }
       return;
@@ -1824,6 +1851,7 @@ export default function MapScreen() {
         };
       });
 
+      void triggerHaptic('success', getStampLandingDelay());
       const createdStamping = await createStamping(accessToken, stampId);
       if (createdStamping.ID && claims?.sub) publishStampingSuccess({ owner: claims.sub, visitIds: [createdStamping.ID] });
       const persistedVisitTimestamp =
@@ -1954,6 +1982,7 @@ export default function MapScreen() {
 
     } catch (nextError) {
       rollbackOptimisticUpdates();
+      void triggerHaptic('error');
       if (isNetworkUnavailableError(nextError)) {
         Alert.alert('Offline', nextError.message);
         return;
@@ -1973,6 +2002,7 @@ export default function MapScreen() {
     }
   }, [
     accessToken,
+    bookletChoice,
     canPerformWrites,
     offlineVisits,
     isOffline,
@@ -2047,7 +2077,7 @@ export default function MapScreen() {
       await Linking.openURL(url);
     } catch (nextError) {
       Alert.alert(
-        'Google Maps konnte nicht geoeffnet werden',
+        'Google Maps konnte nicht geöffnet werden',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
     }
@@ -2066,7 +2096,7 @@ export default function MapScreen() {
       await Linking.openURL(url);
     } catch (nextError) {
       Alert.alert(
-        'Google Maps konnte nicht geoeffnet werden',
+        'Google Maps konnte nicht geöffnet werden',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
     }
@@ -2279,23 +2309,6 @@ export default function MapScreen() {
     setIsGroupStampDialogVisible(true);
   }, [selectedItem]);
 
-  const [isManualRefresh, setIsManualRefresh] = useState(false);
-  const handleManualRefresh = useCallback(() => {
-    if (!isOnline) {
-      Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
-      return;
-    }
-
-    setIsManualRefresh(true);
-    void Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.stampsOverview(claims?.sub, groupUserIds),
-      }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.mapData(claims?.sub, groupUserIds) }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.profileOverview(claims?.sub) }),
-    ]).finally(() => setIsManualRefresh(false));
-  }, [claims?.sub, groupUserIds, isOnline, queryClient]);
-
   const showEmptyViewport = isMapReady && data && !isPlaceholderData &&
     !selectedItem && !selectedExternalPlace && !isSearchFocused && !isFilterOpen &&
     emptyViewport && allItems.length > 0;
@@ -2333,14 +2346,73 @@ export default function MapScreen() {
     }, [])
   );
 
+  const searchResults = isSearchFocused &&
+  (localSearchResults.length > 0 ||
+    remoteSearchResults.length > 0 ||
+    isRemoteSearchLoading ||
+    remoteSearchError ||
+    showOfflineSearchHint || searchQuery.trim().length > 0) ? (
+    <View style={[styles.searchResultsPopover, Platform.OS !== 'web' && {
+      // Android only scrolls inside the parent's bounds, so the list sits on the full-size overlay.
+      top: insets.top + MAP_TOP_CONTROLS_TOP + SEARCH_RESULTS_TOP, left: 16, right: undefined, width: searchBarWidth, zIndex: 1,
+      maxHeight: Math.max(120, screenHeight - Math.max(sheetBottomOffset, keyboardHeight + 12) - insets.top - MAP_TOP_CONTROLS_TOP - SEARCH_RESULTS_TOP),
+    }]}>
+      <MapSearchResults>
+      {filtersHideSearchMatches ? (
+        <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Aktive Filter blenden passende Kartenpunkte aus. Ändere die Filter, um sie zu finden.</Text>
+      ) : searchQuery.trim().length > 0 && localSearchResults.length === 0 && remoteSearchResults.length === 0 && !isRemoteSearchLoading && !remoteSearchError && !showOfflineSearchHint ? (
+        <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Keine Treffer. Versuche eine andere Nummer oder einen Ortsnamen.</Text>
+      ) : null}
+      {localSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Kartenpunkte</Text> : null}
+      {localSearchResults.map((item) => (
+        <Pressable
+          key={item.id}
+          onPress={() => focusItemOnMap(item)}
+          style={({ pressed }) => [styles.searchResultRow, pressed && styles.pressed]}>
+          <Text numberOfLines={1} style={styles.searchResultTitle}>
+            {item.title}
+          </Text>
+          <Text numberOfLines={1} style={styles.searchResultMeta}>
+            {item.kind === 'parking' ? 'Parkplatz' : item.kind === 'visited-stamp' ? 'Besucht' : 'Unbesucht'}
+          </Text>
+        </Pressable>
+      ))}
+      {remoteSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Orte</Text> : null}
+      {remoteSearchResults.map((place) => (
+        <Pressable
+          key={`external:${place.placeId}`}
+          onPress={() => focusExternalPlaceOnMap(place)}
+          style={({ pressed }) => [styles.searchResultRow, pressed && styles.pressed]}>
+          <Text numberOfLines={1} style={styles.searchResultTitle}>
+            {place.name}
+          </Text>
+          <Text numberOfLines={1} style={styles.searchResultMeta}>
+            {place.formattedAddress || 'Ort'}
+          </Text>
+        </Pressable>
+      ))}
+      {isRemoteSearchLoading ? (
+        <Text style={styles.searchStatusText}>Suche Orte...</Text>
+      ) : null}
+      {showOfflineSearchHint ? (
+        <Text style={styles.searchStatusText}>Offline: nur lokale Treffer werden angezeigt.</Text>
+      ) : null}
+      {!isRemoteSearchLoading && remoteSearchError ? (
+        <Text style={styles.searchStatusText}>{remoteSearchError}</Text>
+      ) : null}
+      </MapSearchResults>
+    </View>
+  ) : null;
+
   return (
-    <KeyboardViewport scroll={false} style={styles.screen} onLayout={Platform.OS === 'web' ? ({ nativeEvent: { layout } }) => {
-      setMapSize({ width: layout.width, height: layout.height });
-    } : undefined}>
-      {showStartupLoading || isManualRefresh ? (
+    <View style={styles.screen} onLayout={({ nativeEvent: { layout } }) => {
+      if (Platform.OS === 'web') setMapSize({ width: layout.width, height: layout.height });
+      else setScreenHeight(layout.height);
+    }}>
+      {showStartupLoading ? (
         <View style={[styles.refreshBadge, { top: topOverlayContentOffset }]}>
           <Text style={styles.refreshBadgeText}>
-            {showStartupLoading ? 'Lade Kartenpunkte...' : 'Aktualisiere Kartenpunkte...'}
+            Lade Kartenpunkte...
           </Text>
         </View>
       ) : null}
@@ -2355,6 +2427,7 @@ export default function MapScreen() {
         attributionBottomOffset={attributionBottomOffset}
         ref={mapRef}
         initialRegion={initialRegion}
+        mapView={mapView}
         mapPadding={appleLogoPadding}
         onMapReady={() => {
           setIsMapReady(true);
@@ -2369,27 +2442,30 @@ export default function MapScreen() {
           setSelectedItemId(null);
           setSelectedExternalPlace(null);
           setIsSearchFocused(false);
+          if (Platform.OS !== 'web') Keyboard.dismiss();
         }}
         onRegionChangeComplete={handleRegionChangeComplete}
         onRegionChange={nativeDetail || (Platform.OS === 'web' && showParking && parkingVisibleAtZoom) ||
           (selectedItem && selectionSheetMode === 'expanded') ? handleRegionChange : undefined}
         showsCompass={false}
-        showsUserLocation={locationState === 'granted'}
+        showsUserLocation={showsUserLocation}
         showsMyLocationButton={false}
         style={StyleSheet.absoluteFill}
         toolbarEnabled={false}>
         {mapMarkers}
       </MapView>
+      <MapStatusBarScrim />
 
-      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.overlayUiLayer]}>
+      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.overlayUiLayer, duoTabs && { left: insets.left, right: insets.right }]}>
         <View
           pointerEvents="box-none"
           onLayout={({ nativeEvent }) => setTopControlsHeight(nativeEvent.layout.height)}
-          style={[styles.topControls, { top: insets.top + MAP_TOP_CONTROLS_TOP }]}
+          style={[styles.topControls, duoColumn, { top: insets.top + MAP_TOP_CONTROLS_TOP }]}
           testID="map-top-controls">
           <View style={styles.primaryControlsRow} testID="map-primary-controls-row">
-            <View style={styles.searchBarWrap}>
-              <View style={styles.searchBar}>
+            <View style={styles.searchBarWrap} onLayout={({ nativeEvent }) => setSearchBarWidth(nativeEvent.layout.width)}>
+              <View style={[styles.searchBar, glass.style]}>
+                {glass.background(styles.searchBar.borderRadius)}
                 <ClearableSearchInput standalone
                   ref={searchInputRef}
                   onBlur={() => {
@@ -2417,65 +2493,15 @@ export default function MapScreen() {
                   accessibilityLabel="Stempelstellen und Parkplätze suchen"
                   returnKeyType="search"
                   placeholder={isAuthenticated ? "Stempel oder Ort" : "Stempel oder Parkplatz suchen"}
-                  placeholderTextColor={Design.color.muted}
+                  placeholderTextColor={colors.app.textMuted}
                   style={styles.searchInput}
                   value={searchQuery}
                 />
               </View>
 
-              {isSearchFocused &&
-              (localSearchResults.length > 0 ||
-                remoteSearchResults.length > 0 ||
-                isRemoteSearchLoading ||
-                remoteSearchError ||
-                showOfflineSearchHint || searchQuery.trim().length > 0) ? (
-                <View style={styles.searchResultsPopover}>
-                  {filtersHideSearchMatches ? (
-                    <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Aktive Filter blenden passende Kartenpunkte aus. Ändere die Filter, um sie zu finden.</Text>
-                  ) : searchQuery.trim().length > 0 && localSearchResults.length === 0 && remoteSearchResults.length === 0 && !isRemoteSearchLoading && !remoteSearchError && !showOfflineSearchHint ? (
-                    <Text accessibilityLiveRegion="polite" style={styles.searchStatusText}>Keine Treffer. Versuche eine andere Nummer oder einen Ortsnamen.</Text>
-                  ) : null}
-                  {localSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Kartenpunkte</Text> : null}
-                  {localSearchResults.map((item) => (
-                    <Pressable
-                      key={item.id}
-                      onPress={() => focusItemOnMap(item)}
-                      style={({ pressed }) => [styles.searchResultRow, pressed && styles.pressed]}>
-                      <Text numberOfLines={1} style={styles.searchResultTitle}>
-                        {item.title}
-                      </Text>
-                      <Text numberOfLines={1} style={styles.searchResultMeta}>
-                        {item.kind === 'parking' ? 'Parkplatz' : item.kind === 'visited-stamp' ? 'Besucht' : 'Unbesucht'}
-                      </Text>
-                    </Pressable>
-                  ))}
-                  {remoteSearchResults.length > 0 ? <Text style={styles.searchSectionTitle}>Orte</Text> : null}
-                  {remoteSearchResults.map((place) => (
-                    <Pressable
-                      key={`external:${place.placeId}`}
-                      onPress={() => focusExternalPlaceOnMap(place)}
-                      style={({ pressed }) => [styles.searchResultRow, pressed && styles.pressed]}>
-                      <Text numberOfLines={1} style={styles.searchResultTitle}>
-                        {place.name}
-                      </Text>
-                      <Text numberOfLines={1} style={styles.searchResultMeta}>
-                        {place.formattedAddress || 'Ort'}
-                      </Text>
-                    </Pressable>
-                  ))}
-                  {isRemoteSearchLoading ? (
-                    <Text style={styles.searchStatusText}>Suche Orte...</Text>
-                  ) : null}
-                  {showOfflineSearchHint ? (
-                    <Text style={styles.searchStatusText}>Offline: nur lokale Treffer werden angezeigt.</Text>
-                  ) : null}
-                  {!isRemoteSearchLoading && remoteSearchError ? (
-                    <Text style={styles.searchStatusText}>{remoteSearchError}</Text>
-                  ) : null}
-                </View>
-              ) : null}
+              {Platform.OS === 'web' ? searchResults : null}
             </View>
-            {isAuthenticated ? <GroupSelector testID="map-header-group-selector" /> : null}
+            {isAuthenticated ? <GroupSelector glassBackground testID="map-header-group-selector" /> : null}
           </View>
 
           <View style={styles.secondaryControlsRow} testID="map-secondary-controls-row">
@@ -2484,35 +2510,47 @@ export default function MapScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={badgeGoal ? `Abzeichenziel ${badgeGoal.name} entfernen` : 'Abzeichenziel entfernen'}
                 onPress={() => chooseBadgeGoal('')}
-                style={({ pressed }) => [styles.goalChip, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.goalChip, glass.style, pressed && styles.pressed]}
                 testID="map-badge-goal-chip">
-                <Feather color={Design.color.brand} name="award" size={14} />
+                {glass.background(styles.goalChip.borderRadius)}
+                <Feather color={colors.app.primary} name="award" size={14} />
                 <Text numberOfLines={1} style={styles.goalChipLabel}>
                   {badgeGoal ? `Ziel: ${badgeGoal.name}` : goalAlbum.error ? 'Ziel nicht geladen' : 'Ziel wird geladen …'}
                 </Text>
-                <Feather color={Design.color.muted} name="x" size={14} />
+                <Feather color={colors.app.textMuted} name="x" size={14} />
               </Pressable>
             ) : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="Karte aktualisieren" disabled={isManualRefresh} onPress={handleManualRefresh} style={({ pressed }) => [styles.quickRefreshButton, pressed && styles.pressed]}>
-              <Feather color={Design.color.ink} name="refresh-cw" size={14} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Kartenansicht wählen"
+              accessibilityState={{ expanded: isMapViewPickerOpen }}
+              onPress={() => setIsMapViewPickerOpen(true)}
+              style={({ pressed }) => [styles.mapViewButton, glass.style, pressed && styles.pressed]}
+              testID="map-view-button">
+              {glass.background(styles.mapViewButton.borderRadius)}
+              <Feather color={colors.app.text} name="layers" size={16} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={activeFilterCount ? `Kartenfilter öffnen, ${activeFilterCount} Filter aktiv` : 'Kartenfilter öffnen'}
               accessibilityState={{ expanded: isFilterOpen }}
               onPress={() => setIsFilterOpen(true)}
-              style={({ pressed }) => [styles.filterButton, pressed && styles.pressed]}>
-              <Feather color={Design.color.ink} name="sliders" size={14} />
+              style={({ pressed }) => [styles.filterButton, glass.style, pressed && styles.pressed]}>
+              {glass.background(styles.filterButton.borderRadius)}
+              <Feather color={colors.app.text} name="sliders" size={14} />
               <Text style={styles.filterButtonLabel}>Filter</Text>
               {activeFilterCount > 0 && <Text style={styles.filterBadge}>{activeFilterCount}</Text>}
             </Pressable>
           </View>
         </View>
 
+        {Platform.OS !== 'web' ? searchResults : null}
+
         {!isMapOrientationDefault ? (
           <View style={[styles.compassControl, { top: topOverlayContentOffset }]} testID="map-orientation-reset">
-            <Pressable accessibilityRole="button" accessibilityLabel="Kartenausrichtung zurücksetzen" onPress={handleResetOrientationPress} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
-              <Feather color="#2e3a2e" name="compass" size={18} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Kartenausrichtung zurücksetzen" onPress={handleResetOrientationPress} style={({ pressed }) => [styles.zoomButton, glass.style, pressed && styles.pressed]}>
+              {glass.background(styles.zoomButton.borderRadius)}
+              <Feather color={colors.ink('#2e3a2e')} name="compass" size={18} />
             </Pressable>
           </View>
         ) : null}
@@ -2521,13 +2559,11 @@ export default function MapScreen() {
           {Platform.OS !== 'web' && !selectedItem && !selectedExternalPlace ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Offline-Wanderkarten öffnen"
-              onPress={() => router.push({
-                pathname: '/offline-maps',
-                params: { latitude: String(region.latitude), longitude: String(region.longitude) },
-              } as never)}
-              style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
-              <Feather color={Design.color.ink} name="download-cloud" size={19} />
+              accessibilityLabel="Offline-Karten öffnen"
+              onPress={openOfflineMaps}
+              style={({ pressed }) => [styles.zoomButton, glass.style, pressed && styles.pressed]}>
+              {glass.background(styles.zoomButton.borderRadius)}
+              <Feather color={colors.app.text} name="download-cloud" size={19} />
             </Pressable>
           ) : null}
           <Pressable
@@ -2537,22 +2573,26 @@ export default function MapScreen() {
             disabled={locationState === 'loading'}
             onPress={handleLocateMePress}
             style={({ pressed }) => [
-              styles.zoomButton,
+              styles.zoomButton, glass.style,
               locationState === 'loading' && styles.disabledControl,
               pressed && styles.pressed,
             ]}>
-            <Feather color={Design.color.brand} name="crosshair" size={19} />
+            {glass.background(styles.zoomButton.borderRadius)}
+            <Feather color={colors.app.primary} name="crosshair" size={19} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Karte vergrößern" onPress={() => zoomBy(1)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Karte vergrößern" onPress={() => zoomBy(1)} style={({ pressed }) => [styles.zoomButton, glass.style, pressed && styles.pressed]}>
+            {glass.background(styles.zoomButton.borderRadius)}
             <Text style={styles.zoomButtonLabel}>+</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Karte verkleinern" onPress={() => zoomBy(-1)} style={({ pressed }) => [styles.zoomButton, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Karte verkleinern" onPress={() => zoomBy(-1)} style={({ pressed }) => [styles.zoomButton, glass.style, pressed && styles.pressed]}>
+            {glass.background(styles.zoomButton.borderRadius)}
             <Text style={styles.zoomButtonLabel}>−</Text>
           </Pressable>
         </View>
 
         {selectedItem ? (
           <MapSelectionSheet
+            maxWidth={duoColumn?.maxWidth}
             bottomOffset={sheetBottomOffset}
             mode={selectionSheetMode}
             item={{
@@ -2607,7 +2647,7 @@ export default function MapScreen() {
           />
         ) : null}
         {!selectedItem && selectedExternalPlace ? (
-          <View style={[styles.externalPlaceSheet, { bottom: sheetBottomOffset }]}>
+          <View style={[styles.externalPlaceSheet, duoColumn, { bottom: sheetBottomOffset }]}>
             <Text numberOfLines={1} style={styles.externalPlaceTitle}>
               {selectedExternalPlace.name}
             </Text>
@@ -2653,23 +2693,24 @@ export default function MapScreen() {
           currentUserAlreadyStamped={selectedItem.kind === 'visited-stamp'}
           includeCurrentUser={selectedItem.kind === 'open-stamp'}
           onClose={() => setIsGroupStampDialogVisible(false)}
-          onSuccess={() => {
-            setIsGroupStampDialogVisible(false);
-
-            void authenticatedMapQuery.refetch();
-          }}
+          onSuccess={() => setIsGroupStampDialogVisible(false)}
           stampId={selectedItem.stampId}
           stampName={selectedItem.title}
           visible={isGroupStampDialogVisible}
         />
       ) : null}
 
+      <MapViewPicker
+        areaStyle={popoverAreaStyle}
+        onClose={() => setIsMapViewPickerOpen(false)}
+        onOpenOfflineMaps={openOfflineMaps}
+        visible={isMapViewPickerOpen}
+      />
+
       <Modal accessibilityLabel="Kartenfilter" animationType="fade" onRequestClose={() => setIsFilterOpen(false)} transparent visible={isFilterOpen}>
         <View style={styles.modalBackdrop}>
           <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={() => setIsFilterOpen(false)} style={StyleSheet.absoluteFill} />
-          <View testID="map-filter-area" pointerEvents="box-none" style={[styles.filterPopoverArea, {
-            top: topOverlayContentOffset, right: filterPopoverRight, bottom: insets.bottom + FILTER_POPOVER_BOTTOM_GAP, width: filterPopoverWidth,
-          }]}>
+          <View testID="map-filter-area" pointerEvents="box-none" style={[styles.filterPopoverArea, popoverAreaStyle]}>
             <View style={styles.filterPopover}>
               <Text accessibilityRole="header" style={styles.filterTitle}>Kartenfilter</Text>
               <ScrollView testID="map-filter-options" persistentScrollbar style={styles.filterBody} contentContainerStyle={styles.filterBodyContent}>
@@ -2718,7 +2759,7 @@ export default function MapScreen() {
                   <>
                     <Text style={styles.filterSectionLabel}>Abzeichenziel</Text>
                     {goalAlbum.data ? (
-                      <StampFilterScroll surface={Design.color.surface} bleed={FILTER_POPOVER_INSET}>
+                      <StampFilterScroll surface={colors.app.surface} bleed={FILTER_POPOVER_INSET}>
                         {[{ id: '', name: 'Kein Ziel' }, ...badgeGoalChoices].map((entry) => {
                           const isActive = badgeGoalId === entry.id;
                           return (
@@ -2793,14 +2834,14 @@ export default function MapScreen() {
           </View>
         </View>
       </Modal>
-    </KeyboardViewport>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   screen: {
     flex: 1,
-    backgroundColor: '#e7ebde',
+    backgroundColor: colors.fill('#e7ebde'),
   },
   refreshBadge: {
     position: 'absolute',
@@ -2809,7 +2850,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: 'rgba(245,243,238,0.96)',
+    backgroundColor: colors.fill('rgba(245, 243, 238, 0.96)'),
     shadowColor: '#141e14',
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -2817,7 +2858,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   refreshBadgeText: {
-    color: Design.color.brand,
+    color: colors.app.primary,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -2837,7 +2878,7 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 4,
     paddingVertical: 4,
-    backgroundColor: 'rgba(255,250,240,0.94)',
+    backgroundColor: colors.fill('rgba(255, 250, 240, 0.94)'),
     shadowColor: '#141e14',
     shadowOpacity: 0.08,
     shadowRadius: 8,
@@ -2846,7 +2887,7 @@ const styles = StyleSheet.create({
   },
   emptyBannerText: {
     flex: 1,
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -2854,7 +2895,7 @@ const styles = StyleSheet.create({
     minHeight: Design.touch,
     justifyContent: 'center',
     paddingHorizontal: 12,
-    backgroundColor: BuddyColors.secondary,
+    backgroundColor: colors.buddy.secondary,
     borderRadius: 999,
   },
   filterDoneButton: {
@@ -2862,12 +2903,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 18,
     paddingVertical: 8,
-    backgroundColor: BuddyColors.primary,
+    backgroundColor: colors.buddy.primary,
     borderRadius: 14,
   },
   filterDoneLabel: {
     textAlign: 'center',
-    color: BuddyColors.onPrimary,
+    color: colors.buddy.onPrimary,
     fontWeight: '600',
   },
   filterActions: {
@@ -2881,12 +2922,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 10,
     paddingVertical: 8,
-    backgroundColor: BuddyColors.secondary,
+    backgroundColor: colors.buddy.secondary,
     borderRadius: 14,
   },
   resetLabel: {
     textAlign: 'center',
-    color: BuddyColors.onSecondary,
+    color: colors.buddy.onSecondary,
     fontWeight: '600',
   },
   mapBanner: {
@@ -2897,7 +2938,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    backgroundColor: 'rgba(255,250,240,0.97)',
+    backgroundColor: colors.fill('rgba(255, 250, 240, 0.97)'),
     shadowColor: '#141e14',
     shadowOpacity: 0.1,
     shadowRadius: 14,
@@ -2905,13 +2946,13 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   mapBannerTitle: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   errorBannerBody: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 13,
     lineHeight: 18,
     marginTop: 4,
@@ -2925,7 +2966,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   primaryControlsRow: {
-    // Search results open over the refresh and filter buttons below.
+    // Search results open over the map view and filter buttons below.
     zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -2948,7 +2989,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     flexDirection: 'row',
     gap: 6,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 16,
     minHeight: Design.touch,
     paddingHorizontal: 16,
@@ -2970,18 +3011,18 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: Design.color.surface,
-    backgroundColor: Design.color.brand,
-    color: Design.color.onBrand,
+    borderColor: colors.app.surface,
+    backgroundColor: colors.app.primary,
+    color: colors.app.onPrimary,
     fontSize: 12,
     fontWeight: '700',
     textAlign: 'center',
   },
-  quickRefreshButton: {
+  mapViewButton: {
     width: Design.touch,
     height: Design.touch,
     flexShrink: 0,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2994,7 +3035,7 @@ const styles = StyleSheet.create({
   searchBar: {
     minHeight: Design.touch,
     justifyContent: 'center',    width: '100%',
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 18,
     paddingHorizontal: 16,
     paddingVertical: 10,
@@ -3006,17 +3047,17 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     width: '100%',
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 22,
     padding: 0,
   },
   searchResultsPopover: {
     position: 'absolute',
-    top: 52,
+    top: SEARCH_RESULTS_TOP,
     left: 0,
     right: 0,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 18,
     paddingVertical: 6,
     shadowColor: '#141e14',
@@ -3026,7 +3067,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   searchSectionTitle: {
-    color: '#5f6f5f',
+    color: colors.ink('#5f6f5f'),
     fontSize: 11,
     lineHeight: 14,
     fontWeight: '700',
@@ -3042,18 +3083,18 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   searchResultTitle: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
   },
   searchResultMeta: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 11,
     lineHeight: 14,
   },
   searchStatusText: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
     paddingHorizontal: 14,
@@ -3067,7 +3108,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    backgroundColor: 'rgba(255,250,240,0.97)',
+    backgroundColor: colors.fill('rgba(255, 250, 240, 0.97)'),
     shadowColor: '#141e14',
     shadowOpacity: 0.12,
     shadowRadius: 20,
@@ -3076,32 +3117,32 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   externalPlaceTitle: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 15,
     lineHeight: 20,
     fontWeight: '700',
   },
   externalPlaceMeta: {
-    color: '#627262',
+    color: colors.ink('#627262'),
     fontSize: 12,
     lineHeight: 16,
   },
   externalPlaceButton: {
     borderRadius: 12,
-    backgroundColor: '#f2e6d8',
+    backgroundColor: colors.fill('#f2e6d8'),
     paddingHorizontal: 12,
     paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   externalPlaceButtonLabel: {
-    color: '#6b4d31',
+    color: colors.ink('#6b4d31'),
     fontSize: 13,
     lineHeight: 17,
     fontWeight: '700',
   },
   filterButtonLabel: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
@@ -3119,7 +3160,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#141e14',
@@ -3132,7 +3173,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   zoomButtonLabel: {
-    color: '#2e3a2e',
+    color: colors.ink('#2e3a2e'),
     fontSize: 24,
     lineHeight: 28,
   },
@@ -3163,7 +3204,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 22,
     paddingHorizontal: 14,
     paddingTop: 12,
@@ -3179,7 +3220,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 4,
     borderRadius: 999,
-    backgroundColor: '#d8ded6',
+    backgroundColor: colors.fill('#d8ded6'),
     alignSelf: 'center',
   },
   detailRow: {
@@ -3197,13 +3238,13 @@ const styles = StyleSheet.create({
     minWidth: 1,
   },
   detailTitle: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   detailDescription: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -3213,13 +3254,13 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   detailBadgeVisited: {
-    backgroundColor: '#deebe2',
+    backgroundColor: colors.fill('#deebe2'),
   },
   detailBadgeOpen: {
-    backgroundColor: '#f0e7e0',
+    backgroundColor: colors.fill('#f0e7e0'),
   },
   detailBadgeParking: {
-    backgroundColor: '#e3effc',
+    backgroundColor: colors.fill('#e3effc'),
   },
   detailBadgeText: {
     fontSize: 12,
@@ -3227,16 +3268,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   detailBadgeTextVisited: {
-    color: Design.color.brand,
+    color: colors.app.primary,
   },
   detailBadgeTextOpen: {
-    color: '#7d5f52',
+    color: colors.ink('#7d5f52'),
   },
   detailBadgeTextParking: {
-    color: '#2f7dd7',
+    color: colors.ink('#2f7dd7'),
   },
   detailMeta: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -3246,7 +3287,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   detailAction: {
-    backgroundColor: Design.color.brand,
+    backgroundColor: colors.app.primary,
     borderRadius: 12,
     paddingVertical: 10,
     paddingHorizontal: 10,
@@ -3254,21 +3295,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   detailActionLabel: {
-    color: Design.color.canvas,
+    color: colors.app.background,
     fontSize: 13,
     lineHeight: 16,
     fontWeight: '500',
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20,30,20,0.16)',
+    backgroundColor: 'rgba(20, 30, 20, 0.16)',
   },
   filterPopoverArea: {
     position: 'absolute',
   },
   filterPopover: {
     maxHeight: '100%',
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 22,
     paddingHorizontal: FILTER_POPOVER_INSET,
     paddingVertical: 16,
@@ -3289,13 +3330,13 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   filterTitle: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   filterSectionLabel: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
@@ -3310,7 +3351,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     borderRadius: 999,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
     paddingHorizontal: 12,
     shadowColor: '#141e14',
     shadowOffset: { width: 0, height: 8 },
@@ -3320,7 +3361,7 @@ const styles = StyleSheet.create({
   },
   goalChipLabel: {
     flexShrink: 1,
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 13,
     fontWeight: '600',
   },
@@ -3332,27 +3373,27 @@ const styles = StyleSheet.create({
   filterChip: {
     minHeight: Design.touch,
     justifyContent: 'center',    borderRadius: 999,
-    backgroundColor: '#f2f0ea',
+    backgroundColor: colors.fill('#f2f0ea'),
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   filterChipActive: {
-    backgroundColor: Design.color.brand,
+    backgroundColor: colors.app.primary,
   },
   filterChipDisabled: {
     opacity: 0.5,
   },
   filterChipLabel: {
-    color: '#4a574a',
+    color: colors.ink('#4a574a'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
   },
   filterChipLabelActive: {
-    color: Design.color.canvas,
+    color: colors.app.background,
   },
   filterChipLabelDisabled: {
-    color: '#8b957f',
+    color: colors.ink('#8b957f'),
   },
   toggleList: {
     gap: 10,
@@ -3369,13 +3410,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   toggleLabel: {
-    color: Design.color.ink,
+    color: colors.app.text,
     fontSize: 14,
     lineHeight: 18,
     fontWeight: '600',
   },
   toggleHint: {
-    color: Design.color.muted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -3383,18 +3424,18 @@ const styles = StyleSheet.create({
     width: 48,
     height: 28,
     borderRadius: 999,
-    backgroundColor: '#d5ddd4',
+    backgroundColor: colors.fill('#d5ddd4'),
     padding: 3,
     justifyContent: 'center',
   },
   togglePillActive: {
-    backgroundColor: Design.color.brand,
+    backgroundColor: colors.app.primary,
   },
   toggleThumb: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: Design.color.surface,
+    backgroundColor: colors.app.surface,
   },
   toggleThumbActive: {
     alignSelf: 'flex-end',
@@ -3402,4 +3443,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.85,
   },
-});
+}));

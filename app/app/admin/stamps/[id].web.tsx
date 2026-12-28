@@ -1,9 +1,11 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { BuddyBackdrop } from '@/components/page-shell';
+import { themedStyles } from '@/hooks/use-theme';
 
 export default function WebAdminStampFallback() {
+  const styles = useStyles();
   return (
     <View style={styles.container}>
       <BuddyBackdrop />
@@ -15,7 +17,7 @@ export default function WebAdminStampFallback() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   container: {
     flex: 1,
     alignItems: 'center',
@@ -23,13 +25,15 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   title: {
+    color: colors.ink('#000000'),
     fontSize: 18,
     fontWeight: '600',
     marginBottom: 12,
     textAlign: 'center',
   },
   body: {
+    color: colors.ink('#000000'),
     fontSize: 14,
     textAlign: 'center',
   },
-});
+}));

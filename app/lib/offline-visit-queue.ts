@@ -5,6 +5,10 @@ export type OfflineVisit = {
   id: string;
   stamp: Stampbox;
   visitedAt: string;
+  /** The booklet chosen when stamping; without it the server uses the primary booklet. */
+  bookletId?: string;
+  /** Set for a stamp outside the primary booklet, which does not count for progress. */
+  otherBooklet?: boolean;
   status: 'pending' | 'failed';
 };
 
@@ -47,7 +51,10 @@ export class OfflineVisitQueue {
         typeof entry.visitedAt !== 'string' || !Number.isFinite(Date.parse(entry.visitedAt)) ||
         !['pending', 'failed'].includes(entry.status)
       )) throw new Error('Der lokale Besuchsspeicher konnte nicht gelesen werden.');
-      this.entries = parsed.entries;
+      // Earlier versions gave up when the remembered primary booklet was gone. Try these once per
+      // start; a visit the server still rejects becomes visible as failed again.
+      this.entries = parsed.entries.map((entry: OfflineVisit) =>
+        entry.status === 'failed' && entry.bookletId && !entry.otherBooklet ? { ...entry, status: 'pending' } : entry);
       this.notify();
     });
   }

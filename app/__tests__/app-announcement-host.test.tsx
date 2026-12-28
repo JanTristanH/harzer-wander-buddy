@@ -55,21 +55,21 @@ afterEach(() => {
 
 test('only older matching native versions see the required store action', async () => {
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-  const { rerender } = render(<AppAnnouncementHost />);
+  const { rerender } = await render(<AppAnnouncementHost />);
   expect(screen.getByText('Installiere mindestens Version 1.10.0, um die App weiter zu nutzen.')).toBeTruthy();
   expect(screen.queryByText('Später')).toBeNull();
-  fireEvent.press(screen.getByText('Zu Google Play'));
+  await fireEvent.press(screen.getByText('Zu Google Play'));
   expect(open).toHaveBeenCalledWith(androidStoreUrl);
 
   for (const version of ['1.10.0', '1.10.1', null]) {
     setInstalledVersion(version);
-    rerender(<AppAnnouncementHost />);
+    await rerender(<AppAnnouncementHost />);
     expect(screen.queryByText('Neue Version')).toBeNull();
   }
   setInstalledVersion('1.9.9');
   for (const platform of ['web', 'ios'] as const) {
     Platform.OS = platform;
-    rerender(<AppAnnouncementHost />);
+    await rerender(<AppAnnouncementHost />);
     expect(screen.queryByText('Neue Version')).toBeNull();
   }
   await waitFor(() => expect(AsyncStorage.getItem).toHaveBeenCalled());
@@ -77,12 +77,12 @@ test('only older matching native versions see the required store action', async 
 
 test('offline start, cached data and failed checks leave the app available', async () => {
   connectivity.mockReturnValue({ isOnline: false, isOffline: true, isReady: true });
-  const { rerender } = render(<AppAnnouncementHost />);
+  const { rerender } = await render(<AppAnnouncementHost />);
   expect(screen.queryByText('Neue Version')).toBeNull();
   connectivity.mockReturnValue({ isOnline: true, isOffline: false, isReady: true });
   for (const state of [{ fetched: false }, { success: false }]) {
     setResult(bulletin, state);
-    rerender(<AppAnnouncementHost />);
+    await rerender(<AppAnnouncementHost />);
     expect(screen.queryByText('Neue Version')).toBeNull();
   }
   await waitFor(() => expect(AsyncStorage.getItem).toHaveBeenCalled());
@@ -96,23 +96,23 @@ test('reconnect refreshes a cached announcement even if the online event arrives
   const fetchAnnouncement = jest.mocked(fetchAppAnnouncement);
   fetchAnnouncement.mockResolvedValue(bulletin);
   const tree = () => <QueryClientProvider client={client}><AppAnnouncementHost /></QueryClientProvider>;
-  const view = render(tree());
+  const view = await render(tree());
 
   try {
     expect(await screen.findByText('Neue Version')).toBeTruthy();
-    act(() => onlineManager.setOnline(false));
+    await act(() => onlineManager.setOnline(false));
     connectivity.mockReturnValue({ isOnline: false, isOffline: true, isReady: true });
-    view.rerender(tree());
+    await view.rerender(tree());
     expect(screen.queryByText('Neue Version')).toBeNull();
 
     fetchAnnouncement.mockResolvedValue(null);
     await act(async () => onlineManager.setOnline(true));
     connectivity.mockReturnValue({ isOnline: true, isOffline: false, isReady: true });
-    view.rerender(tree());
+    await view.rerender(tree());
     await waitFor(() => expect(fetchAnnouncement).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText('Neue Version')).toBeNull());
   } finally {
-    view.unmount();
+    await view.unmount();
     client.clear();
     onlineManager.setOnline(true);
   }
@@ -122,22 +122,22 @@ test('web guests can dismiss an info message until a new revision is published',
   Platform.OS = 'web';
   const info = { ...bulletin, mode: 'info' as const, platform: null, targetVersion: null, storeUrl: null };
   setResult(info);
-  const first = render(<AppAnnouncementHost />);
-  fireEvent.press(await screen.findByText('Schließen'));
+  const first = await render(<AppAnnouncementHost />);
+  await fireEvent.press(await screen.findByText('Schließen'));
   expect(screen.queryByText('Neue Version')).toBeNull();
-  first.unmount();
-  const second = render(<AppAnnouncementHost />);
+  await first.unmount();
+  const second = await render(<AppAnnouncementHost />);
   await waitFor(() => expect(AsyncStorage.getItem).toHaveBeenCalledTimes(2));
   expect(screen.queryByText('Neue Version')).toBeNull();
   setResult({ ...info, revision: 'next', title: 'Wartung' });
-  second.rerender(<AppAnnouncementHost />);
+  await second.rerender(<AppAnnouncementHost />);
   expect(await screen.findByText('Wartung')).toBeTruthy();
 });
 
 test('recommended updates can be postponed', async () => {
   setResult({ ...bulletin, mode: 'recommended' });
-  render(<AppAnnouncementHost />);
-  fireEvent.press(await screen.findByText('Später'));
+  await render(<AppAnnouncementHost />);
+  await fireEvent.press(await screen.findByText('Später'));
   expect(screen.queryByText('Neue Version')).toBeNull();
   expect(AsyncStorage.setItem).toHaveBeenCalledWith('hwb-dismissed-app-announcement', bulletin.revision);
 });
@@ -146,12 +146,12 @@ test('a joint update opens the store for the installed platform', async () => {
   const appleStoreUrl = 'https://apps.apple.com/de/app/harzer-wander-buddy/id123456';
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   setResult({ ...bulletin, platform: 'both', storeUrl: appleStoreUrl });
-  const { rerender } = render(<AppAnnouncementHost />);
-  fireEvent.press(screen.getByText('Zu Google Play'));
+  const { rerender } = await render(<AppAnnouncementHost />);
+  await fireEvent.press(screen.getByText('Zu Google Play'));
   expect(open).toHaveBeenLastCalledWith(androidStoreUrl);
   Platform.OS = 'ios';
-  rerender(<AppAnnouncementHost />);
-  fireEvent.press(screen.getByText('Zum App Store'));
+  await rerender(<AppAnnouncementHost />);
+  await fireEvent.press(screen.getByText('Zum App Store'));
   expect(open).toHaveBeenLastCalledWith(appleStoreUrl);
   await waitFor(() => expect(AsyncStorage.getItem).toHaveBeenCalled());
 });

@@ -1,7 +1,8 @@
+import { OnImage } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { IconSwap } from '@/components/ui/feedback';
 import Feather from '@expo/vector-icons/Feather';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
@@ -10,17 +11,19 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BadgeButton } from '@/components/badge-ui';
 import { ProfileErrorState, ProfileLoadingState } from '@/components/profile-view';
-import { BuddyBackdrop } from '@/components/page-shell';
+import { BackButton, BuddyBackdrop } from '@/components/page-shell';
+import { StampImage } from '@/components/stamp-image';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
+import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { groupTimelineEntriesByDay, trimTimelineEntries } from '@/lib/profile-timeline';
 import { useProfileOverviewQuery, useUserProfileOverviewQuery } from '@/lib/queries';
 
@@ -100,12 +103,15 @@ function findClosestDayKey(targetDate: Date, keys: string[]) {
 }
 
 export default function ProfileTimelineScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const params = useLocalSearchParams<{ userId?: string | string[] }>();
   const userIdParam = Array.isArray(params.userId) ? params.userId[0] : params.userId;
   const requestedUserId = userIdParam ? decodeURIComponent(userIdParam) : '';
   const claims = useIdTokenClaims<TimelineClaims>();
-  const { accessToken } = useAuth();
+  const { accessToken, isOffline } = useAuth();
+  const offlineUri = useOfflineStampResolver(isOffline);
   const isSelf = requestedUserId === 'self' || (Boolean(claims?.sub) && requestedUserId === claims?.sub);
   const selfProfileQuery = useProfileOverviewQuery();
   const userProfileQuery = useUserProfileOverviewQuery(
@@ -139,7 +145,7 @@ export default function ProfileTimelineScreen() {
   const [isFastScrollerVisible, setIsFastScrollerVisible] = useState(false);
   const [isThumbDragging, setIsThumbDragging] = useState(false);
   const [thumbRatioOverride, setThumbRatioOverride] = useState<number | null>(null);
-  const scrollRef = useRef<ScrollView | null>(null);
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
   const dayOffsetMapRef = useRef<Record<string, number>>({});
   const hideFastScrollerTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -421,10 +427,63 @@ export default function ProfileTimelineScreen() {
     setThumbRatioOverride(null);
   }, [clearFastScrollerHideTimeout, hasScrollableTimeline]);
 
+  // Scrolling updates the date preview; keep the day rows out of those re-renders.
+  const timelineDays = useMemo(
+    () =>
+      groupedTimeline.map((group) => (
+        <View
+          key={group.dayKey}
+          onLayout={(event) => {
+            dayOffsetMapRef.current[group.dayKey] = event.nativeEvent.layout.y;
+            if (pendingJumpDayKey === group.dayKey && scrollToDayKey(group.dayKey)) {
+              setPendingJumpDayKey(null);
+            }
+          }}
+          style={styles.daySection}>
+          <Text style={styles.dayLabel}>
+            {group.title} {'\u2022'} {group.items.length} {group.items.length === 1 ? 'Besuch' : 'Besuche'}
+          </Text>
+          {group.items.map((visit) => {
+            const disabled = !visit.stampId;
+            return (
+              <Pressable
+                key={visit.id}
+                disabled={disabled}
+                onPress={() => {
+                  if (visit.stampId) {
+                    router.push(`/stamps/${visit.stampId}` as never);
+                  }
+                }}
+                style={({ pressed }) => [styles.rowCard, pressed && !disabled && styles.pressed]}>
+                {visit.heroImageUrl ? (
+                  <StampImage
+                    cachePolicy="disk"
+                    contentFit="cover"
+                    source={buildAuthenticatedImageSource(offlineUri(visit.heroImageUrl) ?? visit.heroImageUrl, accessToken, { width: 128 })}
+                    style={styles.rowArtwork}
+                  />
+                ) : (
+                  <View style={styles.rowArtworkFallback} />
+                )}
+                <View style={styles.rowBody}>
+                  <Text style={styles.rowTitle}>
+                    {visit.stampNumber || '--'} {'\u2022'} {visit.stampName}
+                  </Text>
+                  <Text style={styles.rowSubtitle}>{formatVisitDate(visit.visitedAt)}</Text>
+                </View>
+                {!disabled ? <Feather color={colors.ink('#2e6b4b')} name="chevron-right" size={18} /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      )),
+    [accessToken, groupedTimeline, offlineUri, pendingJumpDayKey, router, scrollToDayKey, colors, styles]
+  );
+
   if (!requestedUserId) {
     return (
       <ProfileErrorState
-        body="Keine Benutzer-ID uebergeben."
+        body="Keine Benutzer-ID übergeben."
         title="Besuche konnten nicht geladen werden"
       />
     );
@@ -485,7 +544,7 @@ export default function ProfileTimelineScreen() {
                 void refetch();
               }}
               refreshing={isFetching && !isPending}
-              tintColor="#2e6b4b"
+              tintColor={colors.ink('#2e6b4b')}
             />
           }
           scrollEventThrottle={16}
@@ -497,13 +556,7 @@ export default function ProfileTimelineScreen() {
             }}
             style={styles.topControlsWrap}>
             <View style={styles.headerCard}>
-              <Pressable
-                accessibilityLabel="Zurück"
-                accessibilityRole="button"
-                onPress={() => router.back()}
-                style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-                <Feather color="#1e2a1e" name="arrow-left" size={16} />
-              </Pressable>
+              <BackButton onPress={() => router.back()} />
               <View style={styles.headerBody}>
                 <Text style={styles.title}>Besuchsverlauf</Text>
                 <Text style={styles.subtitle}>{profileName} • Alle Besuche</Text>
@@ -524,10 +577,10 @@ export default function ProfileTimelineScreen() {
                   pressed && groupedTimeline.length > 0 && styles.pressed,
                 ]}>
                 <View style={styles.jumpButtonContent}>
-                  <Feather color="#2e6b4b" name="calendar" size={15} />
+                  <Feather color={colors.ink('#2e6b4b')} name="calendar" size={15} />
                   <Text style={styles.jumpButtonLabel}>{formatJumpDate(selectedDate)}</Text>
                 </View>
-                <IconSwap color="#2e6b4b" name={showDatePicker ? 'chevron-up' : 'chevron-down'} size={16} />
+                <IconSwap color={colors.ink('#2e6b4b')} name={showDatePicker ? 'chevron-up' : 'chevron-down'} size={16} />
               </Pressable>
               {showDatePicker ? (
                 <DateTimePicker
@@ -544,53 +597,7 @@ export default function ProfileTimelineScreen() {
           </View>
 
           {groupedTimeline.length > 0 ? (
-            groupedTimeline.map((group) => (
-              <View
-                key={group.dayKey}
-                onLayout={(event) => {
-                  dayOffsetMapRef.current[group.dayKey] = event.nativeEvent.layout.y;
-                  if (pendingJumpDayKey === group.dayKey && scrollToDayKey(group.dayKey)) {
-                    setPendingJumpDayKey(null);
-                  }
-                }}
-                style={styles.daySection}>
-                <Text style={styles.dayLabel}>
-                  {group.title} {'\u2022'} {group.items.length} {group.items.length === 1 ? 'Besuch' : 'Besuche'}
-                </Text>
-                {group.items.map((visit) => {
-                  const disabled = !visit.stampId;
-                  return (
-                    <Pressable
-                      key={visit.id}
-                      disabled={disabled}
-                      onPress={() => {
-                        if (visit.stampId) {
-                          router.push(`/stamps/${visit.stampId}` as never);
-                        }
-                      }}
-                      style={({ pressed }) => [styles.rowCard, pressed && !disabled && styles.pressed]}>
-                      {visit.heroImageUrl ? (
-                        <Image
-                          cachePolicy="disk"
-                          contentFit="cover"
-                          source={buildAuthenticatedImageSource(visit.heroImageUrl, accessToken, { width: 128 })}
-                          style={styles.rowArtwork}
-                        />
-                      ) : (
-                        <View style={styles.rowArtworkFallback} />
-                      )}
-                      <View style={styles.rowBody}>
-                        <Text style={styles.rowTitle}>
-                          {visit.stampNumber || '--'} {'\u2022'} {visit.stampName}
-                        </Text>
-                        <Text style={styles.rowSubtitle}>{formatVisitDate(visit.visitedAt)}</Text>
-                      </View>
-                      {!disabled ? <Feather color="#2e6b4b" name="chevron-right" size={18} /> : null}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ))
+            timelineDays
           ) : (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>Noch keine Besuche gespeichert.</Text>
@@ -624,10 +631,10 @@ export default function ProfileTimelineScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f2efe8',
+    backgroundColor: colors.fill('#f2efe8'),
   },
   timelineContainer: {
     flex: 1,
@@ -642,7 +649,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   headerCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -655,31 +662,23 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     elevation: 2,
   },
-  backButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f0e9dd',
-  },
   headerBody: {
     flex: 1,
     gap: 2,
   },
   title: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 18,
     lineHeight: 22,
     fontWeight: '700',
   },
   subtitle: {
-    color: '#4d6d56',
+    color: colors.ink('#4d6d56'),
     fontSize: 12,
     lineHeight: 16,
   },
   jumpCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -691,7 +690,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   jumpTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 14,
     lineHeight: 18,
     fontWeight: '600',
@@ -699,7 +698,7 @@ const styles = StyleSheet.create({
   jumpButton: {
     minHeight: 48,
     borderRadius: 12,
-    backgroundColor: '#f0e9dd',
+    backgroundColor: colors.fill('#f0e9dd'),
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -716,18 +715,18 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   jumpButtonLabel: {
-    color: '#2e6b4b',
+    color: colors.ink('#2e6b4b'),
     fontSize: 13,
     lineHeight: 16,
     fontWeight: '600',
   },
   jumpHint: {
-    color: '#4d6d56',
+    color: colors.ink('#4d6d56'),
     fontSize: 12,
     lineHeight: 16,
   },
   daySection: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -739,7 +738,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   dayLabel: {
-    color: '#4d6d56',
+    color: colors.ink('#4d6d56'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
@@ -748,7 +747,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#f8f6f1',
+    backgroundColor: colors.fill('#f8f6f1'),
     borderRadius: 14,
     paddingHorizontal: 10,
     paddingVertical: 10,
@@ -762,31 +761,31 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 12,
-    backgroundColor: '#dde9df',
+    backgroundColor: colors.fill('#dde9df'),
   },
   rowBody: {
     flex: 1,
     minWidth: 1,
   },
   rowTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '600',
   },
   rowSubtitle: {
-    color: '#6b7a6b',
+    color: colors.ink('#6b7a6b'),
     fontSize: 12,
     lineHeight: 16,
   },
   emptyCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 14,
   },
   emptyText: {
-    color: '#6b7a6b',
+    color: colors.ink('#6b7a6b'),
     fontSize: 12,
     lineHeight: 16,
   },
@@ -810,14 +809,14 @@ const styles = StyleSheet.create({
     height: '100%',
     marginRight: 18,
     borderRadius: 999,
-    backgroundColor: 'rgba(46, 107, 75, 0.2)',
+    backgroundColor: colors.fill('rgba(46, 107, 75, 0.2)'),
   },
   fastScrollerThumb: {
     position: 'absolute',
     left: -4,
     width: 12,
     borderRadius: 999,
-    backgroundColor: '#2e6b4b',
+    backgroundColor: colors.fill('#2e6b4b'),
   },
   fastScrollerTouchArea: {
     position: 'absolute',
@@ -839,7 +838,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   fastScrollerPreviewText: {
-    color: '#f5f3ee',
+    color: OnImage,
     fontSize: 18,
     lineHeight: 24,
     fontWeight: '700',
@@ -847,4 +846,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.84,
   },
-});
+}));

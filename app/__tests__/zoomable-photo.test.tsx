@@ -31,9 +31,9 @@ const photoElement = () => <ZoomablePhoto uri="file:///spread.jpg" accessibility
 async function renderPhoto() {
   // A 4:3 spread is shown 400 × 300 inside the 400 × 800 frame.
   jest.spyOn(Image, 'getSize').mockImplementation((_uri, success) => success(4000, 3000));
-  render(photoElement());
+  await render(photoElement());
   const photo = screen.getByLabelText('Foto 1 in Großansicht');
-  fireEvent(photo, 'layout', { nativeEvent: { layout: { width: 400, height: 800 } } });
+  await fireEvent(photo, 'layout', { nativeEvent: { layout: { width: 400, height: 800 } } });
   // Gesture handlers pick up the measured frame in a microtask.
   await act(async () => {});
   return photo;
@@ -50,16 +50,17 @@ async function doubleTap(x: number, y: number) {
   await act(async () => {});
 }
 
+const containedImage = () => screen.container.queryAll((node) => node.props.resizeMode === 'contain')[0];
+
 function photoTransform() {
-  const image = screen.UNSAFE_getByProps({ resizeMode: 'contain' });
-  return StyleSheet.flatten(image.parent?.props.style).transform;
+  return StyleSheet.flatten(containedImage().parent?.props.style).transform;
 }
 
 test('shows the photo contained and unzoomed at first', async () => {
   const photo = await renderPhoto();
   expect(photo.props.accessibilityValue).toEqual({ text: 'Originalgröße' });
   expect(photoTransform()).toEqual([{ translateX: 0 }, { translateY: 0 }, { scale: 1 }]);
-  const box = StyleSheet.flatten(screen.UNSAFE_getByProps({ resizeMode: 'contain' }).parent?.props.style);
+  const box = StyleSheet.flatten(containedImage().parent?.props.style);
   expect(box).toMatchObject({ width: 400, height: 300 });
 });
 
@@ -76,15 +77,15 @@ test('double tap zooms into the tapped point and a second double tap resets', as
 
 test('screen reader activation toggles the zoom', async () => {
   const photo = await renderPhoto();
-  act(() => fireEvent(photo, 'accessibilityAction', { nativeEvent: { actionName: 'activate' } }));
+  await fireEvent(photo, 'accessibilityAction', { nativeEvent: { actionName: 'activate' } });
   expect(photo.props.accessibilityValue).toEqual({ text: 'Vergrößert' });
 });
 
 test('VoiceOver double tap toggles the zoom', async () => {
   const photo = await renderPhoto();
-  act(() => fireEvent(photo, 'accessibilityTap'));
+  await fireEvent(photo, 'accessibilityTap');
   expect(photo.props.accessibilityValue).toEqual({ text: 'Vergrößert' });
-  act(() => fireEvent(photo, 'accessibilityTap'));
+  await fireEvent(photo, 'accessibilityTap');
   expect(photo.props.accessibilityValue).toEqual({ text: 'Originalgröße' });
 });
 
@@ -92,8 +93,8 @@ test('a smaller frame pulls a zoomed photo back inside its edges', async () => {
   const photo = await renderPhoto();
   await doubleTap(380, 400);
   const before = photoTransform()[0].translateX;
-  fireEvent(photo, 'layout', { nativeEvent: { layout: { width: 300, height: 800 } } });
-  screen.rerender(photoElement());
+  await fireEvent(photo, 'layout', { nativeEvent: { layout: { width: 300, height: 800 } } });
+  await screen.rerender(photoElement());
   // 300 wide frame: photo 300 × 225 at 2.5× allows at most (750 - 300) / 2 = 225.
   expect(photoTransform()[0].translateX).toBe(-225);
   expect(Math.abs(before)).toBeGreaterThan(225);
@@ -123,7 +124,7 @@ test('pinch zooms around the fingers and dragging stays inside the photo', async
     ]);
   });
   // The mocked animated style is only evaluated on render.
-  screen.rerender(photoElement());
+  await screen.rerender(photoElement());
   // At 2× the spread is 800 × 600: it may move 200 sideways but still fits vertically.
   expect(photoTransform()).toEqual([{ translateX: 200 }, { translateY: 0 }, { scale: 2 }]);
 });

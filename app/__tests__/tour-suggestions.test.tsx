@@ -56,7 +56,7 @@ test('guests plan through the public service and the next account adopts the rou
       minStampCount: 1, startDistanceMeters: 45000,
     },
   } as Awaited<ReturnType<typeof calculateGuestHikingRoute>>);
-  const { result } = renderHook(() => useTourSuggestions(), { wrapper });
+  const { result } = await renderHook(() => useTourSuggestions(), { wrapper });
   await act(async () => {
     await result.current.generation.mutateAsync({
       maxDepth: 16, maxDuration: 3600, maxDistance: 20000, minStampCount: 1, allowDriveInRoute: false,
@@ -78,10 +78,10 @@ test('guests plan through the public service and the next account adopts the rou
     // The relaxed search hint survives the sign-in with the round.
     relaxation: { stage: 3, reasons: ['moreParking', 'fartherStart'] },
   });
-  await rememberGuestTourSelection(0);
+  await rememberGuestTourSelection(0, 'Runde · Wolfswarte · 4,2 km');
   expect(await adoptGuestTourSuggestions(client, 'carol')).toBe(true);
   expect(client.getQueryData(['tour-suggestions', 'carol'])).toMatchObject({
-    results: [{ id: 'edge-1' }], savedTourIds: {}, resumeIndex: 0,
+    results: [{ id: 'edge-1', suggestedName: 'Runde · Wolfswarte · 4,2 km' }], savedTourIds: {}, resumeIndex: 0,
     relaxation: { stage: 3 },
   });
   expect(await adoptGuestTourSuggestions(client, 'dave')).toBe(false);
@@ -111,7 +111,7 @@ test('retains all proposals and saved IDs, prevents repeated saves, persists and
     .mockResolvedValue({ ID: 'saved-tour' } as Awaited<
       ReturnType<typeof createTour>
     >);
-  const { result, rerender } = renderHook(() => useTourSuggestions(), {
+  const { result, rerender } = await renderHook(() => useTourSuggestions(), {
     wrapper,
   });
   const parameters = { maxDuration: 7200 } as HikingRouteParameters;
@@ -146,7 +146,7 @@ test('retains all proposals and saved IDs, prevents repeated saves, persists and
     savedTourIds: { 'edge-1': 'saved-tour' },
   });
   mockUserId = 'bob';
-  rerender({});
+  await rerender({});
   expect(result.current.suggestions).toBeUndefined();
   client.clear();
   restored.clear();

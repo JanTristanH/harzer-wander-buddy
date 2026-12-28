@@ -1,6 +1,7 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { FriendAvatar } from '@/components/friends-list';
 
@@ -23,6 +24,8 @@ export function GroupMemberStatusAvatar({
   testID?: string;
   visited: boolean;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   return (
     <View
       accessibilityLabel={
@@ -45,7 +48,7 @@ export function GroupMemberStatusAvatar({
           visited ? styles.statusBadgeVisited : styles.statusBadgeOpen,
         ]}>
         <Feather
-          color={visited ? '#f5f3ee' : '#7a6a4a'}
+          color={visited ? colors.ink('#f5f3ee') : colors.ink('#7a6a4a')}
           name={visited ? 'check' : 'x'}
           size={12}
         />
@@ -54,10 +57,10 @@ export function GroupMemberStatusAvatar({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   statusBadge: {
     alignItems: 'center',
-    borderColor: '#ffffff',
+    borderColor: colors.line('#ffffff'),
     borderRadius: 9,
     borderWidth: 1.5,
     bottom: -2,
@@ -68,9 +71,9 @@ const styles = StyleSheet.create({
     width: 18,
   },
   statusBadgeVisited: {
-    backgroundColor: '#2e6b4b',
+    backgroundColor: colors.fill('#2e6b4b'),
   },
   statusBadgeOpen: {
-    backgroundColor: '#ddd2bd',
+    backgroundColor: colors.fill('#ddd2bd'),
   },
-});
+}));

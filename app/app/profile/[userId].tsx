@@ -25,7 +25,7 @@ import {
   requireOnlineForWrite,
 } from '@/lib/offline-write';
 import { buildTimelinePreview } from '@/lib/profile-timeline';
-import { queryKeys, useUserProfileOverviewQuery } from '@/lib/queries';
+import { queryKeys, useStampBookletsQuery, useUserProfileOverviewQuery } from '@/lib/queries';
 
 type ComparisonFilter = 'visited' | 'shared' | 'friendOnly' | 'meOnly' | 'neither';
 
@@ -48,6 +48,7 @@ export default function FriendProfileScreen() {
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const { data, error, isFetching, isPending, isPlaceholderData, refetch } =
     useUserProfileOverviewQuery(userId);
+  const { data: booklets } = useStampBookletsQuery(userId, data?.relationship === 'friend');
   const blockingError = !data ? error : null;
 
   useEffect(() => {
@@ -254,7 +255,7 @@ export default function FriendProfileScreen() {
                       await refetch();
                       await invalidateRelationshipQueries();
                     } catch (nextError) {
-                      await handleMutationError(nextError, 'Anfrage konnte nicht bestaetigt werden');
+                      await handleMutationError(nextError, 'Anfrage konnte nicht bestätigt werden');
                     } finally {
                       setIsMutating(false);
                     }
@@ -274,8 +275,8 @@ export default function FriendProfileScreen() {
                     }
 
                     Alert.alert(
-                      'Anfrage zurueckrufen?',
-                      'Diese gesendete Freundschaftsanfrage wird zurueckgezogen.',
+                      'Anfrage zurückrufen?',
+                      'Diese gesendete Freundschaftsanfrage wird zurückgezogen.',
                       [
                         {
                           text: 'Abbrechen',
@@ -295,7 +296,7 @@ export default function FriendProfileScreen() {
                               } catch (nextError) {
                                 await handleMutationError(
                                   nextError,
-                                  'Anfrage konnte nicht zurueckgerufen werden'
+                                  'Anfrage konnte nicht zurückgerufen werden'
                                 );
                               } finally {
                                 setIsMutating(false);
@@ -332,6 +333,8 @@ export default function FriendProfileScreen() {
                     })();
                 },
               },
+      booklets,
+      onBookletPress: (id) => router.push({ pathname: '/profile/booklets/[id]', params: { id, userId } } as never),
       latestVisits: data.latestVisits,
       latestVisitsEmptyText: 'Dieses Profil hat noch keine Besuche.',
       onVisitPress: (stampId) => router.push(`/stamps/${stampId}` as never),
@@ -386,10 +389,10 @@ export default function FriendProfileScreen() {
         isFetching && !isPending ? 'Aktualisiere Profildaten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
     };
-  }, [accessToken, activeFilter, addFriend, canPerformWrites, data, goBack, handleMutationError, invalidateRelationshipQueries, isAdmin, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds, userId]);
+  }, [accessToken, activeFilter, addFriend, booklets, canPerformWrites, data, goBack, handleMutationError, invalidateRelationshipQueries, isAdmin, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds, userId]);
 
   if (!userId) {
-    return <ProfileErrorState body="Keine Benutzer-ID uebergeben." onBack={goBack} title="Profil konnte nicht geladen werden" />;
+    return <ProfileErrorState body="Keine Benutzer-ID übergeben." onBack={goBack} title="Profil konnte nicht geladen werden" />;
   }
 
   if (!isAuthenticated && !isLoading) {

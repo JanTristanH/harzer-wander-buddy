@@ -1,12 +1,12 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { SectionCard } from '@/components/section-card';
 import { SkeletonBlock } from '@/components/skeleton';
-import { AppColors } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 
-function MapMarkerDistanceIcon({ color = 'black', size = 16 }: { color?: string; size?: number }) {
+function MapMarkerDistanceIcon({ color, size = 16 }: { color: string; size?: number }) {
   return (
     <Svg accessibilityElementsHidden height={size} importantForAccessibility="no-hide-descendants" viewBox="0 0 24 24" width={size}>
       <Path
@@ -51,6 +51,8 @@ export function CurrentPositionDistanceSection({
   loadingLineWidths = ['72%', '56%'],
   children,
 }: CurrentPositionDistanceSectionProps) {
+  const colors = useTheme();
+  const styles = useStyles();
   return (
     <SectionCard title={title}>
       {status === 'no-coordinates' ? (
@@ -62,7 +64,7 @@ export function CurrentPositionDistanceSection({
             accessibilityRole="button"
             onPress={onRequestDistance}
             style={({ pressed }) => [styles.routeActionButton, pressed && styles.sectionActionPressed]}>
-            <MapMarkerDistanceIcon color="black" size={16} />
+            <MapMarkerDistanceIcon color={colors.ink('#000000')} size={16} />
             <Text style={styles.routeActionButtonLabel}>
               {status === 'idle' ? actionLabel : status === 'denied' ? retryLabel : errorActionLabel}
             </Text>
@@ -83,9 +85,9 @@ export function CurrentPositionDistanceSection({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   emptySectionText: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -95,7 +97,7 @@ const styles = StyleSheet.create({
   routeActionButton: {
     minHeight: 48,
     borderRadius: 12,
-    backgroundColor: AppColors.actionSurface,
+    backgroundColor: colors.app.actionSurface,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -104,7 +106,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   routeActionButtonLabel: {
-    color: AppColors.textSecondary,
+    color: colors.app.textSecondary,
     fontSize: 13,
     lineHeight: 16,
     fontWeight: '600',
@@ -112,4 +114,4 @@ const styles = StyleSheet.create({
   sectionActionPressed: {
     opacity: 0.85,
   },
-});
+}));

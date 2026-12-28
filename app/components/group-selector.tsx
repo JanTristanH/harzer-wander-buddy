@@ -10,22 +10,34 @@ import {
   View,
 } from 'react-native';
 
+import { useControlGlass } from '@/components/control-glass';
 import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { FriendAvatar } from '@/components/friends-list';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { useAuth } from '@/lib/auth';
+import { AddBookletRow } from '@/components/more-booklets-entry';
+import { MAX_BOOKLETS } from '@/components/new-booklet-dialog';
 import { useHikingGroup } from '@/lib/hiking-group';
+import { GROUP_BOOKLET_PREFIX } from '@/lib/query-invalidation';
 
 export type GroupSelectorProps = {
   testID?: string;
+  glassBackground?: boolean;
 };
 
-export function GroupSelector({ testID = 'group-selector-button' }: GroupSelectorProps) {
+export function GroupSelector({ testID = 'group-selector-button', glassBackground = false }: GroupSelectorProps) {
+  const glass = useControlGlass();
+  const showGlass = glassBackground && glass.enabled;
+  const colors = useTheme();
+  const styles = useStyles();
   const { isAuthenticated } = useAuth();
   const {
     clearGroup,
     isLoading,
+    isLoadingBooklets,
+    loadBooklets,
     members,
     selectedFriendIds,
     addFriend,
@@ -42,11 +54,14 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
   }
 
   const selectionCount = selectedFriendIds.length;
+  // The primary booklet is not a member, but counts towards the limit.
+  const canAddBooklet = !isLoading && !isLoadingBooklets
+    && members.filter((member) => member.booklet === 'own').length + 1 < MAX_BOOKLETS;
   const buttonAccessibilityLabel =
     selectionCount === 0
       ? 'Wandergruppe auswählen'
       : `Wandergruppe auswählen, ${selectionCount} ${
-          selectionCount === 1 ? 'Freund ausgewählt' : 'Freunde ausgewählt'
+          selectionCount === 1 ? 'Mitglied ausgewählt' : 'Mitglieder ausgewählt'
         }`;
 
   return (
@@ -55,10 +70,11 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
         accessibilityLabel={buttonAccessibilityLabel}
         accessibilityRole="button"
         accessibilityState={{ expanded: isVisible }}
-        onPress={() => { setDraftIds([...selectedFriendIds]); setIsVisible(true); }}
-        style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}
+        onPress={() => { loadBooklets(); setDraftIds([...selectedFriendIds]); setIsVisible(true); }}
+        style={({ pressed }) => [styles.trigger, showGlass && glass.style, showGlass && styles.glassBorder, pressed && styles.pressed]}
         testID={testID}>
-        <Feather color={AppColors.primary} name="users" size={16} />
+        {showGlass && glass.background(styles.trigger.borderRadius)}
+        <Feather color={colors.app.primary} name="users" size={16} />
         <Text style={styles.triggerLabel}>Gruppe</Text>
         {selectionCount > 0 ? (
           <ConfirmPulse value={selectionCount} style={styles.countBadge}>
@@ -86,7 +102,7 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
               <View style={styles.modalHeading}>
                 <Text style={styles.modalTitle}>Wandergruppe auswählen</Text>
                 <Text style={styles.modalDescription}>
-                  Wähle Freunde für gemeinsame Fortschritte aus. Du bist automatisch dabei.
+                  Wähle Freunde und weitere Hefte für gemeinsame Fortschritte aus. Du bist mit deinem Primärheft automatisch dabei.
                 </Text>
               </View>
               <Pressable
@@ -95,18 +111,18 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
                 onPress={closeSelector}
                 style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}
                 testID="group-selector-close">
-                <Feather color={AppColors.text} name="x" size={17} />
+                <Feather color={colors.app.text} name="x" size={17} />
               </Pressable>
             </View>
 
-            {isLoading ? (
+            {isLoading || isLoadingBooklets ? (
               <View style={styles.statusWrap} testID="group-selector-loading">
-                <ActivityIndicator color={AppColors.primary} size="small" />
-                <Text style={styles.statusText}>Freunde werden geladen …</Text>
+                <ActivityIndicator color={colors.app.primary} size="small" />
+                <Text style={styles.statusText}>Gruppe wird geladen …</Text>
               </View>
             ) : members.length === 0 ? (
               <Text style={styles.emptyText}>
-                Du hast noch keine bestätigten Freunde für deine Wandergruppe.
+                Du hast noch keine bestätigten Freunde oder weiteren Hefte für deine Wandergruppe.
               </Text>
             ) : (
               <ScrollView
@@ -144,7 +160,7 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
                         <View style={styles.memberCopy}>
                           <Text style={styles.memberName}>{member.name}</Text>
                           <Text style={styles.memberMeta}>
-                            {member.visitedCount} Stempel · {member.completionPercent} %
+                            {member.booklet === 'own' ? 'Dein Heft · ' : member.booklet ? 'Weiteres Heft · ' : ''}{member.visitedCount} Stempel · {member.completionPercent} %
                           </Text>
                         </View>
                         <View
@@ -152,7 +168,7 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
                             styles.checkbox,
                             isSelected && styles.checkboxSelected,
                           ]}>
-                          <IconSwap color={AppColors.surface} name={isSelected ? 'check' : null} size={15} />
+                          <IconSwap color={colors.app.surface} name={isSelected ? 'check' : null} size={15} />
                         </View>
                       </View>
                     </Pressable>
@@ -160,6 +176,10 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
                 })}
               </ScrollView>
             )}
+
+            {canAddBooklet ? (
+              <AddBookletRow onCreated={(id) => setDraftIds((ids) => [...ids, `${GROUP_BOOKLET_PREFIX}${id}`])} />
+            ) : null}
 
             <View style={styles.actions}>
               <Pressable
@@ -197,12 +217,12 @@ export function GroupSelector({ testID = 'group-selector-button' }: GroupSelecto
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   trigger: {
     alignItems: 'center',
     alignSelf: 'flex-start',
-    backgroundColor: '#EEF4EE',
-    borderColor: '#D3E1D4',
+    backgroundColor: colors.fill('#eef4ee'),
+    borderColor: colors.line('#d3e1d4'),
     borderRadius: 999,
     borderWidth: 1,
     flexDirection: 'row',
@@ -211,8 +231,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 7,
   },
+  glassBorder: { borderColor: 'transparent' },
   triggerLabel: {
-    color: AppColors.textSecondary,
+    color: colors.app.textSecondary,
     fontFamily: Fonts.sans,
     fontSize: 13,
     fontWeight: '700',
@@ -220,7 +241,7 @@ const styles = StyleSheet.create({
   },
   countBadge: {
     alignItems: 'center',
-    backgroundColor: AppColors.primary,
+    backgroundColor: colors.app.primary,
     borderRadius: 999,
     justifyContent: 'center',
     minHeight: 20,
@@ -228,24 +249,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
   },
   countBadgeLabel: {
-    color: AppColors.surface,
+    color: colors.app.surface,
     fontFamily: Fonts.sans,
     fontSize: 11,
     fontWeight: '800',
     lineHeight: 14,
   },
   modalOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
   modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(30, 42, 30, 0.42)',
   },
   modalCard: {
     alignSelf: 'center',
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 22,
     maxHeight: '82%',
     maxWidth: 520,
@@ -270,20 +291,20 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   modalTitle: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontFamily: Fonts.serif,
     fontSize: 21,
     lineHeight: 26,
   },
   modalDescription: {
-    color: '#667466',
+    color: colors.ink('#667466'),
     fontFamily: Fonts.sans,
     fontSize: 13,
     lineHeight: 18,
   },
   closeButton: {
     alignItems: 'center',
-    backgroundColor: '#F0E9DD',
+    backgroundColor: colors.fill('#f0e9dd'),
     borderRadius: 9,
     height: Layout.touchTarget,
     justifyContent: 'center',
@@ -295,13 +316,13 @@ const styles = StyleSheet.create({
     paddingVertical: 28,
   },
   statusText: {
-    color: '#667466',
+    color: colors.ink('#667466'),
     fontFamily: Fonts.sans,
     fontSize: 13,
     lineHeight: 18,
   },
   emptyText: {
-    color: '#667466',
+    color: colors.ink('#667466'),
     fontFamily: Fonts.sans,
     fontSize: 14,
     lineHeight: 20,
@@ -318,7 +339,7 @@ const styles = StyleSheet.create({
   },
   memberRow: {
     alignItems: 'center',
-    backgroundColor: '#F7F4ED',
+    backgroundColor: colors.fill('#f7f4ed'),
     borderColor: 'transparent',
     borderRadius: 16,
     borderWidth: 1,
@@ -329,8 +350,8 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   memberRowSelected: {
-    backgroundColor: '#EEF7F0',
-    borderColor: '#9FC2A8',
+    backgroundColor: colors.fill('#eef7f0'),
+    borderColor: colors.line('#9fc2a8'),
   },
   memberContent: {
     flex: 1,
@@ -342,14 +363,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   memberName: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontFamily: Fonts.sans,
     fontSize: 15,
     fontWeight: '700',
     lineHeight: 20,
   },
   memberMeta: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 12,
     lineHeight: 16,
@@ -357,7 +378,7 @@ const styles = StyleSheet.create({
   },
   checkbox: {
     alignItems: 'center',
-    borderColor: '#96A296',
+    borderColor: colors.line('#96a296'),
     borderRadius: 7,
     borderWidth: 1.5,
     height: 24,
@@ -365,8 +386,8 @@ const styles = StyleSheet.create({
     width: 24,
   },
   checkboxSelected: {
-    backgroundColor: AppColors.primary,
-    borderColor: AppColors.primary,
+    backgroundColor: colors.app.primary,
+    borderColor: colors.app.primary,
   },
   actions: {
     flexDirection: 'row',
@@ -376,7 +397,7 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     alignItems: 'center',
-    borderColor: '#CAD5CA',
+    borderColor: colors.line('#cad5ca'),
     borderRadius: 999,
     borderWidth: 1,
     justifyContent: 'center',
@@ -385,7 +406,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   secondaryButtonLabel: {
-    color: AppColors.primary,
+    color: colors.app.primary,
     fontFamily: Fonts.sans,
     fontSize: 13,
     fontWeight: '700',
@@ -393,7 +414,7 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     alignItems: 'center',
-    backgroundColor: AppColors.primary,
+    backgroundColor: colors.app.primary,
     borderRadius: 999,
     justifyContent: 'center',
     minHeight: Layout.touchTarget,
@@ -401,7 +422,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   primaryButtonLabel: {
-    color: AppColors.background,
+    color: colors.app.background,
     fontFamily: Fonts.sans,
     fontSize: 13,
     fontWeight: '800',
@@ -411,9 +432,9 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   buttonLabelDisabled: {
-    color: '#879287',
+    color: colors.ink('#879287'),
   },
   pressed: {
     opacity: 0.86,
   },
-});
+}));

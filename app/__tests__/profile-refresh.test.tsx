@@ -27,7 +27,7 @@ test('profile refresh fetches current stamp progress instead of reusing a stale 
   client.setQueryData(queryKeys.stampsOverviewByFilter('user', 'validToday'), {
     stamps: [{ ID: 'stamp', hasVisited: false }], lastVisited: null,
   });
-  renderHook(() => useProfileOverviewQuery());
+  await renderHook(() => useProfileOverviewQuery());
   await mockQuery.mock.calls[0][0].queryFn();
   expect(fetchStampboxes).toHaveBeenCalledWith('token', 'validToday', ['user']);
   expect(fetchProfileOverview).toHaveBeenCalledWith(

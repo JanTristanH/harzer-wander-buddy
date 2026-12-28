@@ -163,7 +163,7 @@ test('administrator moderation removes exposed content and prevents republicatio
   await INSERT.into('hwb.db.ContentReports').entries({ ID: reportId, targetUser: 'offender', createdBy: 'other', reason: 'Reported image' });
   const adminHeaders = { ...headers, authorization: `Basic ${Buffer.from('admin:pass').toString('base64')}` };
   const result = await fetch(`${server.url}/odata/v4/api/moderateReportedUser`, { method: 'POST',
-    headers: adminHeaders, body: JSON.stringify({ reportId }) });
+    headers: adminHeaders, body: JSON.stringify({ reportId, reason: 'Der Inhalt verstößt gegen die Nutzungshinweise.' }) });
   assert.equal(result.status, 200, await result.text());
   const user = await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'offender' });
   assert.equal(user.picture, null);

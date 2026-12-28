@@ -89,7 +89,8 @@ async function mergeFriendships(tx, to) {
 
 async function mergeAccountData(tx, from, to) {
   const { SELECT, UPDATE, DELETE, INSERT } = cds.ql;
-  for (const name of ['Stampings', 'RouteCalculationRequest']) {
+  await require('./stamp-booklets').mergeBooklets(tx, from, to);
+  for (const name of ['Stampings', 'StampBooklets', 'RouteCalculationRequest']) {
     await tx.run(UPDATE(`hwb.db.${name}`).set({ createdBy: to }).where({ createdBy: from }));
   }
   for (const name of ['StampNotes', 'StampNotices', 'Tours', 'Attachments_local', 'PlaceSearchCache', 'ThemeCollections', 'ContentReports']) {
@@ -99,6 +100,9 @@ async function mergeAccountData(tx, from, to) {
   await tx.run(UPDATE('hwb.db.StampNotices').set({ reviewedBy: to, ...keepAudit }).where({ reviewedBy: from }));
   await tx.run(UPDATE('hwb.db.ContentReports').set({ targetUser: to, ...keepAudit }).where({ targetUser: from }));
   await tx.run(DELETE.from('hwb.db.ContentReports').where({ createdBy: to, targetUser: to }));
+  for (const column of ['targetUser', 'decidedBy']) {
+    await tx.run(UPDATE('hwb.db.ModerationDecisions').set({ [column]: to }).where({ [column]: from }));
+  }
 
   for (const column of ['fromUser_ID', 'toUser_ID', 'createdBy']) {
     await tx.run(UPDATE('hwb.db.Friendships').set({ [column]: to }).where({ [column]: from }));
@@ -127,6 +131,8 @@ async function mergeAccountData(tx, from, to) {
         .or({ fromUser_ID: block.toUser, toUser_ID: block.fromUser }));
     }
   }
+
+  await tx.run(UPDATE('hwb.db.NewsletterConsents').set({ userId: to }).where({ userId: from }));
 
   const badge = await tx.run(SELECT.one.from('hwb.db.BadgeProfiles').where({ userId: to }));
   if (badge) await tx.run(DELETE.from('hwb.db.BadgeProfiles').where({ userId: from }));

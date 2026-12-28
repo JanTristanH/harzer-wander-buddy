@@ -17,64 +17,64 @@ const note: OfflineNote = { stampId: 'stamp', revision: 1, note: 'Wunderschöner
 const defaults = { entries: [entry], syncing: false, isOffline: true, storageError: null, onRetry: jest.fn(), onDiscard: jest.fn() };
 const open = () => fireEvent.press(screen.getByRole('button', { name: /Synchronisierungsstatus anzeigen/ }));
 
-it('shows only a compact combined badge until tapped, while keeping page content', () => {
-  render(<OfflineVisitStatusContent {...defaults} noteEntries={[note]}><Text>Stempelstellen</Text></OfflineVisitStatusContent>);
+it('shows only a compact combined badge until tapped, while keeping page content', async () => {
+  await render(<OfflineVisitStatusContent {...defaults} noteEntries={[note]}><Text>Stempelstellen</Text></OfflineVisitStatusContent>);
   expect(screen.getByText('Stempelstellen')).toBeTruthy();
   expect(screen.getByText('2')).toBeTruthy();
   expect(screen.queryByText('Synchronisierungsstatus')).toBeNull();
   expect(screen.queryByText('1 Besuch auf diesem Gerät')).toBeNull();
-  open();
+  await open();
   expect(screen.getByText('Besuch · 1 · Brocken')).toBeTruthy();
   expect(screen.getByText('Notiz · Brocken')).toBeTruthy();
   expect(screen.getByText('2 Änderungen auf diesem Gerät gespeichert')).toBeTruthy();
-  fireEvent.press(screen.getByText('Schließen'));
+  await fireEvent.press(screen.getByText('Schließen'));
   expect(screen.queryByText('Synchronisierungsstatus')).toBeNull();
 });
 
 it('explains an offline sync attempt without claiming server success', async () => {
   const retry = jest.fn(async () => {});
-  render(<OfflineVisitStatusContent {...defaults} onRetry={retry} />);
-  open();
-  await act(async () => { fireEvent.press(screen.getByText('Jetzt synchronisieren')); });
+  await render(<OfflineVisitStatusContent {...defaults} onRetry={retry} />);
+  await open();
+  await fireEvent.press(screen.getByText('Jetzt synchronisieren'));
   expect(retry).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/Noch keine Internetverbindung/)).toBeTruthy();
 });
 
 it('keeps failures visible with retry and explicit discard', async () => {
   const retry = jest.fn(); const discard = jest.fn();
-  render(<OfflineVisitStatusContent {...defaults} entries={[{ ...entry, status: 'failed' }]} isOffline={false} onRetry={retry} onDiscard={discard} />);
-  open();
+  await render(<OfflineVisitStatusContent {...defaults} entries={[{ ...entry, status: 'failed' }]} isOffline={false} onRetry={retry} onDiscard={discard} />);
+  await open();
   expect(screen.getByText(/vom Server nicht angenommen/)).toBeTruthy();
-  await act(async () => { fireEvent.press(screen.getByText('Jetzt synchronisieren')); });
+  await fireEvent.press(screen.getByText('Jetzt synchronisieren'));
   expect(retry).toHaveBeenCalledTimes(1);
-  fireEvent.press(screen.getByText('Lokalen Eintrag verwerfen'));
+  await fireEvent.press(screen.getByText('Lokalen Eintrag verwerfen'));
   expect(discard).toHaveBeenCalledWith('visit');
 });
 
-it('does not claim persistence when device storage fails', () => {
-  render(<OfflineVisitStatusContent {...defaults} entries={[]} storageError="Speicher voll" />);
-  open();
+it('does not claim persistence when device storage fails', async () => {
+  await render(<OfflineVisitStatusContent {...defaults} entries={[]} storageError="Speicher voll" />);
+  await open();
   expect(screen.getByText(/Ein Speichervorgang ist fehlgeschlagen/)).toBeTruthy();
   expect(screen.getByText('Speicher voll')).toBeTruthy();
   expect(screen.queryByText(/Änderung auf diesem Gerät gespeichert/)).toBeNull();
 });
 
-it('opens note conflicts without discarding either version', () => {
+it('opens note conflicts without discarding either version', async () => {
   const openNote = jest.fn();
-  render(<OfflineVisitStatusContent {...defaults} noteEntries={[{ ...note, status: 'conflict', remote: null }]} onOpenNote={openNote} />);
-  open();
-  fireEvent.press(screen.getByText('Konflikt öffnen'));
+  await render(<OfflineVisitStatusContent {...defaults} noteEntries={[{ ...note, status: 'conflict', remote: null }]} onOpenNote={openNote} />);
+  await open();
+  await fireEvent.press(screen.getByText('Konflikt öffnen'));
   expect(openNote).toHaveBeenCalledWith('stamp');
   expect(screen.queryByText('Synchronisierungsstatus')).toBeNull();
 });
 
-it('shows prolonged online pending work and immediately shows offline work', () => {
+it('shows prolonged online pending work and immediately shows offline work', async () => {
   jest.useFakeTimers();
   mockOffline = false; mockEntries = [entry];
-  const view = render(<OfflineVisitStatus />);
-  act(() => { jest.advanceTimersByTime(2500); });
+  const view = await render(<OfflineVisitStatus />);
+  await act(() => { jest.advanceTimersByTime(2500); });
   expect(screen.getByText('Synchronisierung')).toBeTruthy();
-  mockOffline = true; view.rerender(<OfflineVisitStatus />);
+  mockOffline = true; await view.rerender(<OfflineVisitStatus />);
   expect(screen.getByText('Offline')).toBeTruthy();
-  view.unmount(); jest.useRealTimers();
+  await view.unmount(); jest.useRealTimers();
 });

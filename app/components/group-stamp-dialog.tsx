@@ -1,6 +1,7 @@
 import { IconSwap } from '@/components/ui/feedback';
 import { DialogCard, MotionButton } from '@/components/ui/motion';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
+import { triggerHaptic } from '@/lib/haptics-preferences';
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -16,11 +17,13 @@ import {
 
 import { FriendAvatar } from '@/components/friends-list';
 import { Fonts } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import * as api from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
 import { isNetworkUnavailableError } from '@/lib/offline-write';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
+import { showConfirmedVisit } from '@/lib/visit-count-cache';
 
 export type GroupStampDialogProps = {
   visible: boolean;
@@ -29,7 +32,7 @@ export type GroupStampDialogProps = {
   includeCurrentUser: boolean;
   currentUserAlreadyStamped: boolean;
   onClose: () => void;
-  onSuccess: () => void | Promise<void>;
+  onSuccess: () => void;
 };
 
 type StampForGroupPayload = {
@@ -63,6 +66,8 @@ export function GroupStampDialog({
   onClose,
   onSuccess,
 }: GroupStampDialogProps) {
+  const colors = useTheme();
+  const styles = useStyles();
   const queryClient = useQueryClient();
   const {
     accessToken,
@@ -72,7 +77,8 @@ export function GroupStampDialog({
     isOffline,
     logout,
   } = useAuth();
-  const { isLoading, members, selectedFriendIds } = useHikingGroup();
+  const { isLoading: isLoadingFriends, isLoadingBooklets, loadBooklets, members, selectedFriendIds } = useHikingGroup();
+  const isLoading = isLoadingFriends || isLoadingBooklets;
   const [selectedStampFriendIds, setSelectedStampFriendIds] = useState<string[]>([]);
   const [shouldIncludeCurrentUser, setShouldIncludeCurrentUser] = useState(false);
   const [isInitializedForOpen, setIsInitializedForOpen] = useState(false);
@@ -88,6 +94,10 @@ export function GroupStampDialog({
       ),
     [members]
   );
+
+  useEffect(() => {
+    if (visible) loadBooklets();
+  }, [loadBooklets, visible]);
 
   useEffect(() => {
     if (!visible) {
@@ -185,6 +195,7 @@ export function GroupStampDialog({
         friendIds: selectedStampFriendIds,
         includeCurrentUser: shouldIncludeCurrentUser,
       });
+      void triggerHaptic('success');
       if (currentUserProfile?.id) {
         const raw = typeof result === 'string' ? result : (result as { value?: unknown })?.value;
         let confirmed: { eventId?: string; ownVisitIds?: string[]; friendVisitCount?: number } = {};
@@ -195,10 +206,15 @@ export function GroupStampDialog({
           friendVisitCount: confirmed.friendVisitCount ?? selectedStampFriendIds.length,
         });
       }
-      await invalidateVisitQueries(queryClient);
-      await onSuccess();
+      if (shouldIncludeCurrentUser && currentUserProfile?.id) {
+        showConfirmedVisit(queryClient, currentUserProfile.id, stampId);
+      }
+      // The stamp is saved: do not keep the dialog open for the reload. A failed reload is no failed stamp.
+      invalidateVisitQueries(queryClient).catch(() => undefined);
+      onSuccess();
       onClose();
     } catch (nextError) {
+      void triggerHaptic('error');
       if (
         isOffline ||
         isNetworkUnavailableError(nextError) ||
@@ -266,22 +282,22 @@ export function GroupStampDialog({
                 pressed && !isSubmitting && styles.pressed,
               ]}
               testID="group-stamp-close">
-              <Feather color="#1E2A1E" name="x" size={17} />
+              <Feather color={colors.ink('#1e2a1e')} name="x" size={17} />
             </Pressable>
           </View>
 
           <Text style={styles.description}>
-            Wähle Freunde aus, die dir erlaubt haben, für sie zu stempeln.
+            Wähle deine weiteren Hefte und Freunde aus, die dir erlaubt haben, für sie zu stempeln.
           </Text>
 
           {isLoading ? (
             <View style={styles.statusWrap} testID="group-stamp-loading">
-              <ActivityIndicator color="#2E6B4B" size="small" />
+              <ActivityIndicator color={colors.ink('#2e6b4b')} size="small" />
               <Text style={styles.statusText}>Berechtigungen werden geladen …</Text>
             </View>
           ) : members.length === 0 ? (
             <Text style={styles.emptyText}>
-              Du hast noch keine bestätigten Freunde.
+              Du hast noch keine bestätigten Freunde oder weiteren Hefte.
             </Text>
           ) : (
             <ScrollView
@@ -318,6 +334,7 @@ export function GroupStampDialog({
                     <FriendAvatar
                       image={member.picture}
                       index={index}
+                      name={member.name}
                       radius={18}
                       size={42}
                     />
@@ -334,7 +351,9 @@ export function GroupStampDialog({
                           styles.memberMeta,
                           !isAllowed && styles.textDisabled,
                         ]}>
-                        {isAllowed
+                        {member.booklet === 'own'
+                          ? 'Dein Heft'
+                          : isAllowed
                           ? 'Darf von dir gestempelt werden'
                           : 'Keine Stempelberechtigung'}
                       </Text>
@@ -346,7 +365,7 @@ export function GroupStampDialog({
                         !isAllowed && styles.checkboxDisabled,
                       ]}>
                       <IconSwap
-                        color={isAllowed ? '#FFFFFF' : '#98A398'}
+                        color={isAllowed ? colors.ink('#ffffff') : colors.ink('#98a398')}
                         name={isSelected ? 'check' : isAllowed ? null : 'lock'}
                         size={isAllowed ? 15 : 13}
                       />
@@ -383,7 +402,7 @@ export function GroupStampDialog({
                 styles.checkbox,
                 shouldIncludeCurrentUser && styles.checkboxSelected,
               ]}>
-              <IconSwap color="#FFFFFF" name={shouldIncludeCurrentUser ? 'check' : null} size={15} />
+              <IconSwap color={colors.ink('#ffffff')} name={shouldIncludeCurrentUser ? 'check' : null} size={15} />
             </View>
             <View style={styles.memberCopy}>
               <Text
@@ -432,7 +451,7 @@ export function GroupStampDialog({
               ]}
               testID="group-stamp-confirm">
               {isSubmitting ? (
-                <ActivityIndicator color="#F5F3EE" size="small" />
+                <ActivityIndicator color={colors.ink('#f5f3ee')} size="small" />
               ) : (
                 <Text
                   style={[
@@ -450,19 +469,19 @@ export function GroupStampDialog({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   modalOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
   modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(30, 42, 30, 0.42)',
   },
   modalCard: {
     alignSelf: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 22,
     maxHeight: '86%',
     maxWidth: 520,
@@ -486,13 +505,13 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   modalTitle: {
-    color: '#1E2A1E',
+    color: colors.ink('#1e2a1e'),
     fontFamily: Fonts.serif,
     fontSize: 21,
     lineHeight: 26,
   },
   stampName: {
-    color: '#2E6B4B',
+    color: colors.ink('#2e6b4b'),
     fontFamily: Fonts.sans,
     fontSize: 14,
     fontWeight: '700',
@@ -500,14 +519,14 @@ const styles = StyleSheet.create({
   },
   closeButton: {
     alignItems: 'center',
-    backgroundColor: '#F0E9DD',
+    backgroundColor: colors.fill('#f0e9dd'),
     borderRadius: 9,
     height: 48,
     justifyContent: 'center',
     width: 48,
   },
   description: {
-    color: '#667466',
+    color: colors.ink('#667466'),
     fontFamily: Fonts.sans,
     fontSize: 13,
     lineHeight: 18,
@@ -520,13 +539,13 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
   },
   statusText: {
-    color: '#667466',
+    color: colors.ink('#667466'),
     fontFamily: Fonts.sans,
     fontSize: 13,
     lineHeight: 18,
   },
   emptyText: {
-    color: '#667466',
+    color: colors.ink('#667466'),
     fontFamily: Fonts.sans,
     fontSize: 14,
     lineHeight: 20,
@@ -543,7 +562,7 @@ const styles = StyleSheet.create({
   },
   memberRow: {
     alignItems: 'center',
-    backgroundColor: '#F7F4ED',
+    backgroundColor: colors.fill('#f7f4ed'),
     borderColor: 'transparent',
     borderRadius: 16,
     borderWidth: 1,
@@ -554,25 +573,25 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   memberRowSelected: {
-    backgroundColor: '#EEF7F0',
-    borderColor: '#9FC2A8',
+    backgroundColor: colors.fill('#eef7f0'),
+    borderColor: colors.line('#9fc2a8'),
   },
   memberRowDisabled: {
-    backgroundColor: '#F3F4F1',
+    backgroundColor: colors.fill('#f3f4f1'),
     opacity: 0.72,
   },
   memberCopy: {
     flex: 1,
   },
   memberName: {
-    color: '#1E2A1E',
+    color: colors.ink('#1e2a1e'),
     fontFamily: Fonts.sans,
     fontSize: 15,
     fontWeight: '700',
     lineHeight: 20,
   },
   memberMeta: {
-    color: '#6B7A6B',
+    color: colors.ink('#6b7a6b'),
     fontFamily: Fonts.sans,
     fontSize: 12,
     lineHeight: 16,
@@ -580,7 +599,7 @@ const styles = StyleSheet.create({
   },
   checkbox: {
     alignItems: 'center',
-    borderColor: '#96A296',
+    borderColor: colors.line('#96a296'),
     borderRadius: 7,
     borderWidth: 1.5,
     height: 24,
@@ -588,16 +607,16 @@ const styles = StyleSheet.create({
     width: 24,
   },
   checkboxSelected: {
-    backgroundColor: '#2E6B4B',
-    borderColor: '#2E6B4B',
+    backgroundColor: colors.fill('#2e6b4b'),
+    borderColor: colors.line('#2e6b4b'),
   },
   checkboxDisabled: {
-    backgroundColor: '#EAEEEA',
-    borderColor: '#C8D0C8',
+    backgroundColor: colors.fill('#eaeeea'),
+    borderColor: colors.line('#c8d0c8'),
   },
   selfRow: {
     alignItems: 'center',
-    backgroundColor: '#EEF4EE',
+    backgroundColor: colors.fill('#eef4ee'),
     borderRadius: 15,
     flexDirection: 'row',
     gap: 11,
@@ -607,19 +626,19 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   selfLabel: {
-    color: '#1E2A1E',
+    color: colors.ink('#1e2a1e'),
     fontFamily: Fonts.sans,
     fontSize: 14,
     fontWeight: '700',
     lineHeight: 19,
   },
   textDisabled: {
-    color: '#879287',
+    color: colors.ink('#879287'),
   },
   errorText: {
-    backgroundColor: '#FFF1EE',
+    backgroundColor: colors.fill('#fff1ee'),
     borderRadius: 12,
-    color: '#A33D2F',
+    color: colors.ink('#a33d2f'),
     fontFamily: Fonts.sans,
     fontSize: 13,
     lineHeight: 18,
@@ -635,7 +654,7 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     alignItems: 'center',
-    borderColor: '#CAD5CA',
+    borderColor: colors.line('#cad5ca'),
     borderRadius: 999,
     borderWidth: 1,
     justifyContent: 'center',
@@ -644,7 +663,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   secondaryButtonLabel: {
-    color: '#2E6B4B',
+    color: colors.ink('#2e6b4b'),
     fontFamily: Fonts.sans,
     fontSize: 13,
     fontWeight: '700',
@@ -652,7 +671,7 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     alignItems: 'center',
-    backgroundColor: '#2E6B4B',
+    backgroundColor: colors.fill('#2e6b4b'),
     borderRadius: 999,
     justifyContent: 'center',
     minHeight: 48,
@@ -661,17 +680,17 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   primaryButtonDisabled: {
-    backgroundColor: '#CFD8CF',
+    backgroundColor: colors.fill('#cfd8cf'),
   },
   primaryButtonLabel: {
-    color: '#F5F3EE',
+    color: colors.ink('#f5f3ee'),
     fontFamily: Fonts.sans,
     fontSize: 13,
     fontWeight: '800',
     lineHeight: 18,
   },
   primaryButtonLabelDisabled: {
-    color: '#778277',
+    color: colors.ink('#778277'),
   },
   buttonDisabled: {
     opacity: 0.55,
@@ -679,4 +698,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.86,
   },
-});
+}));

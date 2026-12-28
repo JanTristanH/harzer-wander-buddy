@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { privateStorage } from '@/lib/private-storage';
 
 import type { MapViewportRegion } from '@/lib/map-viewport';
 
@@ -52,10 +52,10 @@ export function saveMapResume() {
       longitudeDelta: round(lastRegion.longitudeDelta),
     },
   });
-  return queueWrite(() => AsyncStorage.setItem(STORAGE_KEY, record));
+  return queueWrite(() => privateStorage.setItem(STORAGE_KEY, record));
 }
 
-const clearMapResume = () => queueWrite(() => AsyncStorage.removeItem(STORAGE_KEY));
+const clearMapResume = () => queueWrite(() => privateStorage.removeItem(STORAGE_KEY));
 
 /** Null while the account is still unknown. A different account never inherits the region. */
 export function setMapResumeOwner(nextOwner: string | null) {
@@ -84,7 +84,7 @@ export async function resumeMapRegion(currentOwner: string): Promise<boolean> {
   hasReadStartRegion = true;
   try {
     await pendingWrite;
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    const raw = await privateStorage.getItem(STORAGE_KEY);
     if (!raw || startCancelled || (owner && owner !== currentOwner)) return false;
     void clearMapResume();
     const record = JSON.parse(raw);

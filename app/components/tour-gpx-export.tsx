@@ -1,6 +1,7 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import React, { useState } from 'react';
 import Feather from '@expo/vector-icons/Feather';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import type { TourPathEntry } from '@/lib/api';
 import { buildTourGpx, type TourGpxMode } from '@/lib/tour-gpx';
 import { shareGpx } from '@/lib/share-gpx';
@@ -9,6 +10,8 @@ export function TourGpxExport({ name, path, disabled = false, onExported, render
   renderTrigger?: (open: () => void, disabled: boolean) => React.ReactElement;
   name: string; path: TourPathEntry[]; disabled?: boolean; onExported?: () => void;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
   async function handleExport(mode: TourGpxMode) {
@@ -49,16 +52,16 @@ export function TourGpxExport({ name, path, disabled = false, onExported, render
   return <Pressable accessibilityRole="button" accessibilityLabel="Tour als GPX exportieren"
     accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy}
     onPress={() => setChoosing(true)} style={[styles.button, (disabled || busy) && styles.disabled]}>
-    <Feather name="download" size={15} color="#2e3a2e" />
+    <Feather name="download" size={15} color={colors.ink('#2e3a2e')} />
     <Text style={styles.label}>{busy ? 'Exportiert …' : 'Als GPX exportieren'}</Text>
   </Pressable>;
 }
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   button: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  label: { color: '#2e3a2e', fontSize: 13, lineHeight: 16, fontWeight: '600' },
+  label: { color: colors.ink('#2e3a2e'), fontSize: 13, lineHeight: 16, fontWeight: '600' },
   disabled: { opacity: 0.5 },
   choices: { gap: 8 },
-  question: { color: '#2e3a2e', fontSize: 14, fontWeight: '600' },
-  choice: { paddingHorizontal: 12, paddingVertical: 10, gap: 4, borderWidth: 1, borderColor: '#e4e8e4', borderRadius: 12 },
-  description: { color: '#6b7a6b', fontSize: 12, lineHeight: 17 },
-});
+  question: { color: colors.ink('#2e3a2e'), fontSize: 14, fontWeight: '600' },
+  choice: { paddingHorizontal: 12, paddingVertical: 10, gap: 4, borderWidth: 1, borderColor: colors.line('#e4e8e4'), borderRadius: 12 },
+  description: { color: colors.ink('#6b7a6b'), fontSize: 12, lineHeight: 17 },
+}));

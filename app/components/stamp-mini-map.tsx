@@ -1,12 +1,15 @@
 import Feather from '@expo/vector-icons/Feather';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused } from 'expo-router/react-navigation';
 import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
+import { useOfflineMaps } from '@/lib/offline-map-store';
+import { isCoveredByPacks, OFFLINE_MAP_MAX_ZOOM } from '@/lib/offline-maps';
 import MapView, { Marker, type Region } from '@/components/maps/map-primitives';
 import { SectionCard } from '@/components/section-card';
 import { SkeletonBlock } from '@/components/skeleton';
-import { AppColors, BuddyColors, Radii, Spacing } from '@/constants/theme';
+import { Radii, Spacing } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import type { Stampbox } from '@/lib/api';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
 import {
@@ -31,7 +34,10 @@ type StampMiniMapProps = {
 
 /** Still map section of a stamp's position. Tapping it opens the full map; it never asks for the user's location. */
 export function StampMiniMap({ stamp, isLoading = false, isOffline, onPress }: StampMiniMapProps) {
+  const colors = useTheme();
+  const styles = useStyles();
   const isFocused = useIsFocused();
+  const { packs } = useOfflineMaps();
   const { latitude, longitude } = stamp;
   const hasCoordinates =
     typeof latitude === 'number' && Number.isFinite(latitude) &&
@@ -49,11 +55,12 @@ export function StampMiniMap({ stamp, isLoading = false, isOffline, onPress }: S
     );
   }
 
-  if (isOffline || isPreviewMapBlocked) {
+  const hasSavedMap = isOffline && isCoveredByPacks(packs, latitude, longitude, OFFLINE_MAP_MAX_ZOOM);
+  if (!hasSavedMap && (isOffline || isPreviewMapBlocked)) {
     return (
       <SectionCard title="Lage">
         <View style={styles.unavailable}>
-          <Feather color={BuddyColors.icon} name={isOffline ? 'wifi-off' : 'map'} size={22} />
+          <Feather color={colors.buddy.icon} name={isOffline ? 'wifi-off' : 'map'} size={22} />
           <Text style={[styles.hint, styles.unavailableText]}>
             {isOffline
               ? 'Die Kartenvorschau ist offline nicht verfügbar.'
@@ -138,23 +145,23 @@ export function StampMiniMap({ stamp, isLoading = false, isOffline, onPress }: S
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   frame: {
     height: MAP_HEIGHT,
     borderRadius: Radii.sm,
     overflow: 'hidden',
-    backgroundColor: BuddyColors.illustration,
+    backgroundColor: colors.buddy.illustration,
   },
   map: { height: '100%', width: '100%' },
   pressed: { opacity: 0.88 },
-  hint: { color: AppColors.textMuted, fontSize: 13, lineHeight: 20 },
+  hint: { color: colors.app.textMuted, fontSize: 13, lineHeight: 20 },
   unavailable: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: Spacing.md,
     padding: Spacing.lg,
     borderRadius: Radii.sm,
-    backgroundColor: BuddyColors.input,
+    backgroundColor: colors.buddy.input,
   },
   unavailableText: { flex: 1 },
-});
+}));

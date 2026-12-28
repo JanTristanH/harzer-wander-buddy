@@ -1,19 +1,25 @@
+import { useTheme } from '@/hooks/use-theme';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { BadgeArtwork } from '@/components/badge-artwork';
-import { BadgeButton, badgeStyles as s } from '@/components/badge-ui';
+import { BadgeButton, useBadgeStyles } from '@/components/badge-ui';
 import type { BadgeAlbum } from '@/lib/badge-types';
 
 export function BadgeProfileSection({
   album,
   own,
+  userId,
   error,
 }: {
   album?: BadgeAlbum;
   own: boolean;
+  /** Owner of another profile; their badges open with an explanation of what they achieved. */
+  userId?: string;
   error?: unknown;
 }) {
+  const colors = useTheme();
+  const s = useBadgeStyles();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const size = Math.min(96, Math.floor((width - 96) / 3) - 6);
@@ -59,7 +65,7 @@ export function BadgeProfileSection({
                       position: 'relative',
                       borderWidth: entry ? 0 : 1,
                       borderStyle: entry ? 'solid' : 'dashed',
-                      borderColor: '#b7c3ac',
+                      borderColor: colors.line('#b7c3ac'),
                       borderRadius: 100,
                       padding: 4,
                       width: size + 8,
@@ -75,7 +81,7 @@ export function BadgeProfileSection({
                       {
                         fontSize: entry ? 13 : 11,
                         fontWeight: entry ? '600' : '400',
-                        color: entry ? '#20291f' : '#647064',
+                        color: entry ? colors.ink('#20291f') : colors.ink('#647064'),
                         textAlign: 'center',
                       },
                     ]}
@@ -89,7 +95,7 @@ export function BadgeProfileSection({
                   key={id}
                   accessibilityRole="button"
                   accessibilityLabel={`${entry?.name || 'Abzeichen'} ansehen`}
-                  onPress={() => router.push(`/profile/badges/${encodeURIComponent(id)}` as never)}
+                  onPress={() => router.push({ pathname: '/profile/badges/[id]', params: { id, ...(own ? {} : { userId }) } })}
                   style={{ flex: 1, minWidth: 0, alignItems: 'center', gap: 8 }}
                 >
                   {content}

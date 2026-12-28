@@ -82,7 +82,7 @@ test('moderation makes a cached image unavailable immediately after commit', asy
   const reportId = cds.utils.uuid();
   await INSERT.into('hwb.db.ContentReports').entries({ ID: reportId, createdBy: 'viewer',
     targetUser: 'offender', reason: 'Test moderation' });
-  const response = await action('moderateReportedUser', 'admin', { reportId });
+  const response = await action('moderateReportedUser', 'admin', { reportId, reason: 'Der Inhalt verstößt gegen die Nutzungshinweise.' });
   assert.equal(response.status, 200, await response.text());
   assert.equal(await SELECT.one.from('hwb.db.Attachments_local').where({ ID }), undefined);
   assert.equal((await request(path)).status, 404);

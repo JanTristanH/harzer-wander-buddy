@@ -11,7 +11,8 @@ import React, {
 
 import type { FriendsOverviewData } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
-import { useFriendsOverviewQuery } from '@/lib/queries';
+import { useFriendsOverviewQuery, useGroupBookletsQuery } from '@/lib/queries';
+import { GROUP_BOOKLET_PREFIX } from '@/lib/query-invalidation';
 
 type GroupClaims = {
   sub?: string;
@@ -19,17 +20,25 @@ type GroupClaims = {
 
 type FriendsOverviewMember = FriendsOverviewData['friends'][number];
 
-export type HikingGroupMember = FriendsOverviewMember & {
+/** A friend, or a further booklet such as the one kept for a dog. */
+export type HikingGroupMember = Pick<
+  FriendsOverviewMember, 'id' | 'name' | 'picture' | 'visitedCount' | 'completionPercent'
+> & {
   isAllowedToStampForFriend: boolean;
-  isAllowedToStampForMe: boolean;
+  /** Only for booklets; the primary booklet of a person is the person. */
+  booklet?: 'own' | 'friend';
 };
 
 export type HikingGroupContextValue = {
+  /** User IDs of friends and `booklet:<ID>` for further booklets. */
   selectedFriendIds: string[];
   groupUserIds: string[];
   members: HikingGroupMember[];
   selectedMembers: HikingGroupMember[];
   isLoading: boolean;
+  isLoadingBooklets: boolean;
+  /** Booklets are first needed when somebody picks a group. */
+  loadBooklets: () => void;
   toggleFriend: (friendId: string) => void;
   addFriend: (friendId: string) => void;
   removeFriend: (friendId: string) => void;
@@ -45,13 +54,11 @@ function normalizeId(value: string | null | undefined) {
 function normalizeMember(member: FriendsOverviewMember): HikingGroupMember {
   const permissionMember = member as FriendsOverviewMember & {
     isAllowedToStampForFriend?: boolean;
-    isAllowedToStampForMe?: boolean;
   };
 
   return {
     ...member,
     isAllowedToStampForFriend: permissionMember.isAllowedToStampForFriend === true,
-    isAllowedToStampForMe: permissionMember.isAllowedToStampForMe === true,
   };
 }
 
@@ -59,6 +66,9 @@ export function HikingGroupProvider({ children }: PropsWithChildren) {
   const { currentUserProfile, isAuthenticated } = useAuth();
   const claims = useIdTokenClaims<GroupClaims>();
   const friendsQuery = useFriendsOverviewQuery();
+  const [wantsBooklets, setWantsBooklets] = useState(false);
+  const loadBooklets = useCallback(() => setWantsBooklets(true), []);
+  const { data: booklets, isLoading: isLoadingBooklets } = useGroupBookletsQuery(wantsBooklets);
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
   const previousUserIdRef = useRef<string | null>(null);
 
@@ -85,8 +95,18 @@ export function HikingGroupProvider({ children }: PropsWithChildren) {
       return [];
     }
 
-    return (friendsQuery.data?.friends ?? []).map(normalizeMember);
-  }, [friendsQuery.data?.friends, isAuthenticated]);
+    const bookletsOf = (ownerId: string | null, friend?: HikingGroupMember) =>
+      (booklets ?? []).filter((booklet) => booklet.ownerId === ownerId).map((booklet): HikingGroupMember => ({
+        id: `${GROUP_BOOKLET_PREFIX}${booklet.ID}`,
+        name: friend ? `${booklet.name} (${friend.name})` : booklet.name,
+        visitedCount: booklet.visitedCount,
+        completionPercent: booklet.totalCount ? Math.round((booklet.visitedCount / booklet.totalCount) * 100) : 0,
+        isAllowedToStampForFriend: friend ? friend.isAllowedToStampForFriend : true,
+        booklet: friend ? 'friend' : 'own',
+      }));
+    const friends = (friendsQuery.data?.friends ?? []).map(normalizeMember);
+    return [...bookletsOf(currentUserId), ...friends.flatMap((friend) => [friend, ...bookletsOf(friend.id, friend)])];
+  }, [booklets, currentUserId, friendsQuery.data?.friends, isAuthenticated]);
 
   const memberIds = useMemo(() => new Set(members.map((member) => member.id)), [members]);
 
@@ -195,6 +215,8 @@ export function HikingGroupProvider({ children }: PropsWithChildren) {
         isAuthenticated &&
         !friendsQuery.data &&
         (friendsQuery.isPending || friendsQuery.isFetching),
+      isLoadingBooklets,
+      loadBooklets,
       toggleFriend,
       addFriend,
       removeFriend,
@@ -208,6 +230,8 @@ export function HikingGroupProvider({ children }: PropsWithChildren) {
       friendsQuery.isPending,
       groupUserIds,
       isAuthenticated,
+      isLoadingBooklets,
+      loadBooklets,
       members,
       removeFriend,
       selectedFriendIds,

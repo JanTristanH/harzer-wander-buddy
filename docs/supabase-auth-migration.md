@@ -14,9 +14,12 @@ Keine Data-API- oder Storage-Migration. Profilbilder bleiben CAP-Medien.
 
 Web/native: E-Mail/Passwort, Registrierung mit Bestätigung, Reset-Link und neues
 Passwort, lokaler/globaler Logout, SDK-Refresh und AppState-Anbindung. E-Mail-
-PKCE-Links müssen auf dem anfordernden Gerät/Browser geöffnet werden. Browser
-speichert Sessions in localStorage, native ausschließlich in SecureStore, in
-kleinen Unicode-sicheren Chunks mit atomarem Manifest. Bestehende Auth0-Tokens
+PKCE-Links müssen auf dem anfordernden Gerät/Browser geöffnet werden. Die Web-App
+hält die Sitzung nur im Arbeitsspeicher. Nach einem vollständigen Neuladen
+ist eine neue Anmeldung nötig. Nur der PKCE-Verifier übersteht den Wechsel
+in einen anderen Tab über localStorage und ist höchstens eine Stunde nutzbar.
+Native Sitzungen liegen in SecureStore in kleinen Unicode-sicheren Chunks
+mit atomarem Manifest. Bestehende Auth0-Tokens
 werden nicht als Supabase-Sitzungen übernommen. Alte Clients benötigen einen
 Update-/Wiederanmeldehinweis bei der Umstellung.
 
@@ -203,9 +206,9 @@ faire Queue und physische Places-Cache-Bereinigung aus PR 63 bleiben erhalten.
 - [ ] Als Schema-Deployment-Owner mit SELECT auf `auth.sessions` den privaten
   Session-Check installieren: `psql -v cap_role=<runtime-role> -f backend/hwb/util/installSupabaseSessionCheck.sql`.
   Vor dem Start von CAP den Zugriff der Runtime-Rolle prüfen. Direkte API-Grenzen
-  anhand exponierter Schemas, Grants, Views und RPCs prüfen. Operator-SQL
-  `backend/hwb/util/secureCapDataApi.sql` entzieht CAP-Tabellenzugriff und aktiviert
-  RLS ohne Clientpolicies. CAP benötigt eine dedizierte Runtime-Rolle mit
+  anhand exponierter Schemas, Grants, Views und RPCs prüfen. Das Backend
+  führt `backend/hwb/util/secureCapDataApi.sql` beim Start aus: Es entzieht den
+  CAP-Tabellenzugriff und aktiviert RLS ohne Clientpolicies ([Details](data-api-access-review.md)). CAP benötigt eine dedizierte Runtime-Rolle mit
   gezielten Tabellenrechten und serverexklusiven RLS-Policies; Schema-Deployment
   über separate Owner-Rolle. Bestehende Owner-Verbindungen umgehen RLS und müssen
   bei diesem Rechteabgleich ausdrücklich berücksichtigt werden. Erst Staging,

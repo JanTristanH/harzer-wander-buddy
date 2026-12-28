@@ -1,7 +1,8 @@
+import { useDuoTabs } from '@/hooks/use-duo-tabs';
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useScrollToTop } from '@react-navigation/native';
+import { useScrollToTop } from 'expo-router/react-navigation';
 import React, { useCallback, useRef, useState } from 'react';
 import {
   Alert,
@@ -12,6 +13,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { type SharedValue } from 'react-native-reanimated';
@@ -20,6 +22,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { EmptyState } from '@/components/empty-state';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
 import { FriendsList } from '@/components/friends-list';
+import { CompanionBookletCard } from '@/components/more-booklets-entry';
 import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { FriendSearchModal } from '@/components/friend-search-modal';
@@ -27,6 +30,7 @@ import { useFriendSearch } from '@/lib/use-friend-search';
 import { BuddyBackdrop } from '@/components/page-shell';
 import { SwipePagerPages, usePagerChipStyles, useSwipePager } from '@/components/swipe-pager';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { acceptPendingFriendshipRequest } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useRequireSignInAction } from '@/lib/auth-actions';
@@ -61,10 +65,12 @@ function FriendFilterChip({
   onPress: () => void;
   position: SharedValue<number>;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   // The green fill follows the finger, so the active tab moves with the swipe.
   const { fill, label: text } = usePagerChipStyles(position, index, {
-    active: AppColors.background,
-    inactive: AppColors.textSecondary,
+    active: colors.app.background,
+    inactive: colors.app.textSecondary,
   });
 
   return (
@@ -85,9 +91,12 @@ function FriendFilterChip({
 }
 
 export default function FriendsScreen() {
-  const scrollRef = useRef<ScrollView>(null);
+  const colors = useTheme();
+  const styles = useStyles();
+  const scrollRef = useRef<ScrollViewInstance>(null);
   useScrollToTop(scrollRef);
   const router = useRouter();
+  const duoTabs = useDuoTabs();
   const insets = useSafeAreaInsets();
   const requireSignIn = useRequireSignInAction();
   const { accessToken, canPerformWrites, isAuthenticated, isOffline, logout } = useAuth();
@@ -105,7 +114,7 @@ export default function FriendsScreen() {
   const { setIsSearchModalVisible } = friendSearch;
   const isRefreshing = isFetching && !isPending;
   const blockingError = !data ? error : null;
-  const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom);
+  const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom, duoTabs);
 
   const activeIndex = FILTERS.indexOf(activeFilter);
   const pager = useSwipePager({
@@ -153,7 +162,7 @@ export default function FriendsScreen() {
         }
 
         Alert.alert(
-          'Anfrage konnte nicht bestaetigt werden',
+          'Anfrage konnte nicht bestätigt werden',
           nextError instanceof Error ? nextError.message : 'Unknown error'
         );
       } finally {
@@ -172,7 +181,7 @@ export default function FriendsScreen() {
       });
     } catch (nextError) {
       Alert.alert(
-        'Teilen nicht moeglich',
+        'Teilen nicht möglich',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
     }
@@ -190,7 +199,7 @@ export default function FriendsScreen() {
 
   return (
     <GestureDetector gesture={pager.gesture} touchAction="pan-y">
-      <SafeAreaView edges={['top']} style={styles.safeArea}>
+      <SafeAreaView edges={duoTabs ? ['top', 'left', 'right'] : ['top']} style={styles.safeArea}>
         <BuddyBackdrop />
         <ScrollView
           ref={scrollRef}
@@ -213,7 +222,7 @@ export default function FriendsScreen() {
                 })();
               }}
               refreshing={isPullRefreshing}
-              tintColor={AppColors.primary}
+              tintColor={colors.app.primary}
             />
           }
           showsVerticalScrollIndicator={false}>
@@ -276,25 +285,28 @@ export default function FriendsScreen() {
               style={styles.pager}
               width={pager.width}
               pages={[
-                data && data.friends.length > 0 ? (
-                  <FriendsList
-                    items={data.friends.map((friend) => ({
-                      id: friend.id,
-                      image: friend.picture,
-                      name: friend.name,
-                      onPress: () => router.push(`/profile/${encodeURIComponent(friend.id)}` as never),
-                      subtitle: `${friend.visitedCount} Stempel • ${friend.completionPercent}%`,
-                    }))}
-                  />
-                ) : (
-                  <EmptyState
-                    title="Noch keine Freunde"
-                    body="Sobald du Freunde verbunden hast, erscheinen sie hier mit ihrem Fortschritt."
-                    ctaLabel="Freunde hinzufügen"
-                    image="waitingOnBench"
-                    onCtaPress={() => setIsSearchModalVisible(true)}
-                  />
-                ),
+                <React.Fragment key="friends">
+                  {data && data.friends.length > 0 ? (
+                    <FriendsList
+                      items={data.friends.map((friend) => ({
+                        id: friend.id,
+                        image: friend.picture,
+                        name: friend.name,
+                        onPress: () => router.push(`/profile/${encodeURIComponent(friend.id)}` as never),
+                        subtitle: `${friend.visitedCount} Stempel • ${friend.completionPercent}%`,
+                      }))}
+                    />
+                  ) : (
+                    <EmptyState
+                      title="Noch keine Freunde"
+                      body="Sobald du Freunde verbunden hast, erscheinen sie hier mit ihrem Fortschritt."
+                      ctaLabel="Freunde hinzufügen"
+                      image="waitingOnBench"
+                      onCtaPress={() => setIsSearchModalVisible(true)}
+                    />
+                  )}
+                  <CompanionBookletCard />
+                </React.Fragment>,
                 data && data.incomingRequests.length > 0 ? (
                   <FriendsList
                     items={data.incomingRequests.map((request) => ({
@@ -302,7 +314,7 @@ export default function FriendsScreen() {
                       image: request.picture,
                       name: request.name,
                       onPress: () => router.push(`/profile/${encodeURIComponent(request.userId)}` as never),
-                      subtitle: 'Moechte mit dir wandern',
+                      subtitle: 'Möchte mit dir wandern',
                       actionLabel: acceptingPendingRequestId === request.pendingRequestId ? '...' : 'Annehmen',
                       actionDisabled:
                         acceptingPendingRequestId === request.pendingRequestId || !canPerformWrites,
@@ -348,7 +360,7 @@ export default function FriendsScreen() {
             !canPerformWrites && styles.searchButtonDisabled,
             pressed && styles.pressed,
           ]}>
-          <Feather color={AppColors.background} name="search" size={24} />
+          <Feather color={colors.app.background} name="search" size={24} />
         </Pressable>
         </View>
       ) : null}
@@ -368,10 +380,10 @@ export default function FriendsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   safeArea: {
     flex: 1,
-    backgroundColor: AppColors.background,
+    backgroundColor: colors.app.background,
   },
   content: {
     width: '100%',
@@ -382,7 +394,7 @@ const styles = StyleSheet.create({
     paddingBottom: 160,
   },
   title: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontFamily: Fonts.sans,
     fontWeight: '700',
     fontSize: 24,
@@ -407,24 +419,24 @@ const styles = StyleSheet.create({
   filterChip: {
     minHeight: Layout.touchTarget,
     justifyContent: 'center',
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
     overflow: 'hidden',
   },
   filterChipFill: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: AppColors.primary,
+    ...StyleSheet.absoluteFill,
+    backgroundColor: colors.app.primary,
   },
   filterChipLabel: {
-    color: AppColors.textSecondary,
+    color: colors.app.textSecondary,
     fontFamily: Fonts.sans,
     fontSize: 12,
     lineHeight: 16,
   },
   filterChipLabelActive: {
-    color: AppColors.background,
+    color: colors.app.background,
     fontWeight: '700',
   },
   centered: {
@@ -441,7 +453,7 @@ const styles = StyleSheet.create({
   },
   loadingFriendCard: {
     alignItems: 'center',
-    backgroundColor: AppColors.surface,
+    backgroundColor: colors.app.surface,
     borderRadius: 18,
     flexDirection: 'row',
     gap: 12,
@@ -458,14 +470,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   helperText: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 14,
     lineHeight: 20,
     marginTop: 12,
   },
   refreshHint: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 14,
     lineHeight: 20,
@@ -476,7 +488,7 @@ const styles = StyleSheet.create({
   },
   searchButton: {
     alignItems: 'center',
-    backgroundColor: AppColors.primary,
+    backgroundColor: colors.app.primary,
     borderRadius: 18,
     height: 52,
     justifyContent: 'center',
@@ -494,4 +506,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.88,
   },
-});
+}));

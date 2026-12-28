@@ -1,6 +1,6 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
-import type { Stampbox } from '@/lib/api';
+import type { MapData, Stampbox, StampDetailData } from '@/lib/api';
 
 /** Maximum number of own visits the stamp detail loads and shows. */
 export const MAX_DETAIL_VISITS = 200;
@@ -122,4 +122,17 @@ export function shiftCachedVisitCount(
       applyVisitCountDelta(queryClient, queryKey, stampId, -delta);
     }
   };
+}
+
+/** Show a visit the server has confirmed at once, until the following refetch brings the full data. */
+export function showConfirmedVisit(queryClient: QueryClient, userId: string, stampId: string) {
+  shiftCachedVisitCount(queryClient, userId, stampId, 1);
+  queryClient.setQueriesData<MapData>({ queryKey: ['map-data', userId] }, (data) => data && ({
+    ...data,
+    stamps: data.stamps.map((stamp) => (stamp.ID === stampId ? { ...stamp, kind: 'visited-stamp' as const } : stamp)),
+  }));
+  queryClient.setQueriesData<StampDetailData>({ queryKey: ['stamp-detail', userId, stampId] }, (data) => data && ({
+    ...data,
+    stamp: { ...data.stamp, hasVisited: true },
+  }));
 }

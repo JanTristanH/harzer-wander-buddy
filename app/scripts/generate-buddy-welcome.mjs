@@ -102,7 +102,29 @@ function gesture(pose, time, beat, tween) {
     front: `<g transform="translate(0 ${-lift}) rotate(${angle} 160 174)">${prop}</g>${heart}` };
 }
 
-function frame(time, pose = 'welcome') {
+const tree = (x,y,k) => `<g transform="translate(${x} ${y}) scale(${k})">
+    <rect x="-4" y="-25" width="8" height="27" rx="4" fill="#50886a"/>
+  <path d="M-21 -15 Q-27 -15 -23 -22 L-11 -41 H-16 Q-21 -41 -17 -47 L-4 -72 Q0 -78 4 -72 L17 -47 Q21 -41 16 -41 H11 L23 -22 Q27 -15 21 -15Z" fill="#86c494"/>
+  <path d="M0 -71 L17 -46 Q20 -41 15 -41 H10 L23 -22 Q27 -15 21 -15 H0Z" fill="#64a883"/>
+</g>`;
+
+/** `grown(part)` goes from 0 (hidden) to 1; every part grows from its own base. */
+export function scenery(grown = () => 1) {
+  const part = (name, x, y, svg) => {
+    const k = grown(name);
+    return k === 1 ? svg : k <= 0 ? '' : `<g transform="translate(${x} ${y}) scale(${k}) translate(${-x} ${-y})">${svg}</g>`;
+  };
+  return `
+    ${part('sky', 157, 190, `<ellipse cx="157" cy="134" rx="131" ry="86" fill="#e2f2dc"/>`)}
+    ${part('sun', 64, 86, `<circle cx="64" cy="86" r="23" fill="#ffda76"/>`)}
+    ${part('hills', 160, 171, `<path d="M27 163L82 107Q89 100 96 107L159 166L224 109Q229 105 236 112L292 171Z" fill="#c0e1c0"/>`)}
+    ${part('leftTree', 47, 199, tree(47,199,.78))}${part('rightTree', 271, 201, tree(271,201,1.12))}${part('smallTree', 294, 205, tree(294,205,.57))}
+    ${part('ground', 160, 213, `<ellipse cx="160" cy="211" rx="132" ry="13" fill="#a5d294"/>
+    <ellipse cx="159" cy="216" rx="78" ry="9" fill="#78af78"/>`)}`;
+}
+
+/** `transition` replaces the scenery and the angle of the free arm, see generate-buddy-transition.mjs. */
+export function frame(time, pose = 'welcome', transition = {}) {
   const planning = pose === 'planning';
   const compact = pose === 'stamp-success-badge' || pose === 'portrait';
   const seated = pose === 'onBenchWithLetter' || pose === 'waitingOnBench';
@@ -123,27 +145,17 @@ function frame(time, pose = 'welcome') {
   const bob = 5*beat(.28,.49,.68)-9*beat(.5,.8,1.12)+3*beat(.87,1.11,1.34)-3*beat(1.25,1.54,1.82);
   const tilt = action?.tilt ?? (8*(1-look)-7*beat(.58,.93,1.34)-4*lift+2*wave);
   const blink = 1-.97*(beat(.46,.54,.63)+beat(2.19,2.27,2.37));
-  const arm = 44*(1-lift)+9*wave-4*beat(1.2,1.39,1.56);
+  const arm = transition.arm ?? 44*(1-lift)+9*wave-4*beat(1.2,1.39,1.56);
   const map = 1-look;
   const front = planning ? planningMap(map) : action?.front ?? (pose === 'coffee' ? mug : '');
   const welcome = pose === 'welcome';
-  const tree = (x,y,k) => `<g transform="translate(${x} ${y}) scale(${k})">
-    <rect x="-4" y="-25" width="8" height="27" rx="4" fill="#50886a"/>
-    <path d="M-21 -15 Q-27 -15 -23 -22 L-11 -41 H-16 Q-21 -41 -17 -47 L-4 -72 Q0 -78 4 -72 L17 -47 Q21 -41 16 -41 H11 L23 -22 Q27 -15 21 -15Z" fill="#86c494"/>
-    <path d="M0 -71 L17 -46 Q20 -41 15 -41 H10 L23 -22 Q27 -15 21 -15 H0Z" fill="#64a883"/>
-  </g>`;
   const star = (x,y,r,start) => {
     const scale = r*(tween(start,start+.2)+.25*beat(start+.1,start+.2,start+.38)-.5*tween(start+.55,start+1));
     return `<path transform="translate(${x} ${y}) scale(${scale})" fill="#ffb629" d="M0 -1 Q.1 -.13 1 0 Q.13 .1 0 1 Q-.1 .13 -1 0 Q-.13 -.1 0 -1"/>`;
   };
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${compact ? 320 : width}" height="${compact ? 320 : height}" viewBox="${compact ? '60 -13 200 200' : '0 0 320 240'}" stroke-linecap="round" stroke-linejoin="round">
-    ${compact ? `<circle cx="160" cy="87" r="97" fill="#2d8868"/><circle cx="160" cy="87" r="86" fill="#e1f3ce"/>` : `
-    <ellipse cx="157" cy="134" rx="131" ry="86" fill="#e2f2dc"/>
-    <circle cx="64" cy="86" r="23" fill="#ffda76"/>
-    <path d="M27 163L82 107Q89 100 96 107L159 166L224 109Q229 105 236 112L292 171Z" fill="#c0e1c0"/>
-    ${tree(47,199,.78)}${tree(271,201,1.12)}${tree(294,205,.57)}
-    <ellipse cx="160" cy="211" rx="132" ry="13" fill="#a5d294"/>
-    <ellipse cx="159" cy="216" rx="78" ry="9" fill="#78af78"/>
+    ${compact ? `<circle cx="160" cy="87" r="97" fill="#2d8868"/><circle cx="160" cy="87" r="86" fill="#e1f3ce"/>` : transition.scenery ?? scenery()}
+    ${compact ? '' : `
     ${seated ? bench : ''}
     <g stroke="${ink}" stroke-width="4.3" fill="${fur}">
       ${seated ? `<rect x="115" y="106" width="89" height="90" rx="33"/>` : `<path d="M132 106Q108 126 116 171L112 204Q111 219 127 219H137Q149 219 149 206V192Q160 195 173 192V206Q173 219 186 219H196Q209 219 206 204L202 169Q207 126 186 104Z"/>`}
@@ -199,54 +211,58 @@ function frame(time, pose = 'welcome') {
   </svg>`;
 }
 
-for (const pose of scenes) {
-  const frames = [];
-  for (let i=0; i<=70; i++) {
-    frames.push(await sharp(Buffer.from(frame(i/25,pose))).resize(360,270).raw().toBuffer());
+async function generate() {
+  for (const pose of scenes) {
+    const frames = [];
+    for (let i=0; i<=70; i++) {
+      frames.push(await sharp(Buffer.from(frame(i/25,pose))).resize(360,270).raw().toBuffer());
+    }
+    await sharp(Buffer.concat(frames), {raw:{width:360,height:270*frames.length,channels:4,pageHeight:270}})
+      .webp({quality:75,alphaQuality:85,effort:6,loop:1,delay:frames.map(() => 40)}).toFile(asset(pose+'.webp'));
   }
-  await sharp(Buffer.concat(frames), {raw:{width:360,height:270*frames.length,channels:4,pageHeight:270}})
-    .webp({quality:75,alphaQuality:85,effort:6,loop:1,delay:frames.map(() => 40)}).toFile(asset(pose+'.webp'));
+
+  for (const pose of [...scenes, 'coffee', 'stamp-success-badge', 'portrait']) {
+    const svg = frame(3.6,pose);
+    await sharp(Buffer.from(svg)).png().toFile(asset(pose+'.png'));
+  }
+
+  const frames = [];
+  for (let i=0; i<90; i++) {
+    frames.push(await sharp(Buffer.from(frame(i/25))).ensureAlpha().raw().toBuffer());
+  }
+  const sequence = () => sharp(Buffer.concat(frames), {raw:{width,height:height*frames.length,channels:4,pageHeight:height}});
+  const delay = frames.map((_,i)=> i === frames.length-1 ? 900 : 40);
+  await sequence().webp({quality:75,alphaQuality:85,effort:6,loop:1,delay}).toFile(asset('welcome-animation.webp'));
+  await sharp(Buffer.from(frame(3.6))).png().toFile(asset('welcome.png'));
+  await sequence().flatten({background:'#f7f5ef'}).gif({loop:0,delay,dither:0}).toFile(gif);
+
+  // Four-second seamless loop at 20 fps.
+  const planningFrames = [];
+  for (let i=0; i<80; i++) {
+    planningFrames.push(await sharp(Buffer.from(frame(i/20,'planning'))).resize(400,300).ensureAlpha().raw().toBuffer());
+  }
+  await sharp(Buffer.concat(planningFrames), {raw:{width:400,height:300*planningFrames.length,channels:4,pageHeight:300}})
+    .webp({quality:75,alphaQuality:85,effort:6,loop:0,delay:planningFrames.map(() => 50)}).toFile(asset('map-loop.webp'));
+  await sharp(Buffer.from(frame(1,'planning'))).png().toFile(asset('map-poster.png'));
+  const preview = sharp(asset('map-loop.webp'), {animated:true});
+  const metadata = await preview.metadata();
+  await preview.flatten({background:'#f5f3ee'}).gif({loop:0,delay:metadata.delay,dither:0})
+    .toFile(fileURLToPath(new URL('../../docs/screenshots/guided-onboarding/planning.gif', import.meta.url)));
+
+  // Keep the PR overview in sync with the artwork.
+  const gallery = [
+    'welcome', 'telescope', 'coffee', 'emptyNotebook', 'map-poster',
+    'onBenchWithLetter', 'waitingOnBench', 'checkingEmptyMail', 'stamp-success-badge', 'portrait',
+  ];
+  const background = '#f7f5ef';
+  const tiles = await Promise.all(gallery.map(async (name, index) => ({
+    input: await sharp(asset(name + '.png')).resize(240, 180, { fit: 'contain', background }).png().toBuffer(),
+    left: (index % 5) * 240,
+    top: Math.floor(index / 5) * 180,
+  })));
+  await sharp({ create: { width: 1200, height: 360, channels: 3, background } })
+    .composite(tiles).png()
+    .toFile(fileURLToPath(new URL('../../docs/screenshots/guided-onboarding/buddy-family.png', import.meta.url)));
 }
 
-for (const pose of [...scenes, 'coffee', 'stamp-success-badge', 'portrait']) {
-  const svg = frame(3.6,pose);
-  await sharp(Buffer.from(svg)).png().toFile(asset(pose+'.png'));
-}
-
-const frames = [];
-for (let i=0; i<90; i++) {
-  frames.push(await sharp(Buffer.from(frame(i/25))).ensureAlpha().raw().toBuffer());
-}
-const sequence = () => sharp(Buffer.concat(frames), {raw:{width,height:height*frames.length,channels:4,pageHeight:height}});
-const delay = frames.map((_,i)=> i === frames.length-1 ? 900 : 40);
-await sequence().webp({quality:75,alphaQuality:85,effort:6,loop:1,delay}).toFile(asset('welcome-animation.webp'));
-await sharp(Buffer.from(frame(3.6))).png().toFile(asset('welcome.png'));
-await sequence().flatten({background:'#f7f5ef'}).gif({loop:0,delay,dither:0}).toFile(gif);
-
-// Four-second seamless loop at 20 fps.
-const planningFrames = [];
-for (let i=0; i<80; i++) {
-  planningFrames.push(await sharp(Buffer.from(frame(i/20,'planning'))).resize(400,300).ensureAlpha().raw().toBuffer());
-}
-await sharp(Buffer.concat(planningFrames), {raw:{width:400,height:300*planningFrames.length,channels:4,pageHeight:300}})
-  .webp({quality:75,alphaQuality:85,effort:6,loop:0,delay:planningFrames.map(() => 50)}).toFile(asset('map-loop.webp'));
-await sharp(Buffer.from(frame(1,'planning'))).png().toFile(asset('map-poster.png'));
-const preview = sharp(asset('map-loop.webp'), {animated:true});
-const metadata = await preview.metadata();
-await preview.flatten({background:'#f5f3ee'}).gif({loop:0,delay:metadata.delay,dither:0})
-  .toFile(fileURLToPath(new URL('../../docs/screenshots/guided-onboarding/planning.gif', import.meta.url)));
-
-// Keep the PR overview in sync with the artwork.
-const gallery = [
-  'welcome', 'telescope', 'coffee', 'emptyNotebook', 'map-poster',
-  'onBenchWithLetter', 'waitingOnBench', 'checkingEmptyMail', 'stamp-success-badge', 'portrait',
-];
-const background = '#f7f5ef';
-const tiles = await Promise.all(gallery.map(async (name, index) => ({
-  input: await sharp(asset(name + '.png')).resize(240, 180, { fit: 'contain', background }).png().toBuffer(),
-  left: (index % 5) * 240,
-  top: Math.floor(index / 5) * 180,
-})));
-await sharp({ create: { width: 1200, height: 360, channels: 3, background } })
-  .composite(tiles).png()
-  .toFile(fileURLToPath(new URL('../../docs/screenshots/guided-onboarding/buddy-family.png', import.meta.url)));
+if (process.argv[1] === fileURLToPath(import.meta.url)) await generate();

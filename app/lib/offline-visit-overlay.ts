@@ -43,7 +43,8 @@ function timeline(entries: readonly OfflineVisit[], existing: ProfileOverviewDat
 export function overlayOfflineVisits<T>(data: T | undefined, kind: OverlayKind, entries: readonly OfflineVisit[], options: Options): T | undefined {
   const userId = options.userId;
   if (!userId || !entries.length || !data) return data;
-  entries = entries.filter((entry) => entry.status === 'pending');
+  // Stamps in other booklets change neither progress nor the visited state.
+  entries = entries.filter((entry) => entry.status === 'pending' && !entry.otherBooklet);
   if (!entries.length) return data;
   if (kind === 'stamps' || kind === 'map') {
     const original = data as unknown as Overview & MapData;
@@ -108,7 +109,7 @@ export function useOfflineVisitData<T>(data: T | undefined, kind: OverlayKind, o
   const offline = useOfflineVisits();
   const confirmed = options.queryKey && offline.confirmedByQuery?.get(hashKey(options.queryKey));
   return useMemo(() => overlayOfflineVisits(data, kind,
-    offline.userId === options.userId ? [...(confirmed ?? []), ...offline.entries] : [], options),
+    offline.userId === options.userId ? [...(confirmed ?? []), ...(offline.uploaded ?? []), ...offline.entries] : [], options),
   // Group-specific server data is already represented by `data`.
-  [data, kind, confirmed, offline.entries, offline.userId, options.userId, options.filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  [data, kind, confirmed, offline.uploaded, offline.entries, offline.userId, options.userId, options.filter]); // eslint-disable-line react-hooks/exhaustive-deps
 }

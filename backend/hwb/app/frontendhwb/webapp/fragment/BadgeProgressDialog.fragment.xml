@@ -25,12 +25,6 @@
                         <Title text="{i18n>titleBronze}" />
                         <FlexBox justifyContent="SpaceBetween">
                             <Image
-                                src="images/badges/01-bronze.png"
-                                mode="Background"
-                                height="5rem"
-                                width="5rem"
-                            />
-                            <Image
                                 src="images/buddyCelebrating2_noBg.png"
                                 mode="Background"
                                 height="5rem"
@@ -59,12 +53,6 @@
                     >
                         <Title text="{i18n>titleSilver}" />
                         <FlexBox justifyContent="SpaceBetween">
-                            <Image
-                                src="images/badges/02-silver.png"
-                                mode="Background"
-                                height="5rem"
-                                width="5rem"
-                            />
                             <Image
                                 src="images/buddyCelebrating2_noBg.png"
                                 mode="Background"
@@ -96,12 +84,6 @@
                         <Title text="{i18n>titleGold}" />
                         <FlexBox justifyContent="SpaceBetween">
                             <Image
-                                src="images/badges/03-gold.png"
-                                mode="Background"
-                                height="5rem"
-                                width="5rem"
-                            />
-                            <Image
                                 src="images/buddyCelebrating2_noBg.png"
                                 mode="Background"
                                 height="5rem"
@@ -131,12 +113,6 @@
                         <Title text="{i18n>titleKing}" />
                         <FlexBox justifyContent="SpaceBetween">
                             <Image
-                                src="images/badges/04-king.png"
-                                mode="Background"
-                                height="5rem"
-                                width="5rem"
-                            />
-                            <Image
                                 src="images/buddyCelebrating2_noBg.png"
                                 mode="Background"
                                 height="5rem"
@@ -165,12 +141,6 @@
                     >
                         <Title text="{i18n>titleRiser}" />
                         <FlexBox justifyContent="SpaceBetween">
-                            <Image
-                                src="images/badges/05-riser.png"
-                                mode="Background"
-                                height="5rem"
-                                width="10rem"
-                            />
                             <Image
                                 src="images/buddyCelebrating2_noBg.png"
                                 mode="Background"
@@ -246,12 +216,6 @@
                         <Title text="{i18n>titleBackpack}" />
                         <FlexBox justifyContent="SpaceBetween">
                             <Image
-                                src="images/badges/06-backpack.png"
-                                mode="Background"
-                                height="5rem"
-                                width="5rem"
-                            />
-                            <Image
                                 src="images/buddyCelebrating2_noBg.png"
                                 mode="Background"
                                 height="5rem"
@@ -281,12 +245,6 @@
                         <Title text="{i18n>titleShoe}" />
                         <FlexBox justifyContent="SpaceBetween">
                             <Image
-                                src="images/badges/07-shoe.png"
-                                mode="Background"
-                                height="10rem"
-                                width="5rem"
-                            />
-                            <Image
                                 src="images/buddyCelebrating2_noBg.png"
                                 mode="Background"
                                 height="5rem"
@@ -315,12 +273,6 @@
                     >
                         <Title text="{i18n>titleEmperor}" />
                         <FlexBox justifyContent="SpaceBetween">
-                            <Image
-                                src="images/badges/08-emperor.png"
-                                mode="Background"
-                                height="5rem"
-                                width="10rem"
-                            />
                             <Image
                                 src="images/buddyCelebrating2_noBg.png"
                                 mode="Background"
@@ -354,12 +306,6 @@
                     >
                         <Title text="{i18n>titleBoarder}" />
                         <FlexBox justifyContent="SpaceBetween">
-                            <Image
-                                src="images/badges/S1-boarder.png"
-                                mode="Background"
-                                height="5rem"
-                                width="5rem"
-                            />
                             <Image
                                 src="images/buddyCelebrating2_noBg.png"
                                 mode="Background"
@@ -442,12 +388,6 @@
                         <Title text="{i18n>titleGoethe}" />
                         <FlexBox justifyContent="SpaceBetween">
                             <Image
-                                src="images/badges/S2-goethe.png"
-                                mode="Background"
-                                height="5rem"
-                                width="5rem"
-                            />
-                            <Image
                                 src="images/buddyCelebrating2_noBg.png"
                                 mode="Background"
                                 height="5rem"
@@ -521,12 +461,6 @@
                     >
                         <Title text="{i18n>titleWitchTrail}" />
                         <FlexBox justifyContent="SpaceBetween">
-                            <Image
-                                src="images/badges/S3-witchTrail.png"
-                                mode="Background"
-                                height="5rem"
-                                width="5rem"
-                            />
                             <Image
                                 src="images/buddyCelebrating2_noBg.png"
                                 mode="Background"
@@ -605,12 +539,6 @@
                         class="sapUiSmallMarginBeginEnd sapUiSmallMarginTop sapUiMediumMarginBottom"
                     >
                         <Title text="{i18n>titlePrince}" />
-                        <Image
-                            src="images/badges/99-prince.png"
-                            mode="Background"
-                            height="5rem"
-                            width="25rem"
-                        />
                         <FlexBox justifyContent="SpaceBetween">
                             <Image
                                 src="images/buddyCelebrating2_noBg.png"

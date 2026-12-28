@@ -1,3 +1,4 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useQueryClient } from '@tanstack/react-query';
@@ -20,6 +21,7 @@ import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { AdminGuard } from '@/components/admin-guard';
 import { AdminScreen } from '@/components/admin-screen';
 import { AdminStampPhotosEditor } from '@/components/admin-stamp-photos-editor';
+import { BackButton } from '@/components/page-shell';
 import { SkeletonBlock } from '@/components/skeleton';
 import {
   createStampbox,
@@ -207,6 +209,8 @@ function hasMeaningfulStampChange(current: Stampbox, nextPayload: Parameters<typ
 }
 
 export default function AdminStampEditorScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const stampIdParam = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -465,7 +469,7 @@ export default function AdminStampEditorScreen() {
     const latitude = toNullableNumber(latitudeText);
     const longitude = toNullableNumber(longitudeText);
     if (latitude === null || longitude === null) {
-      throw new Error('Latitude und Longitude muessen gueltige Zahlen sein.');
+      throw new Error('Latitude und Longitude müssen gültige Zahlen sein.');
     }
 
     if (latitude < -90 || latitude > 90) {
@@ -576,7 +580,7 @@ export default function AdminStampEditorScreen() {
       };
 
       if (!hasMeaningfulStampChange(editedStamp, updatePayload)) {
-        Alert.alert('Keine Aenderung', 'Es wurden keine Unterschiede erkannt.');
+        Alert.alert('Keine Änderung', 'Es wurden keine Unterschiede erkannt.');
         return;
       }
 
@@ -601,7 +605,7 @@ export default function AdminStampEditorScreen() {
 
       if (nextError instanceof HttpStatusError) {
         if (nextError.status === 403) {
-          Alert.alert('Keine Berechtigung', 'Nur Admins duerfen Stempelstellen bearbeiten.');
+          Alert.alert('Keine Berechtigung', 'Nur Admins dürfen Stempelstellen bearbeiten.');
           return;
         }
 
@@ -663,13 +667,7 @@ export default function AdminStampEditorScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View style={styles.headerRow}>
-            <Pressable
-              accessibilityLabel="Zurück"
-              accessibilityRole="button"
-              onPress={() => router.back()}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-              <Feather color="#1e2a1e" name="arrow-left" size={16} />
-            </Pressable>
+            <BackButton onPress={() => router.back()} />
             <View style={styles.headerCopy}>
               <Text style={styles.title}>
                 {isCreateMode ? 'Neue Stempelstelle' : 'Stempelstelle bearbeiten'}
@@ -712,7 +710,7 @@ export default function AdminStampEditorScreen() {
                   autoCorrect
                   onChangeText={setName}
                   placeholder="Name der Stempelstelle"
-                  placeholderTextColor="#6b7a6b"
+                  placeholderTextColor={colors.ink('#6b7a6b')}
                   style={styles.input}
                   value={name}
                 />
@@ -723,7 +721,7 @@ export default function AdminStampEditorScreen() {
                   multiline
                   onChangeText={setDescription}
                   placeholder="Kurze Beschreibung"
-                  placeholderTextColor="#6b7a6b"
+                  placeholderTextColor={colors.ink('#6b7a6b')}
                   style={[styles.input, styles.textArea]}
                   textAlignVertical="top"
                   value={description}
@@ -735,7 +733,7 @@ export default function AdminStampEditorScreen() {
                     <Pressable
                       onPress={() => setActiveDateField((current) => (current === 'validFrom' ? null : 'validFrom'))}
                       style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}>
-                      <Feather color="#2e6b4b" name="calendar" size={14} />
+                      <Feather color={colors.ink('#2e6b4b')} name="calendar" size={14} />
                       <Text style={styles.dateButtonLabel}>{formatDateLabel(validFromDate)}</Text>
                     </Pressable>
                     <Pressable onPress={() => setValidFromDate(null)} style={({ pressed }) => [pressed && styles.pressed]}>
@@ -747,7 +745,7 @@ export default function AdminStampEditorScreen() {
                     <Pressable
                       onPress={() => setActiveDateField((current) => (current === 'validTo' ? null : 'validTo'))}
                       style={({ pressed }) => [styles.dateButton, pressed && styles.pressed]}>
-                      <Feather color="#2e6b4b" name="calendar" size={14} />
+                      <Feather color={colors.ink('#2e6b4b')} name="calendar" size={14} />
                       <Text style={styles.dateButtonLabel}>{formatDateLabel(validToDate)}</Text>
                     </Pressable>
                     <Pressable onPress={() => setValidToDate(null)} style={({ pressed }) => [pressed && styles.pressed]}>
@@ -771,7 +769,7 @@ export default function AdminStampEditorScreen() {
                   autoCorrect={false}
                   onChangeText={setNumberText}
                   placeholder="z. B. 147"
-                  placeholderTextColor="#6b7a6b"
+                  placeholderTextColor={colors.ink('#6b7a6b')}
                   style={styles.input}
                   value={numberText}
                 />
@@ -782,7 +780,7 @@ export default function AdminStampEditorScreen() {
                   autoCorrect={false}
                   onChangeText={setOrderByText}
                   placeholder="z. B. 0147"
-                  placeholderTextColor="#6b7a6b"
+                  placeholderTextColor={colors.ink('#6b7a6b')}
                   style={styles.input}
                   value={orderByText}
                 />
@@ -839,7 +837,7 @@ export default function AdminStampEditorScreen() {
                   autoCorrect={false}
                   onChangeText={setLocationSearchQuery}
                   placeholder="Ort oder Adresse suchen"
-                  placeholderTextColor="#6b7a6b"
+                  placeholderTextColor={colors.ink('#6b7a6b')}
                   style={styles.input}
                   value={locationSearchQuery}
                 />
@@ -876,7 +874,7 @@ export default function AdminStampEditorScreen() {
                       keyboardType="decimal-pad"
                       onChangeText={setLatitudeText}
                       placeholder="51.75440"
-                      placeholderTextColor="#6b7a6b"
+                      placeholderTextColor={colors.ink('#6b7a6b')}
                       style={styles.input}
                       value={latitudeText}
                     />
@@ -889,7 +887,7 @@ export default function AdminStampEditorScreen() {
                       keyboardType="decimal-pad"
                       onChangeText={setLongitudeText}
                       placeholder="10.61820"
-                      placeholderTextColor="#6b7a6b"
+                      placeholderTextColor={colors.ink('#6b7a6b')}
                       style={styles.input}
                       value={longitudeText}
                     />
@@ -908,10 +906,10 @@ export default function AdminStampEditorScreen() {
                   pressed && !isSaving && styles.pressed,
                 ]}>
                 {isSaving ? (
-                  <ActivityIndicator color="#f5f3ee" size="small" />
+                  <ActivityIndicator color={colors.ink('#f5f3ee')} size="small" />
                 ) : (
                   <>
-                    <Feather color="#f5f3ee" name="save" size={15} />
+                    <Feather color={colors.ink('#f5f3ee')} name="save" size={15} />
                     <Text style={styles.primaryButtonLabel}>
                       {isCreateMode ? 'Stempelstelle anlegen' : 'Änderungen speichern'}
                     </Text>
@@ -926,7 +924,7 @@ export default function AdminStampEditorScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   content: {
     paddingHorizontal: 20,
     paddingTop: 18,
@@ -938,46 +936,37 @@ const styles = StyleSheet.create({
     gap: 12,
     alignItems: 'flex-start',
   },
-  backButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: '#f0e9dd',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
   headerCopy: {
     flex: 1,
     gap: 4,
   },
   title: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 27,
     lineHeight: 33,
     fontWeight: '700',
     fontFamily: 'serif',
   },
   subtitle: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 13,
     lineHeight: 18,
   },
   fieldCard: {
     borderRadius: 18,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     paddingHorizontal: 14,
     paddingVertical: 14,
     gap: 8,
   },
   fieldCardTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   fieldHint: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 12,
     lineHeight: 16,
     marginBottom: 2,
@@ -987,29 +976,29 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#d8d4cc',
-    backgroundColor: '#eef2eb',
+    borderColor: colors.line('#d8d4cc'),
+    backgroundColor: colors.fill('#eef2eb'),
   },
   map: {
     height: 260,
     width: '100%',
   },
   mapOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
-    backgroundColor: 'rgba(245,243,238,0.72)',
+    backgroundColor: colors.fill('rgba(245, 243, 238, 0.72)'),
     gap: 6,
   },
   mapOverlayTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 14,
     lineHeight: 18,
     fontWeight: '700',
   },
   mapOverlayBody: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 12,
     lineHeight: 16,
     textAlign: 'center',
@@ -1028,8 +1017,8 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#d8d4cc',
-    backgroundColor: '#fbfaf7',
+    borderColor: colors.line('#d8d4cc'),
+    backgroundColor: colors.fill('#fbfaf7'),
     paddingHorizontal: 12,
     paddingVertical: 10,
     flexDirection: 'row',
@@ -1037,17 +1026,17 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   dateButtonLabel: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 14,
     lineHeight: 20,
   },
   dateClearLabel: {
-    color: '#6b7a6b',
+    color: colors.ink('#6b7a6b'),
     fontSize: 12,
     lineHeight: 16,
   },
   fieldLabel: {
-    color: '#2f3f2f',
+    color: colors.ink('#2f3f2f'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
@@ -1056,11 +1045,11 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#d8d4cc',
-    backgroundColor: '#fbfaf7',
+    borderColor: colors.line('#d8d4cc'),
+    backgroundColor: colors.fill('#fbfaf7'),
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 14,
     lineHeight: 20,
   },
@@ -1078,49 +1067,49 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   locationHint: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 12,
     lineHeight: 16,
   },
   locationResultList: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#d8d4cc',
+    borderColor: colors.line('#d8d4cc'),
     overflow: 'hidden',
   },
   locationResultRow: {
-    backgroundColor: '#fdfcf9',
+    backgroundColor: colors.fill('#fdfcf9'),
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 2,
     borderBottomWidth: 1,
-    borderBottomColor: '#ece8df',
+    borderBottomColor: colors.line('#ece8df'),
   },
   locationResultTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
   },
   locationResultMeta: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 12,
     lineHeight: 16,
   },
   primaryButton: {
     minHeight: 48,
     borderRadius: 999,
-    backgroundColor: '#2e6b4b',
+    backgroundColor: colors.fill('#2e6b4b'),
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
     gap: 8,
   },
   primaryButtonDisabled: {
-    backgroundColor: '#6f8c79',
+    backgroundColor: colors.fill('#6f8c79'),
   },
   primaryButtonLabel: {
-    color: '#f5f3ee',
+    color: colors.ink('#f5f3ee'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '700',
@@ -1130,34 +1119,34 @@ const styles = StyleSheet.create({
   secondaryButton: {
     minHeight: 42,
     borderRadius: 12,
-    backgroundColor: '#f0e9dd',
+    backgroundColor: colors.fill('#f0e9dd'),
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
   },
   secondaryButtonLabel: {
-    color: '#2e3a2e',
+    color: colors.ink('#2e3a2e'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '700',
   },
   errorCard: {
     borderRadius: 16,
-    backgroundColor: '#f8ebe8',
+    backgroundColor: colors.fill('#f8ebe8'),
     borderWidth: 1,
-    borderColor: '#e3c8c2',
+    borderColor: colors.line('#e3c8c2'),
     paddingHorizontal: 12,
     paddingVertical: 12,
     gap: 6,
   },
   errorTitle: {
-    color: '#6d2f2a',
+    color: colors.ink('#6d2f2a'),
     fontSize: 15,
     lineHeight: 20,
     fontWeight: '700',
   },
   errorBody: {
-    color: '#8a4a42',
+    color: colors.ink('#8a4a42'),
     fontSize: 13,
     lineHeight: 18,
   },
@@ -1167,4 +1156,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.84,
   },
-});
+}));
