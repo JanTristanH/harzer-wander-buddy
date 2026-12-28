@@ -178,6 +178,20 @@ test('without permission the gallery stays usable', async () => {
   expect(await screen.findByText('1 Foto auswerten')).toBeTruthy();
 });
 
+test('a camera that starts late still takes photos', async () => {
+  const timers = jest.spyOn(global, 'setTimeout');
+  await render(<BookletScanner onClose={jest.fn()} />);
+  await fireEvent.press(await screen.findByText('Fotos aufnehmen'));
+  await screen.findByText('Fertig');
+  await fireEvent(screen.getByTestId('camera-space'), 'layout', { nativeEvent: { layout: { width: 300, height: 500 } } });
+  const wait = timers.mock.calls.filter(([, delay]) => delay === 8000).at(-1)!;
+  await act(() => { (wait[0] as () => void)(); });
+  expect(screen.getByText('Kamera-App öffnen')).toBeTruthy();
+  await act(() => mockCamera.onCameraReady());
+  expect(screen.queryByText('Kamera-App öffnen')).toBeNull();
+  await shoot(photo('late'));
+});
+
 test('offers the camera app when the camera does not start', async () => {
   await render(<BookletScanner onClose={jest.fn()} />);
   await openCamera();

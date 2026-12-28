@@ -74,7 +74,7 @@ export function BookletCamera({ photos, onPhoto, onRemoveLast, onClose }: {
   const window = useWindowDimensions();
   const camera = useRef<CameraView>(null);
   const strip = useRef<ScrollViewInstance>(null);
-  const [state, setState] = useState<'starting' | 'ready' | 'failed'>('starting');
+  const [state, setState] = useState<'starting' | 'slow' | 'ready' | 'failed'>('starting');
   const [flash, setFlash] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -86,13 +86,14 @@ export function BookletCamera({ photos, onPhoto, onRemoveLast, onClose }: {
   const lastTap = useRef(-Infinity);
   const closing = useRef(false);
 
-  // Some devices report neither a start nor an error. Time in the background does not count.
+  // Some devices report neither a start nor an error. Time in the background does not count. The
+  // camera may still start later, so it stays in place while other ways are offered.
   useEffect(() => {
     if (state !== 'starting') return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const update = (active: boolean) => {
       clearTimeout(timer);
-      if (active) timer = setTimeout(() => setState('failed'), startTimeout);
+      if (active) timer = setTimeout(() => setState('slow'), startTimeout);
     };
     update(true);
     const subscription = AppState.addEventListener('change', next => update(next === 'active'));
@@ -152,11 +153,13 @@ export function BookletCamera({ photos, onPhoto, onRemoveLast, onClose }: {
         onCameraReady={() => setState('ready')} onMountError={() => setState('failed')} />}
       {state === 'starting' && <View style={styles.center}><ActivityIndicator color="#F5F3EE" /></View>}
     </View>}
-    {state === 'failed' && <View style={[StyleSheet.absoluteFill, styles.center]}>
+    {(state === 'slow' || state === 'failed') && <View style={[StyleSheet.absoluteFill, styles.center]}>
       <Text accessibilityLiveRegion="polite" style={styles.copy}>Die Kamera lässt sich gerade nicht starten. Nimm die Fotos mit der Kamera-App auf oder wähle vorhandene.</Text>
       <SmallButton label="Kamera-App öffnen" onPress={() => { void close('camera'); }} />
       <SmallButton label="Fotos auswählen" onPress={() => { void close('gallery'); }} />
     </View>}
+    {/* Over the preview, so it never pushes the buttons out of a low screen. */}
+    {!!message && <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.4} style={styles.message}>{message}</Text>}
   </View>;
 
   const thumbs = photos.length ? <ScrollView ref={strip} horizontal={!landscape} style={landscape ? styles.column : styles.strip}
@@ -193,7 +196,6 @@ export function BookletCamera({ photos, onPhoto, onRemoveLast, onClose }: {
           <SmallButton label={label} icon={icon} onPress={() => setFlash((flash + 1) % flashModes.length)} />
           <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.4} style={styles.count}>{count(photos.length)}</Text>
         </>}
-        {!!message && <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.4} style={styles.message}>{message}</Text>}
         {thumbs}
         {landscape ? <>
           <View style={styles.middleRow}>{shutter}</View>
@@ -227,7 +229,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   copy: { color: '#F5F3EE', fontSize: 16, lineHeight: 23, textAlign: 'center', maxWidth: 420 },
   count: { color: '#F5F3EE', fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  message: { color: '#FFD9CF', fontSize: 14, lineHeight: 20, textAlign: 'center', paddingHorizontal: 16, paddingTop: 8 },
+  message: { position: 'absolute', left: 12, right: 12, bottom: 12, padding: 12, borderRadius: 12, overflow: 'hidden', backgroundColor: '#101813E6', color: '#FFD9CF', fontSize: 14, lineHeight: 20, textAlign: 'center' },
   strip: { height: 72, flexGrow: 0 },
   middle: { justifyContent: 'center' },
   column: { flex: 1, overflow: 'hidden' },
@@ -237,14 +239,14 @@ const styles = StyleSheet.create({
   hint: { color: '#D5DCD2', fontSize: 14, lineHeight: 20, textAlign: 'center', paddingHorizontal: 12 },
   controls: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12 },
   middleRow: { alignItems: 'center' },
-  pair: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  pair: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   edge: { flex: 1, alignItems: 'flex-start' },
   end: { alignItems: 'flex-end' },
   round: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#2A352E' },
   shutter: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: '#F5F3EE', padding: 4 },
   shutterInner: { flex: 1, borderRadius: 30, backgroundColor: '#F5F3EE' },
   shutterPressed: { opacity: 0.5 },
-  done: { minHeight: 48, paddingHorizontal: 22, borderRadius: 16, justifyContent: 'center', alignItems: 'center', backgroundColor: '#397B52' },
+  done: { minHeight: 48, paddingHorizontal: 18, borderRadius: 16, justifyContent: 'center', alignItems: 'center', backgroundColor: '#397B52' },
   doneLabel: { color: '#F5F3EE', fontSize: 16, fontWeight: '700' },
   small: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, borderRadius: 24, backgroundColor: '#2A352E' },
   smallLabel: { color: '#F5F3EE', fontSize: 14, fontWeight: '600', flexShrink: 1 },
