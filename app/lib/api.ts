@@ -4678,7 +4678,7 @@ export async function createStamping(accessToken: string, stampId: string) {
  * hits a key conflict instead of creating the visit twice.
  */
 export async function createStampings(
-  accessToken: string, visits: { id: string; stampId: string; bookletId?: string; visitedAt?: string }[],
+  accessToken: string, visits: { id: string; stampId: string; bookletId?: string; visitedAt?: string }[], signal?: AbortSignal,
 ) {
   await mutateAtomicBatch(accessToken, visits.map((visit) => ({
     method: 'POST', url: 'Stampings', body: {
@@ -4686,7 +4686,34 @@ export async function createStampings(
       ...(visit.bookletId ? { booklet_ID: visit.bookletId } : {}),
       ...(visit.visitedAt ? { visitedAt: visit.visitedAt } : {}),
     },
-  })), 'Der Server hat nicht alle Stempel bestätigt.');
+  })), 'Der Server hat nicht alle Stempel bestätigt.', signal);
+}
+
+/**
+ * Deletes own visits in one request and returns the IDs the server refused to delete.
+ * Visits that are already gone count as deleted. Throws if the outcome is unknown.
+ */
+export async function deleteStampings(accessToken: string, ids: string[]): Promise<string[]> {
+  try {
+    await mutateAtomicBatch(accessToken, ids.map((id) => ({ method: 'DELETE', url: `Stampings(${id})` })),
+      'Der Server hat nicht alle Löschungen bestätigt.');
+    return [];
+  } catch (error) {
+    if (!(error instanceof HttpStatusError)) throw error;
+    // Only a 500 is the server's own answer; a gateway or an incomplete answer leaves it open.
+    if (error.status > 500) throw error;
+    if (error.status === 500) return ids;
+  }
+  // One visit deleted elsewhere rejects the whole request.
+  const refused: string[] = [];
+  for (const id of ids) {
+    try { await deleteStamping(accessToken, id); }
+    catch (error) {
+      if (!(error instanceof HttpStatusError) || error.status > 500) throw error;
+      if (error.status !== 404) refused.push(id);
+    }
+  }
+  return refused;
 }
 
 /** Moves several visits in one OData $batch; either every visit gets its new time or none does. */
@@ -4697,12 +4724,12 @@ export async function updateStampingDates(accessToken: string, visits: { id: str
 }
 
 async function mutateAtomicBatch(
-  accessToken: string, requests: { method: string; url: string; body: unknown }[], unconfirmedMessage: string,
+  accessToken: string, requests: { method: string; url: string; body?: unknown }[], unconfirmedMessage: string, signal?: AbortSignal,
 ) {
   if (!requests.length) return;
   const result = await mutateOData<{ responses?: { id?: unknown; status?: unknown; body?: unknown }[] }>(
     accessToken, buildUrl('$batch'), {
-      method: 'POST',
+      method: 'POST', signal,
       body: JSON.stringify({
         requests: requests.map(({ method, url, body }, i) => ({
           id: String(i), atomicityGroup: 'stamps', method, url,
@@ -4901,7 +4928,7 @@ export async function syncOfficialNotices(accessToken: string, preview: boolean)
 export async function syncOfflineStamping(
   accessToken: string,
   userId: string,
-  entry: { id: string; stamp: { ID: string }; visitedAt: string; bookletId?: string; otherBooklet?: boolean },
+  entry: { id: string; stamp: { ID: string }; visitedAt: string; bookletId?: string; otherBooklet?: boolean; quick?: boolean },
 ) {
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(entry.id) || !Number.isFinite(Date.parse(entry.visitedAt))) {
     throw new HttpStatusError(400, 'Ungültiger lokaler Besuch.');
@@ -4920,7 +4947,7 @@ export async function syncOfflineStamping(
       catch (error) {
         // The remembered primary booklet may be gone, for example after an account takeover.
         // Without an ID the server uses the current one; a missing stamp is rejected again.
-        if (!(error instanceof HttpStatusError) || error.status !== 404 || !entry.bookletId || entry.otherBooklet) throw error;
+        if (!(error instanceof HttpStatusError) || error.status !== 404 || !entry.bookletId || entry.otherBooklet || entry.quick) throw error;
         await send();
       }
     } catch (error) {
