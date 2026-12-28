@@ -23,6 +23,8 @@ test('privacy routes are public; whole-database export is forbidden to normal us
   }
   const content = await (await fetch(`${server.url}/legal/content`)).json();
   assert.match(content.documents.privacy.text, /E-Mail-Dienst Resend/);
+  assert.match(content.documents.privacy.text, /Mit Apple anmelden/);
+  assert.match(content.documents.deletion.text, /account\.apple\.com/);
   assert.match(content.documents.privacy.text, /gegenseitig bestätigte Freunde/);
   assert.equal(content.documents.imprint.text.includes('TMG'), false);
   assert.equal(content.documents.imprint.text.includes('consumers/odr'), false);

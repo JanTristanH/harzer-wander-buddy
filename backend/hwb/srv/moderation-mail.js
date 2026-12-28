@@ -54,34 +54,42 @@ function renderDecisionMail({ measure, affected, restrictionExisted, reason, dec
       'Unabhängig von einer Beschwerde bei uns kannst du die Entscheidung gerichtlich überprüfen lassen.',
     ] },
   ];
+  return renderMail({ subject: mail.subject, title: mail.title, sections });
+}
+
+/** Text and HTML of a mail in the common layout. A section has `paragraphs`, `items`, `links` or a `quote`. */
+function renderMail({ subject, title, sections }) {
   const sender = ['Harzer Wanderbuddy', operator.name, operator.address, `E-Mail: ${operator.email}`];
 
-  const text = ['Harzer Wanderbuddy', mail.title, ...sections.map(({ heading, items: list, quote, paragraphs }) =>
-    (heading ? `${heading}\n` : '') + (list ? list.map(item => `- ${item}`).join('\n') : quote ?? paragraphs.join('\n\n'))),
+  const text = ['Harzer Wanderbuddy', title, ...sections.map(({ heading, items: list, links, quote, paragraphs }) =>
+    (heading ? `${heading}\n` : '') + (list ? list.map(item => `- ${item}`).join('\n')
+      : links ? links.map(({ label, url }) => `- ${label}\n  ${url}`).join('\n') : quote ?? paragraphs.join('\n\n'))),
   `--\n${sender.join('\n')}`].join('\n\n');
 
   const paragraph = value => `<p style="margin:0 0 16px;">${escapeHtml(value)}</p>`;
-  const body = sections.map(({ heading, items: list, quote, paragraphs }) => [
+  const body = sections.map(({ heading, items: list, links, quote, paragraphs }) => [
     heading && `<h2 style="margin:20px 0 8px;font-size:16px;line-height:1.4;color:#263127;">${escapeHtml(heading)}</h2>`,
     list && `<ul style="margin:0 0 16px;padding-left:20px;">${list.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`,
+    links && `<ul style="margin:0 0 16px;padding-left:20px;">${links.map(({ label, url }) =>
+      `<li style="margin:0 0 8px;"><a href="${escapeHtml(url)}" style="color:#25643c;">${escapeHtml(label)}</a></li>`).join('')}</ul>`,
     quote && `<p style="margin:0 0 16px;padding:12px 16px;background:#f6f1e7;border-radius:8px;overflow-wrap:anywhere;">${escapeHtml(quote).replace(/\n/g, '<br>')}</p>`,
     ...(paragraphs || []).map(paragraph),
   ].filter(Boolean).join('\n')).join('\n');
   const html = `<!doctype html>
 <html lang="de">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${mail.title}</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title></head>
 <body style="margin:0;padding:0;background:#f6f1e7;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f1e7;"><tr><td align="center" style="padding:24px 12px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;font-family:Arial,Helvetica,sans-serif;color:#263127;font-size:16px;line-height:1.5;"><tr><td style="padding:28px 28px 24px;">
 <p style="margin:0 0 16px;font-size:14px;color:#25643c;font-weight:bold;">Harzer Wanderbuddy</p>
-<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#263127;">${mail.title}</h1>
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#263127;">${title}</h1>
 ${body}
 <p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #e7dfd0;font-size:13px;line-height:1.5;color:#5b655c;">${sender.map(escapeHtml).join('<br>')}</p>
 </td></tr></table>
 </td></tr></table>
 </body>
 </html>`;
-  return { subject: mail.subject, text, html };
+  return { subject, text, html };
 }
 
-module.exports = { renderDecisionMail };
+module.exports = { renderDecisionMail, renderMail };
