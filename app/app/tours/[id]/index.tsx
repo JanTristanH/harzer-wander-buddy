@@ -3074,7 +3074,10 @@ const useStyles = themedStyles((colors) => ({
     flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: Layout.touchTarget, paddingHorizontal: 14,
     borderRadius: 16, backgroundColor: colors.buddy.input, borderWidth: 1, borderColor: colors.buddy.inputBorderStrong,
   },
-  nameInput: { flex: 1, minWidth: 0, color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 20, paddingVertical: 8, textOverflow: 'ellipsis' },
+  nameInput: {
+    flex: 1, minWidth: 0, color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 20, paddingVertical: 8,
+    ...(Platform.OS === 'web' ? { textOverflow: 'ellipsis' } : null),
+  },
   takeName: {
     width: 44, height: 44, marginRight: -8, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.buddy.selected,
