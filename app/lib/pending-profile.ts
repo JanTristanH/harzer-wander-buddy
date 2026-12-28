@@ -87,7 +87,7 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
       const raw = await privateStorage.getItem(keyOf(owner)).catch(() => null);
       if (active) show({ owner, changes: parse(raw) });
     });
-    // Signing out removes what was not sent yet, like the other offline queues.
+    // Signing out deliberately removes what was not sent yet, like the other offline queues.
     registerOfflineCache({ clear: () => serialize(async () => {
       const keys = (await privateStorage.getAllKeys()).filter((key) => key.startsWith(keyPrefix()));
       await privateStorage.multiRemove(keys);
@@ -166,10 +166,10 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
   }, [auth.isLoading, auth.isOffline, hasPending, send]);
 
   const saveProfileForLater = useCallback(async (next: PendingProfile) => {
-    const account = live.current.owner;
-    if (!account || current.current?.owner !== account) throw new NetworkUnavailableError();
-    await change(account, (latest) => ({ ...latest, ...next }));
-  }, [change]);
+    // Bound to the account of the caller: a late failure must not store its changes for the next account.
+    if (!owner || live.current.owner !== owner || current.current?.owner !== owner) throw new NetworkUnavailableError();
+    await change(owner, (latest) => ({ ...latest, ...next }));
+  }, [change, owner]);
 
   const currentUserProfile = useMemo<CurrentUserProfileData | null>(
     () => profile && hasPending ? { ...profile, ...changes } : profile, [changes, hasPending, profile]);

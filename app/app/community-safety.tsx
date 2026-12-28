@@ -32,14 +32,21 @@ export default function CommunitySafetyScreen() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [blocks, setBlocks] = useState<Awaited<ReturnType<typeof fetchMyBlocks>>>([]);
+  const [blocksHint, setBlocksHint] = useState('Blockierungen werden geladen …');
   const blocksRevision = useRef(0);
   const queryClient = useQueryClient();
   useEffect(() => {
     if (!isAuthenticated || isOffline) return;
     let active = true;
     const revision = blocksRevision.current;
-    void getValidAccessToken().then(token => token ? fetchMyBlocks(token) : [])
-      .then(rows => { if (active && revision === blocksRevision.current) setBlocks(rows); }).catch(() => {});
+    void getValidAccessToken().then(token => {
+      if (!token) throw new Error('Not signed in');
+      return fetchMyBlocks(token);
+    }).then(rows => {
+      if (!active) return;
+      if (revision === blocksRevision.current) setBlocks(rows);
+      setBlocksHint('');
+    }).catch(() => { if (active) setBlocksHint('Blockierungen konnten nicht geladen werden.'); });
     return () => { active = false; };
   }, [getValidAccessToken, isAuthenticated, isOffline]);
   useEffect(() => {
@@ -141,7 +148,8 @@ export default function CommunitySafetyScreen() {
       </PageCard>
       <PageCard>
         <Text accessibilityRole="header" style={styles.cardTitle}>Deine Blockierungen</Text>
-        {blocks.length === 0 ? <Text style={styles.text}>Keine Blockierungen.</Text> : blocks.map(row => <View key={row.toUser} style={styles.blockRow}>
+        {blocksHint && !isOffline ? <Text accessibilityLiveRegion="polite" style={styles.hint}>{blocksHint}</Text> : null}
+        {blocks.length === 0 ? !blocksHint && <Text style={styles.text}>Keine Blockierungen.</Text> : blocks.map(row => <View key={row.toUser} style={styles.blockRow}>
           <Text style={styles.text}>{profileName(row.toUser, row.name)}</Text>
           <PageButton disabled={locked} label="Blockierung aufheben" onPress={() => void run('unblock', row.toUser)} variant="secondary" />
         </View>)}

@@ -22,6 +22,16 @@ function failureKind(error) {
   return 'UNKNOWN';
 }
 
+/** Like failureKind, but for an unknown error also its class, HTTP status and place in the code. Never its message. */
+function describeFailure(error) {
+  const kind = failureKind(error?.cause?.code ? error.cause : error);
+  if (kind !== 'UNKNOWN') return kind;
+  const code = /^ERR_[A-Z_]+$/.test(error?.code) ? error.code : null;
+  const status = Number.isInteger(error?.status) ? `HTTP ${error.status}` : null;
+  const place = /^\s+at .*?([^\s(/\\]+:\d+:\d+)\)?$/m.exec(String(error?.stack ?? '').replace(String(error?.message), ''))?.[1];
+  return [error?.name || 'UNKNOWN', code, status, place && `at ${place}`].filter(Boolean).join(' ');
+}
+
 /** The database connection was lost or not available; the same statement may succeed shortly after. */
 const isTransient = error => TRANSIENT.has(failureKind(error));
 
@@ -73,4 +83,4 @@ function runAfterCommit(req, name, task) {
   });
 }
 
-module.exports = { failureKind, isTransient, withRetry, runTask, startWorker, runAfterCommit };
+module.exports = { failureKind, describeFailure, isTransient, withRetry, runTask, startWorker, runAfterCommit };

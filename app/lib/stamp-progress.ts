@@ -14,6 +14,12 @@ export function progressFromCounts(visitedCount: number, totalCount: number) {
   };
 }
 
+export const PROGRESS_UNAVAILABLE = 'Fortschritt gerade nicht verfügbar';
+
+export function friendProgressText(friend: { visitedCount: number; completionPercent: number; progressUnavailable?: boolean }) {
+  return friend.progressUnavailable ? PROGRESS_UNAVAILABLE : `${friend.visitedCount} Stempel • ${friend.completionPercent}%`;
+}
+
 export function stampProgress(stamps: Stampbox[]) {
   const { visited, total } = regularStampCounts(stamps);
   return progressFromCounts(visited, total);

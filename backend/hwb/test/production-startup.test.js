@@ -42,3 +42,23 @@ test('a pre-migrated startup does not deploy the schema', async () => {
   });
   assert.equal(result, 'listening');
 });
+
+test('the production start names wrong settings and stops only without a usable login', async t => {
+  const names = ['SUPABASE_URL', 'SUPABASE_SECRET_KEY', 'MAX_REQUESTS_PER_CALL', 'RESEND_API_KEY', 'MODERATION_MAIL_FROM'];
+  const previous = Object.fromEntries(names.map(name => [name, process.env[name]]));
+  t.after(() => { for (const name of names) {
+    if (previous[name] === undefined) delete process.env[name]; else process.env[name] = previous[name];
+  } });
+  const log = t.mock.method(console, 'error', () => {});
+  const start = () => startProduction({ runtime: { ...sqlite, requires: { ...sqlite.requires, auth: { impl: 'srv/auth.js' } } },
+    serve: () => 'listening', deployOnStart: false });
+  Object.assign(process.env, { SUPABASE_URL: 'http://secret.example', SUPABASE_SECRET_KEY: '', MODERATION_MAIL_FROM: '',
+    MAX_REQUESTS_PER_CALL: '1.000 Stück', RESEND_API_KEY: 'secret-value' });
+  await assert.rejects(start(), /SUPABASE_URL.*SUPABASE_SECRET_KEY/);
+  Object.assign(process.env, { SUPABASE_URL: 'https://project.supabase.co', SUPABASE_SECRET_KEY: 'secret-value' });
+  assert.equal(await start(), 'listening');
+  const output = log.mock.calls.map(call => call.arguments.join(' ')).join('\n');
+  assert.match(output, /MAX_REQUESTS_PER_CALL/);
+  assert.match(output, /MODERATION_MAIL_FROM/);
+  assert.doesNotMatch(output, /secret|Stück/);
+});

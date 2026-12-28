@@ -189,7 +189,8 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
           {selectedPin && <Svg {...size} style={StyleSheet.absoluteFill} viewBox={`0 0 ${geometry.width} ${geometry.height}`}>
             <Path d={geometry.pinPath} stroke={geometry.textColor} strokeWidth={6} />
           </Svg>}
-          {props.image ? <Image onLoad={showBitmap} onError={showBitmap} source={props.image} style={size} /> :
+          {/* After an OTA update images come from files, which Android fades in; the redraw would catch them transparent. */}
+          {props.image ? <Image fadeDuration={0} onLoad={showBitmap} onError={showBitmap} source={props.image} style={size} /> :
             <View style={selectedPin && { alignSelf: 'center', marginTop: (size.height - geometry.outputHeight) / 2, transform: [{ scale: width / geometry.outputWidth }] }}>{props.children}</View>}
           {showNotice && <Text allowFontScaling={false} style={{ position: 'absolute', right: 0, top: 0, borderRadius: 9, backgroundColor: '#ffe19a', color: '#713b09', fontSize: 10, lineHeight: 14, width: 15, textAlign: 'center', includeFontPadding: false }}>⚡</Text>}
         </View> : selected ? null : props.children}

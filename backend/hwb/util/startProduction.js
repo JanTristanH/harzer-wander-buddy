@@ -10,6 +10,8 @@ async function startProduction({
   // Also secures a schema that was deployed separately (DEPLOY_ON_START=false).
   // The server reuses this process and database pool afterwards.
   await deployDatabase({ runtime, deploy: deployOnStart });
+  const { auth } = runtime.requires;
+  if (auth?.impl === 'srv/auth.js' && auth.kind !== 'mocked') require('../srv/configuration-check').checkConfiguration();
   return serve();
 }
 
