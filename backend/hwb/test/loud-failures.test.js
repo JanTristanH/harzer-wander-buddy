@@ -74,7 +74,9 @@ test('saving a tour tells a Google failure from a route that does not exist', as
   respond = outage;
   assert.equal((await saveTour()).status, 502);
   respond = () => ({ body: {} });
+  googleRequests = 0;
   assert.equal((await saveTour()).status, 422);
+  assert.equal(googleRequests, 1);
 });
 
 test('the admin calculation stops early instead of using up the monthly budget', async () => {
@@ -86,6 +88,13 @@ test('the admin calculation stops early instead of using up the monthly budget',
   respond = outage;
   assert.equal((await run()).status, 502);
   assert.equal(googleRequests, 3);
+  // Every paid route is stored under its real destination, so a second run has nothing left to pay for.
+  const route = { duration: '60s', distanceMeters: 50, polyline: { geoJsonLinestring: { coordinates: [[10.5, 51.8], [10.6, 51.8]] } } };
+  respond = () => ({ body: { status: 'OK', results: [{ elevation: 500 }], routes: [route] } });
+  assert.ok((await run()).body.value > 0);
+  googleRequests = 0;
+  assert.equal((await run()).body.value, 0);
+  assert.equal(googleRequests, 0);
 });
 
 test('a tour with missing segments is reported, and used routes cannot be deleted', async () => {

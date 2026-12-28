@@ -31,6 +31,8 @@ const MAX_DIRECT_DRIVES_PER_SEARCH = 10;
 const DIRECT_DRIVES_TIMEOUT_MS = 8000;
 // An outage must not use up the monthly limit shared with manual tours.
 const MAX_ROUTE_FAILURES = 3;
+// That many refused pairs in a row mean that the request itself is wrong.
+const MAX_REFUSED_ROUTES = 20;
 const DIRECT_DRIVE_NAMESPACE = 'b0a4a0f6-0f0b-4c53-9d0c-6f1f6f0f7f52';
 const PLACE_SEARCH_MIN_QUERY_LENGTH = 3;
 const PLACE_SEARCH_MAX_RESULTS = 8;
@@ -383,6 +385,9 @@ function compactTravelTimesResult(results) {
 function compactTourLinksResult(results) {
   if (!results) return results;
   const rows = Array.isArray(results) ? results : [results];
+  // The owner can still open the tour and save its route again, which calculates missing segments.
+  const broken = new Set(rows.filter(row => row?.travelTime === null).map(row => row.tour_ID));
+  if (broken.size) console.error(`Tours with missing route segments: ${[...broken].join(', ')}`);
   for (const row of rows) {
     if (row?.travelTime && typeof row.travelTime.positionString === 'string') {
       row.travelTime.positionString = compactPositionString(row.travelTime.positionString);
@@ -959,6 +964,8 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     // Add the calculated travel time to the array of needed travel times
     if (calculatedTravelTime) {
       aNeededTravelTimes.push(calculatedTravelTime);
+    } else {
+      break; // The tour cannot be saved, so do not pay for its other segments.
     }
   }
   // Persist newly calculated travel times only for update calls.
@@ -1682,19 +1689,21 @@ async function getTravelTimes(box, neighborPois, travelMode, routeBudget = creat
       oRoute = await calculateRoute(box, neighbor, travelMode, routeBudget);
     } catch (error) {
       if (!(error instanceof GoogleMapsUnavailable)) throw error;
-      // Google refuses this pair only; the next one can still work.
-      if (error.invalidRequest) continue;
+      // Google may refuse a single pair because of its coordinates; the next one can still work.
+      if (error.invalidRequest && (routeBudget.refused += 1) < MAX_REFUSED_ROUTES) continue;
       routeBudget.failure = error;
-      routeBudget.failures += 1;
+      routeBudget.failures = error.invalidRequest ? MAX_ROUTE_FAILURES : routeBudget.failures + 1;
       continue;
     }
+    if (oRoute) routeBudget.refused = 0;
     try {
       const route = oRoute?.routes?.[0];
       if (route) {
         result.push({
           ID: uuidv4(),
           fromPoi: box.ID,
-          toPoi: neighbor.ID || neighbor.NeighborsID,
+          // In the neighbour views ID is the starting point.
+          toPoi: neighbor.NeighborsID || neighbor.ID,
           durationSeconds: route.duration.split('s')[0],
           distanceMeters: route.distanceMeters,
           travelMode,
@@ -1702,7 +1711,7 @@ async function getTravelTimes(box, neighborPois, travelMode, routeBudget = creat
           positionString: mapPolyLineToPositionString(route.polyline.geoJsonLinestring.coordinates)
         });
       } else if (oRoute) {
-        console.error(`No route found from ${box.ID} to ${neighbor.ID || neighbor.NeighborsID}`);
+        console.error(`No route found from ${box.ID} to ${neighbor.NeighborsID || neighbor.ID}`);
       }
     } catch (error) {
       console.error("Error calculating route:", error);
@@ -1817,7 +1826,8 @@ function createRouteBudget() {
     monthlyLimitReached: false,
     // Last Google failure, for callers that need the route.
     failure: null,
-    failures: 0
+    failures: 0,
+    refused: 0
   };
 }
 

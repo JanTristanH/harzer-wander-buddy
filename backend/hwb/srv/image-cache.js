@@ -6,7 +6,7 @@ const {
   negotiateImageFormat,
   createImageVariant,
 } = require('./image-processing');
-const { describeError } = require('../util/deployDatabase');
+const { describeFailure } = require('./background-tasks');
 const serviceCaches = new Set();
 
 const IMAGE_CACHE_CONTROL = 'private, no-cache';
@@ -192,7 +192,7 @@ function registerImageCache(service) {
         servedMimeType = variant.mimeType;
       } catch (error) {
         // Fall back to original bytes if variant generation fails for malformed data.
-        console.warn('Image variant failed, serving the original:', describeError(error));
+        console.warn('Image variant failed, serving the original:', describeFailure(error));
       }
     }
 

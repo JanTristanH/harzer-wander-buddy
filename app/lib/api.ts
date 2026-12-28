@@ -4368,10 +4368,6 @@ export async function searchUsers(accessToken: string, rawQuery: string) {
         top: 12,
       });
 
-      if (users.length === 0) {
-        continue;
-      }
-
       return attachUserProgress(
         accessToken,
         users.map((user) => ({

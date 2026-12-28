@@ -29,10 +29,12 @@ jest.mock('@/lib/query-persistence', () => ({ clearPersistedQueryCache: async ()
 
 const server = { id: 'user', name: 'Server', picture: '', onboardingCompleted: false };
 let seen: string[] = [];
+let savers: Record<string, ReturnType<typeof useAuth>['saveProfileForLater']> = {};
 function Probe() {
   const auth = useAuth();
   const state = auth.isLoading ? 'loading' : `${auth.currentUserProfile?.name}/${auth.hasCompletedOnboarding}/${auth.pendingProfile ? 'pending' : 'sent'}`;
   seen.push(state);
+  if (state.endsWith('/sent') && auth.currentUserProfile) savers[auth.currentUserProfile.id] ??= auth.saveProfileForLater;
   const later = (work?: Promise<unknown>) => { void work?.catch(() => {}); };
   return <>
     <Text testID="state">{state}</Text>
@@ -59,6 +61,7 @@ beforeEach(async () => {
   mockOffline = false;
   mockSession = null;
   seen = [];
+  savers = {};
   Object.assign(server, { name: 'Server', picture: '', onboardingCompleted: false });
   jest.mocked(fetchCurrentUserProfile).mockImplementation(async () => ({ ...server, roles: [] }));
   jest.mocked(updateCurrentUserOnboardingCompleted).mockImplementation(async () => { server.onboardingCompleted = true; return null as never; });
@@ -163,6 +166,20 @@ test('changes of one account are neither shown nor sent for another one', async 
   expect(updateCurrentUserProfile).not.toHaveBeenCalled();
   // The first account finds its entries again.
   expect(await pendingKeys()).toHaveLength(1);
+});
+
+test('a request of the previous account that fails late stores nothing for the next one', async () => {
+  await render(app());
+  await press('Login');
+  await expectState('Server/false/sent');
+  await press('Session expired');
+  Object.assign(server, { id: 'other', name: 'Other' });
+  try {
+    await press('Login other');
+    await expectState('Other/false/sent');
+    await expect(savers.user!({ name: 'Fuchs' })).rejects.toThrow();
+    expect(await pendingKeys()).toEqual([]);
+  } finally { server.id = 'user'; }
 });
 
 test('a name saved online meanwhile wins, the figure chosen offline is still sent', async () => {

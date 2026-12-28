@@ -1,18 +1,18 @@
 const cds = require('@sap/cds');
 const { createClient } = require('@supabase/supabase-js');
 const { runSingleStatement } = require('./db-round-trips');
-const { describeError } = require('../util/deployDatabase');
+const { describeFailure } = require('./background-tasks');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 let client, keys;
 /** The login itself is invalid. Any other error is an outage or a wrong configuration, never a 401. */
 class AuthRejected extends Error {}
-// Everything else from jose (JWKS timeout, unusable JWKS response) is not the fault of the token.
+// Everything else from jose is an outage, also a missing or ambiguous key: the token may be valid.
 const REJECTED_TOKEN = new Set(['ERR_JWT_EXPIRED', 'ERR_JWT_INVALID', 'ERR_JWT_CLAIM_VALIDATION_FAILED',
-  'ERR_JWS_INVALID', 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED', 'ERR_JOSE_ALG_NOT_ALLOWED', 'ERR_JOSE_NOT_SUPPORTED',
-  'ERR_JWKS_NO_MATCHING_KEY', 'ERR_JWKS_MULTIPLE_MATCHING_KEYS']);
-// Supabase names the reason when it rejects a session. A 401 without one means a wrong API key.
-const isRejectedSession = error => error.name === 'AuthSessionMissingError'
-  || ([401, 403, 404].includes(error.status) && !!error.code);
+  'ERR_JWS_INVALID', 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED', 'ERR_JOSE_ALG_NOT_ALLOWED',
+  'ERR_JOSE_NOT_SUPPORTED']);
+// Any other answer, such as a 401 without a code for a wrong API key, says nothing about the session.
+const REJECTED_SESSION = new Set(['session_not_found', 'session_expired', 'user_not_found', 'user_banned', 'bad_jwt']);
+const isRejectedSession = error => error.name === 'AuthSessionMissingError' || REJECTED_SESSION.has(error.code);
 function projectUrl() {
   const url = new URL(process.env.SUPABASE_URL);
   if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
@@ -75,10 +75,10 @@ async function authenticate(token, dependencies = {}) {
     (dependencies.client || adminClient()).auth.getUser(token),
     checkAccount(db, payload),
   ]);
-  if (error && !isRejectedSession(error)) {
-    throw new Error(`Supabase Auth failed (${error.status || error.name})`);
+  if (error ? !isRejectedSession(error) : !data.user?.id) {
+    throw Object.assign(new Error('Supabase Auth gave no usable answer'), { name: 'SupabaseAuthError', status: error?.status });
   }
-  if (error || !data.user || data.user.id !== payload.sub) throw new AuthRejected('Invalid user');
+  if (error || data.user.id !== payload.sub) throw new AuthRejected('Invalid user');
   const user = data.user;
   return { ...user.user_metadata, sub: id, providerSubject: user.id,
     email: user.email, email_verified: !!user.email_confirmed_at,
@@ -101,7 +101,7 @@ async function bearerAuth(req, res, next) {
       return res.status(401).json({ error: { code: '401', message: 'Unauthorized' } });
     }
     // The app signs out on 401, so an outage must not look like an invalid session.
-    console.error('[auth] Session could not be checked:', describeError(error));
+    console.error('[auth] Session could not be checked:', describeFailure(error));
     return res.status(503).json({ error: { code: '503',
       message: 'Die Anmeldung kann gerade nicht geprüft werden. Bitte versuche es später erneut.' } });
   }

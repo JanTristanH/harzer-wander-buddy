@@ -65,15 +65,16 @@ test('only an invalid login answers 401; outages and wrong configuration answer 
   const { generateKeyPair, SignJWT, exportJWK } = await import('jose');
   const { publicKey, privateKey } = await generateKeyPair('ES256');
   const jwks = { keys: [{ ...await exportJWK(publicKey), kid: 'test', alg: 'ES256' }] };
-  const token = await new SignJWT({ sub, session_id, role: 'authenticated' }).setProtectedHeader({ alg: 'ES256', kid: 'test' })
+  const sign = kid => new SignJWT({ sub, session_id, role: 'authenticated' }).setProtectedHeader({ alg: 'ES256', kid })
     .setIssuer('https://project.supabase.co/auth/v1').setAudience('authenticated').setIssuedAt().setExpirationTime('5m').sign(privateKey);
+  const token = await sign('test');
   process.env.SUPABASE_SECRET_KEY = 'test-only-not-a-real-key';
   t.after(() => { delete process.env.SUPABASE_SECRET_KEY; });
   let keyServer = () => new Response('down', { status: 500 }), authServer;
   t.mock.method(globalThis, 'fetch', async input => String(input.url || input).endsWith('jwks.json') ? keyServer() : authServer());
   let row = { active: true, revoked: false, id: 'x', deleted: false };
   t.mock.method(cds.connect, 'to', async () => ({ tx: () => ({ begin: async () => {}, release: async () => {},
-    prepare: () => ({ all: async () => { if (!row) throw new Error('Database down'); return [row]; } }) }) }));
+    prepare: () => ({ all: async () => { if (!row) throw new TypeError('https://user:secret@db/?q=1'); return [row]; } }) }) }));
   const status = async bearer => {
     let code;
     await supabase.bearerAuth({ headers: { authorization: `Bearer ${bearer}` } },
@@ -87,6 +88,8 @@ test('only an invalid login answers 401; outages and wrong configuration answer 
   for (const [name, respond, expected] of [
     ['session gone', answer(403, { error_code: 'session_not_found' }), 401],
     ['user gone', answer(403, { error_code: 'user_not_found' }), 401],
+    ['unknown reason', answer(403, { error_code: 'unexpected_failure' }), 503],
+    ['unusable answer', answer(200, {}), 503],
     ['wrong API key', answer(401, { message: 'Invalid API key' }), 503],
     ['rate limit', answer(429, { error_code: 'over_request_rate_limit' }), 503],
     ['outage', answer(500, {}), 503],
@@ -96,12 +99,15 @@ test('only an invalid login answers 401; outages and wrong configuration answer 
     assert.equal(await status(token), expected, name);
   }
   authServer = answer(200, { id: sub });
+  assert.equal(await status(await sign('not-published')), 503, 'key missing');
   row = { ...row, active: false };
   assert.equal(await status(token), 401);
   row = null;
   const before = log.mock.callCount();
   assert.equal(await status(token), 503);
-  assert.match(log.mock.calls[before].arguments.join(' '), /Database down/);
+  const line = log.mock.calls[before].arguments.join(' ');
+  assert.match(line, /TypeError at supabase-auth\.test\.js:\d+/);
+  assert.doesNotMatch(line, /secret/);
 });
 test('Supabase Admin deletion preserves provider errors and never routes a legacy job to Supabase', async () => {
   const supabase = require('../srv/supabase-auth');

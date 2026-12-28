@@ -11,7 +11,7 @@ const cds = require('@sap/cds');
 const { buffer } = require('node:stream/consumers');
 const { optimizeImage, PROFILE } = require('./image-processing');
 const { isDefaultAvatar, ensureDefaultAvatar, matchDefaultAvatar } = require('./default-avatars');
-const { describeError } = require('../util/deployDatabase');
+const { describeFailure } = require('./background-tasks');
 
 const USERS = 'hwb.db.ExternalUsers';
 const FILES = 'hwb.db.Attachments_local';
@@ -181,7 +181,7 @@ function registerProfilePictures(service) {
   service.after('READ', 'Users', showOwnPendingPicture);
   service.on('reviewProfilePicture', reviewProfilePicture);
   cds.once('served', () => backfillApprovedPictures()
-    .catch(error => console.error('Profile picture backfill failed:', describeError(error))));
+    .catch(error => console.error('Profile picture backfill failed:', describeFailure(error))));
 }
 
 function isEligibleForProviderPicture(user, url) {
@@ -213,7 +213,7 @@ async function importProviderPicture(userId, url, { fetchImpl = globalThis.fetch
       ? { content: optimized.content, mimeType: optimized.mimeType, filename: optimized.filename }
       : { content: bytes, mimeType: type, filename: 'provider-picture' };
   } catch (error) {
-    console.error('Provider picture could not be copied:', describeError(error));
+    console.error('Provider picture could not be copied:', describeFailure(error));
     image = null;
   }
   return db.tx(async tx => {
