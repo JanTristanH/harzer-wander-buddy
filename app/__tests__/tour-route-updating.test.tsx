@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import TourDetailScreen from '@/app/tours/[id]/index';
@@ -447,4 +447,26 @@ test('a tour of someone else opens in the tour view instead of the editor', asyn
   await renderScreen();
   expect(mockRouter.setParams).toHaveBeenCalledWith({ edit: '0' });
   expect(screen.queryByLabelText('Torfhaus entfernen')).toBeNull();
+});
+
+test('web lets the user keep or discard a pending change to a saved tour', async () => {
+  mockParams = { id: 'tour-1', edit: '1' };
+  await renderScreen();
+  jest.useFakeTimers();
+  await fireEvent.press(await screen.findByLabelText('3 • Achtermann'));
+  await fireEvent.press(screen.getByLabelText('Zur Tour hinzufügen'));
+  const platform = Platform.OS;
+  const previous = window.confirm;
+  try {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
+    window.confirm = jest.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const back = screen.getByLabelText('Zurück zu den Touren');
+    await fireEvent.press(back);
+    expect(mockRouter.back).not.toHaveBeenCalled();
+    await fireEvent.press(back);
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  } finally {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: platform });
+    window.confirm = previous;
+  }
 });
