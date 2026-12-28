@@ -158,8 +158,7 @@ export function ParkingMap({ suggestions, points, isOffline, onChoose }: Parking
       interactive={false}
       onPress={Platform.OS === 'web' ? open : undefined}
       style={styles.map}
-      toolbarEnabled={false}
-      userInterfaceStyle="light">
+      toolbarEnabled={false}>
       {renderMarkers(false, startsDetailed)}
     </MapView>
   );
@@ -195,8 +194,7 @@ export function ParkingMap({ suggestions, points, isOffline, onChoose }: Parking
             mapPadding={{ top: insets.top, right: 0, bottom: 0, left: 0 }}
             onRegionChangeComplete={(next) => setDetailed(next.longitudeDelta < MAP_DETAIL_LONGITUDE_DELTA)}
             style={styles.fullMap}
-            toolbarEnabled={false}
-            userInterfaceStyle="light">
+            toolbarEnabled={false}>
             {renderMarkers(true, detailed)}
           </MapView>
           <MapStatusBarScrim />

@@ -1,5 +1,7 @@
 import { confirmAction, showMessage } from '@/lib/confirm-action';
+import { useMapScheme } from '@/hooks/use-map-scheme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
+import { nativeMapStyleProps } from '@/lib/native-map-style';
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -112,6 +114,7 @@ function hasMeaningfulParkingChange(
 
 export default function AdminParkingEditorScreen() {
   const colors = useTheme();
+  const mapScheme = useMapScheme();
   const styles = useStyles();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
@@ -613,6 +616,7 @@ export default function AdminParkingEditorScreen() {
 
                 <View style={styles.mapCard}>
                   <MapView
+                    {...nativeMapStyleProps(mapScheme)}
                     initialRegion={mapRegion}
                     onPress={handleMapPress}
                     ref={mapRef}

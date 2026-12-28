@@ -1,12 +1,13 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
 import { BookletNameDialog } from '@/components/booklet-name-dialog';
+import { BookletNumberGrid, numberFields } from '@/components/booklet-number-grid';
 import { BookletScanner } from '@/components/booklet-scanner';
 import { DetailTabs } from '@/components/detail-tabs';
 import { PageButton, PageShell, useBuddyBack } from '@/components/page-shell';
@@ -22,10 +23,10 @@ import { confirmAction } from '@/lib/confirm-action';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useOfflineVisits } from '@/lib/offline-visits';
 import { useAuthorizedRequest, useBookletVisitsQuery, useStampBookletsQuery, useStampsOverviewQuery } from '@/lib/queries';
+import { stampLabel, useQuickBookletStamps, visitTime, type RemovedVisit } from '@/lib/quick-booklet-stamps';
 import { formatVisitDay, redateVisits } from '@/lib/redate-visits';
 
-const TABS = [{ key: 'list', label: 'Liste' }, { key: 'map', label: 'Karte' }] as const;
-const visitTime = (visit: VisitStamping) => visit.visitedAt || visit.createdAt;
+const TABS = [{ key: 'list', label: 'Liste' }, { key: 'numbers', label: 'Nummern' }, { key: 'map', label: 'Karte' }] as const;
 
 export default function StampBookletScreen() {
   const colors = useTheme();
@@ -43,16 +44,35 @@ export default function StampBookletScreen() {
   // Only once the booklets are known: loading them moves older visits into the first one.
   const visitsQuery = useBookletVisitsQuery(booklet?.ID);
   const overview = useStampsOverviewQuery();
-  const [tab, setTab] = useState<'list' | 'map'>('list');
+  const [tab, setTab] = useState<typeof TABS[number]['key']>('list');
+  // Day for stamps set in the number overview, null for today.
+  const [day, setDay] = useState<Date | null>(null);
+  // Stamps set on another device must be known before a tap can add a second visit.
+  const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [redating, setRedating] = useState<VisitStamping | null>(null);
   const [toast, setToast] = useState({ message: '', run: 0, visible: false });
   const showToast = (message: string) => setToast(({ run }) => ({ message, run: run + 1, visible: true }));
-  const visits = visitsQuery.data;
+  const quick = useQuickBookletStamps(booklet, visitsQuery.data, showToast);
+  const { visits } = quick;
   const stamps = overview.data?.stamps;
 
+  const { refetch: refetchVisits } = visitsQuery;
+  const checking = tab === 'numbers' && !checked && canPerformWrites && Boolean(booklet);
+  useEffect(() => {
+    if (!checking) return;
+    let active = true;
+    void refetchVisits().finally(() => { if (active) setChecked(true); });
+    return () => { active = false; };
+  }, [checking, refetchVisits]);
+
+  // The server counts the same numbers; until it has reloaded, changed fields make the difference.
+  const visitedCount = useMemo(() => {
+    const count = (list: readonly VisitStamping[]) => numberFields(stamps ?? [], list).regular.filter((field) => field.visitCount).length;
+    return booklet && (visits && visitsQuery.data ? booklet.visitedCount + count(visits) - count(visitsQuery.data) : booklet.visitedCount);
+  }, [booklet, stamps, visits, visitsQuery.data]);
   const bookletStamps = useMemo(() => {
     const visited = new Set(visits?.map((visit) => visit.stamp_ID));
     return stamps?.filter((stamp) => visited.has(stamp.ID)) ?? [];
@@ -97,7 +117,8 @@ export default function StampBookletScreen() {
     }
   }
 
-  const waiting = offlineVisits.entries.filter((entry) => entry.bookletId === booklet.ID).length;
+  // Online the number overview uploads after a short pause, which needs no notice.
+  const waiting = offlineVisits.entries.filter((entry) => entry.bookletId === booklet.ID && (isOffline || !entry.quick)).length;
   const locked = busy || !canPerformWrites;
   const confirmPrimary = () => confirmAction({
     title: `„${booklet.name}“ als Primärheft?`,
@@ -115,7 +136,8 @@ export default function StampBookletScreen() {
   });
   const confirmRemoval = (visit: VisitStamping, name: string) => confirmAction({
     title: 'Stempel löschen?', message: `${name} wird aus „${booklet.name}“ entfernt.`, confirmText: 'Löschen', destructive: true,
-    onConfirm: () => { void run((token) => deleteStamping(token, visit.ID), 'Stempel gelöscht.', 'Der Stempel konnte nicht gelöscht werden.'); },
+    onConfirm: () => { void run((token) => deleteStamping(token, visit.ID), 'Stempel gelöscht.', 'Der Stempel konnte nicht gelöscht werden.')
+      .then((deleted) => { if (deleted) offlineVisits.clearConfirmation?.(visit.ID); }); },
   });
 
   const header = (
@@ -125,8 +147,8 @@ export default function StampBookletScreen() {
         : <Text style={styles.banner}>Dieses Heft zählt nicht für deinen Fortschritt. Darin verdiente Abzeichen bleiben erhalten.</Text>}
       <View style={styles.stats}>
         {[
-          [String(booklet.visitedCount), 'Besucht'],
-          [`${bookletPercent(booklet)} %`, 'Abschluss'],
+          [String(visitedCount), 'Besucht'],
+          [`${bookletPercent({ ...booklet, visitedCount: visitedCount ?? 0 })} %`, 'Abschluss'],
           [booklet.firstVisitAt ? String(new Date(booklet.firstVisitAt).getFullYear()) : '–', 'Begonnen'],
         ].map(([value, label]) => (
           <View key={label} style={styles.stat}>
@@ -149,19 +171,31 @@ export default function StampBookletScreen() {
             <StampBookletMap isOffline={isOffline} onStampPress={(id) => router.push(`/stamps/${id}` as never)} stamps={bookletStamps} />
           </View>
         </ScrollView>
+      ) : tab === 'numbers' && visits && stamps ? (
+        <BookletNumberGrid day={day} disabled={checking || !quick.ready || (!canPerformWrites && !offlineVisits.isNative)} header={header}
+          onDayChange={setDay} stamps={stamps} visits={visits}
+          onToggle={(field) => {
+            if (quick.toggle(field.places, day) !== 'repeated') return;
+            confirmAction({
+              title: `${stampLabel(field.stamp)}: ${field.visitCount} Besuche`,
+              message: `${field.stamp.name} ist in diesem Heft mehrmals gestempelt. In der Liste siehst du jeden Besuch mit Datum und kannst ihn einzeln löschen.`,
+              confirmText: 'Zur Liste', onConfirm: () => setTab('list'),
+            });
+          }} />
       ) : (
         <FlatList
-          ListEmptyComponent={visits
-            ? <Text style={styles.text}>In diesem Heft ist noch kein Stempel. Beim Stempeln kannst du es auswählen.</Text>
-            : visitsQuery.error ? <Text accessibilityRole="alert" style={styles.text}>Die Stempel konnten nicht geladen werden. Prüfe deine Verbindung.</Text>
+          ListEmptyComponent={visits && tab === 'list'
+            ? <Text style={styles.text}>In diesem Heft ist noch kein Stempel. Trage Stempel unter „Nummern“ nach oder wähle das Heft beim Stempeln aus.</Text>
+            : visitsQuery.error || (visits && overview.error) ? <Text accessibilityRole="alert" style={styles.text}>Die Stempel konnten nicht geladen werden. Prüfe deine Verbindung.</Text>
               : <ActivityIndicator accessibilityLabel="Stempel werden geladen" color={colors.buddy.icon} />}
           ListHeaderComponent={header}
           contentContainerStyle={styles.listContent}
-          data={rows}
+          data={tab === 'list' ? rows : []}
           keyExtractor={({ visit }) => visit.ID}
           renderItem={({ item: { visit, stamp } }) => {
             const name = stamp?.name ?? 'Stempelstelle';
             const time = visitTime(visit);
+            const fixed = locked || Boolean(visit.pendingSync);
             return (
               <View style={styles.row}>
                 <Pressable accessibilityRole="button" onPress={() => router.push(`/stamps/${visit.stamp_ID}` as never)}
@@ -172,12 +206,12 @@ export default function StampBookletScreen() {
                     <Text style={styles.hint}>{time ? formatVisitDay(new Date(time)) : 'Ohne Datum'}</Text>
                   </View>
                 </Pressable>
-                <Pressable accessibilityLabel={`Datum von ${name} ändern`} accessibilityRole="button" disabled={locked}
-                  onPress={() => setRedating(visit)} style={[styles.icon, locked && styles.disabled]}>
+                <Pressable accessibilityLabel={`Datum von ${name} ändern`} accessibilityRole="button" disabled={fixed}
+                  onPress={() => setRedating(visit)} style={[styles.icon, fixed && styles.disabled]}>
                   <Feather color={colors.buddy.icon} name="calendar" size={18} />
                 </Pressable>
-                <Pressable accessibilityLabel={`Stempel ${name} löschen`} accessibilityRole="button" disabled={locked}
-                  onPress={() => confirmRemoval(visit, name)} style={[styles.icon, locked && styles.disabled]}>
+                <Pressable accessibilityLabel={`Stempel ${name} löschen`} accessibilityRole="button" disabled={fixed}
+                  onPress={() => confirmRemoval(visit, name)} style={[styles.icon, fixed && styles.disabled]}>
                   <Feather color={colors.buddy.error} name="trash-2" size={18} />
                 </Pressable>
               </View>
@@ -186,14 +220,18 @@ export default function StampBookletScreen() {
           style={styles.fill}
         />
       )}
-      <View style={styles.footer}>
-        {booklet.isPrimary ? null : <PageButton disabled={locked} label="Als Primärheft festlegen" onPress={confirmPrimary} />}
-        <View style={styles.actions}>
-          <TextAction disabled={locked} label="Umbenennen" onPress={() => setRenaming(true)} />
-          <TextAction disabled={locked} label="Per Kamera erfassen" onPress={() => setScanning(true)} />
-          {booklet.isPrimary ? null : <TextAction danger disabled={locked} label="Löschen" onPress={confirmDelete} />}
+      {quick.undoable.length ? <UndoBar onUndo={quick.restore} removed={quick.undoable} /> : null}
+      {/* In the overview the bar takes this place, so it never covers the number just tapped. */}
+      {tab === 'numbers' && quick.undoable.length ? null : (
+        <View style={styles.footer}>
+          {booklet.isPrimary ? null : <PageButton disabled={locked} label="Als Primärheft festlegen" onPress={confirmPrimary} />}
+          <View style={styles.actions}>
+            <TextAction disabled={locked} label="Umbenennen" onPress={() => setRenaming(true)} />
+            <TextAction disabled={locked} label="Per Kamera erfassen" onPress={() => setScanning(true)} />
+            {booklet.isPrimary ? null : <TextAction danger disabled={locked} label="Löschen" onPress={confirmDelete} />}
+          </View>
         </View>
-      </View>
+      )}
       {renaming ? (
         <BookletNameDialog initialName={booklet.name} onCancel={() => setRenaming(false)} onSave={async (name) => {
           await authorizedRequest((token) => renameStampBooklet(token, booklet.ID, name));
@@ -214,6 +252,25 @@ export default function StampBookletScreen() {
       <StampingSuccessToast key={toast.run} message={toast.message} topOffset={insets.top + 10} visible={toast.visible}
         onHide={() => setToast((current) => ({ ...current, visible: false }))} />
     </PageShell>
+  );
+}
+
+/** Stays until the booklet is left, so an accidental removal does not pass unnoticed. */
+function UndoBar({ removed, onUndo }: { removed: RemovedVisit[]; onUndo: (removed: RemovedVisit) => void }) {
+  const styles = useStyles();
+  const last = removed[removed.length - 1];
+  const time = visitTime(last.visit);
+  const more = removed.length - 1;
+  return (
+    <View style={styles.undo}>
+      <Text accessibilityLiveRegion="polite" style={styles.undoText}>
+        {stampLabel(last.stamp)} entfernt{time ? `, Besuch vom ${formatVisitDay(new Date(time))}` : ''}.{more ? ` Davor ${more === 1 ? 'ein weiterer' : `${more} weitere`}.` : ''}
+      </Text>
+      <Pressable accessibilityLabel={`${stampLabel(last.stamp)} wiederherstellen`} accessibilityRole="button" onPress={() => onUndo(last)}
+        style={({ pressed }) => [styles.textAction, pressed && styles.pressed]}>
+        <Text style={styles.textActionLabel}>Rückgängig</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -247,6 +304,11 @@ const useStyles = themedStyles((colors) => ({
   },
   name: { color: colors.buddy.titleText, fontSize: 15, lineHeight: 20, fontWeight: '600' },
   icon: { width: 40, height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
+  undo: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, marginHorizontal: 28, marginVertical: 8, paddingHorizontal: 14,
+    borderRadius: 16, backgroundColor: colors.buddy.secondary,
+  },
+  undoText: { flexGrow: 1, flexShrink: 1, flexBasis: 160, paddingVertical: 8, color: colors.buddy.onSecondary, fontSize: 14, lineHeight: 20 },
   footer: { gap: 4, paddingHorizontal: 28, paddingTop: 12, paddingBottom: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around' },
   textAction: { minHeight: Layout.touchTarget, justifyContent: 'center', paddingHorizontal: 4 },

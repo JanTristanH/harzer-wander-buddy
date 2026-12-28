@@ -14,6 +14,8 @@ export const geometry: {
   badgeHeight: number;
   fontSize: number;
   textColor: string;
+  /** Edge around the selected pin on a light or dark map. */
+  outlineColors: Record<'light' | 'dark', string>;
   colors: Record<'open-stamp' | 'visited-stamp' | 'group-open-stamp' | 'group-partial-stamp' | 'parking', string>;
 };
 export function resolveMapMarkerLabelStyle(label: string): { fontSize: number; badgeWidth: number };

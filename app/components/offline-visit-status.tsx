@@ -1,6 +1,6 @@
 import Feather from '@expo/vector-icons/Feather';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
@@ -9,7 +9,7 @@ import { Fonts } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { useConnectivity } from '@/lib/connectivity';
-import { triggerHaptic } from '@/lib/haptics-preferences';
+import { confirmAction } from '@/lib/confirm-action';
 import type { OfflineNote } from '@/lib/offline-note-queue';
 import { useOfflineNotes } from '@/lib/offline-notes';
 import type { OfflineVisit } from '@/lib/offline-visit-queue';
@@ -147,24 +147,26 @@ export function OfflineVisitStatus({ children }: React.PropsWithChildren) {
   // Successful online uploads should finish quietly. Show prolonged pending work,
   // offline work and errors, rather than flashing a banner for every online stamp.
   const [waiting, setWaiting] = useState(false);
+  // Stamps of the number overview wait for each other first, and the banner would move the numbers under the finger.
+  const onlyQuick = visits.entries.length === count && visits.entries.every((entry) => entry.quick);
   useEffect(() => {
     setWaiting(false);
     if (isOffline || !count) return;
-    const timer = setTimeout(() => setWaiting(true), 2500);
+    const timer = setTimeout(() => setWaiting(true), onlyQuick ? 10_000 : 2500);
     return () => clearTimeout(timer);
-  }, [count, isOffline, isAuthenticated]);
+  }, [count, isOffline, isAuthenticated, onlyQuick]);
   const hasProblem = Boolean(visits.storageError || notes.storageError || visits.entries.some((e) => e.status === 'failed') || notes.entries.some((e) => e.status !== 'pending'));
   const visible = isAuthenticated && isReady !== false && (isOffline || waiting || hasProblem);
   return <OfflineVisitStatusContent entries={visits.entries} noteEntries={notes.entries} profilePending={profilePending} syncing={visits.syncing || notes.syncing}
     storageError={visits.storageError} noteStorageError={notes.storageError} isOffline={isOffline} visible={visible}
     topInset={insets.top} bottomInset={insets.bottom}
     scope={`${isAuthenticated}:${visits.userId ?? ''}`}
-    onRetry={async () => { await Promise.all([visits.isNative ? visits.retry() : undefined, notes.isNative ? notes.retry() : undefined, sendPendingProfile?.()]); }}
+    onRetry={async () => { await Promise.all([visits.retry(), notes.isNative ? notes.retry() : undefined, sendPendingProfile?.()]); }}
     onOpenNote={(id) => router.push(`/stamps/${encodeURIComponent(id)}` as never)}
-    onDiscard={(id) => Alert.alert('Lokalen Besuch verwerfen?', 'Dieser nicht übertragene Besuch wird nur von diesem Gerät entfernt.', [
-      { text: 'Abbrechen', style: 'cancel' },
-      { text: 'Verwerfen', style: 'destructive', onPress: () => { void triggerHaptic('deleteConfirmed'); void visits.discard(id); } },
-    ])}>
+    onDiscard={(id) => confirmAction({
+      title: 'Lokalen Besuch verwerfen?', message: 'Dieser nicht übertragene Besuch wird nur von diesem Gerät entfernt.',
+      confirmText: 'Verwerfen', destructive: true, onConfirm: () => { void visits.discard(id); },
+    })}>
     <WindowInsetsContext.Provider value={insets}>{children}</WindowInsetsContext.Provider>
   </OfflineVisitStatusContent>;
 }

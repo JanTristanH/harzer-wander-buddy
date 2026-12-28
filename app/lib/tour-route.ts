@@ -64,6 +64,12 @@ export const TOUR_ROUTE_STYLES = {
   drive: { color: '#2563eb', label: 'Autofahren' },
 } as const;
 
+/** Colors of the route and of the edge around its direction arrows, readable on the light or dark map. */
+export const TOUR_ROUTE_COLORS = {
+  light: { walk: TOUR_ROUTE_STYLES.walk.color, drive: TOUR_ROUTE_STYLES.drive.color, arrowEdge: '#ffffff' },
+  dark: { walk: '#8fd6a3', drive: '#8ab4ff', arrowEdge: '#12241a' },
+} as const;
+
 export type SharedRouteSection = {
   segmentIndex: number;
   edgeIndex: number;

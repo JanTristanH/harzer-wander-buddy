@@ -7,7 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react-native";
 import React from "react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Modal, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { MotionPreference } from "@/hooks/motion-preference";
 import TourProposalScreen from "@/app/tours/proposal";
@@ -17,6 +17,16 @@ import type { TourSuggestions } from "@/lib/tour-suggestions";
 
 let mockFocused = true;
 jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => mockFocused }));
+jest.mock("expo-apple-authentication", () => {
+  const { Pressable, Text } = jest.requireActual("react-native");
+  return {
+    AppleAuthenticationButtonStyle: { WHITE_OUTLINE: 1 },
+    AppleAuthenticationButtonType: { SIGN_IN: 0, CONTINUE: 1, SIGN_UP: 2 },
+    AppleAuthenticationButton: ({ buttonType, onPress }: { buttonType: number; onPress: () => void }) => (
+      <Pressable onPress={onPress}><Text>{`Apple-Systembutton ${buttonType}`}</Text></Pressable>
+    ),
+  };
+});
 jest.mock("expo-location", () => ({
   Accuracy: { Balanced: 3 },
   getForegroundPermissionsAsync: jest.fn(),
@@ -417,17 +427,20 @@ test("after signing in to save, a new account's round is saved once and the prof
   expect(mockSave).toHaveBeenCalledTimes(1);
 });
 
-test("guests can sign up with a social account right from the save dialog", async () => {
+test.each([
+  ["google", "Mit Google fortfahren"],
+  ["apple", "Apple-Systembutton 1"],
+])("guests can sign up with %s right from the save dialog and keep their round", async (provider, button) => {
   mockAuthenticated = false;
   mockOnboarding = "1";
-  mockProviders = ["google"];
+  mockProviders = ["google", "apple"];
   const view = await render(<AutomaticTourScreen />);
   await openStepTwo();
   await fireEvent.press(screen.getByText("Touren finden"));
   await fireEvent.press(await screen.findByText("Speichern"));
   expect(screen.getByText("Mit E-Mail registrieren")).toBeTruthy();
-  await fireEvent.press(screen.getByText("Mit Google fortfahren"));
-  await waitFor(() => expect(mockLoginWithProvider).toHaveBeenCalledWith("google"));
+  await fireEvent.press(screen.getByText(button));
+  await waitFor(() => expect(mockLoginWithProvider).toHaveBeenCalledWith(provider));
   expect(useRouter().push).not.toHaveBeenCalled();
   // Signing in clears the query cache first, then switches to the account's empty suggestions.
   mockSuggestions = undefined;
@@ -438,6 +451,24 @@ test("guests can sign up with a social account right from the save dialog", asyn
   expect(screen.queryByText(/keine passende Runde/)).toBeNull();
   // The sign-in page routes on to save the kept round.
   await waitFor(() => expect(useRouter().replace).toHaveBeenCalledWith("/login"));
+});
+
+test.each(["android", "web"] as const)("the save dialog offers no Apple sign-in on %s", async (os) => {
+  mockOnboarding = "1";
+  mockAuthenticated = false;
+  mockProviders = ["google", "apple"];
+  await render(<AutomaticTourScreen />);
+  await openStepTwo();
+  await fireEvent.press(screen.getByText("Touren finden"));
+  const save = await screen.findByText("Speichern");
+  const platform = jest.replaceProperty(Platform, "OS", os);
+  try {
+    await fireEvent.press(save);
+    expect(screen.getByText("Mit Google fortfahren")).toBeTruthy();
+    expect(screen.queryByText(/Apple/)).toBeNull();
+  } finally {
+    platform.restore();
+  }
 });
 
 test("guests outside the onboarding still need to sign in to plan", async () => {

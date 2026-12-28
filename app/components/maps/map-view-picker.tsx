@@ -4,8 +4,10 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type St
 
 import { Design } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
+import { useCanMapBeDark } from '@/hooks/use-map-scheme';
 import { checkableKeyboardProps } from '@/lib/checkable-keyboard';
 import { useSteadyConnectivity } from '@/lib/connectivity';
+import { setMapSchemePreference, useMapSchemePreference } from '@/lib/map-scheme-preference';
 import { MAP_STYLE_OPTIONS, setMapStylePreference, useMapStylePreference } from '@/lib/map-style-preferences';
 import { nativeMapViews, setMapViewPreference, shownMapView, useMapViewPreference, type MapViewChoice } from '@/lib/map-view-preference';
 import { useOfflineMaps } from '@/lib/offline-map-store';
@@ -78,16 +80,20 @@ function NativeOptions(props: Omit<PickerProps, 'visible'>) {
     return key === 'standard' && !hasPacks ? option : { ...option, disabled: true, description: 'Braucht Internet.' };
   });
 
-  return <OptionList {...props} options={options} manageOffline={hasPacks} />;
+  return <OptionList {...props} options={options} manageOffline={hasPacks} shown={shown} />;
 }
 
-function OptionList({ areaStyle, onClose, onOpenOfflineMaps, options, hint, manageOffline }: Omit<PickerProps, 'visible'> & {
+function OptionList({ areaStyle, onClose, onOpenOfflineMaps, options, hint, manageOffline, shown }: Omit<PickerProps, 'visible'> & {
   options: Option[];
+  /** Map of the native apps that is on screen. */
+  shown?: MapViewChoice;
   hint?: string;
   manageOffline?: boolean;
 }) {
   const colors = useTheme();
   const styles = useStyles();
+  const isMapDark = useMapSchemePreference() === 'auto';
+  const canMapBeDark = useCanMapBeDark(shown);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -96,9 +102,15 @@ function OptionList({ areaStyle, onClose, onOpenOfflineMaps, options, hint, mana
     onOpenOfflineMaps();
   }
 
-  async function select({ choose, disabled }: Option) {
+  function select({ choose, disabled }: Option) {
     if (disabled || saving) return;
     if (!choose) { openOfflineMaps(); return; }
+    void save(choose);
+  }
+
+  const toggleScheme = () => { if (!saving) void save(() => setMapSchemePreference(isMapDark ? 'light' : 'auto')); };
+
+  async function save(choose: () => Promise<void>) {
     setSaving(true);
     setFailed(false);
     try {
@@ -132,8 +144,8 @@ function OptionList({ areaStyle, onClose, onOpenOfflineMaps, options, hint, mana
                   accessibilityState={{ ...(option.choose && { checked: option.checked }), disabled: option.disabled ?? false }}
                   aria-checked={option.choose ? option.checked : undefined}
                   disabled={option.disabled}
-                  {...checkableKeyboardProps(() => { void select(option); })}
-                  onPress={() => { void select(option); }}
+                  {...checkableKeyboardProps(() => select(option))}
+                  onPress={() => select(option)}
                   style={({ pressed }) => [styles.option, option.checked && styles.optionChecked, pressed && styles.pressed]}
                   testID={`map-view-${option.key}`}>
                   <Feather color={option.disabled ? colors.buddy.hint : colors.buddy.accent} name={option.icon} size={20} />
@@ -147,6 +159,26 @@ function OptionList({ areaStyle, onClose, onOpenOfflineMaps, options, hint, mana
                 </Pressable>
               ))}
             </View>
+            {colors.scheme === 'dark' && canMapBeDark ? (
+              <Pressable
+                accessibilityLabel="Dunkle Karte. Ausgeschaltet bleibt sie hell und ist in der Sonne besser lesbar."
+                accessibilityRole="switch"
+                accessibilityState={{ checked: isMapDark }}
+                aria-checked={isMapDark}
+                {...checkableKeyboardProps(toggleScheme)}
+                onPress={toggleScheme}
+                style={({ pressed }) => [styles.option, pressed && styles.pressed]}
+                testID="map-scheme">
+                <Feather color={colors.buddy.accent} name="moon" size={20} />
+                <View style={styles.copy}>
+                  <Text style={styles.label}>Dunkle Karte</Text>
+                  <Text style={styles.description}>Ausgeschaltet bleibt sie hell und ist in der Sonne besser lesbar.</Text>
+                </View>
+                <View style={[styles.switchTrack, isMapDark && styles.switchTrackOn]}>
+                  <View style={[styles.switchThumb, isMapDark && styles.switchThumbOn]} />
+                </View>
+              </Pressable>
+            ) : null}
             {failed ? <Text accessibilityRole="alert" style={styles.error}>Die Auswahl konnte nicht gespeichert werden. Bitte erneut versuchen.</Text> : null}
             {hint ? <Text style={styles.description}>{hint}</Text> : null}
             {manageOffline ? (
@@ -183,6 +215,10 @@ const useStyles = themedStyles((colors) => ({
   labelDisabled: { color: colors.buddy.hint },
   description: { color: colors.buddy.body, fontSize: 12, lineHeight: 16 },
   check: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.buddy.accent },
+  switchTrack: { width: 40, height: 24, borderRadius: 12, padding: 3, justifyContent: 'center', backgroundColor: colors.buddy.inputBorderStrong },
+  switchTrackOn: { backgroundColor: colors.buddy.accent },
+  switchThumb: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.app.surface },
+  switchThumbOn: { alignSelf: 'flex-end' },
   error: { color: colors.buddy.error, fontSize: 13, lineHeight: 18 },
   manage: { minHeight: Design.touch, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.buddy.secondary },
   manageLabel: { color: colors.buddy.onSecondary, fontSize: 13, lineHeight: 18, fontWeight: '600' },

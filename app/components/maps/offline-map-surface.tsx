@@ -8,6 +8,7 @@ import type MapView from 'react-native-maps';
 import type { Camera as AppCamera, LatLng, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { ColorScheme } from '@/constants/theme';
 import { OfflineMapContext, OfflineMapRegistry, type OfflineMarker } from '@/components/maps/offline-map-context';
 import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
 import { cameraForBox, coordinatesBox, fromAppZoom, regionBox, toAppZoom, visibleRegion, type MapInsets, type MapSize } from '@/lib/offline-map-camera';
@@ -22,7 +23,8 @@ const MAX_PRESS_MS = 1000;
 const HARZ_REGION: Region = { latitude: 51.75, longitude: 10.65, latitudeDelta: 0.45, longitudeDelta: 0.45 };
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 const OVERLAY_IMAGES = {
-  'pin-outline': require('@/assets/images/map/offline-pin-outline.png'),
+  'pin-outline-light': require('@/assets/images/map/offline-pin-outline.png'),
+  'pin-outline-dark': require('@/assets/images/map/offline-pin-outline-dark.png'),
   'pin-label': require('@/assets/images/map/offline-pin-label.png'),
   'pin-notice': require('@/assets/images/map/offline-pin-notice.png'),
 };
@@ -36,13 +38,14 @@ type SurfaceProps = Omit<React.ComponentProps<typeof MapView>, 'ref'> & {
   packs: OfflineMapPack[];
   interactive: boolean;
   noNetwork: boolean;
+  scheme: ColorScheme;
   attributionPlacement?: 'bottom-right' | 'below-zoom';
   attributionBottomOffset?: number;
 };
 
 const imageKey = (image: ImageSourcePropType) => `pin:${typeof image === 'number' ? image : Image.resolveAssetSource(image)?.uri}`;
 
-function MapFeatures({ registry, isOwnTouch }: { registry: OfflineMapRegistry; isOwnTouch: () => boolean }) {
+function MapFeatures({ registry, isOwnTouch, scheme }: { registry: OfflineMapRegistry; isOwnTouch: () => boolean; scheme: ColorScheme }) {
   const version = useSyncExternalStore(registry.subscribe, registry.getVersion);
   const { pins, lines, views, images } = useMemo(() => {
     void version;
@@ -92,7 +95,7 @@ function MapFeatures({ registry, isOwnTouch }: { registry: OfflineMapRegistry; i
       <Layer id="hwb-pin-notices" type="symbol" filter={['all', ['!', ['get', 'selected']], ['get', 'notice']]}
         layout={{ ...PIN_LAYOUT, 'icon-image': 'pin-notice', 'symbol-sort-key': ['get', 'order'] }} />
       <Layer id="hwb-selected-outline" type="symbol" filter={['get', 'selected']}
-        layout={{ ...PIN_LAYOUT, 'icon-image': 'pin-outline', 'icon-size': SELECTED_SCALE }} />
+        layout={{ ...PIN_LAYOUT, 'icon-image': `pin-outline-${scheme}`, 'icon-size': SELECTED_SCALE }} />
       <Layer id="hwb-selected-pin" type="symbol" filter={['get', 'selected']}
         layout={{ ...PIN_LAYOUT, 'icon-image': ['get', 'image'], 'icon-size': SELECTED_SCALE }} />
       <Layer id="hwb-selected-label" type="symbol" filter={['all', ['get', 'selected'], ['!=', ['get', 'label'], '']]}
@@ -131,7 +134,7 @@ function PositionReporter({ onChange }: { onChange: NonNullable<SurfaceProps['on
  * offers the ref methods of the online map that the app uses.
  */
 export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(function OfflineMapSurface({
-  packs, interactive, noNetwork, attributionPlacement, attributionBottomOffset, children, style, initialRegion, mapPadding,
+  packs, interactive, noNetwork, scheme, attributionPlacement, attributionBottomOffset, children, style, initialRegion, mapPadding,
   showsUserLocation, onUserLocationChange, onMapReady, onPress, onRegionChange, onRegionChangeComplete,
 }, ref) {
   const [registry] = useState(() => new OfflineMapRegistry());
@@ -153,7 +156,7 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
   }, []);
   const [failed, setFailed] = useState(false);
   const [covered, setCovered] = useState(true);
-  const mapStyle = useMemo(() => offlineMapStyle(packs, pack => offlineMapDirectory(pack).uri), [packs]);
+  const mapStyle = useMemo(() => offlineMapStyle(packs, pack => offlineMapDirectory(pack).uri, scheme), [packs, scheme]);
 
   useImperativeHandle(ref, () => {
     const show = (box: ReturnType<typeof regionBox>, padding: MapInsets, duration: number) => {
@@ -230,7 +233,7 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
           onRegionDidChange={event => report(event.nativeEvent, true)}>
           <Camera ref={camera} minZoom={OFFLINE_MAP_MIN_ZOOM} maxZoom={MAX_ZOOM}
             initialViewState={start} />
-          <MapFeatures isOwnTouch={isOwnTouch} registry={registry} />
+          <MapFeatures isOwnTouch={isOwnTouch} registry={registry} scheme={scheme} />
           {showsUserLocation ? <UserLocation accuracy /> : null}
           {showsUserLocation && onUserLocationChange ? <PositionReporter onChange={onUserLocationChange} /> : null}
         </MapLibreMap> : null}
@@ -247,12 +250,12 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
         accessibilityRole="link"
         accessibilityLabel={`Offline-Karte. ${OFFLINE_MAP_ATTRIBUTION}`}
         onPress={() => { void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => undefined); }}
-        style={[styles.attribution, attributionPlacement === 'bottom-right' ? styles.right : styles.left, {
+        style={[styles.attribution, scheme === 'dark' && styles.attributionDark, attributionPlacement === 'bottom-right' ? styles.right : styles.left, {
           bottom: attributionPlacement === 'below-zoom'
             ? attributionBottomOffset ?? getMapSheetBottomOffset(safeArea.bottom)
             : insets.bottom + 4,
         }]}>
-        <Text style={styles.attributionText}>{interactive ? 'Offline · ' : ''}{OFFLINE_MAP_ATTRIBUTION}</Text>
+        <Text style={[styles.attributionText, scheme === 'dark' && styles.attributionTextDark]}>{interactive ? 'Offline · ' : ''}{OFFLINE_MAP_ATTRIBUTION}</Text>
       </Pressable>
     </View>
   );
@@ -261,7 +264,9 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   attribution: { position: 'absolute', maxWidth: '72%', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: 'rgba(250, 249, 244, 0.85)' },
+  attributionDark: { backgroundColor: 'rgba(20, 25, 20, 0.85)' },
   attributionText: { color: '#3f503f', fontSize: 9, lineHeight: 12 },
+  attributionTextDark: { color: '#c3d3c4' },
   left: { left: 12 },
   right: { right: 8, maxWidth: '94%' },
 });

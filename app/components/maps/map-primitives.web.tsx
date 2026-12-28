@@ -1,5 +1,6 @@
 import { fitMapBounds } from '@/lib/fit-map-bounds';
-import { Design } from '@/constants/theme';
+import { Design, Themes, type ColorScheme } from '@/constants/theme';
+import { MapSchemeContext, useMapScheme } from '@/hooks/use-map-scheme';
 import type { LeafletEventHandlerFnMap, Map as LeafletMap } from 'leaflet';
 import L from 'leaflet';
 import React, { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
@@ -17,7 +18,7 @@ import { SELECTED_MAP_PIN, SELECTED_MARKER_Z_INDEX, createSelectedMapPinHtml } f
 import { useMapStylePreference } from '@/lib/map-style-preferences';
 import { areMapCoordinatesEqual } from '@/lib/map-viewport';
 import { CanvasMapMarkers, deferTargetZoom, type CanvasMapMarker } from '@/lib/canvas-map-markers';
-import { reduceWalkingStyle, WEB_MAP_STYLES, type WebMapStyleId } from '@/lib/web-map-style';
+import { DARK_WEB_MAP_BACKGROUND, readableDarkStyle, reduceWalkingStyle, vectorStyleUrl, WEB_MAP_STYLES, type WebMapStyleId } from '@/lib/web-map-style';
 import { geometry, type PinType, markerHeight } from '@/lib/map-marker-style';
 import { createCssMapMarkerHtml, normalizeWebMarkerLabel, WEB_MAP_MARKER_CSS } from '@/lib/web-map-marker';
 
@@ -66,7 +67,6 @@ export type MapViewRef = {
 };
 
 type MapViewProps = {
-  userInterfaceStyle?: 'light' | 'dark';
   controlsAtTop?: boolean;
   mapPadding?: {top:number;right:number;bottom:number;left:number};
   attributionPlacement?: 'bottom-right' | 'below-zoom';
@@ -333,6 +333,13 @@ svg.leaflet-zoom-animated { will-change: transform; }
   padding: 0; position: absolute; white-space: nowrap;
 }
 ${WEB_MAP_MARKER_CSS}
+.leaflet-container.hwb-map-dark { background: ${DARK_WEB_MAP_BACKGROUND}; }
+/* OpenStreetMap has no dark tiles. Inverting them and turning the hue back keeps forests green and water blue. */
+.hwb-map-dark .hwb-raster-tiles { filter: invert(1) hue-rotate(180deg) saturate(0.7) contrast(0.88); }
+.hwb-map-dark .hwb-map-attribution { background: rgba(23, 28, 24, 0.92); border-color: ${Themes.dark.app.border}; }
+.hwb-map-dark .hwb-map-attribution-toggle { background: ${Themes.dark.app.surface}; color: ${Themes.dark.app.primary}; }
+.hwb-map-dark .hwb-map-attribution-content { color: ${Themes.dark.app.textSecondary}; }
+.hwb-map-dark .hwb-map-attribution-content a { color: #9cc4ff; }
 `;
 
 const CanvasMarkerContext = createContext<CanvasMapMarkers | null>(null);
@@ -361,11 +368,11 @@ function CanvasMarkerProvider({ children }: { children: React.ReactNode }) {
 
 function CanvasMarkerRegistration({ renderer, record }: { renderer: CanvasMapMarkers; record: CanvasMapMarker }) {
   const key = useRef(Symbol('map-marker')).current;
-  const { latitude, longitude, color, label, size, anchorX, anchorY, zIndex, selected, pinType } = record;
+  const { latitude, longitude, color, label, size, anchorX, anchorY, zIndex, selected, outlineColor, pinType } = record;
   useEffect(() => {
-    renderer.set(key, { latitude, longitude, color, label, size, anchorX, anchorY, zIndex, selected, pinType });
+    renderer.set(key, { latitude, longitude, color, label, size, anchorX, anchorY, zIndex, selected, outlineColor, pinType });
     return () => renderer.delete(key);
-  }, [renderer, key, latitude, longitude, color, label, size, anchorX, anchorY, zIndex, selected, pinType]);
+  }, [renderer, key, latitude, longitude, color, label, size, anchorX, anchorY, zIndex, selected, outlineColor, pinType]);
   return null;
 }
 
@@ -672,28 +679,36 @@ function MapInstanceBridge(props: { onMapReady?: (map: LeafletMap) => void }) {
   return null;
 }
 
-function OpenFreeMapLayer({ styleId, onVectorLoadError }: {
+function OpenFreeMapLayer({ styleId, scheme = 'light', onVectorLoadError }: {
   styleId: WebMapStyleId;
+  scheme?: ColorScheme;
   onVectorLoadError: (style: WebMapStyleId) => void;
 }) {
   const map = useMap();
   const layerRef = useRef<L.MaplibreGL | null>(null);
-  const appliedStyleRef = useRef<WebMapStyleId>('standard');
-  const requestedStyleRef = useRef(styleId);
+  const appliedStyleRef = useRef('');
+  const requestedStyleRef = useRef({ styleId, scheme });
   const isRaster = styleId === 'raster';
 
-  const applyVectorStyle = React.useCallback((layer: L.MaplibreGL, requestedStyle: WebMapStyleId) => {
-    if (requestedStyle === 'raster' || appliedStyleRef.current === requestedStyle) return;
-    layer.getMaplibreMap().setStyle(WEB_MAP_STYLES[requestedStyle].url, {
-      transformStyle: (_previous, next) => requestedStyle === 'walking' ? reduceWalkingStyle(next) : next,
+  const applyVectorStyle = React.useCallback((layer: L.MaplibreGL, requested: { styleId: WebMapStyleId; scheme: ColorScheme }) => {
+    if (requested.styleId === 'raster') return;
+    const url = vectorStyleUrl(requested.styleId, requested.scheme);
+    const isWalking = requested.styleId === 'walking';
+    const applied = `${url}${isWalking ? '#walking' : ''}`;
+    if (appliedStyleRef.current === applied) return;
+    layer.getMaplibreMap().setStyle(url, {
+      transformStyle: (_previous, next) => {
+        const style = requested.scheme === 'dark' ? readableDarkStyle(next) : next;
+        return isWalking ? reduceWalkingStyle(style) : style;
+      },
     });
-    appliedStyleRef.current = requestedStyle;
+    appliedStyleRef.current = applied;
   }, []);
 
   useEffect(() => {
-    requestedStyleRef.current = styleId;
-    if (layerRef.current) applyVectorStyle(layerRef.current, styleId);
-  }, [applyVectorStyle, styleId]);
+    requestedStyleRef.current = { styleId, scheme };
+    if (layerRef.current) applyVectorStyle(layerRef.current, requestedStyleRef.current);
+  }, [applyVectorStyle, scheme, styleId]);
 
   useEffect(() => {
     if (isRaster) {
@@ -701,6 +716,7 @@ function OpenFreeMapLayer({ styleId, onVectorLoadError }: {
       // rendering during gestures. Keep ordinary 256px tiles on high-DPI phones.
       const layer = L.tileLayer(WEB_MAP_STYLES.raster.url, {
         attribution: RASTER_MAP_ATTRIBUTION,
+        className: 'hwb-raster-tiles',
         detectRetina: false,
         maxNativeZoom: MAX_ZOOM,
         maxZoom: MAX_ZOOM,
@@ -713,22 +729,23 @@ function OpenFreeMapLayer({ styleId, onVectorLoadError }: {
     let active = true;
     void loadWebMaplibre().then(() => {
       if (!active) return;
-      const requestedStyle = requestedStyleRef.current;
-      const initialStyle = requestedStyle === 'walking' || requestedStyle === 'raster' ? 'standard' : requestedStyle;
+      const requested = requestedStyleRef.current;
+      const initialUrl = vectorStyleUrl(requested.styleId === 'raster' ? 'standard' : requested.styleId, requested.scheme);
       const layer = L.maplibreGL({
         attributionControl: { customAttribution: OPEN_FREE_MAP_ATTRIBUTION },
         pixelRatio: Math.min(window.devicePixelRatio || 1, MAX_BASEMAP_PIXEL_RATIO),
         // Leaflet already animates the map. Avoid extra GL label fade frames.
         fadeDuration: 0,
-        style: WEB_MAP_STYLES[initialStyle].url,
+        style: initialUrl,
       }).addTo(map);
       layerRef.current = layer;
-      appliedStyleRef.current = initialStyle;
-      applyVectorStyle(layer, requestedStyle);
+      // The dark style always needs its readable paths and labels.
+      appliedStyleRef.current = requested.scheme === 'dark' ? '' : initialUrl;
+      applyVectorStyle(layer, requested);
     }).catch((error: unknown) => {
       if (!active) return;
       console.warn('Vektorkarte konnte nicht geladen werden.', error);
-      onVectorLoadError(requestedStyleRef.current);
+      onVectorLoadError(requestedStyleRef.current.styleId);
     });
 
     return () => {
@@ -763,7 +780,7 @@ function OpenFreeMapAttribution({ attributionPlacement, styleId, controlsAtTop }
         // The raster tile provider requires visible attribution, not a hidden
         // credit behind the information toggle.
         container.classList.add('is-expanded');
-        container.style.cssText = 'min-height:0;border:1px solid #cad4cc;border-radius:6px;padding:3px 5px;';
+        container.style.cssText = 'min-height:0;border-radius:6px;padding:3px 5px;';
         toggle.style.display = 'none';
         content.style.cssText = 'max-width:none;opacity:1;padding:0;font-size:11px;';
       }
@@ -813,6 +830,7 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
   const preferredMapStyle = useMapStylePreference();
   const [failedMapStyle, setFailedMapStyle] = useState<WebMapStyleId | null>(null);
   const mapStyle = failedMapStyle === preferredMapStyle ? 'raster' : preferredMapStyle;
+  const scheme = useMapScheme();
   const [isClient, setIsClient] = useState(false);
   const [userLocation, setUserLocation] = useState<LatLng | null>(null);
   const lastUserLocationRef = useRef<LatLng | null>(null);
@@ -824,6 +842,11 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
     if (scrollWheelZoomEnabled) map.scrollWheelZoom.enable();
     else map.scrollWheelZoom.disable();
   }, [map, scrollWheelZoomEnabled]);
+
+  // Leaflet reads its class name only once, when the map is created.
+  useEffect(() => {
+    map?.getContainer().classList.toggle('hwb-map-dark', scheme === 'dark');
+  }, [map, scheme]);
 
   useEffect(() => {
     if (!map) return;
@@ -1019,7 +1042,7 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
       <MapContainer
         className={`hwb-leaflet-map ${
           attributionPlacement === 'below-zoom' ? 'hwb-attribution-below-zoom' : 'hwb-attribution-bottom-right'
-        }${interactive ? '' : ' hwb-map-still'}`}
+        }${interactive ? '' : ' hwb-map-still'}${scheme === 'dark' ? ' hwb-map-dark' : ''}`}
         center={centerTuple}
         attributionControl={false}
         fadeAnimation={false}
@@ -1048,7 +1071,7 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
             onMapReady?.();
           }}
         />
-        <OpenFreeMapLayer styleId={mapStyle} onVectorLoadError={setFailedMapStyle} />
+        <OpenFreeMapLayer styleId={mapStyle} scheme={scheme} onVectorLoadError={setFailedMapStyle} />
         <OpenFreeMapAttribution attributionPlacement={attributionPlacement} styleId={mapStyle} controlsAtTop={controlsAtTop} />
         <MapEventBridge
           onPress={onPress}
@@ -1066,7 +1089,9 @@ const MapView = forwardRef<MapViewRef, MapViewProps>(function MapView(props, ref
             zIndexOffset={80}
           />
         ) : null}
-        <CanvasMarkerProvider>{children}</CanvasMarkerProvider>
+        <MapSchemeContext.Provider value={scheme}>
+          <CanvasMarkerProvider>{children}</CanvasMarkerProvider>
+        </MapSchemeContext.Provider>
       </MapContainer>
     </View>
   );
@@ -1078,6 +1103,7 @@ type InternalMarkerProps = MarkerProps & {
 
 function Marker(props: InternalMarkerProps) {
   const canvasRenderer = useContext(CanvasMarkerContext);
+  const scheme = useContext(MapSchemeContext);
   const {
     accessibilityLabel,
     pinType,
@@ -1226,6 +1252,7 @@ function Marker(props: InternalMarkerProps) {
       latitude: markerLatitude, longitude: markerLongitude, color: derivedColor, pinType,
       label: normalizeWebMarkerLabel(markerLabel), size, anchorX: anchor?.x ?? 0.5,
       anchorY: anchor?.y ?? 1, zIndex: selected ? SELECTED_MARKER_Z_INDEX : zIndex ?? 0, selected,
+      outlineColor: geometry.outlineColors[scheme],
     }} /> : null}
     <LeafletMarker
       alt={accessibilityLabel}
