@@ -44,6 +44,28 @@ Die Person selbst sieht ihr neues Bild sofort: `getCurrentUser` und das eigene `
 
 **Reaktionszeit:** Die Warteschlange und die Meldungen werden mindestens einmal täglich geprüft. Meldungen über anstößige Inhalte werden innerhalb von 24 Stunden bearbeitet. Den verantwortlichen Admin und eine Vertretung vor dem Release in `docs/app-release-checklist.md` festhalten.
 
+### Tägliche E-Mail an den Admin
+
+Liegt Arbeit zum Freigeben vor, erhält der Admin einmal am Tag um 20 Uhr (Europe/Berlin) eine E-Mail (`backend/hwb/srv/admin-digest.js`). Ist nichts offen, kommt keine. Sie ergänzt die tägliche Prüfung und ersetzt sie nicht: Fällt der Auslöser oder der Versand aus, bleibt die E-Mail ebenfalls aus.
+
+| Warteschlange | Gezählt wird | Link |
+| --- | --- | --- |
+| Profilbilder | Profile mit wartendem Bild (`pendingPicture`) | `/admin/moderation` |
+| Profilmeldungen | `ContentReports` mit Status `open` | `/admin/moderation` |
+| Hinweise zu Stempelstellen | `StampNotices` von Nutzern mit Status `pending` | `/admin` |
+
+- **Inhalt:** Nur Anzahlen und Links, keine Namen, Bilder, Texte oder Kennungen. Nicht zugestellte Moderations-E-Mails zählen nicht mit, weil sich manche nie zustellen lassen und sonst täglich eine E-Mail auslösen würden. Sie stehen weiter unter **Entscheidungen und Benachrichtigungen**.
+- **Auslöser:** Der Server hat keinen eigenen Zeitplan, weil Cloud Run ohne Zugriffe keine Instanz betreibt. Ein externer Zeitauslöser sendet `POST /internal/admin-digest` mit `Authorization: Bearer <ADMIN_DIGEST_SECRET>`. Er ist noch einzurichten; bis dahin kommt keine E-Mail.
+- **Antwort:** `200` mit `sent`, `nothing_open` oder `already_sent`, sonst `503` mit einem festen Fehlergrund, damit der Auslöser es erneut versucht. `401` bei falschem Schlüssel, `404`, wenn keiner eingerichtet ist. Antwort und Log enthalten keine Anzahlen und keine Adressen.
+- **Höchstens eine E-Mail am Tag:** Der Idempotenzschlüssel bei Resend ist der Kalendertag in Berlin. Mehrfache Aufrufe senden deshalb nicht doppelt. Auch ein Testaufruf zählt: Hat er tagsüber eine E-Mail gesendet, kommt um 20 Uhr keine weitere.
+
+| Variable | Inhalt |
+| --- | --- |
+| `ADMIN_DIGEST_TO` | Empfänger, mehrere mit Komma getrennt; alle Empfänger sehen die Adressen der anderen. Nur in Cloud Run setzen, nie im Repo |
+| `ADMIN_DIGEST_SECRET` | Mindestens 32 zufällige Zeichen, als Secret in Cloud Run und beim Auslöser |
+
+Zusätzlich müssen `RESEND_API_KEY` und `MODERATION_MAIL_FROM` gesetzt sein ([Versand einrichten](#versand-einrichten)).
+
 ### Entscheidungen per E-Mail
 
 Inhaltsentfernung mit Sperre (`account_moderated`) und Ablehnung eines Profilbilds (`picture_rejected`) werden mit Begründung gespeichert (`ModerationDecisions`) und der betroffenen Person per E-Mail zugestellt (`backend/hwb/srv/moderation-decisions.js`, Text in `moderation-mail.js`).
