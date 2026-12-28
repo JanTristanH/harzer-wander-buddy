@@ -21,6 +21,7 @@ import { AddBookletRow } from '@/components/more-booklets-entry';
 import { MAX_BOOKLETS } from '@/components/new-booklet-dialog';
 import { useHikingGroup } from '@/lib/hiking-group';
 import { GROUP_BOOKLET_PREFIX } from '@/lib/query-invalidation';
+import { PROGRESS_UNAVAILABLE } from '@/lib/stamp-progress';
 
 export type GroupSelectorProps = {
   testID?: string;
@@ -160,7 +161,7 @@ export function GroupSelector({ testID = 'group-selector-button', glassBackgroun
                         <View style={styles.memberCopy}>
                           <Text style={styles.memberName}>{member.name}</Text>
                           <Text style={styles.memberMeta}>
-                            {member.booklet === 'own' ? 'Dein Heft · ' : member.booklet ? 'Weiteres Heft · ' : ''}{member.visitedCount} Stempel · {member.completionPercent} %
+                            {member.booklet === 'own' ? 'Dein Heft · ' : member.booklet ? 'Weiteres Heft · ' : ''}{member.progressUnavailable ? PROGRESS_UNAVAILABLE : `${member.visitedCount} Stempel · ${member.completionPercent} %`}
                           </Text>
                         </View>
                         <View

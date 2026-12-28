@@ -21,7 +21,7 @@ import MapView, {
 } from '@/components/maps/map-primitives';
 import { fullMapLatitudeDelta, useRouteDirectionArrows } from '@/components/maps/route-direction-arrows';
 import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
-import { buildTourRouteSegments, TOUR_ROUTE_COLORS, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
+import { buildTourRouteSegments, derivePoiSequence, TOUR_ROUTE_COLORS, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
 import { OnImage } from '@/constants/theme';
 import { useMapScheme } from '@/hooks/use-map-scheme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
@@ -281,9 +281,7 @@ export function TourRouteMap({
   const [latitudeDelta, setLatitudeDelta] = useState(.02);
   const [{ width: mapWidth, height: mapHeight }, setMapSize] = useState({ width: 0, height: 0 });
   const segments = useMemo(() => {
-    const path = [...route.path].sort((left,right) => left.rank-right.rank);
-    const ids = [path[0]?.travelTime?.fromPoi, ...path.map(link => link.travelTime?.toPoi)].filter((id): id is string => Boolean(id));
-    return buildTourRouteSegments(path,ids);
+    return buildTourRouteSegments(route.path, derivePoiSequence(route.path));
   }, [route.path]);
   const mapScheme = useMapScheme();
   const routeColors = TOUR_ROUTE_COLORS[mapScheme];

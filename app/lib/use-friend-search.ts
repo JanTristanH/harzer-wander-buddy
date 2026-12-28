@@ -13,6 +13,7 @@ import { useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useRequireSignInAction } from '@/lib/auth-actions';
 import { isNetworkUnavailableError, requireOnlineForWrite } from '@/lib/offline-write';
 import { queryKeys } from '@/lib/queries';
+import { friendProgressText } from '@/lib/stamp-progress';
 
 export function useFriendSearch(
   data: FriendsOverviewData | undefined,
@@ -271,9 +272,9 @@ export function useFriendSearch(
           name: result.name,
           onPress: onProfilePress ? () => onProfilePress(result.id) : undefined,
           subtitle:
-            result.progressVisible === false
+            result.progressVisible === false && !result.progressUnavailable
               ? 'Fortschritt nur für Freunde sichtbar'
-              : `${result.visitedCount} Stempel • ${result.completionPercent}%`,
+              : friendProgressText(result),
           actionLabel:
             status === 'sent'
               ? 'Gesendet'

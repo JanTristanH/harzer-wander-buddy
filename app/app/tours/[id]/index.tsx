@@ -62,7 +62,7 @@ import { StampImage } from '@/components/stamp-image';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { triggerHaptic } from '@/lib/haptics-preferences';
-import { buildTourRouteSegments, TOUR_ROUTE_COLORS, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
+import { buildTourRouteSegments, derivePoiSequence, TOUR_ROUTE_COLORS, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
 import { useHikingGroup } from '@/lib/hiking-group';
 import {
   getPreGeneratedMapMarkerFallbackImageSource,
@@ -541,35 +541,6 @@ function cleanText(value?: string | null) {
 function normalizeUserId(value?: string | null) {
   const normalized = value?.trim().toLowerCase();
   return normalized && normalized.length > 0 ? normalized : null;
-}
-
-function derivePoiSequence(
-  path: {
-    rank: number;
-    travelTime?: {
-      fromPoi?: string;
-      toPoi?: string;
-    };
-  }[]
-) {
-  const sorted = [...path].sort((left, right) => left.rank - right.rank);
-  const result: string[] = [];
-
-  for (let index = 0; index < sorted.length; index += 1) {
-    const entry = sorted[index];
-    const fromPoi = entry.travelTime?.fromPoi?.trim();
-    const toPoi = entry.travelTime?.toPoi?.trim();
-
-    if (index === 0 && fromPoi) {
-      result.push(fromPoi);
-    }
-
-    if (toPoi) {
-      result.push(toPoi);
-    }
-  }
-
-  return result;
 }
 
 function clampDelta(value: number) {
@@ -2422,7 +2393,9 @@ function TourEditor() {
         ? { title: 'Route unvollständig', body: 'Die Route kann mit dieser Reihenfolge nicht vollständig berechnet werden. Bitte Reihenfolge oder Punkte anpassen.' }
         : routeSaveError && !updateTourMutation.isPending
           ? { title: 'Speichern fehlgeschlagen', body: routeSaveError.message || 'Die Tour konnte nicht gespeichert werden. Bitte später erneut versuchen.' }
-          : null;
+          : !hasPendingChanges && livePathEntries.some((entry) => !entry.travelTime)
+            ? { title: 'Route lückenhaft', body: 'Für mindestens einen Abschnitt fehlen die Wegdaten. Bitte prüfe die Punkte. Mit der nächsten Änderung wird die Route neu berechnet.' }
+            : null;
 
   const renderNearbyStamps = (title: string) => nearbyStamps.length > 0 && !editingBlocked ? (
     <View style={styles.nearby}>

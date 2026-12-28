@@ -116,6 +116,8 @@ it.each(['load', 'error'])('keeps the normal pin on Android until the enlarged b
     const [normal, enlarged] = view.getAllByTestId('native-marker');
     expect(normal.props.image).toEqual(baseImage);
     expect(enlarged.props.opacity).toBe(0);
+    // A fading bitmap would still be transparent when it is redrawn on load.
+    expect(bitmap().props.fadeDuration).toBe(0);
     mockRedraw.mockClear();
     await fireEvent(bitmap(), event);
     expect(mockRedraw).toHaveBeenCalledTimes(1);

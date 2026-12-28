@@ -287,10 +287,17 @@ describe('OData payload trimming', () => {
     });
 
     it.each([
-      ['fails', () => jsonResponse({}, 500)],
+      ['fails', () => jsonResponse({}, 503)],
       ['is unusable', () => jsonResponse({ value: '' })],
-    ])('reads friend visits directly when the action %s', async (_case, friendVisits) => {
+    ])('marks friend visits as unavailable without further requests when the action %s', async (_case, friendVisits) => {
       const requests = mockDetailFetch(friendVisits);
+      const detail = await fetchStampDetail('access-token', 'stamp-1', 'alice');
+      expect(requests.some(({ path }) => path === 'Stampings')).toBe(false);
+      expect(detail).toMatchObject({ friendVisits: [], unavailable: ['friendVisits'] });
+    });
+
+    it('reads friend visits directly from an older backend without the action', async () => {
+      const requests = mockDetailFetch(() => jsonResponse({}, 404));
       const detail = await fetchStampDetail('access-token', 'stamp-1', 'alice');
       expect(requests.filter(({ path }) => path === 'Stampings')).toHaveLength(1);
       expect(detail.friendVisits).toMatchObject([{ id: 'v1', name: 'bob' }]);

@@ -593,6 +593,8 @@ const StampMarker = React.memo(function StampMarker({
   const groupBackground = baseKind === 'group-open-stamp' || baseKind === 'group-partial-stamp';
   const showLabel = !image || groupBackground;
   const badge = resolveMapMarkerLabelStyle(label);
+  // Android draws the marker into a bitmap once. An image child loads later and would be missing from it.
+  const drawsPin = Platform.OS === 'android' || (!image && Platform.OS !== 'web');
   return (
     <Marker
       accessibilityLabel={accessibilityLabel}
@@ -611,13 +613,13 @@ const StampMarker = React.memo(function StampMarker({
       zIndex={markerZIndex(stampItem.kind)}>
       {showLabel && (
         <View collapsable={false} style={styles.generatedGroupMarker}>
-          {!image && Platform.OS !== 'web' && (
+          {drawsPin && (
             <Svg width={geometry.outputWidth} height={geometry.outputHeight} style={StyleSheet.absoluteFill} viewBox={`0 0 ${geometry.width} ${geometry.height}`}>
               <Path d={geometry.pinPath} fill={fill} stroke="#fff" strokeWidth={2} />
               {stampItem.special && <Path d={geometry.starPath} fill="#fff" />}
             </Svg>
           )}
-          {image && <Image resizeMode="stretch" source={image} style={styles.generatedGroupMarkerBackground} />}
+          {image && !drawsPin && <Image resizeMode="stretch" source={image} style={styles.generatedGroupMarkerBackground} />}
           <Text allowFontScaling={false} numberOfLines={1} style={[styles.generatedGroupMarkerLabel, {
             width: badge.badgeWidth * geometry.outputWidth / geometry.width,
             fontSize: badge.fontSize * geometry.outputWidth / geometry.width,
