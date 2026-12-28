@@ -187,6 +187,27 @@ describe('dark design', () => {
     expect(view.getByTestId('map')).toBe(native);
   });
 
+  it('covers the light empty Google map until its first tiles, but never for long', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    jest.useFakeTimers();
+    try {
+      const view = await render(map(Themes.dark));
+      expect(view.getByTestId('dark-map-cover')).toBeTruthy();
+      await act(async () => { view.getByTestId('map').props.onMapLoaded(); });
+      expect(view.queryByTestId('dark-map-cover')).toBeNull();
+      await view.unmount();
+
+      const slow = await render(map(Themes.dark));
+      await act(async () => { jest.advanceTimersByTime(2500); });
+      expect(slow.queryByTestId('dark-map-cover')).toBeNull();
+      await slow.unmount();
+
+      expect((await render(map(Themes.light))).queryByTestId('dark-map-cover')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('switches Apple Maps, unless the user keeps the map light', async () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
     const view = await render(map(Themes.dark));

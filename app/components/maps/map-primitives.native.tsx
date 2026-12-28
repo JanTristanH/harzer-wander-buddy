@@ -14,7 +14,7 @@ import { OfflineLineEntry, OfflineMarkerEntry, useOfflineMapRegistry } from '@/c
 import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
 import { MapSchemeContext, useMapScheme } from '@/hooks/use-map-scheme';
 import { useSteadyConnectivity } from '@/lib/connectivity';
-import { GOOGLE_DEFAULT_MAP_STYLE, GOOGLE_NIGHT_MAP_STYLE } from '@/lib/google-night-map-style';
+import { GOOGLE_DEFAULT_MAP_STYLE, GOOGLE_NIGHT_MAP_BACKGROUND, GOOGLE_NIGHT_MAP_STYLE } from '@/lib/google-night-map-style';
 import { SELECTED_MARKER_Z_INDEX } from '@/lib/map-marker-selection';
 import { shownMapView, type MapViewChoice } from '@/lib/map-view-preference';
 import { useOfflineMaps } from '@/lib/offline-map-store';
@@ -37,6 +37,8 @@ type NativeMapViewProps = Omit<React.ComponentProps<typeof MapView>, 'userInterf
 /** Satellite images come with place and road names, so that hikers keep their bearings. */
 const MAP_TYPES = { standard: 'standard', satellite: 'hybrid', terrain: 'terrain' } as const;
 const SWITCH_QUIET_MS = 2500;
+/** Pins must not stay hidden for long when tiles are slow or missing. */
+const DARK_COVER_MAX_MS = 2500;
 
 const isSameView = (a: Region, b: Region) =>
   Math.abs(a.latitude - b.latitude) < a.latitudeDelta * 0.1 &&
@@ -110,6 +112,13 @@ const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function Nat
   ref
 ) {
   const scheme = useContext(MapSchemeContext);
+  // Google paints its empty map light, whatever the style, until the first tiles are there.
+  const [isCovered, setIsCovered] = useState(Platform.OS === 'android' && scheme === 'dark');
+  useEffect(() => {
+    if (!isCovered) return;
+    const timer = setTimeout(() => setIsCovered(false), DARK_COVER_MAX_MS);
+    return () => clearTimeout(timer);
+  }, [isCovered]);
   useEffect(() => {
     void recordPreviewEvent(isPreviewMapBlocked ? 'map.blocked_missing_key' : 'map.opened');
   }, []);
@@ -126,10 +135,21 @@ const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function Nat
   const schemeProps = Platform.OS === 'android'
     ? { userInterfaceStyle: 'light', customMapStyle: scheme === 'dark' ? GOOGLE_NIGHT_MAP_STYLE : GOOGLE_DEFAULT_MAP_STYLE } as const
     : { userInterfaceStyle: props.mapType === 'hybrid' ? undefined : scheme };
-  return <MapView ref={ref} {...schemeProps} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props} onMapReady={(event) => {
-    void recordPreviewEvent('map.ready');
-    props.onMapReady?.(event);
-  }} />;
+  const map = <MapView ref={ref} {...schemeProps} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props}
+    style={Platform.OS === 'android' ? StyleSheet.absoluteFill : props.style}
+    onMapLoaded={(event) => {
+      setIsCovered(false);
+      props.onMapLoaded?.(event);
+    }}
+    onMapReady={(event) => {
+      void recordPreviewEvent('map.ready');
+      props.onMapReady?.(event);
+    }} />;
+  if (Platform.OS !== 'android') return map;
+  return <View style={props.style}>
+    {map}
+    {isCovered && scheme === 'dark' && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.darkCover]} testID="dark-map-cover" />}
+  </View>;
 });
 
 type MarkerProps = React.ComponentProps<typeof NativeMarker> & {
@@ -225,6 +245,7 @@ export default AppMapView;
 export { Marker, Polyline };
 
 const styles = StyleSheet.create({
+  darkCover: { backgroundColor: GOOGLE_NIGHT_MAP_BACKGROUND },
   unavailable: { flex: 1, backgroundColor: '#f3f5ee', justifyContent: 'center', padding: 28, gap: 14 },
   title: { color: '#1e2a1e', fontSize: 20, fontWeight: '600' },
   message: { color: '#4d5d4d', fontSize: 15, lineHeight: 22 },

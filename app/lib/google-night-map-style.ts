@@ -1,5 +1,8 @@
 import type { MapStyleElement } from 'react-native-maps';
 
+/** The forest color, which covers most of the Harz. */
+export const GOOGLE_NIGHT_MAP_BACKGROUND = '#263a3b';
+
 /**
  * The night style that Google publishes for the Maps SDK (© Google, Apache-2.0):
  * https://developers.google.com/maps/documentation/android-sdk/styling
@@ -35,7 +38,7 @@ export const GOOGLE_NIGHT_MAP_STYLE: MapStyleElement[] = [
 
   { featureType: 'administrative', elementType: 'labels.text.fill', stylers: [{ color: '#b3a68f' }] },
   { featureType: 'administrative.locality', elementType: 'labels.text.fill', stylers: [{ color: '#e0ac80' }] },
-  { featureType: 'landscape.natural', elementType: 'geometry', stylers: [{ color: '#263a3b' }] },
+  { featureType: 'landscape.natural', elementType: 'geometry', stylers: [{ color: GOOGLE_NIGHT_MAP_BACKGROUND }] },
   { featureType: 'landscape.natural', elementType: 'labels.text.fill', stylers: [{ color: '#9ccbaa' }] },
   { featureType: 'poi.park', elementType: 'labels.text.fill', stylers: [{ color: '#9ccbaa' }] },
   { featureType: 'road.arterial', elementType: 'geometry.fill', stylers: [{ color: '#6b7688' }] },
