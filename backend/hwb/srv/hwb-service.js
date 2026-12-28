@@ -449,9 +449,8 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
       // The old IN query counted each edge once, even if several links referred to it.
       const tourEdges = [...new Set(tourLinks.map(link => link.travelTime_ID))]
         .map(id => edgeById.get(id)).filter(Boolean);
-      toPois = tourEdges.map(edge => edge.toPoi);
-      const firstEdge = edgeById.get(tourLinks[0]?.travelTime_ID);
-      if (firstEdge) toPois.push(firstEdge.fromPoi);
+      // Both ends, because the leg before may be missing.
+      toPois = tourEdges.flatMap(edge => [edge.fromPoi, edge.toPoi]);
       tour.elevationIncomplete = isTourElevationIncomplete(tour, tourEdges);
     }
     Object.assign(tour, summarizeTourStamps(stampProgress, toPois || [], currentUserId, groupUserIds));

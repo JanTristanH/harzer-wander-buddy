@@ -105,9 +105,12 @@ test('the admin calculation stops early instead of using up the monthly budget',
 
 test('a tour with missing segments is reported, and used routes cannot be deleted', async t => {
   await INSERT.into('hwb.db.Tours').entries({ ID: uuid(901), name: 'Lücke', createdBy: 'alice' });
-  await INSERT.into('hwb.db.Tour2TravelTime').entries({ tour_ID: uuid(901), travelTime_ID: uuid(555), rank: 512 });
+  await INSERT.into('hwb.db.Tour2TravelTime').entries([
+    { tour_ID: uuid(901), travelTime_ID: uuid(555), rank: 512 }, { tour_ID: uuid(901), travelTime_ID: uuid(101), rank: 1024 }]);
   const log = t.mock.method(console, 'error', () => {});
-  assert.equal((await call('Tours?$select=ID,name')).status, 200);
+  const { body } = await call('Tours?$select=ID,name,stampCount');
+  // The stamp between the missing leg and the next one still counts.
+  assert.equal(body.value.find(tour => tour.ID === uuid(901)).stampCount, 1);
   assert.ok(log.mock.calls.some(({ arguments: [text] }) => text === `Tours with missing route segments: ${uuid(901)}`));
   log.mock.restore();
   const load = ids => call(`getTourByIdListTravelTimes(idListTravelTimes='${ids.map(uuid).join(';')}')`);
