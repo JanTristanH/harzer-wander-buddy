@@ -24,7 +24,6 @@ import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   type ImageRequireSource,
   Keyboard,
   Linking,
@@ -56,7 +55,7 @@ import {
   searchPlacesByName,
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
-import { confirmAction } from '@/lib/confirm-action';
+import { confirmAction, showMessage } from '@/lib/confirm-action';
 import { clearNewTourDraft, isNewTourDraft } from '@/lib/new-tour-drafts';
 import { StampImage } from '@/components/stamp-image';
 import { buildAuthenticatedImageSource } from '@/lib/images';
@@ -1302,7 +1301,7 @@ function TourEditor() {
     }
 
     if (!canPerformWrites) {
-      Alert.alert('Offline', 'Touren können nur online bearbeitet werden.');
+      showMessage('Offline', 'Touren können nur online bearbeitet werden.');
       return;
     }
 
@@ -1364,14 +1363,14 @@ function TourEditor() {
       return;
     }
 
-    Alert.alert(
-      'Ungespeicherte Änderungen',
-      'Du hast ungespeicherte Änderungen an der Tour. Ohne Speichern verwerfen?',
-      [
-        { text: 'Weiter bearbeiten', style: 'cancel' },
-        { text: 'Verwerfen', style: 'destructive', onPress: repeat },
-      ]
-    );
+    confirmAction({
+      title: 'Ungespeicherte Änderungen',
+      message: 'Du hast ungespeicherte Änderungen an der Tour. Ohne Speichern verwerfen?',
+      confirmText: 'Verwerfen',
+      cancelText: 'Weiter bearbeiten',
+      destructive: true,
+      onConfirm: repeat,
+    });
   });
   const navigateBackToTours = useCallback(() => {
     if (router.canGoBack()) {
@@ -1435,7 +1434,7 @@ function TourEditor() {
           }
 
           void triggerHaptic('error');
-          Alert.alert(
+          showMessage(
             'Tour konnte nicht verworfen werden',
             nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
           );
@@ -1500,26 +1499,19 @@ function TourEditor() {
       return;
     }
 
-    Alert.alert(
-      'Ungespeicherte Änderungen',
-      'Du hast ungespeicherte Änderungen an der Tour. Ohne Speichern verwerfen?',
-      [
-        {
-          text: 'Weiter bearbeiten',
-          style: 'cancel',
-        },
-        {
-          text: 'Verwerfen',
-          style: 'destructive',
-          onPress: () => {
-            resetDraftToPersistedState();
-            exitEditMode();
-            disableLeaveGuard();
-            navigateBackToTours();
-          },
-        },
-      ]
-    );
+    confirmAction({
+      title: 'Ungespeicherte Änderungen',
+      message: 'Du hast ungespeicherte Änderungen an der Tour. Ohne Speichern verwerfen?',
+      confirmText: 'Verwerfen',
+      cancelText: 'Weiter bearbeiten',
+      destructive: true,
+      onConfirm: () => {
+        resetDraftToPersistedState();
+        exitEditMode();
+        disableLeaveGuard();
+        navigateBackToTours();
+      },
+    });
   }, [
     disableLeaveGuard,
     exitEditMode,
@@ -1849,7 +1841,7 @@ function TourEditor() {
     try {
       await Linking.openURL(url);
     } catch (nextError) {
-      Alert.alert(
+      showMessage(
         'Google Maps konnte nicht geöffnet werden',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
@@ -1864,7 +1856,7 @@ function TourEditor() {
 
       if (poiIds.length < 2) {
         if (options?.manual) {
-          Alert.alert(
+          showMessage(
             'Zu wenige Punkte',
             'Mindestens zwei Punkte benötigt (Start und Ziel), bevor gespeichert werden kann.'
           );
@@ -2074,7 +2066,7 @@ function TourEditor() {
 
     if (hasPendingChanges) {
       if (!canPerformWrites) {
-        Alert.alert('Offline', 'Tour kann nur online gespeichert werden.');
+        showMessage('Offline', 'Tour kann nur online gespeichert werden.');
         return;
       }
 
@@ -2102,7 +2094,7 @@ function TourEditor() {
         // The route is saved; a failed suggestion only keeps the default name.
         if (!isUnnamed) {
           void triggerHaptic('error');
-          Alert.alert('Name konnte nicht gespeichert werden', nextError instanceof Error ? nextError.message : 'Unbekannter Fehler');
+          showMessage('Name konnte nicht gespeichert werden', nextError instanceof Error ? nextError.message : 'Unbekannter Fehler');
           return;
         }
       }
@@ -2229,7 +2221,7 @@ function TourEditor() {
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Keine Detailseite verfügbar',
         'Für diesen Punkt ist aktuell keine separate Detailseite vorhanden.'
       );
@@ -2247,13 +2239,13 @@ function TourEditor() {
 
   async function handleStartNavigation(item: TourMapItem) {
     if (!item.latitude || !item.longitude) {
-      Alert.alert('Navigation nicht möglich', 'Diese Stempelstelle hat keine Koordinaten.');
+      showMessage('Navigation nicht möglich', 'Diese Stempelstelle hat keine Koordinaten.');
       return;
     }
 
     const url = buildGoogleMapsDirectionsUrl([`${item.latitude},${item.longitude}`]);
     if (!url) {
-      Alert.alert('Navigation nicht möglich', 'Diese Stempelstelle hat keine gültige Route.');
+      showMessage('Navigation nicht möglich', 'Diese Stempelstelle hat keine gültige Route.');
       return;
     }
 
@@ -2290,7 +2282,7 @@ function TourEditor() {
         setTourNameDraft(data.tour.name);
         return;
       }
-      Alert.alert('Name fehlt', 'Bitte gib einen Namen für die Tour ein.');
+      showMessage('Name fehlt', 'Bitte gib einen Namen für die Tour ein.');
       return;
     }
 
@@ -2313,11 +2305,11 @@ function TourEditor() {
       await refetch();
     } catch (nextError) {
       if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
+        showMessage('Offline', nextError.message);
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Name konnte nicht gespeichert werden',
         nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
       );
