@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Platform } from 'react-native';
@@ -22,6 +23,13 @@ const mockExchange = jest.fn();
 const mockGoogle = jest.fn();
 const mockIdToken = jest.fn();
 const mockOAuth = jest.fn();
+const mockUpdateUser = jest.fn();
+const mockAppleSignIn = jest.fn();
+jest.mock('expo-apple-authentication', () => ({
+  signInAsync: () => mockAppleSignIn(),
+  formatFullName: (name: { givenName?: string }) => name.givenName ?? '',
+  AppleAuthenticationScope: { FULL_NAME: 0, EMAIL: 1 },
+}));
 jest.mock('expo', () => ({
   ...jest.requireActual('expo'),
   requireOptionalNativeModule: (name: string) => name === 'HwbGoogleSignIn' ? { signIn: mockGoogle } : null,
@@ -36,7 +44,7 @@ const mockRefreshStart = jest.fn(), mockRefreshStop = jest.fn();
 jest.mock('expo-web-browser', () => ({ maybeCompleteAuthSession: jest.fn() }));
 jest.mock('expo-auth-session', () => ({ makeRedirectUri: () => 'harzerwanderbuddyapp://auth/callback' }));
 jest.mock('expo-linking', () => ({ addEventListener: (_event: string, listener: typeof mockLinkListener) => { mockLinkListener = listener; return { remove: jest.fn() }; }, getInitialURL: async () => null }));
-jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'sso', supabaseUrl: 'https://test.supabase.co', supabaseOAuthProviders: ['google'] }, getMissingConfig: () => [] }));
+jest.mock('@/lib/config', () => ({ appConfig: { authMode: 'sso', supabaseUrl: 'https://test.supabase.co', supabaseOAuthProviders: ['google', 'apple'] }, getMissingConfig: () => [] }));
 jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOffline: mockOffline }) }));
 jest.mock('@/lib/auth-storage', () => ({ clearLegacyAuthStorage: async () => {}, authStorage: {
   getItem: async (k: string) => mockStorage.get(k) ?? null,
@@ -50,6 +58,7 @@ jest.mock('@/lib/supabase', () => ({ supabaseStorageKey: 'session-key', getSupab
   exchangeCodeForSession: mockExchange,
   signInWithIdToken: mockIdToken,
   signInWithOAuth: mockOAuth,
+  updateUser: mockUpdateUser,
 } }) }));
 jest.mock('@/lib/api', () => ({ fetchCurrentUserProfile: jest.fn(), updateCurrentUserOnboardingCompleted: jest.fn(async () => { mockCompleted = true; }) }));
 let mockCompleted = false;
@@ -118,6 +127,46 @@ it('marks password recovery so the login route shows the password update form', 
   await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
   await act(async () => { mockAuthListener('PASSWORD_RECOVERY', session('alice')); });
   await waitFor(() => expect(hook.result.current.passwordRecovery).toBe(true));
+});
+
+describe('Apple login on iOS', () => {
+  async function login() {
+    const hook = await renderHook(useAuth, { wrapper });
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    await act(async () => { await hook.result.current.loginWithProvider?.('apple'); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    return hook.result;
+  }
+
+  it('loads the profile once, after the Apple name is stored', async () => {
+    mockAppleSignIn.mockResolvedValueOnce({ identityToken: 'apple-id-token', fullName: { givenName: 'Erika' } });
+    let storedName = 'Wanderbuddy';
+    (fetchCurrentUserProfile as jest.Mock).mockImplementation(async () => ({ id: 'internal-alice', name: storedName, onboardingCompleted: false }));
+    mockIdToken.mockImplementationOnce(async () => {
+      mockSession = session('alice');
+      mockAuthListener('SIGNED_IN', mockSession);
+      return { error: null };
+    });
+    mockUpdateUser.mockImplementationOnce(async () => {
+      await new Promise(resolve => setTimeout(resolve, 20));
+      storedName = 'Erika';
+      mockAuthListener('USER_UPDATED', mockSession);
+      return { error: null };
+    });
+    const result = await login();
+    expect(mockIdToken).toHaveBeenCalledWith({ provider: 'apple', token: 'apple-id-token', nonce: 'raw-nonce' });
+    expect(result.current.currentUserProfile?.name).toBe('Erika');
+    // A second load would interrupt the onboarding while it adopts a planned round.
+    expect(fetchCurrentUserProfile).toHaveBeenCalledTimes(1);
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it('stays signed out without an error when Apple is canceled', async () => {
+    mockAppleSignIn.mockRejectedValueOnce(Object.assign(new Error('canceled'), { code: 'ERR_REQUEST_CANCELED' }));
+    const result = await login();
+    expect(result.current.authError).toBeNull();
+    expect(result.current.isAuthenticated).toBe(false);
+  });
 });
 
 describe.each(['android', 'ios'])('%s Google login', platform => {
@@ -529,6 +578,23 @@ it('an older profile request finishing after the reconnect does not reopen an on
   await waitFor(() => expect(hook.result.current.pendingProfile).toBeNull());
   expect(hook.result.current.hasCompletedOnboarding).toBe(true);
   expect(JSON.parse(mockStorage.get(profileKey('alice'))!).profile.onboardingCompleted).toBe(true);
+});
+
+it('keeps unsent offline entries when the session ends and removes them on a deliberate sign-out', async () => {
+  const keys = ['hwb-offline-visits-v1:b:internal-alice', 'hwb-offline-notes-v1:b:internal-alice', 'hwb-pending-profile-v1:b:internal-alice'];
+  for (const key of keys) await AsyncStorage.setItem(key, 'entry');
+  const remaining = async () => (await AsyncStorage.getAllKeys()).filter(key => keys.includes(key));
+  mockSession = session('alice');
+  const first = await renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(first.result.current.currentUserProfile?.id).toBe('internal-alice'));
+  await act(async () => { await first.result.current.logout(); });
+  expect(first.result.current.isAuthenticated).toBe(false);
+  expect(await remaining()).toHaveLength(3);
+  await first.unmount();
+  const second = await renderHook(useAuth, { wrapper });
+  await waitFor(() => expect(second.result.current.currentUserProfile?.id).toBe('internal-alice'));
+  await act(async () => { await second.result.current.logoutEverywhere(); });
+  expect(await remaining()).toEqual([]);
 });
 
 it('erases the session even if cache cleanup and remote sign-out fail', async () => {

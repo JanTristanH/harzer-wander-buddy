@@ -1,6 +1,6 @@
 {
   "name": "hwb",
-  "version": "3.9.1",
+  "version": "3.10.0",
   "description": "A simple CAP project.",
   "repository": "<Add your repository here>",
   "license": "UNLICENSED",
@@ -76,13 +76,14 @@
           }
         },
         "[production]": {
-          "impl": "@cap-js/postgres",
+          "impl": "srv/production-db.js",
           "kind": "postgres",
           "pool": {
             "acquireTimeoutMillis": 5000,
             "min": 0,
             "max": 10,
             "fifo": true,
+            "testOnBorrow": true,
             "evictionRunIntervalMillis": 5000,
             "idleTimeoutMillis": 30000
           }

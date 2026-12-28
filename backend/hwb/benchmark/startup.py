@@ -28,7 +28,7 @@ prefix = 'hwb-perf-' + uuid.uuid4().hex[:10]
 network, database = prefix + '-net', prefix + '-pg'
 password = uuid.uuid4().hex
 config = json.dumps({'requires': {'db': {
-    'kind': 'postgres', 'impl': '@cap-js/postgres',
+    'kind': 'postgres',
     'credentials': {'host': database, 'port': 5432, 'user': 'postgres',
                     'password': password, 'database': 'postgres',
                     # Local PostgreSQL has no TLS; override the Supabase SSL options from .cdsrc.json.
@@ -50,8 +50,9 @@ try:
     docker('run', '-d', '--name', database, '--network', network,
            '--tmpfs', '/var/lib/postgresql/data:rw,size=256m',
            '-e', 'POSTGRES_PASSWORD=' + password, 'postgres:16-alpine')
+    # The image first runs a temporary server on the Unix socket only, then restarts it. TCP means final.
     for _ in range(120):
-        if subprocess.run(['docker', 'exec', database, 'pg_isready', '-U', 'postgres'],
+        if subprocess.run(['docker', 'exec', database, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'],
                           capture_output=True).returncode == 0:
             break
         time.sleep(0.25)

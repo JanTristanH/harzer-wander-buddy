@@ -93,7 +93,9 @@ async function pin(name, content) {
     await sharp(Buffer.from(svg)).png().toFile(path.join(out, `${name}${scale > 1 ? `@${scale}x` : ''}.png`));
   }
 }
-await pin('offline-pin-outline', `<path d="${geometry.pinPath}" fill="none" stroke="${geometry.textColor}" stroke-width="6"/>`);
+for (const [name, color] of [['offline-pin-outline', geometry.outlineColors.light], ['offline-pin-outline-dark', geometry.outlineColors.dark]]) {
+  await pin(name, `<path d="${geometry.pinPath}" fill="none" stroke="${color}" stroke-width="6"/>`);
+}
 await pin('offline-pin-label', `<rect x="${(geometry.width - geometry.badgeWidth) / 2}" y="${geometry.badgeY - geometry.badgeHeight / 2}" width="${geometry.badgeWidth}" height="${geometry.badgeHeight}" rx="${geometry.badgeHeight / 2}" fill="#fff"/>`);
 await pin('offline-pin-notice', `<circle cx="45" cy="11" r="10" fill="#ffe19a"/><path d="M47 3.5L39.5 12.5H44.5L43 18.5L50.5 9.5H45.5Z" fill="#713b09"/>`);
 console.log(`${tiles.size} tiles from ${points.length} points`);

@@ -4,6 +4,7 @@ import { geometry } from '@/lib/map-marker-style';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
 import { specialMarkerVisualKind } from '@/lib/group-marker';
 import { BuddyColors, Fonts, Layout, OnImage, Themes, type Theme } from '@/constants/theme';
+import { useMapScheme } from '@/hooks/use-map-scheme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { TourHeader } from '@/components/tour-header';
 import { ROUTE_ORDER_BADGE_COLOR } from '@/components/tour-planner-ui';
@@ -24,7 +25,6 @@ import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   type ImageRequireSource,
   Keyboard,
   Linking,
@@ -56,13 +56,13 @@ import {
   searchPlacesByName,
 } from '@/lib/api';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
-import { confirmAction } from '@/lib/confirm-action';
+import { confirmAction, showMessage } from '@/lib/confirm-action';
 import { clearNewTourDraft, isNewTourDraft } from '@/lib/new-tour-drafts';
 import { StampImage } from '@/components/stamp-image';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { triggerHaptic } from '@/lib/haptics-preferences';
-import { buildTourRouteSegments, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
+import { buildTourRouteSegments, derivePoiSequence, TOUR_ROUTE_COLORS, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
 import { useHikingGroup } from '@/lib/hiking-group';
 import {
   getPreGeneratedMapMarkerFallbackImageSource,
@@ -541,35 +541,6 @@ function cleanText(value?: string | null) {
 function normalizeUserId(value?: string | null) {
   const normalized = value?.trim().toLowerCase();
   return normalized && normalized.length > 0 ? normalized : null;
-}
-
-function derivePoiSequence(
-  path: {
-    rank: number;
-    travelTime?: {
-      fromPoi?: string;
-      toPoi?: string;
-    };
-  }[]
-) {
-  const sorted = [...path].sort((left, right) => left.rank - right.rank);
-  const result: string[] = [];
-
-  for (let index = 0; index < sorted.length; index += 1) {
-    const entry = sorted[index];
-    const fromPoi = entry.travelTime?.fromPoi?.trim();
-    const toPoi = entry.travelTime?.toPoi?.trim();
-
-    if (index === 0 && fromPoi) {
-      result.push(fromPoi);
-    }
-
-    if (toPoi) {
-      result.push(toPoi);
-    }
-  }
-
-  return result;
 }
 
 function clampDelta(value: number) {
@@ -1104,6 +1075,8 @@ function TourEditor() {
     [livePathEntries, draftPoiIds]
   );
   const routeCoordinates = useMemo(() => routeSegments.flatMap((segment) => segment.coordinates), [routeSegments]);
+  const mapScheme = useMapScheme();
+  const routeColors = TOUR_ROUTE_COLORS[mapScheme];
   const { arrows: routeDirectionArrows, hasSharedSections } =
     useRouteDirectionArrows(routeSegments, arrowLatitudeDelta, routeMapHeight);
   const stopCoordinates = useMemo(
@@ -1302,7 +1275,7 @@ function TourEditor() {
     }
 
     if (!canPerformWrites) {
-      Alert.alert('Offline', 'Touren können nur online bearbeitet werden.');
+      showMessage('Offline', 'Touren können nur online bearbeitet werden.');
       return;
     }
 
@@ -1364,14 +1337,14 @@ function TourEditor() {
       return;
     }
 
-    Alert.alert(
-      'Ungespeicherte Änderungen',
-      'Du hast ungespeicherte Änderungen an der Tour. Ohne Speichern verwerfen?',
-      [
-        { text: 'Weiter bearbeiten', style: 'cancel' },
-        { text: 'Verwerfen', style: 'destructive', onPress: repeat },
-      ]
-    );
+    confirmAction({
+      title: 'Ungespeicherte Änderungen',
+      message: 'Du hast ungespeicherte Änderungen an der Tour. Ohne Speichern verwerfen?',
+      confirmText: 'Verwerfen',
+      cancelText: 'Weiter bearbeiten',
+      destructive: true,
+      onConfirm: repeat,
+    });
   });
   const navigateBackToTours = useCallback(() => {
     if (router.canGoBack()) {
@@ -1435,7 +1408,7 @@ function TourEditor() {
           }
 
           void triggerHaptic('error');
-          Alert.alert(
+          showMessage(
             'Tour konnte nicht verworfen werden',
             nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
           );
@@ -1500,26 +1473,19 @@ function TourEditor() {
       return;
     }
 
-    Alert.alert(
-      'Ungespeicherte Änderungen',
-      'Du hast ungespeicherte Änderungen an der Tour. Ohne Speichern verwerfen?',
-      [
-        {
-          text: 'Weiter bearbeiten',
-          style: 'cancel',
-        },
-        {
-          text: 'Verwerfen',
-          style: 'destructive',
-          onPress: () => {
-            resetDraftToPersistedState();
-            exitEditMode();
-            disableLeaveGuard();
-            navigateBackToTours();
-          },
-        },
-      ]
-    );
+    confirmAction({
+      title: 'Ungespeicherte Änderungen',
+      message: 'Du hast ungespeicherte Änderungen an der Tour. Ohne Speichern verwerfen?',
+      confirmText: 'Verwerfen',
+      cancelText: 'Weiter bearbeiten',
+      destructive: true,
+      onConfirm: () => {
+        resetDraftToPersistedState();
+        exitEditMode();
+        disableLeaveGuard();
+        navigateBackToTours();
+      },
+    });
   }, [
     disableLeaveGuard,
     exitEditMode,
@@ -1849,7 +1815,7 @@ function TourEditor() {
     try {
       await Linking.openURL(url);
     } catch (nextError) {
-      Alert.alert(
+      showMessage(
         'Google Maps konnte nicht geöffnet werden',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
@@ -1864,7 +1830,7 @@ function TourEditor() {
 
       if (poiIds.length < 2) {
         if (options?.manual) {
-          Alert.alert(
+          showMessage(
             'Zu wenige Punkte',
             'Mindestens zwei Punkte benötigt (Start und Ziel), bevor gespeichert werden kann.'
           );
@@ -2074,7 +2040,7 @@ function TourEditor() {
 
     if (hasPendingChanges) {
       if (!canPerformWrites) {
-        Alert.alert('Offline', 'Tour kann nur online gespeichert werden.');
+        showMessage('Offline', 'Tour kann nur online gespeichert werden.');
         return;
       }
 
@@ -2102,7 +2068,7 @@ function TourEditor() {
         // The route is saved; a failed suggestion only keeps the default name.
         if (!isUnnamed) {
           void triggerHaptic('error');
-          Alert.alert('Name konnte nicht gespeichert werden', nextError instanceof Error ? nextError.message : 'Unbekannter Fehler');
+          showMessage('Name konnte nicht gespeichert werden', nextError instanceof Error ? nextError.message : 'Unbekannter Fehler');
           return;
         }
       }
@@ -2229,7 +2195,7 @@ function TourEditor() {
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Keine Detailseite verfügbar',
         'Für diesen Punkt ist aktuell keine separate Detailseite vorhanden.'
       );
@@ -2247,13 +2213,13 @@ function TourEditor() {
 
   async function handleStartNavigation(item: TourMapItem) {
     if (!item.latitude || !item.longitude) {
-      Alert.alert('Navigation nicht möglich', 'Diese Stempelstelle hat keine Koordinaten.');
+      showMessage('Navigation nicht möglich', 'Diese Stempelstelle hat keine Koordinaten.');
       return;
     }
 
     const url = buildGoogleMapsDirectionsUrl([`${item.latitude},${item.longitude}`]);
     if (!url) {
-      Alert.alert('Navigation nicht möglich', 'Diese Stempelstelle hat keine gültige Route.');
+      showMessage('Navigation nicht möglich', 'Diese Stempelstelle hat keine gültige Route.');
       return;
     }
 
@@ -2290,7 +2256,7 @@ function TourEditor() {
         setTourNameDraft(data.tour.name);
         return;
       }
-      Alert.alert('Name fehlt', 'Bitte gib einen Namen für die Tour ein.');
+      showMessage('Name fehlt', 'Bitte gib einen Namen für die Tour ein.');
       return;
     }
 
@@ -2313,11 +2279,11 @@ function TourEditor() {
       await refetch();
     } catch (nextError) {
       if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
+        showMessage('Offline', nextError.message);
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Name konnte nicht gespeichert werden',
         nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
       );
@@ -2427,7 +2393,9 @@ function TourEditor() {
         ? { title: 'Route unvollständig', body: 'Die Route kann mit dieser Reihenfolge nicht vollständig berechnet werden. Bitte Reihenfolge oder Punkte anpassen.' }
         : routeSaveError && !updateTourMutation.isPending
           ? { title: 'Speichern fehlgeschlagen', body: routeSaveError.message || 'Die Tour konnte nicht gespeichert werden. Bitte später erneut versuchen.' }
-          : null;
+          : !hasPendingChanges && livePathEntries.some((entry) => !entry.travelTime)
+            ? { title: 'Route lückenhaft', body: 'Für mindestens einen Abschnitt fehlen die Wegdaten. Bitte prüfe die Punkte. Mit der nächsten Änderung wird die Route neu berechnet.' }
+            : null;
 
   const renderNearbyStamps = (title: string) => nearbyStamps.length > 0 && !editingBlocked ? (
     <View style={styles.nearby}>
@@ -2463,8 +2431,6 @@ function TourEditor() {
         controlsAtTop
         mapPadding={{ top: 0, right: 0, bottom: sheetHeight, left: 0 }}
         ref={mapRef}
-        // A dark map would swallow the green route.
-        userInterfaceStyle="light"
         initialRegion={routeRegion}
         onMapReady={() => setIsMapReady(true)}
         onPress={(event) => {
@@ -2489,7 +2455,7 @@ function TourEditor() {
         <AppendOnlyMapChildren>
         {routeSegments.map((segment, index) => (
           <Polyline key={`route-${index}`} coordinates={segment.coordinates}
-            strokeColor={TOUR_ROUTE_STYLES[segment.mode].color} strokeWidth={5} />
+            strokeColor={routeColors[segment.mode]} strokeWidth={5} />
         ))}
         {routeDirectionArrows}
 
@@ -2667,23 +2633,23 @@ function TourEditor() {
                   accessibilityLiveRegion="polite"
                   accessibilityRole="progressbar"
                   accessibilityLabel="Route wird aktualisiert"
-                  style={[styles.mapHint, styles.mapHintRow]}>
-                  <ActivityIndicator color={colors.buddy.primary} size="small" />
-                  <Text style={styles.mapHintLabel}>Route wird aktualisiert …</Text>
+                  style={[styles.mapHint, mapScheme === 'dark' && styles.mapHintDark, styles.mapHintRow]}>
+                  <ActivityIndicator color={Themes[mapScheme].buddy.primary} size="small" />
+                  <Text style={[styles.mapHintLabel, mapScheme === 'dark' && styles.mapHintLabelDark]}>Route wird aktualisiert …</Text>
                 </View>
               ) : null}
               {routeSegments.length > 0 ? (
-                <View style={styles.mapHint}>
+                <View style={[styles.mapHint, mapScheme === 'dark' && styles.mapHintDark]}>
                   {(['walk', 'drive'] as const).filter((mode) => routeSegments.some((segment) => segment.mode === mode)).map((mode) => (
                     <View key={mode} style={styles.mapHintRow}>
-                      <Feather name="arrow-right" color={TOUR_ROUTE_STYLES[mode].color} size={16} />
-                      <Text style={styles.mapHintLabel}>{TOUR_ROUTE_STYLES[mode].label}</Text>
+                      <Feather name="arrow-right" color={routeColors[mode]} size={16} />
+                      <Text style={[styles.mapHintLabel, mapScheme === 'dark' && styles.mapHintLabelDark]}>{TOUR_ROUTE_STYLES[mode].label}</Text>
                     </View>
                   ))}
                   {hasSharedSections ? (
                     <View style={styles.mapHintRow}>
-                      <Feather name="repeat" color={BuddyColors.body} size={14} />
-                      <Text style={styles.mapHintLabel}>Hin und zurück</Text>
+                      <Feather name="repeat" color={Themes[mapScheme].buddy.body} size={14} />
+                      <Text style={[styles.mapHintLabel, mapScheme === 'dark' && styles.mapHintLabelDark]}>Hin und zurück</Text>
                     </View>
                   ) : null}
                 </View>
@@ -3044,10 +3010,12 @@ const useStyles = themedStyles((colors) => ({
   mapControls: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   // The web attribution sits below the search field.
   mapHints: { flexShrink: 1, alignItems: 'flex-start', gap: 6, marginTop: Platform.OS === 'web' ? 44 : 0 },
-  // Belongs to the map, which is light in both designs, like the route colors it explains.
+  // Follows the map like the route colors it explains; the map can stay light in the dark design.
   mapHint: { ...floating(Themes.light), borderRadius: 14, paddingHorizontal: 10, paddingVertical: 6, gap: 4 },
+  mapHintDark: { backgroundColor: Themes.dark.fill('#ffffff') },
   mapHintRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   mapHintLabel: { color: BuddyColors.body, fontSize: 12, fontWeight: '600' },
+  mapHintLabelDark: { color: Themes.dark.buddy.body },
   zoomControls: { ...floating(colors), borderRadius: 24 },
   zoomButton: { width: Layout.touchTarget, height: Layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
 

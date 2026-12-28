@@ -1,4 +1,5 @@
 const cds = require("@sap/cds");
+const { describeFailure } = require('./background-tasks');
 
 const DEBUG = cds.debug("cds-supabase");
 const EXTERNAL_USER_CACHE_TTL_MS = Number(process.env.EXTERNAL_USER_CACHE_TTL_MS || 5 * 60 * 1000);
@@ -70,8 +71,12 @@ function pickProfileClaimsFromExternalUser(externalUser = {}) {
 }
 
 // Placeholders (ID or full address) are replaced; names the user chose are kept.
+const FALLBACK_DISPLAY_NAME = 'Wanderbuddy';
+// Apple-Relay-Adressen sind zufällige Kennungen und taugen nicht als Anzeigename.
+const isAppleRelayEmail = email => /@privaterelay\.appleid\.com$/i.test(email.trim());
+
 function deriveDisplayNameFromEmail(email) {
-  if (typeof email !== 'string') return null;
+  if (typeof email !== 'string' || isAppleRelayEmail(email)) return null;
   const [local] = email.trim().split('@');
   const words = local.split('+')[0].split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const name = words.map(word => word[0].toLocaleUpperCase('de-DE') + word.slice(1)).join(' ');
@@ -113,11 +118,13 @@ async function upsertExternalUser(claims = {}) {
         if (link && link.internalId !== claims.sub) return null;
       }
       const email = claims.email ?? existingUser?.email ?? null;
-      const providedName = [claims.name, claims.nickname].find(
+      const providedName = [claims.name, claims.full_name, claims.nickname].find(
         name => !isPlaceholderName(name, claims.sub, claims.providerSubject) && !containsBlockedTerm(name)
       );
       const emailName = deriveDisplayNameFromEmail(email);
-      const keepName = !isPlaceholderName(existingUser?.name, existingUser?.ID, claims.providerSubject);
+      // Apple liefert den Namen erst nach der ersten Synchronisation (user_metadata.full_name).
+      const keepName = !isPlaceholderName(existingUser?.name, existingUser?.ID, claims.providerSubject)
+        && !(existingUser.name === FALLBACK_DISPLAY_NAME && providedName && providedName === claims.full_name);
       const entry = {
         ID: claims.sub,
         email,
@@ -125,7 +132,7 @@ async function upsertExternalUser(claims = {}) {
         family_name: claims.family_name ?? existingUser?.family_name ?? null,
         given_name: claims.given_name ?? existingUser?.given_name ?? null,
         name: keepName ? existingUser.name
-          : providedName ?? (containsBlockedTerm(emailName) ? null : emailName) ?? 'Wanderbuddy',
+          : providedName ?? (containsBlockedTerm(emailName) ? null : emailName) ?? FALLBACK_DISPLAY_NAME,
         nickname: claims.nickname ?? existingUser?.nickname ?? null,
         // A provider picture is never published directly; it is copied and queued for review.
         picture: existingUser?.contentRestricted ? null : existingUser?.picture ?? null,
@@ -147,11 +154,11 @@ async function upsertExternalUser(claims = {}) {
     if (!entry) return false;
     // Not awaited: the copy must not delay the login.
     if (importPicture) require('./profile-pictures').importProviderPicture(claims.sub, claims.picture)
-      .catch(() => console.error('Provider picture import failed'));
+      .catch(error => console.error('Provider picture import failed:', describeFailure(error)));
     setCachedExternalUserClaims(claims.sub, pickProfileClaimsFromExternalUser(entry));
     return true;
-  } catch {
-    console.error("External user synchronisation failed");
+  } catch (error) {
+    console.error("External user synchronisation failed:", describeFailure(error));
     return false;
   }
 }

@@ -1,4 +1,7 @@
+import { showMessage } from '@/lib/confirm-action';
+import { useMapScheme } from '@/hooks/use-map-scheme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
+import { nativeMapStyleProps } from '@/lib/native-map-style';
 import Feather from '@expo/vector-icons/Feather';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useQueryClient } from '@tanstack/react-query';
@@ -6,7 +9,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -210,6 +212,7 @@ function hasMeaningfulStampChange(current: Stampbox, nextPayload: Parameters<typ
 
 export default function AdminStampEditorScreen() {
   const colors = useTheme();
+  const mapScheme = useMapScheme();
   const styles = useStyles();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
@@ -521,7 +524,7 @@ export default function AdminStampEditorScreen() {
     }
 
     if (!canPerformWrites || isOffline) {
-      Alert.alert('Offline', 'Admin-Änderungen sind nur online verfügbar.');
+      showMessage('Offline', 'Admin-Änderungen sind nur online verfügbar.');
       return;
     }
 
@@ -535,18 +538,13 @@ export default function AdminStampEditorScreen() {
         const createdStamp = await createStampbox(accessToken, nextPayload);
         await invalidateStampCatalogQueries(queryClient, claims?.sub, createdStamp?.ID);
 
-        Alert.alert('Gespeichert', 'Neue Stempelstelle wurde angelegt.', [
-          {
-            text: 'OK',
-            onPress: () => {
-              if (createdStamp?.ID) {
-                router.replace(`/admin/stamps/${createdStamp.ID}` as never);
-              } else {
-                router.back();
-              }
-            },
-          },
-        ]);
+        showMessage('Gespeichert', 'Neue Stempelstelle wurde angelegt.', () => {
+          if (createdStamp?.ID) {
+            router.replace(`/admin/stamps/${createdStamp.ID}` as never);
+          } else {
+            router.back();
+          }
+        });
         return;
       }
 
@@ -580,21 +578,16 @@ export default function AdminStampEditorScreen() {
       };
 
       if (!hasMeaningfulStampChange(editedStamp, updatePayload)) {
-        Alert.alert('Keine Änderung', 'Es wurden keine Unterschiede erkannt.');
+        showMessage('Keine Änderung', 'Es wurden keine Unterschiede erkannt.');
         return;
       }
 
       await updateStampbox(accessToken, stampIdParam, updatePayload);
       await invalidateStampCatalogQueries(queryClient, claims?.sub, stampIdParam);
-      Alert.alert('Gespeichert', 'Stempelstelle wurde aktualisiert.', [
-        {
-          text: 'OK',
-          onPress: () => router.back(),
-        },
-      ]);
+      showMessage('Gespeichert', 'Stempelstelle wurde aktualisiert.', () => router.back());
     } catch (nextError) {
       if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
+        showMessage('Offline', nextError.message);
         return;
       }
 
@@ -605,12 +598,12 @@ export default function AdminStampEditorScreen() {
 
       if (nextError instanceof HttpStatusError) {
         if (nextError.status === 403) {
-          Alert.alert('Keine Berechtigung', 'Nur Admins dürfen Stempelstellen bearbeiten.');
+          showMessage('Keine Berechtigung', 'Nur Admins dürfen Stempelstellen bearbeiten.');
           return;
         }
 
         if (nextError.status === 405) {
-          Alert.alert(
+          showMessage(
             'Backend nicht freigeschaltet',
             'Das Backend erlaubt diese Aktion aktuell noch nicht.'
           );
@@ -618,7 +611,7 @@ export default function AdminStampEditorScreen() {
         }
       }
 
-      Alert.alert('Fehler beim Speichern', nextError instanceof Error ? nextError.message : 'Unbekannter Fehler');
+      showMessage('Fehler beim Speichern', nextError instanceof Error ? nextError.message : 'Unbekannter Fehler');
     } finally {
       setIsSaving(false);
     }
@@ -805,6 +798,7 @@ export default function AdminStampEditorScreen() {
 
                 <View style={styles.mapCard}>
                   <MapView
+                    {...nativeMapStyleProps(mapScheme)}
                     initialRegion={mapRegion}
                     onPress={handleMapPress}
                     ref={mapRef}

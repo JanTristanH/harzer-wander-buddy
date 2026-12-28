@@ -36,6 +36,11 @@ function request(path, { user, body, method = body ? 'POST' : 'GET' } = {}) {
 
 test('version ranges cover exact versions, partial versions, comparators, hyphens and alternatives', () => {
   const cases = [
+    ['<=2.10.x', '2.10.3', true],
+    ['>2.10.x', '2.10.3', false],
+    ['>2.10', '2.11.0', true],
+    ['<=2', '2.11.0', true],
+    ['<=2.10.0', '2.10.3', false],
     ['', '0.1.0', true],
     ['1.8.0', '1.8.0', true],
     ['1.8.0', '1.8.1', false],

@@ -42,7 +42,7 @@ keeps its old schema. Delete it to start again from the updated `db.sqlite` seed
 - The profiles `memory`, `development` and `production` are available and can be selected using the `--profile` flag
   - `development` is selected as default with a persistent database
   - to get dummy data, rename the folder `DoNotDeploy-data` to `data` and run `cds deploy`
-  - to configure `production` the postgres location, you can use the `.cdsrc.json` file. `postgres.cdsrc.json` contains the connection details if a container is run from the `pg.yml` file. (`docker-compose -f pg.yml up -d`)
+  - `production` takes the PostgreSQL connection from environment variables, see [Database](#database). `devPostgres.cdsrc.json` contains the connection details if a container is run from the `pg.yml` file. (`docker-compose -f pg.yml up -d`)
 - building and publishing the final docker container is handled via github actions via tags
 
 ## React Native Web via CAP
@@ -90,11 +90,56 @@ issuer is derived from the project URL; audience is fixed to `authenticated`.
 Legacy `ISSUER_BASE_URL` and Auth0 M2M credentials are only used to finish old
 provider deletion jobs. There is no backend cookie-login configuration.
 
+A request gets `401` only if the login itself is invalid; the app then signs out. If
+Supabase or the database cannot be reached, or the configuration is wrong, the answer is
+`503` and the log line starts with `[auth]`.
+
+The production start checks the configuration and logs every missing or invalid variable
+with the prefix `[configuration]`. Without a valid `SUPABASE_URL` or `SUPABASE_SECRET_KEY`
+it stops, because no signed-in request could succeed. Other problems only switch off a
+feature, so the server still starts.
+
 You must also provide an API key in `app/frontendhwb/index.html` to load the Google Maps script. For deployment, environment variables may be provided directly to the container.
 
 ## Database
 
-This project is configured to run with a postgres.
+Production runs on PostgreSQL. The repository contains no address or login data; set
+them as environment variables in the deployment:
+
+| Variable | Required | Value |
+| --- | --- | --- |
+| `CDS_REQUIRES_DB_CREDENTIALS_HOST` | yes | Host name of the database |
+| `CDS_REQUIRES_DB_CREDENTIALS_USER` | yes | Database user |
+| `CDS_REQUIRES_DB_CREDENTIALS_PASSWORD` | yes | Password, preferably from a secret store. A purely numeric password is not supported, because CAP parses it as a number. |
+| `CDS_REQUIRES_DB_CREDENTIALS_PORT` | no | Default `5432` from `.cdsrc.json` |
+| `CDS_REQUIRES_DB_CREDENTIALS_DATABASE` | no | Default `postgres` from `.cdsrc.json` |
+
+If host, user or password is missing, server start, schema deployment and the account
+deletion job stop before connecting and name the missing variables. There is no
+fallback to localhost or `PG*` variables.
+
+The notation `cds.requires.db.[production].credentials.host` (used in
+`docker-compose.yml`) also works. If both are set for the same value, it **takes
+precedence** over `CDS_REQUIRES_DB_CREDENTIALS_*`.
+
+Strict certificate checking and the trusted CA stay in `.cdsrc.json`
+([details](#supabase-database-tls)); CAP merges the file with the variables. Do not set
+any `CDS_REQUIRES_DB_CREDENTIALS_SSL*` variable in production: it would override the
+certificate check. Only for a local PostgreSQL without TLS use
+`CDS_REQUIRES_DB_CREDENTIALS_SSL=false`.
+
+For local use of the `production` profile, the ignored `.cdsrc-private.json` works too.
+
+### Cloud Run: set variables first, then deploy
+
+1. Add the required variables to the running service (**Edit & deploy new revision →
+   Variables & Secrets**), and to the account deletion job if it exists. Keep all other
+   variables; with `gcloud`, use `--update-env-vars` / `--update-secrets`, not `--set-env-vars`.
+2. Check that the new revision of the **current** image starts and answers requests.
+3. Only then deploy an image without credentials in `.cdsrc.json` (merge to `main`).
+
+Without step 1 the new revision does not start. To roll back, send traffic to the
+previous revision; the variables can stay.
 
 ## Export live data as CSV
 
@@ -473,6 +518,9 @@ Zusätzlich darf ein Konto je SKU höchstens `GOOGLE_MAPS_DAILY_LIMIT_PER_USER`
 Anfragen pro UTC-Tag auslösen (Standard 100, Admins ausgenommen). Gezählt wird im
 Speicher je CAP-Instanz. Danach verhält sich CAP für dieses Konto wie bei
 ausgeschöpftem Monatsbudget, z. B. mit Luftlinie statt Gehstrecke.
+
+Lehnt Google den Schlüssel ab oder fehlt er, antworten Ortssuche und Routenberechnung
+mit `503`, bei einem Ausfall mit `502`. Die Ursache steht im Log unter `[google-maps]`.
 
 Ein Wert von `0` sperrt die zugehörigen Provideraufrufe. Das separate Limit
 `MAX_REQUESTS_PER_CALL` (Standard 1.000) begrenzt die Routenaufrufe je

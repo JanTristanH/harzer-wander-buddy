@@ -1,6 +1,7 @@
+import { showMessage } from '@/lib/confirm-action';
 import { privateStorage } from '@/lib/private-storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState } from 'react-native';
+import { AppState } from 'react-native';
 
 import {
   HttpStatusError,
@@ -86,7 +87,7 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
       const raw = await privateStorage.getItem(keyOf(owner)).catch(() => null);
       if (active) show({ owner, changes: parse(raw) });
     });
-    // Signing out removes what was not sent yet, like the other offline queues.
+    // Signing out deliberately removes what was not sent yet, like the other offline queues.
     registerOfflineCache({ clear: () => serialize(async () => {
       const keys = (await privateStorage.getAllKeys()).filter((key) => key.startsWith(keyPrefix()));
       await privateStorage.multiRemove(keys);
@@ -142,7 +143,7 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
         .filter(([key, value]) => sent[key as keyof PendingProfile] !== value)));
       if (refused.length && isCurrent()) {
         const what = refused.join(' und ');
-        Alert.alert('Bitte Profil anpassen', `${what[0].toUpperCase()}${what.slice(1)} ${refused.length > 1 ? 'wurden' : 'wurde'} nicht angenommen. Bitte ändere das im Profil. Alles andere ist gespeichert.`);
+        showMessage('Bitte Profil anpassen', `${what[0].toUpperCase()}${what.slice(1)} ${refused.length > 1 ? 'wurden' : 'wurde'} nicht angenommen. Bitte ändere das im Profil. Alles andere ist gespeichert.`);
       }
     } catch {
       // Everything stays on the device; the next attempt follows with the timer or connection.
@@ -165,10 +166,10 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
   }, [auth.isLoading, auth.isOffline, hasPending, send]);
 
   const saveProfileForLater = useCallback(async (next: PendingProfile) => {
-    const account = live.current.owner;
-    if (!account || current.current?.owner !== account) throw new NetworkUnavailableError();
-    await change(account, (latest) => ({ ...latest, ...next }));
-  }, [change]);
+    // Bound to the account of the caller: a late failure must not store its changes for the next account.
+    if (!owner || live.current.owner !== owner || current.current?.owner !== owner) throw new NetworkUnavailableError();
+    await change(owner, (latest) => ({ ...latest, ...next }));
+  }, [change, owner]);
 
   const currentUserProfile = useMemo<CurrentUserProfileData | null>(
     () => profile && hasPending ? { ...profile, ...changes } : profile, [changes, hasPending, profile]);

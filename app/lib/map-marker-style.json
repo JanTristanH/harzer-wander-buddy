@@ -11,6 +11,10 @@
   "badgeHeight": 25,
   "fontSize": 16,
   "textColor": "#1e2a1e",
+  "outlineColors": {
+    "light": "#1e2a1e",
+    "dark": "#ffffff"
+  },
   "colors": {
     "open-stamp": "#aa806b",
     "visited-stamp": "#2e6b4b",

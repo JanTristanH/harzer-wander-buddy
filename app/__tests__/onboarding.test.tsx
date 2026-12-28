@@ -1,4 +1,5 @@
 import React from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert, Image, BackHandler, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -147,12 +148,19 @@ test('guides through separate steps, validates the name and retains edits when g
   expect(screen.getByLabelText('Dein Anzeigename').props.value).toBe('Wanderalex');
 });
 
-test('greets a new account by name and confirms the sign-in', async () => {
+test('shows the greeting, sign-in confirmation and legal links on the welcome step', async () => {
   await renderOnboarding();
   expect(await screen.findByRole('header', { name: 'Willkommen, Alex!' })).toBeTruthy();
   expect(screen.getByText('Deine Anmeldung hat geklappt.')).toBeTruthy();
+  expect(screen.getByText('Impressum')).toBeTruthy();
+  expect(screen.getAllByText(/Datenschutz/)).toHaveLength(1);
+  expect(screen.getByText('Nutzungshinweise')).toBeTruthy();
   await reachPlanStep();
   expect(screen.queryByText('Deine Anmeldung hat geklappt.')).toBeNull();
+  expect(screen.queryByText('Impressum')).toBeNull();
+  await advance('Weiter zum Profil');
+  expect(screen.queryByText('Nutzungshinweise')).toBeNull();
+  expect(screen.queryByText('Konto und Datenschutz')).toBeNull();
 });
 
 test('never greets a new account with its internal id', async () => {
@@ -178,6 +186,21 @@ test.each([
   expect(screen.queryByText('Deine Anmeldung hat geklappt.')).toBeNull();
 });
 
+test.each([
+  ['guests', false, false],
+  ['new accounts', true, false],
+  ['returning accounts', true, true],
+])('offers the design on the first step to %s and keeps the default when skipped', async (_label, isAuthenticated, hasCompletedOnboarding) => {
+  mockAuth.isAuthenticated = isAuthenticated;
+  mockAuth.hasCompletedOnboarding = hasCompletedOnboarding;
+  await renderOnboarding();
+  expect(await screen.findByRole('radio', { name: 'Wie das Gerät' })).toBeChecked();
+  expect(screen.getAllByRole('radio')).toHaveLength(3);
+  await reachPlanStep();
+  expect(screen.queryAllByRole('radio')).toHaveLength(0);
+  expect(await AsyncStorage.getItem('@hwb:appearance')).toBeNull();
+});
+
 test('none explicitly removes a provider picture without uploading', async () => {
   await openAvatarStep();
   expect(mockBuildAuthenticatedImageSource).toHaveBeenCalledWith(mockClaims.picture, 'token', { width: 256 });
@@ -192,20 +215,12 @@ test('none explicitly removes a provider picture without uploading', async () =>
 test('selects the shared default avatar without an upload and preserves the selection on back navigation', async () => {
   await openAvatarStep();
   await fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
+  expect(screen.getByTestId('avatar-preview-image').props.source).toBe(require('@/assets/images/avatars/fox.webp'));
   await advance();
   expect(uploadProfileImage).not.toHaveBeenCalled();
   expect(updateCurrentUserProfile).toHaveBeenCalledWith('token', { name: 'Alex', picture: DEFAULT_AVATAR_PICTURES.fox });
   await fireEvent.press(screen.getByRole('button', { name: 'Vorheriger Schritt' }));
   expect(screen.getByRole('radio', { name: 'Fuchs' })).toBeChecked();
-});
-
-test('shows the bundled image in the preview', async () => {
-  await openAvatarStep();
-  await fireEvent.press(screen.getByRole('radio', { name: 'Luchs' }));
-  const preview = screen.getByTestId('avatar-preview-image');
-  expect(preview.props.source).toBe(require('@/assets/images/avatars/lynx.webp'));
-  await fireEvent.press(screen.getByRole('radio', { name: 'Fuchs' }));
-  expect(screen.getByTestId('avatar-preview-image').props.source).toBe(require('@/assets/images/avatars/fox.webp'));
 });
 
 test('failed upload retains the draft and prevents advancing, then allows retry', async () => {
@@ -226,7 +241,10 @@ test('optional steps can be skipped and completion only happens at the end', asy
   await advance();
   expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   await advance('Ohne Standort weiter');
+  expect(screen.getByRole('header', { name: 'Schon Stempel gesammelt?' })).toBeTruthy();
   await advance('Später erfassen');
+  expect(screen.getByRole('header', { name: 'Zusammen macht’s mehr Spaß.' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Stempelheft per Kamera erfassen' })).toBeNull();
   await advance();
   expect(mockComplete).not.toHaveBeenCalled();
   await advance('Nein, danke');
@@ -573,21 +591,6 @@ test('friend search closes when the session is lost', async () => {
   mockAuth.logout.mockReset();
 });
 
-test('the stamp booklet import is its own skippable step with a hint to do it later', async () => {
-  await renderOnboarding();
-  expect(screen.getByText('Eine Runde planen kannst du jederzeit später unter Touren.')).toBeTruthy();
-  await advance('Beispielrunde überspringen');
-  await advance();
-  await advance();
-  await advance('Ohne Standort weiter');
-  expect(screen.getByRole('header', { name: 'Schon Stempel gesammelt?' })).toBeTruthy();
-  expect(screen.getByText(/jederzeit später im Profil oder in der Stempelliste nachholen/)).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Stempelheft per Kamera erfassen' })).toBeEnabled();
-  await advance('Später erfassen');
-  expect(screen.getByRole('header', { name: 'Zusammen macht’s mehr Spaß.' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Stempelheft per Kamera erfassen' })).toBeNull();
-});
-
 async function reachBookletStep() {
   await advance('Beispielrunde überspringen');
   await advance();
@@ -916,17 +919,4 @@ test('an explicit variant ignores drafts from the other variant', async () => {
   jest.mocked(readOnboardingPlanDraft).mockResolvedValue({ variant: 'a', style: null });
   await renderOnboarding();
   expect(await screen.findByRole('header', { name: 'Willkommen, Alex!' })).toBeTruthy();
-});
-
-test('legal links only appear on the welcome step and are not repeated on later steps', async () => {
-  await renderOnboarding();
-  expect(screen.getByText('Impressum')).toBeTruthy();
-  // Only one privacy link: the account page belongs to the profile.
-  expect(screen.getAllByText(/Datenschutz/)).toHaveLength(1);
-  expect(screen.getByText('Nutzungshinweise')).toBeTruthy();
-  await advance('Beispielrunde ansehen');
-  expect(screen.queryByText('Impressum')).toBeNull();
-  await advance('Weiter zum Profil');
-  expect(screen.queryByText('Nutzungshinweise')).toBeNull();
-  expect(screen.queryByText('Konto und Datenschutz')).toBeNull();
 });

@@ -1,3 +1,4 @@
+import { showMessage } from '@/lib/confirm-action';
 import { useSteadyConnectivity } from '@/lib/connectivity';
 import { MotionButton, useStepMotion } from '@/components/ui/motion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -14,7 +15,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -31,6 +31,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmperorProfileExample } from '@/components/emperor-profile-example';
 import { LegalLinks } from '@/components/legal-links';
+import { AppearanceTiles } from '@/components/profile/appearance-settings';
 import { OnboardingBuddy } from '@/components/onboarding-buddy';
 import { FriendsList } from '@/components/friends-list';
 import { FriendSearchModal } from '@/components/friend-search-modal';
@@ -518,7 +519,7 @@ export default function OnboardingScreen() {
       const nextName = profileName.trim();
       if (!nextName) {
         if (showValidationAlert) {
-          Alert.alert('Name fehlt', 'Bitte gib einen Namen ein.');
+          showMessage('Name fehlt', 'Bitte gib einen Namen ein.');
         }
         return false;
       }
@@ -613,7 +614,7 @@ export default function OnboardingScreen() {
         if (isNetworkUnavailableError(error)) {
           setProfileSaveError(error.message);
           if (showErrorAlert) {
-            Alert.alert('Offline', error.message);
+            showMessage('Offline', error.message);
           }
           return false;
         }
@@ -626,7 +627,7 @@ export default function OnboardingScreen() {
         const message = error instanceof Error ? error.message : 'Unknown error';
         setProfileSaveError(message);
         if (showErrorAlert) {
-          Alert.alert('Profil konnte nicht gespeichert werden', message);
+          showMessage('Profil konnte nicht gespeichert werden', message);
         }
         return false;
       } finally {
@@ -908,6 +909,7 @@ export default function OnboardingScreen() {
             <Text style={styles.flowCopy}>
               {stepCopy}
             </Text>
+            {step === 'welcome' ? <AppearanceTiles /> : null}
 
             {step === 'demo' ? <View style={styles.inputCard}>
               {[

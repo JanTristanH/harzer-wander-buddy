@@ -1,7 +1,7 @@
 {
   "name": "harzer-wander-buddy-app",
   "main": "expo-router/entry",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "scripts": {
     "dev:basic:web": "npm run web:basic",
     "dev:basic:native": "npm run start:basic",
@@ -36,10 +36,12 @@
     "@tanstack/react-query-persist-client": "^5.108.9",
     "base64-js": "^1.5.1",
     "expo": "~58.1.5",
+    "expo-apple-authentication": "~58.0.3",
     "expo-application": "~58.1.2",
     "expo-asset": "~58.0.21",
     "expo-auth-session": "~58.0.21",
     "expo-build-properties": "~58.0.12",
+    "expo-camera": "~58.0.15",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-dev-client": "~58.0.23",
@@ -99,6 +101,15 @@
     "typescript": "~6.0.3"
   },
   "private": true,
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-camera"
+        ]
+      }
+    }
+  },
   "hwbProfiles": {
     "dev-basic": {
       "description": "Lokale HTTP Basic Auth mit Loginformular; CAP und Expo separat starten.",

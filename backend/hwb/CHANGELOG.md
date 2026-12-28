@@ -1,5 +1,37 @@
 # Changelog
 
+## [3.10.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.9.1...cap-v3.10.0) (2026-12-28)
+
+
+### Features
+
+* **app:** Anmeldung mit Apple auf iOS anbieten ([#335](https://github.com/JanTristanH/harzer-wander-buddy/issues/335)) ([428adc4](https://github.com/JanTristanH/harzer-wander-buddy/commit/428adc4f30a4a617b2f3ec324f5d19a9096b62a6))
+* **cap:** Admins täglich per E-Mail an offene Freigaben erinnern ([#582](https://github.com/JanTristanH/harzer-wander-buddy/issues/582)) ([b3b3373](https://github.com/JanTristanH/harzer-wander-buddy/commit/b3b3373cb968d63dbd34e6123bb019c71236c4b1))
+
+
+### Bug Fixes
+
+* **app:** Update-Hinweise für ganze Versionsreihen korrekt zuordnen ([#556](https://github.com/JanTristanH/harzer-wander-buddy/issues/556)) ([cd4a62f](https://github.com/JanTristanH/harzer-wander-buddy/commit/cd4a62fd794ac38cc4bc6a6d32b4b17a4d22d12e))
+* **cap:** Anmeldung mit Apple in Datenschutz- und Löschtexten erklären ([#584](https://github.com/JanTristanH/harzer-wander-buddy/issues/584)) ([0a0b8d9](https://github.com/JanTristanH/harzer-wander-buddy/commit/0a0b8d9e9f7cd35bfe8bcfe9b6b20e2270757b9b))
+* **cap:** Datenbankverbindung beim Deployment über Umgebungsvariablen konfigurieren ([#425](https://github.com/JanTristanH/harzer-wander-buddy/issues/425)) ([7b2a09f](https://github.com/JanTristanH/harzer-wander-buddy/commit/7b2a09f461a9a12686d722969ca5bc21b37dcad6))
+* **cap:** Kontolöschungen und Moderationsmails auch nach Verbindungsabbrüchen zuverlässig verarbeiten ([#577](https://github.com/JanTristanH/harzer-wander-buddy/issues/577)) ([92b7526](https://github.com/JanTristanH/harzer-wander-buddy/commit/92b7526bb168df9fba5fb641eef93a1202855e9e))
+* **cap:** Lokalen Datenexport bei älteren SQLite-Datenbanken ermöglichen ([#563](https://github.com/JanTristanH/harzer-wander-buddy/issues/563)) ([90a00f3](https://github.com/JanTristanH/harzer-wander-buddy/commit/90a00f3f3a6428dd9990eec428b959d2c7f4f1ce))
+* **ci:** Docker-Test erst nach dem endgültigen Datenbankstart beginnen ([#555](https://github.com/JanTristanH/harzer-wander-buddy/issues/555)) ([e760d21](https://github.com/JanTristanH/harzer-wander-buddy/commit/e760d211020106ba7b05c85672a2c9e4bc98733d))
+* Störungen als konkrete Fehler melden statt still zu überdecken ([#581](https://github.com/JanTristanH/harzer-wander-buddy/issues/581)) ([137108c](https://github.com/JanTristanH/harzer-wander-buddy/commit/137108cb5f5c03f4f72390c69676de07d927aabd))
+
+
+### Performance Improvements
+
+* **app:** Stempeldetails und Gruppenstempel schneller anzeigen ([#553](https://github.com/JanTristanH/harzer-wander-buddy/issues/553)) ([9646c95](https://github.com/JanTristanH/harzer-wander-buddy/commit/9646c959ca1642b006752a4c2a26ef00f27b56d4))
+* **cap:** Angemeldete Anfragen mit weniger Datenbankwegen beantworten ([#548](https://github.com/JanTristanH/harzer-wander-buddy/issues/548)) ([5a8d5b4](https://github.com/JanTristanH/harzer-wander-buddy/commit/5a8d5b4af4f0f63d8f4eafde5b71b89ffe3da2ac))
+
+
+### Nachträge
+
+* **app:** Stempel in jedem Heft über eine Nummernübersicht nachtragen ([#587](https://github.com/JanTristanH/harzer-wander-buddy/issues/587)) ([95d6832](https://github.com/JanTristanH/harzer-wander-buddy/commit/95d6832c7d651ab46b4048c8e38e92b04119f62f))
+
+<!-- release-refresh: 87c4e0688138867f16108847d6fdd86e68cd1056 -->
+
 ## [3.9.1](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.9.0...cap-v3.9.1) (2026-12-27)
 
 

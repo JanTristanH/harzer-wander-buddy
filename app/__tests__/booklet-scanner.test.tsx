@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { BookletScanner } from '@/components/booklet-scanner';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { subscribeStampingSuccess } from '@/lib/stamping-feedback';
@@ -130,17 +130,6 @@ test('keeps a page count chosen by hand for sideways photos', async () => {
   expect(await screen.findByText('Seite 1 von 1')).toBeTruthy();
 });
 
-test('takes the number from the photo without asking for it', async () => {
-  mockNumbers = [193];
-  await render(<BookletScanner onClose={jest.fn()} />);
-  await fireEvent.press(screen.getByText('Fotos auswählen'));
-  await fireEvent.press(await screen.findByText('1 Foto auswerten'));
-  expect(await screen.findByText('Nr. 193–204')).toBeTruthy();
-  expect(screen.queryByText(/nicht lesbar/)).toBeNull();
-  await fireEvent.press(screen.getByText('Zur Übersicht'));
-  expect(screen.getByText('Auswahl prüfen')).toBeTruthy();
-});
-
 test('asks for the page of an unread photo before the selection can be saved', async () => {
   mockNumbers = [217, null];
   await render(<BookletScanner onClose={jest.fn()} />);
@@ -191,6 +180,8 @@ test('corrects the page during the review and saves its stamps', async () => {
   await fireEvent.press(screen.getByText('Fotos auswählen'));
   await fireEvent.press(await screen.findByText('1 Foto auswerten'));
   await fireEvent.press(await screen.findByText('Alle'));
+  expect(screen.getByText('Nr. 13–24')).toBeTruthy();
+  expect(screen.queryByText(/nicht lesbar/)).toBeNull();
   expect(screen.getByText('0 neue Stempel im Stapel')).toBeTruthy();
   // Only the recognized page shows until the others are asked for.
   expect(screen.queryByLabelText('Nr. 1–12')).toBeNull();
@@ -198,7 +189,8 @@ test('corrects the page during the review and saves its stamps', async () => {
   await fireEvent.press(screen.getByLabelText('Nr. 1–12'));
   expect(screen.getByText('Nr. 1–12')).toBeTruthy();
   expect(screen.getByText('2 neue Stempel im Stapel')).toBeTruthy();
-  await fireEvent.press(screen.getByText('Zur Übersicht'));
+  await fireEvent.press(screen.getByText('Fertig'));
+  expect(await screen.findByText('Auswahl prüfen')).toBeTruthy();
   await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
   expect(await screen.findByText('2 neue Stempel wurden gespeichert.')).toBeTruthy();
 });
@@ -216,18 +208,11 @@ test('reads the photo again when the corrected page gives it another side', asyn
   expect(screen.getByText('Nr. 193–204')).toBeTruthy();
 });
 
-test('lists each selected stamp on its own row in the review', async () => {
-  await review();
-  for (const number of ['1', '2']) {
-    const row = within(screen.getByTestId(`stamp-row-${number}`));
-    expect(row.getByText(number)).toBeTruthy();
-    expect(row.getByText(`Stempel ${number}`)).toBeTruthy();
-  }
-});
-
 test('saves the selection in one batch and keeps it after a failed attempt', async () => {
   mockCreate.mockRejectedValueOnce(new Error());
   const close = await review();
+  expect(screen.getByText('Stempel 1')).toBeTruthy();
+  expect(screen.getByText('Stempel 2')).toBeTruthy();
   await fireEvent.press(screen.getByText('2 mit heutigem Datum speichern'));
   expect(await screen.findByText(/Es wurde nichts gespeichert/)).toBeTruthy();
   expect(screen.queryByText('Zur Stempelliste')).toBeNull();
@@ -239,7 +224,7 @@ test('saves the selection in one batch and keeps it after a failed attempt', asy
   // The retry reuses the visit IDs, so a lost success cannot create duplicates.
   const attempt = [{ id: 'visit-1', stampId: '1' }, { id: 'visit-2', stampId: '2' }];
   expect(mockCreate.mock.calls.map(call => call[1])).toEqual([attempt, attempt]);
-  expect(screen.queryByText('Foto aufnehmen')).toBeNull();
+  expect(screen.queryByText('Fotos aufnehmen')).toBeNull();
   expect(close).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByText('Zur Stempelliste'));
   expect(close).toHaveBeenCalledTimes(1);
@@ -331,18 +316,6 @@ test('marks the four pass corners of a photo and reads its fields from them', as
   await fireEvent.press(screen.getByText('1 Foto auswerten'));
   expect(await screen.findByText('Seite 1 von 1')).toBeTruthy();
   expect(mockMarked).toEqual([[{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.1 }, { x: 0.9, y: 0.9 }, { x: 0.1, y: 0.9 }]]);
-});
-
-test('finishes the page review with the button at the top', async () => {
-  const close = jest.fn();
-  await render(<BookletScanner onClose={close} />);
-  await fireEvent.press(screen.getByText('Fotos auswählen'));
-  await fireEvent.press(await screen.findByText('1 Foto auswerten'));
-  await fireEvent.press(await screen.findByText('Alle'));
-  await fireEvent.press(screen.getByText('Fertig'));
-  expect(await screen.findByText('Auswahl prüfen')).toBeTruthy();
-  expect(screen.getByText('2 mit heutigem Datum speichern')).toBeTruthy();
-  expect(close).not.toHaveBeenCalled();
 });
 
 test('turns marked corners with the photo and sets the page count from them', async () => {

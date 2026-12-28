@@ -1,4 +1,4 @@
-import { buildRouteDirectionArrows, DIRECTION_ARROW_STROKES, buildTourRouteSegments, findSharedRouteSections, parseRoutePositionString } from '@/lib/tour-route';
+import { buildRouteDirectionArrows, DIRECTION_ARROW_STROKES, buildTourRouteSegments, derivePoiSequence, findSharedRouteSections, parseRoutePositionString } from '@/lib/tour-route';
 import type { RouteCoordinate, TourRouteSegment } from '@/lib/tour-route';
 import type { TourPathEntry } from '@/lib/api';
 
@@ -256,4 +256,15 @@ describe('arrows of all legs together', () => {
       }
     }
   });
+});
+
+it('keeps the stop between a leg without route data and the next leg', () => {
+  const leg = (fromPoi: string, toPoi: string) => ({
+    ID: fromPoi + toPoi, fromPoi, toPoi, durationSeconds: null, distanceMeters: null, elevationGain: null, elevationLoss: null,
+  });
+  expect(derivePoiSequence([
+    { rank: 3, travelTime: leg('c', 'd') },
+    { rank: 1, travelTime: leg('a', 'b') },
+    { rank: 2 },
+  ])).toEqual(['a', 'b', 'c', 'd']);
 });

@@ -8,20 +8,23 @@ import MapView, {
 import Svg, { Path } from 'react-native-svg';
 import { appendOnlyMarkerStyle } from '@/lib/append-only-markers';
 import { geometry, type PinType, markerHeight } from '@/lib/map-marker-style';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Image, Platform, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { OfflineLineEntry, OfflineMarkerEntry, useOfflineMapRegistry } from '@/components/maps/offline-map-context';
 import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
+import { MapSchemeContext, useMapScheme } from '@/hooks/use-map-scheme';
 import { useSteadyConnectivity } from '@/lib/connectivity';
+import { GOOGLE_NIGHT_MAP_BACKGROUND } from '@/lib/google-night-map-style';
 import { SELECTED_MARKER_Z_INDEX } from '@/lib/map-marker-selection';
 import { shownMapView, type MapViewChoice } from '@/lib/map-view-preference';
+import { nativeMapStyleProps } from '@/lib/native-map-style';
 import { useOfflineMaps } from '@/lib/offline-map-store';
 import { isPreviewMapBlocked, recordPreviewEvent } from '@/lib/preview-diagnostics';
 
 export type { Camera, LatLng, Region };
 
 export type MapViewRef = MapView;
-type NativeMapViewProps = React.ComponentProps<typeof MapView> & {
+type NativeMapViewProps = Omit<React.ComponentProps<typeof MapView>, 'userInterfaceStyle' | 'customMapStyle'> & {
   attributionPlacement?: 'bottom-right' | 'below-zoom';
   attributionBottomOffset?: number;
   scrollWheelZoomEnabled?: boolean;
@@ -35,6 +38,8 @@ type NativeMapViewProps = React.ComponentProps<typeof MapView> & {
 /** Satellite images come with place and road names, so that hikers keep their bearings. */
 const MAP_TYPES = { standard: 'standard', satellite: 'hybrid', terrain: 'terrain' } as const;
 const SWITCH_QUIET_MS = 2500;
+/** Pins must not stay hidden for long when tiles are slow or missing. */
+const DARK_COVER_MAX_MS = 2500;
 
 const isSameView = (a: Region, b: Region) =>
   Math.abs(a.latitude - b.latitude) < a.latitudeDelta * 0.1 &&
@@ -59,6 +64,7 @@ const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMap
   const { offline: disconnected, confirmedOffline: noNetwork } = useSteadyConnectivity();
   const shown = shownMapView(mapView, { noNetwork, hasPacks: packs.length > 0 });
   const offline = shown === 'offline';
+  const scheme = useMapScheme(shown);
   // Apple Maps does not report the region it starts with.
   const lastRegion = useRef<Region | null>(props.initialRegion ?? null);
   const [mode, setMode] = useState<{ offline: boolean; region: Region | null }>({ offline, region: null });
@@ -87,23 +93,33 @@ const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMap
     }) as NativeMapViewProps['onRegionChange'],
   };
   if (!mode.offline || !packs.length) {
-    return <>
+    return <MapSchemeContext.Provider value={scheme}>
       <NativeMapView ref={ref} {...mapProps} mapType={MAP_TYPES[shown === 'offline' ? 'standard' : shown]} />
       {noNetwork && loaded && props.interactive !== false ? (
         <OfflineMapNotice>Ohne Internet kann die Karte leer bleiben. Lade vor der nächsten Wanderung unter „Offline-Karten“ den Harz herunter.</OfflineMapNotice>
       ) : null}
-    </>;
+    </MapSchemeContext.Provider>;
   }
   // Loaded on demand: the online map must not pay for the second renderer.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { OfflineMapSurface } = require('./offline-map-surface') as typeof import('./offline-map-surface');
-  return <OfflineMapSurface ref={ref} {...mapProps} interactive={props.interactive ?? true} noNetwork={noNetwork} packs={packs} />;
+  return <MapSchemeContext.Provider value={scheme}>
+    <OfflineMapSurface ref={ref} {...mapProps} interactive={props.interactive ?? true} noNetwork={noNetwork} packs={packs} scheme={scheme} />
+  </MapSchemeContext.Provider>;
 });
 
 const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function NativeMapView(
   { attributionPlacement: _attributionPlacement, attributionBottomOffset: _attributionBottomOffset, scrollWheelZoomEnabled: _scrollWheelZoomEnabled, controlsAtTop: _controlsAtTop, interactive = true, ...props },
   ref
 ) {
+  const scheme = useContext(MapSchemeContext);
+  // Google paints its empty map light, whatever the style, until the first tiles are there.
+  const [isCovered, setIsCovered] = useState(Platform.OS === 'android' && scheme === 'dark');
+  useEffect(() => {
+    if (!isCovered) return;
+    const timer = setTimeout(() => setIsCovered(false), DARK_COVER_MAX_MS);
+    return () => clearTimeout(timer);
+  }, [isCovered]);
   useEffect(() => {
     void recordPreviewEvent(isPreviewMapBlocked ? 'map.blocked_missing_key' : 'map.opened');
   }, []);
@@ -116,11 +132,22 @@ const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function Nat
       </View>
     );
   }
-  // Google Maps stays light in both designs: the legacy renderer has no dark map.
-  return <MapView ref={ref} userInterfaceStyle={Platform.OS === 'android' ? 'light' : undefined} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props} onMapReady={(event) => {
-    void recordPreviewEvent('map.ready');
-    props.onMapReady?.(event);
-  }} />;
+  const schemeProps = Platform.OS === 'ios' && props.mapType === 'hybrid' ? undefined : nativeMapStyleProps(scheme);
+  const map = <MapView ref={ref} {...schemeProps} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props}
+    style={Platform.OS === 'android' ? StyleSheet.absoluteFill : props.style}
+    onMapLoaded={(event) => {
+      setIsCovered(false);
+      props.onMapLoaded?.(event);
+    }}
+    onMapReady={(event) => {
+      void recordPreviewEvent('map.ready');
+      props.onMapReady?.(event);
+    }} />;
+  if (Platform.OS !== 'android') return map;
+  return <View style={props.style}>
+    {map}
+    {isCovered && scheme === 'dark' && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.darkCover]} testID="dark-map-cover" />}
+  </View>;
 });
 
 type MarkerProps = React.ComponentProps<typeof NativeMarker> & {
@@ -142,6 +169,7 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
   ref
 ) {
   const offlineMap = useOfflineMapRegistry();
+  const scheme = useContext(MapSchemeContext);
   const selected = selectedProp ?? props.accessibilityState?.selected ?? false;
   const innerRef = React.useRef<React.ComponentRef<typeof NativeMarker>>(null);
   const heldRef = React.useRef<React.ComponentRef<typeof NativeMarker>>(null);
@@ -177,7 +205,7 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
         {...props}
         // Recreate only the changed native marker to discard stale child snapshots
         // when returning from a bitmap to a custom group marker with tracking off.
-        key={selected ? 'selected' : 'normal'}
+        key={selected ? `selected-${scheme}` : 'normal'}
         ref={pinRef}
         style={appendOnly ? [props.style, appendOnlyMarkerStyle(contentHeight)] : props.style}
         accessibilityState={{ ...props.accessibilityState, selected }}
@@ -187,9 +215,10 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
         zIndex={selected ? SELECTED_MARKER_Z_INDEX : props.zIndex}>
         {selectedPin || showNotice ? <View collapsable={false} style={size}>
           {selectedPin && <Svg {...size} style={StyleSheet.absoluteFill} viewBox={`0 0 ${geometry.width} ${geometry.height}`}>
-            <Path d={geometry.pinPath} stroke={geometry.textColor} strokeWidth={6} />
+            <Path d={geometry.pinPath} stroke={geometry.outlineColors[scheme]} strokeWidth={6} />
           </Svg>}
-          {props.image ? <Image onLoad={showBitmap} onError={showBitmap} source={props.image} style={size} /> :
+          {/* After an OTA update images come from files, which Android fades in; the redraw would catch them transparent. */}
+          {props.image ? <Image fadeDuration={0} onLoad={showBitmap} onError={showBitmap} source={props.image} style={size} /> :
             <View style={selectedPin && { alignSelf: 'center', marginTop: (size.height - geometry.outputHeight) / 2, transform: [{ scale: width / geometry.outputWidth }] }}>{props.children}</View>}
           {showNotice && <Text allowFontScaling={false} style={{ position: 'absolute', right: 0, top: 0, borderRadius: 9, backgroundColor: '#ffe19a', color: '#713b09', fontSize: 10, lineHeight: 14, width: 15, textAlign: 'center', includeFontPadding: false }}>⚡</Text>}
         </View> : selected ? null : props.children}
@@ -214,6 +243,7 @@ export default AppMapView;
 export { Marker, Polyline };
 
 const styles = StyleSheet.create({
+  darkCover: { backgroundColor: GOOGLE_NIGHT_MAP_BACKGROUND },
   unavailable: { flex: 1, backgroundColor: '#f3f5ee', justifyContent: 'center', padding: 28, gap: 14 },
   title: { color: '#1e2a1e', fontSize: 20, fontWeight: '600' },
   message: { color: '#4d5d4d', fontSize: 15, lineHeight: 22 },

@@ -90,9 +90,10 @@ export const WEB_MAP_MARKER_CSS = `
 }
 .hwb-marker-outline {
   z-index: -1;
-  background: ${geometry.textColor};
+  background: ${geometry.outlineColors.light};
   mask-image: ${pinMask(6)};
 }
+.hwb-map-dark .hwb-marker-outline { background: ${geometry.outlineColors.dark}; }
 .hwb-css-marker__label {
   align-items: center;
   background: #fff;

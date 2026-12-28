@@ -23,6 +23,8 @@ test('privacy routes are public; whole-database export is forbidden to normal us
   }
   const content = await (await fetch(`${server.url}/legal/content`)).json();
   assert.match(content.documents.privacy.text, /E-Mail-Dienst Resend/);
+  assert.match(content.documents.privacy.text, /Mit Apple anmelden/);
+  assert.match(content.documents.deletion.text, /account\.apple\.com/);
   assert.match(content.documents.privacy.text, /gegenseitig bestätigte Freunde/);
   assert.equal(content.documents.imprint.text.includes('TMG'), false);
   assert.equal(content.documents.imprint.text.includes('consumers/odr'), false);
@@ -144,7 +146,8 @@ test('durable external deletion queue survives failures and clears subject only 
   assert.equal(failed.failed, 1);
   assert.equal(failed.remaining, 1);
   assert.equal((await SELECT.one.from('hwb.db.AccountDeletions').where({ subjectHash: hash })).pendingSubject, 'auth0|retry');
-  const succeeded = await processAccountDeletions(async subject => { assert.equal(subject, 'auth0|retry'); });
+  const later = () => Date.now() + 130000; // a failed attempt keeps its claim for two minutes
+  const succeeded = await processAccountDeletions(async subject => { assert.equal(subject, 'auth0|retry'); }, later);
   assert.equal(succeeded.processed, 1);
   assert.equal(succeeded.failed, 0);
   assert.equal(succeeded.remaining, 0);

@@ -78,3 +78,15 @@ it('shows prolonged online pending work and immediately shows offline work', asy
   expect(screen.getByText('Offline')).toBeTruthy();
   await view.unmount(); jest.useRealTimers();
 });
+
+it('does not move the number overview for stamps that are sent within seconds', async () => {
+  jest.useFakeTimers();
+  mockOffline = false;
+  mockEntries = [{ ...entry, quick: true }];
+  await render(<OfflineVisitStatus><Text>Nummern</Text></OfflineVisitStatus>);
+  await act(() => { jest.advanceTimersByTime(9000); });
+  expect(screen.queryByRole('button', { name: /Synchronisierungsstatus anzeigen/ })).toBeNull();
+  await act(() => { jest.advanceTimersByTime(1500); });
+  expect(screen.getByRole('button', { name: /Synchronisierungsstatus anzeigen/ })).toBeTruthy();
+  jest.useRealTimers();
+});

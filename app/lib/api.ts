@@ -1,5 +1,6 @@
 import { randomUUID } from 'expo-crypto';
-import { isSpecialStamp, regularStampCounts } from '@/lib/stamp-catalog';
+import { regularStampCounts } from '@/lib/stamp-catalog';
+import { comparisonProgress, computeCompletionPercent, progressFromCounts } from '@/lib/stamp-progress';
 import { normalizeRoleTokens } from '@/lib/admin-access';
 import type { AppAnnouncement, AppAnnouncementInput } from '@/lib/app-announcement';
 import type { AppUpdatePrompt, AppUpdatePromptInput } from '@/lib/app-update-prompt';
@@ -368,6 +369,7 @@ export type ProfileOverviewData = {
     id: string;
     name: string;
     picture?: string;
+    progressUnavailable?: boolean;
     visitedCount: number;
     completionPercent: number;
   }[];
@@ -404,6 +406,7 @@ export type FriendsOverviewData = {
     id: string;
     name: string;
     picture?: string;
+    progressUnavailable?: boolean;
     friendshipId: string;
     isAllowedToStampForMe: boolean;
     isAllowedToStampForFriend: boolean;
@@ -427,6 +430,8 @@ export type FriendsOverviewData = {
 };
 
 export type SearchUserResult = {
+  /** Set when only the progress failed to load; the counts are then placeholders. */
+  progressUnavailable?: boolean;
   id: string;
   name: string;
   picture?: string;
@@ -470,6 +475,7 @@ export type UserProfileOverviewData = {
     id: string;
     name: string;
     picture?: string;
+    progressUnavailable?: boolean;
     visitedCount: number;
     completionPercent: number;
   }[];
@@ -491,7 +497,11 @@ export type UserProfileOverviewData = {
   }[];
 };
 
+/** Parts that could not be loaded and must not look empty. */
+type UnavailableDetailPart = 'nearbyStamps' | 'nearbyParking' | 'friendVisits';
+
 export type StampDetailData = {
+  unavailable?: UnavailableDetailPart[];
   stamp: Stampbox;
   nearbyStamps: {
     activeNotices?: string;
@@ -526,6 +536,7 @@ export type StampDetailData = {
 };
 
 export type ParkingDetailData = {
+  unavailable?: UnavailableDetailPart[];
   parking: ParkingSpot;
   nearbyStamps: {
     activeNotices?: string;
@@ -1153,10 +1164,27 @@ async function fetchCollection<T>(
     const payload = await fetchOData<ODataCollection<T>>(accessToken, buildUrl(entitySet, query), controller.signal);
     return payload.value ?? [];
   } catch (error) {
-    if (controller.signal.aborted) throw new Error('Die Verbindung ist zu langsam. Bitte versuche es später erneut.');
+    if (controller.signal.aborted) {
+      throw Object.assign(new Error('Die Verbindung ist zu langsam. Bitte versuche es später erneut.'), { name: 'TimeoutError' });
+    }
     throw error;
   } finally {
     clearTimeout(timeout);
+  }
+}
+
+/** An older backend rejects requests it does not know; every other failure is a real one. */
+function isUnsupportedByServer(error: unknown) {
+  return error instanceof HttpStatusError && [400, 404, 501].includes(error.status);
+}
+
+/** Null when a secondary part of a page failed; the page then says so. An invalid session still ends the request. */
+async function optionalPart<T>(request: Promise<T>): Promise<T | null> {
+  try {
+    return await request;
+  } catch (error) {
+    if (error instanceof Error && error.name === 'UnauthorizedError') throw error;
+    return null;
   }
 }
 
@@ -1192,22 +1220,14 @@ async function fetchEntityById<T>(
   id: string,
   query?: LegacyQueryEntry[]
 ) {
-  const fallbacks = [`ID eq ${id}`];
+  const rows = await fetchCollection<T>(accessToken, entitySet, [
+    ...(query ?? []),
+    ['$filter', `ID eq ${id}`],
+    ['$top', 1],
+  ]);
 
-  for (const filter of fallbacks) {
-    try {
-      const rows = await fetchCollection<T>(accessToken, entitySet, [
-        ...(query ?? []),
-        ['$filter', filter],
-        ['$top', 1],
-      ]);
-
-      if (rows.length > 0) {
-        return rows[0];
-      }
-    } catch {
-      continue;
-    }
+  if (rows.length > 0) {
+    return rows[0];
   }
 
   throw new Error(`${entitySet} ${id} not found`);
@@ -1591,14 +1611,6 @@ function normalizePlaceSearchResultRow(value: unknown): PlaceSearchResult | null
   } satisfies PlaceSearchResult;
 }
 
-function computeCompletionPercent(visitedCount: number, totalCount: number) {
-  if (totalCount <= 0) {
-    return 0;
-  }
-
-  return Math.max(0, Math.min(100, Math.round((visitedCount / totalCount) * 100)));
-}
-
 function normalizeOptionalTotalCount(totalCount?: number | null) {
   return typeof totalCount === 'number' && Number.isFinite(totalCount) && totalCount > 0 ? totalCount : null;
 }
@@ -1630,12 +1642,9 @@ function parseActionArrayResult<T>(payload: unknown) {
     return [] as T[];
   }
 
-  try {
-    const parsed = JSON.parse(rawValue);
-    return Array.isArray(parsed) ? (parsed as T[]) : [];
-  } catch {
-    return [] as T[];
-  }
+  const parsed: unknown = JSON.parse(rawValue);
+  if (!Array.isArray(parsed)) throw new Error('Unexpected action response');
+  return parsed as T[];
 }
 
 async function fetchUsersProgressFromAction(
@@ -1688,7 +1697,7 @@ async function fetchUsersProgressFromAction(
 
 async function fetchSingleUserProgress(accessToken: string, userId: string, totalCount: number) {
   const stampboxes = await fetchComparisonStampboxes(accessToken, [userId]);
-  const visitedCount = new Set(stampboxes.filter((stamp) => !isSpecialStamp(stamp) && Number(stamp.totalGroupStampings || 0) > 0).map(stamp => Number(stamp.number))).size;
+  const visitedCount = regularStampCounts(stampboxes.filter(stamp => Number(stamp.totalGroupStampings || 0) > 0)).total;
 
   return {
     visitedCount,
@@ -1716,8 +1725,9 @@ async function fetchUsersProgress(
       progressByUserId.set(userId, progress);
     }
     actionSucceeded = true;
-  } catch {
-    // Backend action is optional; fall back to existing per-user reads.
+  } catch (error) {
+    // Only an older backend without the action is read per user; an outage must not multiply requests.
+    if (!isUnsupportedByServer(error)) throw error;
   }
 
   // The backend omits users whose progress is private (no mutual friendship), so only
@@ -1752,18 +1762,21 @@ async function buildFriendProgress(
     name?: string;
     picture?: string;
   }[],
-  totalCount?: number
+  totalCount?: number,
+  requireProgress = false
 ) {
-  const progressByUserId = await fetchUsersProgress(
+  const request = fetchUsersProgress(
     accessToken,
     friends.map((friend) => friend.ID),
     totalCount
   );
+  const progressByUserId = requireProgress ? await request : await optionalPart(request);
   const friendProgress = friends.map((friend) => ({
     id: friend.ID,
     name: friend.name || 'Freund',
     picture: friend.picture,
-    ...(progressByUserId.get(friend.ID) ?? { visitedCount: 0, completionPercent: 0 }),
+    ...(progressByUserId?.get(friend.ID) ?? { visitedCount: 0, completionPercent: 0 }),
+    ...(progressByUserId ? {} : { progressUnavailable: true }),
   }));
 
   return friendProgress.sort(
@@ -1779,15 +1792,16 @@ async function attachUserProgress<T extends { id: string }>(
     return [] as (T & { visitedCount: number; completionPercent: number; progressVisible: boolean })[];
   }
 
-  const progressByUserId = await fetchUsersProgress(
+  const progressByUserId = await optionalPart(fetchUsersProgress(
     accessToken,
     users.map((user) => user.id)
-  );
+  ));
 
   return users.map((user) => ({
     ...user,
-    ...(progressByUserId.get(user.id) ?? { visitedCount: 0, completionPercent: 0 }),
-    progressVisible: progressByUserId.has(user.id),
+    ...(progressByUserId?.get(user.id) ?? { visitedCount: 0, completionPercent: 0 }),
+    progressVisible: progressByUserId?.has(user.id) ?? false,
+    ...(progressByUserId ? {} : { progressUnavailable: true }),
   }));
 }
 
@@ -1890,38 +1904,9 @@ async function fetchGuidFilteredCollection<T>(
   entitySet: string,
   field: string,
   id: string,
-  query?: QueryInput
+  query?: ODataQuery
 ) {
-  const filters = [`${field} eq ${id}`];
-
-  for (const filter of filters) {
-    try {
-      if (!query) {
-        return await fetchCollection<T>(accessToken, entitySet, {
-          filter,
-        });
-      }
-
-      if (Array.isArray(query)) {
-        return await fetchCollection<T>(accessToken, entitySet, [...query, ['$filter', filter]]);
-      }
-
-      const existingFilter = query.filter;
-      const mergedFilter =
-        typeof existingFilter === 'string' && existingFilter.trim().length > 0
-          ? `(${existingFilter}) and (${filter})`
-          : filter;
-
-      return await fetchCollection<T>(accessToken, entitySet, {
-        ...query,
-        filter: mergedFilter,
-      });
-    } catch {
-      continue;
-    }
-  }
-
-  return [];
+  return fetchCollection<T>(accessToken, entitySet, { ...query, filter: `${field} eq ${id}` });
 }
 
 async function fetchLatestStampingsForStampAndUsers(
@@ -1938,46 +1923,27 @@ async function fetchLatestStampingsForStampAndUsers(
   const createdByFilter = uniqueUserIds
     .map((userId) => `createdBy eq '${escapeODataString(userId)}'`)
     .join(' or ');
-  const stampFilters = [`stamp_ID eq ${stampId}`];
+  const rows = await fetchCollection<Stamping>(accessToken, 'Stampings', {
+    select: ['ID', 'visitedAt', 'createdAt', 'createdBy', 'stamp_ID'],
+    filter: `stamp_ID eq ${stampId} and (${createdByFilter})`,
+    orderBy: 'visitedAt desc,createdAt desc',
+    top: Math.max(20, uniqueUserIds.length * 6),
+  });
 
-  for (const stampFilter of stampFilters) {
-    try {
-      const rows = await fetchCollection<Stamping>(accessToken, 'Stampings', {
-        select: ['ID', 'visitedAt', 'createdAt', 'createdBy', 'stamp_ID'],
-        filter: `${stampFilter} and (${createdByFilter})`,
-        orderBy: 'visitedAt desc,createdAt desc',
-        top: Math.max(20, uniqueUserIds.length * 6),
-      });
-
-      for (const row of rows) {
-        const createdBy = safeTrim(row.createdBy);
-        if (!createdBy || latestStampings.has(createdBy)) {
-          continue;
-        }
-
-        latestStampings.set(createdBy, row);
-      }
-
-      if (latestStampings.size > 0) {
-        return latestStampings;
-      }
-    } catch {
-      continue;
-    }
+  for (const row of rows) {
+    const createdBy = safeTrim(row.createdBy);
+    if (createdBy && !latestStampings.has(createdBy)) latestStampings.set(createdBy, row);
   }
 
   return latestStampings;
 }
 
+/** Latest visit per friend; without `friendIds` the server answers for all friends. Throws on an unusable answer. */
 async function fetchStampFriendVisits(
   accessToken: string,
   stampId: string,
-  friendIds: string[]
+  friendIds: string[] = []
 ) {
-  if (friendIds.length === 0) {
-    return [] as StampFriendVisitRow[];
-  }
-
   const actionResponse = await mutateOData<unknown>(accessToken, buildUrl('getStampFriendVisits'), {
     method: 'POST',
     body: JSON.stringify({
@@ -1985,17 +1951,9 @@ async function fetchStampFriendVisits(
       sGroupUserIds: [...new Set(friendIds.filter(Boolean))].join(','),
     }),
   });
-  const rawValue = parseActionStringResult(actionResponse);
-  if (!rawValue) {
-    return [] as StampFriendVisitRow[];
-  }
-
-  try {
-    const parsed = JSON.parse(rawValue);
-    return Array.isArray(parsed) ? (parsed as StampFriendVisitRow[]) : [];
-  } catch {
-    return [] as StampFriendVisitRow[];
-  }
+  const parsed: unknown = JSON.parse(parseActionStringResult(actionResponse));
+  if (!Array.isArray(parsed)) throw new Error('Unexpected friend visits response');
+  return parsed as StampFriendVisitRow[];
 }
 
 async function enrichLatestVisitsWithFriendVisitDates(
@@ -2126,9 +2084,21 @@ function resolveRouteMetrics(routeRows: TravelTimeRow[], fallbackDistanceKm: num
   } satisfies RouteMetrics;
 }
 
-async function fetchRouteMetricsByTargets(
-  accessToken: string,
-  fromPoiId: string,
+/** Routes starting at a place, to one target or to all; a place has only a few. Failures count as "no route". */
+async function fetchTravelTimeRows(accessToken: string, fromPoiId: string, toPoiId?: string) {
+  try {
+    return await fetchCollection<TravelTimeRow>(accessToken, 'TravelTimes', {
+      select: ['ID', 'toPoi', 'durationSeconds', 'distanceMeters', 'travelMode', 'elevationGain', 'elevationLoss'],
+      filter: `fromPoi eq ${fromPoiId}${toPoiId ? ` and toPoi eq ${toPoiId}` : ''}`,
+      top: toPoiId ? 20 : 1000,
+    });
+  } catch {
+    return [] as TravelTimeRow[];
+  }
+}
+
+function resolveRouteMetricsByTargets(
+  routeRows: TravelTimeRow[],
   targets: { toPoiId: string; fallbackDistanceKm?: number | null }[]
 ) {
   const normalizedTargets = normalizeIdList(targets.map((target) => target.toPoiId));
@@ -2141,30 +2111,6 @@ async function fetchRouteMetricsByTargets(
     ])
   );
   const metricsByToPoi = new Map<string, RouteMetrics>();
-
-  if (normalizedTargets.length === 0) {
-    return metricsByToPoi;
-  }
-
-  const routeFilters = [
-    `fromPoi eq ${fromPoiId} and (${normalizedTargets.map((toPoiId) => `toPoi eq ${toPoiId}`).join(' or ')})`,
-  ];
-
-  let routeRows: TravelTimeRow[] = [];
-  for (const filter of routeFilters) {
-    try {
-      routeRows = await fetchCollection<TravelTimeRow>(accessToken, 'TravelTimes', {
-        select: ['ID', 'toPoi', 'durationSeconds', 'distanceMeters', 'travelMode', 'elevationGain', 'elevationLoss'],
-        filter,
-        top: Math.max(20, normalizedTargets.length * 10),
-      });
-      if (routeRows.length > 0) {
-        break;
-      }
-    } catch {
-      continue;
-    }
-  }
 
   const rowsByToPoi = new Map<string, TravelTimeRow[]>();
   for (const row of routeRows) {
@@ -2201,9 +2147,9 @@ export async function fetchRouteMetrics(
   const normalizedToPoiId = safeNormalizedText(toPoiId);
   const fallback =
     typeof fallbackDistanceKm === 'number' && Number.isFinite(fallbackDistanceKm) ? fallbackDistanceKm : null;
-  const metricsByToPoi = await fetchRouteMetricsByTargets(accessToken, fromPoiId, [
-    { toPoiId, fallbackDistanceKm: fallback },
-  ]);
+  const [target] = normalizeIdList([toPoiId]);
+  const routeRows = target ? await fetchTravelTimeRows(accessToken, fromPoiId, target) : [];
+  const metricsByToPoi = resolveRouteMetricsByTargets(routeRows, [{ toPoiId, fallbackDistanceKm: fallback }]);
 
   return metricsByToPoi.get(normalizedToPoiId) ?? createFallbackRouteMetrics(fallback);
 }
@@ -2401,7 +2347,7 @@ async function fetchStampPhotos(stampId: string, accessToken?: string): Promise<
       : await fetchPublicCollection<StampPhoto>('StampPhotos', query);
     return rows.map(({ url, caption }) => ({ url, caption: caption || undefined }));
   } catch (error) {
-    if (error instanceof HttpStatusError && [400, 404, 501].includes(error.status)) return undefined;
+    if (isUnsupportedByServer(error)) return undefined;
     throw error;
   }
 }
@@ -2480,8 +2426,9 @@ async function fetchStampWithRecentStampings(
         myNote: pickCurrentUserStampNote(stampNotes, currentUserId),
       };
     }
-  } catch {
+  } catch (error) {
     // Fallback below for services that do not support this expand shape.
+    if (!isUnsupportedByServer(error)) throw error;
   }
 
   const [stampRows, stampings, stampNotes] = await Promise.all([
@@ -2527,21 +2474,11 @@ async function fetchGuidEntitiesByIds<T>(
 
   const configuredTop = typeof query?.top === 'number' ? query.top : 0;
   const effectiveTop = Math.max(configuredTop, Math.max(20, normalizedIds.length * 5));
-  const filters = [normalizedIds.map((id) => `${idField} eq ${id}`).join(' or ')];
-
-  for (const filter of filters) {
-    try {
-      return await fetchCollection<T>(accessToken, entitySet, {
-        ...(query ?? {}),
-        top: effectiveTop,
-        filter,
-      });
-    } catch {
-      continue;
-    }
-  }
-
-  return [] as T[];
+  return fetchCollection<T>(accessToken, entitySet, {
+    ...(query ?? {}),
+    top: effectiveTop,
+    filter: normalizedIds.map((id) => `${idField} eq ${id}`).join(' or '),
+  });
 }
 
 function buildStampboxModeFilter(mode: StampboxFetchMode) {
@@ -2944,47 +2881,38 @@ export async function fetchTourById(accessToken: string, tourId: string, groupUs
   }
 
   const groupFilter = normalizeIdList(groupUserIds).join(',');
-  const filters = [`ID eq ${normalizedTourId}`];
-
-  for (const idFilter of filters) {
-    const filter = groupFilter
-      ? `${idFilter} and groupFilterStampings ne '${escapeODataString(groupFilter)}'`
-      : idFilter;
-
-    try {
-      const rows = await fetchTourRows(accessToken, {
-        select: [
-          'ID',
-          'name',
-          'distance',
-          'duration',
-          'stampCount',
-          'newStampCountForUser',
-          'idListTravelTimes',
+  const rows = await fetchTourRows(accessToken, {
+    select: [
+      'ID',
+      'name',
+      'distance',
+      'duration',
+      'stampCount',
+      'newStampCountForUser',
+      'idListTravelTimes',
       'previewSvg',
       'previewImageVersion',
-          'totalElevationGain',
-          'totalElevationLoss',
-          'createdBy',
-          'createdAt',
-          'groupFilterStampings',
-          'AverageGroupStampings',
-        ],
-        expand: {
-          creator: {
-            select: ['name', 'picture'],
-          },
-        },
-        top: 1,
-        filter,
-      });
+      'totalElevationGain',
+      'totalElevationLoss',
+      'createdBy',
+      'createdAt',
+      'groupFilterStampings',
+      'AverageGroupStampings',
+    ],
+    expand: {
+      creator: {
+        select: ['name', 'picture'],
+      },
+    },
+    top: 1,
+    filter: combineODataFilters(
+      `ID eq ${normalizedTourId}`,
+      groupFilter ? buildStringNotEqualsFilter('groupFilterStampings', groupFilter) : undefined
+    ),
+  });
 
-      if (rows.length > 0) {
-        return normalizeTourRow(rows[0]);
-      }
-    } catch {
-      continue;
-    }
+  if (rows.length > 0) {
+    return normalizeTourRow(rows[0]);
   }
 
   throw new HttpStatusError(404, 'Tour not found');
@@ -3144,17 +3072,37 @@ export async function fetchTourPath(accessToken: string, tourId: string) {
 
   // A failed refresh must reject so React Query retains an existing offline path.
   // Only a successful empty response represents a tour with no route segments.
-  const rows = await fetchCollection<TourPathRow>(accessToken, 'Tour2TravelTime', [
+  const rows = await fetchTourPathRows(accessToken, `tour_ID eq ${normalizedTourId}`, 600);
+  return rows.map(row => normalizeTourPathEntry(row)).sort((left, right) => left.rank - right.rank);
+}
+
+function fetchTourPathRows(accessToken: string, filter: string, top: number) {
+  return fetchCollection<TourPathRow>(accessToken, 'Tour2TravelTime', [
     ['$select', 'tour_ID,travelTime_ID,rank'],
-    ['$filter', `tour_ID eq ${normalizedTourId}`],
+    ['$filter', filter],
     [
       '$expand',
       'travelTime($select=ID,positionString,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss)',
     ],
     ['$orderby', 'rank asc'],
-    ['$top', 600],
+    ['$top', top],
   ]);
-  return rows.map(row => normalizeTourPathEntry(row)).sort((left, right) => left.rank - right.rank);
+}
+
+// CAP cuts every response off after 1,000 rows.
+const TOUR_PATHS_ROW_LIMIT = 1000;
+
+/** Loads the paths of several tours at once. Every requested tour gets an entry, also without segments. */
+export async function fetchTourPaths(accessToken: string, tourIds: string[]) {
+  const rows = await fetchTourPathRows(accessToken, `tour_ID in (${tourIds.join(',')})`, TOUR_PATHS_ROW_LIMIT);
+  // A full response may lack segments of any tour in it.
+  if (rows.length >= TOUR_PATHS_ROW_LIMIT) {
+    throw Object.assign(new Error('Too many route segments for one request'), { name: 'TruncatedResponseError' });
+  }
+  const paths = new Map<string, TourPathEntry[]>(tourIds.map(id => [id, []]));
+  for (const entry of rows.map(row => normalizeTourPathEntry(row))) paths.get(entry.tour_ID)?.push(entry);
+  for (const path of paths.values()) path.sort((left, right) => left.rank - right.rank);
+  return paths;
 }
 
 export async function fetchTransientTourByIdListTravelTimes(
@@ -3494,10 +3442,10 @@ export async function fetchStampDetail(
     ...(currentUserId ? [currentUserId] : []),
     ...(groupUserIds ?? []),
   ]);
-  const [{ stamp: stampRow, stampings, myNote }, photos, neighborStampRows, neighborParkingRows, friendships] = await Promise.all([
+  const [{ stamp: stampRow, stampings, myNote }, photos, loadedNeighborStamps, loadedNeighborParking, friendships, routeRows, endpointFriendVisits] = await Promise.all([
     fetchStampWithRecentStampings(accessToken, stampId, currentUserId, effectiveGroupUserIds),
     fetchStampPhotos(stampId, accessToken),
-    fetchGuidFilteredCollection<NeighborStampRow>(accessToken, 'NeighborsStampStamp', 'ID', stampId, {
+    optionalPart(fetchGuidFilteredCollection<NeighborStampRow>(accessToken, 'NeighborsStampStamp', 'ID', stampId, {
       orderBy: 'distanceKm asc',
       top: 3,
       expand: {
@@ -3505,8 +3453,8 @@ export async function fetchStampDetail(
           select: NEIGHBOR_STAMP_SELECT_FIELDS,
         },
       },
-    }),
-    fetchGuidFilteredCollection<NeighborParkingRow>(accessToken, 'NeighborsStampParking', 'ID', stampId, {
+    })),
+    optionalPart(fetchGuidFilteredCollection<NeighborParkingRow>(accessToken, 'NeighborsStampParking', 'ID', stampId, {
       orderBy: 'distanceKm asc',
       top: 3,
       expand: {
@@ -3514,15 +3462,30 @@ export async function fetchStampDetail(
           select: ['ID', 'name'],
         },
       },
-    }),
+    })),
     prefetchedFriends !== undefined
       ? Promise.resolve(prefetchedFriends)
       : fetchCollection<MyFriend>(accessToken, 'MyFriends', {
           select: ['ID', 'name', 'picture', 'status'],
         }),
+    fetchTravelTimeRows(accessToken, stampId),
+    prefetchedFriends?.length === 0
+      ? Promise.resolve([] as StampFriendVisitRow[])
+      : optionalPart(fetchStampFriendVisits(accessToken, stampId).catch((error) => {
+          // Undefined: an older backend without the action, read below instead.
+          if (isUnsupportedByServer(error)) return undefined;
+          throw error;
+        })),
   ]);
   const stamp: Stampbox = { ...stampRow, photos };
   const friends = friendships.filter((friend) => friend.status === 'accepted');
+
+  const neighborStampRows = loadedNeighborStamps ?? [];
+  const neighborParkingRows = loadedNeighborParking ?? [];
+  const unavailable: UnavailableDetailPart[] = [
+    ...(loadedNeighborStamps ? [] : ['nearbyStamps' as const]),
+    ...(loadedNeighborParking ? [] : ['nearbyParking' as const]),
+  ];
 
   const expandedStampById = new Map(
     neighborStampRows
@@ -3549,9 +3512,17 @@ export async function fetchStampDetail(
     .map((neighbor) => neighbor.NeighborsID)
     .filter((neighborId) => !expandedParkingById.has(safeNormalizedText(neighborId)));
 
-  const [missingRelatedStamps, missingRelatedParkingSpots, routeMetricsByNeighbor] =
+  const routeMetricsByNeighbor = resolveRouteMetricsByTargets(
+    routeRows,
+    [...neighborStampRows, ...neighborParkingRows].map((neighbor) => ({
+      toPoiId: neighbor.NeighborsID,
+      fallbackDistanceKm: typeof neighbor.distanceKm === 'number' ? neighbor.distanceKm : null,
+    }))
+  );
+  const [missingRelatedStamps, missingRelatedParkingSpots] =
     await Promise.all([
-      fetchGuidEntitiesByIds<Stampbox>(
+      // Without the names the neighbours still appear with number, distance and link.
+      optionalPart(fetchGuidEntitiesByIds<Stampbox>(
         accessToken,
         'Stampboxes',
         'ID',
@@ -3559,8 +3530,8 @@ export async function fetchStampDetail(
         {
           select: NEIGHBOR_STAMP_SELECT_FIELDS,
         }
-      ),
-      fetchGuidEntitiesByIds<ParkingSpot>(
+      )),
+      optionalPart(fetchGuidEntitiesByIds<ParkingSpot>(
         accessToken,
         'ParkingSpots',
         'ID',
@@ -3568,22 +3539,14 @@ export async function fetchStampDetail(
         {
           select: ['ID', 'name'],
         }
-      ),
-      fetchRouteMetricsByTargets(
-        accessToken,
-        stampId,
-        [...neighborStampRows, ...neighborParkingRows].map((neighbor) => ({
-          toPoiId: neighbor.NeighborsID,
-          fallbackDistanceKm: typeof neighbor.distanceKm === 'number' ? neighbor.distanceKm : null,
-        }))
-      ),
+      )),
     ]);
   const relatedStampById = new Map([...expandedStampById.entries()]);
-  for (const relatedStamp of missingRelatedStamps) {
+  for (const relatedStamp of missingRelatedStamps ?? []) {
     relatedStampById.set(safeNormalizedText(relatedStamp.ID), relatedStamp);
   }
   const relatedParkingById = new Map([...expandedParkingById.entries()]);
-  for (const relatedParkingSpot of missingRelatedParkingSpots) {
+  for (const relatedParkingSpot of missingRelatedParkingSpots ?? []) {
     relatedParkingById.set(safeNormalizedText(relatedParkingSpot.ID), relatedParkingSpot);
   }
 
@@ -3659,9 +3622,8 @@ export async function fetchStampDetail(
   }
 
   const friendIds = friends.map((friend) => friend.ID);
-  const endpointFriendVisits = await fetchStampFriendVisits(accessToken, stampId, friendIds).catch(() => []);
 
-  for (const visit of endpointFriendVisits) {
+  for (const visit of endpointFriendVisits ?? []) {
     if (!visit?.friendId || !friendMap.has(visit.friendId)) {
       continue;
     }
@@ -3686,16 +3648,21 @@ export async function fetchStampDetail(
   }
 
   const unresolvedFriendIds = friendIds.filter((friendId) => !latestFriendStampings.has(friendId));
-  if (unresolvedFriendIds.length > 0) {
-    const fallbackStampings = await fetchLatestStampingsForStampAndUsers(
+  // A successful answer covers all friends; whoever is missing there has no visit.
+  let friendVisitsFailed = endpointFriendVisits === null;
+  if (endpointFriendVisits === undefined && unresolvedFriendIds.length > 0) {
+    const fallbackStampings = await optionalPart(fetchLatestStampingsForStampAndUsers(
       accessToken,
       stampId,
       unresolvedFriendIds
-    );
-    for (const [friendId, stamping] of fallbackStampings.entries()) {
+    ));
+    friendVisitsFailed = fallbackStampings === null;
+    for (const [friendId, stamping] of fallbackStampings ?? []) {
       latestFriendStampings.set(friendId, stamping);
     }
   }
+
+  if (friendVisitsFailed) unavailable.push('friendVisits');
 
   const friendVisits = Array.from(latestFriendStampings.entries())
     .map(([friendId, stamping]) => {
@@ -3720,16 +3687,17 @@ export async function fetchStampDetail(
     friendVisits,
     myVisits,
     myNote,
+    ...(unavailable.length ? { unavailable } : {}),
   } satisfies StampDetailData;
 }
 
 export async function fetchParkingDetail(accessToken: string, parkingId: string) {
-  const parking = await fetchEntityById<ParkingSpot>(accessToken, 'ParkingSpots', parkingId, [
-    ['$select', 'ID,name,description,image,latitude,longitude'],
-  ]);
-
-  const [neighborStampRows, neighborParkingRows] = await Promise.all([
-    fetchGuidFilteredCollection<NeighborStampRow>(accessToken, 'NeighborsParkingStamp', 'ID', parkingId, {
+  const [parking, routeRows, loadedNeighborStamps, loadedNeighborParking] = await Promise.all([
+    fetchEntityById<ParkingSpot>(accessToken, 'ParkingSpots', parkingId, [
+      ['$select', 'ID,name,description,image,latitude,longitude'],
+    ]),
+    fetchTravelTimeRows(accessToken, parkingId),
+    optionalPart(fetchGuidFilteredCollection<NeighborStampRow>(accessToken, 'NeighborsParkingStamp', 'ID', parkingId, {
       orderBy: 'distanceKm asc',
       top: 3,
       expand: {
@@ -3737,8 +3705,8 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
           select: NEIGHBOR_STAMP_SELECT_FIELDS,
         },
       },
-    }),
-    fetchGuidFilteredCollection<NeighborParkingRow>(
+    })),
+    optionalPart(fetchGuidFilteredCollection<NeighborParkingRow>(
       accessToken,
       'NeighborsParkingParking',
       'ID',
@@ -3752,8 +3720,15 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
           },
         },
       }
-    ),
+    )),
   ]);
+
+  const neighborStampRows = loadedNeighborStamps ?? [];
+  const neighborParkingRows = loadedNeighborParking ?? [];
+  const unavailable: UnavailableDetailPart[] = [
+    ...(loadedNeighborStamps ? [] : ['nearbyStamps' as const]),
+    ...(loadedNeighborParking ? [] : ['nearbyParking' as const]),
+  ];
 
   const expandedStampById = new Map(
     neighborStampRows
@@ -3780,9 +3755,17 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
     .map((neighbor) => neighbor.NeighborsID)
     .filter((neighborId) => !expandedParkingById.has(safeNormalizedText(neighborId)));
 
-  const [missingRelatedStamps, missingRelatedParkingSpots, routeMetricsByNeighbor] =
+  const routeMetricsByNeighbor = resolveRouteMetricsByTargets(
+    routeRows,
+    [...neighborStampRows, ...neighborParkingRows].map((neighbor) => ({
+      toPoiId: neighbor.NeighborsID,
+      fallbackDistanceKm: typeof neighbor.distanceKm === 'number' ? neighbor.distanceKm : null,
+    }))
+  );
+  const [missingRelatedStamps, missingRelatedParkingSpots] =
     await Promise.all([
-      fetchGuidEntitiesByIds<Stampbox>(
+      // Without the names the neighbours still appear with number, distance and link.
+      optionalPart(fetchGuidEntitiesByIds<Stampbox>(
         accessToken,
         'Stampboxes',
         'ID',
@@ -3790,8 +3773,8 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
         {
           select: NEIGHBOR_STAMP_SELECT_FIELDS,
         }
-      ),
-      fetchGuidEntitiesByIds<ParkingSpot>(
+      )),
+      optionalPart(fetchGuidEntitiesByIds<ParkingSpot>(
         accessToken,
         'ParkingSpots',
         'ID',
@@ -3799,22 +3782,14 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
         {
           select: ['ID', 'name'],
         }
-      ),
-      fetchRouteMetricsByTargets(
-        accessToken,
-        parkingId,
-        [...neighborStampRows, ...neighborParkingRows].map((neighbor) => ({
-          toPoiId: neighbor.NeighborsID,
-          fallbackDistanceKm: typeof neighbor.distanceKm === 'number' ? neighbor.distanceKm : null,
-        }))
-      ),
+      )),
     ]);
   const relatedStampById = new Map([...expandedStampById.entries()]);
-  for (const relatedStamp of missingRelatedStamps) {
+  for (const relatedStamp of missingRelatedStamps ?? []) {
     relatedStampById.set(safeNormalizedText(relatedStamp.ID), relatedStamp);
   }
   const relatedParkingById = new Map([...expandedParkingById.entries()]);
-  for (const relatedParkingSpot of missingRelatedParkingSpots) {
+  for (const relatedParkingSpot of missingRelatedParkingSpots ?? []) {
     relatedParkingById.set(safeNormalizedText(relatedParkingSpot.ID), relatedParkingSpot);
   }
 
@@ -3874,6 +3849,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
     parking,
     nearbyStamps,
     nearbyParking,
+    ...(unavailable.length ? { unavailable } : {}),
   } satisfies ParkingDetailData;
 }
 
@@ -3918,6 +3894,31 @@ export async function fetchRouteToStampFromPosition(
   } satisfies RouteToStampFromPositionData;
 }
 
+const PROFILE_VISIT_LIMIT = 250;
+
+async function collectorSinceYear(accessToken: string, userId: string, visits: Stamping[]) {
+  let candidates = visits;
+  if (visits.length >= PROFILE_VISIT_LIMIT) {
+    // The timeline only has the newest visits. Legacy entries use createdAt.
+    const owner = buildStringEqualsFilter('createdBy', userId);
+    const oldest = (field: 'visitedAt' | 'createdAt') =>
+      fetchCollection<Stamping>(accessToken, 'Stampings', {
+        select: ['ID', 'visitedAt', 'createdAt'],
+        filter: owner + (field === 'visitedAt' ? ' and visitedAt ne null' : ' and visitedAt eq null'),
+        orderBy: field + ' asc',
+        top: 1,
+      });
+    try {
+      candidates = (await Promise.all([oldest('visitedAt'), oldest('createdAt')])).flat();
+    } catch {
+      // A missing subtitle should not prevent loading the profile.
+      return null;
+    }
+  }
+  const times = candidates.map(visit => Date.parse(getVisitTimestamp(visit) ?? '')).filter(Number.isFinite);
+  return times.length ? new Date(Math.min(...times)).getFullYear() : null;
+}
+
 export async function fetchProfileOverview(
   accessToken: string,
   currentUserId?: string,
@@ -3944,7 +3945,7 @@ export async function fetchProfileOverview(
           select: ['ID', 'visitedAt', 'createdAt', 'stamp_ID'],
           filter: buildStringEqualsFilter('createdBy', resolvedCurrentUserId),
           orderBy: 'visitedAt desc,createdAt desc',
-          top: 250,
+          top: PROFILE_VISIT_LIMIT,
         })
       : Promise.resolve([] as Stamping[]),
     matchingFriends ? Promise.resolve([] as MyFriend[]) : fetchCollection<MyFriend>(accessToken, 'MyFriends', {
@@ -3962,7 +3963,7 @@ export async function fetchProfileOverview(
       const rightTime = getVisitTimestamp(right);
       return new Date(rightTime || 0).getTime() - new Date(leftTime || 0).getTime();
     });
-  const timelineVisits = sortedVisits.slice(0, 250).map((visit) => {
+  const timelineVisits = sortedVisits.slice(0, PROFILE_VISIT_LIMIT).map((visit) => {
     const stamp = visit.stamp_ID ? stampMap.get(visit.stamp_ID) : undefined;
     return {
       id: visit.ID,
@@ -3975,10 +3976,8 @@ export async function fetchProfileOverview(
   });
   const latestVisits = timelineVisits.slice(0, 3);
 
-  const earliestVisit = sortedVisits[sortedVisits.length - 1];
   const { visited: visitedCount, total: totalCount } = regularStampCounts(stamps);
-  const openCount = Math.max(0, totalCount - visitedCount);
-  const completionPercent = totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
+  const { openCount, completionPercent } = progressFromCounts(visitedCount, totalCount);
   const mappedFriends = matchingFriends?.friends ?? await buildFriendProgress(accessToken, friends, totalCount);
   const featuredFriend = mappedFriends[0]
     ? {
@@ -3997,7 +3996,7 @@ export async function fetchProfileOverview(
     openCount,
     completionPercent,
     friendCount: mappedFriends.length,
-    collectorSinceYear: earliestVisit ? new Date(getVisitTimestamp(earliestVisit) || '').getFullYear() : null,
+    collectorSinceYear: await collectorSinceYear(accessToken, resolvedCurrentUserId, sortedVisits),
     latestVisits,
     stampings: timelineVisits,
     featuredFriend,
@@ -4071,7 +4070,7 @@ export async function fetchUserProfileOverview(
         select: ['ID', 'visitedAt', 'createdAt', 'createdBy', 'stamp_ID'],
         filter: buildStringEqualsFilter('createdBy', targetUserId),
         orderBy: 'visitedAt desc,createdAt desc',
-        top: 250,
+        top: PROFILE_VISIT_LIMIT,
       }),
       matchingFriends
         ? Promise.resolve([] as MyFriend[])
@@ -4144,12 +4143,13 @@ export async function fetchUserProfileOverview(
   }
 
   const stampMap = new Map(stamps.map((stamp) => [stamp.ID, stamp]));
-  const regularStamps = stamps.filter(stamp => !isSpecialStamp(stamp));
-  const targetVisitedCount = new Set(regularStamps
-    .filter(stamp => stampContainsUser(stamp, targetUser)).map(stamp => Number(stamp.number))).size;
-  const sharedVisitedCount = new Set(regularStamps
-    .filter(stamp => stamp.hasVisited && stampContainsUser(stamp, targetUser)).map(stamp => Number(stamp.number))).size;
-  const totalCount = regularStampCounts(stamps).total;
+  const stampComparisons = stamps.map((stamp) => ({
+    stamp,
+    meVisited: !!stamp.hasVisited,
+    userVisited: stampContainsUser(stamp, targetUser),
+  }));
+  const { visitedCount: targetVisitedCount, sharedVisitedCount, totalCount, completionPercent, stampBuckets } =
+    comparisonProgress(stampComparisons);
   const sortedTargetStampings = targetStampings
     .slice()
     .sort(
@@ -4157,7 +4157,7 @@ export async function fetchUserProfileOverview(
         new Date(getVisitTimestamp(right) || 0).getTime() -
         new Date(getVisitTimestamp(left) || 0).getTime()
     );
-  const stampings = sortedTargetStampings.slice(0, 250).map((visit) => {
+  const stampings = sortedTargetStampings.slice(0, PROFILE_VISIT_LIMIT).map((visit) => {
     const stamp = visit.stamp_ID ? stampMap.get(visit.stamp_ID) : undefined;
     return {
       id: visit.ID,
@@ -4189,7 +4189,6 @@ export async function fetchUserProfileOverview(
     fallbackLatestVisits
   );
 
-  const earliestVisit = sortedTargetStampings[sortedTargetStampings.length - 1];
   const mappedVisibleFriends = await buildFriendProgress(
     accessToken,
     visibleFriends.map((friend) => ({
@@ -4199,11 +4198,6 @@ export async function fetchUserProfileOverview(
     })),
     totalCount
   );
-  const stampComparisons = stamps.map((stamp) => ({
-    stamp,
-    meVisited: !!stamp.hasVisited,
-    userVisited: stampContainsUser(stamp, targetUser),
-  }));
 
   return {
     userId: targetUser.ID,
@@ -4214,9 +4208,9 @@ export async function fetchUserProfileOverview(
     pendingRequestId,
     isAllowedToStampForMe,
     visitedCount: targetVisitedCount,
-    completionPercent: totalCount > 0 ? Math.round((targetVisitedCount / totalCount) * 100) : 0,
+    completionPercent,
     sharedVisitedCount,
-    collectorSinceYear: earliestVisit ? new Date(getVisitTimestamp(earliestVisit) || '').getFullYear() : null,
+    collectorSinceYear: await collectorSinceYear(accessToken, targetUserId, sortedTargetStampings),
     latestVisits,
     stampings,
     friends: mappedVisibleFriends,
@@ -4232,17 +4226,13 @@ export async function fetchUserProfileOverview(
         value: `${sharedVisitedCount} zusammen`,
       },
     ],
-    stampBuckets: {
-      shared: stampComparisons.filter((item) => item.meVisited && item.userVisited).length,
-      friendOnly: stampComparisons.filter((item) => !item.meVisited && item.userVisited).length,
-      meOnly: stampComparisons.filter((item) => item.meVisited && !item.userVisited).length,
-      neither: stampComparisons.filter((item) => !item.meVisited && !item.userVisited).length,
-    },
+    stampBuckets,
     stampComparisons,
   } satisfies UserProfileOverviewData;
 }
 
-export async function fetchFriendsOverview(accessToken: string, currentUserId?: string) {
+/** With `requireProgress` a failed progress request rejects, so that a saved overview is not replaced by a poorer one. */
+export async function fetchFriendsOverview(accessToken: string, currentUserId?: string, requireProgress = false) {
   const [friendships, pendingRequests] = await Promise.all([
     fetchCollection<MyFriend>(accessToken, 'MyFriends', {
       select: [
@@ -4266,7 +4256,7 @@ export async function fetchFriendsOverview(accessToken: string, currentUserId?: 
 
   const acceptedFriendships = friendships.filter((friend) => friend.status === 'accepted');
   const pendingSentFriendships = friendships.filter((friend) => friend.status === 'pending');
-  const friendProgress = await buildFriendProgress(accessToken, acceptedFriendships);
+  const friendProgress = await buildFriendProgress(accessToken, acceptedFriendships, undefined, requireProgress);
   const acceptedFriendshipByUserId = new Map(
     acceptedFriendships.map((friendship) => [friendship.ID, friendship])
   );
@@ -4378,10 +4368,6 @@ export async function searchUsers(accessToken: string, rawQuery: string) {
         top: 12,
       });
 
-      if (users.length === 0) {
-        continue;
-      }
-
       return attachUserProgress(
         accessToken,
         users.map((user) => ({
@@ -4391,8 +4377,8 @@ export async function searchUsers(accessToken: string, rawQuery: string) {
           isFriend: !!user.isFriend,
         }))
       );
-    } catch {
-      continue;
+    } catch (error) {
+      if (!isUnsupportedByServer(error)) throw error;
     }
   }
 
@@ -4692,7 +4678,7 @@ export async function createStamping(accessToken: string, stampId: string) {
  * hits a key conflict instead of creating the visit twice.
  */
 export async function createStampings(
-  accessToken: string, visits: { id: string; stampId: string; bookletId?: string; visitedAt?: string }[],
+  accessToken: string, visits: { id: string; stampId: string; bookletId?: string; visitedAt?: string }[], signal?: AbortSignal,
 ) {
   await mutateAtomicBatch(accessToken, visits.map((visit) => ({
     method: 'POST', url: 'Stampings', body: {
@@ -4700,7 +4686,34 @@ export async function createStampings(
       ...(visit.bookletId ? { booklet_ID: visit.bookletId } : {}),
       ...(visit.visitedAt ? { visitedAt: visit.visitedAt } : {}),
     },
-  })), 'Der Server hat nicht alle Stempel bestätigt.');
+  })), 'Der Server hat nicht alle Stempel bestätigt.', signal);
+}
+
+/**
+ * Deletes own visits in one request and returns the IDs the server refused to delete.
+ * Visits that are already gone count as deleted. Throws if the outcome is unknown.
+ */
+export async function deleteStampings(accessToken: string, ids: string[]): Promise<string[]> {
+  try {
+    await mutateAtomicBatch(accessToken, ids.map((id) => ({ method: 'DELETE', url: `Stampings(${id})` })),
+      'Der Server hat nicht alle Löschungen bestätigt.');
+    return [];
+  } catch (error) {
+    if (!(error instanceof HttpStatusError)) throw error;
+    // Only a 500 is the server's own answer; a gateway or an incomplete answer leaves it open.
+    if (error.status > 500) throw error;
+    if (error.status === 500) return ids;
+  }
+  // One visit deleted elsewhere rejects the whole request.
+  const refused: string[] = [];
+  for (const id of ids) {
+    try { await deleteStamping(accessToken, id); }
+    catch (error) {
+      if (!(error instanceof HttpStatusError) || error.status > 500) throw error;
+      if (error.status !== 404) refused.push(id);
+    }
+  }
+  return refused;
 }
 
 /** Moves several visits in one OData $batch; either every visit gets its new time or none does. */
@@ -4711,12 +4724,12 @@ export async function updateStampingDates(accessToken: string, visits: { id: str
 }
 
 async function mutateAtomicBatch(
-  accessToken: string, requests: { method: string; url: string; body: unknown }[], unconfirmedMessage: string,
+  accessToken: string, requests: { method: string; url: string; body?: unknown }[], unconfirmedMessage: string, signal?: AbortSignal,
 ) {
   if (!requests.length) return;
   const result = await mutateOData<{ responses?: { id?: unknown; status?: unknown; body?: unknown }[] }>(
     accessToken, buildUrl('$batch'), {
-      method: 'POST',
+      method: 'POST', signal,
       body: JSON.stringify({
         requests: requests.map(({ method, url, body }, i) => ({
           id: String(i), atomicityGroup: 'stamps', method, url,
@@ -4915,7 +4928,7 @@ export async function syncOfficialNotices(accessToken: string, preview: boolean)
 export async function syncOfflineStamping(
   accessToken: string,
   userId: string,
-  entry: { id: string; stamp: { ID: string }; visitedAt: string; bookletId?: string; otherBooklet?: boolean },
+  entry: { id: string; stamp: { ID: string }; visitedAt: string; bookletId?: string; otherBooklet?: boolean; quick?: boolean },
 ) {
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(entry.id) || !Number.isFinite(Date.parse(entry.visitedAt))) {
     throw new HttpStatusError(400, 'Ungültiger lokaler Besuch.');
@@ -4934,7 +4947,7 @@ export async function syncOfflineStamping(
       catch (error) {
         // The remembered primary booklet may be gone, for example after an account takeover.
         // Without an ID the server uses the current one; a missing stamp is rejected again.
-        if (!(error instanceof HttpStatusError) || error.status !== 404 || !entry.bookletId || entry.otherBooklet) throw error;
+        if (!(error instanceof HttpStatusError) || error.status !== 404 || !entry.bookletId || entry.otherBooklet || entry.quick) throw error;
         await send();
       }
     } catch (error) {
@@ -4991,9 +5004,9 @@ export async function exportMyData(accessToken: string): Promise<string> {
   });
   return result.value;
 }
-export async function deleteMyAccount(accessToken: string): Promise<string> {
+export async function deleteMyAccount(accessToken: string, appleAuthorizationCode?: string | null): Promise<string> {
   const result = await mutateOData<{ value: string }>(accessToken, buildUrl('deleteMyAccount'), {
-    method: 'POST', body: JSON.stringify({ confirmation: 'DELETE' }),
+    method: 'POST', body: JSON.stringify({ confirmation: 'DELETE', ...(appleAuthorizationCode ? { appleAuthorizationCode } : {}) }),
   });
   return result.value;
 }

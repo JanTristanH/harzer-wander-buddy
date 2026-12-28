@@ -32,7 +32,7 @@ export function StampBookletMap({ stamps, isOffline, onStampPress }: {
     );
   }
   return (
-    <MapView initialRegion={HARZ_REGION} style={styles.map} toolbarEnabled={false} userInterfaceStyle="light">
+    <MapView initialRegion={HARZ_REGION} style={styles.map} toolbarEnabled={false}>
       {stamps.map((stamp) => {
         const { latitude, longitude } = stamp;
         if (typeof latitude !== 'number' || typeof longitude !== 'number') return null;

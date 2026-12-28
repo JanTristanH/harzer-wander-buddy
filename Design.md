@@ -105,7 +105,7 @@ Im angemeldeten Onboarding liegt die Primäraktion durchgehend im unteren Aktion
 
 | Schritt | Primäraktion unten | Zusätzliche Aktion |
 | --- | --- | --- |
-| 1 · Willkommen | Los geht’s | — |
+| 1 · Willkommen | Beispielrunde ansehen | Beispielrunde überspringen bzw. Ohne Konto stöbern · sekundär; Auswahl des Designs im Inhalt |
 | 2 · Name | Weiter | — |
 | 3 · Avatar | Weiter | Eigenes Foto hochladen · sekundär |
 | 4 · Standort | Ohne Standort weiter / Weiter | Standort aktivieren / erneut anfragen · sekundär |
@@ -132,6 +132,8 @@ Ein sichtbares Label über dem Feld beschreibt die Eingabe. Platzhalter zeigen e
 ### Auswahlkacheln
 
 Das gesamte Element ist antippbar. Ungewählt: helle Fläche, neutraler 2-Pixel-Rand und gedämpftes Label. Gewählt: Salbeifläche, grüner Rand, kräftiges Label und ein weißes Häkchen auf einer grünen Kreisfläche. Auswahl zusätzlich über den zugänglichen Zustand mitteilen.
+
+Raster zum schnellen Tippen (z. B. „Nummern“ im Stempelheft) haben mindestens 48 hohe Kacheln und bei großer Schrift weniger Spalten. Meldungen wie „Rückgängig“ dürfen die Kacheln weder verschieben noch verdecken.
 
 Die Avatar-Auswahl bietet Bär, Fuchs, Luchs und „Kein Avatar“. Avatare sind 82 × 82, kreisförmig beschnitten. Die ausgewählte Vorschau ist im kompakten Screen 80 × 80; die größere Profilvorschau 142 × 142. „Kein Avatar“ ist eine reguläre Auswahl und entfernt ein vorhandenes Profilbild. Ein eigenes Foto bleibt als sekundäre Aktion verfügbar.
 
@@ -171,17 +173,20 @@ Langfristig können gemeinsame Farben, Abstände, Typografiestile und Buttonvari
 
 ## Dunkles Design
 
-Im Profil unter „Einstellungen“ gibt es die Auswahl „System“, „Hell“ und „Dunkel“. Vorgabe ist „Hell“.
+Im Profil unter „Einstellungen“ gibt es die Auswahl „System“, „Hell“ und „Dunkel“, für Gäste direkt im gesperrten Profil. Vorgabe ist „System“.
+
+Das Onboarding bietet dieselbe Auswahl im Willkommensschritt als drei Kacheln mit kleiner Vorschau an („Hell“, „Dunkel“, „Wie das Gerät“, `AppearanceTiles`). Antippen wirkt sofort. Wer nichts antippt, behält die Vorgabe oder die frühere Wahl. Ab 1,4-facher Schriftgröße stehen die Kacheln untereinander.
 
 - Farben stehen als Rollen in `app/constants/theme.ts`, jeweils mit hellem und dunklem Wert. Komponenten lesen sie über `themedStyles((colors) => …)` für Stile und `useTheme()` für Icons und Verläufe (`app/hooks/use-theme.ts`). `AppColors` und `BuddyColors` nicht direkt verwenden: Sie bleiben immer hell.
 - Ältere helle Einzelwerte haben ihre dunkle Entsprechung in `app/constants/dark-colors.ts`, getrennt nach Verwendung: `colors.ink()` für Text und Icons, `colors.fill()` für Flächen, `colors.line()` für Linien. Für Neues zuerst die Rollen in `colors.buddy` nehmen.
 - Dunkle Flächen sind Waldgrün statt Schwarz, Karten etwas heller als der Hintergrund. Aktionen sind hellgrün mit dunklem Text (`primary` / `onPrimary`), damit dieselbe Farbe auch als Text und Icon auf dunklen Karten lesbar ist.
 - Text auf `primary` immer mit `onPrimary` färben, nie mit festem Weiß. Jeder `Text` braucht eine Farbe, sonst ist er schwarz.
 - Auf Fotos und Verläufen gilt in beiden Designs `OnImage`. Abzeichen, Marker und Illustrationen haben feste Farben.
-- Karten mit Route und kleine Kartenausschnitte bleiben hell, damit Route und Legende erkennbar sind. Google Maps, Web- und Offline-Karten sind immer hell. Nur die große Apple-Karte wird dunkel.
-- Der Startbildschirm ist immer hell, unabhängig von System und Auswahl.
+- Alle Karten folgen dem Design, auch kleine Kartenausschnitte. Unter „Kartenansicht“ lässt sich die Karte hell halten. `useMapScheme()` nennt die Helligkeit der Karte, nicht `useTheme()`: Route, Legende und Auswahlrand richten sich danach. Satellit, Gelände und der Web-Stil „Hell“ haben keine dunkle Fassung.
+- Der Startbildschirm ist immer hell, unabhängig von System und Auswahl, mit dunklen Symbolen in der Statusleiste.
+- Im Web ist das statische HTML hell. Im dunklen Design bleibt es verborgen, bis die App das Design gesetzt hat (`app/app/+html.tsx`).
 - Neue dunkle Werte in die Kontrastprüfung in `app/__tests__/theme.test.tsx` aufnehmen (mindestens 4,5:1 für Text).
-- Statusleiste: `useStatusBarStyle()` verwenden. Schwarze Vollbildansichten setzen `<StatusBar style="light" />`. Helle Karten bis zum oberen Rand brauchen `MapStatusBarScrim`.
+- Statusleiste: `useStatusBarStyle()` verwenden. Schwarze Vollbildansichten setzen `<StatusBar style="light" />`. Karten bis zum oberen Rand brauchen `MapStatusBarScrim`, weil sie hell bleiben können.
 
 ## 9. Referenzen
 

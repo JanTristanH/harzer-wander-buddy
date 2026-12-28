@@ -1,3 +1,4 @@
+import { showMessage } from '@/lib/confirm-action';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
@@ -6,7 +7,6 @@ import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import {
-  Alert,
   Linking,
   Pressable,
   RefreshControl,
@@ -207,7 +207,7 @@ function ParkingDetailContent() {
 
   async function handleStartNavigation() {
     if (!detail?.parking.latitude || !detail?.parking.longitude) {
-      Alert.alert('Navigation nicht möglich', 'Dieser Parkplatz hat keine Koordinaten.');
+      showMessage('Navigation nicht möglich', 'Dieser Parkplatz hat keine Koordinaten.');
       return;
     }
 
@@ -284,7 +284,7 @@ function ParkingDetailContent() {
         url: shareUrl,
       });
     } catch (nextError) {
-      Alert.alert(
+      showMessage(
         'Teilen nicht möglich',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
@@ -488,7 +488,9 @@ function ParkingDetailContent() {
                       style={styles.emptyNearbyStampsIllustration}
                     />
                     <Text style={[styles.emptySectionText, styles.emptyNearbyStampsText]}>
-                      Keine Stempel in der Nähe gefunden.
+                      {detail.unavailable?.includes('nearbyStamps')
+                        ? 'Stempel in der Nähe konnten nicht geladen werden.'
+                        : 'Keine Stempel in der Nähe gefunden.'}
                     </Text>
                   </View>
                 )}
@@ -525,7 +527,11 @@ function ParkingDetailContent() {
                     </Pressable>
                   ))
                 ) : (
-                  <Text style={styles.emptySectionText}>Keine Parkplätze in der Nähe gefunden.</Text>
+                  <Text style={styles.emptySectionText}>
+                    {detail.unavailable?.includes('nearbyParking')
+                      ? 'Parkplätze in der Nähe konnten nicht geladen werden.'
+                      : 'Keine Parkplätze in der Nähe gefunden.'}
+                  </Text>
                 )}
               </SectionCard>
 

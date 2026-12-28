@@ -4,6 +4,8 @@ import { geometry, type PinType, markerHeight, resolveMapMarkerLabelStyle } from
 
 export type CanvasMapMarker = {
   selected?: boolean;
+  /** Edge around the selected pin. */
+  outlineColor?: string;
   pinType?: PinType;
   latitude: number; longitude: number; color: string; label: string | null;
   size: number; anchorX: number; anchorY: number; zIndex: number;
@@ -194,7 +196,7 @@ export class CanvasMapMarkers {
   };
 
   private sprite(record: CanvasMapMarker) {
-    const key = `${record.pinType}:${record.color}:${record.label}:${record.size}:${Boolean(record.selected)}`;
+    const key = `${record.pinType}:${record.color}:${record.label}:${record.size}:${record.selected ? record.outlineColor ?? true : false}`;
     const cached = this.sprites.get(key);
     if (cached) return cached;
     const width = record.size;
@@ -244,7 +246,7 @@ export class CanvasMapMarkers {
       context.fillStyle = '#fff'; context.fill(path, 'evenodd');
       context.shadowColor = 'transparent';
       if (record.selected) {
-        context.strokeStyle = geometry.textColor; context.lineWidth = 6; context.stroke(path);
+        context.strokeStyle = record.outlineColor ?? geometry.outlineColors.light; context.lineWidth = 6; context.stroke(path);
       }
       context.strokeStyle = '#fff'; context.lineWidth = 4; context.stroke(path);
       context.fillStyle = record.color; context.fill(path, 'evenodd');

@@ -44,6 +44,28 @@ Die Person selbst sieht ihr neues Bild sofort: `getCurrentUser` und das eigene `
 
 **Reaktionszeit:** Die Warteschlange und die Meldungen werden mindestens einmal täglich geprüft. Meldungen über anstößige Inhalte werden innerhalb von 24 Stunden bearbeitet. Den verantwortlichen Admin und eine Vertretung vor dem Release in `docs/app-release-checklist.md` festhalten.
 
+### Tägliche E-Mail an die Admins
+
+Liegt Arbeit zum Freigeben vor, erhält jeder Admin einmal am Tag um 20 Uhr (Europe/Berlin) eine E-Mail (`backend/hwb/srv/admin-digest.js`). Ist nichts offen, kommt keine. Sie ergänzt die tägliche Prüfung und ersetzt sie nicht: Fällt der Auslöser oder der Versand aus, bleibt die E-Mail ebenfalls aus.
+
+| Warteschlange | Gezählt wird | Link |
+| --- | --- | --- |
+| Profilbilder | Profile mit wartendem Bild (`pendingPicture`) | `/admin/moderation` |
+| Profilmeldungen | `ContentReports` mit Status `open` | `/admin/moderation` |
+| Hinweise zu Stempelstellen | `StampNotices` von Nutzern mit Status `pending` | `/admin` |
+
+- **Inhalt:** Nur Anzahlen und Links, keine Namen, Bilder, Texte oder Kennungen. Nicht zugestellte Moderations-E-Mails zählen nicht mit, weil sich manche nie zustellen lassen und sonst täglich eine E-Mail auslösen würden. Sie stehen weiter unter **Entscheidungen und Benachrichtigungen**.
+- **Empfänger:** Alle Konten mit Adminrolle und bestätigter Adresse in Supabase Auth, jeweils mit eigener E-Mail. Wer die Rolle erhält oder verliert, ist ab der nächsten E-Mail dabei oder nicht mehr dabei. Der Server speichert die Adressen dafür nicht.
+- **Auslöser:** Der Server hat keinen eigenen Zeitplan, weil Cloud Run ohne Zugriffe keine Instanz betreibt. Ein externer Zeitauslöser sendet `POST /internal/admin-digest` mit `Authorization: Bearer <ADMIN_DIGEST_SECRET>`. Er ist noch einzurichten; bis dahin kommt keine E-Mail.
+- **Antwort:** `200` mit `sent`, `nothing_open` oder `already_sent`, sonst `503` mit einem festen Fehlergrund, damit der Auslöser es erneut versucht. `401` bei falschem Schlüssel, `404`, wenn keiner eingerichtet ist. Antwort und Log enthalten keine Anzahlen und keine Adressen.
+- **Höchstens eine E-Mail am Tag:** Der Idempotenzschlüssel bei Resend besteht aus dem Kalendertag in Berlin und dem Konto. Mehrfache Aufrufe senden deshalb nicht doppelt; nach einem Teilfehler erhalten nur die übrigen Admins noch eine E-Mail. Auch ein Testaufruf zählt: Hat er tagsüber eine E-Mail gesendet, kommt um 20 Uhr keine weitere.
+
+| Variable | Inhalt |
+| --- | --- |
+| `ADMIN_DIGEST_SECRET` | Mindestens 32 zufällige Zeichen, als Secret in Cloud Run und beim Auslöser |
+
+Zusätzlich müssen `RESEND_API_KEY` und `MODERATION_MAIL_FROM` gesetzt sein ([Versand einrichten](#versand-einrichten)).
+
 ### Entscheidungen per E-Mail
 
 Inhaltsentfernung mit Sperre (`account_moderated`) und Ablehnung eines Profilbilds (`picture_rejected`) werden mit Begründung gespeichert (`ModerationDecisions`) und der betroffenen Person per E-Mail zugestellt (`backend/hwb/srv/moderation-decisions.js`, Text in `moderation-mail.js`).
@@ -64,7 +86,7 @@ Inhaltsentfernung mit Sperre (`account_moderated`) und Ablehnung eines Profilbil
 | `not_required` | Keine E-Mail vorgesehen (ohne Maßnahme abgeschlossen, Sperre aufgehoben) |
 | `superseded` | Nicht mehr gesendet, weil die Sperre vorher aufgehoben wurde |
 
-**Wiederholungen:** Der erste Versuch läuft noch in der Anfrage des Admins (höchstens zehn Sekunden), weitere im Webcontainer jede Minute. Höchstens fünf Versuche, 1, 5, 30 und 120 Minuten nach dem jeweils vorherigen. Dauerhafte Fehler wie ein abgelehnter Schlüssel oder eine fehlende Adresse werden nicht wiederholt. Jeder Versand trägt den Idempotenzschlüssel `moderation-decision/<ID>`. [Resend](https://resend.com/docs/dashboard/emails/idempotency-keys) merkt ihn sich 24 Stunden; deshalb endet die automatische Wiederholung nach 23 Stunden. Löst ein Admin den Versand danach manuell aus, obwohl die erste E-Mail ohne Bestätigung doch ankam, kann sie doppelt eintreffen. Die Ansicht weist darauf hin.
+**Wiederholungen:** Der erste Versuch läuft noch in der Anfrage des Admins (höchstens zehn Sekunden), weitere im Webcontainer jede Minute, solange eine Instanz läuft und CPU hat, sowie im [Hintergrundjob](legal-audit.md#löschjob-für-cloud-run), falls eingerichtet. Höchstens fünf Versuche, 1, 5, 30 und 120 Minuten nach dem jeweils vorherigen. Bricht die Instanz während des letzten Versuchs ab, wird er nach sechs Stunden wiederholt. Dauerhafte Fehler wie ein abgelehnter Schlüssel oder eine fehlende Adresse werden nicht wiederholt. Jeder Versand trägt den Idempotenzschlüssel `moderation-decision/<ID>`. [Resend](https://resend.com/docs/dashboard/emails/idempotency-keys) merkt ihn sich 24 Stunden; deshalb endet die automatische Wiederholung nach 23 Stunden. Löst ein Admin den Versand danach manuell aus, obwohl die erste E-Mail ohne Bestätigung doch ankam, kann sie doppelt eintreffen. Die Ansicht weist darauf hin. Zeitfenster und Zuständigkeit werden direkt vor dem Versand erneut geprüft, falls der Lauf zwischendurch pausiert war. Eine Restunsicherheit bleibt, wenn die Instanz genau zwischen dieser Prüfung und dem Versand länger als eine Stunde stillsteht: Dann kann eine schon versendete E-Mail ausnahmsweise doppelt eintreffen.
 
 **Löschung und Auskunft:** Es gelten die [Löschfristen](#löschfristen-für-meldungen-und-blockierungen); mit dem betroffenen Konto werden auch seine Entscheidungen gelöscht. `exportMyData` gibt sie der betroffenen Person ohne Verweis auf die Meldung und ohne den entscheidenden Admin (`decidedBy`) aus. Protokolliert werden nur Anzahlen.
 
@@ -106,11 +128,11 @@ Antworten und Beschwerden gehen an die Betreiberadresse aus `legal-content.js`. 
 - **Beginn der Frist:** Maßgeblich ist `modifiedAt`, das beim Abschluss gesetzt wird. Eine spätere Änderung startet die Frist neu. Sie kann sich so verlängern, aber nie verkürzen. Das gilt auch für Altbestand.
 - **Wieder geöffnet:** Setzt ein Admin eine Profilmeldung über die API auf `open` zurück, läuft sie nicht mehr ab. Nach erneutem Abschluss zählen wieder volle 12 Monate.
 - **Umfang:** Gelöscht wird nur die Meldung oder der Hinweis samt Text. Beide haben keine abhängigen Datensätze. Profile, Touren, Bilder und die Veröffentlichungssperre (`contentRestricted`) bleiben unverändert.
-- **Ablauf:** Die Löschung läuft im Webcontainer und braucht weder Cloud Run Job noch Scheduler: bei jedem Start und danach jede Stunde, höchstens je 100 Profilmeldungen, Hinweise und Entscheidungen je Durchlauf. Pausiert Cloud Run die CPU, holt der Container den fälligen Durchlauf bei der nächsten Anfrage nach. Ganz ohne Zugriffe verschiebt sich die Löschung bis dahin. Protokolliert wird nur die Anzahl.
+- **Ablauf:** Die Löschung läuft im Webcontainer: bei jedem Start und danach jede Stunde, höchstens je 100 Profilmeldungen, Hinweise und Entscheidungen je Durchlauf. Pausiert Cloud Run die CPU, holt der Container den fälligen Durchlauf bei der nächsten Anfrage nach. Ganz ohne Zugriffe verschiebt sich die Löschung bis dahin, außer der [Hintergrundjob](legal-audit.md#löschjob-für-cloud-run) ist eingerichtet; er erledigt sie mit. Protokolliert wird nur die Anzahl.
 
 ## Hinweis für App Review
 
-> User-generated content is limited to profile names, profile pictures and tour names. Names are checked by a server-side word filter before they are saved. Users can pick one of three built-in avatars, which are served from our own files. All other new profile pictures, including pictures imported from Sign in with Apple/Google, are only visible to other users after an administrator has approved them; until then the image file itself is not accessible to other users. Users can report and block other profiles from the profile page ("Melden oder blockieren"). Reports and pending pictures are reviewed at least daily in the in-app admin moderation screen; offending content is removed and the account is restricted within 24 hours.
+> User-generated content is limited to profile names, profile pictures and tour names. Names are checked by a server-side word filter before they are saved. Users can pick one of three built-in avatars, which are served from our own files. All other new profile pictures, including pictures imported from Sign in with Apple/Google, are only visible to other users after an administrator has approved them; until then the image file itself is not accessible to other users. Users can report and block other profiles from the profile page ("Melden oder blockieren"). Reports and pending pictures are reviewed at least daily in the in-app admin moderation screen; we aim to remove offending content and restrict the account within 24 hours.
 
 ## API und Rechte
 

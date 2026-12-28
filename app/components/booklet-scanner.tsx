@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
 import { CompletionConfetti, useCompletionConfetti } from '@/components/completion-confetti';
+import { BookletCamera, clearCameraPhotos, deleteCameraPhoto, type CameraPhoto } from '@/components/booklet-camera';
 import { announce, BookletScanProgress, type ScanState } from '@/components/booklet-scan-progress';
 import { BuddyBackdrop, PageButton, PageShell } from '@/components/page-shell';
 import { StampSelectionCelebration } from '@/components/stamp-selection-feedback';
@@ -194,6 +195,13 @@ function PageGrid({ page, stamps, saved, onChange, onPageChange }: {
   </>;
 }
 
+function addPhoto(batch: Capture[], photo: CameraPhoto): Capture[] {
+  return [...batch, {
+    uri: photo.uri, spread: photo.width >= photo.height, auto: true, first: nextFirst(batch) || '1',
+    aspect: photo.width && photo.height ? photo.width / photo.height : undefined,
+  }];
+}
+
 /** Stamps with the visited state of the given booklet, or of the primary one. */
 function useScanStamps(bookletId?: string) {
   const overview = useStampsOverviewQuery();
@@ -224,6 +232,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   const request = useAuthorizedRequest();
   const client = useQueryClient();
   const [batch, setBatch] = useState<Capture[]>([]);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [preview, setPreview] = useState<number | null>(null);
   // Photo whose pass corners are being marked, with the corners tapped so far.
   const [marking, setMarking] = useState<{ index: number; points: Point[]; error?: string } | null>(null);
@@ -264,8 +273,10 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
   useEffect(() => {
     const blobs = urls.current;
     mounted.current = true;
+    clearCameraPhotos();
     return () => {
       mounted.current = false;
+      clearCameraPhotos();
       if (scan.current) scan.current.stopped = true;
       if (unreported.current) publishStampingSuccess({ ...unreported.current, badgesOnly: true });
       blobs.forEach(uri => URL.revokeObjectURL(uri));
@@ -291,32 +302,37 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     go(open < 0 ? pages.length : open);
   }
 
-  async function capture(gallery: boolean) {
+  // `camera` opens our own camera for several photos. `system` is the camera app with one photo:
+  // the only way on the web, and the fallback if our own camera does not start.
+  async function capture(source: 'camera' | 'system' | 'gallery') {
     setMessage('');
-    setBusy('Fotos laden …');
+    setBusy(source === 'camera' ? 'Kamera öffnen …' : 'Fotos laden …');
     try {
       const picker = await loadImagePicker();
-      if (!gallery && Platform.OS !== 'web' && !(await picker.requestCameraPermissionsAsync()).granted) {
+      if (source !== 'gallery' && Platform.OS !== 'web' && !(await picker.requestCameraPermissionsAsync()).granted) {
         setMessage('Erlaube den Kamerazugriff in den Einstellungen oder wähle vorhandene Fotos.');
         return;
       }
-      const result = gallery
+      if (source === 'camera') {
+        setCameraOpen(true);
+        return;
+      }
+      const result = source === 'gallery'
         ? await picker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, orderedSelection: true })
         : await picker.launchCameraAsync({ cameraType: picker.CameraType.back, mediaTypes: ['images'] });
       if (result.canceled) return;
-      const next = [...batch];
-      for (const asset of result.assets) {
-        next.push({
-          uri: asset.uri, spread: asset.width >= asset.height, auto: true, first: nextFirst(next) || '1',
-          aspect: asset.width && asset.height ? asset.width / asset.height : undefined,
-        });
-      }
-      setBatch(next);
+      setBatch(items => result.assets.reduce(addPhoto, items));
     } catch {
-      setMessage('Die Fotos konnten nicht geladen werden. Versuche es noch einmal.');
+      setMessage(source === 'gallery' ? 'Die Fotos konnten nicht geladen werden. Versuche es noch einmal.'
+        : 'Die Kamera ist nicht verfügbar. Wähle vorhandene Fotos aus.');
     } finally {
       setBusy('');
     }
+  }
+
+  function removePhoto(i: number) {
+    deleteCameraPhoto(batch[i].uri);
+    setBatch(batch.filter((_, j) => i !== j));
   }
 
   async function rotate(i: number) {
@@ -397,7 +413,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     const shown = { ...state, uri: capture.uri, reading: !capture.numbered, fields: 0 };
     setProgress(shown);
     const photo: { uri: string; pixels: PhotoPixels; turns: number; corners?: Point[] } = capture.corners
-      ? await readMarkedPhoto(capture.uri, capture.corners)
+      ? await readMarkedPhoto(capture.uri, capture.corners, capture.aspect)
       : capture.upright ? { ...await readPhoto(capture.uri), turns: 0 } : await readUprightPhoto(capture.uri);
     if (photo.uri.startsWith('blob:')) {
       if (mounted.current) urls.current.add(photo.uri);
@@ -540,6 +556,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
     void loadBadges();
     setPages([]);
     setBatch([]);
+    clearCameraPhotos();
     setFinished(true);
     urls.current.forEach(uri => URL.revokeObjectURL(uri));
     urls.current.clear();
@@ -627,14 +644,15 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
           <Text accessibilityLiveRegion="polite" style={styles.label}>{busy}</Text>
         </View> : collecting ? <>
           <Text style={styles.copy}>Fotografiere nacheinander einzelne Seiten im Hochformat oder Doppelseiten im Querformat. Fülle das Bild möglichst gerade aus.</Text>
-          <Action label={batch.length ? 'Weiteres Foto aufnehmen' : 'Foto aufnehmen'} secondary={batch.length > 0} onPress={() => capture(false)} />
-          <Action label="Fotos auswählen" secondary onPress={() => capture(true)} />
+          <Action label={batch.length ? 'Weitere Fotos aufnehmen' : 'Fotos aufnehmen'} secondary={batch.length > 0}
+            onPress={() => capture(Platform.OS === 'web' ? 'system' : 'camera')} />
+          <Action label="Fotos auswählen" secondary onPress={() => capture('gallery')} />
           {batch.length > 0 && <>
             <Text style={styles.copy}>Die Stempelnummern lesen wir beim Auswerten aus dem Foto. Tippe auf das Foto zum Vergrößern oder auf den Seitentyp zum Ändern. Liegt das Raster daneben, setze die vier Ecken des Passes.</Text>
             {batch.map((item, i) => <View key={i} style={styles.header}>
               <View>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} vergrößern`} onPress={() => setPreview(i)}>
-                  <Image source={{ uri: (item.corners && previews.find(p => p.corners === item.corners)?.uri) || item.uri }} style={styles.thumb} resizeMode="contain" />
+                  <Image source={{ uri: (item.corners && previews.find(p => p.corners === item.corners)?.uri) || item.uri }} style={styles.thumb} resizeMethod="resize" resizeMode="contain" />
                 </Pressable>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} drehen`} onPress={() => rotate(i)}>
                   <Text style={styles.turn}>↻ Drehen</Text>
@@ -653,7 +671,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
                 </Pressable>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel={`Foto ${i + 1} entfernen`} hitSlop={6}
-                onPress={() => setBatch(batch.filter((_, j) => i !== j))}><Text style={styles.remove}>×</Text></Pressable>
+                onPress={() => removePhoto(i)}><Text style={styles.remove}>×</Text></Pressable>
             </View>)}
           </>}
           <Text style={styles.copy}>Deine Fotos bleiben auf diesem Gerät.</Text>
@@ -695,6 +713,13 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
             </View>
           </View>}
       </View>}
+      {cameraOpen && <BookletCamera photos={batch} onPhoto={photo => setBatch(items => addPhoto(items, photo))}
+        onRemoveLast={() => removePhoto(batch.length - 1)}
+        onClose={next => {
+          setCameraOpen(false);
+          // iOS cannot show the next view before this one is gone.
+          if (next) setTimeout(() => { if (mounted.current) void capture(next === 'camera' ? 'system' : next); }, 500);
+        }} />}
       {preview !== null && <Modal visible onRequestClose={() => { if (!busy) setPreview(null); }} animationType="fade">
         <GestureHandlerRootView style={styles.grow}><SafeAreaView style={styles.screen}>
           <BuddyBackdrop />

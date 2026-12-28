@@ -23,6 +23,7 @@ import { useAuth } from '@/lib/auth';
 import { useHikingGroup } from '@/lib/hiking-group';
 import { isNetworkUnavailableError } from '@/lib/offline-write';
 import { invalidateVisitQueries } from '@/lib/query-invalidation';
+import { showConfirmedVisit } from '@/lib/visit-count-cache';
 
 export type GroupStampDialogProps = {
   visible: boolean;
@@ -31,7 +32,7 @@ export type GroupStampDialogProps = {
   includeCurrentUser: boolean;
   currentUserAlreadyStamped: boolean;
   onClose: () => void;
-  onSuccess: () => void | Promise<void>;
+  onSuccess: () => void;
 };
 
 type StampForGroupPayload = {
@@ -205,8 +206,12 @@ export function GroupStampDialog({
           friendVisitCount: confirmed.friendVisitCount ?? selectedStampFriendIds.length,
         });
       }
-      await invalidateVisitQueries(queryClient);
-      await onSuccess();
+      if (shouldIncludeCurrentUser && currentUserProfile?.id) {
+        showConfirmedVisit(queryClient, currentUserProfile.id, stampId);
+      }
+      // The stamp is saved: do not keep the dialog open for the reload. A failed reload is no failed stamp.
+      invalidateVisitQueries(queryClient).catch(() => undefined);
+      onSuccess();
       onClose();
     } catch (nextError) {
       void triggerHaptic('error');

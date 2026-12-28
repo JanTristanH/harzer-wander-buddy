@@ -7,6 +7,7 @@
 const cds = require('@sap/cds');
 const { operator } = require('./legal-content');
 const { renderDecisionMail } = require('./moderation-mail');
+const { isTransient, withRetry, startWorker, runAfterCommit } = require('./background-tasks');
 
 const DECISIONS = 'hwb.db.ModerationDecisions';
 const REASON_MIN = 20;
@@ -105,20 +106,7 @@ async function recordLift(req, { targetUser, reason }) {
   await recordDecision(req, { targetUser, measure: 'restriction_lifted', reason });
 }
 
-// Cloud Run may pause the CPU once the response is sent, so the request waits for the first
-// attempt, but not longer than ten seconds. `done` runs after the transaction is released.
-function deliverAfterCommit(req, id) {
-  let committed = false;
-  req.on('succeeded', () => { committed = true; });
-  req.on('done', async () => {
-    if (!committed) return;
-    let timer;
-    await Promise.race([processDeliveries({ id }).catch(logWorkerFailure),
-      new Promise(resolve => { timer = setTimeout(resolve, 10000); })]);
-    clearTimeout(timer);
-  });
-}
-const logWorkerFailure = () => console.error('[moderation-mail] Processing failed; retry scheduled.');
+const deliverAfterCommit = (req, id) => runAfterCommit(req, 'moderation-mail', () => processDeliveries({ id }));
 
 /** The verified address of the login behind a profile, or null. */
 async function verifiedAddress(db, userId) {
@@ -158,42 +146,54 @@ async function processDeliveries({ id, config = mailConfig(), lookup = verifiedA
   const { SELECT, UPDATE } = cds.ql;
   // Leave pending rows alone: another revision with configuration may own them.
   if (!config) return { sent: 0, failed: 0 };
+  // Goes on while the CPU is paused: a run may wake up hours after it started.
+  const started = Date.now();
+  const clock = () => now.getTime() + Date.now() - started;
   const db = await cds.connect.to('db');
-  const time = now.getTime();
   const due = await db.run(SELECT.from(DECISIONS)
     .where({ deliveryStatus: 'pending', nextAttemptAt: { '<=': now.toISOString() }, ...(id && { ID: id }) })
     .orderBy('nextAttemptAt', 'ID').limit(20));
   const result = { sent: 0, failed: 0 };
   for (const decision of due) {
     const attempts = decision.attempts + 1;
-    const own = { ID: decision.ID, deliveryStatus: 'pending', attempts };
-    const firstAttemptAt = decision.firstAttemptAt || now.toISOString();
+    const time = clock(), lastAttemptAt = new Date(time).toISOString();
+    const own = { ID: decision.ID, deliveryStatus: 'pending', attempts, lastAttemptAt };
+    const firstAttemptAt = decision.firstAttemptAt || lastAttemptAt;
     const last = attempts >= RETRY_MINUTES.length;
-    const expired = time - Date.parse(firstAttemptAt) > RETRY_WINDOW_MS;
+    const expired = () => clock() - Date.parse(firstAttemptAt) > RETRY_WINDOW_MS;
     // A crash after this claim leaves the row pending; it is retried with the same key.
-    const claimed = await db.run(UPDATE(DECISIONS).set({ attempts, firstAttemptAt, lastAttemptAt: now.toISOString(),
+    const claimed = await db.run(UPDATE(DECISIONS).set({ attempts, firstAttemptAt, lastAttemptAt,
       nextAttemptAt: new Date(time + RETRY_MINUTES[Math.min(attempts, RETRY_MINUTES.length) - 1] * 60000).toISOString() })
       .where({ ID: decision.ID, deliveryStatus: 'pending', attempts: decision.attempts }));
     if (!claimed) continue;
-    let outcome;
-    if (expired || attempts > RETRY_MINUTES.length) outcome = { error: 'retry_window_expired' };
-    else {
+    let to, outcome;
+    try {
+      if (!expired()) to = await withRetry(() => lookup(db, decision.targetUser));
+    } catch (error) {
+      // Without a database the claim stays open, so that not even the last attempt counts as failed.
+      if (isTransient(error)) throw error;
+      outcome = { error: 'lookup_failed', retry: true };
+    }
+    // Another instance took over, or the restriction was lifted meanwhile.
+    if (!await withRetry(() => db.run(SELECT.one.from(DECISIONS).columns('ID').where(own)))) continue;
+    // More attempts than planned are fine: the last one was interrupted. Same key, same window.
+    if (expired()) outcome = { error: 'retry_window_expired' };
+    else if (!outcome && !to) outcome = { error: 'no_verified_address' };
+    else if (!outcome) {
       try {
-        const to = await lookup(db, decision.targetUser);
-        outcome = to ? await send(config, { to, key: `moderation-decision/${decision.ID}`, mail: render(decision) })
-          : { error: 'no_verified_address' };
+        outcome = await send(config, { to, key: `moderation-decision/${decision.ID}`, mail: render(decision) });
       } catch { outcome = { error: 'lookup_failed', retry: true }; }
     }
     if (!outcome.error) {
       result.sent += 1;
-      await db.run(UPDATE(DECISIONS).set({ deliveryStatus: 'sent', deliveryError: null, sentAt: new Date().toISOString(),
+      await withRetry(() => db.run(UPDATE(DECISIONS).set({ deliveryStatus: 'sent', deliveryError: null, sentAt: new Date().toISOString(),
         providerMessageId: outcome.id })
         // Also when the restriction was lifted meanwhile: the mail is out.
-        .where({ ...own, deliveryStatus: { in: ['pending', 'superseded'] } }));
+        .where({ ...own, deliveryStatus: { in: ['pending', 'superseded'] } })));
     } else {
       result.failed += 1;
-      await db.run(UPDATE(DECISIONS).set({ deliveryError: outcome.error,
-        ...(outcome.retry && !last ? {} : { deliveryStatus: 'failed' }) }).where(own));
+      await withRetry(() => db.run(UPDATE(DECISIONS).set({ deliveryError: outcome.error,
+        ...(outcome.retry && !last ? {} : { deliveryStatus: 'failed' }) }).where(own)));
     }
   }
   if (result.sent || result.failed) console.info('[moderation-mail]', JSON.stringify(result));
@@ -232,9 +232,7 @@ function registerModerationDecisions(service) {
 
 function startModerationMailWorker() {
   if (!mailConfig()) return;
-  const run = () => { void processDeliveries().catch(logWorkerFailure); };
-  run();
-  setInterval(run, 60000).unref();
+  startWorker('moderation-mail', () => processDeliveries(), 60000);
 }
 
 module.exports = { mailConfig, validReason, rejectReporterDetails, moderationEffect, recordDecision, recordLift, verifiedAddress, sendWithResend,
