@@ -28,7 +28,7 @@ prefix = 'hwb-perf-' + uuid.uuid4().hex[:10]
 network, database = prefix + '-net', prefix + '-pg'
 password = uuid.uuid4().hex
 config = json.dumps({'requires': {'db': {
-    'kind': 'postgres', 'impl': '@cap-js/postgres',
+    'kind': 'postgres',
     'credentials': {'host': database, 'port': 5432, 'user': 'postgres',
                     'password': password, 'database': 'postgres',
                     # Local PostgreSQL has no TLS; override the Supabase SSL options from .cdsrc.json.

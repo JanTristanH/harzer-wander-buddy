@@ -55,6 +55,8 @@ services:
       cds.requires.db.[production].credentials.user: postgres
       cds.requires.db.[production].credentials.database: postgres
       cds.requires.db.[production].credentials.password: ${DB_PASSWORD}
+      # The local database has no TLS; override the ssl option from .cdsrc.json.
+      cds.requires.db.[production].credentials.ssl: "false"
 
   # Optional job for deployments that manage migrations before starting replicas.
   hwb-migrate:
@@ -71,6 +73,8 @@ services:
       cds.requires.db.[production].credentials.user: postgres
       cds.requires.db.[production].credentials.database: postgres
       cds.requires.db.[production].credentials.password: ${DB_PASSWORD}
+      # The local database has no TLS; override the ssl option from .cdsrc.json.
+      cds.requires.db.[production].credentials.ssl: "false"
 
   db:
     image: postgres:16-alpine

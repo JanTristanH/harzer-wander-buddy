@@ -61,7 +61,7 @@ function run(script, database, env = {}) {
   // Local stand-in for the bearer login, which needs Supabase.
   const auth = { kind: 'basic', impl: require.resolve('@sap/cds/lib/srv/middlewares/auth/basic-auth'),
     users: { alice: { password: 'alice', roles: ['authenticated-user'] } } };
-  const config = { requires: { auth, db: { kind: 'postgres', impl: '@cap-js/postgres', credentials: {
+  const config = { requires: { auth, db: { kind: 'postgres', credentials: {
     host: adminUrl.hostname, port: Number(adminUrl.port || 5432), user: runtime, password: 'local-test', database, ssl: false,
   } } } };
   const child = spawn(process.execPath, ['-e', `
