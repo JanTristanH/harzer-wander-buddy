@@ -9,6 +9,7 @@ import {
   initialWindowMetrics,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { AuthGuard } from '@/components/auth-guard';
 import { BadgeArtwork } from '@/components/badge-artwork';
 import { BadgeProfilePreview } from '@/components/badge-profile-preview';
@@ -43,7 +44,6 @@ function PickerBackdropContent({ children }: { children: React.ReactNode }) {
       testID="badge-picker-backdrop"
       style={{
         flex: 1,
-        backgroundColor: '#15231380',
         alignItems: 'center',
         justifyContent: 'center',
         padding: 14,
@@ -51,6 +51,7 @@ function PickerBackdropContent({ children }: { children: React.ReactNode }) {
         paddingBottom: insets.bottom + 14,
       }}
     >
+      <DialogBackdrop />
       {children}
     </View>
   );
@@ -307,7 +308,7 @@ function Customize() {
                   width: '100%',
                   maxWidth: 600,
                   maxHeight: '85%',
-                  backgroundColor: colors.fill('#f7f5ef'),
+                  ...dialogSurface(colors, colors.fill('#f7f5ef')),
                   borderRadius: 22,
                 }}
                 contentContainerStyle={{ padding: 22, gap: 16 }}

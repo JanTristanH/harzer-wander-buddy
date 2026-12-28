@@ -1,4 +1,5 @@
 import { useDuoTabs, useTabEdges } from '@/hooks/use-duo-tabs';
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { useSteadyConnectivity } from '@/lib/connectivity';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
@@ -1021,6 +1022,7 @@ export default function ToursTabScreen() {
 
       <Modal animationType="fade" onRequestClose={() => setIsSortOpen(false)} transparent visible={isSortOpen}>
         <View style={styles.modalBackdrop}>
+          <DialogBackdrop popover />
           <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={() => setIsSortOpen(false)} style={StyleSheet.absoluteFill} />
           <View style={[styles.sortPopover, { top: insets.top + 72, width: sortPopoverWidth }]}>
             <Text style={styles.sortTitle}>Sortieren</Text>
@@ -1291,13 +1293,12 @@ const useStyles = themedStyles((colors) => ({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20, 30, 20, 0.16)',
   },
   sortPopover: {
     position: 'absolute',
     right: 16,
     width: 300,
-    backgroundColor: colors.app.surface,
+    ...dialogSurface(colors),
     borderRadius: Radii.card,
     paddingHorizontal: 16,
     paddingVertical: 16,

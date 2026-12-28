@@ -1,3 +1,4 @@
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { IconSwap } from '@/components/ui/feedback';
 import { DialogCard, MotionButton } from '@/components/ui/motion';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
@@ -258,11 +259,12 @@ export function GroupStampDialog({
       transparent
       visible={visible}>
       <View style={styles.modalOverlay} testID="group-stamp-dialog">
+        <DialogBackdrop />
         <Pressable
           accessibilityLabel="Gruppenstempel schließen"
           disabled={isSubmitting}
           onPress={closeDialog}
-          style={styles.modalBackdrop}
+          style={StyleSheet.absoluteFill}
           testID="group-stamp-backdrop"
         />
         <DialogCard accessibilityViewIsModal style={styles.modalCard}>
@@ -475,13 +477,9 @@ const useStyles = themedStyles((colors) => ({
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
-  modalBackdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(30, 42, 30, 0.42)',
-  },
   modalCard: {
     alignSelf: 'center',
-    backgroundColor: colors.fill('#ffffff'),
+    ...dialogSurface(colors),
     borderRadius: 22,
     maxHeight: '86%',
     maxWidth: 520,

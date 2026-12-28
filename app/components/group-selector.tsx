@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { useControlGlass } from '@/components/control-glass';
 import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { FriendAvatar } from '@/components/friends-list';
@@ -90,10 +91,11 @@ export function GroupSelector({ testID = 'group-selector-button', glassBackgroun
         transparent
         visible={isVisible}>
         <View style={styles.modalOverlay} testID="group-selector-modal">
+        <DialogBackdrop />
           <Pressable
             accessibilityLabel="Gruppenauswahl schließen"
             onPress={closeSelector}
-            style={styles.modalBackdrop}
+            style={StyleSheet.absoluteFill}
             testID="group-selector-backdrop"
           />
           <View
@@ -261,13 +263,9 @@ const useStyles = themedStyles((colors) => ({
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
-  modalBackdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(30, 42, 30, 0.42)',
-  },
   modalCard: {
     alignSelf: 'center',
-    backgroundColor: colors.app.surface,
+    ...dialogSurface(colors),
     borderRadius: 22,
     maxHeight: '82%',
     maxWidth: 520,

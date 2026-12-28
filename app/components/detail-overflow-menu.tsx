@@ -1,3 +1,4 @@
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { Design } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
@@ -83,6 +84,7 @@ export function DetailOverflowMenu({ actions }: DetailOverflowMenuProps) {
 
       <Modal accessibilityLabel="Aktionen" onRequestClose={closeMenu} transparent visible={anchor !== null}>
         <View style={styles.overflowModalBackdrop}>
+          <DialogBackdrop popover />
           <View onStartShouldSetResponder={() => true} onResponderRelease={closeMenu} style={StyleSheet.absoluteFill} />
           <Animated.View
             accessibilityViewIsModal
@@ -153,15 +155,14 @@ const useStyles = themedStyles((colors) => ({
   },
   overflowModalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20, 30, 20, 0.16)',
   },
   overflowPopover: {
     position: 'absolute',
     transformOrigin: 'right top',
-    backgroundColor: colors.fill('#ffffff'),
     borderRadius: 22,
     borderWidth: 1,
     borderColor: colors.line('rgba(20, 30, 20, 0.10)'),
+    ...dialogSurface(colors),
     ...Platform.select({
       web: { boxShadow: '0 1px 3px rgba(20,30,20,0.10), 0 6px 12px rgba(20,30,20,0.10), 0 16px 26px rgba(20,30,20,0.09)' },
       default: { shadowColor: '#141e14', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.16, shadowRadius: 16, elevation: 6 },

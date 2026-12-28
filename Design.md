@@ -26,6 +26,8 @@ Die App wirkt wie ein freundlicher Begleiter für draußen: warm, ruhig, naturve
 | Hervorgehobene Auswahl | `#E7EDDE` | Heller Salbeiton, zusammen mit grünem Rand und Häkchen |
 | Eingabefeld | `#F4F6ED` | Leicht grün getönte Fläche innerhalb einer Karte |
 | Sekundärbutton | `#E8DFCF` | Warmer Sandton für zusätzliche Aktionen |
+| Dialogfläche | `#FFFFFF`, dunkel `#2A322B` mit Rand `#4F5C52` | `dialogSurface()`; im dunklen Design heller als die Karten der Seite |
+| Dialoghintergrund | `rgba(30,42,30,0.42)`, dunkel `rgba(0,0,0,0.55)` | `DialogBackdrop`; über einem leichten Blur, siehe Abschnitt 6 |
 | Illustrationsfläche | `#DFE7D4` | Salbeigrün hinter großen Funktions-Icons |
 | Kleiner Illustrationsakzent | `#F6DFC4` | Dezentes Apricot, sparsam einsetzen |
 
@@ -115,6 +117,8 @@ Im angemeldeten Onboarding liegt die Primäraktion durchgehend im unteren Aktion
 
 Vor der Anmeldung ist „Anmelden“ die aktive Primäraktion; „Los geht’s“ ist gesperrt. Nach der Anmeldung entfällt die Anmeldekarte.
 
+**Anmeldeoptionen:** Google und Apple stehen als gleichwertige Gruppe zusammen (`ProviderButtons`): gleiche Höhe, gleicher Radius und gleiche Schriftgröße, weiß in beiden Designs. Apple nutzt immer den Systembutton. Ein „oder“ (`OrDivider`) trennt den Weg per E-Mail ab; nur er trägt den Primärbutton. „Ich habe schon ein Konto“ ist eine Textaktion.
+
 - Standardbutton: mindestens 52 hoch, 18 horizontaler Innenabstand, Radius 18.
 - Hauptbutton unten: mindestens 58 hoch, volle Inhaltsbreite, Radius 22.
 - Gedrückt: Opazität 0,88. Gesperrt: Opazität 0,48 und tatsächlich deaktivierte Interaktion.
@@ -147,7 +151,9 @@ Die drei Tier-Avatare sind eigene Aquarellillustrationen: freundlicher Blick, wa
 
 ### Overlays
 
-Eine modale Suche liegt auf weißer Fläche mit Radius 22 über einem gedämpften grünen Backdrop (`rgba(46,58,46,0.35)`). Titel, erreichbare Schließen-Aktion, Suchfeld und verständliche Leer-/Lade-/Fehlerzustände bilden die Struktur. Beim Übertragen auf andere Ansichten die Höhe und Platzierung auf kleinen Displays und mit geöffneter Tastatur prüfen; den aktuellen festen oberen Modalabstand nicht als allgemeine Layoutregel übernehmen.
+Jeder Dialog nutzt `DialogBackdrop` als erstes Kind und `dialogSurface()` für seine Fläche (beide aus `app/components/ui/dialog-backdrop.tsx`), keine eigenen Hintergrundfarben. Der Rest der Seite wird abgedunkelt und liegt unter einem leichten Blur: auf iOS mit Liquid Glass, im Web per CSS. Android, ältere iOS-Versionen und „Transparenz reduzieren“ zeigen nur die Abdunklung. Menüs und Filter, deren Wirkung dahinter sichtbar bleiben soll, setzen `popover` (schwächer, ohne Blur).
+
+Eine modale Suche liegt auf der Dialogfläche mit Radius 22. Titel, erreichbare Schließen-Aktion, Suchfeld und verständliche Leer-/Lade-/Fehlerzustände bilden die Struktur. Beim Übertragen auf andere Ansichten die Höhe und Platzierung auf kleinen Displays und mit geöffneter Tastatur prüfen; den aktuellen festen oberen Modalabstand nicht als allgemeine Layoutregel übernehmen.
 
 ## 7. Geführte Abläufe und Sprache
 

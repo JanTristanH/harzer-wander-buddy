@@ -1,3 +1,4 @@
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { themedStyles } from '@/hooks/use-theme';
 import { DialogCard } from '@/components/ui/motion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -79,6 +80,7 @@ function AnnouncementDialog({ announcement, onDismiss }: {
   return (
     <Modal animationType="none" transparent onRequestClose={required ? () => {} : onDismiss}>
       <View style={styles.backdrop}>
+        <DialogBackdrop />
         <ScrollView
           contentContainerStyle={styles.center}
           style={styles.scroll}
@@ -112,10 +114,10 @@ function AnnouncementDialog({ announcement, onDismiss }: {
 }
 
 const useStyles = themedStyles((colors) => ({
-  backdrop: { flex: 1, backgroundColor: 'rgba(20, 30, 20, 0.58)', padding: 24 },
+  backdrop: { flex: 1, padding: 24 },
   scroll: { flex: 1 },
   center: { flexGrow: 1, justifyContent: 'center', alignItems: 'center' },
-  card: { width: '100%', maxWidth: 420, backgroundColor: colors.fill('#ffffff'), borderRadius: 22, padding: 24, gap: 12 },
+  card: { width: '100%', maxWidth: 420, ...dialogSurface(colors), borderRadius: 22, padding: 24, gap: 12 },
   title: { color: colors.ink('#1e2a1e'), fontSize: 22, lineHeight: 28, fontWeight: '700' },
   body: { color: colors.ink('#445244'), fontSize: 16, lineHeight: 23 },
   error: { color: colors.ink('#9b3024'), fontSize: 14, lineHeight: 20 },
