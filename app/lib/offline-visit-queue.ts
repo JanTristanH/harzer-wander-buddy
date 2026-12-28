@@ -9,6 +9,8 @@ export type OfflineVisit = {
   bookletId?: string;
   /** Set for a stamp outside the primary booklet, which does not count for progress. */
   otherBooklet?: boolean;
+  /** Set in the number overview of a booklet: sent in bundles and saved without a celebration. */
+  quick?: boolean;
   status: 'pending' | 'failed';
 };
 
@@ -17,12 +19,19 @@ type Storage = {
   setItem(key: string, value: string): Promise<void>;
 };
 
+/** `split` asks for the same visits one by one, so a single rejected visit does not hold back the others. */
+export type BundleResult = 'sent' | 'split' | 'stopped';
+const BUNDLE_SIZE = 100;
+
 // This outbox is independent of the expiring query cache. Credentials are never stored here.
 export class OfflineVisitQueue {
   entries: readonly OfflineVisit[] = [];
   syncing = false;
   private writes: Promise<unknown> = Promise.resolve();
   private listeners = new Set<() => void>();
+  // Visits an upload has started for: the server may know them even if no answer arrived.
+  private attempted = new Set<string>();
+  private withdrawn = new Set<string>();
 
   constructor(private storage: Storage, private key: string, readonly userId?: string) { registerOfflineCache(this); }
 
@@ -66,6 +75,7 @@ export class OfflineVisitQueue {
   }
 
   async add(entry: OfflineVisit) {
+    this.withdrawn.delete(entry.id);
     return this.serialize(async () => {
       if (!this.entries.some((item) => item.id === entry.id)) {
         await this.save([...this.entries, entry]);
@@ -83,18 +93,59 @@ export class OfflineVisitQueue {
     return this.serialize(() => this.save(this.entries.filter((entry) => entry.id !== id)));
   }
 
+  /**
+   * Takes a visit back, also while an upload is running. Resolves with false if the server may
+   * have received it, so that the caller deletes it there as well.
+   */
+  async withdraw(id: string): Promise<boolean> {
+    const unsent = !this.attempted.has(id);
+    while (!unsent && this.syncing) await this.idle();
+    // From here on no upload picks it up.
+    this.withdrawn.add(id);
+    try {
+      await this.serialize(async () => {
+        if (this.entries.some((entry) => entry.id === id)) await this.save(this.entries.filter((entry) => entry.id !== id));
+      });
+    } catch (error) {
+      this.withdrawn.delete(id);
+      throw error;
+    }
+    return unsent;
+  }
+
+  private idle() {
+    return new Promise<void>((resolve) => {
+      const unsubscribe = this.subscribe(() => {
+        if (!this.syncing) { unsubscribe(); resolve(); }
+      });
+    });
+  }
+
   async flush(
     send: (entry: OfflineVisit) => Promise<boolean>,
     shouldContinue: () => boolean,
     isPermanent: (error: unknown) => boolean,
+    sendBundle?: (entries: OfflineVisit[]) => Promise<BundleResult>,
   ) {
     if (this.syncing) return;
     this.syncing = true;
     this.notify();
+    let bundling = Boolean(sendBundle);
     try {
       while (shouldContinue()) {
-        const entry = this.entries.find((item) => item.status === 'pending');
+        const waiting = this.entries.filter((item) => item.status === 'pending' && !this.withdrawn.has(item.id));
+        const entry = waiting[0];
         if (!entry) break;
+        const bundle = bundling && entry.quick ? waiting.filter((item) => item.quick).slice(0, BUNDLE_SIZE) : [];
+        (bundle.length > 1 ? bundle : [entry]).forEach((item) => this.attempted.add(item.id));
+        if (sendBundle && bundle.length > 1) {
+          const result = await sendBundle(bundle);
+          if (result === 'stopped') break;
+          if (result === 'split') { bundling = false; continue; }
+          const sent = new Set(bundle.map((item) => item.id));
+          await this.serialize(() => this.save(this.entries.filter((item) => !sent.has(item.id))));
+          continue;
+        }
         try {
           if (!await send(entry)) break;
         } catch (error) {

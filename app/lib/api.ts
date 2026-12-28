@@ -4678,7 +4678,7 @@ export async function createStamping(accessToken: string, stampId: string) {
  * hits a key conflict instead of creating the visit twice.
  */
 export async function createStampings(
-  accessToken: string, visits: { id: string; stampId: string; bookletId?: string; visitedAt?: string }[],
+  accessToken: string, visits: { id: string; stampId: string; bookletId?: string; visitedAt?: string }[], signal?: AbortSignal,
 ) {
   await mutateAtomicBatch(accessToken, visits.map((visit) => ({
     method: 'POST', url: 'Stampings', body: {
@@ -4686,7 +4686,22 @@ export async function createStampings(
       ...(visit.bookletId ? { booklet_ID: visit.bookletId } : {}),
       ...(visit.visitedAt ? { visitedAt: visit.visitedAt } : {}),
     },
-  })), 'Der Server hat nicht alle Stempel bestätigt.');
+  })), 'Der Server hat nicht alle Stempel bestätigt.', signal);
+}
+
+/** Deletes own visits in one request. Visits that are already gone count as deleted. */
+export async function deleteStampings(accessToken: string, ids: string[]) {
+  try {
+    await mutateAtomicBatch(accessToken, ids.map((id) => ({ method: 'DELETE', url: `Stampings(${id})` })),
+      'Der Server hat nicht alle Löschungen bestätigt.');
+  } catch (error) {
+    if (!(error instanceof HttpStatusError)) throw error;
+    // One visit deleted elsewhere rejects the whole request.
+    for (const id of ids) {
+      try { await deleteStamping(accessToken, id); }
+      catch (single) { if (!(single instanceof HttpStatusError) || single.status !== 404) throw single; }
+    }
+  }
 }
 
 /** Moves several visits in one OData $batch; either every visit gets its new time or none does. */
@@ -4697,12 +4712,12 @@ export async function updateStampingDates(accessToken: string, visits: { id: str
 }
 
 async function mutateAtomicBatch(
-  accessToken: string, requests: { method: string; url: string; body: unknown }[], unconfirmedMessage: string,
+  accessToken: string, requests: { method: string; url: string; body?: unknown }[], unconfirmedMessage: string, signal?: AbortSignal,
 ) {
   if (!requests.length) return;
   const result = await mutateOData<{ responses?: { id?: unknown; status?: unknown; body?: unknown }[] }>(
     accessToken, buildUrl('$batch'), {
-      method: 'POST',
+      method: 'POST', signal,
       body: JSON.stringify({
         requests: requests.map(({ method, url, body }, i) => ({
           id: String(i), atomicityGroup: 'stamps', method, url,

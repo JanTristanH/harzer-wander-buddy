@@ -101,3 +101,36 @@ test('one $batch request redates own visits only as a whole', async () => {
   assert.deepEqual((await patchDates([own, other], after)).map(item => item.status), [200, 200]);
   assert.deepEqual((await dates()).sort(), [after, after, before]);
 });
+
+// Same request shape as deleteStampings in app/lib/api.ts.
+test('one $batch request deletes own visits, and a visit can return with its ID and date', async () => {
+  const batch = async requests => (await (await fetch(`${server.url}/odata/v4/api/$batch`, {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      authorization: `Basic ${Buffer.from('alice:pass').toString('base64')}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ requests: requests.map((request, i) => ({
+      id: String(i), atomicityGroup: 'stamps', headers: { 'content-type': 'application/json' }, ...request })) }),
+  })).json()).responses;
+  const [first, second, foreign] = [cds.utils.uuid(), cds.utils.uuid(), cds.utils.uuid()];
+  const visitedAt = '2021-05-03T08:15:00.000Z';
+  await db.run(INSERT.into(Stampings).entries([first, second, foreign].map(ID => (
+    { ID, stamp_ID: boxes[1].ID, visitedAt, createdBy: ID === foreign ? 'bob' : 'alice' }))));
+  const left = async () => (await db.run(SELECT.from(Stampings).columns('ID').where({ ID: { in: [first, second, foreign] } })))
+    .map(row => row.ID).sort();
+  const remove = ids => batch(ids.map(ID => ({ method: 'DELETE', url: `Stampings(${ID})` })));
+
+  // A visit that is gone or belongs to someone else keeps all others.
+  assert.ok((await remove([first, foreign])).some(item => item.status >= 400));
+  assert.deepEqual(await left(), [first, second, foreign].sort());
+
+  assert.deepEqual((await remove([first, second])).map(item => item.status), [204, 204]);
+  assert.deepEqual(await left(), [foreign]);
+
+  const [restored] = await batch([{ method: 'POST', url: 'Stampings', body: { ID: first, stamp: { ID: boxes[1].ID }, visitedAt } }]);
+  assert.equal(restored.status, 201);
+  const row = await db.run(SELECT.one.from(Stampings).where({ ID: first }));
+  assert.equal(new Date(row.visitedAt).toISOString(), visitedAt);
+});
