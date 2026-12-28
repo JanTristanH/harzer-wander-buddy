@@ -147,29 +147,34 @@ async function processDeliveries({ id, config = mailConfig(), lookup = verifiedA
   // Leave pending rows alone: another revision with configuration may own them.
   if (!config) return { sent: 0, failed: 0 };
   const db = await cds.connect.to('db');
-  const time = now.getTime();
+  const time = now.getTime(), started = Date.now();
   const due = await db.run(SELECT.from(DECISIONS)
     .where({ deliveryStatus: 'pending', nextAttemptAt: { '<=': now.toISOString() }, ...(id && { ID: id }) })
     .orderBy('nextAttemptAt', 'ID').limit(20));
   const result = { sent: 0, failed: 0 };
   for (const decision of due) {
     const attempts = decision.attempts + 1;
-    const own = { ID: decision.ID, deliveryStatus: 'pending', attempts };
+    const own = { ID: decision.ID, deliveryStatus: 'pending', attempts, lastAttemptAt: now.toISOString() };
     const firstAttemptAt = decision.firstAttemptAt || now.toISOString();
     const last = attempts >= RETRY_MINUTES.length;
-    const expired = time - Date.parse(firstAttemptAt) > RETRY_WINDOW_MS;
+    // Counts on while the CPU is paused: a run may wake up hours after it started.
+    const expired = () => time + Date.now() - started - Date.parse(firstAttemptAt) > RETRY_WINDOW_MS;
     // A crash after this claim leaves the row pending; it is retried with the same key.
     const claimed = await db.run(UPDATE(DECISIONS).set({ attempts, firstAttemptAt, lastAttemptAt: now.toISOString(),
       nextAttemptAt: new Date(time + RETRY_MINUTES[Math.min(attempts, RETRY_MINUTES.length) - 1] * 60000).toISOString() })
       .where({ ID: decision.ID, deliveryStatus: 'pending', attempts: decision.attempts }));
     if (!claimed) continue;
     let outcome;
-    if (expired || attempts > RETRY_MINUTES.length) outcome = { error: 'retry_window_expired' };
+    // More attempts than planned: the last one was interrupted, its outcome is unknown. Same key, same window.
+    if (expired()) outcome = { error: 'retry_window_expired' };
     else {
       try {
         const to = await lookup(db, decision.targetUser);
-        outcome = to ? await send(config, { to, key: `moderation-decision/${decision.ID}`, mail: render(decision) })
-          : { error: 'no_verified_address' };
+        // Another instance took over, or the restriction was lifted meanwhile.
+        if (!await db.run(SELECT.one.from(DECISIONS).columns('ID').where(own))) continue;
+        if (!to) outcome = { error: 'no_verified_address' };
+        else if (expired()) outcome = { error: 'retry_window_expired' };
+        else outcome = await send(config, { to, key: `moderation-decision/${decision.ID}`, mail: render(decision) });
       } catch { outcome = { error: 'lookup_failed', retry: true }; }
     }
     if (!outcome.error) {

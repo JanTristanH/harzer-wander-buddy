@@ -8,11 +8,15 @@ const { surviveLostConnections } = require('../srv/db-round-trips');
 const { failureKind, runTask } = require('../srv/background-tasks');
 
 async function run() {
-  if (!deletionConfigured()) throw Object.assign(new Error('Account deletion provider configuration missing'), { code: 'NOT_CONFIGURED' });
   cds.model = cds.linked(await cds.load('*'));
   const db = await cds.connect.to('db');
   surviveLostConnections(db);
   try {
+    if (!deletionConfigured()) {
+      // Mails look up their recipient at the same provider and would use up their attempts.
+      await runTask('report-retention', () => deleteExpiredReports(db));
+      throw Object.assign(new Error('Account deletion provider configuration missing'), { code: 'NOT_CONFIGURED' });
+    }
     const result = await runTask('account-deletion', () => processAccountDeletions());
     // Counts only; never log identifiers, query content or provider credentials.
     if (result) console.info('[account-deletion-job]', JSON.stringify(result));

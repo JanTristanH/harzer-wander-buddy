@@ -159,4 +159,37 @@ if (!worker) {
     assert.deepEqual(await run(new Date(Date.now() + 61000)), { sent: 1, failed: 0 });
     assert.deepEqual(keys, [first]);
   });
+
+  test('an interrupted last attempt is repeated instead of given up', options, async () => {
+    await decide(1);
+    await db.query('UPDATE hwb_db_moderationdecisions SET attempts = 4, firstattemptat = now()');
+    const first = await killedInstance('mail');
+    const keys = [];
+    const later = new Date(Date.now() + 361 * 60000);
+    assert.deepEqual(await deliver(async (_config, { key }) => { keys.push(key); return { id: 'x' }; }, later), { sent: 1, failed: 0 });
+    assert.deepEqual(keys, [first]);
+  });
+
+  test('a run paused before sending does not repeat a mail another instance has sent', options, async () => {
+    await decide(1);
+    const sent = [];
+    const send = name => async () => { sent.push(name); return { id: 'x' }; };
+    const paused = decisions.processDeliveries({ config, send: send('paused'), lookup: async () => {
+      await deliver(send('other'), new Date(Date.now() + 61000));
+      return 'person@example.org';
+    } });
+    assert.deepEqual(await paused, { sent: 0, failed: 0 });
+    assert.deepEqual(sent, ['other']);
+  });
+
+  test('a run paused beyond the idempotency window does not send', options, async () => {
+    await decide(1);
+    const realNow = Date.now;
+    const sent = [];
+    try {
+      const result = await decisions.processDeliveries({ config, send: async () => { sent.push(1); return { id: 'x' }; },
+        lookup: async () => { Date.now = () => realNow() + 24 * 3600000; return 'person@example.org'; } });
+      assert.deepEqual([result, sent], [{ sent: 0, failed: 1 }, []]);
+    } finally { Date.now = realNow; }
+  });
 }
