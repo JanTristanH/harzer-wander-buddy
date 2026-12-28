@@ -42,13 +42,9 @@ test('deletion requires typing and final confirmation, then reports success and 
   await fireEvent.press(deleteButton);
   await fireEvent.press(screen.getByRole('button', { name: 'Jetzt endgültig löschen' }));
   await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
-<<<<<<< HEAD
+  expect(logout).toHaveBeenCalledWith({ discardOfflineData: true });
   expect(deleteMyAccount).toHaveBeenCalledWith('token', null);
   expect(mockRequestAppleCode).not.toHaveBeenCalled();
-=======
-  expect(logout).toHaveBeenCalledWith({ discardOfflineData: true });
-  expect(deleteMyAccount).toHaveBeenCalledWith('token');
->>>>>>> origin/develop
   expect(screen.getByText('Deine App-Daten wurden gelöscht.')).toBeTruthy();
 });
 test('a failed deletion keeps the session and explains the error', async () => {
