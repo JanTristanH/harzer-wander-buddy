@@ -21,8 +21,9 @@ import MapView, {
 } from '@/components/maps/map-primitives';
 import { fullMapLatitudeDelta, useRouteDirectionArrows } from '@/components/maps/route-direction-arrows';
 import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
-import { buildTourRouteSegments, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
+import { buildTourRouteSegments, TOUR_ROUTE_COLORS, TOUR_ROUTE_STYLES } from '@/lib/tour-route';
 import { OnImage } from '@/constants/theme';
+import { useMapScheme } from '@/hooks/use-map-scheme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
 import { geometry } from '@/lib/map-marker-style';
@@ -284,6 +285,8 @@ export function TourRouteMap({
     const ids = [path[0]?.travelTime?.fromPoi, ...path.map(link => link.travelTime?.toPoi)].filter((id): id is string => Boolean(id));
     return buildTourRouteSegments(path,ids);
   }, [route.path]);
+  const mapScheme = useMapScheme();
+  const routeColors = TOUR_ROUTE_COLORS[mapScheme];
   const { arrows: directionArrows } = useRouteDirectionArrows(segments, latitudeDelta, mapHeight || height);
   const coordinates = useMemo(
     () => segments.flatMap((segment) => segment.coordinates),
@@ -400,7 +403,6 @@ export function TourRouteMap({
       ]}>
       <MapView
         ref={ref}
-        userInterfaceStyle="light"
         controlsAtTop={fullHeight}
         mapPadding={{top:0,right:0,bottom:sheetPadding,left:0}}
         style={StyleSheet.absoluteFill}
@@ -426,7 +428,7 @@ export function TourRouteMap({
             <Polyline
               key={index}
               coordinates={visibleCount < segment.coordinates.length ? segment.coordinates.slice(0, visibleCount) : segment.coordinates}
-              strokeColor={TOUR_ROUTE_STYLES[segment.mode].color}
+              strokeColor={routeColors[segment.mode]}
               strokeWidth={5}
             />
           );
@@ -500,14 +502,13 @@ export function TourRouteMap({
         </AppendOnlyMapChildren>
       </MapView>
       {segments.length > 0 && (
-        <View pointerEvents="none" style={ui.routeLegend}>
+        <View pointerEvents="none" style={[ui.routeLegend, mapScheme === 'dark' && ui.routeLegendDark]}>
           {(['walk', 'drive'] as const).map(mode => {
             if (!segments.some(segment => segment.mode === mode)) return null;
-            const { color, label } = TOUR_ROUTE_STYLES[mode];
             return (
               <View key={mode} style={ui.legendItem}>
-                <View style={[ui.legendLine, { backgroundColor: color }]} />
-                <Text style={ui.legendLabel}>{label}</Text>
+                <View style={[ui.legendLine, { backgroundColor: routeColors[mode] }]} />
+                <Text style={[ui.legendLabel, mapScheme === 'dark' && ui.legendLabelDark]}>{TOUR_ROUTE_STYLES[mode].label}</Text>
               </View>
             );
           })}
@@ -577,7 +578,7 @@ export const usePlannerStyles = themedStyles((colors) => ({
     gap: 12,
     backgroundColor: colors.fill('#e6eee4'),
   },
-  // Belongs to the map, which is light in both designs, like the route colors it explains.
+  // Follows the map like the route colors it explains; the map can stay light in the dark design.
   routeLegend: {
     position: 'absolute',
     top: 12,
@@ -587,9 +588,11 @@ export const usePlannerStyles = themedStyles((colors) => ({
     paddingVertical: 3,
     gap: 3,
   },
+  routeLegendDark: { backgroundColor: 'rgba(23, 28, 24, 0.9)' },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendLine: { width: 22, height: 4 },
   legendLabel: { fontSize: 12, color: '#263526' },
+  legendLabelDark: { color: '#e8ede3' },
   fitButton: {
     position: 'absolute',
     top: 12,

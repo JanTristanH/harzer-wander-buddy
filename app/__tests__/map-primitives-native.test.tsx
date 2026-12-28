@@ -1,7 +1,10 @@
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
+import { Themes } from '@/constants/theme';
+import { ThemeContext } from '@/hooks/use-theme';
+import { setMapSchemePreference } from '@/lib/map-scheme-preference';
 import MapView, { Marker, Polyline } from '@/components/maps/map-primitives.native';
 
 let mockMapsBlocked = false;
@@ -163,4 +166,44 @@ it('positions lines like append-only markers on iOS only', async () => {
   await view.unmount();
   jest.replaceProperty(Platform, 'OS', 'android');
   expect(StyleSheet.flatten((await render(line)).getByTestId('line').props.style) ?? {}).toEqual({});
+});
+
+describe('dark design', () => {
+  const map = (theme: typeof Themes.light, mapView?: 'standard' | 'satellite') => (
+    <ThemeContext.Provider value={theme}><MapView mapView={mapView} testID="map" /></ThemeContext.Provider>
+  );
+
+  it('gives Google the night style, and an empty one to bring the light map back', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    const view = await render(map(Themes.dark));
+    const native = view.getByTestId('map');
+    expect(native.props.customMapStyle).not.toHaveLength(0);
+    await view.rerender(map(Themes.dark, 'satellite'));
+    expect(native.props.customMapStyle).toEqual([]);
+    await view.rerender(map(Themes.light));
+    expect(native.props.customMapStyle).toEqual([]);
+    expect(view.getByTestId('map')).toBe(native);
+  });
+
+  it('switches Apple Maps, unless the user keeps the map light', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const view = await render(map(Themes.dark));
+    expect(view.getByTestId('map').props.userInterfaceStyle).toBe('dark');
+    expect(view.getByTestId('map').props.customMapStyle).toBeUndefined();
+    await act(async () => { await setMapSchemePreference('light'); });
+    expect(view.getByTestId('map').props.userInterfaceStyle).toBe('light');
+    await act(async () => { await setMapSchemePreference('auto'); });
+  });
+
+  it('draws a light edge around the selected pin on a dark map', async () => {
+    const pin = (theme: typeof Themes.light) => (
+      <ThemeContext.Provider value={theme}><MapView><Marker coordinate={coordinate} image={baseImage} pinType="regular" selected /></MapView></ThemeContext.Provider>
+    );
+    const stroke = (view: Awaited<ReturnType<typeof render>>) => JSON.stringify(view.toJSON()).match(/"stroke":\{[^}]*\}/)?.[0];
+    const view = await render(pin(Themes.light));
+    const light = stroke(view);
+    expect(light).toBeDefined();
+    await view.rerender(pin(Themes.dark));
+    expect(stroke(view)).not.toBe(light);
+  });
 });

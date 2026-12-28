@@ -104,8 +104,7 @@ export function StampMiniMap({ stamp, isLoading = false, isOffline, onPress }: S
       interactive={false}
       onPress={isWeb ? onPress : undefined}
       style={styles.map}
-      toolbarEnabled={false}
-      userInterfaceStyle="light">
+      toolbarEnabled={false}>
       <Marker
         accessibilityLabel={accessibilityLabel}
         anchor={MARKER_ANCHOR}

@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/use-theme';
 
-/** Google, offline and web maps stay light; the light status bar symbols of the dark design need a dark ground there. */
+/** Satellite, terrain and maps kept light need a dark ground for the light status bar symbols of the dark design. */
 export function MapStatusBarScrim() {
   const colors = useTheme();
   const { top } = useSafeAreaInsets();

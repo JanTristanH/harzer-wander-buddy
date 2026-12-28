@@ -1,8 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, render, renderHook, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
 import { MapViewPicker } from '@/components/maps/map-view-picker';
+import { Themes } from '@/constants/theme';
+import { ThemeContext } from '@/hooks/use-theme';
 import { setMapViewPreference } from '@/lib/map-view-preference';
 import { createStoredChoice } from '@/lib/stored-choice';
 
@@ -87,4 +89,20 @@ it('lists the web map styles on the web', async () => {
   await fireEvent.press(view.getByRole('radio', { name: /^Hell/ }));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   expect(await AsyncStorage.getItem('@hwb:map-style')).toBe('light');
+});
+
+it('keeps the map light in the dark design on request, where a dark map exists', async () => {
+  const picker = (theme: typeof Themes.light) => (
+    <ThemeContext.Provider value={theme}><MapViewPicker areaStyle={null} onClose={onClose} onOpenOfflineMaps={onOpenOfflineMaps} visible /></ThemeContext.Provider>
+  );
+  const view = await render(picker(Themes.light));
+  expect(view.queryByRole('switch')).toBeNull();
+  await view.rerender(picker(Themes.dark));
+  expect(view.getByRole('switch').props.accessibilityState.checked).toBe(true);
+  await fireEvent.press(view.getByRole('switch'));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+  expect(await AsyncStorage.getItem('@hwb:map-scheme')).toBe('light');
+  expect(view.getByRole('switch').props.accessibilityState.checked).toBe(false);
+  await act(async () => { await setMapViewPreference('satellite'); });
+  expect(view.queryByRole('switch')).toBeNull();
 });

@@ -8,11 +8,13 @@ import MapView, {
 import Svg, { Path } from 'react-native-svg';
 import { appendOnlyMarkerStyle } from '@/lib/append-only-markers';
 import { geometry, type PinType, markerHeight } from '@/lib/map-marker-style';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Image, Platform, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { OfflineLineEntry, OfflineMarkerEntry, useOfflineMapRegistry } from '@/components/maps/offline-map-context';
 import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
+import { MapSchemeContext, useMapScheme } from '@/hooks/use-map-scheme';
 import { useSteadyConnectivity } from '@/lib/connectivity';
+import { GOOGLE_DEFAULT_MAP_STYLE, GOOGLE_NIGHT_MAP_STYLE } from '@/lib/google-night-map-style';
 import { SELECTED_MARKER_Z_INDEX } from '@/lib/map-marker-selection';
 import { shownMapView, type MapViewChoice } from '@/lib/map-view-preference';
 import { useOfflineMaps } from '@/lib/offline-map-store';
@@ -21,7 +23,7 @@ import { isPreviewMapBlocked, recordPreviewEvent } from '@/lib/preview-diagnosti
 export type { Camera, LatLng, Region };
 
 export type MapViewRef = MapView;
-type NativeMapViewProps = React.ComponentProps<typeof MapView> & {
+type NativeMapViewProps = Omit<React.ComponentProps<typeof MapView>, 'userInterfaceStyle' | 'customMapStyle'> & {
   attributionPlacement?: 'bottom-right' | 'below-zoom';
   attributionBottomOffset?: number;
   scrollWheelZoomEnabled?: boolean;
@@ -59,6 +61,7 @@ const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMap
   const { offline: disconnected, confirmedOffline: noNetwork } = useSteadyConnectivity();
   const shown = shownMapView(mapView, { noNetwork, hasPacks: packs.length > 0 });
   const offline = shown === 'offline';
+  const scheme = useMapScheme(shown);
   // Apple Maps does not report the region it starts with.
   const lastRegion = useRef<Region | null>(props.initialRegion ?? null);
   const [mode, setMode] = useState<{ offline: boolean; region: Region | null }>({ offline, region: null });
@@ -87,23 +90,26 @@ const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMap
     }) as NativeMapViewProps['onRegionChange'],
   };
   if (!mode.offline || !packs.length) {
-    return <>
+    return <MapSchemeContext.Provider value={scheme}>
       <NativeMapView ref={ref} {...mapProps} mapType={MAP_TYPES[shown === 'offline' ? 'standard' : shown]} />
       {noNetwork && loaded && props.interactive !== false ? (
         <OfflineMapNotice>Ohne Internet kann die Karte leer bleiben. Lade vor der nächsten Wanderung unter „Offline-Karten“ den Harz herunter.</OfflineMapNotice>
       ) : null}
-    </>;
+    </MapSchemeContext.Provider>;
   }
   // Loaded on demand: the online map must not pay for the second renderer.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { OfflineMapSurface } = require('./offline-map-surface') as typeof import('./offline-map-surface');
-  return <OfflineMapSurface ref={ref} {...mapProps} interactive={props.interactive ?? true} noNetwork={noNetwork} packs={packs} />;
+  return <MapSchemeContext.Provider value={scheme}>
+    <OfflineMapSurface ref={ref} {...mapProps} interactive={props.interactive ?? true} noNetwork={noNetwork} packs={packs} scheme={scheme} />
+  </MapSchemeContext.Provider>;
 });
 
 const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function NativeMapView(
   { attributionPlacement: _attributionPlacement, attributionBottomOffset: _attributionBottomOffset, scrollWheelZoomEnabled: _scrollWheelZoomEnabled, controlsAtTop: _controlsAtTop, interactive = true, ...props },
   ref
 ) {
+  const scheme = useContext(MapSchemeContext);
   useEffect(() => {
     void recordPreviewEvent(isPreviewMapBlocked ? 'map.blocked_missing_key' : 'map.opened');
   }, []);
@@ -116,8 +122,11 @@ const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function Nat
       </View>
     );
   }
-  // Google Maps stays light in both designs: the legacy renderer has no dark map.
-  return <MapView ref={ref} userInterfaceStyle={Platform.OS === 'android' ? 'light' : undefined} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props} onMapReady={(event) => {
+  // Apple Maps has its own dark map. The legacy Google renderer has none and gets Google's night style instead.
+  const schemeProps = Platform.OS === 'android'
+    ? { userInterfaceStyle: 'light', customMapStyle: scheme === 'dark' ? GOOGLE_NIGHT_MAP_STYLE : GOOGLE_DEFAULT_MAP_STYLE } as const
+    : { userInterfaceStyle: props.mapType === 'hybrid' ? undefined : scheme };
+  return <MapView ref={ref} {...schemeProps} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props} onMapReady={(event) => {
     void recordPreviewEvent('map.ready');
     props.onMapReady?.(event);
   }} />;
@@ -142,6 +151,7 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
   ref
 ) {
   const offlineMap = useOfflineMapRegistry();
+  const scheme = useContext(MapSchemeContext);
   const selected = selectedProp ?? props.accessibilityState?.selected ?? false;
   const innerRef = React.useRef<React.ComponentRef<typeof NativeMarker>>(null);
   const heldRef = React.useRef<React.ComponentRef<typeof NativeMarker>>(null);
@@ -177,7 +187,7 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
         {...props}
         // Recreate only the changed native marker to discard stale child snapshots
         // when returning from a bitmap to a custom group marker with tracking off.
-        key={selected ? 'selected' : 'normal'}
+        key={selected ? `selected-${scheme}` : 'normal'}
         ref={pinRef}
         style={appendOnly ? [props.style, appendOnlyMarkerStyle(contentHeight)] : props.style}
         accessibilityState={{ ...props.accessibilityState, selected }}
@@ -187,7 +197,7 @@ const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerP
         zIndex={selected ? SELECTED_MARKER_Z_INDEX : props.zIndex}>
         {selectedPin || showNotice ? <View collapsable={false} style={size}>
           {selectedPin && <Svg {...size} style={StyleSheet.absoluteFill} viewBox={`0 0 ${geometry.width} ${geometry.height}`}>
-            <Path d={geometry.pinPath} stroke={geometry.textColor} strokeWidth={6} />
+            <Path d={geometry.pinPath} stroke={geometry.outlineColors[scheme]} strokeWidth={6} />
           </Svg>}
           {props.image ? <Image onLoad={showBitmap} onError={showBitmap} source={props.image} style={size} /> :
             <View style={selectedPin && { alignSelf: 'center', marginTop: (size.height - geometry.outputHeight) / 2, transform: [{ scale: width / geometry.outputWidth }] }}>{props.children}</View>}
