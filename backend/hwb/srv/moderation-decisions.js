@@ -7,6 +7,7 @@
 const cds = require('@sap/cds');
 const { operator } = require('./legal-content');
 const { renderDecisionMail } = require('./moderation-mail');
+const { withRetry, startWorker, runAfterCommit } = require('./background-tasks');
 
 const DECISIONS = 'hwb.db.ModerationDecisions';
 const REASON_MIN = 20;
@@ -105,20 +106,7 @@ async function recordLift(req, { targetUser, reason }) {
   await recordDecision(req, { targetUser, measure: 'restriction_lifted', reason });
 }
 
-// Cloud Run may pause the CPU once the response is sent, so the request waits for the first
-// attempt, but not longer than ten seconds. `done` runs after the transaction is released.
-function deliverAfterCommit(req, id) {
-  let committed = false;
-  req.on('succeeded', () => { committed = true; });
-  req.on('done', async () => {
-    if (!committed) return;
-    let timer;
-    await Promise.race([processDeliveries({ id }).catch(logWorkerFailure),
-      new Promise(resolve => { timer = setTimeout(resolve, 10000); })]);
-    clearTimeout(timer);
-  });
-}
-const logWorkerFailure = () => console.error('[moderation-mail] Processing failed; retry scheduled.');
+const deliverAfterCommit = (req, id) => runAfterCommit(req, 'moderation-mail', () => processDeliveries({ id }));
 
 /** The verified address of the login behind a profile, or null. */
 async function verifiedAddress(db, userId) {
@@ -186,14 +174,14 @@ async function processDeliveries({ id, config = mailConfig(), lookup = verifiedA
     }
     if (!outcome.error) {
       result.sent += 1;
-      await db.run(UPDATE(DECISIONS).set({ deliveryStatus: 'sent', deliveryError: null, sentAt: new Date().toISOString(),
+      await withRetry(() => db.run(UPDATE(DECISIONS).set({ deliveryStatus: 'sent', deliveryError: null, sentAt: new Date().toISOString(),
         providerMessageId: outcome.id })
         // Also when the restriction was lifted meanwhile: the mail is out.
-        .where({ ...own, deliveryStatus: { in: ['pending', 'superseded'] } }));
+        .where({ ...own, deliveryStatus: { in: ['pending', 'superseded'] } })));
     } else {
       result.failed += 1;
-      await db.run(UPDATE(DECISIONS).set({ deliveryError: outcome.error,
-        ...(outcome.retry && !last ? {} : { deliveryStatus: 'failed' }) }).where(own));
+      await withRetry(() => db.run(UPDATE(DECISIONS).set({ deliveryError: outcome.error,
+        ...(outcome.retry && !last ? {} : { deliveryStatus: 'failed' }) }).where(own)));
     }
   }
   if (result.sent || result.failed) console.info('[moderation-mail]', JSON.stringify(result));
@@ -232,9 +220,7 @@ function registerModerationDecisions(service) {
 
 function startModerationMailWorker() {
   if (!mailConfig()) return;
-  const run = () => { void processDeliveries().catch(logWorkerFailure); };
-  run();
-  setInterval(run, 60000).unref();
+  startWorker('moderation-mail', () => processDeliveries(), 60000);
 }
 
 module.exports = { mailConfig, validReason, rejectReporterDetails, moderationEffect, recordDecision, recordLift, verifiedAddress, sendWithResend,
