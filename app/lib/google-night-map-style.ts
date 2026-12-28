@@ -4,7 +4,8 @@ import type { MapStyleElement } from 'react-native-maps';
 export const GOOGLE_NIGHT_MAP_BACKGROUND = '#263a3b';
 
 /**
- * The night style that Google publishes for the Maps SDK (© Google, Apache-2.0):
+ * The night style that Google publishes for the Maps SDK (© Google, Apache-2.0, see
+ * docs/licenses/Apache-2.0.txt):
  * https://developers.google.com/maps/documentation/android-sdk/styling
  *
  * The legacy Android renderer has no dark map of its own, but it applies such a style. It needs

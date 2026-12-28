@@ -14,9 +14,10 @@ import { OfflineLineEntry, OfflineMarkerEntry, useOfflineMapRegistry } from '@/c
 import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
 import { MapSchemeContext, useMapScheme } from '@/hooks/use-map-scheme';
 import { useSteadyConnectivity } from '@/lib/connectivity';
-import { GOOGLE_DEFAULT_MAP_STYLE, GOOGLE_NIGHT_MAP_BACKGROUND, GOOGLE_NIGHT_MAP_STYLE } from '@/lib/google-night-map-style';
+import { GOOGLE_NIGHT_MAP_BACKGROUND } from '@/lib/google-night-map-style';
 import { SELECTED_MARKER_Z_INDEX } from '@/lib/map-marker-selection';
 import { shownMapView, type MapViewChoice } from '@/lib/map-view-preference';
+import { nativeMapStyleProps } from '@/lib/native-map-style';
 import { useOfflineMaps } from '@/lib/offline-map-store';
 import { isPreviewMapBlocked, recordPreviewEvent } from '@/lib/preview-diagnostics';
 
@@ -131,10 +132,7 @@ const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function Nat
       </View>
     );
   }
-  // Apple Maps has its own dark map. The legacy Google renderer has none and gets Google's night style instead.
-  const schemeProps = Platform.OS === 'android'
-    ? { userInterfaceStyle: 'light', customMapStyle: scheme === 'dark' ? GOOGLE_NIGHT_MAP_STYLE : GOOGLE_DEFAULT_MAP_STYLE } as const
-    : { userInterfaceStyle: props.mapType === 'hybrid' ? undefined : scheme };
+  const schemeProps = Platform.OS === 'ios' && props.mapType === 'hybrid' ? undefined : nativeMapStyleProps(scheme);
   const map = <MapView ref={ref} {...schemeProps} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props}
     style={Platform.OS === 'android' ? StyleSheet.absoluteFill : props.style}
     onMapLoaded={(event) => {

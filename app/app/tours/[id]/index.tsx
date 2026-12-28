@@ -2634,7 +2634,7 @@ function TourEditor() {
                   accessibilityRole="progressbar"
                   accessibilityLabel="Route wird aktualisiert"
                   style={[styles.mapHint, mapScheme === 'dark' && styles.mapHintDark, styles.mapHintRow]}>
-                  <ActivityIndicator color={colors.buddy.primary} size="small" />
+                  <ActivityIndicator color={Themes[mapScheme].buddy.primary} size="small" />
                   <Text style={[styles.mapHintLabel, mapScheme === 'dark' && styles.mapHintLabelDark]}>Route wird aktualisiert …</Text>
                 </View>
               ) : null}
