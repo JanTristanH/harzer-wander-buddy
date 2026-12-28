@@ -104,7 +104,8 @@ export function routeStopAccessibilityLabel(
     .join(', ') + '. Öffnen';
 }
 
-function placeName(name: string) {
+/** Place name without the national park marker of its stamp. */
+export function placeName(name: string) {
   return name.trim().replace(/\s*\(NPH\)$/i, '').trim();
 }
 

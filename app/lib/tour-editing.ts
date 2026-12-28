@@ -1,3 +1,4 @@
+import { placeName } from '@/lib/tour-automation';
 import type { RouteCoordinate } from '@/lib/tour-route';
 
 /** Straight-line distance in kilometres. */
@@ -75,11 +76,63 @@ export function nearestStops<T extends RouteCoordinate & { ID: string }>(
     .slice(0, limit);
 }
 
-/** Name for a tour the user did not name; null while there is no route yet. */
-export function suggestTourName(stopIds: string[], names: string[]) {
-  if (stopIds.length < 2 || !names.length) return null;
-  const name = isRoundTrip(stopIds) || names.length < 2
-    ? `Runde bei ${names[0]}`
-    : `${names[0]} – ${names[names.length - 1]}`;
-  return name.slice(0, 120);
+export type TourStop = { ID: string; name: string; kind: string };
+
+const TOUR_NAME_LENGTH = 60;
+
+/** Many parking spots are only called "Parkplatz für 91, 114"; a few start with their town. */
+function parkingTown(name: string) {
+  const town = name.split(' -')[0].replace(/\s*\([^)]*\)?$/, '').trim();
+  return /\d|park|^start/i.test(town) ? '' : town;
+}
+
+/** Drops additions first, then whole words. */
+function shortenPlace(place: string, limit: number) {
+  if (place.length <= limit) return place;
+  const withoutAddition = place.split(',')[0].trim();
+  if (withoutAddition.length <= limit) return withoutAddition;
+  const cut = withoutAddition.slice(0, limit - 1);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${cut.slice(0, lastSpace > limit / 2 ? lastSpace : undefined).trimEnd()}…`;
+}
+
+/**
+ * Name for a tour the user did not name, built from the first and last stamp like the names of
+ * the tour automation. Null while no stop has a usable name.
+ */
+export function suggestTourName(stopIds: string[], stops: (TourStop | null)[]) {
+  const namesOf = (parking: boolean) => [...new Set(stops.flatMap((stop) => {
+    // Places without a name of their own carry their ID.
+    if (!stop || stop.name === stop.ID || (stop.kind === 'parking') !== parking) return [];
+    const name = parking ? parkingTown(stop.name) : placeName(stop.name).replace(/\s*\([^)]*\)$/, '').trim();
+    return name ? [name] : [];
+  }))];
+
+  const stamps = namesOf(false);
+  const places = stamps.length ? stamps : namesOf(true);
+  if (!places.length) return null;
+
+  const loop = isRoundTrip(stopIds);
+  if (places.length === 1) {
+    const prefix = loop ? 'Rundtour · ' : 'Tour · ';
+    return prefix + shortenPlace(places[0], TOUR_NAME_LENGTH - prefix.length);
+  }
+  const prefix = loop ? 'Rundtour · ' : '';
+  const first = places[0];
+  const last = places[places.length - 1];
+  const available = TOUR_NAME_LENGTH - prefix.length - 3;
+  const half = Math.floor(available / 2);
+  return `${prefix}${shortenPlace(first, Math.max(half, available - last.length))} – ${shortenPlace(last, Math.max(half, available - first.length))}`;
+}
+
+/**
+ * A parking spot added as the last stop is usually where the car stands, so it can be the
+ * start as well. Unknown first stops are not asked about.
+ */
+export function canOfferParkingAsStart(stops: ({ kind: string } | null)[], point: { kind: string }, index: number) {
+  return point.kind === 'parking' &&
+    stops.length > 0 &&
+    index === stops.length &&
+    stops[0] !== null &&
+    stops[0].kind !== 'parking';
 }
