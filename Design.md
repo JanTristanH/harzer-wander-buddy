@@ -133,6 +133,8 @@ Ein sichtbares Label über dem Feld beschreibt die Eingabe. Platzhalter zeigen e
 
 Das gesamte Element ist antippbar. Ungewählt: helle Fläche, neutraler 2-Pixel-Rand und gedämpftes Label. Gewählt: Salbeifläche, grüner Rand, kräftiges Label und ein weißes Häkchen auf einer grünen Kreisfläche. Auswahl zusätzlich über den zugänglichen Zustand mitteilen.
 
+Raster zum schnellen Tippen (z. B. „Nummern“ im Stempelheft) haben mindestens 48 hohe Kacheln und bei großer Schrift weniger Spalten. Meldungen wie „Rückgängig“ dürfen die Kacheln weder verschieben noch verdecken.
+
 Die Avatar-Auswahl bietet Bär, Fuchs, Luchs und „Kein Avatar“. Avatare sind 82 × 82, kreisförmig beschnitten. Die ausgewählte Vorschau ist im kompakten Screen 80 × 80; die größere Profilvorschau 142 × 142. „Kein Avatar“ ist eine reguläre Auswahl und entfernt ein vorhandenes Profilbild. Ein eigenes Foto bleibt als sekundäre Aktion verfügbar.
 
 ### Illustrationen und Icons
