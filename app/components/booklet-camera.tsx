@@ -81,7 +81,8 @@ export function BookletCamera({ photos, onPhoto, onRemoveLast, onClose }: {
   const [space, setSpace] = useState({ width: 0, height: 0 });
   // Photos from before can only be removed in the list behind the camera.
   const [before] = useState(photos.length);
-  const pending = useRef<Promise<void> | null>(null);
+  // Tells whether the photo being taken arrived.
+  const pending = useRef<Promise<boolean> | null>(null);
   const lastTap = useRef(-Infinity);
   const closing = useRef(false);
 
@@ -105,15 +106,21 @@ export function BookletCamera({ photos, onPhoto, onRemoveLast, onClose }: {
     setBusy(true);
     setMessage('');
     void triggerHaptic('selectionChange');
+    // The camera never answers if it is taken away at the wrong moment, e.g. by a call.
+    let late = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { late = true; reject(new Error('Timeout')); }, pictureTimeout);
+    });
     const photo = takePhoto(camera.current).then(result => {
+      // Already reported as failed, so the page may have been photographed again.
+      if (late) return deleteCameraPhoto(result.uri);
       onPhoto(result);
       announce(`Foto ${photos.length + 1} aufgenommen`);
     });
-    // The camera never answers if it is taken away at the wrong moment, e.g. by a call.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<void>((_, reject) => { timer = setTimeout(() => reject(new Error('Timeout')), pictureTimeout); });
-    pending.current = Promise.race([photo, timeout]).catch(() => {
+    pending.current = Promise.race([photo, timeout]).then(() => true, () => {
       setMessage('Das Foto wurde nicht aufgenommen. Versuche es noch einmal.');
+      return false;
     }).finally(() => {
       clearTimeout(timer);
       pending.current = null;
@@ -121,12 +128,12 @@ export function BookletCamera({ photos, onPhoto, onRemoveLast, onClose }: {
     });
   }
 
-  // A photo that is still being saved belongs to the others.
+  // Waits for a photo that is still being saved. If it fails, the camera stays open to take it again.
   async function close(next?: 'camera' | 'gallery') {
     if (closing.current) return;
     closing.current = true;
-    await pending.current;
-    onClose(next);
+    if (await pending.current === false) closing.current = false;
+    else onClose(next);
   }
 
   const landscape = window.width > window.height;
@@ -153,13 +160,25 @@ export function BookletCamera({ photos, onPhoto, onRemoveLast, onClose }: {
   </View>;
 
   const thumbs = photos.length ? <ScrollView ref={strip} horizontal={!landscape} style={landscape ? styles.column : styles.strip}
-    contentContainerStyle={styles.thumbs} showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false}
+    contentContainerStyle={[styles.thumbs, landscape && styles.wrap]} showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false}
     onContentSizeChange={() => strip.current?.scrollToEnd({ animated: !reduced })}>
     {photos.map((photo, i) => <Image key={photo.uri} accessible accessibilityRole="image" accessibilityLabel={`Foto ${i + 1}`}
       source={{ uri: photo.uri }} resizeMethod="resize" style={styles.thumb} />)}
-  </ScrollView> : <View style={landscape ? styles.column : styles.strip}>
+  </ScrollView> : <View style={landscape ? styles.column : [styles.strip, styles.middle]}>
     <Text maxFontSizeMultiplier={1.4} style={styles.hint}>Eine Seite im Hochformat, eine Doppelseite im Querformat. Fülle das Bild möglichst gerade aus.</Text>
   </View>;
+
+  const remove = <Pressable accessibilityRole="button" accessibilityLabel="Letztes Foto löschen" accessibilityState={{ disabled: !removable }}
+    disabled={!removable} onPress={onRemoveLast} hitSlop={8} style={[styles.round, !removable && styles.disabled]}>
+    <Feather name="trash-2" size={22} color="#F5F3EE" />
+  </Pressable>;
+  const shutter = <Pressable accessibilityRole="button" accessibilityLabel="Foto aufnehmen" accessibilityState={{ disabled: state !== 'ready', busy }}
+    disabled={state !== 'ready'} onPress={shoot} style={[styles.shutter, state !== 'ready' && styles.disabled]}>
+    {({ pressed }) => <View style={[styles.shutterInner, (pressed || busy) && styles.shutterPressed]} />}
+  </Pressable>;
+  const done = <MotionButton accessibilityRole="button" onPress={() => { void close(); }} style={styles.done}>
+    <Text maxFontSizeMultiplier={1.4} style={styles.doneLabel}>Fertig</Text>
+  </MotionButton>;
 
   return <Modal visible onRequestClose={() => { void close(); }} animationType={reduced ? 'none' : 'fade'}>
     <StatusBar style="light" />
@@ -176,23 +195,14 @@ export function BookletCamera({ photos, onPhoto, onRemoveLast, onClose }: {
         </>}
         {!!message && <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.4} style={styles.message}>{message}</Text>}
         {thumbs}
-        <View style={[styles.controls, landscape && styles.stacked]}>
-          <View style={!landscape && styles.edge}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Letztes Foto löschen" accessibilityState={{ disabled: !removable }}
-              disabled={!removable} onPress={onRemoveLast} hitSlop={8} style={[styles.round, !removable && styles.disabled]}>
-              <Feather name="trash-2" size={22} color="#F5F3EE" />
-            </Pressable>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Foto aufnehmen" accessibilityState={{ disabled: state !== 'ready', busy }}
-            disabled={state !== 'ready'} onPress={shoot} style={[styles.shutter, state !== 'ready' && styles.disabled]}>
-            {({ pressed }) => <View style={[styles.shutterInner, (pressed || busy) && styles.shutterPressed]} />}
-          </Pressable>
-          <View style={!landscape && [styles.edge, styles.end]}>
-            <MotionButton accessibilityRole="button" onPress={() => { void close(); }} style={styles.done}>
-              <Text maxFontSizeMultiplier={1.4} style={styles.doneLabel}>Fertig</Text>
-            </MotionButton>
-          </View>
-        </View>
+        {landscape ? <>
+          <View style={styles.middleRow}>{shutter}</View>
+          <View style={styles.pair}>{remove}{done}</View>
+        </> : <View style={styles.controls}>
+          <View style={styles.edge}>{remove}</View>
+          {shutter}
+          <View style={[styles.edge, styles.end]}>{done}</View>
+        </View>}
       </View>
     </SafeAreaView>
   </Modal>;
@@ -212,19 +222,22 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#101813' },
   row: { flexDirection: 'row' },
   bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 16, paddingVertical: 8 },
-  side: { width: 148, padding: 12, gap: 10 },
+  side: { width: 184, padding: 12, gap: 10 },
   space: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   copy: { color: '#F5F3EE', fontSize: 16, lineHeight: 23, textAlign: 'center', maxWidth: 420 },
   count: { color: '#F5F3EE', fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
   message: { color: '#FFD9CF', fontSize: 14, lineHeight: 20, textAlign: 'center', paddingHorizontal: 16, paddingTop: 8 },
-  strip: { height: 72, flexGrow: 0, justifyContent: 'center' },
+  strip: { height: 72, flexGrow: 0 },
+  middle: { justifyContent: 'center' },
   column: { flex: 1 },
   thumbs: { gap: 8, paddingHorizontal: 16, paddingVertical: 8, alignItems: 'center' },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 0 },
   thumb: { width: 56, height: 56, borderRadius: 8, backgroundColor: '#2A352E' },
-  hint: { color: '#D5DCD2', fontSize: 14, lineHeight: 20, textAlign: 'center', paddingHorizontal: 16 },
+  hint: { color: '#D5DCD2', fontSize: 14, lineHeight: 20, textAlign: 'center', paddingHorizontal: 12 },
   controls: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12 },
-  stacked: { flexDirection: 'column', gap: 12, paddingHorizontal: 0, paddingBottom: 0 },
+  middleRow: { alignItems: 'center' },
+  pair: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   edge: { flex: 1, alignItems: 'flex-start' },
   end: { alignItems: 'flex-end' },
   round: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#2A352E' },

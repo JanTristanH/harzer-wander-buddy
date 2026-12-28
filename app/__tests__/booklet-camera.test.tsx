@@ -12,7 +12,7 @@ const mockDeleted: string[] = [];
 jest.mock('expo-camera', () => {
   const { Component } = jest.requireActual<typeof import('react')>('react');
   return {
-    CameraView: class extends Component<typeof mockCamera> {
+    CameraView: class CameraView extends Component<typeof mockCamera> {
       takePictureAsync = () => mockTake();
       render() { mockCamera = this.props; return null; }
     },
@@ -133,6 +133,19 @@ test('reports a failed photo and takes the next one', async () => {
   expect(await screen.findByText(/nicht aufgenommen/)).toBeTruthy();
   await shoot(photo('a'));
   expect(screen.queryByText(/nicht aufgenommen/)).toBeNull();
+});
+
+test('stays open if the last photo fails while closing', async () => {
+  let fail = () => {};
+  mockTake.mockReturnValue(new Promise((_, reject) => { fail = () => reject(new Error('Camera is closed')); }));
+  await render(<BookletScanner onClose={jest.fn()} />);
+  await openCamera();
+  await fireEvent.press(shutter());
+  await fireEvent.press(screen.getByText('Fertig'));
+  await act(async () => fail());
+  expect(await screen.findByText(/nicht aufgenommen/)).toBeTruthy();
+  await fireEvent.press(screen.getByText('Fertig'));
+  await waitFor(() => expect(screen.queryByLabelText('Foto aufnehmen')).toBeNull());
 });
 
 test('removes only the last photos taken now, with their files', async () => {
