@@ -105,7 +105,7 @@ Im angemeldeten Onboarding liegt die Primäraktion durchgehend im unteren Aktion
 
 | Schritt | Primäraktion unten | Zusätzliche Aktion |
 | --- | --- | --- |
-| 1 · Willkommen | Los geht’s | — |
+| 1 · Willkommen | Beispielrunde ansehen | Beispielrunde überspringen bzw. Ohne Konto stöbern · sekundär; Auswahl des Designs im Inhalt |
 | 2 · Name | Weiter | — |
 | 3 · Avatar | Weiter | Eigenes Foto hochladen · sekundär |
 | 4 · Standort | Ohne Standort weiter / Weiter | Standort aktivieren / erneut anfragen · sekundär |
@@ -171,7 +171,9 @@ Langfristig können gemeinsame Farben, Abstände, Typografiestile und Buttonvari
 
 ## Dunkles Design
 
-Im Profil unter „Einstellungen“ gibt es die Auswahl „System“, „Hell“ und „Dunkel“. Vorgabe ist „Hell“.
+Im Profil unter „Einstellungen“ gibt es die Auswahl „System“, „Hell“ und „Dunkel“, für Gäste direkt im gesperrten Profil. Vorgabe ist „Hell“.
+
+Das Onboarding bietet dieselbe Auswahl im Willkommensschritt als drei Kacheln mit kleiner Vorschau an („Hell“, „Dunkel“, „Wie das Gerät“, `AppearanceTiles`). Antippen wirkt sofort. Wer nichts antippt, behält die Vorgabe oder die frühere Wahl. Ab 1,4-facher Schriftgröße stehen die Kacheln untereinander.
 
 - Farben stehen als Rollen in `app/constants/theme.ts`, jeweils mit hellem und dunklem Wert. Komponenten lesen sie über `themedStyles((colors) => …)` für Stile und `useTheme()` für Icons und Verläufe (`app/hooks/use-theme.ts`). `AppColors` und `BuddyColors` nicht direkt verwenden: Sie bleiben immer hell.
 - Ältere helle Einzelwerte haben ihre dunkle Entsprechung in `app/constants/dark-colors.ts`, getrennt nach Verwendung: `colors.ink()` für Text und Icons, `colors.fill()` für Flächen, `colors.line()` für Linien. Für Neues zuerst die Rollen in `colors.buddy` nehmen.

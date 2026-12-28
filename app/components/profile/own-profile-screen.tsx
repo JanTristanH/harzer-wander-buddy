@@ -3,7 +3,7 @@ import { BookletScanner } from '@/components/booklet-scanner';
 import { useIsFocused, useScrollToTop } from 'expo-router/react-navigation';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
-import { Platform, View, type ScrollViewInstance } from 'react-native';
+import { Platform, Text, View, type ScrollViewInstance } from 'react-native';
 
 import { LegalLinks } from '@/components/legal-links';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
@@ -13,7 +13,8 @@ import {
   ProfileView,
   type ProfileViewModel,
 } from '@/components/profile-view';
-import { BuddyBackdrop, useBuddyBack } from '@/components/page-shell';
+import { AppearanceSettings } from '@/components/profile/appearance-settings';
+import { BuddyBackdrop, PageCard, useBuddyBack } from '@/components/page-shell';
 import { themedStyles } from '@/hooks/use-theme';
 import { useAdminAccess, useAuth, useIdTokenClaims } from '@/lib/auth';
 import {
@@ -274,7 +275,14 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
       <SignInRequiredScreen
         body="Melde dich an, um deinen Fortschritt, deine Besuche und deine Freunde zu sehen."
         fallbackHref="/(tabs)/tours"
-        footer={<LegalLinks />}
+        // Guests choose the design in the onboarding too and have to be able to change it.
+        footer={<>
+          <PageCard style={styles.guestDesign}>
+            <Text style={styles.guestDesignTitle}>Design</Text>
+            <AppearanceSettings />
+          </PageCard>
+          <LegalLinks />
+        </>}
         onSignIn={() => router.push('/login' as never)}
         showBack={showBack}
         title="Profil ist mit Konto verfügbar"
@@ -301,5 +309,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
 
 const useStyles = themedStyles((colors) => ({
   stateWrap: { flex: 1, backgroundColor: colors.app.background },
+  guestDesign: { width: '100%', maxWidth: 420, marginTop: 8 },
+  guestDesignTitle: { color: colors.buddy.cardTitle, fontSize: 16, lineHeight: 20, fontWeight: '700' },
   legalWrap: { paddingHorizontal: 24, paddingBottom: 100 },
 }));

@@ -2,11 +2,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Appearance } from 'react-native';
 
-import { AppearanceSettings } from '@/components/profile/appearance-settings';
+import { AppearanceSettings, AppearanceTiles } from '@/components/profile/appearance-settings';
 import { ThemeContext, useChosenTheme } from '@/hooks/use-theme';
+import { setAppearancePreference } from '@/lib/appearance-preference';
 
 function Settings() {
   return <ThemeContext.Provider value={useChosenTheme()}><AppearanceSettings /></ThemeContext.Provider>;
+}
+function Tiles() {
+  return <ThemeContext.Provider value={useChosenTheme()}><AppearanceTiles /></ThemeContext.Provider>;
 }
 const checked = (name: string) => screen.getByRole('radio', { name }).props.accessibilityState.checked;
 
@@ -26,4 +30,22 @@ test('offers light by default, applies a choice to native parts and keeps it', a
   await view.unmount();
   await render(<Settings />);
   expect(checked('System')).toBe(true);
+});
+
+test('the onboarding tiles show an earlier choice, store only a tap and report a failed one', async () => {
+  await setAppearancePreference('system');
+  jest.mocked(AsyncStorage.setItem).mockClear();
+  await render(<Tiles />);
+  expect(screen.getByLabelText('Wie soll die App aussehen?')).toBeTruthy();
+  expect(checked('Wie das Gerät')).toBe(true);
+  expect(AsyncStorage.setItem).not.toHaveBeenCalled();
+
+  await fireEvent.press(screen.getByRole('radio', { name: 'Hell' }));
+  await waitFor(() => expect(checked('Hell')).toBe(true));
+  expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('@hwb:appearance', 'light');
+
+  jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('full'));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Dunkel' }));
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(checked('Hell')).toBe(true);
 });
