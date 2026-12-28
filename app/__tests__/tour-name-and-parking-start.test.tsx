@@ -185,12 +185,12 @@ test('taking the suggestion fills in the name and saves it', async () => {
 
   expect(screen.getByLabelText('Tourname').props.value).toBe('Brocken – Torfhaus');
   expect(screen.queryByLabelText(/^Namensvorschlag/)).toBeNull();
-  await fireEvent.press(screen.getByLabelText('Fertig'));
+  // Saved at once: going back right away must not lose it.
   expect(saveName).toHaveBeenCalledWith({ name: 'Brocken – Torfhaus' });
 });
 
 test('a new tour without a name is finished with the visible suggestion, a typed name wins', async () => {
-  const saveName = jest.fn(() => Promise.resolve(null));
+  const saveName = jest.fn((_: { name: string }) => Promise.resolve(null));
   mockNameMutation = { ...mockIdleMutation, mutateAsync: saveName };
   markNewTourDraft('tour-1');
   const view = await renderScreen();
@@ -201,10 +201,11 @@ test('a new tour without a name is finished with the visible suggestion, a typed
   saveName.mockClear();
   markNewTourDraft('tour-1');
   await renderScreen();
-  await fireEvent.changeText(await screen.findByLabelText('Tourname'), 'Neue Tour');
-  expect(screen.queryByLabelText(/^Namensvorschlag/)).toBeNull();
+  await fireEvent.changeText(await screen.findByLabelText('Tourname'), 'Meine Runde');
+  await add('3 • Achtermann');
+  expect(screen.getByLabelText('Tourname').props.value).toBe('Meine Runde');
   await fireEvent.press(screen.getByLabelText('Fertig'));
-  expect(saveName).not.toHaveBeenCalled();
+  expect(saveName.mock.calls).toEqual([[{ name: 'Meine Runde' }]]);
 });
 
 test('a parking spot at the end can become the start, and undo takes back one step each', async () => {

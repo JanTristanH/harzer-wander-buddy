@@ -2266,14 +2266,14 @@ function TourEditor() {
     renameDebounceTimeoutRef.current = null;
   }, []);
 
-  const handleSubmitRename = useCallback(async (options?: { silent?: boolean }) => {
+  const handleSubmitRename = useCallback(async (options?: { silent?: boolean; name?: string }) => {
     clearRenameDebounce();
 
     if (editingBlocked || updateTourNameMutation.isPending || !data) {
       return;
     }
 
-    const normalizedName = tourNameDraft.trim();
+    const normalizedName = (options?.name ?? tourNameDraft).trim();
     if (!normalizedName) {
       if (options?.silent) {
         setTourNameDraft(editableTourName(data.tour.name));
@@ -2740,7 +2740,11 @@ function TourEditor() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Namensvorschlag „${suggestedTourName}“ übernehmen`}
-                    onPress={() => handleTourNameChange(suggestedTourName)}
+                    onPress={() => {
+                      handleTourNameChange(suggestedTourName);
+                      // The field may not be focused, so leaving would not save it by blurring.
+                      void handleSubmitRename({ name: suggestedTourName });
+                    }}
                     // Leaving a cleared field restores its name, which would remove this button before the click.
                     {...(Platform.OS === 'web' ? { onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault() } : {})}
                     style={({ pressed }) => [styles.takeName, pressed && styles.pressed]}>
