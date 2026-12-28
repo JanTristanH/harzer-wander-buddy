@@ -83,6 +83,7 @@
             "min": 0,
             "max": 10,
             "fifo": true,
+            "testOnBorrow": true,
             "evictionRunIntervalMillis": 5000,
             "idleTimeoutMillis": 30000
           }

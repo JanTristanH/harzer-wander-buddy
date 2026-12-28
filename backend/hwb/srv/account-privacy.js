@@ -2,6 +2,7 @@ const cds = require('@sap/cds');
 const { createHash } = require('node:crypto');
 const { default: fetch } = require('node-fetch');
 const { buffer } = require('node:stream/consumers');
+const { failureKind, withRetry, startWorker, runAfterCommit } = require('./background-tasks');
 const subjectHash = id => createHash('sha256').update(id).digest('hex');
 
 async function isAccountDeleted(id, tx) {
@@ -95,8 +96,10 @@ function legacyDeletionConfigured() {
     process.env.AUTH0_MANAGEMENT_CLIENT_ID && process.env.AUTH0_MANAGEMENT_CLIENT_SECRET);
 }
 
+const deletionError = (code, message) => Object.assign(new Error(message), { code });
+
 async function deleteAuth0Identity(id) {
-  if (!legacyDeletionConfigured()) throw new Error('Auth0 account deletion is not configured');
+  if (!legacyDeletionConfigured()) throw deletionError('NOT_CONFIGURED', 'Auth0 account deletion is not configured');
   const issuer = new URL(process.env.ISSUER_BASE_URL).origin;
   const tokenResponse = await fetch(`${issuer}/oauth/token`, {
     method: 'POST', signal: AbortSignal.timeout(15000), headers: { 'Content-Type': 'application/json' },
@@ -105,13 +108,13 @@ async function deleteAuth0Identity(id) {
       client_secret: process.env.AUTH0_MANAGEMENT_CLIENT_SECRET,
       audience: `${issuer}/api/v2/`, scope: 'delete:users' })
   });
-  if (!tokenResponse.ok) throw new Error(`Auth0 management authentication failed (${tokenResponse.status})`);
+  if (!tokenResponse.ok) throw deletionError('PROVIDER_ERROR', `Auth0 management authentication failed (${tokenResponse.status})`);
   const { access_token } = await tokenResponse.json();
-  if (!access_token) throw new Error('Auth0 management token missing');
+  if (!access_token) throw deletionError('PROVIDER_ERROR', 'Auth0 management token missing');
   const response = await fetch(`${issuer}/api/v2/users/${encodeURIComponent(id)}`, {
     method: 'DELETE', signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${access_token}` }
   });
-  if (!response.ok && response.status !== 404) throw new Error(`Auth0 deletion failed (${response.status})`);
+  if (!response.ok && response.status !== 404) throw deletionError('PROVIDER_ERROR', `Auth0 deletion failed (${response.status})`);
 }
 
 function deletionConfigured() {
@@ -122,10 +125,10 @@ function deletionConfigured() {
   } catch { return false; }
 }
 async function deleteSupabaseIdentity(id) {
-  if (!deletionConfigured() || !require('./supabase-auth').UUID.test(id)) throw new Error('Supabase deletion not configured');
+  if (!deletionConfigured() || !require('./supabase-auth').UUID.test(id)) throw deletionError('NOT_CONFIGURED', 'Supabase deletion not configured');
   // Hard delete removes refresh sessions. Strict backend auth.sessions checks also reject existing JWTs.
   const { error } = await require('./supabase-auth').adminClient().auth.admin.deleteUser(id, false);
-  if (error && error.status !== 404) throw new Error('Supabase deletion pending');
+  if (error && error.status !== 404) throw deletionError('PROVIDER_ERROR', 'Supabase deletion pending');
 }
 async function deleteProviderIdentity(id, provider) {
   if (provider === 'supabase') return deleteSupabaseIdentity(id);
@@ -166,51 +169,58 @@ async function deleteExpiredReports(db, now = new Date()) {
   return deleted;
 }
 
-let processing = false;
-async function processAccountDeletions(deleteIdentity = deleteProviderIdentity) {
-  if (processing) return { skipped: true, processed: 0, failed: 0, remaining: null };
-  processing = true;
-  try {
-    const db = await cds.connect.to('db');
-    const { SELECT, UPDATE, DELETE } = cds.ql;
-    // Enforce physical cache expiry even without another search, an empty
-    // deletion queue, or a failing identity provider. Undated entries are unusable.
-    await db.run(DELETE.from('hwb.db.PlaceSearchCache')
-      .where('expiresAt <=', new Date().toISOString()).or('expiresAt is null'));
-    // Retry the least recently attempted entries first. Persistent failures must
-    // not monopolize every batch. Existing rows need no timestamp backfill.
-    const pending = await db.run(SELECT.from('hwb.db.AccountDeletions')
-      .where('pendingSubject is not null')
-      .orderBy`coalesce(lastAttemptAt, requestedAt) asc, subjectHash asc`.limit(20));
-    let failed = 0;
-    for (const entry of pending) {
-      try {
-        await db.run(UPDATE('hwb.db.AccountDeletions')
-          .set({ lastAttemptAt: new Date().toISOString() }).where({ subjectHash: entry.subjectHash }));
-        await deleteIdentity(entry.pendingSubject, entry.provider);
-        await db.run(UPDATE('hwb.db.AccountDeletions').set({ pendingSubject: null,
-          completedAt: new Date().toISOString() }).where({ subjectHash: entry.subjectHash }));
-      } catch {
-        failed += 1;
-        // No subject, profile, token or provider response is written to logs.
-        console.error('[account-deletion] Identity deletion pending; retry scheduled.');
-      }
+// An entry stays reserved for one attempt this long, also if that attempt fails or its instance dies.
+const CLAIM_MS = 120000;
+/**
+ * Deletes the logins of erased accounts. Several instances may run this at the same time: every attempt is
+ * claimed atomically. An entry leaves the queue only after the provider confirmed the deletion or no longer
+ * knows the login, so a run may stop anywhere and be repeated.
+ */
+async function processAccountDeletions(deleteIdentity = deleteProviderIdentity, clock = Date.now) {
+  const db = await cds.connect.to('db');
+  const { SELECT, UPDATE, DELETE } = cds.ql;
+  // Enforce physical cache expiry even without another search, an empty
+  // deletion queue, or a failing identity provider. Undated entries are unusable.
+  await db.run(DELETE.from('hwb.db.PlaceSearchCache')
+    .where('expiresAt <=', new Date().toISOString()).or('expiresAt is null'));
+  // Retry the least recently attempted entries first. Persistent failures must
+  // not monopolize every batch. Existing rows need no timestamp backfill.
+  const claimable = () => ['pendingSubject is not null and (lastAttemptAt is null or lastAttemptAt <=',
+    new Date(clock() - CLAIM_MS).toISOString(), ')'];
+  const pending = await db.run(SELECT.from('hwb.db.AccountDeletions')
+    .where(...claimable())
+    .orderBy`coalesce(lastAttemptAt, requestedAt) asc, subjectHash asc`.limit(20));
+  let processed = 0, failed = 0;
+  for (const entry of pending) {
+    const claimed = await db.run(UPDATE('hwb.db.AccountDeletions')
+      .set({ lastAttemptAt: new Date(clock()).toISOString() })
+      .where({ subjectHash: entry.subjectHash }).and(...claimable()));
+    if (!claimed) continue;
+    try {
+      await deleteIdentity(entry.pendingSubject, entry.provider);
+      await withRetry(() => db.run(UPDATE('hwb.db.AccountDeletions').set({ pendingSubject: null,
+        completedAt: new Date().toISOString() }).where({ subjectHash: entry.subjectHash })));
+      processed += 1;
+    } catch (error) {
+      failed += 1;
+      // No subject, profile, token or provider response is written to logs.
+      console.error(`[account-deletion] Identity deletion pending (${failureKind(error)}); retry scheduled.`);
     }
-    await db.run(DELETE.from('hwb.db.RouteCalculationRequest').where('createdAt <',
-      new Date(Date.now() - 86400000).toISOString()));
-    // Supabase access token age is limited to one hour and sessions are checked online.
-    // Keep replay protection 30 days AFTER completion; never expire pending jobs.
-    await db.run(DELETE.from('hwb.db.AccountDeletions').where('completedAt <',
-      new Date(Date.now() - 30 * 86400000).toISOString()));
-    const revoked = await db.run(SELECT.from('hwb.db.AuthIdentities').where('revokedAt <',
-      new Date(Date.now() - 30 * 86400000).toISOString()));
-    for (const link of revoked) {
-      if (!await isAccountDeleted(link.internalId)) await db.run(DELETE.from('hwb.db.AuthIdentities').where({ subject: link.subject }));
-    }
-    const remaining = await db.run(SELECT.one.from('hwb.db.AccountDeletions')
-      .columns('count(*) as total').where('pendingSubject is not null'));
-    return { processed: pending.length - failed, failed, remaining: Number(remaining?.total || 0) };
-  } finally { processing = false; }
+  }
+  await db.run(DELETE.from('hwb.db.RouteCalculationRequest').where('createdAt <',
+    new Date(Date.now() - 86400000).toISOString()));
+  // Supabase access token age is limited to one hour and sessions are checked online.
+  // Keep replay protection 30 days AFTER completion; never expire pending jobs.
+  await db.run(DELETE.from('hwb.db.AccountDeletions').where('completedAt <',
+    new Date(Date.now() - 30 * 86400000).toISOString()));
+  const revoked = await db.run(SELECT.from('hwb.db.AuthIdentities').where('revokedAt <',
+    new Date(Date.now() - 30 * 86400000).toISOString()));
+  for (const link of revoked) {
+    if (!await isAccountDeleted(link.internalId)) await db.run(DELETE.from('hwb.db.AuthIdentities').where({ subject: link.subject }));
+  }
+  const remaining = await db.run(SELECT.one.from('hwb.db.AccountDeletions')
+    .columns('count(*) as total').where('pendingSubject is not null'));
+  return { processed, failed, remaining: Number(remaining?.total || 0) };
 }
 
 function registerAccountPrivacy(service) {
@@ -236,25 +246,14 @@ function registerAccountPrivacy(service) {
     require('./image-cache').invalidateImageCachesAfterCommit(req);
     const { clearExternalUserCaches } = require('./auth-utils');
     clearExternalUserCaches(req.user.id);
-    req.on('succeeded', () => { void processAccountDeletions().catch(() => {
-      console.error('[account-deletion] Queue processing failed; retry scheduled.');
-    }); });
+    runAfterCommit(req, 'account-deletion', () => processAccountDeletions());
     return externalIdentity ? 'Deine App-Daten wurden gelöscht. Die Löschung des Anmeldekontos wird verarbeitet.' : 'Deine App-Daten wurden gelöscht.';
   });
 }
 
 function startAccountDeletionWorker() {
-  const run = () => { void processAccountDeletions().catch(() => {
-    console.error('[account-deletion] Queue processing failed; retry scheduled.');
-  }); };
-  run();
-  const interval = setInterval(run, 60000);
-  interval.unref();
-  const purgeReports = () => { void cds.connect.to('db').then(db => deleteExpiredReports(db)).catch(() => {
-    console.error('[report-retention] Deletion failed; retry scheduled.');
-  }); };
-  purgeReports();
-  setInterval(purgeReports, 3600000).unref();
+  startWorker('account-deletion', () => processAccountDeletions(), 60000);
+  startWorker('report-retention', async () => deleteExpiredReports(await cds.connect.to('db')), 3600000);
 }
 module.exports = { subjectHash, isAccountDeleted, collectMyData, eraseMyData,
   deletionConfigured, legacyDeletionConfigured, deleteAuth0Identity, deleteSupabaseIdentity, deleteProviderIdentity, deleteExpiredReports, processAccountDeletions, registerAccountPrivacy, startAccountDeletionWorker };
