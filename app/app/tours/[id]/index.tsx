@@ -12,7 +12,7 @@ import TourScreen from '@/components/tour-screen';
 import { TourSheet, type TourSheetRef } from '@/components/tour-sheet';
 import { TourStopRow } from '@/components/tour-stop-row';
 import { formatRouteOrder } from '@/lib/tour-automation';
-import { insertStop, isRoundTrip, nearestStops, planTourInsertion, straightLineKm, suggestTourName } from '@/lib/tour-editing';
+import { canOfferParkingAsStart, insertStop, isRoundTrip, nearestStops, planTourInsertion, straightLineKm, suggestTourName } from '@/lib/tour-editing';
 import { formatDistance, formatDuration, formatRouteLeg } from '@/lib/tour-leg-format';
 import { formatTourElevation } from '@/lib/tour-elevation';
 import { buildGoogleMapsDirectionsUrl } from '@/lib/tour-links';
@@ -797,6 +797,11 @@ function resolveMapItemImageSource(
   return buildAuthenticatedImageSource(imageUrl, accessToken, { width: 128 });
 }
 
+/** The default name counts as no name, so the field stays free for a suggestion. */
+function editableTourName(name = '') {
+  return name === NEW_TOUR_DEFAULT_NAME ? '' : name;
+}
+
 function TourEditor() {
   const colors = useTheme();
   const styles = useStyles();
@@ -859,6 +864,8 @@ function TourEditor() {
   const [tourNameDraft, setTourNameDraft] = useState('');
   const [tracksOverlayViewChanges, setTracksOverlayViewChanges] = useState(true);
   // Earlier stop lists of this editing session, newest last, with what changed them.
+  // Parking spots this editing session already offered as the start.
+  const offeredParkingStartsRef = useRef(new Set<string>());
   const [undoStack, setUndoStack] = useState<{ poiIds: string[]; label: string }[]>([]);
   const lastChange = undoStack[undoStack.length - 1];
 
@@ -962,7 +969,7 @@ function TourEditor() {
       return;
     }
 
-    setTourNameDraft(data.tour.name);
+    setTourNameDraft(editableTourName(data.tour.name));
   }, [data, isEditMode]);
 
   const allMapItems = useMemo<TourMapItem[]>(() => {
@@ -1229,6 +1236,7 @@ function TourEditor() {
     [draftPoiIds, mapItemById]
   );
   const isLoop = isRoundTrip(draftPoiIds);
+  const suggestedTourName = useMemo(() => suggestTourName(draftPoiIds, draftCoordinates), [draftCoordinates, draftPoiIds]);
   // Continue from the last stop; a round trip continues before its return.
   const lastDraftStop = draftCoordinates[draftCoordinates.length - (isLoop ? 2 : 1)] ?? null;
   const isEmptyDraft = draftPoiIds.length === 0;
@@ -1280,10 +1288,11 @@ function TourEditor() {
     }
 
     setDraftPoiIds(lastPersistedPoiIds);
-    setTourNameDraft(data?.tour.name ?? '');
+    setTourNameDraft(editableTourName(data?.tour.name));
     setLastSaveErrorCode(null);
     setRouteSaveError(null);
     setSaveStatus('idle');
+    offeredParkingStartsRef.current.clear();
     setIsEditMode(true);
   }, [canEnterEditMode, canPerformWrites, data?.tour.name, isEditMode, lastPersistedPoiIds]);
   useEffect(() => {
@@ -1317,7 +1326,7 @@ function TourEditor() {
     router.setParams({ edit: '0' });
     clearNewTourDraft(tourId);
     setIsUnfinishedNewTour(false);
-    setTourNameDraft(data?.tour.name ?? '');
+    setTourNameDraft(editableTourName(data?.tour.name));
     setRouteSaveError(null);
     setLastSaveErrorCode(null);
     setIsEditMode(false);
@@ -2057,10 +2066,8 @@ function TourEditor() {
       renameDebounceTimeoutRef.current = null;
     }
     const typedName = tourNameDraft.trim();
-    const isUnnamed = isUnfinishedNewTour && ['', NEW_TOUR_DEFAULT_NAME].includes(typedName);
-    const name = isUnnamed
-      ? suggestTourName(draftPoiIds, draftCoordinates.flatMap((item) => item && item.kind !== 'parking' ? [item.name] : []))
-      : typedName;
+    const isUnnamed = isUnfinishedNewTour && !typedName && data.tour.name === NEW_TOUR_DEFAULT_NAME;
+    const name = isUnnamed ? suggestedTourName : typedName;
     if (name && name !== data.tour.name) {
       try {
         await updateTourNameMutateAsync({ name });
@@ -2079,13 +2086,13 @@ function TourEditor() {
   }, [
     canPerformWrites,
     data,
-    draftCoordinates,
     draftPoiIds,
     exitEditMode,
     hasPendingChanges,
     isEditMode,
     isUnfinishedNewTour,
     performSave,
+    suggestedTourName,
     tourNameDraft,
     updateTourNameMutateAsync,
   ]);
@@ -2117,11 +2124,27 @@ function TourEditor() {
   const addStop = useCallback((item: TourMapItem, index?: number) => {
     if (editingBlocked) return;
     const target = index ?? planTourInsertion(draftPoiIds, draftCoordinates, item).index;
-    changeStops(insertStop(draftPoiIds, target, item.ID), `${item.name} hinzugefügt`);
+    const nextPoiIds = insertStop(draftPoiIds, target, item.ID);
+    changeStops(nextPoiIds, `${item.name} hinzugefügt`);
     setSelectedMapItemId(null);
     setSelectedExternalPlace(null);
     void triggerHaptic('poiAdded').catch(() => {
       // Ignore non-critical haptic errors to keep add-flow robust.
+    });
+
+    const offeredParkingStarts = offeredParkingStartsRef.current;
+    if (!canOfferParkingAsStart(draftCoordinates, item, target) || offeredParkingStarts.has(item.ID)) return;
+    offeredParkingStarts.add(item.ID);
+    confirmAction({
+      title: 'Auch hier starten?',
+      message: `Deine Tour endet jetzt hier: ${item.name}. Soll sie dort auch beginnen?`,
+      confirmText: 'Ja',
+      cancelText: 'Nein',
+      onConfirm: () => {
+        // Its own step, so undoing it keeps the parking spot at the end.
+        setUndoStack((current) => [...current, { poiIds: nextPoiIds, label: `${item.name} als Start gesetzt` }]);
+        setDraftPoiIds([item.ID, ...nextPoiIds]);
+      },
     });
   }, [changeStops, draftCoordinates, draftPoiIds, editingBlocked]);
 
@@ -2243,19 +2266,21 @@ function TourEditor() {
     renameDebounceTimeoutRef.current = null;
   }, []);
 
-  const handleSubmitRename = useCallback(async (options?: { silent?: boolean }) => {
+  const handleSubmitRename = useCallback(async (options?: { silent?: boolean; name?: string }) => {
     clearRenameDebounce();
 
     if (editingBlocked || updateTourNameMutation.isPending || !data) {
       return;
     }
 
-    const normalizedName = tourNameDraft.trim();
+    const normalizedName = (options?.name ?? tourNameDraft).trim();
     if (!normalizedName) {
       if (options?.silent) {
-        setTourNameDraft(data.tour.name);
+        setTourNameDraft(editableTourName(data.tour.name));
         return;
       }
+      // Without a name so far, the suggestion simply stays.
+      if (data.tour.name === NEW_TOUR_DEFAULT_NAME) return;
       showMessage('Name fehlt', 'Bitte gib einen Namen für die Tour ein.');
       return;
     }
@@ -2298,7 +2323,7 @@ function TourEditor() {
         return;
       }
 
-      if (nextValue.trim() === data.tour.name) {
+      if ([data.tour.name, editableTourName(data.tour.name)].includes(nextValue.trim())) {
         setSaveStatus((current) => {
           if (current !== 'pending') return current;
           const routeSyncState = routeSyncStateRef.current;
@@ -2705,14 +2730,29 @@ function TourEditor() {
                   onFocus={() => sheetRef.current?.moveTo('full')}
                   onSubmitEditing={() => void handleSubmitRename()}
                   accessibilityLabel="Tourname"
-                  placeholder="Tourname"
+                  placeholder={suggestedTourName ?? 'Tourname'}
                   placeholderTextColor={colors.buddy.placeholder}
                   returnKeyType="done"
-                  selectTextOnFocus={isUnfinishedNewTour && tourNameDraft === NEW_TOUR_DEFAULT_NAME}
                   style={styles.nameInput}
                   value={tourNameDraft}
                 />
-                <Feather color={colors.buddy.hint} name="edit-2" size={15} />
+                {suggestedTourName && !tourNameDraft && !editingBlocked ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Namensvorschlag „${suggestedTourName}“ übernehmen`}
+                    onPress={() => {
+                      handleTourNameChange(suggestedTourName);
+                      // The field may not be focused, so leaving would not save it by blurring.
+                      void handleSubmitRename({ name: suggestedTourName });
+                    }}
+                    // Leaving a cleared field restores its name, which would remove this button before the click.
+                    {...(Platform.OS === 'web' ? { onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault() } : {})}
+                    style={({ pressed }) => [styles.takeName, pressed && styles.pressed]}>
+                    <Feather color={colors.buddy.icon} name="check" size={18} />
+                  </Pressable>
+                ) : (
+                  <Feather color={colors.buddy.hint} name="edit-2" size={15} />
+                )}
               </View>
               {hasRoute ? (
                 <View style={styles.metricsRow}>
@@ -3034,7 +3074,14 @@ const useStyles = themedStyles((colors) => ({
     flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: Layout.touchTarget, paddingHorizontal: 14,
     borderRadius: 16, backgroundColor: colors.buddy.input, borderWidth: 1, borderColor: colors.buddy.inputBorderStrong,
   },
-  nameInput: { flex: 1, minWidth: 0, color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 20, paddingVertical: 8 },
+  nameInput: {
+    flex: 1, minWidth: 0, color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 20, paddingVertical: 8,
+    ...(Platform.OS === 'web' ? { textOverflow: 'ellipsis' } : null),
+  },
+  takeName: {
+    width: 44, height: 44, marginRight: -8, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.buddy.selected,
+  },
   metricsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   metrics: { color: colors.buddy.body, fontSize: 16, lineHeight: 22 },
   metricValueText: { fontWeight: '700', color: colors.buddy.titleText },

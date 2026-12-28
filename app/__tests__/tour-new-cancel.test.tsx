@@ -161,7 +161,7 @@ test('cancelling a new tour with a custom name asks before deleting', async () =
   markNewTourDraft('tour-1');
   await renderScreen();
 
-  await fireEvent.changeText(await screen.findByDisplayValue('Neue Tour'), 'Brockenrunde');
+  await fireEvent.changeText(await screen.findByLabelText('Tourname'), 'Brockenrunde');
   await fireEvent.press(screen.getByLabelText('Neue Tour abbrechen'));
 
   expect(mockDeleteTour).not.toHaveBeenCalled();
@@ -256,7 +256,7 @@ test('"Fertig" saves a name whose autosave is still waiting', async () => {
   markNewTourDraft('tour-1');
   await renderScreen();
 
-  await fireEvent.changeText(await screen.findByDisplayValue('Neue Tour'), 'Brockenrunde');
+  await fireEvent.changeText(await screen.findByLabelText('Tourname'), 'Brockenrunde');
   await fireEvent.press(screen.getByLabelText('Fertig'));
 
   expect(saveName).toHaveBeenCalledWith({ name: 'Brockenrunde' });
@@ -270,7 +270,7 @@ test('a new tour cannot be cancelled while "Fertig" is still saving', async () =
   markNewTourDraft('tour-1');
   await renderScreen();
 
-  await fireEvent.changeText(await screen.findByDisplayValue('Neue Tour'), 'Brockenrunde');
+  await fireEvent.changeText(await screen.findByLabelText('Tourname'), 'Brockenrunde');
   await fireEvent.press(screen.getByLabelText('Fertig'));
   expect(screen.getByLabelText('Neue Tour abbrechen')).toBeDisabled();
   await fireEvent.press(screen.getByLabelText('Zurück zu den Touren'));
