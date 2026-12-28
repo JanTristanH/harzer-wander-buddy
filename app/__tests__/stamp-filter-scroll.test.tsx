@@ -4,7 +4,7 @@ import { StyleSheet, Text } from 'react-native';
 
 import { FILTER_EDGE_FADE, filterEdgeStrength, StampFilterScroll } from '@/components/stamp-catalog-filters';
 
-async function renderRow(props: { bleed?: number } = {}) {
+async function renderRow(props: { bleed?: number; surface?: string } = {}) {
   await render(<StampFilterScroll {...props}><Text>Alle</Text><Text>Unbesucht</Text><Text>Sonderstempel</Text></StampFilterScroll>);
   const row = screen.container.queryAll((node) => node.props.horizontal === true)[0];
   return {
@@ -52,6 +52,12 @@ it('lets the fade grow and shrink with the distance to the end instead of poppin
   expect(filterEdgeStrength({ offset: FILTER_EDGE_FADE / 2, viewport: 360, content: 600 }).left).toBe(0.5);
   expect(filterEdgeStrength({ offset: 240 - FILTER_EDGE_FADE / 4, viewport: 360, content: 600 }).right).toBe(0.3);
   expect(filterEdgeStrength({ offset: 0, viewport: 0, content: 600 })).toEqual({ left: 0, right: 0 });
+});
+
+it('fades into the surrounding surface colour without passing through grey', async () => {
+  const filters = await renderRow({ surface: '#ffffff' });
+  await filters.size(300, 500);
+  expect(edge('right')?.props.colors).toEqual(['rgba(255,255,255,0)', 'rgba(255,255,255,0.55)', '#ffffff']);
 });
 
 it('ignores the empty bleed padding: no hint when every chip fits between the paddings', async () => {
