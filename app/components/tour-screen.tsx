@@ -96,7 +96,9 @@ function SavedTour({ id }: { id: string }) {
       (p) => typeof p.latitude === "number" && typeof p.longitude === "number",
     )
     .map((p) => `${p.latitude},${p.longitude}`);
-  const url = buildGoogleMapsDirectionsUrl(locations);
+  // Navigation would silently skip the stops of a leg without route data.
+  const incomplete = data.path.some((leg) => !leg.travelTime);
+  const url = incomplete ? undefined : buildGoogleMapsDirectionsUrl(locations);
   const closeMenu = () => {
     setMenu(false);
     setConfirm(false);
@@ -166,7 +168,11 @@ function SavedTour({ id }: { id: string }) {
           }
           notification={notice}
           error={
-            remove.error ? "Die Tour konnte nicht gelöscht werden." : undefined
+            remove.error
+              ? "Die Tour konnte nicht gelöscht werden."
+              : incomplete
+                ? "Für mindestens einen Abschnitt fehlen die Wegdaten. Die Tour wird deshalb unvollständig angezeigt."
+                : undefined
           }
           secondaryLabel={own && url ? "Ganze Tour starten" : undefined}
           onSecondary={own && url ? navigate : undefined}

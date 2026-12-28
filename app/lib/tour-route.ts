@@ -20,6 +20,18 @@ export function parseRoutePositionString(positionString?: string): RouteCoordina
   return coordinates.length > 1 ? coordinates : [];
 }
 
+/** Stops in order. A leg without route data is bridged by the start of the next one. */
+export function derivePoiSequence(path: Pick<TourPathEntry, 'rank' | 'travelTime'>[]) {
+  const stops: string[] = [];
+  for (const { travelTime } of [...path].sort((left, right) => left.rank - right.rank)) {
+    const fromPoi = travelTime?.fromPoi?.trim();
+    const toPoi = travelTime?.toPoi?.trim();
+    if (fromPoi && stops[stops.length - 1]?.toLowerCase() !== fromPoi.toLowerCase()) stops.push(fromPoi);
+    if (toPoi) stops.push(toPoi);
+  }
+  return stops;
+}
+
 export function buildTourRouteSegments(path: TourPathEntry[], poiIds: string[]) {
   const sortedPath = [...path].sort((left, right) => left.rank - right.rank);
   const segments: TourRouteSegment[] = [];

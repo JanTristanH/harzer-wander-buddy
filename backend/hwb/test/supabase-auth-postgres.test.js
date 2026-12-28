@@ -155,7 +155,7 @@ test('account mapping and deletion marker apply immediately and in the establish
   assert.equal(await reason(unmapped.token), 'Deleted account');
 });
 
-test('database errors reject the request and leave the connection pool usable', options, async () => {
+test('database errors answer 503, not 401, and leave the connection pool usable', options, async () => {
   const { sub, token } = await login();
   assert.equal(await status(token), 200);
   for (const [break_, repair] of [
@@ -164,7 +164,7 @@ test('database errors reject the request and leave the connection pool usable', 
   ]) {
     await db.query(break_);
     try {
-      assert.deepEqual([...new Set(await Promise.all(Array.from({ length: 30 }, () => status(token))))], [401]);
+      assert.deepEqual([...new Set(await Promise.all(Array.from({ length: 30 }, () => status(token))))], [503]);
     } finally { await db.query(repair); }
     assert.deepEqual(new Set(await Promise.all(Array.from({ length: 30 }, () => userId(token)))), new Set([`supabase|${sub}`]));
   }

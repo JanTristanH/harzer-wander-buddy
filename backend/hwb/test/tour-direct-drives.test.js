@@ -4,12 +4,14 @@ const cds = require('@sap/cds/lib');
 
 // Google is always mocked: these tests must never cause real requests.
 const google = { requests: [], respond: null };
+process.env.GOOLGE_MAPS_API_KEY = 'test-only-not-a-real-key';
 require('node-fetch');
 require.cache[require.resolve('node-fetch')].exports = { default: async (url, options) => {
   assert.equal(url, 'https://routes.googleapis.com/directions/v2:computeRoutes');
   const body = JSON.parse(options.body);
   google.requests.push({ body, options });
-  return { json: async () => google.respond(body) };
+  const answer = google.respond(body);
+  return { ok: !answer.error, status: answer.error?.code ?? 200, json: async () => answer };
 } };
 
 cds.env.requires.auth = {

@@ -31,7 +31,52 @@ class GoogleMapsBudgetExceeded extends Error {
   constructor(sku, message = 'Das monatliche Google-Maps-Budget ist ausgeschöpft.') {
     super(message);
     this.sku = sku;
+    this.status = 429;
   }
+}
+
+/** Google cannot be used right now. `misconfigured` means that waiting does not help. */
+class GoogleMapsUnavailable extends Error {
+  constructor(api, reason, misconfigured = false, invalidRequest = false) {
+    super(misconfigured
+      ? 'Der Kartendienst ist auf dem Server nicht richtig eingerichtet.'
+      : 'Der Kartendienst ist gerade nicht erreichbar. Bitte versuche es später erneut.');
+    this.status = misconfigured ? 503 : 502;
+    // CAP replaces 5xx texts in production, but this one is meant for users.
+    this.$sanitize = false;
+    this.misconfigured = misconfigured;
+    this.invalidRequest = invalidRequest;
+    // The only place that logs the cause. Never log the request: it contains the key or a position.
+    console.error(`[google-maps] ${api} failed: ${reason}.${misconfigured ? ' Check GOOLGE_MAPS_API_KEY and its API restrictions.' : ''}`);
+  }
+}
+
+// The misspelled name is the documented one (sample.env) and stays in use.
+const configuredApiKey = (env = process.env) => env.GOOLGE_MAPS_API_KEY || env.GOOGLE_MAPS_API_KEY;
+
+function googleMapsApiKey(api) {
+  const key = configuredApiKey();
+  if (!key) throw new GoogleMapsUnavailable(api, 'no API key configured', true);
+  return key;
+}
+
+/** Sends the request and returns the JSON body; every failure is a GoogleMapsUnavailable. */
+async function readGoogleMapsJson(api, send) {
+  let response, body;
+  try {
+    response = await send();
+    body = await response.json();
+  } catch (error) {
+    // An error page without JSON is judged by its status below.
+    if (!response || response.ok) throw new GoogleMapsUnavailable(api, error.code || error.name);
+  }
+  if (response.ok) return body;
+  const reason = body?.error?.details?.find(detail => detail?.reason)?.reason;
+  // Google answers 400 instead of 401 for an invalid key.
+  const misconfigured = [401, 403].includes(response.status) || /^API_KEY_/.test(reason);
+  throw new GoogleMapsUnavailable(api,
+    ['HTTP', response.status, body?.error?.status, reason].filter(Boolean).join(' '), misconfigured,
+    !misconfigured && response.status === 400);
 }
 
 function googleMapsBillingMonth(date) {
@@ -42,7 +87,8 @@ function googleMapsBillingMonth(date) {
 }
 
 function configuredLimit(variable, defaultLimit) {
-  const configured = process.env[variable];
+  // An empty value counts as not set, never as 0.
+  const configured = process.env[variable]?.trim() || undefined;
   const limit = configured === undefined ? defaultLimit : Number(configured);
   if (!Number.isSafeInteger(limit) || limit < 0 || limit > 2147483647) {
     throw new Error(`Invalid ${variable}. Expected a non-negative integer.`);
@@ -92,4 +138,9 @@ async function reserveGoogleMapsRequest(sku) {
   throw new GoogleMapsBudgetExceeded(sku);
 }
 
-module.exports = { GoogleMapsBudgetExceeded, googleMapsBillingMonth, reserveGoogleMapsRequest };
+/** Throws for an invalid limit; called at startup so that it does not only show up in a request. */
+const checkGoogleMapsLimits = () => [...Object.values(budgets), [USER_LIMIT_VARIABLE, DEFAULT_USER_LIMIT]]
+  .forEach(limit => configuredLimit(...limit));
+
+module.exports = { GoogleMapsBudgetExceeded, GoogleMapsUnavailable, checkGoogleMapsLimits, configuredApiKey,
+  configuredLimit, googleMapsApiKey, readGoogleMapsJson, googleMapsBillingMonth, reserveGoogleMapsRequest };

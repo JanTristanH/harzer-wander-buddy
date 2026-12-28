@@ -26,6 +26,7 @@ import {
 } from '@/lib/offline-write';
 import { buildTimelinePreview } from '@/lib/profile-timeline';
 import { queryKeys, useStampBookletsQuery, useUserProfileOverviewQuery } from '@/lib/queries';
+import { friendProgressText } from '@/lib/stamp-progress';
 
 type ComparisonFilter = 'visited' | 'shared' | 'friendOnly' | 'meOnly' | 'neither';
 
@@ -315,7 +316,7 @@ export default function FriendProfileScreen() {
           id: friend.id,
           name: friend.name,
           image: friend.picture,
-          subtitle: `${friend.visitedCount} Stempel • ${friend.completionPercent}%`,
+          subtitle: friendProgressText(friend),
           onPress: () => router.push(`/profile/${encodeURIComponent(friend.id)}` as never),
         })),
         emptyText: 'Dieses Profil zeigt noch keine Freunde.',

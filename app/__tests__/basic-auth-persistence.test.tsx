@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import React from 'react';
@@ -179,4 +180,23 @@ test('logout clears an unfinished onboarding tour so another account does not re
   await act(async () => { await hook.result.current.logout(); });
   expect(await readOnboardingPlanDraft()).toBeNull();
   await hook.unmount();
+});
+
+test('an unfinished queue migration is never continued for the next account after a forced sign-out', async () => {
+  const login = async (id: string) => {
+    (fetchCurrentUserProfile as jest.Mock).mockResolvedValue({ ...profile, id });
+    await act(async () => { await hook.result.current.login(id, 'test-password'); });
+  };
+  const hook = await start();
+  await login('alice-old');
+  await AsyncStorage.setItem('hwb-offline-visits-v1:undefined:alice-old', '{"version":2}');
+  (fetchCurrentUserProfile as jest.Mock).mockResolvedValue({ ...profile, id: 'alice-new' });
+  await act(async () => { await hook.result.current.preloadCurrentUserProfile(); });
+  await act(async () => { await hook.result.current.logout(); });
+  await login('bob');
+  await act(async () => { await hook.result.current.preloadCurrentUserProfile(); });
+  const markers = (AsyncStorage.setItem as jest.Mock).mock.calls.map(([key]) => key as string)
+    .filter(key => key.startsWith('hwb-offline-owner-migration'));
+  expect(markers.some(key => key.endsWith('>alice-new'))).toBe(true);
+  expect(markers.some(key => key.endsWith('>bob'))).toBe(false);
 });
