@@ -141,14 +141,16 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
           {stamps > 1 ? <Animated.View style={[styles.landmark, styles.stampTwo, {
             transform: [{ scale: progress.interpolate(stampPop(STAMP_TWO)) }],
           }]}><Feather name="award" size={14} color={colors.ink('#315b43')} /></Animated.View> : null}
-          <Text style={styles.startLabel}>Start & Rückweg</Text>
-          <Text style={styles.stampLabel}>{stamps === 1 ? '1 Stempelstelle' : '2 Stempelstellen'}</Text>
           <Animated.View style={[styles.routeBuddy, { transform: [
             { translateX: progress.interpolate(loopX) },
             { translateY: progress.interpolate(loopY) },
           ] }]}>
             <Image source={bear} contentFit="contain" style={styles.routeBear} />
           </Animated.View>
+          <View style={styles.captions}>
+            <Text style={styles.caption}>Start & Rückweg</Text>
+            <Text style={[styles.caption, styles.stampCaption]}>{stamps === 1 ? '1 Stempelstelle' : '2 Stempelstellen'}</Text>
+          </View>
         </View>
       ) : (
         <>
@@ -181,8 +183,8 @@ export function OnboardingBuddy({ icon, cue, hero = false, demo = false, stamps 
 const useStyles = themedStyles((colors) => ({
   scene: { height: 83, alignItems: 'center', justifyContent: 'center' },
   hero: { height: 190 },
-  demo: { height: 140, backgroundColor: colors.fill('#e8efdf'), borderRadius: 24 },
-  route: { width: 248, height: 140 },
+  demo: { height: 'auto', backgroundColor: colors.fill('#e8efdf'), borderRadius: 24 },
+  route: { width: 248, minHeight: 140, paddingTop: 118, paddingBottom: 12, justifyContent: 'flex-end' },
   routeLoop: {
     position: 'absolute', top: 26, left: 22, width: 202, height: 72, borderRadius: 55,
     borderWidth: 2, borderStyle: 'dashed', borderColor: colors.line('#6a8a65'),
@@ -195,8 +197,10 @@ const useStyles = themedStyles((colors) => ({
   start: { left: 12, top: 60 },
   stampOne: { left: 100, top: 14 },
   stampTwo: { left: 210, top: 62 },
-  startLabel: { position: 'absolute', left: 7, bottom: 12, color: colors.ink('#315b43'), fontSize: 11 },
-  stampLabel: { position: 'absolute', right: 7, bottom: 12, color: colors.ink('#315b43'), fontSize: 11 },
+  // Large text wraps to a second line below the drawing instead of overlapping.
+  captions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, paddingHorizontal: 7 },
+  caption: { color: colors.ink('#315b43'), fontSize: 11 },
+  stampCaption: { marginLeft: 'auto' },
   // Centred on the point of the loop that the translation gives.
   routeBuddy: { position: 'absolute', left: -18, top: -18 },
   routeBear: { width: 36, height: 36 },
