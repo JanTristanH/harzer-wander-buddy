@@ -11,6 +11,7 @@ let mockMapsBlocked = false;
 const mockRecord = jest.fn();
 const mockRedraw = jest.fn();
 const mockMounted = jest.fn();
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 62, right: 0, bottom: 34, left: 0 }) }));
 jest.mock('@/lib/offline-map-storage', () => ({ listOfflineMaps: async () => [] }));
 jest.mock('@/lib/preview-diagnostics', () => ({
   get isPreviewMapBlocked() { return mockMapsBlocked; },
@@ -229,4 +230,17 @@ describe('dark design', () => {
     await view.rerender(pin(Themes.dark));
     expect(stroke(view)).not.toBe(light);
   });
+});
+
+// MapKit adds the safe area to the padding, Google Maps and the web map do not.
+it.each([
+  ['ios', true, 200, 166],
+  ['ios', true, 0, 0],
+  ['ios', false, 200, 200],
+  ['android', true, 200, 200],
+] as const)('keeps the credits just above a sheet (%s, from screen edge: %s, sheet %i)', async (os, paddingFromScreenEdge, sheet, bottom) => {
+  jest.replaceProperty(Platform, 'OS', os);
+  const view = await render(<MapView mapPadding={{ top: 0, right: 0, bottom: sheet, left: 0 }}
+    paddingFromScreenEdge={paddingFromScreenEdge} testID="native-map" />);
+  expect(view.getByTestId('native-map').props.mapPadding).toEqual({ top: 0, right: 0, bottom, left: 0 });
 });

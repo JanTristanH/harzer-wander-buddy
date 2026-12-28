@@ -402,6 +402,7 @@ export function TourRouteMap({
       <MapView
         ref={ref}
         controlsAtTop={fullHeight}
+        paddingFromScreenEdge
         mapPadding={{top:0,right:0,bottom:sheetPadding,left:0}}
         style={StyleSheet.absoluteFill}
         initialRegion={{

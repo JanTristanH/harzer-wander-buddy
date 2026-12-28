@@ -39,6 +39,13 @@ test.each(['light', 'medium', 'strong', null])('loads %s as the former strong fe
   expect(mockImpact).toHaveBeenCalledWith('medium');
 });
 
+test('answers the zoom and locate buttons of a map lightly', async () => {
+  const { triggerHaptic } = loadPreferences();
+
+  await triggerHaptic('mapControl');
+  expect(mockImpact.mock.calls).toEqual([['light']]);
+});
+
 test('keeps vibration off until explicitly enabled and persists both choices', async () => {
   mockGetItem.mockResolvedValue('off');
   const { setHapticStrengthPreference, triggerHaptic } = loadPreferences();
