@@ -679,8 +679,8 @@ export default function MapScreen() {
   const duoTabs = useDuoTabs();
   const insets = useSafeAreaInsets();
   const appleLogoPadding = useMemo(
-    () => Platform.OS === 'ios' ? getAppleLogoMapPadding(insets.bottom) : undefined,
-    [insets.bottom]
+    () => Platform.OS === 'ios' ? getAppleLogoMapPadding(insets.bottom, duoTabs) : undefined,
+    [duoTabs, insets.bottom]
   );
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   // On Android the window height leaves out system bars that the map covers.

@@ -1,5 +1,5 @@
 import { showMessage } from '@/lib/confirm-action';
-import { useDuoTabs } from '@/hooks/use-duo-tabs';
+import { ABOVE_NATIVE_TABS, useDuoTabs } from '@/hooks/use-duo-tabs';
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -200,7 +200,7 @@ export default function FriendsScreen() {
 
   return (
     <GestureDetector gesture={pager.gesture} touchAction="pan-y">
-      <SafeAreaView edges={duoTabs ? ['top', 'left', 'right'] : ['top']} style={styles.safeArea}>
+      <SafeAreaView edges={duoTabs ? ABOVE_NATIVE_TABS : ['top']} style={styles.safeArea}>
         <BuddyBackdrop />
         <ScrollView
           ref={scrollRef}

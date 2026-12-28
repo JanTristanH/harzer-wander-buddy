@@ -49,9 +49,10 @@ export function getMapSheetBottomOffset(bottomInset: number, nativeTabs = false)
  * Map padding (added to the safe area) that places Apple's logo and legal link in
  * the strip below the tab bar, where neither the bar nor a sheet covers them.
  * Equal side padding clears the rounded screen corner and keeps the map centered.
+ * Native tab bars leave no such strip; there the safe area keeps both right above the bar.
  */
-export function getAppleLogoMapPadding(bottomInset: number) {
-  const bottom = getMapTabBarBottomMargin(bottomInset) - bottomInset
+export function getAppleLogoMapPadding(bottomInset: number, nativeTabs = false) {
+  const bottom = nativeTabs ? 0 : getMapTabBarBottomMargin(bottomInset) - bottomInset
     - APPLE_LOGO_GAP - APPLE_LOGO_HEIGHT - APPLE_LOGO_MARGIN;
   return { top: 0, right: APPLE_LOGO_SIDE_PADDING, bottom, left: APPLE_LOGO_SIDE_PADDING };
 }
