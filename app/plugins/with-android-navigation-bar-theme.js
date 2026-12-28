@@ -19,6 +19,13 @@ const METHOD = `
     }
     androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
       .isAppearanceLightNavigationBars = light
+    // An open <Modal> has a window of its own, which keeps the bar it was created with.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      val mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+      android.view.inspector.WindowInspector.getGlobalWindowViews().forEach {
+        it.windowInsetsController?.setSystemBarsAppearance(if (light) mask else 0, mask)
+      }
+    }
   }
 `;
 

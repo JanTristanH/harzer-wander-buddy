@@ -184,7 +184,7 @@ const useStyles = themedStyles((colors) => ({
   scene: { height: 83, alignItems: 'center', justifyContent: 'center' },
   hero: { height: 190 },
   demo: { height: 'auto', backgroundColor: colors.fill('#e8efdf'), borderRadius: 24 },
-  route: { width: 248, minHeight: 140, paddingTop: 108, paddingBottom: 12, justifyContent: 'flex-end' },
+  route: { width: 248, minHeight: 140, paddingTop: 118, paddingBottom: 12, justifyContent: 'flex-end' },
   routeLoop: {
     position: 'absolute', top: 26, left: 22, width: 202, height: 72, borderRadius: 55,
     borderWidth: 2, borderStyle: 'dashed', borderColor: colors.line('#6a8a65'),
