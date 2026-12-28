@@ -28,6 +28,7 @@ import { themedStyles, useTheme } from '@/hooks/use-theme';
 import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
 import { geometry } from '@/lib/map-marker-style';
 import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
+import { CONNECTOR_FLEX, CONNECTOR_OVERLAP, STEP_LABEL_SIZE, STEPPER_PADDING, stepLabelsFit } from '@/lib/planner-stepper';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
 import { parseActiveNotices } from '@/lib/stamp-notices';
 import {
@@ -95,17 +96,20 @@ export function PlannerButton({
 
 export function PlannerStepper({
   step,
-  labels = ['Start', 'Zeit', 'Für wen', 'Vorschläge'],
+  labels,
   onStepPress,
 }: {
   step: number;
-  labels?: readonly string[];
+  labels: readonly string[];
   onStepPress?: (step: number) => void;
 }) {
   const ui = usePlannerStyles();
   const planner = usePlannerColors();
-  return (
-    <View style={ui.stepper} accessibilityLabel={`Schritt ${step} von ${labels.length}`}>
+  const { width, fontScale } = useWindowDimensions();
+  // Labels that would break inside a word give way to one line naming the current step.
+  const compact = !stepLabelsFit(labels, width, fontScale);
+  const steps = (
+    <View style={[ui.stepper, compact && ui.compactStepper]} accessibilityLabel={`Schritt ${step} von ${labels.length}`}>
       {labels.map((label, index) => {
         const number = index + 1,
           complete = number < step,
@@ -116,6 +120,7 @@ export function PlannerStepper({
               <View
                 style={[
                   ui.connector,
+                  compact && ui.compactConnector,
                   {
                     backgroundColor:
                       number <= step ? planner.accent : planner.border,
@@ -133,7 +138,7 @@ export function PlannerStepper({
               }}
               disabled={!complete || !onStepPress}
               onPress={() => onStepPress?.(number)}
-              style={ui.step}>
+              style={[ui.step, compact && ui.compactStep]}>
               <View
                 style={[
                   ui.stepDot,
@@ -151,7 +156,7 @@ export function PlannerStepper({
                   />
                 ) : null}
               </View>
-              <Text
+              {compact ? null : <Text
                 style={[
                   ui.stepLabel,
                   {
@@ -160,11 +165,20 @@ export function PlannerStepper({
                   },
                 ]}>
                 {label}
-              </Text>
+              </Text>}
             </Pressable>
           </React.Fragment>
         );
       })}
+    </View>
+  );
+  if (!compact) return steps;
+  return (
+    <View>
+      {steps}
+      <Text style={[ui.compactStepLabel, { color: planner.text }]}>
+        {`${step} von ${labels.length} · ${labels[step - 1]}`}
+      </Text>
     </View>
   );
 }
@@ -550,7 +564,7 @@ export const usePlannerStyles = themedStyles((colors) => ({
   stepper: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    paddingHorizontal: 20,
+    paddingHorizontal: STEPPER_PADDING,
     paddingBottom: 24,
     paddingTop: 8,
   },
@@ -564,8 +578,12 @@ export const usePlannerStyles = themedStyles((colors) => ({
     justifyContent: 'center',
   },
   dotCenter: { width: 14, height: 14, borderRadius: 7 },
-  stepLabel: { fontSize: 12, textAlign: 'center' },
-  connector: { height: 1, flex: 0.35, marginTop: 13, marginHorizontal: -12 },
+  stepLabel: { fontSize: STEP_LABEL_SIZE, textAlign: 'center' },
+  compactStepper: { paddingTop: 0, paddingBottom: 0 },
+  compactStep: { minHeight: 48, justifyContent: 'center' },
+  compactConnector: { marginTop: 24 },
+  compactStepLabel: { fontSize: 14, fontWeight: '700', textAlign: 'center', paddingHorizontal: 24, paddingBottom: 16 },
+  connector: { height: 1, flex: CONNECTOR_FLEX, marginTop: 13, marginHorizontal: -CONNECTOR_OVERLAP },
   title: { fontSize: 26, fontWeight: '700', letterSpacing: -0.6 },
   body: { fontSize: 15, lineHeight: 22 },
   metrics: { fontSize: 17, lineHeight: 26 },

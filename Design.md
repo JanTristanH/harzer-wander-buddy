@@ -129,6 +129,8 @@ Bei der Überarbeitung anderer Ansichten zuerst festlegen, welche Aktion primär
 
 Ein sichtbares Label über dem Feld beschreibt die Eingabe. Platzhalter zeigen ein kurzes Beispiel und ersetzen das Label nicht. Ein knapper Hilfstext erklärt den erwarteten Umfang. Bei einer fehlenden Pflichtangabe bleibt die Weiter-Aktion deaktiviert. Bei Speicherfehlern bleiben Eingaben erhalten.
 
+Zahlen aus einem festen Bereich stellt man mit `StepSlider` (`app/components/step-slider.tsx`) statt mit einem Textfeld ein. Der Wert steht immer als Text über dem Regler, und senkrechtes Wischen scrollt weiter die Seite.
+
 ### Auswahlkacheln
 
 Das gesamte Element ist antippbar. Ungewählt: helle Fläche, neutraler 2-Pixel-Rand und gedämpftes Label. Gewählt: Salbeifläche, grüner Rand, kräftiges Label und ein weißes Häkchen auf einer grünen Kreisfläche. Auswahl zusätzlich über den zugänglichen Zustand mitteilen.

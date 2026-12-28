@@ -2,7 +2,7 @@ import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useSteadyConnectivity } from '@/lib/connectivity';
 import { useIsFocused } from 'expo-router/react-navigation';
 import { IconSwap } from '@/components/ui/feedback';
-import { Expandable, useStepMotion } from '@/components/ui/motion';
+import { useStepMotion } from '@/components/ui/motion';
 import Feather from '@expo/vector-icons/Feather';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Location from 'expo-location';
@@ -29,6 +29,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStepBack } from '@/hooks/use-step-back';
 import { useKeyboardHeight } from '@/components/keyboard-viewport';
 import { ParkingMap } from '@/components/parking-map';
+import { StepSlider } from '@/components/step-slider';
 import { TimeDial } from '@/components/time-dial';
 import { discardGuestRound, SuggestionResults, type GuestSignIn } from '@/components/suggestion-results';
 import { BuddyLoading } from '@/components/buddy-loading';
@@ -49,6 +50,7 @@ import { hikingStyleIds, hikingStyles, type HikingStyle } from '@/lib/onboarding
 import { buildParkingSuggestions, describeParkingLocation, filterParkingSuggestions, parkingLabel } from '@/lib/parking-suggestions';
 import { usePointsOfInterestQuery } from '@/lib/queries';
 import { resetTo } from '@/lib/reset-navigation';
+import { DISTANCE_STEPS_KM, formatDistanceStep, formatStampStep, STAMP_STEPS } from '@/lib/step-slider';
 import { validateTimeBudget } from '@/lib/tour-automation';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { BackButton, BuddyBackdrop } from '@/components/page-shell';
@@ -81,14 +83,15 @@ export default function AutomaticTourScreen() {
   const { onboarding, resume, autosave } = useLocalSearchParams<{ onboarding?: string; resume?: string; autosave?: string }>();
   const { isAuthenticated, canPerformWrites, isOffline, hasCompletedOnboarding, authError } = useAuth();
   // The onboarding plans a solo round from a hiking style instead of the time dial
-  // and skips the group question; guests may plan there too, saving needs an account.
+  // and skips the options and the group question; guests may plan there too, saving needs an account.
   const fromOnboarding = onboarding === '1';
   const guest = !isAuthenticated && fromOnboarding;
   const { suggestions, generation } = useTourSuggestions();
   const stepLabels = fromOnboarding
     ? ['Start', 'Wandertyp', 'Vorschläge']
-    : ['Start', 'Zeit', 'Für wen', 'Vorschläge'];
+    : ['Start', 'Zeit', 'Optionen', 'Für wen', 'Vorschläge'];
   const resultStep = stepLabels.length;
+  const groupStep = resultStep - 1;
   const leave = (href: Href) => {
     disableStepBack();
     resetTo(router, href);
@@ -155,6 +158,8 @@ export default function AutomaticTourScreen() {
     });
   };
   const stepMotion = useStepMotion(step);
+  // All steps share one scroll view; each one starts at its heading.
+  useEffect(() => { scrollRef.current?.scrollTo({ y: 0, animated: false }); }, [step]);
   // A resumed guest round keeps its parameters for going back and planning again.
   const resumed = step === resultStep ? suggestions?.parameters : undefined;
   const [minutes, setMinutes] = useState(() =>
@@ -185,26 +190,18 @@ export default function AutomaticTourScreen() {
   const [groupMode, setGroupMode] = useState<'missing_all' | 'missing_any'>(
     'missing_any'
   );
-  const [advanced, setAdvanced] = useState(false);
-  // The options grow over several layouts; keep their end in view until they are open.
-  const revealOptionsUntil = React.useRef(0);
-  const [maxKm, setMaxKm] = useState(() =>
-    resumed ? String(resumed.maxDistance / 1000).replace('.', ',') : '20');
+  const [maxKm, setMaxKm] = useState(resumed ? resumed.maxDistance / 1000 : 20);
   const [minStamps, setMinStamps] = useState<number>(resumed?.minStampCount ?? 1);
   const [allowDrive, setAllowDrive] = useState(false);
   const [index, setIndex] = useState(() => (step === resultStep && suggestions?.resumeIndex) || 0);
   // Read the active group when the group step is first entered, after friend loading.
   // An explicit solo selection stays solo even if the global group changes.
   useEffect(() => {
-    if (!fromOnboarding && step === 3 && audience === null && !group.isLoading)
+    if (!fromOnboarding && step === groupStep && audience === null && !group.isLoading)
       setAudience(group.selectedFriendIds.length ? 'group' : 'solo');
-  }, [audience, fromOnboarding, group.isLoading, group.selectedFriendIds.length, step]);
+  }, [audience, fromOnboarding, group.isLoading, group.selectedFriendIds.length, groupStep, step]);
 
   const validBudget = validateTimeBudget(minutes);
-  const validDistance =
-    Number.isFinite(Number(maxKm.replace(',', '.'))) &&
-    Number(maxKm.replace(',', '.')) > 0 &&
-    Number(maxKm.replace(',', '.')) <= 200;
   const showParking = parkingOpen || startSearch.trim().length > 0;
   const needsParking = showParking || parkingMapOpen;
   const allParking = React.useMemo(
@@ -282,7 +279,6 @@ export default function AutomaticTourScreen() {
       busy ||
       !start ||
       !validBudget ||
-      !validDistance ||
       (fromOnboarding && !style) ||
       audience === null ||
       (audience === 'group' && group.selectedFriendIds.length === 0)
@@ -294,7 +290,7 @@ export default function AutomaticTourScreen() {
       await generation.mutateAsync({
         maxDepth: 24,
         maxDuration: Number(minutes) * 60,
-        maxDistance: Math.round(Number(maxKm.replace(',', '.')) * 1000),
+        maxDistance: Math.round(maxKm * 1000),
         minStampCount: minStamps,
         allowDriveInRoute: !guest && allowDrive,
         latitudeStart: String(start.latitude),
@@ -429,12 +425,8 @@ export default function AutomaticTourScreen() {
           <Animated.ScrollView style={stepMotion}
             ref={scrollRef}
             onLayout={revealSearch}
-            onContentSizeChange={() => {
-              // Suggestions grow below the search field, behind the footer and keyboard.
-              revealSearch();
-              if (Date.now() > revealOptionsUntil.current) return;
-              scrollRef.current?.scrollToEnd({ animated: false });
-            }}
+            // Suggestions grow below the search field, behind the footer and keyboard.
+            onContentSizeChange={revealSearch}
             // A short result list still has to scroll up to its place above the keyboard.
             contentContainerStyle={[styles.scroll, step === 1 && keyboardOpen && { paddingBottom: windowHeight / 2 }]}
             keyboardShouldPersistTaps="handled"
@@ -624,81 +616,51 @@ export default function AutomaticTourScreen() {
                     : 'Wanderzeit ab Startpunkt, inklusive Rückweg.'}{' '}
                   Anreise und Pausen bitte zusätzlich einplanen.
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Weitere Optionen"
-                  accessibilityState={{ expanded: advanced }}
-                  onPress={() => {
-                    Keyboard.dismiss();
-                    revealOptionsUntil.current = advanced ? 0 : Date.now() + 400;
-                    setAdvanced(!advanced);
-                  }}
-                  style={styles.optionsToggle}>
-                  <Text style={[styles.body, { color: planner.accent }]}>
-                    Weitere Optionen
-                  </Text>
-                  <IconSwap
-                    name={advanced ? 'chevron-up' : 'chevron-down'}
-                    size={18}
-                    color={planner.accent}
+              </View>
+            ) : null}
+            {step === 3 && !fromOnboarding ? (
+              <View style={styles.content}>
+                <Text style={[styles.heading, { color: planner.text }]}>
+                  Noch Wünsche an die Runde?
+                </Text>
+                <Text style={[styles.body, bodyStyle]}>
+                  Du kannst alles so lassen und direkt weitergehen.
+                </Text>
+                <View style={[styles.panel, panel]}>
+                  <StepSlider
+                    testID="max-distance-slider"
+                    label="Maximale Gehstrecke"
+                    value={maxKm}
+                    values={DISTANCE_STEPS_KM}
+                    format={formatDistanceStep}
+                    onChange={setMaxKm}
                   />
-                </Pressable>
-                <Expandable open={advanced}>
-                  <View style={[styles.panel, panel]}>
-                    <Text style={[styles.label, { color: planner.text }]}>
-                      Maximale Gehstrecke in km
-                    </Text>
-                    <TextInput
-                      accessibilityLabel="Maximale Gehstrecke in Kilometern"
-                      keyboardType="decimal-pad"
-                      value={maxKm}
-                      onChangeText={setMaxKm}
-                      style={[
-                        styles.input,
-                        { color: planner.text, borderColor: planner.border },
-                      ]}
-                    />
-                    {!validDistance ? (
-                      <Text style={styles.error}>
-                        Bitte gib eine Strecke größer als 0 bis 200 km ein.
-                      </Text>
-                    ) : null}
-                    <View style={styles.row}>
-                      <Text
-                        style={[styles.body, { color: planner.text, flex: 1 }]}>
-                        Mindestens {minStamps} passende Stempel
-                      </Text>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Weniger passende Stempel"
-                        onPress={() => setMinStamps(Math.max(1, minStamps - 1))}
-                        style={ui.iconButton}>
-                        <Feather name="minus" size={20} color={planner.accent} />
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Mehr passende Stempel"
-                        onPress={() =>
-                          setMinStamps(Math.min(20, minStamps + 1))
-                        }
-                        style={ui.iconButton}>
-                        <Feather name="plus" size={20} color={planner.accent} />
-                      </Pressable>
-                    </View>
-                    {guest ? null : <View style={styles.row}>
-                      <Text
-                        style={[styles.body, { color: planner.text, flex: 1 }]}>
+                  <StepSlider
+                    testID="min-stamps-slider"
+                    label="Passende Stempel"
+                    value={minStamps}
+                    values={STAMP_STEPS}
+                    format={formatStampStep}
+                    onChange={setMinStamps}
+                  />
+                  <View style={styles.row}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.label, { color: planner.text }]}>
                         Fahrten zwischen Parkplätzen erlauben
                       </Text>
-                      <Switch
-                        accessibilityLabel="Fahrten zwischen Parkplätzen erlauben"
-                        value={allowDrive}
-                        onValueChange={setAllowDrive}
-                        trackColor={{ true: '#2e6b4b' }}
-                      />
-                    </View>}
+                      <Text style={[styles.note, bodyStyle]}>
+                        Die Fahrten zählen zu deiner Zeit.
+                      </Text>
+                    </View>
+                    <Switch
+                      accessibilityLabel="Fahrten zwischen Parkplätzen erlauben"
+                      accessibilityHint="Die Fahrten zählen zu deiner Zeit."
+                      value={allowDrive}
+                      onValueChange={setAllowDrive}
+                      trackColor={{ true: '#2e6b4b', false: planner.border }}
+                    />
                   </View>
-                </Expandable>
+                </View>
               </View>
             ) : null}
             {step === 2 && fromOnboarding ? (
@@ -719,7 +681,7 @@ export default function AutomaticTourScreen() {
                 {planStatus}
               </View>
             ) : null}
-            {step === 3 && !fromOnboarding ? (
+            {step === groupStep && !fromOnboarding ? (
               <View style={styles.content}>
                 <Text style={[styles.heading, { color: planner.text }]}>
                   Für wen planst du?
@@ -880,9 +842,12 @@ export default function AutomaticTourScreen() {
             {step === 2 && !fromOnboarding ? (
               <PlannerButton
                 title="Weiter"
-                disabled={!validBudget || !validDistance}
+                disabled={!validBudget}
                 onPress={() => setStep(3)}
               />
+            ) : null}
+            {step === 3 && !fromOnboarding ? (
+              <PlannerButton title="Weiter" onPress={() => setStep(groupStep)} />
             ) : null}
             {step === resultStep - 1 ? (
               <PlannerButton
@@ -901,7 +866,6 @@ export default function AutomaticTourScreen() {
                   busy ||
                   !start ||
                   !validBudget ||
-                  !validDistance ||
                   (fromOnboarding && !style) ||
                   audience === null ||
                   (audience === 'group' && !group.selectedFriendIds.length)
@@ -985,13 +949,6 @@ const useStyles = themedStyles((colors) => ({
     paddingVertical: 12,
     borderRadius: 14,
     alignItems: 'center',
-  },
-  optionsToggle: {
-    minHeight: 44,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
   },
   choice: {
     flexDirection: 'row',
