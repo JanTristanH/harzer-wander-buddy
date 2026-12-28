@@ -22,7 +22,7 @@ type FriendsOverviewMember = FriendsOverviewData['friends'][number];
 
 /** A friend, or a further booklet such as the one kept for a dog. */
 export type HikingGroupMember = Pick<
-  FriendsOverviewMember, 'id' | 'name' | 'picture' | 'visitedCount' | 'completionPercent'
+  FriendsOverviewMember, 'id' | 'name' | 'picture' | 'visitedCount' | 'completionPercent' | 'progressUnavailable'
 > & {
   isAllowedToStampForFriend: boolean;
   /** Only for booklets; the primary booklet of a person is the person. */

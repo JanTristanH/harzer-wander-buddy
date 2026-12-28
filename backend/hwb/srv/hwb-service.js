@@ -22,15 +22,15 @@ const { createTourPreview } = require('./tour-preview');
 const { isDriveTravelMode, sumTourElevation, isTourElevationIncomplete } = require('./tour-elevation');
 const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
 const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
-const { GoogleMapsBudgetExceeded, reserveGoogleMapsRequest } = require('./google-maps-budget');
+const { GoogleMapsBudgetExceeded, GoogleMapsUnavailable, configuredLimit, googleMapsApiKey, readGoogleMapsJson,
+  reserveGoogleMapsRequest } = require('./google-maps-budget');
 
-const MAX_REQUESTS_PER_CALL = process.env.MAX_REQUESTS_PER_CALL ? process.env.MAX_REQUESTS_PER_CALL : 1000;
 // Automatic suggestions replace chained drives by direct ones. Bounds the Google
 // requests and the waiting time of a single search.
 const MAX_DIRECT_DRIVES_PER_SEARCH = 10;
 const DIRECT_DRIVES_TIMEOUT_MS = 8000;
 // An outage must not use up the monthly limit shared with manual tours.
-const MAX_DIRECT_DRIVE_FAILURES = 3;
+const MAX_ROUTE_FAILURES = 3;
 const DIRECT_DRIVE_NAMESPACE = 'b0a4a0f6-0f0b-4c53-9d0c-6f1f6f0f7f52';
 const PLACE_SEARCH_MIN_QUERY_LENGTH = 3;
 const PLACE_SEARCH_MAX_RESULTS = 8;
@@ -685,9 +685,8 @@ function extractFilters(filters, operator) {
 
 async function addIsFriend(users, req) {
   const { MyFriends } = getApiEntities(this) || {};
-  if (!MyFriends || !users) {
-    return users;
-  }
+  if (!MyFriends) throw new Error('Unable to resolve MyFriends view.');
+  if (!users) return users;
 
   const usersList = Array.isArray(users) ? users : [users];
   if (usersList.length === 0 || !usersList[0]?.ID) {
@@ -749,7 +748,13 @@ async function ensureTourPreviews(db, tours) {
   const edges = await SELECT.from(db.TravelTimes).columns('ID', 'positionString').where({ ID: { in: ids } });
   const byId = new Map(edges.map(edge => [edge.ID, edge]));
   for (const tour of missingSvg) {
-    tour.previewSvg = createTourPreview(tour.idListTravelTimes.split(';').map(id => byId.get(id)).filter(Boolean));
+    const route = tour.idListTravelTimes.split(';').filter(Boolean).map(id => byId.get(id));
+    // Never store the picture of a shortened route.
+    if (route.includes(undefined)) {
+      console.error(`Tour ${tour.ID} has no preview: stored route segments are missing.`);
+      continue;
+    }
+    tour.previewSvg = createTourPreview(route);
     if (tour.previewSvg) await UPDATE(db.Tours).set({ previewSvg: tour.previewSvg }).where({ ID: tour.ID });
   }
 }
@@ -774,7 +779,18 @@ function upsertTourDetailsById(req, entities) {
 async function deleteSpotWithRoutes(req) {
   let poiIdToDelete = req.data.SpotId
   const full = cds.entities('hwb.db');
-  const { Stampboxes, ParkingSpots, TravelTimes } = full;
+  const { Stampboxes, ParkingSpots, TravelTimes, Tour2TravelTime, Tours } = full;
+
+  const links = await SELECT.distinct.from(Tour2TravelTime).columns('tour_ID').where({
+    travelTime_ID: { in: SELECT.from(TravelTimes).columns('ID').where({ fromPoi: poiIdToDelete }).or({ toPoi: poiIdToDelete }) }
+  });
+  // Links of deleted tours may remain, so only count tours that still exist.
+  const tours = links.length
+    ? await SELECT.from(Tours).columns('ID').where({ ID: { in: links.map(link => link.tour_ID) } }) : [];
+  if (tours.length) {
+    return req.reject(409, `Dieser Ort kann nicht gelöscht werden: ${tours.length === 1
+      ? 'Eine gespeicherte Tour nutzt' : `${tours.length} gespeicherte Touren nutzen`} seine Wege.`);
+  }
 
   let result = 0;
   // result += await DELETE.from(Stampboxes).where({ ID: poiIdToDelete });
@@ -938,6 +954,7 @@ async function handleTourByPOIList(req, options = { persist: true }) {
 
     let travelMode = (toPoi.type === "parking" && fromPoi.type === "parking") ? "drive" : "walk";
     let calculatedTravelTime = await getTravelTimes(fromPoi, [toPoi], travelMode, routeBudget);
+    if (routeBudget.failure) throw routeBudget.failure;
     calculatedTravelTime = calculatedTravelTime[0];
     // Add the calculated travel time to the array of needed travel times
     if (calculatedTravelTime) {
@@ -1100,15 +1117,11 @@ async function getTourByIdListTravelTimes(req) {
 
 
   let distance = 0, duration = 0, stampCount = 0, newStampCountForUser = 0;
-  if (aTravelTimesWithPositionString.length == 0) {
-    return {
-      stampCount: 0,
-      newStampCountForUser: 0,
-      distance: 0,
-      duration: 0,
-      id: "notFound",
-      path: []
-    };
+  const foundIds = new Set(aTravelTimesWithPositionString.map(route => route.ID));
+  const missingIds = aPathIds.slice(1).filter(pathId => !foundIds.has(pathId));
+  if (missingIds.length || !foundIds.size) {
+    console.error(`Tour route is incomplete, missing segments: ${missingIds.length}`);
+    return req.reject(404, 'Diese Tour ist nicht mehr vollständig: Mindestens ein Wegabschnitt fehlt.');
   }
 
   const summary = summarizeTourStamps(indexTourStampProgress(aStampBoxes, aStampingForUser),
@@ -1278,7 +1291,7 @@ function createDirectDrives(db, edges) {
           && Number(edge.durationSeconds) > 0)
         .sort((a, b) => a.durationSeconds - b.durationSeconds)[0];
       if (stored) return stored;
-      if (failures >= MAX_DIRECT_DRIVE_FAILURES || !hasRouteBudget(budget)) return null;
+      if (failures >= MAX_ROUTE_FAILURES || !hasRouteBudget(budget)) return null;
       const spots = await SELECT.from(db.ParkingSpots).columns('ID', 'latitude', 'longitude')
         .where({ ID: { in: [fromPoi, toPoi] } });
       const [from, to] = [fromPoi, toPoi].map(id => spots.find(spot => spot.ID === id));
@@ -1524,9 +1537,8 @@ async function calculateTravelTimesNNearestNeighbors(req) {
   const { n } = req.data
   const routeBudget = createRouteBudget();
   const { actualUpdateCount } = await processTravelTimes.call(this, n, getTravelTimes, routeBudget);
-  if (!actualUpdateCount && routeBudget.monthlyLimitReached) {
-    return req.reject(429, new GoogleMapsBudgetExceeded('computeRoutesEssentials').message);
-  }
+  // With at least one new route, rejecting would roll back routes that are already paid for.
+  if (!actualUpdateCount && routeBudget.failure) throw routeBudget.failure;
   return actualUpdateCount;
 }
 
@@ -1665,8 +1677,18 @@ async function getTravelTimes(box, neighborPois, travelMode, routeBudget = creat
       continue;
     }
     console.info(`Calculating Route from ${box.name}(${box.ID}) to ${neighbor.name}(${neighbor.ID})`);
+    let oRoute;
     try {
-      const oRoute = await calculateRoute(box, neighbor, travelMode, routeBudget);
+      oRoute = await calculateRoute(box, neighbor, travelMode, routeBudget);
+    } catch (error) {
+      if (!(error instanceof GoogleMapsUnavailable)) throw error;
+      // Google refuses this pair only; the next one can still work.
+      if (error.invalidRequest) continue;
+      routeBudget.failure = error;
+      routeBudget.failures += 1;
+      continue;
+    }
+    try {
       const route = oRoute?.routes?.[0];
       if (route) {
         result.push({
@@ -1680,7 +1702,7 @@ async function getTravelTimes(box, neighborPois, travelMode, routeBudget = creat
           positionString: mapPolyLineToPositionString(route.polyline.geoJsonLinestring.coordinates)
         });
       } else if (oRoute) {
-        console.error("Skipping invalid route result:", JSON.stringify(oRoute));
+        console.error(`No route found from ${box.ID} to ${neighbor.ID || neighbor.NeighborsID}`);
       }
     } catch (error) {
       console.error("Error calculating route:", error);
@@ -1708,9 +1730,9 @@ function mapPolyLineToPositionString(aCoordinates) {
 
 async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRouteBudget(), { timeout = 0 } = {}) {
   if (!pointA || !pointB) {
-    console.error("Point A or B is missing");
-    return Promise.reject("Point A or B is missing");
+    throw new Error("Point A or B is missing");
   }
+  const apiKey = googleMapsApiKey('Routes API');
   if (!consumeRouteBudget(routeBudget)) {
     return null;
   }
@@ -1719,6 +1741,7 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
   } catch (error) {
     if (!(error instanceof GoogleMapsBudgetExceeded)) throw error;
     routeBudget.monthlyLimitReached = true;
+    routeBudget.failure = error;
     return null;
   }
   // return {
@@ -1765,61 +1788,42 @@ async function calculateRoute(pointA, pointB, travelMode, routeBudget = createRo
     body.routingPreference = "traffic_unaware";
   }
 
-  return new Promise((resolve, reject) => {
-    fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
-      "headers": {
-        "accept": "*/*",
-        "accept-language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
-        "content-type": "application/json",
-        "sec-ch-ua": "\"Not A(Brand\";v=\"99\", \"Google Chrome\";v=\"121\", \"Chromium\";v=\"121\"",
-        "sec-ch-ua-mobile": "?0",
-        "sec-ch-ua-platform": "\"Windows\"",
-        "sec-fetch-dest": "empty",
-        "sec-fetch-mode": "cors",
-        "sec-fetch-site": "cross-site",
-        "x-client-data": "CIq2yQEIpbbJAQipncoBCNr2ygEIkqHLAQiLq8wBCJ3+zAEIhaDNAQiD8M0BGPTJzQEYp+rNARjYhs4B",
-        "x-goog-api-key": process.env.GOOLGE_MAPS_API_KEY,
-        "x-goog-fieldmask": "routes.duration,routes.distanceMeters,routes.polyline"
-      },
-      "body": JSON.stringify(body),
-      "method": "POST",
-      signal: timeout ? AbortSignal.timeout(timeout) : undefined
-    }).then(r => r.json())
-      .then(j => {
-        // omit the polyline for logging
-        console.info("computeRoutes: " + JSON.stringify(j?.routes?.map(r => { return { duration: r.duration, distanceMeters: r.distanceMeters } })));
-        if (!j.routes || j.routes?.length == 0) {
-          console.error("No Route found!");
-          console.error("Request: " + JSON.stringify(body));
-          console.error("Response: " + JSON.stringify(j));
-          reject({
-            message: "No route found",
-            details: j
-          });
-          return;
-        }
-        resolve(j);
-      })
-      .catch(error => {
-        console.error("computeRoutes failed:", error);
-        reject({
-          message: "Route calculation failed",
-          details: error?.message || String(error)
-        });
-      });
-  });
+  // Without a route Google answers 200 and an empty object.
+  return readGoogleMapsJson('Routes API', () => fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
+    "headers": {
+      "accept": "*/*",
+      "accept-language": "de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7",
+      "content-type": "application/json",
+      "sec-ch-ua": "\"Not A(Brand\";v=\"99\", \"Google Chrome\";v=\"121\", \"Chromium\";v=\"121\"",
+      "sec-ch-ua-mobile": "?0",
+      "sec-ch-ua-platform": "\"Windows\"",
+      "sec-fetch-dest": "empty",
+      "sec-fetch-mode": "cors",
+      "sec-fetch-site": "cross-site",
+      "x-client-data": "CIq2yQEIpbbJAQipncoBCNr2ygEIkqHLAQiLq8wBCJ3+zAEIhaDNAQiD8M0BGPTJzQEYp+rNARjYhs4B",
+      "x-goog-api-key": apiKey,
+      "x-goog-fieldmask": "routes.duration,routes.distanceMeters,routes.polyline"
+    },
+    "body": JSON.stringify(body),
+    "method": "POST",
+    signal: timeout ? AbortSignal.timeout(timeout) : undefined
+  }));
 }
 
 function createRouteBudget() {
   return {
     requests: 0,
-    limit: Number.parseInt(MAX_REQUESTS_PER_CALL, 10) || 0,
-    monthlyLimitReached: false
+    limit: configuredLimit('MAX_REQUESTS_PER_CALL', 1000),
+    monthlyLimitReached: false,
+    // Last Google failure, for callers that need the route.
+    failure: null,
+    failures: 0
   };
 }
 
 function hasRouteBudget(routeBudget) {
-  return !routeBudget.monthlyLimitReached && routeBudget.requests < routeBudget.limit;
+  return !routeBudget.monthlyLimitReached && !routeBudget.failure?.misconfigured
+    && routeBudget.failures < MAX_ROUTE_FAILURES && routeBudget.requests < routeBudget.limit;
 }
 
 function consumeRouteBudget(routeBudget) {
@@ -1838,103 +1842,84 @@ async function addElevationToAllTravelTimes(req) {
     return "No TravelTimes without elevation profile found";
   }
   const aResults = [];
+  let failure;
   const batchSize = 2;
   for (let offset = 0; offset < aTravelTimes.length; offset += batchSize) {
     const batch = aTravelTimes.slice(offset, offset + batchSize);
     const results = await Promise.all(batch.map(route => (
       addElevationProfileToTravelTime(route).catch(error => {
-        if (error instanceof GoogleMapsBudgetExceeded) return null;
-        throw error;
+        if (!(error instanceof GoogleMapsBudgetExceeded || error instanceof GoogleMapsUnavailable)) throw error;
+        failure = error;
+        return null;
       })
     )));
     aResults.push(...results.filter(Boolean));
     if (results.includes(null)) break;
   }
-  if (!aResults.length) return req.reject(429, 'Das monatliche Google-Maps-Budget ist ausgeschöpft.');
+  if (!aResults.length) throw failure;
   // persist the results
   await UPSERT(aResults).into(TravelTimes);
-  return `Updated ${aResults.length} TravelTimes; Max 250`;
+  return `Updated ${aResults.length} TravelTimes; Max 250${failure ? `. ${failure.message}` : ''}`;
 }
 
 async function addElevationProfileToTravelTime(oTravelTime) {
+  const apiKey = googleMapsApiKey('Elevation API');
   await reserveGoogleMapsRequest('elevation');
-  return new Promise((resolve, reject) => {
-    let aLocations = oTravelTime.positionString.split(";0;");
-    aLocations.pop();
-    // map from  "<longitude>;<latitude>" to lat lng
-    aLocations = aLocations.map(location => location.split(";").reverse().join(","));
+  let aLocations = oTravelTime.positionString.split(";0;");
+  aLocations.pop();
+  // map from  "<longitude>;<latitude>" to lat lng
+  aLocations = aLocations.map(location => location.split(";").reverse().join(","));
 
-    // keep a max of 512 locations
-    // sort out inner points
-    const maxLocations = 128;
-    if (aLocations.length > maxLocations) {
-      let aNewLocations = [];
-      for (let i = 0; i < aLocations.length; i += Math.ceil(aLocations.length / maxLocations)) {
-        aNewLocations.push(aLocations[i]);
-      }
-      aLocations = aNewLocations
+  // keep a max of 512 locations
+  // sort out inner points
+  const maxLocations = 128;
+  if (aLocations.length > maxLocations) {
+    let aNewLocations = [];
+    for (let i = 0; i < aLocations.length; i += Math.ceil(aLocations.length / maxLocations)) {
+      aNewLocations.push(aLocations[i]);
     }
+    aLocations = aNewLocations
+  }
 
-    fetch(`https://maps.googleapis.com/maps/api/elevation/json?locations=${aLocations.join("|")}&key=${process.env.GOOLGE_MAPS_API_KEY}`)
-      .then(r => r.json())
-      .then(j => {
-        if (j.status != "OK") {
-          console.error("Error getting Elevation Profile");
-          console.error("Request: " + JSON.stringify(aLocations));
-          return reject(j);
-        }
-        // expected result:
-        // {
-        //   "results":
-        //   [
-        //     {
-        //       "elevation": 1608.637939453125,
-        //       "location": { "lat": 39.7391536, "lng": -104.9847034 },
-        //       "resolution": 4.771975994110107,
-        //     },
-        //   ],
-        // "status": "OK",
-        // }
+  const j = await readGoogleMapsJson('Elevation API', () =>
+    fetch(`https://maps.googleapis.com/maps/api/elevation/json?locations=${aLocations.join("|")}&key=${apiKey}`));
+  // This API reports errors with HTTP 200.
+  if (j.status != "OK") throw new GoogleMapsUnavailable('Elevation API', j.status, j.status === 'REQUEST_DENIED');
+  if (j.results.length == 0) return oTravelTime;
 
-        if (j.results.length == 0) {
-          resolve(oTravelTime);
-          return;
-        }
-        // determine max and min elevation as well as the total elevation gain and loss
-        let lastElevation = j.results[0].elevation;
-        let maxElevation = j.results[0].elevation;
-        let minElevation = j.results[0].elevation;
-        let elevationGain = 0;
-        let elevationLoss = 0;
-        let elevationProfile = [];
-        j.results.forEach(location => {
-          elevationProfile.push(location.elevation);
-          let elevation = location.elevation;
-          if (elevation > maxElevation) {
-            maxElevation = elevation;
-          }
-          if (elevation < minElevation) {
-            minElevation = elevation;
-          }
-          // at least 1m difference
-          if (elevation > lastElevation + 1 || elevation < lastElevation - 1) {
-            if (elevation > lastElevation) {
-              elevationGain += elevation - lastElevation;
-            } else if (elevation < lastElevation) {
-              elevationLoss += lastElevation - elevation;
-            }
-          }
-          lastElevation = elevation;
-        });
-
-        oTravelTime.elevationGain = elevationGain;
-        oTravelTime.elevationLoss = elevationLoss;
-        oTravelTime.maxElevation = maxElevation;
-        oTravelTime.minElevation = minElevation;
-        oTravelTime.elevationProfile = elevationProfile.join(";");
-        resolve(oTravelTime);
-      }).catch(reject);
+  // determine max and min elevation as well as the total elevation gain and loss
+  let lastElevation = j.results[0].elevation;
+  let maxElevation = j.results[0].elevation;
+  let minElevation = j.results[0].elevation;
+  let elevationGain = 0;
+  let elevationLoss = 0;
+  let elevationProfile = [];
+  j.results.forEach(location => {
+    elevationProfile.push(location.elevation);
+    let elevation = location.elevation;
+    if (elevation > maxElevation) {
+      maxElevation = elevation;
+    }
+    if (elevation < minElevation) {
+      minElevation = elevation;
+    }
+    // at least 1m difference
+    if (elevation > lastElevation + 1 || elevation < lastElevation - 1) {
+      if (elevation > lastElevation) {
+        elevationGain += elevation - lastElevation;
+      } else if (elevation < lastElevation) {
+        elevationLoss += lastElevation - elevation;
+      }
+    }
+    lastElevation = elevation;
   });
+
+  oTravelTime.elevationGain = elevationGain;
+  oTravelTime.elevationLoss = elevationLoss;
+  oTravelTime.maxElevation = maxElevation;
+  oTravelTime.minElevation = minElevation;
+  oTravelTime.elevationProfile = elevationProfile.join(";");
+  return oTravelTime;
 }
 
 function normalizePlaceSearchQuery(value) {
@@ -1968,15 +1953,12 @@ function buildPlaceSearchCacheKey(query, latitudeRounded, longitudeRounded) {
   return `${query}|${latitudeRounded.toFixed(1)}|${longitudeRounded.toFixed(1)}`;
 }
 
+/** Returns null for an unreadable entry, which is then fetched again. */
 function parseCachedPlaceResults(payload) {
-  if (typeof payload !== 'string' || payload.trim().length === 0) {
-    return [];
-  }
-
   try {
     const parsed = JSON.parse(payload);
     if (!Array.isArray(parsed)) {
-      return [];
+      return null;
     }
 
     return parsed
@@ -1995,18 +1977,14 @@ function parseCachedPlaceResults(payload) {
         Number.isFinite(place.longitude)
       );
   } catch {
-    return [];
+    return null;
   }
 }
 
 async function fetchPlacesFromGoogle({ query, latitude, longitude, limit }) {
-  const apiKey = process.env.GOOLGE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY;
-  if (!apiKey) {
-    return [];
-  }
-
+  const apiKey = googleMapsApiKey('Places API');
   await reserveGoogleMapsRequest('placesTextSearchPro');
-  const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
+  const payload = await readGoogleMapsJson('Places API', () => fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -2028,14 +2006,7 @@ async function fetchPlacesFromGoogle({ query, latitude, longitude, limit }) {
         }
       }
     })
-  });
-
-  if (!response.ok) {
-    const errorBody = await response.text().catch(() => '');
-    throw new Error(`Places API failed (${response.status}): ${errorBody}`);
-  }
-
-  const payload = await response.json();
+  }));
   const places = Array.isArray(payload?.places) ? payload.places : [];
 
   return places
@@ -2091,25 +2062,20 @@ async function searchPlacesByName(req) {
     const cacheEntry = await SELECT.one.from(PlaceSearchCache).where({ cacheKey });
     if (cacheEntry?.expiresAt && new Date(cacheEntry.expiresAt).getTime() > Date.now()) {
       const cachedResults = parseCachedPlaceResults(cacheEntry.payload);
-      return cachedResults.slice(0, requestedLimit);
+      if (cachedResults) return cachedResults.filter(isInsideHarzRadius).slice(0, requestedLimit);
+      console.error('searchPlacesByName ignores an unreadable cache entry');
     }
   } catch (error) {
     console.error('searchPlacesByName cache lookup failed', error);
   }
 
-  let places = [];
-  try {
-    places = await fetchPlacesFromGoogle({
-      query: queryInput.trim(),
-      latitude: latitudeRounded,
-      longitude: longitudeRounded,
-      limit: PLACE_SEARCH_MAX_RESULTS
-    });
-  } catch (error) {
-    if (error instanceof GoogleMapsBudgetExceeded) return req.reject(429, error.message);
-    console.error('searchPlacesByName provider call failed', error);
-    return [];
-  }
+  // An outage is not the same as no result: it reaches the caller and is never cached.
+  let places = await fetchPlacesFromGoogle({
+    query: queryInput.trim(),
+    latitude: latitudeRounded,
+    longitude: longitudeRounded,
+    limit: PLACE_SEARCH_MAX_RESULTS
+  });
 
   const ttlMs = places.length > 0 ? PLACE_SEARCH_CACHE_TTL_HIT_MS : PLACE_SEARCH_CACHE_TTL_EMPTY_MS;
   const expiresAt = new Date(Date.now() + ttlMs).toISOString();

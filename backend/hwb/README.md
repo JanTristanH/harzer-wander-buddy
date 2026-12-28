@@ -90,6 +90,15 @@ issuer is derived from the project URL; audience is fixed to `authenticated`.
 Legacy `ISSUER_BASE_URL` and Auth0 M2M credentials are only used to finish old
 provider deletion jobs. There is no backend cookie-login configuration.
 
+A request gets `401` only if the login itself is invalid; the app then signs out. If
+Supabase or the database cannot be reached, or the configuration is wrong, the answer is
+`503` and the log line starts with `[auth]`.
+
+The production start checks the configuration and logs every missing or invalid variable
+with the prefix `[configuration]`. Without a valid `SUPABASE_URL` or `SUPABASE_SECRET_KEY`
+it stops, because no signed-in request could succeed. Other problems only switch off a
+feature, so the server still starts.
+
 You must also provide an API key in `app/frontendhwb/index.html` to load the Google Maps script. For deployment, environment variables may be provided directly to the container.
 
 ## Database
@@ -509,6 +518,9 @@ Zusätzlich darf ein Konto je SKU höchstens `GOOGLE_MAPS_DAILY_LIMIT_PER_USER`
 Anfragen pro UTC-Tag auslösen (Standard 100, Admins ausgenommen). Gezählt wird im
 Speicher je CAP-Instanz. Danach verhält sich CAP für dieses Konto wie bei
 ausgeschöpftem Monatsbudget, z. B. mit Luftlinie statt Gehstrecke.
+
+Lehnt Google den Schlüssel ab oder fehlt er, antworten Ortssuche und Routenberechnung
+mit `503`, bei einem Ausfall mit `502`. Die Ursache steht im Log unter `[google-maps]`.
 
 Ein Wert von `0` sperrt die zugehörigen Provideraufrufe. Das separate Limit
 `MAX_REQUESTS_PER_CALL` (Standard 1.000) begrenzt die Routenaufrufe je

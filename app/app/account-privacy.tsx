@@ -35,7 +35,7 @@ export default function AccountPrivacyScreen() {
         const result = await deleteMyAccount(token);
         setConfirmation('');
         try {
-          await logout();
+          await logout({ discardOfflineData: true });
           setDeleteResult(result);
         } catch {
           setDeleteResult(`${result}\n\nBeim Entfernen lokaler Sitzungsdaten ist ein Fehler aufgetreten.`);

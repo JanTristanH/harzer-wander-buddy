@@ -87,7 +87,7 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
       const raw = await privateStorage.getItem(keyOf(owner)).catch(() => null);
       if (active) show({ owner, changes: parse(raw) });
     });
-    // Signing out removes what was not sent yet, like the other offline queues.
+    // Signing out deliberately removes what was not sent yet, like the other offline queues.
     registerOfflineCache({ clear: () => serialize(async () => {
       const keys = (await privateStorage.getAllKeys()).filter((key) => key.startsWith(keyPrefix()));
       await privateStorage.multiRemove(keys);

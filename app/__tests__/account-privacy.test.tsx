@@ -30,6 +30,7 @@ test('deletion requires typing and final confirmation, then reports success and 
   await fireEvent.press(deleteButton);
   await fireEvent.press(screen.getByRole('button', { name: 'Jetzt endgültig löschen' }));
   await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
+  expect(logout).toHaveBeenCalledWith({ discardOfflineData: true });
   expect(deleteMyAccount).toHaveBeenCalledWith('token');
   expect(screen.getByText('Deine App-Daten wurden gelöscht.')).toBeTruthy();
 });

@@ -41,6 +41,7 @@ import {
 } from '@/lib/offline-write';
 import { getFloatingActionBottomOffset } from '@/lib/tab-bar-layout';
 import { queryKeys, useFriendsOverviewQuery } from '@/lib/queries';
+import { friendProgressText } from '@/lib/stamp-progress';
 
 const FILTERS = ['friends', 'requests', 'sent'] as const;
 type FriendFilter = (typeof FILTERS)[number];
@@ -293,7 +294,7 @@ export default function FriendsScreen() {
                         image: friend.picture,
                         name: friend.name,
                         onPress: () => router.push(`/profile/${encodeURIComponent(friend.id)}` as never),
-                        subtitle: `${friend.visitedCount} Stempel • ${friend.completionPercent}%`,
+                        subtitle: friendProgressText(friend),
                       }))}
                     />
                   ) : (

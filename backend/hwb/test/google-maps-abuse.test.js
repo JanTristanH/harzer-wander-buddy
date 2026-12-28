@@ -4,10 +4,11 @@ const cds = require('@sap/cds/lib');
 
 // Google is always mocked: only the number of paid requests matters here.
 let googleRequests = 0;
+process.env.GOOLGE_MAPS_API_KEY = 'test-only-not-a-real-key';
 require('node-fetch');
 require.cache[require.resolve('node-fetch')].exports = { default: async url => {
   googleRequests += 1;
-  return { json: async () => url.startsWith('https://routes.googleapis.com/')
+  return { ok: true, json: async () => url.startsWith('https://routes.googleapis.com/')
     ? { routes: [{ duration: '600s', distanceMeters: 800, polyline: { geoJsonLinestring: { coordinates: [[10.5, 51.8], [10.51, 51.81]] } } }] }
     : { status: 'OK', results: [{ elevation: 500 }, { elevation: 520 }] } };
 } };

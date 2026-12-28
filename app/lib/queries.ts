@@ -183,7 +183,7 @@ export function fetchSharedFriendsOverview(
     queryKey,
     staleTime: refresh || queryClient.getQueryState(queryKey)?.fetchStatus === 'fetching'
       ? 0 : CORE_QUERY_STALE_TIME,
-    queryFn: () => fetchFriendsOverview(token, userId),
+    queryFn: () => fetchFriendsOverview(token, userId, queryClient.getQueryData(queryKey) !== undefined),
   });
 }
 
@@ -872,12 +872,14 @@ export function useFriendsOverviewQuery() {
   const claims = useIdTokenClaims<AuthClaims>();
   const { accessToken, isAuthenticated } = useAuth();
   const authorizedRequest = useAuthorizedRequest();
+  const queryClient = useQueryClient();
+  const queryKey = queryKeys.friendsOverview(claims?.sub);
 
   return useQuery<FriendsOverviewData>({
     ...REMOTE_VISIT_REFETCH_OPTIONS,
-    queryKey: queryKeys.friendsOverview(claims?.sub),
+    queryKey,
     enabled: Boolean(accessToken && isAuthenticated && claims?.sub),
-    queryFn: () => authorizedRequest((token) => fetchFriendsOverview(token, claims?.sub)),
+    queryFn: () => authorizedRequest((token) => fetchFriendsOverview(token, claims?.sub, queryClient.getQueryData(queryKey) !== undefined)),
   });
 }
 
@@ -1013,7 +1015,7 @@ export function useParkingDetailQuery(parkingId?: string) {
   const queryClient = useQueryClient();
 
   const queryKey = queryKeys.parkingDetail(claims?.sub, parkingId);
-  const getCachedDetail = () => {
+  const getCachedDetail = (): ParkingDetailData | undefined => {
     const parking = parkingId ? getCachedParking(queryClient, claims?.sub, parkingId) : undefined;
     return parking
       ? { parking, ...nearbyFromCatalog(parking, getCachedMapData(queryClient, claims?.sub)) } satisfies ParkingDetailData

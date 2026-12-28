@@ -10,12 +10,14 @@ const PREFIX = '[cap-data-api]';
  * the seed rows of a failed INSERT, so database errors are reduced to code and object.
  */
 function describeError(error) {
-  const code = String(error?.code ?? '');
+  const code = String(error?.code ?? error?.cause?.code ?? '');
   if (/^[0-9A-Z]{5}$/.test(code) && /\d/.test(code)) {
     const object = [error.table, error.constraint].filter(Boolean).join(', ');
     return `PostgreSQL error ${code}${object ? ` (${object})` : ''}`;
   }
   if (error?.syscall || /^E[A-Z]+$/.test(code)) return `Database or network connection failed (${code || error.syscall})`;
+  // JSON.parse quotes the text it could not read, e.g. a provider response.
+  if (error instanceof SyntaxError) return 'SyntaxError';
   return String(error?.message ?? 'unknown error').split('\n')[0];
 }
 

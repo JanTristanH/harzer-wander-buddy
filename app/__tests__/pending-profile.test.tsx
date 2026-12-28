@@ -42,7 +42,8 @@ function Probe() {
     <Pressable onPress={() => later(auth.saveProfileForLater?.({ picture: 'data:image/webp;base64,AAAA' }))}><Text>Photo</Text></Pressable>
     <Pressable onPress={() => auth.setCurrentUserProfile({ ...auth.currentUserProfile!, name: 'Dachs' })}><Text>Saved name online</Text></Pressable>
     <Pressable onPress={() => later(auth.sendPendingProfile?.())}><Text>Send</Text></Pressable>
-    <Pressable onPress={() => later(auth.logout())}><Text>Logout</Text></Pressable>
+    <Pressable onPress={() => later(auth.logoutEverywhere())}><Text>Logout</Text></Pressable>
+    <Pressable onPress={() => later(auth.logout())}><Text>Session expired</Text></Pressable>
     <Pressable onPress={() => later(auth.saveProfileForLater?.({ name: 'Fuchs' }))}><Text>Name</Text></Pressable>
     <Pressable onPress={() => later(auth.completeOnboarding())}><Text>Complete</Text></Pressable>
   </>;
@@ -132,6 +133,18 @@ test('signing out removes what was not sent', async () => {
   await press('Logout');
   await act(async () => {});
   expect(await pendingKeys()).toEqual([]);
+});
+
+test('an expired session keeps what was not sent and the same account sends it after signing in again', async () => {
+  const view = await finishOffline();
+  await press('Session expired');
+  await act(async () => {});
+  expect(await pendingKeys()).toHaveLength(1);
+  mockOffline = false;
+  await view.rerender(app());
+  await press('Login');
+  await expectState('Fuchs/true/sent');
+  expect(server).toMatchObject({ name: 'Fuchs', onboardingCompleted: true });
 });
 
 test('changes of one account are neither shown nor sent for another one', async () => {

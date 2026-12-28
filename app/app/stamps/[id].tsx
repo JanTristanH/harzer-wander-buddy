@@ -2229,7 +2229,11 @@ function StampDetailContent() {
                           </Pressable>
                         ))
                       ) : (
-                        <Text style={styles.emptySectionText}>Keine Parkplätze in der Nähe gefunden.</Text>
+                        <Text style={styles.emptySectionText}>
+                          {detail.unavailable?.includes('nearbyParking')
+                            ? 'Parkplätze in der Nähe konnten nicht geladen werden.'
+                            : 'Keine Parkplätze in der Nähe gefunden.'}
+                        </Text>
                       )}
                     </SectionCard>
 
@@ -2284,7 +2288,9 @@ function StampDetailContent() {
                             style={styles.emptyNearbyStampsIllustration}
                           />
                           <Text style={[styles.emptySectionText, styles.emptyNearbyStampsText]}>
-                            Keine Stempel in der Nähe gefunden.
+                            {detail.unavailable?.includes('nearbyStamps')
+                              ? 'Stempel in der Nähe konnten nicht geladen werden.'
+                              : 'Keine Stempel in der Nähe gefunden.'}
                           </Text>
                         </View>
                       )}
@@ -2494,6 +2500,8 @@ function StampDetailContent() {
                         <Text style={styles.emptySectionText}>
                           {isPlaceholderData
                             ? 'Freundesbesuche erscheinen, sobald du wieder Empfang hast.'
+                            : detail.unavailable?.includes('friendVisits')
+                            ? 'Freundesbesuche konnten nicht geladen werden.'
                             : 'Noch keine Freundesbesuche für diese Stelle.'}
                         </Text>
                       )}
