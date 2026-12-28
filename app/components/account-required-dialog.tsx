@@ -47,7 +47,8 @@ export function AccountRequiredDialog({
         <Pressable accessibilityLabel="Hinweis schließen" onPress={onClose} style={StyleSheet.absoluteFill} />
         <DialogCard accessibilityViewIsModal style={styles.card}>
           <View style={styles.header}>
-            <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+            {/* The title stays put while the options scroll, so it must leave room for them at very large text sizes. */}
+            <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={styles.title}>{title}</Text>
             <Pressable accessibilityLabel="Hinweis schließen" accessibilityRole="button" onPress={onClose} style={styles.close}>
               <Feather name="x" size={18} color={colors.ink('#1e2a1e')} />
             </Pressable>
@@ -96,5 +97,5 @@ const useStyles = themedStyles((colors) => ({
   error: { color: colors.ink('#8a2d1f'), fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18 },
   privacy: { color: colors.ink('#667466'), fontFamily: Fonts.sans, fontSize: 12, lineHeight: 17 },
   quiet: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  quietLabel: { color: colors.ink('#2e6b4b'), fontFamily: Fonts.sans, fontSize: 15 },
+  quietLabel: { color: colors.ink('#2e6b4b'), fontFamily: Fonts.sans, fontSize: 15, textAlign: 'center' },
 }));

@@ -1,7 +1,7 @@
 import React from 'react';
-import { Platform, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { AppleSignInButton } from '@/components/apple-sign-in-button';
+import { AppleSignInButton, PROVIDER_BUTTON_RADIUS } from '@/components/apple-sign-in-button';
 import { ProviderLogo, providerName } from '@/components/provider-logo';
 import { MotionButton } from '@/components/ui/motion';
 import { themedStyles } from '@/hooks/use-theme';
@@ -30,7 +30,7 @@ export function ProviderButtons({ providers, action, disabled, onProvider }: {
   const { fontScale } = useWindowDimensions();
   const ios = Platform.OS === 'ios';
   const height = ios ? Math.round(HEIGHT * Math.min(Math.max(fontScale, 1), 1.4)) : HEIGHT;
-  const fontSize = ios ? height * 0.4 : 16;
+  const fontSize = ios ? height * 0.38 : 16;
   const { verb, apple } = actions[action];
   return (
     <View style={styles.group}>
@@ -70,11 +70,12 @@ const useStyles = themedStyles(({ buddy, scheme }) => ({
   // Google's light button in both designs: it matches Apple's white one, which dark backgrounds require.
   button: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8,
-    borderRadius: 18, borderWidth: scheme === 'dark' ? 0 : 1, borderColor: '#000000', backgroundColor: '#ffffff',
+    borderRadius: PROVIDER_BUTTON_RADIUS, borderCurve: 'continuous',
+    borderWidth: scheme === 'dark' ? 0 : 2 * StyleSheet.hairlineWidth, borderColor: '#000000', backgroundColor: '#ffffff',
   },
   label: { flexShrink: 1, color: '#1f1f1f', fontWeight: '500', textAlign: 'center' },
   disabled: { opacity: 0.48 },
   divider: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  line: { flex: 1, height: 1, backgroundColor: buddy.border },
+  line: { flex: 1, height: 1, backgroundColor: buddy.hint, opacity: 0.35 },
   or: { color: buddy.hint, fontSize: 13, lineHeight: 18 },
 }));
