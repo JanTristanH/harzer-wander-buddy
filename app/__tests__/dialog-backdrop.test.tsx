@@ -1,4 +1,5 @@
 import { render } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 
 import { DialogBackdrop } from '@/components/ui/dialog-backdrop';
 
@@ -19,4 +20,27 @@ it.each([
   mockGlass.enabled = enabled;
   const { queryAllByTestId } = await render(<DialogBackdrop popover={popover} />);
   expect(queryAllByTestId('blur', { includeHiddenElements: true })).toHaveLength(count);
+});
+
+describe('web', () => {
+  const { window } = globalThis;
+  beforeEach(() => {
+    mockGlass.enabled = false;
+    jest.replaceProperty(Platform, 'OS', 'web');
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    globalThis.window = window;
+  });
+
+  it.each([
+    ['blurs', { matchMedia: () => ({ matches: false }) }, true],
+    ['only dims with reduced transparency', { matchMedia: () => ({ matches: true }) }, false],
+    ['blurs without matchMedia', {}, true],
+    ['renders without a window in the static export', undefined, false],
+  ])('%s', async (_name, value, blurred) => {
+    globalThis.window = value as unknown as typeof window;
+    const { toJSON } = await render(<DialogBackdrop />);
+    expect(JSON.stringify(toJSON()).includes('backdropFilter')).toBe(blurred);
+  });
 });

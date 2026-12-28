@@ -16,7 +16,9 @@ export function DialogBackdrop({ popover = false }: { popover?: boolean }) {
   const styles = useStyles();
   // Off without Liquid Glass and with Reduce Transparency. Android has no blur that stays smooth over maps and lists.
   const glass = useControlGlass().enabled && !popover;
-  const webBlur = Platform.OS === 'web' && !popover && !window.matchMedia?.('(prefers-reduced-transparency: reduce)').matches;
+  // The static web export renders without a window.
+  const webBlur = Platform.OS === 'web' && !popover && typeof window !== 'undefined'
+    && !window.matchMedia?.('(prefers-reduced-transparency: reduce)')?.matches;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       {glass ? <GlassView colorScheme={scheme} style={StyleSheet.absoluteFill} /> : null}
