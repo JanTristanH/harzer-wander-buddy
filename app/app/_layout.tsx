@@ -164,6 +164,11 @@ function AppAnnouncementSession() {
   );
 }
 
+/** The launch screen is always light, see launch-screen.tsx. */
+function isBelowLaunchScreen({ name, params }: { name: string; params?: object }) {
+  return name === 'index' || (name === 'onboarding' && (params as { intro?: string } | undefined)?.intro === '1');
+}
+
 export default function RootLayout() {
   const theme = useChosenTheme();
   const colorScheme = theme.scheme;
@@ -198,10 +203,10 @@ export default function RootLayout() {
                     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
                       {/* iOS asks the native screen, not <StatusBar>, and would follow the system design.
                           The first screen must not slide in below the closing launch picture. */}
-                      <Stack screenOptions={() => ({
+                      <Stack screenOptions={({ route }) => ({
                         headerShown: false,
                         animation: isColdStart() ? 'none' : 'default',
-                        ...(Platform.OS === 'ios' ? { statusBarStyle } : {}),
+                        ...(Platform.OS === 'ios' ? { statusBarStyle: isBelowLaunchScreen(route) ? 'dark' : statusBarStyle } : {}),
                       })}>
                         <Stack.Screen name="index" />
                         <Stack.Screen name="onboarding" />

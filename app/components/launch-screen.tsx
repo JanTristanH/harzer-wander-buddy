@@ -2,6 +2,7 @@ import { Asset } from 'expo-asset';
 import { Image } from 'expo-image';
 import { useGlobalSearchParams, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Platform, StyleSheet, Text, useWindowDimensions, View, type ViewInstance, type ViewProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -260,7 +261,10 @@ function LaunchScreen() {
       collapsable={false}
       pointerEvents={passive ? 'none' : 'auto'}
       style={[styles.screen, closing && styles.clipped]}
+      testID="launch-screen"
     >
+      {/* iOS takes this from the screen below, see app/_layout.tsx. */}
+      {covering ? <StatusBar style="dark" /> : null}
       {closing ? (
         <Animated.View key="circle" style={[styles.circle, {
           width: diameter, height: diameter, marginLeft: -diameter / 2, marginTop: -diameter / 2, borderRadius: diameter / 2,

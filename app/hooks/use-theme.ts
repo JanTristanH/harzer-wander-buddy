@@ -13,17 +13,20 @@ export const ThemeContext = createContext<Theme>(Themes.light);
 export function useChosenTheme(): Theme {
   const system = useColorScheme() === 'dark' ? 'dark' : 'light';
   const choice = useAppearancePreference();
-  const theme = Themes[choice === 'unset' ? 'light' : choice === 'system' ? system : choice];
+  const theme = Themes[choice === 'system' ? system : choice];
 
   // Keyboards, system dialogs, date pickers and Apple Maps.
   useEffect(() => {
-    if (Platform.OS !== 'web' && choice !== 'unset') Appearance.setColorScheme(choice === 'system' ? 'auto' : choice);
+    if (Platform.OS !== 'web') Appearance.setColorScheme(choice === 'system' ? 'auto' : choice);
   }, [choice]);
 
   // Scrollbars, form controls and the area behind the page when it overscrolls.
   useEffect(() => {
     if (Platform.OS !== 'web') return;
-    const page = document.documentElement.style;
+    // The first render is always light. A hidden dark start waits for the real design, see app/+html.tsx.
+    const { dataset, style: page } = document.documentElement;
+    if (theme.scheme === 'dark') delete dataset.darkStart;
+    else if ('darkStart' in dataset) return;
     page.colorScheme = theme.scheme;
     page.backgroundColor = document.body.style.backgroundColor = theme.buddy.gradient[0];
   }, [theme]);
