@@ -79,8 +79,14 @@ test('saving a tour tells a Google failure from a route that does not exist', as
   assert.equal(googleRequests, 1);
 });
 
-test('the admin calculation stops early instead of using up the monthly budget', async () => {
+test('the admin calculation stops early instead of using up the monthly budget', async t => {
   const run = () => call('calculateTravelTimesNNearestNeighbors(n=3)', { user: 'admin' });
+  delete process.env.GOOLGE_MAPS_API_KEY;
+  const log = t.mock.method(console, 'error', () => {});
+  assert.equal((await run()).status, 503);
+  assert.equal(log.mock.calls.filter(({ arguments: [text] }) => String(text).startsWith('[google-maps]')).length, 1);
+  log.mock.restore();
+  process.env.GOOLGE_MAPS_API_KEY = 'test-only-not-a-real-key';
   respond = invalidKey;
   assert.equal((await run()).status, 503);
   assert.equal(googleRequests, 1);
@@ -97,7 +103,13 @@ test('the admin calculation stops early instead of using up the monthly budget',
   assert.equal(googleRequests, 0);
 });
 
-test('a tour with missing segments is reported, and used routes cannot be deleted', async () => {
+test('a tour with missing segments is reported, and used routes cannot be deleted', async t => {
+  await INSERT.into('hwb.db.Tours').entries({ ID: uuid(901), name: 'Lücke', createdBy: 'alice' });
+  await INSERT.into('hwb.db.Tour2TravelTime').entries({ tour_ID: uuid(901), travelTime_ID: uuid(555), rank: 512 });
+  const log = t.mock.method(console, 'error', () => {});
+  assert.equal((await call('Tours?$select=ID,name')).status, 200);
+  assert.ok(log.mock.calls.some(({ arguments: [text] }) => text === `Tours with missing route segments: ${uuid(901)}`));
+  log.mock.restore();
   const load = ids => call(`getTourByIdListTravelTimes(idListTravelTimes='${ids.map(uuid).join(';')}')`);
   assert.equal((await load([100, 101])).status, 200);
   assert.equal((await load([100, 555])).status, 404);

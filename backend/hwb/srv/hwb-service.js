@@ -79,7 +79,10 @@ module.exports = class api extends cds.ApplicationService {
     this.on('READ', 'Tours', onTourRead.bind(this));
 
     this.after('READ', 'TravelTimes', compactTravelTimesResult);
-    this.after('READ', 'Tour2TravelTime', compactTourLinksResult);
+    this.after('READ', 'Tour2TravelTime', links => {
+      reportBrokenTours([links].flat().filter(link => link?.travelTime === null));
+      compactTourLinksResult(links);
+    });
 
     this.before('CREATE', 'Tours', prepareCreatedTour);
 
@@ -382,12 +385,15 @@ function compactTravelTimesResult(results) {
   return results;
 }
 
+// Not an error for the reader: the owner has to open the tour to have its route calculated again.
+function reportBrokenTours(brokenLinks) {
+  const ids = new Set(brokenLinks.map(link => link.tour_ID));
+  if (ids.size) console.error(`Tours with missing route segments: ${[...ids].join(', ')}`);
+}
+
 function compactTourLinksResult(results) {
   if (!results) return results;
   const rows = Array.isArray(results) ? results : [results];
-  // The owner can still open the tour and save its route again, which calculates missing segments.
-  const broken = new Set(rows.filter(row => row?.travelTime === null).map(row => row.tour_ID));
-  if (broken.size) console.error(`Tours with missing route segments: ${[...broken].join(', ')}`);
   for (const row of rows) {
     if (row?.travelTime && typeof row.travelTime.positionString === 'string') {
       row.travelTime.positionString = compactPositionString(row.travelTime.positionString);
@@ -428,6 +434,7 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
       .where({ ID: { in: edgeIds } })
     : [];
   const edgeById = new Map(edges.map(edge => [edge.ID, edge]));
+  reportBrokenTours(links.filter(link => !edgeById.has(link.travelTime_ID)));
   const linksByTour = new Map();
   for (const link of links) {
     if (!linksByTour.has(link.tour_ID)) linksByTour.set(link.tour_ID, []);
@@ -1567,6 +1574,7 @@ async function processTravelTimes(nearestNeighborsCount, processor, routeBudget)
   let actualUpdateCount = 0;
 
   for (let i = 0; i < aStampBoxes.length; i++) {
+    if (routeBudget && !hasRouteBudget(routeBudget)) break;
     const box = aStampBoxes[i];
     const existingTargets = destinations.get(box.ID) ?? new Set();
 
@@ -1592,6 +1600,7 @@ async function processTravelTimes(nearestNeighborsCount, processor, routeBudget)
   let aParkingSpots = await SELECT.from(ParkingSpots);
 
   for (let i = 0; i < aParkingSpots.length; i++) {
+    if (routeBudget && !hasRouteBudget(routeBudget)) break;
     const spot = aParkingSpots[i];
     const existingTargets = destinations.get(spot.ID) ?? new Set();
 
@@ -1676,6 +1685,7 @@ async function processTravelTimes(nearestNeighborsCount, processor, routeBudget)
 async function getTravelTimes(box, neighborPois, travelMode, routeBudget = createRouteBudget()) {
   const result = [];
   for (const neighbor of neighborPois) {
+    if (!hasRouteBudget(routeBudget)) break;
     if (!neighbor) {
       console.error("Neighbor is missing");
       continue;
