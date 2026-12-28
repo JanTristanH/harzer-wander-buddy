@@ -102,6 +102,10 @@ if (!worker) {
       assert.deepEqual(result, { processed: 1, failed: 0, remaining: 0 });
       assert.ok(warn.mock.calls.length > 0);
       for (const { arguments: [text] } of warn.mock.calls) assert.match(text, /^\[db\] Connection lost \((57P01|CONNECTION_LOST)\)\.$/);
+      // Not handed out again, even before its socket has closed.
+      const [{ obj }] = Object.values(cds.db.pools).flatMap(pool => [...pool._all]);
+      obj.emit('error', new Error('Connection terminated unexpectedly'));
+      assert.equal(obj.open, false);
     } finally { warn.mock.restore(); }
   });
 

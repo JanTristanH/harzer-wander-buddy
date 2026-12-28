@@ -41,7 +41,11 @@ async function runSingleStatement(db, sql, values) {
  */
 function surviveLostConnections(db) {
   if (db?.kind !== 'postgres') return;
-  const listen = dbc => dbc.on('error', error => console.warn(`[db] Connection lost (${failureKind(error)}).`));
+  const listen = dbc => dbc.on('error', error => {
+    // pg rejects further queries at once, but @cap-js/postgres marks the connection only when its socket has closed.
+    dbc.open = false;
+    console.warn(`[db] Connection lost (${failureKind(error)}).`);
+  });
   const watch = factory => {
     const { create } = factory;
     factory.create = async (...args) => {
