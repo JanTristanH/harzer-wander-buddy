@@ -50,6 +50,7 @@
     "plugins": [
       "./plugins/with-android-maps-legacy-renderer",
       "./plugins/with-android-size-optimization",
+      "./plugins/with-android-camera-photos-only",
       ["expo-router", { "asyncRoutes": { "web": false } }],
       [
         "expo-location",
@@ -69,6 +70,15 @@
           "photosPermission": "Wähle ein Profilbild oder Fotos deines Wanderpasses aus.",
           "microphonePermission": false,
           "cameraPermission": "Fotografiere eine Seite deines Wanderpasses, um Stempel nachzutragen."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Fotografiere eine Seite deines Wanderpasses, um Stempel nachzutragen.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
         }
       ],
       [
