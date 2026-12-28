@@ -1,8 +1,9 @@
+import { showMessage } from '@/lib/confirm-action';
 import { BookletScanner } from '@/components/booklet-scanner';
 import { useIsFocused, useScrollToTop } from 'expo-router/react-navigation';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
-import { Alert, Platform, View, type ScrollViewInstance } from 'react-native';
+import { Platform, View, type ScrollViewInstance } from 'react-native';
 
 import { LegalLinks } from '@/components/legal-links';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
@@ -174,7 +175,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
           setIsPullRefreshing(true);
           try {
             if (isOffline) {
-              Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
+              showMessage('Offline', OFFLINE_REFRESH_MESSAGE);
               return;
             }
             await refetch();

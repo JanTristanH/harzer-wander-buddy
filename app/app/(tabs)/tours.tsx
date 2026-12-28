@@ -10,7 +10,6 @@ import { webKeyDown } from '@/lib/web-key-down';
 import { useScrollToTop } from 'expo-router/react-navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   FlatList,
   Linking,
   Modal,
@@ -578,7 +577,7 @@ export default function ToursTabScreen() {
       setIsPullRefreshing(true);
       try {
         if (isOffline) {
-          Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
+          showMessage('Offline', OFFLINE_REFRESH_MESSAGE);
           return;
         }
         await refetch();
