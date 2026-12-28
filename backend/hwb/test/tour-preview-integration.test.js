@@ -10,6 +10,7 @@ cds.env.requires.auth = {
   users: { alice: { password: 'pass', roles: ['authenticated-user'] } },
 };
 const server = cds.test('serve', 'all', '--in-memory');
+const { loadEdgesFromDb } = require('../srv/tour-preview-route');
 const { routePreviewVersion } = require('../srv/tour-preview-map');
 
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -114,4 +115,38 @@ test('route-derived preview versions follow create and PATCH, and the endpoint n
   });
   assert.equal(renamed.status, 200);
   assert.equal((await SELECT.from('hwb.db.Tour2TravelTime').where({ tour_ID: tour.ID })).length, 3);
+});
+
+test('tours without any geometry offer no image URL and are reported once', async (t) => {
+  const ids = [uuid(20), uuid(21)];
+  await INSERT.into('hwb.db.TravelTimes').entries([
+    { ID: ids[0], fromPoi: p, toPoi: a, travelMode: 'walk', positionString: '' },
+    { ID: ids[1], fromPoi: a, toPoi: p, travelMode: 'walk' },
+  ]);
+  const ID = uuid(30);
+  await INSERT.into('hwb.db.Tours').entries({ ID, name: 'Without geometry', idListTravelTimes: ids.join(';') });
+  const errors = t.mock.method(console, 'error', () => {});
+  for (let i = 0; i < 2; i += 1) {
+    const tour = await listTour(ID);
+    assert.equal(tour.previewImageVersion, null);
+    assert.equal(tour.previewSvg, null);
+  }
+  const reported = errors.mock.calls.map((call) => String(call.arguments[0])).filter((message) => message.includes(ID));
+  assert.deepEqual(reported, [`Tour ${ID} has no preview: its 2 route segments have no coordinates.`]);
+});
+
+test('segments that are missing or empty keep their place in the route', async () => {
+  const empty = uuid(22), missing = uuid(23);
+  await INSERT.into('hwb.db.TravelTimes').entries({ ID: empty, fromPoi: p, toPoi: a, travelMode: 'walk', positionString: '' });
+  const edges = await loadEdgesFromDb([empty, uuid(12), missing]);
+  assert.deepEqual(edges.map(({ ID, from, to }) => ({ ID, from, to })), [
+    { ID: empty, from: [10.6, 51.8], to: undefined },
+    { ID: uuid(12), from: undefined, to: undefined },
+    { ID: missing, from: undefined, to: undefined },
+  ]);
+  assert.ok(edges[1].positionString);
+  // The list still offers the map image: a part of the route can be shown.
+  const ID = uuid(31);
+  await INSERT.into('hwb.db.Tours').entries({ ID, name: 'Partly known', idListTravelTimes: [uuid(12), missing].join(';') });
+  assert.match((await listTour(ID)).previewImageVersion, /^[0-9a-f]{16}$/);
 });

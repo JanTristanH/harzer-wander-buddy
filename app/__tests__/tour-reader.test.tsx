@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo, Share } from "react-native";
 import TourScreenView from "@/components/tour-screen";
+import { resetFailedImages } from "@/lib/image-retry";
 // The stock mock returns a new shared value on every render, resetting the sheet.
 jest.mock("react-native-reanimated", () => {
   const mock = jest.requireActual("react-native-reanimated/mock");
@@ -91,6 +92,7 @@ jest.mock("@/lib/queries", () => ({
   useDeleteTourMutation: () => ({ isPending: false, mutateAsync: mockDelete }),
 }));
 beforeEach(() => {
+  resetFailedImages();
   jest.clearAllMocks();
   mockParams = { id: "tour", edit: "0" };
   mockUser = "alice";

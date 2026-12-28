@@ -240,3 +240,24 @@ test('large legacy images still stream in their original format', async () => {
   assert.match(response.headers.get('content-type'), /image\/svg\+xml/);
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), content);
 });
+
+test('damaged and empty stored images do not break or bloat thumbnails', async () => {
+  const jpeg = await createPhotoFixture(1024, 768, 'jpeg');
+  const stored = [
+    { ID: '50000000-0000-4000-8000-000000000003', content: jpeg.subarray(0, jpeg.length / 2) },
+    { ID: '50000000-0000-4000-8000-000000000004', content: Buffer.alloc(0) },
+    { ID: '50000000-0000-4000-8000-000000000005', content: Buffer.from('not an image') },
+  ];
+  await cds.db.run(cds.ql.INSERT.into('hwb.db.Attachments_local')
+    .entries(stored.map(row => ({ ...row, mimeType: 'image/jpeg', filename: 'damaged.jpg' }))));
+  const read = ({ ID }) => request(`/odata/v2/api/Attachments/${ID}/content?w=128`, { headers: { accept: 'image/webp,*/*' } });
+
+  const cutOff = await read(stored[0]);
+  assert.equal(cutOff.status, 200);
+  assert.equal((await sharp(Buffer.from(await cutOff.arrayBuffer())).metadata()).width, 128);
+  // No content is answered like an attachment without a file, not as an empty image.
+  assert.equal((await read(stored[1])).status, 204);
+  const unreadable = await read(stored[2]);
+  assert.equal(unreadable.status, 200);
+  assert.deepEqual(Buffer.from(await unreadable.arrayBuffer()), stored[2].content);
+});

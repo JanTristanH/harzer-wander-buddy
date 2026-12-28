@@ -240,14 +240,24 @@ async function backfillApprovedPictures() {
   const users = await db.run(SELECT.from(USERS).columns('ID', 'picture')
     .where('pictureAttachment is null and picture is not null'));
   let linked = 0;
+  let missing = 0;
+  let foreign = 0;
   for (const user of users) {
     const id = attachmentIdOf(user.picture);
     if (!id) continue;
-    const file = await db.run(SELECT.one.from(FILES).columns('ID').where({ ID: id, createdBy: user.ID }));
-    if (!file) continue;
+    const file = await db.run(SELECT.one.from(FILES).columns('ID', 'createdBy').where({ ID: id }));
+    if (file?.createdBy !== user.ID) {
+      if (file) foreign++;
+      else missing++;
+      continue;
+    }
     await db.run(UPDATE(USERS).set({ pictureAttachment: id }).where({ ID: user.ID, pictureAttachment: null }));
     await db.run(UPDATE(FILES).set({ submittedAt: new Date().toISOString() }).where({ ID: id, submittedAt: null }));
     linked++;
+  }
+  // Other users get 404 for these pictures; the app shows the initials instead.
+  if (missing || foreign) {
+    console.warn(`Profile pictures not readable for others: ${missing} without stored image, ${foreign} owned by another account.`);
   }
   return linked;
 }
