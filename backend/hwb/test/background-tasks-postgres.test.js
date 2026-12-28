@@ -162,7 +162,7 @@ if (!worker) {
 
   test('an interrupted last attempt is repeated instead of given up', options, async () => {
     await decide(1);
-    await db.query('UPDATE hwb_db_moderationdecisions SET attempts = 4, firstattemptat = now()');
+    await db.query("UPDATE hwb_db_moderationdecisions SET attempts = 4, firstattemptat = now() AT TIME ZONE 'UTC'");
     const first = await killedInstance('mail');
     const keys = [];
     const later = new Date(Date.now() + 361 * 60000);
@@ -180,6 +180,38 @@ if (!worker) {
     } });
     assert.deepEqual(await paused, { sent: 0, failed: 0 });
     assert.deepEqual(sent, ['other']);
+  });
+
+  test('a lost connection during the last attempt does not give up the mail', options, async () => {
+    await decide(1);
+    await db.query("UPDATE hwb_db_moderationdecisions SET attempts = 4, firstattemptat = now() AT TIME ZONE 'UTC'");
+    const lost = Object.assign(new Error('Connection terminated unexpectedly'), { code: '57P01' });
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const run = assert.rejects(decisions.processDeliveries({ config, lookup: async () => { throw lost; }, send: async () => assert.fail() }), lost);
+      const tick = setInterval(() => mock.timers.tick(5000), 10);
+      await run.finally(() => clearInterval(tick));
+    } finally { mock.timers.reset(); }
+    assert.deepEqual(await mails(), [{ deliverystatus: 'pending', attempts: 5 }]);
+  });
+
+  test('a long pause before the claim neither gives up a new mail nor repeats an old one', options, async () => {
+    await decide(1);
+    const realNow = Date.now;
+    let sent = 0;
+    const pausedAt = async (object, method) => {
+      const original = object[method];
+      const paused = mock.method(object, method, function (...args) {
+        Date.now = () => realNow() + 24 * 3600000;
+        return original.apply(this, args);
+      });
+      try { return await deliver(async () => { sent += 1; return { id: 'x' }; }); }
+      finally { paused.mock.restore(); Date.now = realNow; }
+    };
+    assert.deepEqual([await pausedAt(cds.db, 'run'), sent], [{ sent: 1, failed: 0 }, 1]);
+    // An earlier attempt with an unknown outcome: the provider no longer knows its key after the pause.
+    await db.query("UPDATE hwb_db_moderationdecisions SET deliverystatus = 'pending', attempts = 1, firstattemptat = now() AT TIME ZONE 'UTC', nextattemptat = 'epoch'");
+    assert.deepEqual([await pausedAt(cds.connect, 'to'), sent], [{ sent: 0, failed: 1 }, 1]);
   });
 
   test('a run paused beyond the idempotency window does not send', options, async () => {

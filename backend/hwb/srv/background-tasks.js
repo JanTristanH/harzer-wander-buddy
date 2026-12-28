@@ -22,6 +22,9 @@ function failureKind(error) {
   return 'UNKNOWN';
 }
 
+/** The database connection was lost or not available; the same statement may succeed shortly after. */
+const isTransient = error => TRANSIENT.has(failureKind(error));
+
 const RETRY_DELAYS_MS = [1000, 3000, 5000];
 
 /** Repeats a task that lost its database connection. The task must be safe to run again from the start. */
@@ -30,7 +33,7 @@ async function withRetry(task, delays = RETRY_DELAYS_MS) {
     try {
       return await task();
     } catch (error) {
-      if (attempt >= delays.length || !TRANSIENT.has(failureKind(error))) throw error;
+      if (attempt >= delays.length || !isTransient(error)) throw error;
       await new Promise(resolve => setTimeout(resolve, delays[attempt]));
     }
   }
@@ -70,4 +73,4 @@ function runAfterCommit(req, name, task) {
   });
 }
 
-module.exports = { failureKind, withRetry, runTask, startWorker, runAfterCommit };
+module.exports = { failureKind, isTransient, withRetry, runTask, startWorker, runAfterCommit };

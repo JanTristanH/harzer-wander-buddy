@@ -7,7 +7,7 @@
 const cds = require('@sap/cds');
 const { operator } = require('./legal-content');
 const { renderDecisionMail } = require('./moderation-mail');
-const { withRetry, startWorker, runAfterCommit } = require('./background-tasks');
+const { isTransient, withRetry, startWorker, runAfterCommit } = require('./background-tasks');
 
 const DECISIONS = 'hwb.db.ModerationDecisions';
 const REASON_MIN = 20;
@@ -146,35 +146,42 @@ async function processDeliveries({ id, config = mailConfig(), lookup = verifiedA
   const { SELECT, UPDATE } = cds.ql;
   // Leave pending rows alone: another revision with configuration may own them.
   if (!config) return { sent: 0, failed: 0 };
+  // Goes on while the CPU is paused: a run may wake up hours after it started.
+  const started = Date.now();
+  const clock = () => now.getTime() + Date.now() - started;
   const db = await cds.connect.to('db');
-  const time = now.getTime(), started = Date.now();
   const due = await db.run(SELECT.from(DECISIONS)
     .where({ deliveryStatus: 'pending', nextAttemptAt: { '<=': now.toISOString() }, ...(id && { ID: id }) })
     .orderBy('nextAttemptAt', 'ID').limit(20));
   const result = { sent: 0, failed: 0 };
   for (const decision of due) {
     const attempts = decision.attempts + 1;
-    const own = { ID: decision.ID, deliveryStatus: 'pending', attempts, lastAttemptAt: now.toISOString() };
-    const firstAttemptAt = decision.firstAttemptAt || now.toISOString();
+    const time = clock(), lastAttemptAt = new Date(time).toISOString();
+    const own = { ID: decision.ID, deliveryStatus: 'pending', attempts, lastAttemptAt };
+    const firstAttemptAt = decision.firstAttemptAt || lastAttemptAt;
     const last = attempts >= RETRY_MINUTES.length;
-    // Counts on while the CPU is paused: a run may wake up hours after it started.
-    const expired = () => time + Date.now() - started - Date.parse(firstAttemptAt) > RETRY_WINDOW_MS;
+    const expired = () => clock() - Date.parse(firstAttemptAt) > RETRY_WINDOW_MS;
     // A crash after this claim leaves the row pending; it is retried with the same key.
-    const claimed = await db.run(UPDATE(DECISIONS).set({ attempts, firstAttemptAt, lastAttemptAt: now.toISOString(),
+    const claimed = await db.run(UPDATE(DECISIONS).set({ attempts, firstAttemptAt, lastAttemptAt,
       nextAttemptAt: new Date(time + RETRY_MINUTES[Math.min(attempts, RETRY_MINUTES.length) - 1] * 60000).toISOString() })
       .where({ ID: decision.ID, deliveryStatus: 'pending', attempts: decision.attempts }));
     if (!claimed) continue;
-    let outcome;
-    // More attempts than planned: the last one was interrupted, its outcome is unknown. Same key, same window.
+    let to, outcome;
+    try {
+      if (!expired()) to = await withRetry(() => lookup(db, decision.targetUser));
+    } catch (error) {
+      // Without a database the claim stays open, so that not even the last attempt counts as failed.
+      if (isTransient(error)) throw error;
+      outcome = { error: 'lookup_failed', retry: true };
+    }
+    // Another instance took over, or the restriction was lifted meanwhile.
+    if (!await withRetry(() => db.run(SELECT.one.from(DECISIONS).columns('ID').where(own)))) continue;
+    // More attempts than planned are fine: the last one was interrupted. Same key, same window.
     if (expired()) outcome = { error: 'retry_window_expired' };
-    else {
+    else if (!outcome && !to) outcome = { error: 'no_verified_address' };
+    else if (!outcome) {
       try {
-        const to = await lookup(db, decision.targetUser);
-        // Another instance took over, or the restriction was lifted meanwhile.
-        if (!await db.run(SELECT.one.from(DECISIONS).columns('ID').where(own))) continue;
-        if (!to) outcome = { error: 'no_verified_address' };
-        else if (expired()) outcome = { error: 'retry_window_expired' };
-        else outcome = await send(config, { to, key: `moderation-decision/${decision.ID}`, mail: render(decision) });
+        outcome = await send(config, { to, key: `moderation-decision/${decision.ID}`, mail: render(decision) });
       } catch { outcome = { error: 'lookup_failed', retry: true }; }
     }
     if (!outcome.error) {
