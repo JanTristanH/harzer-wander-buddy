@@ -718,7 +718,7 @@ export function BookletScanner({ onClose, onSaved, booklet }: {
         onClose={next => {
           setCameraOpen(false);
           // iOS cannot show the next view before this one is gone.
-          if (next) setTimeout(() => { void capture(next === 'camera' ? 'system' : next); }, 500);
+          if (next) setTimeout(() => { if (mounted.current) void capture(next === 'camera' ? 'system' : next); }, 500);
         }} />}
       {preview !== null && <Modal visible onRequestClose={() => { if (!busy) setPreview(null); }} animationType="fade">
         <GestureHandlerRootView style={styles.grow}><SafeAreaView style={styles.screen}>

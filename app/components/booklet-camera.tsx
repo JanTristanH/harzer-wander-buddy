@@ -162,7 +162,7 @@ export function BookletCamera({ photos, onPhoto, onRemoveLast, onClose }: {
   const thumbs = photos.length ? <ScrollView ref={strip} horizontal={!landscape} style={landscape ? styles.column : styles.strip}
     contentContainerStyle={[styles.thumbs, landscape && styles.wrap]} showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false}
     onContentSizeChange={() => strip.current?.scrollToEnd({ animated: !reduced })}>
-    {photos.map((photo, i) => <Image key={photo.uri} accessible accessibilityRole="image" accessibilityLabel={`Foto ${i + 1}`}
+    {photos.map((photo, i) => <Image key={i} accessible accessibilityRole="image" accessibilityLabel={`Foto ${i + 1}`}
       source={{ uri: photo.uri }} resizeMethod="resize" style={styles.thumb} />)}
   </ScrollView> : <View style={landscape ? styles.column : [styles.strip, styles.middle]}>
     <Text maxFontSizeMultiplier={1.4} style={styles.hint}>Eine Seite im Hochformat, eine Doppelseite im Querformat. Fülle das Bild möglichst gerade aus.</Text>
@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
   message: { color: '#FFD9CF', fontSize: 14, lineHeight: 20, textAlign: 'center', paddingHorizontal: 16, paddingTop: 8 },
   strip: { height: 72, flexGrow: 0 },
   middle: { justifyContent: 'center' },
-  column: { flex: 1 },
+  column: { flex: 1, overflow: 'hidden' },
   thumbs: { gap: 8, paddingHorizontal: 16, paddingVertical: 8, alignItems: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 0 },
   thumb: { width: 56, height: 56, borderRadius: 8, backgroundColor: '#2A352E' },
