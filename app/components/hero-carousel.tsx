@@ -14,8 +14,8 @@ const SHADOW_SPACE = 20;
 // Height of the next card that shows above the current one.
 const STACK_EDGE = 8;
 const BACK_SCALE = 0.92;
-// Darkens the card behind, so its edge stands out against the page and the front card.
-const BACK_VEIL = 0.6;
+// Tints the card behind, so its edge stands out against the front card, and a white one against the page.
+const BACK_VEIL = { dark: 0.6, light: 0.9 };
 // Part of the way out at which the next card has fully come forward.
 const LIFT_END = 0.7;
 const EMERGE_MS = 180;
@@ -52,6 +52,8 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
 }) {
   const styles = useStyles();
   const [index, setIndex] = useState(memory.current.index);
+  // Follows `index` once the card has arrived. Until then a tap must not reach the card still below.
+  const [landed, setLanded] = useState(() => Math.min(memory.current.index, slides.length - 1));
   const hasScreenReader = useScreenReader();
   const touch = useRef({ isDown: false, at: 0 });
   const count = slides.length;
@@ -66,7 +68,7 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
   }, [memory]);
   // Set from the start of a swipe until the next press, so that letting go does not open the card.
   const isSwiped = useRef(false);
-  const { gesture, stack, throwTo } = useCardStack({ count, initial: current, onSelect: select, onSwipe: () => {
+  const { gesture, stack, throwTo } = useCardStack({ count, initial: current, onLand: setLanded, onSelect: select, onSwipe: () => {
     stopAutomatic();
     isSwiped.current = true;
   }, reducedMotion });
@@ -95,7 +97,7 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
     stopAutomatic();
     throwTo((current + step + count) % count, step === 1 ? -1 : 1);
   };
-  const cardsRef = useWebInput(turn, isSwiped, count > 1);
+  const cardsRef = useWebInput({ enabled: count > 1, isSwiped, onFocus: stopAutomatic, onTurn: turn });
   const handleTouch = (isDown: boolean) => () => {
     touch.current = { isDown, at: Date.now() };
   };
@@ -114,7 +116,7 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
             style={styles.cards}
             testID="hero-carousel">
             {slides.map((slide, position) => (
-              <StackCard bleed={bleed} isFront={position === current} key={slide.key} position={position} stack={stack}>
+              <StackCard bleed={bleed} isFront={position === current} isTappable={position === current && position === landed} key={slide.key} position={position} stack={stack} tone={slide.tone}>
                 {slide.content}
                 {count > 1 ? (
                   // Part of the card, so the dots leave with it. The buttons lie above the stack.
@@ -167,9 +169,10 @@ type CardStack = {
 };
 
 /** The order of the cards lives on the UI thread; React learns about it for the dots and accessibility. */
-function useCardStack({ count, initial, onSelect, onSwipe, reducedMotion }: {
+function useCardStack({ count, initial, onLand, onSelect, onSwipe, reducedMotion }: {
   count: number;
   initial: number;
+  onLand: (position: number) => void;
   onSelect: (position: number) => void;
   onSwipe: () => void;
   reducedMotion: boolean;
@@ -193,9 +196,12 @@ function useCardStack({ count, initial, onSelect, onSwipe, reducedMotion }: {
     drag.set(0);
     emerge.set(0);
     emerge.set(reducedMotion ? 1 : withTiming(1, { duration: EMERGE_MS }));
+    scheduleOnRN(onLand, next);
   };
   const leave = (target: number, direction: number, velocity: number) => {
     'worklet';
+    // The finger decides; a change from elsewhere would leave its card half way.
+    if (isDragging.get()) return;
     if (isLeaving.get()) land();
     scheduleOnRN(onSelect, target);
     if (target === front.get()) return;
@@ -208,6 +214,14 @@ function useCardStack({ count, initial, onSelect, onSwipe, reducedMotion }: {
     drag.set(withSpring(direction, { ...THROW, velocity }, (finished) => {
       if (finished) land();
     }));
+  };
+
+  const follow = (translationX: number) => {
+    'worklet';
+    if (width.get() <= 0) return;
+    const next = Math.max(-1, Math.min(1, origin.get() + translationX / width.get()));
+    if (next !== 0) behind.set((front.get() + (next < 0 ? 1 : count - 1)) % count);
+    drag.set(next);
   };
 
   const gesture = Gesture.Pan()
@@ -226,14 +240,13 @@ function useCardStack({ count, initial, onSelect, onSwipe, reducedMotion }: {
       scheduleOnRN(onSwipe);
     })
     .onUpdate(({ translationX }) => {
-      if (!isDragging.get() || width.get() <= 0) return;
-      const next = Math.max(-1, Math.min(1, origin.get() + translationX / width.get()));
-      if (next !== 0) behind.set((front.get() + (next < 0 ? 1 : count - 1)) % count);
-      drag.set(next);
+      if (isDragging.get()) follow(translationX);
     })
-    .onFinalize(({ velocityX }, success) => {
+    .onFinalize(({ translationX, velocityX }, success) => {
       if (!isDragging.get()) return;
       isDragging.set(false);
+      // Android moves on with the last touch without another update, which decides quick flicks.
+      if (success) follow(translationX);
       const w = width.get();
       const distance = Math.abs(drag.get()) * w;
       const side = Math.sign(drag.get());
@@ -259,18 +272,21 @@ function useCardStack({ count, initial, onSelect, onSwipe, reducedMotion }: {
       behind.set((position + 1) % cards);
       drag.set(0);
       emerge.set(1);
+      scheduleOnRN(onLand, position);
     });
-  }, [behind, drag, emerge, front, isDragging, isLeaving]);
+  }, [behind, drag, emerge, front, isDragging, isLeaving, onLand]);
   const stack: CardStack = { front, behind, drag, emerge, width, place };
   return { gesture, stack, throwTo };
 }
 
-function StackCard({ children, bleed, isFront, position, stack }: {
+function StackCard({ children, bleed, isFront, isTappable, position, stack, tone }: {
   children: React.ReactNode;
   bleed: number;
   isFront: boolean;
+  isTappable: boolean;
   position: number;
   stack: CardStack;
+  tone: HeroSlide['tone'];
 }) {
   const styles = useStyles();
   const ref = useRef<ViewInstance>(null);
@@ -291,7 +307,7 @@ function StackCard({ children, bleed, isFront, position, stack }: {
     };
   });
   const veil = useAnimatedStyle(() => ({
-    opacity: front.get() === position ? 0 : BACK_VEIL * (1 - Math.min(1, Math.abs(drag.get()) / LIFT_END)),
+    opacity: front.get() === position ? 0 : BACK_VEIL[tone] * (1 - Math.min(1, Math.abs(drag.get()) / LIFT_END)),
   }));
   return (
     <Animated.View
@@ -299,7 +315,7 @@ function StackCard({ children, bleed, isFront, position, stack }: {
       aria-hidden={!isFront}
       collapsable={false}
       importantForAccessibility={isFront ? 'auto' : 'no-hide-descendants'}
-      pointerEvents={isFront ? 'auto' : 'none'}
+      pointerEvents={isTappable ? 'auto' : 'none'}
       ref={ref}
       style={[styles.card, position > 0 && styles.cardOnTop, { paddingHorizontal: bleed }, card]}>
       {children}
@@ -308,8 +324,13 @@ function StackCard({ children, bleed, isFront, position, stack }: {
   );
 }
 
-/** Trackpads and mice; touch works like on the phone. */
-function useWebInput(onTurn: (step: 1 | -1) => void, isSwiped: React.RefObject<boolean>, enabled: boolean) {
+/** Trackpads, mice and keyboards; touch works like on the phone. */
+function useWebInput({ enabled, isSwiped, onFocus, onTurn }: {
+  enabled: boolean;
+  isSwiped: React.RefObject<boolean>;
+  onFocus: () => void;
+  onTurn: (step: 1 | -1) => void;
+}) {
   const ref = useRef<ViewInstance>(null);
   const latest = useRef(onTurn);
   useLayoutEffect(() => { latest.current = onTurn; });
@@ -325,14 +346,20 @@ function useWebInput(onTurn: (step: 1 | -1) => void, isSwiped: React.RefObject<b
       event.preventDefault();
       event.stopPropagation();
     };
+    // An automatic change would take the focus away from the keyboard or a screen reader.
+    const handleFocus = (event: FocusEvent) => {
+      if ((event.target as HTMLElement).matches(':focus-visible')) onFocus();
+    };
+    node.addEventListener('focusin', handleFocus);
     node.addEventListener('pointerdown', handlePress, true);
     node.addEventListener('click', handleClick, true);
     return () => {
       stopWheel();
+      node.removeEventListener('focusin', handleFocus);
       node.removeEventListener('pointerdown', handlePress, true);
       node.removeEventListener('click', handleClick, true);
     };
-  }, [enabled, isSwiped]);
+  }, [enabled, isSwiped, onFocus]);
   return ref;
 }
 

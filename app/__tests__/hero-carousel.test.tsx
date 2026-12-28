@@ -17,6 +17,7 @@ jest.mock('react-native-worklets', () => {
 // Springs stay where they started until the test ends them.
 const mockSprings: { toValue: number; finish?: (finished: boolean) => void }[] = [];
 let mockSpringAt: number | null = null;
+const mockWritten: unknown[] = [];
 jest.mock('react-native-reanimated', () => {
   const mock = require('react-native-reanimated/mock');
   const { useRef } = require('react');
@@ -24,7 +25,10 @@ jest.mock('react-native-reanimated', () => {
     ...mock,
     useSharedValue: (init: unknown) => {
       const value = useRef(null);
-      if (!value.current) value.current = mock.useSharedValue(init);
+      if (!value.current) {
+        const shared = mock.useSharedValue(init);
+        value.current = { get: () => shared.get(), set: (next: unknown) => { mockWritten.push(next); shared.set(next); } };
+      }
       return value.current;
     },
     withTiming: (toValue: number) => toValue,
@@ -49,11 +53,11 @@ async function open(props?: Partial<React.ComponentProps<typeof HeroCarousel>>) 
 }
 const wait = (time = HERO_AUTO_ADVANCE_MS) => act(async () => { jest.advanceTimersByTime(time); });
 const dot = (position: number) => screen.getByLabelText(new RegExp(`Karte ${position} von`));
-const swipe = (translationX: number, velocityX = 0, end: State = State.END) => act(async () => {
+const swipe = (translationX: number, velocityX = 0, end: State = State.END, lastUpdate = translationX) => act(async () => {
   fireGestureHandler(getByGestureTestId('hero-carousel-swipe'), [
     { state: State.BEGAN, translationX: 0 },
     { state: State.ACTIVE, translationX: 0 },
-    { state: State.ACTIVE, translationX },
+    { state: State.ACTIVE, translationX: lastUpdate },
     { state: end, translationX, velocityX },
   ]);
 });
@@ -63,13 +67,14 @@ async function layerOf(label: string, props?: Parameters<typeof carousel>[0]) {
   await screen.rerender(carousel(props));
   let node = screen.getByText(label, { includeHiddenElements: true }).parent;
   while (node && StyleSheet.flatten(node.props.style)?.zIndex === undefined) node = node.parent;
-  return StyleSheet.flatten(node?.props.style);
+  return { ...StyleSheet.flatten(node?.props.style), pointerEvents: node?.props.pointerEvents };
 }
 
 beforeEach(() => {
   jest.useFakeTimers();
   mockSprings.length = 0;
   mockSpringAt = null;
+  mockWritten.length = 0;
   memory = { current: { index: 0, isAutomatic: true } };
   visible = true;
   mockFocused = true;
@@ -84,10 +89,17 @@ it('shows the next card with its content behind the front one', async () => {
   expect(await layerOf('Sammelziel')).toMatchObject({ zIndex: 1, opacity: 1, transform: [{ translateX: 0 }, { translateY: -8 }, { scale: 0.92 }] });
 });
 
-it('follows the finger while the card behind comes forward', async () => {
+it('follows the finger', async () => {
+  await open();
+  await swipe(-140);
+  // Share of the width, written before the finger lifts and the spring takes over.
+  expect(mockWritten).toContain(-0.35);
+});
+
+it('brings the card behind forward while the front one leaves', async () => {
   await open();
   mockSpringAt = -0.35;
-  await swipe(-140);
+  await swipe(-160);
   expect((await layerOf('Fortschritt')).transform).toEqual([{ translateX: -140 }, { translateY: 0 }, { scale: 1 }]);
   const [, lift, scale] = (await layerOf('Sammelziel')).transform as [object, { translateY: number }, { scale: number }];
   expect(lift.translateY).toBeCloseTo(-4);
@@ -125,6 +137,35 @@ it('turns the card after a short flick', async () => {
   await open();
   await swipe(-40, -900);
   expect(dot(2)).toBeSelected();
+});
+
+it('counts the way of the last touch, which Android reports without an update', async () => {
+  await open();
+  await swipe(-45, -900, State.END, -18);
+  expect(dot(2)).toBeSelected();
+});
+
+it('lets no tap through to a card before it has arrived', async () => {
+  await open();
+  const touches = async () => [(await layerOf('Fortschritt')).pointerEvents, (await layerOf('Sammelziel')).pointerEvents];
+  expect(await touches()).toEqual(['auto', 'none']);
+  await wait();
+  expect(dot(2)).toBeSelected();
+  expect(await touches()).toEqual(['none', 'none']);
+  await land();
+  expect(await touches()).toEqual(['none', 'auto']);
+});
+
+it('ignores changes from elsewhere while the finger moves the card', async () => {
+  await open();
+  const gesture = getByGestureTestId('hero-carousel-swipe') as unknown as { handlers: { onStart: (event: object) => void; onFinalize: (event: object, success: boolean) => void } };
+  await act(async () => { gesture.handlers.onStart({ translationX: 0 }); });
+  await fireEvent.press(dot(2));
+  expect(mockSprings).toHaveLength(0);
+  await act(async () => { gesture.handlers.onFinalize({ translationX: 10, velocityX: 0 }, true); });
+  expect(dot(1)).toBeSelected();
+  await fireEvent.press(dot(2));
+  expect(mockSprings.at(-1)?.toValue).toBe(-1);
 });
 
 it('finishes the change when the next swipe starts before the card has left', async () => {
