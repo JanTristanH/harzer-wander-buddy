@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import {
   createFriendRequest,
   removeFriendship,
@@ -231,4 +231,21 @@ test('ignores stale searches after closing the dialog', async () => {
   });
   expect(result.current.searchResults).toEqual([]);
   expect(result.current.isSearchModalVisible).toBe(false);
+});
+
+test('web recalls a sent request only after browser confirmation', async () => {
+  const { result } = await renderHook(() => useFriendSearch(overview));
+  const platform = Platform.OS;
+  const previous = window.confirm;
+  try {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
+    window.confirm = jest.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    await act(async () => { result.current.sentRequestItems[0].onActionPress(); });
+    expect(removeFriendship).not.toHaveBeenCalled();
+    await act(async () => { result.current.sentRequestItems[0].onActionPress(); });
+    expect(removeFriendship).toHaveBeenCalledWith('token', 'friendship');
+  } finally {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: platform });
+    window.confirm = previous;
+  }
 });
