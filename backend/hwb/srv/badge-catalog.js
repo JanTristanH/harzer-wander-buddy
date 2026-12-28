@@ -274,6 +274,25 @@ function buildAlbum(stamps, visits, overrides = {}) {
   });
 }
 
+const isPrimaryVisit = visit => !visit.booklet_ID || !!visit.primaryOf;
+
+// A badge is earned within one booklet; stamps of different booklets are never added up.
+// It stays earned when another booklet becomes the primary one. Open goals show the
+// progress of the primary booklet.
+function buildBookletAlbum(stamps, visits, overrides = {}) {
+  const others = new Map();
+  for (const visit of visits) {
+    if (isPrimaryVisit(visit)) continue;
+    if (!others.has(visit.booklet_ID)) others.set(visit.booklet_ID, []);
+    others.get(visit.booklet_ID).push(visit);
+  }
+  const album = buildAlbum(stamps, visits.filter(isPrimaryVisit), overrides);
+  const otherAlbums = [...others.values()].map(rows => buildAlbum(stamps, rows, overrides));
+  return album.map((entry, index) => [entry, ...otherAlbums.map(other => other[index])]
+    .filter(candidate => candidate.unlocked)
+    .sort((a, b) => (Date.parse(a.acquiredAt) || Infinity) - (Date.parse(b.acquiredAt) || Infinity) || 0)[0] ?? entry);
+}
+
 function sanitizeSelection(selection, entries) {
   const unlocked = entries.filter((e) => e.unlocked);
   const featured = [...new Set(selection.featured ?? [])]
@@ -289,4 +308,4 @@ function sanitizeSelection(selection, entries) {
     : '';
   return { featured, title, frame };
 }
-module.exports = { catalog, normalizeNumber, stampIdentity, evaluate, buildAlbum, sanitizeSelection };
+module.exports = { catalog, normalizeNumber, stampIdentity, evaluate, buildAlbum, buildBookletAlbum, isPrimaryVisit, sanitizeSelection };

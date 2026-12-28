@@ -144,7 +144,8 @@ test('durable external deletion queue survives failures and clears subject only 
   assert.equal(failed.failed, 1);
   assert.equal(failed.remaining, 1);
   assert.equal((await SELECT.one.from('hwb.db.AccountDeletions').where({ subjectHash: hash })).pendingSubject, 'auth0|retry');
-  const succeeded = await processAccountDeletions(async subject => { assert.equal(subject, 'auth0|retry'); });
+  const later = () => Date.now() + 130000; // a failed attempt keeps its claim for two minutes
+  const succeeded = await processAccountDeletions(async subject => { assert.equal(subject, 'auth0|retry'); }, later);
   assert.equal(succeeded.processed, 1);
   assert.equal(succeeded.failed, 0);
   assert.equal(succeeded.remaining, 0);
@@ -163,7 +164,7 @@ test('administrator moderation removes exposed content and prevents republicatio
   await INSERT.into('hwb.db.ContentReports').entries({ ID: reportId, targetUser: 'offender', createdBy: 'other', reason: 'Reported image' });
   const adminHeaders = { ...headers, authorization: `Basic ${Buffer.from('admin:pass').toString('base64')}` };
   const result = await fetch(`${server.url}/odata/v4/api/moderateReportedUser`, { method: 'POST',
-    headers: adminHeaders, body: JSON.stringify({ reportId }) });
+    headers: adminHeaders, body: JSON.stringify({ reportId, reason: 'Der Inhalt verstößt gegen die Nutzungshinweise.' }) });
   assert.equal(result.status, 200, await result.text());
   const user = await SELECT.one.from('hwb.db.ExternalUsers').where({ ID: 'offender' });
   assert.equal(user.picture, null);

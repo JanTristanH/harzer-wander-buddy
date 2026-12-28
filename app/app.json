@@ -6,34 +6,23 @@
     "icon": "./assets/images/icon.png",
     "scheme": "harzerwanderbuddyapp",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
       },
-      "bundleIdentifier": "de.kuestenbit.harzer-wander-buddy",
+      "bundleIdentifier": "de.nordpfadsolutions.harzerwanderbuddy",
       "scheme": "com.googleusercontent.apps.896279336322-ab43rojcarv63ps10shukh3svouhrorh",
       "usesAppleSignIn": true,
       "infoPlist": {
         "GIDClientID": "896279336322-ab43rojcarv63ps10shukh3svouhrorh.apps.googleusercontent.com",
-        "UIApplicationSceneManifest": {
-          "UIApplicationSupportsMultipleScenes": false,
-          "UISceneConfigurations": {
-            "UIWindowSceneSessionRoleApplication": [
-              {
-                "UISceneConfigurationName": "Default Configuration",
-                "UISceneDelegateClassName": "$(PRODUCT_MODULE_NAME).SceneDelegate"
-              }
-            ]
-          }
-        },
         "ITSAppUsesNonExemptEncryption": false,
-        "NSLocationWhenInUseUsageDescription": "Harzer Wanderbuddy verwendet deinen Standort fuer Karte, Entfernungen und nahe Parkplaetze.",
+        "NSLocationWhenInUseUsageDescription": "Harzer Wanderbuddy verwendet deinen Standort für Karte, Entfernungen und nahe Parkplätze.",
         "NSPhotoLibraryUsageDescription": "Wähle ein Profilbild oder Fotos deines Wanderpasses aus."
       }
     },
     "android": {
+      "allowBackup": false,
       "package": "de.nordpfadsolutions.harzerwanderbuddy",
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
@@ -44,7 +33,6 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png"
       },
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "config": {},
       "blockedPermissions": [
@@ -61,17 +49,18 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      "./plugins/with-ios-scene-lifecycle",
       "./plugins/with-android-maps-legacy-renderer",
       "./plugins/with-android-size-optimization",
-      "expo-router",
+      ["expo-router", { "asyncRoutes": { "web": false } }],
       "expo-apple-authentication",
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Harzer Wanderbuddy verwendet deinen Standort fuer Karte, Entfernungen und nahe Parkplaetze.",
+          "locationWhenInUsePermission": "Harzer Wanderbuddy verwendet deinen Standort für Karte, Entfernungen und nahe Parkplätze.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
+          "locationFullAccuracyPermission": false,
+          "motionUsagePermission": false,
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false
         }
@@ -129,7 +118,7 @@
         "node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.ttf",
         "node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/MaterialIcons.ttf",
         "node_modules/expo-router/assets/*.png",
-        "node_modules/@react-navigation/elements/lib/module/assets/*.png"
+        "node_modules/expo-router/assets/react-navigation/elements/*.png"
       ]
     }
   }

@@ -1,3 +1,4 @@
+import { ControlGlassProvider } from '@/components/control-glass';
 import { MotionPreference } from '@/hooks/motion-preference';
 import { MapResumeTracker } from '@/hooks/use-map-resume';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
@@ -8,25 +9,28 @@ import {
   focusManager,
 } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { ErrorBoundary as RouterErrorBoundary, type ErrorBoundaryProps, Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import Head from 'expo-router/head';
 import React, { useEffect } from 'react';
 import { AppState, type AppStateStatus, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { NativeOfflineVisitsProvider } from '@/lib/native-offline-visits';
 import { AppAnnouncementHost } from '@/components/app-announcement-host';
 import { AppUpdatePromptHost } from '@/components/app-update-prompt-host';
+import { BookletChoiceProvider } from '@/components/booklet-choice-provider';
 import { OfflineVisitStatus } from '@/components/offline-visit-status';
 import { PreviewDiagnosticsBridge } from '@/components/preview-diagnostics-bridge';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { ThemeContext, useChosenTheme } from '@/hooks/use-theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { useLegacyAccountOffer } from '@/lib/legacy-account';
+import { isColdStart } from '@/lib/cold-start';
 import { ConnectivityProvider, configureQueryOnlineManager } from '@/lib/connectivity';
 import { CoreOfflineSyncBridge } from '@/lib/startup-sync';
+import { StampImageDownloadBridge } from '@/lib/stamp-image-download';
 import { HikingGroupProvider } from '@/lib/hiking-group';
 import { queryPersistOptions } from '@/lib/query-persistence';
 import { queryClient } from '@/lib/query-client';
@@ -86,6 +90,18 @@ function WebDocumentBehavior() {
   }, []);
 
   return null;
+}
+
+// Expo Router only provides insets on native. Start with zero insets so static HTML renders content.
+const WEB_SAFE_AREA_METRICS = {
+  frame: { x: 0, y: 0, width: 0, height: 0 },
+  insets: { top: 0, right: 0, bottom: 0, left: 0 },
+};
+
+function WebSafeAreaProvider({ children }: React.PropsWithChildren) {
+  return Platform.OS === 'web'
+    ? <SafeAreaProvider initialMetrics={WEB_SAFE_AREA_METRICS}>{children}</SafeAreaProvider>
+    : children;
 }
 
 function QueryFocusBridge() {
@@ -149,7 +165,9 @@ function AppAnnouncementSession() {
 }
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
+  const theme = useChosenTheme();
+  const colorScheme = theme.scheme;
+  const statusBarStyle = colorScheme === 'dark' ? 'light' : 'dark';
   const reduced = useReduceMotion();
   const previousScheme = React.useRef(colorScheme);
   React.useLayoutEffect(() => {
@@ -164,6 +182,9 @@ export default function RootLayout() {
   }, [colorScheme]);
 
   return (
+    <ControlGlassProvider>
+    <ThemeContext.Provider value={theme}>
+    <WebSafeAreaProvider>
     <MotionPreference.Provider value={reduced}>
     <PersistQueryClientProvider client={queryClient} persistOptions={queryPersistOptions}>
       <ConnectivityProvider>
@@ -173,8 +194,15 @@ export default function RootLayout() {
               <NativeOfflineNotesProvider>
                 <HikingGroupProvider>
                   <OfflineVisitStatus>
+                    <BookletChoiceProvider>
                     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-                      <Stack screenOptions={{ headerShown: false }}>
+                      {/* iOS asks the native screen, not <StatusBar>, and would follow the system design.
+                          The first screen must not slide in below the closing launch picture. */}
+                      <Stack screenOptions={() => ({
+                        headerShown: false,
+                        animation: isColdStart() ? 'none' : 'default',
+                        ...(Platform.OS === 'ios' ? { statusBarStyle } : {}),
+                      })}>
                         <Stack.Screen name="index" />
                         <Stack.Screen name="onboarding" />
                         <Stack.Screen name="account-link" />
@@ -183,11 +211,14 @@ export default function RootLayout() {
                         <Stack.Screen name="profile/edit" />
                         <Stack.Screen name="profile/[userId]" />
                         <Stack.Screen name="profile/timeline/[userId]" />
+                        <Stack.Screen name="profile/booklets/[id]" />
                         <Stack.Screen name="tours/automatic" />
                         <Stack.Screen name="tours/proposal" />
                         <Stack.Screen name="tours/[id]/index" />
                         <Stack.Screen name="tours/[id]/edit" />
                         <Stack.Screen name="stamps/[id]" />
+                        <Stack.Screen name="booklets/index" />
+                        <Stack.Screen name="booklets/[id]" />
                         <Stack.Screen name="parking/[id]" />
                         <Stack.Screen name="admin/index" />
                         <Stack.Screen name="admin/announcements" />
@@ -197,13 +228,14 @@ export default function RootLayout() {
                         <Stack.Screen name="admin/parking/index" />
                         <Stack.Screen name="admin/parking/[id]" />
                       </Stack>
-                      <StatusBar style="dark" />
+                      <StatusBar style={statusBarStyle} />
                     </ThemeProvider>
-                    {Platform.OS === 'web' ? <Head><title>Harzer Wander Buddy</title></Head> : null}
+                    </BookletChoiceProvider>
                     <WebDocumentBehavior />
                     <PreviewDiagnosticsBridge />
                     <QueryFocusBridge />
                     <CoreOfflineSyncBridge />
+                    {Platform.OS === 'web' ? null : <StampImageDownloadBridge />}
                     <OnboardingRouteSync />
                     <MapResumeTracker />
                   </OfflineVisitStatus>
@@ -218,5 +250,8 @@ export default function RootLayout() {
       </ConnectivityProvider>
     </PersistQueryClientProvider>
     </MotionPreference.Provider>
+    </WebSafeAreaProvider>
+    </ThemeContext.Provider>
+    </ControlGlassProvider>
   );
 }

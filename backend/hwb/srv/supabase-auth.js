@@ -1,5 +1,6 @@
 const cds = require('@sap/cds');
 const { createClient } = require('@supabase/supabase-js');
+const { runSingleStatement } = require('./db-round-trips');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 let client, keys;
 function projectUrl() {
@@ -33,17 +34,36 @@ async function resolveIdentity(tx, subject) {
   // New accounts have a provider-qualified stable ID; legacy IDs only enter via reviewed mapping.
   return link?.internalId || `supabase|${subject}`;
 }
+// Session, account mapping (as in resolveIdentity) and deletion marker (as in isAccountDeleted) in one statement.
+const ACCOUNT_CHECK = `
+SELECT hwb_private.has_supabase_session($1::uuid, $2::uuid) AS active,
+  link.revokedAt IS NOT NULL AS revoked,
+  account.id AS id,
+  EXISTS (SELECT 1 FROM hwb_db_AccountDeletions AS deletion
+    WHERE deletion.subjectHash = encode(sha256(convert_to(account.id, 'UTF8')), 'hex')) AS deleted
+FROM (SELECT $4::text AS id) AS fallback
+LEFT JOIN hwb_db_AuthIdentities AS link ON link.subject = $3::text
+CROSS JOIN LATERAL (SELECT COALESCE(NULLIF(link.internalId, ''), fallback.id) AS id) AS account`;
+async function checkAccount(db, { sub, session_id }) {
+  const rows = await runSingleStatement(db, ACCOUNT_CHECK, [session_id, sub, sub, `supabase|${sub}`]);
+  const account = rows.length === 1 ? rows[0] : {};
+  // Only the expected value passes; anything else, including NULL, is rejected.
+  // Revoked refresh sessions must stop existing access tokens too, across instances.
+  if (account.active !== true) throw new Error('Revoked session');
+  if (account.revoked !== false) throw new Error('Revoked account');
+  if (account.deleted !== false) throw new Error('Deleted account');
+  if (!account.id) throw new Error('Unknown account');
+  return account.id;
+}
 async function authenticate(token, dependencies = {}) {
   const payload = await (dependencies.verify || verifyAccessToken)(token);
-  const { data, error } = await (dependencies.client || adminClient()).auth.getUser(token);
-  if (error || !data.user || data.user.id !== payload.sub) throw new Error('Invalid user');
   const db = dependencies.db || await cds.connect.to('db');
-  // Revoked refresh sessions must stop existing access tokens too, across instances.
-  const [session] = await db.run('SELECT hwb_private.has_supabase_session($1, $2) AS active',
-    [payload.session_id, payload.sub]);
-  if (session?.active !== true) throw new Error('Revoked session');
-  const id = await resolveIdentity(db, payload.sub);
-  if (await (dependencies.isDeleted || require('./account-privacy').isAccountDeleted)(id)) throw new Error('Deleted account');
+  // Every check runs per request; nothing is cached.
+  const [{ data, error }, id] = await Promise.all([
+    (dependencies.client || adminClient()).auth.getUser(token),
+    checkAccount(db, payload),
+  ]);
+  if (error || !data.user || data.user.id !== payload.sub) throw new Error('Invalid user');
   const user = data.user;
   return { ...user.user_metadata, sub: id, providerSubject: user.id,
     email: user.email, email_verified: !!user.email_confirmed_at,

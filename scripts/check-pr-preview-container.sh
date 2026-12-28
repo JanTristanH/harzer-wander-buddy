@@ -21,13 +21,11 @@ for attempt in {1..24}; do
     # A missing init.js used to leave sync unusable although normal reads passed.
     docker exec "$container" node -e '
       const assert = require("node:assert/strict");
-      const sqlite = require("sqlite3");
-      const db = new sqlite.Database("/tmp/hwb-preview.sqlite", sqlite.OPEN_READONLY);
-      db.get("SELECT ID FROM hwb_db_NoticeSyncState WHERE ID = ?", ["official"], (error, row) => {
-        db.close();
-        assert.ifError(error);
-        assert.equal(row?.ID, "official", "Official notice sync lock must be seeded");
-      });
+      const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync("/tmp/hwb-preview.sqlite", { readOnly: true });
+      const row = db.prepare("SELECT ID FROM hwb_db_NoticeSyncState WHERE ID = ?").get("official");
+      db.close();
+      assert.equal(row?.ID, "official", "Official notice sync lock must be seeded");
     '
     node scripts/smoke-pr-preview.cjs
     exit 0

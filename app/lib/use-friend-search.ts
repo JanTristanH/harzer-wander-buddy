@@ -1,6 +1,7 @@
+import { confirmAction, showMessage } from '@/lib/confirm-action';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, TextInput } from 'react-native';
+import { type TextInputInstance } from 'react-native';
 import {
   createFriendRequest,
   removeFriendship,
@@ -29,7 +30,7 @@ export function useFriendSearch(
   const [searchError, setSearchError] = useState<string | null>(null);
   const submittingRef = useRef(new Set<string>());
   const [submittingUserIds, setSubmittingUserIds] = useState<ReadonlySet<string>>(new Set());
-  const searchInputRef = useRef<TextInput | null>(null);
+  const searchInputRef = useRef<TextInputInstance | null>(null);
   useEffect(() => {
     if (!isSearchModalVisible) {
       return;
@@ -150,7 +151,7 @@ export function useFriendSearch(
         setSearchResults((current) => current.slice());
       } catch (nextError) {
         if (isNetworkUnavailableError(nextError)) {
-          Alert.alert('Offline', nextError.message);
+          showMessage('Offline', nextError.message);
           return;
         }
 
@@ -159,7 +160,7 @@ export function useFriendSearch(
           return;
         }
 
-        Alert.alert(
+        showMessage(
           'Anfrage konnte nicht gesendet werden',
           nextError instanceof Error ? nextError.message : 'Unknown error'
         );
@@ -195,56 +196,48 @@ export function useFriendSearch(
         return;
       }
 
-      Alert.alert(
-        'Anfrage zurueckrufen?',
-        'Diese gesendete Freundschaftsanfrage wird zurueckgezogen.',
-        [
-          {
-            text: 'Abbrechen',
-            style: 'cancel',
-          },
-          {
-            text: 'Zurueckrufen',
-            style: 'destructive',
-            onPress: () => {
-              void (async () => {
-                try {
-                  requireOnlineForWrite(canPerformWrites);
-                  setRecallingFriendshipId(friendshipId);
-                  await removeFriendship(accessToken, friendshipId);
-                  await Promise.all([
-                    queryClient.invalidateQueries({
-                      queryKey: queryKeys.friendsOverview(claims?.sub),
-                      refetchType: 'all',
-                    }),
-                    queryClient.invalidateQueries({
-                      queryKey: queryKeys.profileOverview(claims?.sub),
-                      refetchType: 'all',
-                    }),
-                  ]);
-                } catch (nextError) {
-                  if (isNetworkUnavailableError(nextError)) {
-                    Alert.alert('Offline', nextError.message);
-                    return;
-                  }
+      confirmAction({
+        title: 'Anfrage zurückrufen?',
+        message: 'Diese gesendete Freundschaftsanfrage wird zurückgezogen.',
+        confirmText: 'Zurückrufen',
+        destructive: true,
+        onConfirm: () => {
+          void (async () => {
+            try {
+              requireOnlineForWrite(canPerformWrites);
+              setRecallingFriendshipId(friendshipId);
+              await removeFriendship(accessToken, friendshipId);
+              await Promise.all([
+                queryClient.invalidateQueries({
+                  queryKey: queryKeys.friendsOverview(claims?.sub),
+                  refetchType: 'all',
+                }),
+                queryClient.invalidateQueries({
+                  queryKey: queryKeys.profileOverview(claims?.sub),
+                  refetchType: 'all',
+                }),
+              ]);
+            } catch (nextError) {
+              if (isNetworkUnavailableError(nextError)) {
+                showMessage('Offline', nextError.message);
+                return;
+              }
 
-                  if (nextError instanceof Error && nextError.name === 'UnauthorizedError') {
-                    await logout();
-                    return;
-                  }
+              if (nextError instanceof Error && nextError.name === 'UnauthorizedError') {
+                await logout();
+                return;
+              }
 
-                  Alert.alert(
-                    'Anfrage konnte nicht zurueckgerufen werden',
-                    nextError instanceof Error ? nextError.message : 'Unknown error'
-                  );
-                } finally {
-                  setRecallingFriendshipId(null);
-                }
-              })();
-            },
-          },
-        ]
-      );
+              showMessage(
+                'Anfrage konnte nicht zurückgerufen werden',
+                nextError instanceof Error ? nextError.message : 'Unknown error'
+              );
+            } finally {
+              setRecallingFriendshipId(null);
+            }
+          })();
+        },
+      });
     },
     [
       accessToken,
@@ -327,7 +320,7 @@ export function useFriendSearch(
       name: request.name,
       onPress: onProfilePress ? () => onProfilePress(request.userId) : undefined,
       subtitle: 'Anfrage gesendet',
-      actionLabel: isRecalling ? '...' : 'Zurueckrufen',
+      actionLabel: isRecalling ? '...' : 'Zurückrufen',
       actionMuted: true,
       actionDisabled: !recallFriendshipId || isRecalling || !canPerformWrites,
       onActionPress: () => {

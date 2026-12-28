@@ -1,3 +1,4 @@
+import { useTheme } from '@/hooks/use-theme';
 import { Image } from 'expo-image';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -12,7 +13,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BadgeButton, badgeStyles as s } from '@/components/badge-ui';
+import { BadgeButton, useBadgeStyles } from '@/components/badge-ui';
 import type { UploadableImage } from '@/lib/image-upload';
 import {
   photoCropLayout,
@@ -31,6 +32,8 @@ export function ProfilePhotoEditor({
   onCancel: () => void;
   onApply: (image: UploadableImage) => void;
 }) {
+  const colors = useTheme();
+  const s = useBadgeStyles();
   const { width } = useWindowDimensions();
   const side = Math.min(360, width - 48);
   const [dimensions, setDimensions] = useState<PhotoDimensions | null>(null);
@@ -132,7 +135,7 @@ export function ProfilePhotoEditor({
         if (!saving) onCancel();
       }}
     >
-      <SafeAreaView style={[s.page, { backgroundColor: '#F7F5EF' }]}>
+      <SafeAreaView style={[s.page, { backgroundColor: colors.fill('#f7f5ef') }]}>
         <BuddyBackdrop />
         <ScrollView
           contentContainerStyle={{
@@ -154,7 +157,7 @@ export function ProfilePhotoEditor({
               width: side,
               height: side,
               overflow: 'hidden',
-              backgroundColor: '#e8e7df',
+              backgroundColor: colors.fill('#e8e7df'),
               borderRadius: 12,
             }}
             {...responder.panHandlers}

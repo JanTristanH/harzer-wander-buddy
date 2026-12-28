@@ -30,3 +30,26 @@ it('does not duplicate acknowledged IDs in details or timeline during refetch', 
   const empty = { stamp, myVisits: [] } as unknown as StampDetailData;
   expect(overlayOfflineVisits(empty, 'detail', [entry], { userId: 'alice' })?.myVisits[0]).toMatchObject({ ID: entry.id, pendingSync: true, visitedAt: entry.visitedAt });
 });
+
+it('ignores stamps outside the primary booklet', () => {
+  const original = { stamps: [stamp], lastVisited: null };
+  expect(overlayOfflineVisits(original, 'stamps', [{ ...entry, bookletId: 'second', otherBooklet: true }], { userId: 'alice' })).toBe(original);
+});
+
+it('keeps special visits visible without changing regular progress or shared counts', () => {
+  const special = { ...stamp, ID: 'special', stampType: 'special' as const };
+  const pending = [{ ...entry, stamp: special }];
+  const profile = { stamps: [stamp, special], stampings: [], visitedCount: 0, totalCount: 1 };
+  const result = overlayOfflineVisits(profile, 'profile', pending, { userId: 'alice' });
+  expect(result?.stamps[1].hasVisited).toBe(true);
+  expect(result?.visitedCount).toBe(0);
+  const own = {
+    userId: 'alice', stampings: [], visitedCount: 1, completionPercent: 100, sharedVisitedCount: 1,
+    stampComparisons: [
+      { stamp, meVisited: true, userVisited: true },
+      { stamp: special, meVisited: false, userVisited: false },
+    ],
+  };
+  expect(overlayOfflineVisits(own, 'user-profile', pending, { userId: 'alice' }))
+    .toMatchObject({ visitedCount: 1, sharedVisitedCount: 1, completionPercent: 100 });
+});

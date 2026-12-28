@@ -1,4 +1,6 @@
 const { regularStampKeys, indexTourStampProgress, summarizeTourStamps } = require('./tour-stamp-counts');
+const { primaryVisits, primaryBookletIds, otherBookletVisitIds, resolveGroupMembers, visibleGroupMemberIds,
+  groupBookletVisits } = require('./stamp-booklets');
 const cds = require('@sap/cds/lib')
 const {
   v4: uuidv4,
@@ -17,6 +19,7 @@ const routingManager = require('./routingManager');
 const { buildCurrentValidityFilter } = require('./current-validity-filter');
 const tourAutomation = require('./tour-automation');
 const { createTourPreview } = require('./tour-preview');
+const { isDriveTravelMode, sumTourElevation, isTourElevationIncomplete } = require('./tour-elevation');
 const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
 const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
 const { GoogleMapsBudgetExceeded, reserveGoogleMapsRequest } = require('./google-maps-budget');
@@ -39,6 +42,9 @@ const PLACE_SEARCH_CACHE_TTL_HIT_MS = 7 * 24 * 60 * 60 * 1000;
 const PLACE_SEARCH_CACHE_TTL_EMPTY_MS = 24 * 60 * 60 * 1000;
 const STAMP_NOTE_MAX_LENGTH = 500;
 
+// Tour2TravelTime.rank is Int16 and ranks advance in steps of 512.
+const MAX_TOUR_SEGMENTS = 63;
+
 // Never a real account ID: route planning for guests ignores all stampings.
 const GUEST_PLANNER_ID = ':guest';
 
@@ -47,6 +53,7 @@ module.exports = class api extends cds.ApplicationService {
     require('./attachment-images')(this);
     require('./badge-service')(this);
     require('./theme-collections')(this);
+    require('./stamp-booklets').register(this);
     require('./app-announcements')(this);
     require('./app-update-prompts')(this);
 
@@ -185,6 +192,7 @@ module.exports = class api extends cds.ApplicationService {
 
     require('./account-privacy').registerAccountPrivacy(this);
     require('./legacy-account-link').registerLegacyAccountLink(this);
+    require('./newsletter-consent').registerNewsletterConsent(this);
     require('./community-safety').registerCommunitySafety(this);
     require('./admin-roles').registerAdminRoles(this);
 
@@ -338,13 +346,11 @@ async function upsertStampNote(req) {
 }
 
 async function onTourRead(req, next) {
-  let bReturnOnlyFirst = false;
   let tours = await next();
-
-  if (tours?.ID) {
-    bReturnOnlyFirst = true;
-    tours = [tours];
-  }
+  // CAP also reads a single parent without its ID to check an empty Tours(...)/path.
+  if (!tours) return tours;
+  const bReturnOnlyFirst = !Array.isArray(tours);
+  if (bReturnOnlyFirst) tours = [tours];
 
   const db = cds.entities('hwb.db');
   const whereConditions = req.query.SELECT.where || [];
@@ -353,7 +359,7 @@ async function onTourRead(req, next) {
   // Group progress is visit data: keep only the current user and mutual friends.
   const groupUserIds =
     groupFilterStampings && groupFilterStampings.trim().length > 0
-      ? await require('./community-safety').visibleStampingOwnerIds(req, groupFilterStampings.split(','))
+      ? await visibleGroupMemberIds(req, groupFilterStampings.split(','))
       : [req.user.id];
 
   await ensureTourPreviews(db, tours);
@@ -401,9 +407,9 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
   const stampBoxes = await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
   const visits = users.length
     ? await SELECT.distinct.from(db.Stampings).columns('createdBy', 'stamp_ID')
-      .where({ createdBy: { in: users }, stamp_ID: { '!=': null } })
+      .where(primaryVisits({ createdBy: { in: users }, stamp_ID: { '!=': null } }))
     : [];
-  const stampProgress = indexTourStampProgress(stampBoxes, visits);
+  const stampProgress = indexTourStampProgress(stampBoxes, visits.concat(await groupBookletVisits(groupUserIds)));
 
   // Fetch all links and small edge metadata once per page, rather than per tour.
   const tourIds = tours.map(tour => tour.ID).filter(Boolean);
@@ -413,7 +419,8 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
     : [];
   const edgeIds = [...new Set(links.map(link => link.travelTime_ID))];
   const edges = edgeIds.length
-    ? await SELECT.from(db.TravelTimes).columns('ID', 'fromPoi', 'toPoi').where({ ID: { in: edgeIds } })
+    ? await SELECT.from(db.TravelTimes).columns('ID', 'fromPoi', 'toPoi', 'travelMode', 'elevationGain', 'elevationLoss')
+      .where({ ID: { in: edgeIds } })
     : [];
   const edgeById = new Map(edges.map(edge => [edge.ID, edge]));
   const linksByTour = new Map();
@@ -433,6 +440,7 @@ async function addGroupDetailsToTours(db, tours, groupUserIds, currentUserId) {
       toPois = tourEdges.map(edge => edge.toPoi);
       const firstEdge = edgeById.get(tourLinks[0]?.travelTime_ID);
       if (firstEdge) toPois.push(firstEdge.fromPoi);
+      tour.elevationIncomplete = isTourElevationIncomplete(tour, tourEdges);
     }
     Object.assign(tour, summarizeTourStamps(stampProgress, toPois || [], currentUserId, groupUserIds));
   }
@@ -471,17 +479,11 @@ async function onStampboxesRead(req, next) {
   const requestedColumns = getRequestedSelectColumns(req);
   const wants = (field) => requestedColumns === null || requestedColumns.has(field);
 
-  let bReturnOnlyFirst = false;
   let stampBoxes = await next();
-
-  if (stampBoxes?.ID) {
-    bReturnOnlyFirst = true;
-    stampBoxes = [stampBoxes];
-  }
-
-  if (!stampBoxes || stampBoxes.length === 0) {
-    return bReturnOnlyFirst ? null : [];
-  }
+  // CAP also reads a single parent without its ID to check an empty Stampboxes(...)/StampNotes.
+  if (!stampBoxes) return stampBoxes;
+  const bReturnOnlyFirst = !Array.isArray(stampBoxes);
+  if (bReturnOnlyFirst) stampBoxes = [stampBoxes];
 
   const wantHasVisited = wants('hasVisited');
   const wantGroupSize = wants('groupSize');
@@ -504,7 +506,7 @@ async function onStampboxesRead(req, next) {
     // Group progress is visit data: keep only the current user and mutual friends.
     groupUserIds =
       groupFilterStampings && groupFilterStampings.trim().length > 0
-        ? await require('./community-safety').visibleStampingOwnerIds(req, groupFilterStampings.split(','))
+        ? await visibleGroupMemberIds(req, groupFilterStampings.split(','))
         : [req.user.id];
   }
 
@@ -512,7 +514,7 @@ async function onStampboxesRead(req, next) {
   const stampedUserIdSet = new Set();
   const myVisitCountByStamp = new Map();
   if (needsStampings && groupUserIds.length > 0) {
-    const where = { createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } };
+    const where = primaryVisits({ createdBy: { in: groupUserIds }, stamp_ID: { in: boxIds } });
     // One row per stamp and user; only count visits when the app asks for them.
     const aStampings = wantMyVisitCount
       ? await SELECT.from(db.Stampings)
@@ -520,7 +522,7 @@ async function onStampboxesRead(req, next) {
         .where(where)
         .groupBy('stamp_ID', 'createdBy')
       : await SELECT.distinct.from(db.Stampings).columns('stamp_ID', 'createdBy').where(where);
-    for (const stamping of aStampings) {
+    for (const stamping of aStampings.concat(await groupBookletVisits(groupUserIds))) {
       if (!usersByStamp.has(stamping.stamp_ID)) usersByStamp.set(stamping.stamp_ID, new Set());
       usersByStamp.get(stamping.stamp_ID).add(stamping.createdBy);
       stampedUserIdSet.add(stamping.createdBy);
@@ -535,6 +537,10 @@ async function onStampboxesRead(req, next) {
       .columns('ID', 'name', 'picture')
       .where({ ID: { in: [...stampedUserIdSet] } })
     : [];
+
+  // Expanded visits count like myVisitCount: only those of the primary booklet.
+  const otherBookletVisits = stampBoxes.some(box => box.Stampings)
+    ? await otherBookletVisitIds(req.user.id, boxIds) : new Set();
 
   const result = stampBoxes.map(box => {
     const stampedUserIds = needsStampings ? [...(usersByStamp.get(box.ID) || [])] : [];
@@ -551,7 +557,7 @@ async function onStampboxesRead(req, next) {
       // XXX path authorization on expands only applies on HANA :(
       // All Stampings are loaded!
       // TODO: rewrite to ensure only needed are loaded
-      box.Stampings = box.Stampings.filter( s => s.createdBy == req.user.id);
+      box.Stampings = box.Stampings.filter(s => s.createdBy == req.user.id && !otherBookletVisits.has(s.ID));
     }
     if (box.StampNotes) {
       // Keep notes private even when loaded through Stampboxes expansions.
@@ -704,9 +710,8 @@ async function prepareCreatedTour(req) {
   const db = cds.entities('hwb.db');
   const ids = (req.data.idListTravelTimes || '').split(';').filter(Boolean);
   if (!ids.length) return;
-  // Tour2TravelTime.rank is Int16 and ranks advance in steps of 512.
-  if (ids.length * 512 > 32767) {
-    return req.reject(400, 'A tour can contain at most 63 route segments.');
+  if (ids.length > MAX_TOUR_SEGMENTS) {
+    return req.reject(400, `A tour can contain at most ${MAX_TOUR_SEGMENTS} route segments.`);
   }
   const edges = await SELECT.from(db.TravelTimes).where({ ID: { in: ids } });
   const byId = new Map(edges.map(edge => [edge.ID, edge]));
@@ -723,8 +728,8 @@ async function prepareCreatedTour(req) {
     stampCount: stamps.length,
     distance: ordered.reduce((sum, edge) => sum + (isDriveTravelMode(edge.travelMode) ? 0 : Number(edge.distanceMeters) || 0), 0),
     duration: ordered.reduce((sum, edge) => sum + (Number(edge.durationSeconds) || 0), 0),
-    totalElevationGain: ordered.reduce((sum, edge) => sum + (Number(edge.elevationGain) || 0), 0),
-    totalElevationLoss: ordered.reduce((sum, edge) => sum + (Number(edge.elevationLoss) || 0), 0),
+    totalElevationGain: sumTourElevation(ordered, 'elevationGain'),
+    totalElevationLoss: sumTourElevation(ordered, 'elevationLoss'),
     previewSvg: createTourPreview(ordered),
   });
 }
@@ -792,11 +797,6 @@ function getApiEntities(service) {
   return typeof entities === "function" ? entities(service.name) : entities || {};
 }
 
-function isDriveTravelMode(travelMode) {
-  const normalized = String(travelMode || "").trim().toLowerCase();
-  return normalized.includes("drive");
-}
-
 async function handleTourByPOIList(req, options = { persist: true }) {
   const persist = options.persist !== false;
   let id = req.data.TourID;
@@ -833,21 +833,26 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     req.error(400, "At least 2 POIs are required to create a tour.");
     return;
   }
+  // Check the whole list first: every missing segment costs a Google request.
+  if (aPois.length - 1 > MAX_TOUR_SEGMENTS) {
+    req.error(400, `A tour can contain at most ${MAX_TOUR_SEGMENTS} route segments.`);
+    return;
+  }
   let aPoiPairs = [];
   let aParkingSpots = await SELECT.from(ParkingSpots);
-  let oParkingSpotsById = {};
+  let oParkingSpotsById = Object.create(null);
   aParkingSpots.forEach(p => {
     oParkingSpotsById[p.ID] = p;
   });
   let aStampBoxes = await SELECT.from(Stampboxes);
-  let oStampBoxById = {};
+  let oStampBoxById = Object.create(null);
   aStampBoxes.forEach(box => {
     oStampBoxById[box.ID] = box;
   });
   const aUserStampings = await SELECT
     .from(Stampings)
     .columns('stamp_ID')
-    .where({ createdBy: req.user.id });
+    .where(primaryVisits({ createdBy: req.user.id }));
 
   // Loop through all POI pairs and create the list of required pairs
   for (let i = 0; i < aPois.length - 1; i++) {
@@ -857,6 +862,14 @@ async function handleTourByPOIList(req, options = { persist: true }) {
   const fromPoiIds = [...new Set(aPoiPairs.map(pair => pair.fromPoi))];
   const toPoiIds = [...new Set(aPoiPairs.map(pair => pair.toPoi))];
   const wantedPairKeys = new Set(aPoiPairs.map(pair => `${pair.fromPoi}-${pair.toPoi}`));
+  if (aPois.some(poi => !oStampBoxById[poi] && !oParkingSpotsById[poi])) {
+    req.error(400, "The tour contains an unknown point of interest.");
+    return;
+  }
+  if (wantedPairKeys.size !== aPoiPairs.length) {
+    req.error(400, "A tour cannot contain the same route segment twice.");
+    return;
+  }
 
   // Step 1: Load applicable travel times for the given POI pairs
   let aTravelTimesWithPositionString = await SELECT
@@ -959,7 +972,7 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     return;
   }
 
-  let distance = 0, duration = 0, stampCount = 0, newStampCountForUser = 0, idListTravelTimes = "", totalElevationGain = 0, totalElevationLoss = 0;
+  let distance = 0, duration = 0, stampCount = 0, newStampCountForUser = 0, idListTravelTimes = "";
   const summary = summarizeTourStamps(indexTourStampProgress(aStampBoxes,
     aUserStampings.map(visit => ({ ...visit, createdBy: req.user.id }))), aPois, req.user.id);
   stampCount = summary.stampCount;
@@ -973,8 +986,6 @@ async function handleTourByPOIList(req, options = { persist: true }) {
 
     if (!isDriveSegment) {
       distance += distanceMeters;
-      totalElevationGain += parseInt(oTravelTime.elevationGain, 10) || 0;
-      totalElevationLoss += parseInt(oTravelTime.elevationLoss, 10) || 0;
     }
     duration += durationSeconds;
 
@@ -987,8 +998,8 @@ async function handleTourByPOIList(req, options = { persist: true }) {
     duration,
     stampCount,
     idListTravelTimes,
-    totalElevationGain,
-    totalElevationLoss
+    totalElevationGain: sumTourElevation(orderedTravelTimes, 'elevationGain', Math.trunc),
+    totalElevationLoss: sumTourElevation(orderedTravelTimes, 'elevationLoss', Math.trunc)
   }
   if (persist) {
     await UPSERT(oTour).into(Tours);
@@ -1085,7 +1096,7 @@ async function getTourByIdListTravelTimes(req) {
   const aStampBoxes = await SELECT.from(Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
   const currentUser = req.user.id; // Get the current user ID
   const aStampingForUser = await SELECT.distinct.from(Stampings).columns('createdBy', 'stamp_ID')
-    .where({ createdBy: currentUser });
+    .where(primaryVisits({ createdBy: currentUser }));
 
 
   let distance = 0, duration = 0, stampCount = 0, newStampCountForUser = 0;
@@ -1156,10 +1167,15 @@ async function calculateHikingRoute(req) {
     ...(params.groupFilterStampings || '').split(',').map(id => id.trim()).filter(Boolean)
   ])];
   if (requestedGroupUserIds.length > 20) return req.reject(400, 'A group can contain at most 20 people.');
-  const groupUserIds = requestedGroupUserIds.length > 1
-    ? await require('./community-safety').visibleUserIds(req, requestedGroupUserIds)
-    : requestedGroupUserIds;
-  const friendIds = groupUserIds.filter(id => id !== req.user.id);
+  let groupUserIds = requestedGroupUserIds;
+  let friendIds = [];
+  if (requestedGroupUserIds.length > 1) {
+    const members = (await resolveGroupMembers(cds.tx(req), requestedGroupUserIds)).filter(member => member.owner);
+    const visible = new Set(await require('./community-safety').visibleUserIds(req, members.map(member => member.owner)));
+    const kept = members.filter(member => visible.has(member.owner));
+    groupUserIds = kept.map(member => member.id);
+    friendIds = [...new Set(kept.map(member => member.owner))].filter(id => id !== req.user.id);
+  }
   if (friendIds.length) {
     const accepted = new Set(await require('./community-safety').mutualFriendIds(req, friendIds));
     if (friendIds.some(id => !accepted.has(id))) {
@@ -1173,22 +1189,21 @@ async function calculateHikingRoute(req) {
 // which passes the api service as `this` and a guest ID without stampings.
 async function planHikingRoutes(params, groupUserIds, currentUserId) {
   const db = cds.entities('hwb.db');
-  const { typedTravelTimes } = getApiEntities(this) || {};
-  if (!typedTravelTimes) throw new Error('Unable to resolve travel time view.');
   // Load per request: changes to the graph and different users must never share stale results.
-  const edges = await SELECT.from(typedTravelTimes);
-  const regularKeys = regularStampKeys(await SELECT.from(db.Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey'));
-  const stampings = currentUserId === GUEST_PLANNER_ID ? [] : await SELECT.from(db.Stampings)
-    .columns('stamp_ID', 'createdBy').where({ createdBy: { in: groupUserIds } });
+  const { edges, stamps } = await loadRouteGraph(db);
+  const regularKeys = regularStampKeys(stamps);
+  const stampings = currentUserId === GUEST_PLANNER_ID ? [] : (await SELECT.from(db.Stampings)
+    .columns('stamp_ID', 'createdBy').where(primaryVisits({ createdBy: { in: groupUserIds } })))
+    .concat(await groupBookletVisits(groupUserIds));
   const parking = await determineStartingParking.call(this, params, tourAutomation.FARTHER_PARKING_LIMIT);
   const directDrives = createDirectDrives(db, edges);
+  const search = tourAutomation.createRouteSearch(edges, stampings, groupUserIds, currentUserId, regularKeys);
   const { candidates, attempt, searchLimited } = await tourAutomation.planRounds(params, parking,
     async (searchParams, start) => {
       // A fully relaxed ladder runs many searches; yield between them so one
       // request cannot block the event loop for everyone else.
       await new Promise(setImmediate);
-      return tourAutomation.findRoutes({ ...searchParams, startId: start.NeighborsID },
-        edges, stampings, groupUserIds, currentUserId, regularKeys);
+      return search({ ...searchParams, startId: start.NeighborsID });
     }, { guest: currentUserId === GUEST_PLANNER_ID, directDrive: directDrives.calculate });
   let relaxation = null;
   if (attempt.stage) {
@@ -1200,7 +1215,8 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
   // Saving a suggestion refers to its segments by ID, so new drives are stored first.
   // Unused ones are kept as well: the next search must not pay for them again.
   await directDrives.store();
-  const geometry = ids.length ? await SELECT.from(db.TravelTimes).columns('ID', 'positionString')
+  const geometry = ids.length ? await SELECT.from(db.TravelTimes)
+    .columns('ID', 'positionString', 'elevationGain', 'elevationLoss')
     .where({ ID: { in: ids } }) : [];
   const geometryById = new Map(
     geometry.map(edge => [edge.ID, { ...edge, positionString: compactPositionString(edge.positionString) }])
@@ -1211,11 +1227,37 @@ async function planHikingRoutes(params, groupUserIds, currentUserId) {
     Number(params.latitudeStart), Number(params.longitudeStart),
     Number(spot.latitude), Number(spot.longitude)))));
   return {
-    results: candidates.map(route => tourAutomation.toTourResult(route, geometryById)),
+    results: candidates.map(route => tourAutomation.toTourResult({
+      ...route,
+      path: route.path.map(edge => ({
+        ...edge,
+        elevationGain: geometryById.get(edge.ID)?.elevationGain ?? null,
+        elevationLoss: geometryById.get(edge.ID)?.elevationLoss ?? null,
+      })),
+    }, geometryById)),
     searchLimited,
     startParkingDistance: Number.isFinite(startParkingDistance) ? startParkingDistance : null,
     relaxation,
   };
+}
+
+// All segments that end at a parking spot or stamp. Plain reads without joins and
+// without the elevation, which only the chosen rounds need, take half the time.
+async function loadRouteGraph(db) {
+  const segments = await SELECT.from(db.TravelTimes)
+    .columns('ID', 'fromPoi', 'toPoi', 'durationSeconds', 'distanceMeters', 'travelMode');
+  const stamps = await SELECT.from(db.Stampboxes).columns('ID', 'name', 'number', 'stampType', 'catalogKey');
+  const spots = await SELECT.from(db.ParkingSpots).columns('ID', 'name');
+  const targets = new Map([
+    ...stamps.map(({ ID, name }) => [ID, { name, toPoiType: 'stamp' }]),
+    ...spots.map(({ ID, name }) => [ID, { name, toPoiType: 'parking' }]),
+  ]);
+  const edges = [];
+  for (const segment of segments) {
+    const target = targets.get(segment.toPoi);
+    if (target) edges.push({ ...segment, ...target });
+  }
+  return { edges, stamps };
 }
 
 // Direct drives between two parking spots for one search: stored ones, or
@@ -1379,16 +1421,19 @@ async function getRouteToStampFromPosition(req) {
     return null;
   }
 
+  const isStraightLine = resolvedRoute === fallbackRoute;
   let elevationResult;
-  try {
-    elevationResult = await addElevationProfileToTravelTime({
-      positionString: mapPolyLineToPositionString(resolvedRoute.polyline.geoJsonLinestring.coordinates)
-    });
-  } catch (error) {
-    if (!(error instanceof GoogleMapsBudgetExceeded)) {
-      console.error('getRouteToStampFromPosition elevation calculation failed:', error);
-      req.error(502, 'Unable to calculate elevation metrics.');
-      return null;
+  // Elevation costs a Google request and says nothing about a walk along a straight line.
+  if (!isStraightLine) {
+    try {
+      elevationResult = await addElevationProfileToTravelTime({
+        positionString: mapPolyLineToPositionString(resolvedRoute.polyline.geoJsonLinestring.coordinates)
+      });
+    } catch (error) {
+      // The route is still useful without elevation, so it is returned either way.
+      if (!(error instanceof GoogleMapsBudgetExceeded)) {
+        console.error('getRouteToStampFromPosition elevation calculation failed:', error);
+      }
     }
   }
 
@@ -1398,9 +1443,15 @@ async function getRouteToStampFromPosition(req) {
   return {
     distanceMeters: Number.isFinite(distanceMeters) ? Math.round(distanceMeters) : 0,
     durationSeconds: Number.isFinite(durationSeconds) ? Math.round(durationSeconds) : 0,
-    elevationGainMeters: elevationResult ? Math.round(Number(elevationResult.elevationGain ?? 0)) : null,
-    elevationLossMeters: elevationResult ? Math.round(Number(elevationResult.elevationLoss ?? 0)) : null
+    // null means unknown; 0 is a measured value.
+    elevationGainMeters: roundedOrNull(elevationResult?.elevationGain),
+    elevationLossMeters: roundedOrNull(elevationResult?.elevationLoss),
+    isStraightLine
   };
+}
+
+function roundedOrNull(value) {
+  return Number.isFinite(value) ? Math.round(value) : null;
 }
 
 function buildFallbackRouteFromPosition(pointA, pointB) {
@@ -1603,61 +1654,49 @@ async function processTravelTimes(nearestNeighborsCount, processor, routeBudget)
   }
 }
 
-function getTravelTimes(box, neighborPois, travelMode, routeBudget = createRouteBudget()) {
-  return new Promise(async (resolve, reject) => {
-
-    let result = [];
-    for (let i = 0; i < neighborPois.length; i++) {
-      const neighbor = neighborPois[i];
-
-      if (!neighbor) {
-        console.error("Neighbor is missing");
-        continue;
-      }
-      if (neighbor.distanceKm == 0) {
-        continue;
-      }
-      console.info(`Calculating Route from ${box.name}(${box.ID}) to ${neighbor.name}(${neighbor.ID})`);
-      let oRoute;
-      try {
-        oRoute = await calculateRoute(box, neighbor, travelMode, routeBudget);
-      } catch (error) {
-        console.error("Error calculating route:", error);
-        continue;
-      }
-
-      if (oRoute && oRoute.routes && oRoute.routes[0]) {
+async function getTravelTimes(box, neighborPois, travelMode, routeBudget = createRouteBudget()) {
+  const result = [];
+  for (const neighbor of neighborPois) {
+    if (!neighbor) {
+      console.error("Neighbor is missing");
+      continue;
+    }
+    if (neighbor.distanceKm == 0) {
+      continue;
+    }
+    console.info(`Calculating Route from ${box.name}(${box.ID}) to ${neighbor.name}(${neighbor.ID})`);
+    try {
+      const oRoute = await calculateRoute(box, neighbor, travelMode, routeBudget);
+      const route = oRoute?.routes?.[0];
+      if (route) {
         result.push({
           ID: uuidv4(),
           fromPoi: box.ID,
           toPoi: neighbor.ID || neighbor.NeighborsID,
-          durationSeconds: oRoute.routes[0].duration.split('s')[0],
-          distanceMeters: oRoute.routes[0].distanceMeters,
+          durationSeconds: route.duration.split('s')[0],
+          distanceMeters: route.distanceMeters,
           travelMode,
           //Waypoint Route
-          positionString: mapPolyLineToPositionString(oRoute.routes[0].polyline.geoJsonLinestring.coordinates)
+          positionString: mapPolyLineToPositionString(route.polyline.geoJsonLinestring.coordinates)
         });
       } else if (oRoute) {
         console.error("Skipping invalid route result:", JSON.stringify(oRoute));
       }
-
+    } catch (error) {
+      console.error("Error calculating route:", error);
     }
-    if (travelMode == "walk") {
-      // TODO test
-      let aPromises = result.map(route => addElevationProfileToTravelTime(route).catch(error => {
-        if (error instanceof GoogleMapsBudgetExceeded) return route;
-        throw error;
-      }));
-      Promise.all(aPromises)
-        .then(r => resolve(r))
-        .catch(error => {
-          console.error("Elevation profile calculation failed:", error);
-          resolve(result);
-        });
-    } else {
-      resolve(result);
-    }
-  });
+  }
+  if (travelMode != "walk") return result;
+  try {
+    // TODO test
+    return await Promise.all(result.map(route => addElevationProfileToTravelTime(route).catch(error => {
+      if (error instanceof GoogleMapsBudgetExceeded) return route;
+      throw error;
+    })));
+  } catch (error) {
+    console.error("Elevation profile calculation failed:", error);
+    return result;
+  }
 }
 
 function mapPolyLineToPositionString(aCoordinates) {
@@ -2128,11 +2167,18 @@ async function stampForGroup(req) {
   const tx = cds.tx(req);
   const nowIso = new Date().toISOString();
 
-  const groupUserIds = Array.from(new Set(
-    (typeof sGroupUserIds === 'string' ? sGroupUserIds.split(',') : [])
-      .map(userId => userId.trim())
-      .filter(Boolean)
-  ));
+  const requestedIds = typeof sGroupUserIds === 'string' ? sGroupUserIds.split(',') : [];
+  const resolveMembers = async () => {
+    const resolved = await resolveGroupMembers(tx, requestedIds);
+    if (resolved.some(member => !member.owner)) {
+      req.reject(409, 'Ein Heft in deiner Gruppe gibt es nicht mehr. Bitte lade die Gruppe neu.');
+    }
+    return resolved;
+  };
+  // Own booklets need no permission; those of friends need the same one as the friends themselves.
+  const groupUserIds = [...new Set((await resolveMembers())
+    .filter(member => !(member.booklet && member.owner === req.user.id))
+    .map(member => member.owner))];
 
   const stampbox = await tx.run(
     SELECT.one.from(Stampboxes).columns('ID').where({ ID: sStampId })
@@ -2163,19 +2209,13 @@ async function stampForGroup(req) {
     req.reject(403, 'Not allowed to stamp for one or more requested users.');
   }
 
-  const targetUserIds = new Set(groupUserIds);
-
-  if (bStampForUser) {
-    targetUserIds.add(req.user.id);
-  }
-
-  if (targetUserIds.size === 0) {
+  if (!bStampForUser && !requestedIds.some(id => id.trim())) {
     req.reject(400, 'At least one group member or the current user is required.');
   }
 
   // Lock target profiles in a fixed order so a concurrent account takeover cannot
   // retire an ID between the permission check and the insert.
-  const lockedIds = Array.from(targetUserIds).filter(id => id !== req.user.id).sort();
+  const lockedIds = groupUserIds.filter(id => id !== req.user.id).sort();
   for (const id of lockedIds) {
     if (!await tx.run(SELECT.one.from('hwb.db.ExternalUsers').columns('ID').where({ ID: id }).forUpdate())) {
       req.reject(409, 'Ein Profil in deiner Gruppe hat sich geändert. Bitte lade die Gruppe neu.');
@@ -2189,20 +2229,30 @@ async function stampForGroup(req) {
     }
   }
 
-  const stampings = Array.from(targetUserIds, createdBy => ({
+  // People's stamps land in their primary booklet. Read again under the locks: a booklet may
+  // have been deleted or become primary in the meantime.
+  const targets = new Map((await resolveMembers()).map(member => [member.id, member]));
+  if (bStampForUser) targets.set(req.user.id, { id: req.user.id, owner: req.user.id });
+  const primaryIds = await primaryBookletIds(tx, [...new Set([...targets.values()].map(target => target.owner))]);
+  const isPerson = target => target.id === target.owner;
+  const stampings = Array.from(targets.values(), target => ({
     ID: uuidv4(),
     stamp_ID: sStampId,
-    createdBy,
+    booklet_ID: isPerson(target) ? primaryIds.get(target.owner) ?? null : target.booklet,
+    createdBy: target.owner,
     visitedAt: nowIso
   }));
+  const ownPrimary = primaryIds.get(req.user.id) ?? null;
+  const isOwnVisit = visit => visit.createdBy === req.user.id && visit.booklet_ID === ownPrimary;
 
   await tx.run(INSERT.into(Stampings).entries(stampings));
 
   if (req.event !== 'stampForGroupWithFeedback') return 'ok';
   return JSON.stringify({
     eventId: uuidv4(),
-    ownVisitIds: stampings.filter(visit => visit.createdBy === req.user.id).map(visit => visit.ID),
-    friendVisitCount: stampings.filter(visit => visit.createdBy !== req.user.id).length,
+    ownVisitIds: stampings.filter(isOwnVisit).map(visit => visit.ID),
+    // Further own booklets count here, too: they are not part of the personal progress.
+    friendVisitCount: stampings.filter(visit => !isOwnVisit(visit)).length,
   });
 }
 
@@ -2269,10 +2319,10 @@ async function getStampFriendVisits(req) {
 
   const allStampings = await SELECT
     .from(Stampings)
-    .where({
+    .where(primaryVisits({
       stamp_ID: sStampId,
       createdBy: { in: allowedRequestedIds }
-    });
+    }));
 
   const latestByFriendId = new Map();
   for (const stamping of allStampings) {
@@ -2344,7 +2394,7 @@ async function getUsersProgress(req) {
 
   const stamps = await SELECT.from(Stampboxes).columns('ID', 'number', 'stampType', 'catalogKey');
   const visits = await SELECT.distinct.from(Stampings).columns('createdBy', 'stamp_ID')
-    .where({ createdBy: { in: userIds }, stamp_ID: { '!=': null } });
+    .where(primaryVisits({ createdBy: { in: userIds }, stamp_ID: { '!=': null } }));
   const { keys, visitedByUser } = indexTourStampProgress(stamps, visits);
   const totalCount = new Set(keys.values()).size;
 

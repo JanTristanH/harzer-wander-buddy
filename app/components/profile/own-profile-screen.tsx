@@ -1,8 +1,9 @@
+import { showMessage } from '@/lib/confirm-action';
 import { BookletScanner } from '@/components/booklet-scanner';
-import { useIsFocused, useScrollToTop } from '@react-navigation/native';
+import { useIsFocused, useScrollToTop } from 'expo-router/react-navigation';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, View, type ScrollViewInstance } from 'react-native';
 
 import { LegalLinks } from '@/components/legal-links';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
@@ -13,7 +14,7 @@ import {
   type ProfileViewModel,
 } from '@/components/profile-view';
 import { BuddyBackdrop, useBuddyBack } from '@/components/page-shell';
-import { AppColors } from '@/constants/theme';
+import { themedStyles } from '@/hooks/use-theme';
 import { useAdminAccess, useAuth, useIdTokenClaims } from '@/lib/auth';
 import {
   DEFAULT_HAPTIC_STRENGTH,
@@ -24,7 +25,8 @@ import {
 } from '@/lib/haptics-preferences';
 import { OFFLINE_REFRESH_MESSAGE } from '@/lib/offline-write';
 import { buildTimelinePreview } from '@/lib/profile-timeline';
-import { usePendingNoticeBadge, useProfileOverviewQuery } from '@/lib/queries';
+import { usePendingNoticeBadge, useProfileOverviewQuery, useStampBookletsQuery } from '@/lib/queries';
+import { stampListCounts } from '@/lib/stamp-progress';
 
 type StampFilter = 'visited' | 'missing' | 'all';
 type ProfileClaims = {
@@ -36,6 +38,7 @@ type ProfileClaims = {
 const emptyVisitedIllustration = require('@/assets/images/buddy/emptyNotebook.png');
 
 export default function OwnProfileScreen({ showBack = false }: { showBack?: boolean }) {
+  const styles = useStyles();
   const router = useRouter();
   const back = useBuddyBack('/(tabs)/tours');
   const onBack = showBack ? back : undefined;
@@ -44,7 +47,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
   const { isAdmin, isResolved } = useAdminAccess();
   const claims = useIdTokenClaims<ProfileClaims & { sub?: string }>();
   const focused = useIsFocused();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   useScrollToTop(scrollRef);
   const pendingNoticeBadge = usePendingNoticeBadge(isAdmin && isResolved && focused);
   const matchingCurrentUserProfile =
@@ -53,6 +56,8 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const [hapticStrength, setHapticStrength] = useState<HapticStrength>(DEFAULT_HAPTIC_STRENGTH);
   const { data, error, isFetching, isPending, isPlaceholderData, refetch } = useProfileOverviewQuery();
+  const { data: booklets } = useStampBookletsQuery();
+  const primaryBooklet = booklets && booklets.length > 1 ? booklets.find((booklet) => booklet.isPrimary) : undefined;
   const blockingError = !data ? error : null;
 
   React.useEffect(() => {
@@ -95,6 +100,8 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
       matchingCurrentUserProfile?.name || data.name || claims?.name || claims?.sub || 'Profil';
     const profilePicture = matchingCurrentUserProfile?.picture || data.picture || claims?.picture;
 
+    // Filter labels count list rows, including specials. The header tracks regular progress.
+    const counts = stampListCounts(data.stamps);
     const filteredStamps = data.stamps.filter((stamp) => {
       if (activeStampFilter === 'visited') {
         return !!stamp.hasVisited;
@@ -106,14 +113,19 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
 
       return true;
     });
-    const isVisitedEmptyState = activeStampFilter === 'visited' && data.visitedCount === 0;
+    const isVisitedEmptyState = activeStampFilter === 'visited' && counts.visited === 0;
     const timelinePreview = buildTimelinePreview(data.stampings);
     const timelineTargetUserId = claims?.sub || 'self';
+    const bookletsButton = {
+      key: 'booklets', tab: 'stamps' as const, icon: 'book' as const, label: 'Meine Hefte',
+      hint: primaryBooklet ? `${booklets?.length} Hefte · Primär: ${primaryBooklet.name}` : 'Optional: weitere Stempelhefte führen',
+      onPress: () => router.push('/booklets' as never),
+    };
 
     return {
       mode: 'self',
       name: profileName,
-      subtitle: '',
+      subtitle: primaryBooklet ? `Fortschritt aus „${primaryBooklet.name}“` : '',
       headerAction: {
         type: 'edit',
         label: 'Profil bearbeiten',
@@ -149,9 +161,9 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
         emptyText: 'Noch keine Freunde.',
       },
       stampChips: [
-        { key: 'visited', label: `Besucht: ${data.visitedCount}`, tone: 'success' },
-        { key: 'missing', label: `Unbesucht: ${data.openCount}`, tone: 'rose' },
-        { key: 'all', label: `Alle: ${data.totalCount}`, tone: 'sand' },
+        { key: 'visited', label: `Besucht: ${counts.visited}`, tone: 'success' },
+        { key: 'missing', label: `Unbesucht: ${counts.missing}`, tone: 'rose' },
+        { key: 'all', label: `Alle: ${counts.all}`, tone: 'sand' },
       ],
       activeStampChip: activeStampFilter,
       onSelectStampChip: (key) => setActiveStampFilter(key as StampFilter),
@@ -166,7 +178,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
           setIsPullRefreshing(true);
           try {
             if (isOffline) {
-              Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
+              showMessage('Offline', OFFLINE_REFRESH_MESSAGE);
               return;
             }
             await refetch();
@@ -179,10 +191,13 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
       refreshHint: isFetching && !isPending ? 'Aktualisiere Daten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
       footerButtons: [
-        ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', tab: 'settings' as const, icon: 'download-cloud' as const, label: 'Offline-Wanderkarten',
+        ...(Platform.OS !== 'web' ? [{ key: 'offline-maps', tab: 'settings' as const, icon: 'download-cloud' as const, label: 'Offline-Karten',
           onPress: () => router.push('/offline-maps' as never) }] : []),
+        ...(primaryBooklet ? [bookletsButton] : []),
         { key: 'booklet-scan', tab: 'stamps' as const, icon: 'camera' as const, label: 'Stempelheft per Kamera erfassen', onPress: () => setScanning(true) },
         { key: 'theme-booklets', tab: 'stamps' as const, icon: 'book-open' as const, label: 'Themenhefte & Themenwege', onPress: () => router.push('/theme-booklets' as never) },
+        // Most people have one booklet: offered last and marked as optional.
+        ...(primaryBooklet ? [] : [bookletsButton]),
         { key: 'privacy', tab: 'settings' as const, icon: 'shield' as const, label: 'Konto und Datenschutz', onPress: () => router.push('/account-privacy' as never) },
         { key: 'legal', tab: 'settings' as const, icon: 'file-text' as const, label: 'Impressum und Rechtliches', onPress: () => router.push('/legal/imprint' as never) },
         ...(isAdmin
@@ -231,6 +246,8 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
     };
   }, [
     activeStampFilter,
+    booklets,
+    primaryBooklet,
     claims?.name,
     claims?.picture,
     claims?.sub,
@@ -282,7 +299,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
   return <><ProfileView data={viewModel} onBack={onBack} scrollRef={scrollRef} />{scanning && <BookletScanner onClose={() => setScanning(false)} />}</>;
 }
 
-const styles = StyleSheet.create({
-  stateWrap: { flex: 1, backgroundColor: AppColors.background },
+const useStyles = themedStyles((colors) => ({
+  stateWrap: { flex: 1, backgroundColor: colors.app.background },
   legalWrap: { paddingHorizontal: 24, paddingBottom: 100 },
-});
+}));

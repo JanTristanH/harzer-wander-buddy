@@ -324,7 +324,7 @@ svg.leaflet-zoom-animated { will-change: transform; }
 }
 .hwb-canvas-marker-target { background: transparent; border: 0; }
 /* Transparent pin corners must pass clicks through to the map. Keep compact
-   dots unchanged, and clip only the invisible canvas targets / bitmap bounds. */
+   dots unchanged. The selected DOM pin stays unclipped, or its outline is cut off. */
 .hwb-marker-pin-target {
   clip-path: polygon(50% 0%, 73% 5%, 88% 20%, 90% 44%, 77% 68%, 50% 100%, 23% 68%, 10% 44%, 12% 20%, 27% 5%);
 }
@@ -579,7 +579,7 @@ function createIcon(options: {
         iconUrl: imageUri,
       })
     : L.divIcon({
-        className: `${canvas ? 'hwb-canvas-marker-target' : 'hwb-leaflet-div-icon'}${size > WEB_MARKER_SIZE_COMPACT ? ' hwb-marker-pin-target' : ''}${selected && !canvas ? ' hwb-map-marker-selected' : ''}`,
+        className: `${canvas ? 'hwb-canvas-marker-target' : 'hwb-leaflet-div-icon'}${size > WEB_MARKER_SIZE_COMPACT && (canvas || !selected) ? ' hwb-marker-pin-target' : ''}${selected && !canvas ? ' hwb-map-marker-selected' : ''}`,
         html: canvas
           ? `<span aria-hidden="true" class="hwb-css-marker__label">${(normalizedLabel ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')}</span>`
           : selected && !pinType ? createSelectedMapPinHtml() : createCssMapMarkerHtml({ color, label: normalizedLabel, size, pinType, selected }),
@@ -1186,7 +1186,8 @@ function Marker(props: InternalMarkerProps) {
 
   const imageSource = resolveImageSource(image);
   const imageUri = imageSource?.uri ?? null;
-  const markerLabel = imageUri ? null : extractMarkerLabel(children);
+  // A selected image marker is drawn as a pin, so its number is needed as well.
+  const markerLabel = imageUri && !selected ? null : extractMarkerLabel(children);
   const shouldUseCompactMarker = Boolean(children) && !imageUri && !markerLabel;
   const derivedColor =
     pinColor ?? (typeof zIndex === 'number' && zIndex <= 14 ? '#2f7dd7' : '#2e6b4b');

@@ -1,9 +1,10 @@
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
 import { nativeApplicationVersion } from 'expo-application';
 import { useEffect, useState } from 'react';
-import { Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { fetchAppUpdatePrompts } from '@/lib/api';
 import {
@@ -77,6 +78,7 @@ type DialogProps = {
 };
 
 export function UpdatePromptDialog({ prompt, onDismiss, previewCloseLabel }: DialogProps) {
+  const styles = useStyles();
   const required = prompt.mode === 'required';
   const closable = !required || !!previewCloseLabel;
   return (
@@ -103,6 +105,8 @@ export function UpdatePromptCard({ prompt, onDismiss, dismissLabel }: {
   onDismiss?: () => void;
   dismissLabel?: string;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   const [linkFailed, setLinkFailed] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const required = prompt.mode === 'required';
@@ -131,7 +135,7 @@ export function UpdatePromptCard({ prompt, onDismiss, dismissLabel }: {
         />
       ) : (
         <View style={styles.iconBadge}>
-          <Feather color="#2e6b4b" name={required ? 'alert-triangle' : 'download-cloud'} size={30} />
+          <Feather color={colors.ink('#2e6b4b')} name={required ? 'alert-triangle' : 'download-cloud'} size={30} />
         </View>
       )}
       <View style={styles.body}>
@@ -169,31 +173,31 @@ export function UpdatePromptCard({ prompt, onDismiss, dismissLabel }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   backdrop: { flex: 1, backgroundColor: 'rgba(20, 30, 20, 0.62)', padding: 20 },
   scroll: { flex: 1 },
   center: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 24 },
-  card: { width: '100%', maxWidth: 420, overflow: 'hidden', backgroundColor: '#ffffff', borderRadius: 24 },
-  image: { width: '100%', aspectRatio: 16 / 9, backgroundColor: '#e5f1e7' },
+  card: { width: '100%', maxWidth: 420, overflow: 'hidden', backgroundColor: colors.fill('#ffffff'), borderRadius: 24 },
+  image: { width: '100%', aspectRatio: 16 / 9, backgroundColor: colors.fill('#e5f1e7') },
   iconBadge: {
     alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginTop: 28,
-    width: 64, height: 64, borderRadius: 32, backgroundColor: '#e5f1e7',
+    width: 64, height: 64, borderRadius: 32, backgroundColor: colors.fill('#e5f1e7'),
   },
   body: { padding: 24, gap: 12 },
-  pill: { alignSelf: 'flex-start', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: '#e5f1e7' },
-  pillRequired: { backgroundColor: '#fbe9e4' },
-  pillText: { color: '#2e6b4b', fontSize: 13, fontWeight: '700' },
-  pillTextRequired: { color: '#9b3024' },
-  title: { color: '#1e2a1e', fontSize: 22, lineHeight: 28, fontWeight: '700' },
-  message: { color: '#445244', fontSize: 16, lineHeight: 23 },
-  hint: { color: '#1e2a1e', fontSize: 15, lineHeight: 21, fontWeight: '600' },
-  error: { color: '#9b3024', fontSize: 14, lineHeight: 20 },
+  pill: { alignSelf: 'flex-start', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: colors.fill('#e5f1e7') },
+  pillRequired: { backgroundColor: colors.fill('#fbe9e4') },
+  pillText: { color: colors.ink('#2e6b4b'), fontSize: 13, fontWeight: '700' },
+  pillTextRequired: { color: colors.ink('#9b3024') },
+  title: { color: colors.ink('#1e2a1e'), fontSize: 22, lineHeight: 28, fontWeight: '700' },
+  message: { color: colors.ink('#445244'), fontSize: 16, lineHeight: 23 },
+  hint: { color: colors.ink('#1e2a1e'), fontSize: 15, lineHeight: 21, fontWeight: '600' },
+  error: { color: colors.ink('#9b3024'), fontSize: 14, lineHeight: 20 },
   primary: {
     alignItems: 'center', justifyContent: 'center', minHeight: 48, marginTop: 4,
-    paddingHorizontal: 16, borderRadius: 24, backgroundColor: '#2e6b4b',
+    paddingHorizontal: 16, borderRadius: 24, backgroundColor: colors.fill('#2e6b4b'),
   },
-  primaryText: { color: '#ffffff', fontSize: 16, fontWeight: '700' },
+  primaryText: { color: colors.ink('#ffffff'), fontSize: 16, fontWeight: '700' },
   secondary: { alignItems: 'center', justifyContent: 'center', minHeight: 44, padding: 10 },
-  secondaryText: { color: '#2e6b4b', fontSize: 15, fontWeight: '700' },
+  secondaryText: { color: colors.ink('#2e6b4b'), fontSize: 15, fontWeight: '700' },
   pressed: { opacity: 0.8 },
-});
+}));

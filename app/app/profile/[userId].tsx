@@ -1,7 +1,7 @@
+import { confirmAction, showMessage } from '@/lib/confirm-action';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert } from 'react-native';
 
 import {
   ProfileErrorState,
@@ -25,7 +25,7 @@ import {
   requireOnlineForWrite,
 } from '@/lib/offline-write';
 import { buildTimelinePreview } from '@/lib/profile-timeline';
-import { queryKeys, useUserProfileOverviewQuery } from '@/lib/queries';
+import { queryKeys, useStampBookletsQuery, useUserProfileOverviewQuery } from '@/lib/queries';
 
 type ComparisonFilter = 'visited' | 'shared' | 'friendOnly' | 'meOnly' | 'neither';
 
@@ -48,6 +48,7 @@ export default function FriendProfileScreen() {
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const { data, error, isFetching, isPending, isPlaceholderData, refetch } =
     useUserProfileOverviewQuery(userId);
+  const { data: booklets } = useStampBookletsQuery(userId, data?.relationship === 'friend');
   const blockingError = !data ? error : null;
 
   useEffect(() => {
@@ -59,7 +60,7 @@ export default function FriendProfileScreen() {
   const handleMutationError = useCallback(
     async (nextError: unknown, title: string) => {
       if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
+        showMessage('Offline', nextError.message);
         return;
       }
 
@@ -68,7 +69,7 @@ export default function FriendProfileScreen() {
         return;
       }
 
-      Alert.alert(title, nextError instanceof Error ? nextError.message : 'Unknown error');
+      showMessage(title, nextError instanceof Error ? nextError.message : 'Unknown error');
     },
     [logout]
   );
@@ -85,26 +86,9 @@ export default function FriendProfileScreen() {
       return null;
     }
 
-    const comparisonTotalCount = data.stampComparisons.length;
-    const comparisonVisitedCount = data.stampComparisons.reduce(
-      (count, item) => count + (item.userVisited ? 1 : 0),
-      0
-    );
-    const comparisonSharedCount = data.stampComparisons.reduce(
-      (count, item) => count + (item.meVisited && item.userVisited ? 1 : 0),
-      0
-    );
-    const comparisonBuckets = {
-      shared: comparisonSharedCount,
-      friendOnly: data.stampComparisons.filter((item) => !item.meVisited && item.userVisited).length,
-      meOnly: data.stampComparisons.filter((item) => item.meVisited && !item.userVisited).length,
-      neither: data.stampComparisons.filter((item) => !item.meVisited && !item.userVisited).length,
-    };
-    const visitedCount = comparisonTotalCount > 0 ? comparisonVisitedCount : data.visitedCount;
-    const completionPercent =
-      comparisonTotalCount > 0 ? Math.round((comparisonVisitedCount / comparisonTotalCount) * 100) : data.completionPercent;
-    const sharedVisitedCount = comparisonTotalCount > 0 ? comparisonSharedCount : data.sharedVisitedCount;
-    const stampBuckets = comparisonTotalCount > 0 ? comparisonBuckets : data.stampBuckets;
+    // Progress is based on unique regular numbers. The comparison also lists specials.
+    const { visitedCount, completionPercent, sharedVisitedCount, stampBuckets } = data;
+    const comparisonVisitedCount = stampBuckets.shared + stampBuckets.friendOnly;
 
     const filteredStamps = data.stampComparisons.filter((item) => {
       if (activeFilter === 'visited') {
@@ -204,35 +188,27 @@ export default function FriendProfileScreen() {
                   return;
                 }
 
-                Alert.alert(
-                  'Freund entfernen?',
-                  'Diese Freundschaft wird getrennt. Du kannst später erneut eine Anfrage senden.',
-                  [
-                    {
-                      text: 'Abbrechen',
-                      style: 'cancel',
-                    },
-                    {
-                      text: 'Entfernen',
-                      style: 'destructive',
-                      onPress: () => {
-                        void (async () => {
-                          try {
-                            requireOnlineForWrite(canPerformWrites);
-                            setIsMutating(true);
-                            await removeFriendship(accessToken, data.friendshipId!);
-                            await refetch();
-                            await invalidateRelationshipQueries();
-                          } catch (nextError) {
-                            await handleMutationError(nextError, 'Freundschaft konnte nicht entfernt werden');
-                          } finally {
-                            setIsMutating(false);
-                          }
-                        })();
-                      },
-                    },
-                  ]
-                );
+                confirmAction({
+                  title: 'Freund entfernen?',
+                  message: 'Diese Freundschaft wird getrennt. Du kannst später erneut eine Anfrage senden.',
+                  confirmText: 'Entfernen',
+                  destructive: true,
+                  onConfirm: () => {
+                    void (async () => {
+                      try {
+                        requireOnlineForWrite(canPerformWrites);
+                        setIsMutating(true);
+                        await removeFriendship(accessToken, data.friendshipId!);
+                        await refetch();
+                        await invalidateRelationshipQueries();
+                      } catch (nextError) {
+                        await handleMutationError(nextError, 'Freundschaft konnte nicht entfernt werden');
+                      } finally {
+                        setIsMutating(false);
+                      }
+                    })();
+                  },
+                });
               },
             }
           : data.relationship === 'incoming_request'
@@ -254,7 +230,7 @@ export default function FriendProfileScreen() {
                       await refetch();
                       await invalidateRelationshipQueries();
                     } catch (nextError) {
-                      await handleMutationError(nextError, 'Anfrage konnte nicht bestaetigt werden');
+                      await handleMutationError(nextError, 'Anfrage konnte nicht bestätigt werden');
                     } finally {
                       setIsMutating(false);
                     }
@@ -273,38 +249,30 @@ export default function FriendProfileScreen() {
                       return;
                     }
 
-                    Alert.alert(
-                      'Anfrage zurueckrufen?',
-                      'Diese gesendete Freundschaftsanfrage wird zurueckgezogen.',
-                      [
-                        {
-                          text: 'Abbrechen',
-                          style: 'cancel',
-                        },
-                        {
-                          text: 'Zurückrufen',
-                          style: 'destructive',
-                          onPress: () => {
-                            void (async () => {
-                              try {
-                                requireOnlineForWrite(canPerformWrites);
-                                setIsMutating(true);
-                                await removeFriendship(accessToken, data.friendshipId!);
-                                await refetch();
-                                await invalidateRelationshipQueries();
-                              } catch (nextError) {
-                                await handleMutationError(
-                                  nextError,
-                                  'Anfrage konnte nicht zurueckgerufen werden'
-                                );
-                              } finally {
-                                setIsMutating(false);
-                              }
-                            })();
-                          },
-                        },
-                      ]
-                    );
+                    confirmAction({
+                      title: 'Anfrage zurückrufen?',
+                      message: 'Diese gesendete Freundschaftsanfrage wird zurückgezogen.',
+                      confirmText: 'Zurückrufen',
+                      destructive: true,
+                      onConfirm: () => {
+                        void (async () => {
+                          try {
+                            requireOnlineForWrite(canPerformWrites);
+                            setIsMutating(true);
+                            await removeFriendship(accessToken, data.friendshipId!);
+                            await refetch();
+                            await invalidateRelationshipQueries();
+                          } catch (nextError) {
+                            await handleMutationError(
+                              nextError,
+                              'Anfrage konnte nicht zurückgerufen werden'
+                            );
+                          } finally {
+                            setIsMutating(false);
+                          }
+                        })();
+                      },
+                    });
                   },
                 }
               : {
@@ -332,6 +300,8 @@ export default function FriendProfileScreen() {
                     })();
                 },
               },
+      booklets,
+      onBookletPress: (id) => router.push({ pathname: '/profile/booklets/[id]', params: { id, userId } } as never),
       latestVisits: data.latestVisits,
       latestVisitsEmptyText: 'Dieses Profil hat noch keine Besuche.',
       onVisitPress: (stampId) => router.push(`/stamps/${stampId}` as never),
@@ -351,7 +321,7 @@ export default function FriendProfileScreen() {
         emptyText: 'Dieses Profil zeigt noch keine Freunde.',
       },
       stampChips: [
-        { key: 'visited', label: `Besucht ${visitedCount}`, tone: 'success' },
+        { key: 'visited', label: `Besucht ${comparisonVisitedCount}`, tone: 'success' },
         { key: 'shared', label: `Gemeinsam ${stampBuckets.shared}`, tone: 'success' },
         { key: 'neither', label: `Keiner ${stampBuckets.neither}`, tone: 'subtle' },
         { key: 'friendOnly', label: `Nur ${firstName} ${stampBuckets.friendOnly}`, tone: 'sand' },
@@ -372,7 +342,7 @@ export default function FriendProfileScreen() {
           setIsPullRefreshing(true);
           try {
             if (isOffline) {
-              Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
+              showMessage('Offline', OFFLINE_REFRESH_MESSAGE);
               return;
             }
             await refetch();
@@ -386,10 +356,10 @@ export default function FriendProfileScreen() {
         isFetching && !isPending ? 'Aktualisiere Profildaten im Hintergrund...' : undefined,
       showDeferredSkeletons: isPlaceholderData,
     };
-  }, [accessToken, activeFilter, addFriend, canPerformWrites, data, goBack, handleMutationError, invalidateRelationshipQueries, isAdmin, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds, userId]);
+  }, [accessToken, activeFilter, addFriend, booklets, canPerformWrites, data, goBack, handleMutationError, invalidateRelationshipQueries, isAdmin, isFetching, isMutating, isOffline, isPending, isPlaceholderData, isPullRefreshing, refetch, removeFriend, router, selectedFriendIds, userId]);
 
   if (!userId) {
-    return <ProfileErrorState body="Keine Benutzer-ID uebergeben." onBack={goBack} title="Profil konnte nicht geladen werden" />;
+    return <ProfileErrorState body="Keine Benutzer-ID übergeben." onBack={goBack} title="Profil konnte nicht geladen werden" />;
   }
 
   if (!isAuthenticated && !isLoading) {

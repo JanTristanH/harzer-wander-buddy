@@ -78,7 +78,8 @@ Alle Größen sind React-Native-Layoutwerte, also logische Einheiten; im Web ent
 - Vertikale Inhaltsabstände: überwiegend 16; eng zusammengehörige Elemente 4–8.
 - Inhaltskarten: 20 Innenabstand, 16 Abstand zwischen ihren Elementen.
 - Kachelraster: 12 Abstand; Avatar-Kacheln je 47 % breit für zwei Spalten.
-- Navigation oben: 24 horizontaler Außenabstand, 44 × 44 Zurück-Aktion.
+- Navigation oben: 24 horizontaler Außenabstand. Zurück ist überall `BackButton` aus `app/components/page-shell.tsx`: rund, 48 × 48, Pfeil nach links, ohne Text.
+- Der Pfeil führt eine Seite oder einen Schritt zurück. Was über einer Seite liegt (Dialog, Auswahl, Bild) oder einen ganzen Ablauf beendet, schließt mit einem X.
 - Fortschritt: 4 hohe Segmente mit 6 Abstand; bereits erreichte Segmente sind grün.
 - Aktionsbereich unten: 28 horizontal, 12 oben, 10 Abstand zum Hilfstext; unten mindestens 16 oder der größere Safe-Area-Inset.
 
@@ -98,6 +99,8 @@ Der Onboarding-Standard ist eine ruhige Fläche ohne starken Schatten. Die Anmel
 
 **Pro Ansicht genau eine aktive Primäraktion.** Zwei grüne Buttons dürfen nicht um dieselbe Aufmerksamkeit konkurrieren. Der Primärbutton steht für den nächsten entscheidenden Schritt. Zusätzliche Aktionen erhalten den sandfarbenen Sekundärstil; reine Navigation bleibt eine dezente Icon-Aktion.
 
+**Ausnahme Einwilligung:** Fragt eine Ansicht nach einer freiwilligen Einwilligung (Newsletter-Schritt), stehen „Ja“ und „Nein“ als zwei gleich große Sekundärbuttons nebeneinander, ohne Primäraktion. Eine hervorgehobene Zustimmung würde zu ihr drängen.
+
 Im angemeldeten Onboarding liegt die Primäraktion durchgehend im unteren Aktionsbereich:
 
 | Schritt | Primäraktion unten | Zusätzliche Aktion |
@@ -106,7 +109,9 @@ Im angemeldeten Onboarding liegt die Primäraktion durchgehend im unteren Aktion
 | 2 · Name | Weiter | — |
 | 3 · Avatar | Weiter | Eigenes Foto hochladen · sekundär |
 | 4 · Standort | Ohne Standort weiter / Weiter | Standort aktivieren / erneut anfragen · sekundär |
-| 5 · Wanderbuddies | Zur Tourenplanung | Wanderbuddies finden, Tour überspringen · sekundär |
+| 5 · Wanderbuddies | Weiter | Wanderbuddies finden · sekundär |
+| 6 · Newsletter | keine, siehe Ausnahme oben | Ja, zustimmen / Nein, danke · beide sekundär |
+| 7 · Geschafft | Zu deinen Touren / Zur Tourenplanung / Zu den Stempelstellen | Weitere Runde planen / Tour überspringen / Runde planen · sekundär |
 
 Vor der Anmeldung ist „Anmelden“ die aktive Primäraktion; „Los geht’s“ ist gesperrt. Nach der Anmeldung entfällt die Anmeldekarte.
 
@@ -162,7 +167,21 @@ Für jede überarbeitete Ansicht:
 8. Zugängliche Labels, Rollen, Zustände und ausreichende Kontraste prüfen. Die dokumentierten Farben ersetzen keine Kontrastprüfung der konkreten Kombination.
 9. Screenshots der tatsächlichen Ansicht aufnehmen und im PR einbinden.
 
-Langfristig können gemeinsame Farben, Abstände, Typografiestile und Buttonvarianten aus den lokal definierten Styles extrahiert werden. Diese Datei beschreibt die visuelle Richtung; eine technische Migration des gesamten Themes ist ein eigener Schritt. Für Dark Mode sind bisher keine entsprechenden neuen Tokens definiert.
+Langfristig können gemeinsame Farben, Abstände, Typografiestile und Buttonvarianten aus den lokal definierten Styles extrahiert werden. Diese Datei beschreibt die visuelle Richtung; eine technische Migration des gesamten Themes ist ein eigener Schritt. Die dunklen Farben beschreibt der Abschnitt „Dunkles Design“.
+
+## Dunkles Design
+
+Im Profil unter „Einstellungen“ gibt es die Auswahl „System“, „Hell“ und „Dunkel“. Vorgabe ist „Hell“.
+
+- Farben stehen als Rollen in `app/constants/theme.ts`, jeweils mit hellem und dunklem Wert. Komponenten lesen sie über `themedStyles((colors) => …)` für Stile und `useTheme()` für Icons und Verläufe (`app/hooks/use-theme.ts`). `AppColors` und `BuddyColors` nicht direkt verwenden: Sie bleiben immer hell.
+- Ältere helle Einzelwerte haben ihre dunkle Entsprechung in `app/constants/dark-colors.ts`, getrennt nach Verwendung: `colors.ink()` für Text und Icons, `colors.fill()` für Flächen, `colors.line()` für Linien. Für Neues zuerst die Rollen in `colors.buddy` nehmen.
+- Dunkle Flächen sind Waldgrün statt Schwarz, Karten etwas heller als der Hintergrund. Aktionen sind hellgrün mit dunklem Text (`primary` / `onPrimary`), damit dieselbe Farbe auch als Text und Icon auf dunklen Karten lesbar ist.
+- Text auf `primary` immer mit `onPrimary` färben, nie mit festem Weiß. Jeder `Text` braucht eine Farbe, sonst ist er schwarz.
+- Auf Fotos und Verläufen gilt in beiden Designs `OnImage`. Abzeichen, Marker und Illustrationen haben feste Farben.
+- Karten mit Route und kleine Kartenausschnitte bleiben hell, damit Route und Legende erkennbar sind. Google Maps, Web- und Offline-Karten sind immer hell. Nur die große Apple-Karte wird dunkel.
+- Der Startbildschirm ist immer hell, unabhängig von System und Auswahl.
+- Neue dunkle Werte in die Kontrastprüfung in `app/__tests__/theme.test.tsx` aufnehmen (mindestens 4,5:1 für Text).
+- Statusleiste: `useStatusBarStyle()` verwenden. Schwarze Vollbildansichten setzen `<StatusBar style="light" />`. Helle Karten bis zum oberen Rand brauchen `MapStatusBarScrim`.
 
 ## 9. Referenzen
 
@@ -176,11 +195,19 @@ Die recherchierten Beispiele dienen als Muster für den Ablauf. Layout, Texte un
 ## Bewegung und Interaktion
 
 - Hauptaktionen reagieren beim Drücken in 100 ms mit einer Skalierung auf 97 % und kehren in 150 ms zurück. Deaktivierte Aktionen bleiben ruhig.
-- Dialogkarten blenden in 180 ms von 97 % auf volle Größe ein. Die Stempelprägung behält ihre eigene Bewegung.
+- Dialogkarten blenden in 180 ms von 97 % auf volle Größe ein. Die Stempelprägung behält ihre eigene Bewegung. Der Stempel setzt auch bei kurzem Tippen erst sichtbar auf (rund 400 ms, mit Haptik beim Aufsetzen) und hebt danach ab.
 - Beim Schrittwechsel kommt der Inhalt in 240 ms von rechts, beim Zurückgehen von links. Der Weg beträgt 28 Punkte. Navigation und Fortschrittsanzeige bleiben stehen.
-- Der Ladebildschirm setzt den nativen Splash unverändert fort (`app/components/launch-screen.tsx`). Beim ersten Start bleibt das Bild stehen, Begrüßung und „Los geht’s“ blenden in 240 ms ein, danach blendet das Bild in 240 ms zum Willkommensschritt über. Alle anderen Starts gehen ohne zusätzliche Animation weiter.
+- Der Ladebildschirm setzt den nativen Splash unverändert fort (`app/components/launch-screen.tsx`). Beim ersten Start bleibt das Bild stehen, Begrüßung und „Los geht’s“ blenden in 240 ms ein, danach blendet das Bild in 240 ms zum Willkommensschritt über. Bei allen anderen Kaltstarts schließt sich die Fläche in 800 ms als Kreis um Buddy, der bis zuletzt ruhig stehen bleibt und sich dann auflöst. Die Ansicht darunter steht schon fertig und ist sofort bedienbar, sie schiebt sich nicht zusätzlich herein. Bei reduzierter Bewegung blendet das Bild in 240 ms über. Im Web gilt das nur für die Startadresse, nicht für direkt geöffnete Seiten.
 - Aufklappbare Inhalte wechseln in 200 ms zur gemessenen Höhe. Für reine Positionswechsel verwenden wir Translationen.
 - Ungültige Zugangsdaten lösen eine kurze horizontale Bewegung am Passwortfeld aus. Die Fehlermeldung bleibt auch ohne Bewegung verständlich.
 - Gesten übernehmen beim Loslassen die Geschwindigkeit. Bildgalerien federn an den Rändern zurück. Gezoomte Bilder lassen sich unabhängig davon verschieben.
+- Bestätigte Zustände pulsieren einmal auf 112 % (`ConfirmPulse`, 300 ms), etwa „Besucht“ oder eine wachsende Gruppe. Beim Laden, beim Zurücknehmen und bei reduzierter Bewegung bleibt der Puls aus.
+- Nach dem Stempeln in der Detailansicht öffnet sich „Meine Besuche“. Sobald der Stempel abhebt, fliegt ein Häkchen in 700 ms vom Knopf zum neuen Besuch, dessen Zeile danach rund 2 Sekunden hervorgehoben ist (`useVisitReveal`). Liegt sie außerhalb des Bildes oder unter der Erfolgskarte, scrollt die Ansicht mit; eigenes Scrollen hat Vorrang. Bei reduzierter Bewegung entfällt der Flug, die Zeile steht sofort im Bild und ist hervorgehoben.
+- Wechselt ein Icon seinen Zustand, blendet `IconSwap` in 180 ms über. Im Web kommt eine leichte Unschärfe dazu; React Native kann Ansichten auf iOS nicht weichzeichnen, dort bleibt es bei Deckkraft und Größe.
+- Mehr Inhalt erscheint in derselben Fläche statt in einer neuen: `Expandable` für Abschnitte, `ResizeTransition` für Karten wie die Kartenauswahl (220 ms). Der Inhalt wird dabei maskiert.
+- Wischzeilen geben am Ende mit wachsendem Widerstand nach. Solange eine Zeile ihre Aktionen zeigt, treten die anderen auf 60 % Deckkraft zurück.
+- Ladeplatzhalter atmen gemeinsam zwischen 100 % und 55 % Deckkraft.
+- Bedienelemente sind mindestens 48 × 48 groß (`Layout.touchTarget`). Stehen mehrere Icon-Aktionen eng nebeneinander, sind 40 in der Breite erlaubt, ohne überlappendes `hitSlop`.
 - Im Web erscheint der erste Kartenhinweis nach 450 ms. Beim direkten Wechsel innerhalb von 400 ms entfällt die Wartezeit. Farbwechsel erfolgen ohne Zwischenfarben.
+- Vibrationen laufen immer über `triggerHaptic` (`app/lib/haptics-preferences.ts`) und zeigen das Ergebnis einer Aktion: `success` beim Stempeln und Speichern, `error` bei Fehlschlag und beim Zurückrollen, `badgeEarned` für ein neues Abzeichen, `deleteConfirmed` nach dem Bestätigen einer Löschung. Meldungen innerhalb einer Sekunde sind nur einmal spürbar, ein Fehler kommt immer durch. Beim Stempeln wartet `success` mit `getStampLandingDelay()`, bis der Stempel aufsetzt. Scrollen, einfaches Antippen, automatisches Speichern und die Häkchenlandung bleiben still. Eine Übertragung im Hintergrund ist nur bei einem abgelehnten Besuch spürbar.
 - Bei reduzierter Bewegung bleiben Inhalte unmittelbar bedienbar. Druckfeedback erfolgt über Deckkraft, Fehler über Text und Farbe.

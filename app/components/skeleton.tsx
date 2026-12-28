@@ -1,18 +1,36 @@
-import React from 'react';
-import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
+import React, { useEffect } from 'react';
+import { Animated, Easing, Platform, type StyleProp, StyleSheet, type ViewStyle } from 'react-native';
+import { useMotionPreference } from '@/hooks/motion-preference';
+import { useTheme } from '@/hooks/use-theme';
 
 type SkeletonTone = 'base' | 'muted' | 'strong';
 
-function resolveToneColor(tone: SkeletonTone) {
-  switch (tone) {
-    case 'muted':
-      return '#ECE6DA';
-    case 'strong':
-      return '#DDD5C7';
-    case 'base':
-    default:
-      return '#E6E0D4';
-  }
+const TONES = { base: 'skeleton', muted: 'skeletonMuted', strong: 'skeletonStrong' } as const;
+
+// All blocks on screen share one loop, so they breathe in sync and cost one animation.
+const breath = new Animated.Value(1);
+let blocks = 0;
+let loop: Animated.CompositeAnimation | null = null;
+
+function useBreath() {
+  const reduced = useMotionPreference();
+  useEffect(() => {
+    if (reduced) return;
+    if (++blocks === 1) {
+      const step = (toValue: number) => Animated.timing(breath, {
+        toValue, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== 'web',
+        isInteraction: false,
+      });
+      loop = Animated.loop(Animated.sequence([step(0.55), step(1)]), { iterations: -1 });
+      loop.start();
+    }
+    return () => {
+      if (--blocks) return;
+      loop?.stop();
+      breath.setValue(1);
+    };
+  }, [reduced]);
+  return reduced ? null : { opacity: breath };
 }
 
 export function SkeletonBlock({
@@ -28,17 +46,20 @@ export function SkeletonBlock({
   tone?: SkeletonTone;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { app } = useTheme();
+  const breathing = useBreath();
   return (
-    <View
+    <Animated.View
       style={[
         styles.block,
         {
           width,
           height,
           borderRadius: radius,
-          backgroundColor: resolveToneColor(tone),
+          backgroundColor: app[TONES[tone]],
         },
         style,
+        breathing,
       ]}
     />
   );

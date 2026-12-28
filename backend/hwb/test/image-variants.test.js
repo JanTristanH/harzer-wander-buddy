@@ -8,7 +8,7 @@ const {
   negotiateImageFormat,
   createImageVariant,
 } = require('../srv/image-processing');
-const { computeEtag, matchesIfNoneMatch } = require('../srv/image-cache');
+const { computeEtag, matchesIfNoneMatch, getImageVariant, invalidateImageCachesAfterCommit } = require('../srv/image-cache');
 
 cds.env.requires.auth = {
   kind: 'mocked',
@@ -118,6 +118,17 @@ test('createImageVariant reduces bytes dramatically for 128px/256px WebP & AVIF 
   const svgResult = await createImageVariant(svg, 'image/svg+xml', { width: 128, format: 'webp' });
   assert.equal(svgResult.changed, false);
   assert.deepEqual(svgResult.content, svg);
+});
+
+test('viewers share an encoded variant until images are withdrawn', async () => {
+  const source = await createPhotoFixture(256, 256, 'webp');
+  const options = { width: 128, format: 'webp' };
+  const first = await getImageVariant(source, 'image/webp', options);
+  assert.equal(await getImageVariant(Buffer.from(source), 'image/webp', options), first);
+  assert.notEqual(await getImageVariant(source, 'image/webp', { ...options, format: 'avif' }), first);
+
+  invalidateImageCachesAfterCommit({ on: (_event, handler) => handler() });
+  assert.notEqual(await getImageVariant(source, 'image/webp', options), first);
 });
 
 test('ETag helpers match weak and strong tags cleanly', () => {

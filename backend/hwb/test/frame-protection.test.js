@@ -7,6 +7,8 @@ const server = cds.test('serve', 'all', '--in-memory');
 
 test('framing protection covers static files, SPA fallback, CAP and errors', async () => {
   const requests = [
+    ['/', 'GET'],
+    ['/app/pbc/einladung/', 'GET'],
     ['/legal/impressum', 'GET'],
     ['/legal/datenschutz', 'GET'],
     ['/legal/konto-loeschen', 'GET'],
@@ -30,13 +32,21 @@ test('framing protection covers static files, SPA fallback, CAP and errors', asy
 
     assert.equal(response.headers.get('x-frame-options'), 'SAMEORIGIN', path);
     if (response.status < 400) {
-      assert.equal(response.headers.get('content-security-policy'), "frame-ancestors 'self'", path);
+      const policy = response.headers.get('content-security-policy');
+      assert.match(policy, /frame-ancestors 'self'/, path);
+      assert.match(policy, /script-src 'self' 'sha256-[^']+';/, path);
+      assert.match(policy, /object-src 'none'/, path);
+      assert.equal(response.headers.get('x-content-type-options'), 'nosniff', path);
     }
     // Release web assets are optional in a source-only checkout; error responses
     // must retain X-Frame-Options too (Express owns the CSP on error pages).
     if (!path.startsWith('/app/rnweb/') && !path.startsWith('/app/frontendhwb/') && path !== '/does-not-exist.html') {
       assert.equal(response.status, 200, path);
     }
-    await response.arrayBuffer();
+    if (path === '/' || path === '/app/pbc/einladung/') {
+      const html = await response.text();
+      assert.match(html, /http-equiv="refresh"/);
+      assert.doesNotMatch(html, /<script/);
+    } else await response.arrayBuffer();
   }
 });

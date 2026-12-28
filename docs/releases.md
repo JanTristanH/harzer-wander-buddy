@@ -33,8 +33,9 @@ Bei iOS-Preview brauchen Geräte ein passendes Ad-hoc-Provisioning-Profil.
 Mit aktivem Warten schlägt der Job auch bei einem EAS-Buildfehler fehl. Ohne
 Warten bestätigt ein grüner Job nur die Annahme der Aufträge. Das Beenden eines
 GitHub-Jobs stoppt bereits gestartete EAS-Builds nicht automatisch.
-Buildstatus, Logs und Installationslinks stehen im EAS-Schritt. Es erfolgt
-keine automatische Store-Einreichung. Das GitHub-Environment des gewählten
+Buildstatus, Logs und Installationslinks stehen im EAS-Schritt. Nur mit der
+Option `play_closed_test` lädt der Workflow den Build in den
+[geschlossenen Test bei Google Play](#android-testrelease-bei-google-play). Das GitHub-Environment des gewählten
 Profils kann zusätzliche Freigaberegeln enthalten.
 
 Android-Production baut mit R8-Code- und Ressourcenoptimierung. Die zum AAB gehörende `mapping.txt` lässt sich
@@ -42,6 +43,92 @@ in EAS aus den zusätzlichen Artefakten desselben Builds herunterladen. Falls
 Play die eingebettete Zuordnung nicht erkennt, lade dort diese Datei für
 denselben Versionscode hoch. Prüfe vor dem Store-Release Anmeldung, Karten
 und Stempelheft-Scan mit dem über Play installierten Build.
+
+### Android-Testrelease bei Google Play
+
+Ein Build wird einmal hochgeladen, im geschlossenen Test „Alpha“ geprüft und danach
+unverändert in die nächste Stufe übernommen. Für die Produktion wird nicht neu gebaut.
+
+1. Release bis einschließlich Merge nach `main` durchführen (siehe
+   [unten](#release-vorbereiten-und-freigeben)). Google liefert dabei das Backend aus.
+2. **Actions → Native Build → Run workflow**: Branch `main`, Plattform `android`,
+   Profil `production`, **`play_closed_test` einschalten**. Der Workflow bricht vor dem
+   Build ab, wenn eine Auswahl nicht passt oder der Google-Cloud-Build des Backends
+   für genau diesen Commit nicht erfolgreich abgeschlossen ist. Er wartet immer auf
+   Build und Upload. Grün heißt: Google Play hat das Release angenommen.
+3. Die Version geht ohne weiteren Klick an die Tester des geschlossenen Tests, sobald
+   Google sie geprüft hat; das kann dauern. Über den Testlink aus Play installieren und Anmeldung, Karten und Stempelheft-Scan prüfen.
+4. In der Play Console das geprüfte Release unter **Geschlossener Test** mit
+   **Release hochstufen** (Promote release) in den offenen Test bzw. die Produktion
+   übernehmen. Alternativ dort ein Release anlegen und das
+   Bundle **aus der Bibliothek hinzufügen**. Das bleibt immer ein bewusster Schritt von Hand.
+
+Scheitert nur der Upload, den Workflow nicht neu starten, denn er würde neu bauen.
+Stattdessen den fertigen Build über seine EAS-Build-ID einreichen. Backend-Stand und
+Build vorher selbst prüfen, dieser Weg hat keine der Sperren aus dem Workflow:
+
+```bash
+cd app
+npx eas-cli@latest submit --platform android --profile production --id <BUILD-ID>
+```
+
+`submit.production` in `eas.json` zeigt absichtlich auf den Track `alpha` (geschlossener Test). Auch ein
+lokales `eas submit` landet damit nicht in der Produktion. Die eigentliche Sperre ist
+das Dienstkonto, das in Play nur Testtracks bedienen darf.
+
+Der interne Test wird von der CI nicht beliefert. Wer dort eingetragen ist, erhält
+nur Versionen aus diesem Track; für neue Versionen den internen Test verlassen.
+
+#### Einmalig einrichten
+
+In der Play Console (nur mit Konto-Zugang möglich):
+
+1. App mit dem Paketnamen `de.nordpfadsolutions.harzerwanderbuddy` anlegen, falls noch
+   nicht vorhanden, und Play App Signing akzeptieren. Unter **App-Bundle-Explorer**
+   prüfen, ob schon ein Bundle vorhanden ist. Falls nicht, das erste `.aab` aus EAS von
+   Hand in den geschlossenen Test laden. Expo beschreibt den ersten Upload inzwischen auch per
+   `eas submit`; von Hand fallen fehlende Pflichtangaben aber sofort auf.
+2. Unter **Testen → Geschlossener Test → Alpha** eine Testerliste und die Länder
+   festlegen und den Testlink verteilen.
+3. Offene Pflichtangaben im Dashboard erledigen. Solange die App dort noch als Entwurf
+   gilt, kann Google freigegebene Releases über die API ablehnen.
+4. Unter **Nutzer und Berechtigungen** die E-Mail-Adresse des Dienstkontos einladen.
+   Keine Kontoberechtigungen vergeben. Unter **App-Berechtigungen** nur diese App und nur
+   „App-Informationen ansehen (Lesezugriff)“ und „Apps in Test-Tracks veröffentlichen“
+   wählen. Expos Anleitung nennt zusätzlich die Produktionsfreigabe; diese **nicht** vergeben.
+5. Bei einem privaten Entwicklerkonto, das nach dem 13. November 2023 erstellt wurde,
+   verlangt Google vor der Produktion einen geschlossenen Test mit mindestens 12 Personen
+   über 14 Tage. Dafür zählt der geschlossene Test, nicht der interne.
+
+In Google Cloud (vor Schritt 4) und EAS:
+
+```bash
+gcloud services enable androidpublisher.googleapis.com --project harzer-wander-buddy
+gcloud iam service-accounts create play-testtrack-upload \
+  --display-name "Google Play Testtrack Upload" --project harzer-wander-buddy
+# Schlüssel außerhalb des Repositorys ablegen
+gcloud iam service-accounts keys create ~/play-testtrack-upload.json \
+  --iam-account play-testtrack-upload@harzer-wander-buddy.iam.gserviceaccount.com
+cd app
+npx eas-cli@latest credentials --platform android
+# Profil production → Google Service Account → Schlüssel für Play Store Submissions hochladen
+rm ~/play-testtrack-upload.json
+```
+
+Das Dienstkonto braucht keine IAM-Rolle im Google-Cloud-Projekt. Der Schlüssel liegt
+bei EAS und nicht als GitHub-Secret: EAS führt den Upload aus und verwaltet bereits die
+Signierung. So gelangt der Schlüssel nie auf einen GitHub-Runner, und `EXPO_TOKEN` genügt.
+Wer `EXPO_TOKEN` besitzt, kann damit auch einreichen, wegen der Play-Rechte aber nur in Testtracks.
+
+iOS ist nicht angebunden. TestFlight bräuchte einen App-Store-Connect-API-Key und eine
+eigene Freigabe.
+
+Quellen: [EAS Submit für Android](https://docs.expo.dev/submit/android/),
+[Submit-Optionen](https://docs.expo.dev/eas/json/),
+[Play-Testtracks](https://support.google.com/googleplay/android-developer/answer/9845334),
+[Release erstellen](https://support.google.com/googleplay/android-developer/answer/9859348),
+[Play-Berechtigungen](https://support.google.com/googleplay/android-developer/answer/9844686),
+[Testpflicht für private Konten](https://support.google.com/googleplay/android-developer/answer/14151465).
 
 ### Expo einmalig vorbereiten
 
@@ -122,7 +209,8 @@ Quellen: [EAS aus CI starten](https://docs.expo.dev/build/building-on-ci/),
    Please anschließend die nächste Version vorbereiten kann.
 8. Bei einem App-Release werden keine nativen Builds automatisch gestartet.
    Falls eine neue Runtime oder Store-Binary benötigt wird, **Native Build**
-   manuell mit dem gewünschten Profil und Branch `main` starten.
+   manuell mit dem gewünschten Profil und Branch `main` starten. Für Google Play
+   siehe [Android-Testrelease](#android-testrelease-bei-google-play).
 9. Nach erfolgreicher Veröffentlichung erstellt/aktualisiert **Releases**
    automatisch den Backmerge-PR `main` → `develop`, sofern main dort noch nicht
    integriert ist. Der Link steht in der Job-Zusammenfassung. Diesen PR prüfen

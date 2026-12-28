@@ -6,7 +6,7 @@ const { appleRevocationConfig, findAppleSubject, revokeAppleAuthorizationCode, r
 
 const privateKey = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey
   .export({ type: 'pkcs8', format: 'pem' });
-const config = { teamId: 'TEAM123456', keyId: 'KEY1234567', privateKey, clientId: 'de.kuestenbit.harzer-wander-buddy' };
+const config = { teamId: 'TEAM123456', keyId: 'KEY1234567', privateKey, clientId: 'de.nordpfadsolutions.harzerwanderbuddy' };
 // Simuliert Apples Signaturschlüssel für das ID-Token aus dem Code-Austausch.
 const appleSigning = generateKeyPairSync('rsa', { modulusLength: 2048 });
 
@@ -31,7 +31,7 @@ const keySet = appleSigning.publicKey;
 test('reads the Apple revocation config only when team, key and private key are set', () => {
   assert.equal(appleRevocationConfig({}), null);
   const parsed = appleRevocationConfig({ APPLE_SIGN_IN_TEAM_ID: 'T', APPLE_SIGN_IN_KEY_ID: 'K', APPLE_SIGN_IN_PRIVATE_KEY: 'a\\nb' });
-  assert.deepEqual(parsed, { teamId: 'T', keyId: 'K', privateKey: 'a\nb', clientId: 'de.kuestenbit.harzer-wander-buddy' });
+  assert.deepEqual(parsed, { teamId: 'T', keyId: 'K', privateKey: 'a\nb', clientId: 'de.nordpfadsolutions.harzerwanderbuddy' });
 });
 
 test('verifies the Apple ID token of the code and revokes the refresh token with a signed client secret', async () => {
@@ -45,7 +45,7 @@ test('verifies the Apple ID token of the code and revokes the refresh token with
   const secret = calls[1].params.client_secret;
   assert.deepEqual(decodeProtectedHeader(secret), { alg: 'ES256', kid: 'KEY1234567' });
   const claims = decodeJwt(secret);
-  assert.deepEqual([claims.iss, claims.sub, claims.aud], ['TEAM123456', 'de.kuestenbit.harzer-wander-buddy', 'https://appleid.apple.com']);
+  assert.deepEqual([claims.iss, claims.sub, claims.aud], ['TEAM123456', 'de.nordpfadsolutions.harzerwanderbuddy', 'https://appleid.apple.com']);
   assert.ok(claims.exp - claims.iat <= 300);
 });
 

@@ -27,7 +27,7 @@ test('account deletion with Sign in with Apple', async t => {
   const warn = t.mock.method(console, 'warn', () => {});
   const { SELECT } = cds.ql;
   t.mock.method(apple, 'findAppleSubject', async () => 'apple-sub');
-  const config = t.mock.method(apple, 'appleRevocationConfig', () => ({ clientId: 'de.kuestenbit.harzer-wander-buddy' }));
+  const config = t.mock.method(apple, 'appleRevocationConfig', () => ({ clientId: 'de.nordpfadsolutions.harzerwanderbuddy' }));
   const revoke = t.mock.method(apple, 'revokeAppleAuthorizationCode', async () => {});
   const profileExists = async id => {
     await cds.run(cds.ql.INSERT.into('hwb.db.ExternalUsers').entries({ ID: id, name: 'Test' })).catch(() => {});

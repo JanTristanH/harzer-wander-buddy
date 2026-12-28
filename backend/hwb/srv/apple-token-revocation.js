@@ -6,7 +6,7 @@
 const { default: fetch } = require('node-fetch');
 
 const APPLE_ISSUER = 'https://appleid.apple.com';
-const DEFAULT_CLIENT_ID = 'de.kuestenbit.harzer-wander-buddy';
+const DEFAULT_CLIENT_ID = 'de.nordpfadsolutions.harzerwanderbuddy';
 const MANUAL_REVOCATION_HINT = 'Entferne die Anmeldung mit Apple zusätzlich selbst: auf dem iPhone unter ' +
   'Einstellungen → Apple-ID → Anmelden mit Apple oder unter account.apple.com.';
 let appleKeys;

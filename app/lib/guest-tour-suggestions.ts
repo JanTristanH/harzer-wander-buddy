@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { draftStorage } from '@/lib/private-storage';
 import type { QueryClient } from '@tanstack/react-query';
 
 import type { TourSuggestions } from '@/lib/tour-suggestions';
@@ -12,15 +12,15 @@ export const tourSuggestionsKey = (userId?: string | null) =>
   ['tour-suggestions', userId ?? 'anonymous'] as const;
 
 export async function saveGuestTourSuggestions(data: TourSuggestions) {
-  await AsyncStorage.setItem(storageKey, JSON.stringify({ data, expiresAt: Date.now() + lifetime }));
+  await draftStorage.setItem(storageKey, JSON.stringify({ data, expiresAt: Date.now() + lifetime }));
 }
 
 export async function clearGuestTourSuggestions() {
-  await AsyncStorage.removeItem(storageKey);
+  await draftStorage.removeItem(storageKey);
 }
 
 export async function readGuestTourSuggestions(): Promise<TourSuggestions | null> {
-  const raw = await AsyncStorage.getItem(storageKey);
+  const raw = await draftStorage.getItem(storageKey);
   if (!raw) return null;
   try {
     const { data, expiresAt } = JSON.parse(raw);
@@ -35,9 +35,11 @@ export async function readGuestTourSuggestions(): Promise<TourSuggestions | null
 }
 
 /** Remembers which proposal the guest wants to save after signing in. */
-export async function rememberGuestTourSelection(index: number) {
+export async function rememberGuestTourSelection(index: number, suggestedName: string) {
   const data = await readGuestTourSuggestions();
-  if (data) await saveGuestTourSuggestions({ ...data, resumeIndex: index });
+  if (!data?.results[index]) return;
+  data.results[index].suggestedName = suggestedName;
+  await saveGuestTourSuggestions({ ...data, resumeIndex: index });
 }
 
 /** Moves a guest's planned round to the signed-in account so it can be saved there. */

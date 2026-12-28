@@ -1,4 +1,4 @@
-import { createTour, fetchTourPath, fetchTransientTourByIdListTravelTimes, updateTourByPOIList } from '@/lib/api';
+import { createTour, fetchTourPath, fetchTourPaths, fetchTransientTourByIdListTravelTimes, updateTourByPOIList } from '@/lib/api';
 jest.mock('@/lib/config', () => ({ appConfig: { backendUrl: 'https://example.test' } }));
 
 const positionString = '10.6;51.7;0;10.61;51.72;0;10.62;51.71;0';
@@ -47,6 +47,25 @@ it('allows a successful empty path response', async () => {
   await expect(fetchTourPath('token', 'tour')).resolves.toEqual([]);
 });
 
+describe('several tour paths in one request', () => {
+  it('returns every tour in rank order, also without segments', async () => {
+    respond({ value: [
+      { tour_ID: 'b', travelTime_ID: 'b1', rank: 512 }, { tour_ID: 'a', travelTime_ID: 'a2', rank: 1024 },
+      { tour_ID: 'a', travelTime_ID: 'a1', rank: 512 },
+    ] });
+    const paths = await fetchTourPaths('token', ['a', 'b', 'empty']);
+    expect([...paths].map(([id, entries]) => [id, entries.map(entry => entry.travelTime_ID)]))
+      .toEqual([['a', ['a1', 'a2']], ['b', ['b1']], ['empty', []]]);
+    const url = new URL(String((global.fetch as jest.Mock).mock.calls[0][0]));
+    expect(url.searchParams.get('$filter')).toBe('tour_ID in (a,b,empty)');
+  });
+
+  it('rejects a response at the row limit instead of returning incomplete paths', async () => {
+    respond({ value: Array.from({ length: 1000 }, (_, rank) => ({ tour_ID: 'a', travelTime_ID: `leg-${rank}`, rank })) });
+    await expect(fetchTourPaths('token', ['a', 'b'])).rejects.toMatchObject({ name: 'TruncatedResponseError' });
+  });
+});
+
 describe('list image after saving a tour', () => {
   const imageUrl = 'https://example.test/tour-preview/tour.webp';
   const save = {
@@ -55,8 +74,8 @@ describe('list image after saving a tour', () => {
   };
 
   function respondToSave(idListTravelTimes: string, image: () => Promise<unknown>) {
-    const fetchMock = jest.fn((url: unknown) => String(url).includes('/tour-preview/')
-      ? image()
+    const fetchMock = jest.fn(async (url: unknown) => String(url).includes('/tour-preview/')
+      ? await image()
       : Promise.resolve({ ok: true, status: 200, json: async () => ({ ID: 'tour', idListTravelTimes, path }) }));
     global.fetch = fetchMock as unknown as typeof fetch;
     return () => fetchMock.mock.calls.map(([url]) => String(url));

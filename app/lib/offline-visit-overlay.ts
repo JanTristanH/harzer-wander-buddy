@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 
 import type { MapData, ProfileOverviewData, Stampbox, StampDetailData, UserProfileOverviewData, VisitStamping } from '@/lib/api';
 import type { OfflineVisit } from '@/lib/offline-visit-queue';
+import { comparisonProgress, updatedStampProgress } from '@/lib/stamp-progress';
 import { useOfflineVisits } from '@/lib/offline-visits';
 
 type Overview = { stamps: Stampbox[]; lastVisited: { stampId: string; visitedAt?: string; stampNumber?: string; stampName: string } | null };
@@ -43,7 +44,8 @@ function timeline(entries: readonly OfflineVisit[], existing: ProfileOverviewDat
 export function overlayOfflineVisits<T>(data: T | undefined, kind: OverlayKind, entries: readonly OfflineVisit[], options: Options): T | undefined {
   const userId = options.userId;
   if (!userId || !entries.length || !data) return data;
-  entries = entries.filter((entry) => entry.status === 'pending');
+  // Stamps in other booklets change neither progress nor the visited state.
+  entries = entries.filter((entry) => entry.status === 'pending' && !entry.otherBooklet);
   if (!entries.length) return data;
   if (kind === 'stamps' || kind === 'map') {
     const original = data as unknown as Overview & MapData;
@@ -75,11 +77,8 @@ export function overlayOfflineVisits<T>(data: T | undefined, kind: OverlayKind, 
   if (kind === 'profile') {
     const original = data as unknown as ProfileOverviewData;
     const stamps = original.stamps.map((stamp) => markStamp(stamp, entries, userId));
-    const addedPlaces = stamps.filter((stamp, index) => stamp.hasVisited && !original.stamps[index].hasVisited).length;
-    const visitedCount = Math.min(original.totalCount, original.visitedCount + addedPlaces);
     const stampings = timeline(entries, original.stampings ?? original.latestVisits);
-    return { ...original, stamps, visitedCount, openCount: Math.max(0, original.totalCount - visitedCount),
-      completionPercent: original.totalCount ? Math.round(visitedCount / original.totalCount * 100) : 0,
+    return { ...original, stamps, ...updatedStampProgress(original, stamps),
       stampings, latestVisits: stampings.slice(0, 3),
     } as T;
   }
@@ -88,19 +87,13 @@ export function overlayOfflineVisits<T>(data: T | undefined, kind: OverlayKind, 
     const pending = entries.some((entry) => entry.stamp.ID === comparison.stamp.ID);
     return pending ? { ...comparison, meVisited: true, ...(original.userId === userId ? { userVisited: true } : {}) } : comparison;
   });
-  const stampBuckets = {
-    shared: stampComparisons.filter((item) => item.meVisited && item.userVisited).length,
-    friendOnly: stampComparisons.filter((item) => !item.meVisited && item.userVisited).length,
-    meOnly: stampComparisons.filter((item) => item.meVisited && !item.userVisited).length,
-    neither: stampComparisons.filter((item) => !item.meVisited && !item.userVisited).length,
-  };
+  const { stampBuckets, sharedVisitedCount, totalCount, visitedCount, completionPercent } = comparisonProgress(stampComparisons);
   const own = original.userId === userId;
   const stampings = own ? timeline(entries, original.stampings ?? original.latestVisits) : original.stampings;
-  const addedCount = own ? stampComparisons.filter((item, index) => item.userVisited && !original.stampComparisons[index].userVisited).length : 0;
-  const visitedCount = original.visitedCount + addedCount;
-  return { ...original, stampComparisons, stampBuckets, sharedVisitedCount: stampBuckets.shared,
-    ...(own ? { stampings, latestVisits: stampings.slice(0, 3), visitedCount,
-      completionPercent: stampComparisons.length ? Math.round(visitedCount / stampComparisons.length * 100) : original.completionPercent } : {}),
+  return { ...original, stampComparisons, stampBuckets, sharedVisitedCount,
+    ...(own ? { stampings, latestVisits: stampings.slice(0, 3),
+      ...(totalCount ? { visitedCount, completionPercent } : {}),
+    } : {}),
   } as T;
 }
 
@@ -108,7 +101,7 @@ export function useOfflineVisitData<T>(data: T | undefined, kind: OverlayKind, o
   const offline = useOfflineVisits();
   const confirmed = options.queryKey && offline.confirmedByQuery?.get(hashKey(options.queryKey));
   return useMemo(() => overlayOfflineVisits(data, kind,
-    offline.userId === options.userId ? [...(confirmed ?? []), ...offline.entries] : [], options),
+    offline.userId === options.userId ? [...(confirmed ?? []), ...(offline.uploaded ?? []), ...offline.entries] : [], options),
   // Group-specific server data is already represented by `data`.
-  [data, kind, confirmed, offline.entries, offline.userId, options.userId, options.filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  [data, kind, confirmed, offline.uploaded, offline.entries, offline.userId, options.userId, options.filter]); // eslint-disable-line react-hooks/exhaustive-deps
 }

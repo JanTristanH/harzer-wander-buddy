@@ -1,10 +1,10 @@
 import type { StyleSpecification } from 'maplibre-gl';
 
 export const WEB_MAP_STYLES = {
-  raster: { label: 'Schnell (Raster)', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png' },
-  standard: { label: 'Standard', url: 'https://tiles.openfreemap.org/styles/liberty' },
-  light: { label: 'Hell', url: 'https://tiles.openfreemap.org/styles/positron' },
-  walking: { label: 'Wandern reduziert', url: 'https://tiles.openfreemap.org/styles/liberty' },
+  raster: { label: 'Schnell (Raster)', description: 'Lädt auch auf älteren Geräten zügig', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png' },
+  standard: { label: 'Standard', description: 'Straßen, Orte und Wege in Farbe', url: 'https://tiles.openfreemap.org/styles/liberty' },
+  light: { label: 'Hell', description: 'Zurückhaltende Farben, Kartenpunkte fallen stärker auf', url: 'https://tiles.openfreemap.org/styles/positron' },
+  walking: { label: 'Wandern reduziert', description: 'Wege und Orte ohne Gebäude und Geschäfte', url: 'https://tiles.openfreemap.org/styles/liberty' },
 } as const;
 
 export type WebMapStyleId = keyof typeof WEB_MAP_STYLES;

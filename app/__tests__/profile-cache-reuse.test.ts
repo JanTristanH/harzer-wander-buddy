@@ -17,3 +17,22 @@ test('profile reuses matching list, account and friend-progress data', async () 
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(String((fetchMock.mock.calls as unknown as [string][])[0][0])).toContain('/Stampings?');
 });
+
+test('the first hiking year can predate the latest 250 visits', async () => {
+  const recent = Array.from({ length: 250 }, (_, index) => ({
+    ID: String(index), visitedAt: '2026-01-01T12:00:00Z',
+  }));
+  global.fetch = jest.fn(async (url: string) => {
+    const query = new URL(url).searchParams;
+    const value = query.get('$orderby')?.startsWith('visitedAt asc')
+      ? [{ ID: 'first', visitedAt: '2018-02-01T12:00:00Z' }]
+      : recent;
+    return { ok: true, status: 200, json: async () => ({ value }) };
+  }) as unknown as typeof fetch;
+  const result = await fetchProfileOverview('token', 'alice', { id: 'alice' }, [], {
+    currentUserId: 'alice', friendCount: 0, incomingRequestCount: 0, outgoingRequestCount: 0,
+    incomingRequests: [], outgoingRequests: [], friends: [],
+  });
+  expect(result.collectorSinceYear).toBe(2018);
+  expect(result.stampings).toHaveLength(250);
+});

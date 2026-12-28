@@ -47,6 +47,8 @@ ENV EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
 ENV EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS=${EXPO_PUBLIC_SUPABASE_OAUTH_PROVIDERS}
 COPY app ./
 RUN npx --no-install expo export --platform web --max-workers 2
+COPY backend/hwb/util/precompressRnWeb.js /tmp/precompressRnWeb.js
+RUN node /tmp/precompressRnWeb.js dist && rm /tmp/precompressRnWeb.js
 
 FROM debian:bookworm-slim AS static-assets
 COPY backend/hwb/app /source-app
@@ -66,6 +68,7 @@ ENV NODE_ENV=production
 WORKDIR /usr/src/app
 COPY --chown=65532:65532 --from=backend-deps /usr/src/app/node_modules ./node_modules
 # .cdsrc.json keeps ssl.rejectUnauthorized in camelCase; CDS_* env vars would lowercase it.
+# Host, user and password come from the deployment environment (backend/hwb/README.md, "Database").
 COPY --chown=65532:65532 backend/hwb/package.json backend/hwb/.cdsrc.json ./
 # CAP looks for init.js next to the model sources; the runtime model is srv/csn.json.
 COPY --chown=65532:65532 backend/hwb/db/init.js ./srv/init.js
@@ -74,7 +77,7 @@ COPY --chown=65532:65532 backend/hwb/catalogue/special-stamps.json backend/hwb/c
 COPY --chown=65532:65532 backend/hwb/catalogue/avatars ./catalogue/avatars
 COPY --chown=65532:65532 --from=model-builder /runtime/csn.json ./srv/csn.json
 COPY --chown=65532:65532 --from=static-assets /assets ./app
-COPY --chown=65532:65532 backend/hwb/util/deployProduction.js backend/hwb/util/startProduction.js backend/hwb/util/runAccountDeletionJob.js ./util/
+COPY --chown=65532:65532 backend/hwb/util/deployDatabase.js backend/hwb/util/secureCapDataApi.sql backend/hwb/util/deployProduction.js backend/hwb/util/startProduction.js backend/hwb/util/runAccountDeletionJob.js ./util/
 COPY --chown=65532:65532 --from=expo-web-exporter /usr/src/expo-app/dist ./app/rnweb
 EXPOSE 4004
 CMD ["node", "util/startProduction.js"]

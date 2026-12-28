@@ -1,22 +1,21 @@
 const cds = require('@sap/cds');
+const { deployDatabase, describeError } = require('./deployDatabase');
 
 async function startProduction({
   runtime = cds,
   serve = () => require('@sap/cds/bin/serve')(),
   deployOnStart = process.env.DEPLOY_ON_START !== 'false',
 } = {}) {
-  await runtime.plugins;
-  if (deployOnStart) {
-    console.log('Deploying to database...');
-    // The server reuses this process and database pool after successful deployment.
-    await runtime.deploy('*').to('db');
-  }
+  if (deployOnStart) console.log('Deploying to database...');
+  // Also secures a schema that was deployed separately (DEPLOY_ON_START=false).
+  // The server reuses this process and database pool afterwards.
+  await deployDatabase({ runtime, deploy: deployOnStart });
   return serve();
 }
 
 if (require.main === module) {
   startProduction().catch(async error => {
-    console.error('Server startup failed:', error.message);
+    console.error('Server startup failed:', describeError(error));
     try { await cds.db?.disconnect(); } finally { process.exitCode = 1; }
   });
 }

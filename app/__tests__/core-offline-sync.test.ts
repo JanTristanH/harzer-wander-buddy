@@ -4,20 +4,21 @@ import {
   buildPointsOfInterestFromCatalog,
   fetchAllPointsOfInterest, fetchCurrentUserProfile, fetchInactiveStampPointsOfInterest,
   fetchLatestVisitedStamp, fetchMapData, fetchParkingSpots, fetchProfileOverview, fetchStampboxes,
-  fetchFriendsOverview, fetchTourPath, fetchTours, fetchTourById,
+  fetchFriendsOverview, fetchTourPaths, fetchTours, fetchTourById,
 } from '@/lib/api';
 import { runCoreOfflineSync } from '@/lib/core-offline-sync';
 import {
   fetchSharedInactiveStampPois, fetchSharedParkingSpots, fetchSharedStampsOverview,
   invalidateStampCatalogQueries, queryKeys,
 } from '@/lib/queries';
+import { invalidateVisitQueries } from '@/lib/query-invalidation';
 
 jest.mock('@/lib/auth', () => ({ useAuth: jest.fn(), useIdTokenClaims: jest.fn() }));
 jest.mock('@/lib/api', () => ({
   ...Object.fromEntries([
     'fetchAllPointsOfInterest', 'fetchCurrentUserProfile', 'fetchInactiveStampPointsOfInterest',
     'fetchLatestVisitedStamp', 'fetchMapData', 'fetchParkingSpots', 'fetchProfileOverview',
-    'fetchStampboxes', 'fetchFriendsOverview', 'fetchTourPath', 'fetchTours', 'fetchTourById',
+    'fetchStampboxes', 'fetchFriendsOverview', 'fetchTourPaths', 'fetchTours', 'fetchTourById',
   ].map(name => [name, jest.fn()])),
   buildPointsOfInterestFromCatalog: jest.requireActual('@/lib/api').buildPointsOfInterestFromCatalog,
 }));
@@ -30,6 +31,9 @@ const parkingSpots = [{ ID: 'parking-1', name: 'Torfhaus', latitude: 51.802, lon
 const friends = { currentUserId: 'alice', friends: [] };
 const tours = Array.from({ length: 6 }, (_, index) => ({ ID: `tour-${index}`, name: `Tour ${index}` }));
 let client: QueryClient;
+const respondWithPath = (path: unknown[]) => (fetchTourPaths as jest.Mock)
+  .mockImplementation(async (_token: string, ids: string[]) => new Map(ids.map(id => [id, path])));
+const requestedTours = () => (fetchTourPaths as jest.Mock).mock.calls.map(([, ids]) => ids);
 const params = () => ({ queryClient: client, accessToken: 'token', userId: 'alice', currentUserProfile: user });
 
 beforeEach(async () => {
@@ -47,8 +51,10 @@ beforeEach(async () => {
   });
   (fetchProfileOverview as jest.Mock).mockResolvedValue({ stamps, friends: [] });
   (fetchAllPointsOfInterest as jest.Mock).mockResolvedValue([]);
-  (fetchTours as jest.Mock).mockResolvedValue(tours);
-  (fetchTourPath as jest.Mock).mockResolvedValue([]);
+  // A sync cancelled in one test may leave its one-time answer unused.
+  (fetchTours as jest.Mock).mockReset().mockResolvedValue(tours);
+  (fetchTourPaths as jest.Mock).mockReset();
+  respondWithPath([]);
   (fetchCurrentUserProfile as jest.Mock).mockResolvedValue(user);
 });
 afterEach(() => client.clear());
@@ -69,7 +75,7 @@ test('startup joins the visible list request and simultaneous syncs, without rer
   expect(fetchParkingSpots).toHaveBeenCalledTimes(1);
   expect(fetchAllPointsOfInterest).not.toHaveBeenCalled();
   expect(fetchTourById).not.toHaveBeenCalled();
-  expect(fetchTourPath).toHaveBeenCalledTimes(tours.length);
+  expect(fetchTourPaths).toHaveBeenCalledTimes(1);
   expect(fetchMapData).toHaveBeenCalledWith('token', 'alice', stamps, null, 'validToday', undefined, parkingSpots);
   expect(fetchProfileOverview).toHaveBeenCalledWith('token', 'alice', user, stamps, friends);
   expect(client.getQueryData(queryKeys.pointsOfInterest('alice'))).toEqual([
@@ -83,14 +89,14 @@ test('restored complete recent data starts without any API requests', async () =
   await runCoreOfflineSync(params());
   jest.clearAllMocks();
   await runCoreOfflineSync(params());
-  for (const request of [fetchStampboxes, fetchInactiveStampPointsOfInterest, fetchParkingSpots, fetchMapData, fetchAllPointsOfInterest, fetchFriendsOverview, fetchProfileOverview, fetchTours, fetchTourPath]) {
+  for (const request of [fetchStampboxes, fetchInactiveStampPointsOfInterest, fetchParkingSpots, fetchMapData, fetchAllPointsOfInterest, fetchFriendsOverview, fetchProfileOverview, fetchTours, fetchTourPaths]) {
     expect(request).not.toHaveBeenCalled();
   }
 });
 
 test('sync preserves expired/relocated stamp POIs referenced by saved offline tours', async () => {
   (fetchInactiveStampPointsOfInterest as jest.Mock).mockResolvedValue(inactiveStamps);
-  (fetchTourPath as jest.Mock).mockResolvedValue([
+  respondWithPath([
     {
       rank: 1,
       travelTime: {
@@ -128,19 +134,117 @@ test('data older than fifteen minutes is refreshed despite the global infinite s
   await AsyncStorage.setItem(metadataKey, JSON.stringify({ schemaVersion: 2, userId: 'alice', lastSyncAt: new Date(oldTime).toISOString() }));
   await runCoreOfflineSync(params());
   expect(fetchStampboxes).toHaveBeenCalledTimes(2);
-  expect(fetchTourPath).toHaveBeenCalledTimes(tours.length * 2);
+  expect(fetchTourPaths).toHaveBeenCalledTimes(2);
 });
 
-test('tour geometry preload has bounded concurrency', async () => {
+test('a visit refreshes tours but only reloads changed or day-old paths', async () => {
+  const path = [{ rank: 1, travelTime: { positionString: '10;51;0;11;52;0;' } }];
+  const routed = tours.map((tour, index) => ({ ...tour, idListTravelTimes: `edge-${index}`, newStampCountForUser: 2 }));
+  (fetchTours as jest.Mock).mockResolvedValue(routed);
+  respondWithPath(path);
+  await runCoreOfflineSync(params());
+  expect(fetchTourPaths).toHaveBeenCalledTimes(1);
+
+  (fetchTourPaths as jest.Mock).mockClear();
+  const visited = routed.map((tour, index) => ({
+    ...tour, newStampCountForUser: 1, ...(index === 0 ? { idListTravelTimes: 'edge-new' } : {}),
+  }));
+  (fetchTours as jest.Mock).mockResolvedValue(visited);
+  await invalidateVisitQueries(client);
+  await runCoreOfflineSync(params());
+  expect(requestedTours()).toEqual([['tour-0']]);
+  expect(client.getQueryData(queryKeys.tourDetail('alice', 'tour-1'))).toEqual({ tour: visited[1], path });
+
+  (fetchTourPaths as jest.Mock).mockClear();
+  const dayOldKey = queryKeys.tourDetail('alice', 'tour-2');
+  client.setQueryData(dayOldKey, client.getQueryData(dayOldKey), { updatedAt: Date.now() - 23.9 * 60 * 60 * 1000 });
+  await invalidateVisitQueries(client);
+  await runCoreOfflineSync(params());
+  expect(fetchTourPaths).not.toHaveBeenCalled();
+
+  // Reuse must not renew the age of the path.
+  const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 20 * 60 * 1000);
+  await runCoreOfflineSync(params());
+  now.mockRestore();
+  expect(requestedTours()).toEqual([['tour-2']]);
+});
+
+const manyTours = Array.from({ length: 50 }, (_, index) => ({ ID: `tour-${index}`, name: 'Tour' }));
+const savedTours = () => manyTours.filter(tour => client.getQueryData(queryKeys.tourDetail('alice', tour.ID))).map(tour => tour.ID);
+
+test('tour geometry preload bundles tours with bounded concurrency', async () => {
+  (fetchTours as jest.Mock).mockResolvedValue(manyTours);
   let active = 0, maximum = 0;
-  (fetchTourPath as jest.Mock).mockImplementation(async () => {
+  (fetchTourPaths as jest.Mock).mockImplementation(async (_token: string, ids: string[]) => {
     active++; maximum = Math.max(maximum, active);
     await new Promise(resolve => setTimeout(resolve, 1));
     active--;
-    return [];
+    return new Map(ids.map(id => [id, [{ tour_ID: id, rank: 1 }]]));
   });
   await runCoreOfflineSync(params());
   expect(maximum).toBe(2);
+  expect(requestedTours().map(ids => ids.length)).toEqual([15, 15, 15, 5]);
+  for (const tour of manyTours) {
+    expect(client.getQueryData(queryKeys.tourDetail('alice', tour.ID))).toEqual({ tour, path: [{ tour_ID: tour.ID, rank: 1 }] });
+  }
+});
+
+test.each([
+  ['a rejected tour', { status: 500 }],
+  ['a truncated response', { name: 'TruncatedResponseError' }],
+])('isolates %s without losing the other tours of its bundle', async (_label, reason) => {
+  (fetchTours as jest.Mock).mockResolvedValue(manyTours);
+  (fetchTourPaths as jest.Mock).mockImplementation(async (_token: string, ids: string[]) => {
+    if (ids.includes('tour-20')) throw Object.assign(new Error('broken'), reason);
+    return new Map(ids.map(id => [id, []]));
+  });
+  await expect(runCoreOfflineSync(params())).rejects.toThrow('broken');
+  expect(savedTours()).toEqual(manyTours.map(tour => tour.ID).filter(id => id !== 'tour-20'));
+  expect(await AsyncStorage.getItem(metadataKey)).toBeNull();
+});
+
+test('a retry within the sync only requests the tours still missing', async () => {
+  client.setDefaultOptions({ queries: { retry: 1, retryDelay: 1 } });
+  let broken = true;
+  (fetchTourPaths as jest.Mock).mockImplementation(async (_token: string, ids: string[]) => {
+    if (broken && ids.includes('tour-1')) {
+      if (ids.length === 1) broken = false;
+      throw Object.assign(new Error('broken'), { status: 500 });
+    }
+    return new Map(ids.map(id => [id, []]));
+  });
+  await runCoreOfflineSync(params());
+  expect(requestedTours().at(-1)).toEqual(['tour-1']);
+  expect(await AsyncStorage.getItem(metadataKey)).not.toBeNull();
+});
+
+test('tours retrying one after another share the bundle loaded by the first retry', async () => {
+  let retries = 0;
+  client.setDefaultOptions({ queries: { retry: 1, retryDelay: () => 10 * ++retries } });
+  (fetchTourPaths as jest.Mock).mockRejectedValueOnce(new TypeError('Network request failed'));
+  await runCoreOfflineSync(params());
+  expect(requestedTours()).toEqual([tours.map(tour => tour.ID), tours.map(tour => tour.ID)]);
+  expect(await AsyncStorage.getItem(metadataKey)).not.toBeNull();
+});
+
+test('gives up quickly when the server rejects every tour', async () => {
+  (fetchTours as jest.Mock).mockResolvedValue(manyTours);
+  (fetchTourPaths as jest.Mock).mockRejectedValue(Object.assign(new Error('down'), { status: 500 }));
+  await expect(runCoreOfflineSync(params())).rejects.toThrow('down');
+  expect((fetchTourPaths as jest.Mock).mock.calls.length).toBeLessThanOrEqual(16);
+});
+
+test('logout while a bundle is loading neither splits it nor stores its tours', async () => {
+  (fetchTours as jest.Mock).mockResolvedValue(manyTours);
+  let current = true;
+  (fetchTourPaths as jest.Mock).mockImplementation(async () => {
+    if (current) { current = false; await client.cancelQueries(); client.clear(); }
+    throw Object.assign(new Error('broken'), { status: 500 });
+  });
+  await runCoreOfflineSync({ ...params(), isSessionCurrent: () => current });
+  expect((fetchTourPaths as jest.Mock).mock.calls.length).toBeLessThanOrEqual(2);
+  expect(client.getQueryCache().getAll()).toEqual([]);
+  expect(await AsyncStorage.getItem(metadataKey)).toBeNull();
 });
 
 test('logout or account switch stops subsequent work and does not record a completed sync', async () => {
@@ -165,13 +269,13 @@ test('does not start an anonymous sync while the user identity is unresolved', a
 
 test('a failed geometry refresh retains an already cached offline tour', async () => {
   const path = [{ rank: 1, travelTime: { positionString: '10;51;0;11;52;0;' } }];
-  (fetchTourPath as jest.Mock).mockResolvedValue(path);
+  respondWithPath(path);
   await runCoreOfflineSync(params());
   const key = queryKeys.tourDetail('alice', tours[0].ID);
   const cached = client.getQueryData(key);
   client.setQueryData(key, cached, { updatedAt: Date.now() - 20 * 60 * 1000 });
   await AsyncStorage.removeItem(metadataKey);
-  (fetchTourPath as jest.Mock).mockRejectedValue(new TypeError('Network request failed'));
+  (fetchTourPaths as jest.Mock).mockRejectedValue(new TypeError('Network request failed'));
   await expect(runCoreOfflineSync(params())).rejects.toThrow('Network request failed');
   expect(client.getQueryData(key)).toEqual(cached);
   expect(await AsyncStorage.getItem(metadataKey)).toBeNull();
@@ -182,7 +286,7 @@ test('fills a missing offline tour even when the last sync marker is recent', as
   await runCoreOfflineSync(params());
   client.removeQueries({ queryKey: queryKeys.tourDetail('alice', tours[0].ID), exact: true });
   await runCoreOfflineSync(params());
-  expect(fetchTourPath).toHaveBeenCalledTimes(tours.length + 1);
+  expect(fetchTourPaths).toHaveBeenCalledTimes(2);
   expect(fetchStampboxes).toHaveBeenCalledTimes(1);
 });
 
@@ -321,7 +425,7 @@ test('sync resuming while catalog invalidation is underway cannot republish pre-
   expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp')?.name).toBe('Brocken');
 
   // Defer the startup metadata read, then resolve it and start catalog invalidation on the same turn.
-  const getItemSpy = jest.spyOn(AsyncStorage, 'getItem').mockImplementationOnce(
+  (AsyncStorage.getItem as jest.Mock).mockImplementationOnce(
     () => new Promise((resolve) => { releaseMetadata = resolve; })
   );
   const pendingSync = runCoreOfflineSync(params());
@@ -339,6 +443,29 @@ test('sync resuming while catalog invalidation is underway cannot republish pre-
 
   expect(poiObserver.getCurrentResult().data?.find((poi) => poi.ID === 'stamp')?.name).toBe('Renamed');
   expect(client.getQueryState(poiKey)?.isInvalidated).toBe(false);
-  getItemSpy.mockRestore();
   unsub();
+});
+
+test('single lost requests neither stop the other offline data nor repeat it in the next run', async () => {
+  (fetchFriendsOverview as jest.Mock).mockRejectedValueOnce(new TypeError('Network request failed'));
+  (fetchTourPaths as jest.Mock).mockRejectedValueOnce(new TypeError('Network request failed'));
+  await expect(runCoreOfflineSync(params())).rejects.toThrow('Network request failed');
+  const saved = () => tours.filter(tour => client.getQueryData(queryKeys.tourDetail('alice', tour.ID)));
+  expect(saved()).toHaveLength(0);
+  expect(client.getQueryData(queryKeys.pointsOfInterest('alice'))).toBeDefined();
+  expect(await AsyncStorage.getItem(metadataKey)).toBeNull();
+
+  await runCoreOfflineSync(params());
+  expect(saved()).toHaveLength(tours.length);
+  expect(client.getQueryData(queryKeys.profileOverview('alice'))).toBeDefined();
+  expect(fetchTourPaths).toHaveBeenCalledTimes(2);
+  expect(fetchStampboxes).toHaveBeenCalledTimes(1);
+  expect(await AsyncStorage.getItem(metadataKey)).not.toBeNull();
+});
+
+test('stops loading tours when the connection is gone', async () => {
+  (fetchTours as jest.Mock).mockResolvedValue(manyTours);
+  (fetchTourPaths as jest.Mock).mockRejectedValue(new TypeError('Network request failed'));
+  await expect(runCoreOfflineSync(params())).rejects.toThrow('Network request failed');
+  expect((fetchTourPaths as jest.Mock).mock.calls.length).toBeLessThanOrEqual(4);
 });

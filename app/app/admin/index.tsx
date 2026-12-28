@@ -1,3 +1,5 @@
+import { showMessage } from '@/lib/confirm-action';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { AdminNoticesPanel } from '@/components/admin-notices-panel';
 import { AdminSpecialStampsPanel } from '@/components/admin-special-stamps-panel';
 import Feather from '@expo/vector-icons/Feather';
@@ -5,10 +7,8 @@ import { Link, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -17,6 +17,7 @@ import {
 import { AdminImageCompression } from '@/components/admin-image-compression';
 import { AdminGuard } from '@/components/admin-guard';
 import { AdminScreen } from '@/components/admin-screen';
+import { BackButton } from '@/components/page-shell';
 import {
   addElevationToAllTravelTimes,
   calculateTravelTimesNNearestNeighbors,
@@ -32,6 +33,8 @@ function normalizePositiveInteger(value: string) {
 }
 
 export default function AdminHomeScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const { accessToken, canPerformWrites, isOffline, logout } = useAuth();
   const [neighborCountText, setNeighborCountText] = useState('4');
@@ -45,7 +48,7 @@ export default function AdminHomeScreen() {
   const handleServiceError = useCallback(
     async (error: unknown) => {
       if (isNetworkUnavailableError(error)) {
-        Alert.alert('Offline', error.message);
+        showMessage('Offline', error.message);
         return true;
       }
 
@@ -55,7 +58,7 @@ export default function AdminHomeScreen() {
       }
 
       if (error instanceof HttpStatusError && error.status === 403) {
-        Alert.alert('Keine Berechtigung', 'Nur Admins duerfen diese Backend-Jobs starten.');
+        showMessage('Keine Berechtigung', 'Nur Admins dürfen diese Backend-Jobs starten.');
         return true;
       }
 
@@ -78,7 +81,7 @@ export default function AdminHomeScreen() {
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Fehler beim Laden',
         error instanceof Error ? error.message : 'Fehlende Routen konnten nicht geladen werden.'
       );
@@ -97,12 +100,12 @@ export default function AdminHomeScreen() {
     }
 
     if (neighborCount === null) {
-      Alert.alert('Ungueltiger Wert', 'Bitte eine positive Anzahl an Nachbarn eingeben.');
+      showMessage('Ungültiger Wert', 'Bitte eine positive Anzahl an Nachbarn eingeben.');
       return;
     }
 
     if (isOffline || !canPerformWrites) {
-      Alert.alert('Offline', 'Admin-Jobs sind nur online verfügbar.');
+      showMessage('Offline', 'Admin-Jobs sind nur online verfügbar.');
       return;
     }
 
@@ -110,16 +113,16 @@ export default function AdminHomeScreen() {
     try {
       const createdCount = await calculateTravelTimesNNearestNeighbors(accessToken, neighborCount);
       await refreshMissingCount();
-      Alert.alert(
+      showMessage(
         'Berechnung gestartet',
-        `${createdCount} TravelTimes wurden für die ${neighborCount} naechsten Nachbarn berechnet.`
+        `${createdCount} TravelTimes wurden für die ${neighborCount} nächsten Nachbarn berechnet.`
       );
     } catch (error) {
       if (await handleServiceError(error)) {
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Fehler bei der Routenberechnung',
         error instanceof Error ? error.message : 'Der Backend-Call ist fehlgeschlagen.'
       );
@@ -134,7 +137,7 @@ export default function AdminHomeScreen() {
     }
 
     if (isOffline || !canPerformWrites) {
-      Alert.alert('Offline', 'Admin-Jobs sind nur online verfügbar.');
+      showMessage('Offline', 'Admin-Jobs sind nur online verfügbar.');
       return;
     }
 
@@ -142,13 +145,13 @@ export default function AdminHomeScreen() {
     try {
       const responseMessage = await addElevationToAllTravelTimes(accessToken);
       await refreshMissingCount();
-      Alert.alert('Hoehenmeter aktualisiert', responseMessage || 'Der Backend-Call wurde ausgefuehrt.');
+      showMessage('Höhenmeter aktualisiert', responseMessage || 'Der Backend-Call wurde ausgeführt.');
     } catch (error) {
       if (await handleServiceError(error)) {
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Fehler beim Elevation-Job',
         error instanceof Error ? error.message : 'Der Backend-Call ist fehlgeschlagen.'
       );
@@ -160,20 +163,14 @@ export default function AdminHomeScreen() {
   return (
     <AdminGuard>
       <AdminScreen>
-        <Link href={'/admin/moderation' as never} style={{ padding: 20 }}>Profilbilder und Meldungen prüfen</Link>
+        <Link href={'/admin/moderation' as never} style={{ color: colors.ink('#000000'), padding: 20 }}>Profilbilder und Meldungen prüfen</Link>
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View style={styles.headerRow}>
-            <Pressable
-              accessibilityLabel="Zurück"
-              accessibilityRole="button"
-              onPress={() => router.back()}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-              <Feather color="#1e2a1e" name="arrow-left" size={16} />
-            </Pressable>
+            <BackButton onPress={() => router.back()} />
             <View style={styles.headerCopy}>
               <Text style={styles.title}>Admin</Text>
               <Text style={styles.subtitle}>Stempelstellen, Parkplätze und Backend-Jobs zentral verwalten.</Text>
@@ -192,7 +189,7 @@ export default function AdminHomeScreen() {
                 <Text style={styles.navTitle}>Admins verwalten</Text>
                 <Text style={styles.navBody}>Adminrechte vergeben oder entziehen.</Text>
               </View>
-              <Feather color="#2e6b4b" name="chevron-right" size={18} />
+              <Feather color={colors.ink('#2e6b4b')} name="chevron-right" size={18} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -202,7 +199,7 @@ export default function AdminHomeScreen() {
                 <Text style={styles.navTitle}>App-Mitteilungen</Text>
                 <Text style={styles.navBody}>Nachrichten und Update-Hinweise veröffentlichen.</Text>
               </View>
-              <Feather color="#2e6b4b" name="chevron-right" size={18} />
+              <Feather color={colors.ink('#2e6b4b')} name="chevron-right" size={18} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -212,7 +209,7 @@ export default function AdminHomeScreen() {
                 <Text style={styles.navTitle}>Update-Aufforderungen</Text>
                 <Text style={styles.navBody}>Optionale oder erzwungene Updates für bestimmte App-Versionen.</Text>
               </View>
-              <Feather color="#2e6b4b" name="chevron-right" size={18} />
+              <Feather color={colors.ink('#2e6b4b')} name="chevron-right" size={18} />
             </Pressable>
             <Pressable
               onPress={() => router.push('/admin/stamps' as never)}
@@ -221,7 +218,7 @@ export default function AdminHomeScreen() {
                 <Text style={styles.navTitle}>Stempelstellen</Text>
                 <Text style={styles.navBody}>Anlegen und bestehende Stempelstellen bearbeiten.</Text>
               </View>
-              <Feather color="#2e6b4b" name="chevron-right" size={18} />
+              <Feather color={colors.ink('#2e6b4b')} name="chevron-right" size={18} />
             </Pressable>
 
             <Pressable
@@ -229,9 +226,9 @@ export default function AdminHomeScreen() {
               style={({ pressed }) => [styles.navCard, pressed && styles.pressed]}>
               <View style={styles.navCopy}>
                 <Text style={styles.navTitle}>Parkplätze</Text>
-                <Text style={styles.navBody}>Parkplätze anlegen, bearbeiten und mitsamt Routen loeschen.</Text>
+                <Text style={styles.navBody}>Parkplätze anlegen, bearbeiten und mitsamt Routen löschen.</Text>
               </View>
-              <Feather color="#2e6b4b" name="chevron-right" size={18} />
+              <Feather color={colors.ink('#2e6b4b')} name="chevron-right" size={18} />
             </Pressable>
           </View>
 
@@ -241,12 +238,12 @@ export default function AdminHomeScreen() {
 
           <View style={styles.sectionCard}>
             <Text style={styles.sectionTitle}>TravelTime Service</Text>
-            <Text style={styles.fieldLabel}>Naechste Nachbarn (`n`)</Text>
+            <Text style={styles.fieldLabel}>Nächste Nachbarn (`n`)</Text>
             <TextInput
               keyboardType="number-pad"
               onChangeText={setNeighborCountText}
               placeholder="4"
-              placeholderTextColor="#6b7a6b"
+              placeholderTextColor={colors.ink('#6b7a6b')}
               style={styles.input}
               value={neighborCountText}
             />
@@ -254,7 +251,7 @@ export default function AdminHomeScreen() {
             <View style={styles.statusRow}>
               <Text style={styles.statusLabel}>Fehlende Routen</Text>
               {isRefreshingMissingCount ? (
-                <ActivityIndicator color="#2e6b4b" size="small" />
+                <ActivityIndicator color={colors.ink('#2e6b4b')} size="small" />
               ) : (
                 <Text style={styles.statusValue}>{missingCount === null ? 'unbekannt' : String(missingCount)}</Text>
               )}
@@ -265,7 +262,7 @@ export default function AdminHomeScreen() {
                 void refreshMissingCount();
               }}
               style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
-              <Text style={styles.secondaryButtonLabel}>Fehlende Routen neu zaehlen</Text>
+              <Text style={styles.secondaryButtonLabel}>Fehlende Routen neu zählen</Text>
             </Pressable>
 
             <Pressable
@@ -279,10 +276,10 @@ export default function AdminHomeScreen() {
                 pressed && !isCalculatingRoutes && styles.pressed,
               ]}>
               {isCalculatingRoutes ? (
-                <ActivityIndicator color="#f5f3ee" size="small" />
+                <ActivityIndicator color={colors.ink('#f5f3ee')} size="small" />
               ) : (
                 <>
-                  <Feather color="#f5f3ee" name="repeat" size={15} />
+                  <Feather color={colors.ink('#f5f3ee')} name="repeat" size={15} />
                   <Text style={styles.primaryButtonLabel}>Fehlende Routen berechnen</Text>
                 </>
               )}
@@ -299,9 +296,9 @@ export default function AdminHomeScreen() {
                 pressed && !isAddingElevation && styles.pressed,
               ]}>
               {isAddingElevation ? (
-                <ActivityIndicator color="#2e6b4b" size="small" />
+                <ActivityIndicator color={colors.ink('#2e6b4b')} size="small" />
               ) : (
-                <Text style={styles.secondaryButtonLabel}>Hoehenmeter zu allen Routen hinzufügen</Text>
+                <Text style={styles.secondaryButtonLabel}>Höhenmeter zu allen Routen hinzufügen</Text>
               )}
             </Pressable>
           </View>
@@ -311,7 +308,7 @@ export default function AdminHomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   content: {
     paddingHorizontal: 20,
     paddingTop: 18,
@@ -323,40 +320,31 @@ const styles = StyleSheet.create({
     gap: 12,
     alignItems: 'flex-start',
   },
-  backButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: '#f0e9dd',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
   headerCopy: {
     flex: 1,
     gap: 4,
   },
   title: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 27,
     lineHeight: 33,
     fontWeight: '700',
     fontFamily: 'serif',
   },
   subtitle: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 13,
     lineHeight: 18,
   },
   sectionCard: {
     borderRadius: 18,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     paddingHorizontal: 14,
     paddingVertical: 14,
     gap: 10,
   },
   sectionTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
@@ -364,8 +352,8 @@ const styles = StyleSheet.create({
   navCard: {
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#d8d4cc',
-    backgroundColor: '#fbfaf7',
+    borderColor: colors.line('#d8d4cc'),
+    backgroundColor: colors.fill('#fbfaf7'),
     paddingHorizontal: 12,
     paddingVertical: 12,
     flexDirection: 'row',
@@ -378,18 +366,18 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   navTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 14,
     lineHeight: 18,
     fontWeight: '700',
   },
   navBody: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 12,
     lineHeight: 16,
   },
   fieldLabel: {
-    color: '#2f3f2f',
+    color: colors.ink('#2f3f2f'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
@@ -398,17 +386,17 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#d8d4cc',
-    backgroundColor: '#fbfaf7',
+    borderColor: colors.line('#d8d4cc'),
+    backgroundColor: colors.fill('#fbfaf7'),
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 14,
     lineHeight: 20,
   },
   statusRow: {
     borderRadius: 14,
-    backgroundColor: '#eef2eb',
+    backgroundColor: colors.fill('#eef2eb'),
     paddingHorizontal: 12,
     paddingVertical: 12,
     flexDirection: 'row',
@@ -416,13 +404,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   statusLabel: {
-    color: '#2f3f2f',
+    color: colors.ink('#2f3f2f'),
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '600',
   },
   statusValue: {
-    color: '#2e6b4b',
+    color: colors.ink('#2e6b4b'),
     fontSize: 18,
     lineHeight: 22,
     fontWeight: '700',
@@ -430,7 +418,7 @@ const styles = StyleSheet.create({
   primaryButton: {
     minHeight: 46,
     borderRadius: 999,
-    backgroundColor: '#2e6b4b',
+    backgroundColor: colors.fill('#2e6b4b'),
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -440,7 +428,7 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   primaryButtonLabel: {
-    color: '#f5f3ee',
+    color: colors.ink('#f5f3ee'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '700',
@@ -451,8 +439,8 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#cfd7cc',
-    backgroundColor: '#f6f7f2',
+    borderColor: colors.line('#cfd7cc'),
+    backgroundColor: colors.fill('#f6f7f2'),
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 14,
@@ -461,7 +449,7 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   secondaryButtonLabel: {
-    color: '#2e6b4b',
+    color: colors.ink('#2e6b4b'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '700',
@@ -472,4 +460,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.84,
   },
-});
+}));

@@ -1,3 +1,4 @@
+import { showMessage } from '@/lib/confirm-action';
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
 import Feather from '@expo/vector-icons/Feather';
 import { Image } from 'expo-image';
@@ -6,7 +7,6 @@ import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import {
-  Alert,
   Linking,
   Pressable,
   RefreshControl,
@@ -19,15 +19,17 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SectionCard } from '@/components/section-card';
-import { AppColors } from '@/constants/theme';
-import { BuddyBackdrop } from '@/components/page-shell';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
+import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import { LockedGuestRows } from '@/components/auth-locked-state';
 import { CurrentPositionDistanceSection } from '@/components/current-position-distance-section';
 import { DetailOverflowMenu } from '@/components/detail-overflow-menu';
 import { SkeletonBlock } from '@/components/skeleton';
+import { StampImage } from '@/components/stamp-image';
 import { useAdminAccess, useAuth } from '@/lib/auth';
 import { useRequireSignInAction } from '@/lib/auth-actions';
 import { buildAuthenticatedImageSource } from '@/lib/images';
+import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { useParkingDetailQuery, useRouteToStampFromPositionQuery } from '@/lib/queries';
 
 const WEBSITE_BASE_URL = 'https://www.harzer-wander-buddy.de';
@@ -55,20 +57,20 @@ function haversineDistanceKm(
   return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function formatDistance(distanceKm: number | null) {
+function formatDistance(distanceKm: number | null, isStraightLine = false) {
   if (distanceKm === null) {
     return '';
   }
 
-  return `${distanceKm.toFixed(1).replace('.', ',')} km`;
+  return `${distanceKm.toFixed(1).replace('.', ',')} km${isStraightLine ? ' Luftlinie' : ''}`;
 }
 
-function formatDistanceMeters(distanceMeters: number | null) {
+function formatDistanceMeters(distanceMeters: number | null, isStraightLine = false) {
   if (distanceMeters === null) {
     return '';
   }
 
-  return formatDistance(distanceMeters / 1000);
+  return formatDistance(distanceMeters / 1000, isStraightLine);
 }
 
 function formatDuration(durationMinutes: number | null) {
@@ -104,6 +106,7 @@ function SkeletonLine({
 }
 
 function SkeletonRow() {
+  const styles = useStyles();
   return (
     <View style={styles.skeletonRow}>
       <View style={styles.skeletonBadge} />
@@ -116,14 +119,13 @@ function SkeletonRow() {
 }
 
 function ParkingDetailLoadingState({ isGuest, onBack }: { isGuest: boolean; onBack: () => void }) {
+  const styles = useStyles();
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
       <BuddyBackdrop />
       <ScrollView contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         <View style={styles.loadingHero}>
-          <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={onBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
-            <Feather color={AppColors.text} name="arrow-left" size={18} />
-          </Pressable>
+          <BackButton onPress={onBack} />
           <View style={styles.heroBadge}>
             <Text style={styles.heroBadgeText}>Parkplatz</Text>
           </View>
@@ -160,12 +162,15 @@ function ParkingDetailLoadingState({ isGuest, onBack }: { isGuest: boolean; onBa
 }
 
 function ParkingDetailContent() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const params = useLocalSearchParams<{
     id?: string | string[];
   }>();
   const insets = useSafeAreaInsets();
   const { accessToken, isAuthenticated, isOffline } = useAuth();
+  const offlineUri = useOfflineStampResolver(isOffline);
   const requireSignIn = useRequireSignInAction();
   const { isAdmin } = useAdminAccess();
   const parkingId = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -202,7 +207,7 @@ function ParkingDetailContent() {
 
   async function handleStartNavigation() {
     if (!detail?.parking.latitude || !detail?.parking.longitude) {
-      Alert.alert('Navigation nicht moeglich', 'Dieser Parkplatz hat keine Koordinaten.');
+      showMessage('Navigation nicht möglich', 'Dieser Parkplatz hat keine Koordinaten.');
       return;
     }
 
@@ -279,8 +284,8 @@ function ParkingDetailContent() {
         url: shareUrl,
       });
     } catch (nextError) {
-      Alert.alert(
-        'Teilen nicht moeglich',
+      showMessage(
+        'Teilen nicht möglich',
         nextError instanceof Error ? nextError.message : 'Unknown error'
       );
     }
@@ -340,9 +345,9 @@ function ParkingDetailContent() {
 
           return {
             distanceMeters,
-            durationSeconds: 0,
-            elevationGainMeters: 0,
-            elevationLossMeters: 0,
+            elevationGainMeters: null,
+            elevationLossMeters: null,
+            isStraightLine: true,
           };
         })();
   const routeToCurrentPosition = routeToCurrentPositionQuery.data ?? offlineRouteToCurrentPosition;
@@ -372,7 +377,7 @@ function ParkingDetailContent() {
               void refetch();
             }}
             refreshing={isPullRefreshing}
-            tintColor="#2f7dd7"
+            tintColor={colors.ink('#2f7dd7')}
           />
         }
         showsVerticalScrollIndicator={false}>
@@ -389,9 +394,7 @@ function ParkingDetailContent() {
             </>
           ) : null}
 
-          <Pressable accessibilityLabel="Zurück" accessibilityRole="button" onPress={handleBack} style={({ pressed }) => [styles.topButton, pressed && styles.topButtonPressed]}>
-            <Feather color={AppColors.text} name="arrow-left" size={18} />
-          </Pressable>
+          <BackButton onPress={handleBack} />
 
           {isAdmin ? (
             <View style={styles.topRightActions}>
@@ -437,7 +440,7 @@ function ParkingDetailContent() {
           ) : (
             <>
               <SectionCard title="Stempel in der Nähe">
-                {showDeferredSkeletons ? (
+                {showDeferredSkeletons && detail.nearbyStamps.length === 0 ? (
                   <>
                     <SkeletonRow />
                     <SkeletonRow />
@@ -450,10 +453,10 @@ function ParkingDetailContent() {
                       onPress={() => router.push(`/stamps/${neighbor.ID}` as never)}
                       style={({ pressed }) => [styles.rowItem, pressed && styles.rowItemPressed]}>
                       {neighbor.heroImageUrl ? (
-                        <Image
+                        <StampImage
                           cachePolicy="disk"
                           contentFit="cover"
-                          source={buildAuthenticatedImageSource(neighbor.heroImageUrl, accessToken, { width: 128 })}
+                          source={buildAuthenticatedImageSource(offlineUri(neighbor.heroImageUrl) ?? neighbor.heroImageUrl, accessToken, { width: 128 })}
                           style={styles.rowArtwork}
                         />
                       ) : (
@@ -469,12 +472,12 @@ function ParkingDetailContent() {
                         </Text>
                         <StampNoticeBadge value={neighbor.activeNotices} />
                         <Text style={styles.rowMeta}>
-                          {formatDistance(neighbor.distanceKm)}
+                          {formatDistance(neighbor.distanceKm, neighbor.isStraightLine)}
                           {neighbor.durationMinutes ? ` • ${formatDuration(neighbor.durationMinutes)}` : ''}
                           {formatElevationSummary(neighbor.elevationGainMeters, neighbor.elevationLossMeters)}
                         </Text>
                       </View>
-                      <Feather color="#8b957f" name="chevron-right" size={18} />
+                      <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} />
                     </Pressable>
                   ))
                 ) : (
@@ -492,7 +495,7 @@ function ParkingDetailContent() {
               </SectionCard>
 
               <SectionCard title="Parkplätze in der Nähe">
-                {showDeferredSkeletons ? (
+                {showDeferredSkeletons && detail.nearbyParking.length === 0 ? (
                   <>
                     <SkeletonRow />
                     <SkeletonRow />
@@ -510,7 +513,7 @@ function ParkingDetailContent() {
                       <View style={styles.rowBody}>
                         <Text style={styles.rowTitle}>{nearbyParking.name}</Text>
                         <Text style={styles.rowMeta}>
-                          {formatDistance(nearbyParking.distanceKm)}
+                          {formatDistance(nearbyParking.distanceKm, nearbyParking.isStraightLine)}
                           {nearbyParking.durationMinutes ? ` • ${formatDuration(nearbyParking.durationMinutes)}` : ''}
                           {formatElevationSummary(
                             nearbyParking.elevationGainMeters,
@@ -518,7 +521,7 @@ function ParkingDetailContent() {
                           )}
                         </Text>
                       </View>
-                      <Feather color="#8b957f" name="chevron-right" size={18} />
+                      <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} />
                     </Pressable>
                   ))
                 ) : (
@@ -534,7 +537,7 @@ function ParkingDetailContent() {
                 onRequestDistance={() => {
                   void handleRequestRouteToParking();
                 }}
-                promptText="Tippe auf den Button, um die Distanz und Höhenmeter von deinem aktuellen Standort zum Parkplatz zu berechnen."
+                promptText="Tippe auf den Button, um die Distanz zu Fuß und die Höhenmeter von deinem aktuellen Standort zum Parkplatz zu berechnen."
                 retryLabel="Erneut versuchen"
                 title="Von aktueller Position"
                 status={
@@ -555,12 +558,13 @@ function ParkingDetailContent() {
                 {routeToCurrentPosition ? (
                   <View style={styles.routeSummaryCard}>
                     <View style={[styles.rowBadge, styles.rowBadgeRoute]}>
-                      <Feather color="#b56928" name="map-pin" size={14} />
+                      <Feather color={colors.ink('#b56928')} name="map-pin" size={14} />
                     </View>
                     <View style={styles.rowBody}>
                       <Text style={styles.rowTitle}>Aktuelle Position</Text>
                       <Text style={styles.rowMeta}>
-                        {formatDistanceMeters(routeToCurrentPosition.distanceMeters)}
+                        {formatDistanceMeters(routeToCurrentPosition.distanceMeters, routeToCurrentPosition.isStraightLine)}
+                        {routeToCurrentPosition.isStraightLine === false ? ' zu Fuß' : ''}
                         {formatElevationSummary(
                           routeToCurrentPosition.elevationGainMeters,
                           routeToCurrentPosition.elevationLossMeters
@@ -584,7 +588,7 @@ function ParkingDetailContent() {
                         pressed && styles.sectionActionPressed,
                       ]}>
                       <Feather
-                        color={AppColors.textSecondary}
+                        color={colors.app.textSecondary}
                         name={routeToCurrentPositionQuery.isFetching ? 'refresh-cw' : 'rotate-cw'}
                         size={14}
                       />
@@ -609,7 +613,7 @@ function ParkingDetailContent() {
                 styles.secondaryButtonWithIcon,
                 pressed && styles.secondaryButtonPressed,
               ]}>
-              <Feather color={AppColors.textSecondary} name="navigation" size={16} />
+              <Feather color={colors.app.textSecondary} name="navigation" size={16} />
               <Text style={styles.secondaryButtonLabel}>Navigation starten</Text>
             </Pressable>
             <Pressable
@@ -621,7 +625,7 @@ function ParkingDetailContent() {
                 styles.secondaryButtonWithIcon,
                 pressed && styles.secondaryButtonPressed,
               ]}>
-              <Feather color={AppColors.textSecondary} name="map-pin" size={16} />
+              <Feather color={colors.app.textSecondary} name="map-pin" size={16} />
               <Text style={styles.secondaryButtonLabel}>Auf Karte anzeigen</Text>
             </Pressable>
           </View>
@@ -632,7 +636,7 @@ function ParkingDetailContent() {
               styles.secondaryButtonWithIcon,
               pressed && styles.secondaryButtonPressed,
             ]}>
-            <Feather color={AppColors.textSecondary} name="share-2" size={16} />
+            <Feather color={colors.app.textSecondary} name="share-2" size={16} />
             <Text style={styles.secondaryButtonLabel}>Parkplatz teilen</Text>
           </Pressable>
         </View>
@@ -645,10 +649,10 @@ export default function ParkingDetailScreen() {
   return <ParkingDetailContent />;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   safeArea: {
     flex: 1,
-    backgroundColor: AppColors.background,
+    backgroundColor: colors.app.background,
   },
   scrollContent: {
     paddingBottom: 24,
@@ -663,7 +667,7 @@ const styles = StyleSheet.create({
     height: 240,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
-    backgroundColor: '#cad6e3',
+    backgroundColor: colors.fill('#cad6e3'),
     overflow: 'hidden',
     paddingHorizontal: 18,
     paddingTop: 16,
@@ -676,13 +680,13 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   helperText: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
   },
   errorTitle: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontSize: 18,
     lineHeight: 22,
     textAlign: 'center',
@@ -691,7 +695,7 @@ const styles = StyleSheet.create({
   retryButton: {
     marginTop: 6,
     borderRadius: 999,
-    backgroundColor: AppColors.primary,
+    backgroundColor: colors.app.primary,
     paddingHorizontal: 16,
     paddingVertical: 9,
   },
@@ -699,7 +703,7 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
   retryButtonLabel: {
-    color: AppColors.background,
+    color: colors.app.background,
     fontSize: 13,
     lineHeight: 16,
     fontWeight: '600',
@@ -716,19 +720,11 @@ const styles = StyleSheet.create({
     paddingTop: 16,
   },
   heroImage: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   heroImageOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(22, 28, 22, 0.22)',
-  },
-  topButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: 'rgba(240,233,221,0.96)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   topButtonPressed: {
     opacity: 0.88,
@@ -745,13 +741,13 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 20,
     bottom: 16,
-    backgroundColor: AppColors.background,
+    backgroundColor: colors.app.background,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   heroBadgeText: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -764,13 +760,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    color: AppColors.text,
+    color: colors.app.text,
     fontSize: 24,
     lineHeight: 30,
     fontWeight: '700',
   },
   description: {
-    color: '#445244',
+    color: colors.ink('#445244'),
     fontSize: 14,
     lineHeight: 22,
   },
@@ -795,40 +791,40 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   rowBadgeStamp: {
-    backgroundColor: '#e2eee6',
+    backgroundColor: colors.fill('#e2eee6'),
   },
   rowBadgeParking: {
-    backgroundColor: '#e3effc',
+    backgroundColor: colors.fill('#e3effc'),
   },
   rowBadgeRoute: {
-    backgroundColor: '#d9e8d3',
+    backgroundColor: colors.fill('#d9e8d3'),
   },
   rowBadgeLabel: {
     fontSize: 12,
     lineHeight: 16,
   },
   rowBadgeLabelStamp: {
-    color: AppColors.primary,
+    color: colors.app.primary,
   },
   rowBadgeLabelParking: {
-    color: '#2f7dd7',
+    color: colors.ink('#2f7dd7'),
     fontWeight: '700',
   },
   rowBody: {
     flex: 1,
   },
   rowTitle: {
-    color: '#111111',
+    color: colors.ink('#111111'),
     fontSize: 13,
     lineHeight: 16,
   },
   rowMeta: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
   emptySectionText: {
-    color: AppColors.textMuted,
+    color: colors.app.textMuted,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -840,7 +836,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderRadius: 20,
-    backgroundColor: '#fff',
+    backgroundColor: colors.fill('#fff'),
     padding: 14,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
@@ -849,12 +845,12 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   routeRefreshButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#eef2ea',
+    backgroundColor: colors.fill('#eef2ea'),
   },
   routeRefreshButtonDisabled: {
     opacity: 0.55,
@@ -879,7 +875,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 8,
-    backgroundColor: '#ece6db',
+    backgroundColor: colors.fill('#ece6db'),
   },
   skeletonColumn: {
     flex: 1,
@@ -888,9 +884,9 @@ const styles = StyleSheet.create({
   bottomDock: {
     paddingHorizontal: 18,
     paddingTop: 12,
-    backgroundColor: '#f5f3ee',
+    backgroundColor: colors.fill('#f5f3ee'),
     borderTopWidth: 1,
-    borderColor: '#d7dfd3',
+    borderColor: colors.line('#d7dfd3'),
   },
   bottomActions: {
     gap: 8,
@@ -903,7 +899,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingVertical: 12,
     borderRadius: 14,
-    backgroundColor: '#e9e2d6',
+    backgroundColor: colors.fill('#e9e2d6'),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -919,9 +915,9 @@ const styles = StyleSheet.create({
     opacity: 0.9,
   },
   secondaryButtonLabel: {
-    color: AppColors.textSecondary,
+    color: colors.app.textSecondary,
     fontSize: 13,
     lineHeight: 16,
     textAlign: 'center',
   },
-});
+}));

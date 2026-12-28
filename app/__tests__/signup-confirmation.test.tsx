@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import LoginScreen from '@/app/login';
 import { AuthProvider } from '@/lib/auth';
@@ -7,7 +7,10 @@ const mockSignUp = jest.fn();
 const mockResend = jest.fn();
 jest.mock('@tanstack/react-query', () => ({ useIsRestoring: () => false }));
 jest.mock('expo-router', () => ({
-  Link: ({ children }: { children: React.ReactNode }) => children,
+  Link: ({ children }: { children: React.ReactNode }) => {
+    const { Text } = jest.requireActual('react-native');
+    return <Text>{children}</Text>;
+  },
   Redirect: () => null,
   useRouter: () => ({ canGoBack: () => false, back: jest.fn(), replace: jest.fn() }),
   useLocalSearchParams: () => ({ mode: 'signup' }),
@@ -41,12 +44,12 @@ beforeEach(() => { jest.clearAllMocks(); now = jest.spyOn(Date, 'now').mockRetur
 afterEach(() => now.mockRestore());
 
 async function submitSignup() {
-  const view = render(<AuthProvider><LoginScreen /></AuthProvider>);
+  const view = await render(<AuthProvider><LoginScreen /></AuthProvider>);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Konto erstellen' })).toBeEnabled());
-  fireEvent.changeText(screen.getByLabelText('E-Mail'), 'test@example.invalid');
-  fireEvent.changeText(screen.getByLabelText('Passwort'), 'test-only-password');
-  fireEvent.changeText(screen.getByLabelText('Passwort wiederholen'), 'test-only-password');
-  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Konto erstellen' })); });
+  await fireEvent.changeText(screen.getByLabelText('E-Mail'), 'test@example.invalid');
+  await fireEvent.changeText(screen.getByLabelText('Passwort'), 'test-only-password');
+  await fireEvent.changeText(screen.getByLabelText('Passwort wiederholen'), 'test-only-password');
+  await fireEvent.press(screen.getByRole('button', { name: 'Konto erstellen' }));
   return view;
 }
 
@@ -64,16 +67,16 @@ it('shows the same neutral next step for new and already confirmed addresses, al
 
     now.mockReturnValue(1_000_000 + 90_000);
     await screen.findByText('E-Mail erneut anfordern', {}, { timeout: 5000 });
-    await act(async () => { fireEvent.press(screen.getByText('E-Mail erneut anfordern')); });
+    await fireEvent.press(screen.getByText('E-Mail erneut anfordern'));
     expect(mockResend).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'signup', email: 'test@example.invalid' }));
     expect(screen.getByText(/^Anfrage erhalten/)).toBeTruthy();
     expect(screen.queryByText(SENT)).toBeNull();
     expect(screen.getByText('Erneut anfordern in 90 s')).toBeTruthy();
     views.push(JSON.stringify([first, view.toJSON()]));
 
-    fireEvent.press(screen.getByText('Zur Anmeldung'));
+    await fireEvent.press(screen.getByText('Zur Anmeldung'));
     expect(screen.getByText('Mit Google anmelden')).toBeTruthy();
-    view.unmount();
+    await view.unmount();
   }
   expect(mockResend).toHaveBeenCalledTimes(2);
   expect(views[1]).toBe(views[0]);
@@ -96,8 +99,8 @@ it('reports a failed resend without claiming success and allows a retry', async 
   await submitSignup();
   now.mockReturnValue(1_000_000 + 90_000);
   await screen.findByText('E-Mail erneut anfordern', {}, { timeout: 5000 });
-  await act(async () => { fireEvent.press(screen.getByText('E-Mail erneut anfordern')); });
+  await fireEvent.press(screen.getByText('E-Mail erneut anfordern'));
   expect(screen.getByRole('alert')).toHaveTextContent(/konnte nicht erneut angefordert werden/);
   expect(screen.queryByText(/^Anfrage erhalten/)).toBeNull();
-  expect(screen.getByText('E-Mail erneut anfordern')).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'E-Mail erneut anfordern' })).toBeEnabled();
 });

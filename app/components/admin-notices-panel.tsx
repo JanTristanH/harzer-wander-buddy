@@ -1,5 +1,6 @@
+import { themedStyles } from '@/hooks/use-theme';
 import React, { useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, Text, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   fetchNoticeReports,
@@ -28,6 +29,7 @@ function moderationActions(report: StampNoticeReport) {
 }
 
 export function AdminNoticesPanel() {
+  const styles = useStyles();
   const { accessToken, currentUserProfile } = useAuth();
   const { isOffline } = useConnectivity();
   const client = useQueryClient();
@@ -242,27 +244,27 @@ export function AdminNoticesPanel() {
     </View>
   );
 }
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   actions: { flexDirection: "row", gap: 10, flexWrap: "wrap" },
-  card: { backgroundColor: "#fff", borderRadius: 18, padding: 18, gap: 14 },
-  title: { color: "#1e2a1e", fontSize: 19, fontWeight: "700" },
-  subtitle: { color: "#1e2a1e", fontSize: 15, fontWeight: "600" },
-  body: { color: "#3e483c", fontSize: 14, lineHeight: 20 },
-  meta: { color: "#64705f", fontSize: 12, lineHeight: 18 },
-  error: { color: "#a13e2e", fontSize: 13 },
-  link: { color: "#2e6b4b", fontWeight: "600" },
+  card: { backgroundColor: colors.fill('#fff'), borderRadius: 18, padding: 18, gap: 14 },
+  title: { color: colors.ink('#1e2a1e'), fontSize: 19, fontWeight: "700" },
+  subtitle: { color: colors.ink('#1e2a1e'), fontSize: 15, fontWeight: "600" },
+  body: { color: colors.ink('#3e483c'), fontSize: 14, lineHeight: 20 },
+  meta: { color: colors.ink('#64705f'), fontSize: 12, lineHeight: 18 },
+  error: { color: colors.ink('#a13e2e'), fontSize: 13 },
+  link: { color: colors.ink('#2e6b4b'), fontWeight: "600" },
   button: {
     alignSelf: "flex-start",
     borderRadius: 10,
-    backgroundColor: "#e8eee3",
+    backgroundColor: colors.fill('#e8eee3'),
     padding: 12,
   },
   preview: {
     borderWidth: 1,
-    borderColor: "#dfd6b8",
-    backgroundColor: "#fffcf3",
+    borderColor: colors.line('#dfd6b8'),
+    backgroundColor: colors.fill('#fffcf3'),
     borderRadius: 12,
     padding: 12,
     gap: 8,
   },
-});
+}));

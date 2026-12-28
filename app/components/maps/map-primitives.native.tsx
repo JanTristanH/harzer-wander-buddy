@@ -1,15 +1,21 @@
 import MapView, {
   Marker as NativeMarker,
-  Polyline,
+  Polyline as NativePolyline,
   type Camera,
   type LatLng,
   type Region,
 } from 'react-native-maps';
 import Svg, { Path } from 'react-native-svg';
+import { appendOnlyMarkerStyle } from '@/lib/append-only-markers';
 import { geometry, type PinType, markerHeight } from '@/lib/map-marker-style';
-import React, { useEffect } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Image, Platform, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { OfflineLineEntry, OfflineMarkerEntry, useOfflineMapRegistry } from '@/components/maps/offline-map-context';
+import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
+import { useSteadyConnectivity } from '@/lib/connectivity';
 import { SELECTED_MARKER_Z_INDEX } from '@/lib/map-marker-selection';
+import { shownMapView, type MapViewChoice } from '@/lib/map-view-preference';
+import { useOfflineMaps } from '@/lib/offline-map-store';
 import { isPreviewMapBlocked, recordPreviewEvent } from '@/lib/preview-diagnostics';
 
 export type { Camera, LatLng, Region };
@@ -22,7 +28,18 @@ type NativeMapViewProps = React.ComponentProps<typeof MapView> & {
   controlsAtTop?: boolean;
   /** `false` turns the map into a still preview without gestures. */
   interactive?: boolean;
+  /** Map chosen by the user. Without network a saved map still takes over. */
+  mapView?: MapViewChoice;
 };
+
+/** Satellite images come with place and road names, so that hikers keep their bearings. */
+const MAP_TYPES = { standard: 'standard', satellite: 'hybrid', terrain: 'terrain' } as const;
+const SWITCH_QUIET_MS = 2500;
+
+const isSameView = (a: Region, b: Region) =>
+  Math.abs(a.latitude - b.latitude) < a.latitudeDelta * 0.1 &&
+  Math.abs(a.longitude - b.longitude) < a.longitudeDelta * 0.1 &&
+  Math.abs(a.longitudeDelta - b.longitudeDelta) < a.longitudeDelta * 0.2;
 
 const STILL_MAP_PROPS = {
   liteMode: true,
@@ -32,6 +49,56 @@ const STILL_MAP_PROPS = {
   pitchEnabled: false,
   showsCompass: false,
 } as const;
+
+/**
+ * Online the map comes from Google or Apple. Without network or on request, and with at least one
+ * saved area, the same screen is drawn from local tiles. The region survives the change.
+ */
+const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMapView({ mapView = 'standard', ...props }, ref) {
+  const { packs, loaded } = useOfflineMaps();
+  const { offline: disconnected, confirmedOffline: noNetwork } = useSteadyConnectivity();
+  const shown = shownMapView(mapView, { noNetwork, hasPacks: packs.length > 0 });
+  const offline = shown === 'offline';
+  // Apple Maps does not report the region it starts with.
+  const lastRegion = useRef<Region | null>(props.initialRegion ?? null);
+  const [mode, setMode] = useState<{ offline: boolean; region: Region | null }>({ offline, region: null });
+  useLayoutEffect(() => {
+    if (mode.offline !== offline) setMode({ offline, region: lastRegion.current });
+  }, [mode.offline, offline]);
+  // The offline banner and the other map shift the region without the user moving it. Screens
+  // read live changes as gestures and would fold an open sheet; settled regions still arrive.
+  const quietUntil = useRef(0);
+  const isFirstRender = useRef(true);
+  useLayoutEffect(() => {
+    if (!isFirstRender.current) quietUntil.current = Date.now() + SWITCH_QUIET_MS;
+    isFirstRender.current = false;
+  }, [disconnected, offline]);
+  const mapProps = {
+    ...props,
+    initialRegion: mode.region ?? props.initialRegion,
+    onRegionChangeComplete: ((region, details) => {
+      // Each renderer reports a slightly different region for the same start. Adopting it would
+      // move the map a little further with every change of the network.
+      if (Date.now() >= quietUntil.current || !lastRegion.current || !isSameView(lastRegion.current, region)) lastRegion.current = region;
+      props.onRegionChangeComplete?.(region, details);
+    }) as NativeMapViewProps['onRegionChangeComplete'],
+    onRegionChange: props.onRegionChange && ((region, details) => {
+      if (Date.now() >= quietUntil.current) props.onRegionChange?.(region, details);
+    }) as NativeMapViewProps['onRegionChange'],
+  };
+  if (!mode.offline || !packs.length) {
+    return <>
+      <NativeMapView ref={ref} {...mapProps} mapType={MAP_TYPES[shown === 'offline' ? 'standard' : shown]} />
+      {noNetwork && loaded && props.interactive !== false ? (
+        <OfflineMapNotice>Ohne Internet kann die Karte leer bleiben. Lade vor der nächsten Wanderung unter „Offline-Karten“ den Harz herunter.</OfflineMapNotice>
+      ) : null}
+    </>;
+  }
+  // Loaded on demand: the online map must not pay for the second renderer.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { OfflineMapSurface } = require('./offline-map-surface') as typeof import('./offline-map-surface');
+  return <OfflineMapSurface ref={ref} {...mapProps} interactive={props.interactive ?? true} noNetwork={noNetwork} packs={packs} />;
+});
 
 const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function NativeMapView(
   { attributionPlacement: _attributionPlacement, attributionBottomOffset: _attributionBottomOffset, scrollWheelZoomEnabled: _scrollWheelZoomEnabled, controlsAtTop: _controlsAtTop, interactive = true, ...props },
@@ -49,7 +116,8 @@ const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function Nat
       </View>
     );
   }
-  return <MapView ref={ref} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props} onMapReady={(event) => {
+  // Google Maps stays light in both designs: the legacy renderer has no dark map.
+  return <MapView ref={ref} userInterfaceStyle={Platform.OS === 'android' ? 'light' : undefined} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props} onMapReady={(event) => {
     void recordPreviewEvent('map.ready');
     props.onMapReady?.(event);
   }} />;
@@ -61,47 +129,88 @@ type MarkerProps = React.ComponentProps<typeof NativeMarker> & {
   pinType?: PinType;
   /** Tour badges/halos must not cover the selected GPS pin. */
   selectionOverlay?: boolean;
+  /** Set on every marker of a list ordered by `useAppendOnlyMarkers`; a number is the height of its custom children. */
+  appendOnly?: boolean | number;
+  /** Image and number for the offline map, where a pin with child views would be slow. */
+  offlinePin?: { image: ImageSourcePropType; label?: string };
 };
 
 const SELECTED_PIN_IMAGE = require('@/assets/images/map/selected-pin.png');
 
 const Marker = React.forwardRef<React.ComponentRef<typeof NativeMarker>, MarkerProps>(function Marker(
-  { pinType, selected: selectedProp, selectionOverlay = false, noticeBadge = false, ...props },
+  { pinType, selected: selectedProp, selectionOverlay = false, noticeBadge = false, appendOnly = false, offlinePin, ...props },
   ref
 ) {
+  const offlineMap = useOfflineMapRegistry();
   const selected = selectedProp ?? props.accessibilityState?.selected ?? false;
   const innerRef = React.useRef<React.ComponentRef<typeof NativeMarker>>(null);
+  const heldRef = React.useRef<React.ComponentRef<typeof NativeMarker>>(null);
   React.useImperativeHandle(ref, () => innerRef.current as React.ComponentRef<typeof NativeMarker>);
-  const selectedPin = selected && !!pinType;
-  const showNotice = noticeBadge && (!selected || selectedPin);
-  const width = selectedPin ? geometry.selectedWidth : geometry.outputWidth;
-  const size = { width, height: markerHeight(width) };
+  // Android snapshots the enlarged pin before its bitmap is decoded, which showed only the black outline.
+  // Until then the normal pin stays and the enlarged one is invisible. iOS must not insert markers.
+  const [isPinDrawn, setIsPinDrawn] = useState(false);
+  if (!selected && isPinDrawn) setIsPinDrawn(false);
+  const awaitsPin = Platform.OS === 'android' && selected && !!pinType && !!props.image && !isPinDrawn;
   if (selected && selectionOverlay) return null;
+  if (offlineMap) {
+    const image = offlinePin?.image ?? (props.image as ImageSourcePropType | undefined) ?? (props.children ? undefined : SELECTED_PIN_IMAGE);
+    return <OfflineMarkerEntry registry={offlineMap} coordinate={props.coordinate as LatLng} image={image} label={offlinePin?.label}
+      selected={selected} notice={noticeBadge && (!selected || !!pinType)} zIndex={props.zIndex ?? 0}
+      onPress={props.onPress as (() => void) | undefined}>{props.children}</OfflineMarkerEntry>;
+  }
+  function renderPin(selected: boolean) {
+    const pinRef = selected || !awaitsPin ? innerRef : heldRef;
+    const selectedPin = selected && !!pinType;
+    const showNotice = noticeBadge && (!selected || selectedPin);
+    const width = selectedPin ? geometry.selectedWidth : geometry.outputWidth;
+    const size = { width, height: markerHeight(width) };
+    const contentHeight = selectedPin || showNotice ? size.height
+      : !selected && props.children ? typeof appendOnly === 'number' ? appendOnly : geometry.outputHeight : 0;
 
-  return (
-    <NativeMarker
-      {...props}
-      // Recreate only the changed native marker to discard stale child snapshots
-      // when returning from a bitmap to a custom group marker with tracking off.
-      key={selected ? 'selected' : 'normal'}
-      ref={innerRef}
-      accessibilityState={{ ...props.accessibilityState, selected }}
-      image={selectedPin ? undefined : selected ? SELECTED_PIN_IMAGE : showNotice ? undefined : props.image}
-      tracksViewChanges={selected ? false : props.tracksViewChanges}
-      zIndex={selected ? SELECTED_MARKER_Z_INDEX : props.zIndex}>
-      {selectedPin || showNotice ? <View collapsable={false} style={size}>
-        {selectedPin && <Svg {...size} style={StyleSheet.absoluteFill} viewBox={`0 0 ${geometry.width} ${geometry.height}`}>
-          <Path d={geometry.pinPath} stroke={geometry.textColor} strokeWidth={6} />
-        </Svg>}
-        {props.image ? <Image onLoad={() => innerRef.current?.redraw()} source={props.image} style={size} /> :
-          <View style={selectedPin && { alignSelf: 'center', marginTop: (size.height - geometry.outputHeight) / 2, transform: [{ scale: width / geometry.outputWidth }] }}>{props.children}</View>}
-        {showNotice && <Text allowFontScaling={false} style={{ position: 'absolute', right: 0, top: 0, borderRadius: 9, backgroundColor: '#ffe19a', color: '#713b09', fontSize: 10, lineHeight: 14, width: 15, textAlign: 'center', includeFontPadding: false }}>⚡</Text>}
-      </View> : selected ? null : props.children}
-    </NativeMarker>
-  );
+    const showBitmap = () => {
+      pinRef.current?.redraw();
+      // The native redraw is queued; the new icon must be in place before the pin becomes visible.
+      if (selected && awaitsPin) requestAnimationFrame(() => setIsPinDrawn(true));
+    };
+    return (
+      <NativeMarker
+        {...props}
+        // Recreate only the changed native marker to discard stale child snapshots
+        // when returning from a bitmap to a custom group marker with tracking off.
+        key={selected ? 'selected' : 'normal'}
+        ref={pinRef}
+        style={appendOnly ? [props.style, appendOnlyMarkerStyle(contentHeight)] : props.style}
+        accessibilityState={{ ...props.accessibilityState, selected }}
+        opacity={selected && awaitsPin ? 0 : props.opacity}
+        image={selectedPin ? undefined : selected ? SELECTED_PIN_IMAGE : showNotice ? undefined : props.image}
+        tracksViewChanges={selected ? false : props.tracksViewChanges}
+        zIndex={selected ? SELECTED_MARKER_Z_INDEX : props.zIndex}>
+        {selectedPin || showNotice ? <View collapsable={false} style={size}>
+          {selectedPin && <Svg {...size} style={StyleSheet.absoluteFill} viewBox={`0 0 ${geometry.width} ${geometry.height}`}>
+            <Path d={geometry.pinPath} stroke={geometry.textColor} strokeWidth={6} />
+          </Svg>}
+          {props.image ? <Image onLoad={showBitmap} onError={showBitmap} source={props.image} style={size} /> :
+            <View style={selectedPin && { alignSelf: 'center', marginTop: (size.height - geometry.outputHeight) / 2, transform: [{ scale: width / geometry.outputWidth }] }}>{props.children}</View>}
+          {showNotice && <Text allowFontScaling={false} style={{ position: 'absolute', right: 0, top: 0, borderRadius: 9, backgroundColor: '#ffe19a', color: '#713b09', fontSize: 10, lineHeight: 14, width: 15, textAlign: 'center', includeFontPadding: false }}>⚡</Text>}
+        </View> : selected ? null : props.children}
+      </NativeMarker>
+    );
+  }
+
+  // The keys keep the pin that is already on the map.
+  return awaitsPin ? <>{renderPin(false)}{renderPin(true)}</> : renderPin(selected);
 });
 
-export default NativeMapView;
+// React Native lists static children before all others. Lines need the same position as append-only
+// markers, or a new marker would still be inserted before them.
+function Polyline(props: React.ComponentProps<typeof NativePolyline>) {
+  const offlineMap = useOfflineMapRegistry();
+  if (!offlineMap) return <NativePolyline {...props} style={[props.style, appendOnlyMarkerStyle(0)]} />;
+  return <OfflineLineEntry registry={offlineMap} coordinates={props.coordinates}
+    color={String(props.strokeColor ?? '#000')} width={props.strokeWidth ?? 1} order={props.zIndex ?? 0} />;
+}
+
+export default AppMapView;
 export { Marker, Polyline };
 
 const styles = StyleSheet.create({

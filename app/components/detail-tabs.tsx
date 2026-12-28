@@ -1,8 +1,9 @@
 import Feather from '@expo/vector-icons/Feather';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
-import { AppColors, BuddyColors, Layout } from '@/constants/theme';
+import { Layout } from '@/constants/theme';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 
 export type DetailTab<Key extends string> = { key: Key; label: string };
 
@@ -16,6 +17,8 @@ export function DetailTabs<Key extends string>({
   active: Key;
   onSelect: (key: Key) => void;
 }) {
+  const colors = useTheme();
+  const styles = useStyles();
   return (
     <View accessibilityRole="tablist" style={styles.tabs}>
       {tabs.map(({ key, label }) => {
@@ -29,7 +32,7 @@ export function DetailTabs<Key extends string>({
             aria-selected={selected}
             onPress={() => onSelect(key)}
             style={[styles.tab, selected && styles.tabSelected]}>
-            {selected ? <Feather accessible={false} name="check" size={14} color={BuddyColors.accent} /> : null}
+            {selected ? <Feather accessible={false} name="check" size={14} color={colors.buddy.accent} /> : null}
             <Text style={[styles.label, selected && styles.labelSelected]}>{label}</Text>
           </Pressable>
         );
@@ -38,7 +41,7 @@ export function DetailTabs<Key extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tab: {
     flexGrow: 1,
@@ -53,9 +56,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
     borderRadius: 14,
-    backgroundColor: AppColors.subtle,
+    backgroundColor: colors.app.subtle,
   },
-  tabSelected: { backgroundColor: BuddyColors.selected, borderColor: BuddyColors.accent },
-  label: { color: AppColors.textMuted, fontSize: 12, lineHeight: 16 },
-  labelSelected: { color: BuddyColors.titleText, fontWeight: '700' },
-});
+  tabSelected: { backgroundColor: colors.buddy.selected, borderColor: colors.buddy.accent },
+  label: { color: colors.app.textMuted, fontSize: 12, lineHeight: 16 },
+  labelSelected: { color: colors.buddy.titleText, fontWeight: '700' },
+}));

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
-import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle, type ViewInstance } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
@@ -130,7 +130,7 @@ function PagerPage({
   panelProps?: Record<string, unknown>;
   style: StyleProp<ViewStyle>;
 }) {
-  const ref = useRef<View>(null);
+  const ref = useRef<ViewInstance>(null);
 
   // aria-hidden does not take buttons out of the keyboard tab order on the web; inert does.
   useEffect(() => {

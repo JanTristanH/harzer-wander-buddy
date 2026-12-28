@@ -1,3 +1,4 @@
+import { useTheme } from '@/hooks/use-theme';
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -18,6 +19,7 @@ export function BuddyLoading({ ready, waitForLoop = true, onFinish, onCancel }: 
   onFinish: () => void;
   onCancel: () => void;
 }) {
+  const colors = useTheme();
   const reduced = useMotionPreference();
   const [displayed, setDisplayed] = useState(false);
   const [played, setPlayed] = useState(false);
@@ -41,7 +43,7 @@ export function BuddyLoading({ ready, waitForLoop = true, onFinish, onCancel }: 
         accessibilityState={{ busy: true }}
         style={{
           flex: 1,
-          backgroundColor: "#f5f3ee",
+          backgroundColor: colors.fill('#f5f3ee'),
           alignItems: "center",
           justifyContent: "center",
           padding: 24,
@@ -63,14 +65,14 @@ export function BuddyLoading({ ready, waitForLoop = true, onFinish, onCancel }: 
         />
         <Text
           accessibilityRole="header"
-          style={{ fontSize: 22, fontWeight: "700", color: "#1e2a1e" }}
+          style={{ fontSize: 22, fontWeight: "700", color: colors.ink('#1e2a1e') }}
         >
           Buddy plant deine Runde …
         </Text>
-        <Text style={{ fontSize: 14, color: "#596553", textAlign: "center" }}>
+        <Text style={{ fontSize: 14, color: colors.ink('#596553'), textAlign: "center" }}>
           Wege, Stempel und Rückweg werden geprüft.
         </Text>
-        <ActivityIndicator color="#2e6b4b" />
+        <ActivityIndicator color={colors.ink('#2e6b4b')} />
       </View>
     </Modal>
   );

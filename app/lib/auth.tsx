@@ -5,7 +5,7 @@ import * as AuthSession from 'expo-auth-session';
 import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { privateStorage } from '@/lib/private-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { hasAdminRole } from '@/lib/admin-access';
@@ -27,11 +27,13 @@ import { isStaticWebsite, openLiveAppLogin } from '@/lib/static-website';
 import { authStorage, clearLegacyAuthStorage } from '@/lib/auth-storage';
 import { requestGoogleCredential } from '@/lib/google-sign-in';
 import { clearOfflineCaches } from '@/lib/offline-cache-registry';
+import { usePendingProfile, type PendingProfile } from '@/lib/pending-profile';
 import { migrateOfflineQueues } from '@/lib/offline-owner-migration';
 import { clearOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
 import { clearGuestTourSuggestions } from '@/lib/guest-tour-suggestions';
 import { getSupabase, supabaseStorageKey } from '@/lib/supabase';
 if (typeof WebBrowser.maybeCompleteAuthSession === 'function') WebBrowser.maybeCompleteAuthSession();
+const SCOPE_PROFILE_WAIT_MS = 5_000;
 const CONFIRMATION_COOLDOWN_MS = 90_000;
 function emailRequestError(code: string | undefined, fallback: string) {
   if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') {
@@ -41,7 +43,7 @@ function emailRequestError(code: string | undefined, fallback: string) {
   return fallback;
 }
 type SessionMode = 'online' | 'offline_grace';
-type AuthContextValue = {
+export type AuthContextValue = {
   accessToken: string | null;
   idToken: string | null;
   refreshToken: string | null;
@@ -73,7 +75,11 @@ type AuthContextValue = {
   logoutEverywhere: () => Promise<void>;
   resetApp: () => Promise<void>;
   preloadCurrentUserProfile: () => Promise<CurrentUserProfileData | null>;
-  setCurrentUserProfile: (profile: CurrentUserProfileData | null) => void;
+  setCurrentUserProfile: (profile: CurrentUserProfileData | null, savedPicture?: boolean) => void;
+  /** Profile changes made without a connection, see usePendingProfile. */
+  pendingProfile?: PendingProfile | null;
+  saveProfileForLater?: (changes: PendingProfile) => Promise<void>;
+  sendPendingProfile?: () => Promise<void>;
 };
 
 const PROFILE_STALE_TIME = 15 * 60 * 1000;
@@ -91,8 +97,12 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: React.PropsWithChildren) {
   if (isStaticWebsite) return <StaticWebsiteAuthProvider>{children}</StaticWebsiteAuthProvider>;
   return appConfig.authMode === 'basic'
-    ? <BasicAuthProvider>{children}</BasicAuthProvider>
-    : <SsoAuthProvider>{children}</SsoAuthProvider>;
+    ? <BasicAuthProvider><PendingProfileProvider>{children}</PendingProfileProvider></BasicAuthProvider>
+    : <SsoAuthProvider><PendingProfileProvider>{children}</PendingProfileProvider></SsoAuthProvider>;
+}
+
+function PendingProfileProvider({ children }: React.PropsWithChildren) {
+  return <AuthContext.Provider value={usePendingProfile(useAuth())}>{children}</AuthContext.Provider>;
 }
 
 function StaticWebsiteAuthProvider({ children }: React.PropsWithChildren) {
@@ -207,7 +217,7 @@ function BasicAuthProvider({ children }: React.PropsWithChildren) {
     } catch (error) {
       if (revision !== sessionRevision.current) return;
       setAuthError(error instanceof Error && error.name === 'UnauthorizedError'
-        ? INVALID_CREDENTIALS : 'Anmeldung fehlgeschlagen. Bitte Backend und Zugangsdaten pruefen.');
+        ? INVALID_CREDENTIALS : 'Anmeldung fehlgeschlagen. Bitte Backend und Zugangsdaten prüfen.');
     } finally {
       if (revision === sessionRevision.current) setIsLoading(false);
     }
@@ -263,6 +273,8 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     new Map<string, { startedSeq: number; promise: Promise<CurrentUserProfileData> }>()
   );
   const revision = useRef(0);
+  // Counts deliberate reloads, so that a request started before one cannot restore older data.
+  const profileReloads = useRef(0);
   const missing = getMissingConfig();
   const configError = missing.length ? `Anmeldung konfigurieren: ${missing.join(', ')}` : null;
   const redirectUri = Platform.OS === 'web'
@@ -270,7 +282,12 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     : AuthSession.makeRedirectUri({ scheme: 'harzerwanderbuddyapp', path: 'auth/callback' });
   const clearCaches = useCallback(async () => {
     clearVerifiedAuthScopes();
-    await queryClient.cancelQueries(); queryClient.clear(); await clearPersistedQueryCache();
+    try {
+      await queryClient.cancelQueries();
+    } finally {
+      queryClient.clear();
+      await clearPersistedQueryCache();
+    }
   }, []);
   const bindSessionEtagScope = useCallback((
     accessToken: string | null | undefined,
@@ -344,15 +361,22 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     setSession(next);
     setProfile(cached);
     if (offline.current || (canUseCache && Number.isFinite(snapshot.fetchedAt) && Date.now() - snapshot.fetchedAt < PROFILE_STALE_TIME)) return;
+    const reloads = profileReloads.current;
     try {
       const { profile, bindingSeq } = await fetchVerifiedProfile(next.access_token);
-      if (turn !== revision.current || live.current?.user.id !== next.user.id) return;
+      if (turn !== revision.current || live.current?.user.id !== next.user.id || reloads !== profileReloads.current) return;
       // A takeover on another device changed the internal ID of this login.
       // Keep the previous ID persisted until pending offline queues have moved, so a retry can find them.
       const from = pendingMigrationFrom.current ?? cached?.id ?? null;
       const migrated = await migrateOfflineQueues(from, profile.id).then(() => true, () => false);
       pendingMigrationFrom.current = migrated ? null : from;
+      if (reloads !== profileReloads.current) return;
       if (migrated) await storeProfile(next.user.id, profile);
+      if (reloads !== profileReloads.current && live.current?.user.id === next.user.id) {
+        // Reloaded while storing: put the newer profile back.
+        if (liveProfile.current) await storeProfile(next.user.id, liveProfile.current);
+        return;
+      }
       if (turn !== revision.current || live.current?.user.id !== next.user.id) {
         if (!live.current || live.current.user.id !== next.user.id) {
           void authStorage.removeItem(profileKey(next.user.id)).catch(() => undefined);
@@ -429,7 +453,7 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
       if (active && revision.current === initialRevision && !error) return applySession(data.session);
       if (error) failRestore();
     }).catch(failRestore);
-    const refresh = (state: string) => {
+    const refresh = (state: string | null | undefined) => {
       if (state === 'active' && !offline.current) void supabase.auth.startAutoRefresh();
       else void supabase.auth.stopAutoRefresh();
     };
@@ -465,13 +489,26 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     const token = await resolveValidAccessToken(turn, owner);
     if (!token) return null;
     if (!isPersistableEtagScope(getAuthScopeKey(token))) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const { profile, bindingSeq } = await fetchVerifiedProfile(token);
+        // Only needed for caching. A profile request lost in a dead zone must not hold back
+        // every later request, so stop sharing it and continue without the cache scope.
+        const request = fetchVerifiedProfile(token);
+        const shared = profileRequests.current.get(token);
+        const { profile, bindingSeq } = await Promise.race([
+          request,
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              if (profileRequests.current.get(token) === shared) profileRequests.current.delete(token);
+              reject(new Error('Profile request timed out'));
+            }, SCOPE_PROFILE_WAIT_MS);
+          }),
+        ]);
         if (turn !== revision.current || live.current?.user.id !== owner) return null;
         bindSessionEtagScope(token, profile, bindingSeq);
       } catch {
         if (turn !== revision.current || live.current?.user.id !== owner) return null;
-      }
+      } finally { clearTimeout(timer); }
     }
     if (turn !== revision.current || live.current?.user.id !== owner) return null;
     return token;
@@ -482,8 +519,11 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     if (!ownerId) return null;
     const token = await resolveValidAccessToken(turn, ownerId);
     if (!token || turn !== revision.current || live.current?.user.id !== ownerId) return null;
+    // Called after changes on the server: never join a request that started before them.
+    profileRequests.current.delete(token);
     const { profile, bindingSeq } = await fetchVerifiedProfile(token);
     if (turn !== revision.current || live.current?.user.id !== ownerId) return null;
+    profileReloads.current += 1;
     const from = pendingMigrationFrom.current ?? liveProfile.current?.id ?? null;
     const migrated = await migrateOfflineQueues(from, profile.id).then(() => true, () => false);
     pendingMigrationFrom.current = migrated ? null : from;
@@ -503,16 +543,32 @@ function SsoAuthProvider({ children }: React.PropsWithChildren) {
     const old = live.current;
     signedOut.current = true;
     live.current = null; liveProfile.current = null; ++revision.current; setLoading(false); setSession(null); setProfile(null); setRecovery(false);
-    await clearCaches();
-    await clearOnboardingPlanDraft().catch(() => {});
-    await clearGuestTourSuggestions().catch(() => {});
-    if (old) await authStorage.removeItem(profileKey(old.user.id));
-    await clearOfflineCaches();
-    const keys = await AsyncStorage.getAllKeys();
-    await AsyncStorage.multiRemove(keys.filter(key => key.startsWith('hwb-offline-notes-v1:') || key.startsWith('hwb-offline-visits-v1:')));
-    const error = offline.current ? null : (await getSupabase().auth.signOut({ scope: 'local' })).error;
-    await authStorage.removeItem(supabaseStorageKey);
-    if (error) setError('Abmeldung beim Anmeldedienst fehlgeschlagen. Bitte erneut versuchen.');
+    const revokeSession = async () => {
+      try {
+        if (!offline.current) {
+          const { error } = await getSupabase().auth.signOut({ scope: 'local' });
+          if (error) setError('Abmeldung beim Anmeldedienst fehlgeschlagen. Bitte erneut versuchen.');
+        }
+      } finally {
+        await authStorage.removeItem(supabaseStorageKey);
+      }
+    };
+    const clearQueues = async () => {
+      try {
+        await clearOfflineCaches();
+      } finally {
+        const keys = await privateStorage.getAllKeys();
+        await privateStorage.multiRemove(keys.filter(key => key.startsWith('hwb-offline-notes-v1:')
+          || key.startsWith('hwb-offline-visits-v1:') || key.startsWith('hwb-pending-profile-v1:')));
+      }
+    };
+    const results = await Promise.allSettled([
+      revokeSession(), clearCaches(), clearOnboardingPlanDraft(), clearGuestTourSuggestions(),
+      old && authStorage.removeItem(profileKey(old.user.id)), clearQueues(),
+    ]);
+    if (results.some(result => result.status === 'rejected')) {
+      setError('Abmeldung unvollständig. Bitte erneut versuchen.');
+    }
   }, [clearCaches]);
   const value: AuthContextValue = {
     accessToken: session?.access_token ?? null, idToken: null, refreshToken: session?.refresh_token ?? null,

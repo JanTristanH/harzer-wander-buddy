@@ -19,23 +19,23 @@ it.each(['Melden', 'Blockieren'])('%s behält das Profil nur bei einem Fehler', 
   const report = mode === 'Melden';
   const action = report ? reportUser : blockUser;
   jest.mocked(action).mockRejectedValueOnce(new Error('Fehler')).mockResolvedValueOnce('Erfolg');
-  render(<CommunitySafetyScreen />);
+  await render(<CommunitySafetyScreen />);
   await screen.findByText('Lina');
   expect(screen.getByText('Max')).toBeTruthy();
   expect(screen.queryByText(/target-id|blocked-id/)).toBeNull();
   if (report) {
     expect(screen.getByLabelText('Profilbild von Lina')).toBeTruthy();
-    fireEvent.changeText(screen.getByLabelText('Grund der Meldung'), 'Grund');
+    await fireEvent.changeText(screen.getByLabelText('Grund der Meldung'), 'Grund');
   } else {
-    fireEvent.press(screen.getByLabelText('Blockieren'));
+    await fireEvent.press(screen.getByLabelText('Blockieren'));
     expect(screen.queryByLabelText('Profilbild von Lina')).toBeNull();
   }
-  const submit = () => fireEvent.press(screen.getByText(report ? 'Inhalt melden' : 'Profil blockieren'));
-  submit();
+  const submit = async () => await fireEvent.press(screen.getByText(report ? 'Inhalt melden' : 'Profil blockieren'));
+  await submit();
   await screen.findByText('Fehler');
   expect(screen.getByText('Lina')).toBeTruthy();
   if (report) expect(screen.getByDisplayValue('Grund')).toBeTruthy();
-  submit();
+  await submit();
   await screen.findByText('Erfolg');
   expect(action).toHaveBeenCalledWith('token', 'target-id', ...(report ? ['Grund'] : []));
   expect(screen.getByLabelText('Profil suchen').props.value).toBe('');

@@ -65,6 +65,7 @@ async function readSmallImage(source, limit) {
 function invalidateImageCachesAfterCommit(req) {
   req.on('succeeded', () => {
     for (const cache of serviceCaches) cache.clear();
+    variantCache.clear();
   });
 }
 
@@ -102,6 +103,23 @@ class ImageCache {
     this.entries.set(key, { value, size, expires: this.now() + this.ttl });
     this.bytes += size;
   }
+}
+
+// Encoded variants only depend on the source bytes, so all authorized viewers can share them.
+// Callers must pass bytes that CAP has already read and authorized for the current request.
+const variantCache = new ImageCache();
+
+async function getImageVariant(source, mimeType, options) {
+  const hash = crypto.createHash('sha256').update(source).digest('hex');
+  const key = JSON.stringify([hash, mimeType, options.width, options.format]);
+  const cached = variantCache.get(key);
+  if (cached) return cached;
+  const generation = variantCache.generation;
+  const variant = await createImageVariant(source, mimeType, options);
+  if (variant.changed && variantCache.generation === generation) {
+    variantCache.set(key, variant, variant.content.length);
+  }
+  return variant;
 }
 
 function registerImageCache(service) {
@@ -165,7 +183,7 @@ function registerImageCache(service) {
     );
     if (shouldTransform) {
       try {
-        const variant = await createImageVariant(sourceBuffer, servedMimeType, {
+        const variant = await getImageVariant(sourceBuffer, servedMimeType, {
           width: requestedWidth,
           format: negotiatedFormat,
         });
@@ -196,6 +214,7 @@ function registerImageCache(service) {
 
 module.exports = {
   ImageCache,
+  getImageVariant,
   registerImageCache,
   invalidateImageCachesAfterCommit,
   computeEtag,

@@ -3,6 +3,7 @@ import { Animated, Platform, type GestureResponderEvent } from 'react-native';
 import { useMotionPreference } from './motion-preference';
 
 export function resistedOffset(distance: number) {
+  'worklet';
   return 64 * distance / (128 + Math.abs(distance));
 }
 

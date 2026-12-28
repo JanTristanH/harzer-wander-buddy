@@ -1,8 +1,11 @@
-import { isSpecialStamp, regularStampCounts } from '@/lib/stamp-catalog';
+import { randomUUID } from 'expo-crypto';
+import { regularStampCounts } from '@/lib/stamp-catalog';
+import { comparisonProgress, computeCompletionPercent, progressFromCounts } from '@/lib/stamp-progress';
 import { normalizeRoleTokens } from '@/lib/admin-access';
 import type { AppAnnouncement, AppAnnouncementInput } from '@/lib/app-announcement';
 import type { AppUpdatePrompt, AppUpdatePromptInput } from '@/lib/app-update-prompt';
 import { appConfig } from '@/lib/config';
+import { isDriveTravelMode, isTourElevationIncomplete } from '@/lib/tour-elevation';
 import { assertLiveBackend, isStaticWebsite, loadStaticCatalogue, staticStampboxes } from '@/lib/static-website';
 import { prepareProfileImageForUpload, type UploadableImage } from '@/lib/image-upload';
 import {
@@ -205,6 +208,7 @@ type TourRow = {
   idListTravelTimes?: string;
   totalElevationGain?: number | string;
   totalElevationLoss?: number | string;
+  elevationIncomplete?: boolean | null;
   createdBy?: string;
   creator?: {
     ID?: string;
@@ -249,6 +253,26 @@ type Stamping = {
 };
 
 export type VisitStamping = Stamping;
+
+/** One of a hiker's own stamp booklets. Only the primary one counts for progress. */
+export type StampBooklet = {
+  ID: string;
+  name: string;
+  isPrimary: boolean;
+  visitedCount: number;
+  totalCount: number;
+  firstVisitAt?: string | null;
+  lastVisitAt?: string | null;
+};
+
+/** A further booklet, own or of a friend, that can join the hiking group. */
+export type GroupBooklet = {
+  ID: string;
+  name: string;
+  ownerId: string;
+  visitedCount: number;
+  totalCount: number;
+};
 
 export type StampNote = {
   ID: string;
@@ -481,6 +505,7 @@ export type StampDetailData = {
     durationMinutes: number | null;
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
+    isStraightLine?: boolean;
   }[];
   nearbyParking: {
     ID: string;
@@ -489,6 +514,7 @@ export type StampDetailData = {
     durationMinutes: number | null;
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
+    isStraightLine?: boolean;
   }[];
   friendVisits: {
     id: string;
@@ -513,6 +539,7 @@ export type ParkingDetailData = {
     durationMinutes: number | null;
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
+    isStraightLine?: boolean;
   }[];
   nearbyParking: {
     ID: string;
@@ -521,6 +548,7 @@ export type ParkingDetailData = {
     durationMinutes: number | null;
     elevationGainMeters: number | null;
     elevationLossMeters: number | null;
+    isStraightLine?: boolean;
   }[];
 };
 
@@ -551,6 +579,8 @@ export type Tour = {
   idListTravelTimes: string;
   totalElevationGain: number | null;
   totalElevationLoss: number | null;
+  /** The totals are lower bounds. Missing when neither the backend nor the path tells. */
+  elevationIncomplete?: boolean;
   createdBy?: string;
   createdByName?: string;
   createdByPicture?: string;
@@ -580,9 +610,12 @@ export type TourPathEntry = {
 
 export type RouteToStampFromPositionData = {
   distanceMeters: number;
-  durationSeconds: number;
-  elevationGainMeters: number;
-  elevationLossMeters: number;
+  durationSeconds: number | null;
+  elevationGainMeters: number | null;
+  elevationLossMeters: number | null;
+  // False for a calculated walking route. Missing in responses of older backends, which do not tell
+  // routes and straight lines apart.
+  isStraightLine?: boolean;
 };
 
 export type TourDetailResponse = {
@@ -605,15 +638,21 @@ export type TourUpdateResponse = {
   idListTravelTimes: string;
   totalElevationGain: number | null;
   totalElevationLoss: number | null;
+  /** The totals are lower bounds. Missing when neither the backend nor the path tells. */
+  elevationIncomplete?: boolean;
   path: TourPathEntry[];
 };
 
 export type HikingRouteResult = TourDetailResponse & {
+  /** Title chosen before sign-in, independent of the new account’s POI cache. */
+  suggestedName?: string;
   previewSvg?: string;
   idListTravelTimes: string;
   matchingStampCount: number;
   totalElevationGain: number | null;
   totalElevationLoss: number | null;
+  /** The totals are lower bounds. Missing when neither the backend nor the path tells. */
+  elevationIncomplete?: boolean;
 };
 
 export type HikingRouteParameters = {
@@ -674,6 +713,8 @@ export type RouteMetrics = {
   durationMinutes: number | null;
   elevationGainMeters: number | null;
   elevationLossMeters: number | null;
+  // No walking route known: distanceKm is the straight line, so no walking time is derived from it.
+  isStraightLine?: boolean;
 };
 
 export type PlaceSearchResult = {
@@ -873,7 +914,7 @@ async function readErrorBody(response: Response) {
 const COMPACT_ODATA_ACCEPT = 'application/json;odata.metadata=none';
 const COMPACT_ODATA_PREFER = 'omit-values=nulls';
 
-async function fetchOData<T>(accessToken: string, url: string) {
+async function fetchOData<T>(accessToken: string, url: string, signal?: AbortSignal) {
   assertLiveBackend();
   const authScope = getAuthScopeKey(accessToken);
   const scopeGeneration = getODataEtagScopeGeneration(authScope);
@@ -888,7 +929,7 @@ async function fetchOData<T>(accessToken: string, url: string) {
     headers['If-None-Match'] = cached.etag;
   }
 
-  const response = await fetch(url, { headers });
+  const response = await fetch(url, { headers, ...(signal ? { signal } : {}) });
 
   if (response.status === 401) {
     invalidateUnauthorizedAuthToken(accessToken, authScope, scopeGeneration, requestInvalidationSeq);
@@ -1098,13 +1139,28 @@ function parseActionStringResult(payload: unknown) {
   return '';
 }
 
+// Android has no request limit of its own, so a read lost in a dead zone would block the offline
+// sync for minutes. Generous enough for the whole catalog on a slow connection.
+const COLLECTION_TIMEOUT_MS = 45_000;
+
 async function fetchCollection<T>(
   accessToken: string,
   entitySet: string,
   query?: QueryInput
 ) {
-  const payload = await fetchOData<ODataCollection<T>>(accessToken, buildUrl(entitySet, query));
-  return payload.value ?? [];
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), COLLECTION_TIMEOUT_MS);
+  try {
+    const payload = await fetchOData<ODataCollection<T>>(accessToken, buildUrl(entitySet, query), controller.signal);
+    return payload.value ?? [];
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw Object.assign(new Error('Die Verbindung ist zu langsam. Bitte versuche es später erneut.'), { name: 'TimeoutError' });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function fetchPublicCollection<T>(
@@ -1290,21 +1346,6 @@ function normalizeTourPathEntry(value: TourPathRow) {
   } satisfies TourPathEntry;
 }
 
-function isDriveTravelMode(travelMode?: string) {
-  const normalizedMode = safeNormalizedText(travelMode);
-  if (!normalizedMode) {
-    return false;
-  }
-
-  return (
-    normalizedMode.includes('drive') ||
-    normalizedMode.includes('car') ||
-    normalizedMode.includes('motor') ||
-    normalizedMode.includes('vehicle') ||
-    normalizedMode.includes('auto')
-  );
-}
-
 function aggregateTourMetricsFromPath(path: TourPathEntry[]) {
   let totalDistanceMeters = 0;
   let totalDurationSeconds = 0;
@@ -1334,6 +1375,17 @@ function aggregateTourMetricsFromPath(path: TourPathEntry[]) {
     distance: hasDistanceData ? Math.max(0, Math.round(totalDistanceMeters)) : null,
     duration: hasDurationData ? Math.max(0, Math.round(totalDurationSeconds)) : null,
   };
+}
+
+function normalizeTourElevation(
+  value: { totalElevationGain?: unknown; totalElevationLoss?: unknown },
+  path: TourPathEntry[]
+) {
+  const totals = {
+    totalElevationGain: toFiniteNumber(value.totalElevationGain),
+    totalElevationLoss: toFiniteNumber(value.totalElevationLoss),
+  };
+  return { ...totals, elevationIncomplete: isTourElevationIncomplete(totals, path) };
 }
 
 function buildTourPreviewImageUrl(tourId: string, version: unknown) {
@@ -1369,6 +1421,7 @@ function normalizeTourRow(value: TourRow) {
     idListTravelTimes: safeTrim(value.idListTravelTimes),
     totalElevationGain: toFiniteNumber(value.totalElevationGain),
     totalElevationLoss: toFiniteNumber(value.totalElevationLoss),
+    elevationIncomplete: value.elevationIncomplete ?? undefined,
     createdBy: safeTrim(value.createdBy) || undefined,
     createdByName: safeTrim(value.creator?.name) || undefined,
     createdByPicture: safeTrim(value.creator?.picture) || undefined,
@@ -1541,14 +1594,6 @@ function normalizePlaceSearchResultRow(value: unknown): PlaceSearchResult | null
   } satisfies PlaceSearchResult;
 }
 
-function computeCompletionPercent(visitedCount: number, totalCount: number) {
-  if (totalCount <= 0) {
-    return 0;
-  }
-
-  return Math.max(0, Math.min(100, Math.round((visitedCount / totalCount) * 100)));
-}
-
 function normalizeOptionalTotalCount(totalCount?: number | null) {
   return typeof totalCount === 'number' && Number.isFinite(totalCount) && totalCount > 0 ? totalCount : null;
 }
@@ -1638,7 +1683,7 @@ async function fetchUsersProgressFromAction(
 
 async function fetchSingleUserProgress(accessToken: string, userId: string, totalCount: number) {
   const stampboxes = await fetchComparisonStampboxes(accessToken, [userId]);
-  const visitedCount = new Set(stampboxes.filter((stamp) => !isSpecialStamp(stamp) && Number(stamp.totalGroupStampings || 0) > 0).map(stamp => Number(stamp.number))).size;
+  const visitedCount = regularStampCounts(stampboxes.filter(stamp => Number(stamp.totalGroupStampings || 0) > 0)).total;
 
   return {
     visitedCount,
@@ -1919,15 +1964,12 @@ async function fetchLatestStampingsForStampAndUsers(
   return latestStampings;
 }
 
+/** Latest visit per friend; without `friendIds` the server answers for all friends. Throws on an unusable answer. */
 async function fetchStampFriendVisits(
   accessToken: string,
   stampId: string,
-  friendIds: string[]
+  friendIds: string[] = []
 ) {
-  if (friendIds.length === 0) {
-    return [] as StampFriendVisitRow[];
-  }
-
   const actionResponse = await mutateOData<unknown>(accessToken, buildUrl('getStampFriendVisits'), {
     method: 'POST',
     body: JSON.stringify({
@@ -1935,17 +1977,9 @@ async function fetchStampFriendVisits(
       sGroupUserIds: [...new Set(friendIds.filter(Boolean))].join(','),
     }),
   });
-  const rawValue = parseActionStringResult(actionResponse);
-  if (!rawValue) {
-    return [] as StampFriendVisitRow[];
-  }
-
-  try {
-    const parsed = JSON.parse(rawValue);
-    return Array.isArray(parsed) ? (parsed as StampFriendVisitRow[]) : [];
-  } catch {
-    return [] as StampFriendVisitRow[];
-  }
+  const parsed: unknown = JSON.parse(parseActionStringResult(actionResponse));
+  if (!Array.isArray(parsed)) throw new Error('Unexpected friend visits response');
+  return parsed as StampFriendVisitRow[];
 }
 
 async function enrichLatestVisitsWithFriendVisitDates(
@@ -2018,20 +2052,17 @@ async function enrichLatestVisitsWithFriendVisitDates(
     );
 }
 
-function estimateMinutes(distanceKm: number | null) {
-  if (distanceKm === null) {
-    return null;
-  }
-
+function estimateMinutes(distanceKm: number) {
   return Math.max(1, Math.round((distanceKm / 4) * 60));
 }
 
 function createFallbackRouteMetrics(distanceKm: number | null) {
   return {
     distanceKm,
-    durationMinutes: estimateMinutes(distanceKm),
+    durationMinutes: null,
     elevationGainMeters: null,
     elevationLossMeters: null,
+    isStraightLine: distanceKm !== null,
   } satisfies RouteMetrics;
 }
 
@@ -2055,10 +2086,11 @@ function resolveRouteMetrics(routeRows: TravelTimeRow[], fallbackDistanceKm: num
   }
 
   const preferredRoute = selectPreferredRoute(routeRows);
-  const distanceKm =
-    typeof preferredRoute.distanceMeters === 'number' && Number.isFinite(preferredRoute.distanceMeters)
-      ? preferredRoute.distanceMeters / 1000
-      : fallbackDistanceKm;
+  if (typeof preferredRoute.distanceMeters !== 'number' || !Number.isFinite(preferredRoute.distanceMeters)) {
+    return createFallbackRouteMetrics(fallbackDistanceKm);
+  }
+
+  const distanceKm = preferredRoute.distanceMeters / 1000;
   const durationMinutes =
     typeof preferredRoute.durationSeconds === 'number' && Number.isFinite(preferredRoute.durationSeconds)
       ? Math.max(1, Math.round(preferredRoute.durationSeconds / 60))
@@ -2078,9 +2110,21 @@ function resolveRouteMetrics(routeRows: TravelTimeRow[], fallbackDistanceKm: num
   } satisfies RouteMetrics;
 }
 
-async function fetchRouteMetricsByTargets(
-  accessToken: string,
-  fromPoiId: string,
+/** Routes starting at a place, to one target or to all; a place has only a few. Failures count as "no route". */
+async function fetchTravelTimeRows(accessToken: string, fromPoiId: string, toPoiId?: string) {
+  try {
+    return await fetchCollection<TravelTimeRow>(accessToken, 'TravelTimes', {
+      select: ['ID', 'toPoi', 'durationSeconds', 'distanceMeters', 'travelMode', 'elevationGain', 'elevationLoss'],
+      filter: `fromPoi eq ${fromPoiId}${toPoiId ? ` and toPoi eq ${toPoiId}` : ''}`,
+      top: toPoiId ? 20 : 1000,
+    });
+  } catch {
+    return [] as TravelTimeRow[];
+  }
+}
+
+function resolveRouteMetricsByTargets(
+  routeRows: TravelTimeRow[],
   targets: { toPoiId: string; fallbackDistanceKm?: number | null }[]
 ) {
   const normalizedTargets = normalizeIdList(targets.map((target) => target.toPoiId));
@@ -2093,30 +2137,6 @@ async function fetchRouteMetricsByTargets(
     ])
   );
   const metricsByToPoi = new Map<string, RouteMetrics>();
-
-  if (normalizedTargets.length === 0) {
-    return metricsByToPoi;
-  }
-
-  const routeFilters = [
-    `fromPoi eq ${fromPoiId} and (${normalizedTargets.map((toPoiId) => `toPoi eq ${toPoiId}`).join(' or ')})`,
-  ];
-
-  let routeRows: TravelTimeRow[] = [];
-  for (const filter of routeFilters) {
-    try {
-      routeRows = await fetchCollection<TravelTimeRow>(accessToken, 'TravelTimes', {
-        select: ['ID', 'toPoi', 'durationSeconds', 'distanceMeters', 'travelMode', 'elevationGain', 'elevationLoss'],
-        filter,
-        top: Math.max(20, normalizedTargets.length * 10),
-      });
-      if (routeRows.length > 0) {
-        break;
-      }
-    } catch {
-      continue;
-    }
-  }
 
   const rowsByToPoi = new Map<string, TravelTimeRow[]>();
   for (const row of routeRows) {
@@ -2153,9 +2173,9 @@ export async function fetchRouteMetrics(
   const normalizedToPoiId = safeNormalizedText(toPoiId);
   const fallback =
     typeof fallbackDistanceKm === 'number' && Number.isFinite(fallbackDistanceKm) ? fallbackDistanceKm : null;
-  const metricsByToPoi = await fetchRouteMetricsByTargets(accessToken, fromPoiId, [
-    { toPoiId, fallbackDistanceKm: fallback },
-  ]);
+  const [target] = normalizeIdList([toPoiId]);
+  const routeRows = target ? await fetchTravelTimeRows(accessToken, fromPoiId, target) : [];
+  const metricsByToPoi = resolveRouteMetricsByTargets(routeRows, [{ toPoiId, fallbackDistanceKm: fallback }]);
 
   return metricsByToPoi.get(normalizedToPoiId) ?? createFallbackRouteMetrics(fallback);
 }
@@ -2497,9 +2517,12 @@ async function fetchGuidEntitiesByIds<T>(
 }
 
 function buildStampboxModeFilter(mode: StampboxFetchMode) {
-  const nowIso = new Date().toISOString();
-  const year2000Iso = '2000-01-01T00:00:00Z';
   const now = new Date();
+  // A stable URL within the hour lets repeated list requests end in a 304 without a body.
+  const currentHour = new Date(now);
+  currentHour.setUTCMinutes(0, 0, 0);
+  const nowIso = currentHour.toISOString();
+  const year2000Iso = '2000-01-01T00:00:00Z';
   const startOfTodayIso = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
   const validTodayClause = `(validFrom eq null or validFrom le ${nowIso}) and (validTo eq null or validTo ge ${nowIso})`;
   return mode === 'validToday'
@@ -2543,6 +2566,7 @@ const STAMPBOX_LIST_SELECT_FIELDS = [
   'description',
   'heroImageUrl',
   'image',
+  'imageCaption',
   'validTo',
   'latitude',
   'longitude',
@@ -2551,7 +2575,6 @@ const STAMPBOX_LIST_SELECT_FIELDS = [
 const STAMPBOX_DETAIL_ONLY_SELECT_FIELDS = [
   'sourceUrl',
   'sourceCheckedAt',
-  'imageCaption',
   'validFrom',
 ] as const;
 
@@ -2777,8 +2800,7 @@ function normalizeTourUpdateResponse(rawValue: unknown) {
     stampCount: toRoundedNumberOrNull(value.stampCount),
     newStampCountForUser: toRoundedNumberOrNull(value.newStampCountForUser),
     idListTravelTimes: safeTrim(value.idListTravelTimes),
-    totalElevationGain: toFiniteNumber(value.totalElevationGain),
-    totalElevationLoss: toFiniteNumber(value.totalElevationLoss),
+    ...normalizeTourElevation(value, normalizedPath),
     path: normalizedPath,
   } satisfies TourUpdateResponse;
 }
@@ -2816,21 +2838,39 @@ function normalizeHikingRouteCalculationResponse(rawValue: unknown) {
     relaxation: normalizeHikingRouteRelaxation(value.relaxation),
     results: rawResults.map((rawResult) => {
       const result = rawResult as Record<string, unknown>;
+      const detail = normalizeTourDetailResponse(result);
       return {
-        ...normalizeTourDetailResponse(result),
+        ...detail,
         previewSvg: safeTrim(result.previewSvg) || undefined,
         idListTravelTimes: safeTrim(result.idListTravelTimes) || safeTrim(result.id),
         matchingStampCount: toRoundedNumberOrNull(result.matchingStampCount) ?? 0,
-        totalElevationGain: toFiniteNumber(result.totalElevationGain),
-        totalElevationLoss: toFiniteNumber(result.totalElevationLoss),
+        ...normalizeTourElevation(result, detail.path),
       } satisfies HikingRouteResult;
     }).filter((result) => Boolean(result.id && result.path.length)),
   } satisfies HikingRouteCalculationResponse;
 }
 
+const TOURS_PAGE_SIZE = 250;
+
+async function fetchTourRows(accessToken: string, query: ODataQuery & { select: string[] }) {
+  try {
+    return await fetchCollection<TourRow>(accessToken, 'Tours', {
+      ...query,
+      select: [...query.select, 'elevationIncomplete'],
+    });
+  } catch (error) {
+    // An older backend rejects the field it does not know; the tours load without it.
+    if (error instanceof HttpStatusError && error.status === 400) {
+      return fetchCollection<TourRow>(accessToken, 'Tours', query);
+    }
+    throw error;
+  }
+}
+
+/** Loads every tour, so search and filters on the overview never miss older ones. */
 export async function fetchTours(accessToken: string, groupUserIds: string[] = []) {
   const groupFilter = normalizeIdList(groupUserIds).join(',');
-  const rows = await fetchCollection<TourRow>(accessToken, 'Tours', {
+  const query = {
     select: [
       'ID',
       'name',
@@ -2853,12 +2893,20 @@ export async function fetchTours(accessToken: string, groupUserIds: string[] = [
         select: ['name', 'picture'],
       },
     },
-    orderBy: 'createdAt desc',
-    top: 250,
+    orderBy: ['createdAt desc', 'ID asc'],
+    top: TOURS_PAGE_SIZE,
     ...(groupFilter ? { filter: buildStringNotEqualsFilter('groupFilterStampings', groupFilter) } : {}),
-  });
+  };
 
-  return rows.map((row) => normalizeTourRow(row));
+  // Keyed by ID: a tour created between two requests shifts the pages and repeats a row.
+  const rows = new Map<string, TourRow>();
+  for (let skip = 0; ; skip += TOURS_PAGE_SIZE) {
+    const page = await fetchTourRows(accessToken, skip ? { ...query, skip } : query);
+    for (const row of page) rows.set(row.ID, row);
+    if (page.length < TOURS_PAGE_SIZE) break;
+  }
+
+  return [...rows.values()].map((row) => normalizeTourRow(row));
 }
 
 export async function fetchTourById(accessToken: string, tourId: string, groupUserIds: string[] = []) {
@@ -2876,7 +2924,7 @@ export async function fetchTourById(accessToken: string, tourId: string, groupUs
       : idFilter;
 
     try {
-      const rows = await fetchCollection<TourRow>(accessToken, 'Tours', {
+      const rows = await fetchTourRows(accessToken, {
         select: [
           'ID',
           'name',
@@ -2919,14 +2967,19 @@ export const NEW_TOUR_DEFAULT_NAME = 'Neue Tour';
 export async function createTour(
   accessToken: string,
   payload: {
+    /** Client ID that makes a repeated request recognizable, see createTourOnce. */
+    ID?: string;
     name: string;
     idListTravelTimes?: string;
     groupFilterStampings?: string;
-  }
+  },
+  signal?: AbortSignal
 ) {
   const response = await mutateOData<unknown>(accessToken, buildUrl('Tours'), {
     method: 'POST',
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({
+      ...(payload.ID ? { ID: payload.ID } : {}),
       name: safeTrim(payload.name) || NEW_TOUR_DEFAULT_NAME,
       idListTravelTimes: safeTrim(payload.idListTravelTimes),
       ...(safeTrim(payload.groupFilterStampings)
@@ -2943,6 +2996,49 @@ export async function createTour(
   const tour = normalizeTourRow(parsed as TourRow);
   if (tour.idListTravelTimes) void prepareTourPreviewImage(tour.ID);
   return tour;
+}
+
+/**
+ * Repeating this with the same `attempt` never creates a second tour, even if the response
+ * to the first request was lost: the server rejects the known ID and the tour is reused.
+ */
+export async function createTourOnce(
+  accessToken: string,
+  userId: string | undefined,
+  payload: { name: string; idListTravelTimes?: string; groupFilterStampings?: string },
+  attempt: { ID: string },
+  signal: AbortSignal
+) {
+  // The token can arrive after the time limit; the user was already told that it failed.
+  if (signal.aborted) throw new Error('Aborted');
+  try {
+    return await createTour(accessToken, { ...payload, ID: attempt.ID }, signal);
+  } catch (error) {
+    // Duplicate keys are 400 or 409; backends without that mapping answer 500.
+    if (!(error instanceof HttpStatusError) || ![400, 409, 500].includes(error.status)) throw error;
+    const response = await fetch(buildUrl(`Tours(${attempt.ID})`), {
+      signal,
+      headers: {
+        Accept: COMPACT_ODATA_ACCEPT,
+        Prefer: COMPACT_ODATA_PREFER,
+        Authorization: `${appConfig.authMode === 'basic' ? 'Basic' : 'Bearer'} ${accessToken}`,
+      },
+    });
+    if (response.status === 401) throw Object.assign(new Error('Unauthorized'), { name: 'UnauthorizedError' });
+    if (response.status === 404) throw error;
+    if (!response.ok) throw new HttpStatusError(response.status, 'Die Tour konnte nicht überprüft werden.');
+    const existing = normalizeTourRow((await response.json()) as TourRow);
+    if (
+      existing.createdBy === userId &&
+      existing.name === (safeTrim(payload.name) || NEW_TOUR_DEFAULT_NAME) &&
+      safeTrim(existing.idListTravelTimes) === safeTrim(payload.idListTravelTimes)
+    ) {
+      return existing;
+    }
+    // Found in the list and edited since: cancelling a "new" tour would delete that work.
+    attempt.ID = randomUUID();
+    return createTour(accessToken, { ...payload, ID: attempt.ID }, signal);
+  }
 }
 
 export async function deleteTour(accessToken: string, tourId: string) {
@@ -3020,17 +3116,37 @@ export async function fetchTourPath(accessToken: string, tourId: string) {
 
   // A failed refresh must reject so React Query retains an existing offline path.
   // Only a successful empty response represents a tour with no route segments.
-  const rows = await fetchCollection<TourPathRow>(accessToken, 'Tour2TravelTime', [
+  const rows = await fetchTourPathRows(accessToken, `tour_ID eq ${normalizedTourId}`, 600);
+  return rows.map(row => normalizeTourPathEntry(row)).sort((left, right) => left.rank - right.rank);
+}
+
+function fetchTourPathRows(accessToken: string, filter: string, top: number) {
+  return fetchCollection<TourPathRow>(accessToken, 'Tour2TravelTime', [
     ['$select', 'tour_ID,travelTime_ID,rank'],
-    ['$filter', `tour_ID eq ${normalizedTourId}`],
+    ['$filter', filter],
     [
       '$expand',
       'travelTime($select=ID,positionString,fromPoi,toPoi,durationSeconds,distanceMeters,travelMode,elevationGain,elevationLoss)',
     ],
     ['$orderby', 'rank asc'],
-    ['$top', 600],
+    ['$top', top],
   ]);
-  return rows.map(row => normalizeTourPathEntry(row)).sort((left, right) => left.rank - right.rank);
+}
+
+// CAP cuts every response off after 1,000 rows.
+const TOUR_PATHS_ROW_LIMIT = 1000;
+
+/** Loads the paths of several tours at once. Every requested tour gets an entry, also without segments. */
+export async function fetchTourPaths(accessToken: string, tourIds: string[]) {
+  const rows = await fetchTourPathRows(accessToken, `tour_ID in (${tourIds.join(',')})`, TOUR_PATHS_ROW_LIMIT);
+  // A full response may lack segments of any tour in it.
+  if (rows.length >= TOUR_PATHS_ROW_LIMIT) {
+    throw Object.assign(new Error('Too many route segments for one request'), { name: 'TruncatedResponseError' });
+  }
+  const paths = new Map<string, TourPathEntry[]>(tourIds.map(id => [id, []]));
+  for (const entry of rows.map(row => normalizeTourPathEntry(row))) paths.get(entry.tour_ID)?.push(entry);
+  for (const path of paths.values()) path.sort((left, right) => left.rank - right.rank);
+  return paths;
 }
 
 export async function fetchTransientTourByIdListTravelTimes(
@@ -3370,7 +3486,7 @@ export async function fetchStampDetail(
     ...(currentUserId ? [currentUserId] : []),
     ...(groupUserIds ?? []),
   ]);
-  const [{ stamp: stampRow, stampings, myNote }, photos, neighborStampRows, neighborParkingRows, friendships] = await Promise.all([
+  const [{ stamp: stampRow, stampings, myNote }, photos, neighborStampRows, neighborParkingRows, friendships, routeRows, endpointFriendVisits] = await Promise.all([
     fetchStampWithRecentStampings(accessToken, stampId, currentUserId, effectiveGroupUserIds),
     fetchStampPhotos(stampId, accessToken),
     fetchGuidFilteredCollection<NeighborStampRow>(accessToken, 'NeighborsStampStamp', 'ID', stampId, {
@@ -3396,6 +3512,10 @@ export async function fetchStampDetail(
       : fetchCollection<MyFriend>(accessToken, 'MyFriends', {
           select: ['ID', 'name', 'picture', 'status'],
         }),
+    fetchTravelTimeRows(accessToken, stampId),
+    prefetchedFriends?.length === 0
+      ? Promise.resolve([] as StampFriendVisitRow[])
+      : fetchStampFriendVisits(accessToken, stampId).catch(() => null),
   ]);
   const stamp: Stampbox = { ...stampRow, photos };
   const friends = friendships.filter((friend) => friend.status === 'accepted');
@@ -3425,7 +3545,14 @@ export async function fetchStampDetail(
     .map((neighbor) => neighbor.NeighborsID)
     .filter((neighborId) => !expandedParkingById.has(safeNormalizedText(neighborId)));
 
-  const [missingRelatedStamps, missingRelatedParkingSpots, routeMetricsByNeighbor] =
+  const routeMetricsByNeighbor = resolveRouteMetricsByTargets(
+    routeRows,
+    [...neighborStampRows, ...neighborParkingRows].map((neighbor) => ({
+      toPoiId: neighbor.NeighborsID,
+      fallbackDistanceKm: typeof neighbor.distanceKm === 'number' ? neighbor.distanceKm : null,
+    }))
+  );
+  const [missingRelatedStamps, missingRelatedParkingSpots] =
     await Promise.all([
       fetchGuidEntitiesByIds<Stampbox>(
         accessToken,
@@ -3444,14 +3571,6 @@ export async function fetchStampDetail(
         {
           select: ['ID', 'name'],
         }
-      ),
-      fetchRouteMetricsByTargets(
-        accessToken,
-        stampId,
-        [...neighborStampRows, ...neighborParkingRows].map((neighbor) => ({
-          toPoiId: neighbor.NeighborsID,
-          fallbackDistanceKm: typeof neighbor.distanceKm === 'number' ? neighbor.distanceKm : null,
-        }))
       ),
     ]);
   const relatedStampById = new Map([...expandedStampById.entries()]);
@@ -3486,6 +3605,7 @@ export async function fetchStampDetail(
         durationMinutes: routeMetrics.durationMinutes,
         elevationGainMeters: routeMetrics.elevationGainMeters,
         elevationLossMeters: routeMetrics.elevationLossMeters,
+        isStraightLine: routeMetrics.isStraightLine,
       };
     })
     .filter((item) => item.ID !== stamp.ID);
@@ -3508,6 +3628,7 @@ export async function fetchStampDetail(
       durationMinutes: routeMetrics.durationMinutes,
       elevationGainMeters: routeMetrics.elevationGainMeters,
       elevationLossMeters: routeMetrics.elevationLossMeters,
+      isStraightLine: routeMetrics.isStraightLine,
     };
   });
 
@@ -3533,9 +3654,8 @@ export async function fetchStampDetail(
   }
 
   const friendIds = friends.map((friend) => friend.ID);
-  const endpointFriendVisits = await fetchStampFriendVisits(accessToken, stampId, friendIds).catch(() => []);
 
-  for (const visit of endpointFriendVisits) {
+  for (const visit of endpointFriendVisits ?? []) {
     if (!visit?.friendId || !friendMap.has(visit.friendId)) {
       continue;
     }
@@ -3560,7 +3680,8 @@ export async function fetchStampDetail(
   }
 
   const unresolvedFriendIds = friendIds.filter((friendId) => !latestFriendStampings.has(friendId));
-  if (unresolvedFriendIds.length > 0) {
+  // A successful answer covers all friends; whoever is missing there has no visit.
+  if (endpointFriendVisits === null && unresolvedFriendIds.length > 0) {
     const fallbackStampings = await fetchLatestStampingsForStampAndUsers(
       accessToken,
       stampId,
@@ -3598,11 +3719,11 @@ export async function fetchStampDetail(
 }
 
 export async function fetchParkingDetail(accessToken: string, parkingId: string) {
-  const parking = await fetchEntityById<ParkingSpot>(accessToken, 'ParkingSpots', parkingId, [
-    ['$select', 'ID,name,description,image,latitude,longitude'],
-  ]);
-
-  const [neighborStampRows, neighborParkingRows] = await Promise.all([
+  const [parking, routeRows, neighborStampRows, neighborParkingRows] = await Promise.all([
+    fetchEntityById<ParkingSpot>(accessToken, 'ParkingSpots', parkingId, [
+      ['$select', 'ID,name,description,image,latitude,longitude'],
+    ]),
+    fetchTravelTimeRows(accessToken, parkingId),
     fetchGuidFilteredCollection<NeighborStampRow>(accessToken, 'NeighborsParkingStamp', 'ID', parkingId, {
       orderBy: 'distanceKm asc',
       top: 3,
@@ -3654,7 +3775,14 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
     .map((neighbor) => neighbor.NeighborsID)
     .filter((neighborId) => !expandedParkingById.has(safeNormalizedText(neighborId)));
 
-  const [missingRelatedStamps, missingRelatedParkingSpots, routeMetricsByNeighbor] =
+  const routeMetricsByNeighbor = resolveRouteMetricsByTargets(
+    routeRows,
+    [...neighborStampRows, ...neighborParkingRows].map((neighbor) => ({
+      toPoiId: neighbor.NeighborsID,
+      fallbackDistanceKm: typeof neighbor.distanceKm === 'number' ? neighbor.distanceKm : null,
+    }))
+  );
+  const [missingRelatedStamps, missingRelatedParkingSpots] =
     await Promise.all([
       fetchGuidEntitiesByIds<Stampbox>(
         accessToken,
@@ -3673,14 +3801,6 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
         {
           select: ['ID', 'name'],
         }
-      ),
-      fetchRouteMetricsByTargets(
-        accessToken,
-        parkingId,
-        [...neighborStampRows, ...neighborParkingRows].map((neighbor) => ({
-          toPoiId: neighbor.NeighborsID,
-          fallbackDistanceKm: typeof neighbor.distanceKm === 'number' ? neighbor.distanceKm : null,
-        }))
       ),
     ]);
   const relatedStampById = new Map([...expandedStampById.entries()]);
@@ -3716,6 +3836,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
       durationMinutes: routeMetrics.durationMinutes,
       elevationGainMeters: routeMetrics.elevationGainMeters,
       elevationLossMeters: routeMetrics.elevationLossMeters,
+      isStraightLine: routeMetrics.isStraightLine,
     };
   });
 
@@ -3738,6 +3859,7 @@ export async function fetchParkingDetail(accessToken: string, parkingId: string)
         durationMinutes: routeMetrics.durationMinutes,
         elevationGainMeters: routeMetrics.elevationGainMeters,
         elevationLossMeters: routeMetrics.elevationLossMeters,
+        isStraightLine: routeMetrics.isStraightLine,
       };
     })
     .filter((item) => item.ID !== parking.ID);
@@ -3769,12 +3891,50 @@ export async function fetchRouteToStampFromPosition(
   const parsed = parseODataFunctionResult<unknown>(response, 'getRouteToStampFromPosition');
   const result = parsed as Partial<RouteToStampFromPositionData> | null;
 
+  if (result?.isStraightLine === true) {
+    // The backend estimates the walking time (older ones also elevation) along the straight line; neither is a real walk.
+    return {
+      distanceMeters: Number(result.distanceMeters) || 0,
+      durationSeconds: null,
+      elevationGainMeters: null,
+      elevationLossMeters: null,
+      isStraightLine: true,
+    } satisfies RouteToStampFromPositionData;
+  }
+
   return {
     distanceMeters: Number(result?.distanceMeters) || 0,
     durationSeconds: Number(result?.durationSeconds) || 0,
-    elevationGainMeters: Number(result?.elevationGainMeters) || 0,
-    elevationLossMeters: Number(result?.elevationLossMeters) || 0,
+    // Unknown elevation stays null, so it is not shown as a measured 0 m.
+    elevationGainMeters: toFiniteNumber(result?.elevationGainMeters),
+    elevationLossMeters: toFiniteNumber(result?.elevationLossMeters),
+    ...(result?.isStraightLine === false && { isStraightLine: false }),
   } satisfies RouteToStampFromPositionData;
+}
+
+const PROFILE_VISIT_LIMIT = 250;
+
+async function collectorSinceYear(accessToken: string, userId: string, visits: Stamping[]) {
+  let candidates = visits;
+  if (visits.length >= PROFILE_VISIT_LIMIT) {
+    // The timeline only has the newest visits. Legacy entries use createdAt.
+    const owner = buildStringEqualsFilter('createdBy', userId);
+    const oldest = (field: 'visitedAt' | 'createdAt') =>
+      fetchCollection<Stamping>(accessToken, 'Stampings', {
+        select: ['ID', 'visitedAt', 'createdAt'],
+        filter: owner + (field === 'visitedAt' ? ' and visitedAt ne null' : ' and visitedAt eq null'),
+        orderBy: field + ' asc',
+        top: 1,
+      });
+    try {
+      candidates = (await Promise.all([oldest('visitedAt'), oldest('createdAt')])).flat();
+    } catch {
+      // A missing subtitle should not prevent loading the profile.
+      return null;
+    }
+  }
+  const times = candidates.map(visit => Date.parse(getVisitTimestamp(visit) ?? '')).filter(Number.isFinite);
+  return times.length ? new Date(Math.min(...times)).getFullYear() : null;
 }
 
 export async function fetchProfileOverview(
@@ -3803,7 +3963,7 @@ export async function fetchProfileOverview(
           select: ['ID', 'visitedAt', 'createdAt', 'stamp_ID'],
           filter: buildStringEqualsFilter('createdBy', resolvedCurrentUserId),
           orderBy: 'visitedAt desc,createdAt desc',
-          top: 250,
+          top: PROFILE_VISIT_LIMIT,
         })
       : Promise.resolve([] as Stamping[]),
     matchingFriends ? Promise.resolve([] as MyFriend[]) : fetchCollection<MyFriend>(accessToken, 'MyFriends', {
@@ -3821,7 +3981,7 @@ export async function fetchProfileOverview(
       const rightTime = getVisitTimestamp(right);
       return new Date(rightTime || 0).getTime() - new Date(leftTime || 0).getTime();
     });
-  const timelineVisits = sortedVisits.slice(0, 250).map((visit) => {
+  const timelineVisits = sortedVisits.slice(0, PROFILE_VISIT_LIMIT).map((visit) => {
     const stamp = visit.stamp_ID ? stampMap.get(visit.stamp_ID) : undefined;
     return {
       id: visit.ID,
@@ -3834,10 +3994,8 @@ export async function fetchProfileOverview(
   });
   const latestVisits = timelineVisits.slice(0, 3);
 
-  const earliestVisit = sortedVisits[sortedVisits.length - 1];
   const { visited: visitedCount, total: totalCount } = regularStampCounts(stamps);
-  const openCount = Math.max(0, totalCount - visitedCount);
-  const completionPercent = totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
+  const { openCount, completionPercent } = progressFromCounts(visitedCount, totalCount);
   const mappedFriends = matchingFriends?.friends ?? await buildFriendProgress(accessToken, friends, totalCount);
   const featuredFriend = mappedFriends[0]
     ? {
@@ -3856,7 +4014,7 @@ export async function fetchProfileOverview(
     openCount,
     completionPercent,
     friendCount: mappedFriends.length,
-    collectorSinceYear: earliestVisit ? new Date(getVisitTimestamp(earliestVisit) || '').getFullYear() : null,
+    collectorSinceYear: await collectorSinceYear(accessToken, resolvedCurrentUserId, sortedVisits),
     latestVisits,
     stampings: timelineVisits,
     featuredFriend,
@@ -3865,12 +4023,12 @@ export async function fetchProfileOverview(
     achievements: [
       {
         id: 'forest-runner',
-        label: 'Waldlaeufer',
+        label: 'Waldläufer',
         value: `${visitedCount} Stempel`,
       },
       {
         id: 'early-starter',
-        label: 'Fruehstarter',
+        label: 'Frühstarter',
         value: `${myStampings.length} Besuche`,
       },
     ],
@@ -3930,7 +4088,7 @@ export async function fetchUserProfileOverview(
         select: ['ID', 'visitedAt', 'createdAt', 'createdBy', 'stamp_ID'],
         filter: buildStringEqualsFilter('createdBy', targetUserId),
         orderBy: 'visitedAt desc,createdAt desc',
-        top: 250,
+        top: PROFILE_VISIT_LIMIT,
       }),
       matchingFriends
         ? Promise.resolve([] as MyFriend[])
@@ -4003,12 +4161,13 @@ export async function fetchUserProfileOverview(
   }
 
   const stampMap = new Map(stamps.map((stamp) => [stamp.ID, stamp]));
-  const regularStamps = stamps.filter(stamp => !isSpecialStamp(stamp));
-  const targetVisitedCount = new Set(regularStamps
-    .filter(stamp => stampContainsUser(stamp, targetUser)).map(stamp => Number(stamp.number))).size;
-  const sharedVisitedCount = new Set(regularStamps
-    .filter(stamp => stamp.hasVisited && stampContainsUser(stamp, targetUser)).map(stamp => Number(stamp.number))).size;
-  const totalCount = regularStampCounts(stamps).total;
+  const stampComparisons = stamps.map((stamp) => ({
+    stamp,
+    meVisited: !!stamp.hasVisited,
+    userVisited: stampContainsUser(stamp, targetUser),
+  }));
+  const { visitedCount: targetVisitedCount, sharedVisitedCount, totalCount, completionPercent, stampBuckets } =
+    comparisonProgress(stampComparisons);
   const sortedTargetStampings = targetStampings
     .slice()
     .sort(
@@ -4016,7 +4175,7 @@ export async function fetchUserProfileOverview(
         new Date(getVisitTimestamp(right) || 0).getTime() -
         new Date(getVisitTimestamp(left) || 0).getTime()
     );
-  const stampings = sortedTargetStampings.slice(0, 250).map((visit) => {
+  const stampings = sortedTargetStampings.slice(0, PROFILE_VISIT_LIMIT).map((visit) => {
     const stamp = visit.stamp_ID ? stampMap.get(visit.stamp_ID) : undefined;
     return {
       id: visit.ID,
@@ -4048,7 +4207,6 @@ export async function fetchUserProfileOverview(
     fallbackLatestVisits
   );
 
-  const earliestVisit = sortedTargetStampings[sortedTargetStampings.length - 1];
   const mappedVisibleFriends = await buildFriendProgress(
     accessToken,
     visibleFriends.map((friend) => ({
@@ -4058,11 +4216,6 @@ export async function fetchUserProfileOverview(
     })),
     totalCount
   );
-  const stampComparisons = stamps.map((stamp) => ({
-    stamp,
-    meVisited: !!stamp.hasVisited,
-    userVisited: stampContainsUser(stamp, targetUser),
-  }));
 
   return {
     userId: targetUser.ID,
@@ -4073,16 +4226,16 @@ export async function fetchUserProfileOverview(
     pendingRequestId,
     isAllowedToStampForMe,
     visitedCount: targetVisitedCount,
-    completionPercent: totalCount > 0 ? Math.round((targetVisitedCount / totalCount) * 100) : 0,
+    completionPercent,
     sharedVisitedCount,
-    collectorSinceYear: earliestVisit ? new Date(getVisitTimestamp(earliestVisit) || '').getFullYear() : null,
+    collectorSinceYear: await collectorSinceYear(accessToken, targetUserId, sortedTargetStampings),
     latestVisits,
     stampings,
     friends: mappedVisibleFriends,
     achievements: [
       {
         id: 'forest-runner',
-        label: 'Waldlaeufer',
+        label: 'Waldläufer',
         value: `${targetVisitedCount} Stempel`,
       },
       {
@@ -4091,12 +4244,7 @@ export async function fetchUserProfileOverview(
         value: `${sharedVisitedCount} zusammen`,
       },
     ],
-    stampBuckets: {
-      shared: stampComparisons.filter((item) => item.meVisited && item.userVisited).length,
-      friendOnly: stampComparisons.filter((item) => !item.meVisited && item.userVisited).length,
-      meOnly: stampComparisons.filter((item) => item.meVisited && !item.userVisited).length,
-      neither: stampComparisons.filter((item) => !item.meVisited && !item.userVisited).length,
-    },
+    stampBuckets,
     stampComparisons,
   } satisfies UserProfileOverviewData;
 }
@@ -4550,9 +4698,15 @@ export async function createStamping(accessToken: string, stampId: string) {
  * Callers keep each visit ID across retries, so a repeated batch after a lost response
  * hits a key conflict instead of creating the visit twice.
  */
-export async function createStampings(accessToken: string, visits: { id: string; stampId: string }[]) {
+export async function createStampings(
+  accessToken: string, visits: { id: string; stampId: string; bookletId?: string; visitedAt?: string }[],
+) {
   await mutateAtomicBatch(accessToken, visits.map((visit) => ({
-    method: 'POST', url: 'Stampings', body: { ID: visit.id, stamp: { ID: visit.stampId } },
+    method: 'POST', url: 'Stampings', body: {
+      ID: visit.id, stamp: { ID: visit.stampId },
+      ...(visit.bookletId ? { booklet_ID: visit.bookletId } : {}),
+      ...(visit.visitedAt ? { visitedAt: visit.visitedAt } : {}),
+    },
   })), 'Der Server hat nicht alle Stempel bestätigt.');
 }
 
@@ -4623,6 +4777,61 @@ export async function deleteStamping(accessToken: string, stampingId: string) {
     method: 'DELETE',
   });
 }
+
+/** Own booklets, or those of a friend. The primary booklet comes first. */
+export async function fetchStampBooklets(accessToken: string, userId?: string) {
+  const parameter = userId ? `'${escapeODataString(userId)}'` : 'null';
+  return fetchCollection<StampBooklet>(accessToken, `getStampBooklets(userId=${encodeURIComponent(parameter)})`);
+}
+
+/** IDs of the stamps in a friend's booklet; the server shares no visit data. */
+export function fetchFriendBookletStamps(accessToken: string, userId: string, bookletId: string) {
+  return fetchCollection<string>(accessToken,
+    `getFriendBookletStamps(userId=${encodeURIComponent(`'${escapeODataString(userId)}'`)},ID=${encodeURIComponent(bookletId)})`);
+}
+
+export function fetchGroupBooklets(accessToken: string) {
+  return fetchCollection<GroupBooklet>(accessToken, 'getGroupBooklets()');
+}
+
+/** Filtering by booklet also returns visits outside the primary booklet, which the server hides otherwise. */
+async function fetchBookletStampings(accessToken: string, filter: string) {
+  const visits: (VisitStamping & { booklet_ID?: string })[] = [];
+  const pageSize = 500;
+  for (let skip = 0; ; skip += pageSize) {
+    const page = await fetchCollection<VisitStamping & { booklet_ID?: string }>(accessToken, 'Stampings', {
+      select: ['ID', 'stamp_ID', 'booklet_ID', 'visitedAt', 'createdAt'],
+      filter, orderBy: 'visitedAt desc,ID asc', top: pageSize, skip,
+    });
+    visits.push(...page);
+    if (page.length < pageSize) return visits;
+  }
+}
+
+export function fetchBookletVisits(accessToken: string, bookletId: string) {
+  return fetchBookletStampings(accessToken, `booklet_ID eq ${bookletId}`);
+}
+
+/** The latest own visit to one stamp in each booklet, by booklet ID. */
+export async function fetchStampVisitsByBooklet(accessToken: string, stampId: string, userId: string) {
+  const visits = await fetchBookletStampings(accessToken,
+    `createdBy eq '${escapeODataString(userId)}' and stamp_ID eq ${stampId} and booklet_ID ne null`);
+  const latest: Record<string, string> = {};
+  for (const visit of visits) {
+    if (visit.booklet_ID) latest[visit.booklet_ID] ??= visit.visitedAt || visit.createdAt || '';
+  }
+  return latest;
+}
+
+function bookletAction(accessToken: string, action: string, body: { ID: string; name?: string; isPrimary?: boolean }) {
+  return mutateOData<unknown>(accessToken, buildUrl(action), { method: 'POST', body: JSON.stringify(body) });
+}
+export const createStampBooklet = (token: string, booklet: { ID: string; name: string; isPrimary: boolean }) =>
+  bookletAction(token, 'createStampBooklet', booklet);
+export const renameStampBooklet = (token: string, ID: string, name: string) =>
+  bookletAction(token, 'renameStampBooklet', { ID, name });
+export const setPrimaryStampBooklet = (token: string, ID: string) => bookletAction(token, 'setPrimaryStampBooklet', { ID });
+export const deleteStampBooklet = (token: string, ID: string) => bookletAction(token, 'deleteStampBooklet', { ID });
 
 export async function fetchOwnStampings(accessToken: string, stampIds: string[], currentUserId: string) {
   const visits = await fetchOwnVisits(accessToken, stampIds, currentUserId);
@@ -4713,20 +4922,28 @@ export async function syncOfficialNotices(accessToken: string, preview: boolean)
 export async function syncOfflineStamping(
   accessToken: string,
   userId: string,
-  entry: { id: string; stamp: { ID: string }; visitedAt: string },
+  entry: { id: string; stamp: { ID: string }; visitedAt: string; bookletId?: string; otherBooklet?: boolean },
 ) {
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(entry.id) || !Number.isFinite(Date.parse(entry.visitedAt))) {
-    throw new HttpStatusError(400, 'Ungueltiger lokaler Besuch.');
+    throw new HttpStatusError(400, 'Ungültiger lokaler Besuch.');
   }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15_000);
   try {
     try {
-      await mutateOData<VisitStamping | null>(accessToken, buildUrl('Stampings'), {
+      const send = (bookletId?: string) => mutateOData<VisitStamping | null>(accessToken, buildUrl('Stampings'), {
         method: 'POST', signal: controller.signal,
         headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({ ID: entry.id, stamp: { ID: entry.stamp.ID }, visitedAt: entry.visitedAt }),
+        body: JSON.stringify({ ID: entry.id, stamp: { ID: entry.stamp.ID }, visitedAt: entry.visitedAt,
+          ...(bookletId ? { booklet_ID: bookletId } : {}) }),
       });
+      try { await send(entry.bookletId); }
+      catch (error) {
+        // The remembered primary booklet may be gone, for example after an account takeover.
+        // Without an ID the server uses the current one; a missing stamp is rejected again.
+        if (!(error instanceof HttpStatusError) || error.status !== 404 || !entry.bookletId || entry.otherBooklet) throw error;
+        await send();
+      }
     } catch (error) {
       // CAP/SQLite reports duplicate keys as 400; PostgreSQL may report 409.
       if (!(error instanceof HttpStatusError) || ![400, 409].includes(error.status)) throw error;
@@ -4821,6 +5038,44 @@ export async function linkLegacyAccount(accessToken: string) {
   }));
 }
 
+export type NewsletterConsentPlace = 'onboarding' | 'profile';
+export type NewsletterConsent = {
+  granted: boolean;
+  grantedAt: string | null;
+  email: string | null;
+  textVersion: string;
+  /** Wording to show, or the one agreed to; null without an e-mail address. */
+  text: string | null;
+};
+function toNewsletterConsent(payload: unknown, name: string): NewsletterConsent {
+  const result = parseODataFunctionResult<Partial<NewsletterConsent> | null>(payload, name);
+  if (typeof result?.granted !== 'boolean' || typeof result.textVersion !== 'string') {
+    throw new Error('Unerwartete Antwort zur Newsletter-Einwilligung.');
+  }
+  return {
+    granted: result.granted,
+    grantedAt: result.grantedAt ?? null,
+    email: result.email ?? null,
+    textVersion: result.textVersion,
+    text: result.text ?? null,
+  };
+}
+export async function fetchNewsletterConsent(accessToken: string) {
+  return toNewsletterConsent(await fetchOData(accessToken, buildUrl('getNewsletterConsent()')), 'getNewsletterConsent');
+}
+export async function grantNewsletterConsent(
+  accessToken: string, shown: Pick<NewsletterConsent, 'textVersion' | 'email'>, place: NewsletterConsentPlace
+) {
+  return toNewsletterConsent(await mutateOData(accessToken, buildUrl('grantNewsletterConsent'), {
+    method: 'POST', body: JSON.stringify({ textVersion: shown.textVersion, email: shown.email, place }),
+  }), 'grantNewsletterConsent');
+}
+export async function withdrawNewsletterConsent(accessToken: string, place: NewsletterConsentPlace) {
+  return toNewsletterConsent(await mutateOData(accessToken, buildUrl('withdrawNewsletterConsent'), {
+    method: 'POST', body: JSON.stringify({ place }),
+  }), 'withdrawNewsletterConsent');
+}
+
 export async function reportUser(accessToken: string, targetUser: string, reason: string) {
   return parseActionStringResult(await mutateOData(accessToken, buildUrl('reportUser'), {
     method: 'POST', body: JSON.stringify({ targetUser, reason }),
@@ -4850,8 +5105,45 @@ export async function fetchMyBlocks(accessToken: string) {
 export async function fetchContentReports(accessToken: string) {
   return fetchCollection<{ ID: string; targetUser: string; reason: string; status: string }>(accessToken, 'ContentReports', { orderBy: ['createdAt desc'], top: 100 });
 }
-export async function moderateReportedUser(accessToken: string, reportId: string) {
+export async function moderateReportedUser(accessToken: string, reportId: string, reason: string) {
   return parseActionStringResult(await mutateOData(accessToken, buildUrl('moderateReportedUser'), {
+    method: 'POST', body: JSON.stringify({ reportId, reason }),
+  }));
+}
+
+export type ModerationMailPreview = { subject: string; text: string; deliveryConfigured: boolean };
+/** The mail as the affected person reads it. Without `reportId`: rejection of a profile picture. */
+export async function previewModerationDecision(accessToken: string, reason: string, reportId?: string) {
+  return mutateOData<ModerationMailPreview>(accessToken, buildUrl('previewModerationDecision'), {
+    method: 'POST', body: JSON.stringify({ reportId: reportId ?? null, reason }),
+  });
+}
+export type ModerationDecision = {
+  ID: string; targetUser: string; measure: string; affected?: string | null; restrictionExisted?: boolean | null; reason?: string | null; decidedAt: string;
+  deliveryStatus: string; deliveryError?: string | null; attempts: number; sentAt?: string | null;
+};
+export async function fetchModerationDecisions(accessToken: string) {
+  return fetchCollection<ModerationDecision>(accessToken, 'ModerationDecisions', { orderBy: ['decidedAt desc'], top: 50 });
+}
+export async function retryModerationDecision(accessToken: string, decisionId: string) {
+  return parseActionStringResult(await mutateOData(accessToken, buildUrl('retryModerationDecision'), {
+    method: 'POST', body: JSON.stringify({ decisionId }),
+  }));
+}
+
+export type RestrictedProfile = { ID: string; name?: string | null; email?: string | null };
+export async function fetchRestrictedProfiles(accessToken: string) {
+  return fetchCollection<RestrictedProfile>(accessToken, 'RestrictedProfiles', { orderBy: ['email asc', 'ID asc'] });
+}
+/** Ends the publishing restriction; removed content is not restored. */
+export async function liftContentRestriction(accessToken: string, targetUser: string, reason: string) {
+  return parseActionStringResult(await mutateOData(accessToken, buildUrl('liftContentRestriction'), {
+    method: 'POST', body: JSON.stringify({ targetUser, reason }),
+  }));
+}
+
+export async function closeReport(accessToken: string, reportId: string) {
+  return parseActionStringResult(await mutateOData(accessToken, buildUrl('closeReport'), {
     method: 'POST', body: JSON.stringify({ reportId }),
   }));
 }
@@ -4866,10 +5158,10 @@ export async function fetchPendingProfilePictures(accessToken: string) {
   });
 }
 /** Identifies the reviewed version; the server answers 409 if the picture changed meanwhile. */
-export async function reviewProfilePicture(accessToken: string, entry: PendingProfilePicture, approve: boolean) {
+export async function reviewProfilePicture(accessToken: string, entry: PendingProfilePicture, approve: boolean, reason?: string) {
   return parseActionStringResult(await mutateOData(accessToken, buildUrl('reviewProfilePicture'), {
     method: 'POST',
-    body: JSON.stringify({ userId: entry.ID, picture: entry.pendingPicture, hash: entry.pendingPictureHash, approve }),
+    body: JSON.stringify({ userId: entry.ID, picture: entry.pendingPicture, hash: entry.pendingPictureHash, approve, reason }),
   }));
 }
 

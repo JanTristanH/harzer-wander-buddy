@@ -17,7 +17,8 @@ async function capSupabase(req, res, next) {
     return next();
   }
 
-  const accountId = req.user?.id || req.supabaseClaims?.sub;
+  // bearerAuth already checked the deletion marker for this request; the service checks it again.
+  const accountId = req.supabaseClaims ? null : req.user?.id;
   if (accountId && await require('./account-privacy').isAccountDeleted(accountId)) {
     return sendODataError(res, 401, "Dieses Konto wurde gelöscht.");
   }

@@ -100,8 +100,11 @@ service api @(requires: 'authenticated-user') {
     type RouteToStampFromPositionResult {
         distanceMeters      : Integer64;
         durationSeconds     : Integer64;
+        // null when unknown, always for a straight line.
         elevationGainMeters : Integer64;
         elevationLossMeters : Integer64;
+        // No walking route found: distance and duration describe the straight line.
+        isStraightLine      : Boolean;
     };
 
     // What the search had to widen: to find rounds at all (ensureResult), or
@@ -256,6 +259,7 @@ service api @(requires: 'authenticated-user') {
                                 longitude : Double,
                                 limit : Integer)                        returns many PlaceSearchResult;
 
+    @requires: 'admin'
     function backfillMissingVisitedAt()                                returns Integer;
 
     @requires: 'admin'
@@ -349,7 +353,32 @@ service api @(requires: 'authenticated-user') {
     };
 
     @requires: 'admin'
-    action moderateReportedUser(reportId : UUID) returns String;
+    action moderateReportedUser(reportId : UUID, reason : String) returns String;
+    // The mail exactly as the affected person reads it. Without `reportId`: rejected profile picture.
+    type ModerationMailPreview {
+        subject            : String;
+        text               : LargeString;
+        deliveryConfigured : Boolean;
+    }
+    @requires: 'admin'
+    action previewModerationDecision(reportId : UUID, reason : String) returns ModerationMailPreview;
+    @requires: 'admin'
+    action retryModerationDecision(decisionId : UUID) returns String;
+    @requires: 'admin'
+    @readonly
+    entity ModerationDecisions as projection on db.ModerationDecisions;
+    // Accounts that must not publish. `email` lets an admin match a complaint sent by mail.
+    @requires: 'admin'
+    @readonly
+    @cds.redirection.target: false
+    entity RestrictedProfiles as select from db.ExternalUsers {
+        key ID, name, email
+    } where contentRestricted = true;
+    // Ends the restriction set by moderateReportedUser; removed content is not restored.
+    @requires: 'admin'
+    action liftContentRestriction(targetUser : String, reason : String) returns String;
+    @requires: 'admin'
+    action closeReport(reportId : UUID) returns String;
     action reportUser(targetUser : String, reason : String) returns String;
     action blockUser(targetUser : String) returns String;
     action unblockUser(targetUser : String) returns String;
@@ -370,10 +399,24 @@ service api @(requires: 'authenticated-user') {
     } where pendingPicture is not null;
     // `picture` and `hash` identify the reviewed version; a changed picture answers 409.
     @requires: 'admin'
-    action reviewProfilePicture(userId : String, picture : String, hash : String, approve : Boolean) returns String;
+    action reviewProfilePicture(userId : String, picture : String, hash : String, approve : Boolean, reason : String) returns String;
 
     action exportMyData() returns LargeString;
     action deleteMyAccount(confirmation : String, appleAuthorizationCode : String) returns String;
+
+    // Own newsletter consent only. `text` is the wording the person agreed to, or the current
+    // one while there is no consent. Granted does not mean that the address is confirmed.
+    type NewsletterConsent {
+        granted     : Boolean;
+        grantedAt   : Timestamp;
+        email       : String(255);
+        textVersion : String(20);
+        text        : String(1000);
+    };
+    function getNewsletterConsent() returns NewsletterConsent;
+    // `email` and `textVersion` name what was on screen; a stale one answers 409.
+    action grantNewsletterConsent(textVersion : String(20), email : String(255), place : String(20)) returns NewsletterConsent;
+    action withdrawNewsletterConsent(place : String(20)) returns NewsletterConsent;
 
     function getCurrentUser()                                          returns Users;
 
@@ -506,7 +549,11 @@ service api @(requires: 'authenticated-user') {
                           on creator.ID = $self.createdBy,
             '' as groupFilterStampings  : String,
             0  as AverageGroupStampings : Integer,
-            0  as newStampCountForUser  : Integer
+            0  as newStampCountForUser  : Integer,
+            // Some walking segments have no elevation data: the totals are lower bounds.
+            // Computed on read, not part of the database view.
+            @readonly
+            virtual null as elevationIncomplete : Boolean
         } excluding {
             // Served as a cacheable image by GET /tour-preview/:ID.webp instead.
             previewImage
@@ -561,6 +608,48 @@ service api @(requires: 'authenticated-user') {
             where: 'createdBy = $user'
         }
     ])                                        as projection on db.Stampings;
+
+    // Written only through the actions below.
+    @readonly
+    @restrict: [{
+        grant: 'READ',
+        where: 'createdBy = $user'
+    }]
+    entity StampBooklets                      as projection on db.StampBooklets;
+
+    type StampBookletSummary {
+        ID           : UUID;
+        name         : String(60);
+        isPrimary    : Boolean;
+        visitedCount : Integer; // different regular stamps, as in getUsersProgress
+        totalCount   : Integer;
+        firstVisitAt : Timestamp;
+        lastVisitAt  : Timestamp;
+    }
+
+    // Own booklets, or those of a mutual friend. The primary booklet comes first.
+    // Further booklets of friends come without visit times.
+    function getStampBooklets(userId : String)                         returns many StampBookletSummary;
+    type GroupBooklet {
+        ID           : UUID;
+        name         : String(60);
+        ownerId      : String;
+        visitedCount : Integer;
+        totalCount   : Integer;
+    }
+
+    // IDs of the stamps in one booklet of a mutual friend, without any visit data.
+    function getFriendBookletStamps(userId : String, ID : UUID)        returns many String;
+
+    // Further booklets, own and of mutual friends, that can join the hiking group. Wherever a
+    // group is passed as a list of user IDs, `booklet:<ID>` names such a booklet.
+    function getGroupBooklets()                                        returns many GroupBooklet;
+    // The client chooses the ID, so a retry after a lost response creates no second booklet.
+    action   createStampBooklet(ID : UUID, name : String, isPrimary : Boolean) returns UUID;
+    action   renameStampBooklet(ID : UUID, name : String);
+    action   setPrimaryStampBooklet(ID : UUID);
+    // Deletes the stamps in the booklet as well. The primary booklet cannot be deleted.
+    action   deleteStampBooklet(ID : UUID);
 
     entity StampNotes @(restrict: [
         {
@@ -754,6 +843,8 @@ service api @(requires: 'authenticated-user') {
                 $projection.distanceKm as Double
             ) asc;
 
+    // Joins start positions of route searches; only read internally.
+    @requires: 'admin'
     entity NeighborsCalculationRequestParking as
         select from db.RouteCalculationRequest as CalculationRequest
         join db.ParkingSpots as Neighbors
@@ -800,6 +891,7 @@ service api @(requires: 'authenticated-user') {
             ) asc;
 
 
+    @requires: 'admin'
     entity tree                               as
             select from db.TravelTimes as TravelTimes {
                     fromPoi,
@@ -819,6 +911,7 @@ service api @(requires: 'authenticated-user') {
 
             };
 
+    @requires: 'admin'
     entity treeFilter                         as projection on api.tree;
 
     @readonly

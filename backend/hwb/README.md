@@ -42,7 +42,7 @@ keeps its old schema. Delete it to start again from the updated `db.sqlite` seed
 - The profiles `memory`, `development` and `production` are available and can be selected using the `--profile` flag
   - `development` is selected as default with a persistent database
   - to get dummy data, rename the folder `DoNotDeploy-data` to `data` and run `cds deploy`
-  - to configure `production` the postgres location, you can use the `.cdsrc.json` file. `postgres.cdsrc.json` contains the connection details if a container is run from the `pg.yml` file. (`docker-compose -f pg.yml up -d`)
+  - `production` takes the PostgreSQL connection from environment variables, see [Database](#database). `devPostgres.cdsrc.json` contains the connection details if a container is run from the `pg.yml` file. (`docker-compose -f pg.yml up -d`)
 - building and publishing the final docker container is handled via github actions via tags
 
 ## React Native Web via CAP
@@ -94,7 +94,43 @@ You must also provide an API key in `app/frontendhwb/index.html` to load the Goo
 
 ## Database
 
-This project is configured to run with a postgres.
+Production runs on PostgreSQL. The repository contains no address or login data; set
+them as environment variables in the deployment:
+
+| Variable | Required | Value |
+| --- | --- | --- |
+| `CDS_REQUIRES_DB_CREDENTIALS_HOST` | yes | Host name of the database |
+| `CDS_REQUIRES_DB_CREDENTIALS_USER` | yes | Database user |
+| `CDS_REQUIRES_DB_CREDENTIALS_PASSWORD` | yes | Password, preferably from a secret store. A purely numeric password is not supported, because CAP parses it as a number. |
+| `CDS_REQUIRES_DB_CREDENTIALS_PORT` | no | Default `5432` from `.cdsrc.json` |
+| `CDS_REQUIRES_DB_CREDENTIALS_DATABASE` | no | Default `postgres` from `.cdsrc.json` |
+
+If host, user or password is missing, server start, schema deployment and the account
+deletion job stop before connecting and name the missing variables. There is no
+fallback to localhost or `PG*` variables.
+
+The notation `cds.requires.db.[production].credentials.host` (used in
+`docker-compose.yml`) also works. If both are set for the same value, it **takes
+precedence** over `CDS_REQUIRES_DB_CREDENTIALS_*`.
+
+Strict certificate checking and the trusted CA stay in `.cdsrc.json`
+([details](#supabase-database-tls)); CAP merges the file with the variables. Do not set
+any `CDS_REQUIRES_DB_CREDENTIALS_SSL*` variable in production: it would override the
+certificate check. Only for a local PostgreSQL without TLS use
+`CDS_REQUIRES_DB_CREDENTIALS_SSL=false`.
+
+For local use of the `production` profile, the ignored `.cdsrc-private.json` works too.
+
+### Cloud Run: set variables first, then deploy
+
+1. Add the required variables to the running service (**Edit & deploy new revision →
+   Variables & Secrets**), and to the account deletion job if it exists. Keep all other
+   variables; with `gcloud`, use `--update-env-vars` / `--update-secrets`, not `--set-env-vars`.
+2. Check that the new revision of the **current** image starts and answers requests.
+3. Only then deploy an image without credentials in `.cdsrc.json` (merge to `main`).
+
+Without step 1 the new revision does not start. To roll back, send traffic to the
+previous revision; the variables can stay.
 
 ## Export live data as CSV
 
@@ -298,7 +334,10 @@ sich auf die Anzahl passender Stempel im gewählten Modus.
 
 Die höchstens fünf Vorschläge werden nach passenden Stempeln absteigend, dann
 nach Dauer und Gehstrecke aufsteigend sortiert. Vorschläge mit derselben
-Stempelmenge werden zusammengefasst. `stampCount` zählt alle unterschiedlichen
+Stempelmenge werden zusammengefasst. Vorschläge füllen mindestens 85 % der Zeit.
+Gibt es bis zu einer Stunde Wanderzeit davon weniger als drei, folgen dahinter
+kürzere Runden aus der Nähe mit anderen Stempeln, die mindestens die halbe Zeit
+nutzen. Erreicht keine Runde die 85 %, kommen die längsten zuerst. `stampCount` zählt alle unterschiedlichen
 Stempel der Route; `matchingStampCount` zählt die zum Modus passenden und
 `newStampCountForUser` die für den aktuellen Nutzer neuen Stempel.
 `AverageGroupStampings` ist die durchschnittliche Anzahl bereits vorhandener
@@ -355,11 +394,13 @@ legt der Produktionscontainer beim Start an (`util/startProduction.js` führt
 bleiben erhalten). Mit `DEPLOY_ON_START=false` vorher `npm run deploy:postgres`
 ausführen. Das Seed-/SQLite-Deployment ist nur für lokale Testdaten.
 
-Die Suche ist durch `maxDepth` (2–24 Segmente, Standard 12) und 100.000 Suchzustände
-pro Startparkplatz begrenzt. Bei `searchLimited: true` sind die Ergebnisse gültige
+Die Suche ist durch `maxDepth` (2–24 Segmente, Standard 12; eine Kette von Autofahrten zählt
+als ein Segment) und 2.000 Teilrunden je Etappe und Startparkplatz begrenzt (100 mit
+Autofahrten). Gesucht wird ab den fünf nächsten Parkplätzen. Die nächsten fünf kommen
+dazu, wenn eine Runde dort mehr neue Stempel bringt oder die Zeit besser ausfüllt. Bei `searchLimited: true` sind die Ergebnisse gültige
 Vorschläge innerhalb des Budgets, aber die Suche wurde vorzeitig begrenzt. Auch
 ansonsten gilt die Optimierung nur innerhalb des vorhandenen Wegegraphen, der
-beiden Startparkplätze und der gewählten Segmenttiefe. Die App darf deshalb keine
+geprüften Startparkplätze und der gewählten Segmenttiefe. Die App darf deshalb keine
 global optimale Route versprechen. Fehlerhafte Parameter werden mit 400 und
 nicht akzeptierte Gruppenmitglieder mit 403 abgelehnt.
 
@@ -376,6 +417,14 @@ Speichern über die bestehende Touren-API.
 ## Nice Blog
 
 - Authentication (createdBy) https://community.sap.com/t5/technology-blogs-by-members/cap-demystify-user-authentication/ba-p/13488676
+
+## Supabase database TLS
+
+The production profile in `.cdsrc.json` trusts the public Supabase Root 2021 CA
+for PostgreSQL only. Before it expires on 2031-04-26 or when changing poolers,
+refresh `credentials.ssl.ca` from the project's [Database Settings](https://supabase.com/docs/guides/platform/ssl-enforcement).
+Verify the chain and hostname with the new CA before deployment. The container
+check requires at least 30 days of remaining validity.
 
 ## Roles and Supabase Auth
 
@@ -456,6 +505,11 @@ CAP-Rollback erhalten. Cache-Treffer der Ortssuche verbrauchen kein Budget.
 | Elevation | 5.000 | 4.500 | `GOOGLE_MAPS_MONTHLY_ELEVATION_LIMIT` |
 | Places Text Search Pro | 5.000 | 4.500 | `GOOGLE_MAPS_MONTHLY_PLACES_LIMIT` |
 
+Zusätzlich darf ein Konto je SKU höchstens `GOOGLE_MAPS_DAILY_LIMIT_PER_USER`
+Anfragen pro UTC-Tag auslösen (Standard 100, Admins ausgenommen). Gezählt wird im
+Speicher je CAP-Instanz. Danach verhält sich CAP für dieses Konto wie bei
+ausgeschöpftem Monatsbudget, z. B. mit Luftlinie statt Gehstrecke.
+
 Ein Wert von `0` sperrt die zugehörigen Provideraufrufe. Das separate Limit
 `MAX_REQUESTS_PER_CALL` (Standard 1.000) begrenzt die Routenaufrufe je
 CAP-Anfrage. Ein weiterer Admin-Lauf kann verbleibende Verbindungen ergänzen,
@@ -473,6 +527,6 @@ Google-API-Quoten. [Google-Preisliste](https://developers.google.com/maps/billin
 
 Der produktive CAP-Start legt die Tabelle beim Datenbankdeployment an. Bei
 `DEPLOY_ON_START=false` die Schemaänderung vorher über das CAP-Datenbankdeployment
-ausrollen. Die Tabelle beim Schutz der CAP-Tabellen vor der Supabase Data API
-berücksichtigen. Der Budget-Pool benötigt pro CAP-Instanz bis zu zwei zusätzliche
+ausrollen. Beide Wege sperren die Tabelle für die Supabase Data API
+([Details](../../docs/data-api-access-review.md)). Der Budget-Pool benötigt pro CAP-Instanz bis zu zwei zusätzliche
 PostgreSQL-Verbindungen. Lokales SQLite zählt innerhalb der CAP-Anfragetransaktion.

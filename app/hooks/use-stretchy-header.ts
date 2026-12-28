@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Platform, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from 'react-native';
+import { Animated, PanResponder, Platform, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useMotionPreference } from './motion-preference';
 import { Gesture } from 'react-native-gesture-handler';
 
@@ -21,8 +21,8 @@ export function useStretchyHeader(height: number, onRefresh: () => void, refresh
   const didPull = useRef(false);
   const [scrollNode, setScrollNode] = useState<HTMLElement | null>(null);
   const wheelReleaseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scrollRef = useCallback((view: ScrollView | null) => {
-    if (Platform.OS === 'web') setScrollNode(view?.getScrollableNode() ?? null);
+  const scrollRef = useCallback((view: ScrollViewInstance | null) => {
+    if (Platform.OS === 'web') setScrollNode((view?.getScrollableNode() ?? null) as unknown as HTMLElement | null);
   }, []);
   const refreshRef = useRef(onRefresh);
   const refreshingRef = useRef(refreshing);
@@ -211,7 +211,7 @@ export function useStretchyHeader(height: number, onRefresh: () => void, refresh
       scrollOffset.current = event.nativeEvent.contentOffset.y;
     }, [scrollY, usesNativeBounce]);
 
-  const stretchOffset = usesNativeBounce ? Animated.multiply(scrollY, -1) : pull;
+  const stretchOffset = (usesNativeBounce ? Animated.multiply(scrollY, -1) : pull) as Animated.AnimatedInterpolation<number>;
   // Grow around the image's center while keeping its bottom attached to the content.
   const backgroundStyle = {
     transform: [

@@ -64,7 +64,7 @@ können ihre E-Mail-Adresse über Apples private Relay-Adresse verbergen.
 ## Manuelle Einrichtung (keine Secrets im Repo)
 
 1. **Apple Developer → Identifiers:** Für die App-ID
-   `de.kuestenbit.harzer-wander-buddy` die Capability *Sign in with Apple*
+   `de.nordpfadsolutions.harzerwanderbuddy` die Capability *Sign in with Apple*
    aktivieren (Primary App ID). EAS aktualisiert das Provisioning Profile beim
    nächsten Build; sonst Credentials mit `eas credentials` neu erzeugen.
 2. **Apple Developer → Keys:** Einen Key mit *Sign in with Apple* für diese
@@ -73,7 +73,7 @@ können ihre E-Mail-Adresse über Apples private Relay-Adresse verbergen.
    Absenderdomain bzw. -adresse der Supabase-Auth-Mails registrieren
    (SPF/DKIM), damit Mails an `@privaterelay.appleid.com` zugestellt werden.
 4. **Supabase → Authentication → Providers → Apple:** Provider aktivieren und
-   unter *Client IDs* die Bundle-ID `de.kuestenbit.harzer-wander-buddy`
+   unter *Client IDs* die Bundle-ID `de.nordpfadsolutions.harzerwanderbuddy`
    eintragen. Für den nativen Flow ist kein Secret-Key nötig. In jedem
    Supabase-Projekt (Staging, Produktion) einzeln einrichten.
 5. **EAS-Umgebungen `preview` und `production`:**
@@ -83,6 +83,11 @@ können ihre E-Mail-Adresse über Apples private Relay-Adresse verbergen.
    `APPLE_SIGN_IN_KEY_ID`, `APPLE_SIGN_IN_PRIVATE_KEY` (PEM, Zeilenumbrüche als
    `\n` erlaubt) und optional `APPLE_SIGN_IN_CLIENT_ID` setzen. Ohne diese Werte
    lehnt das Backend die Löschung von Konten mit Apple-Anmeldung ab.
+
+7. **Google Cloud → Clients:** OAuth-Clients für iOS sind an die Bundle-ID
+   gebunden. Für `de.nordpfadsolutions.harzerwanderbuddy` einen iOS-Client anlegen
+   und dessen ID in `app/app.json` als `GIDClientID` sowie umgekehrt
+   (`com.googleusercontent.apps.…`) als `ios.scheme` eintragen.
 
 ## Abnahme auf TestFlight
 

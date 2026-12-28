@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import {
   createFriendRequest,
   removeFriendship,
@@ -77,7 +77,7 @@ afterEach(() => {
 });
 
 async function search(result: { current: ReturnType<typeof useFriendSearch> }) {
-  act(() => {
+  await act(() => {
     result.current.setIsSearchModalVisible(true);
     result.current.setSearchQuery('us');
   });
@@ -98,7 +98,7 @@ test('marks self, existing friends, incoming and persisted outgoing requests and
       },
     ],
   };
-  const { result } = renderHook(() => useFriendSearch(data));
+  const { result } = await renderHook(() => useFriendSearch(data));
   await search(result);
   expect(result.current.searchListItems.map((item) => item.actionLabel)).toEqual([
     'Du',
@@ -114,7 +114,7 @@ test('marks self, existing friends, incoming and persisted outgoing requests and
 });
 
 test('keeps requests disabled until the current user and relationships are loaded', async () => {
-  const { result } = renderHook(() => useFriendSearch(undefined));
+  const { result } = await renderHook(() => useFriendSearch(undefined));
   await search(result);
   expect(result.current.searchListItems.every((item) => item.actionDisabled)).toBe(true);
   await act(async () => {
@@ -124,7 +124,7 @@ test('keeps requests disabled until the current user and relationships are loade
 });
 
 test('sends once on a double tap and refreshes both shared caches', async () => {
-  const { result } = renderHook(() => useFriendSearch(overview));
+  const { result } = await renderHook(() => useFriendSearch(overview));
   await search(result);
   await act(async () => {
     const action = result.current.searchListItems[4].onActionPress;
@@ -149,15 +149,15 @@ test('tracks concurrent requests by profile and releases only the completed one'
     (_token: string, id: string) => new Promise<void>((resolve) => pending.set(id, resolve))
   );
   (searchUsers as jest.Mock).mockResolvedValue([users[4], { ...users[4], id: 'other' }]);
-  const { result } = renderHook(() => useFriendSearch(overview));
+  const { result } = await renderHook(() => useFriendSearch(overview));
   await search(result);
   const items = () => result.current.searchListItems;
 
-  act(() => items()[0].onActionPress());
+  await act(() => items()[0].onActionPress());
   expect(items()[0]).toMatchObject({ actionLabel: 'Sende…', actionDisabled: true });
   expect(items()[1]).toMatchObject({ actionLabel: 'Anfrage', actionDisabled: false });
 
-  act(() => items()[1].onActionPress());
+  await act(() => items()[1].onActionPress());
   expect(createFriendRequest).toHaveBeenCalledTimes(2);
   await act(async () => pending.get('other')!());
   expect(items()[0].actionDisabled).toBe(true);
@@ -167,24 +167,24 @@ test('tracks concurrent requests by profile and releases only the completed one'
 });
 
 test('recalls persisted requests only after confirmation using the friendship id', async () => {
-  const { result, rerender } = renderHook(
+  const { result, rerender } = await renderHook(
     ({ data }: { data: FriendsOverviewData }) => useFriendSearch(data),
     {
       initialProps: { data: overview },
     }
   );
-  expect(result.current.sentRequestItems[0].actionLabel).toBe('Zurueckrufen');
-  act(() => {
+  expect(result.current.sentRequestItems[0].actionLabel).toBe('Zurückrufen');
+  await act(() => {
     result.current.sentRequestItems[0].onActionPress();
   });
   expect(removeFriendship).not.toHaveBeenCalled();
   const buttons = jest.mocked(Alert.alert).mock.calls[0][2]!;
   await act(async () => {
-    buttons.find((button) => button.text === 'Zurueckrufen')!.onPress!();
+    buttons.find((button) => button.text === 'Zurückrufen')!.onPress!();
   });
   expect(removeFriendship).toHaveBeenCalledWith('token', 'friendship');
   expect(mockInvalidate).toHaveBeenCalledTimes(2);
-  rerender({ data: { ...overview, outgoingRequests: [] } });
+  await rerender({ data: { ...overview, outgoingRequests: [] } });
   await search(result);
   expect(result.current.sentRequestItems).toEqual([]);
   expect(result.current.searchListItems.find((item) => item.id === 'sent')?.actionLabel).toBe(
@@ -194,7 +194,7 @@ test('recalls persisted requests only after confirmation using the friendship id
 
 test('retains a failed request for retry and prevents writes offline', async () => {
   (createFriendRequest as jest.Mock).mockRejectedValueOnce(new Error('Failed'));
-  const { result, rerender } = renderHook(() => useFriendSearch(overview));
+  const { result, rerender } = await renderHook(() => useFriendSearch(overview));
   await search(result);
   await act(async () => {
     result.current.searchListItems[4].onActionPress();
@@ -207,7 +207,7 @@ test('retains a failed request for retry and prevents writes offline', async () 
   });
   expect(createFriendRequest).toHaveBeenCalledTimes(2);
   mockAuth.canPerformWrites = false;
-  rerender({});
+  await rerender({});
   await act(async () => {
     result.current.searchListItems[4].onActionPress();
   });
@@ -221,9 +221,9 @@ test('ignores stale searches after closing the dialog', async () => {
       resolve = done;
     })
   );
-  const { result } = renderHook(() => useFriendSearch(overview));
+  const { result } = await renderHook(() => useFriendSearch(overview));
   await search(result);
-  act(() => {
+  await act(() => {
     result.current.closeSearchModal();
   });
   await act(async () => {
@@ -231,4 +231,21 @@ test('ignores stale searches after closing the dialog', async () => {
   });
   expect(result.current.searchResults).toEqual([]);
   expect(result.current.isSearchModalVisible).toBe(false);
+});
+
+test('web recalls a sent request only after browser confirmation', async () => {
+  const { result } = await renderHook(() => useFriendSearch(overview));
+  const platform = Platform.OS;
+  const previous = window.confirm;
+  try {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
+    window.confirm = jest.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    await act(async () => { result.current.sentRequestItems[0].onActionPress(); });
+    expect(removeFriendship).not.toHaveBeenCalled();
+    await act(async () => { result.current.sentRequestItems[0].onActionPress(); });
+    expect(removeFriendship).toHaveBeenCalledWith('token', 'friendship');
+  } finally {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: platform });
+    window.confirm = previous;
+  }
 });

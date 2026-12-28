@@ -10,7 +10,7 @@ export async function shareGpx(fileName: string, content: string) {
   const directory = new Directory(Paths.cache, 'gpx-exports', `${Date.now()}-${Math.random().toString(36).slice(2)}`);
   directory.create({ intermediates: true });
   const file = new File(directory, fileName);
-  file.write(content);
+  await file.write(content);
   await Sharing.shareAsync(file.uri, {
     mimeType: 'application/gpx+xml', UTI: 'com.topografix.gpx', dialogTitle: 'Tour als GPX exportieren',
   });

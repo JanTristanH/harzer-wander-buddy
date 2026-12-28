@@ -1,13 +1,16 @@
+import { confirmAction, showMessage } from '@/lib/confirm-action';
+import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker, type MapPressEvent, type Region } from 'react-native-maps';
 
 import { ClearableSearchInput } from '@/components/clearable-search-input';
 import { AdminGuard } from '@/components/admin-guard';
 import { AdminScreen } from '@/components/admin-screen';
+import { BackButton } from '@/components/page-shell';
 import { SkeletonBlock } from '@/components/skeleton';
 import {
   createParkingSpot,
@@ -108,6 +111,8 @@ function hasMeaningfulParkingChange(
 }
 
 export default function AdminParkingEditorScreen() {
+  const colors = useTheme();
+  const styles = useStyles();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const parkingIdParam = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -318,7 +323,7 @@ export default function AdminParkingEditorScreen() {
     const latitude = toNullableNumber(latitudeText);
     const longitude = toNullableNumber(longitudeText);
     if (latitude === null || longitude === null) {
-      throw new Error('Latitude und Longitude muessen gueltige Zahlen sein.');
+      throw new Error('Latitude und Longitude müssen gültige Zahlen sein.');
     }
 
     if (latitude < -90 || latitude > 90) {
@@ -348,7 +353,7 @@ export default function AdminParkingEditorScreen() {
     }
 
     if (!canPerformWrites || isOffline) {
-      Alert.alert('Offline', 'Admin-Änderungen sind nur online verfügbar.');
+      showMessage('Offline', 'Admin-Änderungen sind nur online verfügbar.');
       return;
     }
 
@@ -362,18 +367,13 @@ export default function AdminParkingEditorScreen() {
         const createdParking = await createParkingSpot(accessToken, nextPayload);
         await invalidateAdminQueries();
 
-        Alert.alert('Gespeichert', 'Neuer Parkplatz wurde angelegt.', [
-          {
-            text: 'OK',
-            onPress: () => {
-              if (createdParking?.ID) {
-                router.replace(`/admin/parking/${createdParking.ID}` as never);
-              } else {
-                router.back();
-              }
-            },
-          },
-        ]);
+        showMessage('Gespeichert', 'Neuer Parkplatz wurde angelegt.', () => {
+          if (createdParking?.ID) {
+            router.replace(`/admin/parking/${createdParking.ID}` as never);
+          } else {
+            router.back();
+          }
+        });
         return;
       }
 
@@ -399,21 +399,16 @@ export default function AdminParkingEditorScreen() {
       };
 
       if (!hasMeaningfulParkingChange(editedParking, updatePayload)) {
-        Alert.alert('Keine Aenderung', 'Es wurden keine Unterschiede erkannt.');
+        showMessage('Keine Änderung', 'Es wurden keine Unterschiede erkannt.');
         return;
       }
 
       await updateParkingSpot(accessToken, parkingIdParam, updatePayload);
       await invalidateAdminQueries();
-      Alert.alert('Gespeichert', 'Parkplatz wurde aktualisiert.', [
-        {
-          text: 'OK',
-          onPress: () => router.back(),
-        },
-      ]);
+      showMessage('Gespeichert', 'Parkplatz wurde aktualisiert.', () => router.back());
     } catch (nextError) {
       if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
+        showMessage('Offline', nextError.message);
         return;
       }
 
@@ -424,12 +419,12 @@ export default function AdminParkingEditorScreen() {
 
       if (nextError instanceof HttpStatusError) {
         if (nextError.status === 403) {
-          Alert.alert('Keine Berechtigung', 'Nur Admins duerfen Parkplätze bearbeiten.');
+          showMessage('Keine Berechtigung', 'Nur Admins dürfen Parkplätze bearbeiten.');
           return;
         }
 
         if (nextError.status === 405) {
-          Alert.alert(
+          showMessage(
             'Backend nicht freigeschaltet',
             'Das Backend erlaubt diese Aktion aktuell noch nicht.'
           );
@@ -437,7 +432,7 @@ export default function AdminParkingEditorScreen() {
         }
       }
 
-      Alert.alert('Fehler beim Speichern', nextError instanceof Error ? nextError.message : 'Unbekannter Fehler');
+      showMessage('Fehler beim Speichern', nextError instanceof Error ? nextError.message : 'Unbekannter Fehler');
     } finally {
       setIsSaving(false);
     }
@@ -460,58 +455,48 @@ export default function AdminParkingEditorScreen() {
     }
 
     if (!canPerformWrites || isOffline) {
-      Alert.alert('Offline', 'Admin-Änderungen sind nur online verfügbar.');
+      showMessage('Offline', 'Admin-Änderungen sind nur online verfügbar.');
       return;
     }
 
-    Alert.alert(
-      'Parkplatz loeschen',
-      'Der Parkplatz und seine zugehoerigen Routen werden entfernt. Dies kann nicht rueckgaengig gemacht werden.',
-      [
-        { text: 'Abbrechen', style: 'cancel' },
-        {
-          text: 'Loeschen',
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              setIsDeleting(true);
-              try {
-                await deleteSpotWithRoutes(accessToken, parkingIdParam);
-                await invalidateAdminQueries();
-                Alert.alert('Geloescht', 'Parkplatz inklusive Routen wurde entfernt.', [
-                  {
-                    text: 'OK',
-                    onPress: () => router.replace('/admin/parking' as never),
-                  },
-                ]);
-              } catch (nextError) {
-                if (isNetworkUnavailableError(nextError)) {
-                  Alert.alert('Offline', nextError.message);
-                  return;
-                }
+    confirmAction({
+      title: 'Parkplatz löschen',
+      message: 'Der Parkplatz und seine zugehörigen Routen werden entfernt. Dies kann nicht rückgängig gemacht werden.',
+      confirmText: 'Löschen',
+      destructive: true,
+      onConfirm: () => {
+        void (async () => {
+          setIsDeleting(true);
+          try {
+            await deleteSpotWithRoutes(accessToken, parkingIdParam);
+            await invalidateAdminQueries();
+            showMessage('Gelöscht', 'Parkplatz inklusive Routen wurde entfernt.', () => router.replace('/admin/parking' as never));
+          } catch (nextError) {
+            if (isNetworkUnavailableError(nextError)) {
+              showMessage('Offline', nextError.message);
+              return;
+            }
 
-                if (nextError instanceof Error && nextError.name === 'UnauthorizedError') {
-                  await logout();
-                  return;
-                }
+            if (nextError instanceof Error && nextError.name === 'UnauthorizedError') {
+              await logout();
+              return;
+            }
 
-                if (nextError instanceof HttpStatusError && nextError.status === 403) {
-                  Alert.alert('Keine Berechtigung', 'Nur Admins duerfen Parkplätze loeschen.');
-                  return;
-                }
+            if (nextError instanceof HttpStatusError && nextError.status === 403) {
+              showMessage('Keine Berechtigung', 'Nur Admins dürfen Parkplätze löschen.');
+              return;
+            }
 
-                Alert.alert(
-                  'Fehler beim Loeschen',
-                  nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
-                );
-              } finally {
-                setIsDeleting(false);
-              }
-            })();
-          },
-        },
-      ]
-    );
+            showMessage(
+              'Fehler beim Löschen',
+              nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
+            );
+          } finally {
+            setIsDeleting(false);
+          }
+        })();
+      },
+    });
   }, [
     accessToken,
     canPerformWrites,
@@ -555,13 +540,7 @@ export default function AdminParkingEditorScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View style={styles.headerRow}>
-            <Pressable
-              accessibilityLabel="Zurück"
-              accessibilityRole="button"
-              onPress={() => router.back()}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-              <Feather color="#1e2a1e" name="arrow-left" size={16} />
-            </Pressable>
+            <BackButton onPress={() => router.back()} />
             <View style={styles.headerCopy}>
               <Text style={styles.title}>{isCreateMode ? 'Neuer Parkplatz' : 'Parkplatz bearbeiten'}</Text>
               <Text style={styles.subtitle}>Pflicht: Titel + Latitude/Longitude.</Text>
@@ -598,7 +577,7 @@ export default function AdminParkingEditorScreen() {
                   autoCorrect
                   onChangeText={setName}
                   placeholder="Name des Parkplatzes"
-                  placeholderTextColor="#6b7a6b"
+                  placeholderTextColor={colors.ink('#6b7a6b')}
                   style={styles.input}
                   value={name}
                 />
@@ -609,7 +588,7 @@ export default function AdminParkingEditorScreen() {
                   multiline
                   onChangeText={setDescription}
                   placeholder="Kurze Beschreibung"
-                  placeholderTextColor="#6b7a6b"
+                  placeholderTextColor={colors.ink('#6b7a6b')}
                   style={[styles.input, styles.textArea]}
                   textAlignVertical="top"
                   value={description}
@@ -622,7 +601,7 @@ export default function AdminParkingEditorScreen() {
                   keyboardType="url"
                   onChangeText={setImageUrlText}
                   placeholder="https://..."
-                  placeholderTextColor="#6b7a6b"
+                  placeholderTextColor={colors.ink('#6b7a6b')}
                   style={styles.input}
                   value={imageUrlText}
                 />
@@ -666,7 +645,7 @@ export default function AdminParkingEditorScreen() {
                   autoCorrect={false}
                   onChangeText={setLocationSearchQuery}
                   placeholder="Ort oder Adresse suchen"
-                  placeholderTextColor="#6b7a6b"
+                  placeholderTextColor={colors.ink('#6b7a6b')}
                   style={styles.input}
                   value={locationSearchQuery}
                 />
@@ -703,7 +682,7 @@ export default function AdminParkingEditorScreen() {
                       keyboardType="decimal-pad"
                       onChangeText={setLatitudeText}
                       placeholder="51.75440"
-                      placeholderTextColor="#6b7a6b"
+                      placeholderTextColor={colors.ink('#6b7a6b')}
                       style={styles.input}
                       value={latitudeText}
                     />
@@ -716,7 +695,7 @@ export default function AdminParkingEditorScreen() {
                       keyboardType="decimal-pad"
                       onChangeText={setLongitudeText}
                       placeholder="10.61820"
-                      placeholderTextColor="#6b7a6b"
+                      placeholderTextColor={colors.ink('#6b7a6b')}
                       style={styles.input}
                       value={longitudeText}
                     />
@@ -747,7 +726,7 @@ export default function AdminParkingEditorScreen() {
                   ) : (
                     <>
                       <Feather color="#fff5f3" name="trash-2" size={15} />
-                      <Text style={styles.destructiveButtonLabel}>Parkplatz mit Routen loeschen</Text>
+                      <Text style={styles.destructiveButtonLabel}>Parkplatz mit Routen löschen</Text>
                     </>
                   )}
                 </Pressable>
@@ -764,10 +743,10 @@ export default function AdminParkingEditorScreen() {
                   pressed && !isSaving && styles.pressed,
                 ]}>
                 {isSaving ? (
-                  <ActivityIndicator color="#f5f3ee" size="small" />
+                  <ActivityIndicator color={colors.ink('#f5f3ee')} size="small" />
                 ) : (
                   <>
-                    <Feather color="#f5f3ee" name="save" size={15} />
+                    <Feather color={colors.ink('#f5f3ee')} name="save" size={15} />
                     <Text style={styles.primaryButtonLabel}>
                       {isCreateMode ? 'Parkplatz anlegen' : 'Änderungen speichern'}
                     </Text>
@@ -782,7 +761,7 @@ export default function AdminParkingEditorScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   content: {
     paddingHorizontal: 20,
     paddingTop: 18,
@@ -794,46 +773,37 @@ const styles = StyleSheet.create({
     gap: 12,
     alignItems: 'flex-start',
   },
-  backButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: '#f0e9dd',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
   headerCopy: {
     flex: 1,
     gap: 4,
   },
   title: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 27,
     lineHeight: 33,
     fontWeight: '700',
     fontFamily: 'serif',
   },
   subtitle: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 13,
     lineHeight: 18,
   },
   fieldCard: {
     borderRadius: 18,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.fill('#ffffff'),
     paddingHorizontal: 14,
     paddingVertical: 14,
     gap: 8,
   },
   fieldCardTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 16,
     lineHeight: 20,
     fontWeight: '700',
   },
   fieldHint: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 12,
     lineHeight: 16,
     marginBottom: 2,
@@ -843,35 +813,35 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#d8d4cc',
-    backgroundColor: '#eef2eb',
+    borderColor: colors.line('#d8d4cc'),
+    backgroundColor: colors.fill('#eef2eb'),
   },
   map: {
     height: 260,
     width: '100%',
   },
   mapOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
-    backgroundColor: 'rgba(245,243,238,0.72)',
+    backgroundColor: colors.fill('rgba(245, 243, 238, 0.72)'),
     gap: 6,
   },
   mapOverlayTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 14,
     lineHeight: 18,
     fontWeight: '700',
   },
   mapOverlayBody: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 12,
     lineHeight: 16,
     textAlign: 'center',
   },
   fieldLabel: {
-    color: '#2f3f2f',
+    color: colors.ink('#2f3f2f'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '600',
@@ -880,11 +850,11 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#d8d4cc',
-    backgroundColor: '#fbfaf7',
+    borderColor: colors.line('#d8d4cc'),
+    backgroundColor: colors.fill('#fbfaf7'),
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 14,
     lineHeight: 20,
   },
@@ -901,7 +871,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   locationHint: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 12,
     lineHeight: 16,
   },
@@ -911,20 +881,20 @@ const styles = StyleSheet.create({
   locationResultRow: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#d8d4cc',
-    backgroundColor: '#fbfaf7',
+    borderColor: colors.line('#d8d4cc'),
+    backgroundColor: colors.fill('#fbfaf7'),
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 3,
   },
   locationResultTitle: {
-    color: '#1e2a1e',
+    color: colors.ink('#1e2a1e'),
     fontSize: 13,
     lineHeight: 17,
     fontWeight: '700',
   },
   locationResultMeta: {
-    color: '#657464',
+    color: colors.ink('#657464'),
     fontSize: 12,
     lineHeight: 16,
   },
@@ -935,7 +905,7 @@ const styles = StyleSheet.create({
   primaryButton: {
     minHeight: 48,
     borderRadius: 999,
-    backgroundColor: '#2e6b4b',
+    backgroundColor: colors.fill('#2e6b4b'),
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -945,7 +915,7 @@ const styles = StyleSheet.create({
     opacity: 0.7,
   },
   primaryButtonLabel: {
-    color: '#f5f3ee',
+    color: colors.ink('#f5f3ee'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '700',
@@ -956,14 +926,14 @@ const styles = StyleSheet.create({
     minHeight: 42,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#cfd7cc',
-    backgroundColor: '#f6f7f2',
+    borderColor: colors.line('#cfd7cc'),
+    backgroundColor: colors.fill('#f6f7f2'),
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 14,
   },
   secondaryButtonLabel: {
-    color: '#2e6b4b',
+    color: colors.ink('#2e6b4b'),
     fontSize: 12,
     lineHeight: 16,
     fontWeight: '700',
@@ -992,25 +962,25 @@ const styles = StyleSheet.create({
   },
   errorCard: {
     borderRadius: 16,
-    backgroundColor: '#f8ebe8',
+    backgroundColor: colors.fill('#f8ebe8'),
     borderWidth: 1,
-    borderColor: '#e3c8c2',
+    borderColor: colors.line('#e3c8c2'),
     paddingHorizontal: 12,
     paddingVertical: 12,
     gap: 6,
   },
   errorTitle: {
-    color: '#6d2f2a',
+    color: colors.ink('#6d2f2a'),
     fontSize: 15,
     lineHeight: 20,
     fontWeight: '700',
   },
   errorBody: {
-    color: '#8a4a42',
+    color: colors.ink('#8a4a42'),
     fontSize: 13,
     lineHeight: 18,
   },
   pressed: {
     opacity: 0.84,
   },
-});
+}));

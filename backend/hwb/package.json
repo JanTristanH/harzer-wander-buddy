@@ -1,6 +1,6 @@
 {
   "name": "hwb",
-  "version": "3.6.0",
+  "version": "3.9.1",
   "description": "A simple CAP project.",
   "repository": "<Add your repository here>",
   "license": "UNLICENSED",
@@ -12,7 +12,6 @@
     "@mapbox/vector-tile": "3.0.0",
     "@sap/cds": "^10.2.3",
     "@supabase/supabase-js": "2.121.0",
-    "cheerio": "^1.0.0",
     "compression": "^1.8.2",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
@@ -20,6 +19,7 @@
     "https-proxy-agent": "9.1.0",
     "jose": "^6.3.1",
     "node-fetch": "^3.3.2",
+    "parse5": "8.1.1",
     "pbf": "5.2.1",
     "proxy-from-env": "2.1.0",
     "sharp": "^0.35.6",
@@ -38,7 +38,7 @@
     "watch": "cds watch",
     "deploy": "cds deploy",
     "deploy:sqlite": "node util/deploySqlite.js",
-    "deploy:postgres": "cds deploy --profile production",
+    "deploy:postgres": "NODE_ENV=production CDS_ENV=production node util/deployProduction.js",
     "watch-frontendhwb": "cds watch --open frontendhwb/webapp/index.html?sap-ui-xx-viewCache=false",
     "download-csv-exports": "node util/downloadCsvExports.js",
     "watch:basic": "node util/prepareLocalDatabase.js && cds watch --profile dev-basic",
@@ -49,6 +49,9 @@
     "job:account-deletions": "node util/runAccountDeletionJob.js"
   },
   "cds": {
+    "server": {
+      "shutdown_on_uncaught_errors": false
+    },
     "features": {
       "ieee754compatible": false
     },
@@ -73,13 +76,14 @@
           }
         },
         "[production]": {
-          "impl": "@cap-js/postgres",
+          "impl": "srv/production-db.js",
           "kind": "postgres",
           "pool": {
             "acquireTimeoutMillis": 5000,
             "min": 0,
             "max": 10,
             "fifo": true,
+            "testOnBorrow": true,
             "evictionRunIntervalMillis": 5000,
             "idleTimeoutMillis": 30000
           }

@@ -1,10 +1,10 @@
+import { confirmAction } from '@/lib/confirm-action';
 import { useRouter } from 'expo-router';
-import { Alert } from 'react-native';
 
 import { useAuth } from '@/lib/auth';
 
 const DEFAULT_SIGN_IN_BODY =
-  'Diese Aktion ist nur mit einem Konto verfuegbar. Moechtest du dich anmelden?';
+  'Diese Aktion ist nur mit einem Konto verfügbar. Möchtest du dich anmelden?';
 
 export function useRequireSignInAction() {
   const router = useRouter();
@@ -15,16 +15,12 @@ export function useRequireSignInAction() {
       return true;
     }
 
-    Alert.alert('Anmelden erforderlich', message, [
-      {
-        text: 'Abbrechen',
-        style: 'cancel',
-      },
-      {
-        text: 'Anmelden',
-        onPress: () => router.push('/login' as never),
-      },
-    ]);
+    confirmAction({
+      title: 'Anmelden erforderlich',
+      message,
+      confirmText: 'Anmelden',
+      onConfirm: () => router.push('/login' as never),
+    });
 
     return false;
   };

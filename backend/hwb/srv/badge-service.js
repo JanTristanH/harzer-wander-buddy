@@ -1,5 +1,5 @@
 const cds = require('@sap/cds');
-const { buildAlbum, sanitizeSelection } = require('./badge-catalog');
+const { buildBookletAlbum, sanitizeSelection } = require('./badge-catalog');
 const { loadThemeBadgeRules } = require('./theme-badge-rules');
 const { buildStampingFeedback } = require('./stamping-feedback');
 const { visibleUserIds } = require('./community-safety');
@@ -18,7 +18,7 @@ module.exports = function registerBadgeService(service) {
       return req.reject(400, 'Bitte 1 bis 250 bestätigte Besuche angeben.');
     const [stamps, visits] = await Promise.all([
       SELECT.from(Stampboxes).columns('ID', 'number', 'name', 'stampType', 'catalogKey'),
-      SELECT.from(Stampings).columns('ID', 'stamp_ID', 'visitedAt')
+      SELECT.from(Stampings).columns('ID', 'stamp_ID', 'visitedAt', 'booklet_ID', 'booklet.primaryOf as primaryOf')
         .where({ createdBy: req.user.id }),
     ]);
     // Never load another person's visits, even when a client supplies their UUIDs.
@@ -28,11 +28,11 @@ module.exports = function registerBadgeService(service) {
     const [stamps, visits, stored] = await Promise.all([
       SELECT.from(Stampboxes).columns('ID', 'number', 'name', 'stampType', 'catalogKey'),
       SELECT.from(Stampings)
-        .columns('stamp_ID', 'visitedAt')
+        .columns('stamp_ID', 'visitedAt', 'booklet_ID', 'booklet.primaryOf as primaryOf')
         .where({ createdBy: userId }),
       SELECT.one.from(BadgeProfiles).where({ userId }),
     ]);
-    const entries = buildAlbum(stamps, visits, await loadThemeBadgeRules(stamps));
+    const entries = buildBookletAlbum(stamps, visits, await loadThemeBadgeRules(stamps));
     const previous = {
       featured: stored ? JSON.parse(stored.featured || '[]') : [],
       title: stored?.title || '',
@@ -128,4 +128,5 @@ module.exports = function registerBadgeService(service) {
   service.after(['UPDATE', 'DELETE'], 'Stampings', async (_, req) => {
     if (req._badgeOwner) await load(req._badgeOwner);
   });
+  service.after('deleteStampBooklet', async (_, req) => { await load(req.user.id); });
 };

@@ -50,8 +50,12 @@ function parseAlternative(text) {
     const match = /^(<=|>=|<|>|=)?(.+)$/.exec(token);
     const parts = match && parsePartial(match[2]);
     if (!parts?.length) return null;
-    if (!match[1] || match[1] === '=') constraints.push(...partialRange(parts));
-    else constraints.push({ op: match[1], version: pad(parts) });
+    const op = match[1];
+    if (!op || op === '=') constraints.push(...partialRange(parts));
+    // A partial bound covers the whole release line, including its patches.
+    else if (parts.length < 3 && op === '<=') constraints.push({ op: '<', version: bump(parts) });
+    else if (parts.length < 3 && op === '>') constraints.push({ op: '>=', version: bump(parts) });
+    else constraints.push({ op, version: pad(parts) });
   }
   return constraints;
 }

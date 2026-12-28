@@ -49,7 +49,9 @@ Indizes zuerst messen. In dieser Änderung wurde keine externe Datenbank veränd
 
 Das Schema wird weiterhin automatisch aktualisiert. Standardmäßig gilt
 `DEPLOY_ON_START=true`: `util/startProduction.js` lädt die CAP-Plugins, führt
-`cds.deploy('*').to('db')` aus und startet den HTTP-Server erst nach Erfolg.
+das CAP-Deployment aus und startet den HTTP-Server erst nach Erfolg. In derselben
+Transaktion werden die CAP-Objekte
+[für die Supabase Data API gesperrt](../data-api-access-review.md).
 Deployment und Server verwenden denselben Node-Prozess und Datenbank-Pool.
 Ein Deploymentfehler verhindert den Serverstart. CAPs bisherige automatische
 PostgreSQL-Schema-Evolution bleibt aktiv; es gibt keinen neuen Schema-Hash oder

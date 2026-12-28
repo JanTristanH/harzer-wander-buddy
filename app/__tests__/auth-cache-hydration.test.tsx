@@ -86,7 +86,7 @@ afterEach(() => { queryClient.clear(); onlineManager.setOnline(true); });
 it.each([false, true])('restores the offline session and cached list after delayed hydration (legacy=%s)', async legacy => {
   seedSession();
   const { wrapper, release } = setupRestore();
-  const view = renderHook(() => ({ auth: useAuth(), list: useFilteredStampsOverviewQuery('validToday') }), { wrapper });
+  const view = await renderHook(() => ({ auth: useAuth(), list: useFilteredStampsOverviewQuery('validToday') }), { wrapper });
   expect(view.result.current.auth.isLoading).toBe(true);
   expect(view.result.current.auth.isAuthenticated).toBe(false);
   expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
@@ -98,39 +98,39 @@ it.each([false, true])('restores the offline session and cached list after delay
   expect(view.result.current.auth.hasCompletedOnboarding).toBe(true);
   expect(view.result.current.list.data).toEqual(overview);
   expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
-  view.unmount();
+  await view.unmount();
 });
 
 it('an explicitly logged-out user stays logged out on an offline restart', async () => {
   seedSession();
   const { wrapper, release } = setupRestore();
-  const first = renderHook(useAuth, { wrapper });
+  const first = await renderHook(useAuth, { wrapper });
   await act(async () => { release(snapshot(false)); });
   await waitFor(() => expect(first.result.current.isLoading).toBe(false));
   await act(async () => { await first.result.current.logout(); });
   expect(first.result.current.isAuthenticated).toBe(false);
-  first.unmount();
+  await first.unmount();
   queryClient.clear();
-  const second = renderHook(useAuth, { wrapper });
+  const second = await renderHook(useAuth, { wrapper });
   await waitFor(() => expect(second.result.current.isLoading).toBe(false));
   expect(second.result.current.isAuthenticated).toBe(false);
   expect(second.result.current.currentUserProfile).toBeNull();
   expect(mockSecrets.has('session-key')).toBe(false);
   expect(mockSecrets.has(aliceProfileKey)).toBe(false);
   expect(queryClient.getQueryData(queryKeys.stampsOverviewByFilter('alice', 'validToday'))).toBeUndefined();
-  second.unmount();
+  await second.unmount();
 });
 
 it('does not show another account profile or list from the restored cache', async () => {
   seedSession('bob');
   const { wrapper, release } = setupRestore();
-  const view = renderHook(() => ({ auth: useAuth(), list: useFilteredStampsOverviewQuery('validToday') }), { wrapper });
+  const view = await renderHook(() => ({ auth: useAuth(), list: useFilteredStampsOverviewQuery('validToday') }), { wrapper });
   await act(async () => { release(snapshot(false)); });
   await waitFor(() => expect(view.result.current.auth.isLoading).toBe(false));
   expect(view.result.current.auth.isAuthenticated).toBe(true);
   expect(view.result.current.auth.currentUserProfile).toBeNull();
   expect(view.result.current.list.data).toBeUndefined();
-  view.unmount();
+  await view.unmount();
 });
 
 it('applying a restored account profile does not make old cached data look freshly fetched', async () => {
@@ -138,12 +138,12 @@ it('applying a restored account profile does not make old cached data look fresh
   seedSession('provider-alice', updatedAt);
   const storedProfile = mockSecrets.get(aliceProfileKey);
   const { wrapper, release } = setupRestore();
-  const view = renderHook(useAuth, { wrapper });
+  const view = await renderHook(useAuth, { wrapper });
   await act(async () => { release(snapshot(false, updatedAt)); });
   await waitFor(() => expect(view.result.current.isLoading).toBe(false));
   expect(mockSecrets.get(aliceProfileKey)).toBe(storedProfile);
   expect(queryClient.getQueryState(queryKeys.stampsOverviewByFilter('alice', 'validToday'))?.dataUpdatedAt).toBe(updatedAt);
-  view.unmount();
+  await view.unmount();
 });
 
 it('shows an old profile immediately and refreshes it once in the background when online', async () => {
@@ -153,14 +153,14 @@ it('shows an old profile immediately and refreshes it once in the background whe
   let finish!: (value: typeof profile) => void;
   (fetchCurrentUserProfile as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   const { wrapper, release } = setupRestore();
-  const view = renderHook(useAuth, { wrapper });
+  const view = await renderHook(useAuth, { wrapper });
   await act(async () => { release(snapshot(false, Date.now() - 20 * 60 * 1000)); });
   await waitFor(() => expect(view.result.current.isLoading).toBe(false));
   expect(view.result.current.currentUserProfile).toEqual(profile);
   await waitFor(() => expect(fetchCurrentUserProfile).toHaveBeenCalledTimes(1));
   await act(async () => { finish({ ...profile, name: 'Alice aktualisiert' }); });
   await waitFor(() => expect(view.result.current.currentUserProfile?.name).toBe('Alice aktualisiert'));
-  view.unmount();
+  await view.unmount();
 });
 
 
@@ -168,11 +168,11 @@ it('reuses the correct offline user cache for older Supabase profile snapshots',
   seedSession();
   mockSecrets.set(aliceProfileKey, JSON.stringify(profile));
   const { wrapper, release } = setupRestore();
-  const view = renderHook(() => ({ auth: useAuth(), list: useFilteredStampsOverviewQuery('validToday') }), { wrapper });
+  const view = await renderHook(() => ({ auth: useAuth(), list: useFilteredStampsOverviewQuery('validToday') }), { wrapper });
   await act(async () => { release(snapshot(false)); });
   await waitFor(() => expect(view.result.current.auth.isLoading).toBe(false));
   expect(view.result.current.auth.isAuthenticated).toBe(true);
   expect(view.result.current.list.data).toEqual(overview);
   expect(fetchCurrentUserProfile).not.toHaveBeenCalled();
-  view.unmount();
+  await view.unmount();
 });
