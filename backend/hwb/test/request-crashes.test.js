@@ -3,8 +3,10 @@ const { before, test } = require('node:test');
 const cds = require('@sap/cds/lib');
 
 // Google is always mocked: this route has no geometry, which used to end the process.
+process.env.GOOLGE_MAPS_API_KEY = 'test-only-not-a-real-key';
 require('node-fetch');
 require.cache[require.resolve('node-fetch')].exports = { default: async () => ({
+  ok: true,
   json: async () => ({ routes: [{ duration: '60s', distanceMeters: 50 }] }),
 }) };
 

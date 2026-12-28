@@ -157,7 +157,9 @@ async function loadEdgesFromDb(ids) {
     .columns('ID', 'positionString')
     .where({ ID: { in: ids } });
   const byId = new Map(edges.map((edge) => [edge.ID, edge]));
-  return ids.map((id) => byId.get(id)).filter(Boolean);
+  // The image is cached as immutable, so never render a shortened route.
+  if (ids.some((id) => !byId.has(id))) throw new Error('stored route segments are missing');
+  return ids.map((id) => byId.get(id));
 }
 
 function storePreviewInDb({ id, idList, image, version }) {

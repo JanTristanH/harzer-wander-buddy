@@ -27,7 +27,7 @@ import {
 import { OFFLINE_REFRESH_MESSAGE } from '@/lib/offline-write';
 import { buildTimelinePreview } from '@/lib/profile-timeline';
 import { usePendingNoticeBadge, useProfileOverviewQuery, useStampBookletsQuery } from '@/lib/queries';
-import { stampListCounts } from '@/lib/stamp-progress';
+import { friendProgressText, stampListCounts } from '@/lib/stamp-progress';
 
 type StampFilter = 'visited' | 'missing' | 'all';
 type ProfileClaims = {
@@ -156,7 +156,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
           id: friend.id,
           name: friend.name,
           image: friend.picture,
-          subtitle: `${friend.visitedCount} Stempel • ${friend.completionPercent}%`,
+          subtitle: friendProgressText(friend),
           onPress: () => router.push(`/profile/${encodeURIComponent(friend.id)}` as never),
         })),
         emptyText: 'Noch keine Freunde.',

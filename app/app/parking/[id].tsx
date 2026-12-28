@@ -488,7 +488,9 @@ function ParkingDetailContent() {
                       style={styles.emptyNearbyStampsIllustration}
                     />
                     <Text style={[styles.emptySectionText, styles.emptyNearbyStampsText]}>
-                      Keine Stempel in der Nähe gefunden.
+                      {detail.unavailable?.includes('nearbyStamps')
+                        ? 'Stempel in der Nähe konnten nicht geladen werden.'
+                        : 'Keine Stempel in der Nähe gefunden.'}
                     </Text>
                   </View>
                 )}
@@ -525,7 +527,11 @@ function ParkingDetailContent() {
                     </Pressable>
                   ))
                 ) : (
-                  <Text style={styles.emptySectionText}>Keine Parkplätze in der Nähe gefunden.</Text>
+                  <Text style={styles.emptySectionText}>
+                    {detail.unavailable?.includes('nearbyParking')
+                      ? 'Parkplätze in der Nähe konnten nicht geladen werden.'
+                      : 'Keine Parkplätze in der Nähe gefunden.'}
+                  </Text>
                 )}
               </SectionCard>
 

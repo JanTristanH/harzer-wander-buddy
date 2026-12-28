@@ -5,8 +5,10 @@ const cds = require('@sap/cds/lib');
 // Google is always mocked: these tests must never cause real requests.
 const measured = { status: 'OK', results: [{ elevation: 500 }, { elevation: 620 }, { elevation: 580 }] };
 const google = { routes: null, elevation: measured, elevationRequests: 0 };
+process.env.GOOLGE_MAPS_API_KEY = 'test-only-not-a-real-key';
 require('node-fetch');
 require.cache[require.resolve('node-fetch')].exports = { default: async url => ({
+  ok: true,
   json: async () => {
     if (url.startsWith('https://routes.googleapis.com/')) return { routes: google.routes };
     google.elevationRequests += 1;
