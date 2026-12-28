@@ -1,7 +1,8 @@
+import { showMessage } from '@/lib/confirm-action';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import React, { useState } from 'react';
 import Feather from '@expo/vector-icons/Feather';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import type { TourPathEntry } from '@/lib/api';
 import { buildTourGpx, type TourGpxMode } from '@/lib/tour-gpx';
 import { shareGpx } from '@/lib/share-gpx';
@@ -23,7 +24,7 @@ export function TourGpxExport({ name, path, disabled = false, onExported, render
       setChoosing(false);
       onExported?.();
     } catch (error) {
-      Alert.alert('GPX-Export nicht möglich', error instanceof Error ? error.message : 'Bitte versuche es erneut.');
+      showMessage('GPX-Export nicht möglich', error instanceof Error ? error.message : 'Bitte versuche es erneut.');
     } finally {
       setBusy(false);
     }
