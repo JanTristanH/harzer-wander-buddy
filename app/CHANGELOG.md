@@ -1,5 +1,38 @@
 # Changelog
 
+## [2.12.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.11.0...app-v2.12.0) (2026-12-28)
+
+
+### Features
+
+* **app:** Anmeldung mit Apple auf iOS anbieten ([#335](https://github.com/JanTristanH/harzer-wander-buddy/issues/335)) ([428adc4](https://github.com/JanTristanH/harzer-wander-buddy/commit/428adc4f30a4a617b2f3ec324f5d19a9096b62a6))
+* **app:** Design im Onboarding auswählen und standardmäßig dem Gerät folgen ([#580](https://github.com/JanTristanH/harzer-wander-buddy/issues/580)) ([8179f8e](https://github.com/JanTristanH/harzer-wander-buddy/commit/8179f8e541949de1ce87380689829e03bd6ffcf6))
+
+
+### Bug Fixes
+
+* **app:** Beim Synchronisieren wartender Notizen die aktuelle Fassung senden ([#557](https://github.com/JanTristanH/harzer-wander-buddy/issues/557)) ([013ba78](https://github.com/JanTristanH/harzer-wander-buddy/commit/013ba78c0e56fc9a6c8afb9228bda1752498ff9b))
+* **app:** Erstes Wanderjahr auch bei mehr als 250 Besuchen anzeigen ([#560](https://github.com/JanTristanH/harzer-wander-buddy/issues/560)) ([1d28e44](https://github.com/JanTristanH/harzer-wander-buddy/commit/1d28e446f1c80c68896a8487e78a719b129b0c0d))
+* **app:** Farbige Pins auf der Android-Karte zuverlässig anzeigen ([#578](https://github.com/JanTristanH/harzer-wander-buddy/issues/578)) ([57dc013](https://github.com/JanTristanH/harzer-wander-buddy/commit/57dc0138c0574afbfcd3c78bcedfc0738387eeac))
+* **app:** Fehlermeldungen bei Export, Navigation und Profilpflege im Browser anzeigen ([#568](https://github.com/JanTristanH/harzer-wander-buddy/issues/568)) ([17cb285](https://github.com/JanTristanH/harzer-wander-buddy/commit/17cb2855cd01903ab46936eaed303fe7b04ec489))
+* **app:** Freundschaftsanfragen im Browser zurückrufen und Freunde entfernen ([#570](https://github.com/JanTristanH/harzer-wander-buddy/issues/570)) ([9a5052b](https://github.com/JanTristanH/harzer-wander-buddy/commit/9a5052bc6d7f89aeddcde9a6e51ceb1dc92cab5c))
+* **app:** Gästen im Browser den Wechsel zur Anmeldung anbieten ([#566](https://github.com/JanTristanH/harzer-wander-buddy/issues/566)) ([9731397](https://github.com/JanTristanH/harzer-wander-buddy/commit/97313978a782024dd5f891a959f3428dc988d4a6))
+* **app:** Neueste Besuche auch bei fehlenden Datumsangaben in der Chronik behalten ([#559](https://github.com/JanTristanH/harzer-wander-buddy/issues/559)) ([5c5e7f3](https://github.com/JanTristanH/harzer-wander-buddy/commit/5c5e7f3a0b736008b64b805eb5b9f21a5efdb7fa))
+* **app:** Speichern und Löschen in der Webverwaltung bestätigen ([#567](https://github.com/JanTristanH/harzer-wander-buddy/issues/567)) ([9f3b743](https://github.com/JanTristanH/harzer-wander-buddy/commit/9f3b7437309cbdcf65fd6a3905d2fc9e2463058f))
+* **app:** Stempelfortschritt in Profilen und Offline-Modus einheitlich berechnen ([#575](https://github.com/JanTristanH/harzer-wander-buddy/issues/575)) ([60fd9fe](https://github.com/JanTristanH/harzer-wander-buddy/commit/60fd9fe489a7a52517314bf30ee04f5f3b034916))
+* **app:** Touren mit ungespeicherten Änderungen im Browser verlassen ([#565](https://github.com/JanTristanH/harzer-wander-buddy/issues/565)) ([413806d](https://github.com/JanTristanH/harzer-wander-buddy/commit/413806d00ac821b29782f5165a91ac2529a2a41c))
+* **app:** Ungespeicherte Notizen im Browser speichern oder verwerfen ([#571](https://github.com/JanTristanH/harzer-wander-buddy/issues/571)) ([fe8b808](https://github.com/JanTristanH/harzer-wander-buddy/commit/fe8b808634904f77531f3ddf1807ac7e8b8192ae))
+* **app:** Update-Hinweise für ganze Versionsreihen korrekt zuordnen ([#556](https://github.com/JanTristanH/harzer-wander-buddy/issues/556)) ([cd4a62f](https://github.com/JanTristanH/harzer-wander-buddy/commit/cd4a62fd794ac38cc4bc6a6d32b4b17a4d22d12e))
+* Störungen als konkrete Fehler melden statt still zu überdecken ([#581](https://github.com/JanTristanH/harzer-wander-buddy/issues/581)) ([137108c](https://github.com/JanTristanH/harzer-wander-buddy/commit/137108cb5f5c03f4f72390c69676de07d927aabd))
+
+
+### Performance Improvements
+
+* **app:** Markierte Heftfotos nur einmal dekodieren und Parkplätze nur einmal berechnen ([#550](https://github.com/JanTristanH/harzer-wander-buddy/issues/550)) ([5f70ecd](https://github.com/JanTristanH/harzer-wander-buddy/commit/5f70ecdf326804e24f79b6f698ebf9ea8593bc32))
+* **app:** Seitennummern beim Heftscan schneller erkennen ([#554](https://github.com/JanTristanH/harzer-wander-buddy/issues/554)) ([2e7e8a3](https://github.com/JanTristanH/harzer-wander-buddy/commit/2e7e8a3929f74240dd1fb22c74f94bb13450225c))
+* **app:** Stempeldetails und Gruppenstempel schneller anzeigen ([#553](https://github.com/JanTristanH/harzer-wander-buddy/issues/553)) ([9646c95](https://github.com/JanTristanH/harzer-wander-buddy/commit/9646c959ca1642b006752a4c2a26ef00f27b56d4))
+* **app:** Touren schneller für die Offline-Nutzung laden ([#551](https://github.com/JanTristanH/harzer-wander-buddy/issues/551)) ([07bfac9](https://github.com/JanTristanH/harzer-wander-buddy/commit/07bfac98105751f86a42f4edb5c5cbcdb580964d))
+
 ## [2.11.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.10.0...app-v2.11.0) (2026-12-27)
 
 
