@@ -1,48 +1,39 @@
-import { act, render, screen } from '@testing-library/react-native';
+import { act, screen } from '@testing-library/react-native';
 import { isLiquidGlassAvailable } from 'expo-glass-effect';
+import { router, useLocalSearchParams } from 'expo-router';
+import { renderRouter } from 'expo-router/testing-library';
 import React from 'react';
 import { Text } from 'react-native';
 
 import TabLayout from '@/app/(tabs)/_layout';
 import { useDuoTabs } from '@/hooks/use-duo-tabs';
 
-let mockFocused = false;
-const mockScreen = jest.fn();
-
 jest.mock('expo-glass-effect', () => ({ isLiquidGlassAvailable: jest.fn(), isGlassEffectAPIAvailable: () => true, GlassView: 'GlassView' }));
 jest.mock('expo-hinge', () => ({ isAvailable: () => false, getHinge: () => null, addHingeListener: jest.fn() }));
-jest.mock('expo-router/react-navigation', () => ({ useIsFocused: () => mockFocused }));
-jest.mock('expo-router', () => {
-  const { Text: Label } = jest.requireActual('react-native');
-  return { Tabs: Object.assign(() => <Label>Eigene Leiste</Label>, { Screen: () => null }) };
-});
-jest.mock('expo-router/native-tabs', () => {
-  const NativeTabs = ({ screenLayout: Layout }: { screenLayout: React.ComponentType<React.PropsWithChildren> }) => <Layout>{mockScreen()}</Layout>;
-  return { NativeTabs: Object.assign(NativeTabs, { Trigger: () => null }) };
-});
 
-function Screen() {
-  return <Text>{useDuoTabs() ? 'Systemleiste' : 'keine Systemleiste'}</Text>;
-}
-beforeEach(() => {
-  mockFocused = false;
-  mockScreen.mockReturnValue(<Screen />);
-});
+const mounted: string[] = [];
+const tab = (name: string) => function Tab() {
+  const { stampId } = useLocalSearchParams<{ stampId?: string }>();
+  const isSystemBar = useDuoTabs();
+  React.useEffect(() => { mounted.push(name); }, []);
+  return <Text>{`${name} ${stampId ?? '-'} ${isSystemBar ? 'Systemleiste' : 'eigene Leiste'}`}</Text>;
+};
+const routes = {
+  '(tabs)/_layout': TabLayout, '(tabs)/index': tab('Stempel'), '(tabs)/map': tab('Karte'),
+  '(tabs)/tours': tab('Touren'), '(tabs)/friends': tab('Freunde'), '(tabs)/profile': tab('Profil'),
+};
+beforeEach(() => { mounted.length = 0; });
 
-it('keeps its own tab bar without Liquid Glass', async () => {
-  jest.mocked(isLiquidGlassAvailable).mockReturnValue(false);
-  await render(<TabLayout />);
-  expect(screen.getByText('Eigene Leiste')).toBeTruthy();
-});
+it.each([[true, 'Systemleiste'], [false, 'eigene Leiste']])('with Liquid Glass %s, mounts each tab on its first visit only and keeps it (%s)', async (hasGlass, bar) => {
+  jest.mocked(isLiquidGlassAvailable).mockReturnValue(hasGlass);
+  await renderRouter(routes, { initialUrl: '/' });
+  await act(async () => {});
+  expect(screen.getByText(`Stempel - ${bar}`)).toBeTruthy();
+  expect(mounted).toEqual(['Stempel']);
 
-it('uses the tab bar of iOS with Liquid Glass and mounts a screen on its first visit only', async () => {
-  jest.mocked(isLiquidGlassAvailable).mockReturnValue(true);
-  await render(<TabLayout />);
-  expect(screen.queryByText('Systemleiste')).toBeNull();
-  mockFocused = true;
-  await act(async () => screen.rerender(<TabLayout />));
-  expect(screen.getByText('Systemleiste')).toBeTruthy();
-  mockFocused = false;
-  await act(async () => screen.rerender(<TabLayout />));
-  expect(screen.getByText('Systemleiste')).toBeTruthy();
+  await act(async () => router.navigate('/map?stampId=7'));
+  expect(screen.getByText(`Karte 7 ${bar}`)).toBeTruthy();
+  await act(async () => router.navigate('/'));
+  await act(async () => router.navigate('/map'));
+  expect(mounted).toEqual(['Stempel', 'Karte']);
 });
