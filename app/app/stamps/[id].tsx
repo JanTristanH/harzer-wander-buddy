@@ -94,7 +94,7 @@ import { useAdminAccess, useAuth, useIdTokenClaims } from '@/lib/auth';
 import { useRequireSignInAction } from '@/lib/auth-actions';
 import { StampImage } from '@/components/stamp-image';
 import { buildAuthenticatedImageSource } from '@/lib/images';
-import { confirmAction } from '@/lib/confirm-action';
+import { confirmAction, showMessage } from '@/lib/confirm-action';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { useHikingGroup } from '@/lib/hiking-group';
 import {
@@ -456,7 +456,7 @@ function StampDetailContent() {
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const handleRefresh = useCallback(() => {
     if (isOffline) {
-      Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
+      showMessage('Offline', OFFLINE_REFRESH_MESSAGE);
       return;
     }
     setIsPullRefreshing(true);
@@ -540,7 +540,7 @@ function StampDetailContent() {
     }
 
     if (normalizedNote.length > STAMP_NOTE_MAX_LENGTH) {
-      Alert.alert('Notiz zu lang', `Bitte maximal ${STAMP_NOTE_MAX_LENGTH} Zeichen speichern.`);
+      showMessage('Notiz zu lang', `Bitte maximal ${STAMP_NOTE_MAX_LENGTH} Zeichen speichern.`);
       return false;
     }
 
@@ -583,7 +583,7 @@ function StampDetailContent() {
     } catch (nextError) {
       void triggerHaptic('error');
       if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
+        showMessage('Offline', nextError.message);
         return false;
       }
 
@@ -592,7 +592,7 @@ function StampDetailContent() {
         return false;
       }
 
-      Alert.alert(
+      showMessage(
         'Speichern fehlgeschlagen',
         nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
       );
@@ -679,7 +679,7 @@ function StampDetailContent() {
     handleAttemptNavigateAway(() => {
       void (async () => {
         if (!detail?.stamp.latitude || !detail?.stamp.longitude) {
-          Alert.alert('Navigation nicht möglich', 'Diese Stempelstelle hat keine Koordinaten.');
+          showMessage('Navigation nicht möglich', 'Diese Stempelstelle hat keine Koordinaten.');
           return;
         }
 
@@ -700,7 +700,7 @@ function StampDetailContent() {
       typeof detail.stamp.longitude !== 'number' ||
       !Number.isFinite(detail.stamp.longitude)
     ) {
-      Alert.alert('Kartenansicht nicht möglich', 'Diese Stempelstelle hat keine Koordinaten.');
+      showMessage('Kartenansicht nicht möglich', 'Diese Stempelstelle hat keine Koordinaten.');
       return;
     }
 
@@ -976,7 +976,7 @@ function StampDetailContent() {
         setIsStampSuccessToastVisible(isOffline);
       } catch (error) {
         void triggerHaptic('error');
-        Alert.alert('Besuch nicht gespeichert', error instanceof Error ? error.message : 'Bitte erneut versuchen.');
+        showMessage('Besuch nicht gespeichert', error instanceof Error ? error.message : 'Bitte erneut versuchen.');
       } finally { setIsStamping(false); }
       return;
     }
@@ -1285,7 +1285,7 @@ function StampDetailContent() {
       rollbackOptimisticUpdates();
       void triggerHaptic('error');
       if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
+        showMessage('Offline', nextError.message);
         return;
       }
 
@@ -1294,7 +1294,7 @@ function StampDetailContent() {
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Stempeln fehlgeschlagen',
         nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
       );
@@ -1327,7 +1327,7 @@ function StampDetailContent() {
     } catch (nextError) {
       void triggerHaptic('error');
       if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
+        showMessage('Offline', nextError.message);
         return;
       }
 
@@ -1336,7 +1336,7 @@ function StampDetailContent() {
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Löschen fehlgeschlagen',
         nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
       );
@@ -1347,7 +1347,7 @@ function StampDetailContent() {
 
   function confirmDeleteVisit(stampingId: string) {
     if (!canPerformWrites) {
-      Alert.alert('Offline', 'Besuche können nur online gelöscht werden.');
+      showMessage('Offline', 'Besuche können nur online gelöscht werden.');
       return;
     }
 
@@ -1386,7 +1386,7 @@ function StampDetailContent() {
     } catch (nextError) {
       void triggerHaptic('error');
       if (isNetworkUnavailableError(nextError)) {
-        Alert.alert('Offline', nextError.message);
+        showMessage('Offline', nextError.message);
         return;
       }
 
@@ -1395,7 +1395,7 @@ function StampDetailContent() {
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Speichern fehlgeschlagen',
         nextError instanceof Error ? nextError.message : 'Unbekannter Fehler'
       );
@@ -1413,7 +1413,7 @@ function StampDetailContent() {
 
   function handleToggleVisitEditing() {
     if (!canPerformWrites && !isEditingVisits) {
-      Alert.alert('Offline', 'Besuche können nur online bearbeitet werden.');
+      showMessage('Offline', 'Besuche können nur online bearbeitet werden.');
       return;
     }
 
@@ -1603,7 +1603,7 @@ function StampDetailContent() {
     try {
       await Linking.openURL(activeItem.uri);
     } catch {
-      Alert.alert('Bild konnte nicht geöffnet werden', 'Bitte versuche es später erneut.');
+      showMessage('Bild konnte nicht geöffnet werden', 'Bitte versuche es später erneut.');
     }
   }, [activeCarouselIndex, carouselImages]);
 
@@ -1806,6 +1806,14 @@ function StampDetailContent() {
   }, [closeImageCarousel, goToNextCarouselImage, goToPreviousCarouselImage, isImageCarouselVisible]);
 
   const showLeaveDialog = useCallback((onDiscard: () => void, onSave: () => void) => {
+    if (Platform.OS === 'web') {
+      if (window.confirm('Notiz vor dem Verlassen speichern?')) {
+        onSave();
+      } else if (window.confirm('Ungespeicherte Notiz verwerfen? Mit Abbrechen weiter bearbeiten.')) {
+        onDiscard();
+      }
+      return;
+    }
     Alert.alert(
       'Änderungen speichern?',
       'Du hast ungespeicherte Änderungen. Möchtest du speichern oder verwerfen?',
@@ -2165,7 +2173,7 @@ function StampDetailContent() {
                             disabled={routeToCurrentPositionQuery.isFetching || isOffline}
                             onPress={() => {
                               if (isOffline) {
-                                Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
+                                showMessage('Offline', OFFLINE_REFRESH_MESSAGE);
                                 return;
                               }
 
@@ -2387,7 +2395,7 @@ function StampDetailContent() {
                         const remoteText = localNote.remote?.note ?? '';
                         void offlineNotes.resolve(stampId!, choice).then(() => {
                           if (choice === 'remote') { persistedNoteRef.current = remoteText; setNoteDraft(remoteText); }
-                        }).catch((e) => Alert.alert('Speichern fehlgeschlagen', e.message));
+                        }).catch((e) => showMessage('Speichern fehlgeschlagen', e.message));
                       } : undefined}
                       onRetry={offlineNotes.storageError || localNote?.status === 'error' ? () => { void offlineNotes.retry(); } : undefined}
                       isDirty={isNoteDirty}

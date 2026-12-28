@@ -3912,6 +3912,31 @@ export async function fetchRouteToStampFromPosition(
   } satisfies RouteToStampFromPositionData;
 }
 
+const PROFILE_VISIT_LIMIT = 250;
+
+async function collectorSinceYear(accessToken: string, userId: string, visits: Stamping[]) {
+  let candidates = visits;
+  if (visits.length >= PROFILE_VISIT_LIMIT) {
+    // The timeline only has the newest visits. Legacy entries use createdAt.
+    const owner = buildStringEqualsFilter('createdBy', userId);
+    const oldest = (field: 'visitedAt' | 'createdAt') =>
+      fetchCollection<Stamping>(accessToken, 'Stampings', {
+        select: ['ID', 'visitedAt', 'createdAt'],
+        filter: owner + (field === 'visitedAt' ? ' and visitedAt ne null' : ' and visitedAt eq null'),
+        orderBy: field + ' asc',
+        top: 1,
+      });
+    try {
+      candidates = (await Promise.all([oldest('visitedAt'), oldest('createdAt')])).flat();
+    } catch {
+      // A missing subtitle should not prevent loading the profile.
+      return null;
+    }
+  }
+  const times = candidates.map(visit => Date.parse(getVisitTimestamp(visit) ?? '')).filter(Number.isFinite);
+  return times.length ? new Date(Math.min(...times)).getFullYear() : null;
+}
+
 export async function fetchProfileOverview(
   accessToken: string,
   currentUserId?: string,
@@ -3938,7 +3963,7 @@ export async function fetchProfileOverview(
           select: ['ID', 'visitedAt', 'createdAt', 'stamp_ID'],
           filter: buildStringEqualsFilter('createdBy', resolvedCurrentUserId),
           orderBy: 'visitedAt desc,createdAt desc',
-          top: 250,
+          top: PROFILE_VISIT_LIMIT,
         })
       : Promise.resolve([] as Stamping[]),
     matchingFriends ? Promise.resolve([] as MyFriend[]) : fetchCollection<MyFriend>(accessToken, 'MyFriends', {
@@ -3956,7 +3981,7 @@ export async function fetchProfileOverview(
       const rightTime = getVisitTimestamp(right);
       return new Date(rightTime || 0).getTime() - new Date(leftTime || 0).getTime();
     });
-  const timelineVisits = sortedVisits.slice(0, 250).map((visit) => {
+  const timelineVisits = sortedVisits.slice(0, PROFILE_VISIT_LIMIT).map((visit) => {
     const stamp = visit.stamp_ID ? stampMap.get(visit.stamp_ID) : undefined;
     return {
       id: visit.ID,
@@ -3969,7 +3994,6 @@ export async function fetchProfileOverview(
   });
   const latestVisits = timelineVisits.slice(0, 3);
 
-  const earliestVisit = sortedVisits[sortedVisits.length - 1];
   const { visited: visitedCount, total: totalCount } = regularStampCounts(stamps);
   const { openCount, completionPercent } = progressFromCounts(visitedCount, totalCount);
   const mappedFriends = matchingFriends?.friends ?? await buildFriendProgress(accessToken, friends, totalCount);
@@ -3990,7 +4014,7 @@ export async function fetchProfileOverview(
     openCount,
     completionPercent,
     friendCount: mappedFriends.length,
-    collectorSinceYear: earliestVisit ? new Date(getVisitTimestamp(earliestVisit) || '').getFullYear() : null,
+    collectorSinceYear: await collectorSinceYear(accessToken, resolvedCurrentUserId, sortedVisits),
     latestVisits,
     stampings: timelineVisits,
     featuredFriend,
@@ -4064,7 +4088,7 @@ export async function fetchUserProfileOverview(
         select: ['ID', 'visitedAt', 'createdAt', 'createdBy', 'stamp_ID'],
         filter: buildStringEqualsFilter('createdBy', targetUserId),
         orderBy: 'visitedAt desc,createdAt desc',
-        top: 250,
+        top: PROFILE_VISIT_LIMIT,
       }),
       matchingFriends
         ? Promise.resolve([] as MyFriend[])
@@ -4151,7 +4175,7 @@ export async function fetchUserProfileOverview(
         new Date(getVisitTimestamp(right) || 0).getTime() -
         new Date(getVisitTimestamp(left) || 0).getTime()
     );
-  const stampings = sortedTargetStampings.slice(0, 250).map((visit) => {
+  const stampings = sortedTargetStampings.slice(0, PROFILE_VISIT_LIMIT).map((visit) => {
     const stamp = visit.stamp_ID ? stampMap.get(visit.stamp_ID) : undefined;
     return {
       id: visit.ID,
@@ -4183,7 +4207,6 @@ export async function fetchUserProfileOverview(
     fallbackLatestVisits
   );
 
-  const earliestVisit = sortedTargetStampings[sortedTargetStampings.length - 1];
   const mappedVisibleFriends = await buildFriendProgress(
     accessToken,
     visibleFriends.map((friend) => ({
@@ -4205,7 +4228,7 @@ export async function fetchUserProfileOverview(
     visitedCount: targetVisitedCount,
     completionPercent,
     sharedVisitedCount,
-    collectorSinceYear: earliestVisit ? new Date(getVisitTimestamp(earliestVisit) || '').getFullYear() : null,
+    collectorSinceYear: await collectorSinceYear(accessToken, targetUserId, sortedTargetStampings),
     latestVisits,
     stampings,
     friends: mappedVisibleFriends,

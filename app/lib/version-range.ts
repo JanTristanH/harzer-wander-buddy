@@ -54,6 +54,9 @@ function parseAlternative(text: string): Constraint[] | null {
     if (!match || !parts?.length) return null;
     const op = match[1] as Constraint['op'] | undefined;
     if (!op || op === '=') constraints.push(...partialRange(parts));
+    // A partial bound covers the whole release line, including its patches.
+    else if (parts.length < 3 && op === '<=') constraints.push({ op: '<', version: bump(parts) });
+    else if (parts.length < 3 && op === '>') constraints.push({ op: '>=', version: bump(parts) });
     else constraints.push({ op, version: pad(parts) });
   }
   return constraints;

@@ -1,3 +1,4 @@
+import { showMessage } from '@/lib/confirm-action';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { AdminNoticesPanel } from '@/components/admin-notices-panel';
 import { AdminSpecialStampsPanel } from '@/components/admin-special-stamps-panel';
@@ -6,7 +7,6 @@ import { Link, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   Text,
@@ -48,7 +48,7 @@ export default function AdminHomeScreen() {
   const handleServiceError = useCallback(
     async (error: unknown) => {
       if (isNetworkUnavailableError(error)) {
-        Alert.alert('Offline', error.message);
+        showMessage('Offline', error.message);
         return true;
       }
 
@@ -58,7 +58,7 @@ export default function AdminHomeScreen() {
       }
 
       if (error instanceof HttpStatusError && error.status === 403) {
-        Alert.alert('Keine Berechtigung', 'Nur Admins dürfen diese Backend-Jobs starten.');
+        showMessage('Keine Berechtigung', 'Nur Admins dürfen diese Backend-Jobs starten.');
         return true;
       }
 
@@ -81,7 +81,7 @@ export default function AdminHomeScreen() {
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Fehler beim Laden',
         error instanceof Error ? error.message : 'Fehlende Routen konnten nicht geladen werden.'
       );
@@ -100,12 +100,12 @@ export default function AdminHomeScreen() {
     }
 
     if (neighborCount === null) {
-      Alert.alert('Ungültiger Wert', 'Bitte eine positive Anzahl an Nachbarn eingeben.');
+      showMessage('Ungültiger Wert', 'Bitte eine positive Anzahl an Nachbarn eingeben.');
       return;
     }
 
     if (isOffline || !canPerformWrites) {
-      Alert.alert('Offline', 'Admin-Jobs sind nur online verfügbar.');
+      showMessage('Offline', 'Admin-Jobs sind nur online verfügbar.');
       return;
     }
 
@@ -113,7 +113,7 @@ export default function AdminHomeScreen() {
     try {
       const createdCount = await calculateTravelTimesNNearestNeighbors(accessToken, neighborCount);
       await refreshMissingCount();
-      Alert.alert(
+      showMessage(
         'Berechnung gestartet',
         `${createdCount} TravelTimes wurden für die ${neighborCount} nächsten Nachbarn berechnet.`
       );
@@ -122,7 +122,7 @@ export default function AdminHomeScreen() {
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Fehler bei der Routenberechnung',
         error instanceof Error ? error.message : 'Der Backend-Call ist fehlgeschlagen.'
       );
@@ -137,7 +137,7 @@ export default function AdminHomeScreen() {
     }
 
     if (isOffline || !canPerformWrites) {
-      Alert.alert('Offline', 'Admin-Jobs sind nur online verfügbar.');
+      showMessage('Offline', 'Admin-Jobs sind nur online verfügbar.');
       return;
     }
 
@@ -145,13 +145,13 @@ export default function AdminHomeScreen() {
     try {
       const responseMessage = await addElevationToAllTravelTimes(accessToken);
       await refreshMissingCount();
-      Alert.alert('Höhenmeter aktualisiert', responseMessage || 'Der Backend-Call wurde ausgeführt.');
+      showMessage('Höhenmeter aktualisiert', responseMessage || 'Der Backend-Call wurde ausgeführt.');
     } catch (error) {
       if (await handleServiceError(error)) {
         return;
       }
 
-      Alert.alert(
+      showMessage(
         'Fehler beim Elevation-Job',
         error instanceof Error ? error.message : 'Der Backend-Call ist fehlgeschlagen.'
       );
