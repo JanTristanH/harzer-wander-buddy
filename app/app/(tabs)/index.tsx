@@ -1,3 +1,5 @@
+import { haversineDistanceKm } from '@/lib/distance';
+import { GettingStarted } from '@/components/getting-started';
 import { useDuoTabs } from '@/hooks/use-duo-tabs';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { AppColors, Design, OnImage } from '@/constants/theme';
@@ -137,28 +139,6 @@ type ListEntry =
       stampItem: StampWithDistance;
     };
 
-
-function haversineDistanceKm(
-  from: { latitude: number; longitude: number },
-  to: { latitude?: number; longitude?: number }
-) {
-  if (typeof to.latitude !== 'number' || typeof to.longitude !== 'number') {
-    return null;
-  }
-
-  const toRad = (value: number) => (value * Math.PI) / 180;
-  const earthRadiusKm = 6371;
-  const deltaLat = toRad(to.latitude - from.latitude);
-  const deltaLng = toRad(to.longitude - from.longitude);
-  const a =
-    Math.sin(deltaLat / 2) * Math.sin(deltaLat / 2) +
-    Math.cos(toRad(from.latitude)) *
-      Math.cos(toRad(to.latitude)) *
-      Math.sin(deltaLng / 2) *
-      Math.sin(deltaLng / 2);
-
-  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
 
 function formatDistance(distanceKm: number | null) {
   if (distanceKm === null) {
@@ -1242,6 +1222,7 @@ export default function StampsScreen() {
     </View>
   );
 
+  const checklistOwner = isAuthenticated ? currentUserProfile?.id : 'guest';
   const renderIntro = useCallback(() => {
     const isAlbumComplete = hasReachedAllBadges(goalAlbum.data);
     const hasGoalCard = isAuthenticated && !goalParams.badgeGoal && (nextGoal || isAlbumComplete || goalAlbum.isLoading);
@@ -1298,9 +1279,14 @@ export default function StampsScreen() {
       </View>}
       {!selectionMode && celebrationCount > 0 ? <StampSelectionCelebration count={celebrationCount} onFinish={finishCelebration} /> : null}
       </View>
+      {Platform.OS === 'web' && checklistOwner && !selectionMode && !isCardHiddenBySearch &&
+        !isGroupActive && !goalParams.badgeGoal && backendFilter === 'validToday' ? (
+          <GettingStarted key={checklistOwner} owner={checklistOwner} stamps={stamps} onOpen={handleStampPress} />
+        ) : null}
     </View>
     );
   }, [
+    checklistOwner, isGroupActive, backendFilter, stamps, handleStampPress,
     colors,
     styles,
     selectionMode, isCardHiddenBySearch, celebrationCount, finishCelebration,
