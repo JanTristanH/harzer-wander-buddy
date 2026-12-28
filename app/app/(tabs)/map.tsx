@@ -1573,6 +1573,7 @@ export default function MapScreen() {
 
   const zoomBy = useCallback(
     (zoomDelta: number) => {
+      void triggerHaptic('mapControl');
       const map = mapRef.current;
       if (!map) {
         return;
@@ -1606,6 +1607,7 @@ export default function MapScreen() {
   );
 
   const handleLocateMePress = useCallback(async () => {
+    void triggerHaptic('mapControl');
     const coordinate = await locateMe();
     if (!coordinate) {
       Alert.alert('Standort nicht verfügbar', 'Prüfe deine Standortfreigabe in den Systemeinstellungen. Du kannst die Karte auch ohne Standort nutzen.');
