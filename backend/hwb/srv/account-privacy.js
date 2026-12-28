@@ -223,6 +223,13 @@ async function processAccountDeletions(deleteIdentity = deleteProviderIdentity, 
   return { processed, failed, remaining: Number(remaining?.total || 0) };
 }
 
+/** Supabase-Nutzer-ID des Kontos; `null` bei Alt-Konten ohne Supabase-Identität. */
+async function supabaseSubjectOf(tx, id) {
+  const link = await tx.run(cds.ql.SELECT.one.from('hwb.db.AuthIdentities').where({ internalId: id }));
+  const subject = link?.subject || (id.startsWith('supabase|') ? id.slice(9) : null);
+  return subject && require('./supabase-auth').UUID.test(subject) ? subject : null;
+}
+
 function registerAccountPrivacy(service) {
   service.before('*', async req => {
     if (!req.user?.id) return;
@@ -244,12 +251,25 @@ function registerAccountPrivacy(service) {
       console.error('[account-deletion] Rejected: check SUPABASE_URL, SUPABASE_SECRET_KEY and SUPABASE_ACCOUNT_DELETION_MODE.');
       return req.reject(503, 'Die Kontolöschung ist vorübergehend nicht verfügbar. Bitte versuche es später erneut.');
     }
+    // Sign in with Apple: Verknüpfung serverseitig aus Supabase bestimmen und das
+    // Apple-Token vor der Datenlöschung widerrufen. Der Code gilt nur einmal.
+    let apple = { status: 'none' };
+    if (externalIdentity) {
+      const supabaseUserId = await supabaseSubjectOf(cds.tx(req), req.user.id);
+      try {
+        apple = await require('./apple-token-revocation').revokeAppleBeforeDeletion({
+          supabaseUserId, code: req.data.appleAuthorizationCode });
+      } catch (error) {
+        return req.reject(error.status || 502, error.message);
+      }
+    }
     await eraseMyData(cds.tx(req), req.user.id, externalIdentity);
     require('./image-cache').invalidateImageCachesAfterCommit(req);
     const { clearExternalUserCaches } = require('./auth-utils');
     clearExternalUserCaches(req.user.id);
     runAfterCommit(req, 'account-deletion', () => processAccountDeletions());
-    return externalIdentity ? 'Deine App-Daten wurden gelöscht. Die Löschung des Anmeldekontos wird verarbeitet.' : 'Deine App-Daten wurden gelöscht.';
+    const result = externalIdentity ? 'Deine App-Daten wurden gelöscht. Die Löschung des Anmeldekontos wird verarbeitet.' : 'Deine App-Daten wurden gelöscht.';
+    return apple.status === 'manual' ? `${result} ${require('./apple-token-revocation').MANUAL_REVOCATION_HINT}` : result;
   });
 }
 

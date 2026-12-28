@@ -54,8 +54,8 @@ export DEVICE_ID="HIER-DIE-GERAETE-ID-EINSETZEN"
 export BUILD_DIR="$(mktemp -d)"
 npx expo prebuild --platform ios --no-install
 (cd ios && pod install)
-BUNDLE=de.kuestenbit.harzer-wander-buddy.listing
-sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = "de.kuestenbit.harzer-wander-buddy";/PRODUCT_BUNDLE_IDENTIFIER = "de.kuestenbit.harzer-wander-buddy.listing";/' ios/HarzerWanderbuddy.xcodeproj/project.pbxproj
+BUNDLE=de.nordpfadsolutions.harzerwanderbuddy.listing
+sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = "de.nordpfadsolutions.harzerwanderbuddy";/PRODUCT_BUNDLE_IDENTIFIER = "de.nordpfadsolutions.harzerwanderbuddy.listing";/' ios/HarzerWanderbuddy.xcodeproj/project.pbxproj
 plutil -replace CFBundleDisplayName -string "Buddy Listing" ios/HarzerWanderbuddy/Info.plist
 plutil -replace EXUpdatesEnabled -bool NO ios/HarzerWanderbuddy/Supporting/Expo.plist
 xcodebuild -workspace ios/HarzerWanderbuddy.xcworkspace \
