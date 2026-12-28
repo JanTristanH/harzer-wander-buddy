@@ -9,6 +9,11 @@ import StampsScreen from '@/app/(tabs)/index';
 
 const mockOfflineVisits = jest.fn();
 const mockHaptic = jest.fn();
+// The cards change on the UI thread, which the default mock never runs.
+jest.mock('react-native-worklets', () => {
+  const run = (work: (...args: unknown[]) => void, ...args: unknown[]) => work(...args);
+  return { ...jest.requireActual('react-native-worklets'), scheduleOnUI: run, scheduleOnRN: run };
+});
 jest.mock('@/lib/offline-visits', () => ({ useOfflineVisits: () => mockOfflineVisits() }));
 jest.mock('@/lib/haptics-preferences', () => ({ triggerHaptic: (kind: string) => mockHaptic(kind) }));
 
@@ -123,6 +128,9 @@ it('shows only missing goal stamps and allows resetting the goal filter',async (
 it('leads from the next badge goal to the badge album and the map', async () => {
   mockBadgeAlbum.mockReturnValue({ data: { entries: [{ id: 'goethe', name: 'Goethe im Harz', frame: 'goethe', required: [{ id: 'open', visited: false }, { id: 'visited', visited: true }], progress: [{ label: 'Pflichtstellen', current: 1, total: 2 }] }] } });
   await openScreen();
+  // The goal waits behind the progress card until it is brought to the front.
+  expect(screen.queryByTestId('next-goal-card')).toBeNull();
+  await fireEvent.press(screen.getByLabelText('Nächstes Sammelziel, Karte 2 von 2'));
   const goal = within(screen.getByTestId('next-goal-card'));
   expect(goal.getByText('Noch 1 Stempel')).toBeTruthy();
   // Former places replace the list, not the goal.
