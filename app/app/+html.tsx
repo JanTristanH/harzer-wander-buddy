@@ -15,7 +15,7 @@ const DARK_START_SCRIPT = `(function () {
   if (choice === 'light' || (choice !== 'dark' && !system.matches)) return;
   page.dataset.darkStart = '';
   function show() { delete page.dataset.darkStart; }
-  system.addEventListener('change', show, { once: true });
+  if (choice !== 'dark') system.addEventListener('change', show, { once: true });
   setTimeout(show, 5000);
 })();`;
 
