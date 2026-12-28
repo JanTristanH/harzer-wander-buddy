@@ -25,6 +25,13 @@
 * **app:** Stempeldetails und Gruppenstempel schneller anzeigen ([#553](https://github.com/JanTristanH/harzer-wander-buddy/issues/553)) ([9646c95](https://github.com/JanTristanH/harzer-wander-buddy/commit/9646c959ca1642b006752a4c2a26ef00f27b56d4))
 * **cap:** Angemeldete Anfragen mit weniger Datenbankwegen beantworten ([#548](https://github.com/JanTristanH/harzer-wander-buddy/issues/548)) ([5a8d5b4](https://github.com/JanTristanH/harzer-wander-buddy/commit/5a8d5b4af4f0f63d8f4eafde5b71b89ffe3da2ac))
 
+
+### Nachträge
+
+* **app:** Stempel in jedem Heft über eine Nummernübersicht nachtragen ([#587](https://github.com/JanTristanH/harzer-wander-buddy/issues/587)) ([95d6832](https://github.com/JanTristanH/harzer-wander-buddy/commit/95d6832c7d651ab46b4048c8e38e92b04119f62f))
+
+<!-- release-refresh: 87c4e0688138867f16108847d6fdd86e68cd1056 -->
+
 ## [3.9.1](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.9.0...cap-v3.9.1) (2026-12-27)
 
 

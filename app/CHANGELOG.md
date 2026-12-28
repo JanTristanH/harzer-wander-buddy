@@ -33,6 +33,16 @@
 * **app:** Stempeldetails und Gruppenstempel schneller anzeigen ([#553](https://github.com/JanTristanH/harzer-wander-buddy/issues/553)) ([9646c95](https://github.com/JanTristanH/harzer-wander-buddy/commit/9646c959ca1642b006752a4c2a26ef00f27b56d4))
 * **app:** Touren schneller für die Offline-Nutzung laden ([#551](https://github.com/JanTristanH/harzer-wander-buddy/issues/551)) ([07bfac9](https://github.com/JanTristanH/harzer-wander-buddy/commit/07bfac98105751f86a42f4edb5c5cbcdb580964d))
 
+
+### Nachträge
+
+* **app:** Karte im dunklen Design dunkel anzeigen ([#586](https://github.com/JanTristanH/harzer-wander-buddy/issues/586)) ([cb8c996](https://github.com/JanTristanH/harzer-wander-buddy/commit/cb8c99655dd5c4a5ad028e593719daf984771a98))
+* **app:** Stempel in jedem Heft über eine Nummernübersicht nachtragen ([#587](https://github.com/JanTristanH/harzer-wander-buddy/issues/587)) ([95d6832](https://github.com/JanTristanH/harzer-wander-buddy/commit/95d6832c7d651ab46b4048c8e38e92b04119f62f))
+* **app:** Im Heftscan mehrere Fotos nacheinander aufnehmen ([#583](https://github.com/JanTristanH/harzer-wander-buddy/issues/583)) ([6697623](https://github.com/JanTristanH/harzer-wander-buddy/commit/6697623e5c56d49669df41aacf1f9cd7a98dde3a))
+* **app:** Android-Navigationsleiste an das Design anpassen und Beispielrunde bei großer Schrift lesbar halten ([#590](https://github.com/JanTristanH/harzer-wander-buddy/issues/590)) ([87c4e06](https://github.com/JanTristanH/harzer-wander-buddy/commit/87c4e0688138867f16108847d6fdd86e68cd1056))
+
+<!-- release-refresh: 87c4e0688138867f16108847d6fdd86e68cd1056 -->
+
 ## [2.11.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.10.0...app-v2.11.0) (2026-12-27)
 
 
