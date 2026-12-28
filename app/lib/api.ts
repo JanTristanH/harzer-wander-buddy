@@ -1,5 +1,6 @@
 import { randomUUID } from 'expo-crypto';
-import { isSpecialStamp, regularStampCounts } from '@/lib/stamp-catalog';
+import { regularStampCounts } from '@/lib/stamp-catalog';
+import { comparisonProgress, computeCompletionPercent, progressFromCounts } from '@/lib/stamp-progress';
 import { normalizeRoleTokens } from '@/lib/admin-access';
 import type { AppAnnouncement, AppAnnouncementInput } from '@/lib/app-announcement';
 import type { AppUpdatePrompt, AppUpdatePromptInput } from '@/lib/app-update-prompt';
@@ -1593,14 +1594,6 @@ function normalizePlaceSearchResultRow(value: unknown): PlaceSearchResult | null
   } satisfies PlaceSearchResult;
 }
 
-function computeCompletionPercent(visitedCount: number, totalCount: number) {
-  if (totalCount <= 0) {
-    return 0;
-  }
-
-  return Math.max(0, Math.min(100, Math.round((visitedCount / totalCount) * 100)));
-}
-
 function normalizeOptionalTotalCount(totalCount?: number | null) {
   return typeof totalCount === 'number' && Number.isFinite(totalCount) && totalCount > 0 ? totalCount : null;
 }
@@ -1690,7 +1683,7 @@ async function fetchUsersProgressFromAction(
 
 async function fetchSingleUserProgress(accessToken: string, userId: string, totalCount: number) {
   const stampboxes = await fetchComparisonStampboxes(accessToken, [userId]);
-  const visitedCount = new Set(stampboxes.filter((stamp) => !isSpecialStamp(stamp) && Number(stamp.totalGroupStampings || 0) > 0).map(stamp => Number(stamp.number))).size;
+  const visitedCount = regularStampCounts(stampboxes.filter(stamp => Number(stamp.totalGroupStampings || 0) > 0)).total;
 
   return {
     visitedCount,
@@ -3919,6 +3912,31 @@ export async function fetchRouteToStampFromPosition(
   } satisfies RouteToStampFromPositionData;
 }
 
+const PROFILE_VISIT_LIMIT = 250;
+
+async function collectorSinceYear(accessToken: string, userId: string, visits: Stamping[]) {
+  let candidates = visits;
+  if (visits.length >= PROFILE_VISIT_LIMIT) {
+    // The timeline only has the newest visits. Legacy entries use createdAt.
+    const owner = buildStringEqualsFilter('createdBy', userId);
+    const oldest = (field: 'visitedAt' | 'createdAt') =>
+      fetchCollection<Stamping>(accessToken, 'Stampings', {
+        select: ['ID', 'visitedAt', 'createdAt'],
+        filter: owner + (field === 'visitedAt' ? ' and visitedAt ne null' : ' and visitedAt eq null'),
+        orderBy: field + ' asc',
+        top: 1,
+      });
+    try {
+      candidates = (await Promise.all([oldest('visitedAt'), oldest('createdAt')])).flat();
+    } catch {
+      // A missing subtitle should not prevent loading the profile.
+      return null;
+    }
+  }
+  const times = candidates.map(visit => Date.parse(getVisitTimestamp(visit) ?? '')).filter(Number.isFinite);
+  return times.length ? new Date(Math.min(...times)).getFullYear() : null;
+}
+
 export async function fetchProfileOverview(
   accessToken: string,
   currentUserId?: string,
@@ -3945,7 +3963,7 @@ export async function fetchProfileOverview(
           select: ['ID', 'visitedAt', 'createdAt', 'stamp_ID'],
           filter: buildStringEqualsFilter('createdBy', resolvedCurrentUserId),
           orderBy: 'visitedAt desc,createdAt desc',
-          top: 250,
+          top: PROFILE_VISIT_LIMIT,
         })
       : Promise.resolve([] as Stamping[]),
     matchingFriends ? Promise.resolve([] as MyFriend[]) : fetchCollection<MyFriend>(accessToken, 'MyFriends', {
@@ -3963,7 +3981,7 @@ export async function fetchProfileOverview(
       const rightTime = getVisitTimestamp(right);
       return new Date(rightTime || 0).getTime() - new Date(leftTime || 0).getTime();
     });
-  const timelineVisits = sortedVisits.slice(0, 250).map((visit) => {
+  const timelineVisits = sortedVisits.slice(0, PROFILE_VISIT_LIMIT).map((visit) => {
     const stamp = visit.stamp_ID ? stampMap.get(visit.stamp_ID) : undefined;
     return {
       id: visit.ID,
@@ -3976,10 +3994,8 @@ export async function fetchProfileOverview(
   });
   const latestVisits = timelineVisits.slice(0, 3);
 
-  const earliestVisit = sortedVisits[sortedVisits.length - 1];
   const { visited: visitedCount, total: totalCount } = regularStampCounts(stamps);
-  const openCount = Math.max(0, totalCount - visitedCount);
-  const completionPercent = totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
+  const { openCount, completionPercent } = progressFromCounts(visitedCount, totalCount);
   const mappedFriends = matchingFriends?.friends ?? await buildFriendProgress(accessToken, friends, totalCount);
   const featuredFriend = mappedFriends[0]
     ? {
@@ -3998,7 +4014,7 @@ export async function fetchProfileOverview(
     openCount,
     completionPercent,
     friendCount: mappedFriends.length,
-    collectorSinceYear: earliestVisit ? new Date(getVisitTimestamp(earliestVisit) || '').getFullYear() : null,
+    collectorSinceYear: await collectorSinceYear(accessToken, resolvedCurrentUserId, sortedVisits),
     latestVisits,
     stampings: timelineVisits,
     featuredFriend,
@@ -4072,7 +4088,7 @@ export async function fetchUserProfileOverview(
         select: ['ID', 'visitedAt', 'createdAt', 'createdBy', 'stamp_ID'],
         filter: buildStringEqualsFilter('createdBy', targetUserId),
         orderBy: 'visitedAt desc,createdAt desc',
-        top: 250,
+        top: PROFILE_VISIT_LIMIT,
       }),
       matchingFriends
         ? Promise.resolve([] as MyFriend[])
@@ -4145,12 +4161,13 @@ export async function fetchUserProfileOverview(
   }
 
   const stampMap = new Map(stamps.map((stamp) => [stamp.ID, stamp]));
-  const regularStamps = stamps.filter(stamp => !isSpecialStamp(stamp));
-  const targetVisitedCount = new Set(regularStamps
-    .filter(stamp => stampContainsUser(stamp, targetUser)).map(stamp => Number(stamp.number))).size;
-  const sharedVisitedCount = new Set(regularStamps
-    .filter(stamp => stamp.hasVisited && stampContainsUser(stamp, targetUser)).map(stamp => Number(stamp.number))).size;
-  const totalCount = regularStampCounts(stamps).total;
+  const stampComparisons = stamps.map((stamp) => ({
+    stamp,
+    meVisited: !!stamp.hasVisited,
+    userVisited: stampContainsUser(stamp, targetUser),
+  }));
+  const { visitedCount: targetVisitedCount, sharedVisitedCount, totalCount, completionPercent, stampBuckets } =
+    comparisonProgress(stampComparisons);
   const sortedTargetStampings = targetStampings
     .slice()
     .sort(
@@ -4158,7 +4175,7 @@ export async function fetchUserProfileOverview(
         new Date(getVisitTimestamp(right) || 0).getTime() -
         new Date(getVisitTimestamp(left) || 0).getTime()
     );
-  const stampings = sortedTargetStampings.slice(0, 250).map((visit) => {
+  const stampings = sortedTargetStampings.slice(0, PROFILE_VISIT_LIMIT).map((visit) => {
     const stamp = visit.stamp_ID ? stampMap.get(visit.stamp_ID) : undefined;
     return {
       id: visit.ID,
@@ -4190,7 +4207,6 @@ export async function fetchUserProfileOverview(
     fallbackLatestVisits
   );
 
-  const earliestVisit = sortedTargetStampings[sortedTargetStampings.length - 1];
   const mappedVisibleFriends = await buildFriendProgress(
     accessToken,
     visibleFriends.map((friend) => ({
@@ -4200,11 +4216,6 @@ export async function fetchUserProfileOverview(
     })),
     totalCount
   );
-  const stampComparisons = stamps.map((stamp) => ({
-    stamp,
-    meVisited: !!stamp.hasVisited,
-    userVisited: stampContainsUser(stamp, targetUser),
-  }));
 
   return {
     userId: targetUser.ID,
@@ -4215,9 +4226,9 @@ export async function fetchUserProfileOverview(
     pendingRequestId,
     isAllowedToStampForMe,
     visitedCount: targetVisitedCount,
-    completionPercent: totalCount > 0 ? Math.round((targetVisitedCount / totalCount) * 100) : 0,
+    completionPercent,
     sharedVisitedCount,
-    collectorSinceYear: earliestVisit ? new Date(getVisitTimestamp(earliestVisit) || '').getFullYear() : null,
+    collectorSinceYear: await collectorSinceYear(accessToken, targetUserId, sortedTargetStampings),
     latestVisits,
     stampings,
     friends: mappedVisibleFriends,
@@ -4233,12 +4244,7 @@ export async function fetchUserProfileOverview(
         value: `${sharedVisitedCount} zusammen`,
       },
     ],
-    stampBuckets: {
-      shared: stampComparisons.filter((item) => item.meVisited && item.userVisited).length,
-      friendOnly: stampComparisons.filter((item) => !item.meVisited && item.userVisited).length,
-      meOnly: stampComparisons.filter((item) => item.meVisited && !item.userVisited).length,
-      neither: stampComparisons.filter((item) => !item.meVisited && !item.userVisited).length,
-    },
+    stampBuckets,
     stampComparisons,
   } satisfies UserProfileOverviewData;
 }

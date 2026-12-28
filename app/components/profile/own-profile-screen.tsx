@@ -1,8 +1,9 @@
+import { showMessage } from '@/lib/confirm-action';
 import { BookletScanner } from '@/components/booklet-scanner';
 import { useIsFocused, useScrollToTop } from 'expo-router/react-navigation';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
-import { Alert, Platform, View, type ScrollViewInstance } from 'react-native';
+import { Platform, View, type ScrollViewInstance } from 'react-native';
 
 import { LegalLinks } from '@/components/legal-links';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
@@ -25,6 +26,7 @@ import {
 import { OFFLINE_REFRESH_MESSAGE } from '@/lib/offline-write';
 import { buildTimelinePreview } from '@/lib/profile-timeline';
 import { usePendingNoticeBadge, useProfileOverviewQuery, useStampBookletsQuery } from '@/lib/queries';
+import { stampListCounts } from '@/lib/stamp-progress';
 
 type StampFilter = 'visited' | 'missing' | 'all';
 type ProfileClaims = {
@@ -98,6 +100,8 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
       matchingCurrentUserProfile?.name || data.name || claims?.name || claims?.sub || 'Profil';
     const profilePicture = matchingCurrentUserProfile?.picture || data.picture || claims?.picture;
 
+    // Filter labels count list rows, including specials. The header tracks regular progress.
+    const counts = stampListCounts(data.stamps);
     const filteredStamps = data.stamps.filter((stamp) => {
       if (activeStampFilter === 'visited') {
         return !!stamp.hasVisited;
@@ -109,7 +113,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
 
       return true;
     });
-    const isVisitedEmptyState = activeStampFilter === 'visited' && data.visitedCount === 0;
+    const isVisitedEmptyState = activeStampFilter === 'visited' && counts.visited === 0;
     const timelinePreview = buildTimelinePreview(data.stampings);
     const timelineTargetUserId = claims?.sub || 'self';
     const bookletsButton = {
@@ -157,9 +161,9 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
         emptyText: 'Noch keine Freunde.',
       },
       stampChips: [
-        { key: 'visited', label: `Besucht: ${data.visitedCount}`, tone: 'success' },
-        { key: 'missing', label: `Unbesucht: ${data.openCount}`, tone: 'rose' },
-        { key: 'all', label: `Alle: ${data.totalCount}`, tone: 'sand' },
+        { key: 'visited', label: `Besucht: ${counts.visited}`, tone: 'success' },
+        { key: 'missing', label: `Unbesucht: ${counts.missing}`, tone: 'rose' },
+        { key: 'all', label: `Alle: ${counts.all}`, tone: 'sand' },
       ],
       activeStampChip: activeStampFilter,
       onSelectStampChip: (key) => setActiveStampFilter(key as StampFilter),
@@ -174,7 +178,7 @@ export default function OwnProfileScreen({ showBack = false }: { showBack?: bool
           setIsPullRefreshing(true);
           try {
             if (isOffline) {
-              Alert.alert('Offline', OFFLINE_REFRESH_MESSAGE);
+              showMessage('Offline', OFFLINE_REFRESH_MESSAGE);
               return;
             }
             await refetch();

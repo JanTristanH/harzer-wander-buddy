@@ -1,6 +1,7 @@
+import { showMessage } from '@/lib/confirm-action';
 import { privateStorage } from '@/lib/private-storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState } from 'react-native';
+import { AppState } from 'react-native';
 
 import {
   HttpStatusError,
@@ -142,7 +143,7 @@ export function usePendingProfile(auth: AuthContextValue): AuthContextValue {
         .filter(([key, value]) => sent[key as keyof PendingProfile] !== value)));
       if (refused.length && isCurrent()) {
         const what = refused.join(' und ');
-        Alert.alert('Bitte Profil anpassen', `${what[0].toUpperCase()}${what.slice(1)} ${refused.length > 1 ? 'wurden' : 'wurde'} nicht angenommen. Bitte ändere das im Profil. Alles andere ist gespeichert.`);
+        showMessage('Bitte Profil anpassen', `${what[0].toUpperCase()}${what.slice(1)} ${refused.length > 1 ? 'wurden' : 'wurde'} nicht angenommen. Bitte ändere das im Profil. Alles andere ist gespeichert.`);
       }
     } catch {
       // Everything stays on the device; the next attempt follows with the timer or connection.

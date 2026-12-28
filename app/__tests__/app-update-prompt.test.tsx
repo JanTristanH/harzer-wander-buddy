@@ -137,3 +137,11 @@ test('offline starts, stale data, web and failed checks never block the app', as
   await render(<AppUpdatePromptHost />);
   expect(screen.queryByText('Update nötig')).toBeNull();
 });
+
+it('compares partial update bounds as complete release lines', () => {
+  expect(matchesVersionRange('<=2.10.x', '2.10.3')).toBe(true);
+  expect(matchesVersionRange('>2.10.x', '2.10.3')).toBe(false);
+  expect(matchesVersionRange('>2.10', '2.11.0')).toBe(true);
+  expect(matchesVersionRange('<=2', '2.11.0')).toBe(true);
+  expect(matchesVersionRange('<=2.10.0', '2.10.3')).toBe(false);
+});

@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { useMemo, useRef } from 'react';
-import { regularStampCounts } from '@/lib/stamp-catalog';
+import { stampProgress } from '@/lib/stamp-progress';
 import {
   hashKey,
   keepPreviousData,
@@ -648,9 +648,7 @@ function getCachedSelfProfileOverview(
   }
 
   const stamps = stampsOverview?.stamps ?? [];
-  const { visited: visitedCount, total: totalCount } = regularStampCounts(stamps);
-  const openCount = Math.max(0, totalCount - visitedCount);
-  const completionPercent = totalCount > 0 ? Math.round((visitedCount / totalCount) * 100) : 0;
+  const { visitedCount, totalCount, openCount, completionPercent } = stampProgress(stamps);
 
   return {
     name: matchingCurrentUserProfile?.name || claims?.name || claims?.sub || 'Profil',

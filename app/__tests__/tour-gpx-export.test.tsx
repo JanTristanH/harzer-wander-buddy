@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { TourGpxExport } from '@/components/tour-gpx-export';
 import { shareGpx } from '@/lib/share-gpx';
@@ -25,4 +25,21 @@ test.each([['Verbundene Route', 1], ['Einzelne Etappen', 2]])('exports the chose
   await fireEvent.press(view.getByLabelText(String(label)));
   await waitFor(() => expect(onExported).toHaveBeenCalledTimes(1));
   expect((shareGpx as jest.Mock).mock.calls[0][1].match(/<trk>/g)).toHaveLength(Number(tracks));
+});
+
+test('web reports a failed GPX export in the browser', async () => {
+  const view = await render(<TourGpxExport name="Harz" path={[]} />);
+  await fireEvent.press(view.getByLabelText('Tour als GPX exportieren'));
+  const platform = Platform.OS;
+  const previous = window.alert;
+  try {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
+    window.alert = jest.fn();
+    await fireEvent.press(view.getByLabelText('Verbundene Route'));
+    expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('GPX-Export nicht möglich'));
+    expect(shareGpx).not.toHaveBeenCalled();
+  } finally {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: platform });
+    window.alert = previous;
+  }
 });
