@@ -1,4 +1,5 @@
 import React from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert, Image, BackHandler, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -183,6 +184,21 @@ test.each([
   await renderOnboarding();
   expect(await screen.findByRole('header', { name: 'Deine erste Stempelrunde im Harz' })).toBeTruthy();
   expect(screen.queryByText('Deine Anmeldung hat geklappt.')).toBeNull();
+});
+
+test.each([
+  ['guests', false, false],
+  ['new accounts', true, false],
+  ['returning accounts', true, true],
+])('offers the design on the first step to %s and keeps the default when skipped', async (_label, isAuthenticated, hasCompletedOnboarding) => {
+  mockAuth.isAuthenticated = isAuthenticated;
+  mockAuth.hasCompletedOnboarding = hasCompletedOnboarding;
+  await renderOnboarding();
+  expect(await screen.findByRole('radio', { name: 'Wie das Gerät' })).toBeChecked();
+  expect(screen.getAllByRole('radio')).toHaveLength(3);
+  await reachPlanStep();
+  expect(screen.queryAllByRole('radio')).toHaveLength(0);
+  expect(await AsyncStorage.getItem('@hwb:appearance')).toBeNull();
 });
 
 test('none explicitly removes a provider picture without uploading', async () => {

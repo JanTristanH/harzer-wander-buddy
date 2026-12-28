@@ -19,12 +19,9 @@ function App() {
 }
 const color = () => StyleSheet.flatten(screen.getByText('Text').props.style).color;
 
-test('stays light in the dark system design until someone chooses otherwise', async () => {
+test('follows the system design until someone chooses otherwise', async () => {
   mockSystem = 'dark';
   await render(<App />);
-  expect(color()).toBe(Themes.light.buddy.body);
-
-  await act(() => setAppearancePreference('system'));
   expect(color()).toBe(Themes.dark.buddy.body);
   await act(() => setAppearancePreference('light'));
   expect(color()).toBe(Themes.light.buddy.body);
