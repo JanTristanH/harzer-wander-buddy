@@ -2454,7 +2454,7 @@ export default function MapScreen() {
         toolbarEnabled={false}>
         {mapMarkers}
       </MapView>
-      <MapStatusBarScrim />
+      <MapStatusBarScrim mapView={mapView} />
 
       <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.overlayUiLayer, duoTabs && { left: insets.left, right: insets.right }]}>
         <View

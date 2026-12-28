@@ -6,6 +6,9 @@ import type { MapStyleElement } from 'react-native-maps';
  *
  * The legacy Android renderer has no dark map of its own, but it applies such a style. It needs
  * neither a Map ID nor a cloud project and works on the standard map only.
+ *
+ * The last block is ours: Google's version is made for cities and hides paths, streams and
+ * summits in the forest.
  */
 export const GOOGLE_NIGHT_MAP_STYLE: MapStyleElement[] = [
   { featureType: 'all', elementType: 'geometry', stylers: [{ color: '#242f3e' }] },
@@ -29,6 +32,17 @@ export const GOOGLE_NIGHT_MAP_STYLE: MapStyleElement[] = [
   { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#17263c' }] },
   { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#515c6d' }] },
   { featureType: 'water', elementType: 'labels.text.stroke', stylers: [{ lightness: -20 }] },
+
+  { featureType: 'administrative', elementType: 'labels.text.fill', stylers: [{ color: '#b3a68f' }] },
+  { featureType: 'administrative.locality', elementType: 'labels.text.fill', stylers: [{ color: '#e0ac80' }] },
+  { featureType: 'landscape.natural', elementType: 'geometry', stylers: [{ color: '#263a3b' }] },
+  { featureType: 'landscape.natural', elementType: 'labels.text.fill', stylers: [{ color: '#9ccbaa' }] },
+  { featureType: 'poi.park', elementType: 'labels.text.fill', stylers: [{ color: '#9ccbaa' }] },
+  { featureType: 'road.arterial', elementType: 'geometry.fill', stylers: [{ color: '#6b7688' }] },
+  { featureType: 'road.local', elementType: 'geometry.fill', stylers: [{ color: '#9aa3b2' }] },
+  { featureType: 'transit.line', elementType: 'geometry', stylers: [{ color: '#5b6577' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#2f5a80' }] },
+  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#9dc0e2' }] },
 ];
 
 /** react-native-maps ignores a removed style; only an empty one brings the light map back. */
