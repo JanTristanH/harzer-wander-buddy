@@ -117,7 +117,7 @@ Im angemeldeten Onboarding liegt die Primäraktion durchgehend im unteren Aktion
 
 Vor der Anmeldung ist „Anmelden“ die aktive Primäraktion; „Los geht’s“ ist gesperrt. Nach der Anmeldung entfällt die Anmeldekarte.
 
-**Anmeldeoptionen:** Google und Apple stehen als gleichwertige Gruppe zusammen (`ProviderButtons`): gleiche Höhe, gleicher Radius und gleiche Schriftgröße, weiß in beiden Designs. Apple nutzt immer den Systembutton. Ein „oder“ (`OrDivider`) trennt den Weg per E-Mail ab; nur er trägt den Primärbutton. „Ich habe schon ein Konto“ ist eine Textaktion.
+**Anmeldeoptionen:** Google und Apple stehen als gleichwertige Gruppe zusammen (`ProviderButtons`): gleiche Höhe, gleicher Radius und gleiche Schriftgröße, weiß in beiden Designs. Apple nutzt immer den Systembutton. Ein „oder“ (`OrDivider`) trennt den Weg per E-Mail ab; nur er trägt den Primärbutton. Radius 16, weil das System den Apple-Knopf bei größerem Radius kleiner zeichnet. „Ich habe schon ein Konto“ ist eine Textaktion.
 
 - Standardbutton: mindestens 52 hoch, 18 horizontaler Innenabstand, Radius 18.
 - Hauptbutton unten: mindestens 58 hoch, volle Inhaltsbreite, Radius 22.
