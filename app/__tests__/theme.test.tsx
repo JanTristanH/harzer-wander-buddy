@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react-native';
 import { StyleSheet, Text } from 'react-native';
 
 import { DarkFill, DarkInk } from '@/constants/dark-colors';
-import { Themes, type Theme } from '@/constants/theme';
+import { OnImage, Themes, type Theme } from '@/constants/theme';
 import { ThemeContext, themedStyles, useChosenTheme } from '@/hooks/use-theme';
 import { setAppearancePreference } from '@/lib/appearance-preference';
 
@@ -65,6 +65,7 @@ test.each<[string, (theme: Theme) => [string[], string[]]]>([
     [app.text, app.textSecondary, app.textMuted, app.primary, app.primaryStrong, app.warning],
     [app.background, app.surface, app.subtle, app.actionSurface, app.discoverySurface],
   ]],
+  ['route order badge', ({ buddy }) => [[OnImage], [buddy.routeOrder]]],
   ['app buttons', ({ app }) => [[app.onPrimary, app.background], [app.primary]]],
 ])('dark %s is readable', (_name, pick) => {
   const [fronts, backs] = pick(Themes.dark);
@@ -74,9 +75,27 @@ test.each<[string, (theme: Theme) => [string[], string[]]]>([
   }
 });
 
+// WCAG 1.4.11: input borders and switches need 3:1.
+test('dark input borders and switches stand out', () => {
+  const { app, buddy, fill, inputLine } = Themes.dark;
+  const pairs: [string, string][] = [
+    ...[buddy.input, app.background, app.surface, buddy.dialog, fill('#e9e2d6')].map((back): [string, string] => [inputLine('#d7dfd3'), back]),
+    // Track of ThemeSwitch against its thumb and the card, then the switches in the map filter.
+    ...[buddy.inputBorderStrong, buddy.switchOn].flatMap((track) =>
+      [OnImage, app.surface, buddy.dialog, fill('#e9e2d6')].map((other): [string, string] => [other, track])),
+    [app.surface, fill('#d5ddd4')], [fill('#d5ddd4'), buddy.dialog],
+  ];
+  expect(pairs.filter(([front, back]) => contrast(front, rgb(back)) < 3)).toEqual([]);
+});
+
+test('the nearby hint in the photo viewer is readable', () => {
+  // rgba(227, 239, 252, 0.98) over the dark viewer.
+  expect(contrast(Themes.dark.buddy.routeOrder, rgb('#e3effcfa', rgb('#0f1310')))).toBeGreaterThanOrEqual(4.5);
+});
+
 test('every dark counterpart of a text color is readable on cards or on action buttons', () => {
-  // Light tracks and hands of the time dial, not text.
-  const drawings = ['#a4b5a0', '#c7d2c3'];
+  // Tick marks of the time dial, not text.
+  const drawings = ['#a4b5a0'];
   const card = rgb(DarkFill['#ffffff']);
   const action = rgb(DarkFill['#2e6b4b']);
   const unreadable = Object.entries(DarkInk).filter(([light, dark]) => !drawings.includes(light)

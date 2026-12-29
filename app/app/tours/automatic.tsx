@@ -16,7 +16,6 @@ import {
   Pressable,
   Animated,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -54,6 +53,7 @@ import { DISTANCE_STEPS_KM, formatDistanceStep, formatStampStep, STAMP_STEPS } f
 import { validateTimeBudget } from '@/lib/tour-automation';
 import { useTourSuggestions } from '@/lib/tour-suggestions';
 import { BackButton, BuddyBackdrop } from '@/components/page-shell';
+import { ThemeSwitch } from '@/components/ui/theme-switch';
 
 type Coordinate = { latitude: number; longitude: number };
 type Start = Coordinate & { name: string };
@@ -496,7 +496,7 @@ export default function AutomaticTourScreen() {
                     onFocus={openParking}
                     style={[
                       styles.input,
-                      { borderColor: planner.border, color: planner.text },
+                      { borderColor: planner.inputBorder, color: planner.text },
                     ]}
                   />
                   {parking.length && showParking ? (
@@ -652,7 +652,7 @@ export default function AutomaticTourScreen() {
                         Die Fahrten zählen zu deiner Zeit.
                       </Text>
                     </View>
-                    <Switch
+                    <ThemeSwitch
                       accessibilityLabel="Fahrten zwischen Parkplätzen erlauben"
                       accessibilityHint="Die Fahrten zählen zu deiner Zeit."
                       value={allowDrive}

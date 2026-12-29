@@ -27,7 +27,7 @@ export const DarkInk = {
   '#824616': amber, '#b56928': amber,
   '#2f7dd7': blue, '#3a4f84': blue,
   '#4c3769': purple, '#5b3285': purple, '#5f5469': purple, '#695479': purple, '#7851a9': purple,
-  '#a4b5a0': '#5d6b5f', '#c7d2c3': '#46524a',
+  '#a4b5a0': '#5d6b5f',
   '#11100d': text, '#183d2b': text, '#20291f': text, '#21382b': text, '#244c36': text, '#263127': text,
   '#2f3f2f': text, '#354535': soft, '#365444': soft, '#36503c': soft, '#374337': soft, '#3d4a3d': soft,
   '#496850': muted, '#4a574a': muted, '#4d5d4d': muted, '#4d604f': muted, '#4f5a49': muted, '#525c55': muted, '#526452': muted,
@@ -53,6 +53,7 @@ const redTint = '#472d28';
 const blueTint = '#26364a';
 const purpleTint = '#352d45';
 const inactive = '#363e37';
+const strong = '#76897a';
 
 /** Surfaces. */
 export const DarkFill = {
@@ -86,14 +87,13 @@ export const DarkFill = {
   'rgba(233, 226, 214, 0.86)': 'rgba(59, 58, 48, 0.86)',
   '#fff6ea': amberTint, '#f8ebe8': redTint, '#fbe9e4': redTint, '#c1a093': '#5e4238', '#caa99b': '#5e4238',
   '#f0eaf7': purpleTint, '#cad6e3': blueTint,
-  '#963829': red, '#e7e2d8': '#303830', '#dce1d4': '#465048', '#d5ddd4': '#465048', '#d8ded6': '#465048', '#c7d2c3': '#56655a',
+  '#963829': red, '#e7e2d8': '#303830', '#dce1d4': '#465048', '#d5ddd4': strong, '#d8ded6': '#465048', '#c7d2c3': '#56655a',
   '#b8c7bb': inactive, '#6f8c79': '#4f6f59',
   '#315b43': green, '#397b52': green, '#41664a': green, 'rgba(46, 107, 75, 0.2)': 'rgba(140, 197, 155, 0.22)',
   '#fffef9': surface, '#e8efdf': greenTint, '#dee8d6': greenSelected, '#f3d9b6': '#5c4a2c',
 } as const;
 
 const soften = '#3a443c';
-const strong = '#76897a';
 const amberLine = '#6b5c3c';
 
 /** Borders and dividers. */

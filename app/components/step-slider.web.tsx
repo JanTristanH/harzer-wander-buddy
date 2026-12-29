@@ -89,7 +89,7 @@ export function StepSlider({ label, value, values, format, onChange, testID }: S
           onBlur={() => setFocusVisible(false)}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, opacity: 0, pointerEvents: 'none' }}
         />
-        <div style={{ ...track, right: 0, backgroundColor: planner.border }} />
+        <div style={{ ...track, right: 0, backgroundColor: planner.inputBorder }} />
         <div style={{ ...track, width: centre, backgroundColor: planner.button }} />
         <div
           style={{

@@ -15,7 +15,6 @@ import {
   RefreshControl,
   ScrollView,
   type StyleProp,
-  Switch,
   Text,
   View,
   type ScrollViewInstance,
@@ -41,6 +40,7 @@ import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
 import { StampBookletCard } from '@/components/stamp-booklet-card';
 import { StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { StampImage } from '@/components/stamp-image';
+import { ThemeSwitch } from '@/components/ui/theme-switch';
 import { useAuth } from '@/lib/auth';
 import type { HapticStrength } from '@/lib/haptics-preferences';
 import { buildAuthenticatedImageSource } from '@/lib/images';
@@ -742,7 +742,7 @@ export function ProfileView({
                         {actionCard.value ? 'Aktiv' : 'Inaktiv'}
                       </Text>
                     </View>
-                    <Switch
+                    <ThemeSwitch
                       disabled={actionCard.busy}
                       onValueChange={actionCard.onToggle}
                       thumbColor="#f5f3ee"

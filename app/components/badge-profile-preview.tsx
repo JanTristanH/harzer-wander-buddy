@@ -190,7 +190,7 @@ const useS = themedStyles((colors) => ({
     flex: 1,
     padding: 5,
     borderBottomWidth: 1,
-    borderBottomColor: colors.line('#e2e6dc'),
+    borderBottomColor: colors.inputLine('#e2e6dc'),
   },
   meta: { fontSize: 13, color: colors.ink('#647064'), textAlign: 'center' },
   slots: { flexDirection: 'row', width: '100%', gap: 8, marginTop: 10 },
