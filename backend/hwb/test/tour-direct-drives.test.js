@@ -48,8 +48,8 @@ async function plan(overrides = {}) {
 const modes = (route) => route.path.map(({ travelTime }) => travelTime.travelMode);
 const hasChain = (route) => modes(route).some((mode, i, all) => mode === 'drive' && all[i - 1] === 'drive');
 const segments = () => SELECT.from('hwb.db.TravelTimes').orderBy('ID');
-// Without p > r: start at q with its single stored drive, or walk from p.
-const withoutChain = [[11, 12, 13], [14, 15]].map((ids) => ids.map(uuid).join(';'));
+// Without p > r: walk from r, which is shorter than driving there from q, or from p.
+const withoutChain = [[12, 13], [14, 15]].map((ids) => ids.map(uuid).join(';'));
 let seeded;
 
 before(async () => {
@@ -214,7 +214,8 @@ test('one search respects request, time and failure limits', async (t) => {
     leg(uuid(500 + n), stamp, spot, 'walk', 500),
   ]));
 
-  const more = [uuid(600), uuid(601)];
+  // With p these are the nearest starts, and none has a stored drive to the new stamps.
+  const more = [600, 601, 602, 603].map(uuid);
   await INSERT.into('hwb.db.ParkingSpots').entries(more.map((ID) =>
     ({ ID, name: 'Start', latitude: '51.801', longitude: '10.6' })));
   await INSERT.into('hwb.db.TravelTimes').entries(more.map((ID, n) => leg(uuid(610 + n), ID, q, 'drive', 600)));
