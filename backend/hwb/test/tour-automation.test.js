@@ -132,8 +132,8 @@ test('global selection deduplicates stamp sets across parking spots and caps at 
     { ...results[7], id: 'detour', duration: 120 },
   ]);
   assert.equal(selected.length, 5);
-  // The same stamps on a round that uses more of the time budget win.
-  assert.equal(selected[0].id, 'detour');
+  // The same stamps on a longer round lose, also from another parking spot.
+  assert.equal(selected[0].id, '7');
   assert.equal(new Set(selected.map((item) => item.stampIds.join())).size, 5);
 });
 
@@ -143,14 +143,83 @@ test('a detour to a parking spot and back to the same stamp never pads a round',
   assert.deepEqual(calculate({ maxDuration: 40 }, edges, []).map((round) => round.id), ['1;4']);
 });
 
-test('the way back repeats a stop only when no other round with these stamps fills the budget', () => {
+test('a round takes the shortest way over its stamps instead of padding the hour', () => {
+  // Suggested for "Ruine Luisenburg – Barocke Gärten": p, 77, 78, other parking, 77, p.
+  const minutes = (ID, from, to, time) => edge(ID, from, to, time * 60);
   const edges = [
-    edge('1', 'p', 'a', 25), edge('2', 'a', 'b', 25), edge('3', 'b', 'a', 25), edge('4', 'a', 'p', 25),
-    edge('5', 'b', 'p', 40),
+    minutes('1', 'p', '77', 14), minutes('2', '77', '78', 9), minutes('3', '78', 'q', 6),
+    minutes('4', 'q', '77', 9), minutes('5', '77', 'p', 14), minutes('6', '78', 'p', 17),
   ];
+  const [best] = calculate({ maxDuration: 3600 }, edges, []);
+  assert.deepEqual([best.id, best.duration, best.distance], ['1;2;6', 40 * 60, 300]);
+});
+
+test('a stop repeats only when every other way takes over a minute longer', () => {
+  const edges = (back) => [
+    edge('1', 'p', 'a', 600), edge('2', 'a', 'b', 600), edge('3', 'b', 'a', 600), edge('4', 'a', 'p', 600),
+    edge('5', 'b', 'p', back),
+  ];
+  const both = (list) => calculate({ maxDuration: 3600 }, list, []).find((round) => round.stampIds.length === 2).id;
+  assert.equal(both(edges(1260)), '1;2;5');
+  // Even if the way without the repeated stop is longer in distance.
+  assert.equal(both(edges(1260).map((leg) => (leg.ID === '5' ? { ...leg, distanceMeters: 700 } : leg))), '1;2;5');
+  assert.equal(both(edges(1261)), '1;2;3;4');
+  assert.equal(both(edges(1261).slice(0, 4)), '1;2;3;4');
+});
+
+test('another parking spot stays on foot only where the way needs it', () => {
+  const edges = [edge('1', 'p', 'a'), edge('2', 'a', 'q'), edge('3', 'q', 'b'), edge('4', 'b', 'p')];
   const both = (list) => calculate({}, list, []).find((round) => round.stampIds.length === 2).id;
-  assert.equal(both(edges), '1;2;5');
-  assert.equal(both(edges.map((leg) => (leg.ID === '5' ? { ...leg, durationSeconds: 10 } : leg))), '1;2;3;4');
+  assert.equal(both(edges), '1;2;3;4');
+  assert.equal(both([...edges, edge('5', 'a', 'b', 20)]), '1;5;4');
+});
+
+// Plans from 20 parking spots: `edges` start at the first, one round waits at each beyond the nearest five.
+async function planWithFarther(edges, farDuration, overrides = {}, directDrive) {
+  const { candidates, attempt } = await planRounds({ ...params, ...overrides }, Array.from({ length: 20 }, (_, i) => i),
+    async (search, spot) => {
+      if (spot === 0) return findRoutes(search, edges, [], ['alice'], 'alice', stampKeysFor(edges));
+      return { results: spot < 5 ? [] : [round(`far${spot}`, farDuration)], searchLimited: false };
+    }, { directDrive });
+  return { ids: candidates.map((route) => route.id), stage: attempt.stage };
+}
+
+test('taking the shorter way neither drops a suggestion nor asks for a farther start', async () => {
+  const edges = (back) => [
+    edge('1', 'p', 'a', 20), edge('2', 'a', 'b', 20), edge('3', 'b', 'q', back), edge('4', 'q', 'a', back),
+    edge('5', 'a', 'p', 20), edge('6', 'b', 'p', 20),
+  ];
+  // Only the detour over q reaches the budget; the direct round takes 60 of 100 seconds.
+  assert.deepEqual(await planWithFarther(edges(15), 95), { ids: ['1;2;6'], stage: undefined });
+  // No round reaches it: the detour took 80 seconds, so 85 elsewhere are no real gain,
+  // even though c now takes longer than the direct round.
+  const short = await planWithFarther([...edges(10), edge('7', 'p', 'c', 35), edge('8', 'c', 'p', 35)], 85);
+  assert.deepEqual([short.ids.slice(0, 2), short.stage], [['1;2;6', '7;8'], undefined]);
+});
+
+test('the estimate of another drive does not make a short round fill the time', async () => {
+  // Two ways to c, estimated 90 and 46 seconds. The shorter one really takes 37.
+  const way = (spot, hike) => [drive(`${spot}1`, 'p', `${spot}x`), drive(`${spot}2`, `${spot}x`, spot),
+    edge(`${spot}3`, spot, 'c', hike), edge(`${spot}4`, 'c', spot, hike, { toPoiType: 'parking' })];
+  const result = await planWithFarther([...way('r', 40), ...way('s', 18)], 80, { allowDriveInRoute: true },
+    async ({ fromPoi, toPoi }) => drive(`new:${toPoi}`, fromPoi, toPoi, 1));
+  assert.equal(result.stage, 1);
+  assert.equal(result.ids.at(-1), 'new:s;s3;s4');
+});
+
+test('a shorter round on foot wins over a drive to the same stamp', () => {
+  const edges = [edge('1', 'p', 'a', 30), edge('2', 'a', 'p', 30), drive('3', 'p', 'x'), drive('4', 'x', 'q'),
+    edge('5', 'q', 'a', 40), edge('6', 'a', 'q', 40)];
+  assert.deepEqual(calculate({ allowDriveInRoute: true }, edges, []).map((route) => route.id), ['1;2']);
+});
+
+test('a hike after a drive also takes the shortest way', () => {
+  const edges = [
+    drive('1', 'p', 'q'), edge('2', 'q', 'a', 20), edge('3', 'a', 'b', 10), edge('4', 'b', 'a', 10),
+    edge('5', 'a', 'q', 20), edge('6', 'b', 'q', 20),
+  ];
+  const routes = calculate({ allowDriveInRoute: true }, edges, []);
+  assert.equal(routes.find((route) => route.stampIds.length === 2).id, '1;2;3;6');
 });
 
 test('suggestions fill the time budget and prefer more stamps over the minimum', () => {
@@ -264,9 +333,9 @@ test('a missing or too long direct drive drops the round and keeps alternatives'
   assert.deepEqual((await planDrives(edges)).ids, ['5;6']);
   assert.deepEqual((await planDrives(edges, { 'p>r': 90 })).ids, ['5;6']);
   assert.deepEqual((await planDrives(chained)).ids, []);
-  // The same stamps with a stored drive, hidden behind the longer chained round.
+  // The same stamps with a stored drive, hidden behind the shorter chained round.
   const hidden = [...edges, drive('7', 'p', 't'), edge('8', 't', 'c'),
-    edge('9', 'c', 't', 1, { toPoiType: 'parking' })];
+    edge('9', 'c', 't', 20, { toPoiType: 'parking' })];
   const result = await planDrives(hidden);
   assert.ok(result.ids[0].startsWith('5;6;7;8;'), result.ids[0]);
   assert.deepEqual(result.calls, ['p>r']);
@@ -288,14 +357,16 @@ test('real durations decide the ranking', async () => {
 });
 
 test('each directed pair is requested once, both directions separately', async () => {
-  const back = [
-    drive('1', 'p', 'q'), drive('2', 'q', 'r'), drive('3', 'r', 'q'), drive('4', 'q', 'p'),
-    edge('5', 'r', 'c'), edge('6', 'c', 'r', 10, { toPoiType: 'parking' }),
-    edge('7', 'r', 'd'), edge('8', 'd', 'r', 10, { toPoiType: 'parking' }),
-    edge('9', 'p', 'a'), edge('10', 'a', 'p'),
+  // c is at r and e at t; only r leads on to g at u, so the round with g drives t > r instead of r > t.
+  const hike = (spot, stamp) => [edge(`${spot}1`, spot, stamp), edge(`${spot}2`, stamp, spot, 10, { toPoiType: 'parking' })];
+  const edges = [
+    drive('1', 'p', 'r', 5), drive('2', 'p', 't', 8), drive('3', 'r', 'u', 5),
+    drive('4', 'r', 'q'), drive('5', 'q', 't'), drive('6', 't', 'q'), drive('7', 'q', 'r'),
+    ...hike('r', 'c'), ...hike('t', 'e'), ...hike('u', 'g'),
   ];
-  const result = await planDrives(back, { 'p>r': 6, 'r>p': 8 });
-  assert.deepEqual([...result.calls].sort(), ['p>r', 'r>p']);
+  const result = await planDrives(edges, { 'r>t': 6, 't>r': 8 }, { maxDuration: 1000, maxDistance: 10000, maxDepth: 12 });
+  assert.equal(new Set(result.calls).size, result.calls.length);
+  assert.ok(result.calls.includes('r>t') && result.calls.includes('t>r'), result.calls.join());
   assert.ok(result.ids.length > 1);
 });
 
@@ -516,6 +587,16 @@ test('a short round nearby makes the search try farther starts for the requested
   assert.deepEqual(result.ids, ['far', 'near']);
   assert.equal(result.attempt.stage, 3);
   assert.deepEqual(result.attempt.reasons, ['moreParking', 'fartherStart']);
+});
+
+test('a longer round from a farther start never replaces a nearby one with the same stamps', async () => {
+  const same = { ...round('longer', 99), stampIds: ['near'] };
+  const result = await plan({ 0: [round('near', 30)], 12: [same, round('far', 95)] });
+  assert.deepEqual(result.ids, ['far', 'near']);
+  // The same holds between two farther starts.
+  const short = { ...round('short', 60), stampIds: ['far'] };
+  const both = await plan({ 0: [round('near', 30)], 12: [short], 13: [round('far', 95)] });
+  assert.deepEqual(both.ids, ['short', 'near']);
 });
 
 test('every farther round must be worth the trip and the best nearby round stays', async () => {
