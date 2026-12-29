@@ -24,20 +24,22 @@ Harzer Wander Buddy ist ein unabhängiger Begleiter für deine Wanderungen. Die 
 **Schlüsselwörter**
 wandern,harz,wandernadel,stempelstellen,wanderkarte,ausflug,abzeichen,stempelheft,rundweg,brocken
 
+Die übrigen Felder (Kategorie, URLs, App-Datenschutz, Altersfreigabe, Prüfhinweise) stehen in [app-store-connect.md](app-store-connect.md).
+
 ## Bildfolge für iPhone
 
 Die fünf RGB-PNGs in [de-DE](de-DE/) in nummerierter Reihenfolge verwenden (1320 × 2868 px). Vor dem Upload jede Demoansicht im einzureichenden iOS-Build prüfen und abweichende Aufnahmen ersetzen.
 
 Die [Anleitung zum Aktualisieren](aktualisieren.md) erklärt den Build und die Aufnahmen. Für Text- oder Buddy-Wechsel genügen [Layout](layout.json) und [Generator](render.py).
 
-Aufgenommen am 19. Dezember 2026 mit App 2.3.0, App-Stand `8b131469`, iPhone 18 Pro im Simulator mit iOS 27.2. Die [Originale](ios/) sind 1206 × 2622 Pixel groß. Die Statusleiste wurde bei der Aufnahme vereinheitlicht. Das lokale Basic-Profil verwendet fiktive Besuche und eine Demo-Freundschaft.
+Alle Motive aufgenommen am 29. Dezember 2026 mit App 2.13.0, App-Stand `b6f610ca` (Tag `app-v2.13.0`). Motiv 01 braucht zusätzlich das lokale Backend ab `f187e886`, das die Tourvorschläge ohne unnötige Umwege berechnet. Gerät: iPhone 18 Pro im Simulator mit iOS 27.2, heller Modus, normale Schriftgröße, Deutsch. Die [Originale](ios/) sind 1206 × 2622 Pixel groß. Die Statusleiste wurde bei der Aufnahme vereinheitlicht. Das lokale Basic-Profil verwendet fiktive Besuche und eine Demo-Freundschaft.
 
 | Motiv | Aufnahme im Simulator | Buddy |
 | --- | --- | --- |
-| [01](de-DE/01.png) · Stempelrunde | Wie bei 04 und 03 planen, dann „Touren finden“. Beim Vorschlag „Runde bei Ruine Luisenburg“ zuerst [Details](ios/01-details.png) aufnehmen, dann mit „Ganze Route anzeigen“ die [Karte](ios/01.png). | welcome.png |
-| [02](de-DE/02.png) · Besuche | Stempel → [Eckertalsperre – Staumauer](ios/02.png). Auf das Foto warten. | stamp-success-badge.png |
-| [03](de-DE/03.png) · Gruppenplanung | Vor der Planung unter Stempel → Gruppe Tom auswählen und übernehmen. Nach 04 „Weiter“ antippen und [Mit Gruppe](ios/03.png) wählen. | telescope.png |
-| [04](de-DE/04.png) · Zeitbudget | Touren → Tour automatisch planen → [2 Std.](ios/04.png). Danach zum Startpunkt scrollen und „Parkplatz für 76, 77, 78 Rundweg“ auswählen. | map-poster.png |
+| [01](de-DE/01.png) · Stempelrunde | Nach 04 und 03 „Touren finden“ antippen. „Tour & Stationen“ aufklappen, zum zweiten Vorschlag „Harzabenteuer · Regenstein-Mühle – Burgruine Regenstein“ blättern und die [Details](ios/01-details.png) aufnehmen. Wieder zuklappen, „Ganze Route anzeigen“ antippen und die Karte nach unten schieben, bis über der Runde Platz für den Titel ist und das Restaurant-Symbol verschwindet. Dann die [Karte](ios/01.png) aufnehmen. | welcome.png |
+| [02](de-DE/02.png) · Besuche | Stempel → Eckertalsperre – Staumauer → [Meine Besuche](ios/02.png). Auf das Foto warten. | stamp-success-badge.png |
+| [03](de-DE/03.png) · Gruppenplanung | Vor der Planung unter Stempel → Gruppe Tom auswählen und mit „Fertig“ übernehmen. Nach 04 „Weiter“ antippen, „Optionen“ unverändert mit „Weiter“ bestätigen. [Mit Gruppe](ios/03.png) ist dann vorausgewählt. | telescope.png |
+| [04](de-DE/04.png) · Zeitbudget | Touren → Tour automatisch planen. Unter „Start“ nach „77“ suchen und „Parkplatz für 76, 77, 78 Rundweg“ auswählen, der Schritt „Zeit“ öffnet sich danach von selbst. Dort [2 Std.](ios/04.png) wählen. | map-poster.png |
 | [05](de-DE/05.png) · Abzeichen | Profil → [Alle Abzeichen entdecken](ios/05.png). | coffee.png |
 
 Gestaltung nach [Adrian Partains Reel](https://www.instagram.com/reel/DhElteMpIJe/). Die Hügel laufen über alle fünf Bilder weiter. Die hervorgehobenen Karten sind vergrößerte Ausschnitte der App. Die [Buddy-Illustrationen](../../app/assets/images/buddy/) stammen aus dem Projekt. Kein Videomaterial aus dem Reel ist enthalten.
@@ -47,4 +49,4 @@ Gestaltung nach [Adrian Partains Reel](https://www.instagram.com/reel/DhElteMpIJ
 - [Smartphone](google-play/Smartphone/) enthält die fünf Motive in der Reihenfolge 01 bis 05 als RGB-PNGs mit 1080 × 1920 Pixeln (9:16).
 - [Vorstellungsgrafik](google-play/Vorstellungsgrafik/Harzer-Wander-Buddy.png) ist das separate Querformat mit 1024 × 500 Pixeln.
 
-Die Smartphone-Motive verwenden dieselben iOS-Aufnahmen wie das iPhone-Listing. Das Layout ist für Google Play angepasst. Der Generator für die iPhone-Bilder lässt diese Exporte unverändert.
+Die Smartphone-Motive stammen noch aus den iOS-Aufnahmen vom 19. Dezember 2026 mit App 2.3.0. Das Layout ist für Google Play angepasst. Der Generator für die iPhone-Bilder lässt diese Exporte unverändert.

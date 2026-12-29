@@ -4,36 +4,36 @@
     "buddy": "welcome.png",
     "angle": -5,
     "detail": "01-details.png",
-    "crop": [20, 1491, 1186, 1675],
-    "card": [1130, 2246]
+    "crop": [33, 1580, 1173, 1882],
+    "card": [1000, 1366]
   },
   {
     "headline": ["Hier warst du", "schon."],
     "buddy": "stamp-success-badge.png",
     "angle": 4,
-    "crop": [58, 1260, 1149, 1484],
-    "card": [1060, 1748]
+    "crop": [61, 1560, 1145, 1841],
+    "card": [1060, 1980]
   },
   {
     "headline": ["Wer kommt", "diesmal mit?"],
     "buddy": "telescope.png",
     "angle": -3,
-    "crop": [70, 1272, 1136, 1542],
-    "card": [1100, 1743]
+    "crop": [72, 1274, 1134, 1594],
+    "card": [1100, 1764]
   },
   {
     "headline": ["Eine Runde in", "zwei Stunden."],
     "buddy": "map-poster.png",
-    "radius": 290,
+    "radius": 312,
     "angle": 5,
-    "crop": [255, 902, 951, 1560],
-    "card": [625, 1612]
+    "crop": [258, 890, 948, 1580],
+    "card": [625, 1611]
   },
   {
     "headline": ["Dein nächstes", "Abzeichen wartet."],
     "buddy": "coffee.png",
     "angle": -4,
-    "crop": [82, 894, 1124, 1544],
-    "card": [914, 1612]
+    "crop": [84, 899, 1122, 1557],
+    "card": [880, 1612]
   }
 ]
