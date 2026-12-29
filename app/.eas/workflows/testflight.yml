@@ -1,0 +1,23 @@
+# Uploads a finished iOS build to TestFlight. Started by .github/workflows/native-build.yml.
+name: TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        type: string
+        required: true
+        description: ID of the finished iOS production build on EAS
+
+jobs:
+  testflight:
+    name: Upload and distribute to testers
+    type: testflight
+    params:
+      build_id: ${{ inputs.build_id }}
+      profile: production
+      # Internal groups with automatic distribution receive the build anyway.
+      external_groups: ['Extern']
+      # External testers only get a build after Apple's Beta App Review.
+      submit_beta_review: true
+      changelog: Bitte Anmeldung, Karte, Stempeln und Tourenplanung ausprobieren und Auffälliges über TestFlight melden.
