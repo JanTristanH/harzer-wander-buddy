@@ -159,11 +159,11 @@ function AdminAnnouncements() {
               <ChoiceRow choices={platforms} selected={platform} onSelect={setPlatform} />
               <Text style={styles.label}>Zielversion</Text>
               <Text style={styles.copy}>Installationen unter dieser Version erhalten den Hinweis.</Text>
-              <TextInput placeholderTextColor={colors.placeholder} accessibilityLabel="Zielversion" maxLength={29} onChangeText={setTargetVersion} placeholder="z. B. 1.12.0" style={styles.input} value={targetVersion} />
+              <TextInput placeholderTextColor={colors.buddy.placeholder} accessibilityLabel="Zielversion" maxLength={29} onChangeText={setTargetVersion} placeholder="z. B. 1.12.0" style={styles.input} value={targetVersion} />
               {platform !== 'android' ? (
                 <>
                   <Text style={styles.label}>App-Store-Link</Text>
-                  <TextInput placeholderTextColor={colors.placeholder} accessibilityLabel="App-Store-Link" autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={300} onChangeText={setIosStoreUrl} placeholder="https://apps.apple.com/…" style={styles.input} value={iosStoreUrl} />
+                  <TextInput placeholderTextColor={colors.buddy.placeholder} accessibilityLabel="App-Store-Link" autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={300} onChangeText={setIosStoreUrl} placeholder="https://apps.apple.com/…" style={styles.input} value={iosStoreUrl} />
                 </>
               ) : null}
             </>
@@ -215,7 +215,7 @@ const useStyles = themedStyles((colors) => ({
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.line('#d6dfd6'), borderRadius: 20, paddingHorizontal: 12 },
   choiceActive: { backgroundColor: colors.fill('#e5f1e7'), borderColor: colors.line('#2e6b4b') },
-  input: { minHeight: 44, borderWidth: 1, borderColor: colors.inputLine('#d6dfd6'), borderRadius: 12, padding: 10, color: colors.ink('#1e2a1e') },
+  input: { minHeight: 44, borderWidth: 1, borderColor: colors.buddy.inputBorderStrong, borderRadius: 12, padding: 10, color: colors.ink('#1e2a1e') },
   message: { minHeight: 92, textAlignVertical: 'top' },
   button: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.fill('#2e6b4b'), padding: 10 },
   outline: { backgroundColor: colors.fill('#f0f5f0') },

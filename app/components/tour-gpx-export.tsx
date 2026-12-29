@@ -64,5 +64,5 @@ const useStyles = themedStyles((colors) => ({
   choices: { gap: 8 },
   question: { color: colors.ink('#2e3a2e'), fontSize: 14, fontWeight: '600' },
   choice: { paddingHorizontal: 12, paddingVertical: 10, gap: 4, borderWidth: 1, borderColor: colors.line('#e4e8e4'), borderRadius: 12 },
-  description: { color: colors.ink('#6b7a6b'), fontSize: 12, lineHeight: 17 },
+  description: { color: colors.app.textMuted, fontSize: 12, lineHeight: 17 },
 }));

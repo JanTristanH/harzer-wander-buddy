@@ -45,7 +45,7 @@ export function usePlannerColors() {
   return {
     background: colors.fill('#f5f3ee'), surface: colors.fill('#ffffff'), text: colors.buddy.titleText,
     secondary: colors.buddy.hint, accent: colors.buddy.link, button: colors.buddy.primary,
-    soft: colors.buddy.selected, border: colors.line('#c7d2c3'), inputBorder: colors.inputLine('#c7d2c3'), onButton: colors.ink('#ffffff'),
+    soft: colors.buddy.selected, border: colors.line('#c7d2c3'), inputBorder: colors.buddy.inputBorderStrong, onButton: colors.ink('#ffffff'),
   };
 }
 

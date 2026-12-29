@@ -50,7 +50,7 @@ export const BuddyColors = {
   accent: '#41664A',
   border: '#E1E4D8',
   input: '#F4F6ED',
-  inputBorderStrong: '#7F9373',
+  inputBorderStrong: '#72856A',
   placeholder: '#667260',
   illustration: '#DFE7D4',
   error: '#8A2D1F',
@@ -63,7 +63,7 @@ export const BuddyColors = {
   backdrop: 'rgba(30, 42, 30, 0.42)',
   popoverBackdrop: 'rgba(20, 30, 20, 0.16)',
   // Order of the stops on a tour, with OnImage text.
-  routeOrder: '#2f7dd7',
+  routeOrder: '#2666b0',
   // Track of ThemeSwitch while on, with an OnImage thumb; only used in the dark design.
   switchOn: '#397B52',
 } as const;
@@ -133,26 +133,21 @@ export type Theme = {
   scheme: ColorScheme;
   app: Palette<typeof AppColors>;
   buddy: Palette<typeof BuddyColors>;
-  /** For inputs that keep the platform's own placeholder color in the light design. */
-  placeholder: string | undefined;
   /** Text and icons: a light value and its dark counterpart from dark-colors.ts. */
   ink: (light: keyof typeof DarkInk) => string;
   /** Surfaces, see `ink`. */
   fill: (light: keyof typeof DarkFill) => string;
   /** Borders and dividers, see `ink`. */
   line: (light: keyof typeof DarkLine) => string;
-  /** Borders of input fields: every light value turns into `inputBorderStrong` in the dark design. */
-  inputLine: (light: string) => string;
 };
 
 const same = (light: string) => light;
 
 export const Themes: Record<ColorScheme, Theme> = {
-  light: { scheme: 'light', app: AppColors, buddy: BuddyColors, placeholder: undefined, ink: same, fill: same, line: same, inputLine: same },
+  light: { scheme: 'light', app: AppColors, buddy: BuddyColors, ink: same, fill: same, line: same },
   dark: {
-    scheme: 'dark', app: DarkAppColors, buddy: DarkBuddyColors, placeholder: DarkBuddyColors.placeholder,
+    scheme: 'dark', app: DarkAppColors, buddy: DarkBuddyColors,
     ink: (light) => DarkInk[light], fill: (light) => DarkFill[light], line: (light) => DarkLine[light],
-    inputLine: () => DarkBuddyColors.inputBorderStrong,
   },
 };
 

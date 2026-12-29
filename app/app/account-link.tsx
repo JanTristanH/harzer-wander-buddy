@@ -286,7 +286,7 @@ const useStyles = themedStyles((colors) => ({
   },
   buddy: { height: 200, width: 200 },
   eyebrow: {
-    color: colors.ink('#61705f'),
+    color: colors.app.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 12,
     fontWeight: '700',
@@ -374,5 +374,5 @@ const useStyles = themedStyles((colors) => ({
   buttonLabel: { fontFamily: Fonts.sans, fontSize: 16, fontWeight: '700', lineHeight: 22, textAlign: 'center' },
   buttonLabelPrimary: { color: colors.app.onPrimary },
   buttonLabelSecondary: { color: colors.app.primaryStrong },
-  footnote: { color: colors.ink('#61705f'), fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  footnote: { color: colors.app.textMuted, fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18, textAlign: 'center' },
 }));

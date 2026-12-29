@@ -93,9 +93,9 @@ const useStyles = themedStyles((colors) => ({
   close: { width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill('#f0e9dd') },
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { gap: 14 },
-  copy: { color: colors.ink('#667466'), fontFamily: Fonts.sans, fontSize: 15, lineHeight: 22 },
+  copy: { color: colors.app.textMuted, fontFamily: Fonts.sans, fontSize: 15, lineHeight: 22 },
   error: { color: colors.ink('#8a2d1f'), fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18 },
-  privacy: { color: colors.ink('#667466'), fontFamily: Fonts.sans, fontSize: 12, lineHeight: 17 },
+  privacy: { color: colors.app.textMuted, fontFamily: Fonts.sans, fontSize: 12, lineHeight: 17 },
   quiet: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   quietLabel: { color: colors.ink('#2e6b4b'), fontFamily: Fonts.sans, fontSize: 15, textAlign: 'center' },
 }));
