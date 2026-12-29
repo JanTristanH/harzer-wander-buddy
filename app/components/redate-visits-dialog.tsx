@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, ScrollView, Text, View } from 'react-native';
 
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { PageButton } from '@/components/page-shell';
 import { DialogCard } from '@/components/ui/motion';
 import { VisitDayField } from '@/components/visit-day-field';
@@ -28,6 +29,7 @@ export function RedateVisitsDialog({ plan, disabled, onCancel, onSave }: Props) 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
       <View style={styles.overlay}>
+        <DialogBackdrop />
         <DialogCard accessibilityViewIsModal style={styles.card}>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <Text accessibilityRole="header" style={styles.title}>Besuchsdatum ändern</Text>
@@ -59,8 +61,8 @@ export function RedateVisitsDialog({ plan, disabled, onCancel, onSave }: Props) 
 }
 
 const useStyles = themedStyles((colors) => ({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(46, 58, 46, 0.35)' },
-  card: { width: '100%', maxWidth: 420, maxHeight: '100%', borderRadius: 22, backgroundColor: colors.buddy.gradient[0] },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  card: { width: '100%', maxWidth: 420, maxHeight: '100%', borderRadius: 22, ...dialogSurface(colors, colors.buddy.gradient[0]) },
   content: { padding: 24, gap: 16 },
   title: { color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 28, lineHeight: 34 },
   body: { color: colors.buddy.body, fontSize: 15, lineHeight: 23 },

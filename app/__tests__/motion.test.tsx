@@ -1,7 +1,7 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Animated, Text, View } from 'react-native';
-import { MotionButton, useStepMotion } from '@/components/ui/motion';
+import { DialogCard, MotionButton, useStepMotion } from '@/components/ui/motion';
 import { ConfirmPulse } from '@/components/ui/feedback';
 import { MotionPreference } from '@/hooks/motion-preference';
 import { resistedOffset } from '@/hooks/use-carousel-edge';
@@ -54,4 +54,23 @@ it('pulses only when a state becomes confirmed, never on mount or when it is tak
   await view.rerender(pulse(false, true));
   await view.rerender(pulse(true, true));
   expect(sequence).toHaveBeenCalledTimes(1);
+});
+
+it('fades dialogs in without the native driver and always ends visible', async () => {
+  // Natively driven, dialogs with a focused field often stayed at the starting opacity 0 on iOS.
+  const timing = jest.spyOn(Animated, 'timing');
+  const dialog = (reduced: boolean) => (
+    <MotionPreference.Provider value={reduced}><DialogCard testID="card"><Text>Neues Heft</Text></DialogCard></MotionPreference.Provider>
+  );
+  const view = await render(dialog(false));
+  expect(timing).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 1, useNativeDriver: false }));
+  const card = () => screen.getByTestId('card', { includeHiddenElements: true });
+  await waitFor(() => expect(card()).toHaveStyle({ opacity: 1 }));
+
+  // Turning motion off while a dialog fades in must not leave it half visible.
+  await view.unmount();
+  const second = await render(dialog(false));
+  expect(card()).not.toHaveStyle({ opacity: 1 });
+  await second.rerender(dialog(true));
+  await waitFor(() => expect(card()).toHaveStyle({ opacity: 1 }));
 });

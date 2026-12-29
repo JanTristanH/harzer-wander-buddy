@@ -1,3 +1,4 @@
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { useCarouselEdge } from '@/hooks/use-carousel-edge';
@@ -2824,6 +2825,7 @@ function StampDetailContent() {
       {pickerState && Platform.OS === 'ios' ? (
         <Modal animationType="slide" transparent visible>
           <View style={styles.modalScrim}>
+            <DialogBackdrop />
             <View style={styles.modalCard}>
               <Text style={styles.modalTitle}>Besuchszeit wählen</Text>
               <DateTimePicker
@@ -3543,11 +3545,11 @@ const useStyles = themedStyles((colors) => ({
   },
   modalScrim: {
     flex: 1,
-    backgroundColor: 'rgba(20, 30, 20, 0.26)',
     justifyContent: 'flex-end',
   },
   modalCard: {
-    backgroundColor: colors.app.discoverySurface,
+    ...dialogSurface(colors, colors.app.discoverySurface),
+    borderBottomWidth: 0,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,

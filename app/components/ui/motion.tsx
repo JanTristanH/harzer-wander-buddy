@@ -55,8 +55,10 @@ export function DialogCard({ style, ...props }: ViewProps) {
   useLayoutEffect(() => {
     if (reduced) return progress.setValue(1);
     progress.setValue(0);
+    // Not on the native driver: with it, dialogs with a focused field often stayed invisible on iOS.
+    // Probably the layout change for the keyboard made React commit the starting opacity 0 again.
     const animation = Animated.timing(progress, {
-      toValue: 1, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: native,
+      toValue: 1, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: false,
     });
     animation.start();
     return () => animation.stop();

@@ -59,7 +59,9 @@ export const BuddyColors = {
   label: '#36503C',
   lockedText: '#445244',
   dialog: '#FFFFFF',
-  backdrop: 'rgba(20, 30, 20, 0.58)',
+  dialogBorder: '#E1E4D8',
+  backdrop: 'rgba(30, 42, 30, 0.42)',
+  popoverBackdrop: 'rgba(20, 30, 20, 0.16)',
 } as const;
 
 type Palette<T> = { readonly [K in keyof T]: T[K] extends string ? string : readonly [string, string, string] };
@@ -114,8 +116,10 @@ const DarkBuddyColors: Palette<typeof BuddyColors> = {
   cardTitle: '#E3E9DE',
   label: '#C3D3C4',
   lockedText: '#BDC9BA',
-  dialog: '#262E27',
-  backdrop: 'rgba(0, 0, 0, 0.66)',
+  dialog: '#2A322B',
+  dialogBorder: '#4F5C52',
+  backdrop: 'rgba(0, 0, 0, 0.55)',
+  popoverBackdrop: 'rgba(0, 0, 0, 0.5)',
 };
 
 export type ColorScheme = 'light' | 'dark';

@@ -1,3 +1,4 @@
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { useControlGlass } from '@/components/control-glass';
 import { MapSearchResults, useKeyboardHeight } from '@/components/keyboard-viewport';
 import Svg, { Path } from 'react-native-svg';
@@ -2713,6 +2714,7 @@ export default function MapScreen() {
 
       <Modal accessibilityLabel="Kartenfilter" animationType="fade" onRequestClose={() => setIsFilterOpen(false)} transparent visible={isFilterOpen}>
         <View style={styles.modalBackdrop}>
+          <DialogBackdrop popover />
           <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={() => setIsFilterOpen(false)} style={StyleSheet.absoluteFill} />
           <View testID="map-filter-area" pointerEvents="box-none" style={[styles.filterPopoverArea, popoverAreaStyle]}>
             <View style={styles.filterPopover}>
@@ -3306,14 +3308,13 @@ const useStyles = themedStyles((colors) => ({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20, 30, 20, 0.16)',
   },
   filterPopoverArea: {
     position: 'absolute',
   },
   filterPopover: {
     maxHeight: '100%',
-    backgroundColor: colors.app.surface,
+    ...dialogSurface(colors),
     borderRadius: 22,
     paddingHorizontal: FILTER_POPOVER_INSET,
     paddingVertical: 16,

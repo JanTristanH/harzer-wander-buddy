@@ -4,6 +4,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { OfflineBanner } from '@/components/offline-banner';
 import { Fonts } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
@@ -73,6 +74,7 @@ export function OfflineVisitStatusContent({ entries, noteEntries = [], profilePe
     <SafeAreaProvider style={styles.content}>{children}</SafeAreaProvider>
     <Modal visible={expanded} transparent animationType="slide" onRequestClose={() => setExpanded(false)}>
       <View style={styles.overlay}>
+        <DialogBackdrop />
         <Pressable accessibilityRole="button" accessibilityLabel="Synchronisierungsstatus schließen" onPress={() => setExpanded(false)} style={StyleSheet.absoluteFill} />
         <View accessibilityViewIsModal style={[styles.sheet, { paddingBottom: bottomInset + 16 }]}>
           <View style={styles.handle} />
@@ -175,8 +177,8 @@ const useStyles = themedStyles((colors) => ({
   layout: { flex: 1, backgroundColor: colors.app.background },
   content: { flex: 1 },
   statusSpace: { paddingHorizontal: 24, paddingBottom: 8 },
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(20, 30, 25, 0.35)' },
-  sheet: { maxHeight: '85%', padding: 24, paddingTop: 12, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: colors.app.background },
+  overlay: { flex: 1, justifyContent: 'flex-end' },
+  sheet: { maxHeight: '85%', padding: 24, paddingTop: 12, borderTopLeftRadius: 28, borderTopRightRadius: 28, ...dialogSurface(colors, colors.app.background), borderBottomWidth: 0 },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.fill('#c9c9c2'), alignSelf: 'center', marginBottom: 16 },
   title: { fontFamily: Fonts.serif, fontSize: 26, lineHeight: 32, color: colors.app.text },
   copy: { color: colors.app.textSecondary, fontSize: 14, lineHeight: 21 },

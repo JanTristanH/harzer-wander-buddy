@@ -2,6 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import React, { useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { Design } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useCanMapBeDark } from '@/hooks/use-map-scheme';
@@ -124,6 +125,7 @@ function OptionList({ areaStyle, onClose, onOpenOfflineMaps, options, hint, mana
 
   return (
     <View style={styles.backdrop}>
+      <DialogBackdrop popover />
       <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={onClose} style={StyleSheet.absoluteFill} />
       <View pointerEvents="box-none" style={[styles.area, areaStyle]}>
         <View style={styles.popover} testID="map-view-picker">
@@ -194,10 +196,10 @@ function OptionList({ areaStyle, onClose, onOpenOfflineMaps, options, hint, mana
 }
 
 const useStyles = themedStyles((colors) => ({
-  backdrop: { flex: 1, backgroundColor: 'rgba(20, 30, 20, 0.16)' },
+  backdrop: { flex: 1 },
   area: { position: 'absolute' },
   popover: {
-    maxHeight: '100%', padding: 16, gap: 8, borderRadius: 22, backgroundColor: colors.app.surface,
+    maxHeight: '100%', padding: 16, gap: 8, borderRadius: 22, ...dialogSurface(colors),
     shadowColor: '#141e14', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.16, shadowRadius: 28, elevation: 6,
   },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

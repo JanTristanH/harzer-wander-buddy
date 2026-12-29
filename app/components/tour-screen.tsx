@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   Linking, Share, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View,
 } from "react-native";
+import { DialogBackdrop, dialogSurface } from "@/components/ui/dialog-backdrop";
 import {
   buildGoogleMapsDirectionsUrl,
   buildTourShareUrl,
@@ -194,12 +195,12 @@ function SavedTour({ id }: { id: string }) {
             accessibilityViewIsModal
             style={{
               flex: 1,
-              backgroundColor: 'rgba(20, 35, 24, .35)',
               justifyContent: "center",
               alignItems: "center",
               padding: 24,
             }}
           >
+            <DialogBackdrop />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Touraktionen schließen"
@@ -208,7 +209,7 @@ function SavedTour({ id }: { id: string }) {
             />
             <View
               style={{
-                backgroundColor: colors.fill('#fff'),
+                ...dialogSurface(colors),
                 padding: 24,
                 borderRadius: 24,
                 width: "100%",

@@ -1,4 +1,5 @@
 import { useDuoTabs, useTabEdges } from '@/hooks/use-duo-tabs';
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { AppColors, Design, OnImage } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
@@ -1724,6 +1725,7 @@ export default function StampsScreen() {
       <StampingSuccessToast key={toastRunId} message={bulkMessage} visible={toastVisible} onHide={() => setToastVisible(false)} topOffset={insets.top + (selectionMode ? fixedHeaderHeight + 10 : 10)} />
       <Modal visible={removalPlan.length > 0} transparent animationType="fade" onRequestClose={() => setRemovalPlan([])}>
         <View style={styles.confirmOverlay}>
+          <DialogBackdrop />
           <View accessibilityViewIsModal style={styles.confirmCard}>
             <Text style={styles.selectionCount}>Stempel entfernen?</Text>
             <Text style={styles.errorBody}>{removalVisitCount} {removalVisitCount === 1 ? 'Besuch' : 'Besuche'} {removalTarget} {removalVisitCount === 1 ? 'wird' : 'werden'} entfernt.</Text>
@@ -1875,8 +1877,8 @@ export default function StampsScreen() {
 }
 
 const useStyles = themedStyles((colors) => ({
-  confirmOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: 'rgba(0, 0, 0, 0.35)' },
-  confirmCard: { width: '100%', maxWidth: 420, padding: 24, borderRadius: 22, backgroundColor: colors.fill('#f5f3ee'), gap: 20 },
+  confirmOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  confirmCard: { width: '100%', maxWidth: 420, padding: 24, borderRadius: 22, ...dialogSurface(colors, colors.fill('#f5f3ee')), gap: 20 },
   headerTitleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   headerSelectionButton: { minHeight: 40, minWidth: 86, alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderWidth: 1, borderColor: colors.line('#d9e2d9'), borderRadius: 999 },
   headerSelectionLabel: { color: colors.ink('#5c745f'), fontSize: 12, fontWeight: '600' },

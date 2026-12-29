@@ -1,3 +1,4 @@
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import Feather from '@expo/vector-icons/Feather';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -88,6 +89,7 @@ export function UpdatePromptDialog({ prompt, onDismiss, previewCloseLabel }: Dia
       transparent
       onRequestClose={closable ? onDismiss : () => {}}>
       <View style={styles.backdrop}>
+        <DialogBackdrop />
         <ScrollView contentContainerStyle={styles.center} style={styles.scroll} accessibilityViewIsModal>
           <UpdatePromptCard
             prompt={prompt}
@@ -174,10 +176,10 @@ export function UpdatePromptCard({ prompt, onDismiss, dismissLabel }: {
 }
 
 const useStyles = themedStyles((colors) => ({
-  backdrop: { flex: 1, backgroundColor: 'rgba(20, 30, 20, 0.62)', padding: 20 },
+  backdrop: { flex: 1, padding: 20 },
   scroll: { flex: 1 },
   center: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 24 },
-  card: { width: '100%', maxWidth: 420, overflow: 'hidden', backgroundColor: colors.fill('#ffffff'), borderRadius: 24 },
+  card: { width: '100%', maxWidth: 420, overflow: 'hidden', ...dialogSurface(colors), borderRadius: 24 },
   image: { width: '100%', aspectRatio: 16 / 9, backgroundColor: colors.fill('#e5f1e7') },
   iconBadge: {
     alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginTop: 28,

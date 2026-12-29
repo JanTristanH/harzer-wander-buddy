@@ -1,3 +1,4 @@
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { MapSearchResults, useKeyboardHeight } from '@/components/keyboard-viewport';
 import { AppendOnlyMapChildren } from '@/lib/append-only-markers';
 import { geometry } from '@/lib/map-marker-style';
@@ -2948,6 +2949,7 @@ function TourEditor() {
         transparent
         visible={isRemoveVisitDialogOpen}>
         <View style={styles.dialogBackdrop}>
+          <DialogBackdrop />
           <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={closeRemoveVisitDialog} style={StyleSheet.absoluteFill} />
           <View style={styles.dialog}>
             <Text style={styles.selectionTitle}>Welchen Besuch entfernen?</Text>
@@ -3122,8 +3124,8 @@ const useStyles = themedStyles((colors) => ({
   selectionCopy: { flex: 1, minWidth: 0, gap: 2 },
   selectionTitle: { color: colors.buddy.titleText, fontSize: 16, lineHeight: 20, fontWeight: '700' },
 
-  dialogBackdrop: { flex: 1, backgroundColor: 'rgba(46, 58, 46, 0.35)', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  dialog: { width: '100%', maxWidth: 350, borderRadius: 22, backgroundColor: colors.fill('#ffffff'), padding: 20, gap: 12 },
+  dialogBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  dialog: { width: '100%', maxWidth: 350, borderRadius: 22, ...dialogSurface(colors), padding: 20, gap: 12 },
   dialogCancel: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 }));
 

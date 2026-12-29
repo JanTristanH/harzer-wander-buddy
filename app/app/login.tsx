@@ -15,13 +15,13 @@ import {
   View,
 } from 'react-native';
 
-import { AppleSignInButton } from '@/components/apple-sign-in-button';
 import { LegalLinks } from '@/components/legal-links';
 import { BackButton, BuddyBackground, PageButton, PageCard, PageShell, useBuddyBack } from '@/components/page-shell';
-import { ProviderLogo, providerName } from '@/components/provider-logo';
+import { OrDivider, ProviderButtons } from '@/components/provider-buttons';
+import { providerName } from '@/components/provider-logo';
 import { Design, Fonts } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
-import { APPLE_PROVIDER, providersForPlatform } from '@/lib/apple-auth';
+import { providersForPlatform } from '@/lib/apple-auth';
 import { useAuth } from '@/lib/auth';
 import { appConfig } from '@/lib/config';
 import { readOnboardingPlanDraft } from '@/lib/onboarding-plan-draft';
@@ -245,6 +245,20 @@ function LiveLoginScreen() {
             nativeID={showTabs ? `account-panel-${tab}` : undefined}
             aria-labelledby={showTabs ? `account-tab-${tab}` : undefined}
             style={styles.formSection}>
+            {providers.length ? (
+              <View style={styles.section}>
+                <ProviderButtons
+                  action={tab}
+                  disabled={blocked}
+                  onProvider={(provider) => {
+                    beginAction();
+                    void loginWithProvider?.(provider);
+                  }}
+                  providers={providers}
+                />
+                <OrDivider />
+              </View>
+            ) : null}
             <View style={styles.panel}>
               <Text accessibilityRole="header" style={styles.heading}>
                 {passwordRecovery ? 'Neues Passwort festlegen' : isSignup ? 'Dein neues Konto' : isBasic ? 'Mit Nutzernamen anmelden' : 'Mit deiner E-Mail-Adresse anmelden'}
@@ -322,38 +336,6 @@ function LiveLoginScreen() {
               />
             </View>
 
-            {providers.length ? (
-              <View style={styles.section}>
-                <Text style={styles.divider}>ODER</Text>
-                <Text accessibilityRole="header" style={styles.heading}>{isSignup ? 'Mit Social Account registrieren' : 'Mit Social Account anmelden'}</Text>
-                {providers.map(provider => provider === APPLE_PROVIDER ? (
-                  <AppleSignInButton
-                    key={provider}
-                    disabled={blocked}
-                    onPress={() => {
-                      beginAction();
-                      void loginWithProvider?.(provider);
-                    }}
-                    type={isSignup ? 'SIGN_UP' : 'SIGN_IN'}
-                  />
-                ) : (
-                  <MotionButton
-                    key={provider}
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: blocked }}
-                    disabled={blocked}
-                    onPress={() => {
-                      beginAction();
-                      void loginWithProvider?.(provider);
-                    }}
-                    style={[styles.providerButton, blocked && styles.disabled]}>
-                    <View style={styles.providerLogo}><ProviderLogo provider={provider} /></View>
-                    <Text style={styles.providerLabel}>{`Mit ${providerName(provider)} ${isSignup ? 'registrieren' : 'anmelden'}`}</Text>
-                  </MotionButton>
-                ))}
-              </View>
-            ) : null}
-
             {isSignup ? (
               <Text style={styles.copy}>Bestehende Konten: Deine bisherigen App-Daten bleiben erhalten. Nach der erneuten Registrierung muss der Support die Kontozuordnung anhand eines Besitznachweises bestätigen. Gleiche E-Mail-Adressen werden nicht automatisch verknüpft.</Text>
             ) : null}
@@ -413,13 +395,6 @@ const useStyles = themedStyles((colors) => ({
   hiddenPanel: { display: 'none' },
   section: { gap: 14 },
   heading: { color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 24, lineHeight: 30 },
-  providerButton: {
-    minHeight: 56, borderRadius: 18, borderWidth: 2, borderColor: colors.buddy.accent, backgroundColor: colors.fill('#ffffff'),
-    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18,
-  },
-  providerLogo: { width: 28, alignItems: 'center', justifyContent: 'center' },
-  providerLabel: { flex: 1, color: colors.buddy.accent, fontSize: 16, lineHeight: 22, fontWeight: '600', textAlign: 'center', marginRight: 28 },
-  divider: { color: colors.buddy.eyebrow, fontSize: 12, fontWeight: '700', letterSpacing: 2, marginTop: 4 },
   panel: { backgroundColor: colors.buddy.selected, borderRadius: 24, padding: 20, gap: 16 },
   fields: { gap: 12 },
   field: { gap: 6 },
