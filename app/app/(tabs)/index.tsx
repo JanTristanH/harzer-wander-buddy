@@ -1,4 +1,4 @@
-import { ABOVE_NATIVE_TABS, useDuoTabs } from '@/hooks/use-duo-tabs';
+import { useDuoTabs, useTabEdges } from '@/hooks/use-duo-tabs';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { AppColors, Design, OnImage } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
@@ -272,7 +272,7 @@ export default function StampsScreen() {
   const bookletChoice = useBookletChoice();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
   const duoTabs = useDuoTabs();
-  const safeEdges = duoTabs ? ABOVE_NATIVE_TABS : undefined;
+  const safeEdges = useTabEdges();
   const insets = useSafeAreaInsets();
   const [isBookletScannerOpen, setIsBookletScannerOpen] = useState(false);
   const [isListScrolling, setIsListScrolling] = useState(false);

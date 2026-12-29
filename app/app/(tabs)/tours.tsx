@@ -1,4 +1,4 @@
-import { ABOVE_NATIVE_TABS, useDuoTabs } from '@/hooks/use-duo-tabs';
+import { useDuoTabs, useTabEdges } from '@/hooks/use-duo-tabs';
 import { useSteadyConnectivity } from '@/lib/connectivity';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
@@ -362,7 +362,7 @@ export default function ToursTabScreen() {
   const router = useRouter();
   const requireSignIn = useRequireSignInAction();
   const duoTabs = useDuoTabs();
-  const safeEdges = duoTabs ? ABOVE_NATIVE_TABS : undefined;
+  const safeEdges = useTabEdges();
   const insets = useSafeAreaInsets();
   const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom, duoTabs);
   const { width: windowWidth } = useWindowDimensions();

@@ -199,7 +199,7 @@ Die recherchierten Beispiele dienen als Muster für den Ablauf. Layout, Texte un
 
 ## Bewegung und Interaktion
 
-- iPhones mit Liquid Glass und das iPhone Duo nutzen die Tab-Leiste des Systems (`SystemTabs`), mit Anfassen und Ziehen der Auswahl. Sie zählt zum sicheren Bereich: Listen laufen mit `ABOVE_NATIVE_TABS` hinter dem Glas weiter, Knöpfe und Kartenhinweise bleiben darüber. Ältere iPhones, Android und Web behalten die eigene Leiste.
+- iPhones mit Liquid Glass und das iPhone Duo nutzen die Tab-Leiste des Systems (`SystemTabs`), mit Anfassen und Ziehen der Auswahl. Sie zählt zum sicheren Bereich: Listen laufen mit `useTabEdges` hinter dem Glas weiter, Knöpfe und Kartenhinweise bleiben darüber. Ältere iPhones, Android und Web behalten die eigene Leiste.
 - Hauptaktionen reagieren beim Drücken in 100 ms mit einer Skalierung auf 97 % und kehren in 150 ms zurück. Deaktivierte Aktionen bleiben ruhig.
 - Dialogkarten blenden in 180 ms von 97 % auf volle Größe ein. Die Stempelprägung behält ihre eigene Bewegung. Der Stempel setzt auch bei kurzem Tippen erst sichtbar auf (rund 400 ms, mit Haptik beim Aufsetzen) und hebt danach ab.
 - Beim Schrittwechsel kommt der Inhalt in 240 ms von rechts, beim Zurückgehen von links. Der Weg beträgt 28 Punkte. Navigation und Fortschrittsanzeige bleiben stehen.
