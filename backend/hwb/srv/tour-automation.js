@@ -24,7 +24,8 @@ const compareWays = (a, b) => costOf(a) - costOf(b) || (a.uselessStops ?? 0) - (
 const NOTICEABLE_GAIN = 10 * 60;
 // A round whose stamps another suggestion collects as well must be this much shorter.
 const MAX_SHORTER_SHARE = 0.75;
-// Rounds below this share of the time only fill up a list with few suggestions.
+// Rounds below this share of the time only fill up a list with few suggestions, and are
+// not worth a paid request for a drive.
 const MIN_TIME_SHARE = 0.5;
 const FEW_SUGGESTIONS = 3;
 // The nearest starts use the time when one of their rounds takes this share of it.
@@ -32,8 +33,8 @@ const FEW_SUGGESTIONS = 3;
 const MIN_BUDGET_SHARE = 0.85;
 // With unused time a farther round is also worth it for this much more of it.
 const MIN_WIDER_GAIN_SHARE = 0.1;
-// Suggestions from farther starts, so most stay nearby; without a round nearby that uses
-// the time only the best one is kept.
+// Suggestions from farther starts. Most stay nearby if a round there uses the time,
+// otherwise at least one does.
 const MAX_FARTHER_ROUNDS = 2;
 const MAX_FARTHER_ROUNDS_UNUSED_TIME = 4;
 
@@ -47,6 +48,7 @@ const MAX_RELAXED_DISTANCE = 200000;
 const START_PARKING_LIMIT = 5;
 const MORE_PARKING_LIMIT = 10;
 const FARTHER_PARKING_LIMIT = 20;
+
 function compareRoutes(a, b) {
   return (
     b.matchingStampCount - a.matchingStampCount ||
@@ -60,17 +62,18 @@ function compareRoutes(a, b) {
 const collected = (route) => route.collectedIds ?? route.stampIds;
 const setKey = (route) => collected(route).slice().sort().join(';');
 
-// One round per set of stamps. Routes come nearest start first, and a farther start only
-// wins when it saves noticeable time; from the same start the shortest way wins.
+// One round per set of stamps: from the nearest start that is not noticeably slower than the
+// fastest one, and from there on the shortest way. Routes come nearest start first.
 function shortestRounds(routes) {
+  const keys = routes.map(setKey);
+  const fastest = new Map();
+  routes.forEach((route, i) => fastest.set(keys[i], Math.min(costOf(route), fastest.get(keys[i]) ?? Infinity)));
   const best = new Map();
-  for (const route of routes) {
-    const key = setKey(route);
-    const known = best.get(key);
-    const gain = known && (route.spot ?? 0) > (known.spot ?? 0) ? NOTICEABLE_GAIN : 0;
-    if (!known || (gain ? costOf(route) + gain < costOf(known) : compareWays(route, known) < 0))
-      best.set(key, route);
-  }
+  routes.forEach((route, i) => {
+    if (costOf(route) > fastest.get(keys[i]) + NOTICEABLE_GAIN) return;
+    const known = best.get(keys[i]);
+    if (!known || (known.spot === route.spot && compareWays(route, known) < 0)) best.set(keys[i], route);
+  });
   return [...best.values()];
 }
 
@@ -94,7 +97,8 @@ function selectRoutes(routes, { maxDuration = 0, limit = 5, isWorthIt = () => tr
     for (const route of open) {
       const ids = collected(route);
       if (ids.length <= bestValue || selected.includes(route) || (farther >= maxFarther && isFarther(route))
-        || (selected.length >= FEW_SUGGESTIONS && route.duration < maxDuration * MIN_TIME_SHARE)) continue;
+        || (selected.length >= (route.openDrives ? 1 : FEW_SUGGESTIONS)
+          && route.duration < maxDuration * MIN_TIME_SHARE)) continue;
       const known = ids.filter((id) => offered.has(id)).length;
       const value = ids.length - OVERLAP_PENALTY * known;
       if (value <= bestValue) continue;
@@ -539,7 +543,7 @@ async function planRounds(params, parking, search, { guest, directDrive = async 
     if (!nearest) continue;
     const fills = (route) => route && !route.openDrives && fillsBudget(route, targetDuration, params.maxDistance);
     const filled = found.some(fills);
-    const nearby = new Set(found.filter((route) => route && !route.openDrives).map(setKey));
+    const nearby = new Set(found.filter(Boolean).map(setKey));
     // For stamps that are in reach nearby, `shortestRounds` only lets much shorter ways through.
     const isWorthIt = (route) => !isFarther(route) || nearby.has(setKey(route))
       || route.matchingStampCount > nearest.matchingStampCount
@@ -686,4 +690,9 @@ module.exports = {
   createRouteSearch,
   findRoutes,
   planRounds,
-  FARTHER_PARKING_LIMIT, selectRoutes, validateParameters, toTourResult, relaxationStages, MIN_BUDGET_SHARE };
+  FARTHER_PARKING_LIMIT,
+  selectRoutes,
+  validateParameters,
+  toTourResult,
+  relaxationStages,
+};

@@ -1,7 +1,25 @@
-// What makes a sensible suggestion, as measurable rules. Checked independently of the
-// search: exact shortest walks over the stored ways instead of the planner's own rounds.
-// Used by benchmark/route-quality.js and test/tour-automation-quality.test.js.
+// What makes a sensible suggestion, as measurable rules. They are checked independently of
+// the search: with exact shortest walks over the stored ways, not with the planner's rounds.
+// Used by route-quality.js and test/tour-automation-quality.test.js.
+const RULES = [
+  // Passes a parking spot or a known point although a stored way avoids it.
+  'avoidableStop',
+  // The same new stamps take less time from the same start in another order or way.
+  'longWay',
+  // The same new stamps take much less time from another start.
+  'shorterStart',
+  // A nearer start reaches the same new stamps in the same time.
+  'uselessStart',
+  // Another suggestion collects all of its new stamps in hardly more time.
+  'partOfOther',
+  // A suggestion with fewer new stamps comes before it.
+  'order',
+  // One more new stamp fits into the time with hardly any extra way.
+  'leftOut',
+];
+// Seconds of difference that count as noticeable, as little and as nothing.
 const NOTICEABLE = 10 * 60;
+const LITTLE = 5 * 60;
 const SAME = 60;
 const MUCH_SHORTER = 0.75;
 
@@ -65,7 +83,10 @@ function createRules(edges, regularKeys) {
     const visited = new Set();
     let count = 0;
     for (const [i, leg] of route.path.entries()) {
-      if (leg.travelMode === 'drive') { car = leg.toPoi; continue; }
+      if (leg.travelMode === 'drive') {
+        car = leg.toPoi;
+        continue;
+      }
       if (leg.toPoi === car) continue;
       const known = visited.has(leg.toPoi);
       visited.add(leg.toPoi);
@@ -77,7 +98,7 @@ function createRules(edges, regularKeys) {
     return count;
   }
 
-  // Violations as { rule, route, detail }. `starts` are the parking spots considered, nearest first.
+  // Broken rules as { rule, route, detail }; the way rules only cover rounds without drives. `starts` are the parking spots considered, nearest first.
   return function check(candidates, { starts, missing, maxDuration }) {
     const found = [];
     const add = (rule, route, detail) => found.push({ rule, route, detail });
@@ -108,7 +129,7 @@ function createRules(edges, regularKeys) {
           if (keys.includes(key) || !pointOf.has(key)) continue;
           if (2 * time(start, pointOf.get(key), start) > maxDuration * 1.2) continue;
           const extended = shortest(start, [...keys, key]);
-          if (extended <= Math.min(maxDuration, route.duration + 5 * 60)) {
+          if (extended <= Math.min(maxDuration, route.duration + LITTLE)) {
             add('leftOut', route, { key, extended });
             break;
           }
@@ -118,4 +139,4 @@ function createRules(edges, regularKeys) {
   };
 }
 
-module.exports = { createRules };
+module.exports = { createRules, RULES };

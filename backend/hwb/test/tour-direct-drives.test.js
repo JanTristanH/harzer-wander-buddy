@@ -125,7 +125,9 @@ test('existing segments stay as they are and a repeated search needs no request'
   assert.equal(stored.length, seeded.length + 1);
   assert.deepEqual(stored.filter((row) => seeded.some((old) => old.ID === row.ID)), seeded);
   const second = await plan();
-  assert.deepEqual(second.map((item) => item.id), first.map((item) => item.id));
+  // Knowing the real drive may change how the shorter rounds get to their stamps.
+  assert.equal(second[0].id, first[0].id);
+  assert.deepEqual(second.map((item) => item.stampCount), first.map((item) => item.stampCount));
   assert.equal(google.requests.length, 1);
   assert.deepEqual(await segments(), stored);
 });
