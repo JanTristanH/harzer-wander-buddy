@@ -161,6 +161,8 @@ test('a stop repeats only when every other way takes over a minute longer', () =
   ];
   const both = (list) => calculate({ maxDuration: 3600 }, list, []).find((round) => round.stampIds.length === 2).id;
   assert.equal(both(edges(1260)), '1;2;5');
+  // Even if the way without the repeated stop is longer in distance.
+  assert.equal(both(edges(1260).map((leg) => (leg.ID === '5' ? { ...leg, distanceMeters: 700 } : leg))), '1;2;5');
   assert.equal(both(edges(1261)), '1;2;3;4');
   assert.equal(both(edges(1261).slice(0, 4)), '1;2;3;4');
 });
@@ -591,6 +593,10 @@ test('a longer round from a farther start never replaces a nearby one with the s
   const same = { ...round('longer', 99), stampIds: ['near'] };
   const result = await plan({ 0: [round('near', 30)], 12: [same, round('far', 95)] });
   assert.deepEqual(result.ids, ['far', 'near']);
+  // The same holds between two farther starts.
+  const short = { ...round('short', 60), stampIds: ['far'] };
+  const both = await plan({ 0: [round('near', 30)], 12: [short], 13: [round('far', 95)] });
+  assert.deepEqual(both.ids, ['short', 'near']);
 });
 
 test('every farther round must be worth the trip and the best nearby round stays', async () => {

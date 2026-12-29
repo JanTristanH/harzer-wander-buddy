@@ -17,6 +17,8 @@ const OVERLAP_PENALTY = 0.5;
 // a parking spot without the car. Way times differ by seconds where the paths are the same.
 const USELESS_STOP_COST = 60;
 const costOf = (round) => round.duration + (round.uselessStops ?? 0) * USELESS_STOP_COST;
+const compareWays = (a, b) => costOf(a) - costOf(b) || (a.uselessStops ?? 0) - (b.uselessStops ?? 0) ||
+  a.distance - b.distance;
 
 // A suggestion should fill the walking time the user asked for. Routes below
 // this share of the budget only appear when no route reaches it.
@@ -83,7 +85,7 @@ function shortestRounds(routes) {
     const known = best.get(key);
     if (!known) best.set(key, route);
     else {
-      const [short, long] = (costOf(known) - costOf(route) || known.distance - route.distance ||
+      const [short, long] = (compareWays(known, route) ||
         known.id.localeCompare(route.id)) > 0 ? [route, known] : [known, route];
       const reach = long.openDrives ? long.otherReach ?? NO_REACH : reachOf(long);
       best.set(key, { ...short, origin: short.origin ?? short,
@@ -410,14 +412,13 @@ function describeRounds(closed, graph, params) {
   const { stampKeys } = graph;
   const { allowDriveInRoute } = params;
   const best = new Map();
-  const shorter = (a, b) => costOf(a) - costOf(b) || a.distance - b.distance;
   // Direct drives change the time of all rounds with the same open drives, so each of these
   // groups has its own reach.
   const keep = (key, state, drives = '') => {
     if (!best.has(key)) best.set(key, { state, drives, reaches: new Map() });
     const known = best.get(key);
     known.reaches.set(drives, farthest(known.reaches.get(drives) ?? NO_REACH, state));
-    if (shorter(state, known.state) < 0) Object.assign(known, { state, drives });
+    if (compareWays(state, known.state) < 0) Object.assign(known, { state, drives });
   };
   const open = new Set();
   if (allowDriveInRoute) {
@@ -577,9 +578,10 @@ async function planRounds(params, parking, search, { guest, directDrive = async 
     // Real durations change the ranking, so select again until no round is open.
     const select = async (pool, limit, { worth = () => true, shown } = {}) => {
       for (;;) {
-        const routes = pool
+        // The shortest rounds first, or a longer one could pass `worth` in their place.
+        const routes = shortestRounds(pool
           .map((route) => (finished.has(route) ? finished.get(route) : route))
-          .filter((route) => route && worth(route));
+          .filter(Boolean)).filter(worth);
         const selected = selectRoutes(routes,
           { maxDuration: targetDuration, maxDistance: params.maxDistance, limit, shown });
         const open = selected.filter((route) => route.openDrives);
