@@ -587,6 +587,12 @@ test('a short round nearby makes the search try farther starts for the requested
   assert.deepEqual(result.attempt.reasons, ['moreParking', 'fartherStart']);
 });
 
+test('a longer round from a farther start never replaces a nearby one with the same stamps', async () => {
+  const same = { ...round('longer', 99), stampIds: ['near'] };
+  const result = await plan({ 0: [round('near', 30)], 12: [same, round('far', 95)] });
+  assert.deepEqual(result.ids, ['far', 'near']);
+});
+
 test('every farther round must be worth the trip and the best nearby round stays', async () => {
   const far = ['f1', 'f2', 'f3', 'f4', 'f5'].map((id) => round(id, 99));
   const littleGain = { ...round('more-stamps', 86), matchingStampCount: 2 };
