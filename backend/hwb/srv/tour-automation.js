@@ -13,6 +13,10 @@ const BUDGET_WEIGHT = 3;
 // Share of its value a suggestion loses when all its stamps are already on offer.
 const OVERLAP_PENALTY = 0.5;
 
+// Seconds a round may take longer to spare a stop without use: a point it already passed or
+// a parking spot without the car. Way times differ by seconds where the paths are the same.
+const USELESS_STOP_COST = 60;
+
 // A suggestion should fill the walking time the user asked for. Routes below
 // this share of the budget only appear when no route reaches it.
 const MIN_BUDGET_SHARE = 0.85;
@@ -58,9 +62,15 @@ function compareShortRoutes(a, b) {
   return b.duration - a.duration || compareRoutes(a, b);
 }
 
+// Time and distance the stamps of a round can take. Every round takes the shortest way,
+// so one that only a detour stretched to the budget still counts as filling it. Otherwise
+// it would give way to rounds with fewer stamps, farther starts or longer durations.
+const reachOf = (route) => route.reach ?? route;
+
 // Whoever walks the full distance uses the budget too, however long it takes.
 function fillsBudget(route, maxDuration = 0, maxDistance = Infinity) {
-  return route.duration >= maxDuration * MIN_BUDGET_SHARE || route.distance >= maxDistance * MIN_BUDGET_SHARE;
+  const { duration, distance } = reachOf(route);
+  return duration >= maxDuration * MIN_BUDGET_SHARE || distance >= maxDistance * MIN_BUDGET_SHARE;
 }
 
 // The best round comes first. Every further one is valued lower the more of its
@@ -112,7 +122,7 @@ function addShorterRounds(selected, routes, { maxDuration, maxDistance }) {
   const offered = new Set(selected.flatMap((route) => route.stampIds));
   const shorter = routes
     .filter((route) => !route.openDrives && !fillsBudget(route, maxDuration, maxDistance)
-      && route.duration >= maxDuration * MIN_SHORTER_SHARE)
+      && reachOf(route).duration >= maxDuration * MIN_SHORTER_SHARE)
     .sort(compareShortRoutes);
   const added = [];
   for (const route of shorter) {
@@ -270,7 +280,7 @@ function searchRounds(graph, matching, params) {
   const closed = [];
   let layer = [{
     parent: null, step: null, point: start, car: start, legs: 0, duration: 0, distance: 0,
-    revisits: 0, stampCount: 0, matchCount: 0, hashA: 0, hashB: 0, score: 0,
+    uselessStops: 0, stampCount: 0, matchCount: 0, hashA: 0, hashB: 0, score: 0,
   }];
   while (layer.length) {
     const next = [];
@@ -305,14 +315,14 @@ function searchRounds(graph, matching, params) {
             useless = true;
             break;
           }
-          // Every hike ends at its car, which is no repeated stop.
-          if (past.point === step.to && step.to !== car) revisited = true;
+          if (past.point === step.to) revisited = true;
           if (past.step?.stamp === step.stamp) isNew = false;
         }
         if (useless) continue;
         const child = {
           parent: state, step, point: step.to, car, legs, duration, distance,
-          revisits: state.revisits + (revisited ? 1 : 0),
+          // Every hike ends at its car, which is a useful stop.
+          uselessStops: state.uselessStops + (step.to !== car && (revisited || step.toParking) ? 1 : 0),
           stampCount: state.stampCount + (isNew ? 1 : 0),
           matchCount: state.matchCount + (isNew && matching[step.stamp] ? 1 : 0),
           hashA: isNew ? (state.hashA ^ mix(step.stamp, 1)) >>> 0 : state.hashA,
@@ -337,9 +347,7 @@ function searchRounds(graph, matching, params) {
       layer = strongestStates(next, layerLimit);
     } else layer = next;
   }
-  const fills = (round) =>
-    fillsBudget(round, params.targetDuration ?? maxDuration, params.targetDistance ?? maxDistance);
-  return { rounds: describeRounds(closed, graph.stampKeys, allowDriveInRoute, fills), searchLimited };
+  return { rounds: describeRounds(closed, graph, params), searchLimited };
 }
 
 function strongestStates(states, limit) {
@@ -372,16 +380,24 @@ function revisitsParking(state, step) {
   return false;
 }
 
-// One round per set of stamps: if possible one that fills the budget, then the one with
-// the fewest repeated stops, then the one that uses most of the time. With car legs
-// the best one without an open drive is kept as well, in case a direct drive fails.
-function describeRounds(closed, stampKeys, allowDriveInRoute, fills) {
+// One round per set of stamps: the shortest one, so repeated stops and other parking
+// spots only remain where avoiding them takes longer. With car legs the shortest one
+// without an open drive is kept as well, in case a direct drive fails.
+function describeRounds(closed, graph, params) {
+  const { stampKeys } = graph;
+  const { allowDriveInRoute } = params;
   const best = new Map();
-  const uses = (a, b) => fills(a) - fills(b) || b.revisits - a.revisits ||
-    a.duration - b.duration || b.distance - a.distance;
+  const cost = (state) => state.duration + state.uselessStops * USELESS_STOP_COST;
+  const shorter = (a, b) => cost(a) - cost(b) || a.distance - b.distance;
   const keep = (key, state) => {
     const known = best.get(key);
-    if (!known || uses(state, known) > 0) best.set(key, state);
+    if (!known) {
+      best.set(key, { state, reach: { duration: state.duration, distance: state.distance } });
+      return;
+    }
+    known.reach.duration = Math.max(known.reach.duration, state.duration);
+    known.reach.distance = Math.max(known.reach.distance, state.distance);
+    if (shorter(state, known.state) < 0) known.state = state;
   };
   const open = new Set();
   if (allowDriveInRoute) {
@@ -390,10 +406,10 @@ function describeRounds(closed, stampKeys, allowDriveInRoute, fills) {
       keep(joinHashes(state.hashA ^ mix(openDrives ? 1 : 0, 5), state.hashB), state);
     }
   } else for (const state of closed) keep(joinHashes(state.hashA, state.hashB), state);
-  const describe = (state) => {
-    const path = [];
-    for (let past = state; past.step; past = past.parent) path.push(past.step);
-    path.reverse();
+  const describe = ({ state, reach }) => {
+    const steps = [];
+    for (let past = state; past.step; past = past.parent) steps.push(past.step);
+    const { path, duration, distance } = skipUselessStops(steps.reverse(), state, graph, params);
     // Stamps keep the order in which the round reaches them.
     const stamps = [...new Set(path.filter((step) => step.stamp >= 0).map((step) => step.stamp))];
     return {
@@ -402,13 +418,39 @@ function describeRounds(closed, stampKeys, allowDriveInRoute, fills) {
       stamps,
       stampCount: state.stampCount,
       matchingStampCount: state.matchCount,
-      duration: state.duration,
-      distance: state.distance,
+      duration,
+      distance,
+      reach,
       path: path.map((step) => step.edge),
     };
   };
-  return [...best.values()].map((state) =>
-    allowDriveInRoute ? mergeDriveChain(describe(state), open.has(state)) : describe(state));
+  return [...best.values()].map((round) =>
+    allowDriveInRoute ? mergeDriveChain(describe(round), open.has(round.state)) : describe(round));
+}
+
+// The bounded search can miss a direct way past a useless stop, so take it here.
+function skipUselessStops(path, { duration, distance }, { outgoing }, { maxDuration, maxDistance }) {
+  for (let i = 0; i + 1 < path.length; i++) {
+    const [to, from] = [path[i], path[i + 1]];
+    // A stop next to a drive is where the car is.
+    if (to.drive || from.drive) continue;
+    const isCar = to.to === (path.slice(0, i).findLast((step) => step.drive)?.to ?? path[0].from);
+    const isKnown = path.some((step, other) => other !== i && step.to === to.to);
+    if (isCar || !(to.toParking || isKnown)) continue;
+    for (const step of outgoing[to.from]) {
+      if (step.drive || step.to !== from.to || path.includes(step)) continue;
+      const extra = step.duration - to.duration - from.duration;
+      const extraDistance = step.distance - to.distance - from.distance;
+      if (extra > USELESS_STOP_COST || duration + extra > maxDuration || distance + extraDistance > maxDistance) continue;
+      path.splice(i, 2, step);
+      duration += extra;
+      distance += extraDistance;
+      // The new step may end at a stop that is useless as well, or follow one.
+      i = -1;
+      break;
+    }
+  }
+  return { path, duration, distance };
 }
 
 const drivePair = (leg) => `${leg.fromPoi}>${leg.toPoi}`;
@@ -506,7 +548,8 @@ async function planRounds(params, parking, search, { guest, directDrive = async 
       const duration = path.every(Boolean) ? sumDuration(path) : Infinity;
       finished.set(route, duration > (attempt.maxDuration ?? params.maxDuration)
         ? null
-        : { ...route, id: path.map((leg) => leg.ID).join(';'), path, duration, openDrives: false });
+        : { ...route, id: path.map((leg) => leg.ID).join(';'), path, duration, openDrives: false,
+          reach: { ...reachOf(route), duration: reachOf(route).duration + duration - route.duration } });
     };
     // Real durations change the ranking, so select again until no round is open.
     const select = async (pool, limit, { worth = () => true, shown } = {}) => {
@@ -537,7 +580,7 @@ async function planRounds(params, parking, search, { guest, directDrive = async 
       await searchUpTo(wider.parkingLimit);
       const worth = filled
         ? (route) => fills(route) && route.matchingStampCount > nearest.matchingStampCount
-        : (route) => route.duration >= nearest.duration + targetDuration * MIN_WIDER_GAIN_SHARE;
+        : (route) => route.duration >= reachOf(nearest).duration + targetDuration * MIN_WIDER_GAIN_SHARE;
       const pool = found.slice();
       const [farther] = await select(pool, 1, { worth });
       if (!farther) continue;
@@ -657,7 +700,7 @@ function validateParameters(data) {
 }
 
 function toTourResult(route, geometryById) {
-  const { stampIds, openDrives, ...result } = route;
+  const { stampIds, openDrives, reach, ...result } = route;
   return {
     ...result,
     idListTravelTimes: route.id,

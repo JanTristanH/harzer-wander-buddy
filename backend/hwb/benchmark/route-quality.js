@@ -54,6 +54,75 @@ async function directDrive({ fromPoi, toPoi, toPoiType, name }) {
 const mean = (values) => values.reduce((sum, value) => sum + value, 0) / (values.length || 1);
 const round = (value, digits = 2) => Number(value.toFixed(digits));
 
+// Stops a round passes on foot although they bring nothing new: any point walked to
+// a second time, and parking spots where the car is not waiting.
+function detours(route) {
+  let car = route.path[0].fromPoi;
+  const visited = new Set();
+  const found = { stops: 0, parking: 0, avoidable: 0 };
+  for (const [i, leg] of route.path.entries()) {
+    if (leg.travelMode === 'drive') {
+      car = leg.toPoi;
+      continue;
+    }
+    if (leg.toPoi === car) continue;
+    const known = visited.has(leg.toPoi);
+    visited.add(leg.toPoi);
+    if (known) found.stops += 1;
+    if (leg.toPoiType === 'parking') found.parking += 1;
+    if (!known && leg.toPoiType !== 'parking') continue;
+    // Avoidable: a stored way passes the stop by and takes at most a minute longer.
+    const next = route.path[i + 1];
+    const direct = walksFrom.get(leg.fromPoi).find((edge) => edge.toPoi === next.toPoi);
+    if (direct && direct.durationSeconds <= leg.durationSeconds + next.durationSeconds + 60) found.avoidable += 1;
+  }
+  return found;
+}
+
+// Least walking time between all points, independent of the search under test.
+const walks = new Map();
+function walkTimes(from) {
+  if (!walks.has(from)) {
+    const times = new Map([[from, 0]]);
+    const queue = [from];
+    for (const point of queue)
+      for (const edge of walksFrom.get(point) ?? []) {
+        const time = times.get(point) + Number(edge.durationSeconds);
+        if (time < (times.get(edge.toPoi) ?? Infinity)) {
+          times.set(edge.toPoi, time);
+          queue.push(edge.toPoi);
+        }
+      }
+    walks.set(from, times);
+  }
+  return walks.get(from);
+}
+const walksFrom = Map.groupBy(edges.filter((edge) => edge.travelMode === 'walk' && edge.durationSeconds > 0),
+  (edge) => edge.fromPoi);
+
+// Extra time of a walking round against the shortest round over the same stamps, in
+// any order. Null with drives or too many stops for the exact answer.
+function excess(route) {
+  const stops = [...new Set(route.path.map((leg) => leg.toPoi).filter((id) => regularKeys.has(id)))];
+  if (route.path.some((leg) => leg.travelMode === 'drive') || stops.length > 12) return null;
+  const start = route.path[0].fromPoi;
+  const time = (from, to) => walkTimes(from).get(to) ?? Infinity;
+  const all = 2 ** stops.length;
+  const best = Array.from({ length: all }, () => new Float64Array(stops.length).fill(Infinity));
+  stops.forEach((stop, i) => { best[1 << i][i] = time(start, stop); });
+  for (let set = 1; set < all; set++)
+    for (let last = 0; last < stops.length; last++) {
+      if (best[set][last] === Infinity) continue;
+      for (let next = 0; next < stops.length; next++) {
+        if (set & (1 << next)) continue;
+        const total = best[set][last] + time(stops[last], stops[next]);
+        if (total < best[set | (1 << next)][next]) best[set | (1 << next)][next] = total;
+      }
+    }
+  const shortest = Math.min(...stops.map((stop, i) => best[all - 1][i] + time(stop, start)));
+  return route.duration / shortest - 1;
+}
+
 function measure(route) {
   const walked = new Set();
   let repeated = 0;
@@ -65,7 +134,7 @@ function measure(route) {
     if (walked.has(key)) repeated += Number(leg.durationSeconds);
     walked.add(key);
   }
-  return { repeated: repeated / (walking || 1), walking };
+  return { repeated: repeated / (walking || 1), walking, ...detours(route), excess: excess(route) };
 }
 
 async function run(name, overrides, stampings) {
@@ -80,7 +149,7 @@ async function run(name, overrides, stampings) {
     // Older versions prepare the graph for every start.
     const searchFrom = createRouteSearch?.(edges, stampings, ['u'], 'u', regularKeys) ??
       ((search) => findRoutes(search, edges, stampings, ['u'], 'u', regularKeys));
-    const { candidates, searchLimited } = await planRounds(params, parking,
+    const { candidates, attempt, searchLimited } = await planRounds(params, parking,
       async (search, spot) => searchFrom({ ...search, startId: spot.NeighborsID }),
       { directDrive });
     const ms = performance.now() - began;
@@ -98,6 +167,13 @@ async function run(name, overrides, stampings) {
         .filter((id) => !stampings.some((visit) => regularKeys.get(visit.stamp_ID) === id)))).size,
       overlap: overlaps.length ? mean(overlaps) : null,
       repeated: candidates.length ? mean(measured.map((entry) => entry.repeated)) : null,
+      detourStops: candidates.length ? mean(measured.map((entry) => Number(entry.stops > 0))) : null,
+      detourParking: candidates.length ? mean(measured.map((entry) => Number(entry.parking > 0))) : null,
+      avoidable: candidates.length ? mean(measured.map((entry) => Number(entry.avoidable > 0))) : null,
+      excess: measured.some((entry) => entry.excess !== null)
+        ? mean(measured.map((entry) => entry.excess).filter((value) => value !== null)) : null,
+      walkShare: candidates.length ? mean(measured.map((entry, i) => entry.walking / candidates[i].duration)) : null,
+      wider: attempt.stage ? 1 : 0,
       fill: candidates.length ? candidates[0].duration / params.maxDuration : 0,
       valid: candidates.every((route) => route.duration <= params.maxDuration && route.distance <= params.maxDistance
         && route.path.length <= params.maxDepth && new Set(route.path.map((leg) => leg.ID)).size === route.path.length),
@@ -120,6 +196,12 @@ async function run(name, overrides, stampings) {
     union: round(mean(known('union'))),
     overlap: round(mean(known('overlap'))),
     repeated: round(mean(known('repeated'))),
+    detourStops: round(mean(known('detourStops'))),
+    detourParking: round(mean(known('detourParking'))),
+    avoidable: round(mean(known('avoidable'))),
+    excess: round(mean(known('excess')), 3),
+    walkShare: round(mean(known('walkShare'))),
+    wider: round(mean(known('wider'))),
     fill: round(mean(known('fill'))),
     valid: rows.every((row) => row.valid),
   };
