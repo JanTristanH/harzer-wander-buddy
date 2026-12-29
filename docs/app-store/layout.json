@@ -5,7 +5,7 @@
     "angle": -5,
     "detail": "01-details.png",
     "crop": [33, 1580, 1173, 1882],
-    "card": [1000, 2238]
+    "card": [1000, 1366]
   },
   {
     "headline": ["Hier warst du", "schon."],
