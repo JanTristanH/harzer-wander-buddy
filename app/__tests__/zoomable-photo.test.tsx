@@ -128,3 +128,23 @@ test('pinch zooms around the fingers and dragging stays inside the photo', async
   // At 2× the spread is 800 × 600: it may move 200 sideways but still fits vertically.
   expect(photoTransform()).toEqual([{ translateX: 200 }, { translateY: 0 }, { scale: 2 }]);
 });
+
+test('an image passed as child keeps the frame size and is bounded by its own aspect ratio', async () => {
+  const getSize = jest.spyOn(Image, 'getSize').mockClear();
+  const element = (aspect: number) => (
+    <ZoomablePhoto accessibilityLabel="Profilbild" aspect={aspect}>
+      <Image testID="child-image" source={{ uri: 'https://example.test/photo' }} />
+    </ZoomablePhoto>
+  );
+  await render(element(0));
+  await fireEvent(screen.getByLabelText('Profilbild'), 'layout', { nativeEvent: { layout: { width: 400, height: 800 } } });
+  await screen.rerender(element(1));
+  await act(async () => {});
+  expect(getSize).not.toHaveBeenCalled();
+  // A square photo is 1000 × 1000 at 2.5×: 300 sideways and 100 up or down at most.
+  await doubleTap(400, 800);
+  await screen.rerender(element(1));
+  const layer = StyleSheet.flatten(screen.getByTestId('child-image').parent?.props.style);
+  expect(layer.transform).toEqual([{ translateX: -300 }, { translateY: -100 }, { scale: 2.5 }]);
+  expect(layer).toMatchObject({ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 });
+});
