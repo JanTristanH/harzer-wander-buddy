@@ -5,6 +5,7 @@ import { useAuthorizedRequest } from '@/lib/queries';
 import { StampListItem } from '@/components/stamp-list-item';
 import { RewardPreview } from '@/components/reward-preview';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useOpenTab } from '@/hooks/use-open-tab';
 import React from 'react';
 import { Text, View } from 'react-native';
 import { AuthGuard } from '@/components/auth-guard';
@@ -26,6 +27,7 @@ function Detail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error, refetch } = useBadgeAlbum();
   const router = useRouter();
+  const openTab = useOpenTab();
   const entry = data?.entries.find((e) => e.id === id);
   const isFeatured = !!entry && !!data?.selection.featured.includes(entry.id);
   const missing = entry?.required.filter((stamp) => !stamp.visited) ?? [];
@@ -158,7 +160,7 @@ function Detail() {
               <Text style={s.text}>
                 Für dieses Leistungsabzeichen zählt jede reguläre Stempelstelle.
               </Text>
-              <BadgeButton secondary onPress={() => router.push('/(tabs)')}>
+              <BadgeButton secondary onPress={() => openTab('/(tabs)')}>
                 Stempelstellenliste öffnen
               </BadgeButton>
             </View>
@@ -204,7 +206,7 @@ function Detail() {
             <>
               <BadgeButton
                 onPress={() =>
-                  router.push({
+                  openTab({
                     pathname: '/(tabs)/map',
                     params: { badgeGoal: entry.id, goalRequest: String(Date.now()) },
                   })
@@ -215,9 +217,9 @@ function Detail() {
               <BadgeButton
                 secondary
                 onPress={() =>
-                  router.push({
+                  openTab({
                     pathname: '/(tabs)',
-                    params: { badgeGoal: entry.id },
+                    params: { badgeGoal: entry.id, goalRequest: String(Date.now()) },
                   })
                 }
               >

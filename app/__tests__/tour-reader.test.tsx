@@ -29,6 +29,8 @@ const mockSetParams = jest.fn(),
   mockBack = jest.fn(),
   mockCanGoBack = jest.fn(),
   mockReplace = jest.fn();
+const mockOpenTab = jest.fn();
+jest.mock("@/hooks/use-open-tab", () => ({ useOpenTab: () => mockOpenTab }));
 jest.mock("expo-router", () => ({
   Link: ({ children, ...props }: { children: React.ReactNode }) => {
     const { Text } = jest.requireActual("react-native");
@@ -218,7 +220,7 @@ test("delete requires confirmation and cancel keeps the tour", async () => {
   await fireEvent.press(screen.getByText("Tour löschen"));
   await fireEvent.press(screen.getByText("Tour endgültig löschen"));
   expect(mockDelete).toHaveBeenCalledTimes(1);
-  expect(mockReplace).toHaveBeenCalledWith("/tours");
+  expect(mockOpenTab).toHaveBeenCalledWith("/(tabs)/tours", { replace: true });
 });
 test("offline ownership does not enable writing and signed-out readers request login", async () => {
   mockWrites = false;

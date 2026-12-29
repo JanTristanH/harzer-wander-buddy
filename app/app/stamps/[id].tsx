@@ -1,6 +1,7 @@
 import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
+import { useOpenTab } from '@/hooks/use-open-tab';
 import { useCarouselEdge } from '@/hooks/use-carousel-edge';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { useVisitReveal, VisitFlightLayer, VisitHighlight } from '@/components/visit-reveal';
@@ -390,6 +391,7 @@ function StampDetailContent() {
   const colors = useTheme();
   const styles = useStyles();
   const router = useRouter();
+  const openTab = useOpenTab();
   const params = useLocalSearchParams<{
     id?: string | string[];
   }>();
@@ -706,11 +708,11 @@ function StampDetailContent() {
     }
 
     handleAttemptNavigateAway(() => {
-      router.push({
+      openTab({
         pathname: '/(tabs)/map',
-        params: { stampId: detail.stamp.ID },
+        params: { stampId: detail.stamp.ID, mapRequest: String(Date.now()) },
       } as never);
-    });
+    }, { leavesScreen: Platform.OS !== 'web' });
   }
 
   async function refreshAfterVisitMutation() {

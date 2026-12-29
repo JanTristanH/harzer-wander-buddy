@@ -1,6 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
+import { useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { useOpenTab } from '@/hooks/use-open-tab';
 import React, { useEffect, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert, Platform, Modal, Pressable, ScrollView, Text, View } from 'react-native';
@@ -75,7 +76,7 @@ function Customize() {
     isOffline,
   } = useAuth();
   const claims = useIdTokenClaims<{ sub?: string }>();
-  const router = useRouter();
+  const openTab = useOpenTab();
   const request = useAuthorizedRequest();
   const client = useQueryClient();
   const [selection, setSelection] = useState<BadgeSelection | null>(null);
@@ -191,7 +192,7 @@ function Customize() {
       setSelection(result.selection);
       void triggerHaptic('success');
       disableLeaveGuard();
-      router.replace('/(tabs)/profile');
+      openTab('/(tabs)/profile', { replace: true });
     } catch (nextError) {
       void triggerHaptic('error');
       const detail =

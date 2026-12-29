@@ -1,12 +1,19 @@
+import { useOpenTab } from '@/hooks/use-open-tab';
 import { themedStyles } from '@/hooks/use-theme';
-import { Redirect } from 'expo-router';
-import React from 'react';
+import { useFocusEffect } from 'expo-router';
+import React, { useCallback } from 'react';
 import { View } from 'react-native';
 
 import { AuthGuard } from '@/components/auth-guard';
 import { BuddyBackdrop } from '@/components/page-shell';
 import { SkeletonBlock } from '@/components/skeleton';
 import { useAdminAccess } from '@/lib/auth';
+
+function ProfileRedirect() {
+  const openTab = useOpenTab();
+  useFocusEffect(useCallback(() => openTab('/(tabs)/profile', { replace: true }), [openTab]));
+  return null;
+}
 
 export function AdminGuard({ children }: React.PropsWithChildren) {
   const styles = useStyles();
@@ -26,7 +33,7 @@ export function AdminGuard({ children }: React.PropsWithChildren) {
       ) : isAdmin ? (
         <>{children}</>
       ) : (
-        <Redirect href={'/(tabs)/profile' as never} />
+        <ProfileRedirect />
       )}
     </AuthGuard>
   );

@@ -15,7 +15,7 @@ let mockGroup: { groupUserIds: string[]; selectedFriendIds: string[]; selectedMe
 let mockPlaceholder = false;
 let mockIsOnline = true;
 let mockMapPadding: object | undefined;
-let mockParams: { stampId?: string; parkingId?: string } = {};
+let mockParams: { stampId?: string; parkingId?: string; mapRequest?: string } = {};
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParams,
@@ -102,6 +102,17 @@ describe('Map jump to a requested stamp', () => {
 
     await fireEvent.press(screen.getByText('Besuch registrieren'));
     await waitFor(() => expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ ID: 'oker' })));
+  });
+
+  it('jumps again when the open map gets the same stamp requested once more', async () => {
+    mockParams = { stampId: 'herzweg', mapRequest: '1' };
+    const view = await render(<MapScreen />);
+    expect(mockAnimateToRegion).toHaveBeenCalledTimes(1);
+    await view.rerender(<MapScreen />);
+    expect(mockAnimateToRegion).toHaveBeenCalledTimes(1);
+    mockParams = { stampId: 'herzweg', mapRequest: '2' };
+    await view.rerender(<MapScreen />);
+    expect(mockAnimateToRegion).toHaveBeenCalledTimes(2);
   });
 
   it('answers zooming and locating with a light vibration', async () => {

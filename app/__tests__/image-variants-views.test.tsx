@@ -42,6 +42,7 @@ jest.mock('@/lib/config', () => ({
   appConfig: { backendUrl: 'http://localhost:4004', authMode: 'basic' },
 }));
 jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
+jest.mock('@/hooks/use-open-tab', () => ({ useOpenTab: () => jest.fn() }));
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   usePreventRemove: () => jest.fn(),

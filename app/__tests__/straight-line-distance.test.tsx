@@ -6,6 +6,7 @@ import ParkingDetailScreen from '@/app/parking/[id]';
 let mockIsOffline = false;
 let mockRoute: object | null = null;
 
+jest.mock('@/hooks/use-open-tab', () => ({ useOpenTab: () => jest.fn() }));
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: 'torfhaus' }),
   useRouter: () => ({ push: jest.fn() }),
