@@ -78,7 +78,8 @@ export function useImageRetry(uri: string | undefined, token?: string | null) {
   useEffect(() => {
     const retryAt = failed && uri ? failures.get(uri)?.retryAt : null;
     if (retryAt == null) return;
-    const timer = setTimeout(notify, Math.max(0, retryAt - Date.now()));
+    // A little later, so a timer that fires early does not find the pause still running.
+    const timer = setTimeout(notify, Math.max(0, retryAt - Date.now()) + 1000);
     return () => clearTimeout(timer);
   }, [failed, uri]);
 
