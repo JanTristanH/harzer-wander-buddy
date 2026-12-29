@@ -190,7 +190,8 @@ Das Onboarding bietet dieselbe Auswahl im Willkommensschritt als drei Kacheln mi
 - Dunkle Flächen sind Waldgrün statt Schwarz, Karten etwas heller als der Hintergrund. Aktionen sind hellgrün mit dunklem Text (`primary` / `onPrimary`), damit dieselbe Farbe auch als Text und Icon auf dunklen Karten lesbar ist.
 - Text auf `primary` immer mit `onPrimary` färben, nie mit festem Weiß. Jeder `Text` braucht eine Farbe, sonst ist er schwarz.
 - Eingaberahmen brauchen im dunklen Design 3:1 zur Fläche: `buddy.inputBorderStrong` oder, wenn das helle Design eine zartere Linie behält, `colors.inputLine('#…')`. `colors.line()` ist nur für Trennlinien und Kartenränder. Die Bahnen von `StepSlider` und `TimeDial` nutzen dieselbe Farbe wie die Eingaberahmen.
-- Schalter über `ThemeSwitch` (`app/components/ui/theme-switch.tsx`) einbinden. Im dunklen Design sind Bahn und Knopf ein- und ausgeschaltet mit 3:1 zu unterscheiden.
+- Schalter über `ThemeSwitch` (`app/components/ui/theme-switch.tsx`) einbinden. Im dunklen Design sind Bahn und Knopf ein- und ausgeschaltet mit 3:1 zu unterscheiden. iOS hellt die ausgeschaltete Bahn auf, das gleicht `ThemeSwitch` aus.
+- Text auf Glas über der Karte im dunklen Design mindestens in `app.textSecondary`, `app.textMuted` reicht dort nicht.
 - Die Reihenfolge der Stationen steht auf `buddy.routeOrder` (dunkel `#2666B0`) mit `OnImage`.
 - Auf Fotos und Verläufen gilt in beiden Designs `OnImage`. Abzeichen, Marker und Illustrationen haben feste Farben.
 - Alle Karten folgen dem Design, auch kleine Kartenausschnitte. Unter „Kartenansicht“ lässt sich die Karte hell halten. `useMapScheme()` nennt die Helligkeit der Karte, nicht `useTheme()`: Route, Legende und Auswahlrand richten sich danach. Satellit, Gelände und der Web-Stil „Hell“ haben keine dunkle Fassung.

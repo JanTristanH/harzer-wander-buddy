@@ -2498,7 +2498,8 @@ export default function MapScreen() {
                   accessibilityLabel="Stempelstellen und Parkplätze suchen"
                   returnKeyType="search"
                   placeholder={isAuthenticated ? "Stempel oder Ort" : "Stempel oder Parkplatz suchen"}
-                  placeholderTextColor={colors.app.textMuted}
+                  // Glass lets the map through, which is too bright for the muted color in the dark design.
+                  placeholderTextColor={glass.enabled && colors.scheme === 'dark' ? colors.app.textSecondary : colors.app.textMuted}
                   style={styles.searchInput}
                   value={searchQuery}
                 />
