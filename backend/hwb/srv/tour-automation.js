@@ -24,8 +24,8 @@ const compareWays = (a, b) => costOf(a) - costOf(b) || (a.uselessStops ?? 0) - (
 const NOTICEABLE_GAIN = 10 * 60;
 // A round whose stamps another suggestion collects as well must be this much shorter.
 const MAX_SHORTER_SHARE = 0.75;
-// Rounds below this share of the time only fill up a list with few suggestions, and are
-// not worth a paid request for a drive.
+// Rounds below this share of the time must be among the first picks, because they bring the
+// most new stamps or the list is short. They are not worth a paid request for a drive.
 const MIN_TIME_SHARE = 0.5;
 const FEW_SUGGESTIONS = 3;
 // The nearest starts use the time when one of their rounds takes this share of it.
@@ -67,10 +67,10 @@ const setKey = (route) => collected(route).slice().sort().join(';');
 function shortestRounds(routes) {
   const keys = routes.map(setKey);
   const fastest = new Map();
-  routes.forEach((route, i) => fastest.set(keys[i], Math.min(costOf(route), fastest.get(keys[i]) ?? Infinity)));
+  routes.forEach((route, i) => fastest.set(keys[i], Math.min(route.duration, fastest.get(keys[i]) ?? Infinity)));
   const best = new Map();
   routes.forEach((route, i) => {
-    if (costOf(route) > fastest.get(keys[i]) + NOTICEABLE_GAIN) return;
+    if (route.duration > fastest.get(keys[i]) + NOTICEABLE_GAIN) return;
     const known = best.get(keys[i]);
     if (!known || (known.spot === route.spot && compareWays(route, known) < 0)) best.set(keys[i], route);
   });
@@ -83,8 +83,8 @@ const fillsBudget = ({ duration, distance }, maxDuration, maxDistance) =>
 
 // Picks the rounds with the most stamps, each stamp counting less once it is on offer, so
 // the suggestions are real alternatives. A round without any other stamp than a suggestion
-// must be much shorter, and very short rounds only fill up a short list. The list then
-// starts with the most stamps, and the longest round for the same number.
+// must be much shorter, and very short rounds only count among the first picks. The list
+// then starts with the most stamps, and the longest round for the same number.
 function selectRoutes(routes, { maxDuration = 0, limit = 5, isWorthIt = () => true,
   isFarther = () => false, maxFarther = limit } = {}) {
   const open = shortestRounds(routes).filter(isWorthIt).sort(compareRoutes);

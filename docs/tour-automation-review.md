@@ -62,6 +62,6 @@ Maßstab für die Auswahl in `srv/tour-automation.js`. `benchmark/route-rules.js
 4. **Echte Alternativen:** Steckt eine Runde ganz in einer anderen, erscheint sie nur, wenn sie mindestens ein Viertel kürzer ist.
 5. **Nichts auslassen:** Passt ein weiterer neuer Stempel mit höchstens fünf Minuten Mehrweg in die Zeit, gehört er dazu.
 6. **Reihenfolge:** meiste neue Stempel zuerst, bei gleicher Zahl die längere Runde.
-7. **Zeit:** Runden unter der halben Wunschzeit füllen die Liste nur auf drei Vorschläge auf.
+7. **Zeit:** Runden unter der halben Wunschzeit kommen nur unter die ersten drei gewählten: weil sie mehr neue Stempel bringen als längere oder weil es kaum Alternativen gibt. Mehr neue Stempel zählen mehr als ausgefüllte Zeit.
 
 Die Suche ist begrenzt. Einzelne Verstöße gegen 2, 3 und 5 bleiben daher vor allem bei langen Runden möglich.

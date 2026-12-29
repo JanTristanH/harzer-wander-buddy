@@ -208,7 +208,7 @@ test('a hike after a drive also takes the shortest way', () => {
   assert.equal(routes.find((route) => route.stampIds.length === 2).id, '1;2;3;6');
 });
 
-test('more stamps come first, then longer rounds, and very short ones only fill up a short list', () => {
+test('more stamps come first, then longer rounds, and very short ones are among the first picks only', () => {
   const route = (id, duration, matchingStampCount) => ({
     id, stampIds: [id], matchingStampCount, duration, distance: duration * 70,
   });

@@ -61,8 +61,10 @@ test('suggestions across the Harz follow the rules', async () => {
       }
   assert.ok(count > 800, `${count} suggestions`);
   // The search is bounded, so a few ways stay hidden. Before the rules it was up to a quarter.
-  for (const rule of RULES) assert.ok(broken[rule] <= count * 0.01, `${rule}: ${broken[rule]} of ${count}`);
-  assert.deepEqual([broken.partOfOther, broken.order], [0, 0]);
+  for (const rule of RULES) {
+    const limit = ['partOfOther', 'order'].includes(rule) ? 0 : count * 0.01;
+    assert.ok(broken[rule] <= limit, `${rule}: ${broken[rule]} of ${count}`);
+  }
 });
 
 test('stamps next to the chosen parking spot are not reached from a farther one', async () => {
