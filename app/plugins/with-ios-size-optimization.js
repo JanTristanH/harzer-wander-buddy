@@ -19,7 +19,10 @@ find "$PODS_XCFRAMEWORKS_BUILD_DIR" -type d -name '*.framework' -prune -print0 |
     continue
   fi
   if [[ "$vendor_dsyms" != *"/$name.framework.dSYM"* ]]; then
-    xcrun dsymutil "$binary" -o "$DWARF_DSYM_FOLDER_PATH/$name.framework.dSYM" >/dev/null 2>&1 || echo "warning: No dSYM created for $name"
+    if ! xcrun dsymutil "$binary" -o "$DWARF_DSYM_FOLDER_PATH/$name.framework.dSYM" >/dev/null 2>&1; then
+      echo "warning: Kept the symbols of $name, because no dSYM could be created"
+      continue
+    fi
   fi
   xcrun strip -S -x "$binary"
 done
