@@ -1,5 +1,5 @@
 import { showMessage } from '@/lib/confirm-action';
-import { useDuoTabs } from '@/hooks/use-duo-tabs';
+import { useDuoTabs, useTabEdges } from '@/hooks/use-duo-tabs';
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -98,6 +98,7 @@ export default function FriendsScreen() {
   useScrollToTop(scrollRef);
   const router = useRouter();
   const duoTabs = useDuoTabs();
+  const tabEdges = useTabEdges();
   const insets = useSafeAreaInsets();
   const requireSignIn = useRequireSignInAction();
   const { accessToken, canPerformWrites, isAuthenticated, isOffline, logout } = useAuth();
@@ -200,7 +201,7 @@ export default function FriendsScreen() {
 
   return (
     <GestureDetector gesture={pager.gesture} touchAction="pan-y">
-      <SafeAreaView edges={duoTabs ? ['top', 'left', 'right'] : ['top']} style={styles.safeArea}>
+      <SafeAreaView edges={tabEdges ?? ['top']} style={styles.safeArea}>
         <BuddyBackdrop />
         <ScrollView
           ref={scrollRef}

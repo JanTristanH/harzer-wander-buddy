@@ -1,5 +1,6 @@
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import { Layout, Radii } from '@/constants/theme';
+import { useTabEdges } from '@/hooks/use-duo-tabs';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import Feather from '@expo/vector-icons/Feather';
@@ -453,8 +454,9 @@ function SkeletonFriendRow() {
 export function ProfileLoadingState({ label, onBack }: { label: string; onBack?: () => void }) {
   const styles = useStyles();
   const avatar = useProfileAvatarLayout();
+  const safeEdges = useTabEdges();
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={safeEdges} style={styles.safeArea}>
       <BuddyBackdrop />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         {onBack && <BackButton onPress={onBack} />}
@@ -511,8 +513,9 @@ export function ProfileErrorState({
   onBack?: () => void;
 }) {
   const styles = useStyles();
+  const safeEdges = useTabEdges();
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={safeEdges} style={styles.safeArea}>
       <BuddyBackdrop />
       {onBack && <View style={styles.errorHeader}><BackButton onPress={onBack} /></View>}
       <View style={styles.centered}>
@@ -602,9 +605,10 @@ export function ProfileView({
   const hiddenStampCount = Math.max(0, filteredStamps.length - DEFAULT_VISIBLE_ITEMS);
   const hasStampSearchQuery = normalizedStampSearchQuery.length > 0;
   const hapticSettings = data.hapticSettings;
+  const safeEdges = useTabEdges();
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={safeEdges} style={styles.safeArea}>
       <BuddyBackdrop />
       <KeyboardScrollView
         ref={scrollRef}

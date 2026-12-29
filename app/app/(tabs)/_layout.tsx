@@ -1,18 +1,17 @@
-import { useControlGlass } from '@/components/control-glass';
 import { useTheme } from '@/hooks/use-theme';
+import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DuoTabs } from '@/components/duo-tabs';
 import { useHasIosHinge } from '@/hooks/use-duo-tabs';
 import { FloatingBarIcon } from '@/components/floating-bar-icon';
 import { HapticTab } from '@/components/haptic-tab';
+import { SystemTabs } from '@/components/system-tabs';
 import { FLOATING_BAR_MAX_WIDTH, getMapTabBarBottomMargin, getTabBarBottomMargin, webCenteredBar } from '@/lib/tab-bar-layout';
 
 export default function TabLayout() {
-  const glass = useControlGlass();
   const { app } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -20,7 +19,8 @@ export default function TabLayout() {
   const tabBarBottomMargin = getTabBarBottomMargin(insets.bottom);
 
   const hasIosHinge = useHasIosHinge();
-  if (hasIosHinge) return <DuoTabs />;
+  // Fixed for the whole run, so the navigator and the state of the tabs never change under the user.
+  if (hasIosHinge || isLiquidGlassAvailable()) return <SystemTabs />;
 
   return (
     <Tabs
@@ -30,21 +30,17 @@ export default function TabLayout() {
         tabBarLabelPosition: 'below-icon',
         tabBarActiveTintColor: app.primary,
         tabBarInactiveTintColor: app.textMuted,
-        tabBarBackground: glass.enabled ? () => glass.background(36) : undefined,
-        tabBarActiveBackgroundColor: glass.enabled ? app.primary + '20' : undefined,
-        tabBarItemStyle: glass.enabled ? { borderRadius: 30, overflow: 'hidden' } : undefined,
         tabBarStyle: {
-          backgroundColor: glass.enabled ? 'transparent' : app.surface,
+          backgroundColor: app.surface,
           borderTopWidth: 0,
           height: 72,
-          ...(glass.enabled && { paddingHorizontal: 6 }),
           paddingTop: 6,
           paddingBottom: 6,
           ...(Platform.OS === 'web'
             ? { left: 16, right: 16, ...webCenteredBar }
             : { width: barWidth, marginHorizontal: (width - barWidth) / 2 }),
           marginBottom: route.name === 'map' ? getMapTabBarBottomMargin(insets.bottom) : tabBarBottomMargin,
-          borderRadius: glass.enabled ? 36 : 24,
+          borderRadius: 24,
           position: 'absolute',
           shadowColor: app.shadow,
           shadowOffset: { width: 0, height: 8 },
