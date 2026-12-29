@@ -10,12 +10,12 @@ const mockResumeMapRegion = jest.fn((_owner: string) => Promise.resolve(false));
 jest.mock('@/lib/map-resume', () => ({ resumeMapRegion: (owner: string) => mockResumeMapRegion(owner) }));
 jest.mock('@/lib/auth', () => ({ useAuth: () => mockAuth }));
 jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
-jest.mock('expo-router', () => ({
-  Redirect: ({ href }: { href: string }) => {
-    const { Text } = require('react-native');
-    return <Text>{href}</Text>;
-  },
-}));
+const mockRedirect = ({ href }: { href: string }) => {
+  const { Text } = require('react-native');
+  return <Text>{href}</Text>;
+};
+jest.mock('expo-router', () => ({ Redirect: (props: { href: string }) => mockRedirect(props) }));
+jest.mock('@/components/tab-redirect', () => ({ TabRedirect: (props: { href: string }) => mockRedirect(props) }));
 
 beforeEach(async () => {
   await AsyncStorage.clear();

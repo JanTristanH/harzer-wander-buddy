@@ -1,7 +1,7 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { Image } from 'expo-image';
-import { Dimensions } from 'react-native';
+import { Alert, Dimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import ParkingDetailScreen from '@/app/parking/[id]';
@@ -42,6 +42,8 @@ jest.mock('@/lib/config', () => ({
   appConfig: { backendUrl: 'http://localhost:4004', authMode: 'basic' },
 }));
 jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
+const mockOpenTab = jest.fn();
+jest.mock('@/hooks/use-open-tab', () => ({ useOpenTab: () => mockOpenTab }));
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   usePreventRemove: () => jest.fn(),
@@ -509,6 +511,22 @@ test('StampDetailScreen keeps an unsaved note draft and visit editing when switc
     expect(tree.getByText('Fertig')).toBeTruthy();
   } finally {
     Object.assign(MOCK_STAMP_QUERY.data, { myVisits: [] });
+  }
+});
+
+test('discarding a note for the map really drops it, in case a page below keeps the screen open', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  try {
+    const tree = await renderWithSafeArea(<StampDetailScreen />);
+    await fireEvent.press(tree.getByRole('tab', { name: 'Meine Besuche' }));
+    await fireEvent.changeText(tree.getByPlaceholderText(/Deine persönliche Notiz/), 'Schöner Ausblick');
+    await fireEvent.press(tree.getByText('Auf Karte anzeigen'));
+    expect(mockOpenTab).not.toHaveBeenCalled();
+    await act(async () => alert.mock.calls[0][2]!.find((button) => button.text === 'Verwerfen')!.onPress!());
+    expect(mockOpenTab).toHaveBeenCalledWith({ pathname: '/(tabs)/map', params: { stampId: expect.any(String), mapRequest: expect.any(String) } });
+    expect(tree.queryByDisplayValue('Schöner Ausblick')).toBeNull();
+  } finally {
+    alert.mockRestore();
   }
 });
 

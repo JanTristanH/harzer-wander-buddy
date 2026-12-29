@@ -20,6 +20,7 @@ import { BackButton, BuddyBackground, PageButton, PageCard, PageShell, useBuddyB
 import { OrDivider, ProviderButtons } from '@/components/provider-buttons';
 import { providerName } from '@/components/provider-logo';
 import { Design, Fonts } from '@/constants/theme';
+import { useOpenTab } from '@/hooks/use-open-tab';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { providersForPlatform } from '@/lib/apple-auth';
 import { useAuth } from '@/lib/auth';
@@ -55,11 +56,13 @@ function StaticLoginRedirect() {
 function SignedInRedirect({ href }: { href: Href }) {
   const router = useRouter();
   const navigation = useNavigation();
+  const openTab = useOpenTab();
   useFocusEffect(useCallback(() => {
     // Signing in ends the guest onboarding: going back must not lead into it again.
     if (navigation.getState()?.routes.some((route) => route.name === 'onboarding')) resetTo(router, href);
-    else router.replace(href);
-  }, [href, navigation, router]));
+    else if (href === '/onboarding') router.replace(href);
+    else openTab(href, { replace: true });
+  }, [href, navigation, openTab, router]));
   return null;
 }
 

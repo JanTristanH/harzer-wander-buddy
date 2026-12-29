@@ -1,11 +1,11 @@
 import { themedStyles } from '@/hooks/use-theme';
-import { Redirect } from 'expo-router';
 import React from 'react';
 import { View } from 'react-native';
 
 import { AuthGuard } from '@/components/auth-guard';
 import { BuddyBackdrop } from '@/components/page-shell';
 import { SkeletonBlock } from '@/components/skeleton';
+import { TabRedirect } from '@/components/tab-redirect';
 import { useAdminAccess } from '@/lib/auth';
 
 export function AdminGuard({ children }: React.PropsWithChildren) {
@@ -26,7 +26,7 @@ export function AdminGuard({ children }: React.PropsWithChildren) {
       ) : isAdmin ? (
         <>{children}</>
       ) : (
-        <Redirect href={'/(tabs)/profile' as never} />
+        <TabRedirect href="/(tabs)/profile" />
       )}
     </AuthGuard>
   );

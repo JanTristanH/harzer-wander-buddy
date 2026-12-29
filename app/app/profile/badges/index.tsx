@@ -1,5 +1,6 @@
 import {NextBadgeGoal} from '@/components/next-badge-goal';
 import { useRouter } from 'expo-router';
+import { useOpenTab } from '@/hooks/use-open-tab';
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { AuthGuard } from '@/components/auth-guard';
@@ -18,6 +19,7 @@ function Album() {
   const s = useBadgeStyles();
   const colors = useTheme();
   const router = useRouter();
+  const openTab = useOpenTab();
   const { data, error, refetch } = useBadgeAlbum();
   const [filter, setFilter] = useState('Alle');
   return (
@@ -52,7 +54,7 @@ function Album() {
                 Sammle 8 unterschiedliche Stempel für deinen Bronzerahmen. Alle
                 Ziele kannst du schon jetzt entdecken.
               </Text>
-              <BadgeButton secondary onPress={() => router.push('/(tabs)')}>
+              <BadgeButton secondary onPress={() => openTab('/(tabs)')}>
                 Stempel entdecken
               </BadgeButton>
             </View>
