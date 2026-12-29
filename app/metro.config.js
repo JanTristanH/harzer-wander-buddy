@@ -16,4 +16,10 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return baseResolveRequest(context, moduleName, platform);
 };
 
+// Every iPhone uses @2x or @3x images, but each @1x file still takes up at least 4 KB there. Xcode sets
+// PLATFORM_NAME for the bundle inside the iOS app. Android, web and OTA updates keep all sizes.
+if (process.env.PLATFORM_NAME?.startsWith("iphone")) {
+  config.transformer.assetPlugins = [require.resolve("./scripts/drop-1x-images.js"), ...config.transformer.assetPlugins];
+}
+
 module.exports = config;
