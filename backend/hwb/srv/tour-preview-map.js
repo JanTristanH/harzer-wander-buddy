@@ -25,7 +25,7 @@ const MAX_TILEJSON_BYTES = 1024 * 1024;
 const MAX_TILE_BYTES = 2 * 1024 * 1024;
 const TILE_CACHE_BYTES = 32 * 1024 * 1024;
 // Bump when the drawing changes so every client fetches a newly rendered image.
-const PREVIEW_STYLE_VERSION = '1';
+const PREVIEW_STYLE_VERSION = '2';
 
 // Muted take on the OpenFreeMap "liberty" style so the green route stays prominent.
 const COLORS = {

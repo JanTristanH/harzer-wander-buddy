@@ -7,8 +7,15 @@ const RETRY_DELAYS = [5 * MINUTE, 30 * MINUTE, 3 * 60 * MINUTE, 12 * 60 * MINUTE
 
 // Kept outside the components: list rows are unmounted and mounted again while scrolling, and
 // the same image can be shown several times. `retryAt: null` waits for a connection.
-const failures = new Map<string, { count: number; retryAt: number | null }>();
+const failures = new Map<string, { count: number; retryAt: number | null; access: number }>();
 const listeners = new Set<() => void>();
+
+// Marks which login a request was made with, without keeping the token itself in memory.
+function fingerprint(token: string) {
+  let hash = 0;
+  for (let i = 0; i < token.length; i++) hash = (Math.imul(hash, 31) + token.charCodeAt(i)) | 0;
+  return hash;
+}
 
 function notify() {
   listeners.forEach((listener) => listener());
@@ -33,21 +40,21 @@ function retryWhenOnline() {
   });
 }
 
-function isWaiting(key: string | undefined) {
-  const failure = key ? failures.get(key) : undefined;
-  if (!failure) return false;
+function isWaiting(uri: string | undefined, access: number) {
+  const failure = uri ? failures.get(uri) : undefined;
+  if (!failure || failure.access !== access) return false;
   return failure.retryAt === null || Date.now() < failure.retryAt;
 }
 
-function markFailed(key: string) {
+function markFailed(uri: string, access: number) {
   // Several views of one image report the same failure.
-  if (isWaiting(key)) return;
-  const count = failures.get(key)?.count ?? 0;
+  if (isWaiting(uri, access)) return;
+  const count = failures.get(uri)?.count ?? 0;
   if (onlineManager.isOnline()) {
     const delay = RETRY_DELAYS[Math.min(count, RETRY_DELAYS.length - 1)];
-    failures.set(key, { count: count + 1, retryAt: Date.now() + delay });
+    failures.set(uri, { count: count + 1, retryAt: Date.now() + delay, access });
   } else {
-    failures.set(key, { count, retryAt: null });
+    failures.set(uri, { count, retryAt: null, access });
     retryWhenOnline();
   }
   notify();
@@ -61,25 +68,26 @@ export function resetFailedImages() {
 
 /**
  * Tells whether an image failed and should be replaced by a placeholder for now. Pass the
- * returned handlers to the image. `key` identifies the request: its URL, plus the access token
- * if the answer depends on it.
+ * returned handlers to the image. If the answer depends on the login, pass the token too: a
+ * renewed token or another account asks again at once.
  */
-export function useImageRetry(key: string | undefined) {
-  const failed = useSyncExternalStore(subscribe, () => isWaiting(key), () => false);
+export function useImageRetry(uri: string | undefined, token?: string | null) {
+  const access = fingerprint(token ?? '');
+  const failed = useSyncExternalStore(subscribe, () => isWaiting(uri, access), () => false);
 
   useEffect(() => {
-    const retryAt = failed && key ? failures.get(key)?.retryAt : null;
+    const retryAt = failed && uri ? failures.get(uri)?.retryAt : null;
     if (retryAt == null) return;
     const timer = setTimeout(notify, Math.max(0, retryAt - Date.now()));
     return () => clearTimeout(timer);
-  }, [failed, key]);
+  }, [failed, uri]);
 
   const onError = useCallback(() => {
-    if (key) markFailed(key);
-  }, [key]);
+    if (uri) markFailed(uri, access);
+  }, [access, uri]);
   const onLoad = useCallback(() => {
-    if (key) failures.delete(key);
-  }, [key]);
+    if (uri && failures.delete(uri)) notify();
+  }, [uri]);
 
   return { failed, onError, onLoad };
 }

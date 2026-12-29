@@ -43,11 +43,9 @@ export function StampImage({ source, onError, onLoad, ...props }: ImageProps) {
   );
   const activeSource = useFallback ? fallbackSource : source;
 
-  // The request also depends on the account: another token may be allowed to see the image.
-  const authorization = getAuthorization(activeSource);
-  const activeUri = getSourceUri(activeSource);
   const { failed, onError: markFailed, onLoad: markLoaded } = useImageRetry(
-    activeUri ? `${activeUri} ${authorization}` : undefined
+    getSourceUri(activeSource) ?? undefined,
+    getAuthorization(activeSource)
   );
 
   const handleLoad = useCallback(

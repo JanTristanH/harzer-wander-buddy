@@ -46,8 +46,7 @@ export function FriendAvatar({
     width: size,
   } as const;
 
-  // Who may see a picture depends on the account, so another token may ask again.
-  const { failed, onError, onLoad } = useImageRetry(image && `${image} ${accessToken ?? ''}`);
+  const { failed, onError, onLoad } = useImageRetry(image, accessToken);
   if (image && !failed) {
     return (
       <Image
