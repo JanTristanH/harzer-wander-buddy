@@ -201,14 +201,21 @@ async function chooseStart(next = "Wie viel Zeit hast du?") {
   );
 }
 
+/** The options keep their defaults: "Weiter" is enough. */
 async function leaveTimeStep() {
+  await fireEvent.press(screen.getByText("Weiter"));
+  expect(screen.getByText("Noch Wünsche an die Runde?")).toBeTruthy();
+  await leaveOptionsStep();
+}
+
+async function leaveOptionsStep() {
   await fireEvent.press(screen.getByText("Weiter"));
   await waitFor(() =>
     expect(screen.getByText("Für wen planst du?")).toBeTruthy(),
   );
 }
 
-/** Start, then time; outside the onboarding also the group step. */
+/** Start, then time or hiking style; outside the onboarding also the options and the group step. */
 async function openStepTwo() {
   if (mockOnboarding) {
     await chooseStart("Wie willst du heute wandern?");
@@ -253,30 +260,41 @@ beforeEach(() => {
   });
 });
 
-test("asks for the start before the time and keeps further options when collapsed", async () => {
+test("asks for the start, the time and the options and keeps the chosen options", async () => {
   await render(<AutomaticTourScreen />);
   expect(screen.queryByText("Wie viel Zeit hast du?")).toBeNull();
   expect(screen.getByRole("button", { name: "Weiter" })).toBeDisabled();
   await chooseStart();
-  const toggle = screen.getByRole("button", { name: "Weitere Optionen" });
-  expect(toggle.props.accessibilityState.expanded).toBe(false);
-  await fireEvent.press(toggle);
-  expect(toggle.props.accessibilityState.expanded).toBe(true);
-  await fireEvent.changeText(screen.getByLabelText("Maximale Gehstrecke in Kilometern"), "7,5");
-  await fireEvent.press(screen.getByLabelText("Mehr passende Stempel"));
+  expect(screen.queryByLabelText("Maximale Gehstrecke")).toBeNull();
+  await fireEvent.press(screen.getByText("Weiter"));
+  const adjust = (label: string, actionName: "increment" | "decrement") =>
+    fireEvent(screen.getByLabelText(label), "accessibilityAction", { nativeEvent: { actionName } });
+  expect(screen.getByText("20 km")).toBeTruthy();
+  await adjust("Passende Stempel", "decrement");
+  expect(screen.getByText("mindestens 1")).toBeTruthy();
+  await adjust("Maximale Gehstrecke", "decrement");
+  await adjust("Passende Stempel", "increment");
   await fireEvent(screen.getByLabelText("Fahrten zwischen Parkplätzen erlauben"), "valueChange", true);
-  await fireEvent.press(toggle);
-  expect(screen.queryByLabelText("Maximale Gehstrecke in Kilometern")).toBeNull();
-  await fireEvent.press(toggle);
-  expect(screen.getByDisplayValue("7,5")).toBeTruthy();
-  await fireEvent.press(toggle);
-  await leaveTimeStep();
+  await leaveOptionsStep();
+  await fireEvent.press(screen.getByRole("button", { name: "Vorheriger Schritt" }));
+  expect(screen.getByLabelText("Maximale Gehstrecke").props.accessibilityValue.text).toBe("19 km");
+  expect(screen.getByText("mindestens 2")).toBeTruthy();
+  await leaveOptionsStep();
   await fireEvent.press(screen.getByText("Touren finden"));
   expect(mockGenerate).toHaveBeenCalledWith(expect.objectContaining({
-    maxDistance: 7500,
+    maxDistance: 19000,
     minStampCount: 2,
     allowDriveInRoute: true,
     ensureResult: false,
+  }));
+});
+
+test("skipping the options generates with the defaults", async () => {
+  await render(<AutomaticTourScreen />);
+  await openStepTwo();
+  await fireEvent.press(screen.getByText("Touren finden"));
+  expect(mockGenerate).toHaveBeenCalledWith(expect.objectContaining({
+    maxDuration: 3600, maxDistance: 20000, minStampCount: 1, allowDriveInRoute: false,
   }));
 });
 
@@ -339,7 +357,7 @@ test("guests from the onboarding plan a solo round and sign in to save it", asyn
   await render(<AutomaticTourScreen />);
   await openStepTwo();
   // The limited onboarding planner has no further options and no car legs.
-  expect(screen.queryByRole("button", { name: "Weitere Optionen" })).toBeNull();
+  expect(screen.queryByText("Optionen")).toBeNull();
   await fireEvent.press(screen.getByText("Touren finden"));
   expect(mockGenerate).toHaveBeenCalledWith(expect.objectContaining({
     maxDuration: 7200,
