@@ -1,4 +1,5 @@
 const cds = require('@sap/cds');
+const { parseRouteCoordinates } = require('./tour-preview');
 const { renderTourMapPreview, routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -40,22 +41,33 @@ function registerTourPreviewRoute(app, {
   concurrency = 2,
   maxWaiting = 32,
   failureBackoffMs = 60 * 1000,
+  maxFailureBackoffMs = 30 * 60 * 1000,
+  // Missing geometry does not come back by itself, unlike a failed tile download.
+  missingGeometryBackoffMs = 6 * 60 * 60 * 1000,
   log = cds.log('tour-preview'),
   now = Date.now,
 } = {}) {
   const limit = createLimiter(concurrency, maxWaiting);
   const inFlight = new Map();
+  // Failed renders by route version: { retryAt, count }. An entry stays until a render
+  // succeeds, so the reason is logged once per series of failures and not on every retry.
   const failures = new Map();
   // Requests waiting for any render, including those sharing an in-flight job,
   // so a burst for one slow tour cannot hold an unbounded number of request slots.
   let waitingRequests = 0;
 
   function recentlyFailed(key) {
-    const failedAt = failures.get(key);
-    if (failedAt === undefined) return false;
-    if (now() - failedAt < failureBackoffMs) return true;
+    const failure = failures.get(key);
+    return Boolean(failure && now() < failure.retryAt);
+  }
+
+  function recordFailure(id, key, reason, fixedBackoffMs) {
+    const count = (failures.get(key)?.count ?? 0) + 1;
+    if (count === 1) log.warn(`Map preview for tour ${id} failed: ${reason}`);
+    const backoff = fixedBackoffMs ?? Math.min(failureBackoffMs * 2 ** (count - 1), maxFailureBackoffMs);
     failures.delete(key);
-    return false;
+    failures.set(key, { retryAt: now() + backoff, count });
+    if (failures.size > 1000) failures.delete(failures.keys().next().value);
   }
 
   async function renderForRequest(id, version, idList) {
@@ -75,21 +87,20 @@ function registerTourPreviewRoute(app, {
     const job = limit(async () => {
       const edges = await loadEdges(idList.split(';').filter(Boolean));
       const webp = await render(edges);
-      if (!webp) return null;
+      if (!webp) {
+        const withGeometry = edges.filter((edge) => parseRouteCoordinates([edge]).length).length;
+        recordFailure(id, key, `only ${withGeometry} of ${edges.length} route segments have coordinates, too few to draw the route`,
+          missingGeometryBackoffMs);
+        return null;
+      }
       const image = webp.toString('base64');
       await store({ id, idList, image, version });
+      failures.delete(key);
       return image;
     }).catch((error) => {
       if (error instanceof OverloadedError) throw error;
-      log.warn(`Map preview for tour ${id} failed: ${error.message}`);
+      recordFailure(id, key, error.message);
       return null;
-    }).then((image) => {
-      if (image) failures.delete(key);
-      else {
-        failures.set(key, now());
-        if (failures.size > 1000) failures.delete(failures.keys().next().value);
-      }
-      return image;
     }).finally(() => inFlight.delete(key));
     inFlight.set(key, job);
     return job;
@@ -152,14 +163,30 @@ function loadTourFromDb(id) {
     .where({ ID: id });
 }
 
+// Returns every segment of the route in order. Segments without geometry carry the positions
+// of their end points if known, so the image shows them as a gap, never as a shorter route.
 async function loadEdgesFromDb(ids) {
-  const edges = await cds.ql.SELECT.from('hwb.db.TravelTimes')
-    .columns('ID', 'positionString')
+  const { SELECT } = cds.ql;
+  const rows = await SELECT.from('hwb.db.TravelTimes')
+    .columns('ID', 'fromPoi', 'toPoi', 'positionString')
     .where({ ID: { in: ids } });
-  const byId = new Map(edges.map((edge) => [edge.ID, edge]));
-  // The image is cached as immutable, so never render a shortened route.
-  if (ids.some((id) => !byId.has(id))) throw new Error('stored route segments are missing');
-  return ids.map((id) => byId.get(id));
+  const byId = new Map(rows.map((row) => [row.ID, row]));
+  const incomplete = rows.filter((row) => !parseRouteCoordinates([row]).length);
+  const positions = new Map();
+  if (incomplete.length) {
+    const poiIds = [...new Set(incomplete.flatMap((row) => [row.fromPoi, row.toPoi]).filter(Boolean))];
+    for (const entity of ['hwb.db.Stampboxes', 'hwb.db.ParkingSpots']) {
+      const pois = await SELECT.from(entity).columns('ID', 'longitude', 'latitude').where({ ID: { in: poiIds } });
+      for (const { ID, longitude, latitude } of pois) {
+        const [position] = parseRouteCoordinates([{ positionString: `${longitude ?? ''};${latitude ?? ''};0` }]);
+        if (position) positions.set(ID, position);
+      }
+    }
+  }
+  return ids.map((id) => {
+    const { positionString, fromPoi, toPoi } = byId.get(id) ?? {};
+    return { ID: id, positionString, from: positions.get(fromPoi), to: positions.get(toPoi) };
+  });
 }
 
 function storePreviewInDb({ id, idList, image, version }) {
@@ -169,4 +196,4 @@ function storePreviewInDb({ id, idList, image, version }) {
     .where({ ID: id, idListTravelTimes: idList });
 }
 
-module.exports = { registerTourPreviewRoute, createLimiter, OverloadedError };
+module.exports = { registerTourPreviewRoute, loadEdgesFromDb, createLimiter, OverloadedError };

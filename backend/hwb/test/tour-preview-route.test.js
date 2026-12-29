@@ -128,3 +128,45 @@ test('caps requests waiting on renders, including those sharing one in-flight jo
     assert.equal(calls.render, 1);
   });
 });
+
+test('logs the reason of a failing preview once and waits longer before each retry', async () => {
+  let time = 0;
+  let broken = true;
+  const warnings = [];
+  await withServer({
+    tours: notRendered,
+    render: async () => { if (broken) throw new Error('tiles down'); return IMAGE; },
+    route: { now: () => time, log: { warn: (message) => warnings.push(message) } },
+  }, async (base, calls) => {
+    const status = async () => (await fetch(`${base}/tour-preview/${ID}.webp?v=${VERSION}`)).status;
+    assert.equal(await status(), 404);
+    time += 60_000;
+    assert.equal(await status(), 404);
+    assert.equal(calls.render, 2);
+    time += 60_000;
+    assert.equal(await status(), 404);
+    assert.equal(calls.render, 2, 'the second back-off is longer');
+    assert.deepEqual(warnings, [`Map preview for tour ${ID} failed: tiles down`]);
+    broken = false;
+    time += 60_000;
+    assert.equal(await status(), 200);
+  });
+});
+
+test('a route without geometry names its reason and is not rendered again soon', async () => {
+  let time = 0;
+  const warnings = [];
+  await withServer({
+    tours: notRendered,
+    render: async () => null,
+    route: { now: () => time, log: { warn: (message) => warnings.push(message) } },
+  }, async (base, calls) => {
+    for (let i = 0; i < 3; i += 1) {
+      assert.equal((await fetch(`${base}/tour-preview/${ID}.webp?v=${VERSION}`)).status, 404);
+      time += 60 * 60_000;
+    }
+    assert.equal(calls.render, 1);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /only 0 of 2 route segments have coordinates/);
+  });
+});

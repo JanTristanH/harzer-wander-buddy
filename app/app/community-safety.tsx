@@ -1,7 +1,6 @@
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Image } from 'expo-image';
-import { buildAuthenticatedImageSource } from '@/lib/images';
+import { FriendAvatar } from '@/components/friends-list';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { PageButton, PageCard, PageShell } from '@/components/page-shell';
@@ -21,7 +20,7 @@ export default function CommunitySafetyScreen() {
   const { buddy } = useTheme();
   const params = useLocalSearchParams<{ userId?: string }>();
   const router = useRouter();
-  const { accessToken, currentUserProfile, isAuthenticated, isOffline, getValidAccessToken } = useAuth();
+  const { currentUserProfile, isAuthenticated, isOffline, getValidAccessToken } = useAuth();
   const [mode, setMode] = useState<'report' | 'block'>('report');
   const [initialId, setInitialId] = useState(params.userId);
   const [query, setQuery] = useState('');
@@ -107,7 +106,7 @@ export default function CommunitySafetyScreen() {
     const name = profileName(profile.ID, profile.name);
     return <View style={styles.profile}>
       {mode === 'report' && (profile.picture
-        ? <Image accessibilityLabel={`Profilbild von ${name}`} source={buildAuthenticatedImageSource(profile.picture, accessToken, { width: 128 })} style={styles.avatar} />
+        ? <View accessible accessibilityLabel={`Profilbild von ${name}`}><FriendAvatar image={profile.picture} index={0} name={name} radius={22} /></View>
         : <Text style={styles.avatar}>{name.slice(0, 1).toUpperCase()}</Text>)}
       <Text style={[styles.text, { flexShrink: 1 }]}>{name}</Text>
     </View>;

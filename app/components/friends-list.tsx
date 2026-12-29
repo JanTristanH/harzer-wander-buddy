@@ -6,6 +6,7 @@ import { Pressable, Text, View } from 'react-native';
 import { AppColors, Fonts, Layout } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
+import { useImageRetry } from '@/lib/image-retry';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 
 const AVATAR_COLORS = ['#DDE9DF', '#EADFCB', '#D7E2EC', '#E6D9E9'];
@@ -45,11 +46,12 @@ export function FriendAvatar({
     width: size,
   } as const;
 
-  const [failedImage, setFailedImage] = React.useState<string>();
-  if (image && image !== failedImage) {
+  const { failed, onError, onLoad } = useImageRetry(image, accessToken);
+  if (image && !failed) {
     return (
       <Image
-        onError={() => setFailedImage(image)}
+        onError={onError}
+        onLoad={onLoad}
         cachePolicy="disk"
         contentFit="cover"
         source={buildAuthenticatedImageSource(image, accessToken, { width: size <= 64 ? 128 : 256 })}

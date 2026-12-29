@@ -68,7 +68,9 @@ async function createImageVariant(buffer, mimeType, { width, format } = {}) {
     return { content: input, mimeType: normalizedMime, changed: false };
   }
 
-  const image = sharp(input, { limitInputPixels: 40_000_000, animated: true });
+  // Stored images can be damaged, e.g. cut off. Resize what is readable instead of sending the
+  // full-size original for a thumbnail; uploads are still validated strictly (optimizeImage).
+  const image = sharp(input, { limitInputPixels: 40_000_000, animated: true, failOn: 'none' });
   const metadata = await image.metadata();
   if (metadata.pages > 1) {
     return { content: input, mimeType: normalizedMime, changed: false };
