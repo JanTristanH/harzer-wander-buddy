@@ -124,7 +124,7 @@ const DarkBuddyColors: Palette<typeof BuddyColors> = {
   dialogBorder: '#4F5C52',
   backdrop: 'rgba(0, 0, 0, 0.55)',
   popoverBackdrop: 'rgba(0, 0, 0, 0.5)',
-  routeOrder: '#286bb8',
+  routeOrder: '#2666b0',
   switchOn: '#4A9562',
 };
 

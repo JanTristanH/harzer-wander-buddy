@@ -88,6 +88,11 @@ test('dark input borders and switches stand out', () => {
   expect(pairs.filter(([front, back]) => contrast(front, rgb(back)) < 3)).toEqual([]);
 });
 
+test('the nearby hint in the photo viewer is readable', () => {
+  // rgba(227, 239, 252, 0.98) over the dark viewer.
+  expect(contrast(Themes.dark.buddy.routeOrder, rgb('#e3effcfa', rgb('#0f1310')))).toBeGreaterThanOrEqual(4.5);
+});
+
 test('every dark counterpart of a text color is readable on cards or on action buttons', () => {
   // Light tracks and hands of the time dial, not text.
   const drawings = ['#a4b5a0', '#c7d2c3'];
