@@ -214,7 +214,8 @@ test('one search respects request, time and failure limits', async (t) => {
     leg(uuid(500 + n), stamp, spot, 'walk', 500),
   ]));
 
-  const more = [uuid(600), uuid(601)];
+  // With p these are the nearest starts, and none has a stored drive to the new stamps.
+  const more = [600, 601, 602, 603].map(uuid);
   await INSERT.into('hwb.db.ParkingSpots').entries(more.map((ID) =>
     ({ ID, name: 'Start', latitude: '51.801', longitude: '10.6' })));
   await INSERT.into('hwb.db.TravelTimes').entries(more.map((ID, n) => leg(uuid(610 + n), ID, q, 'drive', 600)));
