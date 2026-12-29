@@ -6,6 +6,7 @@ import { Pressable, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { TourExperience } from "@/components/tour-experience";
 import { TourHeader } from "@/components/tour-header";
+import { useOpenTab } from '@/hooks/use-open-tab';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from "@/lib/auth";
 import { triggerHaptic } from "@/lib/haptics-preferences";
@@ -66,7 +67,8 @@ export function SuggestionResults({
 }) {
   const colors = useTheme();
   const router = useRouter();
-  const onLeave = leaveFlow ?? router.replace;
+  const openTab = useOpenTab();
+  const onLeave = leaveFlow ?? ((href: Href) => openTab(href, { replace: true }));
   const { save } = useTourSuggestions();
   const { confirmedOffline } = useSteadyConnectivity();
   const { canPerformWrites, isAuthenticated, isLoading, authError, loginWithProvider } = useAuth();
@@ -78,7 +80,7 @@ export function SuggestionResults({
       ? router.replace("/onboarding" as never)
       : onFinish
         ? onFinish()
-        : onLeave("/tours");
+        : onLeave("/(tabs)/tours");
   const skipSaving = async () => {
     if (guest) return setAskAccount("skip");
     if (onFinish) onFinish();

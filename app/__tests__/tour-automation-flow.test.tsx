@@ -63,6 +63,8 @@ jest.mock("@/lib/connectivity", () => ({
 }));
 const mockGenerate = jest.fn();
 const mockSave = jest.fn();
+const mockOpenTab = jest.fn();
+jest.mock("@/hooks/use-open-tab", () => ({ useOpenTab: () => mockOpenTab }));
 jest.mock("expo-router", () => {
   const router = { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true, canDismiss: () => true, dismissAll: jest.fn() };
   return { usePreventRemove: () => jest.fn(), useRouter: () => router, useLocalSearchParams: () => ({ onboarding: mockOnboarding, resume: mockResume, autosave: mockAutosave }) };
@@ -523,7 +525,7 @@ test("finishing a saved tour returns to the overview without opening the editor"
   await fireEvent.press(screen.getByText("Touren finden"));
   await fireEvent.press(await screen.findByText("Als Tour speichern"));
   await fireEvent.press(await screen.findByText("Fertig"));
-  expect(useRouter().replace).toHaveBeenCalledWith("/tours");
+  expect(useRouter().replace).toHaveBeenCalledWith("/(tabs)/tours");
   expect(useRouter().push).not.toHaveBeenCalled();
   expect(mockSave).toHaveBeenCalledTimes(1);
 });
