@@ -41,12 +41,12 @@ Die App wirkt wie ein freundlicher Begleiter für draußen: warm, ruhig, naturve
 | Text auf Primärbutton | `#F5F3EE` | Warmes, fast weißes Creme |
 | Text auf Sekundärbutton | `#374337` | Dunkler Text auf Sand |
 | Fließtext | `#65715E` | Gedämpftes Grün für Erklärungen |
-| Hilfstext | `#697361` bzw. `#6C7666` | Kurze Hinweise unter Komponenten |
+| Hilfstext | `#526351`, dunkel `#A9B7A6` | `app.textMuted`: Hinweise, Datumsangaben und Platzhalter, auch auf Sand mit 4,5:1 lesbar |
 | Eyebrow | `#5D6755` | Kleine kontextgebende Überschrift |
 | Aktiver Fortschritt / Auswahlrand | `#41664A` | Fortschrittssegmente, Auswahlrand, Häkchenfläche |
 | Inaktiver Fortschritt | `#DCE1D4` | Sichtbar, aber deutlich zurückhaltend |
 | Neutraler Auswahlrand | `#E1E4D8` | Ungewählte Kacheln |
-| Eingaberand | `#7F9373`, dunkel `#76897A` | Abgrenzung des Eingabefelds, mindestens 3:1 zur Fläche (WCAG 1.4.11) |
+| Eingaberand | `#72856A`, dunkel `#76897A` | Abgrenzung des Eingabefelds, mindestens 3:1 zur Fläche (WCAG 1.4.11) |
 | Fehler | `#8A2D1F` | Dunkles Rostrot plus konkrete Fehlermeldung |
 
 Für neue Ansichten diese Rollen wiederverwenden, statt jeweils ähnliche neue Grüntöne einzuführen. Bei einer späteren Zentralisierung eignen sich Namen wie `background`, `surface`, `textStrong`, `textMuted`, `primary`, `secondary`, `selectedSurface`, `border` und `error`. Diese Namen sind eine Empfehlung und derzeit keine vorhandenen Exporte.
@@ -189,15 +189,16 @@ Das Onboarding bietet dieselbe Auswahl im Willkommensschritt als drei Kacheln mi
 - Ältere helle Einzelwerte haben ihre dunkle Entsprechung in `app/constants/dark-colors.ts`, getrennt nach Verwendung: `colors.ink()` für Text und Icons, `colors.fill()` für Flächen, `colors.line()` für Linien. Für Neues zuerst die Rollen in `colors.buddy` nehmen.
 - Dunkle Flächen sind Waldgrün statt Schwarz, Karten etwas heller als der Hintergrund. Aktionen sind hellgrün mit dunklem Text (`primary` / `onPrimary`), damit dieselbe Farbe auch als Text und Icon auf dunklen Karten lesbar ist.
 - Text auf `primary` immer mit `onPrimary` färben, nie mit festem Weiß. Jeder `Text` braucht eine Farbe, sonst ist er schwarz.
-- Eingaberahmen brauchen im dunklen Design 3:1 zur Fläche: `buddy.inputBorderStrong` oder, wenn das helle Design eine zartere Linie behält, `colors.inputLine('#…')`. `colors.line()` ist nur für Trennlinien und Kartenränder. Die Bahnen von `StepSlider` und `TimeDial` nutzen dieselbe Farbe wie die Eingaberahmen.
+- Eingaberahmen und Auswahlkästchen brauchen in beiden Designs 3:1 zur Fläche: `buddy.inputBorderStrong`. `colors.line()` ist nur für Trennlinien und Kartenränder. Die Bahnen von `StepSlider` und `TimeDial` nutzen `buddy.track`: im hellen Design blass, damit sich der gefüllte Teil abhebt.
 - Schalter über `ThemeSwitch` (`app/components/ui/theme-switch.tsx`) einbinden. Im dunklen Design sind Bahn und Knopf ein- und ausgeschaltet mit 3:1 zu unterscheiden. iOS hellt die ausgeschaltete Bahn auf, das gleicht `ThemeSwitch` aus.
 - Text auf Glas über der Karte im dunklen Design mindestens in `app.textSecondary`, `app.textMuted` reicht dort nicht.
-- Die Reihenfolge der Stationen steht auf `buddy.routeOrder` (dunkel `#2666B0`) mit `OnImage`.
+- Die Reihenfolge der Stationen steht auf `buddy.routeOrder` (`#2666B0`) mit `OnImage`.
 - Auf Fotos und Verläufen gilt in beiden Designs `OnImage`. Abzeichen, Marker und Illustrationen haben feste Farben.
 - Alle Karten folgen dem Design, auch kleine Kartenausschnitte. Unter „Kartenansicht“ lässt sich die Karte hell halten. `useMapScheme()` nennt die Helligkeit der Karte, nicht `useTheme()`: Route, Legende und Auswahlrand richten sich danach. Satellit, Gelände und der Web-Stil „Hell“ haben keine dunkle Fassung.
 - Der Startbildschirm ist immer hell, unabhängig von System und Auswahl, mit dunklen Symbolen in der Statusleiste.
 - Im Web ist das statische HTML hell. Im dunklen Design bleibt es verborgen, bis die App das Design gesetzt hat (`app/app/+html.tsx`).
-- Neue dunkle Werte in die Kontrastprüfung in `app/__tests__/theme.test.tsx` aufnehmen (mindestens 4,5:1 für Text, 3:1 für Eingaberahmen und Schalter).
+- Pfeile und andere zurückhaltende Symbole: `colors.ink('#778277')`, in beiden Designs mindestens 3:1. Für Text ist die Farbe zu hell.
+- Neue Werte in die Kontrastprüfung in `app/__tests__/theme.test.tsx` aufnehmen (mindestens 4,5:1 für Text, 3:1 für Eingaberahmen und Schalter).
 - Statusleiste: `useStatusBarStyle()` verwenden. Schwarze Vollbildansichten setzen `<StatusBar style="light" />`. Karten bis zum oberen Rand brauchen `MapStatusBarScrim`, weil sie hell bleiben können.
 
 ## 9. Referenzen

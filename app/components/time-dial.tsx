@@ -134,7 +134,7 @@ export function TimeDial({ minutes, onInteract, onChange }: Props) {
             cy={107}
             r={97}
             fill="none"
-            stroke={colors.inputLine('#c7d2c3')}
+            stroke={colors.buddy.track}
             strokeWidth={19}
           />
           <AnimatedCircle

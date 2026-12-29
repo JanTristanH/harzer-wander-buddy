@@ -2032,7 +2032,7 @@ function StampDetailContent() {
                 {isGuest ? null : (
                   <ConfirmPulse value={visited} style={[styles.statusPill, visited ? styles.statusPillVisited : styles.statusPillOpen]}>
                     <IconSwap
-                      color={visited ? colors.app.primary : colors.ink('#7a6a4a')}
+                      color={visited ? colors.app.primary : colors.app.warning}
                       name={visited ? 'check' : 'x'}
                       size={11}
                     />
@@ -2233,7 +2233,7 @@ function StampDetailContent() {
                                 {formatElevationSummary(parking.elevationGainMeters, parking.elevationLossMeters)}
                               </Text>
                             </View>
-                            <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} />
+                            <Feather color={colors.ink('#778277')} name="chevron-right" size={18} />
                           </Pressable>
                         ))
                       ) : (
@@ -2285,7 +2285,7 @@ function StampDetailContent() {
                                 {formatElevationSummary(neighbor.elevationGainMeters, neighbor.elevationLossMeters)}
                               </Text>
                             </View>
-                            <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} />
+                            <Feather color={colors.ink('#778277')} name="chevron-right" size={18} />
                           </Pressable>
                         ))
                       ) : (
@@ -2365,7 +2365,7 @@ function StampDetailContent() {
                                         ? formatEditableVisitDate(visitDrafts[visit.ID])
                                         : 'Zeit wählen'}
                                     </Text>
-                                    <Feather color={colors.ink('#637062')} name="calendar" size={16} />
+                                    <Feather color={colors.app.textMuted} name="calendar" size={16} />
                                   </Pressable>
                                   <Pressable
                                     disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
@@ -3045,7 +3045,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '700',
   },
   heroCaptionLink: {
-    color: colors.ink('#2f7dd7'),
+    color: colors.ink('#2666b0'),
     textDecorationLine: 'underline',
   },
   body: {
@@ -3155,7 +3155,7 @@ const useStyles = themedStyles((colors) => ({
     color: colors.app.primary,
   },
   rowBadgeLabelParking: {
-    color: colors.ink('#2f7dd7'),
+    color: colors.ink('#2666b0'),
     fontWeight: '700',
   },
   rowBody: {

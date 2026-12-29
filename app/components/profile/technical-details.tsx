@@ -60,9 +60,9 @@ export function TechnicalDetails() {
         accessibilityState={{ expanded }}
         onPress={() => setExpanded((current) => !current)}
         style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}>
-        <Feather color={colors.ink('#6b7a6b')} name="info" size={18} />
+        <Feather color={colors.app.textMuted} name="info" size={18} />
         <Text style={styles.title}>Technische Details</Text>
-        <IconSwap color={colors.ink('#6b7a6b')} name={expanded ? 'chevron-up' : 'chevron-down'} size={20} />
+        <IconSwap color={colors.app.textMuted} name={expanded ? 'chevron-up' : 'chevron-down'} size={20} />
       </Pressable>
       <Expandable open={expanded}>
         <View style={styles.details}>
@@ -103,7 +103,7 @@ const useStyles = themedStyles((colors) => ({
   },
   details: { paddingBottom: 8, gap: 12 },
   row: { gap: 3 },
-  label: { color: colors.ink('#6b7a6b'), fontSize: 12, lineHeight: 16 },
+  label: { color: colors.app.textMuted, fontSize: 12, lineHeight: 16 },
   value: { color: colors.ink('#1e2a1e'), fontSize: 14, lineHeight: 20, flexShrink: 1 },
   pressed: { opacity: 0.84 },
 }));

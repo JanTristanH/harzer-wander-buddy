@@ -48,7 +48,7 @@ export function GroupMemberStatusAvatar({
           visited ? styles.statusBadgeVisited : styles.statusBadgeOpen,
         ]}>
         <Feather
-          color={visited ? colors.ink('#f5f3ee') : colors.ink('#7a6a4a')}
+          color={visited ? colors.ink('#f5f3ee') : colors.app.warning}
           name={visited ? 'check' : 'x'}
           size={12}
         />

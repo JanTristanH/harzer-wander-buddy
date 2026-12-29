@@ -404,7 +404,7 @@ function Customize() {
                             <Text style={[s.text, { fontSize: 13, textAlign: 'center' }]}>
                               {entry.name}
                             </Text>
-                            <Text style={{ fontSize: 14, fontWeight: '700', color: entry.unlocked ? colors.buddy.icon : colors.ink('#647064'), backgroundColor: entry.unlocked ? colors.fill('#e6eee4') : colors.fill('#eceae2'), paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, overflow: 'hidden' }}>
+                            <Text style={{ fontSize: 14, fontWeight: '700', color: entry.unlocked ? colors.buddy.icon : colors.app.textMuted, backgroundColor: entry.unlocked ? colors.fill('#e6eee4') : colors.fill('#eceae2'), paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, overflow: 'hidden' }}>
                               {picker !== null && selection.featured[picker] === entry.id
                                 ? '✓ Auf diesem Platz'
                                 : entry.unlocked

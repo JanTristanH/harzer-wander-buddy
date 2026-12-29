@@ -81,7 +81,7 @@ export function BadgeProfileSection({
                       {
                         fontSize: entry ? 13 : 11,
                         fontWeight: entry ? '600' : '400',
-                        color: entry ? colors.ink('#20291f') : colors.ink('#647064'),
+                        color: entry ? colors.ink('#20291f') : colors.app.textMuted,
                         textAlign: 'center',
                       },
                     ]}

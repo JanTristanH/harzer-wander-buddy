@@ -186,7 +186,7 @@ export function StampNoticesSection({
             multiline
             maxLength={2000}
             placeholder="Was ist passiert? Seit wann? Welcher Zugang ist betroffen?"
-            placeholderTextColor={colors.ink('#a5aaa2')}
+            placeholderTextColor={colors.ink('#667260')}
             value={message}
             onChangeText={setMessage}
             style={[styles.input, !message && styles.placeholder]}
@@ -228,7 +228,7 @@ const useStyles = themedStyles((colors) => ({
   },
   warningTitle: { color: colors.ink('#75400d'), fontWeight: "700", fontSize: 16 },
   body: { color: colors.ink('#3e483c'), fontSize: 14, lineHeight: 21 },
-  meta: { color: colors.ink('#64705f'), fontSize: 12, lineHeight: 18 },
+  meta: { color: colors.app.textMuted, fontSize: 12, lineHeight: 18 },
   link: { color: colors.ink('#2e6b4b'), fontWeight: "600", fontSize: 14 },
   button: {
     alignSelf: "flex-start",
@@ -245,7 +245,7 @@ const useStyles = themedStyles((colors) => ({
   input: {
     minHeight: 100,
     borderWidth: 1,
-    borderColor: colors.line('#aebca6'),
+    borderColor: colors.buddy.inputBorderStrong,
     padding: 12,
     borderRadius: 10,
     color: colors.ink('#1e2a1e'),
