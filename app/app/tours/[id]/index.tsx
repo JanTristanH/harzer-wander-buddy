@@ -8,7 +8,6 @@ import { BuddyColors, Fonts, Layout, OnImage, Themes, type Theme } from '@/const
 import { useMapScheme } from '@/hooks/use-map-scheme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { TourHeader } from '@/components/tour-header';
-import { ROUTE_ORDER_BADGE_COLOR } from '@/components/tour-planner-ui';
 import TourScreen from '@/components/tour-screen';
 import { TourSheet, type TourSheetRef } from '@/components/tour-sheet';
 import { TourStopRow } from '@/components/tour-stop-row';
@@ -3068,7 +3067,7 @@ const useStyles = themedStyles((colors) => ({
     position: 'absolute', top: 5, width: 51, height: 51, borderRadius: 999, backgroundColor: 'rgba(0, 0, 0, 0.15)',
   },
   poiInTourMarkerBadge: {
-    position: 'absolute', top: 2, right: 1, minWidth: 22, borderRadius: 999, backgroundColor: ROUTE_ORDER_BADGE_COLOR,
+    position: 'absolute', top: 2, right: 1, minWidth: 22, borderRadius: 999, backgroundColor: colors.buddy.routeOrder,
     paddingHorizontal: 5, paddingVertical: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2,
   },
   poiInTourMarkerBadgeLabel: { color: OnImage, fontSize: 8, lineHeight: 10, fontWeight: '700' },

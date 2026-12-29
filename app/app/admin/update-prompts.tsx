@@ -3,12 +3,13 @@ import Feather from '@expo/vector-icons/Feather';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { AdminGuard } from '@/components/admin-guard';
 import { AdminScreen } from '@/components/admin-screen';
 import { UpdatePromptCard, UpdatePromptDialog } from '@/components/app-update-prompt-host';
 import { BackButton } from '@/components/page-shell';
+import { ThemeSwitch } from '@/components/ui/theme-switch';
 import {
   deleteAppUpdatePrompt,
   fetchAdminAppUpdatePrompts,
@@ -327,7 +328,7 @@ function AdminUpdatePrompts() {
               <Text style={styles.label}>Aktiv</Text>
               <Text style={styles.meta}>Pausierte Aufforderungen bleiben gespeichert, werden aber nicht angezeigt.</Text>
             </View>
-            <Switch accessibilityLabel="Aktiv" onValueChange={active => update({ active })} value={draft.active} />
+            <ThemeSwitch accessibilityLabel="Aktiv" onValueChange={active => update({ active })} value={draft.active} />
           </View>
 
           <Text style={styles.label}>Vorschau</Text>
@@ -432,7 +433,7 @@ const useStyles = themedStyles((colors) => ({
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: { minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.line('#d6dfd6'), borderRadius: 20, paddingHorizontal: 12 },
   choiceActive: { backgroundColor: colors.fill('#e5f1e7'), borderColor: colors.line('#2e6b4b') },
-  input: { minHeight: 44, borderWidth: 1, borderColor: colors.line('#d6dfd6'), borderRadius: 12, padding: 10, color: colors.ink('#1e2a1e') },
+  input: { minHeight: 44, borderWidth: 1, borderColor: colors.inputLine('#d6dfd6'), borderRadius: 12, padding: 10, color: colors.ink('#1e2a1e') },
   inputError: { borderColor: colors.line('#9b3024') },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   inlineInput: { flex: 1 },

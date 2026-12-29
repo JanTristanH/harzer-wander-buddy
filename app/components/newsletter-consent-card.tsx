@@ -1,8 +1,9 @@
 import React from 'react';
-import { Platform, Switch, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { Platform, Text, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { PageButton, PageCard } from '@/components/page-shell';
 import { SkeletonBlock } from '@/components/skeleton';
+import { ThemeSwitch } from '@/components/ui/theme-switch';
 import { OnImage } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { useNewsletterConsent } from '@/lib/newsletter-consent';
@@ -55,7 +56,7 @@ export function NewsletterConsentCard() {
         </View>
         <View style={styles.switchSlot}>
           {shown?.text || (isLoading && !shown) ? (
-            <Switch
+            <ThemeSwitch
               accessibilityLabel={SWITCH_LABEL}
               disabled={isSaving || !consent}
               onValueChange={(granted) => void change(granted)}

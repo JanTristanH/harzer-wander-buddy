@@ -124,7 +124,7 @@ const useStyles = themedStyles((colors) => ({
   noteInputContainer: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.line('#e3e9df'),
+    borderColor: colors.inputLine('#e3e9df'),
     backgroundColor: colors.fill('#f9faf7'),
     paddingHorizontal: 12,
     paddingVertical: 10,

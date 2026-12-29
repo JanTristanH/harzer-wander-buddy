@@ -2083,7 +2083,7 @@ const useStyles = themedStyles((colors) => ({
   searchShell: {
     minHeight: Design.touch,
     borderWidth: 1,
-    borderColor: colors.app.border,
+    borderColor: colors.inputLine(colors.app.border),
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,

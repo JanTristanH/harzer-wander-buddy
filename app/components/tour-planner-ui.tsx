@@ -38,8 +38,6 @@ import {
   routeStops,
 } from '@/lib/tour-automation';
 
-/** Blue route-order badge, shared with the tour editor's map and stations list. */
-export const ROUTE_ORDER_BADGE_COLOR = '#2f7dd7';
 const ORDER_BADGE_TRACKS_VIEW_CHANGES_MS = 250;
 
 export function usePlannerColors() {
@@ -47,7 +45,7 @@ export function usePlannerColors() {
   return {
     background: colors.fill('#f5f3ee'), surface: colors.fill('#ffffff'), text: colors.buddy.titleText,
     secondary: colors.buddy.hint, accent: colors.buddy.link, button: colors.buddy.primary,
-    soft: colors.buddy.selected, border: colors.line('#c7d2c3'), onButton: colors.ink('#ffffff'),
+    soft: colors.buddy.selected, border: colors.line('#c7d2c3'), inputBorder: colors.inputLine('#c7d2c3'), onButton: colors.ink('#ffffff'),
   };
 }
 
@@ -642,7 +640,7 @@ export const usePlannerStyles = themedStyles((colors) => ({
     right: 1,
     minWidth: 22,
     borderRadius: 999,
-    backgroundColor: ROUTE_ORDER_BADGE_COLOR,
+    backgroundColor: colors.buddy.routeOrder,
     paddingHorizontal: 5,
     paddingVertical: 2,
     flexDirection: 'row',

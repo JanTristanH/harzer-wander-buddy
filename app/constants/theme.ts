@@ -62,6 +62,10 @@ export const BuddyColors = {
   dialogBorder: '#E1E4D8',
   backdrop: 'rgba(30, 42, 30, 0.42)',
   popoverBackdrop: 'rgba(20, 30, 20, 0.16)',
+  // Order of the stops on a tour, with OnImage text.
+  routeOrder: '#2f7dd7',
+  // Track of ThemeSwitch while on, with an OnImage thumb; only used in the dark design.
+  switchOn: '#397B52',
 } as const;
 
 type Palette<T> = { readonly [K in keyof T]: T[K] extends string ? string : readonly [string, string, string] };
@@ -120,6 +124,8 @@ const DarkBuddyColors: Palette<typeof BuddyColors> = {
   dialogBorder: '#4F5C52',
   backdrop: 'rgba(0, 0, 0, 0.55)',
   popoverBackdrop: 'rgba(0, 0, 0, 0.5)',
+  routeOrder: '#286bb8',
+  switchOn: '#4A9562',
 };
 
 export type ColorScheme = 'light' | 'dark';
@@ -135,15 +141,18 @@ export type Theme = {
   fill: (light: keyof typeof DarkFill) => string;
   /** Borders and dividers, see `ink`. */
   line: (light: keyof typeof DarkLine) => string;
+  /** Borders of input fields: every light value turns into `inputBorderStrong` in the dark design. */
+  inputLine: (light: string) => string;
 };
 
 const same = (light: string) => light;
 
 export const Themes: Record<ColorScheme, Theme> = {
-  light: { scheme: 'light', app: AppColors, buddy: BuddyColors, placeholder: undefined, ink: same, fill: same, line: same },
+  light: { scheme: 'light', app: AppColors, buddy: BuddyColors, placeholder: undefined, ink: same, fill: same, line: same, inputLine: same },
   dark: {
     scheme: 'dark', app: DarkAppColors, buddy: DarkBuddyColors, placeholder: DarkBuddyColors.placeholder,
     ink: (light) => DarkInk[light], fill: (light) => DarkFill[light], line: (light) => DarkLine[light],
+    inputLine: () => DarkBuddyColors.inputBorderStrong,
   },
 };
 

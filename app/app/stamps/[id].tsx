@@ -2811,7 +2811,7 @@ function StampDetailContent() {
             </Pressable>
             {showNearbyCarouselPill ? (
               <View style={styles.carouselNearbyPill}>
-                <Feather color="#2f7dd7" name="map-pin" size={12} />
+                <Feather color={colors.buddy.routeOrder} name="map-pin" size={12} />
                 <Text style={styles.carouselNearbyPillLabel}>Stempel in der Nähe</Text>
               </View>
             ) : null}
@@ -3482,7 +3482,7 @@ const useStyles = themedStyles((colors) => ({
     gap: 6,
   },
   carouselNearbyPillLabel: {
-    color: '#2f7dd7',
+    color: colors.buddy.routeOrder,
     fontSize: 12,
     fontWeight: '600',
   },

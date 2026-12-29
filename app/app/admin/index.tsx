@@ -386,7 +386,7 @@ const useStyles = themedStyles((colors) => ({
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.line('#d8d4cc'),
+    borderColor: colors.inputLine('#d8d4cc'),
     backgroundColor: colors.fill('#fbfaf7'),
     paddingHorizontal: 12,
     paddingVertical: 10,

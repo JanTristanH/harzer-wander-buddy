@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Switch, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Text, TextInput, View } from 'react-native';
 
 import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { PageButton } from '@/components/page-shell';
 import { DialogCard } from '@/components/ui/motion';
+import { ThemeSwitch } from '@/components/ui/theme-switch';
 import { Fonts, Layout } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 
@@ -56,7 +57,7 @@ export function BookletNameDialog({ initialName, canBePrimary = true, onCancel, 
                 <Text style={styles.label}>Als Primärheft verwenden</Text>
                 <Text style={styles.hint}>Dein Fortschritt startet dann mit diesem Heft neu. Das bisherige Heft bleibt erhalten.</Text>
               </View>
-              <Switch accessibilityLabel="Als Primärheft verwenden" disabled={busy} onValueChange={setIsPrimary}
+              <ThemeSwitch accessibilityLabel="Als Primärheft verwenden" disabled={busy} onValueChange={setIsPrimary}
                 trackColor={{ true: colors.buddy.primary }} value={isPrimary} />
             </View>
           )}
