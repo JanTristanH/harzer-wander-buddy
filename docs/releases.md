@@ -134,7 +134,8 @@ Quellen: [EAS Submit für Android](https://docs.expo.dev/submit/android/),
 2. **Actions → Native Build → Run workflow**: Branch `main`, Plattform `ios`,
    Profil `production`, **`testflight` einschalten**. Es gelten dieselben Sperren wie bei
    Android, auch die für das Backend, und der Workflow wartet immer auf Build und Upload.
-   Grün heißt: Der Build ist bei App Store Connect angekommen.
+   Grün heißt: Der Build ist bei App Store Connect angekommen. Ausnahme: Wird der Build in EAS
+   von Hand abgebrochen, kann der Job grün sein, obwohl nichts hochgeladen wurde.
 3. Apple verarbeitet den Build danach noch, meist 5 bis 15 Minuten. Das prüft der Workflow
    nicht mehr. Anschließend über TestFlight installieren und Anmeldung, Karten und
    Stempelheft-Scan prüfen.
@@ -160,8 +161,7 @@ npm ci
 npx eas-cli@latest submit --platform ios --profile production --id <BUILD-ID> --non-interactive
 ```
 
-Ist dagegen der Build gescheitert, den Workflow nur für diese Plattform neu starten. Wird ein Build
-in EAS von Hand abgebrochen, kann der Job trotzdem grün sein; dann wurde nichts hochgeladen.
+Ist dagegen der Build gescheitert, den Workflow nur für diese Plattform neu starten.
 
 Der App-Store-Connect-API-Schlüssel liegt wie die Signierung bei EAS, die App-ID steht in
 `submit.production.ios` in `eas.json`. Weitere GitHub-Secrets sind nicht nötig.
