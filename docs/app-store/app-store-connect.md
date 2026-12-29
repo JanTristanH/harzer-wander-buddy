@@ -6,8 +6,8 @@ Stand: 29. Dezember 2026. Zugangsdaten für die App-Prüfung gehören nur in App
 
 | Feld | Wert |
 | --- | --- |
-| Versionsnummer | 2.12.0 |
-| Build | 2.12.0 (1) |
+| Versionsnummer | 2.13.0 |
+| Build | 2.13.0, Buildnummer in App Store Connect prüfen |
 | Primäre Kategorie | Reisen |
 | Sekundäre Kategorie | Sport |
 | Support-URL | https://www.harzer-wander-buddy.de |
@@ -49,10 +49,10 @@ Hinweise (englisch):
 Harzer Wander Buddy is an independent companion app for hikers in the Harz mountains in Germany. The app is in German. It is not the official app of the Harzer Wandernadel.
 
 SIGN IN
-Please use the demo account from the sign-in fields: Profil tab > Anmelden > email and password. If the onboarding appears, you can go through it or skip the optional steps. Sign in with Apple and Google are also available. The map and the list of stamp locations also work without an account ("Ohne Konto stöbern"). Without an account, a tour can be planned from the onboarding only ("Beispielrunde ansehen"); the Touren tab requires signing in.
+Please use the demo account from the sign-in fields: Profil tab > Anmelden, then enter email and password below the Apple and Google buttons. If the onboarding appears, you can go through it or skip the optional steps. Sign in with Apple and Google are also available. The map and the list of stamp locations also work without an account ("Ohne Konto stöbern"). Without an account, a tour can be planned from the onboarding only: "Beispielrunde ansehen", or Touren tab > "Tourenplanung ausprobieren". Saving a tour requires signing in.
 
 NO NEED TO BE IN GERMANY
-Location access is optional. To plan a tour from anywhere: Touren tab > "Tour automatisch planen", select a parking lot in the Harz as the starting point, then choose a time budget. Any stamp location can be marked as visited: Stempel tab > open a location > "Besuch stempeln".
+Location access is optional. To plan a tour from anywhere: Touren tab > "Tour automatisch planen", select a parking lot in the Harz, then choose a time budget. Suggested tours may start at another parking lot nearby. Any stamp location can be marked as visited: Stempel tab > open a location > "Besuch stempeln".
 
 CAMERA AND PHOTOS
 The optional stamp booklet scan evaluates photos on the device. They are not uploaded.
@@ -61,7 +61,7 @@ USER-GENERATED CONTENT
 Profile names, profile pictures and tour names are visible to other signed-in users. Names pass a word filter. Uploaded profile pictures are reviewed by an administrator before others can see them. To report or block: open another user's profile > "Melden oder blockieren", or Profil > Einstellungen > "Konto und Datenschutz" > "Melden und Blockierungen verwalten". We review reports at least daily and aim to remove objectionable content within 24 hours.
 
 ACCOUNT DELETION
-Profil > Einstellungen > "Konto und Datenschutz" > "Konto endgültig löschen". This permanently deletes the account and its data. Please create a new account to test this, so that the demo account stays available for the rest of the review.
+Profil > Einstellungen > "Konto und Datenschutz" > type LÖSCHEN in the confirmation field to enable the button > "Konto endgültig löschen" > "Jetzt endgültig löschen". This permanently deletes the account and its data. Please create a new account to test this, so that the demo account stays available for the rest of the review.
 
 Contact: info@harzer-wander-buddy.de
 

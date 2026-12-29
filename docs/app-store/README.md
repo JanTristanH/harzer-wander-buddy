@@ -32,14 +32,14 @@ Die fünf RGB-PNGs in [de-DE](de-DE/) in nummerierter Reihenfolge verwenden (132
 
 Die [Anleitung zum Aktualisieren](aktualisieren.md) erklärt den Build und die Aufnahmen. Für Text- oder Buddy-Wechsel genügen [Layout](layout.json) und [Generator](render.py).
 
-Aufgenommen am 29. Dezember 2026 mit App 2.12.0, App-Stand `98082001` (Commit des eingereichten iOS-Builds auf `main`), iPhone 18 Pro im Simulator mit iOS 27.2, heller Modus, normale Schriftgröße, Deutsch. Die [Originale](ios/) sind 1206 × 2622 Pixel groß. Die Statusleiste wurde bei der Aufnahme vereinheitlicht. Das lokale Basic-Profil verwendet fiktive Besuche und eine Demo-Freundschaft.
+Motive 02 bis 05 aufgenommen am 29. Dezember 2026 mit App 2.13.0, App-Stand `b6f610ca` (Tag `app-v2.13.0`). **Motiv 01 ist offen:** Es zeigt noch App 2.12.0 (`98082001`) und wird nach der Korrektur der Tourvorschläge neu aufgenommen. Bis dahin nicht hochladen. Gerät: iPhone 18 Pro im Simulator mit iOS 27.2, heller Modus, normale Schriftgröße, Deutsch. Die [Originale](ios/) sind 1206 × 2622 Pixel groß. Die Statusleiste wurde bei der Aufnahme vereinheitlicht. Das lokale Basic-Profil verwendet fiktive Besuche und eine Demo-Freundschaft.
 
 | Motiv | Aufnahme im Simulator | Buddy |
 | --- | --- | --- |
 | [01](de-DE/01.png) · Stempelrunde | Wie bei 04 und 03 planen, aber mit „1 Std.“, dann „Touren finden“. Beim ersten Vorschlag „Buddy-Runde · Ruine Luisenburg – Barocke Gärten“ mit „Ganze Route anzeigen“ die [Karte](ios/01.png) aufnehmen, danach „Tour & Stationen“ aufklappen und die [Details](ios/01-details.png) aufnehmen. | welcome.png |
 | [02](de-DE/02.png) · Besuche | Stempel → Eckertalsperre – Staumauer → [Meine Besuche](ios/02.png). Auf das Foto warten. | stamp-success-badge.png |
-| [03](de-DE/03.png) · Gruppenplanung | Vor der Planung unter Stempel → Gruppe Tom auswählen und mit „Fertig“ übernehmen. Nach 04 „Weiter“ antippen, [Mit Gruppe](ios/03.png) ist dann vorausgewählt. | telescope.png |
-| [04](de-DE/04.png) · Zeitbudget | Touren → Tour automatisch planen. Unter „Start“ nach „77“ suchen, „Parkplatz für 76, 77, 78 Rundweg“ auswählen und „Weiter“ antippen. Unter „Zeit“ [2 Std.](ios/04.png) wählen. | map-poster.png |
+| [03](de-DE/03.png) · Gruppenplanung | Vor der Planung unter Stempel → Gruppe Tom auswählen und mit „Fertig“ übernehmen. Nach 04 „Weiter“ antippen, „Optionen“ unverändert mit „Weiter“ bestätigen. [Mit Gruppe](ios/03.png) ist dann vorausgewählt. | telescope.png |
+| [04](de-DE/04.png) · Zeitbudget | Touren → Tour automatisch planen. Unter „Start“ nach „77“ suchen und „Parkplatz für 76, 77, 78 Rundweg“ auswählen, der Schritt „Zeit“ öffnet sich danach von selbst. Dort [2 Std.](ios/04.png) wählen. | map-poster.png |
 | [05](de-DE/05.png) · Abzeichen | Profil → [Alle Abzeichen entdecken](ios/05.png). | coffee.png |
 
 Gestaltung nach [Adrian Partains Reel](https://www.instagram.com/reel/DhElteMpIJe/). Die Hügel laufen über alle fünf Bilder weiter. Die hervorgehobenen Karten sind vergrößerte Ausschnitte der App. Die [Buddy-Illustrationen](../../app/assets/images/buddy/) stammen aus dem Projekt. Kein Videomaterial aus dem Reel ist enthalten.
