@@ -1,4 +1,5 @@
-import { useDuoTabs } from '@/hooks/use-duo-tabs';
+import { useDuoTabs, useTabEdges } from '@/hooks/use-duo-tabs';
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { AppColors, Design, OnImage } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
@@ -262,7 +263,7 @@ export default function StampsScreen() {
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, isOffline, logout } = useAuth();
   const visibleFilters = useMemo(() => isAuthenticated ? FILTERS : FILTERS.filter((filter) => filter.key !== 'visited' && filter.key !== 'open'), [isAuthenticated]);
-  const goalParams = useLocalSearchParams<{badgeGoal?:string}>();
+  const goalParams = useLocalSearchParams<{badgeGoal?:string;goalRequest?:string}>();
   const goalAlbum = useBadgeAlbum();
   const refetchGoalAlbum = goalAlbum.refetch;
   const badgeGoal = goalAlbum.data?.entries.find(entry => entry.id === goalParams.badgeGoal);
@@ -272,6 +273,7 @@ export default function StampsScreen() {
   const bookletChoice = useBookletChoice();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
   const duoTabs = useDuoTabs();
+  const safeEdges = useTabEdges();
   const insets = useSafeAreaInsets();
   const [isBookletScannerOpen, setIsBookletScannerOpen] = useState(false);
   const [isListScrolling, setIsListScrolling] = useState(false);
@@ -375,7 +377,7 @@ export default function StampsScreen() {
       setSelectionMode(false);
       setSelectedIds([]);
     }
-  }, [goalParams.badgeGoal, resetFilters]);
+  }, [goalParams.badgeGoal, goalParams.goalRequest, resetFilters]);
   // A search or badge goal also finds special stamps, unless "Regulär" is tapped while it is active.
   const widensType = Boolean(query.trim() || goalParams.badgeGoal);
   const shownType = stampType === 'regular' && widensType && !keepRegularOnly ? 'all' : stampType;
@@ -1581,7 +1583,7 @@ export default function StampsScreen() {
 
   if (isPaused && !data) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={safeEdges} style={styles.safeArea}>
         <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Stempelstellen offline nicht verfügbar</Text>
@@ -1600,7 +1602,7 @@ export default function StampsScreen() {
 
   if (isPending && !data) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={safeEdges} style={styles.safeArea}>
         <BuddyBackdrop />
         <View style={styles.loadingContent}>
           <View style={styles.loadingIntro}>
@@ -1698,7 +1700,7 @@ export default function StampsScreen() {
 
   if (blockingError) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={safeEdges} style={styles.safeArea}>
         <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Stempelstellen konnten nicht geladen werden</Text>
@@ -1713,6 +1715,7 @@ export default function StampsScreen() {
 
   return (
     <SafeAreaView
+      edges={safeEdges}
       onTouchEnd={endEmptySearch}
       style={styles.safeArea}
       // Browsers cancel the touch when they scroll. On phones a cancelled touch only starts a scroll or
@@ -1722,6 +1725,7 @@ export default function StampsScreen() {
       <StampingSuccessToast key={toastRunId} message={bulkMessage} visible={toastVisible} onHide={() => setToastVisible(false)} topOffset={insets.top + (selectionMode ? fixedHeaderHeight + 10 : 10)} />
       <Modal visible={removalPlan.length > 0} transparent animationType="fade" onRequestClose={() => setRemovalPlan([])}>
         <View style={styles.confirmOverlay}>
+          <DialogBackdrop />
           <View accessibilityViewIsModal style={styles.confirmCard}>
             <Text style={styles.selectionCount}>Stempel entfernen?</Text>
             <Text style={styles.errorBody}>{removalVisitCount} {removalVisitCount === 1 ? 'Besuch' : 'Besuche'} {removalTarget} {removalVisitCount === 1 ? 'wird' : 'werden'} entfernt.</Text>
@@ -1857,7 +1861,7 @@ export default function StampsScreen() {
             onPress={() => setIsBookletScannerOpen(true)}
             style={({ pressed }) => [
               styles.bookletScanButton,
-              { bottom: getFloatingActionBottomOffset(insets.bottom, duoTabs) - insets.bottom },
+              { bottom: getFloatingActionBottomOffset(insets.bottom, duoTabs) - (duoTabs ? 0 : insets.bottom) },
               pressed && { opacity: 0.8 },
             ]}>
             <MaterialIcons name="auto-awesome" size={25} color={colors.ink('#2e6b4b')} />
@@ -1873,11 +1877,11 @@ export default function StampsScreen() {
 }
 
 const useStyles = themedStyles((colors) => ({
-  confirmOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, backgroundColor: 'rgba(0, 0, 0, 0.35)' },
-  confirmCard: { width: '100%', maxWidth: 420, padding: 24, borderRadius: 22, backgroundColor: colors.fill('#f5f3ee'), gap: 20 },
+  confirmOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  confirmCard: { width: '100%', maxWidth: 420, padding: 24, borderRadius: 22, ...dialogSurface(colors, colors.fill('#f5f3ee')), gap: 20 },
   headerTitleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   headerSelectionButton: { minHeight: 40, minWidth: 86, alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderWidth: 1, borderColor: colors.line('#d9e2d9'), borderRadius: 999 },
-  headerSelectionLabel: { color: colors.ink('#5c745f'), fontSize: 12, fontWeight: '600' },
+  headerSelectionLabel: { color: colors.app.textMuted, fontSize: 12, fontWeight: '600' },
   selectionToolbar: { padding: 12, gap: 6, justifyContent: 'center', borderRadius: 22, backgroundColor: colors.fill('#e2eee6'), zIndex: 20 },
   selectionTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   fixedHeader: { width: '100%', maxWidth: Design.contentWidth, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 4 },
@@ -2079,7 +2083,7 @@ const useStyles = themedStyles((colors) => ({
   searchShell: {
     minHeight: Design.touch,
     borderWidth: 1,
-    borderColor: colors.app.border,
+    borderColor: colors.buddy.inputBorderStrong,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -2164,7 +2168,7 @@ const useStyles = themedStyles((colors) => ({
     color: colors.app.background,
   },
   filterHint: {
-    color: colors.ink('#7f6a43'),
+    color: colors.app.warning,
     fontSize: 12,
     lineHeight: 16,
     paddingHorizontal: 4,

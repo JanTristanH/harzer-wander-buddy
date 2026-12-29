@@ -58,7 +58,7 @@ export function AdminPoiListItem({
         </View>
       </View>
 
-      <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} style={styles.cardChevron} />
+      <Feather color={colors.ink('#778277')} name="chevron-right" size={18} style={styles.cardChevron} />
     </Pressable>
   );
 }

@@ -26,6 +26,8 @@ Die App wirkt wie ein freundlicher Begleiter für draußen: warm, ruhig, naturve
 | Hervorgehobene Auswahl | `#E7EDDE` | Heller Salbeiton, zusammen mit grünem Rand und Häkchen |
 | Eingabefeld | `#F4F6ED` | Leicht grün getönte Fläche innerhalb einer Karte |
 | Sekundärbutton | `#E8DFCF` | Warmer Sandton für zusätzliche Aktionen |
+| Dialogfläche | `#FFFFFF`, dunkel `#2A322B` mit Rand `#4F5C52` | `dialogSurface()`; im dunklen Design heller als die Karten der Seite |
+| Dialoghintergrund | `rgba(30,42,30,0.42)`, dunkel `rgba(0,0,0,0.55)` | `DialogBackdrop`; über einem leichten Blur, siehe Abschnitt 6 |
 | Illustrationsfläche | `#DFE7D4` | Salbeigrün hinter großen Funktions-Icons |
 | Kleiner Illustrationsakzent | `#F6DFC4` | Dezentes Apricot, sparsam einsetzen |
 
@@ -39,12 +41,12 @@ Die App wirkt wie ein freundlicher Begleiter für draußen: warm, ruhig, naturve
 | Text auf Primärbutton | `#F5F3EE` | Warmes, fast weißes Creme |
 | Text auf Sekundärbutton | `#374337` | Dunkler Text auf Sand |
 | Fließtext | `#65715E` | Gedämpftes Grün für Erklärungen |
-| Hilfstext | `#697361` bzw. `#6C7666` | Kurze Hinweise unter Komponenten |
+| Hilfstext | `#526351`, dunkel `#A9B7A6` | `app.textMuted`: Hinweise, Datumsangaben und Platzhalter, auch auf Sand mit 4,5:1 lesbar |
 | Eyebrow | `#5D6755` | Kleine kontextgebende Überschrift |
 | Aktiver Fortschritt / Auswahlrand | `#41664A` | Fortschrittssegmente, Auswahlrand, Häkchenfläche |
 | Inaktiver Fortschritt | `#DCE1D4` | Sichtbar, aber deutlich zurückhaltend |
 | Neutraler Auswahlrand | `#E1E4D8` | Ungewählte Kacheln |
-| Eingaberand | `#7F9373` | Abgrenzung des Eingabefelds, mindestens 3:1 zur Fläche (WCAG 1.4.11) |
+| Eingaberand | `#72856A`, dunkel `#76897A` | Abgrenzung des Eingabefelds, mindestens 3:1 zur Fläche (WCAG 1.4.11) |
 | Fehler | `#8A2D1F` | Dunkles Rostrot plus konkrete Fehlermeldung |
 
 Für neue Ansichten diese Rollen wiederverwenden, statt jeweils ähnliche neue Grüntöne einzuführen. Bei einer späteren Zentralisierung eignen sich Namen wie `background`, `surface`, `textStrong`, `textMuted`, `primary`, `secondary`, `selectedSurface`, `border` und `error`. Diese Namen sind eine Empfehlung und derzeit keine vorhandenen Exporte.
@@ -115,6 +117,8 @@ Im angemeldeten Onboarding liegt die Primäraktion durchgehend im unteren Aktion
 
 Vor der Anmeldung ist „Anmelden“ die aktive Primäraktion; „Los geht’s“ ist gesperrt. Nach der Anmeldung entfällt die Anmeldekarte.
 
+**Anmeldeoptionen:** Google und Apple stehen als gleichwertige Gruppe zusammen (`ProviderButtons`): gleiche Höhe, gleicher Radius und gleiche Schriftgröße, weiß in beiden Designs. Apple nutzt immer den Systembutton. Ein „oder“ (`OrDivider`) trennt den Weg per E-Mail ab; nur er trägt den Primärbutton. Radius 16, weil das System den Apple-Knopf bei größerem Radius kleiner zeichnet. „Ich habe schon ein Konto“ ist eine Textaktion.
+
 - Standardbutton: mindestens 52 hoch, 18 horizontaler Innenabstand, Radius 18.
 - Hauptbutton unten: mindestens 58 hoch, volle Inhaltsbreite, Radius 22.
 - Gedrückt: Opazität 0,88. Gesperrt: Opazität 0,48 und tatsächlich deaktivierte Interaktion.
@@ -128,6 +132,8 @@ Bei der Überarbeitung anderer Ansichten zuerst festlegen, welche Aktion primär
 ### Eingaben
 
 Ein sichtbares Label über dem Feld beschreibt die Eingabe. Platzhalter zeigen ein kurzes Beispiel und ersetzen das Label nicht. Ein knapper Hilfstext erklärt den erwarteten Umfang. Bei einer fehlenden Pflichtangabe bleibt die Weiter-Aktion deaktiviert. Bei Speicherfehlern bleiben Eingaben erhalten.
+
+Zahlen aus einem festen Bereich stellt man mit `StepSlider` (`app/components/step-slider.tsx`) statt mit einem Textfeld ein. Der Wert steht immer als Text über dem Regler, und senkrechtes Wischen scrollt weiter die Seite.
 
 ### Auswahlkacheln
 
@@ -145,7 +151,9 @@ Die drei Tier-Avatare sind eigene Aquarellillustrationen: freundlicher Blick, wa
 
 ### Overlays
 
-Eine modale Suche liegt auf weißer Fläche mit Radius 22 über einem gedämpften grünen Backdrop (`rgba(46,58,46,0.35)`). Titel, erreichbare Schließen-Aktion, Suchfeld und verständliche Leer-/Lade-/Fehlerzustände bilden die Struktur. Beim Übertragen auf andere Ansichten die Höhe und Platzierung auf kleinen Displays und mit geöffneter Tastatur prüfen; den aktuellen festen oberen Modalabstand nicht als allgemeine Layoutregel übernehmen.
+Jeder Dialog nutzt `DialogBackdrop` als erstes Kind und `dialogSurface()` für seine Fläche (beide aus `app/components/ui/dialog-backdrop.tsx`), keine eigenen Hintergrundfarben. Der Rest der Seite wird abgedunkelt und liegt unter einem leichten Blur: auf iOS mit Liquid Glass, im Web per CSS. Android, ältere iOS-Versionen und „Transparenz reduzieren“ zeigen nur die Abdunklung. Menüs und Filter, deren Wirkung dahinter sichtbar bleiben soll, setzen `popover` (schwächer, ohne Blur).
+
+Eine modale Suche liegt auf der Dialogfläche mit Radius 22. Titel, erreichbare Schließen-Aktion, Suchfeld und verständliche Leer-/Lade-/Fehlerzustände bilden die Struktur. Beim Übertragen auf andere Ansichten die Höhe und Platzierung auf kleinen Displays und mit geöffneter Tastatur prüfen; den aktuellen festen oberen Modalabstand nicht als allgemeine Layoutregel übernehmen.
 
 ## 7. Geführte Abläufe und Sprache
 
@@ -181,11 +189,16 @@ Das Onboarding bietet dieselbe Auswahl im Willkommensschritt als drei Kacheln mi
 - Ältere helle Einzelwerte haben ihre dunkle Entsprechung in `app/constants/dark-colors.ts`, getrennt nach Verwendung: `colors.ink()` für Text und Icons, `colors.fill()` für Flächen, `colors.line()` für Linien. Für Neues zuerst die Rollen in `colors.buddy` nehmen.
 - Dunkle Flächen sind Waldgrün statt Schwarz, Karten etwas heller als der Hintergrund. Aktionen sind hellgrün mit dunklem Text (`primary` / `onPrimary`), damit dieselbe Farbe auch als Text und Icon auf dunklen Karten lesbar ist.
 - Text auf `primary` immer mit `onPrimary` färben, nie mit festem Weiß. Jeder `Text` braucht eine Farbe, sonst ist er schwarz.
+- Eingaberahmen und Auswahlkästchen brauchen in beiden Designs 3:1 zur Fläche: `buddy.inputBorderStrong`. `colors.line()` ist nur für Trennlinien und Kartenränder. Die Bahnen von `StepSlider` und `TimeDial` nutzen `buddy.track`: im hellen Design blass, damit sich der gefüllte Teil abhebt.
+- Schalter über `ThemeSwitch` (`app/components/ui/theme-switch.tsx`) einbinden. Im dunklen Design sind Bahn und Knopf ein- und ausgeschaltet mit 3:1 zu unterscheiden. iOS hellt die ausgeschaltete Bahn auf, das gleicht `ThemeSwitch` aus.
+- Text auf Glas über der Karte im dunklen Design mindestens in `app.textSecondary`, `app.textMuted` reicht dort nicht.
+- Die Reihenfolge der Stationen steht auf `buddy.routeOrder` (`#2666B0`) mit `OnImage`.
 - Auf Fotos und Verläufen gilt in beiden Designs `OnImage`. Abzeichen, Marker und Illustrationen haben feste Farben.
 - Alle Karten folgen dem Design, auch kleine Kartenausschnitte. Unter „Kartenansicht“ lässt sich die Karte hell halten. `useMapScheme()` nennt die Helligkeit der Karte, nicht `useTheme()`: Route, Legende und Auswahlrand richten sich danach. Satellit, Gelände und der Web-Stil „Hell“ haben keine dunkle Fassung.
 - Der Startbildschirm ist immer hell, unabhängig von System und Auswahl, mit dunklen Symbolen in der Statusleiste.
 - Im Web ist das statische HTML hell. Im dunklen Design bleibt es verborgen, bis die App das Design gesetzt hat (`app/app/+html.tsx`).
-- Neue dunkle Werte in die Kontrastprüfung in `app/__tests__/theme.test.tsx` aufnehmen (mindestens 4,5:1 für Text).
+- Pfeile und andere zurückhaltende Symbole: `colors.ink('#778277')`, in beiden Designs mindestens 3:1. Für Text ist die Farbe zu hell.
+- Neue Werte in die Kontrastprüfung in `app/__tests__/theme.test.tsx` aufnehmen (mindestens 4,5:1 für Text, 3:1 für Eingaberahmen und Schalter).
 - Statusleiste: `useStatusBarStyle()` verwenden. Schwarze Vollbildansichten setzen `<StatusBar style="light" />`. Karten bis zum oberen Rand brauchen `MapStatusBarScrim`, weil sie hell bleiben können.
 
 ## 9. Referenzen
@@ -199,6 +212,7 @@ Die recherchierten Beispiele dienen als Muster für den Ablauf. Layout, Texte un
 
 ## Bewegung und Interaktion
 
+- iPhones mit Liquid Glass und das iPhone Duo nutzen die Tab-Leiste des Systems (`SystemTabs`), mit Anfassen und Ziehen der Auswahl. Sie zählt zum sicheren Bereich: Listen laufen mit `useTabEdges` hinter dem Glas weiter, Knöpfe und Kartenhinweise bleiben darüber. Ältere iPhones, Android und Web behalten die eigene Leiste.
 - Hauptaktionen reagieren beim Drücken in 100 ms mit einer Skalierung auf 97 % und kehren in 150 ms zurück. Deaktivierte Aktionen bleiben ruhig.
 - Dialogkarten blenden in 180 ms von 97 % auf volle Größe ein. Die Stempelprägung behält ihre eigene Bewegung. Der Stempel setzt auch bei kurzem Tippen erst sichtbar auf (rund 400 ms, mit Haptik beim Aufsetzen) und hebt danach ab.
 - Beim Schrittwechsel kommt der Inhalt in 240 ms von rechts, beim Zurückgehen von links. Der Weg beträgt 28 Punkte. Navigation und Fortschrittsanzeige bleiben stehen.
@@ -206,6 +220,7 @@ Die recherchierten Beispiele dienen als Muster für den Ablauf. Layout, Texte un
 - Aufklappbare Inhalte wechseln in 200 ms zur gemessenen Höhe. Für reine Positionswechsel verwenden wir Translationen.
 - Ungültige Zugangsdaten lösen eine kurze horizontale Bewegung am Passwortfeld aus. Die Fehlermeldung bleibt auch ohne Bewegung verständlich.
 - Gesten übernehmen beim Loslassen die Geschwindigkeit. Bildgalerien federn an den Rändern zurück. Gezoomte Bilder lassen sich unabhängig davon verschieben.
+- Die Kopfkarten der Startseite sind ein echter Stapel (`HeroCarousel`): Die vordere Karte folgt dem Finger nach links oder rechts, die nächste liegt mit ihrem Inhalt dahinter und rückt dabei von 92 % auf volle Größe vor. Losgelassen fliegt die Karte weiter und legt sich nach hinten, ein abgebrochener Wisch federt zurück. Bei reduzierter Bewegung wechseln die Karten ohne Flug.
 - Bestätigte Zustände pulsieren einmal auf 112 % (`ConfirmPulse`, 300 ms), etwa „Besucht“ oder eine wachsende Gruppe. Beim Laden, beim Zurücknehmen und bei reduzierter Bewegung bleibt der Puls aus.
 - Nach dem Stempeln in der Detailansicht öffnet sich „Meine Besuche“. Sobald der Stempel abhebt, fliegt ein Häkchen in 700 ms vom Knopf zum neuen Besuch, dessen Zeile danach rund 2 Sekunden hervorgehoben ist (`useVisitReveal`). Liegt sie außerhalb des Bildes oder unter der Erfolgskarte, scrollt die Ansicht mit; eigenes Scrollen hat Vorrang. Bei reduzierter Bewegung entfällt der Flug, die Zeile steht sofort im Bild und ist hervorgehoben.
 - Wechselt ein Icon seinen Zustand, blendet `IconSwap` in 180 ms über. Im Web kommt eine leichte Unschärfe dazu; React Native kann Ansichten auf iOS nicht weichzeichnen, dort bleibt es bei Deckkraft und Größe.
@@ -214,5 +229,5 @@ Die recherchierten Beispiele dienen als Muster für den Ablauf. Layout, Texte un
 - Ladeplatzhalter atmen gemeinsam zwischen 100 % und 55 % Deckkraft.
 - Bedienelemente sind mindestens 48 × 48 groß (`Layout.touchTarget`). Stehen mehrere Icon-Aktionen eng nebeneinander, sind 40 in der Breite erlaubt, ohne überlappendes `hitSlop`.
 - Im Web erscheint der erste Kartenhinweis nach 450 ms. Beim direkten Wechsel innerhalb von 400 ms entfällt die Wartezeit. Farbwechsel erfolgen ohne Zwischenfarben.
-- Vibrationen laufen immer über `triggerHaptic` (`app/lib/haptics-preferences.ts`) und zeigen das Ergebnis einer Aktion: `success` beim Stempeln und Speichern, `error` bei Fehlschlag und beim Zurückrollen, `badgeEarned` für ein neues Abzeichen, `deleteConfirmed` nach dem Bestätigen einer Löschung. Meldungen innerhalb einer Sekunde sind nur einmal spürbar, ein Fehler kommt immer durch. Beim Stempeln wartet `success` mit `getStampLandingDelay()`, bis der Stempel aufsetzt. Scrollen, einfaches Antippen, automatisches Speichern und die Häkchenlandung bleiben still. Eine Übertragung im Hintergrund ist nur bei einem abgelehnten Besuch spürbar.
+- Vibrationen laufen immer über `triggerHaptic` (`app/lib/haptics-preferences.ts`) und zeigen das Ergebnis einer Aktion: `success` beim Stempeln und Speichern, `error` bei Fehlschlag und beim Zurückrollen, `badgeEarned` für ein neues Abzeichen, `deleteConfirmed` nach dem Bestätigen einer Löschung. Meldungen innerhalb einer Sekunde sind nur einmal spürbar, ein Fehler kommt immer durch. Beim Stempeln wartet `success` mit `getStampLandingDelay()`, bis der Stempel aufsetzt. Nur die Kartenknöpfe Zoom +, Zoom − und Orten antworten schon beim Antippen leicht (`mapControl`). Scrollen, sonstiges einfaches Antippen, automatisches Speichern und die Häkchenlandung bleiben still. Eine Übertragung im Hintergrund ist nur bei einem abgelehnten Besuch spürbar.
 - Bei reduzierter Bewegung bleiben Inhalte unmittelbar bedienbar. Druckfeedback erfolgt über Deckkraft, Fehler über Text und Farbe.

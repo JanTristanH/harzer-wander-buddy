@@ -1,3 +1,4 @@
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { useControlGlass } from '@/components/control-glass';
 import { MapSearchResults, useKeyboardHeight } from '@/components/keyboard-viewport';
 import Svg, { Path } from 'react-native-svg';
@@ -667,6 +668,7 @@ export default function MapScreen() {
     parkingId?: string | string[];
     badgeGoal?: string | string[];
     goalRequest?: string | string[];
+    mapRequest?: string | string[];
   }>();
   const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, isOffline, logout } = useAuth();
   const offlineVisits = useOfflineVisits();
@@ -679,8 +681,8 @@ export default function MapScreen() {
   const duoTabs = useDuoTabs();
   const insets = useSafeAreaInsets();
   const appleLogoPadding = useMemo(
-    () => Platform.OS === 'ios' ? getAppleLogoMapPadding(insets.bottom) : undefined,
-    [insets.bottom]
+    () => Platform.OS === 'ios' ? getAppleLogoMapPadding(insets.bottom, duoTabs) : undefined,
+    [duoTabs, insets.bottom]
   );
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   // On Android the window height leaves out system bars that the map covers.
@@ -690,12 +692,16 @@ export default function MapScreen() {
   const searchInputRef = useRef<TextInputInstance | null>(null);
   const requestedStampId = Array.isArray(params.stampId) ? params.stampId[0] : params.stampId;
   const requestedParkingId = Array.isArray(params.parkingId) ? params.parkingId[0] : params.parkingId;
+  // The map stays open, so the same place can be requested again.
+  const mapRequest = Array.isArray(params.mapRequest) ? params.mapRequest[0] : params.mapRequest;
+  const stampRequest = `${requestedStampId}|${mapRequest}`;
+  const parkingRequest = `${requestedParkingId}|${mapRequest}`;
   const [initialRegion] = useState(() => getLastMapRegion() ?? HARZ_REGION);
   const regionRef = useRef<Region>(initialRegion);
   const hasFittedInitialRegion = useRef(getLastMapRegion() !== null);
   const lastMarkerPressAtRef = useRef(0);
-  const handledRequestedStampIdRef = useRef<string | null>(null);
-  const handledRequestedParkingIdRef = useRef<string | null>(null);
+  const handledStampRequestRef = useRef<string | null>(null);
+  const handledParkingRequestRef = useRef<string | null>(null);
   const searchBlurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const authenticatedMapQuery = useMapDataQuery({
     enabled: isAuthenticated,
@@ -1245,9 +1251,9 @@ export default function MapScreen() {
 
     // So does a jump to a requested point: a zoom started during the fit animation gets lost on the web.
     if (
-      (requestedStampId && handledRequestedStampIdRef.current !== requestedStampId &&
+      (requestedStampId && handledStampRequestRef.current !== stampRequest &&
         (isPlaceholderData || isMissingStampLoading || stampItems.some((item) => item.stampId === requestedStampId))) ||
-      (requestedParkingId && handledRequestedParkingIdRef.current !== requestedParkingId &&
+      (requestedParkingId && handledParkingRequestRef.current !== parkingRequest &&
         (isPlaceholderData || parkingItems.some((item) => item.parkingId === requestedParkingId)))
     ) {
       return;
@@ -1258,7 +1264,7 @@ export default function MapScreen() {
       fitCoordinates(coordinates);
       hasFittedInitialRegion.current = true;
     }
-  }, [data, fitCoordinates, goalFitVersion, isMapReady, isMissingStampLoading, isPlaceholderData, parkingItems, requestedParkingId, requestedStampId, stampItems]);
+  }, [data, fitCoordinates, goalFitVersion, isMapReady, isMissingStampLoading, isPlaceholderData, parkingItems, parkingRequest, requestedParkingId, requestedStampId, stampItems, stampRequest]);
 
   const localSearchResults = useMemo(() => {
     const normalizedQuery = normalizeSearchValue(searchQuery);
@@ -1573,6 +1579,7 @@ export default function MapScreen() {
 
   const zoomBy = useCallback(
     (zoomDelta: number) => {
+      void triggerHaptic('mapControl');
       const map = mapRef.current;
       if (!map) {
         return;
@@ -1606,6 +1613,7 @@ export default function MapScreen() {
   );
 
   const handleLocateMePress = useCallback(async () => {
+    void triggerHaptic('mapControl');
     const coordinate = await locateMe();
     if (!coordinate) {
       Alert.alert('Standort nicht verfügbar', 'Prüfe deine Standortfreigabe in den Systemeinstellungen. Du kannst die Karte auch ohne Standort nutzen.');
@@ -2106,11 +2114,11 @@ export default function MapScreen() {
 
   useEffect(() => {
     if (!requestedStampId) {
-      handledRequestedStampIdRef.current = null;
+      handledStampRequestRef.current = null;
       return;
     }
 
-    if (!isMapReady || handledRequestedStampIdRef.current === requestedStampId) {
+    if (!isMapReady || handledStampRequestRef.current === stampRequest) {
       return;
     }
 
@@ -2128,8 +2136,9 @@ export default function MapScreen() {
     chooseBadgeGoal('');
     hasFittedInitialRegion.current = true;
     focusItemOnMap(requestedItem);
-    handledRequestedStampIdRef.current = requestedStampId;
-  }, [chooseBadgeGoal, focusItemOnMap, isMapReady, requestedStampId, stampItems, stampTheme, stampType]);
+    setSelectionSheetMode('expanded');
+    handledStampRequestRef.current = stampRequest;
+  }, [chooseBadgeGoal, focusItemOnMap, isMapReady, requestedStampId, stampItems, stampRequest, stampTheme, stampType]);
 
   useEffect(() => {
     if (!shouldApplyRequestedBadgeGoal(requestedBadgeGoal, requestedStampId, isAuthenticated) || !requestedBadgeGoal) return;
@@ -2158,11 +2167,11 @@ export default function MapScreen() {
 
   useEffect(() => {
     if (!requestedParkingId) {
-      handledRequestedParkingIdRef.current = null;
+      handledParkingRequestRef.current = null;
       return;
     }
 
-    if (!isMapReady || handledRequestedParkingIdRef.current === requestedParkingId) {
+    if (!isMapReady || handledParkingRequestRef.current === parkingRequest) {
       return;
     }
 
@@ -2174,8 +2183,9 @@ export default function MapScreen() {
     setShowParking(true);
     hasFittedInitialRegion.current = true;
     focusItemOnMap(requestedItem);
-    handledRequestedParkingIdRef.current = requestedParkingId;
-  }, [focusItemOnMap, isMapReady, parkingItems, requestedParkingId]);
+    setSelectionSheetMode('expanded');
+    handledParkingRequestRef.current = parkingRequest;
+  }, [focusItemOnMap, isMapReady, parkingItems, parkingRequest, requestedParkingId]);
 
   const handleRegionChangeComplete = useCallback((nextRegion: Region) => {
     updateMapRegion(nextRegion);
@@ -2495,7 +2505,8 @@ export default function MapScreen() {
                   accessibilityLabel="Stempelstellen und Parkplätze suchen"
                   returnKeyType="search"
                   placeholder={isAuthenticated ? "Stempel oder Ort" : "Stempel oder Parkplatz suchen"}
-                  placeholderTextColor={colors.app.textMuted}
+                  // Glass lets the map through, which is too bright for the muted color in the dark design.
+                  placeholderTextColor={glass.enabled && colors.scheme === 'dark' ? colors.app.textSecondary : colors.app.textMuted}
                   style={styles.searchInput}
                   value={searchQuery}
                 />
@@ -2711,6 +2722,7 @@ export default function MapScreen() {
 
       <Modal accessibilityLabel="Kartenfilter" animationType="fade" onRequestClose={() => setIsFilterOpen(false)} transparent visible={isFilterOpen}>
         <View style={styles.modalBackdrop}>
+          <DialogBackdrop popover />
           <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={() => setIsFilterOpen(false)} style={StyleSheet.absoluteFill} />
           <View testID="map-filter-area" pointerEvents="box-none" style={[styles.filterPopoverArea, popoverAreaStyle]}>
             <View style={styles.filterPopover}>
@@ -3125,7 +3137,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '700',
   },
   externalPlaceMeta: {
-    color: colors.ink('#627262'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -3276,7 +3288,7 @@ const useStyles = themedStyles((colors) => ({
     color: colors.ink('#7d5f52'),
   },
   detailBadgeTextParking: {
-    color: colors.ink('#2f7dd7'),
+    color: colors.ink('#2666b0'),
   },
   detailMeta: {
     color: colors.app.textMuted,
@@ -3304,14 +3316,13 @@ const useStyles = themedStyles((colors) => ({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20, 30, 20, 0.16)',
   },
   filterPopoverArea: {
     position: 'absolute',
   },
   filterPopover: {
     maxHeight: '100%',
-    backgroundColor: colors.app.surface,
+    ...dialogSurface(colors),
     borderRadius: 22,
     paddingHorizontal: FILTER_POPOVER_INSET,
     paddingVertical: 16,

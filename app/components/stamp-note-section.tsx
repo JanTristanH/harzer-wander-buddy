@@ -62,7 +62,7 @@ export function StampNoteSection({
             multiline
             onChangeText={onChangeNote}
             placeholder={'Deine persönliche Notiz zu diesem Stempel\n(z. B. Erinnerung, Tipp oder 3-stelliger Defektcode)'}
-            placeholderTextColor={colors.ink('#8b957f')}
+            placeholderTextColor={colors.ink('#667260')}
             style={styles.noteInput}
             textAlignVertical="top"
             value={noteDraft}
@@ -124,7 +124,7 @@ const useStyles = themedStyles((colors) => ({
   noteInputContainer: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.line('#e3e9df'),
+    borderColor: colors.buddy.inputBorderStrong,
     backgroundColor: colors.fill('#f9faf7'),
     paddingHorizontal: 12,
     paddingVertical: 10,

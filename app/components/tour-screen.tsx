@@ -4,11 +4,13 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   Linking, Share, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View,
 } from "react-native";
+import { DialogBackdrop, dialogSurface } from "@/components/ui/dialog-backdrop";
 import {
   buildGoogleMapsDirectionsUrl,
   buildTourShareUrl,
 } from "@/lib/tour-links";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useOpenTab } from '@/hooks/use-open-tab';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { TourGpxExport } from "@/components/tour-gpx-export";
 import { GroupSelector } from "@/components/group-selector";
@@ -39,6 +41,7 @@ function SavedTour({ id }: { id: string }) {
   const colors = useTheme();
   const styles = useStyles();
   const router = useRouter();
+  const openTab = useOpenTab();
   const { width, fontScale } = useWindowDimensions();
   const { isAuthenticated, canPerformWrites, currentUserProfile } = useAuth();
   const sub = useIdTokenClaims<{ sub?: string }>()?.sub;
@@ -194,12 +197,12 @@ function SavedTour({ id }: { id: string }) {
             accessibilityViewIsModal
             style={{
               flex: 1,
-              backgroundColor: 'rgba(20, 35, 24, .35)',
               justifyContent: "center",
               alignItems: "center",
               padding: 24,
             }}
           >
+            <DialogBackdrop />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Touraktionen schließen"
@@ -208,7 +211,7 @@ function SavedTour({ id }: { id: string }) {
             />
             <View
               style={{
-                backgroundColor: colors.fill('#fff'),
+                ...dialogSurface(colors),
                 padding: 24,
                 borderRadius: 24,
                 width: "100%",
@@ -239,7 +242,7 @@ function SavedTour({ id }: { id: string }) {
                       void triggerHaptic('deleteConfirmed');
                       void remove
                         .mutateAsync()
-                        .then(() => router.replace("/tours" as never))
+                        .then(() => openTab("/(tabs)/tours", { replace: true }))
                         .catch(() => {
                           void triggerHaptic('error');
                           setMenu(false);

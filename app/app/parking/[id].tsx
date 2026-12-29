@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useOpenTab } from '@/hooks/use-open-tab';
 import { SectionCard } from '@/components/section-card';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { BackButton, BuddyBackdrop } from '@/components/page-shell';
@@ -165,6 +166,7 @@ function ParkingDetailContent() {
   const colors = useTheme();
   const styles = useStyles();
   const router = useRouter();
+  const openTab = useOpenTab();
   const params = useLocalSearchParams<{
     id?: string | string[];
   }>();
@@ -258,9 +260,9 @@ function ParkingDetailContent() {
       return;
     }
 
-    router.push({
+    openTab({
       pathname: '/(tabs)/map',
-      params: { parkingId: detail.parking.ID },
+      params: { parkingId: detail.parking.ID, mapRequest: String(Date.now()) },
     } as never);
   }
 
@@ -377,7 +379,7 @@ function ParkingDetailContent() {
               void refetch();
             }}
             refreshing={isPullRefreshing}
-            tintColor={colors.ink('#2f7dd7')}
+            tintColor={colors.ink('#2666b0')}
           />
         }
         showsVerticalScrollIndicator={false}>
@@ -477,7 +479,7 @@ function ParkingDetailContent() {
                           {formatElevationSummary(neighbor.elevationGainMeters, neighbor.elevationLossMeters)}
                         </Text>
                       </View>
-                      <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} />
+                      <Feather color={colors.ink('#778277')} name="chevron-right" size={18} />
                     </Pressable>
                   ))
                 ) : (
@@ -523,7 +525,7 @@ function ParkingDetailContent() {
                           )}
                         </Text>
                       </View>
-                      <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} />
+                      <Feather color={colors.ink('#778277')} name="chevron-right" size={18} />
                     </Pressable>
                   ))
                 ) : (
@@ -813,7 +815,7 @@ const useStyles = themedStyles((colors) => ({
     color: colors.app.primary,
   },
   rowBadgeLabelParking: {
-    color: colors.ink('#2f7dd7'),
+    color: colors.ink('#2666b0'),
     fontWeight: '700',
   },
   rowBody: {

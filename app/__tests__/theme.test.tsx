@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react-native';
 import { StyleSheet, Text } from 'react-native';
 
 import { DarkFill, DarkInk } from '@/constants/dark-colors';
-import { Themes, type Theme } from '@/constants/theme';
+import { OnImage, Themes, type Theme } from '@/constants/theme';
 import { ThemeContext, themedStyles, useChosenTheme } from '@/hooks/use-theme';
 import { setAppearancePreference } from '@/lib/appearance-preference';
 
@@ -51,32 +51,65 @@ function contrast(front: string, back: Rgb) {
   return (high + 0.05) / (low + 0.05);
 }
 
-// WCAG 1.4.3: normal text needs 4.5:1 on every surface it appears on.
-test.each<[string, (theme: Theme) => [string[], string[]]]>([
-  ['Buddy text', ({ buddy }) => [
-    [buddy.titleText, buddy.cardTitle, buddy.body, buddy.hint, buddy.label, buddy.lockedText, buddy.link, buddy.icon, buddy.error, buddy.accent],
-    [buddy.gradient[0], buddy.card, buddy.tile, buddy.dialog],
-  ]],
-  ['input text', ({ buddy }) => [[buddy.titleText, buddy.placeholder], [buddy.input]]],
-  ['selected tile', ({ buddy }) => [[buddy.titleText, buddy.icon, buddy.body], [buddy.selected]]],
-  ['buttons', ({ buddy }) => [[buddy.onPrimary], [buddy.primary, buddy.error]]],
-  ['secondary button', ({ buddy }) => [[buddy.onSecondary], [buddy.secondary]]],
-  ['app text', ({ app }) => [
-    [app.text, app.textSecondary, app.textMuted, app.primary, app.primaryStrong, app.warning],
-    [app.background, app.surface, app.subtle, app.actionSurface, app.discoverySurface],
-  ]],
-  ['app buttons', ({ app }) => [[app.onPrimary, app.background], [app.primary]]],
-])('dark %s is readable', (_name, pick) => {
-  const [fronts, backs] = pick(Themes.dark);
-  const page = rgb(Themes.dark.buddy.gradient[0]);
-  for (const front of fronts) for (const back of backs) {
-    expect({ front, back, ok: contrast(front, rgb(back, page)) >= 4.5 }).toEqual({ front, back, ok: true });
-  }
+describe.each(['light', 'dark'] as const)('%s design', (scheme) => {
+  // WCAG 1.4.3: normal text needs 4.5:1 on every surface it appears on.
+  test.each<[string, (theme: Theme) => [string[], string[]]]>([
+    ['Buddy text', ({ buddy }) => [
+      [buddy.titleText, buddy.cardTitle, buddy.body, buddy.hint, buddy.label, buddy.lockedText, buddy.link, buddy.icon, buddy.error, buddy.accent],
+      [buddy.gradient[0], buddy.card, buddy.tile, buddy.dialog],
+    ]],
+    ['input text', ({ buddy }) => [[buddy.titleText, buddy.placeholder], [buddy.input]]],
+    ['selected tile', ({ buddy }) => [[buddy.titleText, buddy.icon, buddy.body], [buddy.selected]]],
+    ['buttons', ({ buddy }) => [[buddy.onPrimary], [buddy.primary, buddy.error]]],
+    ['secondary button', ({ buddy }) => [[buddy.onSecondary], [buddy.secondary]]],
+    ['app text', ({ app }) => [
+      [app.text, app.textSecondary, app.textMuted, app.primary, app.primaryStrong, app.warning],
+      [app.background, app.surface, app.subtle, app.actionSurface, app.discoverySurface],
+    ]],
+    ['route order badge', ({ buddy }) => [[OnImage], [buddy.routeOrder]]],
+    ['app buttons', ({ app }) => [[app.onPrimary, app.background], [app.primary]]],
+  ])('%s is readable', (_name, pick) => {
+    const [fronts, backs] = pick(Themes[scheme]);
+    const page = rgb(Themes[scheme].buddy.gradient[2]);
+    for (const front of fronts) for (const back of backs) {
+      expect({ front, back, ok: contrast(front, rgb(back, page)) >= 4.5 }).toEqual({ front, back, ok: true });
+    }
+  });
+
+  // WCAG 1.4.11: borders of controls and icons need 3:1.
+  test('input borders and chevrons stand out', () => {
+    const { app, buddy, fill, ink } = Themes[scheme];
+    const backs = [buddy.input, buddy.gradient[2], app.background, app.surface, buddy.dialog, fill('#e9e2d6')];
+    const weak = [buddy.inputBorderStrong, ink('#778277')].flatMap((front) => backs.filter((back) => contrast(front, rgb(back)) < 3));
+    expect(weak).toEqual([]);
+  });
+
+  test('the nearby hint in the photo viewer is readable', () => {
+    // rgba(227, 239, 252, 0.98) over the dark viewer.
+    expect(contrast(Themes[scheme].buddy.routeOrder, rgb('#e3effcfa', rgb('#0f1310')))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('muted text is readable on sand', () => {
+    const { app, fill } = Themes[scheme];
+    expect(contrast(app.textMuted, rgb(fill('#e9e2d6')))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// WCAG 1.4.11 as well; the light design leaves most switch tracks to each screen.
+test('dark switches stand out', () => {
+  const { app, buddy, fill } = Themes.dark;
+  const pairs: [string, string][] = [
+    // Track of ThemeSwitch against its thumb and the card, then the switches in the map filter.
+    ...[buddy.inputBorderStrong, buddy.switchOn].flatMap((track) =>
+      [OnImage, app.surface, buddy.dialog, fill('#e9e2d6')].map((other): [string, string] => [other, track])),
+    [app.surface, fill('#d5ddd4')], [fill('#d5ddd4'), buddy.dialog],
+  ];
+  expect(pairs.filter(([front, back]) => contrast(front, rgb(back)) < 3)).toEqual([]);
 });
 
 test('every dark counterpart of a text color is readable on cards or on action buttons', () => {
-  // Light tracks and hands of the time dial, not text.
-  const drawings = ['#a4b5a0', '#c7d2c3'];
+  // Tick marks of the time dial, not text.
+  const drawings = ['#a4b5a0'];
   const card = rgb(DarkFill['#ffffff']);
   const action = rgb(DarkFill['#2e6b4b']);
   const unreadable = Object.entries(DarkInk).filter(([light, dark]) => !drawings.includes(light)

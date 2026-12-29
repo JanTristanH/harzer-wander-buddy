@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { AccessibilityInfo, Share } from "react-native";
 import TourScreenView from "@/components/tour-screen";
+import { resetFailedImages } from "@/lib/image-retry";
 // The stock mock returns a new shared value on every render, resetting the sheet.
 jest.mock("react-native-reanimated", () => {
   const mock = jest.requireActual("react-native-reanimated/mock");
@@ -28,6 +29,8 @@ const mockSetParams = jest.fn(),
   mockBack = jest.fn(),
   mockCanGoBack = jest.fn(),
   mockReplace = jest.fn();
+const mockOpenTab = jest.fn();
+jest.mock("@/hooks/use-open-tab", () => ({ useOpenTab: () => mockOpenTab }));
 jest.mock("expo-router", () => ({
   Link: ({ children, ...props }: { children: React.ReactNode }) => {
     const { Text } = jest.requireActual("react-native");
@@ -91,6 +94,7 @@ jest.mock("@/lib/queries", () => ({
   useDeleteTourMutation: () => ({ isPending: false, mutateAsync: mockDelete }),
 }));
 beforeEach(() => {
+  resetFailedImages();
   jest.clearAllMocks();
   mockParams = { id: "tour", edit: "0" };
   mockUser = "alice";
@@ -216,7 +220,7 @@ test("delete requires confirmation and cancel keeps the tour", async () => {
   await fireEvent.press(screen.getByText("Tour löschen"));
   await fireEvent.press(screen.getByText("Tour endgültig löschen"));
   expect(mockDelete).toHaveBeenCalledTimes(1);
-  expect(mockReplace).toHaveBeenCalledWith("/tours");
+  expect(mockOpenTab).toHaveBeenCalledWith("/(tabs)/tours", { replace: true });
 });
 test("offline ownership does not enable writing and signed-out readers request login", async () => {
   mockWrites = false;

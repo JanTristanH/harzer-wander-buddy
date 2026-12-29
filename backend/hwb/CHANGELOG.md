@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.10.1](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.10.0...cap-v3.10.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **app:** Fehlende Bilder nicht mehr laufend neu anfragen ([#599](https://github.com/JanTristanH/harzer-wander-buddy/issues/599)) ([d30fdf9](https://github.com/JanTristanH/harzer-wander-buddy/commit/d30fdf9f2fb86620d4a7a3e4c5d6162a69280b86))
+* **cap:** Große Profilbilder ohne Wartezeit anzeigen ([#601](https://github.com/JanTristanH/harzer-wander-buddy/issues/601)) ([df28106](https://github.com/JanTristanH/harzer-wander-buddy/commit/df28106c360f646e11e5713b0bbab17a869fd829))
+
 ## [3.10.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.9.1...cap-v3.10.0) (2026-12-28)
 
 

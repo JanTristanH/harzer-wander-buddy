@@ -8,6 +8,7 @@ import type MapView from 'react-native-maps';
 import type { Camera as AppCamera, LatLng, Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useDuoTabs } from '@/hooks/use-duo-tabs';
 import type { ColorScheme } from '@/constants/theme';
 import { OfflineMapContext, OfflineMapRegistry, type OfflineMarker } from '@/components/maps/offline-map-context';
 import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
@@ -141,6 +142,7 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
   const map = useRef<MapRef>(null);
   const camera = useRef<CameraRef>(null);
   const safeArea = useSafeAreaInsets();
+  const hasNativeTabs = useDuoTabs();
   const insets: MapInsets = { ...NO_INSETS, ...mapPadding };
   const layout = useRef<{ size: MapSize; insets: MapInsets }>({ size: { width: 0, height: 0 }, insets });
   useLayoutEffect(() => { layout.current.insets = insets; });
@@ -252,7 +254,7 @@ export const OfflineMapSurface = React.forwardRef<MapView, SurfaceProps>(functio
         onPress={() => { void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => undefined); }}
         style={[styles.attribution, scheme === 'dark' && styles.attributionDark, attributionPlacement === 'bottom-right' ? styles.right : styles.left, {
           bottom: attributionPlacement === 'below-zoom'
-            ? attributionBottomOffset ?? getMapSheetBottomOffset(safeArea.bottom)
+            ? attributionBottomOffset ?? getMapSheetBottomOffset(safeArea.bottom, hasNativeTabs)
             : insets.bottom + 4,
         }]}>
         <Text style={[styles.attributionText, scheme === 'dark' && styles.attributionTextDark]}>{interactive ? 'Offline · ' : ''}{OFFLINE_MAP_ATTRIBUTION}</Text>

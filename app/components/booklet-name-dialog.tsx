@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Switch, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Text, TextInput, View } from 'react-native';
 
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { PageButton } from '@/components/page-shell';
 import { DialogCard } from '@/components/ui/motion';
+import { ThemeSwitch } from '@/components/ui/theme-switch';
 import { Fonts, Layout } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 
@@ -40,6 +42,7 @@ export function BookletNameDialog({ initialName, canBePrimary = true, onCancel, 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={() => { if (!busy) onCancel(); }}>
       <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
+        <DialogBackdrop />
         <DialogCard accessibilityViewIsModal style={styles.card}>
           <Text accessibilityRole="header" style={styles.title}>{renaming ? 'Heft umbenennen' : 'Neues Heft'}</Text>
           <View style={styles.field}>
@@ -54,7 +57,7 @@ export function BookletNameDialog({ initialName, canBePrimary = true, onCancel, 
                 <Text style={styles.label}>Als Primärheft verwenden</Text>
                 <Text style={styles.hint}>Dein Fortschritt startet dann mit diesem Heft neu. Das bisherige Heft bleibt erhalten.</Text>
               </View>
-              <Switch accessibilityLabel="Als Primärheft verwenden" disabled={busy} onValueChange={setIsPrimary}
+              <ThemeSwitch accessibilityLabel="Als Primärheft verwenden" disabled={busy} onValueChange={setIsPrimary}
                 trackColor={{ true: colors.buddy.primary }} value={isPrimary} />
             </View>
           )}
@@ -71,8 +74,8 @@ export function BookletNameDialog({ initialName, canBePrimary = true, onCancel, 
 }
 
 const useStyles = themedStyles((colors) => ({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(46, 58, 46, 0.35)' },
-  card: { width: '100%', maxWidth: 420, gap: 16, padding: 24, borderRadius: 22, backgroundColor: colors.buddy.gradient[0] },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  card: { width: '100%', maxWidth: 420, gap: 16, padding: 24, borderRadius: 22, ...dialogSurface(colors, colors.buddy.gradient[0]) },
   title: { color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 28, lineHeight: 34 },
   field: { gap: 6 },
   label: { color: colors.buddy.titleText, fontSize: 14, lineHeight: 18, fontWeight: '600' },

@@ -1,4 +1,5 @@
-import { useDuoTabs } from '@/hooks/use-duo-tabs';
+import { useDuoTabs, useTabEdges } from '@/hooks/use-duo-tabs';
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { useSteadyConnectivity } from '@/lib/connectivity';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
@@ -54,6 +55,7 @@ import { GroupSelector } from '@/components/group-selector';
 import { SkeletonBlock } from '@/components/skeleton';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
 import { NEW_TOUR_DEFAULT_NAME, type HikingRouteResult, type Tour } from '@/lib/api';
+import { resetFailedImages } from '@/lib/image-retry';
 import { markNewTourDraft } from '@/lib/new-tour-drafts';
 import { isStaticWebsite } from '@/lib/static-website';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
@@ -256,7 +258,7 @@ export function TourCard({
         <View pointerEvents="box-none" style={{ flex: 1, gap: 5 }}>
           <View pointerEvents="none" style={styles.cardHeaderRow}>
             <Text numberOfLines={1} style={styles.cardTitle}>{item.name}</Text>
-            <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} style={styles.cardChevronIcon} />
+            <Feather color={colors.ink('#778277')} name="chevron-right" size={18} style={styles.cardChevronIcon} />
           </View>
           <View pointerEvents="none" style={{ gap: 5 }}>
             <Text style={styles.cardMeta}>
@@ -362,6 +364,7 @@ export default function ToursTabScreen() {
   const router = useRouter();
   const requireSignIn = useRequireSignInAction();
   const duoTabs = useDuoTabs();
+  const safeEdges = useTabEdges();
   const insets = useSafeAreaInsets();
   const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom, duoTabs);
   const { width: windowWidth } = useWindowDimensions();
@@ -580,6 +583,7 @@ export default function ToursTabScreen() {
           showMessage('Offline', OFFLINE_REFRESH_MESSAGE);
           return;
         }
+        resetFailedImages();
         await refetch();
       } finally {
         setIsPullRefreshing(false);
@@ -659,7 +663,7 @@ export default function ToursTabScreen() {
 
   if (isPending && !data) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={safeEdges} style={styles.safeArea}>
         <BuddyBackdrop />
         <View style={styles.loadingContent}>
           <View style={styles.headerWrap}>
@@ -693,7 +697,7 @@ export default function ToursTabScreen() {
                 <ClearableSearchInput
                   editable={false}
                   placeholder="Suche nach Tourname"
-                  placeholderTextColor={colors.ink('#7b8776')}
+                  placeholderTextColor={colors.app.textMuted}
                   style={styles.searchInput}
                   value=""
                 />
@@ -751,7 +755,7 @@ export default function ToursTabScreen() {
 
   if (blockingError) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={safeEdges} style={styles.safeArea}>
         <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Touren konnten nicht geladen werden</Text>
@@ -843,7 +847,7 @@ export default function ToursTabScreen() {
   ) : null;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={safeEdges} style={styles.safeArea}>
       <BuddyBackdrop />
       <View style={styles.pagerArea}>
         <KeyboardViewport>
@@ -923,7 +927,7 @@ export default function ToursTabScreen() {
                   <ClearableSearchInput
                     onChangeText={setQuery}
                     placeholder="Suche nach Tourname"
-                    placeholderTextColor={colors.ink('#7b8776')}
+                    placeholderTextColor={colors.app.textMuted}
                     style={styles.searchInput}
                     value={query}
                   />
@@ -1018,6 +1022,7 @@ export default function ToursTabScreen() {
 
       <Modal animationType="fade" onRequestClose={() => setIsSortOpen(false)} transparent visible={isSortOpen}>
         <View style={styles.modalBackdrop}>
+          <DialogBackdrop popover />
           <Pressable accessibilityLabel="Schließen" accessibilityRole="button" onPress={() => setIsSortOpen(false)} style={StyleSheet.absoluteFill} />
           <View style={[styles.sortPopover, { top: insets.top + 72, width: sortPopoverWidth }]}>
             <Text style={styles.sortTitle}>Sortieren</Text>
@@ -1288,13 +1293,12 @@ const useStyles = themedStyles((colors) => ({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20, 30, 20, 0.16)',
   },
   sortPopover: {
     position: 'absolute',
     right: 16,
     width: 300,
-    backgroundColor: colors.app.surface,
+    ...dialogSurface(colors),
     borderRadius: Radii.card,
     paddingHorizontal: 16,
     paddingVertical: 16,
@@ -1460,7 +1464,7 @@ const useStyles = themedStyles((colors) => ({
     lineHeight: 16,
   },
   cardFooterTextMuted: {
-    color: colors.ink('#8b957f'),
+    color: colors.ink('#667260'),
     fontSize: 11,
     lineHeight: 14,
   },

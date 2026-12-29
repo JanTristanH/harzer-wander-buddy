@@ -1,21 +1,34 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from 'expo-router/react-navigation';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Dimensions, Platform, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { AccessibilityInfo, AppState, Dimensions, Platform, Pressable, View, type ViewInstance } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { Radii } from '@/constants/theme';
-import { themedStyles, useTheme } from '@/hooks/use-theme';
+import { themedStyles } from '@/hooks/use-theme';
 
 export const HERO_AUTO_ADVANCE_MS = 8000;
-// Longest time an animated move may take before positions count as a swipe again.
-const OWN_MOVE_MS = 1000;
-// Room around the slides, so the scroll view does not cut off their shadows.
+// Room around the cards, so the clipped area does not cut off their shadows.
 const SHADOW_SPACE = 20;
-// Browsers report no end of a scroll; moving the cards earlier would interrupt a swipe.
-const WEB_REST_MS = 100;
 // Height of the next card that shows above the current one.
 const STACK_EDGE = 8;
-const STACK_FADE_MS = 200;
+const BACK_SCALE = 0.92;
+// Tints the card behind, so its edge stands out against the front card, and a white one against the page.
+const BACK_VEIL = { dark: 0.6, light: 0.9 };
+// Part of the way out at which the next card has fully come forward.
+const LIFT_END = 0.7;
+const EMERGE_MS = 180;
+const FLICK_VELOCITY = 500;
+const FLICK_DISTANCE = 24;
+// A slow swipe turns the card after this share of the width, on wide windows after fewer pixels.
+const TURN_SHARE = 0.35;
+const TURN_DISTANCE = 180;
+// Underdamped and clamped: the card leaves without the long tail that would delay the next swipe.
+const THROW = { stiffness: 200, damping: 20, mass: 1, overshootClamping: true };
+const RETURN = { stiffness: 260, damping: 24, mass: 1 };
+const WHEEL_DISTANCE = 40;
+const WHEEL_REST_MS = 150;
 /** Bottom padding of a card that leaves room for the dots inside it. */
 export const HERO_DOTS_SPACE = 34;
 
@@ -25,187 +38,103 @@ export type HeroSlide = { key: string; label: string; tone: 'dark' | 'light'; co
 export type HeroCarouselMemory = { index: number; isAutomatic: boolean };
 
 /**
- * Swipeable cards of equal height. They change on their own until the user picks one, and never
- * with reduced motion or a screen reader.
- *
- * Several cards look like a stack: the edge of the next one shows above, the dots lie on the card.
- * They form a circle: a copy of the last one precedes the first, and a copy of the first
- * one follows the last. Once a copy rests in view, the carousel jumps to the identical real card.
- * Pages count the copies, indexes do not.
+ * Stack of cards of equal height. The front card follows the finger to either side, the one behind
+ * it comes forward, and the card that left goes to the back. The cards change on their own until
+ * the user picks one, and never with reduced motion or a screen reader.
  */
 export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }: {
   slides: HeroSlide[];
   memory: React.RefObject<HeroCarouselMemory>;
   reducedMotion: boolean;
-  /** Horizontal page inset the slides scroll through. */
+  /** Horizontal page inset the cards leave through. */
   bleed: number;
   isVisible: () => boolean;
 }) {
   const styles = useStyles();
-  const scrollRef = useRef<ScrollViewInstance>(null);
-  // Known before the first frame, so that the remembered card shows at once. The cards span the
-  // window on phones; the layout corrects it beside a notch.
-  const [width, setWidth] = useState(() => Platform.OS === 'web' ? 0 : Dimensions.get('window').width);
   const [index, setIndex] = useState(memory.current.index);
+  // Follows `index` once the card has arrived. Until then a tap must not reach the card still below.
+  const [landed, setLanded] = useState(() => Math.min(memory.current.index, slides.length - 1));
   const hasScreenReader = useScreenReader();
-  // Set while the carousel moves itself, so the positions in between do not count as a swipe.
-  const ownMove = useRef<{ page: number; until: number } | null>(null);
-  const offset = useRef(0);
-  const contentWidth = useRef(0);
   const touch = useRef({ isDown: false, at: 0 });
   const count = slides.length;
   const current = Math.min(index, count - 1);
-  // Before the first layout the copies could not be scrolled out of view.
-  const isCircle = count > 1 && width > 0;
 
   const select = useCallback((next: number) => {
     memory.current.index = next;
     setIndex(next);
   }, [memory]);
-  const moveTo = useCallback((page: number, animated: boolean) => {
-    // Without a distance to cover no scroll event would end the move, and the next swipe would be ignored.
-    const isThere = Math.abs(offset.current - page * width) <= 1;
-    ownMove.current = isThere ? null : { page, until: Date.now() + OWN_MOVE_MS };
-    scrollRef.current?.scrollTo({ x: page * width, animated });
-  }, [width]);
-  const leaveCopy = () => {
-    if (!isCircle) return;
-    if (Math.abs(offset.current) <= 1) scrollRef.current?.scrollTo({ x: count * width, animated: false });
-    else if (Math.abs(offset.current - (count + 1) * width) <= 1) scrollRef.current?.scrollTo({ x: width, animated: false });
-  };
-  // A quick next swipe on the web starts before the copy rests. Between a copy and its neighbour both
-  // ends of the row look the same, so it goes on at the other end instead of running out of cards.
-  const continueCircle = () => {
-    if (!isCircle) return;
-    const x = offset.current;
-    const shift = x < width - 1 ? count * width : x > count * width + 1 ? -count * width : 0;
-    if (!shift) return;
-    ownMove.current = null;
-    scrollRef.current?.scrollTo({ x: x + shift, animated: false });
-  };
-  const leaveCopyLatest = useRef(leaveCopy);
-  useLayoutEffect(() => { leaveCopyLatest.current = leaveCopy; });
-  const restTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(restTimer.current), []);
-  const leaveCopyAtRest = () => {
-    if (Platform.OS !== 'web') {
-      leaveCopy();
-      return;
-    }
-    clearTimeout(restTimer.current);
-    restTimer.current = setTimeout(() => {
-      if (!touch.current.isDown) leaveCopyLatest.current();
-    }, WEB_REST_MS);
-  };
-  const stopAutomatic = () => {
+  const stopAutomatic = useCallback(() => {
     memory.current.isAutomatic = false;
-  };
+  }, [memory]);
+  // Set from the start of a swipe until the next press, so that letting go does not open the card.
+  const isSwiped = useRef(false);
+  const { gesture, stack, throwTo } = useCardStack({ count, initial: current, onLand: setLanded, onSelect: select, onSwipe: () => {
+    stopAutomatic();
+    isSwiped.current = true;
+  }, reducedMotion });
 
+  // A slide that loads later or disappears keeps the remembered card in front.
+  const { place } = stack;
   useLayoutEffect(() => {
-    if (Platform.OS === 'web') setWidth(scrollRef.current?.getBoundingClientRect?.().width ?? 0);
-  }, []);
-  // Rotation, a resized window or a slide loaded later keeps the same card in view.
-  const restore = useCallback(() => {
-    if (width > 0) moveTo(Math.min(memory.current.index, count - 1) + (count > 1 ? 1 : 0), false);
-  }, [count, memory, moveTo, width]);
-  useLayoutEffect(restore, [restore]);
+    place(Math.min(memory.current.index, count - 1), count);
+  }, [count, memory, place]);
 
+  const throwLatest = useRef(throwTo);
+  useLayoutEffect(() => { throwLatest.current = throwTo; });
   useFocusEffect(useCallback(() => {
-    if (reducedMotion || hasScreenReader || count < 2 || width <= 0) return;
+    if (reducedMotion || hasScreenReader || count < 2) return;
     const timer = setInterval(() => {
       const isTouched = touch.current.isDown || Date.now() - touch.current.at < HERO_AUTO_ADVANCE_MS;
       if (!memory.current.isAutomatic || isTouched || AppState.currentState !== 'active' || !isVisible()) return;
-      select((current + 1) % count);
-      // Page of the following card: after the last one the copy of the first.
-      moveTo(current + 2, true);
+      throwLatest.current((current + 1) % count, -1);
     }, HERO_AUTO_ADVANCE_MS);
     return () => clearInterval(timer);
-  }, [count, current, hasScreenReader, isVisible, memory, moveTo, reducedMotion, select, width]));
+  }, [count, current, hasScreenReader, isVisible, memory, reducedMotion]));
   // Leaving the screen can swallow the end of a touch, which would stop the cards for good.
   useFocusEffect(useCallback(() => () => { touch.current.isDown = false; }, []));
 
+  const turn = (step: 1 | -1) => {
+    stopAutomatic();
+    throwTo((current + step + count) % count, step === 1 ? -1 : 1);
+  };
+  const cardsRef = useWebInput({ enabled: count > 1, isSwiped, onFocus: stopAutomatic, onTurn: turn });
   const handleTouch = (isDown: boolean) => () => {
     touch.current = { isDown, at: Date.now() };
-    if (Platform.OS !== 'web') return;
-    if (isDown) continueCircle();
-    else leaveCopyAtRest();
   };
-  const handlePosition = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    offset.current = nativeEvent.contentOffset.x;
-    // A single card has nothing to choose; the remembered one returns with the others.
-    // While the window is resized the browser moves the cards itself; the effect above restores them.
-    if (!isCircle || Math.abs(nativeEvent.layoutMeasurement.width - width) > 1) return;
-    const move = ownMove.current;
-    if (move && Date.now() < move.until) {
-      if (Math.abs(offset.current - move.page * width) > 1) return;
-      ownMove.current = null;
-    }
-    const next = (Math.round(offset.current / width) - 1 + count) % count;
-    if (next !== memory.current.index) {
-      // The web reports no drag, but only a swipe gets here.
-      stopAutomatic();
-      select(next);
-    }
-    leaveCopyAtRest();
-  };
-  const renderSlide = (slide: HeroSlide) => (
-    <View key={slide.key} style={[styles.slide, { paddingHorizontal: bleed }, width > 0 ? { width } : styles.unmeasured]}>
-      {slide.content}
-    </View>
-  );
-  const renderCopy = (slide: HeroSlide, side: string) => (
-    <View
-      accessibilityElementsHidden
-      aria-hidden
-      importantForAccessibility="no-hide-descendants"
-      key={`${slide.key}-${side}`}
-      ref={keepOutOfTabOrder}
-      style={[styles.slide, { paddingHorizontal: bleed, width }]}>
-      {slide.content}
-    </View>
-  );
 
   return (
     <View style={count > 1 && styles.stack}>
-      {count > 1 ? <StackEdge reducedMotion={reducedMotion} tone={slides[(current + 1) % count].tone} /> : null}
-      <ScrollView
-        // Pulling past a copy would show the empty space behind it.
-        bounces={false}
-        contentContainerStyle={styles.content}
-        directionalLockEnabled
-        horizontal
-        nestedScrollEnabled
-        // Android limits a move to the width the cards had before.
-        onContentSizeChange={(nextWidth) => {
-          if (contentWidth.current === nextWidth) return;
-          contentWidth.current = nextWidth;
-          restore();
-        }}
-        onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
-        // The last position can be missing among the scroll events.
-        onMomentumScrollEnd={handlePosition}
-        onScroll={handlePosition}
-        onScrollBeginDrag={() => {
-          ownMove.current = null;
-          stopAutomatic();
-        }}
-        onTouchCancel={handleTouch(false)}
-        onTouchEnd={handleTouch(false)}
-        onTouchStart={handleTouch(true)}
-        overScrollMode="never"
-        pagingEnabled
-        ref={scrollRef}
-        scrollEnabled={count > 1}
-        scrollEventThrottle={16}
-        showsHorizontalScrollIndicator={false}
-        style={[styles.scroll, { marginHorizontal: -bleed }]}
-        testID="hero-carousel">
-        {isCircle ? renderCopy(slides[count - 1], 'before') : null}
-        {slides.map(renderSlide)}
-        {isCircle ? renderCopy(slides[0], 'after') : null}
-      </ScrollView>
+      <View pointerEvents="box-none" style={[styles.clip, { marginHorizontal: -bleed }]}>
+        <GestureDetector gesture={gesture} touchAction="pan-y">
+          <View
+            collapsable={false}
+            onLayout={({ nativeEvent }) => stack.width.set(nativeEvent.layout.width)}
+            onTouchCancel={handleTouch(false)}
+            onTouchEnd={handleTouch(false)}
+            onTouchStart={handleTouch(true)}
+            ref={cardsRef}
+            style={styles.cards}
+            testID="hero-carousel">
+            {slides.map((slide, position) => (
+              <StackCard bleed={bleed} isFront={position === current} isTappable={position === current && position === landed} key={slide.key} position={position} stack={stack} tone={slide.tone}>
+                {slide.content}
+                {count > 1 ? (
+                  // Part of the card, so the dots leave with it. The buttons lie above the stack.
+                  <View pointerEvents="none" style={[styles.dots, { left: bleed + DOTS_INSET }]}>
+                    {slides.map((other, dot) => (
+                      <View key={other.key} style={styles.dotTarget}>
+                        <View style={[styles.dot, slide.tone === 'dark' && styles.dotOnDark, dot === position && styles.dotActive]} />
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </StackCard>
+            ))}
+          </View>
+        </GestureDetector>
+      </View>
       {count > 1 ? (
-        <View pointerEvents="box-none" style={styles.dots}>
+        <View pointerEvents="box-none" style={[styles.dots, { left: DOTS_INSET }]}>
           {slides.map((slide, position) => (
             <Pressable
               accessibilityLabel={`${slide.label}, Karte ${position + 1} von ${count}`}
@@ -216,12 +145,10 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
               key={slide.key}
               onPress={() => {
                 stopAutomatic();
-                select(position);
-                moveTo(position + 1, !reducedMotion);
+                throwTo(position, position > current ? -1 : 1);
               }}
-              style={styles.dotTarget}>
-              <View style={[styles.dot, slides[current].tone === 'dark' && styles.dotOnDark, position === current && styles.dotActive]} />
-            </Pressable>
+              style={styles.dotTarget}
+            />
           ))}
         </View>
       ) : null}
@@ -229,30 +156,234 @@ export function HeroCarousel({ slides, memory, reducedMotion, bleed, isVisible }
   );
 }
 
-/** The next card below the current one; decorative, the cards themselves scroll above it. */
-function StackEdge({ tone, reducedMotion }: { tone: HeroSlide['tone']; reducedMotion: boolean }) {
-  const colors = useTheme();
-  const styles = useStyles();
-  const dark = useRef(new Animated.Value(tone === 'dark' ? 1 : 0)).current;
-  useEffect(() => {
-    const animation = Animated.timing(dark, {
-      toValue: tone === 'dark' ? 1 : 0, duration: reducedMotion ? 0 : STACK_FADE_MS, useNativeDriver: Platform.OS !== 'web',
+type CardStack = {
+  /** Position of the front card, and of the card that shows behind it. */
+  front: SharedValue<number>;
+  behind: SharedValue<number>;
+  /** Way of the front card: 0 at rest, -1 and 1 once it has left the page to the left or right. */
+  drag: SharedValue<number>;
+  /** 0 while the card behind is hidden after a change, 1 once its edge shows. */
+  emerge: SharedValue<number>;
+  width: SharedValue<number>;
+  place: (position: number, count: number) => void;
+};
+
+/** The order of the cards lives on the UI thread; React learns about it for the dots and accessibility. */
+function useCardStack({ count, initial, onLand, onSelect, onSwipe, reducedMotion }: {
+  count: number;
+  initial: number;
+  onLand: (position: number) => void;
+  onSelect: (position: number) => void;
+  onSwipe: () => void;
+  reducedMotion: boolean;
+}) {
+  const front = useSharedValue(initial);
+  const behind = useSharedValue((initial + 1) % count);
+  const drag = useSharedValue(0);
+  const emerge = useSharedValue(1);
+  const width = useSharedValue(Platform.OS === 'web' ? 0 : Dimensions.get('window').width);
+  // The front card is on its way out; `behind` takes its place on arrival.
+  const isLeaving = useSharedValue(false);
+  const isDragging = useSharedValue(false);
+  const origin = useSharedValue(0);
+
+  const land = () => {
+    'worklet';
+    const next = behind.get();
+    isLeaving.set(false);
+    front.set(next);
+    behind.set((next + 1) % count);
+    drag.set(0);
+    emerge.set(0);
+    emerge.set(reducedMotion ? 1 : withTiming(1, { duration: EMERGE_MS }));
+    scheduleOnRN(onLand, next);
+  };
+  const leave = (target: number, direction: number, velocity: number) => {
+    'worklet';
+    // The finger decides; a change from elsewhere would leave its card half way.
+    if (isDragging.get()) return;
+    if (isLeaving.get()) land();
+    scheduleOnRN(onSelect, target);
+    if (target === front.get()) return;
+    behind.set(target);
+    isLeaving.set(true);
+    if (reducedMotion) {
+      land();
+      return;
+    }
+    drag.set(withSpring(direction, { ...THROW, velocity }, (finished) => {
+      if (finished) land();
+    }));
+  };
+
+  const follow = (translationX: number) => {
+    'worklet';
+    if (width.get() <= 0) return;
+    const next = Math.max(-1, Math.min(1, origin.get() + translationX / width.get()));
+    if (next !== 0) behind.set((front.get() + (next < 0 ? 1 : count - 1)) % count);
+    drag.set(next);
+  };
+
+  const gesture = Gesture.Pan()
+    .withTestId('hero-carousel-swipe')
+    .enabled(count > 1)
+    .maxPointers(1)
+    .activeOffsetX([-12, 12])
+    .failOffsetY([-10, 10])
+    .onStart(({ translationX }) => {
+      cancelAnimation(drag);
+      // A quick next swipe finishes the change; a card that has hardly left can still be caught.
+      if (isLeaving.get() && Math.abs(drag.get()) > 0.5) land();
+      isLeaving.set(false);
+      isDragging.set(true);
+      origin.set(drag.get() - (width.get() > 0 ? translationX / width.get() : 0));
+      scheduleOnRN(onSwipe);
+    })
+    .onUpdate(({ translationX }) => {
+      if (isDragging.get()) follow(translationX);
+    })
+    .onFinalize(({ translationX, velocityX }, success) => {
+      if (!isDragging.get()) return;
+      isDragging.set(false);
+      // Android moves on with the last touch without another update, which decides quick flicks.
+      if (success) follow(translationX);
+      const w = width.get();
+      const distance = Math.abs(drag.get()) * w;
+      const side = Math.sign(drag.get());
+      let isTurned = distance >= Math.min(w * TURN_SHARE, TURN_DISTANCE);
+      // A flick against the drag direction puts the card back.
+      if (Math.abs(velocityX) > FLICK_VELOCITY && distance >= FLICK_DISTANCE) isTurned = Math.sign(velocityX) === side;
+      const velocity = w > 0 ? velocityX / w : 0;
+      if (success && isTurned && side) {
+        leave(behind.get(), side, velocity);
+        return;
+      }
+      drag.set(reducedMotion ? 0 : withSpring(0, { ...RETURN, velocity }));
+      scheduleOnRN(onSelect, front.get());
     });
-    animation.start();
-    return () => animation.stop();
-  }, [dark, reducedMotion, tone]);
+
+  const throwTo = (target: number, direction: 1 | -1) => scheduleOnUI(leave, target, direction, 0);
+  const place = useCallback((position: number, cards: number) => {
+    scheduleOnUI(() => {
+      'worklet';
+      isLeaving.set(false);
+      isDragging.set(false);
+      front.set(position);
+      behind.set((position + 1) % cards);
+      drag.set(0);
+      emerge.set(1);
+      scheduleOnRN(onLand, position);
+    });
+  }, [behind, drag, emerge, front, isDragging, isLeaving, onLand]);
+  const stack: CardStack = { front, behind, drag, emerge, width, place };
+  return { gesture, stack, throwTo };
+}
+
+function StackCard({ children, bleed, isFront, isTappable, position, stack, tone }: {
+  children: React.ReactNode;
+  bleed: number;
+  isFront: boolean;
+  isTappable: boolean;
+  position: number;
+  stack: CardStack;
+  tone: HeroSlide['tone'];
+}) {
+  const styles = useStyles();
+  const ref = useRef<ViewInstance>(null);
+  // Hidden from screen readers alone, the buttons of a covered card could still be focused by keyboard.
+  useEffect(() => {
+    if (Platform.OS === 'web') (ref.current as unknown as HTMLElement | null)?.toggleAttribute?.('inert', !isFront);
+  }, [isFront]);
+  const { front, behind, drag, emerge, width } = stack;
+  const card = useAnimatedStyle(() => {
+    if (front.get() === position) {
+      return { opacity: 1, zIndex: 2, transform: [{ translateX: drag.get() * width.get() }, { translateY: 0 }, { scale: 1 }] };
+    }
+    const rest = 1 - Math.min(1, Math.abs(drag.get()) / LIFT_END);
+    return {
+      opacity: behind.get() === position ? 1 : 0,
+      zIndex: behind.get() === position ? 1 : 0,
+      transform: [{ translateX: 0 }, { translateY: -STACK_EDGE * rest * emerge.get() }, { scale: 1 - (1 - BACK_SCALE) * rest }],
+    };
+  });
+  const veil = useAnimatedStyle(() => ({
+    opacity: front.get() === position ? 0 : BACK_VEIL[tone] * (1 - Math.min(1, Math.abs(drag.get()) / LIFT_END)),
+  }));
   return (
-    <View pointerEvents="none" style={styles.edge}>
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: dark }]}>
-        <LinearGradient colors={colors.app.progressGradient} style={StyleSheet.absoluteFill} />
-      </Animated.View>
-    </View>
+    <Animated.View
+      accessibilityElementsHidden={!isFront}
+      aria-hidden={!isFront}
+      collapsable={false}
+      importantForAccessibility={isFront ? 'auto' : 'no-hide-descendants'}
+      pointerEvents={isTappable ? 'auto' : 'none'}
+      ref={ref}
+      style={[styles.card, position > 0 && styles.cardOnTop, { paddingHorizontal: bleed }, card]}>
+      {children}
+      <Animated.View pointerEvents="none" style={[styles.veil, { left: bleed, right: bleed }, veil]} />
+    </Animated.View>
   );
 }
 
-/** Hidden from screen readers alone, the buttons of a copy could still be focused by keyboard. */
-function keepOutOfTabOrder(copy: unknown) {
-  if (Platform.OS === 'web') (copy as HTMLElement | null)?.setAttribute?.('inert', '');
+/** Trackpads, mice and keyboards; touch works like on the phone. */
+function useWebInput({ enabled, isSwiped, onFocus, onTurn }: {
+  enabled: boolean;
+  isSwiped: React.RefObject<boolean>;
+  onFocus: () => void;
+  onTurn: (step: 1 | -1) => void;
+}) {
+  const ref = useRef<ViewInstance>(null);
+  const latest = useRef(onTurn);
+  useLayoutEffect(() => { latest.current = onTurn; });
+  useEffect(() => {
+    const node = ref.current as unknown as HTMLElement | null;
+    if (Platform.OS !== 'web' || !enabled || !node) return;
+    const stopWheel = listenToWheel(node, (step) => latest.current(step));
+    const handlePress = () => { isSwiped.current = false; };
+    // Browsers report a click at the end of a drag with the mouse; the keyboard sends its own without a press.
+    const handleClick = (event: MouseEvent) => {
+      if (!isSwiped.current || event.detail === 0) return;
+      isSwiped.current = false;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    // An automatic change would take the focus away from the keyboard or a screen reader.
+    const handleFocus = (event: FocusEvent) => {
+      if ((event.target as HTMLElement).matches(':focus-visible')) onFocus();
+    };
+    node.addEventListener('focusin', handleFocus);
+    node.addEventListener('pointerdown', handlePress, true);
+    node.addEventListener('click', handleClick, true);
+    return () => {
+      stopWheel();
+      node.removeEventListener('focusin', handleFocus);
+      node.removeEventListener('pointerdown', handlePress, true);
+      node.removeEventListener('click', handleClick, true);
+    };
+  }, [enabled, isSwiped, onFocus]);
+  return ref;
+}
+
+/** Sideways scrolling with a trackpad turns one card per gesture; browsers report it as a wheel. */
+export function listenToWheel(node: Pick<HTMLElement, 'addEventListener' | 'removeEventListener'>, onTurn: (step: 1 | -1) => void) {
+  let distance = 0;
+  let isTurned = false;
+  let rest: ReturnType<typeof setTimeout> | undefined;
+  const handleWheel = (event: WheelEvent) => {
+    if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+    // Keeps the browser from going back in its history.
+    event.preventDefault();
+    clearTimeout(rest);
+    rest = setTimeout(() => { distance = 0; isTurned = false; }, WHEEL_REST_MS);
+    distance += event.deltaX;
+    if (isTurned || Math.abs(distance) < WHEEL_DISTANCE) return;
+    isTurned = true;
+    onTurn(distance > 0 ? 1 : -1);
+  };
+  node.addEventListener('wheel', handleWheel, { passive: false });
+  return () => {
+    clearTimeout(rest);
+    node.removeEventListener('wheel', handleWheel);
+  };
 }
 
 function useScreenReader() {
@@ -271,20 +402,18 @@ function useScreenReader() {
   return enabled;
 }
 
+// The first dot lines up with the text of the cards.
+const DOTS_INSET = 13;
+
 const useStyles = themedStyles((colors) => ({
-  scroll: { marginVertical: -SHADOW_SPACE },
-  content: { paddingVertical: SHADOW_SPACE },
-  // The web wraps every page in a snapping view, so stretching alone does not equal the heights.
-  slide: { flexGrow: 1 },
-  unmeasured: { width: '100%' },
   stack: { marginTop: STACK_EDGE },
-  edge: {
-    position: 'absolute', top: -STACK_EDGE, bottom: STACK_EDGE, left: 14, right: 14, overflow: 'hidden',
-    // Darker than the white card itself, which would hardly stand out against the page.
-    borderRadius: Radii.card, backgroundColor: colors.buddy.illustration,
-  },
-  // The first dot lines up with the text of the cards.
-  dots: { position: 'absolute', bottom: 8, left: 13, flexDirection: 'row' },
+  clip: { marginVertical: -SHADOW_SPACE, paddingVertical: SHADOW_SPACE, overflow: 'hidden' },
+  // One row, so all cards get the height of the tallest; the margin lays them on top of each other.
+  cards: { flexDirection: 'row', zIndex: 0 },
+  card: { width: '100%', flexShrink: 0, transformOrigin: 'top' },
+  cardOnTop: { marginLeft: '-100%' },
+  veil: { position: 'absolute', top: 0, bottom: 0, borderRadius: Radii.card, backgroundColor: colors.buddy.illustration },
+  dots: { position: 'absolute', bottom: 8, flexDirection: 'row' },
   dotTarget: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.buddy.primary, opacity: 0.4 },
   dotOnDark: { backgroundColor: '#ffffff', opacity: 0.5 },

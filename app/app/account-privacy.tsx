@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Keyboard, Modal, Platform, ScrollView, Share, Text, TextInput } from 'react-native';
+import { Keyboard, Modal, Platform, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { LegalLinks } from '@/components/legal-links';
 import { PageButton, PageCard, PageShell } from '@/components/page-shell';
 import { DialogCard } from '@/components/ui/motion';
@@ -126,35 +127,38 @@ export default function AccountPrivacyScreen() {
       <PageButton icon="flag" label="Melden und Blockierungen verwalten" onPress={() => router.push('/community-safety' as never)} variant="secondary" />
     </PageCard>
     <Modal onRequestClose={closeDeletionDialog} transparent visible={(isAuthenticated && confirmingDeletion) || !!deleteResult}>
-      <ScrollView accessibilityViewIsModal contentContainerStyle={styles.dialogCenter} style={styles.dialogBackdrop}>
-        <DialogCard style={styles.dialogCard}>
-          <Text accessibilityRole="header" style={styles.dialogTitle}>{deleteResult ? 'Kontolöschung bestätigt' : 'Konto wirklich endgültig löschen?'}</Text>
-          {deleteResult ? <>
-            <Text accessibilityRole="alert" style={styles.text}>{deleteResult}</Text>
-            <PageButton label="Schließen" onPress={closeDeletionDialog} />
-          </> : <>
-            <Text style={styles.text}>Dein Profil, deine Bilder, Stempelbesuche, Notizen, Touren, Freundschaften und offene Anfragen werden dauerhaft gelöscht. Das lässt sich nicht rückgängig machen.</Text>
-            <Text style={styles.text}>Du wirst abgemeldet. Die Löschung deines Anmeldekontos wird automatisch verarbeitet und bei einem Dienstausfall erneut versucht.</Text>
-            <PageButton label="Abbrechen" onPress={closeDeletionDialog} variant="secondary" />
-            <PageButton disabled={deleteDisabled} label="Jetzt endgültig löschen" onPress={() => {
-              void triggerHaptic('deleteConfirmed');
-              closeDeletionDialog();
-              void run('delete');
-            }} variant="danger" />
-          </>}
-        </DialogCard>
-      </ScrollView>
+      <View style={styles.dialogFill}>
+        <DialogBackdrop />
+        <ScrollView accessibilityViewIsModal contentContainerStyle={styles.dialogCenter} style={styles.dialogFill}>
+          <DialogCard style={styles.dialogCard}>
+            <Text accessibilityRole="header" style={styles.dialogTitle}>{deleteResult ? 'Kontolöschung bestätigt' : 'Konto wirklich endgültig löschen?'}</Text>
+            {deleteResult ? <>
+              <Text accessibilityRole="alert" style={styles.text}>{deleteResult}</Text>
+              <PageButton label="Schließen" onPress={closeDeletionDialog} />
+            </> : <>
+              <Text style={styles.text}>Dein Profil, deine Bilder, Stempelbesuche, Notizen, Touren, Freundschaften und offene Anfragen werden dauerhaft gelöscht. Das lässt sich nicht rückgängig machen.</Text>
+              <Text style={styles.text}>Du wirst abgemeldet. Die Löschung deines Anmeldekontos wird automatisch verarbeitet und bei einem Dienstausfall erneut versucht.</Text>
+              <PageButton label="Abbrechen" onPress={closeDeletionDialog} variant="secondary" />
+              <PageButton disabled={deleteDisabled} label="Jetzt endgültig löschen" onPress={() => {
+                void triggerHaptic('deleteConfirmed');
+                closeDeletionDialog();
+                void run('delete');
+              }} variant="danger" />
+            </>}
+          </DialogCard>
+        </ScrollView>
+      </View>
     </Modal>
   </PageShell>;
 }
-const useStyles = themedStyles(({ buddy }) => ({
+const useStyles = themedStyles(({ buddy, scheme }) => ({
   cardTitle: { fontSize: 16, lineHeight: 20, fontWeight: '700', color: buddy.cardTitle },
   text: { fontSize: 15, lineHeight: 23, color: buddy.body },
   hint: { fontSize: 13, lineHeight: 20, color: buddy.hint },
   error: { fontSize: 15, lineHeight: 23, color: buddy.error },
-  dialogBackdrop: { flex: 1, backgroundColor: buddy.backdrop },
+  dialogFill: { flex: 1 },
   dialogCenter: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  dialogCard: { width: '100%', maxWidth: 420, backgroundColor: buddy.dialog, borderRadius: 22, padding: 24, gap: 12 },
+  dialogCard: { width: '100%', maxWidth: 420, ...dialogSurface({ buddy, scheme }), borderRadius: 22, padding: 24, gap: 12 },
   dialogTitle: { color: buddy.titleText, fontFamily: Fonts.serif, fontSize: 22, lineHeight: 28 },
   input: { color: buddy.titleText, backgroundColor: buddy.input, borderWidth: 1, borderColor: buddy.inputBorderStrong, borderRadius: 16, padding: 16, fontSize: 20, minHeight: 58 },
 }));

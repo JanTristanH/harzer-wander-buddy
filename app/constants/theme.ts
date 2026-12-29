@@ -50,7 +50,9 @@ export const BuddyColors = {
   accent: '#41664A',
   border: '#E1E4D8',
   input: '#F4F6ED',
-  inputBorderStrong: '#7F9373',
+  inputBorderStrong: '#72856A',
+  // Empty track of StepSlider and TimeDial; in the light design pale enough for the filled part to stand out.
+  track: '#C7D2C3',
   placeholder: '#667260',
   illustration: '#DFE7D4',
   error: '#8A2D1F',
@@ -59,7 +61,13 @@ export const BuddyColors = {
   label: '#36503C',
   lockedText: '#445244',
   dialog: '#FFFFFF',
-  backdrop: 'rgba(20, 30, 20, 0.58)',
+  dialogBorder: '#E1E4D8',
+  backdrop: 'rgba(30, 42, 30, 0.42)',
+  popoverBackdrop: 'rgba(20, 30, 20, 0.16)',
+  // Order of the stops on a tour, with OnImage text.
+  routeOrder: '#2666b0',
+  // Track of ThemeSwitch while on, with an OnImage thumb; only used in the dark design.
+  switchOn: '#397B52',
 } as const;
 
 type Palette<T> = { readonly [K in keyof T]: T[K] extends string ? string : readonly [string, string, string] };
@@ -107,6 +115,7 @@ const DarkBuddyColors: Palette<typeof BuddyColors> = {
   border: '#3A443C',
   input: '#1C231D',
   inputBorderStrong: '#76897A',
+  track: '#76897A',
   placeholder: '#94A192',
   illustration: '#33402F',
   error: '#F2A999',
@@ -114,8 +123,12 @@ const DarkBuddyColors: Palette<typeof BuddyColors> = {
   cardTitle: '#E3E9DE',
   label: '#C3D3C4',
   lockedText: '#BDC9BA',
-  dialog: '#262E27',
-  backdrop: 'rgba(0, 0, 0, 0.66)',
+  dialog: '#2A322B',
+  dialogBorder: '#4F5C52',
+  backdrop: 'rgba(0, 0, 0, 0.55)',
+  popoverBackdrop: 'rgba(0, 0, 0, 0.5)',
+  routeOrder: '#2666b0',
+  switchOn: '#4A9562',
 };
 
 export type ColorScheme = 'light' | 'dark';
@@ -123,8 +136,6 @@ export type Theme = {
   scheme: ColorScheme;
   app: Palette<typeof AppColors>;
   buddy: Palette<typeof BuddyColors>;
-  /** For inputs that keep the platform's own placeholder color in the light design. */
-  placeholder: string | undefined;
   /** Text and icons: a light value and its dark counterpart from dark-colors.ts. */
   ink: (light: keyof typeof DarkInk) => string;
   /** Surfaces, see `ink`. */
@@ -136,9 +147,9 @@ export type Theme = {
 const same = (light: string) => light;
 
 export const Themes: Record<ColorScheme, Theme> = {
-  light: { scheme: 'light', app: AppColors, buddy: BuddyColors, placeholder: undefined, ink: same, fill: same, line: same },
+  light: { scheme: 'light', app: AppColors, buddy: BuddyColors, ink: same, fill: same, line: same },
   dark: {
-    scheme: 'dark', app: DarkAppColors, buddy: DarkBuddyColors, placeholder: DarkBuddyColors.placeholder,
+    scheme: 'dark', app: DarkAppColors, buddy: DarkBuddyColors,
     ink: (light) => DarkInk[light], fill: (light) => DarkFill[light], line: (light) => DarkLine[light],
   },
 };

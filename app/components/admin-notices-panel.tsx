@@ -250,7 +250,7 @@ const useStyles = themedStyles((colors) => ({
   title: { color: colors.ink('#1e2a1e'), fontSize: 19, fontWeight: "700" },
   subtitle: { color: colors.ink('#1e2a1e'), fontSize: 15, fontWeight: "600" },
   body: { color: colors.ink('#3e483c'), fontSize: 14, lineHeight: 20 },
-  meta: { color: colors.ink('#64705f'), fontSize: 12, lineHeight: 18 },
+  meta: { color: colors.app.textMuted, fontSize: 12, lineHeight: 18 },
   error: { color: colors.ink('#a13e2e'), fontSize: 13 },
   link: { color: colors.ink('#2e6b4b'), fontWeight: "600" },
   button: {

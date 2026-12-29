@@ -836,11 +836,11 @@ const useStyles = themedStyles((colors) => ({
   label: { color: colors.ink('#183d2b'), fontWeight: '600', fontSize: 16 },
   row: { flexDirection: 'row', gap: 10, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line('#d9dfd4') },
   number: { minWidth: 32, color: colors.ink('#183d2b'), fontWeight: '700', fontSize: 16, lineHeight: 23, fontVariant: ['tabular-nums'] },
-  hint: { color: colors.ink('#697361'), fontSize: 13, lineHeight: 20 },
+  hint: { color: colors.app.textMuted, fontSize: 13, lineHeight: 20 },
   failure: { color: colors.buddy.error, fontSize: 13, lineHeight: 20, fontWeight: '600' },
   starts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   start: {
-    minHeight: 48, width: '22.5%', borderRadius: 12, borderWidth: 1, borderColor: colors.line('#789683'),
+    minHeight: 48, width: '22.5%', borderRadius: 12, borderWidth: 1, borderColor: colors.buddy.inputBorderStrong,
     backgroundColor: colors.fill('#ffffff'), alignItems: 'center', justifyContent: 'center',
   },
   startActive: { backgroundColor: colors.fill('#e2ecdf'), borderColor: colors.line('#165735'), borderWidth: 2 },

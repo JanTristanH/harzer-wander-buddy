@@ -25,7 +25,7 @@ const MAX_TILEJSON_BYTES = 1024 * 1024;
 const MAX_TILE_BYTES = 2 * 1024 * 1024;
 const TILE_CACHE_BYTES = 32 * 1024 * 1024;
 // Bump when the drawing changes so every client fetches a newly rendered image.
-const PREVIEW_STYLE_VERSION = '1';
+const PREVIEW_STYLE_VERSION = '2';
 
 // Muted take on the OpenFreeMap "liberty" style so the green route stays prominent.
 const COLORS = {
@@ -260,14 +260,49 @@ function mapLayersSvg(tiles, viewport, tileZoom, { VectorTile, PbfReader }) {
   return body.join('');
 }
 
-function routeOverlaySvg(points, start) {
-  const polyline = points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+/**
+ * Splits a route into lines to draw. Consecutive segments with geometry form one solid line.
+ * Segments without geometry become a dashed straight line between their neighbours, through
+ * the segment's own end points (`from`/`to`) where known. Returns null if there is no real
+ * geometry to show.
+ */
+function routeLines(edges) {
+  const lines = [];
+  let known = 0;
+  for (const edge of edges || []) {
+    let points = parseRouteCoordinates([edge]);
+    const gap = !points.length;
+    if (gap) points = [edge.from, edge.to].filter(Boolean);
+    else known += points.length;
+    const previous = lines.at(-1);
+    if (previous && previous.gap === gap) previous.points.push(...points);
+    else lines.push({ gap, points });
+  }
+  if (known < 2) return null;
+  lines.forEach((line, index) => {
+    if (!line.gap) return;
+    const before = lines[index - 1]?.points.at(-1);
+    const after = lines[index + 1]?.points[0];
+    line.points = [before, ...line.points, after].filter(Boolean);
+  });
+  // Without the first segment's start the parking marker would be in the wrong place.
+  const startKnown = Boolean(parseRouteCoordinates([edges[0]]).length || edges[0].from);
+  return { lines: lines.filter((line) => line.points.length > 1), startKnown };
+}
+
+function routeOverlaySvg(lines, start) {
+  const drawn = lines.map(({ gap, points }) => ({
+    gap,
+    polyline: points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '),
+  }));
+  const route = `<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+${drawn.map(({ polyline }) => `<polyline points="${polyline}" stroke="#fff" stroke-width="8"/>`).join('')}
+${drawn.map(({ gap, polyline }) => `<polyline points="${polyline}" stroke="#2e6b4b" stroke-width="4"${gap ? ' stroke-dasharray="1 8"' : ''}/>`).join('')}
+</g>`;
+  if (!start) return route;
   const [sx, sy] = start.map((v) => Math.round(v));
   // The "P" is drawn as a path so the overlay does not depend on installed fonts.
-  return `<g fill="none" stroke-linecap="round" stroke-linejoin="round">
-<polyline points="${polyline}" stroke="#fff" stroke-width="8"/>
-<polyline points="${polyline}" stroke="#2e6b4b" stroke-width="4"/>
-</g>
+  return `${route}
 <circle cx="${sx}" cy="${sy}" r="10" fill="#2e6b4b" stroke="#fff" stroke-width="3"/>
 <path d="M${sx - 3} ${sy + 5}V${sy - 5}h3.4a3.1 3.1 0 0 1 0 6.2H${sx - 3}" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/>`;
 }
@@ -278,10 +313,10 @@ async function renderTourMapPreview(edges, {
   tileJson = tileJsonUrl(),
 } = {}) {
   if (!tileJson) return null;
-  const coordinates = parseRouteCoordinates(edges);
-  if (coordinates.length < 2) return null;
+  const route = routeLines(edges);
+  if (!route) return null;
 
-  const viewport = computeViewport(coordinates);
+  const viewport = computeViewport(route.lines.flatMap((line) => line.points));
   const tileZoom = Math.min(MAX_TILE_ZOOM, Math.ceil(viewport.zoom));
   const tileWorld = TILE_SIZE / 2 ** tileZoom;
   const maxTile = 2 ** tileZoom - 1;
@@ -292,7 +327,7 @@ async function renderTourMapPreview(edges, {
   for (let ty = ty0; ty <= ty1; ty += 1) {
     for (let tx = tx0; tx <= tx1; tx += 1) wanted.push({ tx, ty });
   }
-  if (!wanted.length || wanted.length > MAX_TILES) return null;
+  if (!wanted.length || wanted.length > MAX_TILES) throw new Error(`route needs ${wanted.length} map tiles`);
 
   const template = await resolveTemplate(tileJson);
   // allSettled: no download keeps running after this render slot is released.
@@ -306,14 +341,18 @@ async function renderTourMapPreview(edges, {
   const tiles = wanted.map((tile, index) => ({ ...tile, buffer: settled[index].value }));
 
   const stride = Math.max(1, Math.ceil(viewport.world.length / 120));
-  const sampled = viewport.world.filter((_, i) => i % stride === 0 || i === viewport.world.length - 1);
+  const lines = route.lines.map(({ gap, points }) => ({
+    gap,
+    points: points.filter((_, i) => gap || i % stride === 0 || i === points.length - 1)
+      .map((point) => viewport.project(mercator(point))),
+  }));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">`
     + `<rect width="${WIDTH}" height="${HEIGHT}" fill="${COLORS.background}"/>`
     + mapLayersSvg(tiles, viewport, tileZoom, modules)
-    + routeOverlaySvg(sampled.map(viewport.project), viewport.project(viewport.world[0]))
+    + routeOverlaySvg(lines, route.startKnown ? viewport.project(viewport.world[0]) : null)
     + '</svg>';
 
   return sharp(Buffer.from(svg)).webp({ quality: 70, effort: 5 }).toBuffer();
 }
 
-module.exports = { renderTourMapPreview, computeViewport, tileJsonUrl, routePreviewVersion, assertSameProviderTemplate };
+module.exports = { renderTourMapPreview, computeViewport, routeLines, tileJsonUrl, routePreviewVersion, assertSameProviderTemplate };

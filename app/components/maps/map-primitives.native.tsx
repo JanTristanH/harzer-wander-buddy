@@ -10,6 +10,7 @@ import { appendOnlyMarkerStyle } from '@/lib/append-only-markers';
 import { geometry, type PinType, markerHeight } from '@/lib/map-marker-style';
 import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Image, Platform, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OfflineLineEntry, OfflineMarkerEntry, useOfflineMapRegistry } from '@/components/maps/offline-map-context';
 import { OfflineMapNotice } from '@/components/maps/offline-map-notice';
 import { MapSchemeContext, useMapScheme } from '@/hooks/use-map-scheme';
@@ -29,6 +30,8 @@ type NativeMapViewProps = Omit<React.ComponentProps<typeof MapView>, 'userInterf
   attributionBottomOffset?: number;
   scrollWheelZoomEnabled?: boolean;
   controlsAtTop?: boolean;
+  /** `mapPadding.bottom` starts at the screen edge, like the height of a sheet, and so includes the safe area. */
+  paddingFromScreenEdge?: boolean;
   /** `false` turns the map into a still preview without gestures. */
   interactive?: boolean;
   /** Map chosen by the user. Without network a saved map still takes over. */
@@ -109,10 +112,15 @@ const AppMapView = React.forwardRef<MapView, NativeMapViewProps>(function AppMap
 });
 
 const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function NativeMapView(
-  { attributionPlacement: _attributionPlacement, attributionBottomOffset: _attributionBottomOffset, scrollWheelZoomEnabled: _scrollWheelZoomEnabled, controlsAtTop: _controlsAtTop, interactive = true, ...props },
+  { attributionPlacement: _attributionPlacement, attributionBottomOffset: _attributionBottomOffset, scrollWheelZoomEnabled: _scrollWheelZoomEnabled, controlsAtTop: _controlsAtTop, paddingFromScreenEdge = false, interactive = true, ...props },
   ref
 ) {
   const scheme = useContext(MapSchemeContext);
+  const insets = useSafeAreaInsets();
+  // Apple Maps adds the safe area to the padding, which left Apple's logo floating above the sheet.
+  const mapPadding = Platform.OS === 'ios' && paddingFromScreenEdge && props.mapPadding
+    ? { ...props.mapPadding, bottom: Math.max(0, props.mapPadding.bottom - insets.bottom) }
+    : props.mapPadding;
   // Google paints its empty map light, whatever the style, until the first tiles are there.
   const [isCovered, setIsCovered] = useState(Platform.OS === 'android' && scheme === 'dark');
   useEffect(() => {
@@ -133,7 +141,7 @@ const NativeMapView = React.forwardRef<MapView, NativeMapViewProps>(function Nat
     );
   }
   const schemeProps = Platform.OS === 'ios' && props.mapType === 'hybrid' ? undefined : nativeMapStyleProps(scheme);
-  const map = <MapView ref={ref} {...schemeProps} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props}
+  const map = <MapView ref={ref} {...schemeProps} {...(interactive ? undefined : STILL_MAP_PROPS)} {...props} mapPadding={mapPadding}
     style={Platform.OS === 'android' ? StyleSheet.absoluteFill : props.style}
     onMapLoaded={(event) => {
       setIsCovered(false);

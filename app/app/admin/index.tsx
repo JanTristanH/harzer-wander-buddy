@@ -243,7 +243,7 @@ export default function AdminHomeScreen() {
               keyboardType="number-pad"
               onChangeText={setNeighborCountText}
               placeholder="4"
-              placeholderTextColor={colors.ink('#6b7a6b')}
+              placeholderTextColor={colors.app.textMuted}
               style={styles.input}
               value={neighborCountText}
             />
@@ -332,7 +332,7 @@ const useStyles = themedStyles((colors) => ({
     fontFamily: 'serif',
   },
   subtitle: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -372,7 +372,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '700',
   },
   navBody: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -386,7 +386,7 @@ const useStyles = themedStyles((colors) => ({
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.line('#d8d4cc'),
+    borderColor: colors.buddy.inputBorderStrong,
     backgroundColor: colors.fill('#fbfaf7'),
     paddingHorizontal: 12,
     paddingVertical: 10,

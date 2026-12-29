@@ -79,10 +79,17 @@ test('normalizeRequestedWidth snaps to allowed buckets and rejects invalid input
   assert.equal(normalizeRequestedWidth(['200', '900']), 256);
 });
 
-test('negotiateImageFormat prefers avif then webp and respects q=0', () => {
-  assert.equal(negotiateImageFormat('image/avif,image/webp,image/*,*/*;q=0.8'), 'avif');
-  assert.equal(negotiateImageFormat('image/webp,image/png,*/*;q=0.8'), 'webp');
-  assert.equal(negotiateImageFormat('image/avif;q=0, image/webp;q=0.9'), 'webp');
+test('negotiateImageFormat prefers avif for thumbnails, otherwise webp, and respects q=0', () => {
+  const both = 'image/avif,image/webp,image/*,*/*;q=0.8';
+  assert.equal(negotiateImageFormat(both, 128), 'avif');
+  assert.equal(negotiateImageFormat(both, 256), 'avif');
+  // Encoding AVIF at these sizes takes longer than the saved bytes.
+  assert.equal(negotiateImageFormat(both, 512), 'webp');
+  assert.equal(negotiateImageFormat(both, 1024), 'webp');
+  assert.equal(negotiateImageFormat(both, null), 'webp');
+  assert.equal(negotiateImageFormat('image/avif', null), 'avif');
+  assert.equal(negotiateImageFormat('image/webp,image/png,*/*;q=0.8', 128), 'webp');
+  assert.equal(negotiateImageFormat('image/avif;q=0, image/webp;q=0.9', 128), 'webp');
   assert.equal(negotiateImageFormat('image/webp;q=0, image/png'), null);
   assert.equal(negotiateImageFormat('*/*'), null);
   assert.equal(negotiateImageFormat(undefined), null);
@@ -207,6 +214,16 @@ test('CAP serves right-sized variants, negotiates format, sets Cache-Control/Var
   assert.equal((await sharp(avifBytes).metadata()).width, 128);
   assert.ok(avifBytes.length < fullBytes.length * 0.25);
 
+  // The full picture goes out as stored, also to apps that accept AVIF and ask without a width.
+  for (const query of ['', '?w=1024']) {
+    const res = await request(`/odata/v2/api/Attachments/${id}/content${query}`, {
+      headers: { accept: 'image/avif,image/webp,*/*' },
+    });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /image\/webp/);
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()), fullBytes);
+  }
+
   // 304 on AVIF variant
   const avif304 = await request(`/odata/v4/api/Attachments(${id})/content?w=128`, {
     headers: { accept: 'image/avif,image/webp,*/*;q=0.8', 'if-none-match': avifEtag },
@@ -239,4 +256,25 @@ test('large legacy images still stream in their original format', async () => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /image\/svg\+xml/);
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), content);
+});
+
+test('damaged and empty stored images do not break or bloat thumbnails', async () => {
+  const jpeg = await createPhotoFixture(1024, 768, 'jpeg');
+  const stored = [
+    { ID: '50000000-0000-4000-8000-000000000003', content: jpeg.subarray(0, jpeg.length / 2) },
+    { ID: '50000000-0000-4000-8000-000000000004', content: Buffer.alloc(0) },
+    { ID: '50000000-0000-4000-8000-000000000005', content: Buffer.from('not an image') },
+  ];
+  await cds.db.run(cds.ql.INSERT.into('hwb.db.Attachments_local')
+    .entries(stored.map(row => ({ ...row, mimeType: 'image/jpeg', filename: 'damaged.jpg' }))));
+  const read = ({ ID }) => request(`/odata/v2/api/Attachments/${ID}/content?w=128`, { headers: { accept: 'image/webp,*/*' } });
+
+  const cutOff = await read(stored[0]);
+  assert.equal(cutOff.status, 200);
+  assert.equal((await sharp(Buffer.from(await cutOff.arrayBuffer())).metadata()).width, 128);
+  // No content is answered like an attachment without a file, not as an empty image.
+  assert.equal((await read(stored[1])).status, 204);
+  const unreadable = await read(stored[2]);
+  assert.equal(unreadable.status, 200);
+  assert.deepEqual(Buffer.from(await unreadable.arrayBuffer()), stored[2].content);
 });

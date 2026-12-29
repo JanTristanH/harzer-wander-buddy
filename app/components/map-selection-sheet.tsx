@@ -295,7 +295,7 @@ const useStyles = themedStyles((colors) => ({
     color: colors.ink('#7d5f52'),
   },
   detailBadgeTextParking: {
-    color: colors.ink('#2f7dd7'),
+    color: colors.ink('#2666b0'),
   },
   detailMetaRow: {
     flexDirection: 'row',

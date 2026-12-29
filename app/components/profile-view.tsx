@@ -1,5 +1,6 @@
 import { KeyboardScrollView } from '@/components/keyboard-viewport';
 import { Layout, Radii } from '@/constants/theme';
+import { useTabEdges } from '@/hooks/use-duo-tabs';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { BackButton, BuddyBackdrop } from '@/components/page-shell';
 import Feather from '@expo/vector-icons/Feather';
@@ -14,7 +15,6 @@ import {
   RefreshControl,
   ScrollView,
   type StyleProp,
-  Switch,
   Text,
   View,
   type ScrollViewInstance,
@@ -40,6 +40,7 @@ import { SkeletonBlock, SkeletonCircle } from '@/components/skeleton';
 import { StampBookletCard } from '@/components/stamp-booklet-card';
 import { StampFilterScroll } from '@/components/stamp-catalog-filters';
 import { StampImage } from '@/components/stamp-image';
+import { ThemeSwitch } from '@/components/ui/theme-switch';
 import { useAuth } from '@/lib/auth';
 import type { HapticStrength } from '@/lib/haptics-preferences';
 import { buildAuthenticatedImageSource } from '@/lib/images';
@@ -453,8 +454,9 @@ function SkeletonFriendRow() {
 export function ProfileLoadingState({ label, onBack }: { label: string; onBack?: () => void }) {
   const styles = useStyles();
   const avatar = useProfileAvatarLayout();
+  const safeEdges = useTabEdges();
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={safeEdges} style={styles.safeArea}>
       <BuddyBackdrop />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.loadingContent} showsVerticalScrollIndicator={false}>
         {onBack && <BackButton onPress={onBack} />}
@@ -511,8 +513,9 @@ export function ProfileErrorState({
   onBack?: () => void;
 }) {
   const styles = useStyles();
+  const safeEdges = useTabEdges();
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={safeEdges} style={styles.safeArea}>
       <BuddyBackdrop />
       {onBack && <View style={styles.errorHeader}><BackButton onPress={onBack} /></View>}
       <View style={styles.centered}>
@@ -602,9 +605,10 @@ export function ProfileView({
   const hiddenStampCount = Math.max(0, filteredStamps.length - DEFAULT_VISIBLE_ITEMS);
   const hasStampSearchQuery = normalizedStampSearchQuery.length > 0;
   const hapticSettings = data.hapticSettings;
+  const safeEdges = useTabEdges();
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={safeEdges} style={styles.safeArea}>
       <BuddyBackdrop />
       <KeyboardScrollView
         ref={scrollRef}
@@ -738,7 +742,7 @@ export function ProfileView({
                         {actionCard.value ? 'Aktiv' : 'Inaktiv'}
                       </Text>
                     </View>
-                    <Switch
+                    <ThemeSwitch
                       disabled={actionCard.busy}
                       onValueChange={actionCard.onToggle}
                       thumbColor="#f5f3ee"
@@ -976,14 +980,14 @@ export function ProfileView({
           {!data.showDeferredSkeletons ? (
             <View style={styles.stampSearchInputShell}>
               <View style={styles.stampSearchInputIconWrap}>
-                <Feather color={colors.ink('#6b7a6b')} name="search" size={14} />
+                <Feather color={colors.app.textMuted} name="search" size={14} />
               </View>
               <ClearableSearchInput
                 autoCapitalize="none"
                 autoCorrect={false}
                 onChangeText={setStampSearchQuery}
                 placeholder="Stempelstelle suchen"
-                placeholderTextColor={colors.ink('#6b7a6b')}
+                placeholderTextColor={colors.app.textMuted}
                 style={styles.stampSearchInput}
                 value={stampSearchQuery}
               />
@@ -1107,7 +1111,7 @@ export function ProfileView({
                     {button.hint ? <Text style={styles.footerHint}>{button.hint}</Text> : null}
                   </View>
                   {button.badge ? <Text style={styles.noticeBadge}>{button.badge}</Text> : null}
-                  <Feather color={colors.ink('#8a968a')} name="chevron-right" size={20} />
+                  <Feather color={colors.ink('#778277')} name="chevron-right" size={20} />
                 </Pressable>
               ))}
             </View>
@@ -1199,7 +1203,7 @@ const useStyles = themedStyles((colors) => ({
     textAlign: 'center',
   },
   errorBody: {
-    color: colors.ink('#6b7a6b'),
+    color: colors.app.textMuted,
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
@@ -1277,7 +1281,7 @@ const useStyles = themedStyles((colors) => ({
     height: 10,
   },
   statLabel: {
-    color: colors.ink('#6b7a6b'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -1363,7 +1367,7 @@ const useStyles = themedStyles((colors) => ({
     lineHeight: 16,
   },
   toggleHint: {
-    color: colors.ink('#6b7a6b'),
+    color: colors.app.textMuted,
     fontSize: 11,
     lineHeight: 14,
   },
@@ -1475,7 +1479,7 @@ const useStyles = themedStyles((colors) => ({
     gap: 4,
   },
   achievementLabel: {
-    color: colors.ink('#6b7a6b'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -1510,7 +1514,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '600',
   },
   rowSubtitle: {
-    color: colors.ink('#6b7a6b'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -1584,7 +1588,7 @@ const useStyles = themedStyles((colors) => ({
     color: colors.ink('#2e6b4b'),
   },
   countChipLabelSand: {
-    color: colors.ink('#7a6a4a'),
+    color: colors.app.warning,
   },
   countChipLabelRose: {
     color: colors.ink('#5e3a33'),
@@ -1618,7 +1622,7 @@ const useStyles = themedStyles((colors) => ({
     color: colors.ink('#20291f'),
   },
   countChipLabelSubtle: {
-    color: colors.ink('#7a6a4a'),
+    color: colors.app.warning,
   },
   stampCompareRow: {
     flexDirection: 'row',
@@ -1648,7 +1652,7 @@ const useStyles = themedStyles((colors) => ({
     minWidth: 0,
   },
   stampCompareLabel: {
-    color: colors.ink('#6b7a6b'),
+    color: colors.app.textMuted,
     fontSize: 11,
     lineHeight: 14,
   },
@@ -1657,7 +1661,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '600',
   },
   emptyText: {
-    color: colors.ink('#6b7a6b'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },

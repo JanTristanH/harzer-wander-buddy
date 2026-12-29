@@ -9,7 +9,7 @@ import {
   focusManager,
 } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router/react-navigation';
+import { DarkTheme, DefaultTheme, getFocusedRouteNameFromRoute, ThemeProvider } from 'expo-router/react-navigation';
 import { ErrorBoundary as RouterErrorBoundary, type ErrorBoundaryProps, Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
@@ -169,6 +169,12 @@ function isBelowLaunchScreen({ name, params }: { name: string; params?: object }
   return name === 'index' || (name === 'onboarding' && (params as { intro?: string } | undefined)?.intro === '1');
 }
 
+/**
+ * From iOS 26 on, a swipe anywhere on the screen goes back, even one that starts on a button of the map.
+ * Screens with a map only go back from the left edge. `fullScreenGestureEnabled: false` would end that swipe too.
+ */
+const MAP_SCREEN_OPTIONS = { gestureResponseDistance: { end: 30 } };
+
 export default function RootLayout() {
   const theme = useChosenTheme();
   const colorScheme = theme.scheme;
@@ -212,26 +218,26 @@ export default function RootLayout() {
                         <Stack.Screen name="onboarding" />
                         <Stack.Screen name="account-link" />
                         <Stack.Screen name="login" />
-                        <Stack.Screen name="(tabs)" />
+                        <Stack.Screen name="(tabs)" options={({ route }) => getFocusedRouteNameFromRoute(route) === 'map' ? MAP_SCREEN_OPTIONS : {}} />
                         <Stack.Screen name="profile/edit" />
                         <Stack.Screen name="profile/[userId]" />
                         <Stack.Screen name="profile/timeline/[userId]" />
                         <Stack.Screen name="profile/booklets/[id]" />
-                        <Stack.Screen name="tours/automatic" />
-                        <Stack.Screen name="tours/proposal" />
-                        <Stack.Screen name="tours/[id]/index" />
+                        <Stack.Screen name="tours/automatic" options={MAP_SCREEN_OPTIONS} />
+                        <Stack.Screen name="tours/proposal" options={MAP_SCREEN_OPTIONS} />
+                        <Stack.Screen name="tours/[id]/index" options={MAP_SCREEN_OPTIONS} />
                         <Stack.Screen name="tours/[id]/edit" />
                         <Stack.Screen name="stamps/[id]" />
                         <Stack.Screen name="booklets/index" />
-                        <Stack.Screen name="booklets/[id]" />
+                        <Stack.Screen name="booklets/[id]" options={MAP_SCREEN_OPTIONS} />
                         <Stack.Screen name="parking/[id]" />
                         <Stack.Screen name="admin/index" />
                         <Stack.Screen name="admin/announcements" />
                         <Stack.Screen name="admin/update-prompts" />
                         <Stack.Screen name="admin/stamps/index" />
-                        <Stack.Screen name="admin/stamps/[id]" />
+                        <Stack.Screen name="admin/stamps/[id]" options={MAP_SCREEN_OPTIONS} />
                         <Stack.Screen name="admin/parking/index" />
-                        <Stack.Screen name="admin/parking/[id]" />
+                        <Stack.Screen name="admin/parking/[id]" options={MAP_SCREEN_OPTIONS} />
                       </Stack>
                       <StatusBar style={statusBarStyle} />
                     </ThemeProvider>

@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { StampNoticeBadge } from '@/components/stamp-notice-badge';
-import { ROUTE_ORDER_BADGE_COLOR } from '@/components/tour-planner-ui';
 import { OnImage } from '@/constants/theme';
 import { themedStyles } from '@/hooks/use-theme';
 
@@ -52,7 +51,7 @@ const useStyles = themedStyles((colors) => ({
   main: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 12 },
   pressed: { opacity: 0.7 },
   badge: {
-    minWidth: 32, marginTop: 1, borderRadius: 999, backgroundColor: ROUTE_ORDER_BADGE_COLOR,
+    minWidth: 32, marginTop: 1, borderRadius: 999, backgroundColor: colors.buddy.routeOrder,
     paddingHorizontal: 7, paddingVertical: 3, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3,
   },
   badgeLabel: { color: OnImage, fontSize: 12, lineHeight: 15, fontWeight: '700' },

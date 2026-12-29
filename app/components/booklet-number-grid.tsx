@@ -2,6 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { PageButton } from '@/components/page-shell';
 import { DialogCard } from '@/components/ui/motion';
 import { VisitDayField } from '@/components/visit-day-field';
@@ -176,6 +177,7 @@ function DayDialog({ day, onCancel, onSave }: { day: Date | null; onCancel: () =
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
       <View style={styles.overlay}>
+        <DialogBackdrop />
         <DialogCard accessibilityViewIsModal style={styles.dialog}>
           <ScrollView contentContainerStyle={styles.dialogContent} keyboardShouldPersistTaps="handled">
             <Text accessibilityRole="header" style={styles.dialogTitle}>Datum für neue Stempel</Text>
@@ -227,8 +229,8 @@ const useStyles = themedStyles((colors) => ({
   specialName: { flex: 1, color: colors.buddy.body, fontSize: 15, lineHeight: 20 },
   box: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.buddy.inputBorderStrong, borderRadius: 7 },
   boxChecked: { borderColor: colors.buddy.accent, backgroundColor: colors.buddy.accent },
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(46, 58, 46, 0.35)' },
-  dialog: { width: '100%', maxWidth: 420, maxHeight: '100%', borderRadius: 22, backgroundColor: colors.buddy.gradient[0] },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  dialog: { width: '100%', maxWidth: 420, maxHeight: '100%', borderRadius: 22, ...dialogSurface(colors, colors.buddy.gradient[0]) },
   dialogContent: { padding: 24, gap: 16 },
   dialogTitle: { color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 28, lineHeight: 34 },
   body: { color: colors.buddy.body, fontSize: 15, lineHeight: 23 },

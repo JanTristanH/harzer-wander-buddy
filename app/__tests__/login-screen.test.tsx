@@ -248,12 +248,11 @@ it('clears the credential warning on correction and leaves connection errors unm
   expect(screen.getByLabelText('Passwort')).not.toHaveStyle({ borderColor: '#b42318' });
 });
 
-it('shows configured social providers below the email form and starts the provider login', async () => {
+it('shows configured social providers above the email form and starts the provider login', async () => {
   mockProviders = ['google', 'apple'];
   const loginWithProvider = jest.fn();
   mockUseAuth.mockReturnValue(buildAuth({ loginWithProvider }));
   await render(<LoginScreen />);
-  expect(screen.getByText('Mit Social Account anmelden')).toBeTruthy();
   expect(screen.getByText('Apple-Systembutton SIGN_IN WHITE_OUTLINE')).toBeTruthy();
   expect(screen.queryByText('Mit Apple anmelden')).toBeNull();
   await fireEvent.press(screen.getByText('Mit Google anmelden'));
@@ -268,7 +267,7 @@ it('shows configured social providers below the email form and starts the provid
 it('hides the social section when no provider is configured and in Basic mode', async () => {
   mockUseAuth.mockReturnValue(buildAuth());
   const view = await render(<LoginScreen />);
-  expect(screen.queryByText('Mit Social Account anmelden')).toBeNull();
+  expect(screen.queryByText('oder')).toBeNull();
   mockProviders = ['google'];
   mockAuthMode = 'basic';
   await view.rerender(<LoginScreen />);

@@ -1,5 +1,33 @@
 # Changelog
 
+## [2.13.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.12.0...app-v2.13.0) (2026-12-29)
+
+
+### Features
+
+* **app:** Anmeldeoptionen klar gliedern und Dialoge im dunklen Design abheben ([#594](https://github.com/JanTristanH/harzer-wander-buddy/issues/594)) ([3ae6fcd](https://github.com/JanTristanH/harzer-wander-buddy/commit/3ae6fcd7fe24ac5b7ba585532e7dc5f3b8edc4e0))
+* **app:** Kopfkarten der Startseite als echten Stapel wischen ([#596](https://github.com/JanTristanH/harzer-wander-buddy/issues/596)) ([1c3278b](https://github.com/JanTristanH/harzer-wander-buddy/commit/1c3278b825ffd7a3d3d74a9f332b8a2f3fcc8da7))
+* **app:** Optionen der Tourenautomatik als eigenen Schritt mit Reglern anbieten ([#598](https://github.com/JanTristanH/harzer-wander-buddy/issues/598)) ([5e81dc6](https://github.com/JanTristanH/harzer-wander-buddy/commit/5e81dc6272cbc450664d59a3a56c2fbcb8d592fd))
+* **app:** Tab-Leiste auf dem iPhone anfassen und ziehen ([#597](https://github.com/JanTristanH/harzer-wander-buddy/issues/597)) ([f8c1177](https://github.com/JanTristanH/harzer-wander-buddy/commit/f8c117798864f24bcf3d23899b295c3ef32e581e))
+* **app:** Tournamen vorschlagen und Parkplatz am Ende als Start anbieten ([#593](https://github.com/JanTristanH/harzer-wander-buddy/issues/593)) ([ba3e62f](https://github.com/JanTristanH/harzer-wander-buddy/commit/ba3e62fb69e96fd51dbd3059c44e9f527070e894))
+
+
+### Bug Fixes
+
+* **app:** Eingabefelder, Schalter und Regler im dunklen Design besser erkennbar machen ([#604](https://github.com/JanTristanH/harzer-wander-buddy/issues/604)) ([bf7145a](https://github.com/JanTristanH/harzer-wander-buddy/commit/bf7145ab08426ce09c76685b1abc51e2baaf1976))
+* **app:** Fehlende Bilder nicht mehr laufend neu anfragen ([#599](https://github.com/JanTristanH/harzer-wander-buddy/issues/599)) ([d30fdf9](https://github.com/JanTristanH/harzer-wander-buddy/commit/d30fdf9f2fb86620d4a7a3e4c5d6162a69280b86))
+* **app:** Karten auf dem iPhone ohne versehentliches Zurück bedienen ([#595](https://github.com/JanTristanH/harzer-wander-buddy/issues/595)) ([1e62453](https://github.com/JanTristanH/harzer-wander-buddy/commit/1e62453ca77962b5fa3fa1f8f3ef9f8d843014f5))
+* **app:** Profilbild wie andere Bilder mit zwei Fingern zoomen ([#600](https://github.com/JanTristanH/harzer-wander-buddy/issues/600)) ([024d7d0](https://github.com/JanTristanH/harzer-wander-buddy/commit/024d7d035e53c732a2f9d9ca2bf3a0c0f6699687))
+* **app:** Texte, Symbole und Eingabefelder im hellen Design besser lesbar machen ([#606](https://github.com/JanTristanH/harzer-wander-buddy/issues/606)) ([ed79254](https://github.com/JanTristanH/harzer-wander-buddy/commit/ed79254556980971057c62db3594f369a7f519f9))
+* **app:** Von den Hauptseiten nicht mehr zu Detailseiten zurückwischen ([#603](https://github.com/JanTristanH/harzer-wander-buddy/issues/603)) ([2604066](https://github.com/JanTristanH/harzer-wander-buddy/commit/2604066662b7d93f4282845f20c55df69ef0b6c8))
+* **cap:** Große Profilbilder ohne Wartezeit anzeigen ([#601](https://github.com/JanTristanH/harzer-wander-buddy/issues/601)) ([df28106](https://github.com/JanTristanH/harzer-wander-buddy/commit/df28106c360f646e11e5713b0bbab17a869fd829))
+
+
+### Performance Improvements
+
+* **app:** iOS-App ohne ungenutzte Bilder in einfacher Auflösung ausliefern ([#602](https://github.com/JanTristanH/harzer-wander-buddy/issues/602)) ([53b986c](https://github.com/JanTristanH/harzer-wander-buddy/commit/53b986c34268c59e3922d452614e6bddcb7db56a))
+* **app:** iOS-App um rund 15 MB verkleinern ([#605](https://github.com/JanTristanH/harzer-wander-buddy/issues/605)) ([175d58e](https://github.com/JanTristanH/harzer-wander-buddy/commit/175d58e22519559b0c3b4df1b05257825317085f))
+
 ## [2.12.0](https://github.com/JanTristanH/harzer-wander-buddy/compare/app-v2.11.0...app-v2.12.0) (2026-12-28)
 
 

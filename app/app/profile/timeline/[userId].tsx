@@ -774,7 +774,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '600',
   },
   rowSubtitle: {
-    color: colors.ink('#6b7a6b'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -785,7 +785,7 @@ const useStyles = themedStyles((colors) => ({
     paddingVertical: 14,
   },
   emptyText: {
-    color: colors.ink('#6b7a6b'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },

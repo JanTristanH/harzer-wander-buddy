@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const sharp = require('sharp');
-const { renderTourMapPreview, computeViewport, assertSameProviderTemplate, routePreviewVersion } = require('../srv/tour-preview-map');
+const { renderTourMapPreview, computeViewport, assertSameProviderTemplate, routePreviewVersion, routeLines } = require('../srv/tour-preview-map');
 
 const TEMPLATE = 'https://tiles.example/planet/{z}/{x}/{y}.pbf';
 const route = [{ positionString: '10.60;51.80;0;10.63;51.82;0;10.66;51.81;0;' }];
@@ -107,4 +107,32 @@ test('preview versions are derived from the route', () => {
   assert.match(routePreviewVersion('a;b'), /^[0-9a-f]{16}$/);
   assert.equal(routePreviewVersion('a;b'), routePreviewVersion('a;b'));
   assert.notEqual(routePreviewVersion('a;b'), routePreviewVersion('a;c'));
+});
+
+test('segments without geometry become a dashed gap instead of a shorter route', async () => {
+  const first = { positionString: '10.60;51.80;0;10.61;51.81;0;' };
+  const last = { positionString: '10.65;51.80;0;10.66;51.81;0;' };
+  // A gap in the middle joins its neighbours, through its own end points where known.
+  assert.deepEqual(routeLines([first, { from: [10.62, 51.82] }, last]), {
+    startKnown: true,
+    lines: [
+      { gap: false, points: [[10.60, 51.80], [10.61, 51.81]] },
+      { gap: true, points: [[10.61, 51.81], [10.62, 51.82], [10.65, 51.80]] },
+      { gap: false, points: [[10.65, 51.80], [10.66, 51.81]] },
+    ],
+  });
+  // Complete routes stay one line.
+  assert.equal(routeLines([first, last]).lines.length, 1);
+  // Unknown ends are left out, and an unknown start gets no parking marker.
+  assert.deepEqual(routeLines([{}, last, {}]), {
+    startKnown: false,
+    lines: [{ gap: false, points: [[10.65, 51.80], [10.66, 51.81]] }],
+  });
+  // End points alone are no route.
+  assert.equal(routeLines([{ from: [10.6, 51.8], to: [10.7, 51.9] }]), null);
+
+  const tile = await waterTile();
+  const options = { tileJson: 'https://tiles.example/planet', resolveTemplate, fetchTileImpl: async () => tile };
+  const image = await renderTourMapPreview([first, {}, last], options);
+  assert.equal((await sharp(image).metadata()).width, 320);
 });

@@ -1,6 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
+import { useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { useOpenTab } from '@/hooks/use-open-tab';
 import React, { useEffect, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert, Platform, Modal, Pressable, ScrollView, Text, View } from 'react-native';
@@ -9,6 +10,7 @@ import {
   initialWindowMetrics,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { AuthGuard } from '@/components/auth-guard';
 import { BadgeArtwork } from '@/components/badge-artwork';
 import { BadgeProfilePreview } from '@/components/badge-profile-preview';
@@ -43,7 +45,6 @@ function PickerBackdropContent({ children }: { children: React.ReactNode }) {
       testID="badge-picker-backdrop"
       style={{
         flex: 1,
-        backgroundColor: '#15231380',
         alignItems: 'center',
         justifyContent: 'center',
         padding: 14,
@@ -51,6 +52,7 @@ function PickerBackdropContent({ children }: { children: React.ReactNode }) {
         paddingBottom: insets.bottom + 14,
       }}
     >
+      <DialogBackdrop />
       {children}
     </View>
   );
@@ -74,7 +76,7 @@ function Customize() {
     isOffline,
   } = useAuth();
   const claims = useIdTokenClaims<{ sub?: string }>();
-  const router = useRouter();
+  const openTab = useOpenTab();
   const request = useAuthorizedRequest();
   const client = useQueryClient();
   const [selection, setSelection] = useState<BadgeSelection | null>(null);
@@ -190,7 +192,7 @@ function Customize() {
       setSelection(result.selection);
       void triggerHaptic('success');
       disableLeaveGuard();
-      router.replace('/(tabs)/profile');
+      openTab('/(tabs)/profile', { replace: true });
     } catch (nextError) {
       void triggerHaptic('error');
       const detail =
@@ -307,7 +309,7 @@ function Customize() {
                   width: '100%',
                   maxWidth: 600,
                   maxHeight: '85%',
-                  backgroundColor: colors.fill('#f7f5ef'),
+                  ...dialogSurface(colors, colors.fill('#f7f5ef')),
                   borderRadius: 22,
                 }}
                 contentContainerStyle={{ padding: 22, gap: 16 }}
@@ -402,7 +404,7 @@ function Customize() {
                             <Text style={[s.text, { fontSize: 13, textAlign: 'center' }]}>
                               {entry.name}
                             </Text>
-                            <Text style={{ fontSize: 14, fontWeight: '700', color: entry.unlocked ? colors.buddy.icon : colors.ink('#647064'), backgroundColor: entry.unlocked ? colors.fill('#e6eee4') : colors.fill('#eceae2'), paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, overflow: 'hidden' }}>
+                            <Text style={{ fontSize: 14, fontWeight: '700', color: entry.unlocked ? colors.buddy.icon : colors.app.textMuted, backgroundColor: entry.unlocked ? colors.fill('#e6eee4') : colors.fill('#eceae2'), paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, overflow: 'hidden' }}>
                               {picker !== null && selection.featured[picker] === entry.id
                                 ? '✓ Auf diesem Platz'
                                 : entry.unlocked

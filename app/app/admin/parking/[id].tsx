@@ -580,7 +580,7 @@ export default function AdminParkingEditorScreen() {
                   autoCorrect
                   onChangeText={setName}
                   placeholder="Name des Parkplatzes"
-                  placeholderTextColor={colors.ink('#6b7a6b')}
+                  placeholderTextColor={colors.app.textMuted}
                   style={styles.input}
                   value={name}
                 />
@@ -591,7 +591,7 @@ export default function AdminParkingEditorScreen() {
                   multiline
                   onChangeText={setDescription}
                   placeholder="Kurze Beschreibung"
-                  placeholderTextColor={colors.ink('#6b7a6b')}
+                  placeholderTextColor={colors.app.textMuted}
                   style={[styles.input, styles.textArea]}
                   textAlignVertical="top"
                   value={description}
@@ -604,7 +604,7 @@ export default function AdminParkingEditorScreen() {
                   keyboardType="url"
                   onChangeText={setImageUrlText}
                   placeholder="https://..."
-                  placeholderTextColor={colors.ink('#6b7a6b')}
+                  placeholderTextColor={colors.app.textMuted}
                   style={styles.input}
                   value={imageUrlText}
                 />
@@ -649,7 +649,7 @@ export default function AdminParkingEditorScreen() {
                   autoCorrect={false}
                   onChangeText={setLocationSearchQuery}
                   placeholder="Ort oder Adresse suchen"
-                  placeholderTextColor={colors.ink('#6b7a6b')}
+                  placeholderTextColor={colors.app.textMuted}
                   style={styles.input}
                   value={locationSearchQuery}
                 />
@@ -686,7 +686,7 @@ export default function AdminParkingEditorScreen() {
                       keyboardType="decimal-pad"
                       onChangeText={setLatitudeText}
                       placeholder="51.75440"
-                      placeholderTextColor={colors.ink('#6b7a6b')}
+                      placeholderTextColor={colors.app.textMuted}
                       style={styles.input}
                       value={latitudeText}
                     />
@@ -699,7 +699,7 @@ export default function AdminParkingEditorScreen() {
                       keyboardType="decimal-pad"
                       onChangeText={setLongitudeText}
                       placeholder="10.61820"
-                      placeholderTextColor={colors.ink('#6b7a6b')}
+                      placeholderTextColor={colors.app.textMuted}
                       style={styles.input}
                       value={longitudeText}
                     />
@@ -789,7 +789,7 @@ const useStyles = themedStyles((colors) => ({
     fontFamily: 'serif',
   },
   subtitle: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -807,7 +807,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '700',
   },
   fieldHint: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
     marginBottom: 2,
@@ -839,7 +839,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '700',
   },
   mapOverlayBody: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
     textAlign: 'center',
@@ -854,7 +854,7 @@ const useStyles = themedStyles((colors) => ({
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.line('#d8d4cc'),
+    borderColor: colors.buddy.inputBorderStrong,
     backgroundColor: colors.fill('#fbfaf7'),
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -875,7 +875,7 @@ const useStyles = themedStyles((colors) => ({
     gap: 6,
   },
   locationHint: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -898,7 +898,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '700',
   },
   locationResultMeta: {
-    color: colors.ink('#657464'),
+    color: colors.app.textMuted,
     fontSize: 12,
     lineHeight: 16,
   },

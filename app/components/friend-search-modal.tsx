@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { FriendsList } from '@/components/friends-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ClearableSearchInput } from '@/components/clearable-search-input';
@@ -49,7 +50,8 @@ export function FriendSearchModal({
       onRequestClose={closeSearchModal}
     >
       <View style={styles.modalOverlay}>
-        <Pressable accessibilityLabel="Schließen" accessibilityRole="button" style={styles.modalBackdrop} onPress={closeSearchModal} />
+        <DialogBackdrop />
+        <Pressable accessibilityLabel="Schließen" accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={closeSearchModal} />
         <View
           style={[
             styles.modalSafeArea,
@@ -141,12 +143,8 @@ const useStyles = themedStyles((colors) => ({
   modalSafeArea: { flex: 1 },
   modalKeyboardArea: { flex: 1 },
   searchResultsScroll: { flexGrow: 0, flexShrink: 1 },
-  modalBackdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(46, 58, 46, 0.35)',
-  },
   modalCard: {
-    backgroundColor: colors.app.surface,
+    ...dialogSurface(colors),
     borderRadius: 22,
     marginHorizontal: 20,
     maxHeight: '100%',
@@ -181,7 +179,7 @@ const useStyles = themedStyles((colors) => ({
   },
   searchInputShell: {
     alignItems: 'center',
-    backgroundColor: colors.fill('#f6f2ea'),
+    backgroundColor: colors.buddy.input,
     borderRadius: 14,
     flexDirection: 'row',
     gap: 8,

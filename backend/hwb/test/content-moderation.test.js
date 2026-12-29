@@ -366,6 +366,20 @@ test('pictures uploaded before the review stay visible after the deployment', as
   assert.equal(response.status, 409);
 });
 
+test('profile pictures that others cannot read are counted at the start, without naming accounts', async (t) => {
+  const foreign = cds.utils.uuid();
+  await INSERT.into('hwb.db.Attachments_local').entries({ ID: foreign, createdBy: 'owner', content: await png(), mimeType: 'image/png' });
+  await INSERT.into('hwb.db.ExternalUsers').entries([
+    { ID: 'lost-picture', name: 'Lost', picture: `/odata/v2/api/Attachments/${cds.utils.uuid()}/content` },
+    { ID: 'foreign-picture', name: 'Foreign', picture: `/odata/v2/api/Attachments/${foreign}/content` },
+  ]);
+  const warnings = t.mock.method(console, 'warn', () => {});
+  await pictures.backfillApprovedPictures();
+  assert.deepEqual(warnings.mock.calls.map(call => call.arguments[0]),
+    ['Profile pictures not readable for others: 1 without stored image, 1 owned by another account.']);
+  assert.equal(await mediaStatus('viewer', foreign), 404);
+});
+
 const avatarFile = name => path.join(__dirname, '../catalogue/avatars', `${name}.webp`);
 
 test('the server avatars are the images and IDs of the app', { skip: !fs.existsSync(path.join(__dirname, '../../../app/lib')) }, () => {

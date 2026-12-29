@@ -1,21 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Image, Platform, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { clampZoom, containSize, toggleZoom, UNZOOMED, zoomAround, type PhotoZoom } from '@/lib/photo-zoom';
 
+type ZoomablePhotoProps = { accessibilityLabel: string } & (
+  | { /** Local photo. */ uri: string; children?: undefined; aspect?: undefined }
+  // The image fills the frame with `contain` and reports its aspect ratio once known (0 until then).
+  | { uri?: undefined; children: ReactNode; aspect: number }
+);
+
 /**
- * Local photo that can be inspected closely: pinch to zoom, double tap to zoom in or reset,
- * drag to move while zoomed. Inside a React Native `Modal`, wrap it in a `GestureHandlerRootView`.
+ * Photo that can be inspected closely: pinch to zoom, double tap to zoom in or reset, drag to move
+ * while zoomed. Takes a local `uri`, or an image as `children` when it needs its own loading.
+ * Inside a React Native `Modal`, wrap it in a `GestureHandlerRootView`.
  */
-export function ZoomablePhoto({ uri, accessibilityLabel }: { uri: string; accessibilityLabel: string }) {
+export function ZoomablePhoto({ uri, children, aspect: knownAspect, accessibilityLabel }: ZoomablePhotoProps) {
   const [frame, setFrame] = useState({ width: 0, height: 0 });
-  const [aspect, setAspect] = useState(0);
+  const [measuredAspect, setMeasuredAspect] = useState(0);
+  const aspect = knownAspect ?? measuredAspect;
   const [zoomed, setZoomed] = useState(false);
   useEffect(() => {
+    if (!uri) return;
     // Without the aspect ratio the bounds fall back to the frame, so a failure only loosens them.
-    Image.getSize(uri, (width, height) => setAspect(width / height), () => {});
+    Image.getSize(uri, (width, height) => setMeasuredAspect(width / height), () => {});
   }, [uri]);
   const photo = containSize(frame, aspect);
   const { width: photoWidth, height: photoHeight } = photo;
@@ -123,8 +132,9 @@ export function ZoomablePhoto({ uri, accessibilityLabel }: { uri: string; access
         onAccessibilityAction={toggleFromAccessibility}
         onAccessibilityTap={toggleFromAccessibility}
         {...webKeyboard}>
-        <Animated.View style={[photo, transform]}>
-          <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+        {/* Children keep the frame's size: on Android a late resize would load their image again. */}
+        <Animated.View pointerEvents="none" style={[uri ? photo : StyleSheet.absoluteFill, transform]}>
+          {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" /> : children}
         </Animated.View>
       </View>
     </GestureDetector>

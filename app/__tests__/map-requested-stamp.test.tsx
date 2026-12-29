@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import React from 'react';
 import { Platform } from 'react-native';
 
@@ -9,12 +9,14 @@ import { geometry } from '@/lib/map-marker-style';
 const mockAnimateToRegion = jest.fn();
 const mockFitToCoordinates = jest.fn();
 const mockRecord = jest.fn();
+const mockHaptic = jest.fn(async (_event: string) => undefined);
 const mockStampDetailQuery = jest.fn();
 let mockGroup: { groupUserIds: string[]; selectedFriendIds: string[]; selectedMembers: object[] };
 let mockPlaceholder = false;
 let mockIsOnline = true;
 let mockMapPadding: object | undefined;
-let mockParams: { stampId?: string; parkingId?: string } = {};
+let mockRegionChange: ((region: object) => void) | undefined;
+let mockParams: { stampId?: string; parkingId?: string; mapRequest?: string } = {};
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParams,
@@ -31,9 +33,10 @@ jest.mock('@tanstack/react-query', () => ({
 jest.mock('@/components/maps/map-primitives', () => {
   const mockReact = jest.requireActual('react');
   const { View } = jest.requireActual('react-native');
-  const MockMap = mockReact.forwardRef(({ children, mapPadding, onMapReady }: { children?: React.ReactNode; mapPadding?: object; onMapReady?: () => void }, ref: React.Ref<unknown>) => {
+  const MockMap = mockReact.forwardRef(({ children, mapPadding, onMapReady, onRegionChange }: { children?: React.ReactNode; mapPadding?: object; onMapReady?: () => void; onRegionChange?: (region: object) => void }, ref: React.Ref<unknown>) => {
     mockReact.useImperativeHandle(ref, () => ({ animateToRegion: mockAnimateToRegion, fitToCoordinates: mockFitToCoordinates }));
     mockMapPadding = mapPadding;
+    mockRegionChange = onRegionChange;
     const initialOnReady = mockReact.useRef(onMapReady);
     mockReact.useEffect(() => initialOnReady.current?.(), []);
     return <View>{children}</View>;
@@ -51,6 +54,7 @@ jest.mock('@/lib/auth', () => {
 });
 jest.mock('@/lib/auth-actions', () => ({ useRequireSignInAction: () => jest.fn() }));
 jest.mock('@/lib/badges', () => ({ useBadgeAlbum: () => ({ data: undefined }) }));
+jest.mock('@/lib/haptics-preferences', () => ({ triggerHaptic: (event: string) => mockHaptic(event) }));
 jest.mock('@/lib/connectivity', () => ({ useConnectivity: () => ({ isOnline: mockIsOnline }) }));
 jest.mock('@/lib/hiking-group', () => ({ useHikingGroup: () => mockGroup }));
 jest.mock('@/lib/offline-visits', () => ({ useOfflineVisits: () => ({ isNative: false, canRecord: true, record: mockRecord }) }));
@@ -100,6 +104,40 @@ describe('Map jump to a requested stamp', () => {
 
     await fireEvent.press(screen.getByText('Besuch registrieren'));
     await waitFor(() => expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ ID: 'oker' })));
+  });
+
+  it('jumps again when the open map gets the same stamp requested once more', async () => {
+    mockParams = { stampId: 'herzweg', mapRequest: '1' };
+    const view = await render(<MapScreen />);
+    expect(mockAnimateToRegion).toHaveBeenCalledTimes(1);
+    await view.rerender(<MapScreen />);
+    expect(mockAnimateToRegion).toHaveBeenCalledTimes(1);
+    mockParams = { stampId: 'herzweg', mapRequest: '2' };
+    await view.rerender(<MapScreen />);
+    expect(mockAnimateToRegion).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens the collapsed selection again for the same parking spot', async () => {
+    mockParams = { parkingId: 'mill', mapRequest: '1' };
+    const view = await render(<MapScreen />);
+    const later = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    await act(async () => mockRegionChange!({ latitude: 51.5, longitude: 10.1, latitudeDelta: 0.05, longitudeDelta: 0.05 }));
+    later.mockRestore();
+    expect(await screen.findByLabelText(/Auswahl erweitern$/)).toBeTruthy();
+    mockParams = { parkingId: 'mill', mapRequest: '2' };
+    await view.rerender(<MapScreen />);
+    expect(screen.queryByLabelText(/Auswahl erweitern$/)).toBeNull();
+    expect(screen.getByLabelText(/Details öffnen$/)).toBeTruthy();
+  });
+
+  it('answers zooming and locating with a light vibration', async () => {
+    mockParams = {};
+    await render(<MapScreen />);
+    for (const label of ['Karte vergrößern', 'Karte verkleinern', 'Standort freigeben und anzeigen']) {
+      mockHaptic.mockClear();
+      await fireEvent.press(screen.getByLabelText(label));
+      expect(mockHaptic.mock.calls).toEqual([['mapControl']]);
+    }
   });
 
   it('does not load details for a stamp that is already on the map', async () => {

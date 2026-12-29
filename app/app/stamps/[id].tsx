@@ -1,5 +1,7 @@
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { useOfflineStampResolver } from '@/lib/offline-stamp-images';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
+import { useOpenTab } from '@/hooks/use-open-tab';
 import { useCarouselEdge } from '@/hooks/use-carousel-edge';
 import { publishStampingSuccess } from '@/lib/stamping-feedback';
 import { useVisitReveal, VisitFlightLayer, VisitHighlight } from '@/components/visit-reveal';
@@ -389,6 +391,7 @@ function StampDetailContent() {
   const colors = useTheme();
   const styles = useStyles();
   const router = useRouter();
+  const openTab = useOpenTab();
   const params = useLocalSearchParams<{
     id?: string | string[];
   }>();
@@ -705,11 +708,11 @@ function StampDetailContent() {
     }
 
     handleAttemptNavigateAway(() => {
-      router.push({
+      openTab({
         pathname: '/(tabs)/map',
-        params: { stampId: detail.stamp.ID },
+        params: { stampId: detail.stamp.ID, mapRequest: String(Date.now()) },
       } as never);
-    });
+    }, { leavesScreen: Platform.OS !== 'web' });
   }
 
   async function refreshAfterVisitMutation() {
@@ -1827,7 +1830,11 @@ function StampDetailContent() {
 
   const disableLeaveGuard = usePreventRemove(hasUnsavedChanges || isSavingNote, ({ repeat }) => {
     if (isSavingNote) return;
-    showLeaveDialog(repeat, () => {
+    showLeaveDialog(() => {
+      // A page below may still keep this one open. The guard then works again for the next note.
+      setNoteDraft(persistedNote);
+      repeat();
+    }, () => {
       void (async () => {
         if (await handleSaveNote()) repeat();
       })();
@@ -1848,6 +1855,7 @@ function StampDetailContent() {
       showLeaveDialog(
         () => {
           if (options?.leavesScreen) {
+            setNoteDraft(persistedNote);
             disableLeaveGuard();
           }
           action();
@@ -1867,7 +1875,7 @@ function StampDetailContent() {
         }
       );
     },
-    [disableLeaveGuard, handleSaveNote, hasUnsavedChanges, isSavingNote, showLeaveDialog]
+    [disableLeaveGuard, handleSaveNote, hasUnsavedChanges, isSavingNote, persistedNote, showLeaveDialog]
   );
 
   const handleBack = useCallback(() => {
@@ -2024,7 +2032,7 @@ function StampDetailContent() {
                 {isGuest ? null : (
                   <ConfirmPulse value={visited} style={[styles.statusPill, visited ? styles.statusPillVisited : styles.statusPillOpen]}>
                     <IconSwap
-                      color={visited ? colors.app.primary : colors.ink('#7a6a4a')}
+                      color={visited ? colors.app.primary : colors.app.warning}
                       name={visited ? 'check' : 'x'}
                       size={11}
                     />
@@ -2225,7 +2233,7 @@ function StampDetailContent() {
                                 {formatElevationSummary(parking.elevationGainMeters, parking.elevationLossMeters)}
                               </Text>
                             </View>
-                            <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} />
+                            <Feather color={colors.ink('#778277')} name="chevron-right" size={18} />
                           </Pressable>
                         ))
                       ) : (
@@ -2277,7 +2285,7 @@ function StampDetailContent() {
                                 {formatElevationSummary(neighbor.elevationGainMeters, neighbor.elevationLossMeters)}
                               </Text>
                             </View>
-                            <Feather color={colors.ink('#8b957f')} name="chevron-right" size={18} />
+                            <Feather color={colors.ink('#778277')} name="chevron-right" size={18} />
                           </Pressable>
                         ))
                       ) : (
@@ -2357,7 +2365,7 @@ function StampDetailContent() {
                                         ? formatEditableVisitDate(visitDrafts[visit.ID])
                                         : 'Zeit wählen'}
                                     </Text>
-                                    <Feather color={colors.ink('#637062')} name="calendar" size={16} />
+                                    <Feather color={colors.app.textMuted} name="calendar" size={16} />
                                   </Pressable>
                                   <Pressable
                                     disabled={busyVisitId === visit.ID || !canPerformWrites || visit.pendingSync}
@@ -2810,7 +2818,7 @@ function StampDetailContent() {
             </Pressable>
             {showNearbyCarouselPill ? (
               <View style={styles.carouselNearbyPill}>
-                <Feather color="#2f7dd7" name="map-pin" size={12} />
+                <Feather color={colors.buddy.routeOrder} name="map-pin" size={12} />
                 <Text style={styles.carouselNearbyPillLabel}>Stempel in der Nähe</Text>
               </View>
             ) : null}
@@ -2824,6 +2832,7 @@ function StampDetailContent() {
       {pickerState && Platform.OS === 'ios' ? (
         <Modal animationType="slide" transparent visible>
           <View style={styles.modalScrim}>
+            <DialogBackdrop />
             <View style={styles.modalCard}>
               <Text style={styles.modalTitle}>Besuchszeit wählen</Text>
               <DateTimePicker
@@ -3036,7 +3045,7 @@ const useStyles = themedStyles((colors) => ({
     fontWeight: '700',
   },
   heroCaptionLink: {
-    color: colors.ink('#2f7dd7'),
+    color: colors.ink('#2666b0'),
     textDecorationLine: 'underline',
   },
   body: {
@@ -3146,7 +3155,7 @@ const useStyles = themedStyles((colors) => ({
     color: colors.app.primary,
   },
   rowBadgeLabelParking: {
-    color: colors.ink('#2f7dd7'),
+    color: colors.ink('#2666b0'),
     fontWeight: '700',
   },
   rowBody: {
@@ -3480,7 +3489,7 @@ const useStyles = themedStyles((colors) => ({
     gap: 6,
   },
   carouselNearbyPillLabel: {
-    color: '#2f7dd7',
+    color: colors.buddy.routeOrder,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -3543,11 +3552,11 @@ const useStyles = themedStyles((colors) => ({
   },
   modalScrim: {
     flex: 1,
-    backgroundColor: 'rgba(20, 30, 20, 0.26)',
     justifyContent: 'flex-end',
   },
   modalCard: {
-    backgroundColor: colors.app.discoverySurface,
+    ...dialogSurface(colors, colors.app.discoverySurface),
+    borderBottomWidth: 0,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,

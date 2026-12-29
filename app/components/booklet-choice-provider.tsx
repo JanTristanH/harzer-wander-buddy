@@ -5,6 +5,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { PageButton } from '@/components/page-shell';
 import { StampingSuccessToast } from '@/components/stamping-success-toast';
 import { Fonts, Layout } from '@/constants/theme';
@@ -118,6 +119,7 @@ export function BookletChoiceSheet({ booklets, stamps, onCancel, onConfirm }: {
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
       <View style={styles.overlay}>
+        <DialogBackdrop />
         <Pressable accessible={false} onPress={onCancel} style={StyleSheet.absoluteFill} />
         <View accessibilityViewIsModal style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
           <Text accessibilityRole="header" style={styles.title}>In welche Hefte?</Text>
@@ -156,10 +158,10 @@ export function BookletChoiceSheet({ booklets, stamps, onCancel, onConfirm }: {
 }
 
 const useStyles = themedStyles((colors) => ({
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(46, 58, 46, 0.35)' },
+  overlay: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     width: '100%', maxWidth: 560, maxHeight: '85%', alignSelf: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 22,
-    borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: colors.buddy.gradient[0],
+    borderTopLeftRadius: 24, borderTopRightRadius: 24, ...dialogSurface(colors, colors.buddy.gradient[0]), borderBottomWidth: 0,
   },
   title: { color: colors.buddy.titleText, fontFamily: Fonts.serif, fontSize: 24, lineHeight: 30 },
   scroll: { flexGrow: 0 },

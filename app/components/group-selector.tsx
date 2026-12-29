@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { DialogBackdrop, dialogSurface } from '@/components/ui/dialog-backdrop';
 import { useControlGlass } from '@/components/control-glass';
 import { ConfirmPulse, IconSwap } from '@/components/ui/feedback';
 import { FriendAvatar } from '@/components/friends-list';
@@ -90,10 +91,11 @@ export function GroupSelector({ testID = 'group-selector-button', glassBackgroun
         transparent
         visible={isVisible}>
         <View style={styles.modalOverlay} testID="group-selector-modal">
+        <DialogBackdrop />
           <Pressable
             accessibilityLabel="Gruppenauswahl schließen"
             onPress={closeSelector}
-            style={styles.modalBackdrop}
+            style={StyleSheet.absoluteFill}
             testID="group-selector-backdrop"
           />
           <View
@@ -261,13 +263,9 @@ const useStyles = themedStyles((colors) => ({
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
-  modalBackdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(30, 42, 30, 0.42)',
-  },
   modalCard: {
     alignSelf: 'center',
-    backgroundColor: colors.app.surface,
+    ...dialogSurface(colors),
     borderRadius: 22,
     maxHeight: '82%',
     maxWidth: 520,
@@ -298,7 +296,7 @@ const useStyles = themedStyles((colors) => ({
     lineHeight: 26,
   },
   modalDescription: {
-    color: colors.ink('#667466'),
+    color: colors.app.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 13,
     lineHeight: 18,
@@ -317,13 +315,13 @@ const useStyles = themedStyles((colors) => ({
     paddingVertical: 28,
   },
   statusText: {
-    color: colors.ink('#667466'),
+    color: colors.app.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 13,
     lineHeight: 18,
   },
   emptyText: {
-    color: colors.ink('#667466'),
+    color: colors.app.textMuted,
     fontFamily: Fonts.sans,
     fontSize: 14,
     lineHeight: 20,
@@ -379,7 +377,7 @@ const useStyles = themedStyles((colors) => ({
   },
   checkbox: {
     alignItems: 'center',
-    borderColor: colors.line('#96a296'),
+    borderColor: colors.buddy.inputBorderStrong,
     borderRadius: 7,
     borderWidth: 1.5,
     height: 24,

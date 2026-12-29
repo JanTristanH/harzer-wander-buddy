@@ -52,6 +52,7 @@
       "./plugins/with-android-maps-legacy-renderer",
       "./plugins/with-android-navigation-bar-theme",
       "./plugins/with-android-size-optimization",
+      "./plugins/with-ios-size-optimization",
       "./plugins/with-android-camera-photos-only",
       ["expo-router", { "asyncRoutes": { "web": false } }],
       "expo-apple-authentication",
