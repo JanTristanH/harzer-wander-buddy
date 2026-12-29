@@ -1,14 +1,20 @@
 """Render the App Store creative assets (product page header, search results) on macOS."""
 
 import io
+import json
 import math
+import re
 from functools import cache
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageCms, ImageDraw, ImageFilter, ImageFont
 
 HERE = Path(__file__).resolve().parent
-BUDDY = HERE.parents[2] / "app/assets/images/buddy"
+APP = HERE.parents[2] / "app"
+BUDDY = APP / "assets/images/buddy"
+MARKER = json.loads((APP / "lib/map-marker-style.json").read_text())
+MARKER_SVG = (APP / "assets/images/map/marker.svg").read_text()
+ARIAL = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
 FONT = "/System/Library/Fonts/Supplemental/Georgia Bold.ttf"
 SS = 2  # Vector shapes are drawn at twice the size and scaled down.
 
@@ -18,9 +24,8 @@ SEARCH = (3840, 2560)
 HEADER_SAFE = (1097, 493, 1097 + 1646, 493 + 661)
 SEARCH_SAFE = (836, 765, 836 + 2168, 765 + 1030)
 
-CREAM, DARK, GREEN = "#f4efe4", "#183d2b", "#2e6b4b"
+DARK, GREEN = "#183d2b", "#2e6b4b"
 HILLS = ["#dfe9cc", "#a9c797", "#659b74", GREEN, DARK]
-YELLOW, BROWN, CORAL, BLUE = "#ffc23c", "#5a3216", "#f2603f", "#2666b0"
 
 
 # --- shapes -----------------------------------------------------------------
@@ -46,7 +51,7 @@ class Pen:
         points = [(x * SS, y * SS) for x, y in points]
         self.draw.line(points, fill, round(width * SS), joint="curve")
         r = width * SS / 2
-        for x, y in (points[0], points[-1]):
+        for x, y in points:  # Round ends, and no hairline gaps at the joints.
             self.draw.ellipse((x - r, y - r, x + r, y + r), fill)
 
     def done(self):
@@ -105,39 +110,109 @@ def spruce(pen, x, base, height, color):
         pen.polygon([(x - half, y), (x + half, y), (x, y - height * 0.5)], color)
 
 
-def check(pen, x, y, r, fill):
-    pen.stroke(
-        [(x - r * 0.45, y + r * 0.02), (x - r * 0.1, y + r * 0.36)], r * 0.24, fill
-    )
-    pen.stroke(
-        [(x - r * 0.1, y + r * 0.36), (x + r * 0.48, y - r * 0.34)], r * 0.24, fill
-    )
+# --- the app's map markers --------------------------------------------------
 
 
-def pin(pen, x, y, size, kind="visited", label=""):
-    """Map pin whose tip is at (x, y). `size` is its total height."""
-    r = size * 0.36
-    cy = y - size + r
-    fill = {"visited": YELLOW, "open": CORAL, "stop": GREEN, "parking": BLUE}[kind]
-    pen.disc(x, y, r * 0.55, "#1f4a35", r * 0.17)
-    for grow, color in ((size * 0.05, "#fffdf6"), (0, fill)):
-        R = r + grow
-        pen.disc(x, cy, R, color)
-        pen.polygon(
-            [
-                (x - R * 0.86, cy + R * 0.5),
-                (x + R * 0.86, cy + R * 0.5),
-                (x, y + grow * 1.3),
-            ],
-            color,
-        )
-    if kind == "visited":
-        check(pen, x, cy, r * 0.95, BROWN)
-    elif kind == "open":
-        pen.disc(x, cy, r * 0.42, "#fffdf6")
-    else:
-        font = ImageFont.truetype(FONT, round(r * 1.25 * SS))
-        pen.draw.text((x * SS, cy * SS), label, "#fffdf6", font, anchor="mm")
+def svg_number(name):
+    return float(re.search(rf'{name}="([\d.]+)"', MARKER_SVG)[1])
+
+
+def pin_outline():
+    """Points of the app's `pinPath` (M, absolute C curves, Z) and its corners."""
+    path = MARKER["pinPath"]
+    if not re.fullmatch(r"M[\d.\s-]+(C[\d.\s-]+)+Z", path):
+        raise ValueError("pinPath uses commands this script does not know")
+    numbers = [float(n) for n in re.findall(r"-?[\d.]+", path)]
+    nodes = list(zip(numbers[::2], numbers[1::2]))
+    points = [nodes[0]]
+    for i in range(0, len(nodes) - 1, 3):
+        a, b, c, d = nodes[i : i + 4]
+        for k in range(1, 61):
+            t = k / 60
+            u = 1 - t
+            points.append(
+                tuple(
+                    u**3 * p + 3 * u * u * t * q + 3 * u * t * t * r + t**3 * s
+                    for p, q, r, s in zip(a, b, c, d)
+                )
+            )
+    return points
+
+
+def label_style(label):
+    """Same rule as resolveMapMarkerLabelStyle in app/lib/map-marker-style.js."""
+    units = sum(
+        1 if c in "MW@%" else 0.75 if "A" <= c <= "Z" else 0.56 for c in label
+    )
+    size = min(MARKER["fontSize"], (MARKER["badgeWidth"] - 6) / units)
+    width = min(MARKER["badgeWidth"], math.ceil(units * size + 9))
+    return size, max(MARKER["badgeHeight"], width)
+
+
+def marker_tile(kind, label, scale, pad=8):
+    """The app's marker as RGBA, `scale` pixels per SVG unit, `pad` units around."""
+    fine = scale * 4
+    w, h = MARKER["width"] + 2 * pad, MARKER["height"] + 2 * pad
+    image = Image.new("RGBA", (round(w * fine), round(h * fine)), "#ffffff00")
+    draw = ImageDraw.Draw(image)
+
+    def at(x, y):
+        return ((x + pad) * fine, (y + pad) * fine)
+
+    outline = pin_outline()
+    stroke = svg_number("stroke-width")
+    draw.polygon([at(*p) for p in outline], MARKER["colors"][kind])
+    draw.line([at(*p) for p in outline], "white", round(stroke * fine), joint="curve")
+    r = stroke * fine / 2
+    for x, y in (at(*p) for p in outline):  # No hairline gaps at the joints.
+        draw.ellipse((x - r, y - r, x + r, y + r), "white")
+    # SVG mitres the tip, the joint above is round.
+    x, y = max(outline, key=lambda p: p[1])
+    e = stroke / 2
+    draw.polygon(
+        [at(x, y), at(x - e * 0.707, y + e * 0.707), at(x, y + e * 1.414)]
+        + [at(x + e * 0.707, y + e * 0.707)],
+        "white",
+    )
+    size, width = label_style(label)
+    middle, height = MARKER["width"] / 2, MARKER["badgeHeight"]
+    top = MARKER["badgeY"] - height / 2
+    draw.rounded_rectangle(
+        (*at(middle - width / 2, top), *at(middle + width / 2, top + height)),
+        height / 2 * fine,
+        "white",
+    )
+    # The app's PNG generator centres the digits: half the cap height of Arial Bold.
+    font = ImageFont.truetype(ARIAL, round(size * fine))
+    baseline = MARKER["labelY"] + 0.716 / 2 * size
+    draw.text(at(middle, baseline), label, MARKER["textColor"], font, anchor="ms")
+
+    small = (round(w * scale), round(h * scale))
+    image = image.resize(small, Image.Resampling.LANCZOS)
+    shadow = Image.new("L", small)
+    shadow.paste(image.getchannel("A"), (0, round(svg_number("dy") * scale)))
+    blur = svg_number("stdDeviation") * scale
+    opacity = svg_number("flood-opacity")
+    shadow = shadow.filter(ImageFilter.GaussianBlur(blur)).point(lambda v: v * opacity)
+    color = re.search(r'flood-color="(#\w+)"', MARKER_SVG)[1]
+    tile = Image.new("RGBA", small, color)
+    tile.putalpha(shadow)
+    tile.alpha_composite(image)
+    return tile
+
+
+def marker(canvas, x, y, height, kind, label):
+    """Place a marker with its tip at (x, y). Returns the box of the pin."""
+    pad = 8
+    outline = pin_outline()
+    xs, ys = [p[0] for p in outline], [p[1] for p in outline]
+    scale = height / (max(ys) - min(ys))
+    tile = marker_tile(kind, label, scale, pad)
+    left = round(x - (MARKER["width"] / 2 + pad) * scale)
+    top = round(y - (max(ys) + pad) * scale)
+    canvas.paste(tile, (left, top), tile)
+    half = (max(xs) - min(xs)) / 2 * scale
+    return (x - half, y - height, x + half, y)
 
 
 # --- backgrounds ------------------------------------------------------------
@@ -290,10 +365,10 @@ def inside(box, safe, what):
         raise ValueError(f"{what} {box} leaves the safe area {safe}")
 
 
-# --- the four assets --------------------------------------------------------
+# --- the two assets --------------------------------------------------------
 
 
-def header_a():
+def header():
     """Panorama without text: Buddy waves from a ridge, stamps along the trail."""
     pen = Pen(sky(HEADER))
     pen.disc(1920, 760, 520, "#fae7bd")
@@ -317,44 +392,17 @@ def header_a():
     dashed(pen, trail, 15, "#f6efdc", 44, 36)
     hill(pen, lines[4], HILLS[4])
     forest(pen, lines[4], HILLS[4], 118, 230, 1, (900, 2950))
-    pins = [(1300, 1138, 250, "visited"), (2520, 1138, 250, "open")]
-    for x, y, size, kind in pins:
-        pin(pen, x, y, size, kind)
-        inside((x - size / 2, y - size * 1.05, x + size / 2, y), HEADER_SAFE, "pin")
     canvas = pen.done()
+    for x, y, kind, label in [
+        (1300, 1138, "visited-stamp", "22"),
+        (2520, 1138, "open-stamp", "23"),
+    ]:
+        inside(marker(canvas, x, y, 300, kind, label), HEADER_SAFE, "marker")
     inside(buddy(canvas, "welcome.png", 1920, 1150, 648), HEADER_SAFE, "Buddy")
     return canvas
 
 
-def header_b():
-    """Dark relief map with a claim."""
-    canvas = relief(
-        HEADER,
-        ["#143525", "#183d2b", "#1e4a34", "#25583f", "#2e6b4b", "#3a7d59"],
-        [(300, 250, 520, 1), (3500, 1350, 620, 1), (3300, 150, 430, 0.8)]
-        + [(700, 1500, 460, 0.85), (1950, 820, 500, 0.32)],
-    )
-    pen = Pen(canvas)
-    route = curve(
-        [(-60, 1180), (420, 1000), (830, 1290), (1500, 1400), (2300, 1330)]
-        + [(2960, 1180), (3330, 860), (3900, 700)]
-    )
-    dashed(pen, route, 16, YELLOW, 46, 38)
-    for x, y, size, kind in [
-        (420, 1000, 230, "visited"),
-        (830, 1290, 230, "visited"),
-        (2960, 1180, 230, "open"),
-    ]:
-        pin(pen, x, y, size, kind)
-    canvas = pen.done()
-    box = buddy(canvas, "map-poster.png", 1390, 1134, 620, halo=16)
-    inside(box, HEADER_SAFE, "Buddy")
-    text = [("Sammle", CREAM), ("Stempel", CREAM), ("im Harz.", "#ffd978")]
-    inside(headline(canvas, text, 1800, 822, 200, 1.08), HEADER_SAFE, "headline")
-    return canvas
-
-
-def search_a():
+def search():
     """Light map full of stamp pins. Says what the app is for."""
     canvas = relief(
         SEARCH,
@@ -381,17 +429,17 @@ def search_a():
         closed=True,
     )
     dashed(pen, route, 22, GREEN, 60, 48)
-    for x, y, kind in [
-        (690, 640, "visited"),
-        (1990, 600, "visited"),
-        (3260, 850, "open"),
-        (3330, 1500, "visited"),
-        (2060, 2200, "open"),
-        (1240, 2230, "visited"),
-        (500, 1300, "open"),
-    ]:
-        pin(pen, x, y, 330, kind)
     canvas = pen.done()
+    for x, y, kind, label in [
+        (690, 640, "visited-stamp", "76"),
+        (1990, 600, "visited-stamp", "77"),
+        (3260, 850, "open-stamp", "80"),
+        (3330, 1500, "visited-stamp", "78"),
+        (2060, 2200, "open-stamp", "81"),
+        (1240, 2230, "visited-stamp", "79"),
+        (500, 1300, "open-stamp", "82"),
+    ]:
+        marker(canvas, x, y, 420, kind, label)
     box = buddy(canvas, "map-poster.png", 2690, 1690, 800, halo=20)
     inside(box, SEARCH_SAFE, "Buddy")
     text = [("Finde", DARK), ("Stempelstellen", DARK), ("im Harz.", GREEN)]
@@ -399,51 +447,9 @@ def search_a():
     return canvas
 
 
-def search_b():
-    """Harz panorama with a planned round trip: car park, stops 1 to 3, back."""
-    pen = Pen(sky(SEARCH))
-    pen.disc(2640, 1000, 470, "#fae7bd")
-    pen.disc(2640, 1000, 350, "#ffd978")
-    lines = [
-        ridge(0, 1010, 90, 0.2),
-        ridge(1, 1500, 70, 2.0),
-        ridge(2, 1640, 50, 0.6),
-        lambda x: 1730 + 40 * math.sin(x / 520 + 0.6),
-        lambda x: 2440 + 40 * math.sin(x / 400),
-    ]
-    for n, line in enumerate(lines[:4]):
-        hill(pen, line, ["#e9efda", "#a9c797", "#659b74", GREEN][n])
-        if n == 2:
-            forest(pen, line, HILLS[2], 92, 170, 3)
-    loop = curve(
-        [(1000, 1960), (1500, 1860), (2100, 1840), (2700, 1870), (3080, 1990)]
-        + [(2800, 2190), (2150, 2270), (1450, 2260), (980, 2140)],
-        closed=True,
-    )
-    pen.stroke(loop, 46, "#3f8260")
-    dashed(pen, loop, 22, "#f6efdc", 60, 46)
-    hill(pen, lines[4], DARK)
-    forest(pen, lines[4], DARK, 150, 320, 4, (900, 2950))
-    for x, y, kind, label in [
-        (3080, 1990, "stop", "2"),
-        (1500, 1860, "stop", "1"),
-        (2150, 2270, "stop", "3"),
-        (1000, 2100, "parking", "P"),
-    ]:
-        pin(pen, x, y, 330, kind, label)
-    canvas = pen.done()
-    box = buddy(canvas, "welcome.png", 2605, 1788, 770)
-    inside(box, SEARCH_SAFE, "Buddy")
-    text = [("Plane deine", DARK), ("Stempelrunde", DARK), ("im Harz.", GREEN)]
-    inside(headline(canvas, text, 845, 1085, 182, 1.24), SEARCH_SAFE, "headline")
-    return canvas
-
-
 ASSETS = {
-    "kopfzeile-a-panorama": header_a,
-    "kopfzeile-b-reliefkarte": header_b,
-    "suchergebnis-a-karte": search_a,
-    "suchergebnis-b-rundtour": search_b,
+    "kopfzeile-a-panorama": header,
+    "suchergebnis-a-karte": search,
 }
 
 

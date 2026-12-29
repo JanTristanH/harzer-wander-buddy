@@ -230,18 +230,22 @@ def main():
             ]
         render.save(sheet(rows, name), OUT / f"{name}.png")
 
-    keys = list(assets)
+    header, search = assets.values()
     rows = [
-        [(f"{k} · {assets[k].width} × {assets[k].height}",
-          guide(assets[k], render.HEADER_SAFE, 1400)) for k in keys[:2]],
-        [(label, image) for k in keys[:2] for label, image in (
-            (f"{k} · iPhone hoch", iphone_header(assets[k])),
-            ("iPhone Duo innen, quer", duo_landscape(assets[k]).resize((1147, 724))))],
-        [(f"{k} · {assets[k].width} × {assets[k].height}",
-          guide(assets[k], render.SEARCH_SAFE, 1400)) for k in keys[2:]],
-        [(label, image) for k in keys[2:] for label, image in (
-            (f"{k} · iPhone", search_result(assets[k])),
-            ("dunkel", search_result(assets[k], True)))],
+        [
+            ("Kopfzeile · 3840 × 1646", guide(header, render.HEADER_SAFE, 1400)),
+            ("Suchergebnis · 3840 × 2560", guide(search, render.SEARCH_SAFE, 1400)),
+        ],
+        [
+            ("Kopfzeile · iPhone hoch", iphone_header(header)),
+            ("iPhone hoch, dunkel", iphone_header(header, True)),
+            ("Suchergebnis · iPhone", search_result(search)),
+            ("iPhone, dunkel", search_result(search, True)),
+        ],
+        [
+            ("Kopfzeile · iPhone Duo innen, quer", duo_landscape(header)),
+            ("Kopfzeile · iPhone Duo außen", duo_portrait(header)),
+        ],
     ]
     render.save(sheet(rows, "App Store · Kreativ-Inhalte · Übersicht"), HERE / "uebersicht.png")
 

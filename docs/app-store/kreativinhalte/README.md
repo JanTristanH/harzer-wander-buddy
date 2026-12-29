@@ -1,13 +1,20 @@
 # Kreativ-Inhalte für den App Store
 
-Bilder für die Kopfzeile der Produktseite und für die Suchergebnisse ab iOS 27 und iPadOS 27. Je Platzierung gibt es zwei Entwürfe. Alle Zuschnitte zeigt die [Übersicht](uebersicht.png), einzeln liegen sie unter [vorschau](vorschau/).
+Bilder für die Kopfzeile der Produktseite und für die Suchergebnisse ab iOS 27 und iPadOS 27. Die Zuschnitte zeigt die [Übersicht](uebersicht.png), einzeln liegen sie unter [vorschau](vorschau/).
 
-| Platzierung | Entwurf A (Empfehlung) | Entwurf B |
+| Platzierung | Datei | Inhalt |
 | --- | --- | --- |
-| Kopfzeile, 3840 × 1646 | [Panorama](kopfzeile-a-panorama.png) ohne Text | [Reliefkarte](kopfzeile-b-reliefkarte.png), „Sammle Stempel im Harz.“ |
-| Suchergebnis, 3840 × 2560 | [Karte](suchergebnis-a-karte.png), „Finde Stempelstellen im Harz.“ | [Rundtour](suchergebnis-b-rundtour.png), „Plane deine Stempelrunde im Harz.“ |
+| Kopfzeile, 3840 × 1646 | [kopfzeile-a-panorama.png](kopfzeile-a-panorama.png) | Buddy vor Harz-Hügeln, ohne Text |
+| Suchergebnis, 3840 × 2560 | [suchergebnis-a-karte.png](suchergebnis-a-karte.png) | Karte mit Stempelstellen, „Finde Stempelstellen im Harz.“ |
 
-In App Store Connect gehören nur diese vier Dateien, nicht die Vorschauen. Landschaft, Karte und Pins sind frei gezeichnet und zeigen keine echten Orte.
+In App Store Connect gehören nur diese zwei Dateien, nicht die Vorschauen. Landschaft und Karte sind frei gezeichnet. Die Nummern gibt es wirklich, ihre Lage im Bild ist erfunden.
+
+## Marker
+
+Die Marker sind die Stempel-Marker der App. [render.py](render.py) liest Form, Farben, Rand, Schatten und Nummernfeld aus [map-marker-style.json](../../../app/lib/map-marker-style.json) und [marker.svg](../../../app/assets/images/map/marker.svg) und zeichnet sie in Zielgröße. Ändert sich der Marker in der App, die Bilder neu erzeugen.
+
+- Grün `#2e6b4b` (`visited-stamp`): besucht
+- Braun `#aa806b` (`open-stamp`): noch nicht besucht
 
 ## Vorgaben von Apple
 
@@ -38,4 +45,4 @@ python3.13 -m venv /tmp/hwb-listing
 /tmp/hwb-listing/bin/python docs/app-store/kreativinhalte/vorschau.py
 ```
 
-[render.py](render.py) schreibt die vier Bilder und bricht ab, wenn Buddy oder Text den sicheren Bereich verlassen. Buddy stammt aus [app/assets/images/buddy](../../../app/assets/images/buddy/) und wird ohne seinen kleinen Hintergrund eingesetzt. [vorschau.py](vorschau.py) baut daraus Zuschnitte und Übersicht.
+[render.py](render.py) schreibt die zwei Bilder und bricht ab, wenn Buddy, Text oder die Marker der Kopfzeile den sicheren Bereich verlassen. Buddy stammt aus [app/assets/images/buddy](../../../app/assets/images/buddy/) und wird ohne seinen kleinen Hintergrund eingesetzt. [vorschau.py](vorschau.py) baut daraus Zuschnitte und Übersicht.
