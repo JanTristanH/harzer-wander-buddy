@@ -27,7 +27,7 @@ export const DarkInk = {
   '#824616': amber, '#b56928': amber,
   '#2f7dd7': blue, '#3a4f84': blue,
   '#4c3769': purple, '#5b3285': purple, '#5f5469': purple, '#695479': purple, '#7851a9': purple,
-  '#a4b5a0': '#5d6b5f', '#c7d2c3': '#46524a',
+  '#a4b5a0': '#5d6b5f',
   '#11100d': text, '#183d2b': text, '#20291f': text, '#21382b': text, '#244c36': text, '#263127': text,
   '#2f3f2f': text, '#354535': soft, '#365444': soft, '#36503c': soft, '#374337': soft, '#3d4a3d': soft,
   '#496850': muted, '#4a574a': muted, '#4d5d4d': muted, '#4d604f': muted, '#4f5a49': muted, '#525c55': muted, '#526452': muted,

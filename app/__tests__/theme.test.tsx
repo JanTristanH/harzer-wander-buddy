@@ -94,8 +94,8 @@ test('the nearby hint in the photo viewer is readable', () => {
 });
 
 test('every dark counterpart of a text color is readable on cards or on action buttons', () => {
-  // Light tracks and hands of the time dial, not text.
-  const drawings = ['#a4b5a0', '#c7d2c3'];
+  // Tick marks of the time dial, not text.
+  const drawings = ['#a4b5a0'];
   const card = rgb(DarkFill['#ffffff']);
   const action = rgb(DarkFill['#2e6b4b']);
   const unreadable = Object.entries(DarkInk).filter(([light, dark]) => !drawings.includes(light)
