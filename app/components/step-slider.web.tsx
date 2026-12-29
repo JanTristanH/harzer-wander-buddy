@@ -19,7 +19,7 @@ export function StepSlider({ label, value, values, format, onChange, testID }: S
   const last = values.length - 1;
   const index = nearestStepIndex(values, value);
   const input = useRef<HTMLInputElement>(null);
-  const gesture = useRef<{ pointer: number; x: number; moving: boolean } | null>(null);
+  const gesture = useRef<{ pointer: number; x: number; y: number; moving: boolean } | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const [focusVisible, setFocusVisible] = useState(false);
   const position = drag ?? index / last;
@@ -54,7 +54,7 @@ export function StepSlider({ label, value, values, format, onChange, testID }: S
           input.current?.focus({ preventScroll: true });
           setFocusVisible(false);
           const moving = event.pointerType === 'mouse';
-          gesture.current = { pointer: event.pointerId, x: event.clientX, moving };
+          gesture.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, moving };
           if (moving) setDrag(moveTo(event));
         }}
         onPointerMove={(event) => {
@@ -65,9 +65,10 @@ export function StepSlider({ label, value, values, format, onChange, testID }: S
           setDrag(moveTo(event));
         }}
         onPointerUp={(event) => {
-          if (gesture.current?.pointer !== event.pointerId) return;
-          // A tap jumps to its place.
-          if (!gesture.current.moving) moveTo(event);
+          const current = gesture.current;
+          if (current?.pointer !== event.pointerId) return;
+          // A tap jumps to its place; a vertical swipe on a page without scrolling does not.
+          if (!current.moving && Math.abs(event.clientY - current.y) <= 10) moveTo(event);
           stop();
         }}
         onPointerCancel={stop}
