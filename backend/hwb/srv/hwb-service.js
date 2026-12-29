@@ -18,7 +18,7 @@ const { default: fetch } = require('node-fetch');
 const routingManager = require('./routingManager');
 const { buildCurrentValidityFilter } = require('./current-validity-filter');
 const tourAutomation = require('./tour-automation');
-const { createTourPreview } = require('./tour-preview');
+const { createTourPreview, parseRouteCoordinates } = require('./tour-preview');
 const { isDriveTravelMode, sumTourElevation, isTourElevationIncomplete } = require('./tour-elevation');
 const { routePreviewVersion, tileJsonUrl } = require('./tour-preview-map');
 const { compactPositionString, compactCoordinatesResult } = require('./route-geometry');
@@ -744,6 +744,16 @@ async function prepareCreatedTour(req) {
   });
 }
 
+// Tours without a preview are read again with every list, but their reason is logged only once.
+const loggedPreviewProblems = new Set();
+function logPreviewProblemOnce(tour, reason) {
+  const key = `${tour.ID}:${routePreviewVersion(tour.idListTravelTimes)}`;
+  if (loggedPreviewProblems.has(key)) return;
+  if (loggedPreviewProblems.size >= 1000) loggedPreviewProblems.clear();
+  loggedPreviewProblems.add(key);
+  console.error(`Tour ${tour.ID} has no preview: ${reason}`);
+}
+
 async function ensureTourPreviews(db, tours) {
   const list = tours || [];
   // The map image is identified by its route: GET /tour-preview/<ID>.webp?v=<version>
@@ -754,19 +764,26 @@ async function ensureTourPreviews(db, tours) {
     tour.previewImageVersion = mapPreviews ? routePreviewVersion(tour.idListTravelTimes) : null;
   }
   const missingSvg = list.filter(tour => !tour.previewSvg && tour.idListTravelTimes);
+  if (!missingSvg.length) return;
   const ids = [...new Set(missingSvg.flatMap(tour => tour.idListTravelTimes.split(';').filter(Boolean)))];
-  if (!ids.length) return;
-  const edges = await SELECT.from(db.TravelTimes).columns('ID', 'positionString').where({ ID: { in: ids } });
+  const edges = ids.length
+    ? await SELECT.from(db.TravelTimes).columns('ID', 'positionString').where({ ID: { in: ids } }) : [];
   const byId = new Map(edges.map(edge => [edge.ID, edge]));
   for (const tour of missingSvg) {
     const route = tour.idListTravelTimes.split(';').filter(Boolean).map(id => byId.get(id));
+    // Without any geometry there is no map image either, so do not offer its URL to clients.
+    if (parseRouteCoordinates(route.filter(Boolean)).length < 2) {
+      if ('previewImageVersion' in tour) tour.previewImageVersion = null;
+      logPreviewProblemOnce(tour, `its ${route.length} route segments have no coordinates.`);
+      continue;
+    }
     // Never store the picture of a shortened route.
     if (route.includes(undefined)) {
-      console.error(`Tour ${tour.ID} has no preview: stored route segments are missing.`);
+      logPreviewProblemOnce(tour, `${route.filter(edge => !edge).length} of ${route.length} stored route segments are missing.`);
       continue;
     }
     tour.previewSvg = createTourPreview(route);
-    if (tour.previewSvg) await UPDATE(db.Tours).set({ previewSvg: tour.previewSvg }).where({ ID: tour.ID });
+    await UPDATE(db.Tours).set({ previewSvg: tour.previewSvg }).where({ ID: tour.ID });
   }
 }
 

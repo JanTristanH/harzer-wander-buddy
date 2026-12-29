@@ -175,6 +175,11 @@ function registerImageCache(service) {
       if (sourceBuffer) row[field] = sourceBuffer;
       return result;
     }
+    if (!sourceBuffer.length) {
+      // An empty file is no image. Answer like an attachment without content (204).
+      row[field] = null;
+      return result;
+    }
     let servedBuffer = sourceBuffer;
     let servedMimeType = row.$mediaContentType;
     const shouldTransform = Boolean(

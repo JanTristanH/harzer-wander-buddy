@@ -26,6 +26,7 @@ import { OnImage } from '@/constants/theme';
 import { useMapScheme } from '@/hooks/use-map-scheme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import type { HikingRouteResult, PointOfInterest, Stampbox } from '@/lib/api';
+import { useImageRetry } from '@/lib/image-retry';
 import { geometry } from '@/lib/map-marker-style';
 import { getPreGeneratedMapMarkerFallbackImageSource, getPreGeneratedMapMarkerImageSource } from '@/lib/map-marker-images';
 import { isSpecialStamp } from '@/lib/stamp-catalog';
@@ -180,15 +181,10 @@ export function TourThumbnail({
   size?: number;
 }) {
   const colors = useTheme();
-  // Offline, overloaded or not yet renderable: fall back to the route SVG and retry
-  // the same URL later (switching back remounts the image and loads it again).
-  const [failedImage, setFailedImage] = useState<string | null>(null);
-  useEffect(() => {
-    if (!failedImage) return;
-    const timer = setTimeout(() => setFailedImage(null), 30_000);
-    return () => clearTimeout(timer);
-  }, [failedImage]);
-  if (image && failedImage !== image) {
+  // Offline, overloaded or not renderable: fall back to the route SVG. A changed route has a
+  // new URL and loads at once; the same URL is tried again much later.
+  const { failed, onError, onLoad } = useImageRetry(image);
+  if (image && !failed) {
     return (
       <View
         style={{
@@ -202,7 +198,8 @@ export function TourThumbnail({
             source={{ uri: image }}
             cachePolicy="disk"
             recyclingKey={image}
-            onError={() => setFailedImage(image)}
+            onError={onError}
+            onLoad={onLoad}
             contentFit="cover"
             accessibilityLabel="Kartenvorschau des tatsächlichen Routenverlaufs"
             style={{ width: '100%', height: '100%' }}

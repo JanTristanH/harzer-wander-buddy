@@ -54,6 +54,7 @@ import { GroupSelector } from '@/components/group-selector';
 import { SkeletonBlock } from '@/components/skeleton';
 import { SignInRequiredScreen } from '@/components/auth-locked-state';
 import { NEW_TOUR_DEFAULT_NAME, type HikingRouteResult, type Tour } from '@/lib/api';
+import { resetFailedImages } from '@/lib/image-retry';
 import { markNewTourDraft } from '@/lib/new-tour-drafts';
 import { isStaticWebsite } from '@/lib/static-website';
 import { useAuth, useIdTokenClaims } from '@/lib/auth';
@@ -581,6 +582,7 @@ export default function ToursTabScreen() {
           showMessage('Offline', OFFLINE_REFRESH_MESSAGE);
           return;
         }
+        resetFailedImages();
         await refetch();
       } finally {
         setIsPullRefreshing(false);
