@@ -134,18 +134,16 @@ Quellen: [EAS Submit für Android](https://docs.expo.dev/submit/android/),
 2. **Actions → Native Build → Run workflow**: Branch `main`, Plattform `ios`,
    Profil `production`, **`testflight` einschalten**. Es gelten dieselben Sperren wie bei
    Android, auch die für das Backend, und der Workflow wartet immer auf Build und Upload.
-   Grün heißt: Der Build ist bei App Store Connect angekommen. Ausnahme: Wird der Build in EAS
-   von Hand abgebrochen, kann der Job grün sein, obwohl nichts hochgeladen wurde.
-3. Apple verarbeitet den Build danach noch, meist 5 bis 15 Minuten. Das prüft der Workflow
-   nicht mehr. Anschließend über TestFlight installieren und Anmeldung, Karten und
-   Stempelheft-Scan prüfen.
+   Grün heißt: Apple hat den Build verarbeitet, er ist der externen Gruppe zugewiesen und zur
+   Beta-Prüfung eingereicht.
+3. Über TestFlight installieren und Anmeldung, Karten und Stempelheft-Scan prüfen.
 
-Der Workflow lädt nur zu TestFlight hoch. Er reicht nichts zur App-Prüfung ein, veröffentlicht
-nichts im App Store und lädt keine externen Tester ein. Interne Gruppen mit automatischer
-Verteilung erhalten den Build von selbst. Gibt es in TestFlight noch gar keine Gruppe, legt EAS
-beim Upload die interne Gruppe „Team (Expo)“ mit den Admins des Kontos an und schreibt deren
-E-Mail-Adressen ins öffentliche Actions-Log. Deshalb vor dem ersten Lauf in App Store Connect
-prüfen, dass eine Gruppe vorhanden ist.
+Den Upload übernimmt der EAS-Workflow `app/.eas/workflows/testflight.yml`, weil `eas submit`
+nur interne Gruppen beliefert. Interne Gruppen mit automatischer Verteilung erhalten den Build
+von selbst. Die externe Gruppe **„Extern“** (öffentlicher Link) erhält ihn, sobald Apple ihn in der
+Beta-Prüfung freigegeben hat; ausführlich geprüft wird meist nur der erste Build einer Version.
+Wird die Gruppe in App Store Connect umbenannt, muss der Name auch in dieser Datei geändert werden.
+Zur App-Store-Prüfung reicht der Workflow nichts ein und veröffentlicht dort auch nichts.
 
 **Android und iOS in einem Lauf:** Plattform `all` und **beide** Optionen einschalten. `all` mit nur
 einer Option bricht ab, weil EAS sonst beide Plattformen hochladen würde. Scheitert eine
@@ -158,8 +156,11 @@ prüfen, dieser Weg hat keine der Sperren aus dem Workflow:
 ```bash
 cd app
 npm ci
-npx eas-cli@latest submit --platform ios --profile production --id <BUILD-ID> --non-interactive
+npx eas-cli@latest workflow:run .eas/workflows/testflight.yml -F build_id=<BUILD-ID> --non-interactive --wait
 ```
+
+Liegt der Build schon in TestFlight und nur die Verteilung ist gescheitert, ihn nicht erneut
+hochladen, sondern in App Store Connect unter **TestFlight → Extern → Builds** hinzufügen.
 
 Ist dagegen der Build gescheitert, den Workflow nur für diese Plattform neu starten.
 
@@ -167,7 +168,7 @@ Der App-Store-Connect-API-Schlüssel liegt wie die Signierung bei EAS, die App-I
 `submit.production.ios` in `eas.json`. Weitere GitHub-Secrets sind nicht nötig.
 
 Quellen: [Automatisch einreichen](https://docs.expo.dev/build/automate-submissions/),
-[EAS Submit für iOS](https://docs.expo.dev/submit/ios/),
+[EAS-Job für TestFlight](https://docs.expo.dev/eas/workflows/pre-packaged-jobs/),
 [Ablauf und Exit-Code in der EAS CLI](https://github.com/expo/eas-cli/blob/main/packages/eas-cli/src/build/runBuildAndSubmit.ts).
 
 ### Expo einmalig vorbereiten

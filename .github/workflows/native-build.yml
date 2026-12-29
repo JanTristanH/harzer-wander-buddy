@@ -103,16 +103,29 @@ jobs:
           if [ "$WAIT_FOR_BUILD" = true ]; then
             wait_flag=--wait
           fi
-          submit_flags=()
-          if [ "$PLAY_CLOSED_TEST" = true ] || [ "$TESTFLIGHT" = true ]; then
-            submit_flags=(--auto-submit-with-profile production)
+          build=(eas build --platform "$BUILD_PLATFORM" --profile "$BUILD_PROFILE" --non-interactive "$wait_flag")
+          if [ "$PLAY_CLOSED_TEST" != true ] && [ "$TESTFLIGHT" != true ]; then
+            "${build[@]}"
+            exit
           fi
-          eas build \
-            --platform "$BUILD_PLATFORM" \
-            --profile "$BUILD_PROFILE" \
-            --non-interactive \
-            "$wait_flag" \
-            "${submit_flags[@]}"
+
+          # Upload finished builds even if the other platform failed, but fail the job in the end.
+          result=0
+          builds=$("${build[@]}" --json) || result=1
+          finished_build() {
+            jq -er --arg platform "$1" '.[] | select(.platform == $platform and .status == "FINISHED") | .id' <<< "$builds" \
+              || { echo "::error::No finished $1 build to upload." >&2; return 1; }
+          }
+          if [ "$PLAY_CLOSED_TEST" = true ]; then
+            { id=$(finished_build ANDROID) \
+              && eas submit --platform android --profile production --id "$id" --non-interactive --wait; } || result=1
+          fi
+          if [ "$TESTFLIGHT" = true ]; then
+            # eas submit only reaches internal TestFlight groups; the EAS workflow also serves the external one.
+            { id=$(finished_build IOS) \
+              && eas workflow:run .eas/workflows/testflight.yml -F "build_id=$id" --non-interactive --wait < /dev/null; } || result=1
+          fi
+          exit "$result"
       - name: Build summary
         if: always()
         working-directory: .
@@ -131,9 +144,9 @@ jobs:
             echo '- Build details, logs and installation links are printed by EAS in the Build on EAS step.'
             echo '- Without waiting, success only confirms that EAS accepted the build request.'
             if [ "$TESTFLIGHT" = true ]; then
-              echo '- After a successful TestFlight upload, Apple still processes the build before testers can install it.'
+              echo '- After a successful TestFlight upload, internal testers can install the build; external testers follow after Apple approves it (Beta App Review).'
             fi
             if [ "$BUILD_RESULT" != success ] && { [ "$PLAY_CLOSED_TEST" = true ] || [ "$TESTFLIGHT" = true ]; }; then
-              echo '- If only an upload failed, do not start this workflow again: submit the finished build by its ID (docs/releases.md).'
+              echo '- If only an upload failed, do not start this workflow again: upload the finished build by its ID (docs/releases.md).'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
