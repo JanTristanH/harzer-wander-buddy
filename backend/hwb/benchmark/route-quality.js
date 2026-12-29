@@ -173,6 +173,7 @@ async function run(name, overrides, stampings) {
       excess: measured.some((entry) => entry.excess !== null)
         ? mean(measured.map((entry) => entry.excess).filter((value) => value !== null)) : null,
       walkShare: candidates.length ? mean(measured.map((entry, i) => entry.walking / candidates[i].duration)) : null,
+      stage: attempt.stage ?? 0,
       wider: attempt.stage ? 1 : 0,
       fill: candidates.length ? candidates[0].duration / params.maxDuration : 0,
       valid: candidates.every((route) => route.duration <= params.maxDuration && route.distance <= params.maxDistance
@@ -184,6 +185,8 @@ async function run(name, overrides, stampings) {
   return {
     name,
     firstPerStart: known('first'),
+    routesPerStart: known('count'),
+    stagePerStart: known('stage'),
     medianMs: round(times[Math.floor(times.length / 2)], 1),
     p95Ms: round(times[Math.floor(times.length * 0.95)], 1),
     limited: round(mean(rows.map((row) => Number(row.searchLimited)))),
@@ -218,5 +221,5 @@ async function run(name, overrides, stampings) {
           { maxDuration: hours * 3600, allowDriveInRoute }, visits));
   console.error(`${edges.length} edges, share ${MIN_BUDGET_SHARE}, node ${process.version}`);
   if (process.argv.includes('--json')) console.log(JSON.stringify(table, null, 1));
-  else console.table(table.map(({ firstPerStart, ...row }) => row));
+  else console.table(table.map(({ firstPerStart, routesPerStart, stagePerStart, ...row }) => row));
 })();

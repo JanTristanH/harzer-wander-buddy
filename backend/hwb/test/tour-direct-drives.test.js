@@ -48,8 +48,8 @@ async function plan(overrides = {}) {
 const modes = (route) => route.path.map(({ travelTime }) => travelTime.travelMode);
 const hasChain = (route) => modes(route).some((mode, i, all) => mode === 'drive' && all[i - 1] === 'drive');
 const segments = () => SELECT.from('hwb.db.TravelTimes').orderBy('ID');
-// Without p > r: start at q with its single stored drive, or walk from p.
-const withoutChain = [[11, 12, 13], [14, 15]].map((ids) => ids.map(uuid).join(';'));
+// Without p > r: walk from r, which is shorter than driving there from q, or from p.
+const withoutChain = [[12, 13], [14, 15]].map((ids) => ids.map(uuid).join(';'));
 let seeded;
 
 before(async () => {
