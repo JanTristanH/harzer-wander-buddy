@@ -35,7 +35,8 @@ Warten bestätigt ein grüner Job nur die Annahme der Aufträge. Das Beenden ein
 GitHub-Jobs stoppt bereits gestartete EAS-Builds nicht automatisch.
 Buildstatus, Logs und Installationslinks stehen im EAS-Schritt. Nur mit der
 Option `play_closed_test` lädt der Workflow den Build in den
-[geschlossenen Test bei Google Play](#android-testrelease-bei-google-play). Das GitHub-Environment des gewählten
+[geschlossenen Test bei Google Play](#android-testrelease-bei-google-play), nur mit
+`testflight` zu [TestFlight](#ios-testrelease-bei-testflight). Das GitHub-Environment des gewählten
 Profils kann zusätzliche Freigaberegeln enthalten.
 
 Android-Production baut mit R8-Code- und Ressourcenoptimierung. Die zum AAB gehörende `mapping.txt` lässt sich
@@ -120,15 +121,54 @@ bei EAS und nicht als GitHub-Secret: EAS führt den Upload aus und verwaltet ber
 Signierung. So gelangt der Schlüssel nie auf einen GitHub-Runner, und `EXPO_TOKEN` genügt.
 Wer `EXPO_TOKEN` besitzt, kann damit auch einreichen, wegen der Play-Rechte aber nur in Testtracks.
 
-iOS ist nicht angebunden. TestFlight bräuchte einen App-Store-Connect-API-Key und eine
-eigene Freigabe.
-
 Quellen: [EAS Submit für Android](https://docs.expo.dev/submit/android/),
 [Submit-Optionen](https://docs.expo.dev/eas/json/),
 [Play-Testtracks](https://support.google.com/googleplay/android-developer/answer/9845334),
 [Release erstellen](https://support.google.com/googleplay/android-developer/answer/9859348),
 [Play-Berechtigungen](https://support.google.com/googleplay/android-developer/answer/9844686),
 [Testpflicht für private Konten](https://support.google.com/googleplay/android-developer/answer/14151465).
+
+### iOS-Testrelease bei TestFlight
+
+1. Release bis einschließlich Merge nach `main` durchführen, wie bei Android.
+2. **Actions → Native Build → Run workflow**: Branch `main`, Plattform `ios`,
+   Profil `production`, **`testflight` einschalten**. Es gelten dieselben Sperren wie bei
+   Android, auch die für das Backend, und der Workflow wartet immer auf Build und Upload.
+   Grün heißt: Der Build ist bei App Store Connect angekommen.
+3. Apple verarbeitet den Build danach noch, meist 5 bis 15 Minuten. Das prüft der Workflow
+   nicht mehr. Anschließend über TestFlight installieren und Anmeldung, Karten und
+   Stempelheft-Scan prüfen.
+
+Der Workflow lädt nur zu TestFlight hoch. Er reicht nichts zur App-Prüfung ein, veröffentlicht
+nichts im App Store und lädt keine externen Tester ein. Interne Gruppen mit automatischer
+Verteilung erhalten den Build von selbst. Gibt es in TestFlight noch gar keine Gruppe, legt EAS
+beim Upload die interne Gruppe „Team (Expo)“ mit den Admins des Kontos an und schreibt deren
+E-Mail-Adressen ins öffentliche Actions-Log. Deshalb vor dem ersten Lauf in App Store Connect
+prüfen, dass eine Gruppe vorhanden ist.
+
+**Android und iOS in einem Lauf:** Plattform `all` und **beide** Optionen einschalten. `all` mit nur
+einer Option bricht ab, weil EAS sonst beide Plattformen hochladen würde. Scheitert eine
+Plattform, kann die andere trotzdem ausgeliefert sein. Dann nur die gescheiterte nachholen.
+
+Scheitert nur der Upload, den Workflow nicht neu starten, denn er würde neu bauen. Stattdessen
+den fertigen Build über seine EAS-Build-ID einreichen. Backend-Stand und Build vorher selbst
+prüfen, dieser Weg hat keine der Sperren aus dem Workflow:
+
+```bash
+cd app
+npm ci
+npx eas-cli@latest submit --platform ios --profile production --id <BUILD-ID> --non-interactive
+```
+
+Ist dagegen der Build gescheitert, den Workflow nur für diese Plattform neu starten. Wird ein Build
+in EAS von Hand abgebrochen, kann der Job trotzdem grün sein; dann wurde nichts hochgeladen.
+
+Der App-Store-Connect-API-Schlüssel liegt wie die Signierung bei EAS, die App-ID steht in
+`submit.production.ios` in `eas.json`. Weitere GitHub-Secrets sind nicht nötig.
+
+Quellen: [Automatisch einreichen](https://docs.expo.dev/build/automate-submissions/),
+[EAS Submit für iOS](https://docs.expo.dev/submit/ios/),
+[Ablauf und Exit-Code in der EAS CLI](https://github.com/expo/eas-cli/blob/main/packages/eas-cli/src/build/runBuildAndSubmit.ts).
 
 ### Expo einmalig vorbereiten
 

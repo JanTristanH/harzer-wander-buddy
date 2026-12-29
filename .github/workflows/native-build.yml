@@ -21,6 +21,10 @@ on:
         description: Upload to Google Play closed testing (Alpha) (only main / android / production; always waits)
         type: boolean
         default: false
+      testflight:
+        description: Upload to TestFlight (only main / ios / production; always waits). For both uploads choose platform all.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,17 +47,25 @@ jobs:
       CI: '1'
       BUILD_PLATFORM: ${{ inputs.platform }}
       BUILD_PROFILE: ${{ inputs.profile }}
-      WAIT_FOR_BUILD: ${{ inputs.wait || inputs.play_closed_test }}
+      WAIT_FOR_BUILD: ${{ inputs.wait || inputs.play_closed_test || inputs.testflight }}
       PLAY_CLOSED_TEST: ${{ inputs.play_closed_test }}
+      TESTFLIGHT: ${{ inputs.testflight }}
     steps:
-      - name: Check Google Play upload conditions
-        if: inputs.play_closed_test
+      - name: Check store upload conditions
+        if: inputs.play_closed_test || inputs.testflight
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$BUILD_PLATFORM" != android ] || [ "$BUILD_PROFILE" != production ]; then
-            echo '::error::Google Play upload requires branch main, platform android and profile production.'
+          # EAS submits every platform it builds, so the platform must match the chosen uploads exactly.
+          case "$PLAY_CLOSED_TEST/$TESTFLIGHT" in
+            true/true) platform=all ;;
+            true/false) platform=android ;;
+            false/true) platform=ios ;;
+            *) echo '::error::No store upload selected.'; exit 1 ;;
+          esac
+          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$BUILD_PLATFORM" != "$platform" ] || [ "$BUILD_PROFILE" != production ]; then
+            echo "::error::The selected store upload requires branch main, platform $platform and profile production."
             exit 1
           fi
           # The Cloud Build trigger on main deploys the backend. Testers must not get the app first.
@@ -92,7 +104,7 @@ jobs:
             wait_flag=--wait
           fi
           submit_flags=()
-          if [ "$PLAY_CLOSED_TEST" = true ]; then
+          if [ "$PLAY_CLOSED_TEST" = true ] || [ "$TESTFLIGHT" = true ]; then
             submit_flags=(--auto-submit-with-profile production)
           fi
           eas build \
@@ -114,7 +126,14 @@ jobs:
             echo "- Commit: $GITHUB_SHA"
             echo "- Waited for EAS: $WAIT_FOR_BUILD"
             echo "- Google Play closed testing upload: $PLAY_CLOSED_TEST"
+            echo "- TestFlight upload: $TESTFLIGHT"
             echo "- GitHub job result: $BUILD_RESULT"
             echo '- Build details, logs and installation links are printed by EAS in the Build on EAS step.'
             echo '- Without waiting, success only confirms that EAS accepted the build request.'
+            if [ "$TESTFLIGHT" = true ]; then
+              echo '- After a successful TestFlight upload, Apple still processes the build before testers can install it.'
+            fi
+            if [ "$BUILD_RESULT" != success ] && { [ "$PLAY_CLOSED_TEST" = true ] || [ "$TESTFLIGHT" = true ]; }; then
+              echo '- If only an upload failed, do not start this workflow again: submit the finished build by its ID (docs/releases.md).'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
