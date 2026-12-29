@@ -4,6 +4,7 @@ const SETTINGS = Object.freeze({ maxDimension: 1024, quality: 70 });
 const PROFILE = `webp-v1-${SETTINGS.maxDimension}-${SETTINGS.quality}`;
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/tiff', 'image/avif'];
 const ALLOWED_WIDTHS = Object.freeze([128, 256, 512, 1024]);
+const AVIF_MAX_WIDTH = 256;
 const VARIANT_QUALITY = Object.freeze({ avif: 50, webp: 68 });
 const MAX_INPUT_BYTES = 20 * 1024 * 1024;
 
@@ -32,10 +33,13 @@ function acceptsMime(acceptHeader, mime) {
   });
 }
 
-function negotiateImageFormat(acceptHeader) {
-  if (acceptsMime(acceptHeader, 'image/avif')) return 'avif';
+// AVIF only pays off for thumbnails: at full size one CPU needs seconds to encode it, far longer
+// than sending the few kilobytes it saves. Stored images already are WebP and go out unchanged.
+function negotiateImageFormat(acceptHeader, width) {
+  const avif = acceptsMime(acceptHeader, 'image/avif');
+  if (avif && width && width <= AVIF_MAX_WIDTH) return 'avif';
   if (acceptsMime(acceptHeader, 'image/webp')) return 'webp';
-  return null;
+  return avif ? 'avif' : null;
 }
 
 async function toBuffer(value, limit = MAX_INPUT_BYTES) {

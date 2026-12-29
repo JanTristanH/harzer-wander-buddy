@@ -135,7 +135,7 @@ function registerImageCache(service) {
     const httpReq = req.http?.req;
     const httpRes = req.http?.res;
     const requestedWidth = normalizeRequestedWidth(httpReq?.query?.w);
-    const negotiatedFormat = negotiateImageFormat(httpReq?.headers?.accept);
+    const negotiatedFormat = negotiateImageFormat(httpReq?.headers?.accept, requestedWidth);
     const key = JSON.stringify([req.tenant, req.user.id, req.query.SELECT, requestedWidth, negotiatedFormat]);
     const restore = saved => {
       const row = { ...saved.row, [saved.field]: Readable.from([saved.buffer]) };
