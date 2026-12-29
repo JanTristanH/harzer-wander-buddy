@@ -1,79 +1,28 @@
 import Feather from '@expo/vector-icons/Feather';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PageButton } from '@/components/page-shell';
+import { ZoomablePhoto } from '@/components/zoomable-photo';
 import { useAuth } from '@/lib/auth';
 import { buildAuthenticatedImageSource } from '@/lib/images';
 
 // Android sets no network timeout for images: without this, a stalled request loads forever.
 const LOAD_TIMEOUT_MS = 15_000;
-const clamp = (value: number) => Math.max(1, Math.min(5, value));
-/** Full photo, independent of the avatar crop. Pinch to zoom and drag to inspect. */
+/** Full photo, independent of the avatar crop. Zooms like every other photo, see `ZoomablePhoto`. */
 export function ProfileImageViewer({ uri, children }: { uri?: string; children: React.ReactNode }) {
   const { accessToken } = useAuth();
   const [visible, setVisible] = useState(false);
-  const [transform, setTransform] = useState({ scale: 1, x: 0, y: 0 });
+  const [aspect, setAspect] = useState(0);
   const [status, setStatus] = useState<'loading' | 'loaded' | 'failed'>('loading');
   useEffect(() => {
     if (!visible || status !== 'loading') return;
     const timer = setTimeout(() => setStatus('failed'), LOAD_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [visible, status]);
-  const current = useRef(transform);
-  current.current = transform;
-  const lastTap = useRef(0);
-  const origin = useRef({ scale: 1, x: 0, y: 0, distance: 0 });
-  const responder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (event) => {
-        const touches = event.nativeEvent.touches;
-        origin.current = {
-          ...current.current,
-          distance:
-            touches.length > 1
-              ? Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY)
-              : 0,
-        };
-      },
-      onPanResponderRelease: (_, gesture) => {
-        if (origin.current.distance > 0) {
-          lastTap.current = 0;
-          return;
-        }
-        if (Math.abs(gesture.dx) + Math.abs(gesture.dy) > 8) return;
-        const now = Date.now();
-        if (now - lastTap.current < 300) {
-          setTransform((t) => ({ scale: t.scale > 1 ? 1 : 2, x: 0, y: 0 }));
-          lastTap.current = 0;
-        } else lastTap.current = now;
-      },
-      onPanResponderMove: (event, gesture) => {
-        const touches = event.nativeEvent.touches;
-        if (touches.length > 1) {
-          const distance = Math.hypot(
-            touches[0].pageX - touches[1].pageX,
-            touches[0].pageY - touches[1].pageY
-          );
-          if (!origin.current.distance) origin.current = { ...current.current, distance };
-          setTransform({
-            ...current.current,
-            scale: clamp((origin.current.scale * distance) / Math.max(1, origin.current.distance)),
-          });
-        } else if (current.current.scale > 1) {
-          setTransform({
-            ...current.current,
-            x: origin.current.x + gesture.dx,
-            y: origin.current.y + gesture.dy,
-          });
-        }
-      },
-    })
-  ).current;
   const failed = status === 'failed';
   const preview = uri ? buildAuthenticatedImageSource(uri, accessToken, { width: 256 }) : null;
   return (
@@ -83,7 +32,7 @@ export function ProfileImageViewer({ uri, children }: { uri?: string; children: 
         accessibilityLabel="Profilbild groß ansehen"
         disabled={!uri}
         onPress={() => {
-          setTransform({ scale: 1, x: 0, y: 0 });
+          setAspect(0);
           setStatus('loading');
           setVisible(true);
         }}
@@ -92,7 +41,7 @@ export function ProfileImageViewer({ uri, children }: { uri?: string; children: 
       </Pressable>
       <Modal visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}>
         <StatusBar style="light" />
-        <SafeAreaView style={styles.page}>
+        <GestureHandlerRootView style={styles.page}><SafeAreaView style={styles.page}>
           <View style={styles.controls}>
             <Pressable
               accessibilityRole="button"
@@ -103,8 +52,8 @@ export function ProfileImageViewer({ uri, children }: { uri?: string; children: 
               <Feather name="x" size={24} color="#fff" />
             </Pressable>
           </View>
-          <View testID="profile-image-gestures" style={styles.imageArea} {...responder.panHandlers}>
-            {uri ? (
+          {uri ? (
+            <ZoomablePhoto accessibilityLabel="Profilbild" aspect={aspect}>
               <Image
                 // After a failure only the avatar's size stays. Android would attach a retry to
                 // the stalled request while its view still exists.
@@ -114,22 +63,16 @@ export function ProfileImageViewer({ uri, children }: { uri?: string; children: 
                 // Already in the image cache, so something shows right away.
                 placeholder={preview}
                 placeholderContentFit="contain"
-                onLoad={failed ? undefined : () => setStatus('loaded')}
+                onLoad={({ source }) => {
+                  setAspect(source.width / source.height);
+                  if (!failed) setStatus('loaded');
+                }}
                 onError={() => setStatus('failed')}
                 contentFit="contain"
-                style={[
-                  StyleSheet.absoluteFill,
-                  {
-                    transform: [
-                      { translateX: transform.x },
-                      { translateY: transform.y },
-                      { scale: transform.scale },
-                    ],
-                  },
-                ]}
+                style={StyleSheet.absoluteFill}
               />
-            ) : null}
-          </View>
+            </ZoomablePhoto>
+          ) : null}
           {status === 'loading' ? (
             <View pointerEvents="none" style={styles.loading}>
               <View style={styles.spinner}>
@@ -149,7 +92,7 @@ export function ProfileImageViewer({ uri, children }: { uri?: string; children: 
               />
             </View>
           ) : null}
-        </SafeAreaView>
+        </SafeAreaView></GestureHandlerRootView>
       </Modal>
     </>
   );
@@ -158,7 +101,6 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#111' },
   controls: { flexDirection: 'row', flexWrap: 'wrap', padding: 10, gap: 8 },
   button: { padding: 12, minHeight: 44, backgroundColor: '#333', borderRadius: 12 },
-  imageArea: { flex: 1, overflow: 'hidden' },
   loading: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   spinner: { padding: 14, borderRadius: 16, backgroundColor: '#111111b3' },
   // Laid over the image: resizing it would start the request again.
