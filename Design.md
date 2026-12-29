@@ -189,7 +189,7 @@ Das Onboarding bietet dieselbe Auswahl im Willkommensschritt als drei Kacheln mi
 - Ältere helle Einzelwerte haben ihre dunkle Entsprechung in `app/constants/dark-colors.ts`, getrennt nach Verwendung: `colors.ink()` für Text und Icons, `colors.fill()` für Flächen, `colors.line()` für Linien. Für Neues zuerst die Rollen in `colors.buddy` nehmen.
 - Dunkle Flächen sind Waldgrün statt Schwarz, Karten etwas heller als der Hintergrund. Aktionen sind hellgrün mit dunklem Text (`primary` / `onPrimary`), damit dieselbe Farbe auch als Text und Icon auf dunklen Karten lesbar ist.
 - Text auf `primary` immer mit `onPrimary` färben, nie mit festem Weiß. Jeder `Text` braucht eine Farbe, sonst ist er schwarz.
-- Eingaberahmen und Auswahlkästchen brauchen in beiden Designs 3:1 zur Fläche: `buddy.inputBorderStrong`. `colors.line()` ist nur für Trennlinien und Kartenränder. Die Bahnen von `StepSlider` und `TimeDial` nutzen dieselbe Farbe wie die Eingaberahmen.
+- Eingaberahmen und Auswahlkästchen brauchen in beiden Designs 3:1 zur Fläche: `buddy.inputBorderStrong`. `colors.line()` ist nur für Trennlinien und Kartenränder. Die Bahnen von `StepSlider` und `TimeDial` nutzen `buddy.track`: im hellen Design blass, damit sich der gefüllte Teil abhebt.
 - Schalter über `ThemeSwitch` (`app/components/ui/theme-switch.tsx`) einbinden. Im dunklen Design sind Bahn und Knopf ein- und ausgeschaltet mit 3:1 zu unterscheiden. iOS hellt die ausgeschaltete Bahn auf, das gleicht `ThemeSwitch` aus.
 - Text auf Glas über der Karte im dunklen Design mindestens in `app.textSecondary`, `app.textMuted` reicht dort nicht.
 - Die Reihenfolge der Stationen steht auf `buddy.routeOrder` (`#2666B0`) mit `OnImage`.

@@ -51,6 +51,8 @@ export const BuddyColors = {
   border: '#E1E4D8',
   input: '#F4F6ED',
   inputBorderStrong: '#72856A',
+  // Empty track of StepSlider and TimeDial; in the light design pale enough for the filled part to stand out.
+  track: '#C7D2C3',
   placeholder: '#667260',
   illustration: '#DFE7D4',
   error: '#8A2D1F',
@@ -113,6 +115,7 @@ const DarkBuddyColors: Palette<typeof BuddyColors> = {
   border: '#3A443C',
   input: '#1C231D',
   inputBorderStrong: '#76897A',
+  track: '#76897A',
   placeholder: '#94A192',
   illustration: '#33402F',
   error: '#F2A999',

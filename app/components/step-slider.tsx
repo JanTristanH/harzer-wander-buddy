@@ -81,7 +81,7 @@ export function StepSlider({ label, value, values, format, onChange, testID }: S
           collapsable={false}
           style={styles.touch}
           onLayout={(event) => width.set(event.nativeEvent.layout.width)}>
-          <View style={[styles.track, { backgroundColor: planner.inputBorder }]} />
+          <View style={[styles.track, { backgroundColor: planner.track }]} />
           <Animated.View style={[styles.track, { backgroundColor: planner.button }, fill]} />
           <Animated.View
             style={[styles.thumb, { backgroundColor: planner.button, borderColor: planner.surface }, thumb]}
