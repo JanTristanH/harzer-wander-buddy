@@ -18,6 +18,11 @@ export function useOpenTab() {
       return;
     }
     const state = navigation.getState();
+    // The only page, such as the start of the app: the tabs take its place without an animation.
+    if (replace && state?.routes.length === 1) {
+      router.replace(href);
+      return;
+    }
     if (state && !state.routes.some((route) => route.name === '(tabs)')) {
       // A link opened the page without tabs. Adding them underneath removes nothing, so no page objects.
       navigation.dispatch(CommonActions.reset({

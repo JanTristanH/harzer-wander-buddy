@@ -1,10 +1,11 @@
 import { act, screen } from '@testing-library/react-native';
-import { router, Stack, useLocalSearchParams, useNavigation, usePreventRemove, type Href } from 'expo-router';
+import { Redirect, router, Stack, useLocalSearchParams, useNavigation, usePreventRemove, type Href } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import React from 'react';
 import { Platform, Text } from 'react-native';
 
 import TabLayout from '@/app/(tabs)/_layout';
+import { TabRedirect } from '@/components/tab-redirect';
 import { useOpenTab } from '@/hooks/use-open-tab';
 
 jest.mock('expo-glass-effect', () => ({ isLiquidGlassAvailable: () => false, isGlassEffectAPIAvailable: () => false, GlassView: 'GlassView' }));
@@ -40,6 +41,7 @@ const routes = {
   '(tabs)/_layout': TabLayout, '(tabs)/index': tab('Stempel'), '(tabs)/map': tab('Karte'),
   '(tabs)/tours': tab('Touren'), '(tabs)/friends': tab('Freunde'), '(tabs)/profile': tab('Profil'),
   'stamps/[id]': Page, 'parking/[id]': Page, 'tours/[id]': EditedPage, login: Page,
+  index: () => <TabRedirect href="/(tabs)" />, start: () => <Redirect href="/" />,
 };
 const push = (href: string) => act(async () => router.push(href as Href));
 const open = (href: Href, options?: { replace?: boolean }) => act(async () => openTab(href, options));
@@ -70,6 +72,14 @@ it('puts the tabs at the bottom when a link opened the page without them', async
   await push('/parking/2');
   await open('/(tabs)/profile', { replace: true });
   expect(screen.getByText('Profil -')).toBeTruthy();
+  expect(stack()).toEqual(['(tabs)']);
+});
+
+it.each(['/stamps/1', '/'])('a link to the start of the app closes the pages above the tabs (app opened with %s)', async (initialUrl) => {
+  await renderRouter(routes, { initialUrl });
+  await push('/parking/2');
+  await push('/start');
+  expect(screen.getByText('Stempel -')).toBeTruthy();
   expect(stack()).toEqual(['(tabs)']);
 });
 
