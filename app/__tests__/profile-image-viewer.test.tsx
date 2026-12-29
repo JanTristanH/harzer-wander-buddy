@@ -75,6 +75,25 @@ test('zooms with the shared photo view and resets on reopening', async () => {
   expect(zoomState()).toEqual({ text: 'Originalgröße' });
 });
 
+test('starts over when the picture changes behind the open view', async () => {
+  const element = (uri: string) => (
+    <ProfileImageViewer uri={uri}>
+      <Text>Avatar</Text>
+    </ProfileImageViewer>
+  );
+  await render(element('/photo.jpg'));
+  await openViewer();
+  await fireEvent(screen.getByLabelText('Profilbild'), 'accessibilityTap');
+  expect(zoomState()).toEqual({ text: 'Vergrößert' });
+  await fireEvent(screen.getByTestId('full-profile-image'), 'error', { error: 'broken' });
+
+  await screen.rerender(element('/new.jpg'));
+  expect(zoomState()).toEqual({ text: 'Originalgröße' });
+  expect(screen.getByLabelText('Profilbild wird geladen')).toBeTruthy();
+  expect(screen.queryByText('Erneut versuchen')).toBeNull();
+  expect(screen.getByTestId('full-profile-image').props.source).toMatchObject({ uri: '/new.jpg' });
+});
+
 test('shows the cached avatar while loading and offers a retry after an error or a stalled request', async () => {
   // Faking these would let React Native's StatusBar hang Jest on Node 22, see login-screen.test.tsx.
   jest.useFakeTimers({ doNotFake: ['setImmediate', 'clearImmediate'] });

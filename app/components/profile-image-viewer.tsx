@@ -18,11 +18,16 @@ export function ProfileImageViewer({ uri, children }: { uri?: string; children: 
   const [visible, setVisible] = useState(false);
   const [aspect, setAspect] = useState(0);
   const [status, setStatus] = useState<'loading' | 'loaded' | 'failed'>('loading');
+  // The picture can change behind the open view, for example after a refresh.
+  useEffect(() => {
+    setAspect(0);
+    setStatus('loading');
+  }, [uri]);
   useEffect(() => {
     if (!visible || status !== 'loading') return;
     const timer = setTimeout(() => setStatus('failed'), LOAD_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [visible, status]);
+  }, [visible, status, uri]);
   const failed = status === 'failed';
   const preview = uri ? buildAuthenticatedImageSource(uri, accessToken, { width: 256 }) : null;
   return (
@@ -53,7 +58,7 @@ export function ProfileImageViewer({ uri, children }: { uri?: string; children: 
             </Pressable>
           </View>
           {uri ? (
-            <ZoomablePhoto accessibilityLabel="Profilbild" aspect={aspect}>
+            <ZoomablePhoto key={uri} accessibilityLabel="Profilbild" aspect={aspect}>
               <Image
                 // After a failure only the avatar's size stays. Android would attach a retry to
                 // the stalled request while its view still exists.
