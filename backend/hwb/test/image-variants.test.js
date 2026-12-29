@@ -79,10 +79,17 @@ test('normalizeRequestedWidth snaps to allowed buckets and rejects invalid input
   assert.equal(normalizeRequestedWidth(['200', '900']), 256);
 });
 
-test('negotiateImageFormat prefers avif then webp and respects q=0', () => {
-  assert.equal(negotiateImageFormat('image/avif,image/webp,image/*,*/*;q=0.8'), 'avif');
-  assert.equal(negotiateImageFormat('image/webp,image/png,*/*;q=0.8'), 'webp');
-  assert.equal(negotiateImageFormat('image/avif;q=0, image/webp;q=0.9'), 'webp');
+test('negotiateImageFormat prefers avif for thumbnails, otherwise webp, and respects q=0', () => {
+  const both = 'image/avif,image/webp,image/*,*/*;q=0.8';
+  assert.equal(negotiateImageFormat(both, 128), 'avif');
+  assert.equal(negotiateImageFormat(both, 256), 'avif');
+  // Encoding AVIF at these sizes takes longer than the saved bytes.
+  assert.equal(negotiateImageFormat(both, 512), 'webp');
+  assert.equal(negotiateImageFormat(both, 1024), 'webp');
+  assert.equal(negotiateImageFormat(both, null), 'webp');
+  assert.equal(negotiateImageFormat('image/avif', null), 'avif');
+  assert.equal(negotiateImageFormat('image/webp,image/png,*/*;q=0.8', 128), 'webp');
+  assert.equal(negotiateImageFormat('image/avif;q=0, image/webp;q=0.9', 128), 'webp');
   assert.equal(negotiateImageFormat('image/webp;q=0, image/png'), null);
   assert.equal(negotiateImageFormat('*/*'), null);
   assert.equal(negotiateImageFormat(undefined), null);
@@ -206,6 +213,16 @@ test('CAP serves right-sized variants, negotiates format, sets Cache-Control/Var
   const avifBytes = Buffer.from(await avifRes.arrayBuffer());
   assert.equal((await sharp(avifBytes).metadata()).width, 128);
   assert.ok(avifBytes.length < fullBytes.length * 0.25);
+
+  // The full picture goes out as stored, also to apps that accept AVIF and ask without a width.
+  for (const query of ['', '?w=1024']) {
+    const res = await request(`/odata/v2/api/Attachments/${id}/content${query}`, {
+      headers: { accept: 'image/avif,image/webp,*/*' },
+    });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /image\/webp/);
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()), fullBytes);
+  }
 
   // 304 on AVIF variant
   const avif304 = await request(`/odata/v4/api/Attachments(${id})/content?w=128`, {

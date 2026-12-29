@@ -52,9 +52,9 @@ test('zooms with the shared photo view and resets on reopening', async () => {
     </ProfileImageViewer>
   );
   await openViewer();
-  expect(mockBuildAuthenticatedImageSource).toHaveBeenCalledWith('/photo.jpg', 'token', undefined);
+  expect(mockBuildAuthenticatedImageSource).toHaveBeenCalledWith('/photo.jpg', 'token', { width: 1024 });
   expect(screen.getByTestId('full-profile-image').props.source).toEqual({
-    uri: '/photo.jpg',
+    uri: '/photo.jpg?w=1024',
     headers: { Authorization: 'Bearer token' },
   });
   expect(zoomState()).toEqual({ text: 'Originalgröße' });
@@ -91,7 +91,7 @@ test('starts over when the picture changes behind the open view', async () => {
   expect(zoomState()).toEqual({ text: 'Originalgröße' });
   expect(screen.getByLabelText('Profilbild wird geladen')).toBeTruthy();
   expect(screen.queryByText('Erneut versuchen')).toBeNull();
-  expect(screen.getByTestId('full-profile-image').props.source).toMatchObject({ uri: '/new.jpg' });
+  expect(screen.getByTestId('full-profile-image').props.source).toMatchObject({ uri: '/new.jpg?w=1024' });
 
   await screen.rerender(element());
   expect(screen.queryByLabelText('Bild schließen')).toBeNull();

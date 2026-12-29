@@ -12,6 +12,8 @@ import { buildAuthenticatedImageSource } from '@/lib/images';
 
 // Android sets no network timeout for images: without this, a stalled request loads forever.
 const LOAD_TIMEOUT_MS = 15_000;
+// Uploads are stored with at most this many pixels; only older originals get smaller, zooming stays sharp.
+const FULL_WIDTH = 1024;
 /** Full photo, independent of the avatar crop. Zooms like every other photo, see `ZoomablePhoto`. */
 export function ProfileImageViewer({ uri, children }: { uri?: string; children: React.ReactNode }) {
   const { accessToken } = useAuth();
@@ -65,7 +67,7 @@ export function ProfileImageViewer({ uri, children }: { uri?: string; children: 
                 // the stalled request while its view still exists.
                 key={failed ? 'preview' : 'full'}
                 testID="full-profile-image"
-                source={failed ? preview : buildAuthenticatedImageSource(uri, accessToken)}
+                source={failed ? preview : buildAuthenticatedImageSource(uri, accessToken, { width: FULL_WIDTH })}
                 // Already in the image cache, so something shows right away.
                 placeholder={preview}
                 placeholderContentFit="contain"
