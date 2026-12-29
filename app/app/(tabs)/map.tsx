@@ -2136,6 +2136,7 @@ export default function MapScreen() {
     chooseBadgeGoal('');
     hasFittedInitialRegion.current = true;
     focusItemOnMap(requestedItem);
+    setSelectionSheetMode('expanded');
     handledStampRequestRef.current = stampRequest;
   }, [chooseBadgeGoal, focusItemOnMap, isMapReady, requestedStampId, stampItems, stampRequest, stampTheme, stampType]);
 
@@ -2182,6 +2183,7 @@ export default function MapScreen() {
     setShowParking(true);
     hasFittedInitialRegion.current = true;
     focusItemOnMap(requestedItem);
+    setSelectionSheetMode('expanded');
     handledParkingRequestRef.current = parkingRequest;
   }, [focusItemOnMap, isMapReady, parkingItems, parkingRequest, requestedParkingId]);
 
