@@ -76,7 +76,7 @@ test('zooms with the shared photo view and resets on reopening', async () => {
 });
 
 test('starts over when the picture changes behind the open view', async () => {
-  const element = (uri: string) => (
+  const element = (uri?: string) => (
     <ProfileImageViewer uri={uri}>
       <Text>Avatar</Text>
     </ProfileImageViewer>
@@ -92,6 +92,9 @@ test('starts over when the picture changes behind the open view', async () => {
   expect(screen.getByLabelText('Profilbild wird geladen')).toBeTruthy();
   expect(screen.queryByText('Erneut versuchen')).toBeNull();
   expect(screen.getByTestId('full-profile-image').props.source).toMatchObject({ uri: '/new.jpg' });
+
+  await screen.rerender(element());
+  expect(screen.queryByLabelText('Bild schließen')).toBeNull();
 });
 
 test('shows the cached avatar while loading and offers a retry after an error or a stalled request', async () => {

@@ -22,6 +22,7 @@ export function ProfileImageViewer({ uri, children }: { uri?: string; children: 
   useEffect(() => {
     setAspect(0);
     setStatus('loading');
+    if (!uri) setVisible(false);
   }, [uri]);
   useEffect(() => {
     if (!visible || status !== 'loading') return;
