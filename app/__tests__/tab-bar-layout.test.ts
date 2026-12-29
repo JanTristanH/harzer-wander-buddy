@@ -9,7 +9,9 @@ it.each([0, 20, 21, 29, 30, 34])('keeps the Apple logo between the tab bar and t
 
 it.each([0, 20, 96])('uses the native bar inset once and leaves MapKit credits visible (inset %i)', inset => {
   expect(getFloatingActionBottomOffset(inset, true)).toBe(inset + 16);
-  const logoTop = inset + getAppleLogoMapPadding(inset).bottom + 10 + 16;
+  const logoBottom = inset + getAppleLogoMapPadding(inset, true).bottom + 10;
+  const logoTop = logoBottom + 16;
+  expect(logoBottom).toBeGreaterThan(inset);
   expect(getMapSheetBottomOffset(inset, true)).toBeGreaterThan(logoTop);
 });
 

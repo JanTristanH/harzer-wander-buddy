@@ -1,4 +1,4 @@
-import { useDuoTabs } from '@/hooks/use-duo-tabs';
+import { useDuoTabs, useTabEdges } from '@/hooks/use-duo-tabs';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
 import { AppColors, Design, OnImage } from '@/constants/theme';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
@@ -272,6 +272,7 @@ export default function StampsScreen() {
   const bookletChoice = useBookletChoice();
   const canRecordVisit = offlineVisits.isNative ? offlineVisits.canRecord : canPerformWrites || offlineVisits.canRecord;
   const duoTabs = useDuoTabs();
+  const safeEdges = useTabEdges();
   const insets = useSafeAreaInsets();
   const [isBookletScannerOpen, setIsBookletScannerOpen] = useState(false);
   const [isListScrolling, setIsListScrolling] = useState(false);
@@ -1581,7 +1582,7 @@ export default function StampsScreen() {
 
   if (isPaused && !data) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={safeEdges} style={styles.safeArea}>
         <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Stempelstellen offline nicht verfügbar</Text>
@@ -1600,7 +1601,7 @@ export default function StampsScreen() {
 
   if (isPending && !data) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={safeEdges} style={styles.safeArea}>
         <BuddyBackdrop />
         <View style={styles.loadingContent}>
           <View style={styles.loadingIntro}>
@@ -1698,7 +1699,7 @@ export default function StampsScreen() {
 
   if (blockingError) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={safeEdges} style={styles.safeArea}>
         <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Stempelstellen konnten nicht geladen werden</Text>
@@ -1713,6 +1714,7 @@ export default function StampsScreen() {
 
   return (
     <SafeAreaView
+      edges={safeEdges}
       onTouchEnd={endEmptySearch}
       style={styles.safeArea}
       // Browsers cancel the touch when they scroll. On phones a cancelled touch only starts a scroll or
@@ -1857,7 +1859,7 @@ export default function StampsScreen() {
             onPress={() => setIsBookletScannerOpen(true)}
             style={({ pressed }) => [
               styles.bookletScanButton,
-              { bottom: getFloatingActionBottomOffset(insets.bottom, duoTabs) - insets.bottom },
+              { bottom: getFloatingActionBottomOffset(insets.bottom, duoTabs) - (duoTabs ? 0 : insets.bottom) },
               pressed && { opacity: 0.8 },
             ]}>
             <MaterialIcons name="auto-awesome" size={25} color={colors.ink('#2e6b4b')} />

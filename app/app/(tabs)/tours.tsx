@@ -1,4 +1,4 @@
-import { useDuoTabs } from '@/hooks/use-duo-tabs';
+import { useDuoTabs, useTabEdges } from '@/hooks/use-duo-tabs';
 import { useSteadyConnectivity } from '@/lib/connectivity';
 import { triggerHaptic } from '@/lib/haptics-preferences';
 import { KeyboardViewport } from '@/components/keyboard-viewport';
@@ -362,6 +362,7 @@ export default function ToursTabScreen() {
   const router = useRouter();
   const requireSignIn = useRequireSignInAction();
   const duoTabs = useDuoTabs();
+  const safeEdges = useTabEdges();
   const insets = useSafeAreaInsets();
   const floatingActionBottom = getFloatingActionBottomOffset(insets.bottom, duoTabs);
   const { width: windowWidth } = useWindowDimensions();
@@ -659,7 +660,7 @@ export default function ToursTabScreen() {
 
   if (isPending && !data) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={safeEdges} style={styles.safeArea}>
         <BuddyBackdrop />
         <View style={styles.loadingContent}>
           <View style={styles.headerWrap}>
@@ -751,7 +752,7 @@ export default function ToursTabScreen() {
 
   if (blockingError) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={safeEdges} style={styles.safeArea}>
         <BuddyBackdrop />
         <View style={styles.centered}>
           <Text style={styles.errorTitle}>Touren konnten nicht geladen werden</Text>
@@ -843,7 +844,7 @@ export default function ToursTabScreen() {
   ) : null;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={safeEdges} style={styles.safeArea}>
       <BuddyBackdrop />
       <View style={styles.pagerArea}>
         <KeyboardViewport>
