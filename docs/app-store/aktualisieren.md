@@ -30,7 +30,12 @@ CDS_ENV=dev-basic NODE_ENV=development npm run deploy:sqlite
 CDS_ENV=dev-basic node util/seedPreviewBadges.js
 sqlite3 "$CDS_REQUIRES_DB_CREDENTIALS_URL" <<'SQL'
 UPDATE hwb_db_ExternalUsers SET name='Lena', nickname='Lena' WHERE ID='user1@hwb.de';
-UPDATE hwb_db_ExternalUsers SET name='Tom', nickname='Tom' WHERE ID='user2@hwb.de';
+INSERT INTO hwb_db_ExternalUsers (ID, email, name, nickname, onboardingCompleted)
+VALUES ('user2@hwb.de', 'user2@hwb.de', 'Tom', 'Tom', 1);
+INSERT INTO hwb_db_Stampings (ID, stamp_ID, visitedAt, createdAt, createdBy)
+SELECT 'f303700a-816c-4a2d-b11f-0bd05103b' || substr('000' || row_number() OVER (ORDER BY stamp_ID), -3),
+       stamp_ID, visitedAt, createdAt, 'user2@hwb.de'
+FROM hwb_db_Stampings WHERE createdBy='admin@hwb.de';
 INSERT INTO hwb_db_Friendships (ID, fromUser_ID, toUser_ID, status, createdBy)
 VALUES ('f303700a-816c-4a2d-b11f-0bd05103a000', 'user1@hwb.de', 'user2@hwb.de', 'accepted', 'user1@hwb.de'),
        ('f303700a-816c-4a2d-b11f-0bd05103a001', 'user2@hwb.de', 'user1@hwb.de', 'accepted', 'user2@hwb.de');
@@ -42,7 +47,7 @@ Prüfe im Startprotokoll den temporären SQLite-Pfad und `srv/basic-auth.js`. La
 
 ### 2. Den gewählten App-Stand bauen
 
-Verwende für die Demo eine eigene iOS-Bundle-ID. Das Android-Paket ist davon unabhängig. Die folgenden Änderungen betreffen nur das von Expo generierte, ignorierte Verzeichnis `app/ios/` im frischen Checkout. Verwende diesen Checkout ausschließlich für Simulator-Aufnahmen. Lass Xcode die Signatur erzeugen, damit die App auf den Schlüsselbund zugreifen kann. Expo-Updates bleiben für die Aufnahme ausgeschaltet.
+Verwende für die Demo eine eigene iOS-Bundle-ID. Das Android-Paket ist davon unabhängig. Die folgenden Änderungen betreffen nur das von Expo generierte, ignorierte Verzeichnis `app/ios/` im frischen Checkout. Verwende diesen Checkout ausschließlich für Simulator-Aufnahmen. Der Build wird ad hoc signiert. Ohne Signatur scheitert die Anmeldung am Schlüsselbund. Expo-Updates bleiben für die Aufnahme ausgeschaltet.
 
 Im zweiten Terminal ab Projektwurzel die Geräte-ID des geöffneten Simulators einsetzen. In T3 Code findest du sie über `device_list`, in Xcode unter „Devices and Simulators“. Die Umgebungsvariablen müssen beim **Build** gesetzt sein. Ein Neustart eines alten Release-Builds lädt keine Änderungen aus dem Checkout.
 
@@ -55,13 +60,13 @@ export BUILD_DIR="$(mktemp -d)"
 npx expo prebuild --platform ios --no-install
 (cd ios && pod install)
 BUNDLE=de.nordpfadsolutions.harzerwanderbuddy.listing
-sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = "de.nordpfadsolutions.harzerwanderbuddy";/PRODUCT_BUNDLE_IDENTIFIER = "de.nordpfadsolutions.harzerwanderbuddy.listing";/' ios/HarzerWanderbuddy.xcodeproj/project.pbxproj
+sed -i '' -E 's/(PRODUCT_BUNDLE_IDENTIFIER = "?de\.nordpfadsolutions\.harzerwanderbuddy)("?;)/\1.listing\2/' ios/HarzerWanderbuddy.xcodeproj/project.pbxproj
 plutil -replace CFBundleDisplayName -string "Buddy Listing" ios/HarzerWanderbuddy/Info.plist
 plutil -replace EXUpdatesEnabled -bool NO ios/HarzerWanderbuddy/Supporting/Expo.plist
 xcodebuild -workspace ios/HarzerWanderbuddy.xcworkspace \
   -scheme HarzerWanderbuddy -configuration Release -sdk iphonesimulator \
   -destination "id=$DEVICE_ID" -derivedDataPath "$BUILD_DIR" \
-  build
+  CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO build
 APP="$BUILD_DIR/Build/Products/Release-iphonesimulator/HarzerWanderbuddy.app"
 plutil -extract CFBundleIdentifier raw "$APP/Info.plist"
 ```

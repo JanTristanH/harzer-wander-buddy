@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.10.2](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.10.1...cap-v3.10.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **cap:** Tourenvorschläge mit kürzeren Wegen und echten Alternativen auswählen ([#614](https://github.com/JanTristanH/harzer-wander-buddy/issues/614)) ([e21a198](https://github.com/JanTristanH/harzer-wander-buddy/commit/e21a198daf418039efd302d3bd6c6a45fc5e3038))
+* **cap:** Tourenvorschläge ohne unnötige Umwege berechnen ([#612](https://github.com/JanTristanH/harzer-wander-buddy/issues/612)) ([f187e88](https://github.com/JanTristanH/harzer-wander-buddy/commit/f187e886ac8c8bd66114d0bacc310a5563f93131))
+
 ## [3.10.1](https://github.com/JanTristanH/harzer-wander-buddy/compare/cap-v3.10.0...cap-v3.10.1) (2026-12-29)
 
 

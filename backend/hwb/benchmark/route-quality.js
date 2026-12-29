@@ -8,8 +8,9 @@ const option = (name) => {
   const i = process.argv.indexOf(name);
   return i > -1 ? process.argv[i + 1] : undefined;
 };
-const { createRouteSearch, findRoutes, planRounds, FARTHER_PARKING_LIMIT, MIN_BUDGET_SHARE } =
+const { createRouteSearch, findRoutes, planRounds, FARTHER_PARKING_LIMIT } =
   require(option('--module') ? path.resolve(option('--module')) : '../srv/tour-automation');
+const { createRules, RULES } = require('./route-rules');
 const step = Number(option('--step') ?? 8);
 const maxDistance = Number(option('--max-km') ?? 20) * 1000;
 const maxDepth = Number(option('--depth') ?? 24);
@@ -51,6 +52,7 @@ async function directDrive({ fromPoi, toPoi, toPoiType, name }) {
     distanceMeters, durationSeconds: Math.max(60, Math.round(distanceMeters / 12.5)) };
 }
 
+const check = createRules(edges, regularKeys);
 const mean = (values) => values.reduce((sum, value) => sum + value, 0) / (values.length || 1);
 const round = (value, digits = 2) => Number(value.toFixed(digits));
 
@@ -71,6 +73,8 @@ function measure(route) {
 async function run(name, overrides, stampings) {
   const starts = parkings.filter((_, index) => index % step === 0);
   const rows = [];
+  const collected = new Set(stampings.map((visit) => regularKeys.get(visit.stamp_ID)));
+  const missing = new Set([...regularKeys.values()].filter((key) => !collected.has(key)));
   for (const start of starts) {
     const parking = parkings.slice().sort((a, b) => meters(start, a) - meters(start, b)).slice(0, FARTHER_PARKING_LIMIT);
     const params = { maxDepth, maxDistance, minStampCount, allowDriveInRoute: false,
@@ -80,7 +84,7 @@ async function run(name, overrides, stampings) {
     // Older versions prepare the graph for every start.
     const searchFrom = createRouteSearch?.(edges, stampings, ['u'], 'u', regularKeys) ??
       ((search) => findRoutes(search, edges, stampings, ['u'], 'u', regularKeys));
-    const { candidates, searchLimited } = await planRounds(params, parking,
+    const { candidates, attempt, searchLimited } = await planRounds(params, parking,
       async (search, spot) => searchFrom({ ...search, startId: spot.NeighborsID }),
       { directDrive });
     const ms = performance.now() - began;
@@ -95,9 +99,14 @@ async function run(name, overrides, stampings) {
       first: candidates[0]?.matchingStampCount ?? 0,
       avg: mean(candidates.map((route) => route.matchingStampCount)),
       union: new Set(candidates.flatMap((route) => route.stampIds
-        .filter((id) => !stampings.some((visit) => regularKeys.get(visit.stamp_ID) === id)))).size,
+        .filter((id) => missing.has(id)))).size,
+      broken: check(candidates, { missing, maxDuration: params.maxDuration,
+        starts: parking.slice(0, attempt.stage >= 3 ? 20 : 10).map((spot) => spot.NeighborsID) }),
       overlap: overlaps.length ? mean(overlaps) : null,
       repeated: candidates.length ? mean(measured.map((entry) => entry.repeated)) : null,
+      walkShare: candidates.length ? mean(measured.map((entry, i) => entry.walking / candidates[i].duration)) : null,
+      stage: attempt.stage ?? 0,
+      wider: attempt.stage ? 1 : 0,
       fill: candidates.length ? candidates[0].duration / params.maxDuration : 0,
       valid: candidates.every((route) => route.duration <= params.maxDuration && route.distance <= params.maxDistance
         && route.path.length <= params.maxDepth && new Set(route.path.map((leg) => leg.ID)).size === route.path.length),
@@ -108,6 +117,8 @@ async function run(name, overrides, stampings) {
   return {
     name,
     firstPerStart: known('first'),
+    routesPerStart: known('count'),
+    stagePerStart: known('stage'),
     medianMs: round(times[Math.floor(times.length / 2)], 1),
     p95Ms: round(times[Math.floor(times.length * 0.95)], 1),
     limited: round(mean(rows.map((row) => Number(row.searchLimited)))),
@@ -120,8 +131,13 @@ async function run(name, overrides, stampings) {
     union: round(mean(known('union'))),
     overlap: round(mean(known('overlap'))),
     repeated: round(mean(known('repeated'))),
+    walkShare: round(mean(known('walkShare'))),
+    wider: round(mean(known('wider'))),
     fill: round(mean(known('fill'))),
     valid: rows.every((row) => row.valid),
+    // Suggestions that break a rule, see route-rules.js.
+    ...Object.fromEntries(RULES.map((rule) =>
+      [rule, rows.reduce((sum, row) => sum + row.broken.filter((entry) => entry.rule === rule).length, 0)])),
   };
 }
 
@@ -134,7 +150,7 @@ async function run(name, overrides, stampings) {
       for (const [label, visits] of [['new', []], ['half', half]])
         table.push(await run(`${hours}h ${allowDriveInRoute ? 'drive' : 'walk'} ${label}`,
           { maxDuration: hours * 3600, allowDriveInRoute }, visits));
-  console.error(`${edges.length} edges, share ${MIN_BUDGET_SHARE}, node ${process.version}`);
+  console.error(`${edges.length} edges, node ${process.version}`);
   if (process.argv.includes('--json')) console.log(JSON.stringify(table, null, 1));
-  else console.table(table.map(({ firstPerStart, ...row }) => row));
+  else console.table(table.map(({ firstPerStart, routesPerStart, stagePerStart, ...row }) => row));
 })();
