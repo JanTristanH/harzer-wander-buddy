@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useOpenTab } from '@/hooks/use-open-tab';
 import { SectionCard } from '@/components/section-card';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { BackButton, BuddyBackdrop } from '@/components/page-shell';
@@ -165,6 +166,7 @@ function ParkingDetailContent() {
   const colors = useTheme();
   const styles = useStyles();
   const router = useRouter();
+  const openTab = useOpenTab();
   const params = useLocalSearchParams<{
     id?: string | string[];
   }>();
@@ -258,9 +260,9 @@ function ParkingDetailContent() {
       return;
     }
 
-    router.push({
+    openTab({
       pathname: '/(tabs)/map',
-      params: { parkingId: detail.parking.ID },
+      params: { parkingId: detail.parking.ID, mapRequest: String(Date.now()) },
     } as never);
   }
 

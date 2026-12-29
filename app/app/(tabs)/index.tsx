@@ -263,7 +263,7 @@ export default function StampsScreen() {
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, isOffline, logout } = useAuth();
   const visibleFilters = useMemo(() => isAuthenticated ? FILTERS : FILTERS.filter((filter) => filter.key !== 'visited' && filter.key !== 'open'), [isAuthenticated]);
-  const goalParams = useLocalSearchParams<{badgeGoal?:string}>();
+  const goalParams = useLocalSearchParams<{badgeGoal?:string;goalRequest?:string}>();
   const goalAlbum = useBadgeAlbum();
   const refetchGoalAlbum = goalAlbum.refetch;
   const badgeGoal = goalAlbum.data?.entries.find(entry => entry.id === goalParams.badgeGoal);
@@ -377,7 +377,7 @@ export default function StampsScreen() {
       setSelectionMode(false);
       setSelectedIds([]);
     }
-  }, [goalParams.badgeGoal, resetFilters]);
+  }, [goalParams.badgeGoal, goalParams.goalRequest, resetFilters]);
   // A search or badge goal also finds special stamps, unless "Regulär" is tapped while it is active.
   const widensType = Boolean(query.trim() || goalParams.badgeGoal);
   const shownType = stampType === 'regular' && widensType && !keepRegularOnly ? 'all' : stampType;

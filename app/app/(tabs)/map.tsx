@@ -668,6 +668,7 @@ export default function MapScreen() {
     parkingId?: string | string[];
     badgeGoal?: string | string[];
     goalRequest?: string | string[];
+    mapRequest?: string | string[];
   }>();
   const { accessToken, canPerformWrites, currentUserProfile, isAuthenticated, isOffline, logout } = useAuth();
   const offlineVisits = useOfflineVisits();
@@ -691,12 +692,16 @@ export default function MapScreen() {
   const searchInputRef = useRef<TextInputInstance | null>(null);
   const requestedStampId = Array.isArray(params.stampId) ? params.stampId[0] : params.stampId;
   const requestedParkingId = Array.isArray(params.parkingId) ? params.parkingId[0] : params.parkingId;
+  // The map stays open, so the same place can be requested again.
+  const mapRequest = Array.isArray(params.mapRequest) ? params.mapRequest[0] : params.mapRequest;
+  const stampRequest = `${requestedStampId}|${mapRequest}`;
+  const parkingRequest = `${requestedParkingId}|${mapRequest}`;
   const [initialRegion] = useState(() => getLastMapRegion() ?? HARZ_REGION);
   const regionRef = useRef<Region>(initialRegion);
   const hasFittedInitialRegion = useRef(getLastMapRegion() !== null);
   const lastMarkerPressAtRef = useRef(0);
-  const handledRequestedStampIdRef = useRef<string | null>(null);
-  const handledRequestedParkingIdRef = useRef<string | null>(null);
+  const handledStampRequestRef = useRef<string | null>(null);
+  const handledParkingRequestRef = useRef<string | null>(null);
   const searchBlurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const authenticatedMapQuery = useMapDataQuery({
     enabled: isAuthenticated,
@@ -1246,9 +1251,9 @@ export default function MapScreen() {
 
     // So does a jump to a requested point: a zoom started during the fit animation gets lost on the web.
     if (
-      (requestedStampId && handledRequestedStampIdRef.current !== requestedStampId &&
+      (requestedStampId && handledStampRequestRef.current !== stampRequest &&
         (isPlaceholderData || isMissingStampLoading || stampItems.some((item) => item.stampId === requestedStampId))) ||
-      (requestedParkingId && handledRequestedParkingIdRef.current !== requestedParkingId &&
+      (requestedParkingId && handledParkingRequestRef.current !== parkingRequest &&
         (isPlaceholderData || parkingItems.some((item) => item.parkingId === requestedParkingId)))
     ) {
       return;
@@ -1259,7 +1264,7 @@ export default function MapScreen() {
       fitCoordinates(coordinates);
       hasFittedInitialRegion.current = true;
     }
-  }, [data, fitCoordinates, goalFitVersion, isMapReady, isMissingStampLoading, isPlaceholderData, parkingItems, requestedParkingId, requestedStampId, stampItems]);
+  }, [data, fitCoordinates, goalFitVersion, isMapReady, isMissingStampLoading, isPlaceholderData, parkingItems, parkingRequest, requestedParkingId, requestedStampId, stampItems, stampRequest]);
 
   const localSearchResults = useMemo(() => {
     const normalizedQuery = normalizeSearchValue(searchQuery);
@@ -2109,11 +2114,11 @@ export default function MapScreen() {
 
   useEffect(() => {
     if (!requestedStampId) {
-      handledRequestedStampIdRef.current = null;
+      handledStampRequestRef.current = null;
       return;
     }
 
-    if (!isMapReady || handledRequestedStampIdRef.current === requestedStampId) {
+    if (!isMapReady || handledStampRequestRef.current === stampRequest) {
       return;
     }
 
@@ -2131,8 +2136,9 @@ export default function MapScreen() {
     chooseBadgeGoal('');
     hasFittedInitialRegion.current = true;
     focusItemOnMap(requestedItem);
-    handledRequestedStampIdRef.current = requestedStampId;
-  }, [chooseBadgeGoal, focusItemOnMap, isMapReady, requestedStampId, stampItems, stampTheme, stampType]);
+    setSelectionSheetMode('expanded');
+    handledStampRequestRef.current = stampRequest;
+  }, [chooseBadgeGoal, focusItemOnMap, isMapReady, requestedStampId, stampItems, stampRequest, stampTheme, stampType]);
 
   useEffect(() => {
     if (!shouldApplyRequestedBadgeGoal(requestedBadgeGoal, requestedStampId, isAuthenticated) || !requestedBadgeGoal) return;
@@ -2161,11 +2167,11 @@ export default function MapScreen() {
 
   useEffect(() => {
     if (!requestedParkingId) {
-      handledRequestedParkingIdRef.current = null;
+      handledParkingRequestRef.current = null;
       return;
     }
 
-    if (!isMapReady || handledRequestedParkingIdRef.current === requestedParkingId) {
+    if (!isMapReady || handledParkingRequestRef.current === parkingRequest) {
       return;
     }
 
@@ -2177,8 +2183,9 @@ export default function MapScreen() {
     setShowParking(true);
     hasFittedInitialRegion.current = true;
     focusItemOnMap(requestedItem);
-    handledRequestedParkingIdRef.current = requestedParkingId;
-  }, [focusItemOnMap, isMapReady, parkingItems, requestedParkingId]);
+    setSelectionSheetMode('expanded');
+    handledParkingRequestRef.current = parkingRequest;
+  }, [focusItemOnMap, isMapReady, parkingItems, parkingRequest, requestedParkingId]);
 
   const handleRegionChangeComplete = useCallback((nextRegion: Region) => {
     updateMapRegion(nextRegion);

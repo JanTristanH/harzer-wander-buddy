@@ -10,6 +10,7 @@ import {
   buildTourShareUrl,
 } from "@/lib/tour-links";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useOpenTab } from '@/hooks/use-open-tab';
 import { themedStyles, useTheme } from '@/hooks/use-theme';
 import { TourGpxExport } from "@/components/tour-gpx-export";
 import { GroupSelector } from "@/components/group-selector";
@@ -40,6 +41,7 @@ function SavedTour({ id }: { id: string }) {
   const colors = useTheme();
   const styles = useStyles();
   const router = useRouter();
+  const openTab = useOpenTab();
   const { width, fontScale } = useWindowDimensions();
   const { isAuthenticated, canPerformWrites, currentUserProfile } = useAuth();
   const sub = useIdTokenClaims<{ sub?: string }>()?.sub;
@@ -240,7 +242,7 @@ function SavedTour({ id }: { id: string }) {
                       void triggerHaptic('deleteConfirmed');
                       void remove
                         .mutateAsync()
-                        .then(() => router.replace("/tours" as never))
+                        .then(() => openTab("/(tabs)/tours", { replace: true }))
                         .catch(() => {
                           void triggerHaptic('error');
                           setMenu(false);

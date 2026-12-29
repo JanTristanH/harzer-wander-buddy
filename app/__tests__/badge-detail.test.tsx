@@ -4,6 +4,7 @@ import BadgeDetailScreen from '@/app/profile/badges/[id]';
 
 const mockPush = jest.fn();
 let mockAlbum: unknown;
+jest.mock('@/hooks/use-open-tab', () => ({ useOpenTab: () => jest.fn() }));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, canGoBack: () => true, back: jest.fn() }),
   useLocalSearchParams: () => ({ id: 'bronze' }),

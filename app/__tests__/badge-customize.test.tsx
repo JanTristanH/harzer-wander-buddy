@@ -6,7 +6,7 @@ import Customize from '@/app/profile/badges/customize';
 import { saveBadgeProfile, updateCurrentUserProfile, uploadProfileImage } from '@/lib/api';
 let mockLeaveGuard: { active: boolean; onPrevented: (event: { repeat: () => void }) => void };
 const mockDisableLeaveGuard = jest.fn();
-const mockRouter = { push: jest.fn(), replace: jest.fn() };
+const mockRouter = { push: jest.fn() };
 const mockClient = {
   invalidateQueries: jest.fn().mockResolvedValue(undefined),
 };
@@ -46,6 +46,8 @@ jest.mock('expo-image-picker', () => ({
   requestMediaLibraryPermissionsAsync: jest.fn(),
   launchImageLibraryAsync: jest.fn(),
 }));
+const mockOpenTab = jest.fn();
+jest.mock('@/hooks/use-open-tab', () => ({ useOpenTab: () => mockOpenTab }));
 jest.mock('expo-router', () => ({
   usePreventRemove: (active: boolean, onPrevented: typeof mockLeaveGuard.onPrevented) => { mockLeaveGuard = { active, onPrevented }; return mockDisableLeaveGuard; },
   useRouter: () => mockRouter,
@@ -182,7 +184,7 @@ test('selects a badge through a plus slot and saves inline name with real profil
     ...mockProfile,
     name: 'Bergfreundin',
   }, false);
-  expect(mockRouter.replace).toHaveBeenCalledWith('/(tabs)/profile');
+  expect(mockOpenTab).toHaveBeenCalledWith('/(tabs)/profile', { replace: true });
 });
 test('keeps the badge picker inside the window safe area even when the screen sees no inset', async () => {
   mockWindowInsets = { top: 48, right: 0, bottom: 24, left: 0 };
@@ -219,7 +221,7 @@ test('reports a partial save instead of pretending both requests succeeded', asy
   await fireEvent.changeText(await screen.findByLabelText('Anzeigename'), 'Bergfreundin');
   await fireEvent.press(screen.getByText('Änderungen speichern'));
   await screen.findByText(/Name und Profilbild gespeichert.*noch nicht gespeichert/);
-  expect(mockRouter.replace).not.toHaveBeenCalled();
+  expect(mockOpenTab).not.toHaveBeenCalled();
 });
 
 test('cancelling the system picker keeps the current picture without requesting library access', async () => {
@@ -284,9 +286,9 @@ test('keeps frame and swapped badges together when retrying a failed save', asyn
   await fireEvent.press(screen.getByLabelText('Silber, Mit Platz 2 tauschen'));
   await fireEvent.press(screen.getByText('Änderungen speichern'));
   await screen.findByText('Speichern fehlgeschlagen');
-  expect(mockRouter.replace).not.toHaveBeenCalled();
+  expect(mockOpenTab).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByText('Änderungen speichern'));
-  await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+  await waitFor(() => expect(mockOpenTab).toHaveBeenCalled());
   expect(mockDisableLeaveGuard).toHaveBeenCalledTimes(1);
   for (const attempt of [1, 2]) {
     expect(saveBadgeProfile).toHaveBeenNthCalledWith(attempt, 'token', {

@@ -33,6 +33,7 @@ jest.mock('@/lib/config', () => ({ appConfig: { backendUrl: 'http://localhost:40
 jest.mock('@/lib/static-website', () => ({ isStaticWebsite: false }));
 jest.mock('@/lib/api', () => ({ ...jest.requireActual('@/lib/api'), createStamping: (...args: unknown[]) => mockCreate(...args) }));
 jest.mock('@tanstack/react-query', () => ({ ...jest.requireActual('@tanstack/react-query'), useQueryClient: () => mockClient }));
+jest.mock('@/hooks/use-open-tab', () => ({ useOpenTab: () => jest.fn() }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), usePreventRemove: () => jest.fn(), useLocalSearchParams: () => ({ id: 'stamp-1' }) }));
 jest.mock('expo-router/react-navigation', () => ({ useIsFocused: () => true }));
 jest.mock('expo-location', () => ({ requestForegroundPermissionsAsync: jest.fn(), getCurrentPositionAsync: jest.fn() }));

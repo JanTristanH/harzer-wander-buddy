@@ -4,6 +4,7 @@ import { isStaticWebsite } from '@/lib/static-website';
 import { Redirect } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
+import { TabRedirect } from '@/components/tab-redirect';
 import { useMapResumeOwner } from '@/hooks/use-map-resume';
 import { useAuth } from '@/lib/auth';
 import { resumeMapRegion } from '@/lib/map-resume';
@@ -44,8 +45,8 @@ export default function IndexScreen() {
   }
 
   // New guests stay on the launch picture until they tap "Los geht’s".
-  const onboardingHref = isAuthenticated ? '/onboarding' : '/onboarding?intro=1';
-  return <Redirect href={showOnboarding ? onboardingHref : resumesMap ? '/(tabs)/map' : '/(tabs)'} />;
+  if (showOnboarding) return <Redirect href={isAuthenticated ? '/onboarding' : '/onboarding?intro=1'} />;
+  return <TabRedirect href={resumesMap ? '/(tabs)/map' : '/(tabs)'} />;
 }
 
 const styles = StyleSheet.create({
